@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Menyu paneli"
   },
-  "appearance.top-bar.hide": {
-    "label": "Panelni yashirish"
-  },
-  "appearance.top-bar.show": {
-    "label": "Panelni koʻrsatish"
-  },
   "appearance.top-bar.position": {
-    "label": "Panel joyi"
+    "title": "Panel joyi"
   },
   "appearance.top-bar.background": {
-    "label": "Panel foni"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Shaffofmas panel"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Shishasimon panel"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Shaffof panel"
+    "title": "Panel foni"
   },
   "appearance.top-bar.indicators": {
-    "label": "Panel koʻrsatkichlari"
+    "title": "Panel koʻrsatkichlari"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Soat"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Yuqori panel"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Quyi panel"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Chap panel"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Oʻng panel"
-  },
   "appearance.windows.corners": {
-    "label": "Oyna burchaklari"
+    "title": "Oyna burchaklari"
   },
   "appearance.windows.corners.theme": {
-    "label": "Mavzu burchaklari"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Oʻtkir burchaklar"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Yumaloq burchaklar"
+    "label": "Mavzu"
   },
   "appearance.windows.transparency": {
-    "label": "Oyna shaffofligi"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Shaffofmas oynalar"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Shaffof oynalar"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Shishasimon oynalar"
+    "title": "Oyna shaffofligi"
   },
   "appearance.branding.screensaver": {
     "label": "Ekran saqlagich"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dock joyi"
-  },
-  "appearance.dock.position.top": {
-    "label": "Yuqori Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Quyi Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Chap Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Oʻng Dock"
+    "title": "Dock joyi"
   },
   "appearance.workspace-layout": {
     "label": "Ish maydoni tartibi",
@@ -340,10 +286,7 @@
     "label": "Qabul qilish"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Tarmoq tezligi testi"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Disk tezligi testi"
+    "label": "Tarmoq"
   },
   "setup.input": {
     "label": "Kiritish"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Plaginlar"
   },
-  "setup.plugin.enable": {
-    "label": "Plaginni yoqish"
-  },
-  "setup.plugin.disable": {
-    "label": "Plaginni oʻchirish"
-  },
-  "setup.plugin.add": {
-    "label": "Plagin qoʻshish"
-  },
-  "setup.plugin.clone": {
-    "label": "Plaginni klonlash"
-  },
   "setup.plugin.remove": {
-    "label": "Plaginni olib tashlash"
+    "label": "Olib tashlash"
   },
   "setup.security": {
     "label": "Xavfsizlik"
@@ -748,7 +679,7 @@
     "label": "Ovozli kiritish"
   },
   "remove.service": {
-    "label": "Xizmatlar",
+    "label": "Xizmat",
     "title": "Olib tashlash"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox boshqaruvchilari (󰂯)"
+    "label": "Xbox boshqaruvchilari"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Oynalar"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Oyna oraliqlari yoniq"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Oyna oraliqlari oʻchiq"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-oyna nisbati yoniq"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Tugmalar birikmalari"
   },
-  "setup.keyboard.inputs": {
-    "label": "Klaviatura kirishlari"
-  },
   "setup.keyboard.input-methods": {
     "label": "Kiritish usullari"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes o'yini"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes o'yinlari"
@@ -1181,26 +1103,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1244,9 +1148,6 @@
   "install.ai.cli.crush": {
     "label": "Crush"
   },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1283,9 +1184,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1309,9 +1207,6 @@
   },
   "remove.ai.cli.crush": {
     "label": "Crush"
-  },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1349,9 +1244,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.cli": {
     "label": "CLI",
     "title": "Olib tashlash"
@@ -1363,21 +1255,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Olib tashlash"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock koʻrinishi"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Dockni ko‘rsat"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ilovada yashir"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Dockni yashir"
+    "title": "Dock koʻrinishi"
   },
   "update.config.dock": {
     "label": "Dok"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dockni o‘chir"
   },
   "update.process.browser": {
     "label": "Brauzer"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock foni"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Shaffof Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Shishasimon Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Avto Dock"
+    "title": "Dock foni"
   },
   "system.tiny": {
     "label": "Tiny rejimiga qayta yuklash",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH kalitini GitHub-ga e’lon qilish",
     "description": "Ushbu kompyuterning SSH kalitini yarating va uni GitHub-ga qo‘shing"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub-dagi SSH kalitini bekor qilish",
     "description": "Ushbu yoki yo‘qolgan kompyuterning SSH kalitini GitHub-dan o‘chiring"
   },
   "setup.security.ssh.sync": {
-    "label": "SSH kalitlarini GitHub bilan sinxronlash",
     "description": "GitHub-dagi SSH kalitlariga bu kompyuterga kirishga ruxsat bering va u yerda o‘chirilganlarini olib tashlang"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH orqali kirishga ruxsat berish",
     "description": "Boshqa kompyuterlar ruxsat etilgan kalit bilan SSH orqali bu kompyuterga kira olsin"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH orqali kirishni to‘xtatish",
     "description": "SSH serverini o‘chiring va uning portini yoping"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH-ni TPM-ga o‘tkazish",
     "description": "gcr SSH agentini ushbu kompyuterning kalitini saqlovchi TPM agenti bilan almashtiring"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH agentini o‘chirish",
     "description": "gcr SSH agentini to‘xtating, shunda SSH o‘zingiz sozlagan agentdan foydalanadi"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Omavoice miyasi"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice oʻrnatish"
+    "label": "Oʻrnatish"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM sozlash",

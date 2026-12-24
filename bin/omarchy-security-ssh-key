@@ -91,7 +91,7 @@ if omarchy-security-ssh-agent --active; then
   fi
 elif omarchy-security-ssh-agent --gcr; then
   note "SSH still goes through gcr's agent, which can't use this key." \
-    "Pick Setup > Security > SSH > Switch SSH to TPM, or run omarchy security ssh agent."
+    "Pick Setup > Security > SSH > Switch to TPM, or run omarchy security ssh agent."
 else
   omarchy-security-ssh-agent >&2
   echo >&2

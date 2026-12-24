@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Thanh menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Ẩn thanh"
-  },
-  "appearance.top-bar.show": {
-    "label": "Hiện thanh"
-  },
   "appearance.top-bar.position": {
-    "label": "Vị trí thanh"
+    "title": "Vị trí thanh"
   },
   "appearance.top-bar.background": {
-    "label": "Nền thanh"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Thanh đặc"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Thanh kính"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Thanh trong"
+    "title": "Nền thanh"
   },
   "appearance.top-bar.indicators": {
-    "label": "Chỉ báo thanh"
+    "title": "Chỉ báo thanh"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Đồng hồ"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Thanh trên"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Thanh dưới"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Thanh trái"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Thanh phải"
-  },
   "appearance.windows.corners": {
-    "label": "Góc cửa sổ"
+    "title": "Góc cửa sổ"
   },
   "appearance.windows.corners.theme": {
-    "label": "Góc theo chủ đề"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Góc sắc"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Góc bo tròn"
+    "label": "Chủ đề"
   },
   "appearance.windows.transparency": {
-    "label": "Độ mờ cửa sổ"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Cửa sổ đặc"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Cửa sổ trong suốt"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Cửa sổ kính"
+    "title": "Độ mờ cửa sổ"
   },
   "appearance.branding.screensaver": {
     "label": "Bảo vệ màn hình"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Vị trí Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock trên"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock dưới"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock trái"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock phải"
+    "title": "Vị trí Dock"
   },
   "appearance.workspace-layout": {
     "label": "Bố cục không gian làm việc",
@@ -340,10 +286,7 @@
     "label": "Nhận"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Kiểm tra tốc độ mạng"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Kiểm tra tốc độ đĩa"
+    "label": "Mạng"
   },
   "setup.input": {
     "label": "Đầu vào"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "Bật plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Tắt plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Thêm plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Nhân bản plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Gỡ plugin"
+    "label": "Gỡ bỏ"
   },
   "setup.security": {
     "label": "Bảo mật"
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Tay cầm Xbox (󰂯)"
+    "label": "Tay cầm Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Cửa sổ"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Bật khoảng cách cửa sổ"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Tắt khoảng cách cửa sổ"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Bật tỷ lệ 1 cửa sổ"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Phím tắt"
   },
-  "setup.keyboard.inputs": {
-    "label": "Đầu vào bàn phím"
-  },
   "setup.keyboard.input-methods": {
     "label": "Phương thức nhập"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1243,21 +1159,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Gỡ bỏ"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1295,26 +1196,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1370,9 +1253,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1409,9 +1289,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "system.snapshots": {
     "label": "Bản chụp"
   },
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Hiển thị Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Hiện Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ẩn khi mở ứng dụng"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Ẩn Dock"
+    "title": "Hiển thị Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Tắt Dock"
   },
   "update.process.browser": {
     "label": "Trình duyệt"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Nền Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock trong suốt"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock kính mờ"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock tự động"
+    "title": "Nền Dock"
   },
   "system.tiny": {
     "label": "Khởi động lại vào Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Đăng khóa SSH lên GitHub",
     "description": "Tạo khóa SSH của máy này và thêm vào GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Thu hồi khóa SSH trên GitHub",
     "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Đồng bộ khóa SSH từ GitHub",
     "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó"
   },
   "setup.security.ssh.sshd": {
-    "label": "Cho phép đăng nhập SSH",
     "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Dừng đăng nhập SSH",
     "description": "Tắt máy chủ SSH và đóng cổng của nó"
   },
   "setup.security.ssh.switch": {
-    "label": "Chuyển SSH sang TPM",
     "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Tắt gcr SSH Agent",
     "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Bộ não Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Cài đặt Omavoice"
+    "label": "Cài đặt"
   },
   "update.hardware.ram-tuning": {
     "label": "Tinh chỉnh RAM",

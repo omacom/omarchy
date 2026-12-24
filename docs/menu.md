@@ -148,7 +148,8 @@ on search keystrokes, which would restart the same enumeration per key.
 
 `swapProviderRows` in `MenuModel.js` merges the results: rows carry the id of
 the submenu that produced them, so a provider that runs again drops its
-previous batch without disturbing static children declared in JSONC. Both it
+previous batch without disturbing static children declared in JSONC, which are
+listed after the provider's rows (Font > Install sits below the fonts). Both it
 and the app merge return fresh item maps for the caller to assign in one go —
 writing into a map held by a QML `var` property occasionally loses the write,
 which used to duplicate launcher rows. Never mutate `root.items` in place.

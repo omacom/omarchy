@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
-  "appearance.top-bar.hide": {
-    "label": "Itago ang Bar"
-  },
-  "appearance.top-bar.show": {
-    "label": "Ipakita ang Bar"
-  },
   "appearance.top-bar.position": {
-    "label": "Iposisyon ang Bar"
+    "title": "Iposisyon ang Bar"
   },
   "appearance.top-bar.background": {
-    "label": "Background ng Bar"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Opaque na Bar"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Mala-salaming Bar"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Malinaw na Bar"
+    "title": "Background ng Bar"
   },
   "appearance.top-bar.indicators": {
-    "label": "Mga Indikator ng Bar"
+    "title": "Mga Indikator ng Bar"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Orasan"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Bar sa Itaas"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Bar sa Ibaba"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Bar sa Kaliwa"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Bar sa Kanan"
-  },
   "appearance.windows.corners": {
-    "label": "Sulok ng Bintana"
+    "title": "Sulok ng Bintana"
   },
   "appearance.windows.corners.theme": {
-    "label": "Sulok ng Tema"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Matalim na Sulok"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Bilugang Sulok"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Opacity ng Bintana"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Opaque na Bintana"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Transparent na Bintana"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Mala-salaming Bintana"
+    "title": "Opacity ng Bintana"
   },
   "appearance.branding.screensaver": {
     "label": "Screensaver"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Posisyon ng Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock sa Itaas"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock sa Ibaba"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock sa Kaliwa"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock sa Kanan"
+    "title": "Posisyon ng Dock"
   },
   "appearance.workspace-layout": {
     "label": "Layout ng Workspace",
@@ -340,10 +286,7 @@
     "label": "Tumanggap"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test ng Bilis ng Network"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test ng Bilis ng Disk"
+    "label": "Network"
   },
   "setup.input": {
     "label": "Input"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Mga Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "I-enable ang Plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "I-disable ang Plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Magdagdag ng Plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "I-clone ang Plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Alisin ang Plugin"
+    "label": "Alisin"
   },
   "setup.security": {
     "label": "Seguridad"
@@ -748,7 +679,7 @@
     "label": "Diktasyon"
   },
   "remove.service": {
-    "label": "Mga Serbisyo",
+    "label": "Serbisyo",
     "title": "Alisin"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Mga Controller ng Xbox (󰂯)"
+    "label": "Mga Controller ng Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Mga Bintana"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Mga Puwang ng Bintana Naka-on"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Mga Puwang ng Bintana Naka-off"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Ratio ng 1 Bintana Naka-on"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Mga Keybinding"
   },
-  "setup.keyboard.inputs": {
-    "label": "Mga Input ng Teclado"
-  },
   "setup.keyboard.input-methods": {
     "label": "Mga Paraan ng Input"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1303,21 +1201,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Alisin"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1364,9 +1247,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1403,9 +1283,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Pagiging Nakikita ng Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Ipakita ang Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Itago ang Dock sa App"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Itago ang Dock"
+    "title": "Pagiging Nakikita ng Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "I-disable ang Dock"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Background ng Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Malinaw na Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Mala-salaming Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Awtomatikong Dock"
+    "title": "Background ng Dock"
   },
   "system.tiny": {
     "label": "Reboot sa Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "I-publish ang SSH Key sa GitHub",
     "description": "Likhain ang SSH key ng computer na ito at idagdag ito sa GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Bawiin ang SSH Key sa GitHub",
     "description": "Tanggalin mula sa GitHub ang SSH key ng computer na ito o ng nawawalang computer"
   },
   "setup.security.ssh.sync": {
-    "label": "I-sync ang mga SSH Key mula sa GitHub",
     "description": "Hayaang makapag-log in dito ang mga SSH key sa GitHub, at alisin ang mga tinanggal doon"
   },
   "setup.security.ssh.sshd": {
-    "label": "Payagan ang mga SSH Login",
     "description": "Payagan ang ibang computer na mag-log in dito gamit ang SSH at awtorisadong key"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Itigil ang mga SSH Login",
     "description": "I-off ang SSH server at isara ang port nito"
   },
   "setup.security.ssh.switch": {
-    "label": "Ilipat ang SSH sa TPM",
     "description": "Palitan ang SSH agent ng gcr ng TPM agent na may hawak ng key ng computer na ito"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "I-off ang gcr SSH Agent",
     "description": "Itigil ang SSH agent ng gcr para sarili mong na-set up na SSH ang magamit"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Omavoice Brain"
   },
   "setup.default.voice.install": {
-    "label": "I-install ang Omavoice"
+    "label": "I-install"
   },
   "update.hardware.ram-tuning": {
     "label": "Pag-tune ng RAM",

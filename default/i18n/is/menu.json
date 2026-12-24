@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Valmyndastika"
   },
-  "appearance.top-bar.hide": {
-    "label": "Fela stiku"
-  },
-  "appearance.top-bar.show": {
-    "label": "Sýna stiku"
-  },
   "appearance.top-bar.position": {
-    "label": "Staðsetja stiku"
+    "title": "Staðsetja stiku"
   },
   "appearance.top-bar.background": {
-    "label": "Bakgrunnur stiku"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ógegnsæ stika"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glerstika"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Tær stika"
+    "title": "Bakgrunnur stiku"
   },
   "appearance.top-bar.indicators": {
-    "label": "Vísar stiku"
+    "title": "Vísar stiku"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klukka"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Efsta stika"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Neðsta stika"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Vinstri stika"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Hægri stika"
-  },
   "appearance.windows.corners": {
-    "label": "Gluggahorn"
+    "title": "Gluggahorn"
   },
   "appearance.windows.corners.theme": {
-    "label": "Þemahorn"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Skörp horn"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Rúnnuð horn"
+    "label": "Þema"
   },
   "appearance.windows.transparency": {
-    "label": "Ógegnsæi glugga"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ógegnsæir gluggar"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Gegnsæir gluggar"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glergluggar"
+    "title": "Ógegnsæi glugga"
   },
   "appearance.branding.screensaver": {
     "label": "Skjáverji"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Staðsetning docks"
-  },
-  "appearance.dock.position.top": {
-    "label": "Efsta dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Neðsta dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Vinstri dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Hægri dock"
+    "title": "Staðsetning docks"
   },
   "appearance.workspace-layout": {
     "label": "Vinnusvæðaskipun",
@@ -340,10 +286,7 @@
     "label": "Taka á móti"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Nethraðapróf"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Diskahraðapróf"
+    "label": "Net"
   },
   "setup.input": {
     "label": "Inntak"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Viðbætur"
   },
-  "setup.plugin.enable": {
-    "label": "Virkja viðbót"
-  },
-  "setup.plugin.disable": {
-    "label": "Slökkva á viðbót"
-  },
-  "setup.plugin.add": {
-    "label": "Bæta viðbót við"
-  },
-  "setup.plugin.clone": {
-    "label": "Klóna viðbót"
-  },
   "setup.plugin.remove": {
-    "label": "Fjarlægja viðbót"
+    "label": "Fjarlægja"
   },
   "setup.security": {
     "label": "Öryggi"
@@ -748,7 +679,7 @@
     "label": "Upplestur"
   },
   "remove.service": {
-    "label": "Þjónustur",
+    "label": "Þjónusta",
     "title": "Fjarlægja"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-stýringar (󰂯)"
+    "label": "Xbox-stýringar"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Gluggar"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Gluggabil á"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Gluggabil af"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-glugga hlutfall á"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Flýtilyklar"
   },
-  "setup.keyboard.inputs": {
-    "label": "Lyklaborðsinntak"
-  },
   "setup.keyboard.input-methods": {
     "label": "Inntaksaðferðir"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes-leikur"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes-leikir"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1303,21 +1201,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Fjarlægja"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1364,9 +1247,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1403,9 +1283,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Sýnileiki Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Sýna Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Fela Dock við forrit"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Fela Dock"
+    "title": "Sýnileiki Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Afvirkja Dock"
   },
   "update.process.browser": {
     "label": "Vafri"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Bakgrunnur Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Tært Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glerkennt Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Sjálfvirkt Dock"
+    "title": "Bakgrunnur Dock"
   },
   "system.tiny": {
     "label": "Endurræsa í Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Birta SSH-lykil á GitHub",
     "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Afturkalla SSH-lykil á GitHub",
     "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Samstilla SSH-lykla frá GitHub",
     "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar"
   },
   "setup.security.ssh.sshd": {
-    "label": "Leyfa SSH-innskráningar",
     "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stöðva SSH-innskráningar",
     "description": "Slökkva á SSH-þjóninum og loka gátt hans"
   },
   "setup.security.ssh.switch": {
-    "label": "Skipta SSH yfir í TPM",
     "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Slökkva á SSH-umboði gcr",
     "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Omavoice-heili"
   },
   "setup.default.voice.install": {
-    "label": "Setja upp Omavoice"
+    "label": "Setja upp"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-fínstilling",

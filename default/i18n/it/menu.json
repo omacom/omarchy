@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Barra menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Nascondi barra"
-  },
-  "appearance.top-bar.show": {
-    "label": "Mostra barra"
-  },
   "appearance.top-bar.position": {
-    "label": "Posizione barra"
+    "title": "Posizione barra"
   },
   "appearance.top-bar.background": {
-    "label": "Sfondo barra"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Barra opaca"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Barra vetro"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Barra trasparente"
+    "title": "Sfondo barra"
   },
   "appearance.top-bar.indicators": {
-    "label": "Indicatori barra"
+    "title": "Indicatori barra"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Orologio"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Barra superiore"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Barra inferiore"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Barra sinistra"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Barra destra"
-  },
   "appearance.windows.corners": {
-    "label": "Angoli finestre"
+    "title": "Angoli finestre"
   },
   "appearance.windows.corners.theme": {
-    "label": "Angoli tema"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Angoli netti"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Angoli arrotondati"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Opacità finestre"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Finestre opache"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Finestre trasparenti"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Finestre vetro"
+    "title": "Opacità finestre"
   },
   "appearance.branding.screensaver": {
     "label": "Salvaschermo"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Posizione dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock in alto"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock in basso"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock a sinistra"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock a destra"
+    "title": "Posizione dock"
   },
   "appearance.workspace-layout": {
     "label": "Layout workspace",
@@ -340,10 +286,7 @@
     "label": "Ricevi"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test velocità rete"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test velocità disco"
+    "label": "Rete"
   },
   "setup.input": {
     "label": "Input"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "Attiva plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Disattiva plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Aggiungi plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Clona plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Rimuovi plugin"
+    "label": "Rimuovi"
   },
   "setup.security": {
     "label": "Sicurezza"
@@ -748,7 +679,7 @@
     "label": "Dettatura"
   },
   "remove.service": {
-    "label": "Servizi",
+    "label": "Servizio",
     "title": "Rimuovi"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Controller Xbox (󰂯)"
+    "label": "Controller Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1041,12 +972,6 @@
   "appearance.windows": {
     "label": "Finestre"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Attiva spazi finestre"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Disattiva spazi finestre"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Attiva proporzione 1 finestra"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Scorciatoie"
   },
-  "setup.keyboard.inputs": {
-    "label": "Input tastiera"
-  },
   "setup.keyboard.input-methods": {
     "label": "Metodi di input"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Gioco Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Giochi Game Vibes"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1208,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1349,9 +1244,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.cli": {
     "label": "CLI",
     "title": "Rimuovi"
@@ -1363,21 +1255,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Rimuovi"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Visibilità del Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Mostra Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Nascondi su app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Nascondi Dock"
+    "title": "Visibilità del Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Disattiva Dock"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Sfondo Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock trasparente"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock vetroso"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock automatico"
+    "title": "Sfondo Dock"
   },
   "system.tiny": {
     "label": "Riavvia in Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Pubblica chiave SSH su GitHub",
     "description": "Crea la chiave SSH di questo computer e aggiungila a GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revoca chiave SSH su GitHub",
     "description": "Elimina da GitHub la chiave SSH di questo computer o di un computer smarrito"
   },
   "setup.security.ssh.sync": {
-    "label": "Sincronizza chiavi SSH da GitHub",
     "description": "Permetti alle chiavi SSH su GitHub di accedere qui e rimuovi quelle eliminate da lì"
   },
   "setup.security.ssh.sshd": {
-    "label": "Consenti accessi SSH",
     "description": "Permetti ad altri computer di accedere a questo via SSH con una chiave autorizzata"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Blocca accessi SSH",
     "description": "Disattiva il server SSH e chiudi la sua porta"
   },
   "setup.security.ssh.switch": {
-    "label": "Passa SSH a TPM",
     "description": "Sostituisci l'agente SSH di gcr con l'agente TPM che contiene la chiave di questo computer"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Disattiva agente SSH gcr",
     "description": "Ferma l'agente SSH di gcr, così SSH userà un agente configurato da te"
   },
   "appearance.voice-effect": {
@@ -1540,7 +1389,7 @@
     "label": "Uomo"
   },
   "setup.default.voice.install": {
-    "label": "Installa Omavoice"
+    "label": "Installa"
   },
   "setup.security.tpm": {
     "label": "TPM"

@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Menubalk"
   },
-  "appearance.top-bar.hide": {
-    "label": "Balk verbergen"
-  },
-  "appearance.top-bar.show": {
-    "label": "Balk tonen"
-  },
   "appearance.top-bar.position": {
-    "label": "Balkpositie"
+    "title": "Balkpositie"
   },
   "appearance.top-bar.background": {
-    "label": "Balkachtergrond"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ondoorzichtige balk"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glazen balk"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Doorzichtige balk"
+    "title": "Balkachtergrond"
   },
   "appearance.top-bar.indicators": {
-    "label": "Balkindicatoren"
+    "title": "Balkindicatoren"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klok"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Balk boven"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Balk onder"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Balk links"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Balk rechts"
-  },
   "appearance.windows.corners": {
-    "label": "Vensterhoeken"
+    "title": "Vensterhoeken"
   },
   "appearance.windows.corners.theme": {
-    "label": "Themahoeken"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Scherpe hoeken"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Ronde hoeken"
+    "label": "Thema"
   },
   "appearance.windows.transparency": {
-    "label": "Vensterdekking"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ondoorzichtige vensters"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Doorzichtige vensters"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glazen vensters"
+    "title": "Vensterdekking"
   },
   "appearance.branding.screensaver": {
     "label": "Schermbeveiliging"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dockpositie"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock boven"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock onder"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock links"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock rechts"
+    "title": "Dockpositie"
   },
   "appearance.workspace-layout": {
     "label": "Werkbladindeling",
@@ -340,10 +286,7 @@
     "label": "Ontvangen"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Netwerksnelheidstest"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Schijfsnelheidstest"
+    "label": "Netwerk"
   },
   "setup.input": {
     "label": "Invoer"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Plugins"
   },
-  "setup.plugin.enable": {
-    "label": "Plugin inschakelen"
-  },
-  "setup.plugin.disable": {
-    "label": "Plugin uitschakelen"
-  },
-  "setup.plugin.add": {
-    "label": "Plugin toevoegen"
-  },
-  "setup.plugin.clone": {
-    "label": "Plugin klonen"
-  },
   "setup.plugin.remove": {
-    "label": "Plugin verwijderen"
+    "label": "Verwijderen"
   },
   "setup.security": {
     "label": "Beveiliging"
@@ -748,7 +679,7 @@
     "label": "Dicteren"
   },
   "remove.service": {
-    "label": "Diensten",
+    "label": "Dienst",
     "title": "Verwijderen"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-controllers (󰂯)"
+    "label": "Xbox-controllers"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Vensters"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Vensterafstand aan"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Vensterafstand uit"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-vensterverhouding aan"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Sneltoetsen"
   },
-  "setup.keyboard.inputs": {
-    "label": "Toetsenbordinvoer"
-  },
   "setup.keyboard.input-methods": {
     "label": "Invoermethoden"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1181,26 +1103,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1244,9 +1148,6 @@
   "install.ai.cli.crush": {
     "label": "Crush"
   },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1283,9 +1184,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1309,9 +1207,6 @@
   },
   "remove.ai.cli.crush": {
     "label": "Crush"
-  },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1349,9 +1244,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.cli": {
     "label": "CLI",
     "title": "Verwijderen"
@@ -1363,21 +1255,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Verwijderen"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock-zichtbaarheid"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Dock tonen"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Dock verbergen bij app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Dock verbergen"
+    "title": "Dock-zichtbaarheid"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dock uitschakelen"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock-achtergrond"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Transparante Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glasachtige Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatisch Dock"
+    "title": "Dock-achtergrond"
   },
   "system.tiny": {
     "label": "Herstart in Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH-sleutel naar GitHub publiceren",
     "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "SSH-sleutel op GitHub intrekken",
     "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "SSH-sleutels van GitHub synchroniseren",
     "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH-inloggen toestaan",
     "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH-inloggen stoppen",
     "description": "Schakel de SSH-server uit en sluit de poort"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH naar TPM overschakelen",
     "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH-agent uitschakelen",
     "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
   },
   "appearance.voice-effect": {
@@ -1540,7 +1389,7 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice installeren"
+    "label": "Installeren"
   },
   "setup.security.tpm": {
     "label": "TPM"

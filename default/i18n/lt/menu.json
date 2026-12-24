@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Meniu juosta"
   },
-  "appearance.top-bar.hide": {
-    "label": "Slėpti juostą"
-  },
-  "appearance.top-bar.show": {
-    "label": "Rodyti juostą"
-  },
   "appearance.top-bar.position": {
-    "label": "Juostos padėtis"
+    "title": "Juostos padėtis"
   },
   "appearance.top-bar.background": {
-    "label": "Juostos fonas"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Nepermatoma juosta"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Stiklinė juosta"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Skaidri juosta"
+    "title": "Juostos fonas"
   },
   "appearance.top-bar.indicators": {
-    "label": "Juostos indikatoriai"
+    "title": "Juostos indikatoriai"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Laikrodis"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Juosta viršuje"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Juosta apačioje"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Juosta kairėje"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Juosta dešinėje"
-  },
   "appearance.windows.corners": {
-    "label": "Langų kampai"
+    "title": "Langų kampai"
   },
   "appearance.windows.corners.theme": {
-    "label": "Temos kampai"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Aštrūs kampai"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Apvalūs kampai"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Langų nepermatomumas"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Nepermatomi langai"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Permatomi langai"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Stikliniai langai"
+    "title": "Langų nepermatomumas"
   },
   "appearance.branding.screensaver": {
     "label": "Ekrano užsklanda"
@@ -222,19 +180,7 @@
     "label": "Dokas"
   },
   "appearance.dock.position": {
-    "label": "Dock padėtis"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock viršuje"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock apačioje"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock kairėje"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock dešinėje"
+    "title": "Dock padėtis"
   },
   "appearance.workspace-layout": {
     "label": "Darbo srities išdėstymas",
@@ -340,10 +286,7 @@
     "label": "Gauti"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Tinklo greičio testas"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Disko greičio testas"
+    "label": "Tinklas"
   },
   "setup.input": {
     "label": "Įvestis"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Įskiepiai"
   },
-  "setup.plugin.enable": {
-    "label": "Įjungti įskiepį"
-  },
-  "setup.plugin.disable": {
-    "label": "Išjungti įskiepį"
-  },
-  "setup.plugin.add": {
-    "label": "Pridėti įskiepį"
-  },
-  "setup.plugin.clone": {
-    "label": "Klonuoti įskiepį"
-  },
   "setup.plugin.remove": {
-    "label": "Pašalinti įskiepį"
+    "label": "Pašalinti"
   },
   "setup.security": {
     "label": "Sauga"
@@ -748,7 +679,7 @@
     "label": "Diktavimas"
   },
   "remove.service": {
-    "label": "Paslaugos",
+    "label": "Paslauga",
     "title": "Pašalinti"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox valdikliai (󰂯)"
+    "label": "Xbox valdikliai"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Langai"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Langų tarpai įjungti"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Langų tarpai išjungti"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1 lango santykis įjungtas"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Klavišų deriniai"
   },
-  "setup.keyboard.inputs": {
-    "label": "Klaviatūros įvestys"
-  },
   "setup.keyboard.input-methods": {
     "label": "Įvesties metodai"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1208,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1349,9 +1244,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.cli": {
     "label": "CLI",
     "title": "Pašalinti"
@@ -1363,21 +1255,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Pašalinti"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock matomumas"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Rodyti doką"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Slėpti doką paleidus programą"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Slėpti doką"
+    "title": "Dock matomumas"
   },
   "update.config.dock": {
     "label": "Dokas"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Išjungti doką"
   },
   "update.process.browser": {
     "label": "Naršyklė"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock fonas"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Skaidrus Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Stiklinis Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatinis Dock"
+    "title": "Dock fonas"
   },
   "system.tiny": {
     "label": "Perkrauti į Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Paskelbti SSH raktą GitHub",
     "description": "Sukurkite šio kompiuterio SSH raktą ir pridėkite jį į GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Atšaukti SSH raktą GitHub",
     "description": "Ištrinkite šio arba prarasto kompiuterio SSH raktą iš GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sinchronizuoti SSH raktus iš GitHub",
     "description": "Leiskite GitHub esantiems SSH raktams prisijungti čia ir pašalinkite ten pašalintus"
   },
   "setup.security.ssh.sshd": {
-    "label": "Leisti SSH prisijungimus",
     "description": "Leiskite kitiems kompiuteriams prisijungti prie šio per SSH su įgaliotu raktu"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stabdyti SSH prisijungimus",
     "description": "Išjunkite SSH serverį ir uždarykite jo prievadą"
   },
   "setup.security.ssh.switch": {
-    "label": "Perjungti SSH į TPM",
     "description": "Pakeiskite gcr SSH agentą TPM agentu, kuriame yra šio kompiuterio raktas"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Išjungti gcr SSH agentą",
     "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Omavoice smegenys"
   },
   "setup.default.voice.install": {
-    "label": "Įdiegti Omavoice"
+    "label": "Įdiegti"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM derinimas",

@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "選單列"
   },
-  "appearance.top-bar.hide": {
-    "label": "隱藏列"
-  },
-  "appearance.top-bar.show": {
-    "label": "顯示列"
-  },
   "appearance.top-bar.position": {
-    "label": "列位置"
+    "title": "列位置"
   },
   "appearance.top-bar.background": {
-    "label": "列背景"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "不透明列"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "玻璃列"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "透明列"
+    "title": "列背景"
   },
   "appearance.top-bar.indicators": {
-    "label": "列指示"
+    "title": "列指示"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "時鐘"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "頂部列"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "底部列"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "左側列"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "右側列"
-  },
   "appearance.windows.corners": {
-    "label": "視窗圓角"
+    "title": "視窗圓角"
   },
   "appearance.windows.corners.theme": {
-    "label": "主題圓角"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "直角"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "圓角"
+    "label": "主題"
   },
   "appearance.windows.transparency": {
-    "label": "視窗不透明度"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "不透明視窗"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "透明視窗"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "玻璃視窗"
+    "title": "視窗不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "螢幕保護程式"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dock 位置"
-  },
-  "appearance.dock.position.top": {
-    "label": "頂部 Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "底部 Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "左側 Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "右側 Dock"
+    "title": "Dock 位置"
   },
   "appearance.workspace-layout": {
     "label": "工作區配置",
@@ -340,10 +286,7 @@
     "label": "接收"
   },
   "trigger.tests.network-speedtest": {
-    "label": "網路測速"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "磁碟測速"
+    "label": "網路"
   },
   "setup.input": {
     "label": "輸入"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "外掛"
   },
-  "setup.plugin.enable": {
-    "label": "啟用外掛"
-  },
-  "setup.plugin.disable": {
-    "label": "停用外掛"
-  },
-  "setup.plugin.add": {
-    "label": "新增外掛"
-  },
-  "setup.plugin.clone": {
-    "label": "複製外掛"
-  },
   "setup.plugin.remove": {
-    "label": "移除外掛"
+    "label": "移除"
   },
   "setup.security": {
     "label": "安全性"
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox 控制器 (󰂯)"
+    "label": "Xbox 控制器"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "視窗"
   },
-  "appearance.windows.gaps-on": {
-    "label": "開啟視窗間距"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "關閉視窗間距"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "開啟單窗比例"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "按鍵綁定"
   },
-  "setup.keyboard.inputs": {
-    "label": "鍵盤輸入"
-  },
   "setup.keyboard.input-methods": {
     "label": "輸入法"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes 遊戲"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes 遊戲"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1303,21 +1201,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "移除"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1364,9 +1247,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1403,9 +1283,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock 顯示方式"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "顯示 Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "App 開啟時隱藏"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "隱藏 Dock"
+    "title": "Dock 顯示方式"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "停用 Dock"
   },
   "update.process.browser": {
     "label": "瀏覽器"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock 背景"
-  },
-  "appearance.dock.background.clear": {
-    "label": "透明 Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "玻璃質感 Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "自動 Dock"
+    "title": "Dock 背景"
   },
   "system.tiny": {
     "label": "重新開機進入 Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "發布 SSH 金鑰至 GitHub",
     "description": "建立這台電腦的 SSH 金鑰並加入 GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "撤銷 GitHub 上的 SSH 金鑰",
     "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰"
   },
   "setup.security.ssh.sync": {
-    "label": "從 GitHub 同步 SSH 金鑰",
     "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰"
   },
   "setup.security.ssh.sshd": {
-    "label": "允許 SSH 登入",
     "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "停止 SSH 登入",
     "description": "關閉 SSH 伺服器並關閉其連接埠"
   },
   "setup.security.ssh.switch": {
-    "label": "將 SSH 切換至 TPM",
     "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "關閉 gcr SSH Agent",
     "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent"
   },
   "appearance.voice-effect": {
@@ -1540,7 +1389,7 @@
     "label": "男聲"
   },
   "setup.default.voice.install": {
-    "label": "安裝 Omavoice"
+    "label": "安裝"
   },
   "setup.security.tpm": {
     "label": "TPM"

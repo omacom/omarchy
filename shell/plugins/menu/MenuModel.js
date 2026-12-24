@@ -173,13 +173,17 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
   var incoming = Array.isArray(rows) ? rows : []
   var nextItems = ({})
   var nextOrder = []
+  var trailing = []
 
   for (var i = 0; i < order.length; i++) {
     var id = order[i]
     var existing = source[id]
     if (!existing || existing.providerMenu === menuId) continue
     nextItems[id] = existing
-    nextOrder.push(id)
+    // Rows the menu file puts in this submenu, such as Font > Install, follow
+    // the list they act on, so the submenu opens on the list.
+    if (existing.parent === menuId) trailing.push(id)
+    else nextOrder.push(id)
   }
 
   for (var j = 0; j < incoming.length; j++) {
@@ -191,7 +195,7 @@ function swapProviderRows(items, itemOrder, menuId, rows) {
     nextOrder.push(row.id)
   }
 
-  return { items: nextItems, itemOrder: nextOrder }
+  return { items: nextItems, itemOrder: nextOrder.concat(trailing) }
 }
 
 function item(items, id) {

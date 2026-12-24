@@ -30,7 +30,7 @@ The bar itself is a plugin with no off state. There's always exactly one bar, so
 
 ## Adding a plugin someone else made
 
-Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for Omarchy shell plugins. A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL, from _Setup > Plugins > Add Plugin_ or the terminal:
+Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for Omarchy shell plugins. A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL, from _Setup > Plugins > Add_ or the terminal:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
@@ -67,7 +67,7 @@ This is my favorite part. If you want to change how a built-in widget behaves, d
 omarchy plugin clone omarchy.clock
 ```
 
-That copies the whole plugin into `~/.config/omarchy/plugins/dhh.clock` (your username, not mine), renames it to "My Clock", enables it, and switches the shell over from the built-in to your copy, keeping an existing bar widget's position and settings. Add `--edit` to open the new directory in your `$EDITOR` right away, which is what the menu's _Setup > Plugins > Clone Plugin_ does for you.
+That copies the whole plugin into `~/.config/omarchy/plugins/dhh.clock` (your username, not mine), renames it to "My Clock", enables it, and switches the shell over from the built-in to your copy, keeping an existing bar widget's position and settings. Add `--edit` to open the new directory in your `$EDITOR` right away, which is what the menu's _Setup > Plugins > Clone_ does for you.
 
 The username prefix keeps your clone's id yours, so sharing it doesn't collide with anyone else's. Anything that referred to `omarchy.clock` is routed to your clone, so nothing else needs updating. And if you make a mess of it, `omarchy plugin remove dhh.clock` puts the built-in back.
 

@@ -76,15 +76,15 @@ wait_until "appearance submenu is visible" 15 screen_contains "Theme"
 screenshot "success-menu-03-appearance-submenu"
 
 wtype -k Down -k Down -k Down -k Down -k Return
-wait_until "menu bar submenu is visible" 15 screen_contains "Position Bar"
+wait_until "menu bar submenu is visible" 15 screen_contains "Position"
 screenshot "success-menu-04-menu-bar-submenu"
 
-# Select Position Bar by label rather than row count: Hide Bar and Show Bar
+# Select Position by label rather than row count: Hide and Show
 # share the top slot while async menu guards settle.
-wtype "Position Bar"
+wtype "Position"
 sleep 1
 wtype -k Return
-wait_until "position submenu is visible" 15 screen_contains "Left Bar"
+wait_until "position submenu is visible" 15 screen_contains "Left"
 screenshot "success-menu-05-position-submenu"
 
 wtype -k Down -k Down -k Return

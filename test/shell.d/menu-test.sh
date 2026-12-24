@@ -362,13 +362,13 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['clear'], 'menu checks Clear Bar on the default config')
-  assertDeepEqual(checked({}), ['clear'], 'menu checks Clear Bar while no background is set')
-  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks Opaque Bar while the bar is opaque')
-  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks Glassy Bar while the bar is glassy')
-  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks Clear Bar while the bar has no background')
-  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks Clear Bar for a bar made transparent before backgrounds')
-  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks Opaque Bar for a bar explicitly opaque before backgrounds')
+  assertDeepEqual(checked(undefined), ['clear'], 'menu checks the bar\'s Clear on the default config')
+  assertDeepEqual(checked({}), ['clear'], 'menu checks the bar\'s Clear while no background is set')
+  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks the bar\'s Opaque while the bar is opaque')
+  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks the bar\'s Glassy while the bar is glassy')
+  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks the bar\'s Clear while the bar has no background')
+  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks the bar\'s Clear for a bar made transparent before backgrounds')
+  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks the bar\'s Opaque for a bar explicitly opaque before backgrounds')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -390,8 +390,8 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
-  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks the dock\'s Bottom while no position is set')
+  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks the dock\'s Left while the dock is on the left')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -554,6 +554,14 @@ assert(
   menu.swapProviderRows(firstProviderMerge.items, firstProviderMerge.itemOrder, 'style.font', providerRowsFor(['mono', 'serif']))
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
+)
+const staticFontRow = { id: 'style.font.install', kind: 'menu', parent: 'style.font', label: 'Install' }
+const staticProviderMerge = menu.swapProviderRows(
+  { ...nonAppItems, 'style.font.install': staticFontRow }, [...nonAppOrder, 'style.font.install'], 'style.font', providerRowsFor(['mono', 'serif'])
+)
+assert(
+  staticProviderMerge.itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif,style.font.install',
+  'provider rows come before the submenu\'s own static rows'
 )
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.

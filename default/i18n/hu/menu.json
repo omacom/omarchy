@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Menüsor"
   },
-  "appearance.top-bar.hide": {
-    "label": "Sáv elrejtése"
-  },
-  "appearance.top-bar.show": {
-    "label": "Sáv mutatása"
-  },
   "appearance.top-bar.position": {
-    "label": "Sáv helye"
+    "title": "Sáv helye"
   },
   "appearance.top-bar.background": {
-    "label": "Sáv háttere"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Átlátszatlan sáv"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Üveges sáv"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Átlátszó sáv"
+    "title": "Sáv háttere"
   },
   "appearance.top-bar.indicators": {
-    "label": "Sávjelzők"
+    "title": "Sávjelzők"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Óra"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Felső sáv"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Alsó sáv"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Bal sáv"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Jobb sáv"
-  },
   "appearance.windows.corners": {
-    "label": "Ablaksarkok"
+    "title": "Ablaksarkok"
   },
   "appearance.windows.corners.theme": {
-    "label": "Témasarkok"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Éles sarkok"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Lekerekített sarkok"
+    "label": "Téma"
   },
   "appearance.windows.transparency": {
-    "label": "Ablak átlátszósága"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Átlátszatlan ablakok"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Átlátszó ablakok"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Üveges ablakok"
+    "title": "Ablak átlátszósága"
   },
   "appearance.branding.screensaver": {
     "label": "Képernyővédő"
@@ -222,19 +180,7 @@
     "label": "Dokk"
   },
   "appearance.dock.position": {
-    "label": "Dokk helye"
-  },
-  "appearance.dock.position.top": {
-    "label": "Felső dokk"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Alsó dokk"
-  },
-  "appearance.dock.position.left": {
-    "label": "Bal dokk"
-  },
-  "appearance.dock.position.right": {
-    "label": "Jobb dokk"
+    "title": "Dokk helye"
   },
   "appearance.workspace-layout": {
     "label": "Munkaterület-kiosztás",
@@ -340,10 +286,7 @@
     "label": "Fogadás"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Hálózati sebességteszt"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Lemez sebességteszt"
+    "label": "Hálózat"
   },
   "setup.input": {
     "label": "Bevitel"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Bővítmények"
   },
-  "setup.plugin.enable": {
-    "label": "Bővítmény bekapcsolása"
-  },
-  "setup.plugin.disable": {
-    "label": "Bővítmény kikapcsolása"
-  },
-  "setup.plugin.add": {
-    "label": "Bővítmény hozzáadása"
-  },
-  "setup.plugin.clone": {
-    "label": "Bővítmény klónozása"
-  },
   "setup.plugin.remove": {
-    "label": "Bővítmény eltávolítása"
+    "label": "Eltávolítás"
   },
   "setup.security": {
     "label": "Biztonság"
@@ -748,7 +679,7 @@
     "label": "Diktálás"
   },
   "remove.service": {
-    "label": "Szolgáltatások",
+    "label": "Szolgáltatás",
     "title": "Eltávolítás"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox kontrollerek (󰂯)"
+    "label": "Xbox kontrollerek"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1032,12 +963,6 @@
   "appearance.windows": {
     "label": "Ablakok"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Ablakközök be"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Ablakközök ki"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-ablakos arány be"
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Billentyűparancsok"
   },
-  "setup.keyboard.inputs": {
-    "label": "Billentyűzetbemenetek"
-  },
   "setup.keyboard.input-methods": {
     "label": "Beviteli módok"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes játék"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes játékok"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1241,26 +1157,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1208,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1349,9 +1244,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1375,21 +1267,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Eltávolítás"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock láthatósága"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Dokk megjelenítése"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Elrejtés alkalmazásnál"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Dokk elrejtése"
+    "title": "Dock láthatósága"
   },
   "update.config.dock": {
     "label": "Dokkoló"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dokk letiltása"
   },
   "update.process.browser": {
     "label": "Böngésző"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock háttere"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Átlátszó Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Üveges Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatikus Dock"
+    "title": "Dock háttere"
   },
   "system.tiny": {
     "label": "Újraindítás Tiny módba",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH-kulcs közzététele GitHubon",
     "description": "A számítógép SSH-kulcsának létrehozása és hozzáadása a GitHubhoz"
   },
   "setup.security.ssh.revoke": {
-    "label": "SSH-kulcs visszavonása GitHubon",
     "description": "Ennek vagy egy elveszett számítógépnek az SSH-kulcsa törlése a GitHubról"
   },
   "setup.security.ssh.sync": {
-    "label": "SSH-kulcsok szinkronizálása GitHubról",
     "description": "A GitHubon lévő SSH-kulcsok bejelentkezhetnek ide, az onnan töröltek eltávolítása"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH-bejelentkezések engedélyezése",
     "description": "Más számítógépek bejelentkezhetnek ide SSH-n keresztül, engedélyezett kulccsal"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH-bejelentkezések leállítása",
     "description": "Az SSH-kiszolgáló kikapcsolása és portjának bezárása"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH átállítása TPM-re",
     "description": "A gcr SSH-ügynökének lecserélése a számítógép kulcsát tároló TPM-ügynökre"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH-ügynök kikapcsolása",
     "description": "A gcr SSH-ügynökének leállítása, hogy az SSH egy saját beállításút használjon"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Omavoice hangagy"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice telepítése"
+    "label": "Telepítés"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-hangolás",

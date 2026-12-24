@@ -89,29 +89,14 @@
   "appearance.top-bar": {
     "label": "Панель меню"
   },
-  "appearance.top-bar.hide": {
-    "label": "Сховати панель"
-  },
-  "appearance.top-bar.show": {
-    "label": "Показати панель"
-  },
   "appearance.top-bar.position": {
-    "label": "Положення панелі"
+    "title": "Положення панелі"
   },
   "appearance.top-bar.background": {
-    "label": "Фон панелі"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Непрозора панель"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Скляна панель"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Прозора панель"
+    "title": "Фон панелі"
   },
   "appearance.top-bar.indicators": {
-    "label": "Індикатори панелі"
+    "title": "Індикатори панелі"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Годинник"
@@ -158,41 +143,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Панель зверху"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Панель знизу"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Панель ліворуч"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Панель праворуч"
-  },
   "appearance.windows.corners": {
-    "label": "Кути вікон"
+    "title": "Кути вікон"
   },
   "appearance.windows.corners.theme": {
-    "label": "Кути теми"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Гострі кути"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Заокруглені кути"
+    "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "label": "Непрозорість вікон"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Непрозорі вікна"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Прозорі вікна"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Скляні вікна"
+    "title": "Непрозорість вікон"
   },
   "appearance.branding.screensaver": {
     "label": "Заставка"
@@ -222,19 +180,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Положення Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock зверху"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock знизу"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock ліворуч"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock праворуч"
+    "title": "Положення Dock"
   },
   "appearance.workspace-layout": {
     "label": "Схема робочого простору",
@@ -340,10 +286,7 @@
     "label": "Отримати"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Тест швидкості мережі"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Тест швидкості диска"
+    "label": "Мережа"
   },
   "setup.input": {
     "label": "Введення"
@@ -460,20 +403,8 @@
   "setup.plugin": {
     "label": "Плагіни"
   },
-  "setup.plugin.enable": {
-    "label": "Увімкнути плагін"
-  },
-  "setup.plugin.disable": {
-    "label": "Вимкнути плагін"
-  },
-  "setup.plugin.add": {
-    "label": "Додати плагін"
-  },
-  "setup.plugin.clone": {
-    "label": "Клонувати плагін"
-  },
   "setup.plugin.remove": {
-    "label": "Видалити плагін"
+    "label": "Видалити"
   },
   "setup.security": {
     "label": "Безпека"
@@ -748,7 +679,7 @@
     "label": "Диктування"
   },
   "remove.service": {
-    "label": "Служби",
+    "label": "Служба",
     "title": "Видалити"
   },
   "remove.development": {
@@ -840,7 +771,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Контролери Xbox (󰂯)"
+    "label": "Контролери Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -997,12 +928,6 @@
   "appearance.windows": {
     "label": "Вікна"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Проміжки вікон: увімк."
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Проміжки вікон: вимк."
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Пропорція 1 вікна: увімк."
   },
@@ -1101,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Комбінації клавіш"
   },
-  "setup.keyboard.inputs": {
-    "label": "Введення з клавіатури"
-  },
   "setup.keyboard.input-methods": {
     "label": "Методи введення"
   },
@@ -1155,7 +1077,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1105,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1223,9 +1142,6 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "install.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1243,21 +1159,6 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "Видалити"
-  },
-  "remove.ai.desktop.hermes": {
-    "label": "Hermes"
-  },
-  "remove.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "remove.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "remove.ai.desktop.claude": {
-    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1295,26 +1196,8 @@
   "install.ai.cli": {
     "label": "CLI"
   },
-  "install.ai.desktop.amp": {
-    "label": "Amp"
-  },
-  "install.ai.desktop.antigravity": {
-    "label": "Antigravity"
-  },
-  "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT"
-  },
-  "install.ai.desktop.claude": {
-    "label": "Claude"
-  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
-  },
-  "install.ai.desktop.herdr": {
-    "label": "Herdr"
-  },
-  "install.ai.desktop.hermes": {
-    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1364,9 +1247,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1403,9 +1283,6 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
-  "remove.ai.desktop.opencode": {
-    "label": "OpenCode"
-  },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1431,22 +1308,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Видимість Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Показати док"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ховати док у застосунку"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Сховати док"
+    "title": "Видимість Dock"
   },
   "update.config.dock": {
     "label": "Док"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Вимкнути док"
   },
   "update.process.browser": {
     "label": "Браузер"
@@ -1471,16 +1336,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Фон Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Прозорий Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Скляний Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Авто Dock"
+    "title": "Фон Dock"
   },
   "system.tiny": {
     "label": "Перезавантажити в Tiny",
@@ -1493,31 +1349,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Опублікувати ключ SSH на GitHub",
     "description": "Створити ключ SSH цього комп’ютера та додати його на GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Відкликати ключ SSH на GitHub",
     "description": "Видалити з GitHub ключ SSH цього або втраченого комп’ютера"
   },
   "setup.security.ssh.sync": {
-    "label": "Синхронізувати ключі SSH з GitHub",
     "description": "Дозволити вхід за ключами SSH із GitHub і прибрати видалені там"
   },
   "setup.security.ssh.sshd": {
-    "label": "Дозволити входи SSH",
     "description": "Дозволити іншим комп’ютерам входити на цей через SSH з авторизованим ключем"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Припинити входи SSH",
     "description": "Вимкнути сервер SSH і закрити його порт"
   },
   "setup.security.ssh.switch": {
-    "label": "Перемкнути SSH на TPM",
     "description": "Замінити агент SSH від gcr на агент TPM, що зберігає ключ цього комп’ютера"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Вимкнути агент SSH gcr",
     "description": "Зупинити агент SSH від gcr, щоб SSH використовував налаштований вами"
   },
   "appearance.voice-effect": {
@@ -1546,7 +1395,7 @@
     "label": "Мозок Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Встановити Omavoice"
+    "label": "Встановити"
   },
   "update.hardware.ram-tuning": {
     "label": "Налаштування RAM",
