@@ -404,7 +404,8 @@
       addEventListener('keydown', (event) => {
         if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
         if (state === 'help') {
-          event.preventDefault();
+          if (event.key === 'Shift') return;
+          if (event.key !== 'Tab') event.preventDefault();
           if (!event.repeat) show(_helpFrom);
           return;
         }
