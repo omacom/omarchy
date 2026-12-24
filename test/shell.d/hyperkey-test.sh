@@ -18,7 +18,7 @@ trap 'rm -rf "$scratch"' EXIT
 # may name a variant as in de(neo). Prints what each step leaves.
 # With ROUNDTRIP=1 the keymap first goes through the text apps receive.
 xkb_check() {
-  HOME="$scratch" OMARCHY_XKB="$ROOT/etc/xkb" python3 - "$@" <<'PY'
+  HOME="$scratch" XDG_CONFIG_HOME="$scratch" OMARCHY_XKB="$ROOT/etc/xkb" python3 - "$@" <<'PY'
 import ctypes, os, sys
 
 layout, options, *keys = sys.argv[1:]
@@ -46,9 +46,9 @@ xkb.xkb_keysym_get_name.argtypes = [ctypes.c_uint32, ctypes.c_char_p, ctypes.c_s
 class RuleNames(ctypes.Structure):
   _fields_ = [(name, ctypes.c_char_p) for name in ("rules", "model", "layout", "variant", "options")]
 
-# This checkout's XKB data first, then the system's. HOME is a scratch directory
-# and the XKB_DEFAULT_* names are ignored, so neither a user's ~/.config/xkb nor
-# the environment can change what is being tested.
+# This checkout's XKB data first, then the system's. HOME and XDG_CONFIG_HOME
+# are a scratch directory and the XKB_DEFAULT_* names are ignored, so neither a
+# user's ~/.config/xkb nor the environment can change what is being tested.
 context = xkb.xkb_context_new(1 | 2)
 xkb.xkb_context_include_path_append(context, os.environ["OMARCHY_XKB"].encode())
 xkb.xkb_context_include_path_append_default(context)
@@ -130,7 +130,7 @@ ROUNDTRIP=1 assert_xkb "apps get the same keymap: Hyper, compose and the way out
 assert_xkb "without the option Caps Lock still locks" \
   "Caps_Lock Lock Lock Caps_Lock Lock none" us omarchy:shift_caps_compose +caps -caps +caps -caps
 
-caps=$(HOME="$scratch" xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us --options omarchy:caps_hyper | grep -A5 'key <CAPS>')
+caps=$(HOME="$scratch" XDG_CONFIG_HOME="$scratch" xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us --options omarchy:caps_hyper | grep -A5 'key <CAPS>')
 [[ $caps == *"Hyper_L,"*"Multi_key,"*"Caps_Lock ]"* ]] || fail "xkbcli compiles the Hyper key option" "$caps"
 pass "xkbcli compiles the Hyper key option"
 
