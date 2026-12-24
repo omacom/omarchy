@@ -1346,6 +1346,11 @@ seen = pilot.messages[1]["content"].split("it says:")[0]
 assert seen.count("Battery ") == 6 and "More info" not in seen and seen.count('"Add to cart"') == 6, seen
 assert seen.count("Compare") == 3 and seen.count("Load image") == 3 and '"Load image 8 in view"' in seen and 'button "17"' in seen, seen
 
+# A field put where no person finds it is not listed, while a link shown to those who reach it by keyboard is.
+html("<div style='position:absolute;left:-5000px' aria-hidden=true><input name=b_1a2b></div>"
+     "<a href='#main' style='position:absolute;left:-5000px'>Skip to content</a><input aria-label=Email>")
+assert [c["name"] for c in run("controls", "--all")["controls"]] == ["Skip to content", "Email"]
+
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")

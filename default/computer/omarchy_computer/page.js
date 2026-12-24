@@ -277,6 +277,9 @@
       for (const el of controls(document)) {
         const r = box(stand(el))
         if (!r) continue
+        // Off the page's start, where no scrolling reaches, and hidden from screen readers too: a field nobody is meant
+        // to fill in, which has a form thrown away when it is.
+        if ((r.right + scrollX <= 0 || r.bottom + scrollY <= 0) && el.closest("[aria-hidden=true]")) continue
         const e = { role: role(el), name: name(el) }
         if (!e.name && e.role === "control") continue
         // A control inside one with the same name, such as a button inside a link, is listed once.
