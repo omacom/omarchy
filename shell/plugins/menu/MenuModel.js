@@ -42,7 +42,8 @@ function normalizeItem(id, raw) {
     disabled: value.disabled || "",
     alt: value.alt || "",
     ctrl: value.ctrl || "",
-    important: value.important === true
+    important: value.important === true,
+    localSearch: value.localSearch === true
   }
 }
 
@@ -113,7 +114,7 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
   }
 
   if (!nextItems.root) {
-    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "", important: false }
+    nextItems.root = { id: "root", parent: "", kind: "menu", icon: "", iconFont: "", label: (typeof rootLabel === "string" && rootLabel) ? rootLabel : "Go", title: "", target: "", description: "", aliases: [], searchTerms: [], when: "", checked: "", disabled: "", action: "", provider: "", alt: "", ctrl: "", important: false, localSearch: false }
     nextOrder.unshift("root")
   }
   for (var k3 = 0; k3 < nextOrder.length; k3++) nextItems[nextOrder[k3]].order = k3
@@ -400,9 +401,10 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
-function matchesQuery(entry, query, visible) {
+function matchesQuery(entry, query, visible, activeMenu) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
+  if (entry.localSearch && entry.parent !== activeMenu) return false
 
   var nameText = nameSearchText(entry)
   var descriptionText = String(entry.description || "").toLowerCase()
@@ -503,6 +505,7 @@ var GUARD_READERS = [
   "omarchy-hyprland-workspace-layout-default",
   "omarchy-region",
   "omarchy-shell notifications isDnd",
+  "omarchy-theme-bg-loops",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",
   "omarchy-voice effect --current"
