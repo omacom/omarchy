@@ -100,7 +100,7 @@ write_stub pkexec 'exec "$@"'
 write_pacman_conf() {
   local server=$1
 
-  printf '[omarchy]\nServer = %s\n\n[core]\nInclude = /etc/pacman.d/mirrorlist\n' "$server" >"$target_etc/pacman.conf"
+  printf '[omarchy]\nServer = %s\n\n[core]\nInclude = %s\n' "$server" "$target_etc/pacman.d/mirrorlist" >"$target_etc/pacman.conf"
 }
 
 write_mirrorlist() {
@@ -179,6 +179,25 @@ status=$?
 set -e
 [[ $output == *"sudo omarchy refresh pacman rc"* ]] || fail "repair names the machine's own channel"
 pass "repair names the rc channel, not the platform default"
+
+# balousen's report (#22898 review): a mirrorlist that delegates its servers
+# through Include= resolves to the paired mirror under pacman, so stable and rc
+# machines must not be refused for it. Needs pacman-conf, the resolver.
+if command -v pacman-conf >/dev/null; then
+  write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
+  printf 'Include = %s\n' "$target_etc/pacman.d/mirrors.list" >"$target_etc/pacman.d/mirrorlist"
+  printf 'Server = https://stable-mirror.omarchy.org/$repo/os/$arch\n' >"$target_etc/pacman.d/mirrors.list"
+  printf '[options]\nArchitecture = auto\n\n[omarchy]\nServer = https://pkgs.omarchy.org/stable/$arch\n\n[core]\nInclude = %s\n' \
+    "$target_etc/pacman.d/mirrorlist" >"$target_etc/pacman.conf"
+  set +e
+  output=$(run_helper 2>&1)
+  status=$?
+  set -e
+  (( status == 0 )) || fail "an Include-delegated mirrorlist resolving to the paired mirror must pass"
+  pass "Include-delegated mirrorlist resolves like pacman and passes"
+  write_mirrorlist 'https://stable-mirror.omarchy.org/$repo/os/$arch'
+fi
+write_pacman_conf 'https://pkgs.omarchy.org/stable/$arch'
 
 # The pacman-conf authority path, in the layout the shipped
 # add-custom-repo.sample produces: the foreign repository's whole section lives
