@@ -186,3 +186,104 @@ for flag in -h --help; do
   [[ ! -e $(desktop_for "$flag") ]] || fail "$flag does not create a launcher"
 done
 pass "webapp and tui install/remove commands print usage for -h and --help"
+
+desktop=$(desktop_for "Sunshine Admin")
+
+repair_sunshine() {
+  HOME="$home" "$ROOT/bin/omarchy-webapp-repair-sunshine" >/dev/null
+}
+
+write_desktop() {
+  cat >"$desktop" <<DESKTOP
+[Desktop Entry]
+Name=Sunshine Admin
+Exec=omarchy-launch-webapp https://localhost:47990 --ignore-certificate-errors
+Type=Application
+Actions=Documentation;
+
+[Desktop Action Documentation]
+Name=Documentation
+Exec=omarchy-launch-webapp https://docs.lizardbyte.dev/projects/sunshine/
+DESKTOP
+}
+
+write_desktop
+# The installer creates the shortcut executable (omarchy-webapp-install chmod +x),
+# so model that and assert the repair keeps the exact mode. The old mv-from-mktemp
+# plus chmod +x forced it to 0700, dropping group/other bits.
+chmod 0755 "$desktop"
+mode_before=$(stat -c %a "$desktop")
+repair_sunshine
+
+mode_after=$(stat -c %a "$desktop")
+[[ $mode_after == "$mode_before" ]] ||
+  fail "repair preserves the shortcut's file mode" "before=$mode_before after=$mode_after"
+pass "repair preserves the shortcut's file mode ($mode_after)"
+
+# The atomic-rename repair stages a temp beside the original; it must not leave
+# one behind on success.
+shopt -s nullglob
+leftover=("$desktop."*)
+shopt -u nullglob
+(( ${#leftover[@]} == 0 )) ||
+  fail "repair leaves no staging temp behind" "${leftover[*]}"
+pass "repair leaves no staging temp behind"
+
+grep -qxF "Exec=omarchy-launch-webapp https://localhost:47990" "$desktop" ||
+  fail "repair strips the flag from the entry's own Exec line" "$(cat "$desktop")"
+pass "repair strips the flag from the entry's own Exec line"
+
+grep -qxF "Exec=omarchy-launch-webapp https://docs.lizardbyte.dev/projects/sunshine/" "$desktop" ||
+  fail "repair leaves a desktop action's Exec line alone" "$(cat "$desktop")"
+pass "repair leaves a desktop action's Exec line alone"
+
+# Rerunning must not change a file it has already repaired.
+before=$(cat "$desktop")
+repair_sunshine
+[[ $before == "$(cat "$desktop")" ]] ||
+  fail "repair is idempotent" "$(diff <(printf '%s' "$before") "$desktop" || true)"
+pass "repair is idempotent"
+
+# The repair replaces the file, so anything the user or an administrator set on
+# it beyond the mode has to come along: a POSIX ACL is the case that costs
+# access when it is dropped.
+if ! command -v setfacl >/dev/null || ! command -v getfacl >/dev/null; then
+  skip "repair preserves an ACL on the shortcut (no setfacl)"
+else
+  write_desktop
+  chmod 0755 "$desktop"
+  if ! setfacl -m u:"$(id -un)":rw- "$desktop" 2>/dev/null; then
+    skip "repair preserves an ACL on the shortcut (filesystem refuses ACLs)"
+  else
+    acl_before=$(getfacl -pc "$desktop" 2>/dev/null)
+    repair_sunshine
+    acl_after=$(getfacl -pc "$desktop" 2>/dev/null)
+    [[ $acl_before == "$acl_after" ]] ||
+      fail "repair preserves an ACL on the shortcut" "$(diff <(printf '%s' "$acl_before") <(printf '%s' "$acl_after") || true)"
+    grep -qxF "Exec=omarchy-launch-webapp https://localhost:47990" "$desktop" ||
+      fail "command repairs a shortcut carrying an ACL" "$(cat "$desktop")"
+    pass "repair preserves an ACL on the shortcut"
+  fi
+fi
+
+# The installer's shortcut is writable, but a user or a deployment may have made
+# theirs read-only. Copying the mode onto the stage before writing it made the
+# stage read-only too, and the repair failed on a file it was meant to fix.
+write_desktop
+chmod 0444 "$desktop"
+repair_sunshine
+grep -qxF "Exec=omarchy-launch-webapp https://localhost:47990" "$desktop" ||
+  fail "command repairs a read-only shortcut" "$(cat "$desktop")"
+[[ $(stat -c %a "$desktop") == 444 ]] ||
+  fail "repair leaves a read-only shortcut read-only" "$(stat -c %a "$desktop")"
+pass "command repairs a read-only shortcut and keeps it read-only"
+chmod 0755 "$desktop"
+
+write_desktop
+mv "$desktop" "$tmpdir/managed"
+ln -s "$tmpdir/managed" "$desktop"
+before=$(cat "$desktop")
+repair_sunshine
+[[ -L $desktop && $(cat "$desktop") == "$before" ]] ||
+  fail "repair preserves a managed shortcut and its target"
+pass "repair leaves a symlinked shortcut to its owner"
