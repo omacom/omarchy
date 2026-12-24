@@ -28,7 +28,8 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
+# A command run straight over SSH has no OMARCHY_PATH.
+sys.path.insert(0, os.path.join(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy", "default", "omarchy"))
 from pacman_progress import UNITS, PacmanProgress, follow  # noqa: E402
 
 GLYPH_INSTALL = "\U000f01da"
