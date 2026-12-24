@@ -63,9 +63,9 @@ if (( ${#packages[@]} == 0 )); then
 fi
 
 if (( EUID == 0 )); then
-  pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
+  pacman -S --noconfirm --needed -- "${packages[@]}" || exit
 else
-  sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
+  sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit
 fi
 
 for pkg in "${packages[@]}"; do
