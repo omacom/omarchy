@@ -74,4 +74,7 @@ assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still 
 
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
+
+const accentedEntries = [{ name: 'Configuración', genericName: '', comment: 'Ajustes del café', keywords: [], id: 'org.example.Settings.desktop' }, ...entries]
+assertDeepEqual(search.sortedEntries(accentedEntries, 'configuracion cafe').map(row => search.entryName(row.entry)), ['Configuración'], 'app search ignores accents')
 JS
