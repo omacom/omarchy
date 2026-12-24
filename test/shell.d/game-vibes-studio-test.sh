@@ -710,12 +710,17 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
     { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
   ]);
-  // Its answer comes in two pieces, split inside the é.
+  // Its answer comes in two pieces, split inside the é. The second waits until
+  // the studio has read the first (nothing left in stdout's send queue).
   const answer = Buffer.from(JSON.stringify({ type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Café polished.' } }) + '\n');
   const split = answer.indexOf('é') + 1;
   fs.writeFileSync(path.join(streamBin, 'answer-1'), answer.subarray(0, split));
   fs.writeFileSync(path.join(streamBin, 'answer-2'), answer.subarray(split));
-  fs.appendFileSync(path.join(streamBin, 'opencode'), `cat "${streamBin}/answer-1"; sleep 0.2; cat "${streamBin}/answer-2"\n`);
+  fs.appendFileSync(path.join(streamBin, 'opencode'), `cat "${streamBin}/answer-1"
+python3 -c 'import fcntl, struct, termios, time
+while struct.unpack("i", fcntl.ioctl(1, termios.TIOCOUTQ, bytes(4)))[0]: time.sleep(0.01)'
+cat "${streamBin}/answer-2"
+`);
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
