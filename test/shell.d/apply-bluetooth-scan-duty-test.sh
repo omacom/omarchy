@@ -52,6 +52,14 @@ run_with $'[LE]\nScanWindowDiscovery=0x0012\n'
 [[ ! -f $restarts ]] || fail "nothing restarts when the scan is set explicitly"
 pass "an explicit scan setting is left alone"
 
+run_with $'[LE]\nScanIntervalDiscovery=0x0060\n' --check
+[[ $(le_scan) == "ScanIntervalDiscovery=0x0060" && ! -f $restarts ]] || fail "--check leaves an explicit setting alone"
+
+status=0
+run_with $'[General]\nScanWindowDiscovery=0x0012\n[LE]\n#ScanIntervalDiscovery=\n' --check || status=$?
+(( status == 1 )) && [[ -z $(le_scan) && ! -f $restarts ]] || fail "--check reports an unset scan duty without applying it"
+pass "--check detects when a scan setting is already in place"
+
 # The keys in another section are not the [LE] setting.
 run_with $'[General]\nScanWindowDiscovery=0x0012\n' --no-restart
 [[ $(le_scan) == "$quarter" ]] || fail "a missing [LE] section is created"

@@ -48,7 +48,9 @@ current=$(awk '
   section == "[LE]" && /^[[:space:]]*Scan(Interval|Window)Discovery[[:space:]]*=/ { print; exit }
 ' "$conf")
 
-if [[ -n $current ]]; then
+if [[ ${1:-} == "--check" ]]; then
+  [[ -n $current ]]
+elif [[ -n $current ]]; then
   echo "The Bluetooth LE discovery scan is already set ($current); leaving it."
 else
   echo "Lowering the Bluetooth LE discovery scan duty to a quarter."
