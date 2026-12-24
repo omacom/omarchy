@@ -22,6 +22,7 @@
   "agents.homeFailed": "新しいアカウント用のホームを設定できませんでした。",
   "agents.installCliFailed": "%1 CLIのインストールが完了しませんでした。",
   "agents.installingCli": "%1 CLIをインストール中…",
+  "agents.installingDesktop": "デスクトップアプリをインストール中…",
   "agents.instructionsBackedUp": "古いエージェントの指示をバックアップとして残しました",
   "agents.keyRefused": "%1 がそのキーを受け付けませんでした。",
   "agents.keyUnchecked": "%1 に接続してそのキーを確認できませんでした。しばらくしてからもう一度お試しください。",

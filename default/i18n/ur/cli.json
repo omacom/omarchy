@@ -23,6 +23,7 @@
   "agents.homeFailed": "نئے اکاؤنٹ کے لیے ہوم ترتیب نہیں دی جا سکی۔",
   "agents.installCliFailed": "%1 CLI انسٹال مکمل نہیں ہوا۔",
   "agents.installingCli": "%1 CLI انسٹال ہو رہا ہے…",
+  "agents.installingDesktop": "ڈیسک ٹاپ ایپ انسٹال ہو رہی ہے…",
   "agents.instructionsBackedUp": "آپ کی پرانی ایجنٹ ہدایات بیک اپ کے طور پر محفوظ کر لیں",
   "agents.keyRefused": "%1 نے وہ کی قبول نہیں کی۔",
   "agents.keyUnchecked": "%1 تک رسائی نہیں ہو سکی تاکہ کی جانچی جا سکے۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",

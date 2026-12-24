@@ -23,6 +23,7 @@
   "agents.homeFailed": "Kunne ikke opsætte et hjem til den nye konto.",
   "agents.installCliFailed": "Installationen af %1 CLI blev ikke fuldført.",
   "agents.installingCli": "Installerer %1 CLI…",
+  "agents.installingDesktop": "Installerer desktop-appen…",
   "agents.instructionsBackedUp": "Beholdt dine gamle agentinstruktioner som sikkerhedskopier",
   "agents.keyRefused": "%1 accepterede ikke den nøgle.",
   "agents.keyUnchecked": "Kunne ikke nå %1 for at tjekke den nøgle. Prøv igen om lidt.",

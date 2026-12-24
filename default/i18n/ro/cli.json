@@ -24,6 +24,7 @@
   "agents.homeFailed": "Nu s-a putut crea directorul principal pentru contul nou.",
   "agents.installCliFailed": "Instalarea CLI-ului %1 nu s-a finalizat.",
   "agents.installingCli": "Se instalează CLI-ul %1…",
+  "agents.installingDesktop": "Se instalează aplicația desktop…",
   "agents.instructionsBackedUp": "Instrucțiunile vechi ale agentului au fost păstrate ca copii de rezervă",
   "agents.keyRefused": "%1 nu a acceptat cheia aceea.",
   "agents.keyUnchecked": "Nu s-a putut contacta %1 pentru a verifica acea cheie. Încearcă din nou într-un moment.",

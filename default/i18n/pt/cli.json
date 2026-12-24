@@ -24,6 +24,7 @@
   "agents.homeFailed": "Não foi possível configurar a pasta pessoal da nova conta.",
   "agents.installCliFailed": "A instalação do CLI do %1 não terminou.",
   "agents.installingCli": "A instalar o CLI do %1…",
+  "agents.installingDesktop": "A instalar a aplicação de ambiente de trabalho…",
   "agents.instructionsBackedUp": "As suas instruções antigas do agente foram guardadas como cópias de segurança",
   "agents.keyRefused": "%1 não aceitou essa chave.",
   "agents.keyUnchecked": "Não foi possível contactar %1 para verificar essa chave. Tente novamente daqui a pouco.",

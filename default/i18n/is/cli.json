@@ -23,6 +23,7 @@
   "agents.homeFailed": "Ekki tókst að setja upp heimili fyrir nýja reikninginn.",
   "agents.installCliFailed": "Uppsetning %1 CLI kláraðist ekki.",
   "agents.installingCli": "Set upp %1 CLI…",
+  "agents.installingDesktop": "Set upp skjáborðsforritið…",
   "agents.instructionsBackedUp": "Geymdi gömlu fyrirmæli umboðsmannsins sem öryggisafrit",
   "agents.keyRefused": "%1 samþykkti ekki þann lykil.",
   "agents.keyUnchecked": "Ekki tókst að ná í %1 til að athuga lykilinn. Reyndu aftur eftir smástund.",
