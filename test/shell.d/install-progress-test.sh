@@ -42,6 +42,7 @@ wait-for-log '--progress|40|' || exit 1
 for pass in nøgler integritet indlæser konflikter plads; do
   printf '( 0/12) %s  [----]   0%%\r(12/12) %s  [####] 100%%\r\n' "$pass" "$pass"
 done
+printf ':: Behandler pakkeændringer...\r\n'
 printf '( 6/12) installerer blender [----]   0%%\r( 6/12) installerer blender [####] 100%%\r\n'
 wait-for-log '--progress|92|' || exit 1
 # Blender, and a dependency with an app of its own.
