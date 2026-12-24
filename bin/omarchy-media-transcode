@@ -120,6 +120,28 @@ transcode_video() {
   esac
 }
 
+# Give a finished video the next free name, as Files does, never replacing a
+# file that is already there. Prints the name it got.
+publish_video() {
+  local encoded="$1" output="$2"
+  local candidate="$output" n=2
+
+  while [[ -e $candidate || -L $candidate ]]; do
+    candidate="${output%.*}-$n.${output##*.}"
+    (( n += 1 ))
+  done
+
+  mv --update=none-fail -- "$encoded" "$candidate" && printf '%s' "$candidate"
+}
+
+# Started from the menu there is no terminal to show the error, so say it.
+transcode_failed() {
+  local status=$?
+
+  omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n transcode.failed)" --body-text "$(basename -- "$1")"
+  exit "$status"
+}
+
 copy_to_clipboard() {
   local output="$1"
   local uri
@@ -127,6 +149,9 @@ copy_to_clipboard() {
   uri="file://$(jq -rn --arg path "$(realpath -- "$output")" '$path | split("/") | map(@uri) | join("/")')"
   printf '%s\n' "$uri" | wl-copy --type text/uri-list
 }
+
+# Global, so the EXIT trap can still read it once main has returned.
+staging=""
 
 main() {
   local input="" format="" resolution="" search_path=""
@@ -172,7 +197,7 @@ main() {
   [[ -n $input ]] || return 1
   [[ -f $input ]] || { echo "File not found: $input" >&2; return 1; }
 
-  type=$(media_type "$input")
+  type=$(media_type "$input") || transcode_failed "$input"
 
   if [[ -z $format ]]; then
     if [[ $type == "picture" ]]; then
@@ -213,11 +238,19 @@ main() {
 
   if [[ $type == "video" ]]; then
     omarchy-notification-send -u low -g  "$(omarchy-i18n transcode.working)" "$(omarchy-i18n transcode.workingBody "$(basename -- "$input")" "$format" "$resolution")"
-    transcode_video "$input" "$format" "$resolution" "$output"
+
+    # Encode in a hidden folder beside the output, so a run that fails or is
+    # stopped leaves nothing at the output's name.
+    trap 'rm -rf -- "$staging"' EXIT
+    trap 'exit 130' INT
+    staging=$(mktemp -d -- "$(dirname -- "$output")/.transcode.XXXXXX") || transcode_failed "$input"
+    transcode_video "$input" "$format" "$resolution" "$staging/video.$format" || transcode_failed "$input"
+    output=$(publish_video "$staging/video.$format" "$output") || transcode_failed "$input"
+
     copy_to_clipboard "$output"
     omarchy-notification-send -g  "$(omarchy-i18n transcode.done "$resolution" "$format")" "$(omarchy-i18n transcode.saved)"
   else
-    transcode_picture "$input" "$format" "$resolution" "$output"
+    transcode_picture "$input" "$format" "$resolution" "$output" || transcode_failed "$input"
     copy_to_clipboard "$output"
     omarchy-notification-send -g  "$(omarchy-i18n transcode.done "$resolution_label" "$format")" "$(omarchy-i18n transcode.saved)"
   fi

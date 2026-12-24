@@ -91,7 +91,7 @@ The decoded value goes to the clipboard and nowhere else. It isn't printed, it i
 
 A 4K screen recording or a raw HEIC off your phone is often too big to just send. `Super + Ctrl + .` (or _Trigger > Transcode_) fixes that. It offers you a fuzzy file picker over `~/Pictures` and `~/Videos`, then asks for a format and a size.
 
-Pictures go to jpg or png at high, medium, or low, which cap the width at 3160, 2160, and 1080 pixels. Videos go to mp4 or an animated gif at 4k, 1080p, or 720p. The converted file is written next to the original with the resolution in the name (`demo-1080p.mp4`), and the path is copied to the clipboard as a file URI, so you can paste it directly into an app that takes file drops.
+Pictures go to jpg or png at high, medium, or low, which cap the width at 3160, 2160, and 1080 pixels. Videos go to mp4 or an animated gif at 4k, 1080p, or 720p. The converted file is written next to the original with the resolution in the name (`demo-1080p.mp4`, or `demo-1080p-2.mp4` when that video is already there), and the path is copied to the clipboard as a file URI, so you can paste it directly into an app that takes file drops.
 
 It works from the terminal too, if you already know what you want: `omarchy transcode ~/Videos/demo.mov mp4 1080p`. There's also `omarchy transcode ascii`, which turns an image into ASCII art. That one's mostly for [branding](42-branding.md).
 

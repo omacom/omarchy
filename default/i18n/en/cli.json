@@ -515,6 +515,7 @@
   "timezone.suggest": "Switch to %1 time?",
   "timezone.switch": "Switch timezone",
   "transcode.done": "Transcoded to %1 %2",
+  "transcode.failed": "Transcoding failed",
   "transcode.pickInput": "Transcode picture or video",
   "transcode.qualityHigh": "high",
   "transcode.qualityLow": "low",
