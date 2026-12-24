@@ -16,7 +16,9 @@ if [[ -s $config_file ]]; then
     | if (.disabledPlugins | type) == "array" then .disabledPlugins |= map(rename) end
   ' "$config_file" >"$tmp" || { rm -f "$tmp"; exit 1; }
   if ! jq -e --slurpfile new "$tmp" '. == $new[0]' "$config_file" >/dev/null; then
-    omarchy-config-replace "$tmp" "$config_file" || { rm -f "$tmp"; exit 1; }
+    # A read-only, externally managed config must not hold back later migrations.
+    omarchy-config-replace "$tmp" "$config_file" ||
+      echo "Rename omacom.elsewhen to omarchy.elsewhen in $config_file where it is managed" >&2
   fi
   rm -f "$tmp"
 fi
