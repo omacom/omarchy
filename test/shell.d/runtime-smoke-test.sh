@@ -237,6 +237,7 @@ Item {
   property string activePowerProfile: "balanced"
   property int chargeLimitSignals: 1
   property int refreshCalls: 0
+  property int usageUpdates: 0
 
   function refreshPowerProfile() {
     root.refreshCalls++
@@ -250,7 +251,8 @@ Item {
     target: "acme-battery-clone-service"
 
     function updateUsage(): string {
-      root.usage = ({ "101": { screen: 1800, plugged: 300, start: 76, end: 70 } })
+      root.usageUpdates++
+      root.usage = ({ "101": { screen: 1200 + root.usageUpdates * 600, plugged: 300, start: 76, end: 70 } })
       root.chargeLimitSignals++
       return "ok"
     }
@@ -1224,13 +1226,13 @@ jq -e '.refreshCalls == 2 and .activePowerProfile == "performance-2" and .charge
   fail_with_log "battery clone fixture could not update usage for replacement-bar proxies"
 battery_proxy_after_usage=$(scratch_ipc acme-review-bar probeBatteryProxy)
 jq -e '
-  .barUsage["101"].screen == 1800 and
+  .barUsage["101"].screen == 2400 and
   .barChargeLimitSignals == 3 and
-  .powerUsage["101"].screen == 1800 and
+  .powerUsage["101"].screen == 2400 and
   .powerChargeLimitSignals == 3
 ' <<<"$battery_proxy_after_usage" >/dev/null || {
   printf 'Replacement-bar battery proxy after usage update: %s\n' "$battery_proxy_after_usage" >&2
-  fail_with_log "replacement-bar battery proxies track live charge-limit updates"
+  fail_with_log "replacement-bar battery proxies track live usage and charge-limit updates"
 }
 
 media_summon_probe=$(scratch_ipc acme-review-bar probeMediaWidgetSummon)
