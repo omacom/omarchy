@@ -271,6 +271,22 @@ drop_stale_limine_entries() {
   ' "$conf" >"$conf.new" && mv "$conf.new" "$conf"
 }
 
+# The old system's temp files. Swap @tmp atomically so a failure never leaves
+# a factory root without the subvolume its fstab mounts; the finish worker
+# deletes every @omarchy-old-*, also on a factory root that predates @tmp.
+retire_tmp() {
+  if [[ -d $TOP_MNT/@tmp ]]; then
+    local next=$TOP_MNT/@tmp-next
+    btrfs subvolume create "$next" >>"$LOG_FILE" 2>&1 && chmod 1777 "$next" &&
+      mv -T --exchange "$next" "$TOP_MNT/@tmp" &&
+      mv "$next" "$TOP_MNT/@omarchy-old-tmp-$(date +%s)" ||
+      log "Could not replace @tmp; keeping existing @tmp"
+  elif grep -qs 'subvol=/\?@tmp' "$TOP_MNT/@/etc/fstab"; then
+    btrfs subvolume create "$TOP_MNT/@tmp" >>"$LOG_FILE" 2>&1 && chmod 1777 "$TOP_MNT/@tmp" ||
+      log "Could not create @tmp; from a live USB, create it if the factory system does not boot"
+  fi
+}
+
 # The boot store and the roots snapshot restores replaced hold the old system:
 # its boot images, its signing key, and the seller's files in a replaced root.
 # The finish worker comes from the factory root, which predates them, so they go
@@ -1042,6 +1058,7 @@ stage_full_reset() {
   swap_done=1
   commit_next_boot
   retire_boot_store
+  retire_tmp
   sync
 
   # The boot package that prepared the reset gets the key on standard input,

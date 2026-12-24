@@ -1,0 +1,74 @@
+#!/bin/bash
+
+# omarchy:summary=Keep /tmp on disk in its own btrfs subvolume, from the next boot
+# omarchy:group=apply
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# systemd mounts /tmp as a tmpfs capped at half the RAM, which builds and
+# agents fill. An fstab entry replaces that mount. The subvolume keeps temp
+# files out of the root's snapshots. Skips a machine whose /tmp was already
+# customized, or whose root isn't the btrfs @ subvolume Omarchy installs.
+
+set -euo pipefail
+
+if awk '$1 !~ /^#/ && ($2 ~ /^\/tmp(\/|$)/ || $4 ~ /(^|,)subvol=\/?@tmp(,|$)/) { found = 1 } END { exit !found }' /etc/fstab ||
+  [[ -L /tmp ||
+    -L /etc/systemd/system/tmp.mount || -e /etc/systemd/system/tmp.mount || -d /etc/systemd/system/tmp.mount.d ||
+    -L /usr/local/lib/systemd/system/tmp.mount || -e /usr/local/lib/systemd/system/tmp.mount || -d /usr/local/lib/systemd/system/tmp.mount.d ]]; then
+  exit 0
+fi
+
+# The root's own entry, moved to @tmp. Drop subvolid= (which would select the
+# root whatever subvol= says), x-systemd.growfs (the root's job already grows
+# the filesystem), and swap noatime for relatime so systemd-tmpfiles' 10-day
+# cleanup still sees recent reads.
+entry=$(awk 'BEGIN { OFS = "\t" }
+  $1 !~ /^#/ && $2 == "/" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@(,|$)/ {
+    count = split($4, options, ",")
+    kept = "relatime,nosuid,nodev,subvol=/@tmp"
+    for (i = count; i > 0; i--) {
+      if (options[i] !~ /^subvol(id)?=|^(noatime|nodiratime|relatime|nosuid|nodev|x-systemd\.growfs)$/) {
+        kept = options[i] "," kept
+      }
+    }
+    print $1, "/tmp", "btrfs", kept, 0, 0
+    exit
+  }' /etc/fstab)
+[[ -n $entry ]] || exit 0
+
+# Only run against a real btrfs root, not a Limine snapshot overlay.
+device=$(findmnt -n -t btrfs -o SOURCE --mountpoint / 2>/dev/null || true)
+[[ -n $device ]] || exit 0
+
+if (( EUID != 0 )); then
+  if [[ ! -t 0 ]] && ! sudo -n true 2>/dev/null; then
+    echo "Waiting for sudo authorization to move /tmp to disk. Run omarchy update as a wheel user." >&2
+    exit 75
+  fi
+  exec sudo "$0" "$@"
+fi
+
+TOP=/run/omarchy-apply-tmp
+mkdir -p "$TOP"
+mount -t btrfs -o subvolid=5 "${device%%\[*}" "$TOP"
+trap 'umount "$TOP"; rmdir "$TOP"' EXIT
+if [[ -e $TOP/@tmp ]]; then
+  btrfs subvolume show "$TOP/@tmp" >/dev/null 2>&1 || exit 0
+else
+  btrfs -q subvolume create "$TOP/@tmp"
+fi
+chmod 1777 "$TOP/@tmp"
+
+# Empty /tmp on boot only, leaving /usr/lib/tmpfiles.d/tmp.conf (or any admin
+# /etc/tmpfiles.d/tmp.conf) to manage age-based cleanup while running.
+if [[ ! -e /etc/tmpfiles.d/omarchy-tmp.conf ]]; then
+  cat >/etc/tmpfiles.d/omarchy-tmp.conf <<'CONF'
+# Empty /tmp at boot, as a tmpfs would (omarchy-apply-tmp)
+R! /tmp/*
+R! /tmp/.*
+CONF
+fi
+
+printf '\n# Temporary files on disk (omarchy-apply-tmp)\n%s\n' "$entry" >>/etc/fstab
+echo "/tmp moves to disk at the next boot"
