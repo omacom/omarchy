@@ -2,10 +2,12 @@
 
 # omarchy:summary=Install Zed Editor and configure it with the current Omarchy theme
 
+set -e
+
 echo "Installing Zed Editor..."
 omarchy-pkg-add zed omazed
 
 # Apply Omarchy theme to Zed
 omazed setup
 
-setsid uwsm-app -- gtk-launch dev.zed.Zed >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch dev.zed.Zed >/dev/null 2>&1 &

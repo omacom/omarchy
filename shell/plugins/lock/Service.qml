@@ -11,6 +11,7 @@ Item {
   id: root
 
   property var shell: null
+  property var publishSessionLocked: null
   property string omarchyPath: ""
 
   readonly property string home: Quickshell.env("HOME")
@@ -22,6 +23,25 @@ Item {
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
+  // The reader has a finger and is matching it. pam_fprintd says nothing until
+  // the verdict, and a match-on-chip reader (a Mac's Touch ID, behind its
+  // Secure Enclave) takes a moment, so without this the touch looks ignored.
+  property bool fingerprintScanning: false
+  // The reader has just rejected a finger. pam_fprintd retries on its own,
+  // so one wrong finger otherwise goes quietly back to waiting; only the
+  // final lockout showed.
+  property bool fingerprintRejected: false
+  // Counts rejections, so each one is shown even when the next lands while
+  // the last one's red is still up: the flag above doesn't change then.
+  property int fingerprintRejectCount: 0
+  // A finger on the reader, or the moment after a rejection, holds the idle
+  // blank as a password check does: the countdown otherwise ran on through
+  // the match and the retry, and the panel went dark under the finger.
+  readonly property bool fingerprintHoldsDisplay: fingerprintScanning || fingerprintRejected
+  // fprintd is watched while locked with a reader enrolled, even while the
+  // displays are blanked, so a touch during an active attempt can wake the
+  // panel and show the scan.
+  readonly property bool fingerprintMonitoring: lockRequested && fingerprintConfigured
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
   property int fingerprintUnreachedStreak: 0
@@ -32,6 +52,19 @@ Item {
   property double fingerprintLastSettleMs: 0
   property double fingerprintResumedAtMs: 0
   property int fingerprintProbeStreak: 0
+  // While the lock has the displays off no new attempt starts, so the reader
+  // isn't held awake all night; any wake starts it again.
+  property bool fingerprintPaused: false
+  // The sleep watch is stopped while paused, so a sleep seen after the
+  // pre-suspend lock request is marked here instead.
+  property bool fingerprintSleptWhilePaused: false
+  // When the armed retry is due, so time spent blank counts toward it.
+  property double fingerprintRetryDueMs: 0
+  // The backoff the armed retry was set to; a wake shortens the timer to the
+  // remaining wait, so the input guard reads the tier from here instead.
+  property int fingerprintRetryBackoffMs: 0
+  // Outputs the lock last saw, so only a display arriving counts as a wake.
+  property int knownScreenCount: 0
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -45,21 +78,26 @@ Item {
   property string backgroundSignature: ""
   property string lastEvent: "init"
   property string lastEventAt: ""
-  property bool displaysBlank: false
-  // displaysBlank tracks what the lock asked for; Hyprland reports what each
-  // panel actually did. While a video is on show the two are reconciled, so a
-  // blank that failed keeps playing and a panel woken behind the lock's back
-  // (a resume that kept the same outputs) resumes instead of freezing.
-  property var monitorDpms: ({})
-  property bool monitorDpmsKnown: false
   readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
   property bool strandedLock: false
   property bool strandedLockResolved: false
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
+  readonly property bool sessionLocked: locked || strandedLock
+  function syncSessionLocked() {
+    if (typeof publishSessionLocked === "function") publishSessionLocked(currentlyLocked() || strandedLock)
+  }
+  onSessionLockedChanged: syncSessionLocked()
+  onLockRequestedChanged: syncSessionLocked()
+  onPublishSessionLockedChanged: syncSessionLocked()
+
+  // Decisions read the lock state afresh. A property binding that missed a change
+  // notification once reported locked after an unlock, and a lock request before
+  // suspend then took that for done and never locked the session.
+  function currentlyLocked() {
+    return lockRequested || sessionLock.locked || sessionLock.secure
+  }
   readonly property bool authenticating: authenticatingPassword || fingerprintAuthenticating
-  readonly property var batteryService: shell && shell.services ? shell.firstPartyServiceFor("omarchy.battery") : null
-  readonly property bool powerSaverActive: batteryService ? batteryService.powerSaverOnBattery : false
   // A prompt clears the unavailable notice before the attempt finishes.
   readonly property bool fingerprintUnavailable: FingerprintModel.isUnavailable(fingerprintProbeStreak) || (fingerprintConfigured && (!fingerprintAttemptReachedDevice || fingerprintAttemptFastError) && FingerprintModel.isUnavailable(fingerprintUnreachedStreak))
 
@@ -103,13 +141,16 @@ Item {
   }
 
   // ext-session-lock outlives its client, and a restart carries no lock over, so
-  // a session locked this early is an orphan behind Hyprland's failsafe. Outputs
-  // are often still absent here, so ask until the answer means something.
+  // a session locked this early may be an orphan behind Hyprland's failsafe. It
+  // may also be another shell's live lock, which Hyprland would let this one
+  // take over and then strand on exit, so the helper answers undetermined while
+  // another locker runs. Outputs are often still absent here, so ask until the
+  // answer means something.
   function checkStrandedLock() {
     if (strandedLockResolved || strandedLockCheckProc.running) return
 
     // A lock this shell took is nobody's orphan.
-    if (locked || lockRequested) {
+    if (currentlyLocked()) {
       strandedLockResolved = true
       return
     }
@@ -118,7 +159,7 @@ Item {
   }
 
   function recoverStrandedLock() {
-    if (!strandedLock || locked || !passwordPamConfigured) return
+    if (!strandedLock || currentlyLocked() || !passwordPamConfigured) return
 
     strandedLock = false
     logEvent("lock-stranded: recovering")
@@ -183,6 +224,9 @@ Item {
     failedAttempts = 0
     authenticatingPassword = false
     fingerprintAuthenticating = false
+    fingerprintScanning = false
+    fingerprintRejected = false
+    fingerprintRejectCount = 0
     fingerprintUnreachedStreak = 0
     fingerprintAttemptFastError = false
     fingerprintAttemptPromptedAtMs = 0
@@ -190,9 +234,14 @@ Item {
     fingerprintLastSettleMs = 0
     fingerprintResumedAtMs = 0
     fingerprintProbeStreak = 0
+    fingerprintPaused = false
+    fingerprintSleptWhilePaused = false
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
+    fingerprintResumeTimer.stop()
+    fingerprintScanTimer.stop()
+    fingerprintRejectTimer.stop()
     if (passwordPam.active) passwordPam.abort()
     if (fingerprintPam.active) fingerprintPam.abort()
   }
@@ -218,7 +267,7 @@ Item {
   }
 
   function finishUnlock() {
-    if (!root.locked && !lockRequested) return
+    if (!root.currentlyLocked()) return
 
     lockRequested = false
     pendingSessionLock = false
@@ -227,21 +276,74 @@ Item {
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    syncSessionLocked()
     logEvent("unlocked")
     runWake()
   }
 
-  function armBlankTimer() {
-    idleBlankTimer.armedAt = Date.now()
+  function armBlankTimer(delayMs) {
+    var now = Date.now()
+    var targetMs = delayMs || idleBlankTimer.idleMs
+    if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
+      var elapsedMs = now - idleBlankTimer.armedAt
+      if (elapsedMs > idleBlankTimer.interval + 2000) targetMs = Math.max(targetMs, idleBlankTimer.resumeMs)
+      else if (elapsedMs >= 0 && idleBlankTimer.interval - elapsedMs > targetMs) return
+    }
+    idleBlankTimer.interval = targetMs
+    idleBlankTimer.armedAt = now
     idleBlankTimer.restart()
   }
 
-  function runWake() {
-    root.displaysBlank = false
-    root.monitorDpmsKnown = false
+  function runWake(delayMs) {
+    if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
+        && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
+      fingerprintResumeTimer.stop()
+      fingerprintSleptWhilePaused = true
+      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+    }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer()
+    if (lockRequested) armBlankTimer(delayMs)
+    resumeFingerprint()
     nudgeFingerprint()
+  }
+
+  // An attempt already running is left to finish under its own timeouts, so
+  // a slow claim still completes; only the next one waits for a wake.
+  function pauseFingerprint() {
+    if (fingerprintPaused) return
+    fingerprintPaused = true
+    fingerprintRetryTimer.stop()
+    clearFingerprintScan()
+    clearFingerprintReject()
+  }
+
+  // The retry keeps whatever backoff was armed, counting the time spent blank,
+  // so a failing reader still gets its idle window; after a sleep it recovers
+  // at once, as the sleep watch does.
+  function resumeFingerprint() {
+    if (!fingerprintPaused) return
+    fingerprintPaused = false
+    if (fingerprintSleptWhilePaused) {
+      fingerprintSleptWhilePaused = false
+      noteFingerprintResumed()
+      fingerprintRetryBackoffMs = FingerprintModel.MATCH_RETRY_MS
+      fingerprintRetryTimer.interval = FingerprintModel.MATCH_RETRY_MS
+    } else {
+      fingerprintRetryTimer.interval = Math.max(FingerprintModel.MATCH_RETRY_MS, fingerprintRetryDueMs - Date.now())
+    }
+    if (lockRequested && fingerprintConfigured && !fingerprintAuthenticating) fingerprintRetryTimer.restart()
+  }
+
+  // A resume brings no input to wake the lock, so after a lock request the
+  // panel and the reader come back once a sleep is seen; the blank countdown
+  // then takes both away again if nothing else happens. The idle service
+  // repeats the same request without sleeping, so the sleep has to be seen.
+  function noteSleepRequested() {
+    if (!lockRequested || !fingerprintPaused) return
+    // logind holds a suspend for its inhibitor delay, at most 15 seconds here.
+    fingerprintResumeTimer.ticksLeft = 20
+    fingerprintResumeTimer.lastTickMs = Date.now()
+    fingerprintResumeTimer.restart()
   }
 
   // User activity advances retries without recreating a busy retry loop.
@@ -260,7 +362,7 @@ Item {
     if (fingerprintPam.active || fingerprintAuthenticating) return
     if (!fingerprintRetryTimer.running) return
     var now = Date.now()
-    if (!FingerprintModel.shouldNudge(now, fingerprintLastNudgeMs, fingerprintLastSettleMs, fingerprintRetryTimer.interval)) return
+    if (!FingerprintModel.shouldNudge(now, fingerprintLastNudgeMs, fingerprintLastSettleMs, fingerprintRetryBackoffMs)) return
     fingerprintLastNudgeMs = now
     armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
   }
@@ -268,7 +370,9 @@ Item {
 
   function armFingerprintRetry(delayMs) {
     fingerprintRetryTimer.interval = delayMs
-    fingerprintRetryTimer.restart()
+    fingerprintRetryBackoffMs = delayMs
+    fingerprintRetryDueMs = Date.now() + delayMs
+    if (!fingerprintPaused) fingerprintRetryTimer.restart()
   }
 
   // Reset pre-sleep failures while the resume hook restarts fprintd.
@@ -293,33 +397,8 @@ Item {
   }
 
   function runBlank() {
-    root.displaysBlank = true
-    root.monitorDpmsKnown = false
+    pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
-  }
-
-  function screenBlank(screenName) {
-    var name = String(screenName || "")
-    if (!monitorDpmsKnown || !(name in monitorDpms)) return displaysBlank
-    return !monitorDpms[name]
-  }
-
-  function applyMonitorDpms(text) {
-    var monitors
-    try {
-      monitors = JSON.parse(String(text || ""))
-    } catch (error) {
-      return
-    }
-    if (!Array.isArray(monitors)) return
-
-    var dpms = {}
-    for (var i = 0; i < monitors.length; i++) {
-      var monitor = monitors[i]
-      if (monitor && monitor.name && !monitor.disabled) dpms[String(monitor.name)] = !!monitor.dpmsStatus
-    }
-    monitorDpms = dpms
-    monitorDpmsKnown = true
   }
 
   function submitPassword(value) {
@@ -344,19 +423,23 @@ Item {
     passwordPam.respond(pendingPassword)
   }
 
+  // onError and onCompleted can both fire; settle each password attempt once
+  // and always clear pendingPassword even if the lock was already dismissed.
   function handlePasswordFailure() {
-    if (!lockRequested) return
+    if (!authenticatingPassword) return
 
     authenticatingPassword = false
-    enteredPassword = ""
     pendingPassword = ""
+    if (!lockRequested) return
+
+    enteredPassword = ""
     failedAttempts += 1
-    failureMessage = "Authentication failed (" + failedAttempts + ")"
+    failureMessage = I18n.t("lock.authenticationFailed").arg(I18n.formatNumber(failedAttempts))
     runWake()
   }
 
   function startFingerprint() {
-    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured) return
+    if (!lockRequested || !sessionLock.secure || !fingerprintConfigured || fingerprintPaused) return
     if (fingerprintPam.active || fingerprintAuthenticating) return
 
     fingerprintAuthenticating = true
@@ -383,6 +466,73 @@ Item {
     fingerprintReachTimer.stop()
   }
 
+  // The reader's finger status arrives through fprintd's D-Bus property,
+  // which the monitor process prints a line for. Only a finger during the
+  // lock's own attempt, with the watch on, is a scan: fprintd reports one for
+  // any claimant's operation, and a line already in the pipe when an unlock
+  // stopped the watch would otherwise start one after unlock. A touch while
+  // the displays are blanked wakes the panel and holds it lit for the match.
+  function applyFingerprintMonitorLine(line) {
+    var present = FingerprintModel.parseFingerPresent(line)
+    if (present === null) return
+    if (present && fingerprintAuthenticating && fingerprintMonitoring) {
+      if (fingerprintPaused) runWake()
+      fingerprintScanning = true
+      fingerprintScanTimer.restart()
+      idleBlankTimer.stop()
+    } else if (!present) {
+      clearFingerprintScan()
+    }
+  }
+
+  // gdbus stays up while the lock can take a touch. running is not bound, so
+  // the restart timer can bring it back after an exit without fighting a
+  // binding.
+  function syncFingerprintMonitor() {
+    if (!fingerprintMonitoring) {
+      fingerprintMonitorProc.quickExits = 0
+      fingerprintMonitorRestartTimer.stop()
+      if (fingerprintMonitorProc.running) fingerprintMonitorProc.running = false
+      clearFingerprintScan()
+      return
+    }
+    if (!fingerprintMonitorProc.running && !fingerprintMonitorRestartTimer.running) {
+      fingerprintMonitorProc.startedAtMs = Date.now()
+      fingerprintMonitorProc.running = true
+    }
+  }
+
+  // pam_fprintd tells the lock a finger didn't take with an error message in
+  // the lock's own conversation: the no-match before it retries or ends the
+  // attempt, and the reader's asks to scan again. Either ends the scan, which
+  // a reader that keeps reporting the finger on it would otherwise leave
+  // pulsing, and shows for a moment: pam_fprintd retries at once, and a
+  // finger left on the reader is matched again within milliseconds, so a
+  // rejection the next scan ended was never seen. Each one counts, so a
+  // rejection while the last one's red is still up shows too. The message's
+  // text is translated, so it isn't read.
+  // The rejection is set before the scan ends, so the display hold and the
+  // pulse's reset never see a moment with neither.
+  function noteFingerprintRejected() {
+    logEvent("fingerprint-rejected")
+    if (lockRequested && !fingerprintPaused) {
+      fingerprintRejected = true
+      fingerprintRejectCount += 1
+      fingerprintRejectTimer.restart()
+    }
+    clearFingerprintScan()
+  }
+
+  function clearFingerprintScan() {
+    fingerprintScanTimer.stop()
+    fingerprintScanning = false
+  }
+
+  function clearFingerprintReject() {
+    fingerprintRejectTimer.stop()
+    fingerprintRejected = false
+  }
+
   // abort() gives no completion signal; settle the attempt here.
   function timeoutFingerprintReach() {
     logEvent("fingerprint-reach-timeout")
@@ -395,6 +545,7 @@ Item {
     if (!fingerprintAuthenticating) return
     fingerprintAuthenticating = false
     fingerprintReachTimer.stop()
+    clearFingerprintScan()
     if (!lockRequested || !fingerprintConfigured) return
 
     // An error can arrive before the sleep watcher notices the wall-clock gap.
@@ -468,23 +619,31 @@ Item {
 
     WlSessionLockSurface {
       id: lockSurface
+      // Right-to-left languages read this window mirrored.
+      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
+      Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
+
       color: Commons.Color.background
 
       LockView {
         id: lockView
         anchors.fill: parent
+        readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
-        backgroundVersion: root.backgroundVersion
+        backgroundVersion: wallpaperRequest.version
+        backgroundVersionPrefix: wallpaperRequest.versionPrefix
+        wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
+        fingerprintScanning: root.fingerprintScanning
+        fingerprintRejected: root.fingerprintRejected
+        fingerprintRejectCount: root.fingerprintRejectCount
         authenticatingPassword: root.authenticatingPassword
         failureMessage: root.failureMessage
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
-        displaysBlank: root.screenBlank(lockSurface.screen ? lockSurface.screen.name : "")
-        powerSaverActive: root.powerSaverActive
         passwordText: root.enteredPassword
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
@@ -497,6 +656,10 @@ Item {
 
   PanelWindow {
     id: previewWindow
+    // Right-to-left languages read this window mirrored.
+    Binding { target: previewWindow.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
+    Binding { target: previewWindow.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
+
     visible: root.previewVisible
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
@@ -507,17 +670,21 @@ Item {
 
     LockView {
       anchors.fill: parent
+      readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
-      backgroundVersion: root.backgroundVersion
+      backgroundVersion: wallpaperRequest.version
+      backgroundVersionPrefix: wallpaperRequest.versionPrefix
+      wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
+      fingerprintScanning: false
+      fingerprintRejected: false
       authenticatingPassword: false
       failureMessage: ""
       failedAttempts: 0
       inputEnabled: false
       loadBackground: root.previewVisible
-      powerSaverActive: root.powerSaverActive
       passwordText: ""
     }
 
@@ -537,12 +704,19 @@ Item {
     onPamMessage: root.respondToPasswordPrompt()
 
     onCompleted: function(result) {
-      root.authenticatingPassword = false
-      root.pendingPassword = ""
-
-      if (!root.lockRequested) return
-      if (result === PamResult.Success) root.finishUnlock()
-      else root.handlePasswordFailure()
+      if (!root.authenticatingPassword) return
+      if (!root.lockRequested) {
+        root.authenticatingPassword = false
+        root.pendingPassword = ""
+        return
+      }
+      if (result === PamResult.Success) {
+        root.authenticatingPassword = false
+        root.pendingPassword = ""
+        root.finishUnlock()
+      } else {
+        root.handlePasswordFailure()
+      }
     }
 
     onError: function(error) {
@@ -556,7 +730,8 @@ Item {
     user: root.userName
 
     onPamMessage: {
-      if (!messageIsError) root.noteFingerprintReachedDevice()
+      if (messageIsError) root.noteFingerprintRejected()
+      else root.noteFingerprintReachedDevice()
     }
 
     onCompleted: function(result) {
@@ -568,24 +743,71 @@ Item {
     }
   }
 
-  // The lock only starts decoding its wallpaper once locked, and a machine
-  // suspending right after locking froze that decode partway: waking showed
-  // the password field on a bare background, then the wallpaper popped in.
-  // Keep each screen's lock wallpaper decoded in the image cache ahead of
-  // time, as the lock view requests it (same URL, the screen's logical size,
-  // PreserveAspectCrop), so the lock draws it on its first frame.
+  // The desktop background service already decodes and caches still wallpapers
+  // per output at physical screen size. Sharing that cache entry per output
+  // avoids decoding the wallpaper twice at startup and on theme changes, and
+  // avoids holding a second copy in RAM. Video posters, in-place overwrites,
+  // outputs without a desktop panel, and sessions without the background
+  // service keep the hidden preload so suspend-after-lock still draws frame 1.
+  readonly property var backgroundService: {
+    var _ = root.shell ? root.shell.services : null
+    return root.shell ? root.shell.serviceFor("omarchy.background") : null
+  }
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
   readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath)
-    ? Util.fileUrl(lockWallpaperPath) + (backgroundVersion ? "?v=" + backgroundVersion : "")
+    ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion
     : ""
+
+  Connections {
+    target: root.backgroundService
+    function onDisplayedBackgroundChanged() {
+      root.refreshBackground()
+    }
+  }
+
+  function desktopStillEntry(screen) {
+    if (!screen || videoBackground || !backgroundPath) return null
+    if (!backgroundService || typeof backgroundService.stillCacheEntry !== "function") return null
+    return backgroundService.stillCacheEntry(screen, backgroundPath, backgroundSignature)
+  }
+
+  function desktopStillPending(screen) {
+    if (!screen || lockRequested || videoBackground || !backgroundPath) return false
+    if (!backgroundService || typeof backgroundService.stillPending !== "function") return false
+    if (readlinkProc.running) return true
+    return backgroundService.stillPending(screen, backgroundPath, backgroundSignature)
+  }
+
+  function lockWallpaperRequest(screen, fallbackWidth, fallbackHeight) {
+    var entry = desktopStillEntry(screen)
+    if (entry) {
+      return {
+        version: entry.version,
+        versionPrefix: "v",
+        width: entry.width,
+        height: entry.height,
+        shared: true
+      }
+    }
+    return {
+      version: backgroundVersion,
+      versionPrefix: "lockv",
+      width: fallbackWidth,
+      height: fallbackHeight,
+      shared: false
+    }
+  }
 
   Variants {
     model: Quickshell.screens
 
     Image {
       required property var modelData
+      // Skip the hidden preload on outputs where the desktop background panel
+      // already owns this still (or is probing its native dimensions at startup).
+      readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
-      source: root.lockWallpaperUrl
+      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
       sourceSize.width: modelData.width
       sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
@@ -606,7 +828,7 @@ Item {
     id: fingerprintSleepWatch
     interval: 1000
     repeat: true
-    running: root.lockRequested && root.fingerprintConfigured
+    running: root.lockRequested && root.fingerprintConfigured && (!root.fingerprintPaused || root.fingerprintAuthenticating)
     property double lastTickMs: 0
     onRunningChanged: lastTickMs = Date.now()
     onTriggered: {
@@ -614,6 +836,31 @@ Item {
       var slept = FingerprintModel.spannedSleep(now - lastTickMs, interval)
       lastTickMs = now
       if (slept) root.restartFingerprintAfterSleep()
+    }
+  }
+
+  // Timers stand still through a suspend, so the first tick after a resume
+  // sees the wall clock jump. Runs only for the seconds after a lock request
+  // that a suspend can take to begin.
+  Timer {
+    id: fingerprintResumeTimer
+    interval: 1000
+    repeat: true
+    property int ticksLeft: 0
+    property double lastTickMs: 0
+    onTriggered: {
+      var now = Date.now()
+      var slept = FingerprintModel.spannedSleep(now - lastTickMs, interval)
+      lastTickMs = now
+      if (slept && root.lockRequested && root.fingerprintPaused) {
+        stop()
+        root.fingerprintSleptWhilePaused = true
+        // A panel blanked before the sleep stays dark through the resume, and
+        // opening the lid is no input that would light it.
+        root.runWake(idleBlankTimer.resumeMs)
+      } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
+        stop()
+      }
     }
   }
 
@@ -626,7 +873,7 @@ Item {
 
   Process {
     id: readlinkProc
-    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc %Y:%s -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -680,7 +927,8 @@ Item {
 
   Process {
     id: strandedLockCheckProc
-    command: ["bash", "-c", "omarchy-hyprland-session-locked"]
+    // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
+    command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
     onExited: function(exitCode) {
       // No output to read the lock off yet.
       if (exitCode === 2) return
@@ -688,7 +936,7 @@ Item {
       root.strandedLockResolved = true
 
       // A lock taken while this was in flight is this shell's own.
-      root.strandedLock = exitCode === 0 && !root.locked && !root.lockRequested
+      root.strandedLock = exitCode === 0 && !root.currentlyLocked()
       root.recoverStrandedLock()
     }
   }
@@ -703,34 +951,14 @@ Item {
     command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
   }
 
-  // Quickshell exposes no DPMS signal, so the panel state is polled while a
-  // video is the locked wallpaper. A wake or blank request drops the last
-  // answer, so its optimistic state applies until the next poll confirms it.
-  Process {
-    id: monitorDpmsProcess
-    command: ["hyprctl", "monitors", "-j"]
-    stdout: StdioCollector {
-      onStreamFinished: root.applyMonitorDpms(text)
-    }
-  }
-
-  Timer {
-    id: monitorDpmsTimer
-    interval: 3000
-    repeat: true
-    triggeredOnStart: true
-    running: root.locked && root.videoBackground
-    onTriggered: {
-      if (!monitorDpmsProcess.running) monitorDpmsProcess.running = true
-    }
-    onRunningChanged: {
-      if (!running) root.monitorDpmsKnown = false
-    }
-  }
-
   Timer {
     id: idleBlankTimer
-    interval: 5000
+    readonly property int idleMs: 5000
+    // A resume reaches this as soon as the kernel thaws, seconds before the
+    // panel lights (on NVIDIA it waits out a VT switch and a modeset), so the
+    // idle run-up blanked the lock just as it appeared.
+    readonly property int resumeMs: 15000
+    interval: idleMs
     repeat: false
     property double armedAt: 0
     onTriggered: {
@@ -738,13 +966,102 @@ Item {
       // blank the freshly woken unlock screen under the user. Wall-clock time
       // exposes the gap: take a fresh run-up instead of blanking.
       if (Date.now() - armedAt > interval + 2000) {
-        root.armBlankTimer()
+        root.armBlankTimer(resumeMs)
         return
       }
+      // Blank only once input is idle, so the next input, even a locked
+      // binding that never reaches the lock view, is an idle-to-active
+      // transition that wakes the reader. lockIdleMonitor blanks when the
+      // quiet window ends.
+      if (!lockIdleMonitor.isIdle) return
       // Only a password check in flight should hold the display up. The
       // fingerprint PAM stays armed for the whole lock, so gating on
       // `authenticating` here would keep the panel lit until unlock.
-      if (root.lockRequested && !root.authenticatingPassword) root.runBlank()
+      if (root.lockRequested && !root.authenticatingPassword && !root.fingerprintHoldsDisplay) root.runBlank()
+    }
+  }
+
+  // Hyprland lights the panel for any key, but a bound key like volume or
+  // power never reaches the lock surface, so nothing re-arms the blank or
+  // resumes the paused reader. Blank once input has been quiet for the run-up
+  // and no countdown is pending, so the resume run-up is left alone; input
+  // after a blank wakes the reader through the usual wake path.
+  IdleMonitor {
+    id: lockIdleMonitor
+    enabled: root.lockRequested
+    timeout: idleBlankTimer.idleMs / 1000
+    respectInhibitors: false
+    onIsIdleChanged: {
+      if (!root.lockRequested) return
+      if (isIdle) {
+        if (!root.authenticatingPassword && !root.fingerprintHoldsDisplay && !idleBlankTimer.running) root.runBlank()
+      } else if (root.fingerprintPaused) {
+        root.runWake()
+      }
+    }
+  }
+
+  // The verdict or the finger leaving ends a scan; this bounds one that
+  // neither ended, so the icon can't pulse until the attempt times out.
+  Timer {
+    id: fingerprintScanTimer
+    objectName: "fingerprintScanTimer"
+    interval: FingerprintModel.SCAN_TIMEOUT_MS
+    repeat: false
+    onTriggered: {
+      root.logEvent("fingerprint-scan-timeout")
+      root.clearFingerprintScan()
+    }
+  }
+
+  // A rejected finger shows for a moment, then the icon waits again.
+  Timer {
+    id: fingerprintRejectTimer
+    objectName: "fingerprintRejectTimer"
+    interval: FingerprintModel.REJECT_SHOW_MS
+    repeat: false
+    onTriggered: root.clearFingerprintReject()
+  }
+
+  // Quickshell has no D-Bus client of its own, so gdbus (GLib's, which
+  // Quickshell depends on) watches fprintd's device for the shell, and its
+  // lines are read as they come: gdbus flushes each one. It keeps watching
+  // through fprintd's idle exits and restarts, and restarts with backoff if
+  // gdbus itself exits (e.g. a bus restart).
+  Process {
+    id: fingerprintMonitorProc
+    objectName: "fingerprintMonitor"
+    property double startedAtMs: 0
+    property int quickExits: 0
+    command: ["gdbus", "monitor", "--system", "--dest", "net.reactivated.Fprint"]
+    stdout: SplitParser {
+      onRead: function(line) { root.applyFingerprintMonitorLine(line) }
+    }
+    onRunningChanged: {
+      if (running) startedAtMs = Date.now()
+    }
+    onExited: function(exitCode) {
+      root.clearFingerprintScan()
+      if (!root.fingerprintMonitoring) return
+      root.logEvent("fingerprint-monitor-exited: code=" + exitCode)
+      var elapsed = Date.now() - startedAtMs
+      quickExits = elapsed >= 0 && elapsed < FingerprintModel.MONITOR_QUICK_EXIT_MS ? quickExits + 1 : 0
+      fingerprintMonitorRestartTimer.interval = FingerprintModel.monitorRestartDelayMs(quickExits)
+      fingerprintMonitorRestartTimer.restart()
+    }
+  }
+
+  // A bus restart can make gdbus exit at once. Back off so that cannot
+  // spin for the whole lock; the first misses wait a second.
+  Timer {
+    id: fingerprintMonitorRestartTimer
+    objectName: "fingerprintMonitorRestartTimer"
+    interval: FingerprintModel.MONITOR_RESTART_BASE_MS
+    repeat: false
+    onTriggered: {
+      if (root.fingerprintMonitoring && !fingerprintMonitorProc.running) {
+        fingerprintMonitorProc.running = true
+      }
     }
   }
 
@@ -784,10 +1101,12 @@ Item {
   Connections {
     target: Quickshell
     function onScreensChanged() {
-      // A panel coming back is a display turning on that runWake did not ask
-      // for, so the blank state has to be given up here or a visible lock
-      // wallpaper stays frozen until the next keypress.
-      root.displaysBlank = false
+      var screens = root.realScreenCount()
+      if (screens > root.knownScreenCount) {
+        root.resumeFingerprint()
+        if (root.lockRequested) root.armBlankTimer()
+      }
+      root.knownScreenCount = screens
       root.requestSessionLock()
 
       // A monitor still coming up has no workspace, so cannot answer yet.
@@ -800,6 +1119,18 @@ Item {
     if (!lockRequested) return
     if (authenticatingPassword) idleBlankTimer.stop()
     else armBlankTimer()
+  }
+
+  onFingerprintMonitoringChanged: syncFingerprintMonitor()
+
+  // The hold ends with a fresh run-up, unless the lock is gone, the displays
+  // are already off, or a password check holds them in its own right. The
+  // run-up is the idle one even inside a resume's longer grace: a finger on
+  // the reader means the panel is lit and someone is at it.
+  onFingerprintHoldsDisplayChanged: {
+    if (!lockRequested) return
+    if (fingerprintHoldsDisplay) idleBlankTimer.stop()
+    else if (!fingerprintPaused && !authenticatingPassword) armBlankTimer()
   }
 
   FileView {
@@ -823,6 +1154,7 @@ Item {
   }
 
   Component.onCompleted: {
+    knownScreenCount = realScreenCount()
     refreshBackground()
     refreshFingerprintStatus()
     checkStrandedLock()
@@ -833,17 +1165,25 @@ Item {
 
     function lock(): string {
       if (!root.passwordPamConfigured) return "missing-pam"
-      if (!root.locked && !root.beginLock()) return "failed"
+      // omarchy-system-sleep-lock asks for the lock before every suspend.
+      if (root.currentlyLocked()) root.noteSleepRequested()
+      if (!root.currentlyLocked() && !root.beginLock()) return "failed"
       return "ok"
     }
 
     function isLocked(): string {
-      return root.locked ? "true" : "false"
+      return root.currentlyLocked() ? "true" : "false"
+    }
+
+    function wake(): string {
+      if (!root.currentlyLocked()) return "unlocked"
+      root.runWake()
+      return "ok"
     }
 
     function status(): string {
       return JSON.stringify({
-        locked: root.locked,
+        locked: root.currentlyLocked(),
         requested: root.lockRequested,
         pending: root.pendingSessionLock,
         sessionLocked: sessionLock.locked,

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Show or configure the system DNS provider
-# omarchy:args=[Cloudflare|Google|DHCP|Custom]
+# omarchy:args=[Cloudflare|Google|AliDNS|DHCP|Custom]
 # omarchy:examples=omarchy dns | omarchy dns Cloudflare | omarchy dns Custom
 
 set -euo pipefail
@@ -28,6 +28,9 @@ provider_from_arg() {
     ;;
   Google | google)
     echo "Google"
+    ;;
+  AliDNS | alidns)
+    echo "AliDNS"
     ;;
   DHCP | dhcp)
     echo "DHCP"
@@ -86,25 +89,18 @@ networkmanager_global_dns() {
   ' "$NM_DNS_CONF"
 }
 
+# Older versions wrote to resolved.conf itself.
 resolved_dns() {
-  # Read our own drop-in where there is one, the way networkmanager_global_dns
-  # reads its own file. The main file is only consulted on a machine still
-  # carrying settings an older Omarchy wrote directly into it.
-  local file=/etc/systemd/resolved.conf
-  if [[ -f $RESOLVED_DNS_CONF ]]; then
-    file=$RESOLVED_DNS_CONF
-  fi
+  local file=$RESOLVED_DNS_CONF
+  [[ -f $file ]] || file=/etc/systemd/resolved.conf
 
-  # A final empty DNS= clears reporting too. Our managed drop-in clears the
-  # list before writing its selected servers.
   awk -F= '
     /^[[:space:]]*#/ { next }
     /^[[:space:]]*DNS[[:space:]]*=/ {
       value=$0
       sub(/^[^=]*=/, "", value)
-      last = value
     }
-    END { if (last != "") print last }
+    END { print value }
   ' "$file" 2>/dev/null || true
 }
 
@@ -125,6 +121,8 @@ current_dns_provider() {
     echo "Cloudflare"
   elif [[ $dns == *"dns.google"* || $dns == *"8.8.8.8"* || $dns == *"2001:4860:4860::8888"* ]]; then
     echo "Google"
+  elif [[ $dns == *"dns.alidns.com"* || $dns == *"223.5.5.5"* || $dns == *"2400:3200::1"* ]]; then
+    echo "AliDNS"
   else
     echo "Custom"
   fi
@@ -156,21 +154,11 @@ split_dns_servers() {
   done
 }
 
-# Own a drop-in, never /etc/systemd/resolved.conf itself, so DNSSEC=, Domains=
-# and anything else an administrator put there survives a provider change.
-# resolved collects DNS= and FallbackDNS= across the main file and its drop-ins
-# instead of letting the last one win, so each list is cleared with an empty
-# assignment before the new values. That is also what makes a DNS= line an older
-# Omarchy left in resolved.conf inert, without having to work out whether that
-# file was ours to delete.
-#
-# Every drop-in names DNSOverTLS= too. It decides how the servers selected here
-# are reached, so it belongs to the provider rather than to the administrator,
-# and inheriting a DNSOverTLS=yes from the main file would stop a custom
-# resolver that does not speak DoT from answering at all.
+# A drop-in leaves the rest of the administrator's resolved.conf alone. resolved
+# adds up the servers of all its files, so the list is emptied first.
 write_resolved_dns() {
   install -d -m 0755 "$(dirname "$RESOLVED_DNS_CONF")"
-  tee "$RESOLVED_DNS_CONF" >/dev/null
+  { printf '[Resolve]\nDNS=\n'; cat; } >"$RESOLVED_DNS_CONF"
 }
 
 write_networkmanager_dns() {
@@ -266,7 +254,7 @@ reload_dns_stack() {
 }
 
 usage() {
-  echo "Usage: omarchy-dns [Cloudflare|Google|DHCP|Custom]" >&2
+  echo "Usage: omarchy-dns [Cloudflare|Google|AliDNS|DHCP|Custom]" >&2
 }
 
 if (( $# == 0 )); then
@@ -284,6 +272,11 @@ if ! provider=$(provider_from_arg "$1"); then
   exit 1
 fi
 
+if (( EUID != 0 )) && [[ $provider == "Custom" ]]; then
+  echo "Configuring custom DNS servers..."
+  echo ""
+fi
+
 require_root "$provider"
 
 case "$provider" in
@@ -291,10 +284,7 @@ Cloudflare)
   write_networkmanager_dns "1.1.1.1,1.0.0.1,2606:4700:4700::1111,2606:4700:4700::1001"
   set_connection_dns "1.1.1.1 1.0.0.1" "2606:4700:4700::1111 2606:4700:4700::1001"
   write_resolved_dns <<'EOF'
-[Resolve]
-DNS=
 DNS=1.1.1.1#cloudflare-dns.com 1.0.0.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com 2606:4700:4700::1001#cloudflare-dns.com
-FallbackDNS=
 FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
 DNSOverTLS=opportunistic
 EOF
@@ -304,11 +294,20 @@ Google)
   write_networkmanager_dns "8.8.8.8,8.8.4.4,2001:4860:4860::8888,2001:4860:4860::8844"
   set_connection_dns "8.8.8.8 8.8.4.4" "2001:4860:4860::8888 2001:4860:4860::8844"
   write_resolved_dns <<'EOF'
-[Resolve]
-DNS=
 DNS=8.8.8.8#dns.google 8.8.4.4#dns.google 2001:4860:4860::8888#dns.google 2001:4860:4860::8844#dns.google
-FallbackDNS=
 FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
+DNSOverTLS=opportunistic
+EOF
+  ;;
+
+AliDNS)
+  # Alibaba's resolver, which mainland China reaches where foreign ones are
+  # blocked or slow, with Tencent's DNSPod rather than Quad9 to fall back to.
+  write_networkmanager_dns "223.5.5.5,223.6.6.6,2400:3200::1,2400:3200:baba::1"
+  set_connection_dns "223.5.5.5 223.6.6.6" "2400:3200::1 2400:3200:baba::1"
+  write_resolved_dns <<'EOF'
+DNS=223.5.5.5#dns.alidns.com 223.6.6.6#dns.alidns.com 2400:3200::1#dns.alidns.com 2400:3200:baba::1#dns.alidns.com
+FallbackDNS=119.29.29.29#dot.pub 1.12.12.12#dot.pub
 DNSOverTLS=opportunistic
 EOF
   ;;
@@ -316,15 +315,7 @@ EOF
 DHCP)
   clear_networkmanager_dns
   clear_connection_dns
-  # Clearing both lists is what neutralises servers an older Omarchy wrote
-  # straight into resolved.conf. Empty FallbackDNS= also turns off resolved's
-  # compiled-in fallback servers, which is the intent here: in DHCP mode DNS
-  # comes from the link, rather than quietly from a public resolver when the
-  # link supplies none.
   write_resolved_dns <<'EOF'
-[Resolve]
-DNS=
-FallbackDNS=
 DNSOverTLS=no
 EOF
   ;;
@@ -348,10 +339,7 @@ Custom)
   # single-line DNS server list; the //,/ turns its comma separators into the
   # spaces resolved.conf wants. It is written as data, not a path or command.
   write_resolved_dns <<EOF
-[Resolve]
-DNS=
 DNS=${dns_servers//,/ }
-FallbackDNS=
 FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
 DNSOverTLS=no
 EOF

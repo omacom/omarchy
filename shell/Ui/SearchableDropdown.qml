@@ -22,8 +22,8 @@ Item {
   property string label: ""
   property string value: ""
   property var options: []
-  property string placeholderText: "Search..."
-  property string emptyText: "No matches"
+  property string placeholderText: Commons.I18n.t("common.search")
+  property string emptyText: Commons.I18n.t("common.noMatches")
   property string triggerLabel: ""
 
   property color foreground: Commons.Color.popups.text
@@ -89,6 +89,11 @@ Item {
   implicitWidth: Style.spacing.searchableDropdownWidth
   implicitHeight: showLabel && label !== "" ? rowHeight + Style.spacing.huge : rowHeight
 
+  PointerMoveGate {
+    id: pointerGate
+    referenceItem: resultList
+  }
+
   Column {
     anchors.fill: parent
     spacing: Style.spacing.labelGap
@@ -125,7 +130,7 @@ Item {
 
       Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-            || event.key === Qt.Key_Space || event.key === Qt.Key_Down) {
+            || event.key === Qt.Key_Space || event.key === Qt.Key_Down || event.text === "j") {
           popup.opened ? popup.close() : popup.open()
           event.accepted = true
         } else if (event.key === Qt.Key_Escape && popup.opened) {
@@ -161,6 +166,9 @@ Item {
       MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
+        // CloseOnPressOutsideParent treats a press on the trigger as inside,
+        // so the popup is still open here and a second click collapses it
+        // instead of reopening.
         onClicked: {
           trigger.forceActiveFocus()
           popup.opened ? popup.close() : popup.open()
@@ -172,6 +180,7 @@ Item {
         x: 0
         y: trigger.height + Style.spacing.xxs
         width: trigger.width
+        closePolicy: QQC.Popup.CloseOnPressOutsideParent | QQC.Popup.CloseOnEscape
         implicitHeight: Math.max(root.popupMinHeight,
                                  Math.min(resultList.contentHeight + Style.space(50),
                                           root.popupRowHeight * 6 + 5 * Style.spacing.labelGap + Style.space(50)))
@@ -189,6 +198,7 @@ Item {
         }
 
         onOpened: {
+          pointerGate.reset()
           searchField.text = ""
           root.recomputeFiltered()
           Qt.callLater(function() { searchField.forceActiveFocus() })
@@ -214,6 +224,7 @@ Item {
               font.pixelSize: Style.font.body
 
               onTextChanged: {
+                pointerGate.reset()
                 root.recomputeFiltered()
                 if (resultList.count > 0) resultList.currentIndex = 0
               }
@@ -223,6 +234,7 @@ Item {
                   popup.close(); event.accepted = true
                 } else if (event.key === Qt.Key_Down) {
                   if (resultList.count > 0) {
+                    pointerGate.reset()
                     resultList.currentIndex = 0
                     resultList.forceActiveFocus()
                   }
@@ -276,6 +288,12 @@ Item {
                 popup.close()
               }
 
+              WheelScroll {
+                flickable: resultList
+                stepHeight: root.popupRowHeight
+                gate: pointerGate
+              }
+
               Keys.priority: Keys.BeforeItem
               Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_Escape) {
@@ -284,6 +302,7 @@ Item {
                   if (resultList.currentIndex >= resultList.count - 1) {
                     event.accepted = true; return
                   }
+                  pointerGate.reset()
                   resultList.currentIndex = resultList.currentIndex + 1
                   event.accepted = true
                 } else if (event.key === Qt.Key_Up || event.text === "k") {
@@ -291,6 +310,7 @@ Item {
                     searchField.forceActiveFocus()
                     event.accepted = true; return
                   }
+                  pointerGate.reset()
                   resultList.currentIndex = resultList.currentIndex - 1
                   event.accepted = true
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -299,6 +319,7 @@ Item {
               }
 
               delegate: Rectangle {
+                id: resultRow
                 required property var modelData
                 required property int index
                 width: resultList.width
@@ -341,8 +362,14 @@ Item {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onPositionChanged: resultList.currentIndex = parent.index
-                  onClicked: resultList.selectCurrent()
+                  onPositionChanged: function(mouse) {
+                    if (pointerGate.moved(resultRow, mouse))
+                      resultList.currentIndex = resultRow.index
+                  }
+                  onClicked: {
+                    resultList.currentIndex = resultRow.index
+                    resultList.selectCurrent()
+                  }
                 }
               }
             }
