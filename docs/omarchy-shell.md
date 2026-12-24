@@ -98,9 +98,11 @@ You can still install by hand: drop a plugin into
 `~/.config/omarchy/plugins/<id>/`, run `omarchy-shell shell rescanPlugins`, then
 `omarchy plugin enable <id>`. A bar widget starts in its declared default
 section; enabling a full bar replaces the one in use. `omarchy bar` drives the
-bar from the CLI — `use | reset | defaults | position | background | put |
+bar from the CLI — `use | reset | defaults | position | autohide | background | put |
 move | set | get`, with placement flags such as `--section` and `--index`.
 The lower-level IPC methods remain available through `omarchy-shell shell ...`.
+
+With bar auto-hide enabled, moving the pointer over the bar's normal screen-edge strip reveals it. The first click on that strip is consumed by the reveal surface, so it only opens the bar; a later click reaches the widget. Clicks on a hidden bar never activate an underlying window or a widget before the bar is visible.
 
 ## Keeping the clock current
 

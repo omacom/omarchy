@@ -30,6 +30,8 @@ The touchpad, touchscreen, and hybrid GPU switches live under _Trigger > Hardwar
 
 _Appearance_ holds the top bar (under _Menu Bar_) and animations, plus a few things that aren't `omarchy toggle` commands but behave the same: battery percentage in the top bar, the default workspace layout, and under _Windows_, window gaps (`Super + Shift + Backspace`) and the 1-window square aspect (`Super + Ctrl + Backspace`).
 
+Under _Appearance > Menu Bar_, choose _Auto-hide Bar_ to reclaim the space used by the bar. Move the pointer to its screen edge to see it again. Choose _Always-on Bar_ to reserve space for the bar again. From a terminal, use `omarchy bar autohide on` or `omarchy bar autohide off`.
+
 When the desktop has no GPU to draw with and has to draw on the CPU instead, as on Macs whose GPU isn't supported yet, in most virtual machines, or when a graphics driver fails to load, Omarchy turns off animations, blur and shadows for that session and tells you so once with a notification. _Appearance > Animations On_ brings them back, and Omarchy remembers that for later sessions too.
 
 To check a toggle from a script, use `omarchy toggle enabled`, which answers with its exit code:
