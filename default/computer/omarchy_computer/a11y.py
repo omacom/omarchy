@@ -329,12 +329,22 @@ def _chosen(node) -> str:
   the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
   if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
     return shown
+  if _holds_choice(node):
+    chosen = _safe(lambda: atspi().Selection.get_selected_child(node, 0))
+    return _label(chosen) if chosen is not None else ""
   selected = atspi().StateType.SELECTED
   for _, _, option in _combo_options(node):
     states = _safe(option.get_state_set)
     if states is not None and states.contains(selected) and (name := _label(option)):
       return name
   return ""
+
+
+def _holds_choice(node) -> bool:
+  """Whether the box itself holds the choice, as in GTK 3: there an option marked selected in its menu is only the
+  highlighted one, and selecting it changes nothing in the app."""
+  return ("Selection" in _interfaces(node) and _safe(node.get_toolkit_name) == "gtk"
+          and (_safe(node.get_toolkit_version) or "").startswith("3."))
 
 
 def _combo_options(node, strict: bool = False):
@@ -384,7 +394,10 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
                                for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
   (parent, index, option, name), states = matches[0]
   result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
-  if states.contains(at.StateType.SELECTED):
+  holder = _holds_choice(node)
+  # The box counts rows, which are its menu's items one for one unless the menu has menus in it.
+  row_of = holder and all(entry[0] == parent and not _safe(entry[2].get_child_count, 0) for entry in options)
+  if _safe(lambda: at.Selection.is_child_selected(node, index)) if row_of else states.contains(at.StateType.SELECTED) and not holder:
     return result
   if (confirmation or Confirmation()).check(name, question=lambda: f'{element["name"]}\n{_context(target, node)[0]}'):
     current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
@@ -397,7 +410,11 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
         or _label(option) != name or _safe(lambda: parent.get_child_at_index(index)) != option):
       raise ComputerError("The option changed during confirmation. List its options again")
   actions = []
-  if "Selection" in _interfaces(parent):
+  if row_of:
+    actions.append(lambda: at.Selection.select_child(node, index))
+  elif holder and "click" in (clicks := _action_names(option)):
+    actions.append(lambda: at.Action.do_action(option, clicks.index("click")))
+  elif "Selection" in _interfaces(parent):
     actions.append(lambda: at.Selection.select_child(parent, index))
   names = _action_names(option) if "Action" in _interfaces(option) else []
   if "select" in names:
@@ -408,20 +425,20 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
     if ready is not None:
       ready()
     accepted = _safe(action, False)
-    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15, holder):
       return result
     if accepted:
       break  # the app accepted the choice, so don't send it again
   raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
 
 
-def _wait_selected(node, option, name: str, seconds: float) -> bool:
+def _wait_selected(node, option, name: str, seconds: float, holder: bool = False) -> bool:
   selected = atspi().StateType.SELECTED
   deadline = time.monotonic() + seconds
   while True:
     states = _safe(_fresh(option).get_state_set)
     chosen = _chosen(_fresh(node))
-    if chosen == name or (states is not None and states.contains(selected)):
+    if chosen == name or (not holder and states is not None and states.contains(selected)):
       return True
     if time.monotonic() >= deadline:
       return False

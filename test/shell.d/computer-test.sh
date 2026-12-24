@@ -426,6 +426,25 @@ with patch.object(a11y.atspi().Selection, "select_child", return_value=True) as 
   except ComputerError as error:
     assert "did not report" in str(error), error
   select.assert_called_once_with(menu, 1)
+# GTK 3 marks an option in the menu selected without choosing it: the box itself holds the choice.
+class Gtk3Combo(Tree):
+  chosen = 0
+  def get_interfaces(self): return ["Selection"]
+  def get_toolkit_name(self): return "gtk"
+  def get_toolkit_version(self): return "3.24.52"
+def select_gtk3(parent, index):
+  if parent is gtk3:
+    gtk3.chosen = index
+  parent.children[0].states = (St.SELECTED,)
+  return True
+places = ChoiceMenu("menu", "", Tree("menu item", "Oslo"), Tree("menu item", "Bergen", states=(St.SELECTED,)))
+gtk3 = Gtk3Combo("combo box", "City", places)
+with patch.object(a11y.atspi().Selection, "select_child", side_effect=select_gtk3), \
+     patch.object(a11y.atspi().Selection, "is_child_selected", side_effect=lambda node, index: node.chosen == index), \
+     patch.object(a11y.atspi().Selection, "get_selected_child", side_effect=lambda node, _: places.children[node.chosen]):
+  assert a11y._choose(fake_target(Tree("frame", "Fake", gtk3)), gtk3, element, "Bergen")["filled"]["value"] == "Bergen"
+  assert gtk3.chosen == 1, "a highlighted option is not a chosen one"
+
 # The choice is found at the end of a long list too: the popup above the options takes no option's place.
 many = [Tree("menu item", f"City {i}") for i in range(499)] + [Tree("menu item", "Last", states=(St.SELECTED,))]
 long_list = Tree("frame", "Fake", Tree("combo box", "City", Tree("menu", "", *many)))
