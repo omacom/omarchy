@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "커서"
+  },
+  "install.style.cursors": {
+    "label": "커서"
+  },
+  "remove.cursors": {
+    "label": "커서"
   }
 }

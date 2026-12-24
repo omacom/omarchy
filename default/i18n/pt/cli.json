@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Captura de falhas ativada",
   "crash.diagnose": "Clica para diagnosticar com IA",
   "crash.processCrashed": "O processo falhou: %1",
+  "cursors.removeExtraTitle": "Remover conjunto extra de cursores",
+  "cursors.repoPlaceholder": "URL do repositório Git do conjunto de cursores",
   "default.browserSet": "%1 é agora o navegador predefinido",
   "default.chromeOffer": "Mudar para o Google Chrome?",
   "default.chromeOfferBody": "É mais rápido e o novo predefinido do Omarchy, mas fica com a sessão terminada em todos os sites.",

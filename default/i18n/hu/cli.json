@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Összeomlás rögzítése bekapcsolva",
   "crash.diagnose": "Kattints az AI-diagnózishoz",
   "crash.processCrashed": "Folyamat összeomlott: %1",
+  "cursors.removeExtraTitle": "Extra kurzorkészlet eltávolítása",
+  "cursors.repoPlaceholder": "Kurzorkészlet Git-tárhely URL-je",
   "default.browserSet": "%1 most az alapértelmezett böngésző",
   "default.chromeOffer": "Váltás Google Chrome-ra?",
   "default.chromeOfferBody": "Gyorsabb és az új alapértelmezett az Omarchyban, de minden webhelyről kijelentkezik.",

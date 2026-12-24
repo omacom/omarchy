@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "カーソル"
+  },
+  "install.style.cursors": {
+    "label": "カーソル"
+  },
+  "remove.cursors": {
+    "label": "カーソル"
   }
 }

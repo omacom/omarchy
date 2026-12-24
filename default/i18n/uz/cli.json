@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Buzilish qaydi yoqildi",
   "crash.diagnose": "AI bilan tashxislash uchun bosing",
   "crash.processCrashed": "Jarayon buzildi: %1",
+  "cursors.removeExtraTitle": "Qo'shimcha kursor to'plamini o'chirish",
+  "cursors.repoPlaceholder": "Kursor to'plami Git repozitoriyasi URL manzili",
   "default.browserSet": "%1 endi standart brauzer",
   "default.chromeOffer": "Google Chrome ga o'tasizmi?",
   "default.chromeOfferBody": "Tezroq va Omarchy ning yangi standart brauzeri, lekin barcha saytlardan chiqib ketasiz.",

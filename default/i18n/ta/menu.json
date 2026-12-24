@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "கர்சர்கள்"
+  },
+  "install.style.cursors": {
+    "label": "கர்சர்கள்"
+  },
+  "remove.cursors": {
+    "label": "கர்சர்கள்"
   }
 }

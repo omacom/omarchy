@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "कर्सर"
+  },
+  "install.style.cursors": {
+    "label": "कर्सर"
+  },
+  "remove.cursors": {
+    "label": "कर्सर"
   }
 }

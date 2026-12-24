@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Hrungrip virkjað",
   "crash.diagnose": "Smelltu til að greina með AI",
   "crash.processCrashed": "Ferli hrundi: %1",
+  "cursors.removeExtraTitle": "Fjarlægja auka bendlasafn",
+  "cursors.repoPlaceholder": "URL git-geymslu bendlasafns",
   "default.browserSet": "%1 er nú sjálfgefinn vafri",
   "default.chromeOffer": "Skipta yfir í Google Chrome?",
   "default.chromeOfferBody": "Það er hraðara og nýr sjálfgefinn vafri Omarchy, en það skráir þig út af öllum vefsíðum.",

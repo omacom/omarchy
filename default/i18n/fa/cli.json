@@ -145,6 +145,8 @@
   "crash.captureEnabled": "ثبت خرابی فعال شد",
   "crash.diagnose": "برای عیب‌یابی با AI کلیک کنید",
   "crash.processCrashed": "فرایند از کار افتاد: %1",
+  "cursors.removeExtraTitle": "حذف مجموعه نشانگر اضافی",
+  "cursors.repoPlaceholder": "URL مخزن git مجموعه نشانگر",
   "default.browserSet": "%1 اکنون مرورگر پیش‌فرض است",
   "default.chromeOffer": "به Google Chrome تغییر می‌دهید؟",
   "default.chromeOfferBody": "سریع‌تر است و پیش‌فرض جدید Omarchy است، اما از همه سایت‌ها خارج می‌شوید.",

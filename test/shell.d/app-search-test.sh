@@ -59,7 +59,7 @@ const vm = require('vm')
 const library = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const visibility = library.match(/  function isHiddenEntry\(entry\) \{([\s\S]*?)\n  \}/)[1]
 const configuredHides = Object.fromEntries(fs.readFileSync(path.join(root, 'default/omarchy/launcher.hides'), 'utf8').trim().split(/\n/).map(id => [id, true]))
-const hermesEntries = [{ name: 'Hermes', id: 'hermes' }]
+const hermesEntries = [{ name: 'Hermes', id: 'hermes' }, { name: 'Hermes', id: 'com.nousresearch.hermes' }]
 const packagedHermes = { name: 'Hermes', id: 'hermes-desktop' }
 const desktopHides = {}
 const context = vm.createContext({

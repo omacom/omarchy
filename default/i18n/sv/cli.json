@@ -145,6 +145,8 @@
   "crash.captureEnabled": "Kraschregistrering aktiverad",
   "crash.diagnose": "Klicka för att diagnostisera med AI",
   "crash.processCrashed": "Process kraschade: %1",
+  "cursors.removeExtraTitle": "Ta bort extra muspekarsats",
+  "cursors.repoPlaceholder": "Git-repo-URL för muspekarsats",
   "default.browserSet": "%1 är nu standardwebbläsare",
   "default.chromeOffer": "Byt till Google Chrome?",
   "default.chromeOfferBody": "Den är snabbare och ny standard i Omarchy, men du loggas ut från alla webbplatser.",

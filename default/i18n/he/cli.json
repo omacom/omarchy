@@ -146,6 +146,8 @@
   "crash.captureEnabled": "לכידת קריסות פעילה",
   "crash.diagnose": "לחצו לאבחון עם AI",
   "crash.processCrashed": "התהליך קרס: %1",
+  "cursors.removeExtraTitle": "הסרת סט סמנים נוסף",
+  "cursors.repoPlaceholder": "כתובת מאגר Git של סט סמנים",
   "default.browserSet": "%1 הוא כעת דפדפן ברירת המחדל",
   "default.chromeOffer": "לעבור ל-Google Chrome?",
   "default.chromeOfferBody": "הוא מהיר יותר וברירת המחדל החדשה של Omarchy, אבל תנותק מכל האתרים.",

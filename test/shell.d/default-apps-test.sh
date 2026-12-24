@@ -562,14 +562,18 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/om
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
 grep -Fqx -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
   fail "Qualcomm host adds --use-angle=gles-egl when unset" "$(cat "$vdec_chromium_conf")"
-grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
-  fail "Qualcomm host appends AcceleratedVideoDecoder and PreferV4L2VideoAcceleration" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chromium_conf" ||
+  fail "Qualcomm host adds --ignore-gpu-blocklist when unset" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chromium_conf" ||
+  fail "Qualcomm host appends AcceleratedVideoDecoder, PreferV4L2VideoAcceleration, and VaapiIgnoreDriverChecks" "$(cat "$vdec_chromium_conf")"
 grep -Fqx -- '--use-angle=vulkan' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice is preserved" "$(cat "$vdec_chrome_conf")"
 ! grep -Fq -- '--use-angle=gles-egl' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice must not get a second --use-angle flag" "$(cat "$vdec_chrome_conf")"
-grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chrome_conf" ||
-  fail "chrome-flags.conf gets both video-decode features" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets --ignore-gpu-blocklist" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets video-decode and VA-API driver check features" "$(cat "$vdec_chrome_conf")"
 
 vdec_before=$(cat "$vdec_chromium_conf")
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"

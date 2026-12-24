@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Strigčių fiksavimas įjungtas",
   "crash.diagnose": "Spustelėkite, kad diagnozuotumėte su AI",
   "crash.processCrashed": "Procesas strigo: %1",
+  "cursors.removeExtraTitle": "Pašalinti papildomą žymeklių rinkinį",
+  "cursors.repoPlaceholder": "Žymeklių rinkinio git saugyklos URL",
   "default.browserSet": "%1 dabar yra numatytoji naršyklė",
   "default.chromeOffer": "Perjungti į Google Chrome?",
   "default.chromeOfferBody": "Ji greitesnė ir dabar yra numatytoji Omarchy naršyklė, bet būsite atjungti nuo visų svetainių.",

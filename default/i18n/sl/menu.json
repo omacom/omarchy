@@ -1632,5 +1632,14 @@
   },
   "remove.media.rawmakase": {
     "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kazalci"
+  },
+  "install.style.cursors": {
+    "label": "Kazalci"
+  },
+  "remove.cursors": {
+    "label": "Kazalci"
   }
 }

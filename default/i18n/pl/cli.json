@@ -147,6 +147,8 @@
   "crash.captureEnabled": "Rejestr awarii włączony",
   "crash.diagnose": "Kliknij, aby zdiagnozować z AI",
   "crash.processCrashed": "Proces uległ awarii: %1",
+  "cursors.removeExtraTitle": "Usuń dodatkowy zestaw kursorów",
+  "cursors.repoPlaceholder": "URL repozytorium Git zestawu kursorów",
   "default.browserSet": "%1 jest teraz domyślną przeglądarką",
   "default.chromeOffer": "Przełączyć na Google Chrome?",
   "default.chromeOfferBody": "Jest szybszy i jest nową domyślną przeglądarką Omarchy, ale wyloguje cię ze wszystkich witryn.",

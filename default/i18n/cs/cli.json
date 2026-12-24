@@ -146,6 +146,8 @@
   "crash.captureEnabled": "Záznam pádů zapnut",
   "crash.diagnose": "Klikněte pro diagnostiku pomocí AI",
   "crash.processCrashed": "Proces spadl: %1",
+  "cursors.removeExtraTitle": "Odstranit další sadu kurzorů",
+  "cursors.repoPlaceholder": "URL git repozitáře sady kurzorů",
   "default.browserSet": "%1 je nyní výchozí prohlížeč",
   "default.chromeOffer": "Přepnout na Google Chrome?",
   "default.chromeOfferBody": "Je rychlejší a je novým výchozím prohlížečem Omarchy, ale budete odhlášeni ze všech webů.",
