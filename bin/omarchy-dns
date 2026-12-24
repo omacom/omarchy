@@ -128,12 +128,10 @@ DNSOverTLS=no
 EOF
     ;;
   Custom)
-    # omarchy:heredoc-expands paths=none -- $dns_servers is a normalized,
-    # single-line DNS server list; the //,/ turns its comma separators into the
-    # spaces resolved.conf wants. It is written as data, not a path or command.
+    # omarchy:heredoc-expands paths=none -- validated, single-line DNS list
     cat <<EOF
 [Resolve]
-DNS=${dns_servers//,/ }
+DNS=$dns_servers
 FallbackDNS=9.9.9.9#dns.quad9.net 149.112.112.112#dns.quad9.net 2620:fe::fe#dns.quad9.net 2620:fe::9#dns.quad9.net
 EOF
     ;;
@@ -144,24 +142,23 @@ EOF
 migrate_global_dns() (
   [[ -f $NM_DNS_CONF ]] || return 0
 
-  local servers candidate provider config current target temporary
-  servers=$(awk '
+  local dns_servers candidate provider config current target temporary
+  dns_servers=$(awk '
     /^[[:space:]]*\[global-dns-domain-\*\][[:space:]]*$/ { in_default = 1; next }
     /^[[:space:]]*\[/ { in_default = 0 }
     in_default && /^[[:space:]]*servers[[:space:]]*=/ {
       sub(/^[^=]*=/, "")
-      gsub(/,/, " ")
-      $1 = $1
       print
       exit
     }
   ' "$NM_DNS_CONF")
 
-  if [[ -n $servers ]]; then
+  parse_dns_servers "$dns_servers"
+  if [[ -n $dns_servers ]]; then
     for provider in Cloudflare Google AliDNS Custom; do
-      config=$(resolved_config "$provider" "$servers")
+      config=$(resolved_config "$provider" "$dns_servers")
       candidate=$(awk '/^DNS=/ { sub(/^DNS=/, ""); print }' <<<"$config")
-      [[ $provider == "Custom" || $(sed -E 's/#[^ ]+//g' <<<"$candidate") == "$servers" ]] && break
+      [[ $provider == "Custom" || $(sed -E 's/#[^ ]+//g' <<<"$candidate") == "$dns_servers" ]] && break
     done
 
     current=$(resolved_dns)
@@ -205,30 +202,42 @@ current_dns_provider() {
   fi
 }
 
-normalize_servers() {
-  printf '%s\n' "$*" | tr ',\t\n' ' ' | xargs | tr ' ' ','
-}
+# Keep TLS names in resolved.conf, but give nmcli only addresses. Old switches
+# could save a list before nmcli rejected it, so recover its usable entries.
+parse_dns_servers() {
+  local parsed
+  local -a fields
 
-split_dns_servers() {
-  local servers="$1"
-  local server clean
-  ipv4_dns=""
-  ipv6_dns=""
+  parsed=$(python3 -I - "$1" "${2:-}" <<'PYTHON'
+import sys
+from ipaddress import ip_address
 
-  for server in ${servers//,/ }; do
-    clean=${server#dns+tls://}
-    clean=${clean#dns+udp://}
-    clean=${clean%%#*}
-    clean=${clean#[}
-    clean=${clean%]}
+servers = []
+addresses = {4: [], 6: []}
+for server in sys.argv[1].replace(",", " ").split():
+    value = server.removeprefix("dns+tls://").removeprefix("dns+udp://")
+    address = value.partition("#")[0]
+    if address.startswith("[") and address.endswith("]"):
+        address = address[1:-1]
+    try:
+        ip = ip_address(address)
+        if "%" in address:  # nmcli rejects scoped IPv6 servers
+            raise ValueError
+    except ValueError:
+        if sys.argv[2] == "--strict":
+            sys.exit("Error: Invalid DNS server address.")
+        continue
+    servers.append(server)
+    addresses[ip.version].append(str(ip))
 
-    [[ -n $clean ]] || continue
-    if [[ $clean == *:* ]]; then
-      ipv6_dns+="${ipv6_dns:+ }$clean"
-    else
-      ipv4_dns+="${ipv4_dns:+ }$clean"
-    fi
-  done
+for group in (servers, addresses[4], addresses[6]):
+    print(" ".join(group))
+PYTHON
+  )
+  mapfile -t fields <<<"$parsed"
+  dns_servers=${fields[0]}
+  ipv4_dns=${fields[1]:-}
+  ipv6_dns=${fields[2]:-}
 }
 
 # Profiles that carry the machine's own uplink. Bridges, bonds, VLANs and teams
@@ -404,7 +413,8 @@ pin_connection() {
   # Read outside a condition, so an nmcli error fails the pin rather than
   # reading as an empty, skippable profile.
   info=$(profile_dns_info "$uuid")
-  split_dns_servers "$dns"
+  parse_dns_servers "$dns"
+  [[ -n $dns_servers ]] || return 0
   read_profile_dns_settings "$info" "$ipv4_dns" "$ipv6_dns" || return 0
 
   if [[ $profile_dns_pinned == "no" ]]; then
@@ -497,7 +507,7 @@ if [[ $provider == "Custom" ]]; then
     dns_servers=""
   fi
 
-  dns_servers=$(normalize_servers "$dns_servers")
+  parse_dns_servers "$dns_servers" --strict
   if [[ -z $dns_servers ]]; then
     echo "Error: No DNS servers provided." >&2
     exit 1
@@ -530,7 +540,6 @@ DHCP)
   ;;
 
 Custom)
-  split_dns_servers "$dns_servers"
   set_connection_dns "$ipv4_dns" "$ipv6_dns"
   ;;
 esac

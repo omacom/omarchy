@@ -334,3 +334,20 @@ STUB_LOG="$work/log" bash "$dns" --migrate-global-dns
 cmp -s "$work/expected-resolved.conf" "$work/systemd/resolved.conf" ||
   fail "migration keeps the current resolver settings when the drop-in has no server list"
 pass "migration retires a truncated drop-in and preserves the current resolver settings"
+
+printf '[global-dns-domain-*]\nservers=192.0.2.53,typo,2001:db8::53#dns.test\n' > "$legacy"
+STUB_LOG="$work/log" bash "$dns" --migrate-global-dns
+grep -Fx 'DNS=192.0.2.53 2001:db8::53#dns.test' "$work/systemd/resolved.conf" >/dev/null ||
+  fail "migration keeps valid Custom servers without passing a typo to active profiles"
+[[ ! -e $legacy ]] || fail "migration retires a malformed Custom drop-in"
+pass "migration recovers valid Custom servers from a partially rejected list"
+
+cp "$work/systemd/resolved.conf" "$work/expected-resolved.conf"
+printf '[global-dns-domain-*]\nservers=typo\n' > "$legacy"
+STUB_LOG="$work/log" bash "$dns" --migrate-global-dns
+if STUB_LOG="$work/log" bash "$dns" Custom <<<"192.0.2.54 typo" >/dev/null 2>&1; then
+  fail "Custom rejects a malformed list before writing it"
+fi
+cmp -s "$work/expected-resolved.conf" "$work/systemd/resolved.conf" ||
+  fail "an unusable Custom list leaves the prior resolver intact"
+pass "invalid Custom input preserves the previous resolver"
