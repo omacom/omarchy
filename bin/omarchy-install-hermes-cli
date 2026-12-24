@@ -378,7 +378,15 @@ if legacy_stub || ! ours || ! hermes_runs; then
     echo "Saving existing Hermes commands in $command_backup"
     mv -- "${existing[@]}" "$command_backup/"
   fi
-  bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME"
+  # Upstream also succeeds without writing them when its cli.expose_on_path is off.
+  if ! bash "$runtime/scripts/install.sh" --stage products --dir "$runtime" --hermes-home "$HERMES_HOME" || ! ours; then
+    if (( ${#existing[@]} > 0 )); then
+      mv -f -- "$command_backup"/* "$HOME/.local/bin/"
+      rmdir "$command_backup"
+    fi
+    echo "Hermes could not write its commands in ~/.local/bin. Existing commands have been kept." >&2
+    exit 1
+  fi
 fi
 
 refuse_unless_seedable || exit 1
