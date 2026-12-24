@@ -211,11 +211,6 @@ if [[ -f $HOME/.hermes/hermes-agent/.hermes-bootstrap-complete ]]; then
     fi
   done
 
-  # Hermes registers a launcher of its own beside the package's when it rebuilds
-  # the app, under its old name or its new one.
-  for entry in hermes com.nousresearch.hermes; do
-    rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/applications/$entry.desktop"
-  done
 fi
 
 # What survives to here is the user's: the chats, memories and skills in
