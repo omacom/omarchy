@@ -214,6 +214,8 @@ pass 'an install the shell may have taken is not started again'
 # a full-screen wizard, so an install it runs must not open one, nor any helper
 # the install calls. Nor can it show a sign-in URL: tailscale up and hey setup
 # print one and wait, and once ends in a TUI, so those three stay in the terminal.
+# The rows that go through omarchy-install-app, omarchy-install-and-launch and
+# omarchy-install-font open the window too, and are read by those helpers' names.
 declare -A scanned
 interactive() {
   local command=$1 depth=$2 script="$ROOT/bin/$1" next
@@ -247,7 +249,7 @@ while IFS= read -r command; do
   if [[ -f $script ]] && ! grep -qE '^set -e' "$script" && grep -vE '^\s*#' "$script" | grep -qE '^\s*omarchy-pkg-(aur-)?add\b[^|]*$'; then
     fail 'a failed package fails an install opened in the update window' "${command%% *} ignores what omarchy-pkg-add returns; run it under set -e or check the result"
   fi
-done < <(grep -o '"action":"omarchy-launch-install [^"]*"' "$ROOT/default/omarchy/omarchy-menu.jsonc" | sed "s/^\"action\":\"omarchy-launch-install //; s/\"\$//; s/'//g")
+done < <(grep -oE '"action":"(omarchy-launch-install |omarchy-install-(app|and-launch|font) )[^"]*"' "$ROOT/default/omarchy/omarchy-menu.jsonc" | sed -E "s/^\"action\":\"(omarchy-launch-install )?//; s/\"\$//; s/'//g")
 pass 'installs opened in the update window ask nothing it cannot show'
 pass 'declining an optional reboot does not fail an install'
 pass 'a failed package fails an install opened in the update window'
