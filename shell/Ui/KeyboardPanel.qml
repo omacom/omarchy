@@ -74,6 +74,21 @@ PanelWindow {
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
 
+  // A panel waiting on something that may open a window of its own, such as
+  // a password manager asking to approve a key: the panel stays on show but
+  // steps aside, so that window can take the keyboard and the pointer. Only
+  // the card takes clicks, a click elsewhere doesn't close the panel, and
+  // the keyboard comes back to the panel when it stops waiting.
+  property bool yielding: false
+  onYieldingChanged: {
+    if (yielding || !open) return
+    focusPrimed = false
+    beginFocusPrime()
+    if (focusTarget) Qt.callLater(function() {
+      if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
+    })
+  }
+
   // Item that should take keyboard focus once the panel maps. Typically a
   // PanelKeyCatcher inside the panel content. Layer-shell grants focus to the
   // surface during the Exclusive prime, but Qt still needs an active-focus
@@ -139,7 +154,7 @@ PanelWindow {
   // focus when the previously focused application has constrained the pointer.
   // The brief prime covers both cases; OnDemand then releases compositor-wide
   // pointer hit-testing so clicks can reach the dismissal windows below.
-  WlrLayershell.keyboardFocus: open
+  WlrLayershell.keyboardFocus: open && !yielding
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
@@ -160,8 +175,10 @@ PanelWindow {
   // Clickable region is the whole screen. Clicks in the bar strip are
   // forwarded to registered bar buttons so switching between panel icons
   // works in one click even when the overlay surface is above the bar.
+  // Yielding, only the card is: the rest reaches the windows beneath.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
+    item: root.yielding ? card : null
     width: root.screenW
     height: root.screenH
   }
@@ -182,7 +199,7 @@ PanelWindow {
   // from vertical centering of the widget row), which is why `cardOrigin`
   // below uses `barThickness` for the perpendicular axis instead of this y.
   readonly property point anchorScreenPos: {
-    anchorWatcher.transform  // reactive dependency
+    const _ = anchorWatcher.transform  // reactive dependency
     if (!anchorItem || !anchorWindow) return Qt.point(0, 0)
     return anchorItem.mapToItem(anchorWindow.contentItem, 0, 0)
   }
@@ -223,9 +240,9 @@ PanelWindow {
   // directly — not the anchor item's y/x — because mapToItem(barContent)
   // returns coordinates in the bar's content space, which can be offset
   // from the strip's screen-anchored corner by internal layout (centering
-  // wrappers, padding). The bar window spans its whole screen, so its
-  // dimensions say nothing about the strip; the painted strip hugs the
-  // bar's anchored screen edge at the bar's thickness for this screen
+  // wrappers, padding). The bar window's size trails the strip while it
+  // settles into a new edge or thickness; the strip itself hugs the bar's
+  // anchored screen edge at the bar's thickness for this screen
   // (notch floor included), so `barThickness` gives the strip's inner edge
   // regardless of how the bar's internal widgets are positioned. For the
   // parallel axis (along the bar) the anchor item's reported position is
@@ -237,6 +254,10 @@ PanelWindow {
   // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
+  readonly property string sectionAlign: {
+    const _ = [open, bar ? bar.layoutConfig : null, anchorWatcher.transform]
+    return bar && typeof bar.popoutAlignOf === "function" ? bar.popoutAlignOf(coordinatorKey) : ""
+  }
   readonly property point cardOrigin: {
     if (!anchorItem || !bar) return Qt.point(margin, margin)
     var x = 0, y = 0
@@ -246,18 +267,16 @@ PanelWindow {
     } else if (centerOnBar) {
       x = barPos === "left" ? barThickness + gap : screenW - barThickness - contentWidth - gap
       y = screenH / 2 - drawnHeight / 2
-    } else if (barPos === "bottom") {
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
-      y = screenH - barThickness - drawnHeight - gap
-    } else if (barPos === "left") {
-      x = barThickness + gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
-    } else if (barPos === "right") {
-      x = screenW - barThickness - contentWidth - gap
-      y = anchorScreenPos.y + anchorH / 2 - drawnHeight / 2
-    } else { // "top" (default)
-      x = anchorScreenPos.x + anchorW / 2 - contentWidth / 2
-      y = barThickness + gap
+    } else if (barPos === "left" || barPos === "right") {
+      x = barPos === "left" ? barThickness + gap : screenW - barThickness - contentWidth - gap
+      y = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? screenH - drawnHeight - margin
+          : anchorScreenPos.y + anchorH / 2 - drawnHeight / 2)
+    } else { // "top" (default) or "bottom"
+      x = sectionAlign === "start" ? margin
+        : (sectionAlign === "end" ? screenW - contentWidth - margin
+          : anchorScreenPos.x + anchorW / 2 - contentWidth / 2)
+      y = barPos === "bottom" ? screenH - barThickness - drawnHeight - gap : barThickness + gap
     }
     x = Math.max(margin, Math.min(x, screenW - contentWidth - margin))
     y = Math.max(margin, Math.min(y, screenH - drawnHeight - margin))
@@ -467,7 +486,7 @@ PanelWindow {
   // Keyboard focus is None: these must catch the pointer without taking focus
   // from the panel when the cursor merely crosses onto their output.
   Variants {
-    model: root.open ? Quickshell.screens : []
+    model: root.open && !root.yielding ? Quickshell.screens : []
 
     delegate: Component {
       PanelWindow {
