@@ -142,10 +142,14 @@ else
 
       # The theme command only refreshes Chrome when the color changed, so ask a
       # running Chrome to load the new extension policy either way.
+      chrome_command=google-chrome-stable
+      omarchy-cmd-present "$chrome_command" || chrome_command=google-chrome
       if pgrep -x chrome >/dev/null; then
-        chrome_command=google-chrome-stable
-        omarchy-cmd-present "$chrome_command" || chrome_command=google-chrome
         "$chrome_command" --refresh-platform-policy --no-startup-window &>/dev/null || true
+      fi
+      webapp_chrome_dir="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps/chrome"
+      if [[ -S $webapp_chrome_dir/SingletonSocket && -O $webapp_chrome_dir/SingletonSocket ]]; then
+        "$chrome_command" --user-data-dir="$webapp_chrome_dir" --refresh-platform-policy --no-startup-window &>/dev/null || true
       fi
     fi
   else

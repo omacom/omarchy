@@ -120,6 +120,14 @@ assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-Default', webAp
 assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webAppEntries), 'Zoom', 'dock gives a web app window on another path to the app on its host')
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
+const multiProfileEntries = [
+  { id: 'HEY Personal', startupClass: 'chrome-app.hey.com__-personal' },
+  { id: 'HEY Work', startupClass: 'chrome-app.hey.com__-work' },
+  { id: 'HEY My Work', startupClass: 'chrome-app.hey.com__-my-work' }
+]
+assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-work', multiProfileEntries), 'HEY Work', 'dock matches secondary window to the entry with matching profile suffix')
+assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-my-work', multiProfileEntries), 'HEY My Work', 'dock prefers longest matching profile suffix')
+assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-other', multiProfileEntries), 'HEY Personal', 'dock falls back to first host match when no profile suffix matches')
 
 assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')

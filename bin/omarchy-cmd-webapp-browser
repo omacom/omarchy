@@ -1,8 +1,10 @@
 #!/bin/bash
 
-# omarchy:summary=Resolve the Chromium-based browser executable, key, or data directory for web apps
-# omarchy:args=[--key|--data-dir] [browser-override]
+# omarchy:summary=Resolve the Chromium-based browser executable, key, desktop entry, or data directory for web apps
+# omarchy:args=[--key|--data-dir|--desktop] [browser-override]
 # omarchy:hidden=true
+
+source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
 
 mode="exec"
 case ${1:-} in
@@ -12,6 +14,10 @@ case ${1:-} in
   ;;
 --data-dir)
   mode="data-dir"
+  shift
+  ;;
+--desktop)
+  mode="desktop"
   shift
   ;;
 esac
@@ -26,14 +32,17 @@ desktop_for_browser() {
   brave) echo "brave-browser.desktop" ;;
   brave-origin) echo "brave-origin.desktop" ;;
   edge) echo "microsoft-edge.desktop" ;;
-  *.desktop) echo "$1" ;;
+  *.desktop)
+    [[ $1 != */* && $1 != .* ]] || return 1
+    echo "$1"
+    ;;
   *) return 1 ;;
   esac
 }
 
 key_for_exec() {
-  local base
-  base=$(basename "$1")
+  local base LC_ALL=C
+  base=${1##*/}
   case $base in
   chromium) echo "chromium" ;;
   google-chrome-stable | google-chrome) echo "chrome" ;;
@@ -42,8 +51,8 @@ key_for_exec() {
   microsoft-edge-stable | microsoft-edge) echo "edge" ;;
   *)
     printf '%s\n' "$base" \
-      | tr '[:upper:]' '[:lower:]' \
-      | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
+      | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+      | LC_ALL=C sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
     ;;
   esac
 }
@@ -71,29 +80,53 @@ else
     ;;
   esac
 
-  # New installs have Chrome; older ones may only have the Chromium they shipped with.
-  browsers+=(google-chrome.desktop chromium.desktop)
+  # New installs have Chrome; older ones may only have Chromium or another supported browser.
+  browsers+=(google-chrome.desktop chromium.desktop brave-browser.desktop brave-origin.desktop microsoft-edge.desktop)
 fi
 
-# Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
-# omarchy-launch-browser does, so a browser it resolved is one this can start.
+# Read Exec= from [Desktop Entry] in the same data dirs omarchy-cmd-default-browser
+# searched, skipping hidden entries, wrapper launchers, and missing binaries.
 IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 browser_exec=""
+browser_desktop=""
 for browser in "${browsers[@]}"; do
   for data_dir in "${data_dirs[@]}"; do
     entry="$data_dir/applications/$browser"
     [[ -f $entry ]] || continue
-    candidate=""
+    in_entry=false
+    hidden=false
+    raw_exec=""
     while IFS= read -r line || [[ -n $line ]]; do
       line=${line%$'\r'}
-      if [[ $line == Exec=* ]]; then
-        candidate=${line#Exec=}
-        candidate=${candidate%% *}
+      if [[ $line == "["*"]" ]]; then
+        if [[ $line == "[Desktop Entry]" ]]; then
+          in_entry=true
+        else
+          [[ $in_entry == "true" ]] && break
+          in_entry=false
+        fi
+        continue
+      fi
+      [[ $in_entry == "true" ]] || continue
+      if [[ $line == "Hidden=true" ]]; then
+        hidden=true
         break
+      elif [[ -z $raw_exec && $line == Exec=* ]]; then
+        raw_exec=${line#Exec=}
       fi
     done <"$entry"
-    if [[ -n $candidate ]]; then
+    [[ $hidden == "true" ]] && break
+    [[ -n $raw_exec ]] || continue
+
+    webapp_profile_tokenize_exec "$raw_exec"
+    candidate=${WEBAPP_EXEC_ARGS[0]:-}
+    [[ -n $candidate ]] || continue
+    case ${candidate##*/} in
+    env | flatpak | firejail | bwrap) continue ;;
+    esac
+    if command -v "$candidate" >/dev/null 2>&1; then
       browser_exec=$candidate
+      browser_desktop=$browser
       break 2
     fi
   done
@@ -106,7 +139,12 @@ exec)
   printf '%s\n' "$browser_exec"
   ;;
 key)
-  key_for_exec "$browser_exec"
+  key=$(key_for_exec "$browser_exec")
+  [[ -n $key ]] || exit 1
+  printf '%s\n' "$key"
+  ;;
+desktop)
+  printf '%s\n' "$browser_desktop"
   ;;
 data-dir)
   key=$(key_for_exec "$browser_exec")

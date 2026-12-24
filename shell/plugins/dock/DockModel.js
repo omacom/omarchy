@@ -106,10 +106,25 @@ function webAppEntryId(appId, entries) {
   if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
   var host = id.slice(0, end + 2)
   var list = entries || []
+  var fallback = ""
+  var bestId = ""
+  var bestLen = -1
   for (var i = 0; i < list.length; i++) {
-    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
+    var sc = String(list[i].startupClass || "")
+    if (sc.indexOf(host) !== 0) continue
+    if (!fallback) fallback = list[i].id
+    var rest = sc.slice(host.length)
+    var dash = rest.indexOf("-")
+    while (dash !== -1) {
+      var suffix = rest.slice(dash)
+      if (suffix.length > bestLen && id.endsWith(suffix)) {
+        bestId = list[i].id
+        bestLen = suffix.length
+      }
+      dash = rest.indexOf("-", dash + 1)
+    }
   }
-  return ""
+  return bestId || fallback
 }
 
 // Icon names to try for a dock slot in order, matching the titlebars plugin:

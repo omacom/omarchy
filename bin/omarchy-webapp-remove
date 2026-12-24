@@ -63,8 +63,12 @@ if [[ -z $desktop_file && ($APP_NAME == */* || $APP_NAME == "." || $APP_NAME == 
 fi
 
 target_desktop="${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
-app_profile=$(webapp_profile_extract_flag "$target_desktop" "--profile" || true)
-app_browser=$(webapp_profile_extract_flag "$target_desktop" "--browser" || true)
+app_profile=""
+app_browser=""
+if [[ ! -L $target_desktop ]]; then
+  app_profile=$(webapp_profile_extract_flag "$target_desktop" "--profile" || true)
+  app_browser=$(webapp_profile_extract_flag "$target_desktop" "--browser" || true)
+fi
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
 
 rm -f "$target_desktop"
@@ -72,6 +76,8 @@ rm -f "$target_desktop"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
+
+kept_profile_reason=""
 
 # Clean up an isolated profile only when its marker explicitly records this app
 # and browser as its owner, it is not the configured default profile, and no
@@ -83,23 +89,48 @@ if [[ -n $app_profile && $app_profile != "default" ]] && webapp_profile_valid_sl
     read -r default_profile <"$DEFAULT_PROFILE_FILE" || true
   fi
 
-  if [[ ${default_profile:-} != "$app_profile" ]] && ! webapp_profile_referenced "$app_profile"; then
+  if [[ ${default_profile:-} != "$app_profile" ]]; then
     if [[ -n $app_browser ]]; then
-      data_dir=$(omarchy-cmd-webapp-browser --data-dir "$app_browser" 2>/dev/null || true)
+      data_dir=$(webapp_profile_data_dir "$app_browser" || true)
       browser_key=$(omarchy-cmd-webapp-browser --key "$app_browser" 2>/dev/null || true)
+      if [[ -z $browser_key ]]; then
+        browser_key=$(webapp_profile_canonical_browser_key "$app_browser" || true)
+      fi
     else
-      data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+      data_dir=$(webapp_profile_data_dir || true)
       browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
     fi
 
-    profile_dir="$data_dir/$app_profile"
-    if [[ -n $data_dir && -d $profile_dir ]] && webapp_profile_matches_owner "$profile_dir" "$APP_NAME" "$browser_key"; then
-      rm -rf "$profile_dir"
+    if ! webapp_profile_referenced "$app_profile" "" "" "$browser_key"; then
+      profile_dir="$data_dir/$app_profile"
+      if [[ -z $data_dir ]]; then
+        echo "Warning: could not resolve browser store for profile '$app_profile'; if it was an isolated profile, remove it manually if unused." >&2
+        kept_profile_reason="unresolved"
+      elif [[ -d $profile_dir ]] && webapp_profile_matches_owner "$profile_dir" "$APP_NAME" "$browser_key"; then
+        if webapp_profile_in_use "$app_profile" "$data_dir"; then
+          remove_hint="omarchy webapp profile remove $(printf '%q' "$app_profile")"
+          [[ -n $app_browser ]] && remove_hint="omarchy webapp profile --browser=$(printf '%q' "$app_browser") remove $(printf '%q' "$app_profile")"
+          echo "Warning: profile '$app_profile' is currently in use; keeping its data. Remove it after closing the browser with: $remove_hint" >&2
+          kept_profile_reason="in-use"
+        else
+          rm -rf "$profile_dir"
+        fi
+      fi
     fi
   fi
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
-  omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
+  case $kept_profile_reason in
+  in-use)
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$(omarchy-i18n webapp.removedProfileInUse "$APP_NAME" "$app_profile")"
+    ;;
+  unresolved)
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$(omarchy-i18n webapp.removedProfileUnresolved "$APP_NAME" "$app_profile")"
+    ;;
+  *)
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.removed)" "$APP_NAME"
+    ;;
+  esac
 fi
 update-desktop-database "$DESKTOP_DIR" &>/dev/null || true

@@ -31,7 +31,7 @@ let lastNetworkModels = null;     // { data, at }
 const RUNTIME_DIR = process.env.XDG_RUNTIME_DIR || path.join(STATE_DIR, 'omarchy', 'run');
 const RUNTIME_FILE = path.join(RUNTIME_DIR, 'omarchy-game-vibes.json');
 fs.mkdirSync(RUNTIME_DIR, { recursive: true, mode: 0o700 });
-const WINDOW_CLASS = 'chrome-127.0.0.1__game-vibes-Default';
+const WINDOW_CLASS_RE = /^(chrome|brave|msedge)-127\.0\.0\.1__game-vibes-(Default|[a-z0-9][a-z0-9-]*)$/;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
 const modelCache = new Map();     // agentId -> Promise<Array<{id, label}>>
@@ -1477,7 +1477,7 @@ function findGameVibesAddress(cb) {
     if (err || !stdout) return cb(null);
     try {
       const list = JSON.parse(stdout);
-      const win = list.find(c => c.class === WINDOW_CLASS);
+      const win = list.find(c => WINDOW_CLASS_RE.test(c.class || ''));
       cb(win?.address || null);
     } catch {
       cb(null);
@@ -1496,7 +1496,7 @@ function toggleFullscreen(cb) {
   hyprctl(['activewindow', '-j'], (err, stdout) => {
     if (err || !stdout) return cb?.(null);
     try {
-      if (JSON.parse(stdout)?.class !== WINDOW_CLASS) return cb?.(null);
+      if (!WINDOW_CLASS_RE.test(JSON.parse(stdout)?.class || '')) return cb?.(null);
     } catch {
       return cb?.(null);
     }

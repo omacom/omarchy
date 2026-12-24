@@ -21,10 +21,14 @@ while (($# > 0)); do
   case $1 in
   --profile=*)
     PROFILE=${1#*=}
+    if [[ -z $PROFILE ]]; then
+      echo "Error: --profile requires a value." >&2
+      exit 1
+    fi
     shift
     ;;
   --profile)
-    if (($# < 2)); then
+    if (($# < 2)) || [[ -z $2 ]]; then
       echo "Error: --profile requires a value." >&2
       exit 1
     fi
@@ -37,10 +41,14 @@ while (($# > 0)); do
     ;;
   --browser=*)
     BROWSER_OVERRIDE=${1#*=}
+    if [[ -z $BROWSER_OVERRIDE ]]; then
+      echo "Error: --browser requires a value." >&2
+      exit 1
+    fi
     shift
     ;;
   --browser)
-    if (($# < 2)); then
+    if (($# < 2)) || [[ -z $2 ]]; then
       echo "Error: --browser requires a value." >&2
       exit 1
     fi
@@ -62,9 +70,10 @@ done
 set -- "${POSITIONAL[@]}"
 
 safe_icon_name() {
-  printf '%s\n' "$1" \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
+  printf '%s' "$1" \
+    | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+    | LC_ALL=C tr '\n\r' '  ' \
+    | LC_ALL=C sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
 }
 
 prepare_launcher_path() {
@@ -97,14 +106,18 @@ refuse_symlinked_launcher() {
 }
 
 normalize_profile_name() {
-  local raw=$1 slug
+  local raw=$1 allow_reserved=${2:-false} slug
   if [[ $raw == */* || $raw == "." || $raw == ".." ]]; then
     echo "Error: web app profile name cannot contain '/' or '..': $raw" >&2
     exit 1
   fi
   slug=$(safe_icon_name "$raw")
-  if [[ ! $slug =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+  if ! webapp_profile_valid_slug "$slug"; then
     echo "Error: invalid web app profile name: $raw" >&2
+    exit 1
+  fi
+  if [[ $allow_reserved != "true" ]] && webapp_profile_is_reserved "$slug"; then
+    echo "Error: web app profile name '$slug' is reserved." >&2
     exit 1
   fi
   printf '%s' "$slug"
@@ -112,7 +125,13 @@ normalize_profile_name() {
 
 validate_browser_override() {
   case $1 in
-  chromium | chrome | brave | brave-origin | edge | *.desktop) ;;
+  chromium | chrome | brave | brave-origin | edge) ;;
+  *.desktop)
+    if [[ $1 == */* || $1 == .* ]]; then
+      echo "Error: invalid web app browser desktop entry: $1" >&2
+      exit 1
+    fi
+    ;;
   *)
     echo "Error: unsupported web app browser: $1" >&2
     exit 1
@@ -134,7 +153,7 @@ allocate_isolated_profile() {
     if webapp_profile_valid_slug "$existing" &&
       [[ $existing != "default" && $existing != "${default_profile:-}" && -d $data_dir/$existing ]] &&
       webapp_profile_matches_owner "$data_dir/$existing" "$app_name" "$browser_key" &&
-      ! webapp_profile_referenced "$existing" "$own_desktop"; then
+      ! webapp_profile_referenced "$existing" "$own_desktop" "" "$browser_key"; then
       printf '%s' "$existing"
       return 0
     fi
@@ -149,7 +168,7 @@ allocate_isolated_profile() {
       webapp_profile_valid_slug "$name" || continue
       [[ $name == "default" || $name == "${default_profile:-}" ]] && continue
       if webapp_profile_matches_owner "$dir" "$app_name" "$browser_key" &&
-        ! webapp_profile_referenced "$name" "$own_desktop"; then
+        ! webapp_profile_referenced "$name" "$own_desktop" "" "$browser_key"; then
         printf '%s' "$name"
         return 0
       fi
@@ -160,11 +179,11 @@ allocate_isolated_profile() {
   while true; do
     local conflict=false
 
-    if [[ $candidate == "default" || $candidate == "${default_profile:-}" ]]; then
+    if [[ $candidate == "default" || $candidate == "${default_profile:-}" ]] || webapp_profile_is_reserved "$candidate"; then
       conflict=true
-    elif webapp_profile_referenced "$candidate" "$own_desktop"; then
+    elif webapp_profile_referenced "$candidate" "$own_desktop" "" "$browser_key"; then
       conflict=true
-    elif [[ -n $data_dir && -e $data_dir/$candidate ]]; then
+    elif [[ -n $data_dir && (-e $data_dir/$candidate || -L $data_dir/$candidate) ]]; then
       if ! webapp_profile_matches_owner "$data_dir/$candidate" "$app_name" "$browser_key"; then
         conflict=true
       fi
@@ -293,11 +312,31 @@ desktop_exec_arg() {
 
 if [[ -n $BROWSER_OVERRIDE ]]; then
   validate_browser_override "$BROWSER_OVERRIDE"
+  if ! omarchy-cmd-webapp-browser "$BROWSER_OVERRIDE" >/dev/null 2>&1; then
+    echo "Error: web app browser '$BROWSER_OVERRIDE' is not installed or unavailable." >&2
+    exit 1
+  fi
 fi
 
 if [[ -n $PROFILE && $ISOLATED == "true" ]]; then
   echo "Error: --profile and --isolated cannot be combined." >&2
   exit 1
+fi
+
+if [[ -n $PROFILE ]]; then
+  PROFILE=$(normalize_profile_name "$PROFILE")
+fi
+
+if [[ $ISOLATED == "true" ]]; then
+  if [[ -n $BROWSER_OVERRIDE ]]; then
+    preflight_data_dir=$(omarchy-cmd-webapp-browser --data-dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
+  else
+    preflight_data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
+  fi
+  if [[ -z $preflight_data_dir ]]; then
+    echo "Error: --isolated requires a Chromium-based web app browser." >&2
+    exit 1
+  fi
 fi
 
 if (($# < 3)); then
@@ -319,29 +358,48 @@ if (($# < 3)); then
   fi
 
   if [[ -z $PROFILE && $ISOLATED == "false" ]]; then
-    default_profile="default"
+    has_configured_default=false
+    default_profile=""
     if [[ -r $DEFAULT_PROFILE_FILE ]]; then
       read -r configured_default <"$DEFAULT_PROFILE_FILE" || true
       if webapp_profile_valid_slug "${configured_default:-}"; then
         default_profile=$configured_default
+        has_configured_default=true
       fi
     fi
 
-    opt_default="$default_profile"
+    if [[ $has_configured_default == "true" ]]; then
+      opt_default=$default_profile
+    else
+      opt_default=$(omarchy-i18n webapp.profileBrowserDefault)
+    fi
     opt_isolated=$(omarchy-i18n webapp.profileIsolated)
     opt_new=$(omarchy-i18n webapp.profileNew)
 
+    profile_list_cmd=(omarchy-webapp-profile)
+    [[ -n $BROWSER_OVERRIDE ]] && profile_list_cmd+=(--browser="$BROWSER_OVERRIDE")
+    profile_list_cmd+=(list)
+
     profile_choices=("$opt_default" "$opt_isolated")
     while IFS= read -r existing_profile; do
-      [[ -n $existing_profile && $existing_profile != "$opt_default" ]] && profile_choices+=("$existing_profile")
-    done < <(omarchy-webapp-profile list 2>/dev/null || true)
+      [[ -n $existing_profile ]] || continue
+      if [[ $has_configured_default == "true" && $existing_profile == "$opt_default" ]]; then
+        continue
+      fi
+      profile_choices+=("$existing_profile")
+    done < <("${profile_list_cmd[@]}" 2>/dev/null || true)
     profile_choices+=("$opt_new")
 
     selected_profile=$(gum choose --header "$(omarchy-i18n webapp.profilePrompt "$opt_default")" "${profile_choices[@]}" || true)
     if [[ $selected_profile == "$opt_isolated" ]]; then
       ISOLATED=true
     elif [[ $selected_profile == "$opt_new" ]]; then
-      PROFILE=$(gum input --prompt "$(omarchy-i18n webapp.profileNamePrompt)" --placeholder "work")
+      PROFILE=$(gum input --prompt "$(omarchy-i18n webapp.profileNamePrompt)" --placeholder "work" || true)
+      if [[ -z $PROFILE ]]; then
+        echo "Error: no profile name entered." >&2
+        exit 1
+      fi
+      PROFILE=$(normalize_profile_name "$PROFILE")
     elif [[ -n $selected_profile && $selected_profile != "$opt_default" ]]; then
       PROFILE=$selected_profile
     fi
@@ -376,6 +434,13 @@ fi
 DESKTOP_FILE="$DESKTOP_DIR/$APP_NAME.desktop"
 webapp_data_dir=""
 webapp_browser_key=""
+webapp_browser_desktop=""
+if [[ -n $BROWSER_OVERRIDE ]]; then
+  if ! omarchy-cmd-webapp-browser "$BROWSER_OVERRIDE" >/dev/null 2>&1; then
+    echo "Error: web app browser '$BROWSER_OVERRIDE' is not installed or unavailable." >&2
+    exit 1
+  fi
+fi
 if [[ $ISOLATED == "true" || -n $PROFILE ]]; then
   if [[ -n $BROWSER_OVERRIDE ]]; then
     webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir "$BROWSER_OVERRIDE" 2>/dev/null || true)
@@ -383,11 +448,18 @@ if [[ $ISOLATED == "true" || -n $PROFILE ]]; then
   else
     webapp_data_dir=$(omarchy-cmd-webapp-browser --data-dir 2>/dev/null || true)
     webapp_browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
+    if [[ $ISOLATED == "true" ]]; then
+      webapp_browser_desktop=$(omarchy-cmd-webapp-browser --desktop 2>/dev/null || true)
+    fi
+  fi
+  if [[ $ISOLATED == "true" && -z $webapp_data_dir ]]; then
+    echo "Error: --isolated requires a Chromium-based web app browser." >&2
+    exit 1
   fi
 fi
 
 if [[ $ISOLATED == "true" ]]; then
-  base_slug=$(normalize_profile_name "$APP_NAME")
+  base_slug=$(normalize_profile_name "$APP_NAME" true)
   PROFILE=$(allocate_isolated_profile "$base_slug" "$APP_NAME" "$webapp_data_dir" "$webapp_browser_key" "$DESKTOP_FILE")
 elif [[ -n $PROFILE ]]; then
   PROFILE=$(normalize_profile_name "$PROFILE")
@@ -423,27 +495,49 @@ fi
 if [[ -n $CUSTOM_EXEC ]]; then
   EXEC_COMMAND=$CUSTOM_EXEC
 else
+  # Pin isolated launchers to the browser whose profile store allocated their
+  # slug so switching the default web app browser later cannot redirect the app
+  # into another browser's profile of the same name.
+  browser_flag=$BROWSER_OVERRIDE
+  if [[ -z $browser_flag && $ISOLATED == "true" ]]; then
+    case $webapp_browser_key in
+    chromium | chrome | brave | brave-origin | edge) browser_flag=$webapp_browser_key ;;
+    *) browser_flag=$webapp_browser_desktop ;;
+    esac
+  fi
+
   EXEC_COMMAND="omarchy-launch-webapp $(desktop_exec_arg "$APP_URL")"
   if [[ -n $PROFILE ]]; then
     EXEC_COMMAND+=" --profile=$(desktop_exec_arg "$PROFILE")"
   fi
-  if [[ -n $BROWSER_OVERRIDE ]]; then
-    EXEC_COMMAND+=" --browser=$(desktop_exec_arg "$BROWSER_OVERRIDE")"
+  if [[ -n $browser_flag ]]; then
+    EXEC_COMMAND+=" --browser=$(desktop_exec_arg "$browser_flag")"
   fi
 fi
 
-# Pre-register the profile marker so `omarchy webapp profile list` discovers it
-# before the first launch. Isolated profiles record explicit owner metadata so
-# removal only ever auto-deletes profiles owned by that app.
-if [[ -n $PROFILE && -n $webapp_data_dir ]]; then
-  mkdir -p "$webapp_data_dir/$PROFILE"
-  if [[ $ISOLATED == "true" ]]; then
-    {
-      printf 'owner=%s\n' "$APP_NAME"
-      [[ -n $webapp_browser_key ]] && printf 'browser=%s\n' "$webapp_browser_key"
-    } >"$webapp_data_dir/$PROFILE/.omarchy-profile"
-  elif [[ ! -f $webapp_data_dir/$PROFILE/.omarchy-profile ]]; then
-    : >"$webapp_data_dir/$PROFILE/.omarchy-profile"
+detached_profile_hint=""
+if [[ -f $DESKTOP_FILE && ! -L $DESKTOP_FILE ]]; then
+  prev_profile=$(webapp_profile_extract_flag "$DESKTOP_FILE" "--profile" || true)
+  prev_browser=$(webapp_profile_extract_flag "$DESKTOP_FILE" "--browser" || true)
+  if [[ -n $prev_profile && $prev_profile != "default" ]] && webapp_profile_valid_slug "$prev_profile"; then
+    if [[ -n $prev_browser ]]; then
+      prev_data_dir=$(webapp_profile_data_dir "$prev_browser" || true)
+      prev_browser_key=$(omarchy-cmd-webapp-browser --key "$prev_browser" 2>/dev/null ||
+        webapp_profile_canonical_browser_key "$prev_browser" || true)
+    else
+      prev_data_dir=$(webapp_profile_data_dir || true)
+      prev_browser_key=$(omarchy-cmd-webapp-browser --key 2>/dev/null || true)
+    fi
+    if [[ -n $prev_data_dir && -d $prev_data_dir/$prev_profile ]] &&
+      [[ $prev_profile != "$PROFILE" || $prev_browser_key != "$webapp_browser_key" ]] &&
+      webapp_profile_matches_owner "$prev_data_dir/$prev_profile" "$APP_NAME" "$prev_browser_key" &&
+      ! webapp_profile_referenced "$prev_profile" "$DESKTOP_FILE" "" "$prev_browser_key"; then
+      if [[ -n $prev_browser ]]; then
+        detached_profile_hint="omarchy webapp profile --browser=$(printf '%q' "$prev_browser") remove $(printf '%q' "$prev_profile")"
+      else
+        detached_profile_hint="omarchy webapp profile remove $(printf '%q' "$prev_profile")"
+      fi
+    fi
   fi
 fi
 
@@ -482,10 +576,10 @@ fi
 # such as HEY's mailto handler, still opens the web app at this URL.
 if [[ -n $APP_URL ]]; then
   wm_profile=$PROFILE
-  if [[ -z $wm_profile && $CUSTOM_EXEC != *--user-data-dir* && $CUSTOM_EXEC != *--profile-directory* && $CUSTOM_EXEC != *--profile* ]]; then
+  if [[ -z $wm_profile ]] && ! webapp_profile_exec_has_flag "$CUSTOM_EXEC" --user-data-dir --profile-directory --profile; then
     if [[ -r $DEFAULT_PROFILE_FILE ]]; then
       read -r configured_profile <"$DEFAULT_PROFILE_FILE" || true
-      if [[ ${configured_profile:-} =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+      if webapp_profile_valid_slug "${configured_profile:-}"; then
         wm_profile=$configured_profile
       fi
     fi
@@ -500,7 +594,31 @@ if [[ -n $APP_URL ]]; then
 fi
 
 chmod +x "$staged_file"
+
+# Pre-register the profile marker only after the launcher is staged cleanly so
+# `omarchy webapp profile list` discovers it before the first launch. Isolated
+# profiles record explicit owner metadata so removal only ever auto-deletes
+# profiles owned by that app.
+if [[ -n $PROFILE && -n $webapp_data_dir ]]; then
+  mkdir -p "$webapp_data_dir/$PROFILE"
+  if [[ $ISOLATED == "true" ]]; then
+    owner_field=${APP_NAME//\\/\\\\}
+    owner_field=${owner_field//$'\r'/\\r}
+    owner_field=${owner_field//$'\n'/\\n}
+    {
+      printf 'owner=%s\n' "$owner_field"
+      [[ -n $webapp_browser_key ]] && printf 'browser=%s\n' "$webapp_browser_key"
+    } >"$webapp_data_dir/$PROFILE/.omarchy-profile"
+  else
+    : >"$webapp_data_dir/$PROFILE/.omarchy-profile"
+  fi
+fi
+
 mv -fT -- "$staged_file" "$DESKTOP_FILE"
+
+if [[ -n $detached_profile_hint ]]; then
+  echo "Note: previous isolated profile '$prev_profile' is no longer attached to '$APP_NAME'. Remove it if unused with: $detached_profile_hint" >&2
+fi
 
 if [[ $INTERACTIVE_MODE == "true" ]]; then
   echo -e "You can now find $APP_NAME using the app launcher (SUPER + SPACE)\n"

@@ -101,6 +101,7 @@ mkdir -p "$browser_bin"
 cat >"$browser_bin/ps" <<'FAKE'
 #!/bin/bash
 printf '%s\n' \
+  'chromium /usr/lib/chromium/chromium' \
   'chromium /usr/lib/chromium/chromium --type=renderer' \
   'chrome /opt/google/chrome/chrome' \
   'brave /opt/brave-origin-bin/brave --profile' \
@@ -137,31 +138,44 @@ pass "setter refreshes exactly the running browsers"
 require_command python3
 webapp_data="$TMPDIR/.local/share/omarchy/webapps/brave-origin"
 mkdir -p "$webapp_data"
-python3 - "$webapp_data/SingletonSocket" <<'PY' &
-import socket, sys, time
-server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-server.bind(sys.argv[1])
-server.listen(1)
-time.sleep(5)
-PY
-sock_pid=$!
-trap 'kill "$sock_pid" 2>/dev/null || true; rm -rf "$TMPDIR"' EXIT
-for _ in $(seq 50); do
-  [[ -S $webapp_data/SingletonSocket ]] && break
-  sleep 0.02
-done
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' "$webapp_data/SingletonSocket"
 
 printf '#!/bin/bash\nprintf "brave-origin %%s\\n" "$*" >>"$REFRESH_LOG"\n' >"$browser_bin/brave-origin"
-chmod +x "$browser_bin/brave-origin"
+cat >"$browser_bin/ps" <<FAKE
+#!/bin/bash
+printf '%s\n' \
+  "brave /opt/brave-origin-bin/brave --user-data-dir=$webapp_data --profile-directory=work" \
+  "brave /opt/brave-origin-bin/brave --type=renderer" \
+  "brave /opt/brave-origin-bin/brave --type=gpu-process"
+FAKE
+chmod +x "$browser_bin/brave-origin" "$browser_bin/ps"
 rm -f "$refresh_log"
 
 HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" \
   bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
 
-kill "$sock_pid" 2>/dev/null || true
-wait "$sock_pid" 2>/dev/null || true
-
 grep -Fxq "brave-origin --user-data-dir=$webapp_data --refresh-platform-policy --no-startup-window" "$refresh_log" ||
   fail "setter refreshes running isolated web app browser instance" "$(cat "$refresh_log")"
-pass "setter refreshes running isolated web app browser instances"
+if grep -Fxq "brave-origin --refresh-platform-policy --no-startup-window" "$refresh_log"; then
+  fail "setter does not launch the closed default profile when only an isolated web app instance is running" "$(cat "$refresh_log")"
+fi
+
+# A stale SingletonSocket without a matching running webapp process must not
+# spawn a cold browser process on theme change.
+cat >"$browser_bin/ps" <<'FAKE'
+#!/bin/bash
+printf '%s\n' 'brave /opt/brave-origin-bin/brave'
+FAKE
+chmod +x "$browser_bin/ps"
+rm -f "$refresh_log"
+HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+
+grep -Fxq "brave-origin --refresh-platform-policy --no-startup-window" "$refresh_log" ||
+  fail "setter still refreshes the running default browser" "$(cat "$refresh_log")"
+if grep -Fq -- "--user-data-dir=$webapp_data" "$refresh_log"; then
+  fail "setter skips stale isolated sockets when no isolated browser process is running" "$(cat "$refresh_log")"
+fi
+pass "setter refreshes only actually running default and isolated web app browser instances"

@@ -31,6 +31,9 @@ user_data_dir=""
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
   case ${args[$i]} in
+  --)
+    break
+    ;;
   --user-data-dir=*)
     user_data_dir=${args[$i]#--user-data-dir=}
     [[ -n $user_data_dir ]] || exit 1
@@ -46,7 +49,9 @@ done
 
 # The socket lives in a /tmp dir, which another user could recreate once a
 # crashed browser's is cleaned away, so only a socket of our own gets the URL.
+# Reject commas because socat parses them as address-option separators.
 if [[ -n $user_data_dir ]]; then
+  [[ $user_data_dir != *,* ]] || exit 1
   socket="$user_data_dir/SingletonSocket"
 else
   socket="$config/$profile/SingletonSocket"

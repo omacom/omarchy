@@ -16,12 +16,21 @@ if [[ -z $url ]]; then
   exit 1
 fi
 
-address=${url#*://}
+address=$url
+if [[ $address =~ ^[a-zA-Z][a-zA-Z0-9+.-]*:// ]]; then
+  address=${address#*://}
+fi
 address=${address%%[?#]*}
 host=${address%%/*}
 path=${address:${#host}}
 host=${host##*@}
-host=${host%%:*}
+if [[ $host == \[*\]* ]]; then
+  host=${host%%]*}]
+else
+  host=${host%%:*}
+fi
 profile=${profile// /_}
+path=${path:-/}
+path=${path//\//_}
 
-printf 'chrome-%s_%s-%s\n' "${host,,}" "${path:-/}" "$profile" | sed 's|/|_|g'
+printf 'chrome-%s_%s-%s\n' "${host,,}" "$path" "$profile"

@@ -34,7 +34,7 @@ echo "# A comment of the user's" >>"$flags_file"
 
 # A running browser's side of the singleton socket: take each command line and
 # acknowledge it, as Chromium does.
-python3 - "$socket" "$received" <<'PY' &
+python3 - "$socket" "$received" >/dev/null 2>&1 <<'PY' &
 import socket, sys
 server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 server.bind(sys.argv[1])
@@ -83,7 +83,7 @@ custom_dir="$test_tmp/custom-webapp-data"
 custom_socket="$custom_dir/SingletonSocket"
 custom_received="$test_tmp/custom-received"
 mkdir -p "$custom_dir"
-python3 - "$custom_socket" "$custom_received" <<'PY' &
+python3 - "$custom_socket" "$custom_received" >/dev/null 2>&1 <<'PY' &
 import socket, sys
 server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 server.bind(sys.argv[1])
@@ -110,6 +110,19 @@ expected_custom=$(printf 'START\0%s\0browser\0--user-data-dir=%s\0--profile-dire
 [[ $(od -c <"$custom_received") == "$expected_custom" ]] ||
   fail "custom --user-data-dir handoff forwards all arguments" "$(od -c <"$custom_received")"
 wait "$custom_server" 2>/dev/null || true
+
+# Space-separated --user-data-dir and `--` terminator / comma rejection.
+comma_dir="$test_tmp/a,b"
+mkdir -p "$comma_dir"
+python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' "$comma_dir/SingletonSocket"
+(cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --app="https://example.test/" -- --user-data-dir=/elsewhere) ||
+  fail "handoff ignores --user-data-dir after --"
+! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir="$comma_dir" --app="https://example.test/" ||
+  fail "handoff rejects commas in --user-data-dir before passing to socat"
+! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir= --app="https://example.test/" ||
+  fail "handoff rejects empty --user-data-dir="
+! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir ||
+  fail "handoff rejects bare --user-data-dir without a value"
 pass "a running browser in a custom --user-data-dir receives handoff over its own singleton socket"
 mkdir -p "$test_tmp/wrapper"
 printf '#!/bin/bash\nexec /usr/bin/%s --profile-directory=Work "$@"\n' "$browser" >"$test_tmp/wrapper/$browser"

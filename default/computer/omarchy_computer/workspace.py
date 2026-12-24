@@ -74,8 +74,26 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
   program = os.path.basename(argv[0])
   if program == "omarchy-launch-webapp":
     from .browserd import binary
-    if len(argv) == 2 and argv[1].startswith(("https://", "http://")):
-      return [binary(), f"--app={argv[1]}"]
+    url_args = []
+    i = 1
+    while i < len(argv):
+      arg = argv[i]
+      if arg == "--":
+        url_args.extend(argv[i + 1:])
+        break
+      elif arg.startswith(("--profile=", "--browser=")):
+        i += 1
+      elif arg in ("--profile", "--browser"):
+        if i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+          i += 2
+        else:
+          url_args.append(arg)
+          i += 1
+      else:
+        url_args.append(arg)
+        i += 1
+    if len(url_args) == 1 and url_args[0].startswith(("https://", "http://")):
+      return [binary(), f"--app={url_args[0]}"]
     raise ComputerError("This web app needs a single HTTP or HTTPS address. Ask to use the person's screen")
   if program == "omarchy-launch-browser":
     try:

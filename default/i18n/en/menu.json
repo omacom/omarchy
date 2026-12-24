@@ -794,8 +794,7 @@
     "label": "XCompose"
   },
   "setup.webapp-profile": {
-    "label": "Web App Profile",
-    "title": "Web App Profile"
+    "label": "Web App Profile"
   },
   "setup.webapp-profile.create": {
     "label": "Create Profile",
