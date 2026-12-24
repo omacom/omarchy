@@ -94,6 +94,8 @@ U.feed(s, "Enter PIN for 'YubiKey': ")
 assertEqual([s.ask.kind, s.ask.secret, s.ask.question].join(','), "input,true,Enter PIN for 'YubiKey':", 'a PIN prompt is a secret input')
 U.feed(s, ' Total ( 1/9)  1.2 MiB  3.4 MiB/s 00:01 [###---]  12%')
 assertEqual(s.ask, null, 'download progress is not a question')
+U.feed(s, '\n## Where should it be installed ? [/usr/local/bin] ')
+assertEqual([s.ask.kind, s.ask.secret, s.ask.question].join(','), 'input,false,## Where should it be installed ? [/usr/local/bin]', 'a question with its default in brackets is a prompt')
 
 // One-click installs: what is being installed and what the installer said last.
 s = U.create()

@@ -290,9 +290,11 @@ function text(s, chunk) {
   var m = s.tail.match(/^(?::: )?(.*\?)\s*\[(Y\/n|y\/N)\]\s*$/)
   var id = "p" + s.lineCount + ":" + s.tail.length
   if (m) s.ask = { id: id, kind: "pacman", question: m[1], yes: m[2] === "Y/n" }
-  // Anything else left waiting after a colon or question mark: a PAM module
-  // asking for a PIN or code, or a prompt nobody planned for.
-  else if ((m = s.tail.match(/^\s*(\S.{0,150}?[:?])\s*$/)) && !/\d%/.test(m[1]))
+  // Anything else left waiting after a colon or question mark, or after the
+  // default an installer offers in brackets (opam's "Where should it be
+  // installed ? [/usr/local/bin]"): a PAM module asking for a PIN or code, or
+  // a prompt nobody planned for.
+  else if ((m = s.tail.match(/^\s*(\S.{0,150}?(?:[:?]|\?\s*\[[^\]]*\]))\s*$/)) && !/\d%/.test(m[1]))
     s.ask = { id: id, kind: "input", question: m[1], secret: /pass|pin\b|code|otp|token|secret|key/i.test(m[1]), yes: true }
   else if (s.ask && s.ask.id.charAt(0) === "p") s.ask = null
 }
