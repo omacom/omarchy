@@ -1638,6 +1638,10 @@
   "update.hardware.trackpad": {
     "label": "Trackpad"
   },
+  "update.hardware.npu": {
+    "label": "NPU",
+    "description": "Restart the Qualcomm Hexagon NPU"
+  },
   "update.hardware.ram-tuning": {
     "label": "RAM Tuning",
     "description": "Retune zram, reclaim, and GPU memory for installed RAM"

@@ -1,0 +1,56 @@
+#!/bin/bash
+
+# omarchy:summary=Restart the Qualcomm Hexagon NPU without rebooting.
+# omarchy:requires-sudo=true
+
+set -eu
+
+if ! omarchy-hw-aarch64-qualcomm || [[ ! -c /dev/fastrpc-cdsp ]]; then
+  echo "$(omarchy-i18n npu.missing)" >&2
+  exit 1
+fi
+
+gum confirm --default=false "$(omarchy-i18n npu.confirm)" || exit 130
+
+# Check clients as root so we can see other users' processes too. Keep stop
+# and start in one privileged invocation, even if the terminal closes.
+sudo /bin/bash -eu -c '
+  dsps=()
+  for name in /sys/class/remoteproc/remoteproc*/name; do
+    if [[ -r $name && $(<"$name") == "cdsp" ]]; then
+      dsps+=("${name%/name}/state")
+    fi
+  done
+
+  if (( ${#dsps[@]} != 1 )) || [[ $(<"${dsps[0]}") != "running" ]]; then
+    echo "$1" >&2
+    exit 1
+  fi
+
+  devices=(/dev/fastrpc-cdsp)
+  if [[ -c /dev/fastrpc-cdsp-secure ]]; then
+    devices+=(/dev/fastrpc-cdsp-secure)
+  fi
+  if users=$(fuser "${devices[@]}" 2>&1) || [[ -n $users ]]; then
+    echo "$2" >&2
+    echo "$users" >&2
+    exit 1
+  fi
+
+  trap "" HUP INT TERM
+  echo stop > "${dsps[0]}"
+  echo start > "${dsps[0]}"
+  trap - HUP INT TERM
+  udevadm wait --timeout=10 /dev/fastrpc-cdsp
+  if [[ $(<"${dsps[0]}") != "running" ]]; then
+    echo "$3" >&2
+    exit 1
+  fi
+' omarchy-restart-npu "$(omarchy-i18n npu.notRunning)" "$(omarchy-i18n npu.busy)" "$(omarchy-i18n npu.failed)"
+
+if [[ ! -r /dev/fastrpc-cdsp || ! -w /dev/fastrpc-cdsp ]]; then
+  echo "$(omarchy-i18n npu.noAccess)" >&2
+  exit 1
+fi
+
+echo "$(omarchy-i18n npu.restarted)"
