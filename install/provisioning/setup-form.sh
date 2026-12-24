@@ -142,12 +142,13 @@ omarchy_keymap_xkb_extra() {
 # for in another.
 #
 # The console keymap stays the PC one, as kbd's mac-* keymaps are for the ADB
-# keycodes of old PowerPC Macs. Only variants that agree with it on the plain and
-# Shift keys, dead keys aside, are listed, so a text console types nearly alike.
+# keycodes of old PowerPC Macs. Only variants that differ from it on no more plain
+# and Shift keys than the PC layout does, dead keys aside, are listed, so a text
+# console types nearly alike. Finnish is out: its Shift+§ would type ° for ½.
 omarchy_keymap_mac_variant() {
   [[ ${OMARCHY_MAC_KEYBOARD:-} == 1 ]] || return 1
   case $1 in
-    de-latin1 | dk-latin1 | fi | is-latin1 | sv-latin1) echo mac ;;
+    de-latin1 | dk-latin1 | is-latin1 | sv-latin1) echo mac ;;
     de_CH-latin1) echo de_mac ;;
     fr_CH-latin1) echo fr_mac ;;
     *) return 1 ;;
