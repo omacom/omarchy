@@ -245,7 +245,7 @@ Item {
   // settle into their measured height at once (a late icon, a re-wrap) instead
   // of growing; while they are still dropping in, the move takes it up.
   property var fresh: ({})
-  onExpandedChanged: fresh = ({})
+  onExpandedChanged: { fresh = ({}); Qt.callLater(updateClearAll) }
   property string arriving: ""
 
   Timer {
@@ -262,7 +262,7 @@ Item {
   // New cards wait while the deck is held open, so nothing moves mid-read.
   property var held: []
 
-  function holding() { return (pointerIn || keyboardMode) && expanded }
+  function holding() { return ((pointerIn || keyboardMode) && expanded) || clearAllHovered }
 
   function releaseHeld() {
     if (!held.length) return
@@ -374,12 +374,17 @@ Item {
     if (at < 0) return false
     var place = layoutWith(true, Layout.groupKeyFor(toasts.get(at))).placements[key]
     if (!place || place.hidden) return false
-    var screen = null
+    return place.y + (place.height || Style.space(58)) <= deckRoom()
+  }
+
+  // How tall the deck can be before it leaves the screen.
+  function deckRoom() {
     for (var s = 0; s < Quickshell.screens.length; s++)
-      if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
-    if (!screen) return true
-    var room = screen.height - (atBottom ? marginsFor(targetDisplayName).bottom : marginsFor(targetDisplayName).top) - gap
-    return place.y + (place.height || Style.space(58)) <= room
+      if (String(Quickshell.screens[s].name) === targetDisplayName) {
+        var margins = marginsFor(targetDisplayName)
+        return Quickshell.screens[s].height - (atBottom ? margins.bottom : margins.top) - clearAllRoom - gap
+      }
+    return Infinity
   }
 
   // Past cards that do not fit: the rest of a long deck can be out of reach
@@ -1023,6 +1028,50 @@ Item {
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
     layoutRevision += 1
+  }
+
+  // Every card in the deck, less any on their way out: shownKeys. The ones that
+  // can be read right now: visibleKeys, which leaves out the cards behind the
+  // front of a closed stack and those past the edge of the screen, even in part.
+  readonly property var shownKeys: {
+    var out = []
+    for (var i = 0; i < layout.decks.length; i++)
+      for (var r = 0; r < layout.decks[i].rows.length; r++) out.push(layout.decks[i].rows[r].key)
+    return out
+  }
+  readonly property var visibleKeys: Layout.readable(layout, expanded ? openDeck : "", deckRoom(), atBottom)
+  readonly property int shownCount: shownKeys.length
+  readonly property int unseenCount: shownCount - visibleKeys.length
+
+  // The clear buttons come with the third card. They outstay it while the
+  // pointer is about, so closing cards one by one never moves the rest from
+  // under the pointer.
+  readonly property int clearAllFrom: 3
+  property bool clearAllShown: false
+  property bool clearAllHovered: false
+  property real clearAllRoom: 0      // what the deck moves over by for them
+  function updateClearAll() {
+    if (shownCount >= clearAllFrom) clearAllShown = true
+    else if (shownCount === 0 || !(expanded || clearAllHovered)) clearAllShown = false
+  }
+  // Deferred: the count changes while the layout is updating, and the buttons
+  // take room from that same layout.
+  onShownCountChanged: Qt.callLater(updateClearAll)
+  onClearAllHoveredChanged: {
+    Qt.callLater(updateClearAll)
+    // Lets go of what was held, unless the pointer went on to the cards.
+    if (!clearAllHovered && !pointerIn) collapseGrace.restart()
+  }
+
+  // What the buttons do. Neither touches a card still held back, which nobody
+  // has seen. Clearing brings up the next cards under the same button, so the
+  // second half of a double click must not take those too.
+  Timer { id: clearPause; interval: 500 }
+  function clearCards(keys) {
+    if (clearPause.running) return
+    clearPause.restart()
+    stopKeyboard()
+    closeToasts(keys.slice(), "dismissed")
   }
 
   // Over a snapshot of the keys, never over the model's count: closeToast marks
@@ -1848,7 +1897,11 @@ Item {
       implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
       implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
-      mask: Region { item: surface.showingNotifications ? deck : null }
+      mask: Region {
+        item: surface.showingNotifications ? deck : null
+        Region { item: surface.showingNotifications && clearVisibleButton.shown ? clearVisibleButton : null }
+        Region { item: surface.showingNotifications && clearAllButton.shown ? clearAllButton : null }
+      }
 
       Item {
         focus: surface.takesKeyboard
@@ -1868,13 +1921,56 @@ Item {
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
         width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
-        height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
+        height: deck.y + deck.height + (service.atBottom ? buttonRoom : motionInset) + shadowSpec.bottom
         clip: true
+
+        // The clear buttons sit at the screen edge, where a long deck cannot
+        // push them off, and the deck moves away from it to make room.
+        property real buttonRoom: clearVisibleButton.room
+        Behavior on buttonRoom {
+          NumberAnimation {
+            duration: Style.duration(service.leaveDuration)
+            easing.type: Easing.Bezier
+            easing.bezierCurve: Style.easeOut
+          }
+        }
+
+        // Takes only what can be read, and the rest move in. It is the one in
+        // the corner, so clicking again and again never clears a card unseen.
+        ClearButton {
+          id: clearVisibleButton
+          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
+          y: service.atBottom ? parent.height - height - clipper.shadowSpec.bottom : clipper.shadowSpec.top
+          gap: service.gap
+          label: service.unseenCount > 0 ? I18n.t("notifications.clearVisible") : I18n.t("notifications.clearAll")
+          count: service.visibleKeys.length
+          shown: service.clearAllShown
+          onRoomChanged: service.clearAllRoom = room
+          onClicked: service.clearCards(service.visibleKeys)
+        }
+
+        // Only while there are cards out of sight, which this takes as well.
+        ClearButton {
+          id: clearAllButton
+          x: service.onLeft ? clearVisibleButton.x + clearVisibleButton.width + service.gap : clearVisibleButton.x - width - service.gap
+          y: clearVisibleButton.y
+          label: I18n.t("notifications.clearAll")
+          count: service.shownCount
+          shown: service.clearAllShown && service.unseenCount > 0
+          onClicked: service.clearCards(service.shownKeys)
+        }
+
+        Binding {
+          target: service
+          property: "clearAllHovered"
+          value: clearVisibleButton.hovered || clearAllButton.hovered
+          when: surface.showingNotifications
+        }
 
         Item {
           id: deck
           x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
-          y: clipper.shadowSpec.top
+          y: clipper.shadowSpec.top + (service.atBottom ? 0 : clipper.buttonRoom)
           width: service.layout.width
           height: service.deckHeight
 
