@@ -476,13 +476,8 @@
     "label": "Fingeraftryk"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Sikkerhedsnøgle",
+    "description": "Brug en YubiKey eller en anden FIDO2-nøgle til sudo og administratorprompter"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker uden sudo"
@@ -794,10 +789,7 @@
     "label": "Fingeraftryk"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Sikkerhedsnøgle"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker uden sudo"
@@ -828,9 +820,6 @@
   },
   "remove.service.microsoft": {
     "label": "Microsoft"
-  },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
   },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
@@ -949,8 +938,7 @@
     "title": "Genstart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Genstart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1236,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1257,19 +1245,19 @@
     "title": "Fjern"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1356,7 +1344,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1374,25 +1362,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1454,14 +1442,6 @@
   "appearance.dock.visibility.hidden": {
     "label": "Skjul Dock"
   },
-  "install.gaming.tools": {
-    "label": "Spilværktøjer",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spilværktøjer",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
   "update.config.dock": {
     "label": "Dock"
   },
@@ -1508,5 +1488,158 @@
   },
   "setup.security.secure-boot": {
     "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "Publicer SSH-nøgle på GitHub",
+    "description": "Opret denne computers SSH-nøgle og tilføj den til GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "Tilbagekald SSH-nøgle på GitHub",
+    "description": "Slet denne eller en mistet computers SSH-nøgle fra GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "label": "Synkroniser SSH-nøgler fra GitHub",
+    "description": "Tillad login her med SSH-nøglerne på GitHub, og fjern dem, der er slettet der"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "Tillad SSH-login",
+    "description": "Lad andre computere logge ind på denne via SSH med en autoriseret nøgle"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "Stop SSH-login",
+    "description": "Sluk SSH-serveren og luk dens port"
+  },
+  "setup.security.ssh.switch": {
+    "label": "Skift SSH til TPM",
+    "description": "Erstat gcr's SSH-agent med TPM-agenten, der holder denne computers nøgle"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "Sluk gcr SSH-agent",
+    "description": "Stop gcr's SSH-agent, så SSH bruger en, du selv har sat op"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice-effekt"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniske bånd"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Formørkelseshalo"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Standardstemme"
+  },
+  "setup.default.voice.woman": {
+    "label": "Kvinde"
+  },
+  "setup.default.voice.man": {
+    "label": "Mand"
+  },
+  "setup.default.voice.install": {
+    "label": "Installer Omavoice"
+  },
+  "setup.security.tpm": {
+    "label": "TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-hjerne"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-tuning",
+    "description": "Tilpas zram, reclaim og GPU-hukommelse til installeret RAM"
+  },
+  "install.phone": {
+    "label": "Phone"
+  },
+  "remove.phone": {
+    "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "Vælg"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Baggrundsloops"
+  },
+  "appearance.background.loops.on": {
+    "label": "Til"
+  },
+  "appearance.background.loops.off": {
+    "label": "Fra"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Introer",
+    "title": "Baggrundsintroer"
+  },
+  "appearance.background.intros.on": {
+    "label": "Til"
+  },
+  "appearance.background.intros.off": {
+    "label": "Fra"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Medier"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Medier",
+    "title": "Fjern"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Markører"
+  },
+  "install.style.cursors": {
+    "label": "Markører"
+  },
+  "remove.cursors": {
+    "label": "Markører"
   }
 }
