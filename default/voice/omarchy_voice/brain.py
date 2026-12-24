@@ -150,7 +150,11 @@ _URL_RE = re.compile(r"https?://\S+")
 _MARKDOWN_DECOR_RE = re.compile(r"(^|\s)[#>*_~]+|[*_~]+")
 _BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+", re.MULTILINE)
 _SPACE_RE = re.compile(r"\s+")
-_SPOKEN_MARKUP_RE = re.compile(r"\[[^\]]*(?:\]?\Z|\]\([^)]*\)?)|`[^`]*`?")
+# Only hold a potential link or code span for one normal clause while its closing token arrives.
+_SPOKEN_MARKUP_RE = re.compile(
+  r"\[[^\]]+\]\([^)]+\)|`[^`]*`"
+  r"|\[(?!\s)[^\]\n]{0,160}\]?\Z|\[[^\]]+\]\([^\s)]*\Z|`(?!\s)[^`\n]{0,160}\Z"
+)
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?;:])\s+|(?<=[。！？])\s*")
 
 

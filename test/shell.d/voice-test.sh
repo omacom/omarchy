@@ -248,6 +248,10 @@ assert markup.feed("Yes! See [the installation guide: ") == []
 assert markup.feed("Linux](https://example.org) and `status: ") == []
 assert markup.feed("ready` for details. ") == ["Yes! See the installation guide: Linux and status: ready for details."]
 
+# A literal bracket must not hide the rest of the reply.
+assert SpokenProseChunker().feed("Press [ to open the menu. Next") == ["Press [ to open the menu."]
+assert SpokenProseChunker().feed("Use [abc as a prefix and " + "keep typing " * 15)
+
 # CJK sentence breaks still flush immediately even after a short opener.
 cjk_chunker = SpokenProseChunker(min_clause_chars=14)
 assert cjk_chunker.feed("OK. はい。") == ["OK. はい。"]
