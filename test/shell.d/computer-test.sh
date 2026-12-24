@@ -1722,7 +1722,14 @@ Name=Editor
 Exec=nvim %F
 Terminal=true
 DESKTOP
+cat >"$TMP_ROOT/data/applications/Browser.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=omarchy-launch-browser
+DESKTOP
 XDG_DATA_HOME="$TMP_ROOT/data" PYTHONPATH="$ROOT/default/computer" /usr/bin/python3 - <<'PY'
+import subprocess
 from unittest.mock import patch
 from omarchy_computer import workspace
 from omarchy_computer.errors import ComputerError
@@ -1735,6 +1742,16 @@ with patch("omarchy_computer.browserd.binary", return_value="chromium"):
   except ComputerError as error:
     assert "Ask to use the person's screen" in str(error), error
 assert workspace.desktop_command("Editor.desktop", True) == ["omarchy-launch-tui", "--app-id=Editor", "nvim"]
+
+# A missing entry, or a default browser that is gone, is a reason the agent can act on.
+gone = subprocess.CompletedProcess([], 0, stdout="missing.desktop\n")
+with patch("omarchy_computer.workspace.subprocess.run", return_value=gone):
+  for entry, reason in (("missing.desktop", "no executable desktop entry"), ("Browser.desktop", "default browser cannot open")):
+    try:
+      workspace.desktop_command(entry, True)
+      raise AssertionError(f"{entry} must not launch")
+    except ComputerError as error:
+      assert reason in str(error), error
 PY
 pass "private desktop launches preserve web-app URL escapes and wrap terminal applications"
 
