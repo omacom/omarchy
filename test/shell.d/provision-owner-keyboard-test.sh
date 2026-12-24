@@ -194,6 +194,24 @@ grep -qx 'XKBLAYOUT=bg,us' "$conf" && grep -qx 'XKBVARIANT=phonetic,' "$conf" ||
   fail "Bulgarian is phonetic on the desktop as on the console" "$(cat "$conf")"
 pass "a keymap systemd-firstboot has no XKB layout for gets one from setup"
 
+# The password is typed in kmscon and asked for at boot under vconsole.conf, so
+# on a Mac both must take the variant, and elsewhere neither may.
+kmscon_variant() {
+  (source "$ROOT/install/provisioning/kmscon.sh" && omarchy_keymap_xkb "$1" | cut -d' ' -f3)
+}
+fresh_root
+answers "German|de-latin1"
+OMARCHY_MAC_KEYBOARD=1 form || fail "German is set on a Mac" "$(cat "$tmp/screen" "$tmp/log")"
+assert_layout de-latin1 "German on a Mac"
+[[ $(grep '^XKBVARIANT=' "$conf") == "XKBVARIANT=mac" && $(OMARCHY_MAC_KEYBOARD=1 kmscon_variant de-latin1) == "mac" ]] ||
+  fail "a Mac types and asks for the password in the Mac variant" "$(cat "$conf")"
+fresh_root
+answers "German|de-latin1"
+form || fail "German is set on a PC" "$(cat "$tmp/screen" "$tmp/log")"
+! grep -q '^XKBVARIANT=' "$conf" && [[ $(kmscon_variant de-latin1) == "-" ]] ||
+  fail "a PC keeps the PC layout" "$(cat "$conf")"
+pass "a Mac gets the Mac variant of the chosen layout, for typing the password and at boot"
+
 # Every layout the form offers must end with an XKB layout: kbd-model-map's, or
 # the form's own. The ISO reads the form's own from setup-form.sh alone, so look
 # it up there in a clean shell. A keymap in neither could never finish the
