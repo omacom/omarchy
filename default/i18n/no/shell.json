@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Ruller",
   "agents.addKinds": "Abonnement, per bruk eller lokalt",
   "agents.addTitle": "Legg til en agent",
-  "agents.app": "App",
   "agents.backToLimits": "Tilbake til grensene",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo utilgjengelig",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-nøkkel",
   "agents.placeholderCode": "Kode",
   "agents.placeholderWork": "Jobb",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 prompt i dag",
     "other": "%1 prompter i dag"

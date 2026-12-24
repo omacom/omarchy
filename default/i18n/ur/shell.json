@@ -9,7 +9,6 @@
   "agentAction.scrolling": "اسکرول کر رہا ہے",
   "agents.addKinds": "سبسکرپشن، فی استعمال، یا لوکل",
   "agents.addTitle": "ایجنٹ شامل کریں",
-  "agents.app": "ایپ",
   "agents.backToLimits": "حدود پر واپس",
   "agents.balance": "بیلنس",
   "agents.balanceUnavailable": "بیلنس دستیاب نہیں",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API کی",
   "agents.placeholderCode": "کوڈ",
   "agents.placeholderWork": "کام",
-  "agents.plugin": "پلگ ان",
   "agents.promptsToday": {
     "one": "آج %1 پرامپٹ",
     "other": "آج %1 پرامپٹس"

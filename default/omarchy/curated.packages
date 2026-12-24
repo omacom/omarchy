@@ -83,7 +83,6 @@ qwen-code
 rawmakase-bin
 retroarch
 rlwrap
-scrcpy
 signal-desktop
 slack-desktop
 steam
@@ -107,14 +106,13 @@ zen-browser-bin
 
 # Installed beside an app
 
-# 1Password, Bitwarden, Dropbox, Zed, Phone, Voxtype
+# 1Password, Bitwarden, Dropbox, Zed, Voxtype
 1password-cli
 bitwarden-cli
 dropbox-cli
 libappindicator
 python-gpgme
 omazed
-omarchy-android-control
 wtype
 
 # Games: controllers and 32-bit graphics drivers

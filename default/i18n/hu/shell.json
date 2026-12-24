@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Görgetés",
   "agents.addKinds": "Előfizetéses, használatalapú vagy helyi",
   "agents.addTitle": "Ügynök hozzáadása",
-  "agents.app": "Alkalmazás",
   "agents.backToLimits": "Vissza a korlátokhoz",
   "agents.balance": "Egyenleg",
   "agents.balanceUnavailable": "Egyenleg nem elérhető",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-kulcs",
   "agents.placeholderCode": "Kód",
   "agents.placeholderWork": "Munka",
-  "agents.plugin": "Bővítmény",
   "agents.promptsToday": {
     "one": "%1 prompt ma",
     "other": "%1 prompt ma"

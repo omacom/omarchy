@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Κύλιση",
   "agents.addKinds": "Συνδρομή, ανά χρήση ή τοπικό",
   "agents.addTitle": "Πρόσθεσε έναν agent",
-  "agents.app": "Εφαρμογή",
   "agents.backToLimits": "Πίσω στα όρια",
   "agents.balance": "Υπόλοιπο",
   "agents.balanceUnavailable": "Το υπόλοιπο δεν είναι διαθέσιμο",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "Κλειδί API",
   "agents.placeholderCode": "Κωδικός",
   "agents.placeholderWork": "Εργασία",
-  "agents.plugin": "Πρόσθετο",
   "agents.promptsToday": {
     "one": "%1 προτροπή σήμερα",
     "other": "%1 προτροπές σήμερα"

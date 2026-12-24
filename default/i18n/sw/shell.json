@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Kutembeza",
   "agents.addKinds": "Usajili, kwa matumizi, au wa ndani",
   "agents.addTitle": "Ongeza wakala",
-  "agents.app": "Programu",
   "agents.backToLimits": "Rudi kwenye vikomo",
   "agents.balance": "Salio",
   "agents.balanceUnavailable": "Salio halipatikani",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "Ufunguo wa API",
   "agents.placeholderCode": "Msimbo",
   "agents.placeholderWork": "Kazi",
-  "agents.plugin": "Programu-jalizi",
   "agents.promptsToday": {
     "one": "%1 kidokezo leo",
     "other": "%1 vidokezo leo"

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Scrollen",
   "agents.addKinds": "Abonnement, per gebruik of lokaal",
   "agents.addTitle": "Agent toevoegen",
-  "agents.app": "App",
   "agents.backToLimits": "Terug naar de limieten",
   "agents.balance": "Saldo",
   "agents.balanceUnavailable": "Saldo niet beschikbaar",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API-sleutel",
   "agents.placeholderCode": "Code",
   "agents.placeholderWork": "Werk",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "one": "%1 prompt vandaag",
     "other": "%1 prompts vandaag"

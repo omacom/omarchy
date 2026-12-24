@@ -9,7 +9,6 @@
   "agentAction.scrolling": "تمرير",
   "agents.addKinds": "اشتراك، أو حسب الاستخدام، أو محلي",
   "agents.addTitle": "إضافة وكيل",
-  "agents.app": "التطبيق",
   "agents.backToLimits": "العودة إلى الحدود",
   "agents.balance": "الرصيد",
   "agents.balanceUnavailable": "الرصيد غير متاح",
@@ -94,7 +93,6 @@
   "agents.placeholderApiKey": "مفتاح API",
   "agents.placeholderCode": "الرمز",
   "agents.placeholderWork": "العمل",
-  "agents.plugin": "الإضافة",
   "agents.promptsToday": {
     "few": "%1 طلبات اليوم",
     "many": "%1 طلبًا اليوم",

@@ -9,7 +9,6 @@
   "agentAction.scrolling": "உருட்டுகிறது",
   "agents.addKinds": "சந்தா, பயன்பாட்டுக்கு ஏற்ப, அல்லது உள்ளூர்",
   "agents.addTitle": "ஏஜென்டைச் சேர்க்கவும்",
-  "agents.app": "செயலி",
   "agents.backToLimits": "வரம்புகளுக்குத் திரும்பு",
   "agents.balance": "இருப்பு",
   "agents.balanceUnavailable": "இருப்பு கிடைக்கவில்லை",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API விசை",
   "agents.placeholderCode": "குறியீடு",
   "agents.placeholderWork": "பணி",
-  "agents.plugin": "செருகுநிரல்",
   "agents.promptsToday": {
     "one": "இன்று %1 ப்ராம்ப்ட்",
     "other": "இன்று %1 ப்ராம்ப்டுகள்"

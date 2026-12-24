@@ -9,7 +9,6 @@
   "agentAction.scrolling": "স্ক্রল করছে",
   "agents.addKinds": "সাবস্ক্রিপশন, ব্যবহার অনুযায়ী, বা লোকাল",
   "agents.addTitle": "এজেন্ট যোগ করুন",
-  "agents.app": "অ্যাপ",
   "agents.backToLimits": "সীমাতে ফিরে যান",
   "agents.balance": "ব্যালান্স",
   "agents.balanceUnavailable": "ব্যালান্স পাওয়া যাচ্ছে না",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "API কী",
   "agents.placeholderCode": "কোড",
   "agents.placeholderWork": "কাজ",
-  "agents.plugin": "প্লাগইন",
   "agents.promptsToday": {
     "one": "আজ %1টি প্রম্পট",
     "other": "আজ %1টি প্রম্পট"

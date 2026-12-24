@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Drsenje",
   "agents.addKinds": "Naročnina, plačilo po porabi ali lokalno",
   "agents.addTitle": "Dodajte agenta",
-  "agents.app": "Aplikacija",
   "agents.backToLimits": "Nazaj na omejitve",
   "agents.balance": "Stanje",
   "agents.balanceUnavailable": "Stanje ni na voljo",
@@ -88,7 +87,6 @@
   "agents.placeholderApiKey": "Ključ API",
   "agents.placeholderCode": "Koda",
   "agents.placeholderWork": "Delo",
-  "agents.plugin": "Vtičnik",
   "agents.promptsToday": {
     "few": "%1 pozivi danes",
     "one": "%1 poziv danes",

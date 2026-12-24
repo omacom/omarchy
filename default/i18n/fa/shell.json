@@ -9,7 +9,6 @@
   "agentAction.scrolling": "در حال پیمایش",
   "agents.addKinds": "اشتراکی، به‌ازای مصرف، یا محلی",
   "agents.addTitle": "افزودن عامل",
-  "agents.app": "برنامه",
   "agents.backToLimits": "بازگشت به محدودیت‌ها",
   "agents.balance": "موجودی",
   "agents.balanceUnavailable": "موجودی در دسترس نیست",
@@ -82,7 +81,6 @@
   "agents.placeholderApiKey": "کلید API",
   "agents.placeholderCode": "کد",
   "agents.placeholderWork": "کار",
-  "agents.plugin": "افزونه",
   "agents.promptsToday": {
     "one": "%1 پرامپت امروز",
     "other": "%1 پرامپت امروز"

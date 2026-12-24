@@ -9,7 +9,6 @@
   "agentAction.scrolling": "Se derulează",
   "agents.addKinds": "Abonament, plată pe utilizare sau local",
   "agents.addTitle": "Adaugă un agent",
-  "agents.app": "Aplicație",
   "agents.backToLimits": "Înapoi la limite",
   "agents.balance": "Sold",
   "agents.balanceUnavailable": "Sold indisponibil",
@@ -85,7 +84,6 @@
   "agents.placeholderApiKey": "Cheie API",
   "agents.placeholderCode": "Cod",
   "agents.placeholderWork": "Lucru",
-  "agents.plugin": "Plugin",
   "agents.promptsToday": {
     "few": "%1 prompturi azi",
     "one": "%1 prompt azi",
