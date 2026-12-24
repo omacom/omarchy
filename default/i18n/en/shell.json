@@ -275,6 +275,7 @@
   "clipboard.screenshotFrom": "Screenshot from %1",
   "clipboard.search": "Search clipboard…",
   "clipboard.send": "Send",
+  "clock.accessibleTime": "Clock, %1",
   "clock.backToToday": "Back to today",
   "clock.born": "BORN",
   "clock.dayMonthFormat": "MMMM d",

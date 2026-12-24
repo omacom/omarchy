@@ -14,6 +14,11 @@ BarWidget {
   id: root
   moduleName: "omarchy.clock"
 
+  readonly property var analogFaces: ["outline", "silhouette", "mundaine-outline", "mundaine-solid", "beadwork", "wanderer", "pinhole"]
+  readonly property string configuredFace: setting("face", "outline")
+  readonly property string face: analogFaces.includes(configuredFace) ? configuredFace : "outline"
+  readonly property bool analog: setting("mode", "digital") === "analog"
+
   property date displayDate: clock.date
 
   readonly property string configuredFormat: vertical
@@ -31,7 +36,7 @@ BarWidget {
 
   // A seconds label needs the clock to tick sixty times as often, and a
   // repaint a second is a price only the formats that print seconds pay.
-  readonly property bool showsSeconds: Model.clockNeedsSeconds(activeFormat)
+  readonly property bool showsSeconds: !analog && Model.clockNeedsSeconds(activeFormat)
   readonly property string displayText: formatted(displayDate)
   readonly property var verticalLines: displayText.split("\n")
 
@@ -51,13 +56,22 @@ BarWidget {
   }
 
   function cycleFormat() {
+    if (analog) {
+      saveSetting("face", analogFaces[(analogFaces.indexOf(face) + 1) % analogFaces.length])
+      return
+    }
+
     var current = String(configuredFormat)
     var next = Model.nextClockFormat(formatRing, current)
     if (next === "" || next === current) return
 
+    saveSetting(vertical ? "verticalFormat" : "format", next)
+  }
+
+  function saveSetting(name, value) {
     var entry = { id: root.moduleName }
     for (var key in root.settings) if (key !== "id") entry[key] = root.settings[key]
-    entry[vertical ? "verticalFormat" : "format"] = next
+    entry[name] = value
 
     // Applied locally first so the label changes on the click itself; the
     // shell.json write comes back through the bar as the same value.
@@ -104,8 +118,8 @@ BarWidget {
   // dot takes the label width; vertically it is a stack of icon-sized lines,
   // so the dot takes one line — the same mark every icon widget gets, rather
   // than a rule running the height of the whole stack.
-  readonly property real openPanelIndicatorWidth: button.labelWidth
-  readonly property real openPanelIndicatorHeight: Math.max(Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
+  readonly property real openPanelIndicatorWidth: !analog && button.item ? button.item.labelWidth : 0
+  readonly property real openPanelIndicatorHeight: analog ? 0 : Math.max(Style.space(10), Math.round(Style.bar.iconSlot * 0.55))
 
   // Forwarded so this widget can stand in for the panel as the bar's popout
   // identity: Bar.requestPopout prefers closeForPopoutSwitch over close, and
@@ -125,8 +139,8 @@ BarWidget {
     if ("hostWidget" in target) target.hostWidget = root
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: button.item ? button.item.implicitWidth : 0
+  implicitHeight: button.item ? button.item.implicitHeight : 0
 
   onBarChanged: injectPanel()
   onSettingsChanged: injectPanel()
@@ -185,44 +199,77 @@ BarWidget {
     function toggle(): void { root.togglePanel() }
   }
 
-  WidgetButton {
+  function press(b) {
+    if (b === Qt.RightButton) cycleFormat()
+    else if (b === Qt.MiddleButton) { if (bar) bar.run("omarchy-menu-timezone") }
+    else togglePanel()
+  }
+
+  Loader {
     id: button
     anchors.fill: parent
-    bar: root.bar
-    text: root.vertical ? "" : root.displayText
-    labelVisible: !root.vertical
-    hasVisualContent: root.vertical ? root.verticalLines.length > 0 : text !== ""
-    fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1
-    horizontalMargin: 8.75
-    verticalPadding: 8.75
-    tooltipText: I18n.t("clock.toggleFormat")
-    // The clock is text to read, not an icon to press, so a click never
-    // shrinks it; the format it cycles to, or the panel it opens, is feedback.
-    pressFeedbackButtons: Qt.NoButton
+    sourceComponent: root.analog ? analogButton : textButton
+  }
 
-    onPressed: function(b) {
-      if (b === Qt.RightButton) root.cycleFormat()
-      else if (b === Qt.MiddleButton) { if (root.bar) root.bar.run("omarchy-menu-timezone") }
-      else root.togglePanel()
+  Component {
+    id: analogButton
+
+    BarIconButton {
+      id: icon
+      bar: root.bar
+      slotSize: Style.bar.statusSlot
+      tooltipText: root.displayDate.toLocaleTimeString(root.formatLocale,
+        /AP|ap/.test(root.configuredFormat) ? "h:mm AP" : /H/.test(root.configuredFormat) ? "HH:mm" : Locale.ShortFormat)
+      onTooltipTextChanged: if (tooltipHovered && bar) bar.showTooltip(icon, tooltipText)
+      Accessible.role: Accessible.Button
+      Accessible.name: I18n.t("clock.accessibleTime", "Clock, %1").arg(tooltipText)
+      Accessible.description: I18n.t("clock.toggleFormat")
+      iconComponent: AnalogFace {
+        face: root.face
+        time: root.displayDate
+        ink: icon.foreground
+      }
+      onPressed: b => root.press(b)
     }
+  }
 
-    Column {
-      visible: root.vertical
-      anchors.fill: parent
+  Component {
+    id: textButton
 
-      Repeater {
-        model: root.verticalLines
+    WidgetButton {
+      id: digitalButton
+      bar: root.bar
+      text: root.vertical ? "" : root.displayText
+      labelVisible: !root.vertical
+      hasVisualContent: root.vertical ? root.verticalLines.length > 0 : text !== ""
+      fixedHeight: root.vertical ? root.verticalLines.length * Style.bar.iconSlot : -1
+      horizontalMargin: 8.75
+      verticalPadding: 8.75
+      tooltipText: I18n.t("clock.toggleFormat")
+      // The clock is text to read, not an icon to press, so a click never
+      // shrinks it; the format it cycles to, or the panel it opens, is feedback.
+      pressFeedbackButtons: Qt.NoButton
 
-        OpticalGlyph {
-          required property string modelData
-          width: button.width
-          height: Style.bar.iconSlot
-          text: modelData
-          fontFamily: button.fontFamily
-          fontSize: modelData.length > 3
-            ? button.fontSize * 0.9
-            : button.fontSize
-          color: button.foreground
+      onPressed: b => root.press(b)
+
+      Column {
+        visible: root.vertical
+        anchors.fill: parent
+
+        Repeater {
+          model: root.verticalLines
+
+          OpticalGlyph {
+            required property string modelData
+            width: digitalButton.width
+            height: Style.bar.iconSlot
+            text: modelData
+            fontFamily: digitalButton.fontFamily
+            fontSize: modelData.length > 3
+              ? digitalButton.fontSize * 0.9
+              : digitalButton.fontSize
+            color: digitalButton.foreground
+          }
         }
       }
     }

@@ -446,6 +446,30 @@ assert(
 
 const clockModel = requireFromRoot('shell/plugins/panels/clock/Model.js')
 const clockRows = defaultItems.filter(item => item.parent === 'appearance.top-bar.indicators.clock')
+// A mode switch must keep the other mode's selection and hide its rows.
+{
+  const { execFileSync } = require('child_process')
+  const rows = clockRows.map(row => 'if ' + (row.when || 'true') + '; then echo visible ' + row.id
+    + '; if ' + row.checked + '; then echo selected ' + row.id + '; fi; fi').join('\n')
+  const fixture = `function omarchy-bar {
+    if [[ $1 == position ]]; then echo "$POSITION"; return; fi
+    case "$3" in mode) echo "$MODE";; face) echo "$FACE";; format) echo "HH:mm";; verticalFormat) printf 'HH\\nmm';; esac
+  }`
+  for (const [mode, face, position, expected] of [
+    ['', '', 'top', 'digital time-24h'], ['analog', '', 'top', 'analog outline'],
+    ['analog', 'pinhole', 'left', 'analog pinhole'], ['digital', 'pinhole', 'left', 'digital stacked-time']
+  ]) {
+    const lines = execFileSync('bash', ['-c', fixture + '\n' + rows], {
+      env: { ...process.env, MODE: mode, FACE: face, POSITION: position }, encoding: 'utf8'
+    }).trim().split('\n')
+    assertDeepEqual(lines.filter(line => line.startsWith('selected ')).map(line => line.split('.').pop()),
+      expected.split(' '), 'clock checks the mode and its saved selection')
+    const visible = lines.filter(line => line.startsWith('visible ')).map(line => line.split('.').pop())
+    assert(visible.includes('analog') && visible.includes('digital'), 'both clock modes stay reachable')
+    assertEqual(visible.includes('outline'), mode === 'analog', 'only analog shows face choices')
+    assertEqual(visible.includes('time-24h') || visible.includes('stacked-time'), mode !== 'analog', 'only digital shows format choices')
+  }
+}
 // Each row hands bash its format, so ask bash what it hands over.
 const clockRowFormats = key => clockRows
   .filter(item => item.action.startsWith(`omarchy-bar set omarchy.clock ${key} `))
