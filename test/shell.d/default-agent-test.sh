@@ -655,8 +655,7 @@ gui_state="$test_tmp/gui-state"
 gui_data="$test_tmp/gui-data"
 gui_app_log="$test_tmp/gui-app"
 gui_pkg_log="$test_tmp/gui-pkg"
-gui_osd_log="$test_tmp/gui-osd"
-gui_shell_log="$test_tmp/gui-shell"
+gui_notify_log="$test_tmp/gui-notify"
 gui_focus_log="$test_tmp/gui-focus"
 gui_bin="$test_tmp/gui-bin"
 mkdir -p "$gui_state/omarchy/agents" "$gui_data/applications" "$gui_bin"
@@ -665,13 +664,9 @@ cat >"$gui_bin/omarchy-launch-app" <<SH
 #!/bin/bash
 printf '%s\0' "\$@" >"$gui_app_log"
 SH
-cat >"$gui_bin/omarchy-osd" <<SH
+cat >"$gui_bin/omarchy-notification-send" <<SH
 #!/bin/bash
-printf '%s\n' "\$*" >>"$gui_osd_log"
-SH
-cat >"$gui_bin/omarchy-shell" <<SH
-#!/bin/bash
-printf '%s\n' "\$*" >>"$gui_shell_log"
+printf '%s\n' "\$*" >>"$gui_notify_log"
 SH
 cat >"$gui_bin/omarchy-pkg-add-curated" <<SH
 #!/bin/bash
@@ -706,13 +701,13 @@ chmod +x "$gui_bin"/*
 
 # New setup (no launch-mode file) with no desktop app installed yet installs
 # Claude, Codex, and Antigravity passwordlessly via omarchy-pkg-add-curated
-# while streaming progress to the OSD, then launches the newly installed app.
+# while a notification follows the progress, then launches the newly installed app.
 for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
             "codex:openai-codex-desktop:chatgpt.desktop" \
             "agy:antigravity:antigravity.desktop"; do
   IFS=: read -r agent_name pkg_name desktop_name <<<"$pair"
   : >"$gui_pkg_log"
-  : >"$gui_osd_log"
+  : >"$gui_notify_log"
   : >"$gui_app_log"
   : >"$launch_log"
   printf '%s\n' "$agent_name" >"$agent_file"
@@ -720,26 +715,22 @@ for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
     OMARCHY_REGION_FILE="$test_tmp/global-region" omarchy-agent --pick
   [[ $(<"$gui_pkg_log") == "$pkg_name" && ! -s $launch_log ]] ||
     fail "fresh $agent_name --pick installs $pkg_name by default" "$(<"$gui_pkg_log")"
-  grep -Fq -- '-i 󰇚 -p 0 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 75 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 98 -d 8000' "$gui_osd_log" &&
-    grep -Fq -- '-i 󰇚 -p 100 -d 1200' "$gui_osd_log" ||
-    fail "fresh $agent_name install streams download and completion progress to OSD" "$(<"$gui_osd_log")"
+  grep -Fq -- '--progress' "$gui_notify_log" && [[ $(tail -n 1 "$gui_notify_log") == *"gtk-launch ${desktop_name%.desktop}" ]] ||
+    fail "fresh $agent_name install is followed in a notification" "$(<"$gui_notify_log")"
   [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch $desktop_name " ]] ||
-    fail "fresh $agent_name launches $desktop_name once OSD install finishes" "$(tr '\0' ' ' <"$gui_app_log")"
+    fail "fresh $agent_name launches $desktop_name once the install finishes" "$(tr '\0' ' ' <"$gui_app_log")"
 done
 
-# A failed desktop install closes the OSD and sends a critical notification.
+# A failed desktop install says so in its notification.
 rm -f "$gui_data/applications/com.anthropic.Claude.desktop"
-: >"$gui_shell_log"
-: >"$notification_history"
+: >"$gui_notify_log"
 printf '%s\n' claude >"$agent_file"
 if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
   OMARCHY_REGION_FILE="$test_tmp/global-region" OMARCHY_TEST_CURATED_FAIL=true omarchy-agent --pick; then
   fail "failed desktop install should exit non-zero"
 fi
-grep -Fq -- '-q osd close' "$gui_shell_log" || fail "failed desktop install closes the OSD" "$(<"$gui_shell_log")"
-grep -Fq 'Could not install Claude Desktop' "$notification_history" || fail "failed desktop install notifies the user"
+failed=$(omarchy-i18n install.failed "Claude Desktop")
+[[ $(tail -n 1 "$gui_notify_log") == *"$failed"* ]] || fail "failed desktop install notifies the user" "$(<"$gui_notify_log")"
 
 # When the desktop entry is installed, --pick launches it via gtk-launch and
 # focuses an already-open desktop window without matching terminal harnesses.

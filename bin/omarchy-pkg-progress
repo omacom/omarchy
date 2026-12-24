@@ -1,57 +1,17 @@
 #!/usr/bin/python3
 
-# omarchy:summary=Run a package install on a PTY and stream progress to panel events or OSD
+# omarchy:summary=Run a package install on a PTY and stream progress events for the agents panel
 # omarchy:hidden=true
 
 import os
 import signal
-import subprocess
 import sys
-import time
 
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
 from pacman_progress import PacmanProgress, follow  # noqa: E402
 
-# Where each stage starts on the display's bar, and how much of it it takes.
-OSD_SCALE = {"starting": (0, 0), "downloading": (5, 70), "verifying": (75, 7), "installing": (82, 16), "finishing": (98, 0)}
 # The panel draws each stage as a bar of its own, and finishing as the end of installing.
 EVENT_SCALE = {"starting": (0, 0), "downloading": (0, 100), "verifying": (0, 100), "installing": (0, 95), "finishing": (98, 0)}
-
-
-def quietly(*command: str) -> None:
-  subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-
-
-def run_osd(command: list[str]) -> int:
-  progress = PacmanProgress()
-  started = time.monotonic()
-  shown, sent = -1, 0.0
-
-  def show(percent: int, duration: int = 8000) -> None:
-    quietly("omarchy-osd", "-i", "󰇚", "-p", str(percent), "-d", str(duration))
-
-  def update() -> float:
-    nonlocal shown, sent
-    now = time.monotonic()
-    # Creeps a little until there is something to follow.
-    creep = min(5, int((now - started) / 2)) if progress.stage == "starting" else 0
-    percent = max(shown, creep, progress.percent(OSD_SCALE))
-    # The display closes by itself, so it is shown again even with nothing new.
-    if now - sent >= (0.25 if percent != shown else 4):
-      show(percent)
-      shown, sent = percent, now
-    return 0.25 if percent != shown else 1
-
-  try:
-    status = follow(command, progress.feed, update)
-  except SystemExit:
-    quietly("omarchy-shell", "-q", "osd", "close")
-    raise
-  if status == 0:
-    show(100, 1200)
-  else:
-    quietly("omarchy-shell", "-q", "osd", "close")
-  return status
 
 
 def run_events(command: list[str], start: int, end: int, final_stage: bool) -> int:
@@ -84,11 +44,9 @@ def main() -> int:
   signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))
   signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
   match sys.argv[1:]:
-    case ["--osd", "--", *command] if command:
-      return run_osd(command)
     case ["--events", start, end, final_stage, "--", *command] if command:
       return run_events(command, int(start), int(end), final_stage != "0")
-  print("Usage: omarchy-pkg-progress (--osd | --events <dl_lo> <dl_hi> <final_stage>) -- <command...>", file=sys.stderr)
+  print("Usage: omarchy-pkg-progress --events <dl_lo> <dl_hi> <final_stage> -- <command...>", file=sys.stderr)
   return 2
 
 
