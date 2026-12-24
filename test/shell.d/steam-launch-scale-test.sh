@@ -42,3 +42,12 @@ HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-steam-desktop
 grep -qx 'Exec=omarchy-launch-steam %U' "$test_tmp/home/.local/share/applications/steam.desktop" ||
   fail "the Steam launcher uses the scaled wrapper" "$(cat "$test_tmp/home/.local/share/applications/steam.desktop")"
 pass "the Steam launcher uses the scaled wrapper"
+
+# The action entries (Library, Big Picture, ...) need the wrapper as well. The
+# packaged file is only present on a system with Steam installed.
+dest="$test_tmp/home/.local/share/applications/steam.desktop"
+printf 'Name=My Steam\nExec=gamemoderun steam -silent %%U\n' >"$dest"
+HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-steam-desktop >/dev/null
+grep -qx 'Exec=gamemoderun steam -silent %U' "$dest" ||
+  fail "a custom Steam launcher is kept" "$(cat "$dest")"
+pass "a custom Steam launcher is kept"

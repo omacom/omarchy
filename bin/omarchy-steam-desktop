@@ -17,16 +17,17 @@ for dir in /usr/local/share/applications /usr/share/applications; do
   fi
 done
 
+# A launcher the user has customized is theirs to keep. An untouched copy of the
+# packaged one, or one already pointing at the wrapper, is safe to rewrite.
+if [[ -f $dest ]] && ! grep -q '^Exec=omarchy-launch-steam' "$dest"; then
+  if [[ -z $src ]] || ! cmp -s "$src" "$dest"; then
+    echo "Keeping the custom Steam launcher at $dest"
+    exit 0
+  fi
+fi
+
 if [[ -n $src ]]; then
-  awk '
-    BEGIN { replaced = 0 }
-    /^Exec=/ && !replaced {
-      print "Exec=omarchy-launch-steam %U"
-      replaced = 1
-      next
-    }
-    { print }
-  ' "$src" >"$dest"
+  sed -E 's#^Exec=(/usr/bin/)?steam( |$)#Exec=omarchy-launch-steam\2#' "$src" >"$dest"
 else
   cat >"$dest" <<'EOF'
 [Desktop Entry]
