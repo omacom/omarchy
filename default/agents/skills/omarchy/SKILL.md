@@ -81,11 +81,13 @@ enter a password there, such as a command launched by an agent or a graphical
 background process. Do not replace `sudo` with `pkexec` merely because a
 command changes system state.
 
-The one exception is installing an app Omarchy curates (a coding agent, an
-_Install > CLI_ tool, `gh`, an AI desktop app): use `omarchy-pkg-add-curated`,
+The one exception is installing an app Omarchy curates (what the _Install_ menu
+offers by name and needs only packages for): use `omarchy-pkg-add-curated`,
 from a terminal or not. Its polkit action is what lets the machine's own
 session install without a password while SSH still asks, which `sudo` can't
-tell apart.
+tell apart. What the _Install_ menu runs that does need the password asks for it in the
+dialog, through `omarchy-sudo-prompt`: _Package_ and _AUR_, which install
+anything, Tailscale's sign-in, and ONCE.
 
 When you run `pkexec` yourself, give the password dialog a reason. Without one, the dialog shows who is asking (when it can tell) and the command, shortened once the command gets long. That tells the person what will run, but not why. Set the reason directly before `pkexec`, in the same shell command, using one array for both:
 

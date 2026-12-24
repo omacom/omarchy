@@ -617,9 +617,9 @@ pass "agent launcher starts the selected agent without an initial prompt"
 mkdir -p "$test_tmp/make-cli-state/omarchy/agents"
 printf '{"claude/main":"cli"}\n' >"$test_tmp/make-cli-state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
-XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-agent-make --agent claude theme
+XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok theme
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *"claude"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
+[[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
 pass "make starts the named agent on the task"
 
@@ -784,15 +784,15 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ -s $launch_log && ! -s $gui_app_log ]] || fail "--prompt without --pick always launches the CLI harness"
 
 # With --pick, supported native GUIs receive prompts via their deep link
-# (preferring --gui-prompt when provided), and include the Make folder when present.
+# and include the folder when one is given.
 make_dir="$test_tmp/make-themes"
 mkdir -p "$make_dir"
 : >"$launch_log"
 : >"$gui_app_log"
 PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent --pick --dir "$make_dir" --gui-prompt "Make theme: " --prompt "Ask me first"
+  omarchy-agent --pick --dir "$make_dir" --prompt "Make theme: "
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop claude://code/new?prompt=Make%20theme%3A%20&folder=$(jq -rn --arg v "$make_dir" '$v | @uri') " && ! -s $launch_log ]] ||
-  fail "Claude GUI --pick --prompt passes deep link with --gui-prompt and folder" "$(tr '\0' ' ' <"$gui_app_log")"
+  fail "Claude GUI --pick --prompt passes deep link with the prompt and folder" "$(tr '\0' ' ' <"$gui_app_log")"
 
 printf '%s\n' codex >"$agent_file"
 : >"$gui_app_log"
@@ -811,15 +811,15 @@ PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_
 [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app " ]] ||
   fail "Antigravity GUI --pick --prompt passes antigravity://open" "$(tr '\0' ' ' <"$gui_app_log")"
 
-# When an account prefers CLI, omarchy-agent-make uses the TUI prompt in a terminal.
+# When an account prefers CLI, a prompt opens in a terminal even with --pick.
 printf '%s\n' claude >"$agent_file"
 printf '{"claude/main":"cli"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
 : >"$gui_app_log"
 PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
-  omarchy-agent-make theme
-[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Ask me what look or inspiration" "$launch_log" ||
-  fail "Make opens in CLI with the interactive TUI prompt when account prefers CLI" "$(cat "$launch_log")"
+  omarchy-agent --pick --prompt "Fix tests"
+[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Fix tests" "$launch_log" ||
+  fail "--pick --prompt opens in CLI when account prefers CLI" "$(cat "$launch_log")"
 
 # --gui rejects CLI-only flags instead of silently ignoring them.
 printf '{"claude/main":"gui"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
