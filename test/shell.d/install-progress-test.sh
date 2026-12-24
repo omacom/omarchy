@@ -17,11 +17,20 @@ printf '%s|' "$@" >>"$TEST_LOG"
 echo >>"$TEST_LOG"
 echo 7
 SH
-printf '#!/bin/bash\ncat "$TEST_LOG.server" 2>/dev/null\n' >"$tmp/bin/busctl"
+printf '#!/bin/bash\ncat "$TEST_LOG.server" 2>/dev/null | tee "$TEST_LOG.read"\n' >"$tmp/bin/busctl"
 printf '#!/bin/bash\nshift 0\necho "$*"\n' >"$tmp/bin/omarchy-i18n"
 
-# What pacman draws on a PTY, in another language, with the pauses that let
-# each stage reach the card.
+# Let the runner observe each stage before the fake installer advances.
+cat >"$tmp/bin/wait-for-log" <<'SH'
+#!/bin/bash
+for ((i = 0; i < 100; i++)); do
+  grep -Fq -- "$1" "${2:-$TEST_LOG}" 2>/dev/null && exit 0
+  sleep 0.05
+done
+exit 1
+SH
+
+# What pacman draws on a PTY, in another language.
 cat >"$tmp/bin/fake-pacman" <<'SH'
 #!/bin/bash
 [[ ! -t 0 && -t 1 ]] || { echo "error: wrong terminals"; exit 9; }
@@ -29,12 +38,12 @@ printf '\e[0;1mSamlet hentningsstørrelse:\e[0m  340,00 MiB\r\n'
 printf 'Samlet installeret størrelse:  900,00 MiB\r\n'
 printf ' blender-5.1-1   170.0 MiB  9.10 MiB/s 00:09 [####----] 100%%\r'
 printf '\e[1F Total ( 1/12)    170.0 MiB  9.10 MiB/s 00:09 [####\e[1;33mC\e[m---]  50%%\r'
-sleep 0.6
+wait-for-log '--progress|40|' || exit 1
 for pass in nøgler integritet indlæser konflikter plads; do
   printf '( 0/12) %s  [----]   0%%\r(12/12) %s  [####] 100%%\r\n' "$pass" "$pass"
 done
 printf '( 6/12) installerer blender [----]   0%%\r( 6/12) installerer blender [####] 100%%\r\n'
-sleep 0.6
+wait-for-log '--progress|92|' || exit 1
 # Blender, and a dependency with an app of its own.
 for package in blender:943718400:blender:Blender lib-tool:104857600:tool:Tool; do
   IFS=: read -r name size id title <<<"$package"
@@ -97,7 +106,7 @@ pass "installs queue behind one another"
 
 : >"$TEST_LOG"
 echo one >"$TEST_LOG.server"
-"$ROOT/bin/omarchy-install-progress" --foreground Font bash -c 'sleep 0.5; echo two >"$TEST_LOG.server"'
+"$ROOT/bin/omarchy-install-progress" --foreground Font bash -c 'wait-for-log one "$TEST_LOG.read" && echo two >"$TEST_LOG.server"'
 [[ $(tail -n 1 "$TEST_LOG") == '-p|-g|'*'install.ready Font|'* ]] ||
   fail "a shell restarted by the install gets a card of its own" "$(<"$TEST_LOG")"
 pass "a shell restarted by the install gets a card of its own"
