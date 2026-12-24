@@ -13,6 +13,10 @@
 # - the `>...fprint.ids` path keeps chwd's /var/lib/chwd/ids text and the
 #   engine remaps it to the ported ids/fprint.ids; fprintd is a valid Arch
 #   package, while Omarchy's own fingerprint setup remains in place.
+# - vendor_device_pairs points at the ported fprint-pairs.ids so vendor and
+#   product IDs must be a real libfprint sensor pair: chwd's separate vendor
+#   and product lists would otherwise match cross-vendor combinations such as
+#   a Realtek 0bda:0129 card reader against Synaptics' 0129 product ID.
 
 [fprint]
 desc = "Fingerprint reader support (fprintd)"
@@ -35,6 +39,7 @@ desc = "Fingerprint reader support (fprintd)"
 #   298d  Next Biometrics
 vendor_ids = "045e 0483 04f3 05ba 06cb 08ff 0bda 10a5 138a 147e 1c7a 2541 27c6 2808 298d"
 device_ids = '>/var/lib/chwd/ids/fprint.ids'
+vendor_device_pairs = '>/var/lib/chwd/ids/fprint-pairs.ids'
 class_ids = "*"
 priority = 5
 packages = "fprintd"
