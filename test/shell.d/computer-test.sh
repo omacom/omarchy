@@ -29,6 +29,13 @@ status=0
 omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 (( status == 2 )) || fail "--no-changes on a verb that takes none should exit 2, got $status"
 
+# One process answers every request with a line of its own, a bad one included, and ends with its input.
+printf '%s\n' 'nonsense' '{"id":1,"verb":"watch"}' '{"id":2,"verb":"click","args":["left","10"]}' '{"id":3,"verb":"type","args":["-"]}' \
+  '{"id":4,"verb":"windows","args":["--fore"]}' |
+  omarchy-agent-computer serve --foreground >"$TMP_ROOT/served"
+jq -se 'length == 6 and .[0].ready and all(.[1:][]; .ok == false and .code == 2) and ([.[2:][].id] == [1, 2, 3, 4])' "$TMP_ROOT/served" >/dev/null ||
+  fail "serve should answer each request in order: $(<"$TMP_ROOT/served")"
+
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
 from omarchy_computer import hypr, keyboard, capture, pointer

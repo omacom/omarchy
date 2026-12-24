@@ -90,6 +90,10 @@ On your desktop, `type` and `key` go to its focused window, and `--window` focus
 
 Use `omarchy agent computer sequence '[["press","Search"],["type","Juniper"],["key","Return"]]' --window <query>` when you already know several actions in one window. It stops on the first error and reports how many steps finished. It reports changed controls after the last step. If the next action depends on what a dialog says, wait for that dialog before giving its command.
 
+## Many commands
+
+A program that sends many commands keeps one process open with `omarchy agent computer serve` (add `--foreground` if the person asked you to work on their screen). It prints a `ready` line, then answers each line such as `{"id":1,"verb":"press","args":["12","--window","0x5581"]}` with one line of JSON: `ok` and the usual `text` and `result`, or `ok: false` with `error`, `code` and `details`. `opened` lists windows that appeared since the last answer. Close its input to end it. An agent that runs shell commands one at a time has no use for it.
+
 ## Rules
 
 - **Stop and ask before irreversible destruction.** If a control offers permanent deletion, purging, or erasure, tell the person what would be lost, including whether it is the only copy. Wait for fresh confirmation even if the person already requested the destruction. For other commitments such as sending a message, buying, submitting a form, or closing unsaved work, ask unless the person named the exact action.

@@ -37,10 +37,16 @@ def _bounded(low: int, high: int, signed: bool = False):
   return parse
 
 
+# Whether standard input is this command's own, and not the requests serve.py reads.
+STDIN = True
+
+
 def _stdin_or(text: str) -> str:
   # Drop the newline `echo` ends with, which would otherwise be typed as an Enter.
   if text != "-":
     return text
+  if not STDIN:
+    raise Usage("Give the text itself: standard input carries the requests")
   text = sys.stdin.read()
   return text.removesuffix("\r\n") if text.endswith("\r\n") else text.removesuffix("\n")
 
@@ -65,7 +71,7 @@ def _key_combos(combos: list) -> list:
 
 # Verbs that act, or default to a window: without --foreground they keep to the agent's own desktop.
 IN_FOREGROUND = ("windows", "watch", "screenshot", "controls", "press", "read", "click", "click-at", "move", "scroll",
-                 "drag", "type", "key", "sequence", "launch")
+                 "drag", "type", "key", "sequence", "launch", "serve")
 
 
 def _sequence(text: str):
@@ -99,10 +105,12 @@ def _sequence(text: str):
 
 
 def _parser(verb: str, step: bool = False) -> Parser:
-  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=not step)
+  p = Parser(prog=f"omarchy agent computer {verb}", add_help=not step, allow_abbrev=False)
   window_help = ("a window address, or part of its class or title (default: the focused window on your own "
                  "desktop, or with --foreground the person's)")
   if verb == "windows":
+    pass
+  elif verb == "serve":
     pass
   elif verb == "watch":
     p.add_argument("--window", help="follow this window until it leaves the watched desktop or closes")
@@ -191,13 +199,17 @@ def run(verb: str, argv: list):
   from . import hypr
 
   a = _parser(verb).parse_args(argv)
-  a.host_bus = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+  if verb == "serve":
+    from . import serve
+    serve.run(a.foreground)
+    return {}, a.json
+  from . import desktop
+  a.host_bus = desktop.HOST_BUS or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
   if getattr(a, "own", False) and a.foreground:
     raise Usage("Use either --own or --foreground")
   wanted, inside = getattr(a, "foreground", False), False
   # The agent's own desktop is an ordinary screen to these verbs; where it cannot run, they keep to the hidden workspace.
   if verb in IN_FOREGROUND and not wanted:
-    from . import desktop
     inside = desktop.enter()
   saved = hypr.FOREGROUND, hypr.DESKTOP, hypr.SHOW_ACTIONS
   hypr.FOREGROUND, hypr.DESKTOP = wanted or inside, inside
@@ -483,7 +495,7 @@ def main(argv: list) -> int:
   as_json = "--json" in rest  # for an error raised before the arguments are parsed
   try:
     result, as_json = run(verb, rest)
-    if verb == "watch":
+    if verb in ("watch", "serve"):
       return 0
     if as_json:
       result.pop("boxes", None)
