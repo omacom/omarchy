@@ -19,11 +19,11 @@ cat >"$stub_bin/steam" <<'SH'
 printf 'GDK_SCALE=%s\n' "${GDK_SCALE-}"
 printf 'ARGS=%s\n' "$*"
 SH
-chmod +x "$stub_bin"/* "$ROOT/bin/omarchy-launch-steam" "$ROOT/bin/omarchy-steam-desktop"
+chmod +x "$stub_bin"/* "$ROOT/bin/omarchy-launch-steam-scaled" "$ROOT/bin/omarchy-steam-desktop"
 
 run_steam() {
   HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" MONITORS_JSON="$1" \
-    omarchy-launch-steam -silent
+    omarchy-launch-steam-scaled -silent
 }
 
 [[ $(run_steam '[{"name":"eDP-1","scale":1,"disabled":false}]') == $'GDK_SCALE=1\nARGS=-silent' ]] ||
@@ -39,7 +39,7 @@ pass "Steam on a 1.6x display launches at GDK_SCALE=2"
 pass "Steam follows the lowest connected monitor scale"
 
 HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-steam-desktop
-grep -qx 'Exec=omarchy-launch-steam %U' "$test_tmp/home/.local/share/applications/steam.desktop" ||
+grep -qx 'Exec=omarchy-launch-steam-scaled %U' "$test_tmp/home/.local/share/applications/steam.desktop" ||
   fail "the Steam launcher uses the scaled wrapper" "$(cat "$test_tmp/home/.local/share/applications/steam.desktop")"
 pass "the Steam launcher uses the scaled wrapper"
 
