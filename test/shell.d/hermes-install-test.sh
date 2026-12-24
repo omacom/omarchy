@@ -46,6 +46,7 @@ case "$stage" in
     ;;
   products) echo products >>"$HOME/runs" ;;
 esac
+[[ -z ${TEST_UNEXPOSED:-} ]] || exit 0
 # Like upstream's, it never takes a name something else holds.
 command="$HOME/.local/bin/hermes"
 if [[ ! -e $command ]]; then
@@ -98,3 +99,8 @@ output=$(setup --now 2>&1) || fail "a broken command is repaired" "$output"
 setup --check || fail "a repaired command is ready"
 [[ $(cat "$HOME/runs") == $'setup\nproducts\nproducts' ]] || fail "repair does not set Hermes up again"
 pass "a broken command is repaired without another setup"
+
+printf '#!/bin/bash\necho mine\n' >"$command"
+if TEST_UNEXPOSED=1 setup --now >/dev/null 2>&1; then fail "a command Hermes did not write is reported"; fi
+[[ $("$command") == "mine" ]] || fail "a command Hermes did not replace is put back"
+pass "a command Hermes did not replace is put back"
