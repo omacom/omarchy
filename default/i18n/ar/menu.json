@@ -1151,6 +1151,9 @@
   "install.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
   },
@@ -1166,8 +1169,26 @@
   "install.ai.cli": {
     "label": "CLI"
   },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1259,6 +1280,9 @@
   "remove.ai.desktop.openclaw": {
     "label": "OpenClaw"
   },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
   "remove.cli.hunk": {
     "label": "Hunk"
   },
@@ -1276,6 +1300,21 @@
   "remove.ai.cli": {
     "label": "CLI",
     "title": "إزالة"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
