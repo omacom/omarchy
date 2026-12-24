@@ -187,7 +187,7 @@ Item {
     if (kind === "limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}
     for (var id in providers) {
-      if (providers[id] && providers[id].enabled === false) command.push("--except", id)
+      if (providers[id] && providers[id].enabled === false && (!agentIds || agentIds.indexOf(id) === -1)) command.push("--except", id)
     }
     if (agentIds) {
       for (var i = 0; i < agentIds.length; i++) command.push(agentIds[i])
@@ -213,6 +213,7 @@ Item {
   // another walk over every transcript on disk — the collectors reuse their
   // recent scans in this mode.
   function refreshLimits() { runUpdate("limits") }
+  function refreshProvider(id) { runUpdate("force", id ? [id] : null) }
 
   // ------------------------------------------------------------- providers
 
