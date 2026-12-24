@@ -36,7 +36,7 @@ There's a fully commented `alacritty.toml.tpl.sample` in that folder to copy fro
 
 ### Distributing your theme
 
-To share your theme, put it on a public git server, like GitHub. Then people can install it using _Install > Style > Theme_ in the Omarchy menu (`Super + Space`) with that URL.
+To share your theme, put it on a public git server, like GitHub. Then people can install it using _Appearance > Theme > Install_ in the Omarchy menu (`Super + Space`) with that URL.
 
 Name the repo `omarchy-[themename]-theme`, and the theme shows correctly as just `[themename]` in the theme selection menu after installation. That `[themename]` becomes the theme's directory name, so there are rules for it:
 

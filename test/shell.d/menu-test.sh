@@ -27,7 +27,7 @@ assertDeepEqual(
   'snapshot descriptions can contain the separator before the date'
 )
 assertDeepEqual(
-  menu.matchesQuery({ id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
+  menu.matchesQuery({}, { id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
   true,
   'snapshot rows in custom menus remain searchable by version substring'
 )
@@ -85,7 +85,8 @@ assertDeepEqual(
     alt: '',
     ctrl: '',
     important: false,
-    localSearch: false
+    localSearch: false,
+    belowList: false
   },
   'menu normalizes parsed items'
 )
@@ -165,17 +166,17 @@ assert(
 )
 
 const entry = merged.items['style.theme']
-assert(menu.matchesQuery(entry, 'theme', true), 'menu matches labels and aliases')
-assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
-assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
-assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
+assert(menu.matchesQuery(merged.items, entry, 'theme', true), 'menu matches labels and aliases')
+assert(menu.matchesQuery(merged.items, entry, 'colors', true), 'menu matches aliases')
+assert(!menu.matchesQuery(merged.items, entry, 'missing', true), 'menu rejects missing terms')
+assert(!menu.matchesQuery(merged.items, entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
 
 const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
-assert(!menu.matchesQuery(localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
-assert(!menu.matchesQuery(localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
-assert(!menu.matchesQuery(localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
-assert(menu.matchesQuery(localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
@@ -212,7 +213,10 @@ const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
   { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
   { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
-  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] }
+  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
+  { id: 'apps.studio', parent: 'apps', kind: 'app', label: 'Theme Studio', description: '', aliases: [] },
+  { id: 'apps.palettes', parent: 'apps', kind: 'app', label: 'Palettes', description: '', aliases: ['theme'] },
+  { id: 'apps.browser', parent: 'apps', kind: 'app', label: 'Browser', description: '', aliases: [] }
 ])
 const rankScore = (id, query) => menu.searchScore(ranked.items, ranked.items[id], query)
 assert(
@@ -254,6 +258,63 @@ assert(
   'menu keeps a better match above an important one'
 )
 
+assertDeepEqual(
+  ['apps.palettes', 'appearance.theme.choose', 'apps.studio', 'appearance.theme'].sort((a, b) => rankScore(a, 'theme') - rankScore(b, 'theme')),
+  ['appearance.theme', 'apps.studio', 'appearance.theme.choose', 'apps.palettes'],
+  'menu ranks a top submenu above an app that only contains its name, and a full alias above an app keyword'
+)
+assert(
+  rankScore('apps.browser', 'browser') < rankScore('install.browser', 'browser'),
+  'menu ranks an app of exactly that name above a submenu'
+)
+for (const query of ['th', 'them'])
+  assert(rankScore('appearance.theme', query) < rankScore('apps.studio', query), `menu keeps the submenu first while "${query}" is being typed`)
+const topResult = query => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, 'root'))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))[0]
+const everyday = {
+  fonts: 'appearance.font',
+  cursor: 'appearance.cursors',
+  settings: 'setup',
+  date: 'update.time',
+  record: 'trigger.capture.screenrecord',
+  'install app': 'install.webapp',
+  'install apps': 'install.webapp',
+  'formats units': 'setup.region.formats',
+  'vis hide': 'appearance.dock.visibility.hidden',
+  'lock screen': 'system.lock',
+  'color picker': 'trigger.capture.color',
+  'do not disturb': 'trigger.toggle.notifications-off'
+}
+assertDeepEqual(Object.fromEntries(Object.keys(everyday).map(query => [query, topResult(query)])), everyday, 'menu search answers everyday words with the row meant')
+assert(rankScore('install.package', 'install app') < rankScore('appearance.theme.install', 'install app'), 'a search name outranks a parent that only starts with the word')
+
+// Search by path: the submenus above a row are part of its name.
+const pathResults = (query, active = 'root') => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, active))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))
+const pathJumps = {
+  'install steam': 'install.gaming.steam',
+  'steam install': 'install.gaming.steam',
+  'install ste': 'install.gaming.steam',
+  'remove steam': 'remove.gaming.steam',
+  'install theme': 'appearance.theme.install',
+  'choose icons': 'appearance.icons.choose',
+  'background loops': 'appearance.background.loops',
+  'loops off': 'appearance.background.loops.off',
+  'default browser': 'setup.default.browser',
+  'dns cloudflare': 'setup.network.dns.cloudflare',
+  'install': 'install'
+}
+assertDeepEqual(
+  Object.fromEntries(Object.keys(pathJumps).map(query => [query, pathResults(query)[0]])),
+  pathJumps,
+  'menu search jumps to a row by any part of its path'
+)
+assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
+assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
+
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
 // `system` menu), while its keywords keep working for search.
@@ -266,7 +327,7 @@ assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power-menu'), 'sy
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power_menu'), 'system', 'menu normalizes underscores in routes')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, ''), 'root', 'menu routes empty input to root')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'no-such-route'), 'no-such-route', 'menu falls through to the literal input')
-assert(menu.matchesQuery(routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
+assert(menu.matchesQuery(routed.items, routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
 
 // Style folded into Appearance; the old route still lands there.
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'style'), 'appearance', 'menu still routes style to Appearance')
@@ -286,9 +347,9 @@ assert(
   ['on', 'off', 'auto'].every(mode => {
     const item = defaultById[`appearance.background.loops.${mode}`]
     return item.localSearch === true
-      && !menu.matchesQuery(item, mode, true, 'root')
-      && !menu.matchesQuery(item, mode, true, 'appearance.background')
-      && menu.matchesQuery(item, mode, true, 'appearance.background.loops')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.loops')
   }),
   'Appearance > Background > Loops choices only match search inside the Loops submenu'
 )
@@ -296,9 +357,9 @@ assert(
   ['on', 'off'].every(mode => {
     const item = defaultById[`appearance.background.intros.${mode}`]
     return item.localSearch === true
-      && !menu.matchesQuery(item, mode, true, 'root')
-      && !menu.matchesQuery(item, mode, true, 'appearance.background')
-      && menu.matchesQuery(item, mode, true, 'appearance.background.intros')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.intros')
   }),
   'Appearance > Background > Intros choices only match search inside the Intros submenu'
 )
@@ -337,13 +398,13 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['clear'], 'menu checks Clear Bar on the default config')
-  assertDeepEqual(checked({}), ['clear'], 'menu checks Clear Bar while no background is set')
-  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks Opaque Bar while the bar is opaque')
-  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks Glassy Bar while the bar is glassy')
-  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks Clear Bar while the bar has no background')
-  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks Clear Bar for a bar made transparent before backgrounds')
-  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks Opaque Bar for a bar explicitly opaque before backgrounds')
+  assertDeepEqual(checked(undefined), ['clear'], 'menu checks the bar\'s Clear on the default config')
+  assertDeepEqual(checked({}), ['clear'], 'menu checks the bar\'s Clear while no background is set')
+  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks the bar\'s Opaque while the bar is opaque')
+  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks the bar\'s Glassy while the bar is glassy')
+  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks the bar\'s Clear while the bar has no background')
+  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks the bar\'s Clear for a bar made transparent before backgrounds')
+  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks the bar\'s Opaque for a bar explicitly opaque before backgrounds')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -365,8 +426,8 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
-  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks the dock\'s Bottom while no position is set')
+  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks the dock\'s Left while the dock is on the left')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -530,6 +591,16 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
+// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
+const listRows = (parent, value) => {
+  const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
+  let merged = menu.swapProviderRows(listMenu.items, listMenu.itemOrder, parent, [{ ...row }])
+  merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
+  return merged.itemOrder.filter(id => merged.items[id].parent === parent)
+}
+assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.
 const rerunProviderMerge = menu.swapProviderRows(firstProviderMerge.items, firstProviderMerge.itemOrder, 'style.font', providerRowsFor(['serif']))

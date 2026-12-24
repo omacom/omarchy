@@ -25,15 +25,15 @@ assert(badRegistry.length === 0, 'every registry entry is complete with a UTF-8 
 // relabeled row cannot leave translations pointing at stale English.
 const enMenu = readJson('en/menu.json')
 const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
-// A language's font must be one Install > Style > Font offers, from a package
+// A language's font must be one Appearance > Font > Install offers, from a package
 // the base install carries, so an install in that language finds it offline.
 const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
-const fontRows = menuItems.filter((item) => item.id.startsWith('install.style.font.') && /^omarchy-install-font /.test(item.action || ''))
+const fontRows = menuItems.filter((item) => item.id.startsWith('appearance.font.install.') && /^omarchy-install-font /.test(item.action || ''))
   .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
 const languageFonts = codes.filter((code) => registry[code].font)
 assert(languageFonts.length > 0, 'some language names a font of its own')
 const unshipped = languageFonts.filter((code) => !fontRows.some(([, pkg, family]) => family === registry[code].font && basePackages.includes(pkg)))
-assert(unshipped.length === 0, 'every language font is one Install > Style > Font offers from a package the base install carries', JSON.stringify(unshipped))
+assert(unshipped.length === 0, 'every language font is one Appearance > Font > Install offers from a package the base install carries', JSON.stringify(unshipped))
 assertEqual(enMenu.root.label, 'Go', 'English menu catalog carries the injected root label')
 assert(menuItems.some((item) => item.id === 'setup.region.language' && item.provider === 'languages'), 'Setup > Region > Language row uses the languages provider')
 const staleMenu = menuItems.filter((item) => !enMenu[item.id] || enMenu[item.id].label !== item.label || (item.title && enMenu[item.id].title !== item.title) || (item.description && enMenu[item.id].description !== item.description))
@@ -170,6 +170,14 @@ const daMerged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(menuItem
 for (const route of ['reboot', 'shutdown', 'logout', 'hibernate', 'lock', 'clock', 'danish', 'setup', 'settings', 'power-menu', 'language'])
   assertEqual(MenuModel.resolveRoute(daMerged.items, daMerged.itemOrder, route), MenuModel.resolveRoute(enMerged.items, enMerged.itemOrder, route), `route "${route}" resolves the same in Danish as in English`)
 assert(MenuModel.nameSearchText(daMerged.items.setup).includes('setup'), 'English labels remain searchable in Danish')
+const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockside' }
+const titledItems = { dock: { id: 'dock', kind: 'menu', parent: 'root', label: 'Dock' }, 'dock.position': titled }
+const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.position', label: 'Top' }
+assert(!MenuModel.matchesQuery(titledItems, titled, 'dock', true), 'a parent name alone does not match a compound title')
+assert(MenuModel.matchesQuery(titledItems, titled, titled.title, true), 'a submenu is found by its title')
+assert(MenuModel.matchesQuery(titledItems, titledTop, titled.title + ' top', true), 'a row is found by the title of the submenu it is in')
+assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
+assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 
 // JS models translate through the optional tr argument and stay English
 // without one (the audio/monitor/clipboard tests assert the same English).
