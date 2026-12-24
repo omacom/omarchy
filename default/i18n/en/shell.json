@@ -207,6 +207,8 @@
   "localModels.fleetMemory": "About %1 GiB memory",
   "localModels.fleetMembers": "%1 models",
   "localModels.settingsHostRam": "%1 GiB RAM",
+  "localModels.settingsRam": "%1 GiB memory",
+  "localModels.settingsVram": "%1 GiB VRAM",
   "localModels.settingsAbout": "About %1",
   "localModels.settingsContext": "Context",
   "localModels.settingsKvCache": "KV cache",

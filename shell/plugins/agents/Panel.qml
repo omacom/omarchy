@@ -1076,6 +1076,8 @@ Panel {
 
   // The builder, from the gear on the Tiny Fleet header: it opens on the
   // fleet that runs, and closing it drops what was changed and not deployed.
+  // With none running, what the builder holds is what the line's play
+  // deploys, so closing previews that, and the play checks its plan.
   function toggleFleetMenu() {
     fleetMenuOpen = !fleetMenuOpen
     fleetPlan = fleetRunningPlan
@@ -1085,7 +1087,8 @@ Panel {
     if (fleetMenuOpen) {
       refreshFleet()
       previewFleet()
-    }
+    } else if (!fleetRunning)
+      previewFleet()
   }
 
   function chooseFleetPreset(id) {
@@ -1247,10 +1250,15 @@ Panel {
     return gpus.sort()
   }
 
-  // The models the fleet holds, by id, with their role and card: the running
-  // fleet's, or the plan's while one deploys.
+  // The models the fleet holds, by id, with their role and card: the plan's
+  // while one deploys — a replacement loads the new layout's models, not the
+  // fleet still running — else the running fleet's, or the plan's while one
+  // stops.
   readonly property var fleetMembership: {
-    var members = fleetRunning ? fleetRunning.members : fleetActing !== "" && fleetPlan ? fleetPlan.members || [] : []
+    var members = []
+    if (fleetActing === "deploy") members = (fleetPlan && fleetPlan.members) || (fleetRunning && fleetRunning.members) || []
+    else if (fleetRunning) members = fleetRunning.members
+    else if (fleetActing !== "" && fleetPlan) members = fleetPlan.members || []
     var byId = {}
     for (var i = 0; i < members.length; i++) byId[members[i].id] = { role: members[i].role, gpu: members[i].gpu }
     return byId

@@ -904,10 +904,10 @@ assert(fleetNav.lineOf({ kind: 'fleetToggle', index: 0 }) === -1, 'a fleet stop 
 // with no play or pause of their own.
 const fleetMeterBody = source.match(/readonly property var fleetMeter: \{([\s\S]*?)\n  \}/)[1]
 const fleetMembershipBody = source.match(/readonly property var fleetMembership: \{([\s\S]*?)\n  \}/)[1]
-const fleetMeterCtx = (fleetActing, units, plan) => {
+const fleetMeterCtx = (fleetActing, units, plan, running) => {
   const ctx = {
     Commons: { I18n: { t: key => key } },
-    fleetActing, fleetRunning: null,
+    fleetActing, fleetRunning: running || null,
     fleetPlan: plan || { members: [{ id: 'lead', role: 'lead', gpu: 1 }, { id: 'worker', role: 'worker', gpu: 0 }] },
     localModels: Object.fromEntries(Object.entries(units).map(([id, unit]) => [id, { unit, expected_load_seconds: id === 'lead' ? 30 : 10, expected_stop_seconds: 5 }])),
     localMeter: model => ['activating', 'deactivating'].includes(model.unit) ? { title: model.unit, value: 0.5 } : null,
@@ -926,6 +926,33 @@ assertDeepEqual(fleetMeterCtx('deploy', { lead: 'active', worker: 'activating' }
 assertDeepEqual(fleetMeterCtx('stop', { lead: 'inactive', worker: 'deactivating' }).meter(), { title: 'localModels.stoppingMeter · Qwen', value: 7.5 / 10, rate: '' },
   'a stopping fleet shows one meter too')
 assertEqual(fleetMeterCtx('', {}).meter(), null, 'a fleet at rest shows no meter')
+// A replacement deploy meters the layout being deployed, not the fleet still
+// described as running, and the new models' lines know their part in it.
+const replacing = fleetMeterCtx('deploy', { newlead: 'activating', newworker: 'activating' },
+  { members: [{ id: 'newlead', role: 'lead', gpu: 0 }, { id: 'newworker', role: 'worker', gpu: 1 }] },
+  { members: [{ id: 'oldlead', role: 'lead', gpu: 0 }, { id: 'oldworker', role: 'worker', gpu: 1 }] })
+assertDeepEqual(replacing.membership().newworker, { role: 'worker', gpu: 1 }, 'a replacement deploy is the layout being deployed, not the fleet still running')
+assertEqual(replacing.fleetMemberOf({ localModel: { target: 'oldworker', host: '' } }), null, 'the replaced models are not its members while the new ones load')
+assertEqual(replacing.meter().value, 0.5, 'the meter tracks the new models loading, not the old fleet at rest')
+// Closing the builder with nothing running previews what it holds, so the
+// line's play deploys that layout and checks its plan, not a stale one.
+const fleetClose = running => {
+  const ctx = {
+    fleetMenuOpen: true, fleetPlan: { fits: true }, fleetRunningPlan: null, fleetError: 'old',
+    fleetRunning: running || null, previews: 0, loads: [],
+    previewFleet: function () { this.previews += 1 },
+    refreshFleet: function () {},
+    loadFleetSpec: function (spec, preset) { this.loads.push([spec, preset]) }
+  }
+  new Function('with (this) {\n' + fn('toggleFleetMenu') + '\nreturn toggleFleetMenu }').call(ctx)()
+  return ctx
+}
+const closedIdle = fleetClose(null)
+assert(!closedIdle.fleetMenuOpen, 'the gear closes the builder')
+assertEqual(closedIdle.previews, 1, 'closing with no fleet running previews what the builder holds, so play checks that plan')
+const closedRunning = fleetClose({ spec: { member: [] }, preset: 'duo' })
+assertEqual(closedRunning.previews, 0, 'closing onto a running fleet reopens on it through the load, which previews it')
+assertDeepEqual(closedRunning.loads, [[{ member: [] }, 'duo']], 'the running fleet\'s spec is reloaded, dropping the edits')
 const memberCtx = fleetMeterCtx('deploy', {})
 assertDeepEqual(memberCtx.fleetMemberOf({ localModel: { target: 'worker', host: '' } }), { role: 'worker', gpu: 0 }, 'a model the fleet deploys is its member')
 assertEqual(memberCtx.fleetMemberOf({ localModel: { target: 'other', host: '' } }), null, 'a model outside the fleet is not')
@@ -946,6 +973,12 @@ const cards = list => catalog['localModels.gpuNumbers'].replace('%1', list)
 assertEqual(usage({ gpus: [0] }, { role: 'worker' }), catalog['localModels.fleetWorkerPart'] + ' · ' + cards('0'), 'a fleet member\'s line says its part in the fleet and its card, under its name')
 assertEqual(usage({ gpus: [0, 1] }, null), cards('0 + 1'), 'a model on its own says only its cards')
 assertEqual(usage({ gpus: [] }, { role: 'lead' }), catalog['localModels.fleetLeadPart'], 'a member not on a card yet still says its part')
+// The settings' memory labels come from the catalog, not English fallbacks.
+const settingsMem = (memoryKind) => new Function('Commons', 'settingsInfo', fn('settingsMemory') + '\nreturn settingsMemory')(
+  { I18n: { t: key => Object.assign(new String(catalog[key]), { arg(v) { return this.replace('%1', v) } }), formatNumber: n => String(n) } },
+  { memory_kind: memoryKind })
+assertEqual(settingsMem('vram')({ peak_gpu_gib: 8, peak_ram_gib: 2, estimated: false }), '8 GiB VRAM · 2 GiB RAM', 'a card\'s estimate says its VRAM and the RAM beside it, from the catalog')
+assertEqual(settingsMem('ram')({ peak_gpu_gib: 0, peak_ram_gib: 6, estimated: true }), 'About 6 GiB memory', 'a unified GPU\'s estimate says the RAM it shares, from the catalog')
 
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')

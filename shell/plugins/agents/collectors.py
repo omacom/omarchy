@@ -675,6 +675,13 @@ class UsageRow(NamedTuple):
 Accept = Callable[[str, str, dict], bool]
 
 
+def pi_fleet_session_root() -> Path:
+  """The sessions directory a Tiny Fleet's workers keep, its state under
+  $XDG_STATE_HOME (or ~/.local/state), as the fleet starts them with
+  --session-dir."""
+  return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")) / "omarchy" / "fleet" / "sessions"
+
+
 def pi_session_roots() -> list[Path]:
   """pi's and omp's session trees, each profile's too.
 
@@ -707,7 +714,7 @@ def pi_session_roots() -> list[Path]:
         roots.append(configured_root)
   if os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip():
     roots.append(Path(os.environ["PI_CODING_AGENT_SESSION_DIR"].strip()).expanduser())
-  roots.append(Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")) / "omarchy" / "fleet" / "sessions")
+  roots.append(pi_fleet_session_root())
   return canonical_roots(roots)
 
 
@@ -871,10 +878,13 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
   it, it counts nowhere. A prompt counts on its own day,
   not the reply's, and one whose time can't be trusted doesn't count. A file
   with no user messages at all, as only a writer copying pi's format leaves,
-  keeps a prompt per reply.
+  keeps a prompt per reply. A Tiny Fleet worker's session books none: its
+  user messages are the lead's requests through pi's RPC, not prompts a
+  user typed, while its usage counts as pi's.
   """
   parsed = [(line_number, entry, _pi_line(entry)) for line_number, entry in lines]
   typed = any(line == ("prompt",) for _, _, line in parsed)
+  count_prompts = not Path(path).is_relative_to(pi_fleet_session_root().resolve())
   # The model the session is on, from the last switch or reply.
   context: tuple | None = None
   # Each typed prompt no reply has answered yet: (line number, dedup key,
@@ -911,6 +921,9 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
       if timestamp is None:
         timestamp = obj(entry.get("message")).get("timestamp")
       if kind == "prompt":
+        if not count_prompts:
+          # A fleet worker's task is the lead's request, not a typed prompt.
+          continue
         # Only a prompt no reply answered is still asked: it is its own row,
         # so a fork that copies it books it under the same key. One with no
         # model known yet rides on the next reply, as before.
@@ -929,7 +942,7 @@ def _pi_rows(path: str, lines: list[tuple[int, Any]], accept: Accept) -> Iterato
         provider, model, reference, usage = line[1:]
         if kind == "reply":
           context = (provider, model, reference)
-      counted = _pi_row(entry, timestamp, path, provider, model, obj(usage), int(kind == "reply" and not typed))
+      counted = _pi_row(entry, timestamp, path, provider, model, obj(usage), int(kind == "reply" and not typed and count_prompts))
       answered: list[tuple] = []
       if kind == "reply":
         if counted is not None:
