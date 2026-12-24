@@ -350,6 +350,12 @@ def get_all_devices_of_profile(devices: list[Device], profile: Profile) -> list[
         profile.hwd_product_name_pattern, "hwd_product_name_pattern"
     )
     board_name_re = _compile_pattern(profile.board_name_pattern, "board_name_pattern")
+    vendor_device_pairs = None
+    if profile.vendor_device_pairs is not None:
+        vendor_device_pairs = {
+            (vendor.lower(), device.lower())
+            for vendor, device in profile.vendor_device_pairs
+        }
 
     if product_name_re is not None:
         product_name = hwd_misc.get_dmi_value("product_name")
@@ -417,6 +423,11 @@ def get_all_devices_of_profile(devices: list[Device], profile: Profile) -> list[
                 if dev_name_re.search(device.device_name) is None:
                     continue
             elif not listed(hwd_id.device_ids, device_id):
+                continue
+            if (
+                vendor_device_pairs is not None
+                and (device_vendor, device_id) not in vendor_device_pairs
+            ):
                 continue
             if any(
                 value.lower() == device_id

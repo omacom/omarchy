@@ -73,6 +73,7 @@ class Profile:
     chassis_types: list[str] | None = None
     environment_types: list[str] | None = None
     driver_conflict_group: str | None = None
+    vendor_device_pairs: list[tuple[str, str]] | None = None
     hwd_ids: list[HardwareID] = field(default_factory=lambda: [HardwareID()])
 
 
@@ -112,6 +113,37 @@ def _parse_whitespace_list(node: dict[str, Any], key: str) -> list[str] | None:
 
 def _split_ids(value: str) -> list[str]:
     return [part for part in value.split(" ") if part]
+
+
+def _parse_vendor_device_pairs(
+    node: dict[str, Any], ids_dir: str | Path | None = None
+) -> list[tuple[str, str]] | None:
+    """Parse Omarchy's vendor:device pair extension.
+
+    chwd matches vendor_ids and device_ids as independent sets, which lets a
+    product ID from one vendor match a different vendor's USB device (for
+    example a Realtek 0bda:0129 card reader matching Synaptics' 0129 product).
+    This optional field lists explicit vendor:device pairs (inline or through
+    a `>file` ID reference) that a device must belong to; profiles without it
+    keep chwd's exact matching behavior.
+    """
+
+    value = node.get("vendor_device_pairs")
+    if not isinstance(value, str):
+        return None
+    if value.startswith(">"):
+        tokens = parse_ids_file(value[1:], ids_dir).split()
+    else:
+        tokens = value.split()
+    pairs: list[tuple[str, str]] = []
+    for token in tokens:
+        parts = token.replace("/", ":").split(":")
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            raise ProfileError(
+                f"invalid vendor_device_pairs entry '{token}' (expected vendor:device)"
+            )
+        pairs.append((parts[0].lower(), parts[1].lower()))
+    return pairs
 
 
 def resolve_ids_path(path: str, ids_dir: str | Path | None) -> Path:
@@ -182,6 +214,7 @@ def _parse_profile(
         chassis_types=_parse_whitespace_list(node, "chassis_types"),
         environment_types=_parse_whitespace_list(node, "environment_types"),
         driver_conflict_group=_as_optional_str(node, "driver_conflict_group"),
+        vendor_device_pairs=_parse_vendor_device_pairs(node, ids_dir),
     )
 
     if profile.cpu_models is not None and profile.cpu_family is None:
@@ -458,6 +491,10 @@ def profile_into_toml(profile: Profile) -> dict[str, Any]:
         table["environment_types"] = " ".join(profile.environment_types)
     if profile.driver_conflict_group is not None:
         table["driver_conflict_group"] = profile.driver_conflict_group
+    if profile.vendor_device_pairs is not None:
+        table["vendor_device_pairs"] = " ".join(
+            f"{vendor}:{device}" for vendor, device in profile.vendor_device_pairs
+        )
 
     last_hwd_id = profile.hwd_ids[-1] if profile.hwd_ids else HardwareID()
     table["device_ids"] = " ".join(last_hwd_id.device_ids)

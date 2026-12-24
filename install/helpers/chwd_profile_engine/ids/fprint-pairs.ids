@@ -1,0 +1,62 @@
+# Vendor:product USB fingerprint sensor pairs derived from CachyOS chwd
+# ids/fprint.ids at revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+# Copyright (C) CachyOS contributors; SPDX-License-Identifier: GPL-3.0-only.
+# See LICENSE-GPL-3.0 and NOTICE.md.
+# Fingerprint reader USB vendor/product pairs supported by libfprint
+# Source: https://fprint.freedesktop.org/supported-devices.html
+#
+# Omarchy adaptation: each product ID is paired with its own vendor ID so the
+# fprint profile cannot cross-match a product ID from another vendor (a
+# Realtek 0bda:0129 card reader must not trigger fprintd).
+
+# 045e - Microsoft (fingerprint sensors in Surface devices)
+045e:00bb 045e:00bc 045e:00bd 045e:00ca
+# 0483 - STMicroelectronics / UPEK
+0483:2015 0483:2016 0483:2017
+# 04f3 - Elan Microelectronics
+04f3:0903 04f3:0907
+04f3:0c01 04f3:0c02 04f3:0c03 04f3:0c04 04f3:0c05 04f3:0c06 04f3:0c07 04f3:0c08 04f3:0c09 04f3:0c0a 04f3:0c0b 04f3:0c0c 04f3:0c0d 04f3:0c0e 04f3:0c0f
+04f3:0c10 04f3:0c11 04f3:0c12 04f3:0c13 04f3:0c14 04f3:0c15 04f3:0c16 04f3:0c17 04f3:0c18 04f3:0c19 04f3:0c1a 04f3:0c1b 04f3:0c1c 04f3:0c1d 04f3:0c1e 04f3:0c1f
+04f3:0c20 04f3:0c21 04f3:0c22 04f3:0c23 04f3:0c24 04f3:0c25 04f3:0c26 04f3:0c27 04f3:0c28 04f3:0c29 04f3:0c2a 04f3:0c2b 04f3:0c2c 04f3:0c2d 04f3:0c2e 04f3:0c2f
+04f3:0c30 04f3:0c31 04f3:0c32 04f3:0c33
+04f3:0c3d 04f3:0c42 04f3:0c4b 04f3:0c4d 04f3:0c4f 04f3:0c58 04f3:0c63 04f3:0c6e
+04f3:0c7d 04f3:0c7e 04f3:0c7f 04f3:0c80 04f3:0c81 04f3:0c82 04f3:0c83 04f3:0c84 04f3:0c85 04f3:0c86 04f3:0c87 04f3:0c88 04f3:0c89 04f3:0c8a 04f3:0c8b 04f3:0c8c
+04f3:0c8d 04f3:0c8e 04f3:0c8f 04f3:0c90 04f3:0c91 04f3:0c92 04f3:0c93 04f3:0c94 04f3:0c95 04f3:0c96 04f3:0c97 04f3:0c98 04f3:0c99
+04f3:0c9d 04f3:0c9f 04f3:0ca3 04f3:0ca7 04f3:0ca8 04f3:0cb0
+# 05ba - Digital Persona
+05ba:0007 05ba:0008 05ba:000a
+# 06cb - Synaptics
+06cb:00bd 06cb:00c2 06cb:00c4 06cb:00c6 06cb:00df 06cb:00e9 06cb:00f0 06cb:00f9 06cb:00fc
+06cb:0100 06cb:0103 06cb:0104 06cb:0106 06cb:0107 06cb:0108 06cb:0109 06cb:010a
+06cb:0123 06cb:0124 06cb:0126 06cb:0129
+06cb:015f 06cb:0168 06cb:0169 06cb:016c 06cb:0173 06cb:0174
+06cb:019d 06cb:019f 06cb:01a0
+# 08ff - AuthenTec
+08ff:1600 08ff:1660
+08ff:1680 08ff:1681 08ff:1682 08ff:1683 08ff:1684 08ff:1685 08ff:1686 08ff:1687 08ff:1688 08ff:1689
+08ff:168a 08ff:168b 08ff:168c 08ff:168d 08ff:168e 08ff:168f
+08ff:2500 08ff:2550 08ff:2580 08ff:2660
+08ff:2680 08ff:2681 08ff:2682 08ff:2683 08ff:2684 08ff:2685 08ff:2686 08ff:2687 08ff:2688 08ff:2689 08ff:268a 08ff:268b 08ff:268c 08ff:268d 08ff:268e 08ff:268f
+08ff:2690 08ff:2691
+08ff:2810 08ff:5501 08ff:5731
+# 0bda - Realtek
+0bda:5813 0bda:5816
+# 10a5 - FPC (Fingerprint Cards)
+10a5:9524 10a5:9544 10a5:a305 10a5:a306 10a5:c844 10a5:d205 10a5:d805 10a5:da04 10a5:ffe0
+# 138a - Validity Sensors (Synaptics)
+138a:0001 138a:0005 138a:0008 138a:0010 138a:0011 138a:0015 138a:0017 138a:0018 138a:0050 138a:0091
+# 147e - UPEK
+147e:1000 147e:1001 147e:2016 147e:2020 147e:3001
+# 1c7a - LighTuning / Egis Technology
+1c7a:0570 1c7a:0571 1c7a:0582 1c7a:0583 1c7a:0584 1c7a:0585 1c7a:0586 1c7a:0587 1c7a:0588 1c7a:05a1 1c7a:0603
+# 2541 - Realtek
+2541:fa03
+# 27c6 - Goodix Technology
+27c6:5840 27c6:6014 27c6:6092 27c6:6094 27c6:609a 27c6:609c 27c6:60a2 27c6:60a4 27c6:60bc 27c6:60c2
+27c6:6304 27c6:631c 27c6:633c 27c6:634c 27c6:6384 27c6:639c 27c6:63ac 27c6:63bc 27c6:63cc
+27c6:6496 27c6:650a 27c6:650c 27c6:6512 27c6:6582 27c6:6584 27c6:658c 27c6:6592 27c6:6594 27c6:659a 27c6:659c
+27c6:66a9 27c6:689a 27c6:6a94
+# 2808 - FocalTech
+2808:077a 2808:079a 2808:1579 2808:9e48 2808:a27a 2808:a57a 2808:a78a 2808:a959 2808:a99a 2808:d979
+# 298d - Next Biometrics
+298d:1010
