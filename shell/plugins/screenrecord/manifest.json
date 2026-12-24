@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.screenrecord",
+  "name": "Screenrecord",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Floating screen-recording controls with target selection, audio and camera toggles, live mic level meter, and countdown.",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "Screenrecord.qml"
+  }
+}

@@ -21,10 +21,10 @@ user entry while the shipped menu keeps working.
 ## Entry schema
 
 Entries are object keys. The dotted id is the tree: `trigger.share.file` is a
-child of `trigger.share`, and an id with no dot sits on the root menu. There
-is no separate parent field to keep in sync — where an entry appears follows
-from what it is called (an explicit `parent` is accepted but nothing shipped
-uses one).
+child of `trigger.share`, and an id with no dot sits on the root menu. Where an
+entry appears follows from what it is called; an explicit `parent` overrides
+that when an id's natural parent becomes an action and the child keeps its
+existing route and translations (e.g. `trigger.capture.screenrecord.stop`).
 
 Kind is inferred rather than declared: an entry with `action` is an action,
 one with `target` is a link to another submenu, and anything else is a
