@@ -552,9 +552,10 @@ EOF
 
 run_profile_cmd omarchy-webapp-remove-all "$profile_home/.local/share/applications" >/dev/null
 [[ -d $expected_data/shared ]] || fail "remove-all preserves shared named profiles"
-[[ ! -d $expected_data/notes-solo ]] || fail "remove-all cleans up unreferenced isolated profiles"
-[[ -d $expected_data/notes-referenced ]] || fail "remove-all preserves isolated profile referenced by a single-quoted launcher"
+[[ -d $expected_data/notes-solo ]] || fail "remove-all preserves isolated profile data (used by Remove > Preinstalls)"
+[[ -d $expected_data/notes-referenced ]] || fail "remove-all preserves referenced isolated profile data"
 rm -f "$xdg_data/applications/Notes Extra.desktop"
+rm -rf "$expected_data/notes-solo" "$expected_data/notes-referenced"
 
 all_listed=$(run_profile_cmd omarchy-webapp-profile list --all)
 grep -Fxq 'brave-origin/shared' <<<"$all_listed" || fail "list --all includes active browser profiles" "$all_listed"
@@ -635,22 +636,7 @@ kill "$live_fd_holder" 2>/dev/null || true
 wait "$live_fd_holder" 2>/dev/null || true
 rm -f "$expected_data/SingletonLock"
 OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove --browser=brave-origin live-app
-
-run_profile_cmd omarchy-webapp-install --isolated "Bulk Live" "https://bulklive.example.com/" webapp >/dev/null
-sleep 30 <"$expected_data/bulk-live/.omarchy-profile" >/dev/null 2>&1 &
-bulk_fd_holder=$!
-bg_pids+=("$bulk_fd_holder")
-wait_fd_open "$bulk_fd_holder" "$(realpath -m "$expected_data/bulk-live/.omarchy-profile")"
-ln -s "${test_host}-${bulk_fd_holder}" "$expected_data/SingletonLock"
-run_profile_cmd omarchy-webapp-remove-all "$profile_home/.local/share/applications" >/dev/null 2>"$tmpdir/bulk-rm.err"
-[[ -d $expected_data/bulk-live ]] || fail "bulk remove preserves an isolated profile while it is in use"
-grep -Fq 'omarchy webapp profile --browser=brave-origin remove bulk-live' "$tmpdir/bulk-rm.err" ||
-  fail "bulk remove warns with the exact remove command" "$(cat "$tmpdir/bulk-rm.err")"
-kill "$bulk_fd_holder" 2>/dev/null || true
-wait "$bulk_fd_holder" 2>/dev/null || true
-rm -f "$expected_data/SingletonLock"
-OMARCHY_REMOVE_NOTIFY=false HYPRLAND_INSTANCE_SIGNATURE="" run_profile_cmd omarchy-webapp-profile remove bulk-live --browser=brave-origin
-pass "single and bulk removal preserve active isolated profile data"
+pass "single removal preserves active isolated profile data"
 
 # Hardening regressions: traversal, Exec tokenization, browser scoping,
 # non-canonical --desktop pinning, window class IPv6/query URLs, launch guards,
@@ -1012,4 +998,36 @@ grep -Fxq 'StartupWMClass=chrome-fresh.example.com__-work' "$profile_home/.local
   fail "sync-wmclasses updates fresh -Default launcher to active default profile"
 run_profile_cmd omarchy-webapp-profile default none >/dev/null
 rm -f "$profile_home/.local/share/applications/Fresh.desktop"
+
+# firefox.desktop is rejected even when installed.
+printf '#!/bin/bash\nexit 0\n' >"$profile_stubs/firefox"
+chmod +x "$profile_stubs/firefox"
+cat >"$xdg_data/applications/firefox.desktop" <<'EOF'
+[Desktop Entry]
+Name=Firefox
+Exec=firefox %U
+Type=Application
+EOF
+if run_profile_cmd omarchy-cmd-webapp-browser firefox.desktop >/dev/null 2>&1; then
+  fail "omarchy-cmd-webapp-browser rejects non-Chromium desktop entry firefox.desktop"
+fi
+if run_profile_cmd omarchy-webapp-install --browser=firefox.desktop "FF App" "https://ff.example.com/" webapp >/dev/null 2>&1; then
+  fail "omarchy-webapp-install rejects non-Chromium desktop entry firefox.desktop"
+fi
+rm -f "$xdg_data/applications/firefox.desktop" "$profile_stubs/firefox"
+
+# Split --user-data-dir / --profile-directory args normalize to = form for Chromium.
+: >"$launch_log"
+LAUNCH_LOG="$launch_log" run_profile_cmd omarchy-launch-webapp "https://example.com/" --user-data-dir /tmp/work --profile-directory work
+[[ $(<"$launch_log") == "LAUNCH|brave-origin|--app=https://example.com/|--user-data-dir=/tmp/work|--profile-directory=work" ]] ||
+  fail "split --user-data-dir and --profile-directory normalize to = form" "$(<"$launch_log")"
+
+# Non-ASCII app name preserves its UTF-8 icon name.
+touch "$tmpdir/map.png"
+run_profile_cmd omarchy-webapp-install "地图" "https://map.example.com/" "$tmpdir/map.png" >/dev/null
+[[ -f "$profile_home/.local/share/icons/hicolor/256x256/apps/地图.png" ]] ||
+  fail "non-ASCII app name preserves UTF-8 icon filename"
+grep -Fxq 'Icon=地图' "$profile_home/.local/share/applications/地图.desktop" ||
+  fail "non-ASCII app name preserves UTF-8 Icon= entry" "$(cat "$profile_home/.local/share/applications/地图.desktop")"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "地图"
 pass "additional hardening regressions pass"

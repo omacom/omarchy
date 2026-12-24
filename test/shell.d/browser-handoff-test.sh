@@ -117,8 +117,13 @@ mkdir -p "$comma_dir"
 python3 -c 'import socket, sys; s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' "$comma_dir/SingletonSocket"
 (cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --app="https://example.test/" -- --user-data-dir=/elsewhere) ||
   fail "handoff ignores --user-data-dir after --"
-! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir="$comma_dir" --app="https://example.test/" ||
+mkdir -p "$test_tmp/socat-stub"
+printf '#!/bin/bash\ntouch "%s/socat-called"\nexit 0\n' "$test_tmp" >"$test_tmp/socat-stub/socat"
+chmod +x "$test_tmp/socat-stub/socat"
+! PATH="$test_tmp/socat-stub:$PATH" "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir="$comma_dir" --app="https://example.test/" ||
   fail "handoff rejects commas in --user-data-dir before passing to socat"
+[[ ! -e $test_tmp/socat-called ]] ||
+  fail "handoff rejected comma --user-data-dir without invoking socat"
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir= --app="https://example.test/" ||
   fail "handoff rejects empty --user-data-dir="
 ! "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" --user-data-dir ||

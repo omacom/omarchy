@@ -59,7 +59,7 @@ while (($# > 0)); do
       exit 1
     fi
     has_custom_dir_or_profile=true
-    extra_args+=("$1" "$2")
+    extra_args+=("$1=$2")
     shift 2
     ;;
   --)

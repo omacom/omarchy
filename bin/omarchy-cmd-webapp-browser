@@ -32,7 +32,7 @@ desktop_for_browser() {
   brave) echo "brave-browser.desktop" ;;
   brave-origin) echo "brave-origin.desktop" ;;
   edge) echo "microsoft-edge.desktop" ;;
-  *.desktop)
+  chromium*.desktop | google-chrome*.desktop | brave*.desktop | microsoft-edge*.desktop | opera*.desktop | vivaldi*.desktop | helium*.desktop)
     [[ $1 != */* && $1 != .* ]] || return 1
     echo "$1"
     ;;

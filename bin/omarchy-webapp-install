@@ -70,10 +70,9 @@ done
 set -- "${POSITIONAL[@]}"
 
 safe_icon_name() {
-  printf '%s' "$1" \
-    | LC_ALL=C tr '[:upper:]' '[:lower:]' \
-    | LC_ALL=C tr '\n\r' '  ' \
-    | LC_ALL=C sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
+  printf '%s\n' "$1" \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//'
 }
 
 prepare_launcher_path() {
@@ -111,7 +110,10 @@ normalize_profile_name() {
     echo "Error: web app profile name cannot contain '/' or '..': $raw" >&2
     exit 1
   fi
-  slug=$(safe_icon_name "$raw")
+  slug=$(printf '%s' "$raw" \
+    | LC_ALL=C tr '[:upper:]' '[:lower:]' \
+    | LC_ALL=C tr '\n\r' '  ' \
+    | LC_ALL=C sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
   if ! webapp_profile_valid_slug "$slug"; then
     echo "Error: invalid web app profile name: $raw" >&2
     exit 1
