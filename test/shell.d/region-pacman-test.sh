@@ -119,6 +119,7 @@ env -u OMARCHY_PATH PATH="$unset_path/bin:$PATH" bash "$unset_path/refresh" >"$u
 pass "refresh-pacman falls back to the installed tree when OMARCHY_PATH is unset"
 
 sed "s|/usr/share/omarchy|$ROOT|g" "$ROOT/bin/omarchy-apply-pacman" >"$unset_path/apply"
+mkdir -p "$unset_path/rendered"
 env -u OMARCHY_PATH PATH="$unset_path/bin:$PATH" bash "$unset_path/apply" --render stable "$unset_path/rendered" >"$unset_path/out" 2>&1 &&
   [[ -f $unset_path/rendered/pacman.conf ]] ||
   fail "apply-pacman renders without OMARCHY_PATH" "$(cat "$unset_path/out")"
