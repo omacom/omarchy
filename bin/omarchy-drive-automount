@@ -105,37 +105,28 @@ scan_mtp_volumes() {
 
   output=$(gio mount -li 2>/dev/null) || return 0
 
+  # A Volume or Mount header ends the entry before it, as does the end of output.
   while IFS= read -r line; do
-    if [[ $line =~ ^[[:space:]]*Mount\([0-9]+\): ]]; then
-      section=mount
-      if [[ $line =~ (mtp://[^[:space:]]+) ]]; then
-        mounted["${BASH_REMATCH[1]}"]=1
-      fi
-      continue
-    fi
-    if [[ $line =~ ^[[:space:]]*Volume\([0-9]+\): ]]; then
-      if [[ $section == volume && -n $uri && $should_automount -eq 1 ]]; then
+    if [[ $line =~ ^[[:space:]]*(Mount|Volume)\([0-9]+\): || $line == "end" ]]; then
+      if [[ -n $uri ]] && (( should_automount )); then
         candidates+=("$uri")
       fi
-      section=volume
+      section=${BASH_REMATCH[1]:-}
       uri=""
       should_automount=0
-      continue
-    fi
-    if [[ $section == mount && $line =~ default_location=(mtp://[^[:space:]]+) ]]; then
+      if [[ $section == "Mount" && $line =~ (mtp://[^[:space:]]+) ]]; then
+        mounted["${BASH_REMATCH[1]}"]=1
+      fi
+    elif [[ $section == "Mount" && $line =~ default_location=(mtp://[^[:space:]]+) ]]; then
       mounted["${BASH_REMATCH[1]}"]=1
-    elif [[ $section == volume ]]; then
+    elif [[ $section == "Volume" ]]; then
       if [[ $line =~ activation_root=(mtp://[^[:space:]]+) ]]; then
         uri=${BASH_REMATCH[1]}
       elif [[ $line =~ should_automount=1 ]]; then
         should_automount=1
       fi
     fi
-  done <<<"$output"
-
-  if [[ $section == volume && -n $uri && $should_automount -eq 1 ]]; then
-    candidates+=("$uri")
-  fi
+  done <<<"$output"$'\n'"end"
 
   for uri in "${candidates[@]}"; do
     [[ -n ${mounted[$uri]:-} ]] && continue
@@ -147,7 +138,7 @@ watch_mtp_volumes() {
   command -v gio >/dev/null 2>&1 || return 0
 
   local line
-  setpriv --pdeathsig TERM gio mount -m 2>/dev/null | while IFS= read -r line; do
+  setpriv --pdeathsig TERM gio mount -o 2>/dev/null | while IFS= read -r line; do
     if [[ $line == "Volume added:"* ]]; then
       scan_mtp_volumes
     fi
