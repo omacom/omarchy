@@ -13,7 +13,10 @@ function rows(entries, collapsed) {
   var result = []
   apps.forEach(function(messages, name) {
     var folded = collapsed.indexOf(name) >= 0
-    result.push({ name: name, count: messages.length, folded: folded })
+    var sender = messages.find(function(message) {
+      return /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,255}$/.test(message.appIcon || "")
+    })
+    result.push({ name: name, icon: sender ? sender.appIcon : "", count: messages.length, folded: folded })
     if (!folded)
       for (var message of messages) result.push({ name: name, entry: message })
   })

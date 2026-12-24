@@ -296,9 +296,23 @@ Panel {
               font.pixelSize: Style.font.heading
               color: Commons.Color.accent
             }
-            Text {
+            Loader {
+              id: appIcon
+              active: row.heading
               anchors.left: arrow.right
               anchors.leftMargin: Style.space(5)
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(20)
+              height: width
+              sourceComponent: AppIcon {
+                app: row.modelData.name
+                hint: row.modelData.icon ?? ""
+                library: root.bar?.shell?.appLibrary ?? null
+              }
+            }
+            Text {
+              anchors.left: appIcon.right
+              anchors.leftMargin: Style.space(7)
               anchors.right: total.left
               anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter

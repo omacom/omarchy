@@ -1323,9 +1323,9 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   // archive or merge a different app with an identical message title.
   const groups = load('../panels/history/Groups')
   const entries = [
-    { app: 'Browser', source: 'mail.example', key: 'a', closed_reason: 'expired' },
-    { app: 'Chat', key: 'b' },
-    { app: 'Browser', source: 'news.example', key: 'c', closed_reason: 'expired' },
+    { app: 'Browser', source: 'mail.example', appIcon: 'file:///tmp/photo', key: 'a', closed_reason: 'expired' },
+    { app: 'Chat', appIcon: 'https://example.org/image', key: 'b' },
+    { app: 'Browser', source: 'news.example', appIcon: 'brave-origin', key: 'c', closed_reason: 'expired' },
     { app: '__proto__', key: 'd' }
   ]
   const labels = rows => rows.map(row => row.entry ? row.entry.key : [row.name, row.count])
@@ -1333,6 +1333,10 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(labels(groups.rows(entries, ['Browser'])), [['Browser', 2], ['Chat', 1], 'b', ['__proto__', 1], 'd'])
   eq(entries.filter(Delivery.unread).map(row => row.key), ['a', 'c'])
   eq(labels(groups.rows(entries.slice(1), [])), [['Chat', 1], 'b', ['Browser', 1], 'c', ['__proto__', 1], 'd'])
+  // Use the newest safe icon hint, even if the latest message lacks one.
+  // Never use a preview path, site or URL as a group icon.
+  assert.equal(groups.rows(entries, ['Browser'])[0].icon, 'brave-origin')
+  assert.equal(groups.rows(entries, ['Browser'])[1].icon, '')
   eq(groups.rows([], []), [])
 }
 
