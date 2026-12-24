@@ -41,6 +41,12 @@ Item {
   // two dimensions, like the display panel's layout map.
   property bool reorderableSideways: false
 
+  HoverHandler {
+    onPointChanged: Cursor.trackPointer(point.scenePosition, hovered)
+    onHoveredChanged: Cursor.trackPointer(point.scenePosition, hovered)
+  }
+  Component.onDestruction: Cursor.trackPointer(Qt.point(-1, -1), false)
+
   signal moveRequested(int dx, int dy)
   signal reorderRequested(int dy)
   signal reorderSidewaysRequested(int dx)

@@ -152,6 +152,50 @@ assertDeepEqual(
 assertEqual(mullvadRegions[0].DNSName, 'au-adl-wg-301.mullvad.ts.net', 'tailscale uses a concrete city endpoint for grouped regions')
 assertEqual(mullvadRegions[2].DNSName, 'dk-cph-wg-001.mullvad.ts.net', 'tailscale preserves first available city endpoint')
 
+const panelSource = require('fs').readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Panel.qml'), 'utf8')
+const scrollRegion = panelSource.match(/^  function scrollMullvadRegionCursorIntoView\(\) \{[\s\S]*?\n  \}/m)[0]
+const scrolledTo = []
+const picker = {
+  filteredMullvadRegions: mullvadRegions,
+  mullvadRegionIndex: 3,
+  mullvadRegionList: { positionViewAtIndex: index => scrolledTo.push(index) },
+  ListView: { Contain: 0 },
+}
+const scrollRegionIntoView = require('vm').runInNewContext(`(${scrollRegion})`, picker)
+scrollRegionIntoView()
+picker.mullvadRegionIndex = -1
+scrollRegionIntoView()
+assertDeepEqual(scrolledTo, [3], 'tailscale clears Mullvad region hover without moving the list')
+
+const copyCurrentOptionSource = panelSource.match(/^  function copyCurrentOption\(\) \{[\s\S]*?\n  \}/m)[0]
+const copiedChoices = []
+const copyScope = {
+  copyIndex: -1,
+  copyOptions: [{ kind: 'text', label: 'alpha' }],
+  clampCopyIndex() { copyScope.copyIndex = 0 },
+  copyOption(option) { copiedChoices.push(option.label) },
+}
+const copyCurrentOption = require('vm').runInNewContext(`(${copyCurrentOptionSource})`, copyScope)
+copyCurrentOption()
+assertDeepEqual(copiedChoices, [], 'tailscale Enter ignores a cleared copy-choice index')
+copyScope.copyIndex = 0
+copyCurrentOption()
+assertDeepEqual(copiedChoices, ['alpha'], 'tailscale Enter copies the highlighted choice')
+
+const activateRegionSource = panelSource.match(/^  function activateMullvadRegionCursor\(\) \{[\s\S]*?\n  \}/m)[0]
+const chosenRegions = []
+const regionScope = {
+  mullvadRegionIndex: -1,
+  selectedMullvadRegion() { return mullvadRegions[0] },
+  chooseExitNode(region) { chosenRegions.push(region.DisplayName) },
+}
+const activateMullvadRegionCursor = require('vm').runInNewContext(`(${activateRegionSource})`, regionScope)
+activateMullvadRegionCursor()
+assertDeepEqual(chosenRegions, [], 'tailscale Enter ignores a cleared Mullvad region index')
+regionScope.mullvadRegionIndex = 0
+activateMullvadRegionCursor()
+assertDeepEqual(chosenRegions, ['Adelaide, Australia'], 'tailscale Enter chooses the highlighted Mullvad region')
+
 const stopped = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Stopped',
   Peer: {

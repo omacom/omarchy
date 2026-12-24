@@ -226,9 +226,19 @@ Panel {
   // While true, hover is not allowed to hijack the keyboard focus section —
   // otherwise h/l on the text-size slider can jump focus to another row.
   property bool reflowingText: false
+  property bool pendingTextSizeRelease: false
   function markReflowing() {
     root.reflowingText = true
     reflowSettle.restart()
+  }
+  function settleReflow() {
+    root.reflowingText = false
+    var row = panel.loadedContent ? panel.loadedContent.textSizeRow : null
+    if (root.pendingTextSizeRelease) {
+      root.pendingTextSizeRelease = false
+      if (row && !row.pointerInside && row.hasCursor) root.cursorActive = false
+    }
+    Cursor.flushPendingHoverReleases()
   }
 
   readonly property var visibleSections: {
@@ -812,7 +822,7 @@ Panel {
     id: reflowSettle
     interval: 300
     repeat: false
-    onTriggered: root.reflowingText = false
+    onTriggered: root.settleReflow()
   }
 
   // Once Style's base-size catches up to the pending choice, drop the preview
@@ -858,6 +868,7 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       property alias layoutMap: layoutMap
+      property alias textSizeRow: textSizeRow
       reorderable: root.rotateMenuName === "" && root.cursorActive && root.focusSection === "layout"
       reorderableSideways: reorderable
       onReorderRequested: function(dy) { root.placeShown(dy < 0 ? "above" : "below") }
@@ -1000,7 +1011,11 @@ Panel {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.selectDisplay(pick.modelData.name)
-                    onContainsMouseChanged: if (containsMouse) root.pointAt("displays", pick.index)
+                    onContainsMouseChanged: {
+                      Cursor.applyHover(containsMouse, pick.picked, function() {
+                        root.pointAt("displays", pick.index)
+                      }, function() { root.cursorActive = false })
+                    }
                   }
 
                   PanelToolTip {
@@ -1054,8 +1069,14 @@ Panel {
               id: brightnessRow
               width: parent.width
               height: brightnessSlider.implicitHeight + Style.spacing.controlGap
+              hoverEnabled: root.currentBrightness >= 0
               hasCursor: root.cursorActive && root.focusSection === "brightness" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(brightnessRow)
+              onHovered: function(isHovered) {
+                Cursor.applyHover(isHovered, brightnessRow.hasCursor, function() {
+                  root.pointAt("brightness", -1)
+                }, function() { root.cursorActive = false })
+              }
               foreground: root.bar.foreground
               outline: true
 
@@ -1077,9 +1098,6 @@ Panel {
                 }
               }
 
-              HoverHandler {
-                onHoveredChanged: if (hovered) root.pointAt("brightness", -1)
-              }
             }
           }
 
@@ -1127,6 +1145,17 @@ Panel {
               height: textSizeSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "textsize" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(textSizeRow)
+              onHovered: function(isHovered) {
+                Cursor.applyHover(isHovered, textSizeRow.hasCursor, function() {
+                  root.pendingTextSizeRelease = false
+                  root.pointAt("textsize", -1)
+                }, function() {
+                  // A text-size change reflows the panel under a stationary
+                  // pointer; replay a real leave once the reflow settles.
+                  if (root.reflowingText) root.pendingTextSizeRelease = true
+                  else root.cursorActive = false
+                })
+              }
               foreground: root.bar.foreground
               outline: true
 
@@ -1145,9 +1174,6 @@ Panel {
                 onReleased: function(v) { root.applyTextSizeStop(v) }
               }
 
-              HoverHandler {
-                onHoveredChanged: if (hovered) root.pointAt("textsize", -1)
-              }
             }
           }
 
@@ -1378,7 +1404,11 @@ Panel {
               // so h/l afterwards moves the shown display instead of the last row.
               HoverHandler {
                 enabled: root.layoutMovable
-                onHoveredChanged: if (hovered) root.pointAt("layout", 0)
+                onHoveredChanged: {
+                  Cursor.applyHover(hovered, layoutRow.hasCursor, function() {
+                    root.pointAt("layout", 0)
+                  }, function() { root.cursorActive = false })
+                }
               }
 
               HoverHandler { id: layoutHover }
@@ -1449,7 +1479,15 @@ Panel {
               checked: root.rotateMenuTransform === modelData[0] / 90
               // Hover and the keyboard share one lit row.
               highlighted: root.rotateMenuIndex === index
-              HoverHandler { onHoveredChanged: if (hovered) root.rotateMenuIndex = index }
+              HoverHandler {
+                onHoveredChanged: {
+                  if (hovered) {
+                    root.rotateMenuIndex = index
+                  } else if (root.rotateMenuIndex === index) {
+                    root.rotateMenuIndex = root.rotateMenuTransform % 4
+                  }
+                }
+              }
               onTriggered: {
                 root.setRotation(root.rotateMenuName, modelData[0])
                 root.closeRotateMenu()
@@ -1479,7 +1517,11 @@ Panel {
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(pill)
 
     onClicked: if (root.current) root.setScale(root.current.name, scaleValue)
-    onHovered: function(isHovered) { if (isHovered) root.pointAt("scale", pill.scaleIndex) }
+    onHovered: function(isHovered) {
+      Cursor.applyHover(isHovered, pill.hasCursor, function() {
+        root.pointAt("scale", pill.scaleIndex)
+      }, function() { root.cursorActive = false })
+    }
   }
 
   component ResolutionPill: Button {
@@ -1500,7 +1542,11 @@ Panel {
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(resolutionPill)
 
     onClicked: if (root.current) root.setResolution(root.current.name, resolution)
-    onHovered: function(isHovered) { if (isHovered) root.pointAt("resolution", resolutionPill.resolutionIndex) }
+    onHovered: function(isHovered) {
+      Cursor.applyHover(isHovered, resolutionPill.hasCursor, function() {
+        root.pointAt("resolution", resolutionPill.resolutionIndex)
+      }, function() { root.cursorActive = false })
+    }
   }
 
   // A refresh rate at the current resolution, set as that exact mode.
@@ -1522,7 +1568,11 @@ Panel {
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(refreshPill)
 
     onClicked: if (root.current) root.setResolution(root.current.name, root.current.current + "@" + option.rate)
-    onHovered: function(isHovered) { if (isHovered) root.pointAt("refresh", refreshPill.refreshIndex) }
+    onHovered: function(isHovered) {
+      Cursor.applyHover(isHovered, refreshPill.hasCursor, function() {
+        root.pointAt("refresh", refreshPill.refreshIndex)
+      }, function() { root.cursorActive = false })
+    }
   }
 
   // Extend puts each display beside the others; Mirror shows the built-in
@@ -1554,7 +1604,11 @@ Panel {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: root.setMirror(mirrorLink.mode === "mirror")
-      onContainsMouseChanged: if (containsMouse) root.pointAt("mirror", mirrorLink.modeIndex)
+      onContainsMouseChanged: {
+        Cursor.applyHover(containsMouse, mirrorLink.picked, function() {
+          root.pointAt("mirror", mirrorLink.modeIndex)
+        }, function() { root.cursorActive = false })
+      }
     }
   }
 

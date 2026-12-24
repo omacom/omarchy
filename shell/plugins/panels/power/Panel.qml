@@ -894,10 +894,10 @@ Panel {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 onHovered: function(h) {
-                  if (h) {
+                  Cursor.applyHover(h, limitSwitch.hasCursor, function() {
                     root.cursorActive = true
                     root.focusRow = "limit"
-                  }
+                  }, function() { root.cursorActive = false })
                 }
                 onToggled: root.toggleChargeLimit()
               }
@@ -957,10 +957,10 @@ Panel {
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
                   onContainsMouseChanged: {
-                    if (containsMouse) {
+                    Cursor.applyHover(containsMouse, topUpSwitch.hasCursor, function() {
                       root.cursorActive = true
                       root.focusRow = "topup"
-                    }
+                    }, function() { root.cursorActive = false })
                   }
                   onClicked: root.toggleTopUpOnce()
                 }
@@ -1023,11 +1023,11 @@ Panel {
                 hasCursor: root.cursorActive && root.focusRow === "profile" && root.profileIndex === index
                 onClicked: root.setProfile(modelData)
                 onHovered: function(h) {
-                  if (h) {
+                  Cursor.applyHover(h, hasCursor, function() {
                     root.cursorActive = true
                     root.focusRow = "profile"
                     root.profileIndex = index
-                  }
+                  }, function() { root.cursorActive = false })
                 }
               }
             }
