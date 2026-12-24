@@ -1380,13 +1380,21 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
     { app: 'Chat', body: '<b>Hi</b>', execArgv: 'private', closed_reason: 'expired' },
     { app: 'Mail', body: '<b>literal</b>', plainBody: true },
     { app: 'omasnap', body: 'hidden' }
-  ], saveSoon() {} }, 'appHistory', 'unreadAppCount', 'clearAppHistory')
+  ], doNotDisturb: false, saveSoon() {} }, 'appHistory', 'unreadAppCount', 'clearAppHistory',
+    'setDoNotDisturb', 'saveQuiet')
   let active = 'tester.notification-history'
   const shell = { barEntryConfigured: () => true, pluginOwnsTarget: id => id === active,
     firstPartyServiceFor: () => service }
   const lookup = vm.runInNewContext('(' + fn('historyForClone', shellSource) + ')', { shell })
   assert.equal(lookup('other.widget'), null)
   const bell = lookup(active)
+  // Two clicks on the same clone must invert the live value each time.
+  bell.setDoNotDisturb(!bell.doNotDisturb)
+  assert.equal(service.doNotDisturb, true)
+  bell.setDoNotDisturb(!bell.doNotDisturb)
+  assert.equal(service.doNotDisturb, false)
+  service.setDoNotDisturb(true)
+  assert.equal(bell.doNotDisturb, true)
   const rows = bell.appHistory()
   eq(rows.map(row => row.body), ['Hi', '<b>literal</b>'])
   assert.equal(bell.unreadAppCount(), 1)
@@ -1394,6 +1402,9 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   rows[0].body = 'changed'
   assert.equal(bell.appHistory()[0].body, 'Hi')
   active = 'omarchy.notification-history'
+  assert.equal(bell.doNotDisturb, false)
+  bell.setDoNotDisturb(false)
+  assert.equal(service.doNotDisturb, true)
   bell.clearAppHistory()
   eq(bell.appHistory(), [])
   assert.equal(service.historyEntries.length, 3)

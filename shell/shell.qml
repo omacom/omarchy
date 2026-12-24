@@ -462,10 +462,9 @@ ShellRoot {
       var source = shell.firstPartyServiceFor("omarchy.notifications")
       return typeof source?.appHistory === "function" ? source : null
     }
-    var source = current()
-    if (!source) return null
+    if (!current()) return null
     return {
-      doNotDisturb: source.doNotDisturb,
+      get doNotDisturb() { return current()?.doNotDisturb ?? false },
       unreadAppCount: function() { return current()?.unreadAppCount() ?? 0 },
       appHistory: function() { return current()?.appHistory() ?? [] },
       markAppHistoryRead: function() { current()?.markAppHistoryRead() },
