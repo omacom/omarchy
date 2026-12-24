@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Install a Nerd Font package and switch the system to it
+# omarchy:args=<display-name> <package> <family>
+# omarchy:examples=omarchy install font 'Cascadia Mono' ttf-cascadia-mono-nerd 'CaskaydiaMono Nerd Font'
+
+name="${1-}"
+package="${2-}"
+family="${3-}"
+
+if [[ -z $name || -z $package || -z $family ]]; then
+  echo "Usage: omarchy-install-font <display-name> <package> <family>" >&2
+  exit 1
+fi
+
+# omarchy-install-progress runs one command, so this one installs and switches.
+install_and_set='omarchy-pkg-add-curated "$1" && sleep 2 && omarchy-font-set "$2"'
+exec omarchy-install-progress -- "$name" bash -c "$install_and_set" omarchy-install-font "$package" "$family"

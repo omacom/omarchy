@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Install Lutris with Wine + DXVK for running Windows games (Battle.net, EA, Ubisoft Connect, etc.)
+
+set -e
+
+echo "Installing Lutris..."
+# Satisfy umu-launcher's lib32-vulkan-driver dependency before --noconfirm
+# can select an NVIDIA provider on an AMD or Intel system.
+omarchy-install-gaming-gpu-lib32 lutris umu-launcher wine-staging wine-mono wine-gecko winetricks python-protobuf steam-devices
+
+omarchy-apply-app-setup lutris
+
+omarchy-install-note "Lutris fetches its runtimes first. Once its status bar is done, click + to add games"
+
+setsid lutris >/dev/null 2>&1 &

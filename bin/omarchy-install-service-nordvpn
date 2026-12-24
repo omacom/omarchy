@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Install the NordVPN service with optional GUI.
+
+set -e
+
+echo "Installing NordVPN..."
+omarchy-pkg-add-curated nordvpn-bin
+
+echo "Enabling the NordVPN daemon and adding you to its group..."
+omarchy-apply-app-setup nordvpn
+
+# A new group membership is only picked up after a reboot.
+omarchy-state set reboot-required
+omarchy-install-note "Reboot, then run 'nordvpn login' to sign in"

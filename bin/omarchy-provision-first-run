@@ -1,0 +1,116 @@
+#!/bin/bash
+
+# omarchy:summary=Finish first-login setup for Omarchy.
+# omarchy:args=[--force]
+# omarchy:hidden=true
+
+set -e
+
+usage() {
+  cat <<USAGE
+Usage: omarchy-provision-first-run [--force]
+
+Run first-login user setup and notification hooks. By default this only runs
+once per user.
+USAGE
+}
+
+force=0
+finalize_user_args=()
+while (($#)); do
+  case "$1" in
+    --force)
+      force=1
+      finalize_user_args+=(--force)
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+state_dir=~/.local/state/omarchy
+FIRST_RUN_DONE="first-run-user"
+if omarchy-done check "$FIRST_RUN_DONE" && (( force == 0 )); then
+  recovery_key_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/disk-recovery-key"
+  if [[ -f $recovery_key_file && ! -L $recovery_key_file && -s $recovery_key_file ]]; then
+    omarchy-notification-wait || true
+    bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh" || true
+  fi
+  echo "First-run already complete."
+  exit 0
+fi
+
+omarchy-provision-user "${finalize_user_args[@]}" || true
+
+mkdir -p "$state_dir"
+
+FIRST_RUN_LOG="$state_dir/first-run.log"
+first_run_failed=0
+
+log_first_run() {
+  printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$FIRST_RUN_LOG"
+}
+
+run_first_run_step() {
+  local name="$1"
+  shift
+
+  log_first_run "Starting: $name"
+  if "$@"; then
+    log_first_run "Completed: $name"
+  else
+    local status=$?
+    first_run_failed=1
+    log_first_run "Failed: $name (exit code: $status)"
+  fi
+}
+
+run_first_run_step "enable user systemd units" \
+  bash "$OMARCHY_PATH/install/user/first-run/enable-user-units.sh"
+# Finalization ran it too, maybe without a session; the platform finishes what
+# needs one here.
+run_first_run_step "run the platform's user setup" \
+  omarchy-lifecycle-dispatch setup-user
+run_first_run_step "set up the TPM SSH agent" \
+  bash "$OMARCHY_PATH/install/user/first-run/ssh-agent.sh"
+run_first_run_step "set GNOME theme" \
+  bash "$OMARCHY_PATH/install/user/first-run/gnome-theme.sh"
+run_first_run_step "set GTK primary paste" \
+  bash "$OMARCHY_PATH/install/user/first-run/gtk-primary-paste.sh"
+run_first_run_step "hide GTK window buttons" \
+  bash "$OMARCHY_PATH/install/user/first-run/gtk-window-buttons.sh"
+run_first_run_step "apply speaker tuning" \
+  bash "$OMARCHY_PATH/install/user/first-run/audio-tuning.sh"
+run_first_run_step "apply camera tuning" \
+  bash "$OMARCHY_PATH/install/user/first-run/camera-tuning.sh"
+# The root image sets the theme before there is an ESP to put its colors on, so
+# the boot splash and login screen take them from here on. Not a step: a failure
+# shouldn't rerun first-run, and the next theme change tries again.
+omarchy-theme-set-splash || log_first_run "Could not color the boot splash, login screen, and shutdown icon"
+
+omarchy-notification-wait || log_first_run "Timed out waiting for notification service; continuing"
+# Superwhisper places its bar panel through the shell, so it waits for it too.
+run_first_run_step "configure Superwhisper dictation" \
+  bash "$OMARCHY_PATH/install/user/first-run/superwhisper.sh"
+# Each send returns only once the server has taken the toast, so sending in
+# order is enough to stack them newest-on-top.
+run_first_run_step "show welcome notification" \
+  bash "$OMARCHY_PATH/install/user/first-run/welcome.sh"
+run_first_run_step "show disk recovery key notification" \
+  bash "$OMARCHY_PATH/install/user/first-run/disk-recovery-key.sh"
+run_first_run_step "schedule Wi-Fi, agent and fingerprint notifications" \
+  bash "$OMARCHY_PATH/install/user/first-run/wifi.sh"
+
+if (( first_run_failed == 0 )); then
+  omarchy-done mark "$FIRST_RUN_DONE"
+else
+  log_first_run "One or more first-run steps failed; first-run will retry next login"
+fi

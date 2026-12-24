@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Install Zed Editor and configure it with the current Omarchy theme
+
+set -e
+
+echo "Installing Zed Editor..."
+omarchy-pkg-add-curated zed omazed
+
+# Apply Omarchy theme to Zed
+omazed setup
+
+setsid omarchy-launch-app -- gtk-launch dev.zed.Zed >/dev/null 2>&1 &

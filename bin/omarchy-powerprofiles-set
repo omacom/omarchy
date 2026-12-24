@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# omarchy:summary=Set and remember the power profile for AC or battery use
+# omarchy:args=[autodetect|ac|battery] [power-saver|balanced|performance]
+
+action="${1:-autodetect}"
+requested_profile="${2:-}"
+
+usage() {
+  echo "Usage: omarchy-powerprofiles-set [autodetect|ac|battery] [power-saver|balanced|performance]" >&2
+  exit 1
+}
+
+(( $# <= 2 )) || usage
+[[ $action == "autodetect" || $action == "ac" || $action == "battery" ]] || usage
+
+state_dir="${OMARCHY_POWERPROFILES_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/powerprofiles}"
+if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
+  mkdir -p "$state_dir" || exit
+  exec {lock_fd}>"$state_dir/.lock" || exit
+  flock "$lock_fd" || exit
+fi
+
+# Read UPower.onBattery after waiting for the lock in case the source changed.
+if [[ $action == "autodetect" ]]; then
+  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
+    action=battery
+  else
+    action=ac
+  fi
+fi
+state_file="$state_dir/$action"
+
+mapfile -t profiles < <(omarchy-powerprofiles-list)
+
+profile_available() {
+  [[ " ${profiles[*]} " == *" $1 "* ]]
+}
+
+if [[ -n $requested_profile ]]; then
+  profile_available "$requested_profile" || {
+    echo "Power profile is not available: $requested_profile" >&2
+    exit 1
+  }
+
+  profile="$requested_profile"
+elif [[ -r $state_file ]]; then
+  profile=$(<"$state_file")
+fi
+
+if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
+  if [[ $action == "ac" ]] && profile_available performance; then
+    profile=performance
+  else
+    profile=balanced
+  fi
+fi
+
+powerprofilesctl set "$profile" || exit
+
+if [[ -n $requested_profile ]]; then
+  printf '%s\n' "$requested_profile" >"$state_file" || exit
+fi
+
+OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true

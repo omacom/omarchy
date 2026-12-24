@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Omarchy (Hyprland)
+Comment=Omarchy Hyprland session
+Exec=omarchy-system-session start
+TryExec=omarchy-system-session
+Type=Application

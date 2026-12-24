@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Install a packaged app, following it in a notification
+# omarchy:args=<display-name> <packages>
+# omarchy:examples=omarchy install app 'LM Studio' lmstudio-bin
+
+name="${1-}"
+packages="${2-}"
+
+if [[ -z $name || -z $packages ]]; then
+  echo "Usage: omarchy-install-app <display-name> <packages>" >&2
+  exit 1
+fi
+
+# -d '' reads past newlines and always ends at EOF.
+read -r -d '' -a package_list <<<"$packages" || true
+
+exec omarchy-install-progress -- "$name" omarchy-pkg-add-curated "${package_list[@]}"

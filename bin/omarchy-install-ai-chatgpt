@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Install the ChatGPT desktop app
+
+set -e
+
+echo "Installing ChatGPT..."
+omarchy-pkg-add-curated openai-codex-desktop
+
+echo "Opening ChatGPT..."
+setsid omarchy-launch-app -- /usr/bin/chatgpt >/dev/null 2>&1 &
+
+echo ""
+echo "ChatGPT has been installed."
