@@ -764,6 +764,22 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
+  "setup.webapp-profile": {
+    "label": "Web App Profile",
+    "title": "Web App Profile"
+  },
+  "setup.webapp-profile.create": {
+    "label": "Create Profile",
+    "description": "Create a new shared web app profile"
+  },
+  "setup.webapp-profile.remove": {
+    "label": "Remove Profile",
+    "description": "Remove a web app profile"
+  },
+  "setup.webapp-profile.open": {
+    "label": "Open Profile",
+    "description": "Open a web app profile in a full browser window"
+  },
   "remove.factory-reset": {
     "label": "Factory Reset"
   },

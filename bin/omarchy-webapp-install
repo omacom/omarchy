@@ -300,17 +300,25 @@ if (($# < 3)); then
   fi
 
   if [[ -z $PROFILE && $ISOLATED == "false" ]]; then
-    opt_default=$(omarchy-i18n webapp.profileDefault)
+    default_profile="default"
+    if [[ -r $DEFAULT_PROFILE_FILE ]]; then
+      read -r configured_default <"$DEFAULT_PROFILE_FILE" || true
+      if webapp_profile_valid_slug "${configured_default:-}"; then
+        default_profile=$configured_default
+      fi
+    fi
+
+    opt_default="$default_profile"
     opt_isolated=$(omarchy-i18n webapp.profileIsolated)
     opt_new=$(omarchy-i18n webapp.profileNew)
 
     profile_choices=("$opt_default" "$opt_isolated")
     while IFS= read -r existing_profile; do
-      [[ -n $existing_profile ]] && profile_choices+=("$existing_profile")
+      [[ -n $existing_profile && $existing_profile != "$opt_default" ]] && profile_choices+=("$existing_profile")
     done < <(omarchy-webapp-profile list 2>/dev/null || true)
     profile_choices+=("$opt_new")
 
-    selected_profile=$(gum choose --header "$(omarchy-i18n webapp.profilePrompt)" "${profile_choices[@]}" || true)
+    selected_profile=$(gum choose --header "$(omarchy-i18n webapp.profilePrompt "$opt_default")" "${profile_choices[@]}" || true)
     if [[ $selected_profile == "$opt_isolated" ]]; then
       ISOLATED=true
     elif [[ $selected_profile == "$opt_new" ]]; then

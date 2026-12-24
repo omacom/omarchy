@@ -282,6 +282,10 @@
   "setup.network.dns.custom": {"icon":"","label":"Custom","checked":"[[ \"$(omarchy-dns)\" == \"Custom\" ]]","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-dns Custom'"},
   "setup.network.hostname": {"icon":"󰌢","label":"Hostname","action":"omarchy-launch-floating-terminal-with-presentation omarchy-setup-hostname"},
   "setup.network.qr": {"icon":"󰐲","label":"QR Code","aliases":["wifi-qr"],"when":"omarchy-network-wifi-connected","action":"omarchy-shell shell summon omarchy.wifiqr"},
+  "setup.webapp-profile": {"icon":"","label":"Web App Profile","title":"Web App Profile"},
+  "setup.webapp-profile.create": {"icon":"󰐕","label":"Create Profile","description":"Create a new shared web app profile","action":"omarchy-launch-floating-terminal-with-presentation omarchy-webapp-profile create"},
+  "setup.webapp-profile.remove": {"icon":"󰭌","label":"Remove Profile","description":"Remove a web app profile","when":"[[ -n $(omarchy-webapp-profile list) ]]","action":"omarchy-webapp-profile remove"},
+  "setup.webapp-profile.open": {"icon":"","label":"Open Profile","description":"Open a web app profile in a full browser window","action":"omarchy-webapp-profile open"},
 
   // Install
   "install.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install"},

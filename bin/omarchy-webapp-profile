@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Manage isolated browser profiles for web apps
-# omarchy:args=[list [--all]|open|default|remove] [profile]
-# omarchy:examples=omarchy webapp profile list | omarchy webapp profile list --all | omarchy webapp profile open work | omarchy webapp profile default personal | omarchy webapp profile remove work
+# omarchy:args=[list [--all]|create|open|default|remove] [profile]
+# omarchy:examples=omarchy webapp profile list | omarchy webapp profile create work | omarchy webapp profile open work | omarchy webapp profile default personal | omarchy webapp profile remove work
 
 set -e
 
@@ -137,6 +137,46 @@ list)
   fi
   ;;
 
+create)
+  raw_profile=${1:-}
+  if [[ -z $raw_profile ]]; then
+    raw_profile=$(gum input --prompt "$(omarchy-i18n webapp.profileNamePrompt)" --placeholder "work" || true)
+  fi
+
+  if [[ -z $raw_profile ]]; then
+    echo "No profile name entered." >&2
+    exit 1
+  fi
+
+  if [[ $raw_profile == */* || $raw_profile == "." || $raw_profile == ".." ]]; then
+    echo "Invalid web app profile name: $raw_profile (cannot contain '/' or '..')" >&2
+    exit 1
+  fi
+
+  profile=$(printf '%s\n' "$raw_profile" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+  if ! webapp_profile_valid_slug "$profile"; then
+    echo "Invalid web app profile name: $raw_profile (use lowercase letters, digits, and dashes)" >&2
+    exit 1
+  fi
+
+  data_dir=$(resolve_data_dir) || {
+    echo "Could not resolve web app browser data directory." >&2
+    exit 1
+  }
+
+  target="$data_dir/$profile"
+  if [[ -f $target/.omarchy-profile || -f $target/Preferences ]]; then
+    echo "Web app profile already exists: $profile"
+    omarchy-notification-send -g  "$(omarchy-i18n webapp.profileExists)" "$profile"
+    exit 0
+  fi
+
+  mkdir -p "$target"
+  : >"$target/.omarchy-profile"
+  echo "Created web app profile: $profile"
+  omarchy-notification-send -g  "$(omarchy-i18n webapp.profileCreated)" "$profile"
+  ;;
+
 open)
   profile=${1:-}
   if [[ -z $profile ]]; then
@@ -258,21 +298,25 @@ remove)
     exit 1
   }
 
+  notify_remove_error() {
+    local msg=$1
+    echo "$msg" >&2
+    if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
+      omarchy-notification-send -u critical -g  "$(omarchy-i18n webapp.profileRemoveFailed)" "$msg"
+    fi
+    exit 1
+  }
+
   if [[ $force != "true" ]]; then
     if [[ ${current_default:-} == "$profile" ]]; then
-      echo "Profile '$profile' is currently set as the default web app profile." >&2
-      echo "Run 'omarchy webapp profile default none' first or pass --force." >&2
-      exit 1
+      notify_remove_error "Profile '$profile' is currently set as the default web app profile."
     fi
     if webapp_profile_in_use "$profile" "$data_dir"; then
-      echo "Profile '$profile' is currently open in a browser window. Close it first or pass --force." >&2
-      exit 1
+      notify_remove_error "Profile '$profile' is currently open in a browser window. Close it first."
     fi
     mapfile -t refs < <(webapp_profile_launchers "$profile")
     if ((${#refs[@]} > 0)); then
-      echo "Profile '$profile' is still used by: ${refs[*]}" >&2
-      echo "Remove those web apps first or pass --force." >&2
-      exit 1
+      notify_remove_error "Profile '$profile' is still used by: ${refs[*]}"
     fi
   fi
 
@@ -295,7 +339,7 @@ remove)
   ;;
 
 *)
-  echo "Usage: omarchy-webapp-profile [list [--all]|open|default|remove] [profile]" >&2
+  echo "Usage: omarchy-webapp-profile [list [--all]|create|open|default|remove] [profile]" >&2
   exit 1
   ;;
 esac

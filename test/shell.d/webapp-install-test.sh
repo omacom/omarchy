@@ -518,3 +518,75 @@ run_profile_cmd omarchy-remove-browser brave-origin >/dev/null
 [[ $(run_profile_cmd omarchy-default-webapp-browser) == "default" ]] ||
   fail "successful removal of the configured webapp browser resets defaults/webapp-browser"
 pass "omarchy-remove-browser clears defaults/webapp-browser only after removal succeeds"
+
+# Manual profile creation creates a shared profile without owner metadata,
+# rejects unsafe names, and preserves existing profiles.
+run_profile_cmd omarchy-default-webapp-browser brave-origin
+notify_log="$tmpdir/notify.log"
+: >"$notify_log"
+NOTIFY_LOG="$notify_log" run_profile_cmd omarchy-webapp-profile create "Team Work" >/dev/null
+[[ -f $expected_data/team-work/.omarchy-profile ]] ||
+  fail "profile create initializes the profile marker"
+[[ ! -s $expected_data/team-work/.omarchy-profile ]] ||
+  fail "manually created profile does not record an app owner"
+grep -Fq 'Web app profile created' "$notify_log" ||
+  fail "profile create sends a created notification" "$(cat "$notify_log")"
+if run_profile_cmd omarchy-webapp-profile create "../escape" >/dev/null 2>&1; then
+  fail "profile create rejects unsafe profile names"
+fi
+
+: >"$notify_log"
+printf 'existing\n' >"$expected_data/team-work/.omarchy-profile"
+NOTIFY_LOG="$notify_log" run_profile_cmd omarchy-webapp-profile create team-work >/dev/null
+[[ $(<"$expected_data/team-work/.omarchy-profile") == "existing" ]] ||
+  fail "profile create does not overwrite an existing profile marker"
+grep -Fq 'Web app profile already exists' "$notify_log" ||
+  fail "profile create notifies when a profile already exists" "$(cat "$notify_log")"
+
+# Removing a blocked profile notifies the user so menu invocations surface errors.
+run_profile_cmd omarchy-webapp-profile default team-work >/dev/null
+: >"$notify_log"
+if NOTIFY_LOG="$notify_log" run_profile_cmd omarchy-webapp-profile remove team-work >/dev/null 2>&1; then
+  fail "profile remove refuses to remove the active default profile"
+fi
+grep -Fq 'Cannot remove web app profile' "$notify_log" ||
+  fail "blocked profile remove sends a critical notification" "$(cat "$notify_log")"
+run_profile_cmd omarchy-webapp-profile default none >/dev/null
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-profile remove team-work
+
+# Interactive profile picker lists the active default only once and falls back
+# to it when skipped.
+mkdir -p "$expected_data/default" "$expected_data/extra"
+: >"$expected_data/default/.omarchy-profile"
+: >"$expected_data/extra/.omarchy-profile"
+run_profile_cmd omarchy-webapp-profile default default >/dev/null
+cat >"$profile_stubs/gum" <<'GUM'
+#!/bin/bash
+if [[ $1 == "choose" ]]; then
+  printf '%s\n' "$@" >"${GUM_CHOOSE_LOG:?}"
+  exit 1
+fi
+count=$(cat "$GUM_COUNT" 2>/dev/null || echo 0)
+count=$((count + 1))
+printf '%s\n' "$count" >"$GUM_COUNT"
+sed -n "${count}p" "$GUM_ANSWERS"
+GUM
+chmod +x "$profile_stubs/gum"
+
+printf 'Skipped App\nhttps://skip.example.com\nskipped-icon\n' >"$tmpdir/skip-answers"
+: >"$tmpdir/skip-count"
+: >"$tmpdir/choose-log"
+GUM_ANSWERS="$tmpdir/skip-answers" GUM_COUNT="$tmpdir/skip-count" GUM_CHOOSE_LOG="$tmpdir/choose-log" \
+  run_profile_cmd omarchy-webapp-install >/dev/null
+grep -Fq 'Profile (skip for default)' "$tmpdir/choose-log" ||
+  fail "interactive profile picker advertises the fallback default" "$(cat "$tmpdir/choose-log")"
+[[ $(grep -cxF 'default' "$tmpdir/choose-log") -eq 1 ]] ||
+  fail "interactive profile picker lists default only once" "$(cat "$tmpdir/choose-log")"
+grep -Fxq 'extra' "$tmpdir/choose-log" ||
+  fail "interactive profile picker lists other webapp profiles" "$(cat "$tmpdir/choose-log")"
+grep -Fxq 'StartupWMClass=chrome-skip.example.com__-default' "$profile_home/.local/share/applications/Skipped App.desktop" ||
+  fail "skipping the profile picker falls back to the configured default profile" "$(cat "$profile_home/.local/share/applications/Skipped App.desktop")"
+OMARCHY_REMOVE_NOTIFY=false run_profile_cmd omarchy-webapp-remove "Skipped App"
+run_profile_cmd omarchy-webapp-profile default none >/dev/null
+rm -f "$profile_stubs/gum"
+pass "profile create, blocked-remove notifications, and deduplicated interactive picker work"
