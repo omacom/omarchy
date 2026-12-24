@@ -37,6 +37,7 @@ CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obs
 
 _atspi = None
 _listener = None  # this process's Settling, once an action has needed it
+ONLY = None  # the app a pilot keeps to: focus going to another app's window is then no result of its action
 _settling = None  # the same while an action whose changes are reported is under way
 
 
@@ -69,7 +70,11 @@ def _acting(first: float = Settling.FIRST, focus: bool = False) -> None:
   """The action goes out now: what the app did while it was being prepared does not count. first is how long
   to wait for it to show anything at all."""
   if _settling is not None:
-    _settling.start(first, {c.get("address") for c in hypr.clients()}, focus)
+    _settling.start(first, _shown(), focus)
+
+
+def _shown() -> set:
+  return {c.get("address") for c in hypr.clients() if ONLY is None or c.get("pid") == ONLY}
 
 
 def _within(node, frame) -> bool:
@@ -112,7 +117,7 @@ def _now_says(pid, frame) -> list:
 
 
 def _settled(pid) -> None:
-  _settling.wait(pid, lambda: {c.get("address") for c in hypr.clients()} != _settling.windows)
+  _settling.wait(pid, lambda: _shown() != _settling.windows)
 
 
 def _settle(target) -> None:
@@ -1340,7 +1345,7 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
   # Moved: focus is now on a window that is neither the one acted on nor the one focused before (if any).
   moved = now is not None and (same is None or now["address"] != same["address"]) and (
-    focused_before is None or now["address"] != focused_before["address"])
+    focused_before is None or now["address"] != focused_before["address"]) and (ONLY is None or now.get("pid") == ONLY)
   if acted_on and acted_on.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person keeps working meanwhile, so where their focus went says nothing about the action: follow
     # only a window that opened on the agent's workspace, such as a dialog.

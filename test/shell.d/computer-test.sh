@@ -647,6 +647,15 @@ with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_c
   assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
 cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET = kept
 
+# A pilot is told nothing of another app the person turned to meanwhile.
+own_window = {"address": "0xf", "class": "app", "title": "Fake", "pid": 1, "workspace": 1, "focused": False}
+other = {"address": "0xe", "class": "mail", "title": "Inbox", "pid": 2, "workspace": 1, "focused": True}
+page = fake_target(Tree("frame", "Fake", Tree("push button", "Save")))
+with patch.object(hypr, "windows", return_value=[own_window, other]), \
+     patch.object(a11y, "Target", side_effect=lambda w: page if w["pid"] == 1 else (_ for _ in ()).throw(AssertionError("read another app"))), \
+     patch.object(a11y, "ONLY", 1):
+  assert a11y.changes(own_window, own_window)["window"]["address"] == "0xf"
+
 # What a small model gets wrong is caught before anything is pressed.
 from omarchy_computer import pilot
 class FakeRunner:
@@ -677,7 +686,8 @@ capture.controls_file("0xf").write_text(_json.dumps({"elements": [
   {"n": 7, "role": "toggle button", "name": "Mute", "trail": ["list item:Game"], "states": []}]}))
 for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write check 3"), ('press 4 "Remove"', "with its row"),
                    ('press 5 "Remove" in "Alice"', "not in"), ("press 1 Save", "in quotes"), ('fill 1 "Save" = "half', "closing quote"),
-                   ("key --foreground", "such as key Tab"), ('press 9 "Remove"', "no control 9"), ("press 9", "no control 9")):
+                   ("key --foreground", "such as key Tab"), ('press 9 "Save"', "no control 9"),
+                   ('press 9 "Quit"', "no control 9"), ('fill 1 "Save" =', "leave it empty")):
   flight, result = fly(wrong, "done: ok")
   assert not flight.runner.sent and why in flight.messages[-1]["content"], (wrong, flight.messages)
 flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
@@ -693,13 +703,38 @@ assert len(flight.runner.sent) == 1 and "undo" in flight.messages[-1]["content"]
 # Done waits until the model has seen what the app now says, which may not be what it meant to do.
 flight, result = fly('press 1 "Save"\ndone: 3', "done: 4", says=["Quantity 4"])
 assert result["answer"] == "4" and "Quantity 4" in flight.messages[-1]["content"], (result, flight.messages)
-# A report leaves out a control that replaced one just like it, so its old number still finds it if the name is enough.
-flight, result = fly('press 1 "Save"', "done: ok", new=[{"n": 2, "role": "button", "name": "Quit"}, {"n": 4, "role": "button", "name": "Remove"}],
-                     gone=[{"role": "button", "name": "Remove"}])
-assert flight.messages[-1]["content"] == '2 button "Quit"', flight.messages
-for old, sent in (('press 9 "Quit"', "2"), ('press 9 "Remove" in "Bob"', "5")):
-  flight, result = fly(old, "done: ok")
-  assert flight.runner.sent[0][:2] == ["press", sent], flight.messages
+# A report leaves out a control that replaced one just like it, but not one that stands for another record, nor what
+# else went away. A number that is gone is never taken for the one left of that name.
+def rebuilt(elements, *replies, gone, new):
+  before = capture.controls_file("0xf").read_text()
+  try:
+    with patch.object(FakeRunner, "run", autospec=True, side_effect=lambda self, verb, args, run=FakeRunner.run: (
+        capture.controls_file("0xf").write_text(_json.dumps({"elements": elements})), run(self, verb, args))[1]):
+      return fly(*replies, gone=gone, new=new)
+  finally:
+    capture.controls_file("0xf").write_text(before)
+held = _json.loads(capture.controls_file("0xf").read_text())["elements"]
+alice, bob = held[3], held[4]
+lost = [{"role": "button", "name": "Remove"}]
+again, retry = {**alice, "n": 8}, {"n": 9, "role": "button", "name": "Retry", "trail": [], "states": []}
+flight, result = rebuilt([*(e for e in held if e is not alice), again, retry], 'press 1 "Save"', "done: ok", gone=lost, new=[again, retry])
+assert flight.messages[-1]["content"] == '9 button "Retry"', flight.messages
+carol = {**alice, "n": 8, "trail": ["list item:Carol"]}
+flight, result = rebuilt([*(e for e in held if e not in (alice, bob)), carol, retry], 'press 1 "Save"\ndone: ok',
+                         'press 4 "Remove"', "done: ok", gone=lost * 2, new=[carol, retry])
+seen = flight.messages[2]["content"]
+assert '8 button "Remove"' in seen and '"Remove" in "Alice"' in seen, "done waits for a change it has not seen: " + seen
+assert len(flight.runner.sent) == 1 and "no control 4" in flight.messages[-1]["content"], flight.messages
+# Keys go one at a time, so approving one never repeats those before it.
+sent = []
+def once_asked(self, verb, args, run=FakeRunner.run):
+  sent.append(args[0] + (" confirmed" if "--confirm" in args else ""))
+  if args[0] == "Return" and "--confirm" not in args:
+    return {"ok": False, "error": "needs your confirmation", "details": {"confirmation_required": True}}
+  return run(self, verb, args)
+with patch.object(FakeRunner, "run", once_asked):
+  fly("key Tab Return", "done: ok")
+assert sent == ["Tab", "Return", "Return confirmed"], sent
 # A question asked before anything was tried is turned back once, and stands when it is asked again.
 flight, result = fly("ask: look in Advanced?", 'press 1 "Save"', "done: ok")
 assert result["done"] and len(flight.runner.sent) == 1, result

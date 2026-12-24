@@ -103,6 +103,8 @@ def _parse(line: str) -> dict | None:
   elif verb in ("fill", "enter", "choose"):
     if not tail.startswith("="):
       return {**step, "error": f'Write {verb} N "name" = "text"'}
+    if not tail[1:].strip():  # half a step, which would empty the field
+      return {**step, "error": f'Write {verb} N "name" = "text", or = "" to leave it empty'}
     step["text"] = _unquote(tail[1:])
   elif tail:
     return {**step, "error": f'Write {verb} N "name", with the name in quotes'}
@@ -292,19 +294,18 @@ class Pilot:
       return named[0]
     entry = entries.get(step["n"])
     if entry is None:
-      # Its app may have put the same control up anew under another number, which a report leaves out.
-      same = [e for e in entries.values() if step["name"] is not None and _same(e["name"], step["name"])
-              and (step["row"] is None or _same(self._row(e), step["row"]))]
-      if len(same) != 1:
-        now = ": " + ", ".join(self._line(e, True) for e in same[:8]) if same else ""
-        raise ComputerError(f'There is no control {step["n"]} now{now}')
-      return same[0]
+      # Never the one left of that name: it may be another record's.
+      same = [e for e in entries.values() if step["name"] is not None and _same(e["name"], step["name"])]
+      now = ". Now there is " + ", ".join(self._line(e, True) for e in same[:8]) if same else ""
+      raise ComputerError(f'There is no control {step["n"]} any more{now}')
     if step["name"] is not None and not _same(entry["name"], step["name"]):
       right = [e["n"] for e in entries.values() if _same(e["name"], step["name"])]
       hint = f': {_q(step["name"])} is {right[0]}' if len(right) == 1 else ""
       raise ComputerError(f'{step["n"]} is {entry["role"]} {_q(entry["name"])}, not {_q(step["name"])}{hint}')
     twins = [e for e in entries.values() if e["role"] == entry["role"] and _same(e["name"], entry["name"])]
     row = self._row(entry)
+    if step["row"] is not None and not row and len(twins) > 1:
+      raise ComputerError(f'{step["n"]} does not say which row it is in, so it may not be the one in {_q(step["row"])}')
     if step["row"] is not None and row and not _same(row, step["row"]) and not (
         begins(row.casefold(), step["row"].casefold()) and sum(begins(self._row(e).casefold(), step["row"].casefold()) for e in twins) == 1):
       raise ComputerError(f'{step["n"]} is in {_q(row)}, not in {_q(step["row"])}')
@@ -352,11 +353,18 @@ class Pilot:
         raise ComputerError("Write key and the key to press, such as key Tab")
       key = (self._state(), "key", step["text"])
       self._once(key, "That key")
-      asking = any(combo.casefold() not in KEYS for combo in combos)
-      if asking:
-        self.say("  waiting for your approval on the desktop")
-      answer = self._act("key", [*combos, "--window", self.window, *(["--confirm"] if asking else [])])
-      return self._report(answer, key, {})
+      told = []
+      for combo in combos:  # one at a time, so that asking about one never sends those before it again
+        asking = combo.casefold() not in KEYS
+        if asking:
+          self.say("  waiting for your approval on the desktop")
+        was = self._entries()
+        answer = self._act("key", [combo, "--window", self.window, *(["--confirm"] if asking else [])])
+        said, sure = self._report(answer, key, {}, was)
+        told.append(said)
+        if sure is False:
+          break
+      return "\n".join(dict.fromkeys(told)), sure
     entry = self._find(step)
     n, on = entry["n"], bool({"checked", "pressed"} & set(entry.get("states", [])))
     if "disabled" in entry.get("states", []):
@@ -371,12 +379,11 @@ class Pilot:
     elif verb == "press" and entry["role"] in ("check box", "switch"):
       raise ComputerError(f'{n} is a {entry["role"]} and is {"on" if on else "off"}: write check {n} {_q(entry["name"])} on, or off')
     elif verb == "press" and entry["role"] == "toggle button":
-      if n in self.toggled:
+      this = (entry["name"], self._row(entry))  # its app may number it anew
+      if this in self.toggled:
         raise ComputerError(f'{n} was pressed already and is {"on" if on else "off"} now, and pressing it again would undo that: '
                             f'go on, or write check {n} {_q(entry["name"])} on, or off')
-      self.toggled.add(n)
-    elif verb == "fill" and entry.get("value") == step["text"]:
-      return f"{n} already says that", True
+      self.toggled.add(this)
     args = [str(n), "--window", self.window, "--listed"]
     if verb in ("fill", "enter", "choose"):
       args.append(f'--text={step["text"]}')
@@ -384,8 +391,11 @@ class Pilot:
       args.append("--enter")
     key = (self._state(), verb, n, step.get("text"))
     self._once(key, "That step")
-    said, sure = self._report(self._act("press", args), key, entry)
-    if verb == "check" and (now := self._entries().get(n)) is not None:
+    was = self._entries()
+    said, sure = self._report(self._act("press", args), key, entry, was)
+    if verb == "check" and sure is not False:
+      if (now := self._entries().get(n)) is None:
+        return f"{said}\n{n} is gone, so see what it became", False
       if bool({"checked", "pressed"} & set(now.get("states", []))) != step["on"]:
         return f'{said}\n{n} is still {"off" if step["on"] else "on"}', False
     if verb in ("fill", "choose") and sure is None:
@@ -410,7 +420,7 @@ class Pilot:
     self.window = found[0]["address"]
     return self._look()
 
-  def _report(self, answer: dict, key: tuple, acted: dict) -> tuple:
+  def _report(self, answer: dict, key: tuple, acted: dict, was: dict) -> tuple:
     """What an action changed, in the words of the listing, and whether it went as a step normally goes: True, None
     when nothing showed, or False when the model should look before it goes on."""
     result = answer["result"]
@@ -439,18 +449,25 @@ class Pilot:
     self.unread = self.unread or bool(says)
     self.tried[key] = not effect
     # A model reads a report anew at every step, slowly on a small machine, so it holds only what the model cannot know:
-    # not a control that took the place of one just like it, nor what is gone when something else shows for it.
-    lost = [(g["role"], g["name"]) for g in gone]
+    # not that what it pressed went away, nor a control that took the place of one just like it in the same row.
+    now = self._entries()
+    alike = lambda e: (self._row(e), *_but_focus(e))
+    lost = [(e, alike(e)) for n, e in was.items() if gone and n not in now]
     news = []
     for element in fresh:
-      if (element["role"], element["name"]) in lost:
-        lost.remove((element["role"], element["name"]))
+      twin = next((pair for pair in lost if pair[1] == alike(now.get(element["n"], element))), None)
+      if twin is not None:
+        lost.remove(twin)
       else:
         news.append(element)
-    news = news or fresh
+    left = [e for e, _ in lost if e["n"] != acted.get("n")]
+    if not news and not left and not says:
+      news, left = fresh, [e for e, _ in lost]
+    self.unread = self.unread or bool(left) or any(e["n"] != acted.get("n") for e in news)
     lines = self._lines({c["n"] for c in news})[:60]
-    if gone and not news and not says:
-      lines.append("gone: " + ", ".join(_q(g["name"]) for g in gone[:12]) + (" and more" if len(gone) > 12 else ""))
+    if left:
+      lines.append("gone: " + ", ".join(_q(e["name"]) + (f" in {_q(row)}" if (row := self._row(e)) else "") for e in left[:12])
+                   + (" and more" if len(left) > 12 else ""))
     lines += [f"now says: {_q(text)}" for text in says]
     if moved:
       lines += ["in a new order now:", *self._lines()[:60]]
@@ -468,13 +485,14 @@ class Pilot:
   # The loop.
 
   def begin(self, window: str | None) -> None:
-    from . import hypr
+    from . import a11y, hypr
     answer = self._act("windows", self._own())
     wins = answer["result"]["windows"]
     chosen = hypr.find(window, wins) if window else next((w for w in wins if w["focused"]), wins[0] if len(wins) == 1 else None)
     if chosen is None:
       raise ComputerError("No window is open to work in: start the app with omarchy agent computer launch, or give --window")
     self.window, self.pid = chosen["address"], chosen["pid"]
+    a11y.ONLY = self.pid  # the person may turn to another app meanwhile, which is not the task's to look at
     self.home = self.window
     listing = self._look()
     # A dialog the app has open already is where the work is.
@@ -504,7 +522,7 @@ class Pilot:
     reached, whether its last step failed, whether every step went as expected)."""
     reply, pending, results, sure, ran = "", "", [], True, 0
     asked = time.monotonic()
-    self.unread = False
+    self.unread = doubt = False
     stream = self.model.stream(self.messages)
     try:
       for line in _lines_of(stream):
@@ -520,7 +538,7 @@ class Pilot:
           return reply, ["Reply only with steps, one per line, such as press 3 \"Save\""], None, True, False
         thought = round(1000 * (time.monotonic() - asked))
         if step["verb"] == "done":
-          if ran and (not sure or self.unread):
+          if ran and (doubt or self.unread):
             break  # it has not seen what its steps did, and that was not simply what a step does
           return reply, results, (True, step["text"] or "Done"), False, sure
         if step["verb"] == "ask" and not self.urged and all(s["step"].startswith("read") for s in self.steps):
@@ -539,6 +557,7 @@ class Pilot:
           said, sure, failed = f"not done: {error}", False, True
           self.say(f"  {said}")
         ran += 1
+        doubt = doubt or sure is not True
         self.steps.append({"step": line.strip(), "ok": not failed, "model_ms": thought, "first_ms": 0 if ran > 1 else self.model.first_ms,
                            "act_ms": round(1000 * (time.monotonic() - began))})
         # What says nothing of the step itself is told with it. One that showed no effect always is, or a small model
