@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Temă"
   },
+  "appearance.theme.choose": {
+    "label": "Alege"
+  },
+  "appearance.theme.install": {
+    "label": "Instalează"
+  },
+  "appearance.theme.update": {
+    "label": "Actualizează"
+  },
+  "appearance.theme.remove": {
+    "label": "Elimină"
+  },
   "appearance.background": {
     "label": "Fundal"
   },
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font.install": {
+    "label": "Instalează"
+  },
   "appearance.top-bar": {
     "label": "Bară de meniu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Ascunde bara"
-  },
-  "appearance.top-bar.show": {
-    "label": "Afișează bara"
-  },
   "appearance.top-bar.position": {
-    "label": "Poziție bară"
+    "title": "Poziție bară"
   },
   "appearance.top-bar.background": {
-    "label": "Fundal bară"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Bară opacă"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Bară sticloasă"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Bară transparentă"
+    "title": "Fundal bară"
   },
   "appearance.top-bar.indicators": {
-    "label": "Indicatori bară"
+    "title": "Indicatori bară"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Ceas"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Bară sus"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Bară jos"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Bară stânga"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Bară dreapta"
-  },
   "appearance.windows.corners": {
-    "label": "Colțuri fereastră"
+    "title": "Colțuri fereastră"
   },
   "appearance.windows.corners.theme": {
-    "label": "Colțuri temă"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Colțuri ascuțite"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Colțuri rotunjite"
+    "label": "Temă"
   },
   "appearance.windows.transparency": {
-    "label": "Opacitate fereastră"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ferestre opace"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Ferestre transparente"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Ferestre sticloase"
+    "title": "Opacitate fereastră"
   },
   "appearance.branding.screensaver": {
     "label": "Economizor ecran"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Poziție dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock sus"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock jos"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock stânga"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock dreapta"
+    "title": "Poziție dock"
   },
   "appearance.workspace-layout": {
     "label": "Aranjare spații",
@@ -331,10 +292,7 @@
     "label": "Primește"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test viteză rețea"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test viteză disc"
+    "label": "Rețea"
   },
   "setup.input": {
     "label": "Intrare"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Pluginuri"
   },
-  "setup.plugin.enable": {
-    "label": "Activează plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Dezactivează plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Adaugă plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Clonează plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Elimină plugin"
+    "label": "Elimină"
   },
   "setup.security": {
     "label": "Securitate"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Temă"
-  },
-  "install.style.background": {
-    "label": "Fundal"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Dictare"
   },
   "remove.service": {
-    "label": "Servicii",
+    "label": "Serviciu",
     "title": "Elimină"
   },
   "remove.development": {
     "label": "Dezvoltare",
     "title": "Elimină"
-  },
-  "remove.theme": {
-    "label": "Temă"
   },
   "remove.gaming": {
     "label": "Jocuri",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Controlere Xbox (󰂯)"
+    "label": "Controlere Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -929,9 +860,6 @@
   "update.config": {
     "label": "Configurare",
     "title": "Resetează la implicit"
-  },
-  "update.themes": {
-    "label": "Teme suplimentare"
   },
   "update.process": {
     "label": "Proces",
@@ -1035,12 +963,6 @@
   "appearance.windows": {
     "label": "Ferestre"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Spații ferestre pornite"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Spații ferestre oprite"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Raport 1 fereastră pornit"
   },
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Scurtături"
   },
-  "setup.keyboard.inputs": {
-    "label": "Intrări tastatură"
-  },
   "setup.keyboard.input-methods": {
     "label": "Metode de introducere"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Pictograme"
   },
-  "install.style.icons": {
-    "label": "Pictograme"
+  "appearance.cursors.choose": {
+    "label": "Alege"
   },
-  "remove.icons": {
-    "label": "Pictograme"
+  "appearance.cursors.install": {
+    "label": "Instalează"
   },
-  "update.icons": {
-    "label": "Pictograme suplimentare"
+  "appearance.cursors.remove": {
+    "label": "Elimină"
+  },
+  "appearance.icons.choose": {
+    "label": "Alege"
+  },
+  "appearance.icons.install": {
+    "label": "Instalează"
+  },
+  "appearance.icons.update": {
+    "label": "Actualizează"
+  },
+  "appearance.icons.remove": {
+    "label": "Elimină"
   },
   "system.firmware": {
     "label": "Repornire în BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Joc Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Jocuri Game Vibes"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Vizibilitate Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Afișează Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ascunde Dock la aplicație"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Ascunde Dock"
+    "title": "Vizibilitate Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dezactivează Dock"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Fundal Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock transparent"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock sticlos"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock automat"
+    "title": "Fundal Dock"
   },
   "system.tiny": {
     "label": "Repornește în Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publică cheia SSH pe GitHub",
     "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revocă cheia SSH pe GitHub",
     "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut"
   },
   "setup.security.ssh.sync": {
-    "label": "Sincronizează cheile SSH de pe GitHub",
     "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo"
   },
   "setup.security.ssh.sshd": {
-    "label": "Permite autentificări SSH",
     "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Oprește autentificările SSH",
     "description": "Oprește serverul SSH și închide portul acestuia"
   },
   "setup.security.ssh.switch": {
-    "label": "Comută SSH la TPM",
     "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Oprește agentul SSH gcr",
     "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Bărbat"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Blocare disc",
+    "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
   },
   "setup.default.voice-brain": {
     "label": "Creier Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Instalează Omavoice"
+    "label": "Instalează"
   },
   "update.hardware.ram-tuning": {
     "label": "Reglare RAM",
     "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Alege"
+  },
+  "appearance.background.install": {
+    "label": "Instalează"
   },
   "appearance.background.loops": {
     "label": "Bucle",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Cursoare"
-  },
-  "install.style.cursors": {
-    "label": "Cursoare"
-  },
-  "remove.cursors": {
     "label": "Cursoare"
   }
 }

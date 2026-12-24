@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "থিম"
   },
+  "appearance.theme.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.theme.install": {
+    "label": "ইনস্টল"
+  },
+  "appearance.theme.update": {
+    "label": "আপডেট"
+  },
+  "appearance.theme.remove": {
+    "label": "সরান"
+  },
   "appearance.background": {
     "label": "পটভূমি"
   },
   "appearance.font": {
     "label": "ফন্ট"
   },
+  "appearance.font.install": {
+    "label": "ইনস্টল"
+  },
   "appearance.top-bar": {
     "label": "মেনু বার"
   },
-  "appearance.top-bar.hide": {
-    "label": "বার লুকান"
-  },
-  "appearance.top-bar.show": {
-    "label": "বার দেখান"
-  },
   "appearance.top-bar.position": {
-    "label": "বারের অবস্থান"
+    "title": "বারের অবস্থান"
   },
   "appearance.top-bar.background": {
-    "label": "বারের পটভূমি"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "অস্বচ্ছ বার"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "কাচের মতো বার"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "স্বচ্ছ বার"
+    "title": "বারের পটভূমি"
   },
   "appearance.top-bar.indicators": {
-    "label": "বারের সূচক"
+    "title": "বারের সূচক"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ঘড়ি"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "উপরের বার"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "নিচের বার"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "বাম বার"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "ডান বার"
-  },
   "appearance.windows.corners": {
-    "label": "উইন্ডোর কোণ"
+    "title": "উইন্ডোর কোণ"
   },
   "appearance.windows.corners.theme": {
-    "label": "থিম কোণ"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "তীক্ষ্ণ কোণ"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "গোলাকার কোণ"
+    "label": "থিম"
   },
   "appearance.windows.transparency": {
-    "label": "উইন্ডোর অস্বচ্ছতা"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "অস্বচ্ছ উইন্ডো"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "স্বচ্ছ উইন্ডো"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "কাচের মতো উইন্ডো"
+    "title": "উইন্ডোর অস্বচ্ছতা"
   },
   "appearance.branding.screensaver": {
     "label": "স্ক্রিনসেভার"
@@ -213,19 +186,7 @@
     "label": "ডক"
   },
   "appearance.dock.position": {
-    "label": "ডকের অবস্থান"
-  },
-  "appearance.dock.position.top": {
-    "label": "উপরের ডক"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "নিচের ডক"
-  },
-  "appearance.dock.position.left": {
-    "label": "বাম ডক"
-  },
-  "appearance.dock.position.right": {
-    "label": "ডান ডক"
+    "title": "ডকের অবস্থান"
   },
   "appearance.workspace-layout": {
     "label": "ওয়ার্কস্পেস লেআউট",
@@ -331,10 +292,7 @@
     "label": "গ্রহণ"
   },
   "trigger.tests.network-speedtest": {
-    "label": "নেটওয়ার্ক গতি পরীক্ষা"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "ডিস্ক গতি পরীক্ষা"
+    "label": "নেটওয়ার্ক"
   },
   "setup.input": {
     "label": "ইনপুট"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "প্লাগইন"
   },
-  "setup.plugin.enable": {
-    "label": "প্লাগইন চালু করুন"
-  },
-  "setup.plugin.disable": {
-    "label": "প্লাগইন বন্ধ করুন"
-  },
-  "setup.plugin.add": {
-    "label": "প্লাগইন যোগ করুন"
-  },
-  "setup.plugin.clone": {
-    "label": "প্লাগইন ক্লোন"
-  },
   "setup.plugin.remove": {
-    "label": "প্লাগইন সরান"
+    "label": "সরান"
   },
   "setup.security": {
     "label": "নিরাপত্তা"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "এডিটর"
   },
-  "install.style": {
-    "label": "স্টাইল"
-  },
-  "install.style.theme": {
-    "label": "থিম"
-  },
-  "install.style.background": {
-    "label": "পটভূমি"
-  },
-  "install.style.font": {
-    "label": "ফন্ট"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "ডিকটেশন"
   },
   "remove.service": {
-    "label": "সার্ভিসসমূহ",
+    "label": "সার্ভিস",
     "title": "সরান"
   },
   "remove.development": {
     "label": "ডেভেলপমেন্ট",
     "title": "সরান"
-  },
-  "remove.theme": {
-    "label": "থিম"
   },
   "remove.gaming": {
     "label": "গেমিং",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox কন্ট্রোলার (󰂯)"
+    "label": "Xbox কন্ট্রোলার"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "কনফিগ",
     "title": "ডিফল্টে রিসেট"
   },
-  "update.themes": {
-    "label": "অতিরিক্ত থিম"
-  },
   "update.process": {
     "label": "প্রসেস",
     "title": "পুনরায় চালু"
@@ -990,12 +918,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ট্র্যাকপ্যাড"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "উইন্ডো ফাঁক চালু"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "উইন্ডো ফাঁক বন্ধ"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-উইন্ডো অনুপাত চালু"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "কীবাইন্ডিং"
   },
-  "setup.keyboard.inputs": {
-    "label": "কীবোর্ড ইনপুট"
-  },
   "setup.keyboard.input-methods": {
     "label": "ইনপুট পদ্ধতি"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "আইকন"
   },
-  "install.style.icons": {
-    "label": "আইকন"
+  "appearance.cursors.choose": {
+    "label": "বেছে নিন"
   },
-  "remove.icons": {
-    "label": "আইকন"
+  "appearance.cursors.install": {
+    "label": "ইনস্টল"
   },
-  "update.icons": {
-    "label": "অতিরিক্ত আইকন"
+  "appearance.cursors.remove": {
+    "label": "সরান"
+  },
+  "appearance.icons.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.icons.install": {
+    "label": "ইনস্টল"
+  },
+  "appearance.icons.update": {
+    "label": "আপডেট"
+  },
+  "appearance.icons.remove": {
+    "label": "সরান"
   },
   "system.firmware": {
     "label": "BIOS-এ রিবুট",
@@ -1155,7 +1086,7 @@
     "label": "গেমের আমেজ"
   },
   "remove.gaming.vibes": {
-    "label": "গেমের আমেজ গেম"
+    "label": "গেমের আমেজ"
   },
   "update.games": {
     "label": "গেমের আমেজ গেমগুলো"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1249,9 +1177,6 @@
   },
   "remove.ai.cli.crush": {
     "label": "Crush"
-  },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock দৃশ্যমানতা"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "ডক দেখান"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "অ্যাপে ডক লুকান"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "ডক লুকান"
+    "title": "Dock দৃশ্যমানতা"
   },
   "update.config.dock": {
     "label": "ডক"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "ডক বন্ধ করুন"
   },
   "update.process.browser": {
     "label": "ব্রাউজার"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "চীন"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock পটভূমি"
-  },
-  "appearance.dock.background.clear": {
-    "label": "স্বচ্ছ Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "কাচের Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "স্বয়ংক্রিয় Dock"
+    "title": "Dock পটভূমি"
   },
   "system.tiny": {
     "label": "Tiny-এ রিবুট",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "GitHub-এ SSH কী প্রকাশ",
     "description": "এই কম্পিউটারের SSH কী তৈরি করে GitHub-এ যোগ করুন"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub-এ SSH কী বাতিল",
     "description": "GitHub থেকে এই বা হারানো কম্পিউটারের SSH কী মুছে ফেলুন"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHub থেকে SSH কী সিঙ্ক",
     "description": "GitHub-এর SSH কী দিয়ে এখানে লগইন করতে দিন, আর সেখানে সরানোগুলো বাদ দিন"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH লগইন অনুমোদন",
     "description": "অনুমোদিত কী দিয়ে অন্য কম্পিউটারকে SSH-এ এখানে লগইন করতে দিন"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH লগইন বন্ধ",
     "description": "SSH সার্ভার বন্ধ করে এর পোর্ট বন্ধ করুন"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH TPM-এ বদলান",
     "description": "gcr-এর SSH এজেন্ট বদলে এই কম্পিউটারের কী ধারণকারী TPM এজেন্ট ব্যবহার করুন"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH এজেন্ট বন্ধ",
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "পুরুষ"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ডিস্ক লক",
+    "description": "ডিস্কটি শুধু এই কম্পিউটারেই খুলবে, এর TPM নিরাপত্তা চিপ ব্যবহার করে"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ব্রেইন"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice ইনস্টল করুন"
+    "label": "ইনস্টল"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM টিউনিং",
     "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
   },
-  "install.phone": {
-    "label": "ফোন"
-  },
-  "remove.phone": {
-    "label": "ফোন"
-  },
   "appearance.background.choose": {
     "label": "বেছে নিন"
+  },
+  "appearance.background.install": {
+    "label": "ইনস্টল"
   },
   "appearance.background.loops": {
     "label": "লুপ",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "কার্সর"
-  },
-  "install.style.cursors": {
-    "label": "কার্সর"
-  },
-  "remove.cursors": {
     "label": "কার্সর"
   }
 }

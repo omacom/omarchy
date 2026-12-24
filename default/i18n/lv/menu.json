@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Tēma"
   },
+  "appearance.theme.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.theme.install": {
+    "label": "Instalēt"
+  },
+  "appearance.theme.update": {
+    "label": "Atjaunināt"
+  },
+  "appearance.theme.remove": {
+    "label": "Noņemt"
+  },
   "appearance.background": {
     "label": "Fons"
   },
   "appearance.font": {
     "label": "Fonts"
   },
+  "appearance.font.install": {
+    "label": "Instalēt"
+  },
   "appearance.top-bar": {
     "label": "Izvēlņu josla"
   },
-  "appearance.top-bar.hide": {
-    "label": "Paslēpt joslu"
-  },
-  "appearance.top-bar.show": {
-    "label": "Rādīt joslu"
-  },
   "appearance.top-bar.position": {
-    "label": "Joslas vieta"
+    "title": "Joslas vieta"
   },
   "appearance.top-bar.background": {
-    "label": "Joslas fons"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Necaurspīdīga josla"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Stikla josla"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Caurspīdīga josla"
+    "title": "Joslas fons"
   },
   "appearance.top-bar.indicators": {
-    "label": "Joslas rādītāji"
+    "title": "Joslas rādītāji"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Pulkstenis"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Augšējā josla"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Apakšējā josla"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Kreisā josla"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Labā josla"
-  },
   "appearance.windows.corners": {
-    "label": "Logu stūri"
+    "title": "Logu stūri"
   },
   "appearance.windows.corners.theme": {
-    "label": "Tēmas stūri"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Asi stūri"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Noapaļoti stūri"
+    "label": "Tēma"
   },
   "appearance.windows.transparency": {
-    "label": "Logu necaurspīdīgums"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Necaurspīdīgi logi"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Caurspīdīgi logi"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Stikla logi"
+    "title": "Logu necaurspīdīgums"
   },
   "appearance.branding.screensaver": {
     "label": "Ekrānsaudzētājs"
@@ -213,19 +186,7 @@
     "label": "Doks"
   },
   "appearance.dock.position": {
-    "label": "Doka vieta"
-  },
-  "appearance.dock.position.top": {
-    "label": "Augšējais doks"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Apakšējais doks"
-  },
-  "appearance.dock.position.left": {
-    "label": "Kreisais doks"
-  },
-  "appearance.dock.position.right": {
-    "label": "Labais doks"
+    "title": "Doka vieta"
   },
   "appearance.workspace-layout": {
     "label": "Darbvietas izkārtojums",
@@ -331,10 +292,7 @@
     "label": "Saņemt"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Tīkla ātruma tests"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Diska ātruma tests"
+    "label": "Tīkls"
   },
   "setup.input": {
     "label": "Ievade"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Spraudņi"
   },
-  "setup.plugin.enable": {
-    "label": "Ieslēgt spraudni"
-  },
-  "setup.plugin.disable": {
-    "label": "Izslēgt spraudni"
-  },
-  "setup.plugin.add": {
-    "label": "Pievienot spraudni"
-  },
-  "setup.plugin.clone": {
-    "label": "Klonēt spraudni"
-  },
   "setup.plugin.remove": {
-    "label": "Noņemt spraudni"
+    "label": "Noņemt"
   },
   "setup.security": {
     "label": "Drošība"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Redaktors"
   },
-  "install.style": {
-    "label": "Stils"
-  },
-  "install.style.theme": {
-    "label": "Tēma"
-  },
-  "install.style.background": {
-    "label": "Fons"
-  },
-  "install.style.font": {
-    "label": "Fonts"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Diktēšana"
   },
   "remove.service": {
-    "label": "Pakalpojumi",
+    "label": "Pakalpojums",
     "title": "Noņemt"
   },
   "remove.development": {
     "label": "Izstrāde",
     "title": "Noņemt"
-  },
-  "remove.theme": {
-    "label": "Tēma"
   },
   "remove.gaming": {
     "label": "Spēles",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox kontrolleri (󰂯)"
+    "label": "Xbox kontrolleri"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Konfigurācija",
     "title": "Atiestatīt uz noklusējumu"
   },
-  "update.themes": {
-    "label": "Papildu tēmas"
-  },
   "update.process": {
     "label": "Process",
     "title": "Restartēt"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Logi"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Logu atstarpes ieslēgtas"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Logu atstarpes izslēgtas"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1 loga proporcija ieslēgta"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Taustiņu saistījumi"
   },
-  "setup.keyboard.inputs": {
-    "label": "Tastatūras ievade"
-  },
   "setup.keyboard.input-methods": {
     "label": "Ievades metodes"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Ikonas"
   },
-  "install.style.icons": {
-    "label": "Ikonas"
+  "appearance.cursors.choose": {
+    "label": "Izvēlēties"
   },
-  "remove.icons": {
-    "label": "Ikonas"
+  "appearance.cursors.install": {
+    "label": "Instalēt"
   },
-  "update.icons": {
-    "label": "Papildu ikonas"
+  "appearance.cursors.remove": {
+    "label": "Noņemt"
+  },
+  "appearance.icons.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.icons.install": {
+    "label": "Instalēt"
+  },
+  "appearance.icons.update": {
+    "label": "Atjaunināt"
+  },
+  "appearance.icons.remove": {
+    "label": "Noņemt"
   },
   "system.firmware": {
     "label": "Restartēt uz BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1243,9 +1174,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Doka redzamība"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Rādīt doku"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Slēpt doku lietotnē"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Slēpt doku"
+    "title": "Doka redzamība"
   },
   "update.config.dock": {
     "label": "Doks"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Atspējot doku"
   },
   "update.process.browser": {
     "label": "Pārlūks"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Ķīna"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Doka fons"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Caurspīdīgs doks"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Stikla doks"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automātiskais doks"
+    "title": "Doka fons"
   },
   "system.tiny": {
     "label": "Pārstartēt Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publicēt SSH atslēgu GitHub",
     "description": "Izveido šī datora SSH atslēgu un pievieno to GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Atsaukt SSH atslēgu GitHub",
     "description": "Dzēst šī vai pazaudēta datora SSH atslēgu no GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sinhronizēt SSH atslēgas no GitHub",
     "description": "Ļaut GitHub SSH atslēgām pieteikties šeit un noņemt tur dzēstās"
   },
   "setup.security.ssh.sshd": {
-    "label": "Atļaut SSH pieteikšanos",
     "description": "Ļaut citiem datoriem pieteikties šajā, izmantojot SSH ar autorizētu atslēgu"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Apturēt SSH pieteikšanos",
     "description": "Izslēgt SSH serveri un aizvērt tā portu"
   },
   "setup.security.ssh.switch": {
-    "label": "Pārslēgt SSH uz TPM",
     "description": "Aizstāt gcr SSH aģentu ar TPM aģentu, kurā glabājas šī datora atslēga"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Izslēgt gcr SSH aģentu",
     "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Vīrietis"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Diska bloķēšana",
+    "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice smadzenes"
   },
   "setup.default.voice.install": {
-    "label": "Instalēt Omavoice"
+    "label": "Instalēt"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM pielāgošana",
     "description": "Pielāgo zram, atmiņas atgūšanu un GPU atmiņu instalētās RAM apjomam"
   },
-  "install.phone": {
-    "label": "Tālrunis"
-  },
-  "remove.phone": {
-    "label": "Tālrunis"
-  },
   "appearance.background.choose": {
     "label": "Izvēlēties"
+  },
+  "appearance.background.install": {
+    "label": "Instalēt"
   },
   "appearance.background.loops": {
     "label": "Cikli",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursori"
-  },
-  "install.style.cursors": {
-    "label": "Kursori"
-  },
-  "remove.cursors": {
     "label": "Kursori"
   }
 }

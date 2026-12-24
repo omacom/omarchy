@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Motyw"
   },
+  "appearance.theme.choose": {
+    "label": "Wybierz"
+  },
+  "appearance.theme.install": {
+    "label": "Instaluj"
+  },
+  "appearance.theme.update": {
+    "label": "Aktualizuj"
+  },
+  "appearance.theme.remove": {
+    "label": "Usuń"
+  },
   "appearance.background": {
     "label": "Tło"
   },
   "appearance.font": {
     "label": "Czcionka"
   },
+  "appearance.font.install": {
+    "label": "Instaluj"
+  },
   "appearance.top-bar": {
     "label": "Pasek menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Ukryj pasek"
-  },
-  "appearance.top-bar.show": {
-    "label": "Pokaż pasek"
-  },
   "appearance.top-bar.position": {
-    "label": "Położenie paska"
+    "title": "Położenie paska"
   },
   "appearance.top-bar.background": {
-    "label": "Tło paska"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Kryjący pasek"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Szklany pasek"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Przezroczysty pasek"
+    "title": "Tło paska"
   },
   "appearance.top-bar.indicators": {
-    "label": "Wskaźniki paska"
+    "title": "Wskaźniki paska"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Zegar"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Pasek górny"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Pasek dolny"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Pasek lewy"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Pasek prawy"
-  },
   "appearance.windows.corners": {
-    "label": "Narożniki okien"
+    "title": "Narożniki okien"
   },
   "appearance.windows.corners.theme": {
-    "label": "Narożniki motywu"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Ostre narożniki"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Zaokrąglone narożniki"
+    "label": "Motyw"
   },
   "appearance.windows.transparency": {
-    "label": "Krycie okien"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Okna kryjące"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Okna przezroczyste"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Okna szklane"
+    "title": "Krycie okien"
   },
   "appearance.branding.screensaver": {
     "label": "Wygaszacz"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Położenie docka"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock górny"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock dolny"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock lewy"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock prawy"
+    "title": "Położenie docka"
   },
   "appearance.workspace-layout": {
     "label": "Układ obszarów",
@@ -331,10 +292,7 @@
     "label": "Odbierz"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test prędkości sieci"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test prędkości dysku"
+    "label": "Sieć"
   },
   "setup.input": {
     "label": "Wejście"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Wtyczki"
   },
-  "setup.plugin.enable": {
-    "label": "Włącz wtyczkę"
-  },
-  "setup.plugin.disable": {
-    "label": "Wyłącz wtyczkę"
-  },
-  "setup.plugin.add": {
-    "label": "Dodaj wtyczkę"
-  },
-  "setup.plugin.clone": {
-    "label": "Sklonuj wtyczkę"
-  },
   "setup.plugin.remove": {
-    "label": "Usuń wtyczkę"
+    "label": "Usuń"
   },
   "setup.security": {
     "label": "Bezpieczeństwo"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Edytor"
   },
-  "install.style": {
-    "label": "Styl"
-  },
-  "install.style.theme": {
-    "label": "Motyw"
-  },
-  "install.style.background": {
-    "label": "Tło"
-  },
-  "install.style.font": {
-    "label": "Czcionka"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Dyktowanie"
   },
   "remove.service": {
-    "label": "Usługi",
+    "label": "Usługa",
     "title": "Usuń"
   },
   "remove.development": {
     "label": "Programowanie",
     "title": "Usuń"
-  },
-  "remove.theme": {
-    "label": "Motyw"
   },
   "remove.gaming": {
     "label": "Gry",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Kontrolery Xbox (󰂯)"
+    "label": "Kontrolery Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -929,9 +860,6 @@
   "update.config": {
     "label": "Konfiguracja",
     "title": "Przywróć domyślne"
-  },
-  "update.themes": {
-    "label": "Dodatkowe motywy"
   },
   "update.process": {
     "label": "Proces",
@@ -1035,12 +963,6 @@
   "appearance.windows": {
     "label": "Okna"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Włącz odstępy okien"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Wyłącz odstępy okien"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Włącz proporcje 1 okna"
   },
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Skróty klawiszowe"
   },
-  "setup.keyboard.inputs": {
-    "label": "Wejścia klawiatury"
-  },
   "setup.keyboard.input-methods": {
     "label": "Metody wprowadzania"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Ikony"
   },
-  "install.style.icons": {
-    "label": "Ikony"
+  "appearance.cursors.choose": {
+    "label": "Wybierz"
   },
-  "remove.icons": {
-    "label": "Ikony"
+  "appearance.cursors.install": {
+    "label": "Instaluj"
   },
-  "update.icons": {
-    "label": "Dodatkowe ikony"
+  "appearance.cursors.remove": {
+    "label": "Usuń"
+  },
+  "appearance.icons.choose": {
+    "label": "Wybierz"
+  },
+  "appearance.icons.install": {
+    "label": "Instaluj"
+  },
+  "appearance.icons.update": {
+    "label": "Aktualizuj"
+  },
+  "appearance.icons.remove": {
+    "label": "Usuń"
   },
   "system.firmware": {
     "label": "Uruchom ponownie do BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Gra Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Gry Game Vibes"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Widoczność Docka"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Pokaż Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ukryj przy aplikacji"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Ukryj Dock"
+    "title": "Widoczność Docka"
   },
   "update.config.dock": {
     "label": "Dok"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Wyłącz Dock"
   },
   "update.process.browser": {
     "label": "Przeglądarka"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Chiny"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Tło Docka"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Przezroczysty Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Szklisty Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatyczny Dock"
+    "title": "Tło Docka"
   },
   "system.tiny": {
     "label": "Restart do Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Opublikuj klucz SSH na GitHub",
     "description": "Utwórz klucz SSH tego komputera i dodaj go do GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Unieważnij klucz SSH na GitHub",
     "description": "Usuń z GitHub klucz SSH tego lub zgubionego komputera"
   },
   "setup.security.ssh.sync": {
-    "label": "Synchronizuj klucze SSH z GitHub",
     "description": "Zezwól kluczom SSH z GitHub na logowanie tutaj i usuń te usunięte stamtąd"
   },
   "setup.security.ssh.sshd": {
-    "label": "Zezwól na logowanie SSH",
     "description": "Pozwól innym komputerom logować się tutaj przez SSH przy użyciu autoryzowanego klucza"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Wyłącz logowanie SSH",
     "description": "Wyłącz serwer SSH i zamknij jego port"
   },
   "setup.security.ssh.switch": {
-    "label": "Przełącz SSH na TPM",
     "description": "Zastąp agenta SSH gcr agentem TPM przechowującym klucz tego komputera"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Wyłącz agenta SSH gcr",
     "description": "Wyłącz agenta SSH gcr, aby SSH używał agenta skonfigurowanego samodzielnie"
   },
   "appearance.voice-effect": {
@@ -1540,10 +1437,11 @@
     "label": "Mężczyzna"
   },
   "setup.default.voice.install": {
-    "label": "Zainstaluj Omavoice"
+    "label": "Instaluj"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Blokada dysku",
+    "description": "Spraw, by dysk otwierał się tylko na tym komputerze, przy użyciu jego układu zabezpieczającego TPM"
   },
   "setup.default.voice-brain": {
     "label": "Mózg Omavoice"
@@ -1552,14 +1450,11 @@
     "label": "Strojenie RAM",
     "description": "Dostrój zram, odzyskiwanie i pamięć GPU do zainstalowanej pamięci RAM"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Wybierz"
+  },
+  "appearance.background.install": {
+    "label": "Instaluj"
   },
   "appearance.background.loops": {
     "label": "Pętle",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursory"
-  },
-  "install.style.cursors": {
-    "label": "Kursory"
-  },
-  "remove.cursors": {
     "label": "Kursory"
   }
 }

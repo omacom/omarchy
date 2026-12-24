@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Velg"
+  },
+  "appearance.theme.install": {
+    "label": "Installer"
+  },
+  "appearance.theme.update": {
+    "label": "Oppdater"
+  },
+  "appearance.theme.remove": {
+    "label": "Fjern"
+  },
   "appearance.background": {
     "label": "Bakgrunn"
   },
   "appearance.font": {
     "label": "Skrifttype"
   },
+  "appearance.font.install": {
+    "label": "Installer"
+  },
   "appearance.top-bar": {
     "label": "Menylinje"
   },
-  "appearance.top-bar.hide": {
-    "label": "Skjul linje"
-  },
-  "appearance.top-bar.show": {
-    "label": "Vis linje"
-  },
   "appearance.top-bar.position": {
-    "label": "Plasser linje"
+    "title": "Plasser linje"
   },
   "appearance.top-bar.background": {
-    "label": "Linjebakgrunn"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ugjennomsiktig linje"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glasslinje"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Klar linje"
+    "title": "Linjebakgrunn"
   },
   "appearance.top-bar.indicators": {
-    "label": "Linjeindikatorer"
+    "title": "Linjeindikatorer"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klokke"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Øverste linje"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Nederste linje"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Venstre linje"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Høyre linje"
-  },
   "appearance.windows.corners": {
-    "label": "Vindushjørner"
+    "title": "Vindushjørner"
   },
   "appearance.windows.corners.theme": {
-    "label": "Temahjørner"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Skarpe hjørner"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Avrundede hjørner"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Vindusdekning"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ugjennomsiktige vinduer"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Gjennomsiktige vinduer"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glassvinduer"
+    "title": "Vindusdekning"
   },
   "appearance.branding.screensaver": {
     "label": "Skjermsparer"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dockplassering"
-  },
-  "appearance.dock.position.top": {
-    "label": "Øverste dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Nederste dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Venstre dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Høyre dock"
+    "title": "Dockplassering"
   },
   "appearance.workspace-layout": {
     "label": "Arbeidsområdeoppsett",
@@ -331,10 +292,7 @@
     "label": "Motta"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Nettverkshastighetstest"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Diskhastighetstest"
+    "label": "Nettverk"
   },
   "setup.input": {
     "label": "Inndata"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Programtillegg"
   },
-  "setup.plugin.enable": {
-    "label": "Aktiver plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Deaktiver plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Legg til plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Klon plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Fjern plugin"
+    "label": "Fjern"
   },
   "setup.security": {
     "label": "Sikkerhet"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Redigeringsprogram"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Bakgrunn"
-  },
-  "install.style.font": {
-    "label": "Skrifttype"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Diktering"
   },
   "remove.service": {
-    "label": "Tjenester",
+    "label": "Tjeneste",
     "title": "Fjern"
   },
   "remove.development": {
     "label": "Utvikling",
     "title": "Fjern"
-  },
-  "remove.theme": {
-    "label": "Tema"
   },
   "remove.gaming": {
     "label": "Spill",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-kontrollere (󰂯)"
+    "label": "Xbox-kontrollere"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Konfigurasjon",
     "title": "Nullstill til standard"
   },
-  "update.themes": {
-    "label": "Ekstra temaer"
-  },
   "update.process": {
     "label": "Prosess",
     "title": "Omstart"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Vinduer"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Vindusmellomrom på"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Vindusmellomrom av"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-vindusforhold på"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Hurtigtaster"
   },
-  "setup.keyboard.inputs": {
-    "label": "Tastaturinndata"
-  },
   "setup.keyboard.input-methods": {
     "label": "Inndatametoder"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Ikoner"
   },
-  "install.style.icons": {
-    "label": "Ikoner"
+  "appearance.cursors.choose": {
+    "label": "Velg"
   },
-  "remove.icons": {
-    "label": "Ikoner"
+  "appearance.cursors.install": {
+    "label": "Installer"
   },
-  "update.icons": {
-    "label": "Ekstra ikoner"
+  "appearance.cursors.remove": {
+    "label": "Fjern"
+  },
+  "appearance.icons.choose": {
+    "label": "Velg"
+  },
+  "appearance.icons.install": {
+    "label": "Installer"
+  },
+  "appearance.icons.update": {
+    "label": "Oppdater"
+  },
+  "appearance.icons.remove": {
+    "label": "Fjern"
   },
   "system.firmware": {
     "label": "Omstart til BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes-spill"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes-spill"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1310,9 +1238,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock-synlighet"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Vis Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Skjul Dock ved app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Skjul Dock"
+    "title": "Dock-synlighet"
   },
   "update.config.dock": {
     "label": "Dokk"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Deaktiver Dock"
   },
   "update.process.browser": {
     "label": "Nettleser"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock-bakgrunn"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Gjennomsiktig Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glassaktig Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatisk Dock"
+    "title": "Dock-bakgrunn"
   },
   "system.tiny": {
     "label": "Omstart til Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publiser SSH-nøkkel på GitHub",
     "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Tilbakekall SSH-nøkkel på GitHub",
     "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Synkroniser SSH-nøkler fra GitHub",
     "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der"
   },
   "setup.security.ssh.sshd": {
-    "label": "Tillat SSH-innlogging",
     "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stopp SSH-innlogging",
     "description": "Slå av SSH-serveren og lukk porten dens"
   },
   "setup.security.ssh.switch": {
-    "label": "Bytt SSH til TPM",
     "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Slå av gcr SSH-agent",
     "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
   },
   "appearance.voice-effect": {
@@ -1540,10 +1437,11 @@
     "label": "Mann"
   },
   "setup.default.voice.install": {
-    "label": "Installer Omavoice"
+    "label": "Installer"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disklås",
+    "description": "Gjør at disken bare kan åpnes på denne datamaskinen, ved hjelp av TPM-sikkerhetsbrikken"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-hjerne"
@@ -1552,14 +1450,11 @@
     "label": "RAM-justering",
     "description": "Juster zram, minnegjenvinning og GPU-minne på nytt for installert RAM"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Velg"
+  },
+  "appearance.background.install": {
+    "label": "Installer"
   },
   "appearance.background.loops": {
     "label": "Løkker",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Markører"
-  },
-  "install.style.cursors": {
-    "label": "Markører"
-  },
-  "remove.cursors": {
     "label": "Markører"
   }
 }

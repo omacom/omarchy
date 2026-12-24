@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "थीम"
   },
+  "appearance.theme.choose": {
+    "label": "चुनें"
+  },
+  "appearance.theme.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.theme.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.theme.remove": {
+    "label": "हटाएं"
+  },
   "appearance.background": {
     "label": "पृष्ठभूमि"
   },
   "appearance.font": {
     "label": "फ़ॉन्ट"
   },
+  "appearance.font.install": {
+    "label": "इंस्टॉल करें"
+  },
   "appearance.top-bar": {
     "label": "मेनू बार"
   },
-  "appearance.top-bar.hide": {
-    "label": "बार छिपाएं"
-  },
-  "appearance.top-bar.show": {
-    "label": "बार दिखाएं"
-  },
   "appearance.top-bar.position": {
-    "label": "बार स्थिति"
+    "title": "बार स्थिति"
   },
   "appearance.top-bar.background": {
-    "label": "बार पृष्ठभूमि"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "अपारदर्शी बार"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "ग्लासी बार"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "साफ़ बार"
+    "title": "बार पृष्ठभूमि"
   },
   "appearance.top-bar.indicators": {
-    "label": "बार संकेतक"
+    "title": "बार संकेतक"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "घड़ी"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "ऊपरी बार"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "निचला बार"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "बायां बार"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "दायां बार"
-  },
   "appearance.windows.corners": {
-    "label": "विंडो कोने"
+    "title": "विंडो कोने"
   },
   "appearance.windows.corners.theme": {
-    "label": "थीम कोने"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "तेज़ कोने"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "गोल कोने"
+    "label": "थीम"
   },
   "appearance.windows.transparency": {
-    "label": "विंडो अपारदर्शिता"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "अपारदर्शी विंडो"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "पारदर्शी विंडो"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "ग्लासी विंडो"
+    "title": "विंडो अपारदर्शिता"
   },
   "appearance.branding.screensaver": {
     "label": "स्क्रीनसेवर"
@@ -213,19 +186,7 @@
     "label": "डॉक"
   },
   "appearance.dock.position": {
-    "label": "डॉक स्थिति"
-  },
-  "appearance.dock.position.top": {
-    "label": "ऊपरी डॉक"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "निचला डॉक"
-  },
-  "appearance.dock.position.left": {
-    "label": "बायां डॉक"
-  },
-  "appearance.dock.position.right": {
-    "label": "दायां डॉक"
+    "title": "डॉक स्थिति"
   },
   "appearance.workspace-layout": {
     "label": "वर्कस्पेस लेआउट",
@@ -331,10 +292,7 @@
     "label": "प्राप्त करें"
   },
   "trigger.tests.network-speedtest": {
-    "label": "नेटवर्क गति परीक्षण"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "डिस्क गति परीक्षण"
+    "label": "नेटवर्क"
   },
   "setup.input": {
     "label": "इनपुट"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "प्लगइन्स"
   },
-  "setup.plugin.enable": {
-    "label": "प्लगइन सक्षम करें"
-  },
-  "setup.plugin.disable": {
-    "label": "प्लगइन अक्षम करें"
-  },
-  "setup.plugin.add": {
-    "label": "प्लगइन जोड़ें"
-  },
-  "setup.plugin.clone": {
-    "label": "प्लगइन क्लोन करें"
-  },
   "setup.plugin.remove": {
-    "label": "प्लगइन हटाएं"
+    "label": "हटाएं"
   },
   "setup.security": {
     "label": "सुरक्षा"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "संपादक"
   },
-  "install.style": {
-    "label": "स्टाइल"
-  },
-  "install.style.theme": {
-    "label": "थीम"
-  },
-  "install.style.background": {
-    "label": "पृष्ठभूमि"
-  },
-  "install.style.font": {
-    "label": "फ़ॉन्ट"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "डिक्टेशन"
   },
   "remove.service": {
-    "label": "सेवाएं",
+    "label": "सेवा",
     "title": "हटाएं"
   },
   "remove.development": {
     "label": "विकास",
     "title": "हटाएं"
-  },
-  "remove.theme": {
-    "label": "थीम"
   },
   "remove.gaming": {
     "label": "गेमिंग",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox नियंत्रक (󰂯)"
+    "label": "Xbox नियंत्रक"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "कॉन्फ़िग",
     "title": "डिफ़ॉल्ट पर रीसेट करें"
   },
-  "update.themes": {
-    "label": "अतिरिक्त थीम"
-  },
   "update.process": {
     "label": "प्रक्रिया",
     "title": "पुनः आरंभ करें"
@@ -990,12 +918,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ट्रैकपैड"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "विंडो गैप चालू"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "विंडो गैप बंद"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-विंडो अनुपात चालू"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "कीबाइंडिंग्स"
   },
-  "setup.keyboard.inputs": {
-    "label": "कीबोर्ड इनपुट"
-  },
   "setup.keyboard.input-methods": {
     "label": "इनपुट विधियाँ"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "आइकन"
   },
-  "install.style.icons": {
-    "label": "आइकन"
+  "appearance.cursors.choose": {
+    "label": "चुनें"
   },
-  "remove.icons": {
-    "label": "आइकन"
+  "appearance.cursors.install": {
+    "label": "इंस्टॉल करें"
   },
-  "update.icons": {
-    "label": "अतिरिक्त आइकन"
+  "appearance.cursors.remove": {
+    "label": "हटाएं"
+  },
+  "appearance.icons.choose": {
+    "label": "चुनें"
+  },
+  "appearance.icons.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.icons.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.icons.remove": {
+    "label": "हटाएं"
   },
   "system.firmware": {
     "label": "BIOS में रीबूट",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes गेम"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes गेम्स"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock दृश्यता"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "डॉक दिखाएँ"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "ऐप पर डॉक छिपाएँ"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "डॉक छिपाएँ"
+    "title": "Dock दृश्यता"
   },
   "update.config.dock": {
     "label": "डॉक"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "डॉक बंद करें"
   },
   "update.process.browser": {
     "label": "ब्राउज़र"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "चीन"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock पृष्ठभूमि"
-  },
-  "appearance.dock.background.clear": {
-    "label": "पारदर्शी Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "ग्लासी Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "ऑटो Dock"
+    "title": "Dock पृष्ठभूमि"
   },
   "system.tiny": {
     "label": "Tiny में रीबूट करें",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "GitHub पर SSH कुंजी प्रकाशित करें",
     "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub पर SSH कुंजी रद्द करें",
     "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHub से SSH कुंजियाँ सिंक करें",
     "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH लॉगिन की अनुमति दें",
     "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH लॉगिन बंद करें",
     "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH को TPM में बदलें",
     "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH एजेंट बंद करें",
     "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "पुरुष"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "डिस्क लॉक",
+    "description": "TPM सुरक्षा चिप का उपयोग करके डिस्क को केवल इसी कंप्यूटर पर खुलने योग्य बनाएं"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ब्रेन"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice इंस्टॉल करें"
+    "label": "इंस्टॉल करें"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM ट्यूनिंग",
     "description": "इंस्टॉल RAM के लिए zram, रीक्लेम और GPU मेमोरी फिर से ट्यून करें"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "चुनें"
+  },
+  "appearance.background.install": {
+    "label": "इंस्टॉल करें"
   },
   "appearance.background.loops": {
     "label": "लूप",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "कर्सर"
-  },
-  "install.style.cursors": {
-    "label": "कर्सर"
-  },
-  "remove.cursors": {
     "label": "कर्सर"
   }
 }

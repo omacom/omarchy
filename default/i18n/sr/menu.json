@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Тема"
   },
+  "appearance.theme.choose": {
+    "label": "Изабери"
+  },
+  "appearance.theme.install": {
+    "label": "Инсталирај"
+  },
+  "appearance.theme.update": {
+    "label": "Ажурирај"
+  },
+  "appearance.theme.remove": {
+    "label": "Уклони"
+  },
   "appearance.background": {
     "label": "Позадина"
   },
   "appearance.font": {
     "label": "Фонт"
   },
+  "appearance.font.install": {
+    "label": "Инсталирај"
+  },
   "appearance.top-bar": {
     "label": "Трака менија"
   },
-  "appearance.top-bar.hide": {
-    "label": "Сакриј траку"
-  },
-  "appearance.top-bar.show": {
-    "label": "Прикажи траку"
-  },
   "appearance.top-bar.position": {
-    "label": "Положај траке"
+    "title": "Положај траке"
   },
   "appearance.top-bar.background": {
-    "label": "Позадина траке"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Непрозирна трака"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Стаклена трака"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Прозирна трака"
+    "title": "Позадина траке"
   },
   "appearance.top-bar.indicators": {
-    "label": "Индикатори траке"
+    "title": "Индикатори траке"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Сат"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Горња трака"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Доња трака"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Лева трака"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Десна трака"
-  },
   "appearance.windows.corners": {
-    "label": "Углови прозора"
+    "title": "Углови прозора"
   },
   "appearance.windows.corners.theme": {
-    "label": "Углови теме"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Оштри углови"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Заобљени углови"
+    "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "label": "Непрозирност прозора"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Непрозирни прозори"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Прозирни прозори"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Стаклени прозори"
+    "title": "Непрозирност прозора"
   },
   "appearance.branding.screensaver": {
     "label": "Чувар екрана"
@@ -213,19 +186,7 @@
     "label": "Док"
   },
   "appearance.dock.position": {
-    "label": "Положај Dock-а"
-  },
-  "appearance.dock.position.top": {
-    "label": "Горњи Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Доњи Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Леви Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Десни Dock"
+    "title": "Положај Dock-а"
   },
   "appearance.workspace-layout": {
     "label": "Распоред радног простора",
@@ -331,10 +292,7 @@
     "label": "Прими"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Тест брзине мреже"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Тест брзине диска"
+    "label": "Мрежа"
   },
   "setup.input": {
     "label": "Унос"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Додаци"
   },
-  "setup.plugin.enable": {
-    "label": "Омогући додатак"
-  },
-  "setup.plugin.disable": {
-    "label": "Онемогући додатак"
-  },
-  "setup.plugin.add": {
-    "label": "Додај додатак"
-  },
-  "setup.plugin.clone": {
-    "label": "Клонирај додатак"
-  },
   "setup.plugin.remove": {
-    "label": "Уклони додатак"
+    "label": "Уклони"
   },
   "setup.security": {
     "label": "Безбедност"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Уређивач"
   },
-  "install.style": {
-    "label": "Стил"
-  },
-  "install.style.theme": {
-    "label": "Тема"
-  },
-  "install.style.background": {
-    "label": "Позадина"
-  },
-  "install.style.font": {
-    "label": "Фонт"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Диктирање"
   },
   "remove.service": {
-    "label": "Сервиси",
+    "label": "Сервис",
     "title": "Уклони"
   },
   "remove.development": {
     "label": "Развој",
     "title": "Уклони"
-  },
-  "remove.theme": {
-    "label": "Тема"
   },
   "remove.gaming": {
     "label": "Игре",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox контролери (󰂯)"
+    "label": "Xbox контролери"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Конфигурација",
     "title": "Врати на подразумевано"
   },
-  "update.themes": {
-    "label": "Додатне теме"
-  },
   "update.process": {
     "label": "Процес",
     "title": "Поново покрени"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Прозори"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Размаци прозора укључени"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Размаци прозора искључени"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Размера за 1 прозор укључена"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Пречице тастатуре"
   },
-  "setup.keyboard.inputs": {
-    "label": "Уноси тастатуре"
-  },
   "setup.keyboard.input-methods": {
     "label": "Методе уноса"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Иконе"
   },
-  "install.style.icons": {
-    "label": "Иконе"
+  "appearance.cursors.choose": {
+    "label": "Изабери"
   },
-  "remove.icons": {
-    "label": "Иконе"
+  "appearance.cursors.install": {
+    "label": "Инсталирај"
   },
-  "update.icons": {
-    "label": "Додатне иконе"
+  "appearance.cursors.remove": {
+    "label": "Уклони"
+  },
+  "appearance.icons.choose": {
+    "label": "Изабери"
+  },
+  "appearance.icons.install": {
+    "label": "Инсталирај"
+  },
+  "appearance.icons.update": {
+    "label": "Ажурирај"
+  },
+  "appearance.icons.remove": {
+    "label": "Уклони"
   },
   "system.firmware": {
     "label": "Поновно покретање у BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1310,9 +1238,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Видљивост дока"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Прикажи док"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Сакриј док при апликацији"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Сакриј док"
+    "title": "Видљивост дока"
   },
   "update.config.dock": {
     "label": "Док"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Искључи док"
   },
   "update.process.browser": {
     "label": "Прегледач"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Кина"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Позадина дока"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Провидан док"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Стаклен док"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Аутоматски док"
+    "title": "Позадина дока"
   },
   "system.tiny": {
     "label": "Поново покрени у Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Објави SSH кључ на GitHub",
     "description": "Направи SSH кључ овог рачунара и додај га на GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Опозови SSH кључ на GitHub",
     "description": "Избриши са GitHub SSH кључ овог или изгубљеног рачунара"
   },
   "setup.security.ssh.sync": {
-    "label": "Синхронизуј SSH кључеве са GitHub",
     "description": "Дозволи пријаву овде SSH кључевима са GitHub и уклони оне обрисане тамо"
   },
   "setup.security.ssh.sshd": {
-    "label": "Дозволи SSH пријаве",
     "description": "Дозволи другим рачунарима пријаву на овај преко SSH уз овлашћени кључ"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Заустави SSH пријаве",
     "description": "Искључи SSH сервер и затвори његов порт"
   },
   "setup.security.ssh.switch": {
-    "label": "Пребаци SSH на TPM",
     "description": "Замени gcr SSH агент TPM агентом који чува кључ овог рачунара"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Искључи gcr SSH агент",
     "description": "Заустави gcr SSH агент, да SSH користи онај који сам подесиш"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Мушкарац"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Закључавање диска",
+    "description": "Диск се откључава само на овом рачунару помоћу TPM безбедносног чипа"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice мозак"
   },
   "setup.default.voice.install": {
-    "label": "Инсталирај Omavoice"
+    "label": "Инсталирај"
   },
   "update.hardware.ram-tuning": {
     "label": "Подешавање RAM-а",
     "description": "Поново подеси zram, повраћај и GPU меморију за уграђени RAM"
   },
-  "install.phone": {
-    "label": "Телефон"
-  },
-  "remove.phone": {
-    "label": "Телефон"
-  },
   "appearance.background.choose": {
     "label": "Изабери"
+  },
+  "appearance.background.install": {
+    "label": "Инсталирај"
   },
   "appearance.background.loops": {
     "label": "Петље",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Курзори"
-  },
-  "install.style.cursors": {
-    "label": "Курзори"
-  },
-  "remove.cursors": {
     "label": "Курзори"
   }
 }

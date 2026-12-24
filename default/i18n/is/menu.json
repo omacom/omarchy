@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Þema"
   },
+  "appearance.theme.choose": {
+    "label": "Velja"
+  },
+  "appearance.theme.install": {
+    "label": "Setja upp"
+  },
+  "appearance.theme.update": {
+    "label": "Uppfæra"
+  },
+  "appearance.theme.remove": {
+    "label": "Fjarlægja"
+  },
   "appearance.background": {
     "label": "Bakgrunnur"
   },
   "appearance.font": {
     "label": "Leturgerð"
   },
+  "appearance.font.install": {
+    "label": "Setja upp"
+  },
   "appearance.top-bar": {
     "label": "Valmyndastika"
   },
-  "appearance.top-bar.hide": {
-    "label": "Fela stiku"
-  },
-  "appearance.top-bar.show": {
-    "label": "Sýna stiku"
-  },
   "appearance.top-bar.position": {
-    "label": "Staðsetja stiku"
+    "title": "Staðsetja stiku"
   },
   "appearance.top-bar.background": {
-    "label": "Bakgrunnur stiku"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ógegnsæ stika"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glerstika"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Tær stika"
+    "title": "Bakgrunnur stiku"
   },
   "appearance.top-bar.indicators": {
-    "label": "Vísar stiku"
+    "title": "Vísar stiku"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klukka"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Efsta stika"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Neðsta stika"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Vinstri stika"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Hægri stika"
-  },
   "appearance.windows.corners": {
-    "label": "Gluggahorn"
+    "title": "Gluggahorn"
   },
   "appearance.windows.corners.theme": {
-    "label": "Þemahorn"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Skörp horn"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Rúnnuð horn"
+    "label": "Þema"
   },
   "appearance.windows.transparency": {
-    "label": "Ógegnsæi glugga"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ógegnsæir gluggar"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Gegnsæir gluggar"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glergluggar"
+    "title": "Ógegnsæi glugga"
   },
   "appearance.branding.screensaver": {
     "label": "Skjáverji"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Staðsetning docks"
-  },
-  "appearance.dock.position.top": {
-    "label": "Efsta dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Neðsta dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Vinstri dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Hægri dock"
+    "title": "Staðsetning docks"
   },
   "appearance.workspace-layout": {
     "label": "Vinnusvæðaskipun",
@@ -331,10 +292,7 @@
     "label": "Taka á móti"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Nethraðapróf"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Diskahraðapróf"
+    "label": "Net"
   },
   "setup.input": {
     "label": "Inntak"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Viðbætur"
   },
-  "setup.plugin.enable": {
-    "label": "Virkja viðbót"
-  },
-  "setup.plugin.disable": {
-    "label": "Slökkva á viðbót"
-  },
-  "setup.plugin.add": {
-    "label": "Bæta viðbót við"
-  },
-  "setup.plugin.clone": {
-    "label": "Klóna viðbót"
-  },
   "setup.plugin.remove": {
-    "label": "Fjarlægja viðbót"
+    "label": "Fjarlægja"
   },
   "setup.security": {
     "label": "Öryggi"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Ritill"
   },
-  "install.style": {
-    "label": "Stíll"
-  },
-  "install.style.theme": {
-    "label": "Þema"
-  },
-  "install.style.background": {
-    "label": "Bakgrunnur"
-  },
-  "install.style.font": {
-    "label": "Leturgerð"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Upplestur"
   },
   "remove.service": {
-    "label": "Þjónustur",
+    "label": "Þjónusta",
     "title": "Fjarlægja"
   },
   "remove.development": {
     "label": "Þróun",
     "title": "Fjarlægja"
-  },
-  "remove.theme": {
-    "label": "Þema"
   },
   "remove.gaming": {
     "label": "Leikir",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-stýringar (󰂯)"
+    "label": "Xbox-stýringar"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Stillingar",
     "title": "Endurstilla í sjálfgildi"
   },
-  "update.themes": {
-    "label": "Viðbótarþemu"
-  },
   "update.process": {
     "label": "Ferli",
     "title": "Endurræsa"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Gluggar"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Gluggabil á"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Gluggabil af"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-glugga hlutfall á"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Flýtilyklar"
   },
-  "setup.keyboard.inputs": {
-    "label": "Lyklaborðsinntak"
-  },
   "setup.keyboard.input-methods": {
     "label": "Inntaksaðferðir"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Tákn"
   },
-  "install.style.icons": {
-    "label": "Tákn"
+  "appearance.cursors.choose": {
+    "label": "Velja"
   },
-  "remove.icons": {
-    "label": "Tákn"
+  "appearance.cursors.install": {
+    "label": "Setja upp"
   },
-  "update.icons": {
-    "label": "Aukatákn"
+  "appearance.cursors.remove": {
+    "label": "Fjarlægja"
+  },
+  "appearance.icons.choose": {
+    "label": "Velja"
+  },
+  "appearance.icons.install": {
+    "label": "Setja upp"
+  },
+  "appearance.icons.update": {
+    "label": "Uppfæra"
+  },
+  "appearance.icons.remove": {
+    "label": "Fjarlægja"
   },
   "system.firmware": {
     "label": "Endurræsa í BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes-leikur"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes-leikir"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Sýnileiki Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Sýna Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Fela Dock við forrit"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Fela Dock"
+    "title": "Sýnileiki Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Afvirkja Dock"
   },
   "update.process.browser": {
     "label": "Vafri"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Kína"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Bakgrunnur Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Tært Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glerkennt Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Sjálfvirkt Dock"
+    "title": "Bakgrunnur Dock"
   },
   "system.tiny": {
     "label": "Endurræsa í Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Birta SSH-lykil á GitHub",
     "description": "Búa til SSH-lykil þessarar tölvu og bæta honum við GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Afturkalla SSH-lykil á GitHub",
     "description": "Eyða SSH-lykli þessarar eða týndrar tölvu af GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Samstilla SSH-lykla frá GitHub",
     "description": "Leyfa SSH-lyklum á GitHub að skrá sig inn hér og fjarlægja þá sem var eytt þar"
   },
   "setup.security.ssh.sshd": {
-    "label": "Leyfa SSH-innskráningar",
     "description": "Leyfa öðrum tölvum að skrá sig inn á þessa yfir SSH með viðurkenndum lykli"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stöðva SSH-innskráningar",
     "description": "Slökkva á SSH-þjóninum og loka gátt hans"
   },
   "setup.security.ssh.switch": {
-    "label": "Skipta SSH yfir í TPM",
     "description": "Skipta SSH-umboði gcr út fyrir TPM-umboðið sem geymir lykil þessarar tölvu"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Slökkva á SSH-umboði gcr",
     "description": "Stöðva SSH-umboð gcr svo SSH noti umboð sem þú setur upp sjálfur"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Maður"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Diskalæsing",
+    "description": "Láttu diskinn aðeins opnast í þessari tölvu með TPM-öryggisflögu hennar"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-heili"
   },
   "setup.default.voice.install": {
-    "label": "Setja upp Omavoice"
+    "label": "Setja upp"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM-fínstilling",
     "description": "Fínstillir zram, endurheimt og GPU-minni fyrir uppsett RAM"
   },
-  "install.phone": {
-    "label": "Sími"
-  },
-  "remove.phone": {
-    "label": "Sími"
-  },
   "appearance.background.choose": {
     "label": "Velja"
+  },
+  "appearance.background.install": {
+    "label": "Setja upp"
   },
   "appearance.background.loops": {
     "label": "Lykkjur",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Bendlar"
-  },
-  "install.style.cursors": {
-    "label": "Bendlar"
-  },
-  "remove.cursors": {
     "label": "Bendlar"
   }
 }

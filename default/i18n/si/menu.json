@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "තේමාව"
   },
+  "appearance.theme.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.theme.install": {
+    "label": "ස්ථාපනය"
+  },
+  "appearance.theme.update": {
+    "label": "යාවත්කාලීන"
+  },
+  "appearance.theme.remove": {
+    "label": "ඉවත් කරන්න"
+  },
   "appearance.background": {
     "label": "පසුබිම"
   },
   "appearance.font": {
     "label": "ෆොන්ටය"
   },
+  "appearance.font.install": {
+    "label": "ස්ථාපනය"
+  },
   "appearance.top-bar": {
     "label": "මෙනු තීරුව"
   },
-  "appearance.top-bar.hide": {
-    "label": "තීරුව සඟවන්න"
-  },
-  "appearance.top-bar.show": {
-    "label": "තීරුව පෙන්වන්න"
-  },
   "appearance.top-bar.position": {
-    "label": "තීරු පිහිටුම"
+    "title": "තීරු පිහිටුම"
   },
   "appearance.top-bar.background": {
-    "label": "තීරු පසුබිම"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "අපාරදෘශ්‍ය තීරුව"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "වීදුරු තීරුව"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "පැහැදිලි තීරුව"
+    "title": "තීරු පසුබිම"
   },
   "appearance.top-bar.indicators": {
-    "label": "තීරු දර්ශක"
+    "title": "තීරු දර්ශක"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ඔරලෝසුව"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "ඉහළ තීරුව"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "පහළ තීරුව"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "වම් තීරුව"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "දකුණු තීරුව"
-  },
   "appearance.windows.corners": {
-    "label": "කවුළු කොන්"
+    "title": "කවුළු කොන්"
   },
   "appearance.windows.corners.theme": {
-    "label": "තේමා කොන්"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "තියුණු කොන්"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "වටකුරු කොන්"
+    "label": "තේමාව"
   },
   "appearance.windows.transparency": {
-    "label": "කවුළු අපාරදෘශ්‍යතාව"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "අපාරදෘශ්‍ය කවුළු"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "පාරදෘශ්‍ය කවුළු"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "වීදුරු කවුළු"
+    "title": "කවුළු අපාරදෘශ්‍යතාව"
   },
   "appearance.branding.screensaver": {
     "label": "තිර ආරක්ෂකය"
@@ -213,19 +186,7 @@
     "label": "ඩොක්"
   },
   "appearance.dock.position": {
-    "label": "Dock පිහිටුම"
-  },
-  "appearance.dock.position.top": {
-    "label": "ඉහළ Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "පහළ Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "වම් Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "දකුණු Dock"
+    "title": "Dock පිහිටුම"
   },
   "appearance.workspace-layout": {
     "label": "වැඩබිම් සැකැස්ම",
@@ -331,10 +292,7 @@
     "label": "ලබාගන්න"
   },
   "trigger.tests.network-speedtest": {
-    "label": "ජාල වේග පරීක්ෂණය"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "තැටි වේග පරීක්ෂණය"
+    "label": "ජාලය"
   },
   "setup.input": {
     "label": "ආදානය"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "ප්ලගීන"
   },
-  "setup.plugin.enable": {
-    "label": "ප්ලගීනය සක්‍රිය කරන්න"
-  },
-  "setup.plugin.disable": {
-    "label": "ප්ලගීනය අක්‍රිය කරන්න"
-  },
-  "setup.plugin.add": {
-    "label": "ප්ලගීනය එක් කරන්න"
-  },
-  "setup.plugin.clone": {
-    "label": "ප්ලගීනය ක්ලෝන කරන්න"
-  },
   "setup.plugin.remove": {
-    "label": "ප්ලගීනය ඉවත් කරන්න"
+    "label": "ඉවත් කරන්න"
   },
   "setup.security": {
     "label": "ආරක්ෂාව"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "සංස්කාරකය"
   },
-  "install.style": {
-    "label": "විලාසය"
-  },
-  "install.style.theme": {
-    "label": "තේමාව"
-  },
-  "install.style.background": {
-    "label": "පසුබිම"
-  },
-  "install.style.font": {
-    "label": "ෆොන්ටය"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "ඩික්ටේෂනය"
   },
   "remove.service": {
-    "label": "සේවා",
+    "label": "සේවාව",
     "title": "ඉවත් කරන්න"
   },
   "remove.development": {
     "label": "සංවර්ධනය",
     "title": "ඉවත් කරන්න"
-  },
-  "remove.theme": {
-    "label": "තේමාව"
   },
   "remove.gaming": {
     "label": "ක්‍රීඩා",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox පාලක (󰂯)"
+    "label": "Xbox පාලක"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "වින්‍යාසය",
     "title": "පෙරනිමියට යළි සකසන්න"
   },
-  "update.themes": {
-    "label": "අමතර තේමා"
-  },
   "update.process": {
     "label": "ක්‍රියාවලිය",
     "title": "නැවත අරඹන්න"
@@ -990,12 +918,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ට්‍රැක්පෑඩය"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "ජනෙල හිඩැස් සක්‍රිය"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "ජනෙල හිඩැස් අක්‍රිය"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-ජනෙල අනුපාතය සක්‍රිය"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "යතුරු බැඳීම්"
   },
-  "setup.keyboard.inputs": {
-    "label": "යතුරුපුවරු ආදාන"
-  },
   "setup.keyboard.input-methods": {
     "label": "ආදාන ක්‍රම"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "අයිකන"
   },
-  "install.style.icons": {
-    "label": "අයිකන"
+  "appearance.cursors.choose": {
+    "label": "තෝරන්න"
   },
-  "remove.icons": {
-    "label": "අයිකන"
+  "appearance.cursors.install": {
+    "label": "ස්ථාපනය"
   },
-  "update.icons": {
-    "label": "අමතර අයිකන"
+  "appearance.cursors.remove": {
+    "label": "ඉවත් කරන්න"
+  },
+  "appearance.icons.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.icons.install": {
+    "label": "ස්ථාපනය"
+  },
+  "appearance.icons.update": {
+    "label": "යාවත්කාලීන"
+  },
+  "appearance.icons.remove": {
+    "label": "ඉවත් කරන්න"
   },
   "system.firmware": {
     "label": "BIOS වෙත නැවත අරඹන්න",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes ක්‍රීඩාව"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes ක්‍රීඩා"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1370,9 +1298,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock දෘශ්‍යතාව"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "ඩොක් එක පෙන්වන්න"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "යෙදුමේදී ඩොක් එක සඟවන්න"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "ඩොක් එක සඟවන්න"
+    "title": "Dock දෘශ්‍යතාව"
   },
   "update.config.dock": {
     "label": "ඩොක්"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "ඩොක් එක අක්‍රිය කරන්න"
   },
   "update.process.browser": {
     "label": "බ්‍රවුසරය"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "චීනය"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock පසුබිම"
-  },
-  "appearance.dock.background.clear": {
-    "label": "විනිවිද Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "වීදුරුමය Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "ස්වයංක්‍රීය Dock"
+    "title": "Dock පසුබිම"
   },
   "system.tiny": {
     "label": "Tiny වෙත නැවත අරඹන්න",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH යතුර GitHub වෙත ප්‍රකාශ කරන්න",
     "description": "මෙම පරිගණකයේ SSH යතුර සාදා GitHub වෙත එක් කරන්න"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub හි SSH යතුර අවලංගු කරන්න",
     "description": "මෙම හෝ නැතිවූ පරිගණකයක SSH යතුර GitHub වෙතින් මකන්න"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHub වෙතින් SSH යතුරු සමමුහුර්ත කරන්න",
     "description": "GitHub හි SSH යතුරුවලට මෙහි පිවිසීමට ඉඩ දෙන්න, එහි ඉවත් කළ ඒවා අත්හරින්න"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH පිවිසුම්වලට ඉඩ දෙන්න",
     "description": "බලයලත් යතුරකින් SSH හරහා වෙනත් පරිගණකවලට මෙයට පිවිසීමට ඉඩ දෙන්න"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH පිවිසුම් නවත්වන්න",
     "description": "SSH සේවාදායකය අක්‍රිය කර එහි port එක වසන්න"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH එක TPM වෙත මාරු කරන්න",
     "description": "gcr හි SSH agent එක මෙම පරිගණකයේ යතුර රඳවා ඇති TPM agent එකෙන් ප්‍රතිස්ථාපනය කරන්න"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH Agent අක්‍රිය කරන්න",
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "පිරිමියා"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "තැටි අගුළු",
+    "description": "TPM ආරක්ෂක චිපය භාවිතා කර, මෙම පරිගණකයේදී පමණක් තැටිය විවෘත කළ හැකි ලෙස සකසන්න"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice මොළය"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice ස්ථාපනය"
+    "label": "ස්ථාපනය"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM සුසර කිරීම",
     "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "තෝරන්න"
+  },
+  "appearance.background.install": {
+    "label": "ස්ථාපනය"
   },
   "appearance.background.loops": {
     "label": "ලූප",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "කර්සර්"
-  },
-  "install.style.cursors": {
-    "label": "කර්සර්"
-  },
-  "remove.cursors": {
     "label": "කර්සර්"
   }
 }

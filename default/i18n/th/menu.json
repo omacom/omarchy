@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "ธีม"
   },
+  "appearance.theme.choose": {
+    "label": "เลือก"
+  },
+  "appearance.theme.install": {
+    "label": "ติดตั้ง"
+  },
+  "appearance.theme.update": {
+    "label": "อัปเดต"
+  },
+  "appearance.theme.remove": {
+    "label": "นำออก"
+  },
   "appearance.background": {
     "label": "พื้นหลัง"
   },
   "appearance.font": {
     "label": "ฟอนต์"
   },
+  "appearance.font.install": {
+    "label": "ติดตั้ง"
+  },
   "appearance.top-bar": {
     "label": "แถบเมนู"
   },
-  "appearance.top-bar.hide": {
-    "label": "ซ่อนแถบ"
-  },
-  "appearance.top-bar.show": {
-    "label": "แสดงแถบ"
-  },
   "appearance.top-bar.position": {
-    "label": "ตำแหน่งแถบ"
+    "title": "ตำแหน่งแถบ"
   },
   "appearance.top-bar.background": {
-    "label": "พื้นหลังแถบ"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "แถบทึบ"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "แถบกระจก"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "แถบใส"
+    "title": "พื้นหลังแถบ"
   },
   "appearance.top-bar.indicators": {
-    "label": "ตัวชี้วัดแถบ"
+    "title": "ตัวชี้วัดแถบ"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "นาฬิกา"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "แถบบน"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "แถบล่าง"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "แถบซ้าย"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "แถบขวา"
-  },
   "appearance.windows.corners": {
-    "label": "มุมหน้าต่าง"
+    "title": "มุมหน้าต่าง"
   },
   "appearance.windows.corners.theme": {
-    "label": "มุมตามธีม"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "มุมแหลม"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "มุมโค้ง"
+    "label": "ธีม"
   },
   "appearance.windows.transparency": {
-    "label": "ความทึบหน้าต่าง"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "หน้าต่างทึบ"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "หน้าต่างใส"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "หน้าต่างกระจก"
+    "title": "ความทึบหน้าต่าง"
   },
   "appearance.branding.screensaver": {
     "label": "พักหน้าจอ"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "ตำแหน่ง Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock บน"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock ล่าง"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock ซ้าย"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock ขวา"
+    "title": "ตำแหน่ง Dock"
   },
   "appearance.workspace-layout": {
     "label": "เค้าโครงพื้นที่งาน",
@@ -331,10 +292,7 @@
     "label": "รับ"
   },
   "trigger.tests.network-speedtest": {
-    "label": "ทดสอบความเร็วเครือข่าย"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "ทดสอบความเร็วดิสก์"
+    "label": "เครือข่าย"
   },
   "setup.input": {
     "label": "อินพุต"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "ปลั๊กอิน"
   },
-  "setup.plugin.enable": {
-    "label": "เปิดปลั๊กอิน"
-  },
-  "setup.plugin.disable": {
-    "label": "ปิดปลั๊กอิน"
-  },
-  "setup.plugin.add": {
-    "label": "เพิ่มปลั๊กอิน"
-  },
-  "setup.plugin.clone": {
-    "label": "โคลนปลั๊กอิน"
-  },
   "setup.plugin.remove": {
-    "label": "นำปลั๊กอินออก"
+    "label": "นำออก"
   },
   "setup.security": {
     "label": "ความปลอดภัย"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "ตัวแก้ไข"
   },
-  "install.style": {
-    "label": "สไตล์"
-  },
-  "install.style.theme": {
-    "label": "ธีม"
-  },
-  "install.style.background": {
-    "label": "พื้นหลัง"
-  },
-  "install.style.font": {
-    "label": "ฟอนต์"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +692,6 @@
     "label": "การพัฒนา",
     "title": "นำออก"
   },
-  "remove.theme": {
-    "label": "ธีม"
-  },
   "remove.gaming": {
     "label": "เกม",
     "title": "นำออก"
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox Controllers (󰂯)"
+    "label": "Xbox Controllers"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "การตั้งค่า",
     "title": "รีเซ็ตเป็นค่าเริ่มต้น"
   },
-  "update.themes": {
-    "label": "ธีมเสริม"
-  },
   "update.process": {
     "label": "โปรเซส",
     "title": "รีสตาร์ต"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "หน้าต่าง"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "เปิดช่องว่างหน้าต่าง"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "ปิดช่องว่างหน้าต่าง"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "เปิดสัดส่วนหน้าต่างเดียว"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "ปุ่มลัด"
   },
-  "setup.keyboard.inputs": {
-    "label": "อินพุตคีย์บอร์ด"
-  },
   "setup.keyboard.input-methods": {
     "label": "วิธีป้อนข้อมูล"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "ไอคอน"
   },
-  "install.style.icons": {
-    "label": "ไอคอน"
+  "appearance.cursors.choose": {
+    "label": "เลือก"
   },
-  "remove.icons": {
-    "label": "ไอคอน"
+  "appearance.cursors.install": {
+    "label": "ติดตั้ง"
   },
-  "update.icons": {
-    "label": "ไอคอนเพิ่มเติม"
+  "appearance.cursors.remove": {
+    "label": "นำออก"
+  },
+  "appearance.icons.choose": {
+    "label": "เลือก"
+  },
+  "appearance.icons.install": {
+    "label": "ติดตั้ง"
+  },
+  "appearance.icons.update": {
+    "label": "อัปเดต"
+  },
+  "appearance.icons.remove": {
+    "label": "นำออก"
   },
   "system.firmware": {
     "label": "รีบูตเข้า BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "เกม Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "เกม Game Vibes"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "การแสดงผล Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "แสดง Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "ซ่อน Dock เมื่อเปิดแอป"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "ซ่อน Dock"
+    "title": "การแสดงผล Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "ปิดใช้งาน Dock"
   },
   "update.process.browser": {
     "label": "เบราว์เซอร์"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "จีน"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "พื้นหลัง Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock โปร่งใส"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock แบบกระจก"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock อัตโนมัติ"
+    "title": "พื้นหลัง Dock"
   },
   "system.tiny": {
     "label": "รีบูตเข้า Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "เผยแพร่คีย์ SSH ไป GitHub",
     "description": "สร้างคีย์ SSH ของเครื่องนี้และเพิ่มไปยัง GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "เพิกถอนคีย์ SSH บน GitHub",
     "description": "ลบคีย์ SSH ของเครื่องนี้หรือเครื่องที่สูญหายออกจาก GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "ซิงค์คีย์ SSH จาก GitHub",
     "description": "ให้คีย์ SSH บน GitHub ใช้เข้าสู่ระบบเครื่องนี้ได้ และนำคีย์ที่ถูกลบที่นั่นออก"
   },
   "setup.security.ssh.sshd": {
-    "label": "อนุญาตเข้าสู่ระบบ SSH",
     "description": "ให้เครื่องอื่นเข้าสู่ระบบเครื่องนี้ผ่าน SSH ด้วยคีย์ที่ได้รับอนุญาต"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "หยุดเข้าสู่ระบบ SSH",
     "description": "ปิดเซิร์ฟเวอร์ SSH และปิดพอร์ต"
   },
   "setup.security.ssh.switch": {
-    "label": "เปลี่ยน SSH ไปใช้ TPM",
     "description": "แทนที่ SSH agent ของ gcr ด้วย TPM agent ที่เก็บคีย์ของเครื่องนี้"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "ปิด gcr SSH Agent",
     "description": "หยุด SSH agent ของ gcr เพื่อให้ SSH ใช้ agent ที่คุณตั้งค่าเอง"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "ผู้ชาย"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ล็อกดิสก์",
+    "description": "ให้ดิสก์เปิดได้เฉพาะในคอมพิวเตอร์เครื่องนี้ โดยใช้ชิปรักษาความปลอดภัย TPM"
   },
   "setup.default.voice-brain": {
     "label": "สมองเสียง Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "ติดตั้ง Omavoice"
+    "label": "ติดตั้ง"
   },
   "update.hardware.ram-tuning": {
     "label": "ปรับจูน RAM",
     "description": "ปรับจูน zram, การคืนหน่วยความจำ และหน่วยความจำ GPU ใหม่ตาม RAM ที่ติดตั้ง"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "เลือก"
+  },
+  "appearance.background.install": {
+    "label": "ติดตั้ง"
   },
   "appearance.background.loops": {
     "label": "ลูป",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "เคอร์เซอร์"
-  },
-  "install.style.cursors": {
-    "label": "เคอร์เซอร์"
-  },
-  "remove.cursors": {
     "label": "เคอร์เซอร์"
   }
 }

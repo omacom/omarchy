@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "تم"
   },
+  "appearance.theme.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.theme.install": {
+    "label": "نصب"
+  },
+  "appearance.theme.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.theme.remove": {
+    "label": "حذف"
+  },
   "appearance.background": {
     "label": "پس‌زمینه"
   },
   "appearance.font": {
     "label": "قلم"
   },
+  "appearance.font.install": {
+    "label": "نصب"
+  },
   "appearance.top-bar": {
     "label": "نوار منو"
   },
-  "appearance.top-bar.hide": {
-    "label": "پنهان کردن نوار"
-  },
-  "appearance.top-bar.show": {
-    "label": "نمایش نوار"
-  },
   "appearance.top-bar.position": {
-    "label": "موقعیت نوار"
+    "title": "موقعیت نوار"
   },
   "appearance.top-bar.background": {
-    "label": "پس‌زمینه نوار"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "نوار مات"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "نوار شیشه‌ای"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "نوار شفاف"
+    "title": "پس‌زمینه نوار"
   },
   "appearance.top-bar.indicators": {
-    "label": "نشانگرهای نوار"
+    "title": "نشانگرهای نوار"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "ساعت"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "نوار بالا"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "نوار پایین"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "نوار چپ"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "نوار راست"
-  },
   "appearance.windows.corners": {
-    "label": "گوشه‌های پنجره"
+    "title": "گوشه‌های پنجره"
   },
   "appearance.windows.corners.theme": {
-    "label": "گوشه‌های تم"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "گوشه‌های تیز"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "گوشه‌های گرد"
+    "label": "تم"
   },
   "appearance.windows.transparency": {
-    "label": "کدری پنجره"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "پنجره‌های مات"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "پنجره‌های شفاف"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "پنجره‌های شیشه‌ای"
+    "title": "کدری پنجره"
   },
   "appearance.branding.screensaver": {
     "label": "محافظ صفحه"
@@ -213,19 +186,7 @@
     "label": "داک"
   },
   "appearance.dock.position": {
-    "label": "موقعیت داک"
-  },
-  "appearance.dock.position.top": {
-    "label": "داک بالا"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "داک پایین"
-  },
-  "appearance.dock.position.left": {
-    "label": "داک چپ"
-  },
-  "appearance.dock.position.right": {
-    "label": "داک راست"
+    "title": "موقعیت داک"
   },
   "appearance.workspace-layout": {
     "label": "چیدمان فضای کاری",
@@ -331,10 +292,7 @@
     "label": "دریافت"
   },
   "trigger.tests.network-speedtest": {
-    "label": "تست سرعت شبکه"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "تست سرعت دیسک"
+    "label": "شبکه"
   },
   "setup.input": {
     "label": "ورودی"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "افزونه‌ها"
   },
-  "setup.plugin.enable": {
-    "label": "فعال کردن افزونه"
-  },
-  "setup.plugin.disable": {
-    "label": "غیرفعال کردن افزونه"
-  },
-  "setup.plugin.add": {
-    "label": "افزودن افزونه"
-  },
-  "setup.plugin.clone": {
-    "label": "کپی افزونه"
-  },
   "setup.plugin.remove": {
-    "label": "حذف افزونه"
+    "label": "حذف"
   },
   "setup.security": {
     "label": "امنیت"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "ویرایشگر"
   },
-  "install.style": {
-    "label": "ظاهر"
-  },
-  "install.style.theme": {
-    "label": "تم"
-  },
-  "install.style.background": {
-    "label": "پس‌زمینه"
-  },
-  "install.style.font": {
-    "label": "قلم"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "دیکته"
   },
   "remove.service": {
-    "label": "سرویس‌ها",
+    "label": "سرویس",
     "title": "حذف"
   },
   "remove.development": {
     "label": "توسعه",
     "title": "حذف"
-  },
-  "remove.theme": {
-    "label": "تم"
   },
   "remove.gaming": {
     "label": "بازی",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "کنترلرهای Xbox (󰂯)"
+    "label": "کنترلرهای Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "پیکربندی",
     "title": "بازنشانی به پیش‌فرض"
   },
-  "update.themes": {
-    "label": "تم‌های اضافی"
-  },
   "update.process": {
     "label": "فرایند",
     "title": "راه‌اندازی مجدد"
@@ -990,12 +918,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ترک‌پد"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "فاصله پنجره‌ها روشن"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "فاصله پنجره‌ها خاموش"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "نسبت تک‌پنجره روشن"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "میانبرها"
   },
-  "setup.keyboard.inputs": {
-    "label": "ورودی‌های صفحه‌کلید"
-  },
   "setup.keyboard.input-methods": {
     "label": "روش‌های ورودی"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "آیکون‌ها"
   },
-  "install.style.icons": {
-    "label": "آیکون‌ها"
+  "appearance.cursors.choose": {
+    "label": "انتخاب"
   },
-  "remove.icons": {
-    "label": "آیکون‌ها"
+  "appearance.cursors.install": {
+    "label": "نصب"
   },
-  "update.icons": {
-    "label": "آیکون‌های اضافی"
+  "appearance.cursors.remove": {
+    "label": "حذف"
+  },
+  "appearance.icons.choose": {
+    "label": "انتخاب"
+  },
+  "appearance.icons.install": {
+    "label": "نصب"
+  },
+  "appearance.icons.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.icons.remove": {
+    "label": "حذف"
   },
   "system.firmware": {
     "label": "راه‌اندازی مجدد به BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "بازی Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "بازی‌های Game Vibes"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "نمایش Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "نمایش داک"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "مخفی‌سازی با برنامه"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "پنهان‌کردن داک"
+    "title": "نمایش Dock"
   },
   "update.config.dock": {
     "label": "داک"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "غیرفعال‌کردن داک"
   },
   "update.process.browser": {
     "label": "مرورگر"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "چین"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "پس‌زمینه Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock شفاف"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock شیشه‌ای"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock خودکار"
+    "title": "پس‌زمینه Dock"
   },
   "system.tiny": {
     "label": "راه‌اندازی مجدد در Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "انتشار کلید SSH در GitHub",
     "description": "ساخت کلید SSH این رایانه و افزودن آن به GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "لغو کلید SSH در GitHub",
     "description": "حذف کلید SSH این رایانه یا یک رایانهٔ گم‌شده از GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "همگام‌سازی کلیدهای SSH از GitHub",
     "description": "اجازهٔ ورود به کلیدهای SSH موجود در GitHub و حذف کلیدهای حذف‌شده از آنجا"
   },
   "setup.security.ssh.sshd": {
-    "label": "اجازهٔ ورود با SSH",
     "description": "اجازهٔ ورود رایانه‌های دیگر به این رایانه از طریق SSH با یک کلید مجاز"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "توقف ورود با SSH",
     "description": "خاموش کردن سرور SSH و بستن درگاه آن"
   },
   "setup.security.ssh.switch": {
-    "label": "تغییر SSH به TPM",
     "description": "جایگزینی عامل SSH ‏gcr با عامل TPM که کلید این رایانه را نگه می‌دارد"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "خاموش کردن عامل SSH ‏gcr",
     "description": "توقف عامل SSH ‏gcr تا SSH از عاملی که خودتان راه‌اندازی کرده‌اید استفاده کند"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "مرد"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "قفل دیسک",
+    "description": "با تراشهٔ امنیتی TPM، دیسک را فقط در همین رایانه قابل‌بازشدن کنید"
   },
   "setup.default.voice-brain": {
     "label": "مغز Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "نصب Omavoice"
+    "label": "نصب"
   },
   "update.hardware.ram-tuning": {
     "label": "تنظیم RAM",
     "description": "بازتنظیم zram، بازیابی حافظه و حافظه GPU بر اساس RAM نصب‌شده"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "انتخاب"
+  },
+  "appearance.background.install": {
+    "label": "نصب"
   },
   "appearance.background.loops": {
     "label": "حلقه‌ها",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "نشانگرها"
-  },
-  "install.style.cursors": {
-    "label": "نشانگرها"
-  },
-  "remove.cursors": {
     "label": "نشانگرها"
   }
 }

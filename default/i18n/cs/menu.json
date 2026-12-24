@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Motiv"
   },
+  "appearance.theme.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.theme.install": {
+    "label": "Instalovat"
+  },
+  "appearance.theme.update": {
+    "label": "Aktualizovat"
+  },
+  "appearance.theme.remove": {
+    "label": "Odebrat"
+  },
   "appearance.background": {
     "label": "Pozadí"
   },
   "appearance.font": {
     "label": "Písmo"
   },
+  "appearance.font.install": {
+    "label": "Instalovat"
+  },
   "appearance.top-bar": {
     "label": "Panel"
   },
-  "appearance.top-bar.hide": {
-    "label": "Skrýt panel"
-  },
-  "appearance.top-bar.show": {
-    "label": "Zobrazit panel"
-  },
   "appearance.top-bar.position": {
-    "label": "Poloha panelu"
+    "title": "Poloha panelu"
   },
   "appearance.top-bar.background": {
-    "label": "Pozadí panelu"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Neprůhledný panel"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Skleněný panel"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Průhledný panel"
+    "title": "Pozadí panelu"
   },
   "appearance.top-bar.indicators": {
-    "label": "Ukazatele panelu"
+    "title": "Ukazatele panelu"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Hodiny"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Panel nahoře"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Panel dole"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Panel vlevo"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Panel vpravo"
-  },
   "appearance.windows.corners": {
-    "label": "Rohy oken"
+    "title": "Rohy oken"
   },
   "appearance.windows.corners.theme": {
-    "label": "Rohy podle motivu"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Ostré rohy"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Zaoblené rohy"
+    "label": "Motiv"
   },
   "appearance.windows.transparency": {
-    "label": "Průhlednost oken"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Neprůhledná okna"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Průhledná okna"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Skleněná okna"
+    "title": "Průhlednost oken"
   },
   "appearance.branding.screensaver": {
     "label": "Spořič obrazovky"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Poloha Docku"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock nahoře"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock dole"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock vlevo"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock vpravo"
+    "title": "Poloha Docku"
   },
   "appearance.workspace-layout": {
     "label": "Rozložení plochy",
@@ -331,10 +292,7 @@
     "label": "Přijmout"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test rychlosti sítě"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test rychlosti disku"
+    "label": "Síť"
   },
   "setup.input": {
     "label": "Vstup"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Pluginy"
   },
-  "setup.plugin.enable": {
-    "label": "Povolit plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Zakázat plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Přidat plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Klonovat plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Odebrat plugin"
+    "label": "Odebrat"
   },
   "setup.security": {
     "label": "Zabezpečení"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Styl"
-  },
-  "install.style.theme": {
-    "label": "Motiv"
-  },
-  "install.style.background": {
-    "label": "Pozadí"
-  },
-  "install.style.font": {
-    "label": "Písmo"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Diktování"
   },
   "remove.service": {
-    "label": "Služby",
+    "label": "Služba",
     "title": "Odebrat"
   },
   "remove.development": {
     "label": "Vývoj",
     "title": "Odebrat"
-  },
-  "remove.theme": {
-    "label": "Motiv"
   },
   "remove.gaming": {
     "label": "Hry",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Ovladače Xbox (󰂯)"
+    "label": "Ovladače Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Konfigurace",
     "title": "Obnovit výchozí"
   },
-  "update.themes": {
-    "label": "Další motivy"
-  },
   "update.process": {
     "label": "Proces",
     "title": "Restartovat"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Okna"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Mezery oken zapnuté"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Mezery oken vypnuté"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Poměr 1 okna zapnutý"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Klávesové zkratky"
   },
-  "setup.keyboard.inputs": {
-    "label": "Vstupy klávesnice"
-  },
   "setup.keyboard.input-methods": {
     "label": "Vstupní metody"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Ikony"
   },
-  "install.style.icons": {
-    "label": "Ikony"
+  "appearance.cursors.choose": {
+    "label": "Vybrat"
   },
-  "remove.icons": {
-    "label": "Ikony"
+  "appearance.cursors.install": {
+    "label": "Instalovat"
   },
-  "update.icons": {
-    "label": "Ikony navíc"
+  "appearance.cursors.remove": {
+    "label": "Odebrat"
+  },
+  "appearance.icons.choose": {
+    "label": "Vybrat"
+  },
+  "appearance.icons.install": {
+    "label": "Instalovat"
+  },
+  "appearance.icons.update": {
+    "label": "Aktualizovat"
+  },
+  "appearance.icons.remove": {
+    "label": "Odebrat"
   },
   "system.firmware": {
     "label": "Restart do BIOSu",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Hra Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Hry Game Vibes"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1364,9 +1292,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Viditelnost doku"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Zobrazit dok"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Skrýt při aplikaci"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Skrýt dok"
+    "title": "Viditelnost doku"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Vypnout dok"
   },
   "update.process.browser": {
     "label": "Prohlížeč"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Čína"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Pozadí doku"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Průhledný dok"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Skleněný dok"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatický dok"
+    "title": "Pozadí doku"
   },
   "system.tiny": {
     "label": "Restart do Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Zveřejnit klíč SSH na GitHubu",
     "description": "Vytvořit SSH klíč tohoto počítače a přidat ho na GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Zrušit klíč SSH na GitHubu",
     "description": "Smazat z GitHubu SSH klíč tohoto nebo ztraceného počítače"
   },
   "setup.security.ssh.sync": {
-    "label": "Synchronizovat klíče SSH z GitHubu",
     "description": "Umožnit zde přihlášení klíčům SSH z GitHubu a odebrat ty tam odstraněné"
   },
   "setup.security.ssh.sshd": {
-    "label": "Povolit přihlášení SSH",
     "description": "Umožnit ostatním počítačům přihlášení k tomuto počítači přes SSH autorizovaným klíčem"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Zastavit přihlášení SSH",
     "description": "Vypnout server SSH a zavřít jeho port"
   },
   "setup.security.ssh.switch": {
-    "label": "Přepnout SSH na TPM",
     "description": "Nahradit agenta SSH gcr agentem TPM, který uchovává klíč tohoto počítače"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Vypnout agenta SSH gcr",
     "description": "Zastavit agenta SSH gcr, aby SSH používalo vámi nastaveného agenta"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Muž"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Zámek disku",
+    "description": "Disk se odemkne jen v tomto počítači pomocí bezpečnostního čipu TPM"
   },
   "setup.default.voice-brain": {
     "label": "Mozek Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Nainstalovat Omavoice"
+    "label": "Instalovat"
   },
   "update.hardware.ram-tuning": {
     "label": "Ladění RAM",
     "description": "Znovu nastavit zram, reclaim a paměť GPU podle nainstalované RAM"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Vybrat"
+  },
+  "appearance.background.install": {
+    "label": "Instalovat"
   },
   "appearance.background.loops": {
     "label": "Smyčky",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kurzory"
-  },
-  "install.style.cursors": {
-    "label": "Kurzory"
-  },
-  "remove.cursors": {
     "label": "Kurzory"
   }
 }

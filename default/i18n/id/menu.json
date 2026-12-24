@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Pilih"
+  },
+  "appearance.theme.install": {
+    "label": "Pasang"
+  },
+  "appearance.theme.update": {
+    "label": "Perbarui"
+  },
+  "appearance.theme.remove": {
+    "label": "Hapus"
+  },
   "appearance.background": {
     "label": "Latar Belakang"
   },
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font.install": {
+    "label": "Pasang"
+  },
   "appearance.top-bar": {
     "label": "Bilah Menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Sembunyikan Bilah"
-  },
-  "appearance.top-bar.show": {
-    "label": "Tampilkan Bilah"
-  },
   "appearance.top-bar.position": {
-    "label": "Posisi Bilah"
+    "title": "Posisi Bilah"
   },
   "appearance.top-bar.background": {
-    "label": "Latar Bilah"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Bilah Pekat"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Bilah Kaca"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Bilah Bening"
+    "title": "Latar Bilah"
   },
   "appearance.top-bar.indicators": {
-    "label": "Indikator Bilah"
+    "title": "Indikator Bilah"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Jam"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Bilah Atas"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Bilah Bawah"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Bilah Kiri"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Bilah Kanan"
-  },
   "appearance.windows.corners": {
-    "label": "Sudut Jendela"
+    "title": "Sudut Jendela"
   },
   "appearance.windows.corners.theme": {
-    "label": "Sudut Tema"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Sudut Tajam"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Sudut Melengkung"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Opasitas Jendela"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Jendela Pekat"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Jendela Transparan"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Jendela Kaca"
+    "title": "Opasitas Jendela"
   },
   "appearance.branding.screensaver": {
     "label": "Penghemat Layar"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Posisi Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock Atas"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock Bawah"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock Kiri"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock Kanan"
+    "title": "Posisi Dock"
   },
   "appearance.workspace-layout": {
     "label": "Tata Letak Ruang Kerja",
@@ -331,10 +292,7 @@
     "label": "Terima"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Uji Kecepatan Jaringan"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Uji Kecepatan Disk"
+    "label": "Jaringan"
   },
   "setup.input": {
     "label": "Masukan"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "Aktifkan Plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Nonaktifkan Plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Tambah Plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Kloning Plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Hapus Plugin"
+    "label": "Hapus"
   },
   "setup.security": {
     "label": "Keamanan"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Gaya"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Latar Belakang"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +692,6 @@
     "label": "Pengembangan",
     "title": "Hapus"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Game",
     "title": "Hapus"
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Kontroler Xbox (󰂯)"
+    "label": "Kontroler Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -929,9 +860,6 @@
   "update.config": {
     "label": "Konfigurasi",
     "title": "Atur Ulang ke Bawaan"
-  },
-  "update.themes": {
-    "label": "Tema Tambahan"
   },
   "update.process": {
     "label": "Proses",
@@ -1044,12 +972,6 @@
   "appearance.windows": {
     "label": "Jendela"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Celah Jendela Aktif"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Celah Jendela Nonaktif"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Rasio 1 Jendela Aktif"
   },
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Pintasan Tombol"
   },
-  "setup.keyboard.inputs": {
-    "label": "Masukan Keyboard"
-  },
   "setup.keyboard.input-methods": {
     "label": "Metode Masukan"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Ikon"
   },
-  "install.style.icons": {
-    "label": "Ikon"
+  "appearance.cursors.choose": {
+    "label": "Pilih"
   },
-  "remove.icons": {
-    "label": "Ikon"
+  "appearance.cursors.install": {
+    "label": "Pasang"
   },
-  "update.icons": {
-    "label": "Ikon Tambahan"
+  "appearance.cursors.remove": {
+    "label": "Hapus"
+  },
+  "appearance.icons.choose": {
+    "label": "Pilih"
+  },
+  "appearance.icons.install": {
+    "label": "Pasang"
+  },
+  "appearance.icons.update": {
+    "label": "Perbarui"
+  },
+  "appearance.icons.remove": {
+    "label": "Hapus"
   },
   "system.firmware": {
     "label": "Mulai ulang ke BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Game"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1310,9 +1238,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Visibilitas Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Tampilkan Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Sembunyikan saat Aplikasi Dibuka"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Sembunyikan Dock"
+    "title": "Visibilitas Dock"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Nonaktifkan Dock"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Tiongkok"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Latar Belakang Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock Bening"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock Kaca"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock Otomatis"
+    "title": "Latar Belakang Dock"
   },
   "system.tiny": {
     "label": "Mulai Ulang ke Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publikasikan Kunci SSH ke GitHub",
     "description": "Buat kunci SSH komputer ini dan tambahkan ke GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Cabut Kunci SSH di GitHub",
     "description": "Hapus kunci SSH komputer ini atau komputer yang hilang dari GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sinkronkan Kunci SSH dari GitHub",
     "description": "Izinkan kunci SSH di GitHub untuk masuk di sini, dan hapus yang sudah dihapus di sana"
   },
   "setup.security.ssh.sshd": {
-    "label": "Izinkan Login SSH",
     "description": "Izinkan komputer lain masuk ke komputer ini melalui SSH dengan kunci yang diizinkan"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Hentikan Login SSH",
     "description": "Matikan server SSH dan tutup port-nya"
   },
   "setup.security.ssh.switch": {
-    "label": "Alihkan SSH ke TPM",
     "description": "Ganti agen SSH gcr dengan agen TPM yang menyimpan kunci komputer ini"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Matikan Agen SSH gcr",
     "description": "Hentikan agen SSH gcr agar SSH menggunakan agen yang Anda atur sendiri"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Laki-laki"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Kunci Disk",
+    "description": "Buat disk hanya bisa dibuka di komputer ini, menggunakan chip keamanan TPM-nya"
   },
   "setup.default.voice-brain": {
     "label": "Otak Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Instal Omavoice"
+    "label": "Pasang"
   },
   "update.hardware.ram-tuning": {
     "label": "Penyetelan RAM",
     "description": "Setel ulang zram, reclaim, dan memori GPU sesuai RAM terpasang"
   },
-  "install.phone": {
-    "label": "Phone"
-  },
-  "remove.phone": {
-    "label": "Phone"
-  },
   "appearance.background.choose": {
     "label": "Pilih"
+  },
+  "appearance.background.install": {
+    "label": "Pasang"
   },
   "appearance.background.loops": {
     "label": "Loop",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "Kursor"
-  },
-  "install.style.cursors": {
-    "label": "Kursor"
-  },
-  "remove.cursors": {
     "label": "Kursor"
   }
 }

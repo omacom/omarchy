@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Seç"
+  },
+  "appearance.theme.install": {
+    "label": "Kur"
+  },
+  "appearance.theme.update": {
+    "label": "Güncelle"
+  },
+  "appearance.theme.remove": {
+    "label": "Kaldır"
+  },
   "appearance.background": {
     "label": "Arka Plan"
   },
   "appearance.font": {
     "label": "Yazı Tipi"
   },
+  "appearance.font.install": {
+    "label": "Kur"
+  },
   "appearance.top-bar": {
     "label": "Menü Çubuğu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Çubuğu Gizle"
-  },
-  "appearance.top-bar.show": {
-    "label": "Çubuğu Göster"
-  },
   "appearance.top-bar.position": {
-    "label": "Çubuk Konumu"
+    "title": "Çubuk Konumu"
   },
   "appearance.top-bar.background": {
-    "label": "Çubuk Arka Planı"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Opak Çubuk"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Cam Çubuk"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Şeffaf Çubuk"
+    "title": "Çubuk Arka Planı"
   },
   "appearance.top-bar.indicators": {
-    "label": "Çubuk Göstergeleri"
+    "title": "Çubuk Göstergeleri"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Saat"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Üst Çubuk"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Alt Çubuk"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Sol Çubuk"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Sağ Çubuk"
-  },
   "appearance.windows.corners": {
-    "label": "Pencere Köşeleri"
+    "title": "Pencere Köşeleri"
   },
   "appearance.windows.corners.theme": {
-    "label": "Tema Köşeleri"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Keskin Köşeler"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Yuvarlak Köşeler"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Pencere Opaklığı"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Opak Pencereler"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Şeffaf Pencereler"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Cam Pencereler"
+    "title": "Pencere Opaklığı"
   },
   "appearance.branding.screensaver": {
     "label": "Ekran Koruyucu"
@@ -213,19 +186,7 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dock Konumu"
-  },
-  "appearance.dock.position.top": {
-    "label": "Üst Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Alt Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Sol Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Sağ Dock"
+    "title": "Dock Konumu"
   },
   "appearance.workspace-layout": {
     "label": "Çalışma Alanı Düzeni",
@@ -331,10 +292,7 @@
     "label": "Al"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Ağ Hız Testi"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "Disk Hız Testi"
+    "label": "Ağ"
   },
   "setup.input": {
     "label": "Girdi"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "Eklentiler"
   },
-  "setup.plugin.enable": {
-    "label": "Eklentiyi Etkinleştir"
-  },
-  "setup.plugin.disable": {
-    "label": "Eklentiyi Devre Dışı Bırak"
-  },
-  "setup.plugin.add": {
-    "label": "Eklenti Ekle"
-  },
-  "setup.plugin.clone": {
-    "label": "Eklentiyi Klonla"
-  },
   "setup.plugin.remove": {
-    "label": "Eklentiyi Kaldır"
+    "label": "Kaldır"
   },
   "setup.security": {
     "label": "Güvenlik"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "Editör"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Arka Plan"
-  },
-  "install.style.font": {
-    "label": "Yazı Tipi"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +685,12 @@
     "label": "Dikte"
   },
   "remove.service": {
-    "label": "Hizmetler",
+    "label": "Hizmet",
     "title": "Kaldır"
   },
   "remove.development": {
     "label": "Geliştirme",
     "title": "Kaldır"
-  },
-  "remove.theme": {
-    "label": "Tema"
   },
   "remove.gaming": {
     "label": "Oyun",
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox Kontrolcüleri (󰂯)"
+    "label": "Xbox Kontrolcüleri"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "Yapılandırma",
     "title": "Varsayılana sıfırla"
   },
-  "update.themes": {
-    "label": "Ek Temalar"
-  },
   "update.process": {
     "label": "Süreç",
     "title": "Yeniden Başlat"
@@ -999,12 +927,6 @@
   },
   "appearance.windows": {
     "label": "Pencereler"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Pencere Boşlukları Açık"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Pencere Boşlukları Kapalı"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Tek Pencere Oranı Açık"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "Tuş Atamaları"
   },
-  "setup.keyboard.inputs": {
-    "label": "Klavye Girdileri"
-  },
   "setup.keyboard.input-methods": {
     "label": "Girdi Yöntemleri"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "Simgeler"
   },
-  "install.style.icons": {
-    "label": "Simgeler"
+  "appearance.cursors.choose": {
+    "label": "Seç"
   },
-  "remove.icons": {
-    "label": "Simgeler"
+  "appearance.cursors.install": {
+    "label": "Kur"
   },
-  "update.icons": {
-    "label": "Ek Simgeler"
+  "appearance.cursors.remove": {
+    "label": "Kaldır"
+  },
+  "appearance.icons.choose": {
+    "label": "Seç"
+  },
+  "appearance.icons.install": {
+    "label": "Kur"
+  },
+  "appearance.icons.update": {
+    "label": "Güncelle"
+  },
+  "appearance.icons.remove": {
+    "label": "Kaldır"
   },
   "system.firmware": {
     "label": "BIOS'a Yeniden Başlat",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Oyunu"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Oyunları"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1310,9 +1238,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock Görünürlüğü"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Dock'u Göster"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Uygulamada Dock'u Gizle"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Dock'u Gizle"
+    "title": "Dock Görünürlüğü"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dock'u Kapat"
   },
   "update.process.browser": {
     "label": "Tarayıcı"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "Çin"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock Arka Planı"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Şeffaf Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Camsı Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Otomatik Dock"
+    "title": "Dock Arka Planı"
   },
   "system.tiny": {
     "label": "Tiny ile Yeniden Başlat",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH Anahtarını GitHub'da Yayımla",
     "description": "Bu bilgisayarın SSH anahtarını oluştur ve GitHub'a ekle"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub'daki SSH Anahtarını İptal Et",
     "description": "Bu veya kayıp bir bilgisayarın SSH anahtarını GitHub'dan sil"
   },
   "setup.security.ssh.sync": {
-    "label": "SSH Anahtarlarını GitHub ile Eşitle",
     "description": "GitHub'daki SSH anahtarlarının burada oturum açmasına izin ver ve orada kaldırılanları kaldır"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH Oturumlarına İzin Ver",
     "description": "Diğer bilgisayarların yetkili bir anahtarla SSH üzerinden bu bilgisayarda oturum açmasına izin ver"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH Oturumlarını Durdur",
     "description": "SSH sunucusunu kapat ve portunu kapat"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH'yi TPM'ye Geçir",
     "description": "gcr'nin SSH aracısını bu bilgisayarın anahtarını tutan TPM aracısıyla değiştir"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH Aracısını Kapat",
     "description": "gcr'nin SSH aracısını durdur, böylece SSH senin kurduğun bir aracıyı kullansın"
   },
   "appearance.voice-effect": {
@@ -1540,26 +1437,24 @@
     "label": "Erkek"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk Kilidi",
+    "description": "Diski yalnızca bu bilgisayarda, TPM güvenlik çipiyle açılacak şekilde ayarla"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice Beyni"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice'i Kur"
+    "label": "Kur"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM Ayarı",
     "description": "Takılı RAM için zram, bellek geri kazanımı ve GPU belleğini yeniden ayarla"
   },
-  "install.phone": {
-    "label": "Telefon"
-  },
-  "remove.phone": {
-    "label": "Telefon"
-  },
   "appearance.background.choose": {
     "label": "Seç"
+  },
+  "appearance.background.install": {
+    "label": "Kur"
   },
   "appearance.background.loops": {
     "label": "Döngüler",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "İmleçler"
-  },
-  "install.style.cursors": {
-    "label": "İmleçler"
-  },
-  "remove.cursors": {
     "label": "İmleçler"
   }
 }

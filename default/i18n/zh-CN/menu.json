@@ -71,38 +71,38 @@
   "appearance.theme": {
     "label": "主题"
   },
+  "appearance.theme.choose": {
+    "label": "选择"
+  },
+  "appearance.theme.install": {
+    "label": "安装"
+  },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "移除"
+  },
   "appearance.background": {
     "label": "背景"
   },
   "appearance.font": {
     "label": "字体"
   },
+  "appearance.font.install": {
+    "label": "安装"
+  },
   "appearance.top-bar": {
     "label": "菜单栏"
   },
-  "appearance.top-bar.hide": {
-    "label": "隐藏栏"
-  },
-  "appearance.top-bar.show": {
-    "label": "显示栏"
-  },
   "appearance.top-bar.position": {
-    "label": "栏位置"
+    "title": "栏位置"
   },
   "appearance.top-bar.background": {
-    "label": "栏背景"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "不透明栏"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "玻璃栏"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "透明栏"
+    "title": "栏背景"
   },
   "appearance.top-bar.indicators": {
-    "label": "栏指示器"
+    "title": "栏指示器"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "时钟"
@@ -149,41 +149,14 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "顶部栏"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "底部栏"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "左侧栏"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "右侧栏"
-  },
   "appearance.windows.corners": {
-    "label": "窗口圆角"
+    "title": "窗口圆角"
   },
   "appearance.windows.corners.theme": {
-    "label": "主题圆角"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "直角"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "圆角"
+    "label": "主题"
   },
   "appearance.windows.transparency": {
-    "label": "窗口不透明度"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "不透明窗口"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "透明窗口"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "玻璃窗口"
+    "title": "窗口不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "屏保"
@@ -213,19 +186,7 @@
     "label": "程序坞"
   },
   "appearance.dock.position": {
-    "label": "程序坞位置"
-  },
-  "appearance.dock.position.top": {
-    "label": "顶部程序坞"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "底部程序坞"
-  },
-  "appearance.dock.position.left": {
-    "label": "左侧程序坞"
-  },
-  "appearance.dock.position.right": {
-    "label": "右侧程序坞"
+    "title": "程序坞位置"
   },
   "appearance.workspace-layout": {
     "label": "工作区布局",
@@ -331,10 +292,7 @@
     "label": "接收"
   },
   "trigger.tests.network-speedtest": {
-    "label": "网络测速"
-  },
-  "trigger.tests.disk-speedtest": {
-    "label": "磁盘测速"
+    "label": "网络"
   },
   "setup.input": {
     "label": "输入"
@@ -451,20 +409,8 @@
   "setup.plugin": {
     "label": "插件"
   },
-  "setup.plugin.enable": {
-    "label": "启用插件"
-  },
-  "setup.plugin.disable": {
-    "label": "禁用插件"
-  },
-  "setup.plugin.add": {
-    "label": "添加插件"
-  },
-  "setup.plugin.clone": {
-    "label": "克隆插件"
-  },
   "setup.plugin.remove": {
-    "label": "移除插件"
+    "label": "移除"
   },
   "setup.security": {
     "label": "安全"
@@ -512,34 +458,22 @@
   "install.editor": {
     "label": "编辑器"
   },
-  "install.style": {
-    "label": "样式"
-  },
-  "install.style.theme": {
-    "label": "主题"
-  },
-  "install.style.background": {
-    "label": "背景"
-  },
-  "install.style.font": {
-    "label": "字体"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +692,6 @@
     "label": "开发",
     "title": "移除"
   },
-  "remove.theme": {
-    "label": "主题"
-  },
   "remove.gaming": {
     "label": "游戏",
     "title": "移除"
@@ -843,7 +774,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox 控制器 (󰂯)"
+    "label": "Xbox 控制器"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +861,6 @@
     "label": "配置",
     "title": "重置为默认"
   },
-  "update.themes": {
-    "label": "额外主题"
-  },
   "update.process": {
     "label": "进程",
     "title": "重启"
@@ -990,12 +918,6 @@
   },
   "update.hardware.trackpad": {
     "label": "触控板"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "窗口间距开"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "窗口间距关"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "单窗口比例开"
@@ -1104,9 +1026,6 @@
   "setup.keyboard.keybindings": {
     "label": "快捷键"
   },
-  "setup.keyboard.inputs": {
-    "label": "键盘输入"
-  },
   "setup.keyboard.input-methods": {
     "label": "输入法"
   },
@@ -1131,14 +1050,26 @@
   "appearance.icons": {
     "label": "图标"
   },
-  "install.style.icons": {
-    "label": "图标"
+  "appearance.cursors.choose": {
+    "label": "选择"
   },
-  "remove.icons": {
-    "label": "图标"
+  "appearance.cursors.install": {
+    "label": "安装"
   },
-  "update.icons": {
-    "label": "额外图标"
+  "appearance.cursors.remove": {
+    "label": "移除"
+  },
+  "appearance.icons.choose": {
+    "label": "选择"
+  },
+  "appearance.icons.install": {
+    "label": "安装"
+  },
+  "appearance.icons.update": {
+    "label": "更新"
+  },
+  "appearance.icons.remove": {
+    "label": "移除"
   },
   "system.firmware": {
     "label": "重启到 BIOS",
@@ -1155,7 +1086,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes 游戏"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes 游戏"
@@ -1183,9 +1114,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1310,9 +1238,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1431,22 +1356,10 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock 可见性"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "显示 Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "打开应用时隐藏 Dock"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "隐藏 Dock"
+    "title": "Dock 可见性"
   },
   "update.config.dock": {
     "label": "程序坞"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "禁用 Dock"
   },
   "update.process.browser": {
     "label": "浏览器"
@@ -1461,7 +1374,7 @@
   "setup.region.edition.cn": {
     "label": "中国版"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1471,16 +1384,7 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock 背景"
-  },
-  "appearance.dock.background.clear": {
-    "label": "透明 Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "毛玻璃 Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "自动 Dock"
+    "title": "Dock 背景"
   },
   "system.tiny": {
     "label": "重启到 Tiny",
@@ -1493,31 +1397,24 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "发布 SSH 密钥到 GitHub",
     "description": "创建此电脑的 SSH 密钥并将其添加到 GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "撤销 GitHub 上的 SSH 密钥",
     "description": "从 GitHub 删除此电脑或丢失电脑的 SSH 密钥"
   },
   "setup.security.ssh.sync": {
-    "label": "从 GitHub 同步 SSH 密钥",
     "description": "允许 GitHub 上的 SSH 密钥登录此机，并移除已在那里删除的密钥"
   },
   "setup.security.ssh.sshd": {
-    "label": "允许 SSH 登录",
     "description": "允许其他电脑使用授权密钥通过 SSH 登录此机"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "停止 SSH 登录",
     "description": "关闭 SSH 服务器并关闭其端口"
   },
   "setup.security.ssh.switch": {
-    "label": "将 SSH 切换到 TPM",
     "description": "将 gcr 的 SSH 代理替换为保存此电脑密钥的 TPM 代理"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "关闭 gcr SSH 代理",
     "description": "停止 gcr 的 SSH 代理，让 SSH 使用你自行设置的代理"
   },
   "appearance.voice-effect": {
@@ -1540,10 +1437,11 @@
     "label": "男声"
   },
   "setup.default.voice.install": {
-    "label": "安装 Omavoice"
+    "label": "安装"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "磁盘锁",
+    "description": "使用 TPM 安全芯片，使磁盘仅能在此电脑上解锁"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice 大脑"
@@ -1552,14 +1450,11 @@
     "label": "RAM 调优",
     "description": "根据已安装 RAM 重新调优 zram、内存回收和 GPU 内存"
   },
-  "install.phone": {
-    "label": "手机"
-  },
-  "remove.phone": {
-    "label": "手机"
-  },
   "appearance.background.choose": {
     "label": "选择"
+  },
+  "appearance.background.install": {
+    "label": "安装"
   },
   "appearance.background.loops": {
     "label": "循环",
@@ -1634,12 +1529,6 @@
     "label": "RAWmakase"
   },
   "appearance.cursors": {
-    "label": "光标"
-  },
-  "install.style.cursors": {
-    "label": "光标"
-  },
-  "remove.cursors": {
     "label": "光标"
   }
 }
