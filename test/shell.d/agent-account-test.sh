@@ -893,15 +893,16 @@ printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:
 printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
 sleep 0.1
 printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
-printf '(0/1) checking keys in keyring    [----------]   0%%\r'
-printf '(1/1) checking keys in keyring    [##########] 100%%\r\n'
-printf '(0/1) checking package integrity  [----------]   0%%\r'
+printf '( 0/12) checking keys in keyring    [----------]   0%%\r'
+printf '(12/12) checking keys in keyring    [##########] 100%%\r\n'
+printf '( 0/12) checking package integrity  [----------]   0%%\r'
 sleep 0.1
-printf '(1/1) checking package integrity  [##########] 100%%\r\n'
+printf '(12/12) checking package integrity  [##########] 100%%\r\n'
 printf ':: Processing package changes...\r\n'
-printf '(1/1) installing openai-codex     [#####-----]  50%%\r'
+printf '( 1/12) installing dependency       [##########] 100%%\r'
+printf '(12/12) installing openai-codex     [#####-----]  50%%\r'
 sleep 0.1
-printf '(1/1) installing openai-codex     [##########] 100%%\r\n'
+printf '(12/12) installing openai-codex     [##########] 100%%\r\n'
 printf ':: Running post-transaction hooks...\r\n'
 printf '(1/2) Updating desktop file MIME type database...\r\n'
 printf '(2/2) Updating icon theme caches...\r\n'

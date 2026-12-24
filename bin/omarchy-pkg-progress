@@ -22,7 +22,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
 BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
 DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
 TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-STEP_RE = re.compile(r"^(?:\((\d+)/(\d+)\)\s+)?(.*?)\s*\[[^\]]*\]\s+(\d+)%")
+STEP_RE = re.compile(r"^(?:\(\s*(\d+)/(\d+)\)\s+)?(.*?)\s*\[[^\]]*\]\s+(\d+)%")
 
 
 def parse_args(argv: list[str]) -> tuple[str, int, int, bool, list[str]]:
