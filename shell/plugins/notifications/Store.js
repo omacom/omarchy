@@ -348,3 +348,14 @@ function sanitiseForPersistence(row) {
   out.image = ""
   return out
 }
+
+// What a plugin watching notifications is handed: the stored row's rule (no
+// image, a code-bearing row only as its placeholder) and fewer fields still,
+// so no click command, link or sender detail leaves the service.
+var OBSERVED = ["key", "app", "source", "appIcon", "glyph", "summary", "bodyRich", "bodyLine", "urgency", "transient", "ts"]
+
+function observable(row) {
+  var clean = sanitiseForPersistence(row), out = {}
+  for (var i = 0; i < OBSERVED.length; i++) out[OBSERVED[i]] = clean[OBSERVED[i]]
+  return out
+}
