@@ -648,9 +648,18 @@ class Pilot:
     self.messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
 
   def run(self) -> dict:
-    failures = 0
+    failures, broke = 0, False
     while True:
-      reply, results, ended, failed, sure = self._turn()
+      done = len(self.steps)
+      try:
+        reply, results, ended, failed, sure = self._turn()
+      except ComputerError:
+        # A server now and then trips over its own model's words. Once more, unless a step of that reply was taken.
+        if broke or len(self.steps) != done:
+          raise
+        broke = True
+        continue
+      broke = False
       if ended:
         return self._result(*ended)
       failures = failures + 1 if failed else 0

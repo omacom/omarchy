@@ -82,6 +82,9 @@ class WebPilot(Pilot):
   def _parse(line: str) -> dict | None:
     line = _unremarked(line)
     match = WEB_STEP.match(line)
+    # A remark can start with a step's word too, as in Password made, now the other one.password 4 "Password".
+    if match and not re.match(r'(?:\w+ )?["\d]', match[2]) and WEB_JOINED.search(line):
+      match = None
     if not match and parse(line) is None and (behind := WEB_JOINED.search(line)):
       match = WEB_STEP.match(behind[1])
     if not match:

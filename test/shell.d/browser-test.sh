@@ -1184,6 +1184,7 @@ html(ORDER.replace("<table>", "<input type=checkbox aria-label=Terms onchange=\"
 pilot = webpilot.WebPilot(None, "Buy 2 packs of batteries")
 pilot.begin()
 assert pilot._parse('Now the password.password 4 "Password"')["verb"] == "password", "a step behind a remark must run"
+assert pilot._parse('Password made - now the other one.password 4 "Password again"')["n"] == 4, "a remark that starts with a step's word is not that step"
 def step(line):
   taken = pilot._parse(line)
   assert taken and not taken.get("error"), (line, taken)
