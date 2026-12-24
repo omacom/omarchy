@@ -46,6 +46,11 @@ def changes(c: dict) -> list:
   w = c["window"]
   if c.get("closed"):
     return [f"{w['class']} {_q(w['title'])} closed"]
+  if c.get("says"):
+    return changes({key: value for key, value in c.items() if key != "says"}) + ["now says: " + "; ".join(map(_q, c["says"]))]
+  if c.get("reordered"):
+    told = changes({key: value for key, value in c.items() if key != "reordered"}) if c["new"] or c["gone"] else [f"now {w['class']} {_q(w['title'])}:"]
+    return told + ["the controls are in a new order: omarchy agent computer controls"] + ([c["note"]] if c.get("note") and not (c["new"] or c["gone"]) else [])
   head = f"now {w['class']} {_q(w['title'])}"
   if "controls" in c:
     shown = c["controls"][:60]

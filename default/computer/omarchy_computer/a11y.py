@@ -8,7 +8,7 @@ import shlex
 import time
 
 from . import activity, capture, hypr, keyboard, pointer
-from .accessibility_events import Changes
+from .accessibility_events import Changes, Settling
 from .commitment import SENDS, Confirmation, answers, bare, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
@@ -36,6 +36,8 @@ OPTIONS = {"menu item", "list item", "check menu item", "radio menu item", "opti
 CHROMIUMS = ("chromium", "chrome", "brave", "electron", "slack", "discord", "obsidian")
 
 _atspi = None
+_listener = None  # this process's Settling, once an action has needed it
+_settling = None  # the same while an action whose changes are reported is under way
 
 
 def atspi():
@@ -51,6 +53,61 @@ def atspi():
     Atspi.set_timeout(1500, 15000)
     _atspi = Atspi
   return _atspi
+
+
+def settling(wanted: bool = True) -> None:
+  """Start listening for what the coming action does, or with wanted false leave it be: nothing will be reported, so
+  nothing is waited for. One listener serves every action of this process."""
+  global _settling, _listener
+  if wanted and _listener is None:
+    _listener = Settling(atspi())
+  _settling = _listener if wanted else None
+  _acting()
+
+
+def _acting(first: float = Settling.FIRST, focus: bool = False) -> None:
+  """The action goes out now: what the app did while it was being prepared does not count. first is how long
+  to wait for it to show anything at all."""
+  if _settling is not None:
+    _settling.start(first, {c.get("address") for c in hypr.clients()}, focus)
+
+
+def _within(node, frame) -> bool:
+  for _ in range(64):
+    if node is None or node == frame:
+      return node is not None
+    node = _safe(node.get_parent)
+  return False
+
+
+def _now_says(pid, frame) -> list:
+  """The labels whose text the action changed, as they read now: a status line, a total. Never a field's text."""
+  if _settling is None:
+    return []
+  said, editable = [], atspi().StateType.EDITABLE
+  for node in dict.fromkeys(_settling.texts):
+    role = _safe(node.get_role_name) or ""
+    states = _safe(_fresh(node).get_state_set)
+    if (role not in LABEL_ROLES or _safe(node.get_process_id) != pid or _secret(node, role)
+        or not _within(node, frame)
+        or states is None or states.contains(editable) or not states.contains(atspi().StateType.SHOWING)):
+      continue
+    text = (_text(node) if "Text" in _interfaces(node) else "") or _label(node)
+    if text and text not in said:
+      said.append(text)
+  return said[:8]
+
+
+def _settled(pid) -> None:
+  _settling.wait(pid, lambda: {c.get("address") for c in hypr.clients()} != _settling.windows)
+
+
+def _settle(target) -> None:
+  """Let an action show in the control it was sent to."""
+  if _settling is not None:
+    _settled(target.window["pid"])
+  else:
+    time.sleep(0.05)
 
 
 def ensure_enabled() -> bool:
@@ -424,6 +481,7 @@ def _choose(target: Target, node, element: dict, text: str, confirmation: Confir
   for action in actions:
     if ready is not None:
       ready()
+    _acting()
     accepted = _safe(action, False)
     if _wait_selected(node, option, name, 0.5 if accepted else 0.15, holder):
       return result
@@ -464,7 +522,8 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False,
+          boxes: bool = True):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
@@ -486,7 +545,7 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
     if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
-    if box := target.box(node):
+    if boxes and (box := target.box(node)):
       element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
@@ -1058,6 +1117,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
     mark("Filling")
     via = "accessibility"
+    _acting(0.3)
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
       _fill_with_keys(target, node, before, text, ready)
@@ -1087,6 +1147,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
           raise _FocusMoved()
         if recheck_approval is not None:
           recheck_approval()
+        _acting()
       try:
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
@@ -1115,6 +1176,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
           recheck_approval()
         if ready is not None:
           ready()
+        _acting()
       keyboard.send(["Return"], None, target.window, ready=still_focused)
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
@@ -1132,8 +1194,9 @@ def press(control: str, window: str | None = None, role: str | None = None, text
     mark("Pressing")
     if ready is not None:
       ready()
+    _acting()
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
-      time.sleep(0.05)
+      _settle(target)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
 
@@ -1141,12 +1204,13 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   if editable:
     mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
-    time.sleep(0.05)
+    time.sleep(0.02)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
+  _acting()
   _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
-  time.sleep(0.05)
+  _settle(target)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
 
@@ -1224,7 +1288,11 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   that are new or changed, the ones gone, and how many are as they were. When the action moved focus to
   another window, such as a dialog, that window is listed whole instead, and only then: a window that
   closed while focus stayed put is reported closed, never swapped for whatever else is focused."""
-  time.sleep(0.15)
+  acted_pid = acted_on.get("pid") if acted_on else None
+  if _settling is not None:
+    _settled(acted_pid)
+  else:
+    time.sleep(0.15)
   wins = hypr.windows()
   now = next((w for w in wins if w["focused"]), None)
   same = next((w for w in wins if acted_on and w["address"] == acted_on["address"]), None)
@@ -1250,7 +1318,10 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   while True:
     _safe(lambda: target.app.clear_cache())  # what the walk before the action, or the last pass, cached
     target.complete = True
-    found = _list(target, limit)
+    listed_from = time.monotonic()
+    found = _list(target, limit, boxes=False)  # a report has no places in it, and each is a question to the app
+    if _settling is not None and _settling.last(window["pid"]) < listed_from:
+      break  # it had settled, and reported no change while it was read
     shape = [(p, e["role"], e["name"], e.get("value"), tuple(e.get("states", []))) for p, _, e in found]
     if shape == last or time.monotonic() >= deadline:
       break
@@ -1263,6 +1334,8 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
     found = _renumber(found, saved, whole)
     _save(target, found, whole, saved)
   result = {"window": {k: window[k] for k in ("address", "class", "title")}}
+  if says := _now_says(window["pid"], target.frame):
+    result["says"] = says
   if moved:
     result["moved"] = True
   if moved or not previous:
@@ -1281,6 +1354,13 @@ def changes(acted_on: dict | None, focused_before: dict | None = None, before: s
   # Controls not seen are gone only if the whole window was seen.
   gone = [{"role": e["role"], "name": e["name"]} for e in before.values()] if whole else []
   result.update({"new": fresh, "gone": gone, "same": unchanged})
+  # A list put in another order has the same controls in it, which would otherwise read as nothing having changed.
+  now_at = [e["n"] for _, _, e in found]
+  kept = set(now_at)
+  was_at = [e["n"] for e in previous if e["n"] in kept]
+  known = set(was_at)
+  if [n for n in now_at if n in known] != was_at:
+    result["reordered"] = True
   if not whole:
     result["note"] = "The window is too large to compare whole: only controls seen are reported"
   return result

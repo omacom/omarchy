@@ -223,6 +223,8 @@ def _run(verb: str, a):
   shown = hypr.windows() if report else []
   focused_before = next((w for w in shown if w["focused"]), None)
   before = {w["address"] for w in shown}
+  from . import a11y
+  a11y.settling(report)
   failure = None
   try:
     result = _act(verb, a)
@@ -232,7 +234,6 @@ def _run(verb: str, a):
     failure = error
     result = error.details
   if report:
-    from . import a11y
     try:
       result["changes"] = a11y.changes(result.get("_acted_on"), focused_before, before)
     except ComputerError as e:
@@ -382,6 +383,7 @@ def _act(verb: str, a, guard=None):
   def send(combos, text, recheck_approval=None):
     if guard is not None:
       guard()
+    a11y._acting(0.3, focus=True)
 
     def ready():
       if recheck_approval is not None:
