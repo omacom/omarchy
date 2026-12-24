@@ -28,16 +28,22 @@ shift 2
 # A bracket range follows the locale's collation, not ASCII; compare in C.
 (LC_ALL=C; [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || { echo "Invalid group name: $name" >&2; exit 2; }
 
-mapfile -t backends < <(omarchy-boot-backend --managed)
-# Before any boot loader tooling is installed (the installer writes hardware
-# parameters early), the machine is about to get Limine: write its format.
-[[ ${backends[*]} == "none" || ${#backends[@]} == 0 ]] && backends=(limine)
-
 case $action in
 set)
   (($#)) || usage
   params="$*"
   [[ $params != *'"'* && $params != *$'\n'* ]] || { echo "Parameters cannot contain quotes or newlines" >&2; exit 2; }
+  # The installer writes parameters before installing a loader. Only an
+  # explicit "none" means to use Limine's format at that point.
+  managed=$(omarchy-boot-backend --managed) || managed=""
+  case $managed in
+  none) backends=(limine) ;;
+  limine | systemd-boot | $'limine\nsystemd-boot') mapfile -t backends <<<"$managed" ;;
+  *)
+    echo "Cannot determine which boot loaders need kernel parameters" >&2
+    exit 1
+    ;;
+  esac
   for backend in "${backends[@]}"; do
     case $backend in
     limine)
@@ -59,6 +65,9 @@ unset)
   ;;
 get)
   (($# == 0)) || usage
+  # Hibernation cleanup still needs to find a saved Limine drop-in if
+  # loader detection is unavailable.
+  mapfile -t backends < <(omarchy-boot-backend --managed)
   if [[ -f $CMDLINE_DIR/$name.conf && ${backends[*]} == *systemd-boot* ]]; then
     { grep -v '^[[:space:]]*#' "$CMDLINE_DIR/$name.conf" || true; } | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
     echo

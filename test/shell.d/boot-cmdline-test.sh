@@ -12,7 +12,10 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
-printf '%s\n' $BOOT_MANAGED
+if [[ -n $BOOT_MANAGED ]]; then
+  printf '%s\n' $BOOT_MANAGED
+fi
+exit "${BOOT_STATUS:-0}"
 SH
 chmod +x "$tmp/bin/omarchy-boot-backend"
 
@@ -55,6 +58,37 @@ boot_cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1
 boot_cmdline unset rtc-alarm
 [[ ! -e $limine/rtc-alarm.conf && ! -e $cmdline/rtc-alarm.conf ]] || fail "unset removes both loaders' files"
 pass "during a trial, set keeps both loaders current and unset clears both"
+
+# The installer can write hardware parameters before installing Limine.
+managed=none
+boot_cmdline set early psr=1
+[[ $(<"$limine/early.conf") == 'KERNEL_CMDLINE[default]+=" psr=1"' && ! -e $cmdline/early.conf ]] ||
+  fail "an explicit none uses the early installer format"
+pass "before loader installation, set writes Limine parameters"
+
+printf 'KERNEL_CMDLINE[default]+=" original"\n' >"$limine/saved.conf"
+printf 'previous\n' >"$cmdline/saved.conf"
+for managed in "" unknown "limine unknown" "systemd-boot limine"; do
+  if boot_cmdline set saved changed 2>"$tmp/error"; then
+    fail "set refuses an invalid loader list"
+  fi
+  [[ -s $tmp/error ]] || fail "set explains a failed lookup"
+done
+for managed in "" limine systemd-boot none; do
+  if BOOT_STATUS=1 boot_cmdline set saved changed 2>"$tmp/error"; then
+    fail "set refuses a failed lookup even if it printed a loader"
+  fi
+done
+[[ $(<"$limine/saved.conf") == 'KERNEL_CMDLINE[default]+=" original"' && $(<"$cmdline/saved.conf") == previous ]] ||
+  fail "neither group changes on a failed lookup"
+[[ ! -e $limine/saved.conf.new && ! -e $cmdline/saved.conf.new ]] || fail "set stages no file before validating the list"
+pass "set checks the complete reply before writing parameters"
+
+managed=""
+[[ $(BOOT_STATUS=1 boot_cmdline get saved) == original ]] || fail "get can still read an old Limine group"
+BOOT_STATUS=1 boot_cmdline unset saved
+[[ ! -e $limine/saved.conf && ! -e $cmdline/saved.conf ]] || fail "unset removes both files without a loader"
+pass "cleanup can still find and remove saved parameters"
 
 # A bracket range follows the locale's collation, and Latvian sorts y outside
 # a-z, so a Latvian LC_COLLATE rejected amd-gpu-memory and stopped the update.
