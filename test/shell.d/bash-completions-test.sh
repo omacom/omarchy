@@ -121,9 +121,9 @@ done
 kbd_no_osd=$(complete_words omarchy brightness keyboard --no-osd "")
 grep -qx "up" <<<"$kbd_no_osd" && ! grep -qx "mute" <<<"$kbd_no_osd" ||
   fail "omarchy brightness keyboard --no-osd completes positional choices without sibling commands" "$kbd_no_osd"
-grep -qx "theme" <<<"$(complete_words omarchy agent make "")" || fail "omarchy agent make completes positional choices past optional flags"
-[[ -z $(complete_words omarchy agent make --agent "") ]] || fail "value-taking flag leaves its value to default completion"
-grep -qx "theme" <<<"$(complete_words omarchy agent make --agent claude "")" || fail "positional choices resume after a flag value"
+grep -qx "theme" <<<"$(complete_words omarchy studio "")" || fail "omarchy studio completes positional choices past optional flags"
+[[ -z $(complete_words omarchy studio --agent "") ]] || fail "value-taking flag leaves its value to default completion"
+grep -qx "theme" <<<"$(complete_words omarchy studio --agent claude "")" || fail "positional choices resume after a flag value"
 grep -qx "90" <<<"$(complete_words omarchy hyprland monitor rotate --monitor DP-1 "")" || fail "rotate completes angles after --monitor value"
 grep -qx "on" <<<"$(complete_words omarchy crash mute hyprland "")" || fail "crash mute completes actions past optional [--]"
 boot_flags=$(complete_words omarchy boot switch -)

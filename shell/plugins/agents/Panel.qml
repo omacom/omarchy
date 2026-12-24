@@ -47,7 +47,7 @@ Panel {
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
-    return ["claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
+    return ["agy", "claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
   }
 
   function forgets(line) {
@@ -189,7 +189,11 @@ Panel {
           for (var m = 0; m < starterPrompts.length; m++) line.push({ kind: "make:" + starterPrompts[m].kind, index: p })
         else if (launches(providers[p]))
           line.push({ kind: "makeToggle", index: p })
-        if (desktopFor(providers[p])) line.push({ kind: "providerDesktop", index: p })
+        if (stop === "providerDesktop") {
+          if (launches(providers[p])) line.push({ kind: "providerLaunch", index: p })
+        } else if (desktopFor(providers[p])) {
+          line.push({ kind: "providerDesktop", index: p })
+        }
         line.push({ kind: stop, index: p })
         rows.push(line)
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
@@ -232,11 +236,11 @@ Panel {
     }
   }
 
-  // A line's rightmost button, where the cursor lands on it: its terminal,
-  // or the mark for a line with no button.
-  // A line's last stop, where Up and Down land: its terminal button, or for
-  // a local model that isn't running yet, its play button, else its mark.
+  // A line's last stop, where Up and Down land: its preferred launch button
+  // (desktop app or terminal), or for a local model that isn't running yet,
+  // its play button, else its mark.
   function lineStop(p) {
+    if (prefersGui(providers[p])) return "providerDesktop"
     if (launches(providers[p])) return "providerLaunch"
     return localLineActions(providers[p]).indexOf("toggle") >= 0 ? "localToggle" : "provider"
   }
@@ -253,12 +257,12 @@ Panel {
     }
     if (dy !== 0) {
       keyRow = clamp(keyRow + dy, 0, keyRows.length - 1)
-      // Arriving on an agent or account lands on its terminal button, so
+      // Arriving on an agent or account lands on its primary launch button, so
       // Down then Enter starts the next one; a line without one lands on its
       // rightmost stop.
       var row = keyRows[keyRow]
       var last = row[row.length - 1].kind
-      keyColumn = ["providerLaunch", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
+      keyColumn = ["providerLaunch", "providerDesktop", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
     } else if (dx !== 0) {
       // A row can go while the cursor is on it, like the starters when the
       // last agent stops.
@@ -643,6 +647,15 @@ Panel {
   readonly property int networkOfferCount: ownModelOffers.filter(function(offer) { return offer.host !== "" }).length
   // Local models offered for this machine, excluding a cabled-Spark link offer.
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
+  readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
+    localModelsService ? localModelsService.localRecipes : null, localModels)
+
+  function showLocalModelUnavailable(offerCount, recipes, models) {
+    if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
+      return model.kind === "text" && model.fits === true && model.unit !== "removing"
+    })) return false
+    return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
+  }
 
   function offerRecommended(offer, localCount) {
     return !!offer && offer.host === "" && !offer.link && offer.best === true && localCount > 1
@@ -1104,7 +1117,7 @@ Panel {
   }
 
   function startAdd(label) {
-    beginAdd(addProvider, (addChecks[addProvider] || "") === "additional", false,
+    beginAdd(addProvider, addProvider !== "agy" && (addChecks[addProvider] || "") === "additional", false,
       ["omarchy-agent-account-add", "--events", addProvider].concat(label !== "" ? [label] : []))
   }
 
@@ -1236,12 +1249,9 @@ Panel {
     Util.execArgv(addPrivate ? ["omarchy-launch-browser", "--private", addUrl] : ["omarchy-launch-browser", addUrl])
   }
 
-  // A few ways into making Omarchy your own, handed to the default agent. The
-  // prompts live in omarchy-agent-make.
+  // What has a studio of its own to make it in, opened by omarchy-studio.
   readonly property var starterPrompts: [
     { glyph: "󰏘", label: Commons.I18n.t("agents.theme"), kind: "theme" },
-    { glyph: "󰐱", label: Commons.I18n.t("agents.plugin"), kind: "plugin" },
-    { glyph: "󰣆", label: Commons.I18n.t("agents.app"), kind: "app" },
     { glyph: "󰊴", label: Commons.I18n.t("agents.game"), kind: "game" }
   ]
   // Two across, so a label in a long language still fits its tile.
@@ -1266,7 +1276,7 @@ Panel {
 
   function startPrompt(kind) {
     root.close()
-    Util.execArgv(["omarchy-agent-make", kind])
+    Util.execArgv(["omarchy-studio", "--new", kind])
   }
 
   function renameAccount(p, account, label) {
@@ -1290,57 +1300,77 @@ Panel {
     Qt.callLater(function() { pointAt("make:" + starterPrompts[0].kind, index) })
   }
 
-  // The desktop app a subscription has, when it's installed: the terminal
-  // button starts the coding agent, this opens the app, which keeps its own
-  // sign-in.
+  // The desktop app a subscription has: the terminal button starts the coding
+  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
+  // before their package is installed (outside China) and install passwordlessly
+  // on first launch; the rest show once installed.
   readonly property var desktopApps: ({
-    agy: "antigravity",
-    claude: "com.anthropic.Claude",
-    codex: "chatgpt",
-    cursor: "cursor",
-    grok: "grok-bot",
-    grokbot: "grok-bot",
-    hermes: "hermes-desktop",
-    opencode: "ai.opencode.desktop"
+    agy: { id: "antigravity", name: "Antigravity", installable: true },
+    claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
+    codex: { id: "chatgpt", name: "ChatGPT", installable: true },
+    cursor: { id: "cursor" },
+    grok: { id: "grok-bot" },
+    grokbot: { id: "grok-bot" },
+    hermes: { id: "hermes-desktop" },
+    opencode: { id: "ai.opencode.desktop" }
   })
 
   function desktopFor(provider) {
-    var id = provider && desktopApps[provider.providerId]
-    if (typeof id !== "string" || !DesktopEntries.applications.values.length) return null
-    return DesktopEntries.byId(id)
+    var spec = provider && desktopApps[provider.providerId]
+    if (!spec) return null
+    var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
+    if (entry) return { entry: entry, name: entry.name }
+    if (spec.installable && !isChinaRegion) return { entry: null, name: spec.name, installable: true }
+    return null
   }
 
-  // Focuses the app's window when it's open, else launches it.
+  function prefersGui(provider) {
+    return usage.launchModeFor(provider) === "gui" && !!desktopFor(provider)
+  }
+
+  // Focuses the account's desktop window when open, launches it for that
+  // account (switching active account when needed), or installs it on first
+  // use. Harness-backed apps delegate to omarchy-agent --gui so multi-account
+  // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
   function launchDesktop(provider) {
-    var entry = desktopFor(provider)
-    if (!entry) return
+    var app = desktopFor(provider)
+    if (!app) return
+    if (launches(provider)) usage.setLaunchMode(provider, "gui")
     root.close()
+    var harness = harnessFor(provider)
+    if (harness !== "") {
+      var command = ["omarchy-agent", "--gui", "--agent", harness]
+      if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
+      Util.execArgv(command)
+      return
+    }
+    if (!app.entry) return
+    var entry = app.entry
     var id = entry.id.toLowerCase()
     var startupClass = entry.startupClass.toLowerCase()
     for (var win of ToplevelManager.toplevels.values) {
       var appId = win.appId.toLowerCase()
-      // ChatGPT also uses the Codex app id. The harness lives in a terminal
-      // with its own id (org.omarchy.codex), which must never claim this.
-      if (!win.parent && appId && (appId === id || appId === startupClass || (id === "chatgpt" && appId === "codex"))) {
+      if (!win.parent && appId && (appId === id || appId === startupClass)) {
         win.activate()
         return
       }
     }
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", entry.id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
-  // Starts a line's agent, or has it make `kind` when one is given, first
-  // switching to the line's account when it isn't the one in use.
+  // Starts a line's agent, or has it make `kind` when one is given, forwarding
+  // the account when one is selected so omarchy-agent switches to it first.
   function runLine(line, kind) {
     if (!launches(line)) return
-    var command = [kind ? "omarchy-agent-make" : "omarchy-agent"]
+    if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
+    var command = [kind ? "omarchy-studio" : "omarchy-agent"]
     if (line.localModel) command.push("--local-model", line.localModel.target)
     else if (opensInAgent(line)) command.push("--provider", line.providerId)
     else command.push("--agent", harnessFor(line))
-    if (kind) command.push(kind)
-    if (command[1] === "--agent" && line.account && !line.account.active)
-      command = ["bash", "-c", 'omarchy-agent-account-use "$1" "$2" >/dev/null && exec "${@:3}"',
-                 "run-line", line.providerId, String(line.account.id)].concat(command)
+    if (command[1] === "--agent" && line.account && !line.account.active && line.account.id)
+      command.push("--account", String(line.account.id))
+    if (kind) command.push("--new", kind)
+    else command.push("--cli")
     Util.execArgv(command)
     root.close()
   }
@@ -1448,7 +1478,7 @@ Panel {
   // add view just like adding one.
   function signInAgain(p, account) {
     if (!supportsSignIn(p) || addStage === "running") return
-    beginAdd(p.providerId, !!account && account.primary !== true, true,
+    beginAdd(p.providerId, p.providerId !== "agy" && !!account && account.primary !== true, true,
       ["omarchy-agent-account-add", "--events", "--reauth",
         account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
   }
@@ -2564,7 +2594,7 @@ Panel {
       }
 
       Column {
-        visible: root.ownModelOffers.length > root.networkOfferCount
+        visible: root.ownModelOffers.length > root.networkOfferCount || root.localModelUnavailable
         width: parent.width
         spacing: Style.space(10)
 
@@ -2574,6 +2604,17 @@ Panel {
           text: Commons.I18n.t("agents.blockOwnModel")
           foreground: root.foreground
           fontFamily: root.fontFamily
+        }
+
+        Text {
+          visible: root.localModelUnavailable
+          width: parent.width
+          text: Commons.I18n.t("agents.noFittingLocalModel")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
         }
 
         Repeater {
@@ -3101,6 +3142,8 @@ Panel {
     readonly property bool dragged: root.dragIndex === providerIndex
     // The pointer or the keyboard, whichever moved last, is on this agent.
     readonly property bool engaged: root.pointerActive ? sectionHover.hovered : root.providerIndexOfKey() === providerIndex
+    readonly property var desktop: root.desktopFor(provider)
+    readonly property bool prefersGui: root.prefersGui(provider)
     readonly property bool makesOpen: root.makesOpenIndex === providerIndex
     onEngagedChanged: {
       if (!engaged && makesOpen) root.makesOpenIndex = -1
@@ -3277,16 +3320,17 @@ Panel {
       }
 
       UsageNote {
-        anchors.left: sectionPlan.visible ? sectionPlan.right : sectionName.right
+        anchors.left: sectionPlan.visible ? sectionPlan.right : (sectionAccount.visible ? sectionAccount.right : sectionName.right)
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
         visible: !section.editingName && !section.noteInRow && message !== ""
         record: section.provider
       }
 
-      // The line's buttons, from the right: its terminal, its desktop app,
-      // its makes, its star, and remove. Hidden ones take no room, but an unlit
-      // star keeps its place so the others don't move.
+      // The line's buttons, from the right: its preferred launch button (GUI
+      // or terminal), the other mode on hover/focus, its makes, its star, and
+      // remove. Hidden ones take no room, but an unlit star keeps its place so
+      // the others don't move.
       Row {
         id: sectionActions
         anchors.right: parent.right
@@ -3294,41 +3338,49 @@ Panel {
         layoutDirection: Qt.RightToLeft
         spacing: Style.space(6)
 
-        // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic.
-        PanelActionButton {
-          outlined: true
-          id: sectionLaunch
+        Row {
+          id: sectionLaunchButtons
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider)
-          iconText: "󰞷"
-          tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerLaunch", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
-          onClicked: root.runLine(section.provider)
-        }
+          visible: root.launches(section.provider) || (!!section.desktop && (section.prefersGui || section.engaged))
+          layoutDirection: section.prefersGui ? Qt.LeftToRight : Qt.RightToLeft
+          spacing: Style.space(6)
 
-          // The subscription's desktop app, when it's installed.
-        PanelActionButton {
-          outlined: true
-          id: sectionDesktop
-          readonly property var entry: root.desktopFor(section.provider)
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !!entry && section.engaged
-          iconText: "󰍹"
-          tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerDesktop", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
-          onClicked: root.launchDesktop(section.provider)
+          // Opens the coding agent made for this subscription: Codex for OpenAI,
+          // Claude Code for Anthropic.
+          PanelActionButton {
+            outlined: true
+            id: sectionLaunch
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.launches(section.provider) && (!section.prefersGui || section.engaged)
+            iconText: "󰞷"
+            tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerLaunch", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
+            onClicked: root.runLine(section.provider)
+          }
+
+          // The subscription's desktop app, when installed or installable on demand.
+          PanelActionButton {
+            outlined: true
+            id: sectionDesktop
+            readonly property var entry: section.desktop
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!entry && (section.prefersGui || section.engaged)
+            iconText: "󰍹"
+            tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerDesktop", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
+            onClicked: root.launchDesktop(section.provider)
+          }
         }
 
           // Making something with this line's agent, as the starter tiles do
           // with the default: one sparkles icon on the line in use, which opens
-          // into the four.
+          // into the two.
         PanelActionButton {
           outlined: true
           id: sectionSparkles
