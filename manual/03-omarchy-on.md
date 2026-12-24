@@ -49,6 +49,8 @@ A virtual machine (VM) lets you try Omarchy inside the operating system you alre
 | VirtualBox | [You can run Omarchy inside that too](https://github.com/omacom/omarchy/discussions/176), but performance probably won't be great |
 | VMware Workstation on Windows 11 | [Omarchy has been set up inside of that as well](https://github.com/omacom/omarchy/discussions/572) |
 
+When the host machine sleeps or pauses the VM, the guest clock can lag behind. Omarchy ships `omarchy-vm-clock-recover.timer` for this: it compares the system clock against the virtual RTC every 10 seconds and steps the system time forward when the RTC is ahead (never backward). The diagnostic is `timedatectl show -p TimeUSec -p RTCTimeUSec`.
+
 You can also try Omarchy on a real PC without installing it: press `Space` on the installer's welcome screen, as described in [Installing Omarchy](02-getting-started.md).
 
 ## Community projects
