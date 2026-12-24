@@ -198,6 +198,21 @@ with patch.object(computer.Session, "_run", side_effect=[
   runner.assert_called_with("press", "61", "--window", "0x2", "--listed", "--confirm")
   desktop.listings.cleanup()
 
+# Pointing shows a note on the person's screen and leaves the listing good, since nothing was pressed.
+with patch.object(computer.Session, "_run", return_value=(True, "pointing at 4")) as runner:
+  desktop = computer.Session(computer.request("Use my screen to show me where Ready is"), None, None)
+  desktop.windows, desktop.controls = {"0x1"}, {"0x1": {4}}
+  point = {"action": "point", "window": "0x1", "control": 4, "text": "--here"}
+  assert desktop.execute(point)[1] and desktop.execute(point)[1]
+  runner.assert_called_with("point", "--window", "0x1", "--listed", "--", "4", "--here")
+  assert not desktop.execute({**point, "control": 5})[1] and not desktop.execute({**point, "text": " "})[1] and runner.call_count == 2
+  desktop.execute({"action": "unpoint"})
+  runner.assert_called_with("point", "--clear")
+  desktop.listings.cleanup()
+  desktop = computer.Session(computer.request("Use my computer to show me where Ready is"), None, None)
+  assert not desktop.execute(point)[1] and runner.call_count == 3
+  desktop.listings.cleanup()
+
 def stream(*deltas):
   return io.BytesIO("".join("data: " + json.dumps({"choices": [{"delta": delta}]}) + "\n\n" for delta in deltas).encode())
 
