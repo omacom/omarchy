@@ -45,6 +45,9 @@ game)
   ;;
 esac
 
+# An account named on its own is one of the default agent's.
+[[ -z $account || -n $agent$provider ]] || agent=$(omarchy-default-agent)
+
 # The studios stream these agents directly. Any other gets making something new
 # as a prompt. Game Vibes opens whatever the default agent is.
 runner=$agent
@@ -59,7 +62,7 @@ if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; t
     --pick --dir "$launch_dir" --prompt "$prompt"
 fi
 
-if [[ -n $agent && -n $account ]]; then
+if [[ -n $account ]]; then
   omarchy-agent-account-use "$agent" "$account" >/dev/null
 fi
 
