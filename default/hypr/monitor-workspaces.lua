@@ -296,8 +296,10 @@ local function owner(id, monitors, by_connector)
   return nil
 end
 
+-- Moving one workspace can make an empty one go away while a loop still holds
+-- it, and Hyprland then answers nil for its id.
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  return workspace and workspace.id and not workspace.special and workspace.id > 0
 end
 
 -- The workspace id of a slot on a monitor.

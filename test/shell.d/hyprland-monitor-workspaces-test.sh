@@ -620,6 +620,28 @@ file:close()
 ' || fail "a workspace with no room to join waits as a guest"
 pass "a workspace with no room to join waits as a guest"
 
+run_lua vanishing '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+monitor_named("DP-1").active = 11
+-- An empty workspace goes away while reconcile works through the list it is in,
+-- and answers nil for everything from then on.
+local listed = hl.get_workspaces
+hl.get_workspaces = function()
+  local list = listed()
+  table.insert(list, 1, {})
+  return list
+end
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xa"].workspace == 2, "the workspaces after it were not reached: " .. world.windows["0xa"].workspace)
+' || fail "a workspace that goes away while monitors change is passed over"
+pass "a workspace that goes away while monitors change is passed over"
+
 run_lua legacy '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 2)
