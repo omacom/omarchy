@@ -117,8 +117,6 @@ if [[ -z $APP_NAME || -z $APP_EXEC || -z $ICON_REF ]]; then
   exit 1
 fi
 
-require_plain_name "$APP_NAME"
-
 prepare_launcher_path "$APP_NAME"
 
 if [[ $ICON_REF =~ ^https?:// ]]; then
