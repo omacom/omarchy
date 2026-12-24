@@ -84,7 +84,8 @@ assertDeepEqual(
     disabled: '',
     alt: '',
     ctrl: '',
-    important: false
+    important: false,
+    localSearch: false
   },
   'menu normalizes parsed items'
 )
@@ -169,6 +170,12 @@ assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
 assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
 assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
+
+const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
+assert(!menu.matchesQuery(localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery(localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery(localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery(localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
@@ -273,6 +280,28 @@ assertDeepEqual(
 )
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggle'), 'trigger.toggle', 'menu routes toggle to the Toggle menu')
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggles'), 'trigger.toggle', 'menu routes toggles to the Toggle menu')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'background'), 'appearance.background.choose', 'menu still routes background directly to the background picker')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'wallpaper'), 'appearance.background.choose', 'menu still routes wallpaper directly to the background picker')
+assert(
+  ['on', 'off', 'auto'].every(mode => {
+    const item = defaultById[`appearance.background.loops.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(item, mode, true, 'root')
+      && !menu.matchesQuery(item, mode, true, 'appearance.background')
+      && menu.matchesQuery(item, mode, true, 'appearance.background.loops')
+  }),
+  'Appearance > Background > Loops choices only match search inside the Loops submenu'
+)
+assert(
+  ['on', 'off'].every(mode => {
+    const item = defaultById[`appearance.background.intros.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(item, mode, true, 'root')
+      && !menu.matchesQuery(item, mode, true, 'appearance.background')
+      && menu.matchesQuery(item, mode, true, 'appearance.background.intros')
+  }),
+  'Appearance > Background > Intros choices only match search inside the Intros submenu'
+)
 
 // Install rows dim what is already there through `disabled:` (docs/menu.md);
 // hiding one on a presence check makes installed software vanish from the
@@ -338,6 +367,80 @@ assert(
   }
   assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
   assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background loops default to auto, persist [loops] mode in owe's loops.toml
+// without touching config.toml, and check the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-loops-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  const oweLog = path.join(home, 'owe.log')
+  fs.writeFileSync(path.join(stubs, 'owe'), `#!/bin/bash\nprintf '%s\\n' "$*" >>"${oweLog}"\n`, { mode: 0o755 })
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const loopsConfig = path.join(home, '.config/owe/loops.toml')
+  const checked = () => ['on', 'off', 'auto'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.loops.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe loops.toml does not exist yet')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['off'], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "on"\n', 'setting loops on updates loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['auto'], { env })
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto after setting loops auto')
+  assert(!fs.existsSync(loopsConfig), 'setting loops auto removes loops.toml')
+
+  const calls = fs.readFileSync(oweLog, 'utf8').trim().split('\n')
+  assertDeepEqual(
+    calls,
+    ['reload-config', 'reload-config', 'reload-config'],
+    'omarchy-theme-bg-loops reloads owe config after each change'
+  )
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background intros default to on, toggle via omarchy-theme-bg-intro, and check
+// the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-intros-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  fs.writeFileSync(path.join(stubs, 'omarchy-notification-send'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
+  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const checked = () => ['on', 'off'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.intros.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['on'], 'menu checks On for background intros by default')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.off'].action], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after turning background intros off')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.on'].action], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after turning background intros back on')
+
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -503,7 +606,7 @@ chmod +x "$select_tmp/bin/omarchy-shell"
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
   "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
-  --on-change '["apply","--set"]' --change-key "k1" --width 640 --maxheight 480)
+  --on-change '["apply","--set"]' --change-key "k1" --width 0640 --maxheight +0480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
@@ -531,7 +634,7 @@ jq -e '
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
-  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)
+  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 0400)
 [[ $input_answer == "15" ]] || fail "omarchy-menu-input returns the entered value" "$input_answer"
 jq -e '
   .mode == "input"
@@ -539,6 +642,96 @@ jq -e '
   and .width == 400
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
+
+# Non-positive or non-numeric dimension values fail immediately without summoning the menu shell.
+for bad_case in \
+  "input:--width:0" \
+  "input:--width:00" \
+  "input:--width:abc" \
+  "input:--width:-10" \
+  "input:--width:400.5" \
+  "input:--width:" \
+  "select:--width:0" \
+  "select:--width:00" \
+  "select:--maxheight:0" \
+  "select:--maxheight:00" \
+  "select:--height:0" \
+  "select:--width:abc" \
+  "select:--maxheight:abc" \
+  "select:--height:abc" \
+  "select:--width:-10" \
+  "select:--width:--multiple"; do
+  IFS=: read -r kind flag val <<<"$bad_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects invalid $flag '$val'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag requires a positive integer" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names positive integer error for $flag '$val'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "invalid $kind $flag '$val' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject non-positive and non-numeric dimensions"
+
+# Missing option values fail cleanly with exit 1 without summoning the menu shell.
+for missing_case in \
+  "input:--width:requires a value" \
+  "select:--width:requires a value" \
+  "select:--maxheight:requires a value" \
+  "select:--height:requires a value" \
+  "select:--selected:requires a value" \
+  "select:--change-key:requires a value" \
+  "select:--on-change:requires a JSON command array"; do
+  IFS=: read -r kind flag expected_msg <<<"$missing_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects missing value for $flag" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag $expected_msg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names missing value error for $flag" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "missing value for $kind $flag must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject missing option values"
+
+# Unknown options fail cleanly with exit 1 without summoning the menu shell.
+for unknown_case in \
+  "input:--widht" \
+  "input:unexpected" \
+  "select:--widht" \
+  "select:unexpected"; do
+  IFS=: read -r kind arg <<<"$unknown_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects unknown option '$arg'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: unknown option: $arg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names unknown option error for '$arg'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "unknown option $kind '$arg' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
 
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo

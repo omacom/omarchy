@@ -510,6 +510,9 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
     elif fields == "FREQ,SSID":
         if ifname == "wlan1":
             print("2437 MHz:LabNet")
+        elif os.environ.get("TEST_IWD_SCAN") == "1":
+            print("6135 MHz:Quattro")
+            print("2417 MHz:Neighbor")
         else:
             print("5200 MHz:Quattro")
             print("6135 MHz:Quattro")
@@ -596,11 +599,11 @@ if stripped[:2] == ["connection", "show"]:
     print("Quattro:11111111-1111-1111-1111-111111111111:802-11-wireless:wlan0:yes")
     print(r"Cafe\:2\\4:33333333-3333-3333-3333-333333333333:802-11-wireless:--:yes")
     if os.environ.get("TEST_SAVED_SIXONLY") == "1":
-        print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:yes")
+        print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:no")
     if os.environ.get("TEST_SAVED_MIXEDPIN") == "1":
         print("MixedPin:77777777-7777-7777-7777-777777777777:802-11-wireless:--:yes")
     if os.environ.get("TEST_DUAL_WIFI") == "1":
-        print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
+        print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:no")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
@@ -673,9 +676,9 @@ Connected to aa:bb:cc:dd:ee:01 (on wlan1)
 	tx bitrate: 144.4 MBit/s
 EOF
   else
-    cat <<'EOF'
+    cat <<EOF
 Connected to aa:bb:cc:dd:ee:ff (on wlan0)
-	SSID: Caf\xc3\xa9
+	SSID: ${TEST_IW_SSID:-Caf\\xc3\\xa9}
 	freq: 6135
 	signal: -46 dBm
 	tx bitrate: 1441.3 MBit/s
@@ -691,7 +694,51 @@ if [[ $1 == "-j" && $2 == "route" && $3 == "get" ]]; then
 fi
 SH
 
-chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip"
+cat >"$cli_tmp/bin/NetworkManager" <<'SH'
+#!/bin/bash
+if [[ $1 == "--print-config" ]]; then
+  if [[ -n ${TEST_NM_CONFIG:-} ]]; then
+    printf '%s\n' "$TEST_NM_CONFIG"
+  else
+    printf '[device]\n# wifi.backend=wpa_supplicant\n'
+  fi
+fi
+SH
+
+cat >"$cli_tmp/bin/busctl" <<'SH'
+#!/bin/bash
+while [[ $1 == --* ]]; do shift; done
+
+case "$*" in
+  'call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s net.connman.iwd')
+    if [[ -z ${TEST_IWD_BACKEND:-} ]]; then echo 'b false'; else echo 'b true'; fi
+    ;;
+  'call net.connman.iwd / org.freedesktop.DBus.ObjectManager GetManagedObjects')
+    case "${TEST_IWD_BACKEND:-}" in
+      connected) connected=wlan0; idle=wlan1 ;;
+      other) connected=wlan1; idle=wlan0 ;;
+      *) exit 1 ;;
+    esac
+    printf '{"type":"a{oa{sa{sv}}}","data":[{
+      "/net/connman/iwd/0/1":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"ConnectedNetwork":{"type":"o","data":"/net/connman/iwd/0/1/quattro_psk"}}
+      },
+      "/net/connman/iwd/1/2":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"State":{"type":"s","data":"disconnected"}}
+      }
+    }]}\n' "$connected" "$idle"
+    ;;
+  *) exit 2 ;;
+esac
+SH
+
+chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/NetworkManager" "$cli_tmp/bin/busctl"
+
+band_cli() {
+  PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-band" "$@"
+}
 
 wifi_cli() {
   PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-wifi" "$@"
@@ -774,11 +821,15 @@ grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "invalid PSK must fa
 TEST_DUAL_WIFI=1 wifi_cli connect Quattro --interface wlan1 --json >/dev/null
 grep -q "connection up uuid 88888888-8888-8888-8888-888888888888 ifname wlan1" "$NET_STATE_DIR/nmcli.log" ||
   fail "connect --interface wlan1 must select wlan1's compatible profile, not wlan0's" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -Fxq "connection modify uuid 88888888-8888-8888-8888-888888888888 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
+  fail "connecting with saved credentials must enable autoconnect on the selected profile"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'upgraded-psk\n' | TEST_SAVED_SIXONLY=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
   fail "saved WPA2 profile should upgrade key-mgmt to sae for WPA3-only AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
+  fail "connecting with an updated PSK must enable autoconnect on the reused profile"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'pinned-psk\n' | TEST_SAVED_MIXEDPIN=1 wifi_cli connect MixedPin --password-stdin --json >/dev/null
@@ -791,6 +842,7 @@ printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connec
 (( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
   fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed saved-profile activation must keep autoconnect disabled"
 pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
 
 : >"$NET_STATE_DIR/nmcli.log"
@@ -875,6 +927,66 @@ python3 - "$out" <<'PY'
 import json, sys
 assert json.loads(sys.argv[1])["current"] == "6"
 PY
+
+# Band pinning under wpa_supplicant vs iwd backend
+printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/band_pin"
+TEST_IW_SSID=Quattro band_cli 5
+grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
+  fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
+status=0
+err=$(TEST_IW_SSID=Quattro band_cli 2.4 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"2.4GHz is not available on this network"* ]] ||
+  fail "wpa_supplicant backend rejects unavailable band" "status=$status err=$err"
+TEST_IW_SSID=Quattro band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
+
+iwd_cfg=$'[device]\nwifi.backend=iwd'
+stale_cfg=$'[device]\nwifi.backend=wpa_supplicant'
+out=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected band_cli)
+[[ $out == *$'band\t6'* && $out == *$'available\t6'* && $out != *'5'* && $out != *'2.4'* ]] ||
+  fail "iwd status reports only the active band without fabricating others" "$out"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$stale_cfg" band_cli 6 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "live iwd refuses pinning even when the config on disk says wpa_supplicant" "status=$status err=$err"
+grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
+  fail "iwd backend must not write 802-11-wireless.band when pinning is refused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "iwd backend reports unsupported backend instead of unavailable band" "status=$status err=$err"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" wifi_cli band 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "wifi CLI band propagates iwd backend error" "status=$status err=$err"
+
+printf 'a\n' >"$NET_STATE_DIR/band_pin"
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=denied TEST_NM_CONFIG="$iwd_cfg" band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "iwd backend still allows band auto to clear a stale pin"
+
+# A running iwd owns the other adapter; the driver override uses wpa_supplicant here.
+per_dev_wpa=$'[device]\nwifi.backend=iwd\n\n[device-usb]\nmatch-device=driver:mt7921e\nwifi.backend=wpa_supplicant'
+TEST_IW_SSID=Quattro TEST_IWD_BACKEND=other TEST_NM_CONFIG="$per_dev_wpa" band_cli 5 ||
+  fail "wpa_supplicant can pin when iwd connects only on another interface"
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "wpa_supplicant saves the pin"
+TEST_IW_SSID=Quattro band_cli auto
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_BACKEND=denied band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"could not determine the active Wi-Fi backend"* ]] ||
+  fail "unreadable iwd D-Bus state refuses to guess the backend" "status=$status err=$err"
+grep -q -E "connection (modify|up)" "$NET_STATE_DIR/nmcli.log" &&
+  fail "an unknown backend leaves the profile and connection alone"
+pass "band pinning uses live iwd state and preserves Auto"
+
 out=$(wifi_cli toggle --json)
 python3 - "$out" <<'PY'
 import json, sys

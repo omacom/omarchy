@@ -938,8 +938,7 @@
     "title": "Mula Semula"
   },
   "update.hardware": {
-    "label": "Perkakasan",
-    "title": "Mula Semula"
+    "label": "Perkakasan"
   },
   "update.firmware": {
     "label": "Perisian Tegar"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1243,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1306,19 +1305,19 @@
     "title": "Buang"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1405,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Sembunyi Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Alat Permainan",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Alat Permainan",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dok"
@@ -1530,7 +1521,7 @@
     "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri"
   },
   "appearance.voice-effect": {
-    "label": "Kesan Suara"
+    "label": "Kesan Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Reben Harmonik"
@@ -1539,7 +1530,7 @@
     "label": "Halo Gerhana"
   },
   "setup.default.voice": {
-    "label": "Suara",
+    "label": "Omavoice",
     "title": "Suara Lalai"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "Lelaki"
+  },
+  "setup.security.tpm": {
+    "label": "Kunci Cakera",
+    "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Otak Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Pasang Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Penalaan RAM",
+    "description": "Tala semula zram, tebus guna, dan memori GPU untuk RAM terpasang"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.loops": {
+    "label": "Gelung",
+    "title": "Gelung Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.loops.off": {
+    "label": "Mati"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.intros.off": {
+    "label": "Mati"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Buang"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursor"
+  },
+  "install.style.cursors": {
+    "label": "Kursor"
+  },
+  "remove.cursors": {
+    "label": "Kursor"
   }
 }

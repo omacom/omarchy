@@ -938,8 +938,7 @@
     "title": "නැවත අරඹන්න"
   },
   "update.hardware": {
-    "label": "දෘඪාංග",
-    "title": "නැවත අරඹන්න"
+    "label": "දෘඪාංග"
   },
   "update.firmware": {
     "label": "ස්ථිරාංග"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1246,19 +1245,19 @@
     "title": "ඉවත් කරන්න"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1297,25 +1296,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1411,7 +1410,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "system.snapshots": {
     "label": "ස්නැප්ෂොට්"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "ඩොක් එක සඟවන්න"
-  },
-  "install.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ක්‍රීඩා මෙවලම්",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "ඩොක්"
@@ -1530,7 +1521,7 @@
     "description": "gcr හි SSH agent එක නවත්වන්න, එවිට SSH ඔබ විසින්ම සකසන එකක් භාවිතා කරයි"
   },
   "appearance.voice-effect": {
-    "label": "හඬ ආචරණය"
+    "label": "Omavoice ආචරණය"
   },
   "appearance.voice-effect.ribbons": {
     "label": "හාර්මොනික් රිබන්"
@@ -1539,7 +1530,7 @@
     "label": "ග්‍රහණ ප්‍රභාමණ්ඩලය"
   },
   "setup.default.voice": {
-    "label": "හඬ",
+    "label": "Omavoice",
     "title": "පෙරනිමි හඬ"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "පිරිමියා"
+  },
+  "setup.security.tpm": {
+    "label": "තැටි අගුළු",
+    "description": "TPM ආරක්ෂක චිපය භාවිතා කර, මෙම පරිගණකයේදී පමණක් තැටිය විවෘත කළ හැකි ලෙස සකසන්න"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice මොළය"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice ස්ථාපනය"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM සුසර කිරීම",
+    "description": "ස්ථාපිත RAM සඳහා zram, reclaim සහ GPU මතකය නැවත සුසර කරන්න"
+  },
+  "appearance.background.choose": {
+    "label": "තෝරන්න"
+  },
+  "appearance.background.loops": {
+    "label": "ලූප",
+    "title": "පසුබිම් ලූප"
+  },
+  "appearance.background.loops.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.loops.off": {
+    "label": "අක්‍රියයි"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ස්වයංක්‍රීය"
+  },
+  "appearance.background.intros": {
+    "label": "ඇරඹුම්",
+    "title": "පසුබිම් ඇරඹුම්"
+  },
+  "appearance.background.intros.on": {
+    "label": "සක්‍රියයි"
+  },
+  "appearance.background.intros.off": {
+    "label": "අක්‍රියයි"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "මාධ්‍ය"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "මාධ්‍ය",
+    "title": "ඉවත් කරන්න"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "කර්සර්"
+  },
+  "install.style.cursors": {
+    "label": "කර්සර්"
+  },
+  "remove.cursors": {
+    "label": "කර්සර්"
   }
 }

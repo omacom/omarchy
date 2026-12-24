@@ -938,8 +938,7 @@
     "title": "Restartēt"
   },
   "update.hardware": {
-    "label": "Aparatūra",
-    "title": "Restartēt"
+    "label": "Aparatūra"
   },
   "update.firmware": {
     "label": "Programmaparatūra"
@@ -1183,25 +1182,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1285,7 +1284,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1306,19 +1305,19 @@
     "title": "Noņemt"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1405,7 +1404,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Slēpt doku"
-  },
-  "install.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spēļu rīki",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Doks"
@@ -1530,7 +1521,7 @@
     "description": "Apturēt gcr SSH aģentu, lai SSH izmantotu paša iestatītu aģentu"
   },
   "appearance.voice-effect": {
-    "label": "Balss efekts"
+    "label": "Omavoice efekts"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmoniskās lentes"
@@ -1539,7 +1530,7 @@
     "label": "Aptumsuma oreols"
   },
   "setup.default.voice": {
-    "label": "Balss",
+    "label": "Omavoice",
     "title": "Noklusējuma balss"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "Vīrietis"
+  },
+  "setup.security.tpm": {
+    "label": "Diska bloķēšana",
+    "description": "Ļauj disku atvērt tikai šajā datorā, izmantojot tā TPM drošības mikroshēmu"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice smadzenes"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalēt Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM pielāgošana",
+    "description": "Pielāgo zram, atmiņas atgūšanu un GPU atmiņu instalētās RAM apjomam"
+  },
+  "appearance.background.choose": {
+    "label": "Izvēlēties"
+  },
+  "appearance.background.loops": {
+    "label": "Cikli",
+    "title": "Fona cikli"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.loops.off": {
+    "label": "Izslēgts"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automātiski"
+  },
+  "appearance.background.intros": {
+    "label": "Ievadi",
+    "title": "Fona ievadi"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ieslēgts"
+  },
+  "appearance.background.intros.off": {
+    "label": "Izslēgts"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multivide"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multivide",
+    "title": "Noņemt"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursori"
+  },
+  "install.style.cursors": {
+    "label": "Kursori"
+  },
+  "remove.cursors": {
+    "label": "Kursori"
   }
 }
