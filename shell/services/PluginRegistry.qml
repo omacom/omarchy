@@ -740,26 +740,31 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  property bool localPluginWatcherStale: false
+
   property Process localPluginWatcher: Process {
-    command: [
-      "inotifywait",
-      "-m",
-      "-r",
-      "-q",
-      "-e",
-      "close_write,create,delete,move",
-      "--format",
-      "%w%f",
-      registry.pluginsDir
-    ]
+    command: [registry.omarchyPath + "/shell/services/watch-plugins", registry.pluginsDir]
     stdout: SplitParser {
       onRead: function(path) {
         var pluginId = registry.localPluginIdForPath(path)
-        if (pluginId) registry.localPluginChanged(pluginId)
+        if (!pluginId) return
+        registry.localPluginChanged(pluginId)
+
+        // A plugin came or went. A linked one needs a watch of its own.
+        if (path === registry.pluginsDir + "/" + pluginId) {
+          registry.localPluginWatcherStale = true
+          localPluginWatcher.running = false
+        }
       }
     }
     onExited: {
-      if (!registry.destroying) localPluginWatcherRestart.restart()
+      if (registry.destroying) return
+      if (registry.localPluginWatcherStale) {
+        registry.localPluginWatcherStale = false
+        localPluginWatcher.running = true
+      } else {
+        localPluginWatcherRestart.restart()
+      }
     }
   }
 

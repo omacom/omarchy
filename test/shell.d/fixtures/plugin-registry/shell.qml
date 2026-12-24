@@ -618,6 +618,7 @@ ShellRoot {
       root.config = next
     }
     onPluginsChanged: root.changeCount++
+    onLocalPluginChanged: function(id) { console.log("local plugin changed: " + id) }
   }
 
   Timer {
