@@ -84,3 +84,130 @@ run_keyboard off
 run_keyboard restore
 [[ $(<"$LED_LEVEL") == "1" ]] || fail "a second blank saves a recently relit level"
 pass "a second blank saves a recently relit level"
+
+# Firmware-handled keys: the monitor follows UPower, whose signals these are as
+# gdbus printed them on a ThinkPad X1 Carbon 6th.
+cat >"$test_tmp/bin/busctl" <<'SH'
+#!/bin/bash
+echo "b ${LID_CLOSED:-false}"
+SH
+cat >"$test_tmp/bin/gdbus" <<'SH'
+#!/bin/bash
+echo "$UPOWER_SIGNALS"
+SH
+# The monitor only sleeps once the signals run out, so stop it there.
+cat >"$test_tmp/bin/sleep" <<'SH'
+#!/bin/bash
+kill "$PPID"
+SH
+cp "$keyboard" "$test_tmp/bin/omarchy-brightness-keyboard"
+chmod +x "$test_tmp/bin"/*
+
+started="The name org.freedesktop.UPower is owned by :1.42"
+lid_closes="/org/freedesktop/UPower: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.UPower', {'LidIsClosed': <true>}, @as [])"
+lid_opens=${lid_closes/true/false}
+light() { echo "/org/freedesktop/UPower/KbdBacklight/tpacpiookbd_backlight: org.freedesktop.UPower.KbdBacklight.BrightnessChanged ($1,)"; }
+monitor() {
+  (UPOWER_SIGNALS=$(printf '%s\n' "$@") timeout 10 "$ROOT/bin/omarchy-brightness-keyboard-monitor") 2>/dev/null || true
+}
+expect_level() {
+  [[ $(<"$LED_LEVEL") == "$1" ]] || fail "$2 (got $(<"$LED_LEVEL"))"
+  pass "$2"
+}
+
+echo 2 >"$LED_LEVEL"
+monitor "$started"
+echo 0 >"$LED_LEVEL"
+run_keyboard off
+monitor "$lid_closes" "$(light 0)" "$lid_opens"
+expect_level 2 "opening the lid returns the level from login, past a blank and the firmware's own 0"
+
+echo 1 >"$LED_LEVEL"
+monitor "$(light 1)"
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$(light 0)" "$lid_opens"
+expect_level 1 "opening the lid returns the level chosen with the firmware key"
+
+echo 0 >"$LED_LEVEL"
+run_keyboard restore
+expect_level 0 "a wake leaves a light just turned off with the firmware key, before its report arrives"
+
+echo 2 >"$LED_LEVEL"
+monitor "$(light 2)"
+run_keyboard off
+monitor "$(light 0)"
+run_keyboard restore
+expect_level 2 "the firmware's own 0 is ignored when it arrives after a blank"
+
+echo 1 >"$LED_LEVEL"
+monitor "$(light 1)"
+echo 2 >"$LED_LEVEL"
+run_keyboard off
+monitor "$lid_closes" "$lid_opens"
+expect_level 2 "a level chosen just before a blank returns after a lid close, though its report never arrives"
+
+echo 2 >"$LED_LEVEL"
+monitor "$(light 2)"
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$(light 0)"
+run_keyboard off
+run_keyboard restore
+expect_level 0 "a wake while docked does not light the keyboard inside a closed lid"
+
+echo 1 >"$LED_LEVEL"
+monitor "$(light 1)"
+
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$lid_opens" "$(light 0)"
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$lid_opens"
+expect_level 1 "the firmware's own 0 is ignored when it arrives after the lid opens"
+
+echo 0 >"$LED_LEVEL"
+monitor "$(light 0)" "$lid_closes" "$lid_opens"
+expect_level 0 "a light turned off with the firmware key stays off"
+
+run_keyboard up
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$(light 0)" "$lid_opens"
+expect_level 1 "a level set by key binding returns after a lid close"
+
+echo 2 >"$LED_LEVEL"
+monitor "$(light 2)"
+run_keyboard down
+run_keyboard down
+monitor "$lid_closes" "$lid_opens"
+expect_level 0 "a light turned off by key binding stays off after a lid close"
+
+echo 2 >"$LED_LEVEL"
+monitor "$(light 2)"
+run_keyboard off
+monitor "$(light 2)"
+run_keyboard restore
+expect_level 2 "a report handled after a blank does not record the blank as the choice"
+
+echo 1 >"$LED_LEVEL"
+monitor "$started"
+echo 0 >"$LED_LEVEL"
+monitor "$started" "$lid_closes" "$lid_opens"
+expect_level 1 "a level chosen while UPower restarted returns, past a restart while blanked"
+
+echo 2 >"$LED_LEVEL"
+monitor "$(light 2)"
+echo 0 >"$LED_LEVEL"
+monitor "$started"
+expect_level 2 "logging back in returns the level a lid close at the greeter turned off"
+
+echo 1 >"$LED_LEVEL"
+monitor "$lid_closes" "$lid_opens"
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$lid_opens"
+expect_level 1 "opening the lid keeps, and remembers, a level that is already lit"
+
+rm "$XDG_RUNTIME_DIR"/*.chosen
+echo 0 >"$LED_LEVEL"
+LID_CLOSED=true monitor "$started" "$lid_opens"
+run_keyboard up
+echo 0 >"$LED_LEVEL"
+monitor "$lid_closes" "$lid_opens"
+expect_level 1 "a level set after a login with the lid closed returns after a lid close"

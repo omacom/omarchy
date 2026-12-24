@@ -1,0 +1,51 @@
+#!/bin/bash
+
+# omarchy:summary=Remember the keyboard backlight level across a lid close when firmware handles its key
+# omarchy:hidden=true
+
+# On some laptops the backlight key never reaches Hyprland and closing the lid
+# turns the light off. UPower reports each level the firmware sets, so remember
+# those and put the last one back as the lid opens.
+
+set -uo pipefail
+
+follow_backlight() {
+  local line lid_closed=0
+
+  while IFS= read -r line; do
+    case "$line" in
+      # gdbus reports the owner when monitoring starts or UPower restarts.
+      "The name org.freedesktop.UPower is owned by "*)
+        lid_closed=0
+        if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+          org.freedesktop.UPower LidIsClosed 2>/dev/null) == "b true" ]]; then
+          lid_closed=1
+        else
+          omarchy-brightness-keyboard reopen
+        fi
+        ;;
+      *"'LidIsClosed': <true>"*)
+        lid_closed=1
+        ;;
+      *"'LidIsClosed': <false>"*)
+        lid_closed=0
+        omarchy-brightness-keyboard reopen
+        ;;
+      # Follow the device's own path: the parent path skips a level UPower already
+      # has on record.
+      # With the lid closed a ThinkPad reports its own switch to 0, not a choice.
+      */KbdBacklight/*".BrightnessChanged ("*)
+        if (( !lid_closed )) && [[ $line =~ \(([0-9]+),\)$ ]]; then
+          omarchy-brightness-keyboard remember "${BASH_REMATCH[1]}"
+        fi
+        ;;
+    esac
+  done
+}
+
+while :; do
+  follow_backlight < <(exec setpriv --pdeathsig TERM gdbus monitor --system \
+    --dest org.freedesktop.UPower 2>/dev/null)
+  # Reconnect if the monitor exits, even when the bus is still unavailable.
+  sleep 1
+done

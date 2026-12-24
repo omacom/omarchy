@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Adjust keyboard backlight brightness using available steps.
-# omarchy:args=[--no-osd] <up|down|cycle|off|restore>
+# omarchy:args=[--no-osd] <up|down|cycle|off|restore|reopen|remember <level>>
 
 no_osd=0
 if [[ ${1:-} == "--no-osd" ]]; then
@@ -12,8 +12,9 @@ fi
 direction="${1:-up}"
 
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
+# A ThinkPad's own keyboard goes before one plugged into it.
 device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
+for candidate in /sys/class/leds/tpacpi::kbd_backlight /sys/class/leds/*kbd_backlight*; do
   if [[ -e $candidate ]]; then
     device="$(basename "$candidate")"
     break
@@ -33,16 +34,43 @@ saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
 exec {lock_fd}>"$saved.lock" || exit 1
 flock "$lock_fd" || exit 1
 
+# The last level chosen, kept by omarchy-brightness-keyboard-monitor where
+# firmware handles the backlight key and turns the light off with the lid.
+chosen="$saved.chosen"
+
+if [[ $direction == "reopen" || $direction == "remember" ]]; then
+  level="$(brightnessctl -d "$device" get)" || exit 1
+  if (( level > 0 )); then
+    rm -f "$saved"
+  elif [[ -s $saved ]]; then
+    level="$(<"$saved")"
+  elif [[ $direction == "reopen" && -s $chosen ]]; then
+    level="$(<"$chosen")"
+  fi
+
+  if [[ $direction == "reopen" ]]; then
+    rm -f "$saved"
+    echo "$level" >"$chosen"
+    # Even if it is already lit: the driver only reports a key press that changes
+    # the level it last saw, and it can miss firmware relighting the keyboard.
+    brightnessctl -d "$device" set "$level" >/dev/null
+  elif [[ $level == "${2:-}" ]]; then
+    # Any other reported level is stale, such as firmware's 0 for a closed lid
+    # arriving after the light is back.
+    echo "$level" >"$chosen"
+  fi
+  exit
+fi
+
 if [[ $direction == "off" ]]; then
   level="$(brightnessctl -d "$device" get)"
   [[ $level =~ ^[0-9]+$ ]] || exit 0
-  if (( level > 0 )) || [[ ! -s $saved ]]; then
-    if ! echo "$level" >"$saved"; then
-      rm -f "$saved"
-    fi
+  # Never blank a level there is no record of to restore. Setting any level can
+  # also swallow the report of a key press just made, so record that here too.
+  if (( level > 0 )) && echo "$level" >"$saved"; then
+    [[ -s $chosen ]] && echo "$level" >"$chosen"
+    brightnessctl -d "$device" set 0 >/dev/null
   fi
-  # Never blank a level there is no record of to restore.
-  [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
   exit 0
 elif [[ $direction == "restore" ]]; then
   if [[ -f $saved ]]; then
@@ -69,6 +97,8 @@ if (( current_brightness == 0 )) && [[ -s $saved ]]; then
   if [[ $level =~ ^[0-9]+$ ]]; then
     current_brightness=$level
   fi
+elif (( current_brightness == 0 )) && [[ -s $chosen ]]; then
+  current_brightness="$(<"$chosen")"
 fi
 
 # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
@@ -91,6 +121,7 @@ brightnessctl -d "$device" set "$new_brightness" >/dev/null || exit 1
 
 # A level chosen by hand, even 0, replaces the one a blank saved for restore.
 rm -f "$saved" || exit 1
+[[ -s $chosen ]] && echo "$new_brightness" >"$chosen"
 
 # The OSD can stall, and held keys, blank and wake should not queue behind it.
 exec {lock_fd}>&-
