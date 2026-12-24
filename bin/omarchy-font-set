@@ -40,24 +40,13 @@ sed_escape() {
 
 # Install the replacement before retiring the old rule or changing terminals.
 python3 - "$font_name" <<'PYTHON' || exit 1
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 from xml.sax.saxutils import escape
-
-def replace(path, data):
-  # Preserve dotfile symlinks and keep a failed write off the live file.
-  target = path.resolve()
-  if target.exists() and not os.access(target, os.W_OK):
-    sys.exit(f"Cannot write {target}")
-  with tempfile.TemporaryDirectory(dir=target.parent) as directory:
-    tmp = Path(directory) / target.name
-    tmp.write_bytes(data)
-    if target.exists():
-      tmp.chmod(target.stat().st_mode & 0o777)
-    tmp.replace(target)
 
 legacy = Path.home() / ".config/fontconfig/fonts.conf"
 dropin = legacy.parent / "conf.d/50-omarchy-monospace.conf"
@@ -78,7 +67,7 @@ xml = f"""<?xml version="1.0"?>
 
 try:
   dropin.parent.mkdir(parents=True, exist_ok=True)
-  replace(dropin, xml.encode())
+  changes = {dropin: xml.encode()}
   # fonts.conf loads last. Skip commented examples and keep unrelated bytes intact.
   if legacy.is_file():
     data = legacy.read_bytes()
@@ -87,7 +76,23 @@ try:
             rb'<edit name="family" mode="prepend_first" binding="strong">\s*<string>[^<]+</string>\s*</edit>\s*</match>)')
     remaining = re.sub(rule, lambda m: b"" if m[1] else m[0], data, flags=re.DOTALL)
     if remaining != data:
-      replace(legacy, remaining)
+      changes[legacy] = remaining
+
+  # Stage both files before changing either. Follow symlinks to managed dotfiles.
+  with ExitStack() as stack:
+    pending = []
+    for path, content in changes.items():
+      target = path.resolve()
+      directory = stack.enter_context(tempfile.TemporaryDirectory(dir=target.parent))
+      tmp = Path(directory) / target.name
+      tmp.write_bytes(content)
+      if target.exists():
+        if not os.access(target, os.W_OK):
+          sys.exit(f"Cannot write {target}")
+        tmp.chmod(target.stat().st_mode & 0o777)
+      pending.append((tmp, target))
+    for tmp, target in pending:
+      tmp.replace(target)
 except OSError as error:
   sys.exit(f"Could not update fontconfig: {error}")
 PYTHON

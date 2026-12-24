@@ -102,6 +102,12 @@ cmp -s "$tmp/original.conf" "$legacy/fonts.conf" && grep -Fxq 'font-family = "Ol
 rm "$legacy/conf.d"
 pass "a failed drop-in leaves the previous choice intact"
 
+chmod 444 "$legacy/fonts.conf"
+if [[ ! -w $legacy/fonts.conf ]]; then
+  if set_legacy_font 2>"$tmp/font-error"; then fail "a read-only legacy rule must fail"; fi
+  [[ ! -e $legacy/conf.d/50-omarchy-monospace.conf ]] || fail "a failed migration must not install a new choice"
+fi
+chmod 644 "$legacy/fonts.conf"
 set_legacy_font
 ! grep -Fq 'Old Mono' "$legacy/fonts.conf" && grep -Fq 'Keep Me' "$legacy/fonts.conf" ||
   fail "omarchy-font-set removes the legacy monospace rule and keeps other fonts.conf rules" "$(<"$legacy/fonts.conf")"
