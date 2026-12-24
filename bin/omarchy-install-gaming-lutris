@@ -7,10 +7,7 @@ set -e
 echo "Installing Lutris..."
 # Satisfy umu-launcher's lib32-vulkan-driver dependency before --noconfirm
 # can select an NVIDIA provider on an AMD or Intel system.
-mapfile -t drivers < <(omarchy-install-gaming-gpu-lib32 --packages)
-omarchy-pkg-add-curated lutris umu-launcher wine-staging wine-mono wine-gecko winetricks python-protobuf steam-devices "${drivers[@]}"
-# Everything is installed by now; this has only its GPU note left to give.
-omarchy-install-gaming-gpu-lib32
+omarchy-install-gaming-gpu-lib32 lutris umu-launcher wine-staging wine-mono wine-gecko winetricks python-protobuf steam-devices
 
 omarchy-apply-app-setup lutris
 

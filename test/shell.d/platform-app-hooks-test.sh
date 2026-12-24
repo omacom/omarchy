@@ -45,8 +45,6 @@ done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
-# The drivers go in with the game, so they are asked for by name.
-printf '#!/bin/bash\n[[ $1 != "--packages" ]] || echo lib32-vulkan-radeon\n' >"$stub_bin/omarchy-install-gaming-gpu-lib32"
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
 cat >"$stub_bin/pkill" <<SH
 #!/bin/bash
@@ -117,7 +115,7 @@ pass "x86: browser installs run no hook, even with Mac entrypoints on disk"
 # ── Steam ────────────────────────────────────────────────────────────────────
 
 run apple "$ROOT/bin/omarchy-install-gaming-steam" || fail "apple: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == $'omarchy-pkg-add-curated steam lib32-vulkan-radeon\npost-install steam' ]] ||
+[[ $(cat "$tmp/calls") == $'omarchy-install-gaming-gpu-lib32 steam\npost-install steam' ]] ||
   fail "apple: Steam's hook runs after the package and its 32-bit drivers" "$(cat "$tmp/calls")"
 run apple "$ROOT/bin/omarchy-remove-gaming-steam" || fail "apple: Steam is removed" "$(cat "$tmp/output")"
 [[ $(head -n 2 "$tmp/calls") == $'pre-remove steam\nomarchy-pkg-drop steam' ]] ||
@@ -133,7 +131,7 @@ fi
 pass "apple: Steam's install and removal run their hooks in order, and fail with them"
 
 run x86 "$ROOT/bin/omarchy-install-gaming-steam" || fail "x86: Steam installs" "$(cat "$tmp/output")"
-[[ $(cat "$tmp/calls") == 'omarchy-pkg-add-curated steam lib32-vulkan-radeon' ]] ||
+[[ $(cat "$tmp/calls") == 'omarchy-install-gaming-gpu-lib32 steam' ]] ||
   fail "x86: Steam installs as before" "$(cat "$tmp/calls")"
 run x86 "$ROOT/bin/omarchy-remove-gaming-steam" || fail "x86: Steam is removed" "$(cat "$tmp/output")"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-drop steam" ]] || fail "x86: Steam is removed as before" "$(cat "$tmp/calls")"
@@ -184,7 +182,7 @@ for pkg in "$@"; do
   esac
 done
 SH
-printf '#!/bin/bash\necho "omarchy-pkg-add $*" >>"%s"\n' "$tmp/calls" >"$gpu_bin/omarchy-pkg-add"
+printf '#!/bin/bash\necho "omarchy-pkg-add-curated $*" >>"%s"\n' "$tmp/calls" >"$gpu_bin/omarchy-pkg-add-curated"
 chmod +x "$gpu_bin"/*
 rm -f "$tmp/calls"
 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >"$tmp/output" 2>&1 ||
@@ -192,19 +190,28 @@ PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >"$tmp/o
 [[ ! -e $tmp/calls ]] || fail "no supported GPU installs nothing" "$(cat "$tmp/calls")"
 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an AMD GPU installs its 32-bit driver"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-radeon" ]] || fail "an AMD GPU gets lib32-vulkan-radeon" "$(cat "$tmp/calls")"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-radeon" ]] || fail "an AMD GPU gets lib32-vulkan-radeon" "$(cat "$tmp/calls")"
 pass "32-bit drivers: a machine with no supported GPU adds nothing without failing"
+
+rm -f "$tmp/calls"
+for arch in 0 1; do
+  ARCH_X86=$arch GPU="Intel Corporation Raptor Lake-P" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" steam >/dev/null 2>&1 ||
+    fail "a game installs through its drivers"
+done
+[[ $(cat "$tmp/calls") == $'omarchy-pkg-add-curated steam lib32-vulkan-intel\nomarchy-pkg-add-curated steam' ]] ||
+  fail "a game goes in with its drivers, and alone where there are none" "$(cat "$tmp/calls")"
+pass "32-bit drivers: a game goes in with its drivers, and alone on ARM"
 
 # An active NVIDIA GPU adds its 32-bit driver and nvidia-prime for prime-run.
 rm -f "$tmp/calls"
 NVIDIA_GSP=0 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an active GSP NVIDIA GPU installs its 32-bit driver and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-nvidia-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-nvidia-utils nvidia-prime" ]] ||
   fail "an active GSP NVIDIA GPU gets lib32-nvidia-utils and nvidia-prime" "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 NVIDIA_WITHOUT_GSP=0 PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an active non-GSP NVIDIA GPU installs its 32-bit driver and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-nvidia-580xx-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-nvidia-580xx-utils nvidia-prime" ]] ||
   fail "an active non-GSP NVIDIA GPU gets lib32-nvidia-580xx-utils and nvidia-prime" "$(cat "$tmp/calls")"
 pass "32-bit drivers: active NVIDIA GPUs add their matching lib32 driver and nvidia-prime"
 
@@ -215,13 +222,13 @@ rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-utils" \
   PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-utils installs lib32-nvidia-utils and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-intel lib32-nvidia-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-utils gets iGPU Vulkan, lib32-nvidia-utils, and nvidia-prime" "$(cat "$tmp/calls")"
 rm -f "$tmp/calls"
 GPU="Intel Corporation Raptor Lake-P" INSTALLED_PKGS="nvidia-580xx-utils" \
   PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "Integrated mode with nvidia-580xx-utils installs lib32-nvidia-580xx-utils and nvidia-prime"
-[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-intel lib32-nvidia-580xx-utils nvidia-prime" ]] ||
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add-curated lib32-vulkan-intel lib32-nvidia-580xx-utils nvidia-prime" ]] ||
   fail "Integrated mode with nvidia-580xx-utils gets lib32-nvidia-580xx-utils rather than lib32-nvidia-utils" "$(cat "$tmp/calls")"
 pass "32-bit drivers: Integrated mode falls back to installed NVIDIA driver packages"
 

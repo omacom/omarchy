@@ -19,6 +19,7 @@ install with a question to ask belongs in a terminal.
 
 from __future__ import annotations
 
+import configparser
 import errno
 import fcntl
 import glob
@@ -102,25 +103,6 @@ class Packages:
         sizes = (self.field(os.path.join(path, "desc"), "SIZE") for path in self.added())
         return sum(int(size[0]) for size in sizes if size and size[0].isdigit())
 
-    def app(self, name: str, desktop_id: str) -> tuple[str, str]:
-        """The desktop id and icon of the app installed, "" where there is none."""
-        prefix, entries = "usr/share/applications/", {}
-        for path in self.added():
-            for file in self.field(os.path.join(path, "files"), "FILES"):
-                if file.startswith(prefix) and file.endswith(".desktop"):
-                    entries[file[len(prefix) : -len(".desktop")]] = self.desktop_entry(file)
-        if not desktop_id:
-            visible = {key: entry for key, entry in entries.items() if entry.get("NoDisplay") != "true"}
-            named = [key for key, entry in visible.items() if entry.get("Name", "").lower() == name.lower()]
-            # Dependencies may bring apps too, so without a name to go by there
-            # has to be only one.
-            found = named or (list(visible) if len(visible) == 1 else [])
-            desktop_id = found[0] if found else ""
-        entry = entries.get(desktop_id)
-        if entry is None and desktop_id:
-            entry = self.desktop_entry(f"{prefix}{desktop_id}.desktop")
-        return desktop_id, (entry or {}).get("Icon", "")
-
     def icon_file(self, icon: str) -> str:
         """The icon's own file among what was added. The shell indexes new icons a
         moment later, and until then may know the name from another theme only."""
@@ -137,20 +119,13 @@ class Packages:
         found = max(filter(own.fullmatch, files), key=rank, default="")
         return os.path.join(self.root, found) if found else ""
 
-    def desktop_entry(self, file: str) -> dict[str, str]:
-        entry: dict[str, str] = {}
+    def desktop_icon(self, desktop_id: str) -> str:
+        entry = configparser.ConfigParser(interpolation=None, strict=False)
         try:
-            with open(os.path.join(self.root, file), encoding="utf-8", errors="replace") as lines:
-                section = ""
-                for line in map(str.strip, lines):
-                    if line.startswith("["):
-                        section = line
-                    elif section == "[Desktop Entry]" and "=" in line:
-                        key, _, value = line.partition("=")
-                        entry.setdefault(key.strip(), value.strip())
-        except OSError:
-            pass
-        return entry
+            entry.read(os.path.join(self.root, f"usr/share/applications/{desktop_id}.desktop"), encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError):
+            return ""
+        return entry.get("Desktop Entry", "Icon", fallback="")
 
 
 class PacmanProgress:
@@ -383,11 +358,11 @@ def main() -> int:
     if status == 0:
         size = packages.size()
         body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
-        app, icon = packages.app(name, desktop_id)
+        icon = packages.desktop_icon(desktop_id) if desktop_id else ""
         # An entry names its icon, or gives the file outright.
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
-        opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", app] if app else []
+        opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
         toast.show("-g", GLYPH_DONE, *picture, tr("install.ready", name), "--body-text", body, *opener)
     else:
         terminal = "omarchy-launch-floating-terminal-with-presentation"

@@ -46,7 +46,7 @@ SH
 chmod +x "$tmp/bin"/*
 export PATH="$tmp/bin:$ROOT/bin:$PATH"
 
-"$ROOT/bin/omarchy-install-progress" --foreground Blender fake-pacman
+"$ROOT/bin/omarchy-install-progress" --foreground --open blender Blender fake-pacman
 grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSize 340 MiB|' "$TEST_LOG" ||
   fail "the download shows its size, from the total and not one package" "$(<"$TEST_LOG")"
 grep -Fq -- '-r|7|--sticky|--transient|-g|' "$TEST_LOG" || fail "progress stays in one card" "$(<"$TEST_LOG")"

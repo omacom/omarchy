@@ -12,10 +12,7 @@ echo "Installing Steam..."
 # asking. That provider is currently lib32-nvidia-utils, so installing Steam
 # ahead of the drivers pulls the NVIDIA stack onto machines that have no NVIDIA
 # GPU.
-mapfile -t drivers < <(omarchy-install-gaming-gpu-lib32 --packages)
-omarchy-pkg-add-curated steam "${drivers[@]}"
-# Everything is installed by now; this has only its GPU note left to give.
-omarchy-install-gaming-gpu-lib32
+omarchy-install-gaming-gpu-lib32 steam
 omarchy-lifecycle-dispatch post-install steam
 
 echo ""

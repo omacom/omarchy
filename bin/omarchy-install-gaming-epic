@@ -5,10 +5,7 @@
 set -e
 
 echo "Installing Epic Games Launcher..."
-mapfile -t drivers < <(omarchy-install-gaming-gpu-lib32 --packages)
-omarchy-pkg-add-curated epic-games-launcher-bin steam-devices "${drivers[@]}"
-# Everything is installed by now; this has only its GPU note left to give.
-omarchy-install-gaming-gpu-lib32
+omarchy-install-gaming-gpu-lib32 epic-games-launcher-bin steam-devices
 
 # Closing the Epic Games Launcher window minimizes it to the system tray by
 # default, leaving WebKitGTK and background polling running. Quit on close
