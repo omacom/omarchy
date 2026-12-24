@@ -59,7 +59,7 @@ def command(program: str, d: Path) -> list:
   """The browser's command line, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in d."""
   # Without the File System Access pickers, a page asks for a file through a file field, whose chooser is held.
   args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
-          "--disable-blink-features=FileSystemAccessLocal", *workspace.CHROMIUM_FLAGS, "about:blank"]
+          "--disable-features=FileSystemAccessLocal", *workspace.CHROMIUM_FLAGS, "about:blank"]
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
 
 
