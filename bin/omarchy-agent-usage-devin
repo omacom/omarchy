@@ -13,13 +13,16 @@ of its stores) that ran on the devin provider.
 The daily and weekly quota comes from the user-status cache the Devin CLI
 writes at $XDG_CACHE_HOME/devin/cli/user_status.*.bin every time it starts:
 the GetUserStatus answer it fetched, base64 protobuf. The collector reads that
-cache, the same data the CLI's /usage command renders, and makes no network
-call of its own; when signed in (and DEVIN_CACHE_DIR is not set), `--force`
-always runs a one-shot `devin --process-model=in-process ls` to refresh the
-cache (bypassing freshness and cooldown), while panel-open `--limits-only`
-(when `OMARCHY_AGENT_PANEL_OPEN` is not `0`) refreshes only when the cache is
-missing or stale, rate-limited by a 15-minute cooldown. The agents panel only
-ever reads the JSON this prints.
+cache, the same data the CLI's /usage command renders, makes no network call of
+its own, and never writes user_status.*.bin directly; when signed in (and
+DEVIN_CACHE_DIR is not set), it invokes Devin's own CLI
+(`devin --process-model=in-process ls` with closed stdin) so the CLI refreshes
+its cache before re-reading it: on `--force` (always, bypassing freshness and
+cooldown), or on `--limits-only` when the cache is missing or older than 15
+minutes and `OMARCHY_AGENT_PANEL_OPEN` is not `0` (while the panel is open or
+run directly outside the panel, rate-limited by a 15-minute cooldown; never on
+bare background runs or while the panel is closed). The agents panel only ever
+reads the JSON this prints.
 """
 
 import argparse
