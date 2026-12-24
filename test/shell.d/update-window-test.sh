@@ -155,6 +155,16 @@ rm -rf "$probe"
   fail 'the tools the window reads run in English' 'sudo, pacman, yay and omarchy-pkg-add-curated should link to shims/english'
 pass 'the tools the window reads run in English'
 
+# The real tool is the next on PATH past the stand-ins: the checkout's own
+# omarchy-pkg-add-curated under omarchy dev link, before the package's.
+probe=$(mktemp -d)
+printf '#!/bin/bash\necho "real:$LC_ALL"\n' >"$probe/omarchy-pkg-add-curated"
+chmod +x "$probe/omarchy-pkg-add-curated"
+output=$(PATH="$ROOT/shell/plugins/update/shims:$probe:$PATH" omarchy-pkg-add-curated 2>&1)
+rm -rf "$probe"
+[[ $output == "real:C.UTF-8" ]] || fail "the English stand-in hands over to the checkout's own copy" "$output"
+pass "the English stand-in hands over to the checkout's own copy"
+
 # An app the installer launches gets the caller's environment back, so its
 # terminals ask sudo and gum questions on screen and open a window for a nested install.
 probe=$(mktemp -d)

@@ -5,5 +5,8 @@
 # whatever the session language, the way omarchy-update-system-pkgs pins pacman
 # (pkexec keeps LC_ALL for the pacman the curated installer runs as root).
 # Pinning only these leaves apps an installer opens afterwards in the language
-# the user chose.
-LC_ALL=C.UTF-8 exec "/usr/bin/${0##*/}" "$@"
+# the user chose. The real one is the next on PATH past this directory: the
+# checkout's under omarchy dev link, the package's otherwise.
+shims=${0%/*}
+PATH=":$PATH:"; PATH=${PATH//":$shims:"/:}; PATH=${PATH#:}; PATH=${PATH%:}
+LC_ALL=C.UTF-8 exec "${0##*/}" "$@"
