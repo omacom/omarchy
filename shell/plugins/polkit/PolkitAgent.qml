@@ -58,10 +58,11 @@ Item {
   // out of fingerprintMode into the password field.
   property bool fingerprintMismatch: false
   property bool fingerprintFeedbackVisible: false
+  // pam_fprintd starts the next try right after a mismatch and replaces the
+  // supplementary message, so the reason is kept here for the whole flash.
+  property string fingerprintErrorText: ""
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
-  property int fingerprintMaxTries: 3
-  property int fingerprintFailedAttempts: 0
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -122,7 +123,6 @@ Item {
 
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
-    fingerprintMaxTries = PolkitModel.fingerprintMaxTriesFromPamConfig(raw)
   }
 
   function refreshLidState() {
@@ -151,7 +151,7 @@ Item {
     errorFlash = false
     fingerprintMismatch = false
     fingerprintFeedbackVisible = false
-    fingerprintFailedAttempts = 0
+    fingerprintErrorText = ""
     fingerprintFeedbackTimer.stop()
     submitted = false
     hideCancel()
@@ -313,7 +313,7 @@ Item {
   function triggerFingerprintMismatch() {
     fingerprintMismatch = true
     fingerprintFeedbackVisible = true
-    fingerprintFailedAttempts += 1
+    fingerprintErrorText = currentSupplementary
     fingerprintFeedbackTimer.restart()
     shakeAnimation.restart()
   }
@@ -322,7 +322,7 @@ Item {
     if (!fingerprintMode || currentSupplementary === "") return
     if (supplementaryIsError) {
       triggerFingerprintMismatch()
-    } else {
+    } else if (!fingerprintMismatch) {
       fingerprintFeedbackVisible = true
       fingerprintFeedbackTimer.restart()
     }
@@ -672,8 +672,10 @@ Item {
           textFormat: Text.PlainText
           width: parent.width
           maximumLineCount: 1
-          text: (root.fingerprintFeedbackVisible && root.currentSupplementary !== "") ? PolkitModel.singleLine(root.currentSupplementary) : root.authorizationLabel(root.currentMessage)
-          color: (root.fingerprintFeedbackVisible && root.supplementaryIsError) ? Commons.Color.polkit.textError : root.foreground
+          text: root.fingerprintMismatch ? PolkitModel.singleLine(root.fingerprintErrorText)
+            : (root.fingerprintFeedbackVisible && root.currentSupplementary !== "") ? PolkitModel.singleLine(root.currentSupplementary)
+            : root.authorizationLabel(root.currentMessage)
+          color: root.fingerprintMismatch ? Commons.Color.polkit.textError : root.foreground
           font.family: root.fontFamily
           font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter

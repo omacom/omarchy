@@ -17,23 +17,6 @@ function fingerprintConfiguredFromPamConfig(raw) {
   return false
 }
 
-function fingerprintMaxTriesFromPamConfig(raw) {
-  var lines = String(raw || "").split("\n")
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i].replace(/^\s+|\s+$/g, "")
-    if (!line || line.charAt(0) === "#") continue
-    if (!line.match(/^auth\s+/)) continue
-    if (line.indexOf("pam_fprintd.so") === -1) continue
-    var match = line.match(/\bmax-tries=(\d+)\b/)
-    if (match) {
-      var parsed = parseInt(match[1], 10)
-      if (parsed > 0) return parsed
-    }
-    return 3
-  }
-  return 3
-}
-
 // pkexec's prompt, with its command line between a backtick and a quote. The
 // line can hold quotes of its own, so it runs to the last one before " as".
 var pkexecPrompt = /^Authentication is (?:needed|required) to run [`']([\s\S]+)[`'] as (?:the super user|user )/i
@@ -120,7 +103,6 @@ if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
-    fingerprintMaxTriesFromPamConfig: fingerprintMaxTriesFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
