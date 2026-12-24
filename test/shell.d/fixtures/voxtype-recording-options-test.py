@@ -35,7 +35,7 @@ fi
     return self.log.read_bytes().decode().rstrip("\0").split("\0")
 
   def test_start_keeps_model_profile_and_output_overrides(self):
-    args = ["start", "--model", "/Models/a model.bin", "--profile", "email $(no-command)", "--clipboard"]
+    args = ["start", "--model", "large-v3-turbo", "--profile", "email $(no-command)", "--clipboard"]
     self.assertEqual(self.run_app(*args).returncode, 0)
     self.assertEqual(self.recorded(), ["record", *args])
 
@@ -53,11 +53,10 @@ fi
     self.assertEqual(self.run_app("stop").returncode, 0)
     self.assertFalse(self.log.exists())
 
-  def test_options_on_stop_are_not_silently_discarded(self):
-    result = self.run_app("stop", "--model", "other")
-    self.assertNotEqual(result.returncode, 0)
-    self.assertIn("only to start or toggle", result.stderr)
-    self.assertFalse(self.log.exists())
+  def test_stop_forwards_its_options(self):
+    args = ["stop", "--wait", "--clipboard"]
+    self.assertEqual(self.run_app(*args).returncode, 0)
+    self.assertEqual(self.recorded(), ["record", *args])
 
   def test_backend_failure_propagates(self):
     self.env["VOXTYPE_EXIT"] = "7"

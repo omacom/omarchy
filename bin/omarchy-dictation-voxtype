@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation using Voxtype
-# omarchy:args=<start|stop|toggle> [recording-options]
+# omarchy:args=<start|stop|toggle> [options]
 # omarchy:examples=omarchy dictation voxtype start --model large-v3-turbo | omarchy dictation voxtype start --clipboard
 
 case "${1:-}" in
@@ -11,15 +11,12 @@ case "${1:-}" in
     voxtype record "$action" "$@"
     ;;
   stop)
-    if (($# != 1)); then
-      echo "Recording options apply only to start or toggle." >&2
-      exit 1
-    fi
+    shift
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
       exit 0
     else
-      voxtype record stop
+      voxtype record stop "$@"
     fi
     ;;
-  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle> [recording-options]" >&2; exit 1 ;;
+  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle> [options]" >&2; exit 1 ;;
 esac
