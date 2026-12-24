@@ -255,7 +255,7 @@ write_file(v580 / "dmi" / "board_name", "Board\n")
 result, queue, services = run_leaf("install/hardware/nvidia.sh", v580)
 expected_580 = [
     "nvidia-580xx-utils",
-    "nvidia-580xx-settings",
+    "nvidia-settings",
     "opencl-nvidia-580xx",
     "libva-nvidia-driver",
     "vulkan-icd-loader",
