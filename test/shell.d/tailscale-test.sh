@@ -1036,6 +1036,10 @@ trap 'rm -rf "$test_tmp"; cleanup_send_dir' EXIT
 mock_path="$test_tmp/bin"
 mkdir -p "$mock_path"
 
+# Keep the bridge cleanup away from any real bridges on this machine.
+printf '#!/bin/bash\n' >"$mock_path/omarchy-tailscale-bridge"
+chmod +x "$mock_path/omarchy-tailscale-bridge"
+
 cat >"$mock_path/sudo" <<'EOF'
 #!/bin/bash
 printf 'sudo %s\n' "$*" >>"$TEST_TMP/calls"
