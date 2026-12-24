@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the upstream Hermes launcher left without its command
+# omarchy:hidden=true
+
+set -euo pipefail
+
+wrapper="$HOME/.local/bin/hermes"
+launcher="${XDG_DATA_HOME:-$HOME/.local/share}/applications/hermes.desktop"
+[[ -f $launcher && ! -L $launcher && ! -e $wrapper && ! -L $wrapper ]] || exit 0
+omarchy-pkg-missing hermes-desktop || exit 0
+
+# A desktop action can name Hermes even when the main launcher runs something else.
+launcher_exec=$(sed -n '/^\[Desktop Entry\]$/,/^\[/s/^Exec=//p' "$launcher" 2>/dev/null | head -1 || true)
+if [[ $launcher_exec == "$wrapper desktop" || $launcher_exec == "\"$wrapper\" desktop" ]]; then
+  # A read-only applications directory must not block later migrations.
+  rm -f "$launcher" || true
+fi
