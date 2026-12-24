@@ -28,7 +28,7 @@ The design goal is:
 | `~/.local/state/omarchy/migrations/` | user | Per-user migration markers. |
 | `~/.local/state/omarchy/reboot-required` | user | Optional reboot marker checked by `omarchy-update-restart`. |
 | `~/.local/state/omarchy/restart-*-required` | user | Optional service/app restart markers checked by `omarchy-update-restart`. The shell needs no marker: it is restarted unconditionally after every update. |
-| `~/.local/state/omarchy/refresh-prev-repo` | user | Departing-channel `[omarchy]` installed package provenance recorded by `omarchy-refresh-pacman` before overwriting `/etc/pacman.conf` on a downgrade, bound to the active pacman DB path and removed once the switch commits. |
+| `~/.local/state/omarchy/refresh-prev-repo` | user | Departing-channel `[omarchy]` installed package provenance captured by `omarchy-refresh-pacman` before overwriting `/etc/pacman.conf` and persisted once replacement succeeds, bound to the active pacman DB path and removed once the switch commits. |
 | `~/.local/state/omarchy/rollback-cache/` | user | Private mode-0700 fallback copy of signed rollback archives persisted by `omarchy-refresh-pacman` when the system pacman cache was pruned mid-downgrade and restored, removed once the switch commits. |
 
 ## Migration layout

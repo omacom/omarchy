@@ -1561,11 +1561,42 @@ reset_boundary
 if SUDO_TEST_FROM_CHANNEL=edge SUDO_TEST_DEP_CASE=network-fail-first run_dep_refresh rc; then
   fail "pivot setup unexpectedly succeeded"
 fi
+# Cancelling sudo during an rc -> stable pivot must leave refresh-prev-repo at
+# to=rc (in sync with /etc/pacman.conf) so the next stable attempt still recovers.
+reset_boundary
+if SUDO_TEST_SUDO_FAIL=1 SUDO_TEST_FROM_CHANNEL=rc SUDO_TEST_SL_MODE=rc-empty SUDO_TEST_DEP_CASE=no-dev-dep-fail run_dep_refresh stable; then
+  fail "pivot with cancelled sudo unexpectedly succeeded"
+fi
+grep -Fxq 'to=rc' "$SUDO_TEST_HOME/.local/state/omarchy/refresh-prev-repo" ||
+  fail "cancelled sudo during pivot mutated refresh-prev-repo target" "$(<"$SUDO_TEST_HOME/.local/state/omarchy/refresh-prev-repo")"
 reset_boundary
 SUDO_TEST_FROM_CHANNEL=rc SUDO_TEST_SL_MODE=rc-empty SUDO_TEST_DEP_CASE=no-dev-dep-fail run_dep_refresh stable ||
-  fail "pivot from failed edge->rc to stable lost edge provenance" "$(<"$boundary_tmp/output")"
+  fail "pivot from failed edge->rc to stable after cancelled sudo lost edge provenance" "$(<"$boundary_tmp/output")"
 grep -Fxq 'step:pacman -Rdd --noconfirm opencl-aurora' "$SUDO_TEST_LOG" ||
   fail "pivot to stable did not remove opencl-aurora" "$(<"$SUDO_TEST_LOG")"
+
+# Cancelling sudo on a fresh switch must not create refresh-prev-repo.
+SUDO_TEST_INSTALL_DEV=none setup_downgrade_fixture
+reset_boundary
+if SUDO_TEST_SUDO_FAIL=1 SUDO_TEST_FROM_CHANNEL=edge SUDO_TEST_DEP_CASE=clean run_dep_refresh rc; then
+  fail "fresh switch with cancelled sudo unexpectedly succeeded"
+fi
+[[ ! -e $SUDO_TEST_HOME/.local/state/omarchy/refresh-prev-repo ]] ||
+  fail "cancelled sudo on fresh switch created refresh-prev-repo"
+
+# Cancelling sudo when pending_state_action is clear (failed -Sl capture) must
+# leave existing refresh-prev-repo intact until /etc/pacman.conf actually changes.
+SUDO_TEST_INSTALL_DEV=none setup_downgrade_fixture
+reset_boundary
+if SUDO_TEST_FROM_CHANNEL=edge SUDO_TEST_DEP_CASE=network-fail-first run_dep_refresh rc; then
+  fail "cancelled-clear setup unexpectedly succeeded"
+fi
+reset_boundary
+if SUDO_TEST_SUDO_FAIL=1 SUDO_TEST_FROM_CHANNEL=edge SUDO_TEST_SL_MODE=fail SUDO_TEST_DEP_CASE=no-dev-dep-fail run_dep_refresh rc; then
+  fail "cancelled-clear with failed sudo unexpectedly succeeded"
+fi
+grep -Fxq 'to=rc' "$SUDO_TEST_HOME/.local/state/omarchy/refresh-prev-repo" ||
+  fail "cancelled sudo cleared existing refresh-prev-repo before pacman.conf changed"
 
 SUDO_TEST_INSTALL_DEV=none setup_downgrade_fixture
 reset_boundary

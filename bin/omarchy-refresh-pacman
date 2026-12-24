@@ -371,6 +371,8 @@ write_prev_repo_state() {
   return 1
 }
 
+pending_state_action=""
+pending_state_from=""
 if [[ $channel == "stable" || $channel == "rc" ]]; then
   if [[ ( $prev_channel != "unknown" && $prev_channel != "$channel" ) || ( -f $state_file && ! -L $state_file ) ]]; then
     db_rc=0
@@ -379,14 +381,15 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
     if (( db_rc != 0 )) || [[ -z $cur_dbpath ]]; then
       # Never reuse stale provenance or record partial DBPath output on failure.
       if [[ $prev_channel != "unknown" && $prev_channel != "$channel" ]]; then
-        clear_prev_repo_file
+        pending_state_action="clear"
       fi
     else
       if read_prev_repo_state "$cur_dbpath" && [[ $rec_from != "$channel" && $prev_channel == "$rec_to" ]]; then
         prev_omarchy_pkgs=("${rec_entries[@]}")
         prev_omarchy_dbpath="$cur_dbpath"
         if [[ $rec_to != "$channel" ]]; then
-          write_prev_repo_state "$rec_from" "$channel" "$cur_dbpath" "${rec_entries[@]}" || true
+          pending_state_action="write"
+          pending_state_from="$rec_from"
         fi
       elif [[ $prev_channel != "unknown" && $prev_channel != "$channel" ]]; then
         sl_rc=0
@@ -402,10 +405,11 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
         if (( ${#captured[@]} > 0 )); then
           prev_omarchy_pkgs=("${captured[@]}")
           prev_omarchy_dbpath="$cur_dbpath"
-          write_prev_repo_state "$prev_channel" "$channel" "$cur_dbpath" "${captured[@]}" || true
+          pending_state_action="write"
+          pending_state_from="$prev_channel"
         else
           # Never fall back to a stale state file when fresh capture fails.
-          clear_prev_repo_file
+          pending_state_action="clear"
         fi
       fi
     fi
@@ -423,6 +427,16 @@ sudo cp -f /etc/pacman.conf /etc/pacman.conf.bak
 sudo cp -f /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 sudo cp -f "$rendered/pacman.conf" /etc/pacman.conf
 sudo cp -f "$rendered/mirrorlist" /etc/pacman.d/mirrorlist
+
+# Persist or clear departing-channel provenance immediately after
+# /etc/pacman.conf and mirrorlist are replaced (before scratch cleanup), so a
+# failed render or cancelled sudo leaves the prior transition record in sync
+# with /etc/pacman.conf and cleanup failure cannot drop the updated state.
+case "$pending_state_action" in
+  write) write_prev_repo_state "$pending_state_from" "$channel" "$prev_omarchy_dbpath" "${prev_omarchy_pkgs[@]}" || true ;;
+  clear) clear_prev_repo_file ;;
+esac
+
 rm -rf "$rendered"
 rendered=""
 
