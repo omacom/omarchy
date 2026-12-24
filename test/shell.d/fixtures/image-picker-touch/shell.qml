@@ -11,6 +11,7 @@ ShellRoot {
   property var failures: []
   property var picker: null
   property int tries: 0
+  property int beforeLift: -1
 
   function check(cond, msg) { if (!cond) failures.push(String(msg)) }
 
@@ -20,7 +21,8 @@ ShellRoot {
 
   // Drags a finger sideways from the middle of the front card, then lifts it
   // after `hold` ms. Returns the image selected as it lifts, not before: the
-  // lift can deliver the last of the movement.
+  // lift can deliver the last of the movement. `beforeLift` keeps the one from
+  // just before, which a hold gives time to catch up.
   function swipe(surface, distance, hold) {
     var x = surface.width / 2, y = surface.height / 2
     var touch = tc.touchEvent(surface)
@@ -30,6 +32,7 @@ ShellRoot {
       touch.move(0, surface, x + distance * i / 10, y).commit()
     }
     tc.wait(hold)
+    beforeLift = picker.selectedIndex
     touch.release(0, surface, x + distance, y).commit()
     return picker.selectedIndex
   }
@@ -63,7 +66,8 @@ ShellRoot {
         var surface = Array.from(picker.data).find(function(item) { return item.shown === true }).contentItem
 
         var held = root.swipe(surface, -400, 200)
-        root.check(held > 10, "a drag selects images as it passes them: " + held)
+        root.check(root.beforeLift > 10, "a drag selects images as it passes them: " + root.beforeLift)
+        root.check(held === root.beforeLift, "lifting a finger that stopped doesn't change the image: " + root.beforeLift + " -> " + held)
         root.check(picker.dragging, "letting go settles the carousel")
         tc.tryCompare(picker, "dragging", false, 2000)
         root.check(picker.selectedIndex === held, "a finger that stopped before lifting stays on its image: " + held + " -> " + picker.selectedIndex)
