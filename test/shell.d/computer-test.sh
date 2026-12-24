@@ -1020,6 +1020,12 @@ with patch.object(FakeRunner, "run", side_effect=[
   {"ok": False, "error": "The person did not confirm the action or cancelled it", "details": {}}]):
   flight, result = fly('press 1 "Save"', "done: ok")
   assert not result["done"] and len(flight.model.replies) == 1, result
+# It thinks once it has come back to a step twice, but not over one done several times in a row.
+lost = pilot.Pilot(None, None, "x")
+lost.steps = [{"step": step} for step in ('press 1 "Next"', "read", 'press 2 "Back"', "read", 'press 9 "Next"', "read", 'press 12 "Next"')]
+assert lost._unsure(6) and not lost._unsure(7)
+lost.steps = lost.steps[:5] + [{"step": 'press 9 "Next"'}] * 3
+assert not lost._unsure(4)
 # What a window shows leaves this machine only over https.
 for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
   try:
@@ -1027,6 +1033,42 @@ for url in ("http://example.com/v1", "ftp://127.0.0.1/v1"):
     raise AssertionError(f"{url} should be refused")
   except Usage:
     pass
+# A model that would think to itself first has its answer begun for it, but is let think after a step that went wrong.
+# A server that cannot say how the model reads a conversation, or a model that reads it otherwise, is asked as any.
+import http.server, threading
+asked = []
+class Llama(http.server.BaseHTTPRequestHandler):
+  protocol_version, opens = "HTTP/1.1", "<|start|>assistant"
+  def log_message(self, *_): pass
+  def do_POST(self):
+    body = _json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+    asked.append((self.path, body))
+    if self.path == "/apply-template":
+      said = _json.dumps({"prompt": "goal" + self.opens}).encode() if self.opens is not None else b"no such thing"
+    elif self.path == "/completion":
+      said = b'data: {"content":"done: ","stop":false}\n\ndata: {"content":"quick","stop":true,"stop_type":"eos"}\n\n'
+    else:
+      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\ndata: [DONE]\n\n'
+    self.send_response(200 if said != b"no such thing" else 404)
+    self.send_header("Content-Length", str(len(said)))
+    self.end_headers()
+    self.wfile.write(said)
+llama = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Llama)
+threading.Thread(target=llama.serve_forever, daemon=True).start()
+for opens, paths in (("<|start|>assistant", ["/apply-template", "/completion", "/v1/chat/completions"]),
+                     ("<|im_start|>assistant\n", ["/apply-template", "/v1/chat/completions", "/v1/chat/completions"]),
+                     (None, ["/apply-template", "/v1/chat/completions", "/v1/chat/completions"])):
+  Llama.opens = opens
+  asked.clear()
+  model = pilot.Model(f"http://127.0.0.1:{llama.server_port}/v1", "m")
+  first = "".join(model.stream([{"role": "user", "content": "hi"}]))
+  model.think = True
+  second = "".join(model.stream([{"role": "user", "content": "hi"}]))
+  model.close()
+  assert [path for path, _ in asked] == paths and second == "done: thought", (opens, asked)
+  assert first == ("done: quick" if "/completion" in paths else "done: thought"), first
+  assert "/completion" not in paths or asked[1][1]["prompt"].endswith("assistant to=user<|message|>")
+llama.shutdown()
 capture.controls_file("0xf").unlink()
 
 # A second layout adds only what the first lacks, on its own group.

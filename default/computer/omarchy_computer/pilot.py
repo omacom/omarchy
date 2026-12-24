@@ -169,6 +169,10 @@ def _aimed(verb: str, rest: str) -> dict:
   return step
 
 
+# How a model that sends messages to itself opens its turn, how it opens the one that is its answer, and what ends it.
+OPENS, ANSWERS, ENDS = "<|start|>assistant", " to=user<|message|>", ["<|eot|>", "<|eom|>", "<|start|>"]
+
+
 class Model:
   """A streaming chat completion from an OpenAI-compatible server, over one connection kept open between turns."""
 
@@ -182,29 +186,51 @@ class Model:
     self.usage = {}
     self.first_ms = 0  # how long the last reply took to begin
     self.cut = False  # whether the last reply ran into its length limit, so its last line may be half a step
+    self.think = False  # whether the next reply is worth thinking over first
+    self.thinks = None  # whether the model is one that does unless its answer is begun for it, once known
 
-  def stream(self, messages: list):
-    body = {"model": self.model, "messages": messages, "stream": True}
-    if self.local:
-      # Some models cannot leave out thinking, only do less of it, and that counts towards the limit too.
-      body.update(temperature=0, max_tokens=1200, cache_prompt=True,
-                  chat_template_kwargs={"enable_thinking": False, "reasoning_effort": "low"})
+  def _post(self, path: str, body: dict):
     headers = {"Content-Type": "application/json", **({"Authorization": f"Bearer {self.key}"} if self.key else {})}
     data = json.dumps(body, ensure_ascii=False).encode()
-    asked, self.first_ms = time.monotonic(), 0
     for attempt in range(2):
       fresh = self.connection is None
       if fresh:
         kind = http.client.HTTPSConnection if self.parts.scheme == "https" else http.client.HTTPConnection
         self.connection = kind(self.parts.hostname, self.parts.port, timeout=300)
       try:
-        self.connection.request("POST", f"{self.parts.path}/chat/completions", data, headers)
-        response = self.connection.getresponse()
-        break
+        self.connection.request("POST", path, data, headers)
+        return self.connection.getresponse()
       except (OSError, http.client.HTTPException) as error:
         self.close()
         if fresh:  # one kept open may have been dropped by the server since: that is worth a second try
           raise ComputerError(f"The model at {self.parts.netloc} did not answer: {error}") from error
+
+  def _begun(self, messages: list) -> str | None:
+    """The conversation as the model reads it, up to where its answer starts, for one that would first think in a message
+    to itself and cannot be asked not to. None where the server or the model does not work that way."""
+    if not self.local or self.think or self.thinks is False:
+      return None
+    try:
+      response = self._post("/apply-template", {"messages": messages, "chat_template_kwargs": {"reasoning_effort": "low"}})
+      told = response.read()
+      prompt = json.loads(told)["prompt"] if response.status == 200 else ""
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+      self.close()
+      prompt = ""
+    self.thinks = isinstance(prompt, str) and prompt.endswith(OPENS)
+    return prompt + ANSWERS if self.thinks else None
+
+  def stream(self, messages: list):
+    asked, self.first_ms = time.monotonic(), 0
+    if begun := self._begun(messages):
+      response = self._post("/completion", {"prompt": begun, "stream": True, "temperature": 0, "n_predict": 1200, "cache_prompt": True, "stop": ENDS})
+    else:
+      body = {"model": self.model, "messages": messages, "stream": True}
+      if self.local:
+        # Some models cannot leave out thinking, only do less of it, and that counts towards the limit too.
+        body.update(temperature=0, max_tokens=1200, cache_prompt=True,
+                    chat_template_kwargs={"enable_thinking": False, "reasoning_effort": "low"})
+      response = self._post(f"{self.parts.path}/chat/completions", body)
     if response.status != 200:
       said = response.read(500).decode(errors="replace")
       self.close()
@@ -225,6 +251,15 @@ class Model:
           raise ComputerError(f"The model stopped: {message['error']}")
         if message.get("timings"):
           self.usage = message["timings"]
+        if begun:
+          self.cut = message.get("stop_type") == "limit"
+          if text := message.get("content"):
+            self.first_ms = self.first_ms or round(1000 * (time.monotonic() - asked))
+            yield text
+          if message.get("stop"):
+            response.read()
+            whole = True
+            return
         for choice in message.get("choices") or []:
           self.cut = self.cut or choice.get("finish_reason") == "length"
           if text := (choice.get("delta") or {}).get("content"):
@@ -648,9 +683,10 @@ class Pilot:
     self.messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
 
   def run(self) -> dict:
-    failures, broke = 0, False
+    failures, broke, took = 0, False, 0  # took: how many steps the last reply had
     while True:
       done = len(self.steps)
+      self.model.think = failures > 0 or broke or self._unsure(done - took)
       try:
         reply, results, ended, failed, sure = self._turn()
       except ComputerError:
@@ -659,7 +695,7 @@ class Pilot:
           raise
         broke = True
         continue
-      broke = False
+      broke, took = False, len(self.steps) - done
       if ended:
         return self._result(*ended)
       failures = failures + 1 if failed else 0
@@ -670,6 +706,15 @@ class Pilot:
       self.messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": "\n".join(results)}]
       if sum(len(m["content"]) for m in self.messages) > MOST_TEXT:
         return self._result(False, "Stopped: the task showed more than the model can keep in mind")
+
+  def _unsure(self, since: int) -> bool:
+    """Whether what comes next is worth a thought, where the next step seldom is: when the last reply came back to a step
+    for the third time, as a model does that has lost its way and would go round and round. The same step several times
+    in a row, such as a button that adds one, is no coming back."""
+    # A control's number changes as an app draws itself anew.
+    did = [re.sub(r"^\W*(\w+) \d+", r"\1", step["step"]) for step in self.steps]
+    did = [(n, what) for n, what in enumerate(did) if n == 0 or what != did[n - 1]]
+    return any(sum(what == other for _, other in did) > 2 for n, what in did if n >= since and what != "read")
 
   def _turn(self) -> tuple:
     """One reply, each line run as it arrives: (what it said up to where it was stopped, results, the end if it was
