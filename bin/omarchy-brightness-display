@@ -46,6 +46,42 @@ monitor_is_internal() {
   [[ $monitor =~ ^(eDP|LVDS|DSI)- ]]
 }
 
+# Hyprland monitor names are DRM connector names, so a backlight on the monitor's connected external
+# connector is its own. Another card can expose a connector with the same name; when more than one is
+# connected the name can't tell them apart, so neither backlight is used. Internal panels stay on
+# omarchy-hw-display: GPU drivers can register an eDP backlight that doesn't drive the panel.
+connector_backlight() {
+  local status connector="" subsystem
+
+  if [[ -z $monitor ]] || monitor_is_internal; then
+    return 1
+  fi
+
+  for status in /sys/class/drm/card*-"$monitor"/status; do
+    [[ -e $status ]] || continue
+    [[ -r $status ]] || return 1
+
+    if [[ $(<"$status") == "connected" ]]; then
+      [[ -z $connector ]] || return 1
+      connector="${status%/status}"
+    fi
+  done
+
+  [[ -n $connector ]] || return 1
+
+  for subsystem in "$connector"/*/subsystem; do
+    [[ -L $subsystem ]] || continue
+
+    if [[ $(readlink "$subsystem") == */class/backlight ]]; then
+      subsystem="${subsystem%/subsystem}"
+      printf '%s\n' "${subsystem##*/}"
+      return 0
+    fi
+  done
+
+  return 1
+}
+
 use_apple_display() {
   ! monitor_is_internal && omarchy-hyprland-monitor-focused-apple "$monitor"
 }
@@ -77,8 +113,53 @@ use_backlight_display() {
   [[ -z $monitor ]] || monitor_is_internal
 }
 
+# Step a kernel backlight and show its new level, failing when it can't be read or written.
+step_backlight() {
+  local device="$1" step="$2" current target set_out new_percent
+
+  # Current brightness percentage
+  current=$(backlight_brightness "$device") || return 1
+
+  # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
+  # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
+  if [[ $step == "+5%" ]]; then
+    if (( current < 5 )); then
+      (( target = current + 1 ))
+    else
+      (( target = current + 5 ))
+    fi
+
+    (( target > 100 )) && target=100
+    step="$target%"
+  elif [[ $step == "5%-" ]]; then
+    if (( current <= 5 )); then
+      (( target = current - 1 ))
+    else
+      (( target = current - 5 ))
+    fi
+
+    (( target < 1 )) && target=1
+    step="$target%"
+  fi
+
+  # Set brightness of the display device and parse the new percentage directly
+  # from `-m` output rather than calling brightnessctl a second time.
+  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null) || return 1
+
+  # Show the new brightness in OSD. Return 2 if the OSD fails after a
+  # successful write so the caller does not fall back to another backend.
+  if (( !no_osd )); then
+    new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=$(backlight_brightness "$device") || return 2
+    omarchy-osd -i brightness -p "$new_percent" || return 2
+  fi
+  return 0
+}
+
 if (( $# == 0 )); then
-  if use_apple_display; then
+  device="$(connector_backlight)"
+  if [[ -n $device ]] && backlight_brightness "$device"; then
+    exit
+  elif use_apple_display; then
     omarchy-brightness-display-apple
     exit
   elif use_ddc_display; then
@@ -115,6 +196,15 @@ fi
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
+# A connector backlight that can't be read or written falls back to the display's other backends.
+device="$(connector_backlight)"
+if [[ -n $device ]]; then
+  step_backlight "$device" "$step"
+  rc=$?
+  (( rc == 0 )) && exit 0
+  (( rc == 2 )) && exit 1
+fi
+
 if use_apple_display; then
   if (( no_osd )); then
     omarchy-brightness-display-apple --no-osd "$step"
@@ -129,39 +219,5 @@ elif ! use_backlight_display; then
 else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
-
-  # Current brightness percentage
-  current=$(backlight_brightness "$device") || exit 1
-
-  # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
-  # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
-  if [[ $step == "+5%" ]]; then
-    if (( current < 5 )); then
-      (( target = current + 1 ))
-    else
-      (( target = current + 5 ))
-    fi
-
-    (( target > 100 )) && target=100
-    step="$target%"
-  elif [[ $step == "5%-" ]]; then
-    if (( current <= 5 )); then
-      (( target = current - 1 ))
-    else
-      (( target = current - 5 ))
-    fi
-
-    (( target < 1 )) && target=1
-    step="$target%"
-  fi
-
-  # Set brightness of the display device and parse the new percentage directly
-  # from `-m` output rather than calling brightnessctl a second time.
-  set_out=$(brightnessctl -d "$device" -m set "$step" 2>/dev/null)
-
-  # Show the new brightness in OSD
-  if (( !no_osd )); then
-    new_percent=$(parse_brightnessctl_percent "$set_out") || new_percent=$(backlight_brightness "$device")
-    omarchy-osd -i brightness -p "$new_percent"
-  fi
+  step_backlight "$device" "$step" || exit 1
 fi

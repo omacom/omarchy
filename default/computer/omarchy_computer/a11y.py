@@ -7,7 +7,9 @@ import os
 import shlex
 import time
 
-from . import capture, hypr, keyboard, pointer
+from . import activity, capture, hypr, keyboard, pointer
+from .accessibility_events import Changes
+from .commitment import Confirmation, consequence
 from .errors import ComputerError, NotFound, Usage
 from .text import SECRET, begins
 
@@ -206,7 +208,7 @@ class Target:
     return {"x": x, "y": y, "width": width, "height": height,
             "center": {"x": x + width // 2, "y": y + height // 2}}
 
-  def walk(self, trails: bool = False):
+  def walk(self, trails: bool = False, offscreen: bool = False):
     """Yield (path, node, role) for every showing node, depth first, within the node and time budget;
     with trails, (path, node, role, trail) where trail names the rows and tabs the node sits in."""
     Atspi = atspi()
@@ -220,7 +222,8 @@ class Target:
       path, node, trail = stack.pop()
       seen += 1
       states = _safe(node.get_state_set)
-      if path and (states is None or not states.contains(Atspi.StateType.SHOWING)):
+      if path and (states is None or states.contains(Atspi.StateType.DEFUNCT)
+                   or (not offscreen and not states.contains(Atspi.StateType.SHOWING))):
         continue
       role = _safe(node.get_role_name) or ""
       yield (path, node, role, trail) if trails else (path, node, role)
@@ -291,7 +294,7 @@ def _text(node, limit: int = 200) -> str:
   return (_safe(lambda: Atspi.Text.get_text(node, 0, min(count, limit)), "") or "").strip()
 
 
-def _describe(target: Target, node, role: str, n: int | None = None):
+def _describe(target: Target, node, role: str, n: int | None = None, boxes: bool = True):
   Atspi = atspi()
   states = _safe(node.get_state_set)
   has = (lambda s: states is not None and states.contains(s))
@@ -316,8 +319,7 @@ def _describe(target: Target, node, role: str, n: int | None = None):
     flags.append("disabled")
   if flags:
     element["states"] = flags
-  box = target.box(node)
-  if box:
+  if boxes and (box := target.box(node)):
     element.update(box)
   return element
 
@@ -327,21 +329,103 @@ def _chosen(node) -> str:
   the box after its choice already, and Chromium's text is only a placeholder for the popup inside it."""
   if "Text" in _interfaces(node) and (shown := _text(node).replace("\ufffc", "").strip()):
     return shown
-  selected, level, seen = atspi().StateType.SELECTED, [node], 0
+  selected = atspi().StateType.SELECTED
+  for _, _, option in _combo_options(node):
+    states = _safe(option.get_state_set)
+    if states is not None and states.contains(selected) and (name := _label(option)):
+      return name
+  return ""
+
+
+def _combo_options(node, strict: bool = False):
+  level, seen = [node], 0
   for _ in range(3):  # the box, its popup or list, the options
     below = []
     for parent in level:
-      for i in range(min(_safe(parent.get_child_count, 0) or 0, 500, 1500 - seen)):
+      count = _safe(parent.get_child_count, 0) or 0
+      limit = min(count, 500, 1500 - seen)
+      if strict and count > limit:
+        raise NotFound("The combo box has too many options to identify one by name")
+      for i in range(limit):
         child, seen = _safe(lambda: parent.get_child_at_index(i)), seen + 1
         if child is None:
           continue
-        states = _safe(child.get_state_set)
-        if ((_safe(child.get_role_name) or "") in OPTIONS and states is not None and states.contains(selected)
-            and (name := _label(child))):
-          return name
-        below.append(child)
+        if _safe(child.get_role_name) in OPTIONS:
+          yield parent, i, child
+        else:
+          below.append(child)
     level = below
-  return ""
+
+
+def _choose(target: Target, node, element: dict, text: str, confirmation: Confirmation | None = None, ready=None) -> dict:
+  if not (wanted := text.strip().casefold()):
+    raise Usage("Give the name of an option to choose")
+  at = atspi()
+  options = [(parent, index, child, _label(child)) for parent, index, child in _combo_options(node, strict=True)]
+  if not options:
+    raise NotFound(f'Open "{element["name"]}" first to see the options this app provides')
+  exact = [entry for entry in options if entry[3].casefold() == wanted]
+  similar = exact or [entry for entry in options if wanted in entry[3].casefold()]
+  matches = []
+  unavailable = False
+  for entry in similar:
+    states = _safe(entry[2].get_state_set)
+    if states is None:
+      unavailable = True
+    elif states.contains(at.StateType.ENABLED) or states.contains(at.StateType.SENSITIVE):
+      matches.append((entry, states))
+  if unavailable:
+    raise ComputerError(f'Could not read the option state in "{element["name"]}": open the combo box and list its controls')
+  if exact and not matches:
+    raise ComputerError(f'Option "{exact[0][3]}" in "{element["name"]}" is disabled')
+  if len(matches) != 1:
+    raise NotFound(f'"{element["name"]}" has no one enabled option "{text}": use its full name or open the combo box',
+                   candidates=[{"name": entry[3], "role": "option"}
+                               for entry in ([match[0] for match in matches] or options)[:20] if entry[3]])
+  (parent, index, option, name), states = matches[0]
+  result = {"filled": {**element, "value": name}, "via": "selection", "_acted_on": target.window}
+  if states.contains(at.StateType.SELECTED):
+    return result
+  if (confirmation or Confirmation()).check(name):
+    current = next((w for w in hypr.windows() if w["address"] == target.window["address"] and
+                    w["pid"] == target.window["pid"]), None)
+    if current is None:
+      raise ComputerError("The window closed during confirmation")
+    hypr.may_act(current)
+    available = _safe(_fresh(option).get_state_set)
+    if (available is None or not (available.contains(at.StateType.ENABLED) or available.contains(at.StateType.SENSITIVE))
+        or _label(option) != name or _safe(lambda: parent.get_child_at_index(index)) != option):
+      raise ComputerError("The option changed during confirmation. List its options again")
+  actions = []
+  if "Selection" in _interfaces(parent):
+    actions.append(lambda: at.Selection.select_child(parent, index))
+  names = _action_names(option) if "Action" in _interfaces(option) else []
+  if "select" in names:
+    actions.append(lambda: at.Action.do_action(option, names.index("select")))
+  if not actions:
+    raise ComputerError(f'"{element["name"]}" does not let accessibility select "{name}": open the combo box and press its option')
+  for action in actions:
+    if ready is not None:
+      ready()
+    accepted = _safe(action, False)
+    if _wait_selected(node, option, name, 0.5 if accepted else 0.15):
+      return result
+    if accepted:
+      break  # the app accepted the choice, so don't send it again
+  raise ComputerError(f'"{element["name"]}" did not report "{name}" selected')
+
+
+def _wait_selected(node, option, name: str, seconds: float) -> bool:
+  selected = atspi().StateType.SELECTED
+  deadline = time.monotonic() + seconds
+  while True:
+    states = _safe(_fresh(option).get_state_set)
+    chosen = _chosen(_fresh(node))
+    if chosen == name or (states is not None and states.contains(selected)):
+      return True
+    if time.monotonic() >= deadline:
+      return False
+    time.sleep(0.02)
 
 
 def _is_control(node, role: str) -> bool:
@@ -363,17 +447,16 @@ def _is_control(node, role: str) -> bool:
   return False
 
 
-def _list(target: Target, limit: int, find: str | None = None, role: str | None = None):
+def _list(target: Target, limit: int, find: str | None = None, role: str | None = None, offscreen: bool = False):
   """(path, trail, element) for each control on screen that passes the filters, unnumbered."""
   found = []
   wanted = find.casefold() if find else None
-  for path, node, node_role, trail in target.walk(trails=True):
-    if not path or not _is_control(node, node_role):
+  walk = target.walk(trails=True, offscreen=True) if offscreen else target.walk(trails=True)
+  for path, node, node_role, trail in walk:
+    if not path or (role and node_role != role) or not _is_control(node, node_role):
       continue
-    element = _describe(target, node, node_role)
+    element = _describe(target, node, node_role, boxes=False)
     if not element["name"] and "value" not in element:
-      continue
-    if role and node_role != role:
       continue
     # The nearest enclosing label that says something the name does not: a cell repeating its button's
     # name is skipped for the row around it.
@@ -386,6 +469,8 @@ def _list(target: Target, limit: int, find: str | None = None, role: str | None 
     shown_row = next((part for part in row.split("|") if any(ch.isalnum() for ch in part)), "") if row_role in LINES else ""
     if wanted and not any(wanted in str(text).casefold() for text in (element["name"], element.get("value", ""), shown_row)):
       continue
+    if box := target.box(node):
+      element.update(box)
     # A cell or item that only repeats the name of a control inside it is the same thing listed
     # twice, and a press by that name would be ambiguous: keep the control.
     found = [f for f in found if not (f[0] == path[: len(f[0])] and f[2]["name"] == element["name"])]
@@ -404,7 +489,8 @@ def _saved(target_or_address) -> dict:
     return {}
   if not isinstance(target_or_address, str):
     target = target_or_address
-    if (saved.get("pid"), saved.get("frame")) != (target.window["pid"], target.frame_index):
+    if ((saved.get("pid"), saved.get("frame"), saved.get("stable_id"))
+        != (target.window["pid"], target.frame_index, target.window.get("stable_id"))):
       # Its controls may not be the same any more, but numbers it handed out stay retired.
       return {"top": max([saved.get("top", 0)] + [e["n"] for e in saved.get("elements") or []])}
   return saved
@@ -481,6 +567,7 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     entries += [e for e in saved.get("elements") or [] if e["n"] not in shown and tuple(e["path"]) not in places]
   data = json.dumps({
     "address": target.window["address"], "pid": target.window["pid"], "frame": target.frame_index,
+    "stable_id": target.window.get("stable_id"),
     "top": max([saved.get("top", 0)] + [e["n"] for e in entries]), "whole": whole, "elements": entries,
   })
   for refs in (capture.controls_file(target.window["address"]), capture.controls_file()):
@@ -489,8 +576,33 @@ def _save(target: Target, found: list, whole: bool, saved: dict) -> None:
     os.replace(partial, refs)  # a press reading the listing never sees half of one
 
 
-def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None) -> dict:
-  target = Target(hypr.find(window))
+def controls(window: str | None = None, limit: int = 150, find: str | None = None, role: str | None = None,
+             scroll: bool = False, *, own: bool = False) -> dict:
+  if scroll and (not find or limit < 2):
+    raise Usage("--scroll needs --find and a limit of at least 2 to check the match is unique")
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
+  if scroll:
+    hypr.may_act(target.window)
+    matches = _list(target, 2, find, role, offscreen=True)
+    if not target.complete or len(matches) > 1:
+      raise NotFound("The search did not identify one control to scroll to: narrow --find or add --role")
+    if matches:
+      path, trail, element = matches[0]
+      node, current_trail = target.resolve(path)
+      if (node is None or tuple(current_trail) != trail or _label(node) != element["name"]
+          or _safe(node.get_role_name) != element["role"]):
+        raise NotFound("The matching control changed before it could be scrolled to: find it again")
+      Atspi = atspi()
+      states = _safe(node.get_state_set)
+      if states is None:
+        raise ComputerError("The app no longer reports whether the matching control is showing")
+      if not states.contains(Atspi.StateType.SHOWING) or not _on_screen(target, element):
+        if "Component" not in _interfaces(node) or not _safe(lambda: Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE), False):
+          raise ComputerError("This app does not let accessibility scroll to that control")
+        target = Target(hypr.find(target.window["address"]))
   found = _list(target, limit, find, role)
   whole = not find and not role and len(found) < limit and target.complete
   with _listing(target.window["address"]):
@@ -571,6 +683,97 @@ def focused_secret(window: dict) -> str | None:
     if path and states is not None and states.contains(Atspi.StateType.FOCUSED):
       return (_label(node) or role) if _secret(node, role) else None
   return None
+
+
+APPROVAL_SCOPES = ("form", "dialog", "alert")
+
+
+def _approval_fields(target, control):
+  nodes = list(target.walk())
+  anchor = next((path for path, node, _ in nodes if node == control), None)
+  if anchor is None or not target.complete:
+    raise ComputerError("Could not verify the fields around the approved control")
+  scope = ()
+  for path, _, role in nodes:
+    if role in APPROVAL_SCOPES and anchor[:len(path)] == path:
+      scope = path
+
+  Atspi = atspi()
+  fields, private = [], []
+  for path, node, role in nodes:
+    if path[:len(scope)] != scope or any(path[:len(parent)] == parent for parent in private):
+      continue
+    if _secret(node, role):
+      private.append(path)
+      continue
+    interfaces = _interfaces(node)
+    if role == "combo box":
+      value = _chosen(node)
+    elif role in ("check box", "radio button", "toggle button"):
+      states = _safe(node.get_state_set)
+      value = None if states is None else states.contains(Atspi.StateType.CHECKED)
+    elif "Text" in interfaces and (role == "entry" or "EditableText" in interfaces):
+      count = _safe(lambda: Atspi.Text.get_character_count(node))
+      value = None if count is None else _safe(lambda: Atspi.Text.get_text(node, 0, count))
+    elif "Value" in interfaces:
+      value = _safe(lambda: Atspi.Value.get_current_value(node))
+    else:
+      continue
+    if value is None:
+      raise ComputerError("Could not read a field around the approved control")
+    fields.append((path, role, _label(node), value))
+  return scope, fields
+
+
+def activation_target(window: dict, enter: bool, check_fields: bool = False):
+  """The focused control or a consequential button in its form or dialog."""
+  if not window.get("pid"):
+    return None
+  try:
+    target = Target(window)
+  except ComputerError:
+    return None
+  Atspi = atspi()
+  nodes = target.walk()
+  parents = {}
+  for path, node, role in nodes:
+    parents[path] = role
+    state = _safe(node.get_state_set)
+    if not path or state is None or not state.contains(Atspi.StateType.FOCUSED):
+      continue
+    name = _label(node) if not _secret(node, role) else role
+    focused = path
+    if enter and state.contains(Atspi.StateType.EDITABLE):
+      ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
+                       if parents.get(path[:depth]) in APPROVAL_SCOPES), None)
+      if ancestor is not None:
+        for action_path, action, action_role in target.walk():
+          if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
+            label = _label(action)
+            if consequence(label):
+              path, node, role, name = action_path, action, action_role, label
+              break
+    return name, focused, path, role, _approval_fields(target, node) if check_fields else None
+  return None
+
+
+def confirm_activation(window: dict | None, enter: bool, confirmation: Confirmation, current, shortcut=None):
+  target = activation_target(window, enter, confirmation.requested) if window is not None else None
+  label = f"Press {shortcut}" if shortcut else target[0] if target else ("Press Enter" if enter else "Press Space")
+  action = f'Press Enter near "{label}"' if enter and target and target[1] != target[2] else None
+  if not confirmation.check(label, action=action):
+    return None
+
+  def recheck():
+    latest = current()
+    if latest is not None:
+      hypr.may_act(latest)
+    if (window is None or latest is None or (latest["address"], latest["pid"]) != (window["address"], window["pid"])
+        or activation_target(latest, enter, True) != target):
+      raise ComputerError("The focused control changed during confirmation")
+
+  recheck()
+  return recheck
 
 
 def focus_for_keys(window: dict, typing: bool = False) -> None:
@@ -669,6 +872,8 @@ def _from_ref(n: int, only: str | None = None):
   window = next((w for w in wins if w["address"] == address), None)
   if window is None:
     raise NotFound("The window those controls belonged to has closed")
+  if saved.get("stable_id") is not None and window.get("stable_id") != saved["stable_id"]:
+    raise NotFound(f"The window those controls belonged to was replaced. Run `{_controls_command(address)}` again.")
   target = Target(window)
   node, trail = target.resolve(entry["path"]) if target.frame_index == saved.get("frame") else (None, None)
   states = _safe(node.get_state_set) if node is not None else None
@@ -721,44 +926,78 @@ def _from_name(name: str, window: str | None, role: str | None):
                  f'Run `{_controls_command(target.window["address"], role=role)}` to find its current label.', absent=True)
 
 
-def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
-          enter: bool = False) -> dict:
+def _press_target(control: str, window: str | None, role: str | None, listed: bool = False):
   digits = control.isascii() and control.isdigit()
+  if listed:
+    if not digits or window is None or role is not None:
+      raise Usage("--listed needs a control number and --window")
+    address = hypr.find(window)["address"]
+    if ref := _from_ref(int(control), only=address):
+      return ref
+    raise NotFound(f"Control {control} is absent from the last list. Run `{_controls_command(address)}` again.")
   if digits and window is None and role is None:
-    target, node, node_role = _from_ref(int(control))
-  elif digits and role is None:
-    target, node, node_role = _from_digits(control, window)
-  else:
-    target, node, node_role = _from_name(control, window, role)
+    return _from_ref(int(control))
+  if digits and role is None:
+    return _from_digits(control, window)
+  return _from_name(control, window, role)
+
+
+def press(control: str, window: str | None = None, role: str | None = None, text: str | None = None,
+          enter: bool = False, confirmation: Confirmation | None = None, listed: bool = False, ready=None) -> dict:
+  target, node, node_role = _press_target(control, window, role, listed)
   hypr.may_act(target.window)
   Atspi = atspi()
   before = _describe(target, node, node_role)
   interfaces = _interfaces(node)
   if "disabled" in before.get("states", []):
     raise ComputerError(f'"{before["name"]}" is disabled')
+  if ready is not None:
+    ready()
+
+  confirmation = confirmation or Confirmation()
+  choosing = node_role == "combo box" and "EditableText" not in interfaces and "editable" not in before.get("states", [])
+  check_approval = text is None or confirmation.requested and not enter and not choosing
+  fields = _approval_fields(target, node) if check_approval and confirmation.requested else None
+  if check_approval and confirmation.check(before["name"]):
+    current, fresh, fresh_role = _press_target(control, window, role, listed)
+    hypr.may_act(current.window)
+    if (fresh != node or fresh_role != node_role or current.window["address"] != target.window["address"]
+        or current.window.get("stable_id") != target.window.get("stable_id")
+        or _label(fresh) != before["name"] or _approval_fields(current, fresh) != fields):
+      raise ComputerError("The target changed during confirmation. List the controls again")
+    target, node = current, _fresh(fresh)
+    before = _describe(target, node, node_role)
+    if "disabled" in before.get("states", []):
+      raise ComputerError(f'"{before["name"]}" is disabled')
+    interfaces = _interfaces(node)
+    if ready is not None:
+      ready()
+
+  def mark(action):
+    if target.window["visible"] and "center" in before:
+      activity.show(action, before["x"], before["y"], before["width"], before["height"])
 
   if text is not None:
     if _secret(node, node_role):
       raise ComputerError("Refusing to fill a password or other secret: ask the person to type it themselves")
     if "EditableText" not in interfaces and "editable" not in before.get("states", []):
+      if node_role == "combo box":
+        if enter:
+          raise Usage("--enter submits a text field. Choose a combo box option with --text alone")
+        mark("Choosing")
+        return _choose(target, node, before, text, confirmation, ready)
       raise Usage(f'"{before["name"]}" is a {node_role} that takes no typing: --text fills editable fields only')
+    mark("Filling")
     via = "accessibility"
     if not ("EditableText" in interfaces and _safe(lambda: Atspi.EditableText.set_text_contents(node, text), False)):
       via = "keyboard"
-      _pointer_click(target, before, "takes no text directly")
-      _await_focus(node, before["name"])
-      if text:
-        keyboard.send(["ctrl+a"], text, target.window)
-      else:
-        keyboard.send(["ctrl+a", "BackSpace"], None, target.window)
-      time.sleep(0.15)  # let the app take the keys before reading the field back
+      _fill_with_keys(target, node, before, text, ready)
     filled = _describe(target, _fresh(node), node_role)
     if "Text" not in _interfaces(node):
       return {"filled": filled, "via": via, "_acted_on": target.window,
               "note": "The field publishes no text to check the fill by; confirm it with a screenshot"
                       + (", then press Enter yourself." if enter else ".")}
-    count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
-    reads = _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+    reads = _value(node)
     if reads.rstrip() != text.rstrip():  # fields may trim trailing spaces or keep a final newline
       shown = reads if len(reads) <= 200 else reads[:200] + "…"
       raise ComputerError(f'"{before["name"]}" reads "{shown}" after filling it, not the text given', filled=filled, via=via)
@@ -766,11 +1005,19 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       # Return is addressed to the agent's window, shown or not, so it lands in the field only if the field
       # holds focus there, read afresh: the person may have clicked elsewhere in it since the fill.
       if not target.window.get("visible") and "focused" not in filled.get("states", []):
+        if ready is not None:
+          ready()
         _focus_node(node, interfaces)
+      recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
+
       def still_focused():
+        if ready is not None:
+          ready()
         states = _safe(_fresh(node).get_state_set)
         if states is None or not states.contains(Atspi.StateType.FOCUSED):
           raise _FocusMoved()
+        if recheck_approval is not None:
+          recheck_approval()
       try:
         keyboard.send_to(target.window, ["Return"], ready=still_focused)
       except _FocusMoved:
@@ -778,15 +1025,28 @@ def press(control: str, window: str | None = None, role: str | None = None, text
                 "note": "Enter was not sent: the field does not hold focus in its window. Press the field, then "
                         "send key Return with its --window"}
       except ComputerError as e:  # refused before it went out, as for an XWayland window while one has focus
+        if recheck_approval is not None or ready is not None:
+          e.details.update(filled=filled, via=via)
+          raise
         return {"filled": filled, "via": via, "_acted_on": target.window, "note": f"Enter was not sent: {e}"}
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     if enter:
       # Return goes to whatever has keyboard focus, so the field must hold it first.
+      if ready is not None:
+        ready()
       hypr.focus(target.window)
       if "focused" not in filled.get("states", []):
         _safe(lambda: Atspi.Component.grab_focus(node))
-      # Checked again once the keyboard is ready, so an autocomplete that took focus meanwhile stops it.
-      keyboard.send(["Return"], None, target.window, ready=lambda: _await_focus(node, before["name"]))
+      _await_focus(node, before["name"])
+      recheck_approval = confirm_activation(target.window, True, confirmation, lambda: hypr.find(target.window["address"]))
+
+      def still_focused():
+        _await_focus(node, before["name"])
+        if recheck_approval is not None:
+          recheck_approval()
+        if ready is not None:
+          ready()
+      keyboard.send(["Return"], None, target.window, ready=still_focused)
       return {"filled": filled, "via": via, "entered": True, "_acted_on": target.window}
     return {"filled": filled, "via": via, "_acted_on": target.window}
 
@@ -800,21 +1060,78 @@ def press(control: str, window: str | None = None, role: str | None = None, text
   usable = [a for a in PREFERRED_ACTIONS if a in names and not (item and a in ("activate", "open"))]
   if usable and not (item and "select" not in usable and _on_screen(target, before)):
     index = names.index(usable[0])
+    mark("Pressing")
+    if ready is not None:
+      ready()
     if _safe(lambda: Atspi.Action.do_action(node, index), False):
       time.sleep(0.05)
       return {"pressed": _after(target, node, node_role, before), "via": f"action:{names[index]}",
               "_acted_on": target.window}
 
   editable = "EditableText" in interfaces or "editable" in before.get("states", [])
+  if editable:
+    mark("Focusing")
   if editable and _focus_node(node, interfaces, names):
     time.sleep(0.05)
     return {"pressed": _after(target, node, node_role, before), "via": "focus",
             "_acted_on": target.window}
 
-  _pointer_click(target, before, "is selected by a click" if item else "has no press action")
+  _pointer_click(target, before, "is selected by a click" if item else "has no press action", ready)
   time.sleep(0.05)
   return {"pressed": _after(target, node, node_role, before), "via": "pointer",
           "_acted_on": target.window}
+
+
+def _focused(node) -> bool:
+  state = _safe(_fresh(node).get_state_set)
+  return state is not None and state.contains(atspi().StateType.FOCUSED)
+
+
+def _value(node) -> str:
+  Atspi = atspi()
+  count = _safe(lambda: Atspi.Text.get_character_count(node), 0) or 0
+  return _safe(lambda: Atspi.Text.get_text(node, 0, count), "") or ""
+
+
+def _fill_with_keys(target: Target, node, element: dict, text: str, guard=None) -> None:
+  if any(char in keyboard.CONTROL_CHARS for char in text):
+    raise Usage("This field needs accessibility editing for line breaks or tabs")
+  name, role = element["name"], element["role"]
+  check = lambda: _focused(node)
+  with Changes(atspi(), node, "object:state-changed:focused") as focus:
+    # A Chromium field often has Text and Component but no EditableText. Its accessible can focus it
+    # without guessing where Chromium drew the input or asking the pointer to move.
+    focused = False
+    if target.window["visible"] and target.window["workspace"] != hypr.AGENT_WORKSPACE:
+      if guard is not None:
+        guard()
+      hypr.focus(target.window)
+      focused = check() or (_focus_node(node) and focus.until(check, 1.0))
+    if not focused:
+      fresh = _describe(target, _fresh(node), _safe(node.get_role_name) or "")
+      if (fresh["name"] != name or fresh["role"] != role or "disabled" in fresh.get("states", [])
+          or fresh.get("center") != element.get("center")):
+        raise ComputerError(f'"{name}" changed before it could be focused. List the controls again')
+      _pointer_click(target, fresh, "takes no text directly", guard)
+      if not focus.until(check, 1.0):
+        raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
+
+  def ready():
+    if guard is not None:
+      guard()
+    Atspi = atspi()
+    state = _safe(_fresh(node).get_state_set)
+    if (state is None or not all(state.contains(flag) for flag in
+                                 (Atspi.StateType.FOCUSED, Atspi.StateType.EDITABLE, Atspi.StateType.ENABLED))
+        or _safe(node.get_role_name) != role or _label(node) != name or _secret(node, role)
+        or hypr.active_address() != target.window["address"]):
+      raise ComputerError(f'"{name}" no longer accepts typing, so typing stopped')
+
+  combos = ["ctrl+a"] if text else ["ctrl+a", "BackSpace"]
+  with Changes(atspi(), node, "object:text-changed") as edits:
+    keyboard.send(combos, text or None, target.window, ready=ready, recheck=32)
+    if "Text" in _interfaces(node):
+      edits.until(lambda: _value(node).rstrip() == text.rstrip(), 0.3)
 
 
 def _after(target: Target, node, role: str, before: dict) -> dict:
@@ -919,7 +1236,7 @@ def _on_screen(target: Target, element: dict) -> bool:
     w["x"] <= center["x"] < w["x"] + w["width"] and w["y"] <= center["y"] < w["y"] + w["height"])
 
 
-def _pointer_click(target: Target, element: dict, why: str) -> None:
+def _pointer_click(target: Target, element: dict, why: str, ready=None) -> None:
   """Click the element's center as a person would, only once its window has focus and nothing covers it."""
   if target.window.get("workspace") == hypr.AGENT_WORKSPACE:
     # The person may be looking at it, or put it away mid-click: nothing on the agent's workspace is clicked.
@@ -927,27 +1244,37 @@ def _pointer_click(target: Target, element: dict, why: str) -> None:
   if not _on_screen(target, element):
     raise ComputerError(f'"{element["name"]}" {why}, and it is not on screen to click')
   x, y = element["center"]["x"], element["center"]["y"]
-  for focused in (False, True):  # once before taking focus, once after, in case focusing moved things
-    above = hypr.covering(target.window, x, y, raised=True)
+
+  def uncovered(window):
+    above = hypr.covering(window, x, y, raised=True)
     if above:
       raise ComputerError(f'"{element["name"]}" {why}, and {above["class"] or above["address"]} covers it',
                           covering={k: above[k] for k in ("address", "class", "title")})
-    if focused:
-      break
-    hypr.focus(target.window)
-    now = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-    if now is None or any(now[k] != target.window[k] for k in ("x", "y", "width", "height")):
-      raise ComputerError(f'{target.window["class"]} moved when it took focus: list its controls again')
-    target.window = now
-  # Last look before the click: the person may have put the window's workspace away or focused elsewhere.
-  last = next((w for w in hypr.windows() if w["address"] == target.window["address"]), None)
-  if last is None or not last["visible"] or not last["focused"]:
-    raise ComputerError(f'{target.window["class"]} left the screen or lost focus before the click: nothing was clicked')
-  pointer.click(x, y)
+
+  window = target.window
+  identity = ("pid", "stable_id", "workspace", "x", "y", "width", "height")
+
+  def check_window():
+    current = next((w for w in hypr.windows() if w["address"] == window["address"]), None)
+    if (current is None or not current["visible"] or not current["focused"]
+        or any(current.get(k) != window.get(k) for k in identity)):
+      raise ComputerError(f'{window["class"]} moved, left the screen or lost focus: nothing was clicked')
+    uncovered(current)
+    if ready is not None:
+      ready()
+    return current
+
+  uncovered(window)
+  hypr.focus(window)
+  target.window = check_window()
+  pointer.click(x, y, guard=check_window)
 
 
-def read(window: str | None = None, limit: int = 20000) -> dict:
-  target = Target(hypr.find(window))
+def read(window: str | None = None, limit: int = 20000, *, own: bool = False) -> dict:
+  found_window = hypr.find(window)
+  if own:
+    hypr.may_act(found_window)
+  target = Target(found_window)
   Atspi = atspi()
   lines, total, hidden = [], 0, []
   for path, node, role in target.walk():

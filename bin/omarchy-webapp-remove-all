@@ -4,6 +4,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy webapp remove all --help
+
 source "$OMARCHY_PATH/install/helpers/webapp-profile.sh"
 
 APP_DIR="${1:-$HOME/.local/share/applications}"
