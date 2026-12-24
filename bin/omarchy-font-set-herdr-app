@@ -10,7 +10,11 @@ app_home="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
 [[ -d $app_home ]] || exit 0
 
 # Herdr watches settings.json live. Replace the target, not a dotfiles symlink.
-settings=$(readlink -f -- "$app_home/settings.json")
+if ! settings=$(readlink -f -- "$app_home/settings.json"); then
+  echo "Skipping Herdr font: cannot resolve $app_home/settings.json" >&2
+  exit 0
+fi
+
 tmp=$(mktemp "$settings.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 
@@ -21,6 +25,8 @@ elif [[ ! -f $settings ]] || ! jq -se --arg font "$1" '
 ' "$settings" >"$tmp"; then
   echo "Skipping Herdr font: expected a JSON object in $settings" >&2
   exit 0
+else
+  chmod --reference="$settings" "$tmp"
 fi
 
 mv -T "$tmp" "$settings"
