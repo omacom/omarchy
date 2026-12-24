@@ -215,25 +215,18 @@ for arg in "$@"; do
     exit 0
   fi
 done
+printf 'OMARCHY_VIDEO\t213909504\t"My Great Clip\\nforged"\n'
 exit 0
 EOF
 
 cat >"$fake_root/bin/omarchy-notification-send" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$NOTIFY_ARGV_LOG"
+echo 7
 EOF
 
-cat >"$fake_root/bin/omarchy-osd" <<'EOF'
-#!/bin/bash
-while (($#)); do
-  [[ $1 == -p ]] && printf '%s\n' "$2" >>"${OSD_LOG:-/dev/null}"
-  shift
-done
-EOF
-
-for stub in omarchy-shell ffmpeg; do
-  printf '#!/bin/bash\nexit 0\n' >"$fake_root/bin/$stub"
-done
+printf '#!/bin/bash\nexit 0\n' >"$fake_root/bin/ffmpeg"
+printf '#!/bin/bash\necho server\n' >"$fake_root/bin/busctl"
 chmod +x "$fake_root/bin/"*
 
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
@@ -288,19 +281,27 @@ grep -qF -- "Download complete Real_Clip [id]" "$notify_argv" ||
 pass "yt-dlp native host falls back to the filename when no title record arrives"
 
 # Video and audio download as separate streams, each 0-100%, and an HLS stream opens
-# with a bogus 100%. The OSD shows them as one bar that only moves forward.
-osd_log="$TMPDIR/osd-log"
+# with a bogus 100%. One card shows them as one bar that only moves forward, and
+# becomes the finished download.
+: >"$notify_argv"
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
-  YTDLP_PROGRESS=1 OSD_LOG="$osd_log" OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  YTDLP_PROGRESS=1 OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash -c '
     source "$1"
     download_url "$2"
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" >/dev/null 2>&1
 
-shown=$(paste -sd' ' "$osd_log")
+shown=$(sed -n 's/.*--progress \([0-9]*\) .*/\1/p' "$notify_argv" | paste -sd' ')
 [[ $shown == "0 45 90 95 100" ]] ||
   fail "yt-dlp native host shows video and audio as one bar that only moves forward" "$shown"
 pass "yt-dlp native host shows video and audio as one bar that only moves forward"
+
+downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSize 204 MiB)
+[[ $(head -n 1 "$notify_argv") == *"--progress 0 My Great Clip --body-text $downloading" ]] ||
+  fail "yt-dlp native host names the video and its size while it downloads" "$(cat "$notify_argv")"
+[[ $(grep -c -- '^-p -r 7 ' "$notify_argv") == "$(($(wc -l <"$notify_argv") - 1))" ]] ||
+  fail "yt-dlp native host keeps a download in one card" "$(cat "$notify_argv")"
+pass "yt-dlp native host follows a download in one card, by name and size"
 
 # The stub replays progress records whatever it is asked for, so assert the requests.
 grep -qF -- $'video:OMARCHY_PARTS\t%(format_id)s' "$ytdlp_argv" ||
@@ -322,6 +323,8 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAIL_DOWNLOAD=
 
 grep -qF -- "Download failed HTTP Error 403: Forbidden" "$notify_argv" ||
   fail "yt-dlp native host toasts why a failed download failed" "$(cat "$notify_argv")"
+grep -qF -- "--download --with https://example.test/watch" "$notify_argv" ||
+  fail "yt-dlp native host offers to try a failed download again" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why a failed download failed"
 
 # So must a page yt-dlp refuses before any download starts.
