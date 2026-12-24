@@ -16,6 +16,9 @@ trap 'rm -rf "$tmp"' EXIT
 fake_platform "$tmp/apple" aarch64-apple
 fake_platform "$tmp/qualcomm" aarch64-qualcomm
 fake_platform "$tmp/x86" x86
+# An empty /sys, so a camera in the machine running this is not found; the
+# Snapdragon is told by its EFI firmware.
+mkdir -p "$tmp/qualcomm/sys/firmware/efi"
 
 # The hooks record what they were called with and which flags files the
 # browser install had written by then.
@@ -61,7 +64,7 @@ run() {
   rm -rf "$tmp/home"
   mkdir -p "$tmp/home"
   HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
-    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
+    OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_SYS_ROOT="$tmp/$platform/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     PATH="$stub_bin:$tmp/$platform/bin:$ROOT/bin:$PATH" bash "$@" >"$tmp/output" 2>&1
 }
 

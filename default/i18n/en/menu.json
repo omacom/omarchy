@@ -88,8 +88,37 @@
   "appearance.background": {
     "label": "Background"
   },
+  "appearance.background.choose": {
+    "label": "Choose"
+  },
+  "appearance.background.loops": {
+    "label": "Loops",
+    "title": "Background Loops"
+  },
+  "appearance.background.loops.on": {
+    "label": "On"
+  },
+  "appearance.background.loops.off": {
+    "label": "Off"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Background Intros"
+  },
+  "appearance.background.intros.on": {
+    "label": "On"
+  },
+  "appearance.background.intros.off": {
+    "label": "Off"
+  },
   "appearance.font": {
     "label": "Font"
+  },
+  "appearance.cursors": {
+    "label": "Cursors"
   },
   "appearance.icons": {
     "label": "Icons"
@@ -224,7 +253,7 @@
     "label": "1-Window Ratio Off"
   },
   "appearance.voice-effect": {
-    "label": "Voice Effect"
+    "label": "Omavoice Effect"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonic Ribbons"
@@ -591,14 +620,20 @@
     "label": "Voxtype"
   },
   "setup.default.voice": {
-    "label": "Voice",
+    "label": "Omavoice",
     "title": "Default Voice"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice Brain"
   },
   "setup.default.voice.woman": {
     "label": "Woman"
   },
   "setup.default.voice.man": {
     "label": "Man"
+  },
+  "setup.default.voice.install": {
+    "label": "Install Omavoice"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -721,6 +756,10 @@
   "setup.security.secure-boot": {
     "label": "Secure Boot"
   },
+  "setup.security.tpm": {
+    "label": "Disk Lock",
+    "description": "Make the disk open only in this computer, using its TPM security chip"
+  },
   "setup.git": {
     "label": "Git"
   },
@@ -760,6 +799,9 @@
   "install.editor": {
     "label": "Editor"
   },
+  "install.media": {
+    "label": "Media"
+  },
   "install.style": {
     "label": "Style"
   },
@@ -768,6 +810,9 @@
   },
   "install.style.background": {
     "label": "Background"
+  },
+  "install.style.cursors": {
+    "label": "Cursors"
   },
   "install.style.icons": {
     "label": "Icons"
@@ -901,6 +946,24 @@
   "install.editor.emacs": {
     "label": "Emacs"
   },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
   "install.terminal.alacritty": {
     "label": "Alacritty"
   },
@@ -914,28 +977,31 @@
     "label": "Kitty"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
   },
   "install.ai.cli.ollama": {
     "label": "Ollama"
@@ -1016,7 +1082,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1062,10 +1128,6 @@
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch Game Launcher"
-  },
-  "install.gaming.tools": {
-    "label": "Gaming Tools",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "install.development.rails": {
     "label": "Ruby on Rails"
@@ -1163,8 +1225,15 @@
     "label": "Development",
     "title": "Remove"
   },
+  "remove.media": {
+    "label": "Media",
+    "title": "Remove"
+  },
   "remove.theme": {
     "label": "Theme"
+  },
+  "remove.cursors": {
+    "label": "Cursors"
   },
   "remove.icons": {
     "label": "Icons"
@@ -1203,7 +1272,7 @@
     "label": "Sudoless Docker"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.browser.chromium": {
     "label": "Chromium"
@@ -1242,16 +1311,16 @@
     "label": "Microsoft"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.dictation.hex": {
     "label": "Hex"
@@ -1267,6 +1336,9 @@
   },
   "remove.ai.desktop.lm-studio": {
     "label": "LM Studio"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
   },
   "remove.ai.cli.ollama": {
     "label": "Ollama"
@@ -1347,7 +1419,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1391,9 +1463,23 @@
   "remove.gaming.vibes": {
     "label": "Game Vibes Game"
   },
-  "remove.gaming.tools": {
-    "label": "Gaming Tools",
-    "description": "MangoHud, Gamescope, GameMode"
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1488,8 +1574,7 @@
     "title": "Restart"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Restart"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
@@ -1547,5 +1632,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM Tuning",
+    "description": "Retune zram, reclaim, and GPU memory for installed RAM"
   }
 }

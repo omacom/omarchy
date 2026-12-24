@@ -938,8 +938,7 @@
     "title": "Ponovno pokreni"
   },
   "update.hardware": {
-    "label": "Hardver",
-    "title": "Ponovno pokreni"
+    "label": "Hardver"
   },
   "update.firmware": {
     "label": "Firmver"
@@ -1183,25 +1182,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1285,7 +1284,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1351,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1366,19 +1365,19 @@
     "title": "Ukloni"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Sakrij Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Alati za igre",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Alati za igre",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dok"
@@ -1530,7 +1521,7 @@
     "description": "Zaustavite gcr-ov SSH agent kako bi SSH koristio onaj koji sami postavite"
   },
   "appearance.voice-effect": {
-    "label": "Glasovni efekt"
+    "label": "Omavoice efekt"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Harmonijske vrpce"
@@ -1539,7 +1530,7 @@
     "label": "Halo pomrčine"
   },
   "setup.default.voice": {
-    "label": "Glas",
+    "label": "Omavoice",
     "title": "Zadani glas"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "Muškarac"
+  },
+  "setup.security.tpm": {
+    "label": "Zaključavanje diska",
+    "description": "Disk se otvara samo na ovom računalu pomoću TPM sigurnosnog čipa"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice mozak"
+  },
+  "setup.default.voice.install": {
+    "label": "Instaliraj Omavoice"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Podešavanje RAM-a",
+    "description": "Ponovno podesite zram, reclaim i GPU memoriju za ugrađeni RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Odaberi"
+  },
+  "appearance.background.loops": {
+    "label": "Petlje",
+    "title": "Pozadinske petlje"
+  },
+  "appearance.background.loops.on": {
+    "label": "Uključeno"
+  },
+  "appearance.background.loops.off": {
+    "label": "Isključeno"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatski"
+  },
+  "appearance.background.intros": {
+    "label": "Uvodi",
+    "title": "Pozadinski uvodi"
+  },
+  "appearance.background.intros.on": {
+    "label": "Uključeno"
+  },
+  "appearance.background.intros.off": {
+    "label": "Isključeno"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Mediji"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Mediji",
+    "title": "Ukloni"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursori"
+  },
+  "install.style.cursors": {
+    "label": "Kursori"
+  },
+  "remove.cursors": {
+    "label": "Kursori"
   }
 }
