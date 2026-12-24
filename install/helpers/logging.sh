@@ -101,6 +101,7 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-power.sh | \
       hardware/asus/fix-asus-zenbook-a14-boot.sh | \
+      hardware/asus/fix-asus-zenbook-a14-ux3407na-boot.sh | \
       hardware/asus/fix-asus-zenbook-a14-ux3407na-camera.sh | \
       hardware/asus/fix-asus-proart-pz13-speakers.sh | \
       hardware/asus/vivobook-s14.sh | \
@@ -113,8 +114,13 @@ omarchy_leaf_platform() {
       hardware/hp/fix-hp-omnibook-ultra-14-speakers.sh | \
       hardware/hp/fix-hp-omnibook-ultra-14-sleep.sh | \
       hardware/hp/fix-hp-omnibook-x14-boot.sh | \
+      hardware/hp/fix-hp-omnibook-x14-kr1-sleep.sh | \
       hardware/lenovo/fix-lenovo-ideacentre-mini-boot.sh | \
       hardware/lenovo/yoga-slim7x.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-boot.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-sleep.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-speakers.sh | \
+      hardware/lenovo/fix-lenovo-yoga-slim-7-14q8y11-camera.sh | \
       hardware/lenovo/thinkpad-t14s-camera.sh | \
       hardware/lenovo/ideapad-slim-5x.sh | \
       hardware/microsoft/surface-pro-11.sh | \
@@ -124,6 +130,7 @@ omarchy_leaf_platform() {
       hardware/microsoft/surface-laptop-7.sh | \
       hardware/microsoft/surface-laptop8.sh | \
       hardware/samsung/galaxy-book4-edge-14.sh | \
+      hardware/samsung/galaxy-book4-edge-16.sh | \
       user/hardware/qualcomm/video-decode.sh)
       _platform_out=aarch64-qualcomm
       return 0

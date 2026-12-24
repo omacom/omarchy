@@ -65,6 +65,12 @@ installer=${0##*/}
 if [[ $installer == "omarchy-install-browser" && ${OMARCHY_TEST_REAL_BROWSER_INSTALL:-false} == "true" ]]; then
   exec "$ROOT/bin/omarchy-install-browser" "$@"
 fi
+if [[ $installer == "omarchy-install-terminal" && ${OMARCHY_TEST_REAL_TERMINAL_INSTALL:-false} == "true" ]]; then
+  exec "$ROOT/bin/omarchy-install-terminal" "$@"
+fi
+if [[ $installer == omarchy-install-editor-* && ${OMARCHY_TEST_REAL_EDITOR_INSTALL:-false} == "true" ]]; then
+  exec "$ROOT/bin/$installer" "$@"
+fi
 
 case $installer in
 omarchy-pkg-add|omarchy-pkg-aur-add)
@@ -374,6 +380,15 @@ unset XTE_EXECARG_COMPAT
 
 omarchy-default-terminal kitty >/dev/null
 
+rm -f "$installed_dir/ghostty"
+if OMARCHY_TEST_REAL_TERMINAL_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
+  omarchy-default-terminal --install ghostty >"$test_tmp/terminal-install-failure" 2>&1; then
+  fail "failed terminal installation returns an error"
+fi
+[[ $(tail -n 1 "$test_home/.config/xdg-terminals.list") == "kitty.desktop" ]] ||
+  fail "failed terminal installation preserves the default terminal"
+pass "failed terminal installation preserves the current default"
+
 for entry in "${editor_cases[@]}"; do
   read -r selection command installer <<<"$entry"
   rm -f "$installed_dir/$command"
@@ -383,6 +398,15 @@ for entry in "${editor_cases[@]}"; do
   [[ $(omarchy-default-editor) == "$command" ]] || fail "$selection becomes the default editor after installation"
 done
 pass "editor defaults install every missing editor before selection"
+
+previous_editor=$(omarchy-default-editor)
+rm -f "$installed_dir/helix"
+if OMARCHY_TEST_REAL_EDITOR_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
+  omarchy-default-editor --install helix >"$test_tmp/editor-install-failure" 2>&1; then
+  fail "failed editor installation returns an error"
+fi
+[[ $(omarchy-default-editor) == "$previous_editor" ]] || fail "failed editor installation preserves the default editor"
+pass "failed editor installation preserves the current default"
 
 : >"$install_log"
 : >"$terminal_log"
@@ -591,14 +615,18 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=0 "$ROOT/bin/om
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"
 grep -Fqx -- '--use-angle=gles-egl' "$vdec_chromium_conf" ||
   fail "Qualcomm host adds --use-angle=gles-egl when unset" "$(cat "$vdec_chromium_conf")"
-grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chromium_conf" ||
-  fail "Qualcomm host appends AcceleratedVideoDecoder and PreferV4L2VideoAcceleration" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chromium_conf" ||
+  fail "Qualcomm host adds --ignore-gpu-blocklist when unset" "$(cat "$vdec_chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chromium_conf" ||
+  fail "Qualcomm host appends AcceleratedVideoDecoder, PreferV4L2VideoAcceleration, and VaapiIgnoreDriverChecks" "$(cat "$vdec_chromium_conf")"
 grep -Fqx -- '--use-angle=vulkan' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice is preserved" "$(cat "$vdec_chrome_conf")"
 ! grep -Fq -- '--use-angle=gles-egl' "$vdec_chrome_conf" ||
   fail "existing --use-angle choice must not get a second --use-angle flag" "$(cat "$vdec_chrome_conf")"
-grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration' "$vdec_chrome_conf" ||
-  fail "chrome-flags.conf gets both video-decode features" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--ignore-gpu-blocklist' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets --ignore-gpu-blocklist" "$(cat "$vdec_chrome_conf")"
+grep -Fqx -- '--enable-features=AcceleratedVideoDecoder,PreferV4L2VideoAcceleration,VaapiIgnoreDriverChecks' "$vdec_chrome_conf" ||
+  fail "chrome-flags.conf gets video-decode and VA-API driver check features" "$(cat "$vdec_chrome_conf")"
 
 vdec_before=$(cat "$vdec_chromium_conf")
 HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/omarchy-install-video-decode"

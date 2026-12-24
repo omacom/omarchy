@@ -6,6 +6,8 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 export OMARCHY_PATH="$ROOT"
 
+require_command lua
+
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -174,6 +176,28 @@ assertEqual(fallbackActivated, 1, 'dock bringForward falls back to toplevel.acti
 
 dockCtx.bringForward({ address: 'deadbeef', minimized: false, toplevel: { activate() {} } })
 assert(dispatches.length === 2 && dispatches.every(d => d.includes('address:0xdeadbeef')), 'dock bringForward dispatches valid hex addresses in-process')
+const { spawnSync } = require('child_process')
+const raiseTest = spawnSync('lua', ['-'], { encoding: 'utf8', input: `
+local window = { floating = false }
+local raises = 0
+local hl = {
+  get_window = function(address)
+    assert(address == "address:0xdeadbeef")
+    return window
+  end,
+  dispatch = function(action) action() end,
+  dsp = { window = { alter_zorder = function(args)
+    assert(args.mode == "top" and (args.window == window or args.window == "address:0xdeadbeef"))
+    return function() raises = raises + 1 end
+  end } }
+}
+hl.dispatch(${dispatches[1]})
+assert(raises == 0, "a tiled window keeps its cycle position")
+window.floating = true
+hl.dispatch(${dispatches[1]})
+assert(raises == 1, "the same window is raised after it becomes floating")
+` })
+assert(raiseTest.status === 0, 'dock raises only floating windows', raiseTest.stderr)
 
 dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
@@ -231,6 +255,52 @@ assertEqual(
   'image://icon/application-x-executable',
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
+
+// The root menu and the app grid never stack: opening one closes the other.
+const appGrid = { opened: false, open() { this.opened = true }, close() { this.opened = false } }
+const hidden = []
+const appsCtx = { appGrid, root: { shell: { hide(id) { hidden.push(id) } } } }
+vm.runInNewContext(['openApps', 'closeApps'].map(name =>
+  dockQml.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
+appsCtx.openApps()
+assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
+
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
+const hideCtx = {
+  key: 'local.dock',
+  currentManifest: () => ({}),
+  shell: {
+    pluginRegistry: { resolveEnabledId: id => ({ 'omarchy.dock': 'local.dock', 'omarchy.menu': 'local.menu' })[id] || id },
+    barPluginMayControl: () => false,
+    hide(id) { hidden.push(id); return true }
+  }
+}
+vm.runInNewContext(shellQml.match(/  function pluginOwnsTarget\(pluginId, requestedId\) \{[\s\S]*?\n  \}/)[0], hideCtx)
+hideCtx.shell.pluginOwnsTarget = hideCtx.pluginOwnsTarget
+const hideFromPlugin = vm.runInNewContext(`(${scopedHide})`, hideCtx)
+assert(hideFromPlugin('omarchy.menu') && hidden.at(-1) === 'local.menu', 'the active dock clone dismisses the enabled menu clone')
+assert(!hideFromPlugin('omarchy.osd'), 'the active dock clone cannot dismiss another plugin')
+hideCtx.key = 'local.other'
+assert(!hideFromPlugin('omarchy.menu'), 'an unrelated plugin cannot dismiss the menu')
+
+const summonCtx = {
+  startupDeferring: false,
+  deferredStartupTimer: { running: false },
+  openPanelIds: {},
+  pendingPayloads: {},
+  deliverIfLoaded() {},
+  firstPartyServiceFor: id => id === 'omarchy.dock' ? appsCtx : null,
+  isBarWidgetPanelPlugin: () => false,
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.menu': {} },
+    resolveEnabledId: id => id,
+    isEnabled: () => true
+  }
+}
+summonCtx.shell = summonCtx
+vm.runInNewContext(shellQml.match(/  function summon\(pluginId, payloadJson\) \{[\s\S]*?\n  \}/)[0], summonCtx)
+assert(summonCtx.summon('omarchy.menu', '{}') && !appGrid.opened, 'summoning the root menu closes the open app grid')
 
 JS
 
@@ -362,22 +432,29 @@ case "\$1" in
   clients) printf '[{"address":"0xabc","workspace":{"id":3}}]\n' ;;
   activewindow) printf '{"address":"0xdef","workspace":{"id":5}}\n' ;;
   dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+  eval) printf 'eval %s\n' "\$2" | paste -sd ' ' >>"$TMPDIR/hyprctl.log" ;;
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
 minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
+
+focuses_workspace_last() {
+  local workspace=$1
+  [[ $(tail -1 "$TMPDIR/hyprctl.log") == "eval "*"hl.dsp.focus({ workspace = \"$workspace\" })"* ]]
+}
 
 minimize 0xabc
 grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-3", window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize remembers the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize moves the window to the dock's hidden workspace" "$(cat "$TMPDIR/hyprctl.log")"
-[[ $(tail -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.focus({ workspace = "3" })' ]] ||
+focuses_workspace_last 3 ||
   fail "minimize focuses the workspace the window left" "$(cat "$TMPDIR/hyprctl.log")"
 : >"$TMPDIR/hyprctl.log"
 minimize
 grep -qF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-5", window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
-  grep -qF 'address:0xdef' "$TMPDIR/hyprctl.log" && [[ $(tail -1 "$TMPDIR/hyprctl.log") == 'hl.dsp.focus({ workspace = "5" })' ]] ||
+  grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0xdef" })' "$TMPDIR/hyprctl.log" &&
+  focuses_workspace_last 5 ||
   fail "minimize takes the active window when given none" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize sends a window to the dock and keeps focus on its workspace"
 

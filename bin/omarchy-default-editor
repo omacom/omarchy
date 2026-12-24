@@ -67,4 +67,4 @@ printf '%s\n' "$editor" >"$editor_file"
 # the one every app follows.
 omarchy-cmd-editor-mimetypes
 
-omarchy-notification-send -g $glyph "$(omarchy-i18n default.editorSet "$name")"
+omarchy-notification-send -u low -g $glyph "$(omarchy-i18n default.editorSet "$name")"

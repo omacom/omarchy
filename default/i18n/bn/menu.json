@@ -938,8 +938,7 @@
     "title": "পুনরায় চালু"
   },
   "update.hardware": {
-    "label": "হার্ডওয়্যার",
-    "title": "পুনরায় চালু"
+    "label": "হার্ডওয়্যার"
   },
   "update.firmware": {
     "label": "ফার্মওয়্যার"
@@ -1225,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1291,7 +1290,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1306,19 +1305,19 @@
     "title": "সরান"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1366,25 +1365,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1442,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "ডক লুকান"
-  },
-  "install.gaming.tools": {
-    "label": "গেমিং টুলস",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "গেমিং টুলস",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "ডক"
@@ -1530,7 +1521,7 @@
     "description": "gcr-এর SSH এজেন্ট বন্ধ করুন, যাতে SSH আপনার সেটআপ করা এজেন্ট ব্যবহার করে"
   },
   "appearance.voice-effect": {
-    "label": "ভয়েস ইফেক্ট"
+    "label": "Omavoice এফেক্ট"
   },
   "appearance.voice-effect.ribbons": {
     "label": "হারমোনিক রিবন"
@@ -1539,7 +1530,7 @@
     "label": "গ্রহণের প্রভা"
   },
   "setup.default.voice": {
-    "label": "ভয়েস",
+    "label": "Omavoice",
     "title": "ডিফল্ট ভয়েস"
   },
   "setup.default.voice.woman": {
@@ -1547,5 +1538,103 @@
   },
   "setup.default.voice.man": {
     "label": "পুরুষ"
+  },
+  "setup.security.tpm": {
+    "label": "ডিস্ক লক",
+    "description": "ডিস্কটি শুধু এই কম্পিউটারেই খুলবে, এর TPM নিরাপত্তা চিপ ব্যবহার করে"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ব্রেইন"
+  },
+  "setup.default.voice.install": {
+    "label": "Omavoice ইনস্টল করুন"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM টিউনিং",
+    "description": "ইনস্টল করা RAM অনুযায়ী zram, reclaim ও GPU মেমরি পুনরায় টিউন করুন"
+  },
+  "appearance.background.choose": {
+    "label": "বেছে নিন"
+  },
+  "appearance.background.loops": {
+    "label": "লুপ",
+    "title": "ব্যাকগ্রাউন্ড লুপ"
+  },
+  "appearance.background.loops.on": {
+    "label": "চালু"
+  },
+  "appearance.background.loops.off": {
+    "label": "বন্ধ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "স্বয়ংক্রিয়"
+  },
+  "appearance.background.intros": {
+    "label": "ইন্ট্রো",
+    "title": "ব্যাকগ্রাউন্ড ইন্ট্রো"
+  },
+  "appearance.background.intros.on": {
+    "label": "চালু"
+  },
+  "appearance.background.intros.off": {
+    "label": "বন্ধ"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "মিডিয়া"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "মিডিয়া",
+    "title": "সরান"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "কার্সর"
+  },
+  "install.style.cursors": {
+    "label": "কার্সর"
+  },
+  "remove.cursors": {
+    "label": "কার্সর"
   }
 }

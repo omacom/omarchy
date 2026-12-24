@@ -37,4 +37,4 @@ if [[ -r $sb_var && $(od -An -t u1 -j 4 -N 1 "$sb_var" 2>/dev/null | tr -d '[:sp
   echo "Fortnite requires Secure Boot on Linux. Enable it in Setup > Security > Secure Boot."
 fi
 
-setsid uwsm-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &
+setsid omarchy-launch-app -- gtk-launch epic-games-launcher >/dev/null 2>&1 &
