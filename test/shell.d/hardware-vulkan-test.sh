@@ -19,6 +19,10 @@ cat >"$stub_bin/omarchy-hw-aarch64-qualcomm" <<'SH'
 #!/bin/bash
 exit 1
 SH
+cat >"$stub_bin/omarchy-hw-x86" <<'SH'
+#!/bin/bash
+[[ ${TEST_IS_X86:-0} == "1" ]]
+SH
 chmod +x "$stub_bin"/*
 
 add_pci() {
@@ -36,7 +40,7 @@ assert_vulkan() {
   local desc=$1 pci_dir=$2 expected=$3
   local call_log="$test_tmp/calls.log"
   : >"$call_log"
-  CALL_LOG="$call_log" OMARCHY_PCI_DEVICES_PATH="$pci_dir" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  TEST_IS_X86="${TEST_IS_X86:-0}" CALL_LOG="$call_log" OMARCHY_PCI_DEVICES_PATH="$pci_dir" PATH="$stub_bin:$ROOT/bin:$PATH" \
     bash -c 'source "$1"' bash "$leaf" || fail "$desc" "vulkan.sh exited non-zero"
   local actual
   actual=$(cat "$call_log")
@@ -91,3 +95,10 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+# On x86 the ported chwd Intel profile owns vulkan-intel, so vulkan.sh must
+# not double-install Intel packages; the Intel generation fallback above is
+# only for platforms where install/hardware/intel/* is skipped.
+TEST_IS_X86=1 assert_vulkan "x86 Intel Arc leaves vulkan-intel to the Intel profile leaf" "$hybrid" ""
+TEST_IS_X86=1 assert_vulkan "x86 pre-Gen7 Intel still leaves Intel packages to the profile leaf" "$gma_x3100" ""
+TEST_IS_X86=1 assert_vulkan "x86 AMD GPU still installs vulkan-radeon" "$amd" "vulkan-radeon"

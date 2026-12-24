@@ -301,6 +301,29 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,040
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
+# omarchy-hw-pci-id prints matching device IDs from cached sysfs in bus order.
+pci_id_root="$test_tmp/pci-id"
+mkdir -p "$pci_id_root/0000:00:02.0" "$pci_id_root/0000:00:02.1" "$pci_id_root/0000:02:00.0" "$pci_id_root/0000:03:00.0"
+printf '0x8086\n' >"$pci_id_root/0000:00:02.0/vendor"
+printf '0x0416\n' >"$pci_id_root/0000:00:02.0/device"
+printf '0x030000\n' >"$pci_id_root/0000:00:02.0/class"
+printf '0x8086\n' >"$pci_id_root/0000:00:02.1/vendor"
+printf '0xa780\n' >"$pci_id_root/0000:00:02.1/device"
+printf '0x038000\n' >"$pci_id_root/0000:00:02.1/class"
+printf '0x8086\n' >"$pci_id_root/0000:02:00.0/vendor"
+printf '0x56a5\n' >"$pci_id_root/0000:02:00.0/device"
+printf '0x030000\n' >"$pci_id_root/0000:02:00.0/class"
+printf '0x8086\n' >"$pci_id_root/0000:03:00.0/vendor"
+printf 'not-hex\n' >"$pci_id_root/0000:03:00.0/device"
+printf '0x030000\n' >"$pci_id_root/0000:03:00.0/class"
+id_output=$(OMARCHY_PCI_DEVICES_PATH="$pci_id_root" "$ROOT/bin/omarchy-hw-pci-id" 8086 03) ||
+  fail "omarchy-hw-pci-id prints matching device IDs"
+[[ $id_output == $'0416\na780\n56a5' ]] ||
+  fail "omarchy-hw-pci-id prints device IDs in bus order and skips non-hex IDs" "actual: ${id_output@Q}"
+! OMARCHY_PCI_DEVICES_PATH="$pci_id_root" "$ROOT/bin/omarchy-hw-pci-id" 1002 03 ||
+  fail "omarchy-hw-pci-id fails when no device matches"
+pass "omarchy-hw-pci-id prints cached-sysfs device IDs for class/vendor matches"
+
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
 # and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.
 sof_legacy="$test_tmp/pci-sof-legacy"
