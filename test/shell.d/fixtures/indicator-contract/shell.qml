@@ -64,10 +64,11 @@ ShellRoot {
 
   QtObject {
     id: mockShell
+    property var nightlight: nightlightService
     function firstPartyServiceFor(id) {
       if (id === "omarchy.notifications") return notificationService
       if (id === "omarchy.idle") return idleService
-      if (id === "omarchy.nightlight") return nightlightService
+      if (id === "omarchy.nightlight") return nightlight
       if (id === "omarchy.remote-session") return remoteSessionService
       return null
     }
@@ -482,6 +483,11 @@ ShellRoot {
         root.injectBar(nightLight)
         nightLight.triggerPress(Qt.LeftButton)
         root.assertTrue(nightlightService.nightlightOn === true, "Night Light left click toggles the nightlight service")
+        nightlightService.setNightlight(false)
+        mockShell.nightlight = { enabled: true, setNightlight: function(value) { this.enabled = value } }
+        nightLight.triggerPress(Qt.LeftButton)
+        root.assertTrue(!mockShell.nightlight.enabled, "Night Light can switch off a service cloned before the rename")
+        mockShell.nightlight = nightlightService
       }
 
       var screenRecording = root.createIndicator("ScreenRecording")

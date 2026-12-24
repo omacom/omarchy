@@ -153,11 +153,13 @@ const nightBinding = shellSource.match(/api\.nightlightOn = Qt\.binding\(functio
 const enabledBinding = shellSource.match(/api\.enabled = Qt\.binding\(function\(\) \{([\s\S]*?)\n    \}\)/)
 assert(nightBinding && enabledBinding, 'first-party proxies bind both nightlight and compatible enabled state')
 const readNight = new Function('service', 'id', nightBinding[1])
-const readEnabled = new Function('service', 'id', enabledBinding[1])
+const readEnabled = new Function('service', 'id', 'api', enabledBinding[1])
 for (const active of [false, true]) {
   const target = { nightlightOn: active, enabled: !active }
-  assertEqual(readNight(() => target, 'omarchy.nightlight'), active, 'cloned nightlight state follows the domain state ' + active)
-  assertEqual(readEnabled(() => target, 'omarchy.nightlight'), active, 'legacy cloned enabled follows the nightlight domain state ' + active)
+  const api = { nightlightOn: readNight(() => target, 'omarchy.nightlight') }
+  assertEqual(api.nightlightOn, active, 'cloned nightlight state follows the domain state ' + active)
+  assertEqual(readNight(() => ({ enabled: active }), 'omarchy.nightlight'), active, 'proxy reads a service cloned before the rename ' + active)
+  assertEqual(readEnabled(() => target, 'omarchy.nightlight', api), active, 'legacy cloned enabled follows the nightlight domain state ' + active)
 }
 assertEqual(readEnabled(() => ({ enabled: true }), 'omarchy.idle'), true, 'other first-party services keep their enabled mapping')
 assertEqual(readNight(() => ({ nightlightOn: true }), 'omarchy.idle'), false, 'nightlight state is scoped to the nightlight service')

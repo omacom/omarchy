@@ -577,12 +577,14 @@ ShellRoot {
       return target ? target.stayAwake === true : false
     })
     api.enabled = Qt.binding(function() {
+      if (id === "omarchy.nightlight") return api.nightlightOn
       var target = service()
-      return target ? (id === "omarchy.nightlight" ? target.nightlightOn === true : target.enabled === true) : false
+      return target ? target.enabled === true : false
     })
     api.nightlightOn = Qt.binding(function() {
+      if (id !== "omarchy.nightlight") return false
       var target = service()
-      return id === "omarchy.nightlight" && target ? target.nightlightOn === true : false
+      return (target?.nightlightOn ?? target?.enabled) === true
     })
     api.doNotDisturb = Qt.binding(function() {
       var target = service()
