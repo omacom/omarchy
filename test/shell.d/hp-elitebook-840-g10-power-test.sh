@@ -200,10 +200,10 @@ printf '1\n' >"$sysfs/class/power_supply/AC/online"
 OMARCHY_HP_ELITEBOOK_840_G10_SYSFS="$sysfs" \
   OMARCHY_HP_ELITEBOOK_840_G10_PROCFS="$procfs" \
   "$ROOT/bin/omarchy-apply-hp-elitebook-840-g10-power" auto
-[[ $(<"$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw") == "25000000" ]] || fail "AC PL1 mismatch"
-[[ $(<"$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw") == "45000000" ]] || fail "AC PL2 mismatch"
+[[ $(<"$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw") == "30000000" ]] || fail "AC PL1 mismatch"
+[[ $(<"$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw") == "64000000" ]] || fail "AC PL2 mismatch"
 [[ $(<"$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw") == "25000000" ]] || fail "AC MMIO PL1 mismatch"
-[[ $(<"$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw") == "45000000" ]] || fail "AC MMIO PL2 mismatch"
+[[ $(<"$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw") == "60000000" ]] || fail "AC MMIO PL2 mismatch"
 [[ $(<"$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost") == "1" ]] || fail "AC hwp_dynamic_boost mismatch"
 [[ $(<"$sysfs/class/nvme/nvme0/power/pm_qos_latency_tolerance_us") == "15000" ]] || fail "AC NVMe pm_qos mismatch"
 [[ $(<"$sysfs/module/pcie_aspm/parameters/policy") == "default" ]] || fail "AC ASPM mismatch"

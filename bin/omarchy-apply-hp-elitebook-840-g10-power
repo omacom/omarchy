@@ -98,10 +98,10 @@ if [[ $mode == "battery" ]]; then
   write_if_writable "$sysfs/module/snd_hda_intel/parameters/power_save" 1
   write_if_writable "$procfs/sys/vm/dirty_writeback_centisecs" 3000
 else
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 25000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 45000000
+  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_0_power_limit_uw" 30000000
+  write_if_writable "$sysfs/class/powercap/intel-rapl:0/constraint_1_power_limit_uw" 64000000
   write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw" 25000000
-  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 45000000
+  write_if_writable "$sysfs/class/powercap/intel-rapl-mmio:0/constraint_1_power_limit_uw" 60000000
 
   write_if_writable "$sysfs/devices/system/cpu/intel_pstate/hwp_dynamic_boost" 1
 
