@@ -37,11 +37,9 @@ chmod -R go-w "$lifecycle"
 
 stub_bin=$tmp/bin
 omarchy_path=$tmp/omarchy
-mkdir -p "$stub_bin" "$omarchy_path/install/helpers" "$omarchy_path/config"
-printf 'browser_policy_setup_dir() { :; }\nbrowser_policy_setup_firefox_distribution() { :; }\nas_root() { "$@"; }\n' \
-  >"$omarchy_path/install/helpers/browser-policy.sh"
+mkdir -p "$stub_bin" "$omarchy_path/config"
 cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
-for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
+for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-apply-app-setup omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
@@ -65,7 +63,7 @@ run() {
   rm -f "$tmp/calls" "$tmp/flags-at-hook"
   rm -rf "$tmp/home"
   mkdir -p "$tmp/home"
-  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" OMARCHY_OPT_PATH="$tmp/opt" \
+  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_SYS_ROOT="$tmp/$platform/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
     PATH="$stub_bin:$tmp/$platform/bin:$ROOT/bin:$PATH" bash "$@" >"$tmp/output" 2>&1
 }

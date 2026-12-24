@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install Phone, which mirrors and controls an Android phone over USB or Wi-Fi with scrcpy, and lets agents operate it
-# omarchy:requires-sudo=true
 
 set -e
 

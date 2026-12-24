@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Epic Games Launcher with graphics drivers.
-# omarchy:requires-sudo=true
 
 set -e
 

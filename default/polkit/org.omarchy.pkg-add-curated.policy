@@ -973,4 +973,169 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">aether</annotate>
   </action>
+  <action id="org.omarchy.pkg-add-curated.chromium">
+    <description>Install Chromium</description>
+    <message>Authorize to install Chromium</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">chromium</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.google_chrome">
+    <description>Install Chrome</description>
+    <message>Authorize to install Chrome</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">google-chrome</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.microsoft_edge_stable_bin">
+    <description>Install Edge</description>
+    <message>Authorize to install Edge</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">microsoft-edge-stable-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.brave_bin">
+    <description>Install Brave</description>
+    <message>Authorize to install Brave</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">brave-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.brave_origin_bin">
+    <description>Install Brave Origin</description>
+    <message>Authorize to install Brave Origin</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">brave-origin-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.firefox">
+    <description>Install Firefox</description>
+    <message>Authorize to install Firefox</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">firefox</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.zen_browser_bin">
+    <description>Install Zen</description>
+    <message>Authorize to install Zen</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">zen-browser-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.1password">
+    <description>Install 1Password</description>
+    <message>Authorize to install 1Password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">1password</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.nordvpn_bin">
+    <description>Install NordVPN</description>
+    <message>Authorize to install NordVPN</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">nordvpn-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.once_bin">
+    <description>Install ONCE</description>
+    <message>Authorize to install ONCE</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">once-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.tailscale">
+    <description>Install Tailscale</description>
+    <message>Authorize to install Tailscale</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">tailscale</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.lutris">
+    <description>Install Lutris</description>
+    <message>Authorize to install Lutris</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">lutris</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.hex_bin">
+    <description>Install Hex</description>
+    <message>Authorize to install Hex</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">hex-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.superwhisper_bin">
+    <description>Install Superwhisper</description>
+    <message>Authorize to install Superwhisper</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">superwhisper-bin</annotate>
+  </action>
+  <action id="org.omarchy.pkg-add-curated.voxtype_bin">
+    <description>Install Voxtype</description>
+    <message>Authorize to install Voxtype</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-pkg-add-curated</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">voxtype-bin</annotate>
+  </action>
 </policyconfig>

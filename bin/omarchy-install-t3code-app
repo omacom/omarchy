@@ -3,7 +3,6 @@
 # omarchy:summary=Install the T3 Code desktop app from its AppImage release
 # omarchy:args=<stable|nightly>
 # omarchy:hidden=true
-# omarchy:requires-sudo=true
 
 set -euo pipefail
 

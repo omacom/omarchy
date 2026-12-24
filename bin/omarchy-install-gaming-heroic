@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install Heroic Games Launcher (Epic, GOG, Amazon Prime Gaming) with graphics drivers.
-# omarchy:requires-sudo=true
 
 set -e
 

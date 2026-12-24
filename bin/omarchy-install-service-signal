@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install Signal and launch it.
-# omarchy:requires-sudo=true
 
 set -e
 

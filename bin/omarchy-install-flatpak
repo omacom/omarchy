@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install Flatpak and turn on the document portal its apps open files through
-# omarchy:requires-sudo=true
 
 set -e
 

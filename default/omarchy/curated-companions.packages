@@ -1,13 +1,15 @@
 # Packages omarchy-pkg-add-curated may install as root beside one of the apps in
 # org.omarchy.pkg-add-curated.policy, never on their own.
 
-# Bitwarden, Dropbox, Zed, Phone
+# 1Password, Bitwarden, Dropbox, Zed, Phone, Voxtype
+1password-cli
 bitwarden-cli
 dropbox-cli
 libappindicator
 python-gpgme
 omazed
 omarchy-android-control
+wtype
 
 # Games: controllers and 32-bit graphics drivers
 steam-devices
@@ -16,6 +18,13 @@ lib32-vulkan-radeon
 lib32-nvidia-utils
 lib32-nvidia-580xx-utils
 nvidia-prime
+
+# Lutris
+wine-staging
+wine-mono
+wine-gecko
+winetricks
+python-protobuf
 
 # RetroArch
 retroarch-assets-glui
