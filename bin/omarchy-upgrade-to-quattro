@@ -1826,14 +1826,6 @@ copy_missing_config_defaults() {
     target_path="$target_dir/$rel"
     [[ -e $target_path || -L $target_path ]] && continue
 
-    # The ordered backend migration must see this missing for legacy Voxtype
-    # users. Seeding Superwhisper first would turn it into an explicit choice.
-    if [[ $rel == "omarchy/defaults/dictation" && -f $root/migrations/1791479273.sh
-      && ! -f "${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/1791479273.sh" ]] &&
-      "$root/bin/omarchy-pkg-present" voxtype-bin; then
-      continue
-    fi
-
     mkdir -p "$(dirname "$target_path")"
     cp -P "$source_path" "$target_path"
   done < <(find "$source_dir" \( -type f -o -type l \) -print0)
@@ -2002,6 +1994,8 @@ done
 # a default Omarchy has shipped before, fill in missing defaults for old installs,
 # and always write the quattro-only entry points that older installs cannot have.
 refresh_known_config_defaults
+# Keeps Voxtype for the people who use it; the copy would pick Superwhisper.
+PATH="$root/bin:$PATH" bash "$root/migrations/1791479273.sh" || true
 copy_missing_config_defaults "$root/config" "$HOME/.config"
 mark_removed_preinstalls_from_legacy_bindings
 copy_always_config_defaults

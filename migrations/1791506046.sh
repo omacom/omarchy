@@ -1,30 +1,11 @@
-echo "Remove the retired Voxtype installation invitation"
+echo "Remove the leftover Voxtype install invitation"
 
-# Only discard the exact hook Omarchy copied. Keep user-authored additions.
-# The stock install/user/first-run/install-voxtype.hook as v4.0.1-v4.0.4 shipped it, then as v4.0.0 did.
+# Only the hook as Omarchy 4.0 copied it, whose command no longer exists.
 hook="$HOME/.config/omarchy/hooks/post-update.d/install-voxtype.hook"
-if [[ -f $hook && ! -L $hook ]] && { cmp -s "$hook" <(cat <<'HOOK'
-#!/bin/bash
-
-set -e
-
-if omarchy-done ensure voxtype-install-invitation; then
-  omarchy-notification-send -u critical -g  "Install Dictation with Voxtype" \
-    "Click to install voice dictation for Omarchy." \
-    --exec omarchy-launch-floating-terminal-with-presentation omarchy-voxtype-install
-fi
-HOOK
-) || cmp -s "$hook" <(cat <<'HOOK'
-#!/bin/bash
-
-set -e
-
-if omarchy-done ensure voxtype-install-invitation; then
-  omarchy-notification-send -u critical -g  "Install Dictation with Voxtype" \
-    "Click to install voice dictation for Omarchy." \
-    --exec "omarchy-launch-floating-terminal-with-presentation omarchy-voxtype-install"
-fi
-HOOK
-); }; then
-  rm "$hook"
+if [[ -f $hook ]]; then
+  case $(sha256sum <"$hook") in
+  2e20b0aa831f2dacc0e4c575a38e2340ffe71aebebc831b54095d643375e9a24* | 3c39b21c04cd917bda55248ab89d21c3b3e4b284fe4b772d171e9b870fdba0f5*)
+    rm "$hook"
+    ;;
+  esac
 fi
