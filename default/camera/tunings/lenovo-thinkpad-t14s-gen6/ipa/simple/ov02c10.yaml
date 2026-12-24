@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: CC0-1.0
+# OmniVision OV02C10 on libcamera's software ISP (Lenovo ThinkPad T14s Gen 6
+# front camera). The black level is left for libcamera to measure from the
+# picture, because the sensor's digital gain raises the black floor above the
+# 10-bit 64 a fixed value would assume. The colour matrix raises saturation by
+# 1.4 (each row sums to 1, so white stays white).
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+  - Awb:
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [  1.2804, -0.2348, -0.0456,
+                 -0.1196,  1.1652, -0.0456,
+                 -0.1196, -0.2348,  1.3544 ]
+  - Adjust:
+  - Agc:
+...
