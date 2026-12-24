@@ -16,22 +16,22 @@ assert(!battery.isDischarging({ isPresent: true, state: charging }, discharging)
 assert(!battery.isDischarging({ isPresent: false, state: discharging }, discharging), 'battery requires a present battery')
 
 assertDeepEqual(
-  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: discharging }, discharging, 10, false),
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: discharging }, discharging, 10, false, 20),
   { level: 8, notify: true, notifiedLowBattery: true },
   'battery warns once under threshold, plugged in or not'
 )
 assertDeepEqual(
-  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: charging }, discharging, 10, false),
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: charging }, discharging, 10, false, 20),
   { level: 8, notify: false, notifiedLowBattery: false },
   'battery does not warn while charging'
 )
 assertDeepEqual(
-  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: discharging }, discharging, 10, true),
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state: discharging }, discharging, 10, true, 20),
   { level: 8, notify: false, notifiedLowBattery: true },
   'battery keeps low-battery notified state'
 )
 assertDeepEqual(
-  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.4, state: discharging }, discharging, 10, true),
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.4, state: discharging }, discharging, 10, true, 20),
   { level: 40, notify: false, notifiedLowBattery: false },
   'battery clears notified state after recovery'
 )
@@ -39,23 +39,67 @@ assertDeepEqual(
 let warned = false
 let warnings = 0
 for (const state of [discharging, charging, discharging, charging, discharging]) {
-  const result = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state }, discharging, 10, warned)
+  const result = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.08, state }, discharging, 10, warned, 20)
   warned = result.notifiedLowBattery
   warnings += Number(result.notify)
 }
 assertEqual(warnings, 1, 'battery warns only once across AC flaps while low')
 assertEqual(
-  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.1, state: charging }, discharging, 10, true).notifiedLowBattery,
+  battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.1, state: charging }, discharging, 10, true, 20).notifiedLowBattery,
   true,
   'charging at the warning threshold does not re-arm the latch'
 )
 assertEqual(
-  battery.shouldWarnLowBattery(null, discharging, 10, true).notifiedLowBattery,
+  battery.shouldWarnLowBattery(null, discharging, 10, true, 20).notifiedLowBattery,
   true,
   'a missing reading does not re-arm the low-battery warning'
 )
-const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.11, state: charging }, discharging, 10, true)
-assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the threshold')
+const recovered = battery.shouldWarnLowBattery({ isPresent: true, percentage: 0.21, state: charging }, discharging, 10, true, 20)
+assertEqual(recovered.notifiedLowBattery, false, 'battery re-arms after recovering above the warning recovery threshold')
+let warningLatch = true
+let repeatedWarnings = 0
+for (const level of [0.11, 0.1, 0.11, 0.1]) {
+  const result = battery.shouldWarnLowBattery({ isPresent: true, percentage: level, state: discharging }, discharging, 10, warningLatch, 20)
+  warningLatch = result.notifiedLowBattery
+  repeatedWarnings += Number(result.notify)
+}
+assertEqual(repeatedWarnings, 0, 'battery does not repeat warnings while readings oscillate below recovery')
+assertEqual(warningLatch, true, 'battery keeps its warning latch until recovery')
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.08, state: charging }, discharging, true, 20),
+  true,
+  'battery dismisses its visible warning after charging starts'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.21, state: discharging }, discharging, true, 20),
+  true,
+  'battery dismisses its visible warning after recovering above the threshold'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning({ isPresent: true, percentage: 0.08, state: discharging }, discharging, true, 20),
+  false,
+  'battery keeps its warning while it is still low and discharging'
+)
+assertEqual(
+  battery.shouldDismissLowBatteryWarning(null, discharging, true, false),
+  false,
+  'a missing battery reading does not dismiss the warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning({ isPresent: true, percentage: 0.25 }, 20),
+  true,
+  'recovery after automatic dismissal re-arms the low-battery warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning({ isPresent: true, percentage: 0.1 }, 20),
+  false,
+  'continued discharging does not re-arm a dismissed warning'
+)
+assertEqual(
+  battery.shouldRearmLowBatteryWarning(null, 20),
+  false,
+  'a missing battery reading does not re-arm the warning'
+)
 
 const reply = profile => JSON.stringify({ type: 's', data: profile })
 assertEqual(battery.parseActiveProfile(reply('power-saver')), 'power-saver', 'battery parses the busctl profile reply')
@@ -130,3 +174,55 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+# The low-battery command must stay critical in-session, avoid restoring stale
+# warnings after shell restarts and still pass the level to hooks.
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+mkdir -p "$tmpdir/bin"
+cat >"$tmpdir/bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_NOTIFICATION_ARGS"
+SH
+cat >"$tmpdir/bin/omarchy-hook" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_HOOK_ARGS"
+SH
+chmod +x "$tmpdir/bin/omarchy-notification-send" "$tmpdir/bin/omarchy-hook"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
+OMARCHY_TEST_NOTIFICATION_ARGS="$tmpdir/notification-args" \
+OMARCHY_TEST_HOOK_ARGS="$tmpdir/hook-args" \
+PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-low" 7
+
+declare -a notification_args hook_args
+mapfile -d '' -t notification_args <"$tmpdir/notification-args"
+mapfile -d '' -t hook_args <"$tmpdir/hook-args"
+urgency_index=-1
+for ((i = 0; i < ${#notification_args[@]}; i++)); do
+  if [[ ${notification_args[i]} == "-u" ]]; then urgency_index=$((i + 1)); break; fi
+done
+(( urgency_index >= 0 )) || fail "low-battery warning sets an urgency"
+[[ ${notification_args[urgency_index]} == "critical" ]] || fail "low-battery warning is critical" "${notification_args[*]}"
+[[ ${notification_args[*]} == *"--transient"* ]] || fail "low-battery warning is not restored after a shell restart" "${notification_args[*]}"
+[[ ${notification_args[*]} != *"-t 30000"* ]] || fail "low-battery warning does not set a misleading transient timeout"
+[[ ${hook_args[*]} == "battery-low 7" ]] || fail "low-battery warning still calls hooks with the percentage" "${hook_args[*]}"
+pass "low-battery command sends a critical transient warning and runs its hook"
+
+cat >"$tmpdir/bin/omarchy-notification-dismiss" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_DISMISS_ARGS"
+SH
+cat >"$tmpdir/bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s\n' 'Localized low battery'
+SH
+chmod +x "$tmpdir/bin/omarchy-notification-dismiss" "$tmpdir/bin/omarchy-i18n"
+HOME="$tmpdir/home" XDG_STATE_HOME="$tmpdir/state" \
+OMARCHY_TEST_DISMISS_ARGS="$tmpdir/dismiss-args" \
+PATH="$tmpdir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-battery-low-dismiss"
+declare -a dismiss_args
+mapfile -d '' -t dismiss_args <"$tmpdir/dismiss-args"
+[[ ${dismiss_args[*]} == "Time to recharge!" ]] || fail "battery dismissal uses the original notification summary" "${dismiss_args[*]}"
+pass "low-battery dismissal uses the original notification summary"
