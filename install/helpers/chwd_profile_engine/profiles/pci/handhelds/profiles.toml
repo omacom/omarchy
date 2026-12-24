@@ -1,0 +1,135 @@
+# Ported from CachyOS chwd profiles/pci/handhelds/profiles.toml at revision
+# 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
+#
+# Copyright (C) CachyOS contributors
+# Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Distributed under GPL-3.0-only; see LICENSE-GPL-3.0, NOTICE.md,
+# DESIGN-PORT.md.
+#
+# Omarchy adaptations:
+# - steamos-manager, steamos-powerbuttond, jupiter-fan-control, steamdeck-dsp,
+#   galileo-mura and cachyos-handheld are CachyOS/SteamOS-only packages with no
+#   Arch/Omarchy equivalent; each omission is explicit in the profile header,
+#   NOTICE.md and DESIGN-PORT.md. inputplumber and fwupd are valid Arch
+#   packages and kept.
+# - Steam Deck and ROG Ally / MSI Claw hooks keep chwd's structure; service
+#   enables are guarded on the unit existing, and CachyOS-handheld resource
+#   symlinks are guarded on /usr/share/cachyos-handheld existing, so the hooks
+#   are safe no-ops on Omarchy until equivalent resources are packaged.
+# - symlinks are forced (ln -sf) so rerunning hooks is idempotent.
+# - DMI reads use the engine's OMARCHY_DMI_PATH test seam and hook file paths
+#   carry ${OMARCHY_PROFILE_ROOT:-}.
+# Handheld profiles are available through the engine CLI; Omarchy has no
+# existing handheld hardware leaf to regress.
+
+[handheld]
+desc = 'Generic handheld profile'
+class_ids = "0601"
+hwd_product_name_pattern = '^(83E1|83L3|83N6|83Q2|83Q3|83N0|83N1|AIR|AIR 1S|AIR 1S Limited|AIR Plus|AIR Pro|AOKZOE A1 AR07|AOKZOE A1 Pro|AOKZOE A1X|AYANEO 2|AYA NEO 2021|AYANEO 2021|AYANEO 2021 Pro|AYANEO 2021 Pro Retro Power|AYANEO 2S|AYANEO 3|AYA NEO FOUNDER|AYANEO GEEK 1S|AYANEO KUN|AYANEO NEXT|AYANEO NEXT Advance|AYANEO NEXT Pro|FLIP 1S DS|FLIP DS|FLIP KB|G1617-01|G1618-03|G1618-04|G1618-05|G1619-04|GEEK|GEEK 1S|Loki Max|Loki MiniPro|Loki Zero|NEO-01|NEXT|NEXT Advance|NEXT Lite|NEXT Pro|ONE XPLAYER|ONEXPLAYER|ONEXPLAYER 2 ARP23|ONEXPLAYER 2 PRO ARP23|ONEXPLAYER 2 PRO ARP23 EVA-01|ONEXPLAYER F1|ONEXPLAYER F1 EVA-01|ONEXPLAYER F1 OLED|ONEXPLAYER F1Pro|ONEXPLAYER G1 A|ONEXPLAYER G1 i|ONEXPLAYER mini A07|ONEXPLAYER Mini Pro|ONEXPLAYER X1 A|ONEXPLAYER X1 i|ONEXPLAYER X1 mini|SLIDE|Win600)$'
+priority = 1
+packages = 'inputplumber'
+conditional_packages = """
+    if grep -q 'LENOVO' "${OMARCHY_DMI_PATH:-/sys/devices/virtual/dmi/id}/bios_vendor" 2>/dev/null; then
+        echo 'fwupd'
+    fi
+"""
+
+[handheld.steam-deck]
+desc = 'Valve Steam Deck'
+hwd_product_name_pattern = '^(Jupiter|Galileo)$'
+priority = 2
+conditional_packages = """
+    if grep -q 'Galileo' "${OMARCHY_DMI_PATH:-/sys/devices/virtual/dmi/id}/product_name" 2>/dev/null; then
+        # galileo-mura is CachyOS-only and has no Arch/Omarchy package; omitted.
+        :
+    fi
+"""
+post_install = """
+    echo "Steam Deck chwd installing..."
+    services=("jupiter-fan-control")
+    echo "Enabling services..."
+    for service in ${services[@]}; do
+        if systemctl list-unit-files "${service}.service" >/dev/null 2>&1; then
+            systemctl enable --now "${service}.service"
+        fi
+    done
+"""
+post_remove = """
+    echo "Steam Deck chwd removing..."
+    services=("jupiter-fan-control")
+    echo "Disabling services..."
+    for service in ${services[@]}; do
+        if systemctl list-unit-files "${service}.service" >/dev/null 2>&1; then
+            systemctl disable "${service}.service"
+        fi
+    done
+"""
+
+[handheld.rog-ally]
+desc = 'ASUS ROG Ally & Ally X'
+hwd_product_name_pattern = '.*'
+board_name_pattern = '^(RC71L|RC72LA|RC73XA|RC73YA)$'
+priority = 2
+post_install = """
+    echo "Ally chwd installing..."
+    echo "Installing audio profile..."
+    product_name="$(cat "${OMARCHY_DMI_PATH:-/sys/devices/virtual/dmi/id}/product_name" 2>/dev/null)"
+    handheld_share="${OMARCHY_PROFILE_ROOT:-}/usr/share/cachyos-handheld"
+    if [ -d "$handheld_share" ]; then
+        mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/pipewire/pipewire.conf.d" "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/"
+        ln -sf "$handheld_share/rog-ally/pipewire/filter-chain.conf" \\
+            "${OMARCHY_PROFILE_ROOT:-}/etc/pipewire/pipewire.conf.d/"
+        if [[ "$product_name" =~ RC71L ]]; then
+            ln -sf "$handheld_share/rog-ally/wireplumber/alsa-card0.conf" \\
+                "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/"
+        elif [[ "$product_name" =~ RC72LA ]]; then
+            ln -sf "$handheld_share/rog-ally/wireplumber/alsa-card0-x.conf" \\
+                "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/"
+        fi
+        ln -sf "$handheld_share/common/wireplumber/alsa-card1.conf" \\
+            "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/"
+    fi
+"""
+post_remove = """
+    echo "Ally chwd removing..."
+    echo "Removing audio profile..."
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/pipewire/pipewire.conf.d/filter-chain.conf"
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/alsa-card0.conf" "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/alsa-card0-x.conf"
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/alsa-card1.conf"
+"""
+
+[handheld.msi-claw]
+desc = 'MSI Claw'
+hwd_product_name_pattern = '.*'
+board_name_pattern = '^MS-1T\w{2}$'
+priority = 2
+post_install = """
+    echo "Claw chwd installing..."
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/usr/lib/modules-load.d"
+    echo msi-wmi-platform > "${OMARCHY_PROFILE_ROOT:-}/usr/lib/modules-load.d/chwd-msi-claw.conf"
+    echo "Installing audio profile..."
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d"
+    handheld_share="${OMARCHY_PROFILE_ROOT:-}/usr/share/cachyos-handheld"
+    if [ -d "$handheld_share" ]; then
+        ln -sf "$handheld_share/msi-claw/wireplumber/alsa-card0.conf" \\
+            "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/"
+    fi
+    echo "Installing intel-lpmd config..."
+    mkdir -p "${OMARCHY_PROFILE_ROOT:-}/etc/intel_lpmd"
+    if [ -d "$handheld_share" ]; then
+        ln -sf "$handheld_share/msi-claw/intel-lpmd/intel_lpmd_config_F6_M204_T25.xml" \\
+            "${OMARCHY_PROFILE_ROOT:-}/etc/intel_lpmd"
+    fi
+    systemctl try-restart intel_lpmd.service || true
+"""
+post_remove = """
+    echo "Claw chwd removing..."
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/usr/lib/modules-load.d/chwd-msi-claw.conf"
+    echo "Removing audio profile..."
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/wireplumber/wireplumber.conf.d/alsa-card0.conf"
+    echo "Removing intel-lpmd config..."
+    rm -f "${OMARCHY_PROFILE_ROOT:-}/etc/intel_lpmd/intel_lpmd_config_F6_M204_T25.xml"
+    systemctl try-restart intel_lpmd.service || true
+"""

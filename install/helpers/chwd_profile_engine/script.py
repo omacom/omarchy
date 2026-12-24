@@ -1,5 +1,6 @@
 # Copyright (C) 2023-2026 CachyOS contributors
 # Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is a port of CachyOS chwd scripts/chwd (the Lua transaction
 # helper) at revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86, adapted to
@@ -59,6 +60,11 @@ class TransactionOptions:
     pkg_add_command: str = "omarchy-pkg-add"
     pkg_remove_command: str = "omarchy-pkg-drop"
     pkg_present_command: str = "omarchy-pkg-present"
+    backend: str = "omarchy"
+    pmcachedir: str = "/var/cache/pacman/pkg"
+    pmroot: str = "/"
+    pacman_command: str = "pacman"
+    omit_lib32: bool = False
 
 
 def split_packages(text: str | None) -> list[str]:
@@ -97,13 +103,31 @@ def filter_base_lib32(packages: list[str], multilib: bool) -> list[str]:
     ]
 
 
+def filter_lib32(packages: list[str]) -> list[str]:
+    """Drop all lib32-* packages (Omarchy hardware-mode policy).
+
+    Omarchy installs NVIDIA's 32-bit userspace through
+    omarchy-install-gaming-gpu-lib32 when a game launcher asks for it.  The
+    hardware NVIDIA leaf opts into this filter so applying the ported chwd
+    profile does not regress that Omarchy convention; chwd's own multilib
+    filtering (filter_base_lib32 above) remains the default.
+    """
+
+    return [
+        package
+        for package in packages
+        if not re.match(r"^lib32-[A-Za-z0-9-]+$", package)
+    ]
+
+
 class PackageBackend:
     """Omarchy package-helper backend for chwd transactions."""
 
     def __init__(self, options: TransactionOptions) -> None:
         self.options = options
 
-    def install(self, packages: list[str]) -> bool:
+    def install(self, packages: list[str], sync: bool = False) -> bool:
+        del sync
         if not packages:
             return True
         result = subprocess.run(
@@ -135,6 +159,73 @@ class PackageBackend:
             [self.options.pkg_remove_command, *selected],
             check=False,
         )
+        return result.returncode == 0
+
+
+class PacmanBackend:
+    """Port of the raw pacman calls in chwd scripts/chwd (Lua).
+
+    The command shape matches the Lua helper:
+      pacman --noconfirm --cachedir <dir> -r <root> --config <conf> \
+        --needed (-Sy|-S) <packages>
+      pacman --noconfirm --cachedir <dir> -r <root> --config <conf> -Rdd <packages>
+    Removal checks `<pacman> -Qi <pkg>` and excludes mesa/lib32-mesa.
+    """
+
+    def __init__(self, options: TransactionOptions) -> None:
+        self.options = options
+
+    def _base_command(self) -> list[str]:
+        return [
+            self.options.pacman_command,
+            "--noconfirm",
+            "--cachedir",
+            self.options.pmcachedir,
+            "-r",
+            self.options.pmroot,
+            "--config",
+            str(self.options.pacman_conf),
+        ]
+
+    def install(self, packages: list[str], sync: bool = False) -> bool:
+        if not packages:
+            return True
+        command = [
+            *self._base_command(),
+            "--needed",
+            "-Sy" if sync else "-S",
+            *packages,
+        ]
+        result = subprocess.run(command, check=False)
+        return result.returncode == 0
+
+    def is_installed(self, package: str) -> bool:
+        result = subprocess.run(
+            [self.options.pacman_command, "-Qi", package],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode != 0:
+            return False
+        for line in result.stdout.splitlines():
+            match = re.match(r"^Name\s*:\s*(\S+)\s*$", line)
+            if match:
+                return match.group(1) == package
+        return False
+
+    def remove(self, packages: list[str]) -> bool:
+        selected: list[str] = []
+        for package in packages:
+            if package in REMOVE_EXCLUSIONS:
+                continue
+            if self.is_installed(package):
+                selected.append(package)
+        if not selected:
+            print("Nothing to remove...")
+            return True
+        command = [*self._base_command(), "-Rdd", *selected]
+        result = subprocess.run(command, check=False)
         return result.returncode == 0
 
 
@@ -191,6 +282,9 @@ def compute_packages(
     env = build_hook_env(options)
     conditional_output = run_hook(profile, "conditional_packages", env)
     conditional = split_packages(conditional_output)
+    if options.omit_lib32:
+        base = filter_lib32(base)
+        conditional = filter_lib32(conditional)
     combined = base + conditional
     return base, conditional, combined
 
@@ -205,6 +299,7 @@ def plan_profile(profile: Profile, options: TransactionOptions) -> dict[str, obj
         "base_packages": base,
         "conditional_packages": conditional,
         "driver_conflict_group": profile.driver_conflict_group,
+        "is_ai_sdk": profile.is_ai_sdk,
     }
 
 
@@ -212,25 +307,35 @@ def run_transaction(
     profile: Profile,
     action: str,
     options: TransactionOptions,
-    backend: PackageBackend | None = None,
+    backend: PackageBackend | PacmanBackend | None = None,
+    sync: bool = False,
 ) -> bool:
     """Port of chwd scripts/chwd install/remove transaction flow."""
 
     if action not in ("install", "remove"):
         raise ValueError(f"unsupported transaction action: {action}")
     if backend is None:
-        backend = PackageBackend(options)
+        backend = (
+            PacmanBackend(options)
+            if options.backend == "pacman"
+            else PackageBackend(options)
+        )
     env = build_hook_env(options)
     base = filter_base_lib32(
         split_packages(profile.packages),
         multilib_enabled(options.pacman_conf),
     )
+    if options.omit_lib32:
+        base = filter_lib32(base)
 
     if action == "install":
         run_hook(profile, "pre_install", env)
         conditional_output = run_hook(profile, "conditional_packages", env)
-        packages = base + split_packages(conditional_output)
-        if not backend.install(packages):
+        conditional = split_packages(conditional_output)
+        if options.omit_lib32:
+            conditional = filter_lib32(conditional)
+        packages = base + conditional
+        if not backend.install(packages, sync=sync):
             # Ported from scripts/chwd: a failed pacman install triggers
             # pre_remove before dying.
             run_hook(profile, "pre_remove", env)
@@ -241,7 +346,10 @@ def run_transaction(
 
     run_hook(profile, "pre_remove", env)
     conditional_output = run_hook(profile, "conditional_packages", env)
-    packages = base + split_packages(conditional_output)
+    conditional = split_packages(conditional_output)
+    if options.omit_lib32:
+        conditional = filter_lib32(conditional)
+    packages = base + conditional
     if not backend.remove(packages):
         print("ERROR: Pacman command was failed!")
         return False

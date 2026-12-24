@@ -1,6 +1,7 @@
 # Copyright (C) 2023-2026 Vladislav Nepogodin
 # Copyright (C) 2023-2026 CachyOS contributors
 # Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is a port of CachyOS chwd src/device.rs at revision
 # 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86, with Omarchy-safe sysfs device
@@ -19,11 +20,12 @@
 # this program. If not, see <https://www.gnu.org/licenses/>. The full GPL-3.0
 # text is in LICENSE-GPL-3.0 at the repository root. See NOTICE.md.
 
-"""Device model and sysfs PCI discovery ported from chwd device.rs/data.rs.
+"""Device model and sysfs PCI/USB discovery ported from chwd device.rs/data.rs.
 
-chwd fills devices through libpci (which reads PCI config space and can resume
-runtime-suspended GPUs) and gets names from pci.ids. Omarchy reads only the
-cached sysfs ID files and resolves names from the hwdata pci.ids text file.
+chwd fills PCI devices through libpci (which reads PCI config space and can
+resume runtime-suspended GPUs) and USB devices through libusb, resolving names
+from hwdata pci.ids/usb.ids. Omarchy reads only the cached sysfs ID files and
+resolves names from the hwdata text databases, never from a device node.
 """
 
 from __future__ import annotations
@@ -40,6 +42,12 @@ if TYPE_CHECKING:
 
 DEFAULT_PCI_DEVICES_PATH = "/sys/bus/pci/devices"
 DEFAULT_PCI_IDS_PATH = "/usr/share/hwdata/pci.ids"
+DEFAULT_USB_DEVICES_PATH = "/sys/bus/usb/devices"
+DEFAULT_USB_IDS_PATHS = (
+    "/usr/share/hwdata/usb.ids",
+    "/usr/share/misc/usb.ids",
+    "/var/lib/usbutils/usb.ids",
+)
 
 
 def _env_path(name: str, default: str) -> Path:
@@ -237,6 +245,169 @@ def discover_pci_devices(
                 class_name=pci_ids.class_name(class_id),
                 device_name=pci_ids.device_name(vendor_id, device_id),
                 vendor_name=pci_ids.vendor_name(vendor_id),
+                class_id=class_id,
+                device_id=device_id,
+                vendor_id=vendor_id,
+                sysfs_busid=entry.name,
+                sysfs_id="",
+            )
+        )
+    return devices
+
+class UsbIdsDatabase:
+    """Reader for hwdata usb.ids names, ported from chwd libusb/src/usb_ids.rs."""
+
+    def __init__(self) -> None:
+        self.vendors: dict[str, str] = {}
+        self.products: dict[tuple[str, str], str] = {}
+
+    @classmethod
+    def load(cls, path: Path | str | None = None) -> "UsbIdsDatabase":
+        db = cls()
+        if path is None:
+            override = os.environ.get("OMARCHY_USB_IDS_PATH")
+            if override:
+                search_paths: tuple[str | Path, ...] = (override,)
+            else:
+                search_paths = DEFAULT_USB_IDS_PATHS
+        else:
+            search_paths = (path,)
+        for candidate in search_paths:
+            try:
+                content = Path(candidate).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            db._parse(content)
+            return db
+        return db
+
+    @staticmethod
+    def _parse_id_entry(line: str) -> tuple[str, str] | None:
+        rest = line.lstrip()
+        if len(rest) < 4:
+            return None
+        hex_part = rest[:4]
+        try:
+            value = int(hex_part, 16)
+        except ValueError:
+            return None
+        name = rest[4:].lstrip()
+        return f"{value:04x}", name
+
+    def _parse(self, content: str) -> None:
+        current_vendor: str | None = None
+        for line in content.splitlines():
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith("\t"):
+                if not line.startswith("\t\t") and current_vendor is not None:
+                    entry = self._parse_id_entry(line[1:])
+                    if entry is not None:
+                        product_id, name = entry
+                        self.products[(current_vendor, product_id)] = name
+                continue
+            entry = self._parse_id_entry(line)
+            if entry is None:
+                current_vendor = None
+                continue
+            vendor_id, name = entry
+            self.vendors[vendor_id] = name
+            current_vendor = vendor_id
+
+    def vendor_name(self, vendor_id: str) -> str | None:
+        return self.vendors.get(vendor_id.lower())
+
+    def product_name(self, vendor_id: str, product_id: str) -> str | None:
+        return self.products.get((vendor_id.lower(), product_id.lower()))
+
+
+def _read_optional_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _parse_hex_id(value: str) -> int | None:
+    text = value.strip()
+    if text.lower().startswith("0x"):
+        text = text[2:]
+    if not text:
+        return None
+    try:
+        return int(text, 16)
+    except ValueError:
+        return None
+
+
+def _usb_sort_key(busid: str) -> tuple:
+    """Natural sort for sysfs USB bus IDs such as 1-2 and 1-2.1."""
+    parts = []
+    token = ""
+    for char in busid:
+        if char.isdigit():
+            token += char
+        else:
+            if token:
+                parts.append((0, int(token)))
+                token = ""
+            parts.append((1, char))
+    if token:
+        parts.append((0, int(token)))
+    return tuple(parts)
+
+
+def discover_usb_devices(
+    devices_path: Path | str | None = None,
+    usb_ids_path: Path | str | None = None,
+) -> list[Device]:
+    """Discover USB devices from cached sysfs files, without libusb.
+
+    chwd enumerates libusb devices and builds `bus-port.port` IDs; sysfs exposes
+    the same ID as the entry name (for example `3-2` or `1-1.3`) and skips Linux
+    root hubs (vendor 1d6b). Missing, empty, or non-hex sysfs ID files skip a
+    device rather than guessing.
+    """
+
+    base = (
+        Path(devices_path)
+        if devices_path
+        else _env_path("OMARCHY_USB_DEVICES_PATH", DEFAULT_USB_DEVICES_PATH)
+    )
+    usb_ids = UsbIdsDatabase.load(usb_ids_path)
+    try:
+        entries = sorted(base.iterdir(), key=lambda path: _usb_sort_key(path.name))
+    except OSError:
+        return []
+
+    devices: list[Device] = []
+    for entry in entries:
+        if not entry.is_dir():
+            continue
+        vendor_raw = _read_optional_text(entry / "idVendor")
+        product_raw = _read_optional_text(entry / "idProduct")
+        class_raw = _read_optional_text(entry / "bDeviceClass")
+        vendor_value = _parse_hex_id(vendor_raw)
+        product_value = _parse_hex_id(product_raw)
+        class_value = _parse_hex_id(class_raw)
+        if vendor_value is None or product_value is None or class_value is None:
+            continue
+        if vendor_value == 0x1D6B:
+            continue
+        vendor_id = _format_id(vendor_value, 4)
+        device_id = _format_id(product_value, 4)
+        class_id = _format_id(class_value, 2)
+        vendor_name = usb_ids.vendor_name(vendor_id)
+        if vendor_name is None:
+            vendor_name = _read_optional_text(entry / "manufacturer")
+        device_name = usb_ids.product_name(vendor_id, device_id)
+        if device_name is None:
+            device_name = _read_optional_text(entry / "product")
+        devices.append(
+            Device(
+                class_name="",
+                device_name=device_name,
+                vendor_name=vendor_name,
                 class_id=class_id,
                 device_id=device_id,
                 vendor_id=vendor_id,

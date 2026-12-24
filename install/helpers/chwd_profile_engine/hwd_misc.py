@@ -1,6 +1,7 @@
 # Copyright (C) 2023-2026 Vladislav Nepogodin
 # Copyright (C) 2023-2026 CachyOS contributors
 # Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is a port of CachyOS chwd src/hwd_misc.rs at revision
 # 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86, plus the sysfs/DMI readers that

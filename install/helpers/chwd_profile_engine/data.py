@@ -1,6 +1,7 @@
 # Copyright (C) 2023-2026 Vladislav Nepogodin
 # Copyright (C) 2023-2026 CachyOS contributors
 # Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is a port of CachyOS chwd src/data.rs (and src/misc.rs helpers)
 # at revision 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
@@ -28,19 +29,50 @@ sorting, and driver_conflict_group resolution used by autoconfigure.
 from __future__ import annotations
 
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import hwd_misc
-from .device import Device, discover_pci_devices
-from .profile import Profile, ProfileError, get_invalid_profiles, parse_profiles
+from .device import Device, discover_pci_devices, discover_usb_devices
+from .profile import (
+    Profile,
+    ProfileError,
+    get_invalid_profiles,
+    parse_profiles,
+    remove_profile_from_file,
+    upsert_profile_to_file,
+    write_profile_to_file,
+)
 
 logger = logging.getLogger("chwd_profile_engine.data")
 
 ENGINE_DIR = Path(__file__).resolve().parent
-DEFAULT_PROFILES_ROOT = ENGINE_DIR / "profiles" / "pci"
+DEFAULT_PROFILES_ROOT = ENGINE_DIR / "profiles"
 DEFAULT_IDS_DIR = ENGINE_DIR / "ids"
+DEFAULT_STATE_ROOT = Path("/var/lib/omarchy/chwd-profile-engine")
+
+
+def resolve_profile_roots(
+    profiles_root: str | Path | None,
+) -> tuple[Path, Path | None]:
+    """Resolve the PCI/USB profile roots from a profile database path.
+
+    The default layout is `<root>/pci/<category>/profiles.toml` and
+    `<root>/usb/<category>/profiles.toml`. A legacy/custom root containing
+    categories directly (as chwd's `/var/lib/chwd/db/pci`) or a single TOML
+    file is treated as PCI-only, keeping the earlier port's test seam working.
+    """
+
+    root = Path(profiles_root) if profiles_root else DEFAULT_PROFILES_ROOT
+    if root.is_file():
+        return root, None
+    pci_root = root / "pci"
+    usb_root = root / "usb"
+    if pci_root.is_dir() or usb_root.is_dir():
+        return pci_root, (usb_root if usb_root.is_dir() else None)
+    return root, None
 
 
 class EngineError(Exception):
@@ -110,18 +142,65 @@ class Data:
         pci_devices_path: str | Path | None = None,
         pci_ids_path: str | Path | None = None,
         ids_dir: str | Path | None = None,
+        usb_devices_path: str | Path | None = None,
+        usb_ids_path: str | Path | None = None,
+        state_root: str | Path | None = None,
+        pci_devices: list[Device] | None = None,
+        usb_devices: list[Device] | None = None,
     ) -> None:
         self.profiles_root = Path(profiles_root) if profiles_root else DEFAULT_PROFILES_ROOT
-        self.installed_root = Path(installed_root) if installed_root else None
         self.ids_dir = Path(ids_dir) if ids_dir else DEFAULT_IDS_DIR
+        self.pci_profiles_root, self.usb_profiles_root = resolve_profile_roots(
+            self.profiles_root
+        )
+        if not self.pci_profiles_root.exists():
+            raise EngineError(
+                f"profile directory '{self.pci_profiles_root}' does not exist"
+            )
+        state = state_root
+        legacy_installed = installed_root
+        if not state and not legacy_installed:
+            state = os.environ.get("OMARCHY_PROFILE_STATE_ROOT")
+            if not state:
+                legacy_installed = os.environ.get("OMARCHY_PROFILE_INSTALLED_ROOT")
+        if state:
+            self.state_root = Path(state)
+            self.installed_root = Path(installed_root) if installed_root else self.state_root
+            legacy_installed = None
+        elif legacy_installed:
+            legacy_path = Path(legacy_installed)
+            # A chwd-style installed tree carries categories directly. If the
+            # path instead has local/pci (the state-root layout), treat it as a
+            # state root so both CLI spellings remain compatible.
+            if (legacy_path / "local").is_dir() or (legacy_path / "pci").is_dir():
+                self.state_root = legacy_path
+                self.installed_root = legacy_path
+                legacy_installed = None
+            else:
+                self.state_root = legacy_path
+                self.installed_root = legacy_path
+        else:
+            self.state_root = DEFAULT_STATE_ROOT
+            self.installed_root = self.state_root
+        if legacy_installed:
+            self.installed_pci_root = Path(legacy_installed)
+            usb_root = Path(legacy_installed) / "usb"
+            self.installed_usb_root = usb_root if usb_root.is_dir() else None
+        else:
+            self.installed_pci_root = self.state_root / "local" / "pci"
+            self.installed_usb_root = self.state_root / "local" / "usb"
         self.sync_package_manager_database = True
         self.is_ai_sdk_target = is_ai_sdk
-        self.pci_devices: list[Device] = (
-            devices
-            if devices is not None
-            else discover_pci_devices(pci_devices_path, pci_ids_path)
-        )
-        self.usb_devices: list[Device] = []
+        if pci_devices is not None:
+            self.pci_devices = list(pci_devices)
+        elif devices is not None:
+            self.pci_devices = list(devices)
+        else:
+            self.pci_devices = discover_pci_devices(pci_devices_path, pci_ids_path)
+        if usb_devices is not None:
+            self.usb_devices = list(usb_devices)
+        else:
+            self.usb_devices = discover_usb_devices(usb_devices_path, usb_ids_path)
         self.installed_pci_profiles: list[Profile] = []
         self.installed_usb_profiles: list[Profile] = []
         self.all_pci_profiles: list[Profile] = []
@@ -142,11 +221,18 @@ class Data:
             device.installed_profiles.clear()
         self.installed_pci_profiles.clear()
         self.installed_usb_profiles.clear()
-        if self.installed_root is not None:
+        fill_profiles(
+            self.installed_pci_profiles,
+            self.invalid_profiles,
+            self.installed_pci_root,
+            self.is_ai_sdk_target,
+            ids_dir=self.ids_dir,
+        )
+        if self.installed_usb_root is not None:
             fill_profiles(
-                self.installed_pci_profiles,
+                self.installed_usb_profiles,
                 self.invalid_profiles,
-                self.installed_root,
+                self.installed_usb_root,
                 self.is_ai_sdk_target,
                 ids_dir=self.ids_dir,
             )
@@ -167,13 +253,58 @@ class Data:
         fill_profiles(
             self.all_pci_profiles,
             self.invalid_profiles,
-            self.profiles_root,
+            self.pci_profiles_root,
             self.is_ai_sdk_target,
             ids_dir=self.ids_dir,
         )
+        if self.usb_profiles_root is not None:
+            fill_profiles(
+                self.all_usb_profiles,
+                self.invalid_profiles,
+                self.usb_profiles_root,
+                self.is_ai_sdk_target,
+                ids_dir=self.ids_dir,
+            )
         set_matching_profiles(self.pci_devices, self.all_pci_profiles, False)
         set_matching_profiles(self.usb_devices, self.all_usb_profiles, False)
         self.update_installed_profile_data()
+
+    def state_file_for_profile(self, profile: Profile, bus: str | None = None) -> Path:
+        """Return the installed-profile database path for a profile."""
+
+        normalized = profile.prof_path.replace("\\", "/")
+        if bus is None:
+            bus = "usb" if "/usb/" in normalized or normalized.startswith("usb/") else "pci"
+        category = Path(profile.prof_path).parent.name if profile.prof_path else "default"
+        if not category or category in (".", "/"):
+            category = "default"
+        if bus == "usb":
+            base = (
+                self.installed_usb_root
+                if self.installed_usb_root is not None
+                else self.state_root / "local" / "usb"
+            )
+        else:
+            base = self.installed_pci_root
+        return base / category / "profiles.toml"
+
+    def install_profile_record(self, profile: Profile, overwrite: bool = False) -> bool:
+        state_file = self.state_file_for_profile(profile)
+        try:
+            state_file.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return False
+        if overwrite:
+            return upsert_profile_to_file(state_file, profile, ids_dir=self.ids_dir)
+        return write_profile_to_file(state_file, profile, ids_dir=self.ids_dir)
+
+    def remove_profile_record(self, profile: Profile) -> bool:
+        state_file = (
+            Path(profile.prof_path)
+            if profile.prof_path
+            else self.state_file_for_profile(profile)
+        )
+        return remove_profile_from_file(state_file, profile.name, ids_dir=self.ids_dir)
 
 
 def get_all_devices_from_gc_versions(
@@ -449,30 +580,83 @@ def get_working_profile(data: Data, profile_name: str) -> Profile:
     raise EngineError(f"profile '{profile_name}' does not exist")
 
 
+def class_matches(device_class: str, class_filter: str | None) -> bool:
+    """Match a device class ID against chwd's class filter.
+
+    chwd compares one exact 4-digit class ID or `any`. Omarchy hardware
+    integration also accepts comma-separated IDs and prefixes (`03` for all
+    display controllers, or `0300,0302,0380`); an exact 4-digit ID behaves
+    identically to chwd.
+    """
+
+    if not class_filter or class_filter.lower() == "any":
+        return True
+    device_class = device_class.lower()
+    for token in class_filter.split(","):
+        token = token.strip().lower().rstrip("*")
+        if not token or token == "any":
+            return True
+        if device_class.startswith(token):
+            return True
+    return False
+
+
+def _split_filter_values(value: str | list[str] | None) -> list[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw = value.replace(",", " ").split()
+    else:
+        raw = []
+        for item in value:
+            raw.extend(str(item).replace(",", " ").split())
+    return [token.lower().rstrip("*").removeprefix("0x") for token in raw if token]
+
+
+def vendor_matches(device_vendor: str, vendors: str | list[str] | None) -> bool:
+    wanted = _split_filter_values(vendors)
+    if not wanted:
+        return True
+    if "*" in wanted:
+        return True
+    return device_vendor.lower().removeprefix("0x") in wanted
+
+
 def prepare_autoconfigure(
     data: Data,
     class_id: str = "any",
     installed_profiles: list[Profile] | None = None,
     force: bool = False,
+    vendors: str | list[str] | None = None,
 ) -> list[str]:
-    """Port of chwd main.rs prepare_autoconfigure."""
+    """Port of chwd main.rs prepare_autoconfigure.
+
+    `vendors` is an Omarchy extension used by hardware leaves to select one
+    vendor's display profiles without writing shell-side matching logic.
+    """
 
     if installed_profiles is None:
         installed_profiles = data.installed_profiles()
 
     profiles_with_priority: list[tuple[int, str]] = []
-    all_devices = list(data.pci_devices) + list(data.usb_devices)
-    resolution = resolve_conflict_groups(data.pci_devices)
+    pci_devices = [
+        device for device in data.pci_devices if vendor_matches(device.vendor_id, vendors)
+    ]
+    usb_devices = [
+        device for device in data.usb_devices if vendor_matches(device.vendor_id, vendors)
+    ]
+    all_devices = list(pci_devices) + list(usb_devices)
+    resolution = resolve_conflict_groups(pci_devices)
     resolved_map = dict(resolution.device_profile_map)
     skipped_busids = set(resolution.skipped_devices)
 
     found_device = False
     for device in all_devices:
-        if class_id != "any" and device.class_id != class_id:
+        if not class_matches(device.class_id, class_id):
             continue
         found_device = True
         if not device.available_profiles:
-            if class_id != "any":
+            if class_id.lower() != "any":
                 logger.warning("No config found for device: %s", device.device_info())
             continue
         profile = device.available_profiles[0]
@@ -531,9 +715,14 @@ def select_autoconfigure_profiles(
     class_id: str = "any",
     installed_profiles: list[Profile] | None = None,
     force: bool = False,
+    vendors: str | list[str] | None = None,
 ) -> list[Profile]:
     names = prepare_autoconfigure(
-        data, class_id=class_id, installed_profiles=installed_profiles, force=force
+        data,
+        class_id=class_id,
+        installed_profiles=installed_profiles,
+        force=force,
+        vendors=vendors,
     )
     profiles = data.all_profiles()
     selected: list[Profile] = []

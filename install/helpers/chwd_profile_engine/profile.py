@@ -1,6 +1,7 @@
 # Copyright (C) 2023-2026 Vladislav Nepogodin
 # Copyright (C) 2023-2026 CachyOS contributors
 # Copyright (C) 2026 Chronara Group
+# SPDX-License-Identifier: GPL-3.0-only
 #
 # This file is a port of CachyOS chwd src/profile.rs at revision
 # 5ef1c2a6f11b5055dac84dab40a71de91e8c1c86.
@@ -24,6 +25,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -343,3 +345,215 @@ def parse_profiles_merged(
             nested_profile.prof_path = str(file_path)
             profiles.append(nested_profile)
     return profiles
+
+# ---------------------------------------------------------------------------
+# Installed-profile database serialization, ported from chwd profile.rs
+# (`profile_into_toml`, `replace_escaping_toml`, `write_profile_to_file`,
+# `remove_profile_from_file`).  chwd serializes the parsed profile into a TOML
+# table with sorted keys; the port reproduces that layout closely enough to
+# round-trip its fixtures byte-for-byte.
+# ---------------------------------------------------------------------------
+
+_logger = logging.getLogger("chwd_profile_engine.profile")
+
+
+def _toml_escape_basic(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    escaped = escaped.replace("\b", "\\b").replace("\t", "\\t")
+    escaped = escaped.replace("\n", "\\n").replace("\f", "\\f")
+    escaped = escaped.replace("\r", "\\r")
+    return escaped
+
+
+def _toml_string(value: str) -> str:
+    if "\n" in value:
+        # Rust toml emits multiline basic strings as `"""\n<value>"""`,
+        # with the first newline trimmed by TOML parsers. Escape backslashes
+        # and a run of three quotes so the value round-trips.
+        body = value.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+        return '"""\n' + body + '"""'
+    if "\\" in value and "'" not in value and all(ord(ch) >= 0x20 for ch in value):
+        # Rust toml picks a literal string when the value holds a backslash
+        # (all chwd regex patterns do) and no single quote.
+        return "'" + value + "'"
+    return '"' + _toml_escape_basic(value) + '"'
+
+
+def _toml_key(key: str) -> str:
+    parts = key.split(".")
+    if parts and all(part and all(ch.isalnum() or ch in "_-" for ch in part) for part in parts):
+        return key
+    return '"' + _toml_escape_basic(key) + '"'
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, str):
+        return _toml_string(value)
+    raise ProfileError(f"unsupported TOML value type for profile database: {type(value)!r}")
+
+
+def _toml_dumps(profiles: dict[str, Any]) -> str:
+    blocks: list[str] = []
+
+    def emit(path_parts: list[str], table: dict[str, Any]) -> None:
+        scalar_items = sorted(
+            (key, value) for key, value in table.items() if not isinstance(value, dict)
+        )
+        child_items = sorted(
+            (key, value) for key, value in table.items() if isinstance(value, dict)
+        )
+        if path_parts and (scalar_items or not child_items):
+            header = ".".join(_toml_key(part) for part in path_parts)
+            lines = [f"[{header}]"]
+            for key, value in scalar_items:
+                lines.append(f"{_toml_key(key)} = {_toml_value(value)}")
+            blocks.append("\n".join(lines))
+        for key, child in child_items:
+            emit([*path_parts, key], child)
+
+    emit([], profiles)
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def profile_into_toml(profile: Profile) -> dict[str, Any]:
+    """Port of chwd profile_into_toml: the durable installed-profile shape."""
+
+    table: dict[str, Any] = {
+        "ai_sdk": profile.is_ai_sdk,
+        "desc": profile.desc,
+        "packages": profile.packages,
+        "priority": profile.priority,
+    }
+    if profile.post_install:
+        table["post_install"] = profile.post_install
+    if profile.post_remove:
+        table["post_remove"] = profile.post_remove
+    if profile.pre_install:
+        table["pre_install"] = profile.pre_install
+    if profile.pre_remove:
+        table["pre_remove"] = profile.pre_remove
+    if profile.conditional_packages:
+        table["conditional_packages"] = profile.conditional_packages
+    if profile.device_name_pattern is not None:
+        table["device_name_pattern"] = profile.device_name_pattern
+    if profile.hwd_product_name_pattern is not None:
+        table["hwd_product_name_pattern"] = profile.hwd_product_name_pattern
+    if profile.board_name_pattern is not None:
+        table["board_name_pattern"] = profile.board_name_pattern
+    if profile.gc_versions is not None:
+        table["gc_versions"] = " ".join(profile.gc_versions)
+    if profile.cpu_family is not None:
+        table["cpu_family"] = profile.cpu_family
+    if profile.cpu_models is not None:
+        table["cpu_models"] = " ".join(profile.cpu_models)
+    if profile.cpu_hybrid is not None:
+        table["cpu_hybrid"] = profile.cpu_hybrid
+    if profile.chassis_types is not None:
+        table["chassis_types"] = " ".join(profile.chassis_types)
+    if profile.environment_types is not None:
+        table["environment_types"] = " ".join(profile.environment_types)
+    if profile.driver_conflict_group is not None:
+        table["driver_conflict_group"] = profile.driver_conflict_group
+
+    last_hwd_id = profile.hwd_ids[-1] if profile.hwd_ids else HardwareID()
+    table["device_ids"] = " ".join(last_hwd_id.device_ids)
+    table["vendor_ids"] = " ".join(last_hwd_id.vendor_ids)
+    table["class_ids"] = " ".join(last_hwd_id.class_ids)
+    return table
+
+
+def write_profile_to_file(
+    file_path: str | Path,
+    profile: Profile,
+    ids_dir: str | Path | None = None,
+) -> bool:
+    """Port of chwd write_profile_to_file (refuses to overwrite a name)."""
+
+    path = Path(file_path)
+    existing_profiles: list[Profile] = []
+    if path.exists():
+        try:
+            existing_profiles = parse_profiles(path, ids_dir=ids_dir)
+        except ProfileError as exc:
+            raise ProfileError(f"failed to parse profiles '{path}': {exc}") from exc
+        if any(item.name == profile.name for item in existing_profiles):
+            return False
+        table = _read_toml_table(path)
+    else:
+        table = {}
+
+    table = copy.deepcopy(table)
+    table[profile.name] = profile_into_toml(profile)
+    try:
+        path.write_text(_toml_dumps(table), encoding="utf-8")
+    except OSError:
+        return False
+    return True
+
+
+def upsert_profile_to_file(
+    file_path: str | Path,
+    profile: Profile,
+    ids_dir: str | Path | None = None,
+) -> bool:
+    """Replace or add a profile in the installed database (Omarchy apply mode).
+
+    Existing profiles are re-serialized from their parsed form without
+    synthetic parent tables (an artifact of dotted table names), so repeated
+    apply runs never duplicate a `[parent.child]` table.
+    """
+
+    path = Path(file_path)
+    document: dict[str, dict[str, Any]] = {}
+    if path.exists():
+        try:
+            existing = parse_profiles(path, ids_dir=ids_dir)
+        except ProfileError:
+            existing = []
+        for item in existing:
+            if item.name == profile.name or not item.packages:
+                continue
+            document[item.name] = profile_into_toml(item)
+    document[profile.name] = profile_into_toml(profile)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_toml_dumps(document), encoding="utf-8")
+    except OSError:
+        return False
+    return True
+
+
+def remove_profile_from_file(
+    file_path: str | Path,
+    profile_name: str,
+    ids_dir: str | Path | None = None,
+) -> bool:
+    """Port of chwd remove_profile_from_file."""
+
+    path = Path(file_path)
+    if not path.exists():
+        return False
+    try:
+        profiles = parse_profiles(path, ids_dir=ids_dir)
+    except ProfileError as exc:
+        raise ProfileError(f"failed to parse profiles '{path}': {exc}") from exc
+    found_index = next(
+        (index for index, item in enumerate(profiles) if item.name == profile_name),
+        None,
+    )
+    if found_index is None:
+        _logger.error("Profile '%s' was not found", profile_name)
+        return False
+    profiles.pop(found_index)
+    document: dict[str, dict[str, Any]] = {}
+    for item in profiles:
+        document[item.name] = profile_into_toml(item)
+    try:
+        path.write_text(_toml_dumps(document), encoding="utf-8")
+    except OSError:
+        return False
+    return True
