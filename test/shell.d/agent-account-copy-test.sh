@@ -120,7 +120,13 @@ state.rename("claude", "main", "Holding")
 state.rename("claude", "work", "Personal")
 state.rename("claude", "holding", "Work")
 state.use("claude", "personal")
+swapped = {a["id"]: a["accountId"] for a in state.load("claude")["accounts"]}
+transfer.write_json(state.launch_modes_path(), {"claude/personal": "cli", "claude/work": "gui", "codex/main": "cli"})
 transfer.import_provider("claude", payload["providers"]["claude"], False)
+now = {a["accountId"]: a["id"] for a in state.load("claude")["accounts"]}
+assert state.read_json(state.launch_modes_path()) == {
+  "claude/" + now[swapped["personal"]]: "cli", "claude/" + now[swapped["work"]]: "gui", "codex/main": "cli"
+}, "launch modes follow their accounts when a copy swaps their ids"
 registry = state.load("claude")
 assert [(a["id"], a["label"]) for a in registry["accounts"]] == [("main", "Personal"), ("work", "Work"), ("third", "Third")]
 assert registry["active"] == "work", "renaming preserves the selected identity"
@@ -228,6 +234,8 @@ for name, expected in [("node", True), ("nvim", False)]:
 # Abrupt receiver death after copying files is recovered on the next refresh.
 machine("interrupted")
 transfer.write_json(Path.home() / ".claude.json", {"mcpServers": {"local": "interrupted-settings"}})
+state.rename("claude", "main", "Local")
+transfer.write_json(state.launch_modes_path(), {"claude/main": "cli"})
 code = """
 import importlib.machinery, importlib.util, json, os, sys
 from pathlib import Path
@@ -245,12 +253,25 @@ assert result.returncode == 78
 state.refresh("claude")
 assert len(state.load("claude")["accounts"]) == 3
 assert {a["accountId"] for a in state.load("claude")["accounts"]} == {"personal", "work", "third"}
+assert state.read_json(state.launch_modes_path()) == {"claude/local": "cli"}, "recovering a second account must preserve the original launch mode"
 assert not list(Path.home().rglob(state.LOGIN_RECEIPT))
 for account in state.load("claude")["accounts"]:
   if not account["primary"]:
     home = state.account_home("claude", account)
     assert (home / "projects").is_symlink()
     assert state.read_json(home / ".claude.json")["mcpServers"] == {"local": "interrupted-settings"}
+
+# A copied account taking a local one's name doesn't take its launch mode.
+machine("launch-mode-name-clash")
+claude(state.primary_home("claude"), "local-main", "local-main-token")
+clash = state.begin("claude", "Work")
+claude(clash, "local-work", "local-work-token")
+state.register("claude", "Work", clash)
+transfer.write_json(state.launch_modes_path(), {"claude/work": "cli"})
+transfer.import_provider("claude", payload["providers"]["claude"], False)
+ids = {a["accountId"]: a["id"] for a in state.load("claude")["accounts"]}
+assert ids["work"] == "work" and ids["local-work"] != "work"
+assert state.read_json(state.launch_modes_path()) == {"claude/" + ids["local-work"]: "cli"}, "a local account keeps its launch mode when a copy takes its id"
 
 # A killed replacement leaves private backups; the next import removes them.
 machine("destination")
@@ -279,7 +300,8 @@ assert state.identity("claude", state.primary_home("claude"))["accountId"] == "l
 machine("suffix-existing")
 claude(state.primary_home("claude"), "local", "local-token")
 registry = state.load("claude")
-registry["accounts"][0].update(id="work", label="Work")
+local_desktop = state.accounts_root() / "claude" / ".desktop" / "work"
+registry["accounts"][0].update(id="work", label="Work", desktop=str(local_desktop))
 registry["active"] = "work"
 state.save("claude", registry)
 suffix_payload = copy.deepcopy(payload["providers"]["claude"])
@@ -290,6 +312,8 @@ assert len({a["id"] for a in registry["accounts"]}) == len(registry["accounts"])
 assert state.find(registry, "work-2")["accountId"] == "third"
 assert state.active(registry)["accountId"] == "local"
 assert registry["active"] == "work-2-2"
+assert state.desktop_dir("claude", state.active(registry)) == local_desktop
+assert state.desktop_dir("claude", state.find(registry, "work")) != local_desktop, "a copied name must keep its own desktop profile"
 
 # An unrelated destination primary stays in place; source Main is additional.
 machine("existing")

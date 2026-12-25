@@ -1,73 +1,62 @@
 #!/bin/bash
 
-# omarchy:summary=Install packages, without a password for the apps Omarchy curates
+# omarchy:summary=Install packages, without a password for the ones Omarchy curates
 # omarchy:args=<packages...>
 # omarchy:hidden=true
 
-# The coding agents, the Install > CLI tools, gh, and the AI desktop apps are
-# packages from Omarchy's own signed repository, picked from a menu by name, so
-# installing one asks for no password at the machine. Each has a polkit action
-# of its own in the policy below, which allows the active local session without
-# a password. That policy is also the list: run as root, this installs only a
-# package one of its actions names, so a caller can name one, never choose one.
-# The policy is root-owned and installed by the omarchy package. Packages not in
-# it go through omarchy-pkg-add and its sudo, as anything else does.
+# What the menus offer by name comes from signed repositories, so installing it
+# asks for no password at the machine: the polkit action
+# org.omarchy.pkg-add-curated allows the active local session. Run as root, this
+# installs only what the root-owned list below names, so a caller can name a
+# package there, never choose one. Anything else needs the password, as with
+# omarchy-pkg-add.
 #
 # Polkit is what tells the machine's own session from an SSH one, so it is asked
 # first, even in a terminal. Where it wants a password, as over SSH, sudo asks in
 # the terminal instead of pkexec, whose own terminal prompt fails even with the
 # right password (polkit 128, https://github.com/polkit-org/polkit/issues/686).
-# With no terminal, pkexec asks in its dialog, which names the app.
 
-policy=/usr/share/polkit-1/actions/org.omarchy.pkg-add-curated.policy
+packaged=/usr/bin/omarchy-pkg-add-curated
+list=/usr/share/omarchy/default/omarchy/curated.packages
 
 curated() {
-  [[ $1 =~ ^[a-z0-9][a-z0-9+._-]*$ ]] &&
-    /usr/bin/grep -qF "<annotate key=\"org.freedesktop.policykit.exec.argv1\">$1</annotate>" "$policy" 2>/dev/null
-}
+  local package
 
-# Whether polkit lets this session install the package without a password.
-preauthorized() {
-  pkcheck --action-id "org.omarchy.pkg-add-curated.${1//-/_}" --process $$ &>/dev/null
+  for package in "$@"; do
+    if [[ ! $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || ! /usr/bin/grep -qxF -- "$package" "$list" 2>/dev/null; then
+      echo "omarchy-pkg-add-curated: '$package' is not one of Omarchy's curated packages" >&2
+      return 1
+    fi
+  done
 }
-
-if (( EUID == 0 )); then
-  # The privileged half, reached through pkexec or sudo with one package.
-  if (( $# != 1 )) || ! curated "$1"; then
-    echo "omarchy-pkg-add-curated: '${1:-}' is not one of Omarchy's curated apps" >&2
-    exit 1
-  fi
-  exec /usr/bin/pacman -S --noconfirm --needed -- "$1"
-fi
 
 if (( $# == 0 )); then
   echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
   exit 1
 fi
 
-others=()
-for package in "$@"; do
-  if omarchy-pkg-present "$package"; then
-    continue
-  # A checkout linked before the package that ships the policy has landed has
-  # nothing to match yet, so it installs the way anything else does.
-  elif curated "$package" && [[ -x /usr/bin/omarchy-pkg-add-curated ]]; then
-    if [[ -t 0 ]] && ! preauthorized "$package"; then
-      sudo /usr/bin/omarchy-pkg-add-curated "$package" || exit
-    else
-      pkexec /usr/bin/omarchy-pkg-add-curated "$package" || exit
-    fi
-    omarchy-pkg-present "$package" || exit 1
-  else
-    others+=("$package")
-  fi
-done
-
-if (( ${#others[@]} )); then
-  # With no terminal to ask in, polkit asks instead.
-  if [[ -t 0 ]]; then
-    omarchy-pkg-add "${others[@]}"
-  else
-    pkexec /usr/bin/pacman -S --noconfirm --needed -- "${others[@]}" && omarchy-pkg-present "${others[@]}"
-  fi
+if (( EUID == 0 )); then
+  curated "$@" || exit 1
+  exec /usr/bin/pacman -S --noconfirm --needed -- "$@"
 fi
+
+if omarchy-pkg-present "$@"; then
+  exit 0
+fi
+
+# A checkout linked before the package that ships the list has landed has nothing
+# to match yet, so it installs the way anything else does.
+if [[ -x $packaged ]] && curated "$@" 2>/dev/null; then
+  install=("$packaged" "$@")
+else
+  install=(/usr/bin/pacman -S --noconfirm --needed -- "$@")
+fi
+
+# With no terminal to ask in, polkit asks in its dialog.
+if [[ -t 0 ]] && ! { [[ ${install[0]} == "$packaged" ]] && pkcheck --action-id org.omarchy.pkg-add-curated --process $$ &>/dev/null; }; then
+  sudo "${install[@]}" || exit
+else
+  pkexec "${install[@]}" || exit
+fi
+
+omarchy-pkg-present "$@"
