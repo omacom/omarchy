@@ -74,7 +74,126 @@ function connectionIcon(kind, signalStrength, connectivity) {
   var restricted = connectivity === "portal" || connectivity === "limited"
   if (kind === "wifi") return restricted ? "󰤩" : wifiIconFor(signalStrength)
   if (kind === "ethernet") return restricted ? "󰈂" : "󰈀"
+  // A hotspot is the machine serving clients, not joining a network, so the
+  // signal bars say nothing; the access-point glyph does.
+  if (kind === "hotspot") return "󰀃"
+  // Cellular has no separate blocked glyph yet; the signal bars stand in
+  // either way, and the hero meta carries the restriction state.
+  if (kind === "wwan") return wwanIconFor(signalStrength)
   return "󰤮"
+}
+
+// Cellular signal bars, mirroring wifiIconFor's five steps. ModemManager
+// reports percent signal quality on the same 0-100 scale as NM's Wi-Fi
+// SIGNAL, so the bucketing carries over unchanged.
+function wwanIconFor(strength) {
+  var icons = ["󰣽", "󰣴", "󰣶", "󰣸", "󰣺"]
+  var index = Math.max(0, Math.min(4, Math.ceil(strength / 20) - 1))
+  return icons[index]
+}
+
+// ModemManager access-technology names -> the marketing labels people
+// expect beside the carrier name.
+function accessTechLabel(tech) {
+  var value = String(tech || "").toLowerCase()
+  if (value === "nr5g" || value === "5gnr" || value === "5g") return "5G"
+  if (value === "lte" || value === "lte-a" || value === "4g") return "4G"
+  if (value === "umts" || value === "hsdpa" || value === "hsupa" || value === "hspa" || value === "3g") return "3G"
+  if (value === "gsm" || value === "edge" || value === "gprs" || value === "2g") return "2G"
+  return ""
+}
+
+// Output of the wwan probe script (wwanStatusScript): one tab-separated
+// `wwan` header line followed by one `profile` line per GSM connection
+// profile. Empty input means no modem (or no mmcli) -- the panel then
+// reports cellular as simply unavailable.
+function parseWwanStatus(raw) {
+  var status = {
+    available: false,
+    state: "",
+    signal: -1,
+    tech: "",
+    operator: "",
+    radio: "",
+    netdev: "",
+    netif: "",
+    modems: [],
+    profiles: []
+  }
+  var lines = String(raw || "").replace(/\r?\n+$/, "").split("\n")
+
+  for (var i = 0; i < lines.length; i++) {
+    var parts = lines[i].split("\t")
+    if (parts[0] === "wwan" && parts.length >= 7) {
+      status.available = true
+      // NM names the broadband device by its control netdev (cdc-wdm0), but
+      // the IP interface carrying the bearer can differ (wwan0); callers
+      // relabel details by netif and act on the device by netdev.
+      status.modems.push({
+        state: parts[1] || "",
+        signal: parts[2] !== "" ? parseInt(parts[2], 10) : -1,
+        tech: parts[3] || "",
+        operator: parts[4] === "--" ? "" : (parts[4] || ""),
+        radio: parts[5] || "",
+        netdev: parts[6] || "",
+        netif: parts[7] || parts[6] || ""
+      })
+    } else if (parts[0] === "profile" && parts.length >= 4) {
+      status.profiles.push({
+        name: parts[1] || "",
+        uuid: parts[2] || "",
+        active: parts[3] === "yes",
+        device: parts[4] || ""
+      })
+    }
+  }
+
+  status.profiles.sort(function(a, b) { return a.active === b.active ? 0 : (a.active ? -1 : 1) })
+
+  // Mirror one modem into the top-level fields for single-modem callers: the
+  // modem holding an active profile wins, then a connected modem, then the
+  // first header. Profiles carry their own device for per-modem actions.
+  var primary = null
+  for (var m = 0; m < status.modems.length && !primary; m++) {
+    var cand = status.modems[m]
+    for (var p = 0; p < status.profiles.length; p++) {
+      if (status.profiles[p].active && (status.profiles[p].device === cand.netdev || status.profiles[p].device === cand.netif)) {
+        primary = cand
+        break
+      }
+    }
+  }
+  if (!primary) {
+    for (var c = 0; c < status.modems.length; c++) {
+      if (status.modems[c].state === "connected") { primary = status.modems[c]; break }
+    }
+  }
+  if (!primary && status.modems.length > 0) primary = status.modems[0]
+  if (primary) {
+    status.state = primary.state
+    status.signal = primary.signal
+    status.tech = primary.tech
+    status.operator = primary.operator
+    status.radio = primary.radio
+    status.netdev = primary.netdev
+    status.netif = primary.netif
+  }
+  return status
+}
+
+// The modem whose bearer/control interface is `iface`, or null. Used to
+// relabel the routed interface even when a secondary modem carries it.
+function wwanModemForInterface(wwan, iface) {
+  var value = wwan || {}
+  if (!iface) return null
+  var mods = Array.isArray(value.modems) && value.modems.length > 0
+    ? value.modems
+    : (value.available ? [value] : [])
+  for (var i = 0; i < mods.length; i++) {
+    var m = mods[i]
+    if (m.netif === iface || m.netdev === iface) return m
+  }
+  return null
 }
 
 function formatHeaderSpeed(mbps, fmt) {
@@ -100,11 +219,24 @@ function formatHeaderFreq(mhz, fmt) {
 }
 
 // Wi-Fi band state belongs in the selector section, not beside the hero name.
-// Ethernet has no equivalent selector, so keep its negotiated link speed here.
+// Ethernet has no equivalent selector, so keep its negotiated link speed here;
+// cellular shows its access technology and signal instead.
 function headerDetail(info, fmt) {
   var value = info || {}
   if (value.type === "ethernet") return formatHeaderSpeed(value.speed || "", fmt)
+  if (value.type === "wwan") return wwanDetail(value)
   return ""
+}
+
+// "4G · 68%" beside the hero name -- the access technology is the cellular
+// equivalent of the wired link speed that rides the header there. The fields
+// are pinned onto `info` by the panel when the routed interface is the modem.
+function wwanDetail(value) {
+  var parts = []
+  var tech = accessTechLabel(value.wwan_tech) || String(value.wwan_tech || "").toUpperCase()
+  if (tech) parts.push(tech)
+  if (value.wwan_signal !== undefined && value.wwan_signal >= 0) parts.push(value.wwan_signal + "%")
+  return parts.join(" · ")
 }
 
 function bandLabel(band, tr, fmt) {
@@ -425,6 +557,139 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
+// One-shot cellular probe.
+// mmcli carries per-modem truth (registration, signal quality, access
+// technology, operator); nmcli carries the radio kill switch, control
+// devices and GSM connection profiles. Emits one `wwan` header per modem device (matched to its mmcli object by
+// primary port or port list) and one `profile` line per GSM connection with
+// its NM device on column 5, so multi-modem actions never target another
+// modem's device. LC_ALL=C pins nmcli's yes/no/enabled vocabulary to English.
+// Columns before NAME (UUID,ACTIVE,TYPE,DEVICE) contain no colons, so NAME can
+// be the trailing field and only unescapes `\:` without column-shift bugs.
+var wwanStatusScript = [
+  "export LC_ALL=C",
+  "set -u",
+  "radio=$(nmcli -t -f wwan radio 2>/dev/null || true)",
+  "gsm_devs=$(nmcli -t -f DEVICE,TYPE device 2>/dev/null | awk -F: '$2 == \"gsm\" { print $1 }')",
+  "mids=$(mmcli -L 2>/dev/null | sed -n 's#.*/Modem/\\([0-9][0-9]*\\).*#\\1#p' || true)",
+  "covered=''",
+  "for mid in $mids; do",
+  "  m=$(mmcli -J -m \"$mid\" 2>/dev/null || true)",
+  "  [ -n \"$m\" ] || continue",
+  "  dev=\"\"",
+  "  primary=$(printf '%s' \"$m\" | jq -r '.modem.generic[\"primary-port\"] // \"\"' 2>/dev/null || true)",
+  "  for gd in $gsm_devs; do",
+  "    if [ \"$gd\" = \"$primary\" ] || printf '%s' \"$m\" | jq -e --arg d \"$gd\" 'any(.modem.generic.ports[]?; startswith($d + \" \"))' >/dev/null 2>&1; then dev=\"$gd\"; break; fi",
+  "  done",
+  "  if [ -z \"$dev\" ]; then dev=\"$primary\"; fi",
+  "  [ -n \"$dev\" ] || continue",
+  "  netif=$(nmcli -g GENERAL.IP-IFACE device show \"$dev\" 2>/dev/null | head -n 1 || true)",
+  "  [ -n \"$netif\" ] || netif=\"$dev\"",
+  "  if vals=$(printf '%s' \"$m\" | jq -r '[(.modem.generic.state // \"\"), (.modem.generic[\"signal-quality\"].value // -1), (.modem.generic[\"access-technologies\"][0] // \"\"), ((.modem[\"3gpp\"][\"operator-name\"] // .modem[\"3gpp\"][\"operator-code\"]) // \"\")] | @tsv' 2>/dev/null) && [ -n \"$vals\" ]; then",
+  "    printf 'wwan\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \"$vals\" \"$radio\" \"$dev\" \"$netif\"",
+  "  else",
+  "    printf 'wwan\\t\\t\\t\\t\\t%s\\t%s\\t%s\\n' \"$radio\" \"$dev\" \"$netif\"",
+  "  fi",
+  "  covered=\"$covered $dev\"",
+  "done",
+  "for gd in $gsm_devs; do",
+  "  case \" $covered \" in *\" $gd \"*) continue ;; esac",
+  "  netif=$(nmcli -g GENERAL.IP-IFACE device show \"$gd\" 2>/dev/null | head -n 1 || true)",
+  "  [ -n \"$netif\" ] || netif=\"$gd\"",
+  "  printf 'wwan\\t\\t\\t\\t\\t%s\\t%s\\t%s\\n' \"$radio\" \"$gd\" \"$netif\"",
+  "done",
+  "nmcli -t -f UUID,ACTIVE,TYPE,DEVICE,NAME connection show 2>/dev/null | awk -F: '$3 == \"gsm\" {",
+  "  uuid=$1; active=$2; dev=$4; name=$0",
+  "  sub(/^[^:]*:[^:]*:[^:]*:[^:]*:/, \"\", name)",
+  "  gsub(/\\\\:/, \":\", name)",
+  "  printf \"profile\\t%s\\t%s\\t%s\\t%s\\n\", name, uuid, active, dev",
+  "}'"
+].join("\n")
+
+// One-shot hotspot probe (omarchy-network-hotspot status): plain key/value
+// lines naming the AP interface, whether that interface can host an AP, the
+// live address/SSID/client count, and whether ufw forwards for it. The script
+// prints nothing if nmcli is missing, which parses as simply unavailable.
+function parseHotspotStatus(raw) {
+  var values = parseKeyValue(raw)
+  var clients = parseInt(values.clients, 10)
+  return {
+    available: values.iface !== undefined,
+    active: values.state === "yes",
+    iface: values.iface || "",
+    address: values.address || "",
+    ssid: values.ssid || "",
+    // ap=no means the radio cannot host an AP at all, not that it is off.
+    apCapable: values.ap === "yes",
+    // ufw drops forwarded packets and inbound DHCP/DNS by default. A client
+    // needs all three openings only while ufw is enabled; when ufw itself is
+    // off (forward=off), none of its rules are blocking clients.
+    firewallEnabled: values.forward !== "off",
+    forward: values.forward === "yes",
+    dhcp: values.dhcp === "yes",
+    dns: values.dns === "yes",
+    routeIface: values.uplink || "",
+    clients: isNaN(clients) ? 0 : clients
+  }
+}
+
+// True when a client would be stranded: the hotspot is up and ufw is enabled,
+// but one of the firewall openings a client needs is missing. Names them in
+// the order they are hit so the panel can say what to fix.
+function hotspotBlocked(status) {
+  var value = status || {}
+  if (!value.active || value.firewallEnabled === false) return ""
+  var missing = []
+  if (!value.dhcp) missing.push("DHCP")
+  if (!value.dns) missing.push("DNS")
+  if (!value.forward) missing.push("forwarding")
+  return missing.join(", ")
+}
+
+// Whether the hotspot's clients' traffic reaches the internet through the
+// active cellular data bearer. Requires the cellular data connection to be
+// connected AND the route to run over its bearer (or a tunnel over it), not
+// merely a modem being present on the bus.
+function hotspotUplinkIsCellular(status, wwan) {
+  var w = wwan || {}
+  if (!w.available || w.state !== "connected") return false
+  var route = status && status.routeIface
+  if (!route) return true
+  if (route === w.netif || route === w.netdev) return true
+  return /^(tun|tap|utun|tailscale|wg|singbox)/.test(route)
+}
+
+// What the hotspot is actually sharing: the active route's uplink, not modem
+// presence. Hero meta abbreviates cellular to 4G/5G and wired to Ethernet.
+function hotspotRouteIsDeadCellular(status, wwan) {
+  var route = status && status.routeIface
+  if (!route) return false
+  var w = wwan || {}
+  if (route === w.netif || route === w.netdev) return true
+  return w.available && /^wwan/.test(route)
+}
+
+function hotspotEgress(status, wwan, cellularLabel, ethernetLabel) {
+  var cl = cellularLabel || "Cellular"
+  var el = ethernetLabel || "Ethernet"
+  var st = status || {}
+  if (hotspotUplinkIsCellular(st, wwan)) return accessTechLabel(wwan.tech) || wwan.operator || cl
+  if (hotspotRouteIsDeadCellular(st, wwan)) return ""
+  if (st.routeIface) return el
+  return ""
+}
+
+// The body's Sharing row states the carrier (or wired uplink) in full.
+function hotspotCarrier(status, wwan, cellularLabel, ethernetLabel) {
+  var cl = cellularLabel || "Cellular"
+  var el = ethernetLabel || "Ethernet"
+  var st = status || {}
+  if (hotspotUplinkIsCellular(st, wwan)) return wwan.operator || cl
+  if (hotspotRouteIsDeadCellular(st, wwan)) return ""
+  if (st.routeIface) return el
+  return ""
+}
+
 function networkFailureReason(reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
@@ -451,12 +716,12 @@ function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
 if (typeof module !== "undefined") {
   module.exports = {
     parseNetworkStatus: parseNetworkStatus,
-    wifiIconFor: wifiIconFor,
-    connectionIcon: connectionIcon,
     connectedSignalStrength: connectedSignalStrength,
     parseActiveApSignal: parseActiveApSignal,
     connectivityState: connectivityState,
     captivePortalUrl: captivePortalUrl,
+    wifiIconFor: wifiIconFor,
+    connectionIcon: connectionIcon,
     formatHeaderSpeed: formatHeaderSpeed,
     formatHeaderFreq: formatHeaderFreq,
     headerDetail: headerDetail,
@@ -465,6 +730,12 @@ if (typeof module !== "undefined") {
     bandTooltip: bandTooltip,
     parseBandStatus: parseBandStatus,
     decodeIwSsid: decodeIwSsid,
+    wwanIconFor: wwanIconFor,
+    accessTechLabel: accessTechLabel,
+    parseWwanStatus: parseWwanStatus,
+    wwanDetail: wwanDetail,
+    wwanModemForInterface: wwanModemForInterface,
+    wwanStatusScript: wwanStatusScript,
     parseKeyValue: parseKeyValue,
     throughputState: throughputState,
     pingLatencyState: pingLatencyState,
@@ -481,6 +752,10 @@ if (typeof module !== "undefined") {
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
     networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    shouldRepromptPassphrase: shouldRepromptPassphrase,
+    parseHotspotStatus: parseHotspotStatus,
+    hotspotEgress: hotspotEgress,
+    hotspotCarrier: hotspotCarrier,
+    hotspotBlocked: hotspotBlocked
   }
 }

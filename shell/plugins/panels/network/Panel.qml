@@ -86,6 +86,45 @@ Panel {
   property string bandSelected: "auto"
   property var bandAvailable: []
   property string pendingBand: ""
+  // ---- Cellular / WWAN -------------------------------------------------
+  // Quickshell's Networking service cannot see modem devices (DeviceType
+  // covers Wifi and Wired only), so cellular state comes from a polled
+  // mmcli/nmcli probe (Model.wwanStatusScript). The poll also runs while
+  // the panel is closed, at a slower cadence, so the bar pill tracks the
+  // modem. Profiles are pre-created with nmcli; the panel connects and
+  // disconnects them but never edits APN or SIM settings.
+  property var wwan: ({ available: false, profiles: [] })
+  // In-flight cellular action: the profile UUID being connected, "device"
+  // while the data bearer is being dropped, or "radio" while the modem's
+  // kill switch is toggling. Serializes against itself only.
+  property string wwanAction: ""
+  property int wwanIndex: -1
+  // Slot within the hotspot section's stacked controls (toggle, qr, forward).
+  property int hotspotIndex: 0
+
+  // ---- Wi-Fi hotspot ---------------------------------------------------
+  // The share-the-cellular-link switch. One radio cannot be a station and an
+  // AP at once here, so turning this on deliberately drops the station link
+  // (and turning it off puts the same profile back). State comes from a
+  // polled `omarchy-network-hotspot status` probe, same shape and cadence as
+  // the cellular one.
+  property var hotspot: ({ available: false, active: false, apCapable: false, forward: false, clients: 0 })
+  // "start" | "stop" while the script runs. The script blocks until NM has
+  // settled, so this is the busy flag for the switch.
+  property string hotspotAction: ""
+  readonly property bool hotspotActive: hotspot.active === true
+  // The switch exists only where an AP is possible at all. Without an AP
+  // capable radio it would sit there permanently off.
+  readonly property bool canToggleHotspot: networkManagerAvailable && hotspot.apCapable
+  // Turning the hotspot on while an AP-incapable modem is the only uplink is
+  // still fine (LTE is independent), so this gates on nothing but capability.
+  readonly property bool hotspotBusy: hotspotAction !== ""
+  // Set while the ufw fix runs, so the button cannot be double-fired.
+  property string forwardAction: ""
+
+  // The hotspot script ships in this plugin's bin/, which is not on the
+  // shell's PATH, so it is resolved relative to the plugin directory.
+  readonly property string hotspotScript: Qt.resolvedUrl(".").toString().replace("file://", "") + "/bin/omarchy-network-hotspot"
 
   // Per-row in-flight state. `actionSsid` flips on for the row whose action
   // is currently running so it can render "Connecting…" / "Disconnecting…" /
@@ -140,9 +179,9 @@ Panel {
   property bool cursorActive: false
 
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
-  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
+  // header actions ⇄ portal ⇄ band ⇄ DNS ⇄ cellular ⇄ Wi-Fi networks. h/l move
   // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "cellular" | "wifi"
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -151,14 +190,39 @@ Panel {
   // radio to switch. On a wired box it would otherwise sit there reading
   // "off" beside a perfectly live Ethernet connection.
   readonly property bool canToggleWifi: networkManagerAvailable && wifiStationAvailable
-  readonly property int qrHeaderIndex: canShareWifi ? 0 : -1
-  readonly property int speedHeaderIndex: canRunSpeedTest ? (canShareWifi ? 1 : 0) : -1
-  readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
-  readonly property int headerActionCount: (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) + (canToggleWifi ? 1 : 0)
+  // Cellular twin of the radio switch: only when a modem answered.
+  readonly property bool canToggleWwan: networkManagerAvailable && wwanAvailable
+  // Only meaningful while the hotspot runs; the switch is the affordance
+  // otherwise.
+  readonly property bool canShareHotspotQr: hotspotActive && hotspot.ssid !== ""
+  // Cumulative slot counts. Hero actions render left to right in exactly this
+  // order, so each index is the number of actions before it; writing it down
+  // once keeps the conditionals from drifting out of step. The hotspot switch
+  // is deliberately not here: four switches plus two buttons left no room for
+  // the hero title at the panel's 380px width, and a mode that takes the Wi-Fi
+  // link down belongs in the body beside the explanation, not in the radio
+  // pill row.
+  readonly property int _hdrQr: canShareWifi ? 1 : 0
+  readonly property int _hdrSpeed: _hdrQr + (canRunSpeedTest ? 1 : 0)
+  readonly property int _hdrWifi: _hdrSpeed + (canToggleWifi ? 1 : 0)
+  readonly property int headerActionCount: _hdrWifi + (canToggleWwan ? 1 : 0)
+  readonly property int qrHeaderIndex: canShareWifi ? _hdrQr - 1 : -1
+  readonly property int speedHeaderIndex: canRunSpeedTest ? _hdrSpeed - 1 : -1
+  readonly property int toggleHeaderIndex: canToggleWifi ? _hdrWifi - 1 : -1
+  readonly property int wwanToggleHeaderIndex: canToggleWwan ? headerActionCount - 1 : -1
   readonly property bool qrHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === qrHeaderIndex
   readonly property bool speedHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === speedHeaderIndex
   readonly property bool toggleHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === toggleHeaderIndex
+  readonly property bool wwanHeaderHasCursor: cursorActive && focusSection === "header" && headerIndex === wwanToggleHeaderIndex
   readonly property string toggleHint: Networking.wifiEnabled ? Commons.I18n.t("network.turnWifiOff") : Commons.I18n.t("network.turnWifiOn")
+  readonly property string wwanToggleHint: wwan.radio === "enabled" ? Commons.I18n.t("network.turnCellularOff") : Commons.I18n.t("network.turnCellularOn")
+  // Says what the switch will do to the station, because turning the hotspot
+  // on takes the Wi-Fi link down on purpose.
+  readonly property string hotspotHint: {
+    if (hotspotBusy) return hotspotAction === "stop" ? Commons.I18n.t("network.stoppingHotspot") : Commons.I18n.t("network.startingHotspot")
+    if (hotspotActive) return Commons.I18n.t("network.stopHotspot")
+    return Commons.I18n.t("network.shareHotspotHint")
+  }
   // China offers Alibaba's resolver in place of Cloudflare's and Google's
   // (docs/regions.md); the region comes with the DNS reading.
   property string region: "global"
@@ -189,7 +253,10 @@ Panel {
   readonly property string dnsEffective: pendingDnsProvider !== "" ? pendingDnsProvider : dnsProvider
   // The speed test needs an interface to test, so its hero action only
   // appears once there is one.
-  readonly property bool canRunSpeedTest: !!info.iface
+  // With the hotspot running the hero has to fit title + Wi-Fi and cellular
+  // switches at 380px; the speed-test button is the one action that is not a
+  // hotspot task, so it yields the space.
+  readonly property bool canRunSpeedTest: !!info.iface && !hotspotActive
   property int bandIndex: 0
   // The band section has up to two cursor rows: the Automatic switch on the
   // header line, then the pills. Same shape as wifiActionFocused.
@@ -232,7 +299,135 @@ Panel {
     Quickshell.execDetached(["omarchy-network-wifi", Networking.wifiEnabled ? "off" : "on"])
   }
 
+  // ---- Cellular actions (nmcli; the native service cannot reach modems) --
+
+  function toggleWwan() {
+    if (!networkManagerAvailable || wwanAction !== "") return
+    wwanAction = "radio"
+    wwanActionProc.command = ["env", "LC_ALL=C", "nmcli", "radio", "wwan", wwan.radio === "enabled" ? "off" : "on"]
+    wwanActionProc.running = true
+  }
+
+  function connectWwanProfile(profile) {
+    if (!profile || !profile.uuid || wwanAction !== "") return
+    wwanAction = profile.uuid
+    wwanActionProc.command = ["env", "LC_ALL=C", "nmcli", "connection", "up", "uuid", profile.uuid]
+    wwanActionProc.running = true
+  }
+
+  function disconnectWwan(device) {
+    // An active profile carries its own modem's device; only fall back to
+    // the primary modem's netdev when no device was passed.
+    var target = device || wwan.netdev
+    if (wwanAction !== "" || !target) return
+    wwanAction = "device"
+    wwanActionProc.command = ["env", "LC_ALL=C", "nmcli", "device", "disconnect", target]
+    wwanActionProc.running = true
+  }
+
+  function updateWwan(raw) {
+    wwan = Model.parseWwanStatus(raw)
+  }
+
+  function activateWwanProfile(profile) {
+    if (!profile || wwanAction !== "") return
+    if (profile.active) disconnectWwan(profile.device || wwan.netdev)
+    else connectWwanProfile(profile)
+  }
+
+  function activateWwanSelected() {
+    activateWwanProfile(wwanProfiles[wwanIndex] || null)
+  }
+
+  function wwanIconFor(strength) {
+    return Model.wwanIconFor(strength)
+  }
+
+  // ---- Wi-Fi hotspot ---------------------------------------------------
+
+  // The script owns the whole transition (tear the station down, activate,
+  // wait for the shared address, and the reverse on stop), so the panel only
+  // runs it and reads the state back. Its exit status is not what says the
+  // hotspot came up -- a probe afterwards is.
+  function toggleHotspot() {
+    if (!canToggleHotspot || hotspotAction !== "") return
+    hotspotAction = hotspotActive ? "stop" : "start"
+    hotspotActionProc.command = [hotspotScript, hotspotActive ? "stop" : "start"]
+    hotspotActionProc.running = true
+  }
+
+  // Enabling forwarding is a persistent root change, so the shell asks polkit
+  // for it. The probe afterwards refreshes `forward` and retires the warning.
+  function allowHotspotForwarding() {
+    if (forwardAction !== "" || !forwardProc || forwardProc.running) return
+    forwardAction = "allow"
+    // Running pkexec as a Process lets us refresh once ufw has actually
+    // finished (and once polkit returns), instead of polling on a timer.
+    forwardProc.command = ["pkexec", hotspotScript, "forward"]
+    forwardProc.running = true
+  }
+
+  function updateHotspot(raw) {
+    hotspot = Model.parseHotspotStatus(raw)
+    clampHotspotIndex()
+  }
+
+  // The hotspot section's controls stack vertically; keyboard navigation
+  // walks them one by one and Enter activates only the selected one.
+  function hotspotSlots() {
+    var slots = ["toggle"]
+    if (canShareHotspotQr) slots.push("qr")
+    if (hotspotBlocked() !== "") slots.push("forward")
+    return slots
+  }
+
+  function hotspotSlotIndex(kind) {
+    return hotspotSlots().indexOf(kind)
+  }
+
+  function clampHotspotIndex() {
+    var last = Math.max(0, hotspotSlots().length - 1)
+    if (hotspotIndex > last) hotspotIndex = last
+    if (hotspotIndex < 0) hotspotIndex = 0
+  }
+
+  function selectHotspotByDelta(delta) {
+    var slots = hotspotSlots()
+    hotspotIndex = Math.max(0, Math.min(slots.length - 1, hotspotIndex + delta))
+  }
+
+  function activateHotspotSelected() {
+    clampHotspotIndex()
+    var slot = hotspotSlots()[hotspotIndex]
+    if (slot === "qr") showHotspotQr()
+    else if (slot === "forward") allowHotspotForwarding()
+    else toggleHotspot()
+  }
+
+  function hotspotEgress() {
+    return Model.hotspotEgress(hotspot, wwan, Commons.I18n.t("network.cellular"), Commons.I18n.t("network.ethernet"))
+  }
+
+  function hotspotCarrier() {
+    return Model.hotspotCarrier(hotspot, wwan, Commons.I18n.t("network.cellular"), Commons.I18n.t("network.ethernet"))
+  }
+
+  // Names the ufw openings a client is missing, or "" when it can reach the
+  // internet.
+  function hotspotBlocked() {
+    return Model.hotspotBlocked(hotspot)
+  }
+
+  // The QR has to describe the hotspot, not whatever the station is joined
+  // to, and the helper resolves the AP interface itself.
+  function showHotspotQr() {
+    controller.hide()
+    cancelPasswordPrompt()
+    bar.shell.summon("omarchy.wifiqr", JSON.stringify({ iface: hotspot.iface, ssid: hotspot.ssid }))
+  }
+
   ShellIpc {
+    id: networkIpc
     target: "omarchy.network"
 
     function open() { root.open() }
@@ -241,6 +436,8 @@ Panel {
     function hide() { root.close() }
     function toggle() { root.toggle() }
     function toggleNetwork() { root.toggleNetwork() }
+    function toggleWwan() { root.toggleWwan() }
+    function toggleHotspot() { root.toggleHotspot() }
     // Compat routes for configs that summon the centered cards through the
     // network target; both cards are their own plugins now.
     function showQr() { root.summonWifiQr(true) }
@@ -253,6 +450,7 @@ Panel {
     if (headerIndex === qrHeaderIndex) summonWifiQr()
     else if (headerIndex === speedHeaderIndex) summonSpeedTest()
     else if (headerIndex === toggleHeaderIndex) toggleNetwork()
+    else if (headerIndex === wwanToggleHeaderIndex) toggleWwan()
   }
 
   function setHeaderCursor(index) {
@@ -437,6 +635,10 @@ Panel {
   }
 
   onWifiNetworkObjectsChanged: syncWifiNetworks()
+  // syncWifiNetworks() drops this machine's own AP from the join list, and it
+  // runs before the hotspot probe answers. Re-sync when that state arrives, or
+  // the stale list keeps offering the hotspot as a network to join.
+  onHotspotChanged: syncWifiNetworks()
   onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
 
   function selectByDelta(delta) {
@@ -483,9 +685,15 @@ Panel {
 
   // Bar pill state, derived from the native NetworkManager service so the
   // icon reflects connection changes without polling. Wired is preferred
-  // when both are up, matching the default-route device.
+  // when both are up, matching the default-route device. Cellular comes
+  // from the polled wwan probe instead (see the wwan property above)
+  // because the native service has no modem device type.
   readonly property var wiredDevice: findDevice(DeviceType.Wired)
   readonly property string kind: {
+    // The hotspot is an explicit mode the user just switched on, so it names
+    // the connection even when a wired link is also up and carrying traffic:
+    // the panel is describing what the radio is doing, not the default route.
+    if (hotspotActive) return "hotspot"
     if (wiredDevice && wiredDevice.connected) return "ethernet"
     if (connectedWifiNetwork) return "wifi"
     // NetworkManager can leave the active profile out of the device's
@@ -495,11 +703,28 @@ Panel {
     // for the open SSID looks out of range even while it is connected. Trust
     // the device's own state then instead of flickering to disconnected.
     if (wifiDevice && wifiDevice.connected) return "wifi"
+    if (connectedWwanProfile) return "wwan"
+    if (connectedWwanProfile) return "wwan"
     return "disconnected"
   }
   readonly property int signalStrength: kind === "wifi"
     ? Model.connectedSignalStrength(connectedWifiNetwork ? connectedWifiNetwork.signalStrength : 0, activeApSignal)
-    : -1
+    : (kind === "wwan" && wwan.signal >= 0 ? wwan.signal : -1)
+
+  readonly property bool wwanAvailable: wwan.available
+  readonly property var wwanProfiles: wwan.profiles || []
+  readonly property var connectedWwanProfile: {
+    for (var i = 0; i < wwanProfiles.length; i++) {
+      if (wwanProfiles[i] && wwanProfiles[i].active) return wwanProfiles[i]
+    }
+    return null
+  }
+  // The hero names the carrier the modem reports; the profile name and a
+  // generic label are fallbacks for modems that do not expose one.
+  readonly property string wwanTitle: wwan.operator
+    || (connectedWwanProfile ? connectedWwanProfile.name : "")
+    || Commons.I18n.t("network.cellular")
+
   // Filled by activeApSignalPoll from nmcli while the connected network has no
   // strength of its own to report.
   property int activeApSignal: -1
@@ -598,7 +823,8 @@ Panel {
   // stays up, and a real network switch already passes through "disconnected".
   readonly property string connectionKey: kind === "wifi" && wifiDevice
     ? kind + ":" + wifiDevice.name
-    : (kind === "ethernet" && wiredDevice ? kind + ":" + wiredDevice.name : "")
+    : (kind === "wwan" && wwan.netdev ? kind + ":" + wwan.netdev
+    : (kind === "ethernet" && wiredDevice ? kind + ":" + wiredDevice.name : ""))
 
   onConnectionKeyChanged: {
     resetPortalIface()
@@ -674,6 +900,8 @@ Panel {
       bandProc.command = ["omarchy-network-band"]
       bandProc.running = true
     }
+    if (!wwanProc.running) wwanProc.running = true
+    if (!hotspotProc.running) hotspotProc.running = true
     // A closed panel has no nearby-network list to fill, and bare refresh()
     // reaches here from action completion, timeouts and construction.
     if (opened && wifiDevice) {
@@ -697,6 +925,10 @@ Panel {
   }
 
   function headerDetail() {
+    // No detail for a hotspot: the title is the SSID, and the one changing
+    // number (clients) has its own row in the body. Anything appended here
+    // elides the SSID at the panel's width.
+    if (kind === "hotspot") return ""
     return Model.headerDetail(info, Commons.I18n.formatNumber)
   }
 
@@ -706,6 +938,18 @@ Panel {
       portalIface = connectivityChecksEnabled && kind !== "disconnected" && !nativeFull
         ? (next.portal_iface || "")
         : ""
+    }
+
+    // The stock status script classifies any routed non-wireless interface
+    // as ethernet, which mislabels the modem's bearer interface (wwan0).
+    // Relabel it as wwan and pin the cellular readings the hero header
+    // shows — matching the IP interface, since NM names the broadband
+    // device itself by its control netdev (cdc-wdm0).
+    var matchedModem = Model.wwanModemForInterface(wwan, next.iface)
+    if (next.iface && matchedModem) {
+      next.type = "wwan"
+      next.wwan_signal = matchedModem.signal
+      next.wwan_tech = matchedModem.tech
     }
 
     // A band change tears the link down and brings it back, and the status
@@ -807,6 +1051,9 @@ Panel {
       if (!network) continue
       checkActionCompletion(network)
       var row = Model.wifiRow(network)
+      // A running hotspot is itself a BSS the station can see. Offering to
+      // join it would tear down the AP to become a client of itself.
+      if (row && hotspotActive && row.ssid === hotspot.ssid) continue
       if (row) nets.push(row)
     }
     nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
@@ -871,6 +1118,7 @@ Panel {
     var connection = ""
     if (info.type === "wifi") connection = info.ssid || "Wi-Fi"
     else if (info.type === "ethernet") connection = Commons.I18n.t("network.ethernet")
+    else if (info.type === "wwan") connection = wwanTitle
     bar.shell.summon("omarchy.speedtest", connection ? JSON.stringify({ connection: connection }) : "{}")
   }
 
@@ -1238,6 +1486,155 @@ Panel {
     }
   }
 
+  // Cellular probe: mmcli for modem-wide truth, nmcli for the radio switch
+  // and the GSM connection profiles (Model.wwanStatusScript).
+  Process {
+    id: wwanProc
+    command: ["bash", "-c", Model.wwanStatusScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.updateWwan(text)
+    }
+  }
+
+  // Hotspot probe: one nmcli/iw pass through the plugin's script. Slow while
+  // closed (only the bar pill and the switch care) and quick while open.
+  Process {
+    id: hotspotProc
+    command: [root.hotspotScript, "status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.updateHotspot(text)
+    }
+  }
+
+  Process {
+    id: forwardProc
+    onExited: {
+      root.forwardAction = ""
+      if (!hotspotProc.running) hotspotProc.running = true
+    }
+  }
+
+  Process {
+    id: hotspotActionProc
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: {
+      root.hotspotAction = ""
+      // The script already waited for the AP address (or its teardown), so a
+      // single fresh probe reports the settled state.
+      hotspotProc.running = true
+      root.refresh()
+    }
+  }
+
+  // Serialized cellular action runner (radio toggle, connect, disconnect).
+  // nmcli exits before the link settles, so onExited only clears the
+  // in-flight marker and kicks a fresh probe — the kind/signal bindings
+  // pick the new state up from there.
+  Process {
+    id: wwanActionProc
+    stdout: StdioCollector { waitForEnd: true }
+    stderr: StdioCollector { waitForEnd: true }
+    onExited: {
+      root.wwanAction = ""
+      if (!wwanProc.running) wwanProc.running = true
+      root.refresh()
+    }
+  }
+
+  // Closed-panel updates are event-driven, never periodic subprocess polls:
+  // nmcli monitor pushes NetworkManager changes (profiles, device state,
+  // hotspot activation) and ModemManager's D-Bus stream pushes registration
+  // and signal-quality changes. Debounce timers run only briefly after an
+  // event arrives.
+  Process {
+    id: nmMonitor
+    command: ["env", "LC_ALL=C", "nmcli", "monitor"]
+    running: true
+    stdout: SplitParser { onRead: nmEventDebounce.restart() }
+    onExited: nmMonitorRestart.restart()
+  }
+
+  Timer {
+    id: nmMonitorRestart
+    interval: 3000
+    repeat: false
+    onTriggered: if (!nmMonitor.running) nmMonitor.running = true
+  }
+
+  // ModemManager stream only runs once a modem has been seen: machines with
+  // no modem never spawn a D-Bus monitor for a bus name that isn't there.
+  Process {
+    id: mmMonitor
+    command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.ModemManager1"]
+    running: root.wwanAvailable
+    stdout: SplitParser { onRead: mmEventDebounce.restart() }
+    onExited: mmMonitorRestart.restart()
+  }
+
+  Timer {
+    id: mmMonitorRestart
+    interval: 5000
+    repeat: false
+    onTriggered: if (root.wwanAvailable && !mmMonitor.running) mmMonitor.running = true
+  }
+
+  // ufw writes its rules files on every rule edit; world-readable file
+  // watches catch external `sudo ufw` edits with no polling at all.
+  FileView {
+    path: "/etc/ufw/user.rules"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: hotspotEventDebounce.restart()
+  }
+
+  FileView {
+    path: "/etc/ufw/ufw.conf"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: hotspotEventDebounce.restart()
+  }
+
+  Timer {
+    id: nmEventDebounce
+    interval: 300
+    repeat: false
+    onTriggered: {
+      if (!wwanProc.running) wwanProc.running = true
+      if (!hotspotProc.running && !hotspotActionProc.running) hotspotProc.running = true
+    }
+  }
+
+  Timer {
+    id: mmEventDebounce
+    interval: 400
+    repeat: false
+    onTriggered: if (!wwanProc.running) wwanProc.running = true
+  }
+
+  Timer {
+    id: hotspotEventDebounce
+    interval: 300
+    repeat: false
+    onTriggered: if (!hotspotProc.running && !hotspotActionProc.running) hotspotProc.running = true
+  }
+
+  // While the panel is open, refresh client counts and readings on a slow
+  // cadence (AP station association alone need not emit an NM D-Bus signal).
+  // Gated strictly on the panel being open, so it never runs while idle.
+  Timer {
+    id: openPanelProbe
+    interval: 5000
+    repeat: true
+    running: root.opened
+    onTriggered: {
+      if (!wwanProc.running) wwanProc.running = true
+      if (!hotspotProc.running && !hotspotActionProc.running) hotspotProc.running = true
+    }
+  }
+
   // Poll details while the panel is open so the IP/route header catches up
   // as soon as NetworkManager finishes activating a connection.
   Timer {
@@ -1251,7 +1648,7 @@ Panel {
   Timer {
     id: connectionPhraseTimer
     interval: 2800
-    running: root.opened && !root.restricted && (root.info.type === "ethernet" || (root.info.type === "wifi" && root.canDisconnect))
+    running: root.opened && !root.restricted && (root.info.type === "ethernet" || root.info.type === "wwan" || (root.info.type === "wifi" && root.canDisconnect))
     repeat: true
     onTriggered: connectionPhraseSwap.restart()
   }
@@ -1274,7 +1671,7 @@ Panel {
   Connections {
     target: root
     function onInfoChanged() {
-      if (!(root.info.type === "ethernet" || (root.info.type === "wifi" && root.canDisconnect))) {
+      if (!(root.info.type === "ethernet" || root.info.type === "wwan" || (root.info.type === "wifi" && root.canDisconnect))) {
         connectionPhraseSwap.stop()
         if (panel.loadedContent) panel.loadedContent.heroMeta.opacity = 1.0
       }
@@ -1334,7 +1731,8 @@ Panel {
     text: root.icon
     active: root.restricted
     tooltipText: root.hasCaptivePortal ? Commons.I18n.t("network.signInToNetwork")
-      : (root.restricted ? Commons.I18n.t("network.limitedAccess") : "")
+      : (root.hotspotActive ? Commons.I18n.t("network.sharingPrefix") + " " + (root.hotspotEgress() || Commons.I18n.t("network.noUplink"))
+      : (root.restricted ? Commons.I18n.t("network.limitedAccess") : ""))
 
     onPressed: function(b) {
       if (root.opened) root.close()
@@ -1432,15 +1830,60 @@ Panel {
                 root.focusSection = "header"
                 root.headerIndex = 0
               }
+            } else if (root.canToggleHotspot) {
+              // The hotspot section sits between DNS and cellular, matching
+              // where it renders.
+              root.focusSection = "hotspot"
+              root.clampHotspotIndex()
+            } else if (root.wwanAvailable && root.wwanProfiles.length > 0) {
+              root.focusSection = "cellular"
+              if (root.wwanIndex < 0) root.wwanIndex = 0
+            } else if (root.wifiNetworks.length > 0) {
+              root.focusSection = "wifi"
+              if (root.selectedIndex < 0) root.selectedIndex = 0
+            }
+          } else if (root.focusSection === "hotspot") {
+            // Stacked controls walk vertically; k leaves to DNS only from
+            // the first control, j leaves to cellular/Wi-Fi after the last.
+            if (dy < 0 && root.hotspotIndex > 0) {
+              root.selectHotspotByDelta(-1)
+            } else if (dy < 0) {
+              root.focusSection = "dns"
+            } else if (root.hotspotIndex < root.hotspotSlots().length - 1) {
+              root.selectHotspotByDelta(1)
+            } else if (root.wwanAvailable && root.wwanProfiles.length > 0) {
+              root.focusSection = "cellular"
+              if (root.wwanIndex < 0) root.wwanIndex = 0
+            } else if (root.wifiNetworks.length > 0) {
+              root.focusSection = "wifi"
+              if (root.selectedIndex < 0) root.selectedIndex = 0
+            }
+          } else if (root.focusSection === "cellular") {
+            // One cursor row per profile; k steps up through profiles and
+            // leaves only from the first; j continues down and into Wi-Fi.
+            if (dy < 0 && root.wwanIndex > 0) {
+              root.wwanIndex = Math.max(0, root.wwanIndex - 1)
+            } else if (dy < 0) {
+              root.focusSection = root.canToggleHotspot ? "hotspot" : "dns"
+            } else if (root.wwanIndex < root.wwanProfiles.length - 1) {
+              root.wwanIndex = Math.max(0, Math.min(root.wwanProfiles.length - 1, root.wwanIndex + dy))
             } else if (root.wifiNetworks.length > 0) {
               root.focusSection = "wifi"
               if (root.selectedIndex < 0) root.selectedIndex = 0
             }
           } else {  // wifi
-            // k from the top row escapes back up to the DNS row rather than
-            // wrapping around to the bottom of the list.
+            // k from the top row climbs to the cellular list, then hotspot,
+            // then DNS -- visiting every visible section above it.
             if (dy < 0 && root.selectedIndex <= 0) {
-              root.focusSection = "dns"
+              if (root.wwanAvailable && root.wwanProfiles.length > 0) {
+                root.focusSection = "cellular"
+                root.wwanIndex = Math.max(0, root.wwanProfiles.length - 1)
+              } else if (root.canToggleHotspot) {
+                root.focusSection = "hotspot"
+                root.clampHotspotIndex()
+              } else {
+                root.focusSection = "dns"
+              }
               root.wifiActionFocused = false
             }
             else root.selectByDelta(dy)
@@ -1459,6 +1902,8 @@ Panel {
           else if (root.focusSection === "portal") root.openCaptivePortal()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
+          else if (root.focusSection === "hotspot") root.activateHotspotSelected()
+          else if (root.focusSection === "cellular") root.activateWwanSelected()
           else root.activateSelected()
         }
       }
@@ -1548,6 +1993,23 @@ Panel {
               fontFamily: root.bar.fontFamily
             }
           }
+
+          ToggleSwitch {
+            id: wwanPowerSwitch
+            visible: root.canToggleWwan
+            checked: root.wwan.radio === "enabled"
+            hasCursor: root.wwanHeaderHasCursor
+            foreground: root.bar.foreground
+            Layout.alignment: Qt.AlignVCenter
+            onHovered: function(on) { if (on) root.setHeaderCursor(root.wwanToggleHeaderIndex) }
+            onToggled: root.toggleWwan()
+
+            PanelToolTip {
+              visible: wwanPowerSwitch.containsMouse
+              text: root.wwanToggleHint
+              fontFamily: root.bar.fontFamily
+            }
+          }
         }
 
         Column {
@@ -1570,9 +2032,11 @@ Panel {
               if (root.switchingNetwork) return root.actionSsid || Commons.I18n.t("network.hidden")
               // The HTTP restriction does not undo association. Show the live
               // SSID even before route/details polling has returned anything.
+              if (root.kind === "hotspot") return root.hotspot.ssid || "Hotspot"
               if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
               if (root.info.type === "wifi") return root.info.ssid || "Wi-Fi"
               if (root.info.type === "ethernet") return Commons.I18n.t("network.ethernet")
+              if (root.info.type === "wwan") return root.wwanTitle
               return root.info.iface || (root.kind === "disconnected" ? Commons.I18n.t("network.disconnected") : Commons.I18n.t("network.noConnection"))
             }
             readonly property string detail: root.switchingNetwork ? "" : root.headerDetail()
@@ -1590,6 +2054,13 @@ Panel {
             textFormat: Text.PlainText
             width: parent.width
             text: {
+              // The hotspot branch comes first: NM's own connectivity verdict
+              // describes *this machine's* route, and a hotspot sharing a
+              // working link still reports "limited" whenever a client-shaped
+              // probe is blocked, which is not the AP's state.
+              if (root.kind === "hotspot") {
+                return Commons.I18n.t("network.hotspotSharingHeader") + " " + (root.hotspotEgress() || Commons.I18n.t("network.hotspotNoUplink")).toUpperCase()
+              }
               // The sign-in button right below already says what a portal needs.
               if (root.switchingNetwork) return Commons.I18n.t("network.connecting").toUpperCase()
               if (root.hasCaptivePortal) return ""
@@ -1600,6 +2071,7 @@ Panel {
                 return ""
               }
               if (root.info.type === "ethernet") return root.connectionPhrase.toUpperCase()
+              if (root.info.type === "wwan") return root.connectionPhrase.toUpperCase()
               if (root.kind === "disconnected") return Commons.I18n.t("network.notConnected")
               return ""
             }
@@ -1861,6 +2333,168 @@ Panel {
         }
       }
 
+
+
+      // Hotspot: the one thing this panel turns off the Wi-Fi link for, so it
+      // says so in the body instead of leaving it to a hero pill's tooltip.
+      // The row stays mounted on an AP-capable radio even while the hotspot is
+      // off -- that is where it gets switched on.
+      Column {
+        visible: root.canToggleHotspot
+        width: parent.width
+        spacing: Style.space(6)
+
+        PanelSeparator { foreground: root.bar.foreground }
+
+        PanelSectionHeader {
+          text: Commons.I18n.t("network.hotspot")
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+        }
+
+        Toggle {
+          width: parent.width
+          label: root.hotspotActive ? Commons.I18n.t("network.sharingHotspot") : Commons.I18n.t("network.shareAsHotspot")
+          description: root.hotspotHint
+          checked: root.hotspotActive
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          hasCursor: root.cursorActive && root.focusSection === "hotspot" && root.hotspotIndex === root.hotspotSlotIndex("toggle")
+          onHovered: function(on) {
+            if (!on) return
+            root.cursorActive = true
+            root.focusSection = "hotspot"
+            root.hotspotIndex = Math.max(0, root.hotspotSlotIndex("toggle"))
+          }
+          onClicked: {
+            root.cursorActive = true
+            root.focusSection = "hotspot"
+            root.hotspotIndex = Math.max(0, root.hotspotSlotIndex("toggle"))
+            root.toggleHotspot()
+          }
+        }
+
+        // The share code belongs beside the SSID and address a guest needs.
+        Button {
+          visible: root.canShareHotspotQr
+          width: parent.width
+          text: Commons.I18n.t("network.showHotspotQrCode")
+          iconText: "󰐲"
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          verticalPadding: Style.space(8)
+          bordered: true
+          hasCursor: root.cursorActive && root.focusSection === "hotspot" && root.hotspotIndex === root.hotspotSlotIndex("qr")
+          onHovered: function(on) {
+            if (!on) return
+            root.cursorActive = true
+            root.focusSection = "hotspot"
+            root.hotspotIndex = Math.max(0, root.hotspotSlotIndex("qr"))
+          }
+          onClicked: root.showHotspotQr()
+        }
+
+        GridLayout {
+          visible: root.hotspotActive
+          width: parent.width
+          columns: 4
+          columnSpacing: Style.space(20)
+          rowSpacing: Style.spacing.labelGap
+
+          InfoLabel { text: "SSID" }
+          DetailValue {
+            text: root.hotspot.ssid || "--"
+            copyable: !!root.hotspot.ssid
+            tooltipText: Commons.I18n.t("network.copySsid")
+          }
+          InfoLabel { text: "Clients" }
+          DetailValue { text: String(root.hotspot.clients) }
+
+          InfoLabel { text: "Address" }
+          DetailValue {
+            text: root.hotspot.address || "--"
+            copyable: !!root.hotspot.address
+            tooltipText: Commons.I18n.t("network.copyAddress")
+          }
+          InfoLabel { text: "Sharing" }
+          DetailValue { text: root.hotspotCarrier() || "--" }
+        }
+
+        // These openings are invisible until one is missing, and each failure
+        // looks identical from the client: "connected, no internet". ufw's
+        // default policies are DROP, so a default install lands here on first
+        // use. Name the missing one instead of gesturing at the firewall.
+        Text {
+          width: parent.width
+          visible: root.hotspotBlocked() !== ""
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("network.firewallBlocks") + " " + root.hotspotBlocked() + "."
+          wrapMode: Text.WordWrap
+          color: root.bar.urgent
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        // The fix is a one-off root change, so it asks through polkit rather
+        // than assuming the shell can prompt in a terminal.
+        Button {
+          visible: root.hotspotBlocked() !== ""
+          width: parent.width
+          text: root.forwardAction === "" ? Commons.I18n.t("network.allowClientTraffic") : Commons.I18n.t("network.allowingTraffic")
+          iconText: "󰈀"
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          verticalPadding: Style.space(8)
+          bordered: true
+          enabled: root.forwardAction === ""
+          hasCursor: root.cursorActive && root.focusSection === "hotspot" && root.hotspotIndex === root.hotspotSlotIndex("forward") && root.forwardAction === ""
+          onHovered: function(on) {
+            if (!on) return
+            root.cursorActive = true
+            root.focusSection = "hotspot"
+            root.hotspotIndex = Math.max(0, root.hotspotSlotIndex("forward"))
+          }
+          onClicked: root.allowHotspotForwarding()
+        }
+      }
+
+      // Cellular profiles (only if a modem answered the probe and has
+      // profiles to list; the hero's radio switch still surfaces the modem
+      // itself when there are none).
+      PanelSeparator {
+        visible: root.wwanAvailable && root.wwanProfiles.length > 0
+        foreground: root.bar.foreground
+      }
+
+      Column {
+        visible: root.wwanAvailable && root.wwanProfiles.length > 0
+        width: parent.width
+        spacing: Style.space(6)
+
+        PanelSectionHeader {
+          text: Commons.I18n.t("network.cellular").toUpperCase()
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+        }
+
+        Repeater {
+          model: root.wwanProfiles
+
+          delegate: Item {
+            required property var modelData
+            required property int index
+            width: parent.width
+            height: cellularRow.implicitHeight
+
+            CellularRow {
+              id: cellularRow
+              width: parent.width
+              profile: modelData
+              slotIndex: index
+            }
+          }
+        }
+      }
 
       // Wi-Fi networks (only if a Wi-Fi station is available).
       PanelSeparator {
@@ -2373,6 +3007,117 @@ Panel {
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
           onClicked: root.cancelPasswordPrompt()
+        }
+      }
+    }
+  }
+
+  // One cellular profile row: click toggles between connecting the profile
+  // and dropping the modem's data bearer. No inline editor — APN and SIM
+  // settings belong to nmcli, not the panel. The signal-bars icon mirrors
+  // the wifi rows; the second line carries action status only.
+  component CellularRow: CursorSurface {
+    id: crow
+    required property var profile
+    required property int slotIndex
+
+    readonly property bool isConnected: !!(profile && profile.active)
+    readonly property bool isBusy: root.wwanAction !== ""
+      && (root.wwanAction === (profile ? profile.uuid : "") || root.wwanAction === "device")
+    readonly property bool isSelected: root.focusSection === "cellular" && root.wwanIndex === crow.slotIndex
+
+    readonly property string statusText: {
+      if (root.wwanAction === "radio") return ""
+      if (isBusy && root.wwanAction === "device") return Commons.I18n.t("network.disconnecting")
+      if (isBusy) return Commons.I18n.t("network.connecting")
+      if (isConnected) return Commons.I18n.t("network.connected")
+      if (root.wwan.radio === "disabled") return Commons.I18n.t("network.radioOff")
+      if (root.wwan.state === "registered") return Commons.I18n.t("network.modemRegistered")
+      if (root.wwan.state === "searching") return Commons.I18n.t("network.modemSearching")
+      return ""
+    }
+
+    readonly property color statusColor: {
+      if (isBusy || isConnected) return root.bar.foreground
+      return Qt.darker(root.bar.foreground, 1.5)
+    }
+
+    implicitHeight: crowBody.implicitHeight
+    hasCursor: root.cursorActive && isSelected
+    current: isConnected
+    foreground: root.bar.foreground
+    fill: root.hoverFill
+    currentFill: root.selectedFill
+
+    MouseArea {
+      id: crowMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      acceptedButtons: Qt.LeftButton
+      cursorShape: Qt.PointingHandCursor
+      enabled: root.wwanAction === ""
+
+      // Move the cursor here when the mouse enters; mouse leaving doesn't
+      // clear it (so j/k pick up from where the mouse last was).
+      onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "cellular"; root.wwanIndex = crow.slotIndex }
+
+      onClicked: {
+        if (!crow.profile) return
+        root.cursorActive = true
+        root.focusSection = "cellular"
+        root.wwanIndex = crow.slotIndex
+        root.activateWwanProfile(crow.profile)
+      }
+    }
+
+    Item {
+      id: crowBody
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.leftMargin: Style.space(10)
+      anchors.rightMargin: Style.space(10)
+      implicitHeight: Math.max(crowIcon.implicitHeight, crowInfo.implicitHeight) + Style.spacing.rowPaddingX
+
+      Text {
+        id: crowIcon
+        textFormat: Text.PlainText
+        text: root.wwanIconFor(root.wwan.signal)
+        color: crow.statusColor
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.title
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Column {
+        id: crowInfo
+        spacing: Style.space(1)
+        anchors.left: crowIcon.right
+        anchors.leftMargin: Style.space(10)
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+
+        Text {
+          textFormat: Text.PlainText
+          text: crow.profile ? crow.profile.name : ""
+          color: root.bar.foreground
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
+          width: parent.width
+        }
+        Text {
+          textFormat: Text.PlainText
+          // An empty status collapses on its own: no doLayout lines means
+          // zero height, so there is no separate visible/height dance to
+          // keep the row one line tall (and none of its binding churn).
+          text: crow.statusText
+          color: crow.statusColor
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+          width: parent.width
         }
       }
     }
