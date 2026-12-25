@@ -130,3 +130,9 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+require_quickshell "battery warning confirmation"
+qml_fixture_scratch
+printf '#!/bin/bash\nprintf "%%s\\n" "$1" >> "$OMARCHY_QML_TEST_RESULT.warnings"\n' >"$QML_FIXTURE_TMP/bin/omarchy-battery-low"
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-battery-low"
+run_qml_fixture battery-warning "a second 0% reading gets its own confirmation timer" plugins Commons
