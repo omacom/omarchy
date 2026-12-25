@@ -211,4 +211,39 @@ if (publicManifestMatch) {
 }
 
 assert(errors.length === 0, 'plugin manifests match shell registry contract', errors.join('\n'))
+
+const pluginId = 'acme.reentry'
+const openedPayloads = []
+const initialPayload = '{"first":true}'
+const nestedPayload = '{"first":false}'
+const host = {
+  console,
+  openPanelIds: {},
+  pendingPayloads: {},
+  pluginRegistry: {
+    installedPlugins: { [pluginId]: { kinds: ['overlay'] } },
+    resolveEnabledId: id => id,
+    isEnabled: id => id === pluginId
+  },
+  panelLoaders: {
+    [pluginId]: {
+      item: {
+        open(payload) {
+          openedPayloads.push(payload)
+          if (openedPayloads.length === 1) host.summon(pluginId, nestedPayload)
+        }
+      }
+    }
+  }
+}
+host.shell = host
+const lifecycle = ['isBarWidgetPanelPlugin', 'summon', 'deliverIfLoaded'].map(name => {
+  const match = shellSource.match(new RegExp(String.raw`^  function ${name}\([^\n]*\) \{[\s\S]*?\n  \}`, 'm'))
+  if (!match) fail(`shell lifecycle function ${name} is defined`)
+  return match[0]
+})
+require('vm').runInNewContext(lifecycle.join('\n'), host)
+
+host.summon(pluginId, initialPayload)
+assertDeepEqual(openedPayloads, [initialPayload, nestedPayload], 'self-summon delivers each payload once')
 JS
