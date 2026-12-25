@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-0.31 -0.57 24.72 24.72">
   <title>Antigravity</title>
   <desc>Antigravity's mark on its own, for the titlebar of the terminal it runs in.</desc>
   <defs>

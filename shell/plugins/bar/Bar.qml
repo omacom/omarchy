@@ -82,17 +82,62 @@ Item {
   property color themeContrastForeground: Commons.Color.background
   property color transparentForeground: Commons.Color.bar.text
   property color foreground: themeForeground
-  property color barForeground: useTransparentForeground ? transparentForeground : themeForeground
-  property bool foregroundAnimationEnabled: true
+  // While the Quake console is down, a clear or glassy bar fills in with the
+  // theme background so it reads as the top of the console panel rather than a
+  // strip of dimmed wallpaper, and its text goes back to the theme color. Every
+  // screen's bar fills: the text color is one for the whole bar, like the
+  // wallpaper-contrast color it replaces, so a screen left clear would show
+  // theme text over its wallpaper.
+  //
+  // The monitor the console is open on, from Hyprland's activespecial events,
+  // which land the moment it starts to slide. Moving it between screens can
+  // report the open before the close, so a close only counts for its monitor.
+  property string consoleMonitor: ""
+  readonly property bool consoleShown: consoleMonitor !== ""
+
+  function noteSpecial(workspace, monitorName) {
+    if (workspace === "special:qconsole") consoleMonitor = monitorName
+    else if (monitorName === consoleMonitor) consoleMonitor = ""
+  }
+
+  // 0 with the console up, 1 with it down, on the console's own slide timing
+  // (qconsole.lua: specialWorkspaceIn speed 3, Out speed 2, easeOutQuint, which
+  // Style.easeOut matches). The fill and the text both follow it, with the
+  // bar's and every label's own color fades held off meanwhile: stacked, those
+  // chase each other and leave text trailing well behind the icons.
+  property real consoleBlend: consoleShown ? 1 : 0
+  Behavior on consoleBlend {
+    NumberAnimation {
+      id: consoleBlendAnimation
+      duration: Style.duration(root.consoleShown ? 300 : 200)
+      easing.type: Easing.Bezier
+      easing.bezierCurve: Style.easeOut
+    }
+  }
+  // A binding, so it is already true when the console flips, before any color
+  // moves.
+  readonly property bool consoleFading: consoleBlendAnimation.running || consoleBlend !== (consoleShown ? 1 : 0)
+
+  // Alpha is mixed too, so translucent theme text stays translucent.
+  property color barForeground: useTransparentForeground ? Util.mix(transparentForeground, themeForeground, consoleBlend) : themeForeground
+  property bool foregroundAnimationWanted: true
+  readonly property bool foregroundAnimationEnabled: foregroundAnimationWanted && !consoleFading
   property color background: Commons.Color.bar.background
   readonly property color glassBackground: Qt.rgba(background.r, background.g, background.b, Math.min(background.a, 0.35))
   property color urgent: Commons.Color.bar.active
 
   // A theme change cross-fades the bar's colors. Cycling the background
   // between opaque, glassy and clear jumps, text color included.
-  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on background { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
-  Behavior on urgent { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+  //
+  // Everything on the bar that changes color with the theme or the wallpaper
+  // moves on this one fade: text, icons, fill and mist. Widgets take
+  // barForeground as it comes and add no fade of their own to it, which
+  // would chase this one and trail behind.
+  readonly property int colorFadeDuration: Style.duration(250)
+  readonly property int colorFadeEasing: Easing.OutCubic
+  Behavior on barForeground { enabled: root.foregroundAnimationEnabled; ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on background { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  Behavior on urgent { ColorAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
   property var tooltipTarget: null
   property var pendingTooltipTarget: null
   property string tooltipText: ""
@@ -110,6 +155,14 @@ Item {
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
       if (slot && slot.activeItem === owner) return BarModel.navigationRegions(slot.region).join(" ")
+    }
+    return ""
+  }
+
+  function popoutAlignOf(owner) {
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slot && slot.activeItem === owner) return BarModel.popoutAlign(slot.region, slot.trayHostRegion)
     }
     return ""
   }
@@ -379,6 +432,7 @@ Item {
       _switchPanelFrom: function(owner, direction) { return root.switchPanelFrom(owner, direction) },
       _notePopoutCard: function(card) { root.notePopoutCard(card) },
       _popoutCardFor: function(owner) { return root.popoutCardFor(owner) },
+      _popoutAlignOf: function(owner) { return root.popoutAlignOf(owner) },
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },
       _moduleWidgets: function(requestedId) {
         return String(requestedId || "") === String(moduleName || "")
@@ -491,8 +545,10 @@ Item {
     centerBoxes = centerBoxes.filter(function(item) { return item !== box })
   }
 
-  // The center box drawn on a bar surface. Each surface declares one in the
-  // middle of the bar and one beside the right section, and draws one of them.
+  // The center box on a bar surface. Each surface declares one in the middle
+  // of the bar and one beside the right section, and activates one of them.
+  // Kept even while crowding hides it so drop targeting still knows the notch
+  // boundary between the two sides.
   function centerBoxFor(window) {
     for (var i = 0; i < centerBoxes.length; i++) {
       var box = centerBoxes[i]
@@ -516,6 +572,18 @@ Item {
     }
   }
 
+  // Where centerBegin's inner end is along the bar, in scene coordinates,
+  // where it isn't at the box (around a display notch), or undefined.
+  function centerBeginEdge(box) {
+    if (!box || !(box.beginGap > 0)) return undefined
+    try {
+      var point = box.mapToItem(null, 0, 0)
+      return (root.vertical ? point.y : point.x) - box.beginGap
+    } catch (e) {
+      return undefined
+    }
+  }
+
   function debugBarGeometry() {
     var out = []
     for (var i = 0; i < moduleSlots.length; i++) {
@@ -533,7 +601,7 @@ Item {
         y: Math.round(point.y),
         width: Math.round(slot.width),
         height: Math.round(slot.height),
-        visible: slot.visible === true && slot.width > 0 && slot.height > 0,
+        visible: BarModel.isDrawnSlot(slot),
         itemVisible: slot.activeItem.visible === true,
         itemWidth: Math.round(slot.activeItem.implicitWidth || 0),
         itemHeight: Math.round(slot.activeItem.implicitHeight || 0)
@@ -708,6 +776,23 @@ Item {
     if (activePopout === owner) activePopout = null
   }
 
+  function closePopouts() {
+    var popouts = activePopout ? [activePopout] : []
+    for (var i = 0; i < widgetHosts.length; i++) {
+      var host = widgetHosts[i]
+      var widget = host && host.activeItem
+      if (widget && widget.opened === true && popouts.indexOf(widget) === -1) popouts.push(widget)
+    }
+    for (var j = 0; j < popouts.length; j++) {
+      var popout = popouts[j]
+      try {
+        if (popout && typeof popout.close === "function") popout.close()
+      } catch (error) {
+        console.warn("bar popout close() threw:", error)
+      }
+    }
+  }
+
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
 
@@ -841,7 +926,7 @@ Item {
           if (!slot || slot.region !== regions[r] || slot.moduleName !== id) continue
           if (window && !sameWindow(slotWindow(slot), window)) continue
           var item = slot.activeItem
-          if (!item || item.visible !== true || slot.visible !== true || slot.width <= 0 || slot.height <= 0) continue
+          if (!item || item.visible !== true || !BarModel.isDrawnSlot(slot)) continue
           if (typeof item.open !== "function" || typeof item.close !== "function" || item.opened === undefined) continue
           slots.push(slot)
           break
@@ -857,11 +942,21 @@ Item {
   // Nth panel icon the user can see rather than the Nth layout entry.
   // One-based, because it exists for hotkeys; anything else lands on no slot.
   //
-  // Counting any bar surface is enough: every monitor lays its bar out from the
-  // one layout, and summoning the id routes through pickPanelSlot, which opens
-  // the focused monitor's copy whichever surface was counted.
+  // Count the focused monitor's bar when it has one, since notch crowding can
+  // hide center sections on that screen alone; fall back to any bar surface
+  // when the focused monitor has no bar of its own.
+  function focusedBarWindow() {
+    var focused = focusedScreenName()
+    if (!focused) return null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (slotScreenName(slot) === focused) return slotWindow(slot)
+    }
+    return null
+  }
+
   function panelWidgetIdAt(region, index) {
-    var slots = panelNavigationSlots(String(region || ""), null)
+    var slots = panelNavigationSlots(String(region || ""), focusedBarWindow())
     var slot = slots[Math.round(Number(index)) - 1]
     return slot ? String(slot.moduleName || "") : ""
   }
@@ -956,6 +1051,13 @@ Item {
     return true
   }
 
+  // Whether summonBarWidget would open something worth seeing. A panel whose
+  // hardware can be missing says so with panelAvailable.
+  function canSummonBarWidget(pluginId) {
+    var item = findPanelWidget(pluginId)
+    return !!item && item.panelAvailable !== false
+  }
+
   function hideBarWidget(pluginId) {
     var item = findPanelWidget(pluginId)
     if (!item || typeof item.close !== "function") return false
@@ -1030,7 +1132,7 @@ Item {
     var candidates = []
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (!slot || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
       if (sourceWindow && !root.sameWindow(root.slotWindow(slot), sourceWindow)) continue
       if (slot.region === "tray" && !intoTraySection) continue
       if (intoTraySection && slot.hostsTraySection) traySlot = slot
@@ -1058,7 +1160,17 @@ Item {
     if (drawer) return drawer
     var onBar = candidates.filter(function(row) { return row.region !== "tray" })
     var box = sourceWindow ? root.centerBoxFor(sourceWindow) : null
-    return BarModel.centerDropTarget(onBar, root.centerBoxDropRect(box), scenePoint, root.vertical, sourceSlot)
+    return BarModel.centerDropTarget(
+      onBar,
+      root.centerBoxDropRect(box),
+      scenePoint,
+      root.vertical,
+      sourceSlot,
+      root.centerBeginEdge(box),
+      box ? box.allowBegin : true,
+      box ? box.allowEnd : true,
+      box ? box.enabled : true
+    )
   }
 
   // Where a drop lands in the tray's drawer section on a bar surface, in
@@ -1156,7 +1268,7 @@ Item {
     var drawn = {}
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
-      if (slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
+      if (slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0 && sameWindow(slotWindow(slot), window)) drawn[slot.widgetKey] = true
     }
     return drawn
   }
@@ -1450,7 +1562,7 @@ Item {
     var nextTransparent = value === true
     requestedTransparent = nextTransparent
     if (!nextTransparent) {
-      foregroundAnimationEnabled = false
+      foregroundAnimationWanted = false
       useTransparentForeground = false
       barMist = false
       transparent = false
@@ -1464,7 +1576,7 @@ Item {
 
   function restoreForegroundAnimation() {
     Qt.callLater(function() {
-      Qt.callLater(function() { root.foregroundAnimationEnabled = true })
+      Qt.callLater(function() { root.foregroundAnimationWanted = true })
     })
   }
 
@@ -1478,6 +1590,103 @@ Item {
 
   property bool transparentForegroundRefreshPending: false
 
+  // A theme or background switch holds a still of the outgoing wallpaper over
+  // the desktop while the new one loads underneath, then reveals it, on its
+  // first intro frame where it has an intro. The bar's text color and mist
+  // belong to what is on screen, so they keep to the old wallpaper until the
+  // reveal and move to the new one's with it, in one motion. Two wallpapers
+  // that both want the mist never see it leave.
+  readonly property bool backgroundCovered: !!shell && !!shell.bootIntro && shell.bootIntro.themeToken !== ""
+  onBackgroundCoveredChanged: settleTransparentForeground()
+
+  // What an answer is for: the theme's colors, the bar's edge, and the
+  // wallpaper, counted by its changes. An answer is used only while all of
+  // it still stands (settleTransparentForeground). Widgets that shift while
+  // it is worked out do not void it: it is used, and refined by asking again
+  // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
+  property int wallpaperSerial: 0
+  function sampleKey() {
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+  }
+  // The key and widget stretches last asked with, and the answer once in.
+  property string sampledKey: ""
+  property string sampledSpans: ""
+  property string sampledAnswer: ""
+
+  // Uses the answer in hand once the wallpaper it is for is on screen, or
+  // asks again where it has been overtaken. A background change keeps the
+  // theme, so the answer worked out under the cover is ready the moment the
+  // reveal starts. A theme change brings new colors at the reveal, and asks
+  // then.
+  function settleTransparentForeground() {
+    if (backgroundCovered || !requestedTransparent) return
+    if (sampledKey !== sampleKey()) refreshTransparentForeground()
+    else if (sampledAnswer) applyTransparentForeground(sampledAnswer)
+  }
+
+  // The stretches of the bar that hold widgets, as "start-end" fractions of
+  // its length, neighbours joined. omarchy-bar-text-color checks the wallpaper
+  // behind each on its own, so a busy patch under the clock gets the mist
+  // though the strip as a whole reads fine.
+  function widgetSpans() {
+    var spans = []
+    // The wallpaper is sampled as one screen shows it, so the widgets are
+    // read from one screen's bar: another's may be laid out differently.
+    var screen = null
+    for (var i = 0; i < moduleSlots.length; i++) {
+      var slot = moduleSlots[i]
+      if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
+      // Widgets in the tray's drawer are covered by the tray's own slot
+      // while it is open, and clipped away while it is shut.
+      if (slot.region === "tray") continue
+      var win = slotWindow(slot)
+      // A bar turning between horizontal and vertical keeps its old surface
+      // for a moment, and its length then is not the bar's.
+      if (!win || win.surfaceVertical !== vertical) continue
+      if (!screen) screen = win.screen
+      else if (!sameScreen(win.screen, screen)) continue
+      var length = vertical ? win.height : win.width
+      if (length <= 0) continue
+      var point = slot.mapToItem(null, 0, 0)
+      var start = (vertical ? point.y : point.x) / length
+      var end = start + (vertical ? slot.height : slot.width) / length
+      if (end <= start || end <= 0 || start >= 1) continue
+      spans.push([Math.max(0, start), Math.min(1, end)])
+    }
+    spans.sort(function(a, b) { return a[0] - b[0] })
+    var joined = []
+    for (var j = 0; j < spans.length; j++) {
+      var last = joined[joined.length - 1]
+      if (last && spans[j][0] - last[1] <= 0.02) last[1] = Math.max(last[1], spans[j][1])
+      else joined.push(spans[j])
+    }
+    // To a hundredth of the bar: its windows are a tenth of it wide, and a
+    // widget a few pixels wider is not worth asking again for. Rounded
+    // outward, so a small widget on a wide bar keeps a stretch of its own.
+    return joined.map(span => (Math.floor(span[0] * 100) / 100).toFixed(2) + "-" + (Math.ceil(span[1] * 100) / 100).toFixed(2)).join(",")
+  }
+
+  // Widgets load and settle after the color is first asked for, and come,
+  // go and change size afterwards. Each such change (noteWidgetsMoved) waits
+  // for the layout to come to rest, then asks anew if the stretches moved.
+  function noteWidgetsMoved() {
+    if (requestedTransparent) widgetSpansTimer.restart()
+  }
+  // A tray drawer slid open widens its section only until the pointer leaves,
+  // and a mist that came and went with it would be a flicker. Shutting moves
+  // the widgets again, back to where they were asked about.
+  function trayDrawerOut() {
+    return moduleSlots.some(slot => slot && slot.activeItem && slot.activeItem.revealExtent > 0)
+  }
+  onModuleSlotsChanged: noteWidgetsMoved()
+  Timer {
+    id: widgetSpansTimer
+    interval: 300
+    onTriggered: {
+      if (root.requestedTransparent && !root.trayDrawerOut() && root.widgetSpans() !== root.sampledSpans) root.scheduleTransparentForegroundRefresh()
+    }
+  }
+
   function refreshTransparentForeground() {
     if (!requestedTransparent) return
     if (transparentForegroundProc.running) {
@@ -1485,13 +1694,19 @@ Item {
       return
     }
     transparentForegroundRefreshPending = false
+    transparentForegroundTimer.stop()
 
+    sampledKey = sampleKey()
+    sampledSpans = widgetSpans()
+    sampledAnswer = ""
     transparentForegroundProc.command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
       colorHex(root.themeForeground),
-      colorHex(root.themeContrastForeground)
+      colorHex(root.themeContrastForeground),
+      "--spans",
+      sampledSpans
     ]
     transparentForegroundProc.running = true
   }
@@ -1524,30 +1739,8 @@ Item {
         var useMist = value === "mist"
         if (!useMist && !/^#[0-9A-Fa-f]{6}$/.test(value)) return
 
-        // Jump when entering clear mode from opaque/glassy or at startup, but
-        // cross-fade when switching wallpapers on an already-clear bar so the
-        // text color glides with the mist fade.
-        var animateForeground = root.transparent && !root.starting
-        root.starting = false
-        if (!animateForeground) root.foregroundAnimationEnabled = false
-        if (useMist) {
-          root.transparentForeground = root.themeForeground
-          if (root.requestedTransparent) {
-            root.glassy = false
-            root.barMist = true
-            root.useTransparentForeground = false
-            root.transparent = true
-          }
-        } else {
-          root.transparentForeground = value
-          if (root.requestedTransparent) {
-            root.glassy = false
-            root.barMist = false
-            root.useTransparentForeground = true
-            root.transparent = true
-          }
-        }
-        if (!animateForeground) root.restoreForegroundAnimation()
+        root.sampledAnswer = value
+        root.settleTransparentForeground()
       }
     }
     onExited: {
@@ -1558,13 +1751,34 @@ Item {
     }
   }
 
+  function applyTransparentForeground(value) {
+    var useMist = value === "mist"
+    // Jump when entering clear mode from opaque/glassy or at startup, but
+    // cross-fade when switching wallpapers on an already-clear bar so the
+    // text color glides with the mist fade.
+    var animateForeground = root.transparent && !root.starting
+    root.starting = false
+    if (!animateForeground) root.foregroundAnimationWanted = false
+    root.transparentForeground = useMist ? root.themeForeground : value
+    if (root.requestedTransparent) {
+      root.glassy = false
+      root.barMist = useMist
+      root.useTransparentForeground = !useMist
+      root.transparent = true
+    }
+    if (!animateForeground) root.restoreForegroundAnimation()
+  }
+
   // FileView also fires for any change in its path's parent directory, so watch
   // a path inside current/: every plugin writes to ~/.local/state/omarchy.
   FileView {
     path: root.stateHome + "/omarchy/current/theme"
     watchChanges: true
     printErrors: false
-    onFileChanged: root.scheduleTransparentForegroundRefresh()
+    onFileChanged: {
+      root.wallpaperSerial += 1
+      root.scheduleTransparentForegroundRefresh()
+    }
   }
 
   function runProcess(process) {
@@ -1676,6 +1890,9 @@ Item {
         Hyprland.refreshToplevels()
         Hyprland.refreshWorkspaces()
       } else if (name === "activespecial") {
+        var data = String(event.data || "")
+        var comma = data.lastIndexOf(",")
+        root.noteSpecial(data.slice(0, comma), data.slice(comma + 1))
         Hyprland.refreshMonitors()
       }
     }
@@ -1699,7 +1916,7 @@ Item {
   function drawn() {
     return panels.instances.every(panel => panel.presented) &&
       (layoutWidgets.keys.length === 0 ||
-        moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
+        moduleSlots.some(slot => slot && slot.enabled && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
 
   Variants {
@@ -1746,18 +1963,20 @@ Item {
   // softens only the wallpaper and never clouds tiled or floating windows.
   // Stays mapped (empty) while in clear mode so fading in never loses its
   // opening frames to a ~150ms Wayland layer-surface remap.
+  // How much of the mist is up, 0 to 1, moving with the text it sits behind
+  // on the bar's one color fade. It is tinted with the bar's fill color. A
+  // background switch's cover sits above the mist windows and draws the mist
+  // itself from these (BackgroundIntro).
+  property real mistLevel: barMist && !barHidden ? 1 : 0
+  Behavior on mistLevel { NumberAnimation { duration: root.colorFadeDuration; easing.type: root.colorFadeEasing } }
+  function mistDepthFor(screen) {
+    return Math.round(thicknessFor(screen) * 1.5)
+  }
+
   component BarMistPanel: PanelWindow {
     id: mistWindow
 
-    readonly property int depth: Math.round(root.thicknessFor(screen) * 1.5)
-    readonly property bool shown: root.barMist && !root.barHidden
-    property real mistOpacity: shown ? 1 : 0
-    Behavior on mistOpacity {
-      NumberAnimation {
-        duration: Style.duration(mistWindow.shown ? 180 : 156)
-        easing.type: Easing.OutCubic
-      }
-    }
+    readonly property int depth: root.mistDepthFor(screen)
 
     visible: root.requestedTransparent && !root.barHidden
     color: "transparent"
@@ -1778,28 +1997,20 @@ Item {
     implicitWidth: root.vertical ? depth : 0
     implicitHeight: root.vertical ? 0 : depth
 
-    Rectangle {
-      id: mistFill
-      visible: mistWindow.mistOpacity > 0
+    EdgeMist {
+      visible: root.mistLevel > 0
       anchors.fill: parent
-      opacity: mistWindow.mistOpacity
-      readonly property bool near: root.position === "top" || root.position === "left"
-      gradient: Gradient {
-        orientation: root.vertical ? Gradient.Horizontal : Gradient.Vertical
-        GradientStop { position: 0.00; color: Util.alpha(root.background, mistFill.near ? 0.62 : 0.00) }
-        GradientStop { position: 0.14; color: Util.alpha(root.background, mistFill.near ? 0.61 : 0.02) }
-        GradientStop { position: 0.28; color: Util.alpha(root.background, mistFill.near ? 0.54 : 0.10) }
-        GradientStop { position: 0.42; color: Util.alpha(root.background, mistFill.near ? 0.40 : 0.24) }
-        GradientStop { position: 0.58; color: Util.alpha(root.background, mistFill.near ? 0.24 : 0.40) }
-        GradientStop { position: 0.72; color: Util.alpha(root.background, mistFill.near ? 0.10 : 0.54) }
-        GradientStop { position: 0.86; color: Util.alpha(root.background, mistFill.near ? 0.02 : 0.61) }
-        GradientStop { position: 1.00; color: Util.alpha(root.background, mistFill.near ? 0.00 : 0.62) }
-      }
+      opacity: root.mistLevel
+      tint: root.background
+      edge: root.position
     }
   }
 
   component BarPanel: PanelWindow {
     id: barWindow
+
+    onWidthChanged: root.noteWidgetsMoved()
+    onHeightChanged: root.noteWidgetsMoved()
 
     // Hiding parks the bar just past its screen edge instead of unmapping it.
     // Unmapping frees the layer surface and the whole scene graph, so every
@@ -1842,7 +2053,10 @@ Item {
 
     readonly property var panelMode: root.panelModeFor(screen)
 
-    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
+    readonly property bool centerBesideRight: BarModel.centerBesideRight(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode, Style.bar.notchWidth)
+    // The width of a display notch of known width in the middle of the bar, or
+    // 0. The center sections split around it.
+    readonly property real notchSpan: BarModel.notchSpan(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode, Style.bar.notchWidth)
 
     readonly property bool cutoutPending: BarModel.cutoutPending(root.displayCutouts, root.position, screen.name, screen.width, screen.height, screen.devicePixelRatio, panelMode)
     property bool cutoutWaitOver: false
@@ -2028,6 +2242,16 @@ Item {
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
       }
 
+      // Fills a clear or glassy bar with the theme background while the Quake
+      // console is down, along the same blend as the text (consoleBlend), so
+      // the bar settles as the panel lands and clears as it retracts.
+      Rectangle {
+        anchors.fill: parent
+        color: root.background
+        visible: opacity > 0 && (root.transparent || root.glassy)
+        opacity: root.consoleBlend
+      }
+
       Loader {
         anchors.fill: parent
         sourceComponent: root.vertical ? verticalBar : horizontalBar
@@ -2124,9 +2348,13 @@ Item {
           window: barWindow
           pool: horizontalPool
           drawn: !barWindow.centerBesideRight
+          notchSpan: barWindow.notchSpan
+          leftEnd: leftModules.x + leftModules.width + Style.space(4)
+          rightStart: rightModules.x - Style.space(4)
         }
 
         LeftModules {
+          id: leftModules
           window: barWindow
           pool: horizontalPool
           anchors.left: parent.left
@@ -2143,8 +2371,8 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
         }
 
-        // Where a display notch covers the middle of the bar, the center
-        // sections run on just left of the right one. They keep their regions,
+        // Where a display notch of unknown width covers the middle of the
+        // bar, the center sections run on just left of the right one. They keep their regions,
         // so settings pushes, drag and drop, and panel routing still address
         // them. The gap lets a drop at the seam land in the section the pointer
         // is nearer to.
@@ -2467,6 +2695,11 @@ Item {
     // False where a display notch has moved the center sections beside the
     // right one.
     property bool drawn: true
+    // A display notch's width in the middle of the bar, which the center
+    // sections split around.
+    property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
 
     CenterGestureArea { anchors.fill: parent }
 
@@ -2475,13 +2708,19 @@ Item {
       window: centerRoot.window
       pool: centerRoot.pool
       active: centerRoot.drawn
+      notchSpan: centerRoot.notchSpan
+      leftEnd: centerRoot.leftEnd
+      rightStart: centerRoot.rightStart
     }
   }
 
   // The center box and the two sections hanging off its edges. In the middle
   // of the bar the box is centered, and centerBegin and centerEnd grow away
-  // from it. Beside the right section the three run on as one, growing toward
-  // the start of the bar. Placed by hand rather than by a Row or Column, which
+  // from it. Around a display notch, centerBegin ends at its left edge and the
+  // box and centerEnd start at its right one, growing away from it, so moving
+  // a widget between the sections moves it across the notch. Beside the right
+  // section the three run on as one, growing toward the start of the bar.
+  // Placed by hand rather than by a Row or Column, which
   // cannot center one child and hang the others off it.
   component CenterSections: Item {
     id: sections
@@ -2492,23 +2731,69 @@ Item {
     // shows nothing.
     property bool active: true
     property bool besideRight: false
+    property real notchSpan: 0
+    property real leftEnd: 0
+    property real rightStart: width
+    // Around a notch, the room each side keeps clear of its edge.
+    readonly property bool aroundNotch: !root.vertical && !besideRight && notchSpan > 0
+    readonly property real notchStart: Math.round((width - notchSpan) / 2) - Style.space(4)
+    readonly property real notchEnd: Math.round((width + notchSpan) / 2) + Style.space(4)
+    readonly property bool dragHere: active && !!root.barDragSource && root.sameWindow(root.barDragWindow, window)
+
+    // Keep measuring crowded sections. Making a list invisible releases its
+    // widgets, shrinking it to zero and making it fit again on the next frame.
+    // Hold the fit steady while a drag is opening spacers on this bar so a
+    // spacer cannot hide its own section and yank the drop target out from
+    // under the pointer.
+    readonly property var liveFit: aroundNotch ? BarModel.notchFit(notchStart - leftEnd, rightStart - notchEnd, beginList.width, centerBox.width, endList.width) : null
+    property var fit: null
+
+    function sameFit(a, b) {
+      if (a === b) return true
+      if (!a || !b) return false
+      return a.begin === b.begin && a.box === b.box && a.end === b.end
+    }
+
+    function syncFit(force) {
+      if (!force && aroundNotch && dragHere && fit !== null) return
+      var next = liveFit
+      if (!sameFit(fit, next)) {
+        fit = next
+        if (dragHere) root.clearBarDrag()
+      }
+    }
+
+    Component.onCompleted: syncFit(true)
+    onAroundNotchChanged: syncFit(true)
+    onWidthChanged: syncFit(true)
+    onNotchSpanChanged: {
+      syncFit(true)
+      root.noteWidgetsMoved()
+    }
+    onDragHereChanged: syncFit(false)
+    onLiveFitChanged: syncFit(false)
+    onFitChanged: root.noteWidgetsMoved()
 
     implicitWidth: root.vertical ? root.barSize : beginList.width + centerBox.width + endList.width
     implicitHeight: root.vertical ? beginList.height + centerBox.height + endList.height : root.barSize
 
     ModuleList {
       id: beginList
+      enabled: !sections.fit || sections.fit.begin
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerBegin : []
       window: sections.active ? sections.window : null
       pool: sections.pool
       region: "centerBegin"
       fixedEdge: "end"
-      x: root.vertical ? Math.round((sections.width - width) / 2) : centerBox.x - width
+      x: root.vertical ? Math.round((sections.width - width) / 2) : (sections.aroundNotch ? sections.notchStart - width : centerBox.x - width)
       y: root.vertical ? centerBox.y - height : Math.round((sections.height - height) / 2)
     }
 
     ModuleList {
       id: endList
+      enabled: !sections.fit || sections.fit.end
+      opacity: enabled ? 1 : 0
       keys: sections.active ? root.layoutWidgets.sections.centerEnd : []
       window: sections.active ? sections.window : null
       pool: sections.pool
@@ -2520,12 +2805,17 @@ Item {
 
     CenterBox {
       id: centerBox
+      enabled: !sections.fit || sections.fit.box
+      opacity: enabled ? 1 : 0
       window: sections.window
       pool: sections.pool
       active: sections.active
-      fixedEdge: sections.besideRight ? "end" : "center"
+      fixedEdge: sections.besideRight ? "end" : (sections.aroundNotch ? "start" : "center")
+      beginGap: sections.aroundNotch ? sections.notchEnd - sections.notchStart : 0
+      allowBegin: beginList.enabled
+      allowEnd: endList.enabled
       crossSize: root.vertical ? sections.width : sections.height
-      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : Math.round((sections.width - width) / 2))
+      x: root.vertical ? 0 : (sections.besideRight ? beginList.width : (sections.aroundNotch ? sections.notchEnd : Math.round((sections.width - width) / 2)))
       y: root.vertical ? Math.round((sections.height - height) / 2) : 0
     }
   }
@@ -2543,6 +2833,12 @@ Item {
     property var pool: null
     property bool active: true
     property string fixedEdge: "center"
+    // How far before the box centerBegin's inner end is, across a display
+    // notch, or 0 where centerBegin meets the box.
+    property real beginGap: 0
+    // False when crowding hides the neighbouring section, keeping drops out of it.
+    property bool allowBegin: true
+    property bool allowEnd: true
     // The bar's thickness: the least length along the bar a drop into the
     // box reaches.
     property real crossSize: 0
@@ -2570,7 +2866,7 @@ Item {
     }
 
     DropOutline {
-      visible: box.dragHere
+      visible: box.dragHere && box.enabled
       length: box.extent
       dropInto: box.dropInto
       x: root.vertical ? Math.round((box.width - across) / 2) : 0
@@ -2733,6 +3029,7 @@ Item {
     // The widgets the list shows, by their keys (root.layoutWidgets).
     property var keys: []
     property string region: ""
+    property string trayHostRegion: ""
     // The edge of each module that stays put when the module grows: the side
     // this list is anchored by. The centered box grows both ways.
     property string fixedEdge: "center"
@@ -2785,6 +3082,7 @@ Item {
             required property var modelData
             widgetKey: modelData.key
             region: moduleListRoot.region
+            trayHostRegion: moduleListRoot.trayHostRegion
             fixedEdge: BarModel.slotEdge(moduleListRoot.keys.length, moduleListRoot.keys.indexOf(modelData.key), moduleListRoot.fixedEdge, moduleListRoot.firstEdge, moduleListRoot.lastEdge)
             pool: moduleListRoot.pool
             window: moduleListRoot.window
@@ -2917,6 +3215,8 @@ Item {
     parent: owner ? owner.widgetHolder : pool
     width: widgetWidth
     height: widgetHeight
+    onWidgetWidthChanged: root.noteWidgetsMoved()
+    onWidgetHeightChanged: root.noteWidgetsMoved()
 
     Component.onCompleted: {
       if (pool) pool.addHost(host)
@@ -2930,6 +3230,7 @@ Item {
     // Waiting in the pool, it keeps the edge it had, so a widget handed from
     // one section to another hears only of the edge it lands with.
     onOwnerChanged: {
+      root.noteWidgetsMoved()
       if (!owner) {
         unplaced.restart()
         return
@@ -3026,6 +3327,7 @@ Item {
 
     property string widgetKey: ""
     property string region: ""
+    property string trayHostRegion: ""
     property string fixedEdge: "center"
     property var pool: null
     // The bar surface its section is drawn on.
@@ -3228,6 +3530,7 @@ Item {
     }
     Binding { target: traySectionLoader.item; property: "window"; value: slot.window }
     Binding { target: traySectionLoader.item; property: "pool"; value: slot.pool }
+    Binding { target: traySectionLoader.item; property: "trayHostRegion"; value: slot.region }
     // Its widgets grow from the edge the tray anchors the section by.
     Binding { target: traySectionLoader.item; property: "fixedEdge"; value: slot.hostsTraySection && slot.activeItem.sectionEdge || "center" }
 

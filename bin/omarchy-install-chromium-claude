@@ -11,6 +11,8 @@ fi
 
 EXTENSION_ID="fcoeoabgfenejglbffodgkkbkcdhcgfn"
 EXTENSION_JSON='{ "external_update_url": "https://clients2.google.com/service/update2/crx" }'
+# The path etc/sudoers.d/omarchy-chromium-claude names. The privileged half
+# always runs from there, so the rule matches even from a dev-linked checkout.
 PACKAGED_PATH=/usr/bin/omarchy-install-chromium-claude
 
 # Brave and Brave Origin share Chromium's external extension directory.
@@ -36,7 +38,10 @@ if (( EUID == 0 )); then
   for dir in "${EXTENSION_DIRS[@]}"; do
     printf '%s\n' "$EXTENSION_JSON" | install -D -m 0644 /dev/stdin "$dir/$EXTENSION_ID.json"
   done
-elif [[ -t 0 ]]; then
+elif [[ -t 0 ]] || sudo -n -l -l "$PACKAGED_PATH" 2>/dev/null | grep -q '!authenticate'; then
+  # The long listing prints the matched entry's tags, so !authenticate is the
+  # passwordless grant in etc/sudoers.d/omarchy-chromium-claude, not the
+  # blanket %wheel rule. Without it, and without a terminal, polkit asks.
   exec sudo "$PACKAGED_PATH"
 else
   exec pkexec "$PACKAGED_PATH"
