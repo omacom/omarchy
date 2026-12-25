@@ -62,6 +62,7 @@ pass "package removal propagates transaction failures"
 mkdir "$test_tmp/dialog-bin"
 printf '#!/bin/bash\necho asked >>"$TEST_TMP/asked"\nexec "$@"\n' >"$test_tmp/dialog-bin/pkexec"
 printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app || echo "pacman $*" >>"$TEST_TMP/order"\n' >"$test_tmp/dialog-bin/pacman"
+printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
 chmod +x "$test_tmp/dialog-bin"/*
 if (( EUID != 0 )); then
   WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-drop" \
@@ -69,6 +70,12 @@ if (( EUID != 0 )); then
   [[ $(<"$test_tmp/asked") == asked && $(<"$test_tmp/order") == $'before\npacman -Rns --noconfirm app\nafter' ]] ||
     fail "one password covers a removal and its cleanup" "$(<"$test_tmp/order")"
   pass "one password covers a removal and its cleanup"
+
+  OMARCHY_SUDO_REASON="Uninstall App" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+    "$ROOT/bin/omarchy-pkg-drop" app </dev/null
+  [[ $(<"$test_tmp/expected") == "$test_tmp/dialog-bin/pacman -Rns --noconfirm app"$'\nUninstall App' ]] ||
+    fail "the password dialog is told what it's for" "$(<"$test_tmp/expected")"
+  pass "the password dialog is told what it's for"
 fi
 
 # The menu's removals say how they went once, and nothing when dismissed.
@@ -76,9 +83,23 @@ printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/oma
 printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
 chmod +x "$test_tmp/dialog-bin"/*
 remove_app() { PATH="$test_tmp/dialog-bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-remove-app" "$@"; }
+export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
+db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
+mkdir -p "$db"/{app,dep,kept}-1.0-1
+printf '%%SIZE%%\n440000000\n\n' >"$db/app-1.0-1/desc"
+printf '%%SIZE%%\n10000000\n\n' >"$db/dep-1.0-1/desc"
+printf '%%SIZE%%\n2000000000\n\n' >"$db/kept-1.0-1/desc"
+remove_app "My App" rm -r "$db/app-1.0-1" "$db/dep-1.0-1"
+[[ $(<"$test_tmp/cards") == *"remove.done My App --body-text remove.returned 450 MB" ]] || fail "a removal says how much space it returned" "$(<"$test_tmp/cards")"
+pass "a removal says how much space it returned"
+rm "$test_tmp/cards"
+rm -r "$db/kept-1.0-1"
 remove_app "My App" true
 ! remove_app "My App" bash -c 'exit 126' || fail "a dismissed removal keeps its status"
 ! remove_app "My App" bash -c 'echo no; echo why; exit 1' || fail "a failed removal keeps its status"
+! remove_app "My App" bash -c "echo \":: removing app breaks dependency 'app' required by other\"; exit 1" || fail "a blocked removal keeps its status"
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text remove.neededBy other" ]] || fail "a blocked removal names what needs the app" "$(<"$test_tmp/cards")"
+sed -i '$d' "$test_tmp/cards"
 [[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == *"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == *"remove.failed My App --body-text why" ]] ||
   fail "a removal sends one notification" "$(<"$test_tmp/cards")"
 pass "a removal sends one notification, and none when dismissed"

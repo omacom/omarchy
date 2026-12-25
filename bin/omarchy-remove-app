@@ -12,14 +12,37 @@ fi
 name=$1
 shift
 
+# What every installed package takes up, from pacman's own records.
+installed_size() {
+  awk '/^%SIZE%$/ { getline; size += $0 } END { printf "%.0f", size }' "${OMARCHY_PACMAN_ROOT:-}"/var/lib/pacman/local/*/desc 2>/dev/null
+}
+
+size_before=$(installed_size)
+
 # This is the one notification, so a web app's removal doesn't send its own.
-output=$(OMARCHY_REMOVE_NOTIFY=false "$@" 2>&1 </dev/null)
+output=$(OMARCHY_REMOVE_NOTIFY=false OMARCHY_SUDO_REASON="$(omarchy-i18n remove.reason "$name")" "$@" 2>&1 </dev/null)
 status=$?
 
 if (( status == 0 )); then
-  omarchy-notification-send -g 󰄬 "$(omarchy-i18n remove.done "$name")"
+  # The dependencies that went along count too. A web app has no package, so there is no size to give.
+  body=()
+  size_after=$(installed_size)
+  returned=$(( ${size_before:-0} - ${size_after:-0} ))
+  if (( returned >= 100000 )); then
+    read -r value unit < <(LC_ALL=C awk -v size="$returned" 'BEGIN {
+      unit = size >= 1e9 ? "GB" : "MB"
+      value = size / (size >= 1e9 ? 1e9 : 1e6)
+      printf (value >= 10 ? "%.0f %s\n" : "%.1f %s\n"), value, unit
+    }')
+    body=(--body-text "$(omarchy-i18n remove.returned "$value" "$unit")")
+  fi
+  omarchy-notification-send -g 󰭌 "$(omarchy-i18n remove.done "$name")" "${body[@]}"
 elif (( status != 126 )); then # 126 is a dismissed password dialog
-  omarchy-notification-send -g 󰀦 "$(omarchy-i18n remove.failed "$name")" --body-text "$(tail -n 1 <<<"$output")"
+  reason=$(tail -n 1 <<<"$output")
+  if [[ $reason =~ "breaks dependency".*"required by "(.+)$ ]]; then
+    reason=$(omarchy-i18n remove.neededBy "${BASH_REMATCH[1]}")
+  fi
+  omarchy-notification-send -g 󰀦 "$(omarchy-i18n remove.failed "$name")" --body-text "$reason"
 fi
 
 exit $status

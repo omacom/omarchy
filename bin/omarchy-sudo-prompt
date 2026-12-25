@@ -7,6 +7,11 @@
 # Over SSH and in Omarchy Tiny there is no dialog, and pkexec's own terminal prompt fails even with
 # the right password (https://github.com/polkit-org/polkit/issues/686).
 if [[ -n ${WAYLAND_DISPLAY:-} && ! -e ${XDG_RUNTIME_DIR:-}/omarchy-tiny ]]; then
+  # The dialog says OMARCHY_SUDO_REASON over the command, which pkexec names by its full path.
+  if [[ -n ${OMARCHY_SUDO_REASON:-} ]] && program=$(command -v -- "$1"); then
+    line=("$program" "${@:2}")
+    omarchy-shell -q omarchy.polkit expect "${line[*]}" "$OMARCHY_SUDO_REASON" &>/dev/null || true
+  fi
   exec pkexec "$@"
 else
   exec sudo "$@"
