@@ -146,6 +146,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-snapshot create || (($? == 127)) ||
     echo -e "\e[33m$(omarchy-i18n update.noSnapshot)\e[0m" >&2
 
+  # Snapshot creation can leave the ESP read-only after a FAT error.
+  if [[ $(omarchy-boot-backend) == "systemd-boot" ]] && ! omarchy-boot-sync check-writable; then
+    printf '\e[31m\n%s\e[0m\n' "$(omarchy-i18n update.bootNotWritable 'omarchy update')" >&2
+    exit 1
+  fi
+
   omarchy-update-stay-awake start
 
   # Preserve the established development-checkout update ordering.
@@ -210,7 +216,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # The last sudo-capable step: the boot files every package step left, AUR
   # packages' initramfs rebuilds included, must be shown to boot the updated
   # system. Until it passes, the update neither finishes nor offers a reboot.
-  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) ]]; then
+  if [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null || true) || $(omarchy-boot-backend) == "systemd-boot" ]]; then
     ensure_update_authorization
   fi
   boot_verified=1

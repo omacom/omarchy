@@ -544,6 +544,7 @@
   "update.noSnapshot": "Continuing the update without a snapshot.",
   "update.miseFailed": "Some mise tools could not be updated. Review the errors above and run %1 to retry.",
   "update.aurFailed": "Some AUR packages could not be updated. Review the errors above and run %1 to retry.",
+  "update.bootNotWritable": "The update stopped before changing packages. Check the boot filesystems while unmounted and repair them if needed. Mount the boot partitions read-write before retrying %1.",
   "update.bootUnverified": "The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes.",
   "update.cancelled": "Update cancelled",
   "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",

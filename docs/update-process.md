@@ -125,6 +125,8 @@ omarchy-update
   ├─ create snapper snapshot (skipped silently without snapper; snapper
   │  installed but unconfigured fails the snapshot loudly, pointing at
   │  install/config/snapper.sh, and the update continues without one)
+  ├─ on systemd-boot machines, verify the ESP (and XBOOTLDR, if separate) is
+  │  mounted read-write via omarchy-boot-sync check-writable before changing packages
   ├─ omarchy-update-stay-awake start
   ├─ run system-package updates
   ├─ pair Apple Silicon graphics packages with linux-aurora 7.3 or later
@@ -137,7 +139,9 @@ omarchy-update
   │  warns and the update continues)
   ├─ update AUR packages (a failed AUR update warns and the update continues)
   ├─ omarchy-update-boot, then stop the keepalive
-  │    └─ the platform's boot package proves the boot files boot the updated system
+  │    └─ prove the boot files boot the updated system (the platform's boot
+  │       package via lifecycle dispatch and, on systemd-boot machines,
+  │       omarchy-boot-sync verify)
   ├─ omarchy-update-stay-awake stop
   │    └─ release the sleep inhibitor and restore shell idle state, if changed
   └─ offer the unprivileged reboot prompt, only when the boot files were verified
@@ -159,7 +163,8 @@ Important behavior:
   `omarchy-migrate` after pacman finishes.
 - A failure should leave enough output in `/tmp/omarchy-update.log` and the
   terminal transcript to debug.
-- The boot check is the [lifecycle dispatch](lifecycle-dispatch.md) operation `update-verify`, a no-op on platforms whose boot chain needs no handling of its own, x86 included: nothing runs and nothing asks for root. It is the last sudo-capable step, after AUR packages, so it also covers the initramfs rebuilds they trigger. When it fails, the update finishes its remaining steps, then exits non-zero without the reboot prompt: the update is not finished. A machine without its platform's boot package at all predates it: the update warns that its boot files were not verified and finishes. There is no check before the packages change: where `omarchy-hw-platform` can't tell the platform, the update installs its packages, and the update then fails verification, without the reboot prompt.
+- On `systemd-boot` machines, right after snapshot creation and before any package changes, `omarchy-update` runs `omarchy-boot-sync check-writable` as the current user to check that the ESP (and separate XBOOTLDR, if present) is mounted read-write. If either partition is mounted read-only or cannot be verified as read-write (for example after a FAT error during snapshot creation), the update aborts before touching packages so a kernel upgrade cannot leave `loader.conf` pointing at an older kernel.
+- The post-update boot check (`omarchy-update-boot`) runs the [lifecycle dispatch](lifecycle-dispatch.md) operation `update-verify` when the platform registers one, and on `systemd-boot` machines also runs `sudo omarchy-boot-sync verify` to confirm the boot store is mounted, the ESP/XBOOTLDR are mounted read-write, the published boot files match the installed kernels, and `loader.conf` defaults cleanly to the current live entry. It is a no-op — nothing runs and nothing asks for root — only where neither applies (such as x86 machines booting Limine). It is the last sudo-capable step, after AUR packages, so it also covers the initramfs rebuilds they trigger. When it fails, the update finishes its remaining steps, then exits non-zero without the reboot prompt: the update is not finished. A machine without its platform's boot package at all predates it: the update warns that its boot files were not verified and finishes. Aside from the `systemd-boot` writable-partition check above, there is no platform-verification check before packages change: where `omarchy-hw-platform` can't tell the platform, the update installs its packages, and the update then fails verification, without the reboot prompt.
 
 ## Path 2: direct `sudo pacman -Syu` attempt
 
@@ -297,7 +302,7 @@ scripts.
 | `omarchy-update-mise` | Runs `MISE_MINIMUM_RELEASE_AGE=0 mise up` for mise-managed tools — the override of mise's release-age cooldown is the point. | **Keep.** Mise-managed tools are intentionally part of the blessed update path. |
 | `omarchy-update-orphan-pkgs` | Lists orphans and prompts before removal unless passed `-y`, as the update pipeline does; standalone noninteractive mode only reports. | **Keep for now.** Automates cleanup during updates and supports standalone review. |
 | `omarchy-update-analyze-logs` | Scans `/tmp/omarchy-update.log` for known failure patterns, currently initramfs generation. | **Keep/expand.** Useful safety net; should grow only for high-signal checks. |
-| `omarchy-update-boot` | Hidden helper that runs the platform's `update-verify` lifecycle operation through `omarchy-lifecycle-dispatch`, with `sudo` only when the platform implements it. | **Keep internal/hidden.** Keeps platform boot checks out of the pipeline and stubbable in tests. |
+| `omarchy-update-boot` | Hidden helper that runs the platform's `update-verify` lifecycle operation through `omarchy-lifecycle-dispatch` when registered and `sudo omarchy-boot-sync verify` on `systemd-boot` machines, asking for `sudo` only when at least one applies. | **Keep internal/hidden.** Keeps boot verification out of the pipeline and stubbable in tests. |
 | `omarchy-update-restart` | Restarts components selected by `restart-*-required` markers, always restarts the shell, and prompts for reboot after kernel/Hyprland updates. Internal phase flags let the update finish sudo-capable restarts before user hooks and defer only the unprivileged reboot prompt. | **Keep.** Important final step; may eventually include service-restart checks. |
 | `omarchy-update-firmware` | Manual firmware update command using fwupd. Not part of the normal update pipeline. | **Keep separate.** Firmware is not a routine system update step. |
 | `omarchy-update-time` | Restarts `systemd-timesyncd`. | **Question.** Not really an update command. Consider renaming/moving under system/time maintenance. |
