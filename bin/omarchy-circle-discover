@@ -47,7 +47,7 @@ except OSError:
 
 peers = [p for p in (cfg.get("peers") or {}).values() if isinstance(p, dict)]
 known_keys = {p.get("host_key") for p in peers} | {self_key}
-known_addrs = {clean(p.get(k)) for p in peers for k in ("tailscale_ip", "tailscale_dns", "ssh_host", "lan_host")} - {""}
+known_addrs = {clean(p.get(k)) for p in [*peers, cfg.get("self") or {}] for k in ("tailscale_ip", "tailscale_dns", "ssh_host", "lan_host")} - {""}
 
 ts = load(ts_raw)
 
@@ -79,7 +79,7 @@ for node in (ts.get("Peer") or {}).values():
     short = (dns or host_name).split(".")[0]
     if not short or not ip or ip.lower() in known_addrs or (dns and dns in known_addrs):
         continue
-    tailnet.append({"name": short, "hostName": host_name or short, "target": ssh_target(short, dns, ip), "ip": ip, "port": 22,
+    tailnet.append({"name": short, "hostName": host_name or short, "target": ssh_target(short, dns, ip) if dns else ip, "ip": ip, "port": 22,
                     "subtitle": ip, "via": "tailscale", "reach": "anywhere"})
 
 lan = {}

@@ -418,8 +418,10 @@ PROBED_HOST_KEY=""
 PROBED_REMOVED=0
 PROBED_BACK_ADDRS=()
 
-while IFS='=' read -r k v; do
-  case "$k" in
+# Not with IFS='=', which drops the = that many keys end with.
+while IFS= read -r line; do
+  v="${line#*=}"
+  case "${line%%=*}" in
   pubkey) PROBED_PUBKEY="$v" ;;
   lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
   hostname) PROBED_HOSTNAME="$v" ;;
@@ -555,8 +557,10 @@ fi
 if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
   # SSH setup requires an authorized key. Keep the roster unchanged until setup
   # succeeds, and hold the lock so cleanup can use the current roster.
-  staged_authorization=1
-  printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG"
+  if ! circle_peer_authorized "$SLUG" "$PEER_PUBKEY"; then
+    staged_authorization=1
+    printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG"
+  fi
   if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
     echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
     exit 1
@@ -597,13 +601,12 @@ circle_change \
   (if $self_removed > 0 then .self.added_at = ([$self_removed + 1, (.self.added_at | num)] | max) else . end) |
   ([(if .removed[$host_key] then (.removed[$host_key] | num) + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
   put_peer($host_key; ($cur // {updated_at: 0}) + {
-    via: $via, reach: (if $via == "lan" then "local" else "anywhere" end), route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
+    via: $via, route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at
   } + $named + ({ssh_host: $ssh_host, lan_host: $lan_host, tailscale_ip: $ts_ip, tailscale_dns: $ts_dns} | filled) +
     (if $via == "ssh" then {ssh_host_port: $ssh_port, ssh_port: $cur.ssh_port} else {ssh_port: $ssh_port} end))
   '
 staged_authorization=0
-circle_update_refresh_timer
 
 shared=1
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet --expect "$SCANNED_HOST_KEY" >/dev/null 2>&1 || shared=0

@@ -62,7 +62,6 @@ circle_change --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" --arg id_agent "$CIRCLE
   .self.identity_agent = $id_agent |
   .peers |= map_values(.identity_file = "" | .identity_agent = "")
 '
-circle_ssh_close_all
 
 fp=$(circle_pubkey_fingerprint "$CIRCLE_SELF_PUBKEY")
 echo "Updated Circle identity for $(jq -r '.self.name' "$CIRCLE_CONFIG"):"

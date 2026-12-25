@@ -37,7 +37,6 @@ Panel {
   readonly property color heroIconColor: barActive ? foreground : dim
   readonly property bool isAddOpen: circle.addPhase !== "idle"
   readonly property bool isAdding: circle.addPhase === "adding"
-  readonly property string toggleHint: Commons.I18n.t("circle.refreshTooltip")
 
   function disarmRemove() {
     armedRemoveKey = ""
@@ -103,6 +102,13 @@ Panel {
     root.close()
   }
 
+  // The first section is where the cursor starts.
+  function resetCursor() {
+    cursorActive = false
+    focusSection = circle.peers.length > 0 ? "peers" : "addTrigger"
+    peerIndex = 0
+  }
+
   function sectionsList() {
     var list = []
     if (circle.servicePluginList.length > 0) list.push("services")
@@ -156,14 +162,10 @@ Panel {
   }
 
   function activateCursor() {
+    if (!cursorActive) return
     if (focusSection === "services") {
       var svc = selectedServicePlugin()
-      if (!svc) return
-      if (svc.service && svc.service.enableCommand && svc.service.enableCommand.length > 0) {
-        circle.togglePluginService(svc)
-      } else if (svc.service && svc.service.openCommand && svc.service.openCommand.length > 0) {
-        circle.openPluginService(svc)
-      }
+      circle.openPluginService(svc)
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
       if (peer && armedRemoveKey === peer.hostKey) armOrRemove(peer)
@@ -182,8 +184,9 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
-      cursorActive = false
-      circle.refresh(circle.addPhase !== "idle")
+      resetCursor()
+      circle.lastError = ""
+      circle.refresh(false)
       disarmRemove()
       if (panelFlick) panelFlick.contentY = 0
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
@@ -216,7 +219,12 @@ Panel {
         }
       }
     }
-    onPeersChanged: focusAdded()
+    onPeersChanged: {
+      focusAdded()
+      root.peerIndex = Math.max(0, Math.min(root.peerIndex, peers.length - 1))
+      if (peers.length === 0 && root.focusSection === "peers") root.focusSection = "addTrigger"
+    }
+    onTerminalOpened: root.close()
     onAddPhaseChanged: {
       slugToFocus = addPhase === "idle" ? justAddedSlug : ""
       if (slugToFocus !== "") {
@@ -294,9 +302,6 @@ Panel {
       onTextKey: function(t) {
         if ((t === "a" || t === "A") && circle.addPhase === "idle") {
           root.openAddFlow()
-        } else if (root.focusSection === "services" && (t === "o" || t === "O")) {
-          var svc = root.selectedServicePlugin()
-          if (svc && circle.serviceState(svc.id).enabled) circle.openPluginService(svc)
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
           var peer = root.selectedPeer()
           if (t === "c") {
@@ -332,6 +337,8 @@ Panel {
         flickableDirection: Flickable.VerticalFlick
         interactive: contentHeight > height
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        // Adding happens at the bottom, and the list there grows as machines are found.
+        onContentHeightChanged: if (root.isAddOpen) contentY = Math.max(0, contentHeight - height)
 
         Column {
           id: column
@@ -657,11 +664,10 @@ Panel {
                     if (root.isAdding) circle.cancelAdd()
                     else root.handleEscape()
                     event.accepted = true
-                  } else if (event.key === Qt.Key_Up && circle.candidates.length > 0) {
-                    root.focusSection = "candidates"
-                    root.candidateIndex = circle.candidates.length - 1
-                    root.cursorActive = true
+                  } else if (event.key === Qt.Key_Up) {
+                    root.focusSection = "hostInput"
                     keyCatcher.forceActiveFocus()
+                    root.moveCursor(0, -1)
                     event.accepted = true
                   }
                 }
@@ -700,9 +706,8 @@ Panel {
     property var plugin: null
     property int rowIndex: 0
 
-    readonly property var st: plugin ? circle.serviceState(plugin.id) : ({ enabled: false, active: false, busy: false, error: false, summary: I18n.t("circle.off") })
+    readonly property var st: plugin ? circle.serviceState(plugin.id) : ({ enabled: false, active: false, busy: false, error: false, summary: "" })
     readonly property bool canOpen: Boolean(plugin && plugin.service && plugin.service.openCommand && plugin.service.openCommand.length > 0 && st.enabled)
-    readonly property bool hasToggle: Boolean(plugin && plugin.service && plugin.service.enableCommand && plugin.service.enableCommand.length > 0)
 
     hasCursor: root.cursorActive && root.focusSection === "services" && root.serviceIndex === rowIndex
     foreground: root.foreground
@@ -731,7 +736,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: plugin && plugin.service ? plugin.service.icon : ""
+        text: plugin ? plugin.icon : ""
         color: svcRow.st.error ? root.urgent : (svcRow.st.enabled ? Commons.Color.accent : root.dim)
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
@@ -740,7 +745,7 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: plugin && plugin.service ? plugin.service.label : ""
+        text: plugin ? plugin.name : ""
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -756,24 +761,6 @@ Panel {
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
         Layout.alignment: Qt.AlignVCenter
-      }
-
-      ToggleSwitch {
-        id: svcSwitch
-        visible: svcRow.hasToggle
-        checked: svcRow.st.enabled === true
-        busy: circle.busy
-        foreground: root.foreground
-        Layout.alignment: Qt.AlignVCenter
-        onToggled: circle.togglePluginService(svcRow.plugin)
-
-        PanelToolTip {
-          visible: svcSwitch.containsMouse && plugin && plugin.service
-          text: svcRow.st.enabled
-            ? (plugin && plugin.service ? plugin.service.disableTooltip : "")
-            : (plugin && plugin.service ? plugin.service.enableTooltip : "")
-          fontFamily: root.fontFamily
-        }
       }
     }
   }
@@ -802,9 +789,6 @@ Panel {
         root.cursorActive = true
         root.focusSection = "peers"
         root.peerIndex = peerRow.rowIndex
-      }
-      onExited: {
-        if (peerRow.isArmed) root.disarmRemove()
       }
     }
 
@@ -853,7 +837,7 @@ Panel {
         Layout.alignment: Qt.AlignVCenter
       }
 
-      // Hover / selected inline buttons: plugin actions + plugin scope toggles + core Copy & Remove
+      // Hover / selected inline buttons: plugin actions + core Copy & Remove
       Row {
         visible: peerRow.isHot && !peerRow.isArmed
         spacing: Style.space(4)

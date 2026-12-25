@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Show Circle peers, reachability, addresses, and scopes
+# omarchy:summary=Show Circle peers, reachability and addresses
 # omarchy:args=[--refresh] [--json]
 # omarchy:examples=omarchy circle status | omarchy circle status --refresh | omarchy circle status --json
 
@@ -19,9 +19,9 @@ while (( $# > 0 )); do
     cat <<'EOF'
 Usage: omarchy circle status [--refresh] [--json]
 
-Shows all Circle peers, their reachability state, transit path, address, and
-outbound/inbound grants. Without --refresh, status reads active SSH ControlMaster
-sockets and Tailscale presence hints without opening new SSH connections.
+Shows all Circle peers, their reachability state, transit path and address.
+Without --refresh, status reads active SSH ControlMaster sockets and Tailscale
+and local network presence without opening new SSH connections.
 
 Options:
   --refresh   Verify every peer over SSH and measure latency in milliseconds
@@ -39,14 +39,11 @@ done
 
 circle_ensure_config
 
-TS_JSON=""
-if TS_JSON=$(circle_tailscale_status_json); then
-  :
-else
-  TS_JSON=""
-fi
+TS_JSON=$(circle_tailscale_status_json) || TS_JSON=""
 
-mapfile -t SLUGS < <(jq -r '.peers // {} | keys[]' "$CIRCLE_CONFIG" | sort)
+# Work from one copy, since the Circle can change in the meantime.
+CONFIG_JSON=$(<"$CIRCLE_CONFIG")
+mapfile -t SLUGS < <(jq -r '.peers | keys[]' <<<"$CONFIG_JSON")
 
 PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/status.XXXXXX")
 trap 'rm -rf -- "$PROBE_DIR"' EXIT
@@ -91,68 +88,47 @@ if (( REFRESH )) && (( ${#SLUGS[@]} > 0 )); then
   done
 fi
 
-STATUS_ROWS="[]"
-LAN_AVAHI_HOSTS=""
-has_lan_peer=$(jq -r '[.peers // {} | .[] | select(.via == "lan")] | length > 0' "$CIRCLE_CONFIG")
-if (( ! REFRESH )) && [[ $has_lan_peer == "true" ]]; then
-  LAN_AVAHI_HOSTS=$(timeout 1.5 avahi-browse -rtkp _ssh._tcp 2>/dev/null | awk -F';' '$1 == "=" && $7 != "" { print tolower($7) }' | sort -u || true)
+LAN_HOSTS=""
+if (( ! REFRESH )) && jq -e 'any(.peers[]; .via == "lan")' <<<"$CONFIG_JSON" >/dev/null; then
+  LAN_HOSTS=$(timeout 1.5 avahi-browse -rtkp _ssh._tcp 2>/dev/null | awk -F';' '$1 == "=" { print tolower($7); print tolower($8) }' || true)
 fi
 
-for slug in "${SLUGS[@]}"; do
-  via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
-  reach=$(jq -r --arg s "$slug" '.peers[$s].reach // (if .peers[$s].via == "lan" then "local" else "anywhere" end)' "$CIRCLE_CONFIG")
-  addr=$(circle_peer_address "$slug")
+STATES=""
+while IFS=$'\x1f' read -r slug via addr ts_ip ts_dns; do
+  [[ -n $slug ]] || continue
   state="configured"
   latency_ms=-1
-
-  if (( REFRESH )) && [[ -r "$PROBE_DIR/$slug.res" ]]; then
+  if (( REFRESH )); then
     IFS=$'\t' read -r state latency_ms <"$PROBE_DIR/$slug.res"
-  else
-    if [[ -r $CIRCLE_SSH_CONFIG ]] && ssh -F "$CIRCLE_SSH_CONFIG" -O check "$slug" >/dev/null 2>&1; then
-      state="online"
-    elif [[ $via == "tailscale" && -n $TS_JSON ]]; then
-      ts_query=$(jq -r --arg s "$slug" '.peers[$s] | [.tailscale_dns, .tailscale_ip, $s] | map(select(. != null and . != "")) | first' "$CIRCLE_CONFIG")
-      if ts_peer=$(circle_tailscale_lookup "$ts_query" "$TS_JSON"); then
-        ts_online=$(jq -r '.online' <<<"$ts_peer")
-        if [[ $ts_online == "true" ]]; then
-          state="reachable"
-        else
-          state="offline"
-        fi
-      else
-        state="offline"
-      fi
-    elif [[ $via == "lan" ]]; then
-      if [[ -n $LAN_AVAHI_HOSTS ]] && grep -qxF "${addr,,}" <<<"$LAN_AVAHI_HOSTS"; then
-        state="reachable"
-      fi
+  elif [[ -r $CIRCLE_SSH_CONFIG ]] && ssh -F "$CIRCLE_SSH_CONFIG" -O check "$slug" >/dev/null 2>&1; then
+    state="online"
+  elif [[ $via == "tailscale" && -n $TS_JSON ]]; then
+    state="offline"
+    if ts_peer=$(circle_tailscale_lookup "${ts_ip:-$ts_dns}" "$TS_JSON" || circle_tailscale_lookup "${ts_dns:-$slug}" "$TS_JSON") &&
+      [[ $(jq -r .online <<<"$ts_peer") == "true" ]]; then
+      state="reachable"
     fi
+  elif [[ $via == "lan" ]] && grep -xF -- "${addr,,}" <<<"$LAN_HOSTS" >/dev/null; then
+    state="reachable"
   fi
+  STATES+="$slug"$'\t'"$state"$'\t'"$latency_ms"$'\n'
+done < <(jq -r "$CIRCLE_JQ_DEFS"' .peers | to_entries[] |
+  [.key, (.value.via // "ssh"), (.value | address), (.value.tailscale_ip // ""), (.value.tailscale_dns // "")] | join("\u001f")
+' <<<"$CONFIG_JSON")
 
-  STATUS_ROWS=$(jq \
-    --argjson rows "$STATUS_ROWS" \
-    --arg slug "$slug" \
-    --arg state "$state" \
-    --arg addr "$addr" \
-    --arg reach "$reach" \
-    --argjson ms "$latency_ms" \
-    --slurpfile cfg "$CIRCLE_CONFIG" \
-    '$rows + [($cfg[0].peers[$slug] + {name: $slug, address: $addr, reach: $reach, state: $state, latency_ms: (if $ms >= 0 then $ms else null end)})]' \
-    <<<"null")
-done
+STATUS=$(jq --arg states "$STATES" "$CIRCLE_JQ_DEFS"'
+  ($states | split("\n") | map(select(. != "") | split("\t") | {key: .[0], value: {state: .[1], latency_ms: (.[2] | tonumber | if . >= 0 then . else null end)}}) | from_entries) as $states |
+  {self, peers: [.peers | to_entries[] | .value + {
+    name: .key, address: (.value | address), reach: (if .value.via == "lan" then "local" else "anywhere" end)
+  } + $states[.key]]}
+' <<<"$CONFIG_JSON")
 
 if (( JSON_OUT )); then
-  jq \
-    --argjson peers "$STATUS_ROWS" \
-    '{
-      self: .self,
-      peers: $peers
-    }' "$CIRCLE_CONFIG"
+  printf '%s\n' "$STATUS"
   exit 0
 fi
 
-self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
-echo "Circle: $self_name"
+echo "Circle: $(jq -r '.self.name' <<<"$STATUS")"
 
 if (( ${#SLUGS[@]} == 0 )); then
   echo
@@ -174,12 +150,12 @@ while IFS=$'\x1f' read -r name state ms via reach addr; do
   printf '%-18s %-17s %-14s %s\n' \
     "${name:0:18}" "${state_col:0:17}" "${via_col:0:14}" "$addr"
 done < <(jq -r '
-  .[] | [
+  .peers[] | [
     .name,
     .state,
     (.latency_ms // "" | tostring),
     (.via // "ssh"),
-    (.reach // (if .via == "lan" then "local" else "anywhere" end)),
+    .reach,
     (.address // "-")
   ] | join("\u001f")
-' <<<"$STATUS_ROWS")
+' <<<"$STATUS")
