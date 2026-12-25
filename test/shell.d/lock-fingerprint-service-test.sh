@@ -4,70 +4,262 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-TMPDIR=""
-QS_PID=""
-
-cleanup() {
-  if [[ -n $QS_PID ]] && kill -0 "$QS_PID" 2>/dev/null; then
-    kill "$QS_PID" 2>/dev/null || true
-    wait "$QS_PID" 2>/dev/null || true
-  fi
-  if [[ -n $TMPDIR && -d $TMPDIR ]]; then
-    rm -rf "$TMPDIR"
-  fi
+# Exercise the real service handlers without PAM or a compositor. In particular,
+# the wake must not depend on a LockView key or pointer handler being invoked.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
+function bodyAfter(source, marker) {
+  const start = source.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = source.indexOf('{', start)
+  let depth = 1, end = open + 1
+  for (; depth && end < source.length; end++) {
+    if (source[end] === '{') depth++
+    if (source[end] === '}') depth--
+  }
+  return source.slice(open + 1, end - 1)
 }
-trap cleanup EXIT
-
-require_compositor "lock fingerprint service test"
-
-if ! command -v quickshell >/dev/null 2>&1; then
-  skip "quickshell not installed; skipping lock fingerprint service test"
-  exit 0
-fi
-
-require_command jq
-
-TMPDIR=$(mktemp -d)
-result="$TMPDIR/result.json"
-log="$TMPDIR/quickshell.log"
-config_dir="$TMPDIR/lock-fingerprint-service"
-mkdir -p "$config_dir" "$TMPDIR/home"
-cp "$SHELL_TEST_DIR/fixtures/lock-fingerprint-service/shell.qml" "$config_dir/shell.qml"
-ln -s "$ROOT/shell/Ui" "$config_dir/Ui"
-ln -s "$ROOT/shell/Commons" "$config_dir/Commons"
-
-OMARCHY_PATH="$ROOT" \
-OMARCHY_QML_TEST_RESULT="$result" \
-HOME="$TMPDIR/home" \
-XDG_CONFIG_HOME="$TMPDIR/home/.config" \
-XDG_CACHE_HOME="$TMPDIR/home/.cache" \
-XDG_STATE_HOME="$TMPDIR/home/.local/state" \
-QML2_IMPORT_PATH="$ROOT/shell${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}" \
-QML_IMPORT_PATH="$ROOT/shell${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}" \
-PATH="$ROOT/bin:$PATH" \
-  quickshell -p "$config_dir" --no-color >"$log" 2>&1 &
-QS_PID=$!
-
-for _ in {1..80}; do
-  [[ -s $result ]] && break
-  if ! kill -0 "$QS_PID" 2>/dev/null; then
-    sed -n '1,220p' "$log" >&2
-    fail "lock fingerprint service quickshell exited before writing result"
-  fi
-  sleep 0.1
-done
-
-[[ -s $result ]] || {
-  sed -n '1,220p' "$log" >&2
-  fail "lock fingerprint service test timed out"
+function timer() {
+  return { running: false, interval: 0, restarts: 0,
+    restart() { this.running = true; this.restarts++ },
+    stop() { this.running = false } }
+}
+const monitor = qml.slice(qml.indexOf('id: lockIdleMonitor'))
+const inputChanged = bodyAfter(monitor, 'onIsIdleChanged:')
+const blankTimer = qml.slice(qml.indexOf('id: idleBlankTimer'))
+const blank = bodyAfter(blankTimer, 'onTriggered:')
+const state = {
+  Date, Math, FingerprintModel: requireFromRoot('shell/plugins/lock/FingerprintModel.js'),
+  lockRequested: true, authenticatingPassword: false, fingerprintConfigured: true,
+  fingerprintAuthenticating: false, fingerprintPaused: false, fingerprintSleptWhilePaused: false,
+  fingerprintScanning: false, fingerprintRejected: false, fingerprintHoldsDisplay: false,
+  fingerprintRetryDueMs: Date.now() - 1000, fingerprintRetryBackoffMs: 250,
+  fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
+  fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
+  fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
+  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  isIdle: true
+}
+state.root = state
+state.lockIdleMonitor = {
+  get enabled() { return vm.runInContext(monitor.match(/enabled: ([^\n]+)/)[1], context) },
+  get isIdle() { return state.isIdle }
+}
+state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
+state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
+state.resumeMs = state.idleBlankTimer.resumeMs
+const context = vm.createContext(state)
+for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
+  const marker = 'function ' + name + '('
+  const start = qml.indexOf(marker)
+  const signature = qml.slice(start, qml.indexOf('{', start))
+  vm.runInContext(signature + '{' + bodyAfter(qml, marker) + '}', context)
+}
+function fireBlankTimer() {
+  state.idleBlankTimer.running = false
+  state.armedAt = state.idleBlankTimer.armedAt
+  state.interval = state.idleBlankTimer.interval
+  vm.runInContext('(function() {' + blank + '})()', context)
+}
+function input(idle) {
+  state.isIdle = idle
+  vm.runInContext('(function() {' + inputChanged + '})()', context)
 }
 
-if ! jq -e '.ok == true' "$result" >/dev/null; then
-  printf 'Lock fingerprint service result:\n' >&2
-  jq . "$result" >&2
-  printf 'Lock fingerprint service log:\n' >&2
-  sed -n '1,220p' "$log" >&2
-  fail "fingerprint service handles enrollment, failures and recovery"
-fi
+state.armBlankTimer()
+fireBlankTimer()
+assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown blanks and pauses retries once input is idle')
+input(false)
+assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
+assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'compositor-only wake arms the normal blank countdown')
 
-pass "fingerprint service handles enrollment, failures and recovery"
+const retries = state.fingerprintRetryTimer.restarts
+state.wakeProcess.running = false
+input(true)
+input(false)
+assertEqual(state.fingerprintRetryTimer.restarts, retries, 'input while lit adds no fingerprint attempts')
+assert(!state.wakeProcess.running, 'input while lit issues no redundant wake command')
+
+state.blankProcess.running = false
+fireBlankTimer()
+assert(!state.fingerprintPaused && !state.blankProcess.running, 'the countdown does not blank while input is still active')
+assert(!state.idleBlankTimer.running, 'a deferred blank leaves the countdown stopped')
+input(true)
+assert(state.fingerprintPaused && state.blankProcess.running, 'the idle monitor blanks once the quiet window ends')
+
+state.idleBlankTimer.running = false
+state.armBlankTimer(state.resumeMs)
+state.idleBlankTimer.armedAt = Date.now() - (state.resumeMs - 1000)
+state.wakeProcess.running = false
+input(false)
+assert(state.wakeProcess.running, 'input during the post-resume window wakes the reader')
+assertEqual(state.idleBlankTimer.interval, state.idleBlankTimer.idleMs, 'input near the end of the post-resume window does not restart the longer window')
+
+state.idleBlankTimer.stop()
+input(true)
+state.lockRequested = false
+state.pauseFingerprint()
+state.wakeProcess.running = false
+input(false)
+assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
+assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+JS
+
+# Exercise the real PAM message and idle-blank handlers from Service.qml:
+# PamContext.messageIsError and IdleMonitor.isIdle are read-only in QML, so
+# offscreen fixtures cannot drive them directly. Runs before require_quickshell
+# so non-compositor environments still verify these pure-Node assertions.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.qml'), 'utf8')
+
+function blockAfter(source, marker) {
+  const start = source.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = source.indexOf('{', start)
+  let depth = 1
+  for (let end = open + 1; end < source.length; end++) {
+    if (source[end] === '{') depth++
+    else if (source[end] === '}') depth--
+    if (depth === 0) return source.slice(open + 1, end)
+  }
+  throw new Error('Unterminated block for ' + marker)
+}
+
+function fnSource(name) {
+  const marker = 'function ' + name + '('
+  const start = serviceQml.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = serviceQml.indexOf('{', start)
+  return serviceQml.slice(start, open) + '{' + blockAfter(serviceQml, marker) + '}'
+}
+
+function makeTimer() {
+  return {
+    running: false,
+    restarts: 0,
+    restart() { this.running = true; this.restarts += 1 },
+    stop() { this.running = false }
+  }
+}
+
+const fpPamBlock = serviceQml.match(/PamContext \{\s*id: fingerprintPam[\s\S]*?\n  \}/)[0]
+const onPamMessageBody = blockAfter(fpPamBlock, 'onPamMessage:')
+const idleMonitorBlock = serviceQml.match(/IdleMonitor \{\s*id: lockIdleMonitor[\s\S]*?\n  \}/)[0]
+const onIsIdleBody = blockAfter(idleMonitorBlock, 'onIsIdleChanged:')
+
+// 1. fingerprintPam.onPamMessage: error messages end the scan and show the
+// rejection; non-error prompts mark the reader reached without rejecting.
+const pamState = {
+  lockRequested: true,
+  fingerprintPaused: false,
+  fingerprintScanning: true,
+  fingerprintRejected: false,
+  fingerprintRejectCount: 0,
+  fingerprintScanTimer: makeTimer(),
+  fingerprintRejectTimer: makeTimer(),
+  reachedCount: 0,
+  events: [],
+  logEvent(e) { pamState.events.push(e) },
+  noteFingerprintReachedDevice() { pamState.reachedCount += 1 }
+}
+pamState.root = pamState
+pamState.fingerprintScanTimer.running = true
+vm.runInNewContext(
+  `${fnSource('noteFingerprintRejected')}\n${fnSource('clearFingerprintScan')}\n` +
+  `function firePamMessage(messageIsError) {${onPamMessageBody}}`,
+  pamState
+)
+
+pamState.firePamMessage(true)
+assertEqual(pamState.fingerprintScanning, false, 'a PAM error message ends the scan')
+assertEqual(pamState.fingerprintScanTimer.running, false, 'a PAM error message stops the scan bound')
+assertEqual(pamState.fingerprintRejected, true, 'a PAM error message shows the rejection')
+assertEqual(pamState.fingerprintRejectCount, 1, 'a PAM error message counts the rejection')
+assertEqual(pamState.fingerprintRejectTimer.running, true, 'a PAM error message starts the rejection bound')
+assertEqual(pamState.reachedCount, 0, 'a PAM error message does not mark the device reached')
+
+pamState.firePamMessage(false)
+assertEqual(pamState.reachedCount, 1, 'a non-error PAM message marks the device reached')
+assertEqual(pamState.fingerprintRejectCount, 1, 'a non-error PAM message does not count as a rejection')
+
+// 2. lockIdleMonitor.onIsIdleChanged and idleBlankTimer.onTriggered: a finger
+// on the reader or a rejection's moment holds the display, even when input is
+// idle and even when the countdown fires during a hold.
+const idleBlankBlock = serviceQml.match(/Timer \{\s*id: idleBlankTimer[\s\S]*?\n  \}/)[0]
+const onBlankTriggeredBody = blockAfter(idleBlankBlock, 'onTriggered:')
+const idleState = {
+  Date,
+  lockRequested: true,
+  authenticatingPassword: false,
+  fingerprintScanning: false,
+  fingerprintRejected: false,
+  get fingerprintHoldsDisplay() { return this.fingerprintScanning || this.fingerprintRejected },
+  idleBlankTimer: makeTimer(),
+  lockIdleMonitor: { isIdle: true },
+  armedAt: Date.now(),
+  interval: 30000,
+  resumeMs: 120000,
+  armBlankTimer() {},
+  blanks: 0,
+  runBlank() { idleState.blanks += 1 }
+}
+idleState.root = idleState
+vm.runInNewContext(
+  `function fireIdle(isIdle) {${onIsIdleBody}}\n` +
+  `function fireBlank() { armedAt = Date.now(); ${onBlankTriggeredBody} }`,
+  idleState
+)
+
+idleState.fingerprintScanning = true
+idleState.fireIdle(true)
+assertEqual(idleState.blanks, 0, 'the idle monitor does not blank while a finger is scanning')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 0, 'the countdown firing under a finger does not blank')
+
+idleState.fingerprintScanning = false
+idleState.fingerprintRejected = true
+idleState.fireIdle(true)
+assertEqual(idleState.blanks, 0, 'the idle monitor does not blank during a rejection')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 0, 'the countdown firing during a rejection does not blank')
+
+idleState.fingerprintRejected = false
+idleState.fireIdle(true)
+assertEqual(idleState.blanks, 1, 'the idle monitor blanks once nothing holds the display')
+idleState.fireBlank()
+assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
+JS
+
+require_quickshell "lock fingerprint service test"
+
+# Both fixtures enable fingerprint monitoring while locked with an enrolled
+# reader, which spawns gdbus. Stub it before either runs so neither joins the
+# host's system bus or activates fprintd.
+qml_fixture_scratch
+cat >"$QML_FIXTURE_TMP/bin/gdbus" <<'SH'
+#!/bin/bash
+echo "Monitoring signals from all objects owned by net.reactivated.Fprint"
+while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
+
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
+
+# A new lock service asks fprintd-list about enrolment, and the scan fixture's
+# wiring check waits for that answer before it sends its stand-in line. Where
+# this machine's lock has fingerprint PAM, the real fprintd-list can take
+# longer than that wait to start the daemon, and an answer of no enrolment
+# landing late would settle the attempt under the check. A stub answers at
+# once, with an enrolment.
+cat >"$QML_FIXTURE_TMP/bin/fprintd-list" <<'SH'
+#!/bin/bash
+printf "Fingerprints for user %s on Stub:\n - #0: right-index-finger\n" "$1"
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list"
+
+run_qml_fixture lock-fingerprint-scan "fingerprint service shows the reader matching a finger" Ui Commons
