@@ -230,6 +230,7 @@
   "install.diskSize": "%1 %2 のディスク容量を使用",
   "install.downloading": "ダウンロード中",
   "install.downloadingSize": "%1 %2 をダウンロード中",
+  "install.downloadingSpeed": "%1 %2 を %3 MB/s でダウンロード中",
   "install.failed": "%1 をインストールできませんでした",
   "install.log": "ログを表示",
   "install.ready": "%1 の準備ができました",

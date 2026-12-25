@@ -232,6 +232,7 @@
   "install.diskSize": "Ocupă %1 %2 pe disc",
   "install.downloading": "Se descarcă",
   "install.downloadingSize": "Se descarcă %1 %2",
+  "install.downloadingSpeed": "Se descarcă %1 %2 la %3 MB/s",
   "install.failed": "%1 nu s-a instalat",
   "install.log": "Vezi jurnalul",
   "install.ready": "%1 este gata",

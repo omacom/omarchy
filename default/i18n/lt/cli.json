@@ -232,6 +232,7 @@
   "install.diskSize": "Užima %1 %2 diske",
   "install.downloading": "Atsisiunčiama",
   "install.downloadingSize": "Atsisiunčiama %1 %2",
+  "install.downloadingSpeed": "Atsisiunčiama %1 %2 %3 MB/s greičiu",
   "install.failed": "%1 nepavyko įdiegti",
   "install.log": "Peržiūrėti žurnalą",
   "install.ready": "%1 paruošta",

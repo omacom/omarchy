@@ -232,6 +232,7 @@
   "install.diskSize": "Zabírá %1 %2 na disku",
   "install.downloading": "Stahuji",
   "install.downloadingSize": "Stahuji %1 %2",
+  "install.downloadingSpeed": "Stahuji %1 %2 rychlostí %3 MB/s",
   "install.failed": "%1 se nepodařilo nainstalovat",
   "install.log": "Zobrazit log",
   "install.ready": "%1 je připravené",

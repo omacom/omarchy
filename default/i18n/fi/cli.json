@@ -231,6 +231,7 @@
   "install.diskSize": "Vie %1 %2 levytilaa",
   "install.downloading": "Ladataan",
   "install.downloadingSize": "Ladataan %1 %2",
+  "install.downloadingSpeed": "Ladataan %1 %2 nopeudella %3 Mt/s",
   "install.failed": "%1 ei asentunut",
   "install.log": "Näytä loki",
   "install.ready": "%1 on valmis",
