@@ -27,8 +27,14 @@ Item {
   readonly property int cornerRadius: Style.cornerRadius
   property int contentMargin: Style.spacing.panelPadding
   property int headerHeight: Math.max(Style.space(34), Style.font.title + Style.spacing.controlPaddingY * 2)
-  property int cardWidth: Math.min(Style.space(300), panel.width - Style.gapsOut * 2)
-  property int cardHeight: Math.min(contentMargin * 2 + headerHeight, panel.height - Style.gapsOut * 2)
+  property int cardWidth: panel.width > 0
+    ? Math.min(Style.space(300), panel.width - Style.gapsOut * 2)
+    : Style.space(300)
+  readonly property int maxCardHeight: panel.height > 0
+    ? Math.max(headerHeight, panel.height - Style.gapsOut * 2)
+    : contentMargin * 2 + headerHeight
+  readonly property int desiredCardHeight: card.contentTopInset + card.contentBottomInset + Math.max(headerHeight, Math.ceil(Math.max(inputText.implicitHeight, inputText.contentHeight)))
+  property int cardHeight: Math.min(desiredCardHeight, maxCardHeight)
   readonly property string promptText: root.step === "message" ? I18n.t("reminders.messagePrompt") : I18n.t("reminders.minutesPrompt")
 
   function open(payloadJson) {
@@ -118,6 +124,15 @@ Item {
       borderSpec: root.borderSpec
       padding: root.contentMargin
 
+      Behavior on height {
+        enabled: panel.contentRevealed
+        NumberAnimation {
+          duration: Style.duration(120)
+          easing.type: Easing.Bezier
+          easing.bezierCurve: Style.easeOut
+        }
+      }
+
       MouseArea { anchors.fill: parent; onClicked: {} }
 
       Item {
@@ -144,24 +159,43 @@ Item {
         }
       }
 
-      Item {
+      Flickable {
+        id: contentArea
         anchors.fill: parent
         anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset
         anchors.bottomMargin: card.contentBottomInset
         anchors.leftMargin: card.contentLeftInset
+        clip: true
+        interactive: contentHeight > height
+        contentWidth: width
+        contentHeight: Math.max(root.headerHeight, Math.ceil(Math.max(inputText.implicitHeight, inputText.contentHeight)))
+
+        function scrollToEnd() {
+          contentY = Math.max(0, contentHeight - height)
+        }
+
+        onHeightChanged: scrollToEnd()
+        onContentHeightChanged: scrollToEnd()
+
+        Connections {
+          target: root
+          function onFilterTextChanged() {
+            Qt.callLater(contentArea.scrollToEnd)
+          }
+        }
 
         Text {
+          id: inputText
           textFormat: Text.PlainText
-          anchors.left: parent.left
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
+          width: contentArea.width
+          y: Math.max(0, Math.round((root.headerHeight - inputText.implicitHeight) / 2))
           text: root.filterText || root.promptText
           color: root.foreground
           opacity: root.filterText ? 1 : 0.58
           font.family: root.fontFamily
           font.pixelSize: Style.font.heading
-          elide: Text.ElideRight
+          wrapMode: Text.Wrap
         }
       }
     }
