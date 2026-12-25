@@ -1764,7 +1764,17 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
-            cursorShape: containsMouse && !service.keyboardMode && service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+            // On top of the cards, so it shows the cursor for whatever part
+            // of the hovered card is under the pointer (an open hand on a card
+            // that drags as a file).
+            cursorShape: {
+              if (!containsMouse || service.keyboardMode) return Qt.ArrowCursor
+              for (var i = 0; i < cards.count; i++) {
+                var card = cards.itemAt(i)
+                if (card && card.hovered) return card.pointerCursor
+              }
+              return service.hoverKey !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+            }
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {
@@ -1828,6 +1838,7 @@ Item {
           }
 
           Repeater {
+            id: cards
             model: toasts
 
             Toast {
