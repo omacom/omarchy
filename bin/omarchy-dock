@@ -100,9 +100,21 @@ cmd_pinned() {
 
 desktop_id() {
   (( $# == 1 )) || fail "takes a single desktop id"
-  local id="${1%.desktop}"
+  local id="$1"
+  desktop_entry_exists "$id" || id="${id%.desktop}"
   [[ -n $id ]] || fail "desktop id must not be empty"
   printf '%s\n' "$id"
+}
+
+# An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
+# the suffix only comes off when no installed app has the whole id.
+desktop_entry_exists() {
+  local dir dirs=()
+  IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "${dirs[@]}"; do
+    [[ -n $dir && -f $dir/applications/$1.desktop ]] && return 0
+  done
+  return 1
 }
 
 cmd_pin() {
