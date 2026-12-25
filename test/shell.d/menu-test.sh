@@ -827,3 +827,45 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Touch scrolling emits synthetic pointer enter/move events as rows pass under
+# the finger. selectFromPointer must ignore them while resultList is moving or
+# dragging so the cursor highlight does not strobe across rows mid-flick.
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const menuSource = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const fnMatch = menuSource.match(/^( *)function selectFromPointer\([^)]*\)\s*\{[\s\S]*?\n\1\}/m)
+assert(fnMatch, 'Menu.qml defines selectFromPointer')
+
+const runSelect = ({ moving = false, dragging = false } = {}) => {
+  const scope = {
+    resultList: { moving, dragging },
+    pointerGate: { moved: () => true },
+    cursorActive: false,
+    selectedIndex: 0,
+    rowSelectable: () => true,
+  }
+  scope.root = scope
+  vm.createContext(scope)
+  vm.runInContext(fnMatch[0], scope)
+  scope.selectFromPointer(4, {}, { x: 10, y: 20 })
+  return { cursorActive: scope.cursorActive, selectedIndex: scope.selectedIndex }
+}
+
+assertDeepEqual(
+  runSelect({ moving: true }),
+  { cursorActive: false, selectedIndex: 0 },
+  'selectFromPointer ignores pointer events while resultList is moving'
+)
+assertDeepEqual(
+  runSelect({ dragging: true }),
+  { cursorActive: false, selectedIndex: 0 },
+  'selectFromPointer ignores pointer events while resultList is dragging'
+)
+assertDeepEqual(
+  runSelect({ moving: false, dragging: false }),
+  { cursorActive: true, selectedIndex: 4 },
+  'selectFromPointer selects the hovered row once scrolling stops'
+)
+JS
