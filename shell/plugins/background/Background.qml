@@ -625,6 +625,13 @@ Item {
         }
       }
 
+      Rectangle {
+        anchors.fill: parent
+        visible: Style.bar.frame > 0
+        color: "transparent"
+        border { width: Style.bar.frame; color: Color.bar.background }
+      }
+
       Connections {
         target: root
         function onIncomingBackgroundChanged() {

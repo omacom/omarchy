@@ -60,7 +60,7 @@ BarWidget {
         anchors.verticalCenter: parent.verticalCenter
         visible: !root.vertical
         textFormat: Text.PlainText
-        text: Commons.I18n.t("startButton.label")
+        text: root.setting("label", Commons.I18n.t("startButton.label"))
         color: root.ink
         font.family: Style.font.family
         font.pixelSize: Style.font.body

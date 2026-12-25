@@ -1,6 +1,6 @@
 # Skins
 
-A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbench, Omac OS 9 or Omac OS X. Each is a fond send-up of the machine it takes after, not a copy of it, so it has a name, artwork and jokes of its own. Each is a folder that holds everything it needs, in `skins/` for the ones Omarchy ships and `~/.config/omarchy/skins/` for installed ones:
+A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbench, Omac OS 9, Omac OS X or Omadore 64. Each is a fond send-up of the machine it takes after, not a copy of it, so it has a name, artwork and jokes of its own. Each is a folder that holds everything it needs, in `skins/` for the ones Omarchy ships and `~/.config/omarchy/skins/` for installed ones:
 
 ```
 <slug>/
@@ -34,8 +34,8 @@ Picking another of the skin's own themes, icons, cursors or screensavers doesn't
 
 None of this is on in stock Omarchy, and any theme or `shell.json` can use it.
 
-- Bar widgets: `omarchy.start-button`, `omarchy.window-list`, `omarchy.menu-bar` and `omarchy.screen-title`. With a window list or a menu bar on the bar, windows can be minimized without the dock.
-- Desktop icons: `"desktop": { "side": "left", "icons": ["computer", "trash"] }` in `shell.json`, drawn by `shell/plugins/desktop-icons/`, which lists the names it knows and what each opens. `{ "id": "trash", "label": "Regret Bin" }` calls one something else. The pictures come from the icon set, so a set without `skin-<name>.svg` shows none.
+- Bar widgets: `omarchy.start-button`, `omarchy.window-list`, `omarchy.menu-bar` and `omarchy.screen-title`. `label` renames the start button. With a window list or a menu bar on the bar, windows can be minimized without the dock.
+- Desktop icons: `"desktop": { "side": "left", "icons": ["computer", "trash"] }` in `shell.json`, drawn by `shell/plugins/desktop-icons/`, which lists the names it knows and what each opens. `{ "id": "trash", "label": "Regret Bin" }` calls one something else. The pictures come from the icon set, so a set without `skin-<name>.svg` shows none. With `"list": { "title": …, "footer": …, "font": … }` beside them they are lines of text instead, each line its label.
 - Beveled borders, textures and shell lettering in `shell.toml`, and `titlebars.lua`. See [theming.md](theming.md#period-surfaces).
 
 ## Login and lock screens
@@ -46,7 +46,7 @@ The login screen runs before anyone has signed in, so an installed skin leaves i
 
 ## Adding one
 
-1. Make the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use.
+1. Make the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use, and one that letters the shell is named by `file` under `[font]` in `shell.toml`.
 2. To share it, push it as a git repository. To ship it with Omarchy, put it in `skins/<slug>/` and add the slug to `etc/sudoers.d/omarchy-skin-login` and to `test/shell.d/sudoers-test.sh`.
 
 `test/shell.d/skin-test.sh` checks that every piece a skin names is there. Draw the artwork from scratch: the originals belong to their makers.

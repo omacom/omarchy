@@ -16,7 +16,7 @@ for file in "$ROOT"/skins/*/skin.json; do
   [[ -f $dir/preview.png ]] || fail "$slug has a picture to be picked by"
   [[ -f $ROOT/skins/$slug/Login.qml ]] || fail "$slug draws the login screen"
   grep -q "omarchy-skin-set-login $slug[,]" "$ROOT/etc/sudoers.d/omarchy-skin-login" || fail "$slug may dress the login screen"
-  for font in "$dir"/fonts/*.ttf; do
+  for font in "$dir"/fonts/*.tt[cf]; do
     [[ ! -f $font ]] || grep -q "^file *= \"${font##*/}\"" "$dir"/themes/*/shell.toml || fail "$slug names its font's file, or a running shell never sees it" "$font"
   done
   while read -r icon; do

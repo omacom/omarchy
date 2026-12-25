@@ -17,6 +17,9 @@ Item {
 
   readonly property string iconFolder: Quickshell.env("HOME") + "/.local/state/omarchy/current/icons"
   readonly property var config: shell && shell.shellConfig && Util.isPlainObject(shell.shellConfig.desktop) ? shell.shellConfig.desktop : ({})
+  // With desktop.list, { title, footer, font }, they are lines of text instead,
+  // as a disk's directory was.
+  readonly property var list: Util.isPlainObject(config.list) ? config.list : null
   readonly property bool onRight: String(config.side || "left") === "right"
 
   readonly property var known: ({
@@ -68,23 +71,80 @@ Item {
       // Only as wide as the column, and no input beside the icons, so the rest
       // of the desktop keeps its own double-clicks.
       anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
-      implicitWidth: grid.width + Style.space(16)
+      implicitWidth: column.width + Style.space(16) + Style.bar.frame
       WlrLayershell.namespace: "omarchy-desktop-icons"
       WlrLayershell.layer: WlrLayer.Bottom
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-      mask: Region { item: grid }
+      mask: Region { item: column }
+      readonly property Item column: root.list ? listing : grid
+
+      function inset(item) {
+        var gap = Style.space(8) + Style.bar.frame
+        return root.onRight ? width - item.width - gap : gap
+      }
+
+      Column {
+        id: listing
+
+        x: panel.inset(this)
+        y: Style.space(12) + Style.bar.frame
+        visible: root.list !== null
+
+        Line { text: root.list ? String(root.list.title || "") : ""; reversed: true }
+
+        Repeater {
+          model: root.list ? root.icons : []
+
+          Line {
+            required property var modelData
+            text: modelData.label
+            reversed: panel.selected === modelData.id
+
+            MouseArea {
+              anchors.fill: parent
+              onPressed: panel.selected = parent.modelData.id
+              onDoubleClicked: {
+                panel.selected = ""
+                root.open(parent.modelData.id)
+              }
+            }
+          }
+        }
+
+        Line { text: root.list ? String(root.list.footer || "") : "" }
+      }
+
+      component Line: Rectangle {
+        property alias text: words.text
+        property bool reversed: false
+
+        visible: text !== ""
+        width: words.width + Style.space(8)
+        height: words.height + Style.space(8)
+        color: reversed ? Commons.Color.bar.background : "transparent"
+
+        Text {
+          id: words
+          anchors.centerIn: parent
+          textFormat: Text.PlainText
+          color: parent.reversed ? Commons.Color.background : Commons.Color.bar.background
+          font.family: root.list && root.list.font || Style.font.family
+          font.pixelSize: Math.round(Style.font.body * 1.5)
+        }
+      }
 
       Grid {
         id: grid
 
-        x: root.onRight ? parent.width - width - Style.space(8) : Style.space(8)
-        y: Style.space(12)
+        x: panel.inset(this)
+        y: Style.space(12) + Style.bar.frame
+        visible: !root.list
         flow: Grid.TopToBottom
-        rows: Math.max(1, Math.floor((panel.height - Style.space(24)) / Style.space(84)))
+        rows: Math.max(1, Math.floor((panel.height - 2 * y) / Style.space(84)))
         layoutDirection: root.onRight ? Qt.RightToLeft : Qt.LeftToRight
 
         Repeater {
-          model: root.icons
+          model: root.list ? [] : root.icons
 
           Item {
             id: icon

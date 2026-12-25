@@ -381,6 +381,12 @@ QtObject {
       var v = Number(root.barOverrides["notch-width"])
       return (isFinite(v) && v > 0) ? Math.round(v) : 0
     }
+    // How far the bar's color is carried on around the screen, on the desktop
+    // under every window. 0, as Omarchy comes, leaves the wallpaper whole.
+    readonly property int frame: {
+      var v = Number(root.barOverrides["frame"])
+      return (isFinite(v) && v > 0) ? Math.round(v) : 0
+    }
     readonly property int iconSlot:       root.barToken("icon-slot",       27)
     readonly property int iconCanvas:     root.barToken("icon-canvas",     16)
     readonly property int iconFont:       root.barToken("icon-font",       13)
@@ -499,7 +505,7 @@ QtObject {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
         } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height" || key === "notch-width"
           || key === "icon-slot" || key === "icon-canvas" || key === "icon-font"
-          || key === "icon-size" || key === "status-slot") {
+          || key === "icon-size" || key === "status-slot" || key === "frame") {
           var b = parseInt(raw, 10)
           if (isFinite(b)) barOut[key] = b
         }

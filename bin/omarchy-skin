@@ -130,7 +130,7 @@ link_fonts() {
   rm -rf "$FONTS"
   if [[ -n ${1:-} && -d $1/fonts ]]; then
     mkdir -p "$FONTS"
-    find "$1/fonts" -maxdepth 1 -type f \( -name '*.ttf' -o -name '*.otf' \) -exec ln -s -t "$FONTS" {} +
+    find "$1/fonts" -maxdepth 1 -type f \( -name '*.tt[cf]' -o -name '*.otf' \) -exec ln -s -t "$FONTS" {} +
   fi
   fc-cache "$(dirname "$FONTS")" 2>/dev/null || true
 }
