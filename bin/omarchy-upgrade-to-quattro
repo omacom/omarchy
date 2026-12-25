@@ -722,11 +722,15 @@ configure_lock_authentication() {
 create_pre_upgrade_snapshot() {
   # A stock 3.8.4 install has Snapper but no config, and Omarchy 3's
   # omarchy-snapshot then reports a snapshot without taking one.
-  if command -v snapper >/dev/null && [[ $(stat -f -c %T /) == "btrfs" ]] &&
-    ! as_root snapper --csvout list-configs | awk -F, 'NR > 1 && $2 == "/" { found = 1 } END { exit !found }'; then
-    if ! as_root snapper -c root create-config /; then
-      echo -e "\e[33mContinuing the upgrade without a snapshot.\e[0m" >&2
-      return 0
+  local configs
+  if command -v snapper >/dev/null && [[ $(stat -f -c %T /) == "btrfs" ]]; then
+    if ! configs=$(as_root snapper --csvout list-configs); then
+      warn "Could not check Snapper configs. The upgrade may proceed without a snapshot of /."
+    elif ! awk -F, 'NR > 1 && $2 == "/" { found = 1 } END { exit !found }' <<<"$configs" &&
+      ! as_root snapper -c root create-config /; then
+      warn "Continuing the upgrade without a snapshot of /."
+      # A row after the CSV header means there are still other subvolumes to snapshot.
+      [[ $configs == *$'\n'* ]] || return 0
     fi
   fi
 
