@@ -77,6 +77,100 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+// Sky scenes retain the provider's day/night, intensity, hail and wind data.
+assertDeepEqual(
+  weather.resolveSkyScene({ openMeteoWeatherCode: 96, isDay: 0, windspeedKmph: '35' }, ''),
+  { scene: 'storm', night: true, level: 2, hail: true, windy: true },
+  'weather resolves a windy nighttime hail storm'
+)
+assertDeepEqual(
+  [51, 61, 63, 65, 80, 82].map(code => weather.resolveSkyScene({ openMeteoWeatherCode: code }, '')).map(r => r.scene + r.level),
+  ['rain0', 'rain0', 'rain1', 'rain2', 'rain0', 'rain2'],
+  'weather grades drizzle, rain and showers'
+)
+assertDeepEqual(
+  [71, 73, 75, 77, 85, 86].map(code => weather.resolveSkyScene({ openMeteoWeatherCode: code }, '')).map(r => r.scene + r.level),
+  ['snow0', 'snow1', 'snow2', 'snow0', 'snow0', 'snow2'],
+  'weather grades snow and snow showers'
+)
+assertEqual(weather.resolveSkyScene(null, weather.iconForCode(113, true)).night, true, 'weather infers night from the fallback glyph')
+assertEqual(weather.resolveSkyScene(null, '').scene, 'off', 'weather draws nothing without conditions')
+assertEqual(weather.skyMode('sun', true), 'moon', 'weather draws the moon at night')
+
+const fs = require('fs')
+const vm = require('vm')
+const panelSource = fs.readFileSync(root + '/shell/plugins/panels/weather/Panel.qml', 'utf8')
+function panelBinding(name, context) {
+  const expression = panelSource.match(new RegExp('readonly property \\w+ ' + name + ': (.+)'))[1]
+  return vm.runInNewContext(expression, { Model: weather, ...context })
+}
+const wmoCurrent = weather.openMeteoCurrentCondition({ current: {
+  temperature_2m: 12, weather_code: 96, is_day: 0, wind_speed_10m: 35
+} })
+const wttrCurrent = { weatherCode: 389, windspeedKmph: '8' }
+for (const hasCoordinates of [false, true]) {
+  const context = { hasCoordinates, openMeteoCurrent: wmoCurrent,
+    report: { current_condition: [wttrCurrent] }, label: weather.iconForCode(389, false) }
+  context.current = panelBinding('current', context)
+  assertDeepEqual(panelBinding('fxResolved', context),
+    { scene: 'storm', night: true, level: 2, hail: true, windy: true },
+    'weather sky uses WMO data with known coordinates ' + hasCoordinates)
+}
+assertEqual(panelBinding('fxMode', { fxEnabled: false, fxResolved: { scene: 'rain' }, fxNight: false }), 'off', 'weather disables the sky when requested')
+
+// Exercise actual painter geometry: cached runs must survive reopening, and
+// every strip must wrap on both the noise period and the four-cell dither.
+const sky = vm.createContext({
+  cell: 2, layerCache: [], inkSoft: '#aabbcc',
+  noiseTable: Array.from({ length: 4096 }, (_, n) => ((n * 7919) % 4096) / 4096),
+  ditherThresholds: [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(b => (b + 0.5) / 16)
+})
+for (const name of ['hashT', 'vnoise', 'fbm', 'stripPeriod', 'layerRuns', 'buildLayerRuns', 'paintLayer']) {
+  const rest = panelSource.slice(panelSource.indexOf('        function ' + name + '('))
+  const firstLine = rest.split('\n')[0]
+  vm.runInContext(firstLine.endsWith('}') ? firstLine : rest.slice(0, rest.indexOf('\n        }') + 10), sky)
+}
+let noiseCalls = 0
+const fbm = sky.fbm
+sky.fbm = (...args) => { noiseCalls++; return fbm(...args) }
+function drawStrip(spec) {
+  const output = []
+  const ctx = { clearRect() {}, fillRect(...rect) { output.push([...rect, this.fillStyle, this.globalAlpha]) } }
+  sky.paintLayer(ctx, spec, 180, 50, 2, 360, 100)
+  return output
+}
+const cloud = { kind: 'cloud', nsx: 51, nsy: 30, topOnly: true, dens: 0.09,
+  lit: '#eeeeee', body: '#bbbbbb', shade: '#777777', alpha: 0.5, speed: 4.2 }
+const fog = { kind: 'fog', nsx: 66, nsy: 24, seed: 0 }
+const fogOther = { kind: 'fog', nsx: 42, nsy: 16.5, seed: 3.7 }
+const coldCloud = drawStrip(cloud)
+assert(coldCloud.length > 0 && noiseCalls > 0, 'weather builds drawable cloud geometry')
+noiseCalls = 0
+assertDeepEqual(drawStrip(cloud), coldCloud, 'weather replays cloud geometry into a new context')
+assertEqual(noiseCalls, 0, 'weather reopening reuses cached cloud noise')
+const flashCloud = drawStrip({ ...cloud, lit: '#ffffff', alpha: 0.7, speed: 9 })
+assertEqual(noiseCalls, 0, 'weather flash and wind reuse cloud geometry')
+assert(JSON.stringify(flashCloud) !== JSON.stringify(coldCloud), 'weather cached geometry uses the new palette')
+const coldFog = drawStrip(fog)
+drawStrip(fogOther)
+noiseCalls = 0
+assertDeepEqual(drawStrip(fog), coldFog, 'weather replays fog geometry')
+drawStrip(fogOther)
+assertEqual(noiseCalls, 0, 'weather retains both fog strips across reopens')
+assertEqual(sky.layerCache.length, 2, 'weather bounds geometry storage')
+for (const spec of [cloud, fog, fogOther]) {
+  const seams = []
+  for (const cardCols of [120, 180, 240, 300, 360]) {
+    const period = sky.stripPeriod(cardCols, spec.nsx), repeatCols = period * spec.nsx
+    const cols = repeatCols + cardCols, rows = 50, cells = new Map()
+    for (const [start, row, length, key] of sky.buildLayerRuns(spec, cols, rows, period))
+      for (let i = start; i < start + length; i++) cells.set(row * cols + i, key)
+    for (let row = 0; row < rows; row++)
+      for (let i = 0; i < cardCols; i++)
+        if (cells.get(row * cols + i) !== cells.get(row * cols + i + repeatCols)) { seams.push(cardCols); row = rows; break }
+  }
+  assertDeepEqual(seams, [], `weather ${spec.kind} strip ${spec.nsx} wraps seamlessly`)
+}
 JS
 
 # 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
