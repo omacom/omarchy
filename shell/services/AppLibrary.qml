@@ -18,6 +18,7 @@ Item {
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
+  property var baseSearchTerms: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
 
@@ -82,7 +83,7 @@ Item {
   function sortedEntries(query) {
     startDeferredScans()
     var values = DesktopEntries.applications.values || []
-    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
+    return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) }, root.baseSearchTerms)
   }
 
   function iconSource(icon) {
@@ -197,6 +198,7 @@ Item {
   function loadDesktopEntryScan(rawText) {
     var hidden = ({})
     var dockClicks = ({})
+    var terms = Object.create(null)
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
       var fields = lines[i].split("\t")
@@ -204,9 +206,11 @@ Item {
       if (id.length === 0) continue
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
+      else if (fields[0] === "search") terms[id] = fields[1]
     }
     root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    root.baseSearchTerms = terms
     root.appsChanged()
   }
 

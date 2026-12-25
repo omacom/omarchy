@@ -46,12 +46,11 @@ function entryAcronym(entry) {
   return result
 }
 
-function termMatches(entry, term) {
+function termMatches(entry, term, haystack) {
   if (!term) return true
 
   var name = entryName(entry).toLowerCase()
   var id = String((entry && entry.id) || "").toLowerCase()
-  var haystack = entrySearchText(entry)
 
   if (name.indexOf(term) >= 0) return true
   if (id.indexOf(term) >= 0) return true
@@ -60,22 +59,23 @@ function termMatches(entry, term) {
   return term.length <= 5 && entryAcronym(entry).indexOf(term) >= 0
 }
 
-function allTermsMatch(entry, query) {
+function allTermsMatch(entry, query, haystack) {
   var terms = String(query || "").toLowerCase().trim().split(/\s+/)
   for (var i = 0; i < terms.length; i++) {
-    if (terms[i] && !termMatches(entry, terms[i])) return false
+    if (terms[i] && !termMatches(entry, terms[i], haystack)) return false
   }
   return true
 }
 
-function fuzzyScore(entry, query) {
+function fuzzyScore(entry, query, baseTerms) {
   var q = String(query || "").trim().toLowerCase()
   if (!q) return 0
-  if (!allTermsMatch(entry, q)) return -1
+  var haystack = entrySearchText(entry)
+  if (baseTerms) haystack += " " + baseTerms.toLowerCase()
+  if (!allTermsMatch(entry, q, haystack)) return -1
 
   var name = entryName(entry).toLowerCase()
   var id = String((entry && entry.id) || "").toLowerCase()
-  var haystack = entrySearchText(entry)
   var directName = name.indexOf(q)
   var directId = id.indexOf(q)
   if (directName === 0) return 10000 - name.length
@@ -94,7 +94,7 @@ function fuzzyScore(entry, query) {
   return 4000 - name.length
 }
 
-function sortedEntries(values, query, hiddenCallback) {
+function sortedEntries(values, query, hiddenCallback, baseTerms) {
   var q = String(query || "").trim()
   var rows = []
 
@@ -104,9 +104,11 @@ function sortedEntries(values, query, hiddenCallback) {
     if (hiddenCallback && hiddenCallback(entry)) continue
     var name = entryName(entry)
     if (!name) continue
-    var score = fuzzyScore(entry, q)
+    var terms = baseTerms && baseTerms[entry.id]
+    if (typeof terms !== "string") terms = ""
+    var score = fuzzyScore(entry, q, terms)
     if (score < 0) continue
-    rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase() })
+    rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase(), baseTerms: terms })
   }
 
   rows.sort(function(a, b) {

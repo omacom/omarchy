@@ -74,4 +74,13 @@ assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still 
 
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
+
+const pinta = { id: 'pinta', name: 'Pinta', genericName: 'Bildbearbeitung', keywords: ['malen'] }
+const terms = { pinta: 'Image Editor draw paint' }
+for (const query of ['paint', 'malen', 'image editor', 'malen paint']) {
+  const rows = search.sortedEntries([pinta], query, null, terms)
+  assert(rows.length === 1 && rows[0].entry === pinta, 'base and translated terms find the same app for ' + query)
+}
+assertEqual(search.entrySubtext(pinta), 'Bildbearbeitung', 'the visible app description stays translated')
+assertEqual(search.sortedEntries([pinta], 'paint', () => true, terms).length, 0, 'base terms cannot reveal hidden apps')
 JS
