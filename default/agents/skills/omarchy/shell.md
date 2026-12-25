@@ -15,7 +15,8 @@ $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 ```
 
 The shell hot-reloads `shell.json` on save — no restart needed for layout
-changes. `idle.screensaver` and `idle.lock` are seconds since user idle began.
+changes. `idle.screensaver` and `idle.lock` are seconds since user idle began;
+`idle.keyboardBacklight` is seconds without input before the keyboard light goes off.
 
 **Commands:** `omarchy restart shell`, `omarchy refresh shell`
 
@@ -79,3 +80,8 @@ automatically. If a change somehow fails to apply, force a reload with
 Set `idle.screensaver` and `idle.lock` in `~/.config/omarchy/shell.json`,
 in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
+
+`idle.keyboardBacklight` is the seconds without input before the keyboard
+backlight turns off, on laptops that have one (default `5`). Any key press or
+pointer move turns it back on. `0` keeps it on until the screen locks. It
+ignores Stay Awake and apps that hold the screen awake, such as a playing video.

@@ -65,19 +65,22 @@ Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~
 
 ### Idle
 
-When you stop using the machine, the screensaver starts after two and a half minutes and the screen locks after five. The timings are a top-level `idle` block in `~/.config/omarchy/shell.json`:
+When you stop using the machine, the screensaver starts after two and a half minutes and the screen locks after five. On a laptop with a backlit keyboard, the keyboard light goes off after five seconds without input. The timings are a top-level `idle` block in `~/.config/omarchy/shell.json`:
 
 ```json
 {
   "version": 1,
   "idle": {
     "screensaver": 150,
-    "lock": 300
+    "lock": 300,
+    "keyboardBacklight": 5
   }
 }
 ```
 
 Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. Save the file and the shell picks up the new timings right away.
+
+The keyboard light comes back at the next key press or pointer move, including while the screensaver is showing, at the level it had. It counts only your input: stay awake and a playing video keep the screen on, not the keyboard light. Set `keyboardBacklight` to `0` to keep it on until the screen locks.
 
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 

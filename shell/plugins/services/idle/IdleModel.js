@@ -24,10 +24,19 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
   return delay > 0 ? delay : 0
 }
 
+// The keyboard backlight command to run, or "" for none. `dark` is whether an
+// `off` was sent with no `restore` since; `reassert` blanks again after
+// something else (the idle cycle's wake) restored the light.
+function keyboardBacklightAction(shouldBeDark, dark, reassert) {
+  if (shouldBeDark) return !dark || reassert ? "off" : ""
+  return dark ? "restore" : ""
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
-    delayAfterFirstIdle: delayAfterFirstIdle
+    delayAfterFirstIdle: delayAfterFirstIdle,
+    keyboardBacklightAction: keyboardBacklightAction
   }
 }
