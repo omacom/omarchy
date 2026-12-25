@@ -3648,7 +3648,7 @@ Panel {
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.bottom: parent.bottom
-              horizontalAlignment: LayoutMirroring.enabled ? Text.AlignRight : Text.AlignLeft
+              horizontalAlignment: Text.AlignLeft
               textFormat: Text.PlainText
               text: groupName
               color: root.dim
@@ -4062,7 +4062,7 @@ Panel {
       anchors.left: parent.left
       width: Math.max(0, parent.width * root.labelColumnRatio - Style.space(12))
       anchors.verticalCenter: parent.verticalCenter
-      horizontalAlignment: LayoutMirroring.enabled ? Text.AlignRight : Text.AlignLeft
+      horizontalAlignment: Text.AlignLeft
       text: compact.window ? root.windowDisplayTitle(compact.window.rowTitle || compact.window.title) : ""
       color: root.foreground
       font.family: root.fontFamily
