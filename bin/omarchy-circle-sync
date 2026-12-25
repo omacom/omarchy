@@ -49,8 +49,13 @@ has_peers() {
   [[ -s $CIRCLE_CONFIG ]] && jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null
 }
 
+# Where the service runs it from.
+is_installed() {
+  [[ -x ${OMARCHY_SYNCTHING:-/usr/bin/syncthing} ]]
+}
+
 is_set_up() {
-  omarchy-cmd-present syncthing && [[ -e $SYNC_HOME/port-open ]]
+  is_installed && [[ -e $SYNC_HOME/port-open ]]
 }
 
 mark_port_changing() {
@@ -76,7 +81,7 @@ change_firewall() { # allow, or --force delete allow
     ours="ufw allow $rule comment 'omarchy-circle-sync'"
     if grep -xF -- "$ours" <<<"$rules" >/dev/null; then
       [[ $1 != "allow" ]] || continue
-    elif [[ $1 != "allow" ]] || grep -F -- " $rule" <<<"$rules" >/dev/null; then
+    elif [[ $1 != "allow" ]] || grep -E -- "^ufw (allow|deny|reject|limit)( log(-all)?)? $rule" <<<"$rules" >/dev/null; then
       continue
     fi
     sudo ufw "$@" $rule comment omarchy-circle-sync >/dev/null || return 1
@@ -123,7 +128,7 @@ cmd_setup() { # --open: show ~/Circle afterwards, even if setup fails
   if ! is_set_up; then
     echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
   fi
-  if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
+  if ! is_installed && ! omarchy-pkg-add syncthing; then
     echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
     exit 1
   fi
@@ -148,6 +153,7 @@ cmd_setup() { # --open: show ~/Circle afterwards, even if setup fails
     exit 1
   fi
   mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
+  rm -f -- "$SYNC_HOME/asked"
   exec 9>&-
   cmd_reconcile "$open"
   # Tell the others this machine is ready, rather than on their next refresh.
@@ -257,7 +263,8 @@ cmd_reconcile() (
     # The unit needs config.xml, so it can't start again even if disabling it fails.
     rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
     local disable_status=0
-    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
+    # Not by its unit, which over SSH can seem to be missing when XDG_CONFIG_HOME differs.
+    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
     # Without free sudo the port stays open, with nothing listening on it.
     if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free; then
       mark_port_changing
@@ -268,7 +275,7 @@ cmd_reconcile() (
   if ! is_set_up; then
     # Syncthing keeps running when its package is removed, with the machines it knew.
     rm -f -- "$applied" "$SYNC_HOME/config.xml"
-    [[ ! -e $unit_dst ]] || systemctl --user stop "$SYNC_SERVICE"
+    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user stop "$SYNC_SERVICE"
     start_setup
     return 0
   fi
@@ -304,7 +311,7 @@ cmd_open() {
   if has_peers && ! is_set_up; then
     # That terminal asks for a password, so the file manager can't open on top of it
     # and take the keyboard. It opens when setup is over.
-    omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup --open" >/dev/null 2>&1 &
+    (circle_restore_locale; exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup --open") >/dev/null 2>&1 &
     return 0
   fi
   # Local files stay accessible even if restoring sync fails.

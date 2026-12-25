@@ -95,6 +95,7 @@ STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
 echo "IPV6=yes" >"$test_dir/ufw-defaults"
 export OMARCHY_UFW_DEFAULTS="$test_dir/ufw-defaults"
+export OMARCHY_SYNCTHING="$test_dir/bin/syncthing"
 not_ours="ufw deny from 10.0.0.0/8 to any port 22737 proto tcp"
 echo "$not_ours" >"$test_dir/ufw-rules"
 # The executable comes from a provider that conflicts with the named package.
@@ -295,9 +296,7 @@ run_circle sync status --json | jq -e '.summary == "2 pending" and .peers[0].sta
 pass "peer status reports the connection separately from pending files"
 
 # Removing its package doesn't stop a Syncthing that's running.
-ln -s /usr/bin/false "$test_dir/bin/omarchy-cmd-present"
-run_circle sync reconcile
-rm "$test_dir/bin/omarchy-cmd-present"
+OMARCHY_SYNCTHING="$test_dir/no-syncthing" run_circle sync reconcile
 [[ ! -e $test_dir/running && ! -e $st_cfg ]] || fail "Syncthing stops with its package gone"
 run_circle sync reconcile
 pass "a Syncthing without its package lets nobody in"
@@ -343,7 +342,7 @@ rm "$test_dir/ufw-fails"
 run_circle remove nyc-a2 >/dev/null 2>&1
 grep -q "^ufw --force delete allow in on tailscale0" "$test_dir/sudo.log" || fail "last removal cleans up a failed firewall rollback"
 run_circle add nyc-a2 >/dev/null 2>&1
-ln -s /usr/bin/false "$test_dir/bin/omarchy-cmd-present"
+export OMARCHY_SYNCTHING="$test_dir/no-syncthing"
 rm "$test_dir/asked.log"
 run_circle sync setup --notify >/dev/null 2>&1
 grep -q "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "a failed install tells you"
