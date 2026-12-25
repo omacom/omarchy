@@ -20,24 +20,24 @@ theme_display_name() {
   printf '%s\n' "$name"
 }
 
-# Hold the same per-user lock while choosing and applying the theme.
+# Hold the same per-user lock while choosing and applying the theme. A theme-set
+# hook that cycles again runs inside this hold, so it must not wait for it.
 state_dir="$HOME/.local/state/omarchy"
 mkdir -p "$state_dir" || exit $?
 exec 7>"$state_dir/theme-cycle.lock" || exit $?
-flock 7 || exit $?
+if [[ -z ${OMARCHY_THEME_CYCLING:-} ]]; then
+  flock 7 || exit $?
+fi
 
-# Same union as omarchy-theme-list: user dirs/links plus stock dirs.
+# The themes omarchy-theme-list offers, so hidden and unfinished ones are skipped.
 mapfile -t slugs < <(
-  {
-    find "$HOME/.config/omarchy/themes/" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -print 2>/dev/null
-    find "$OMARCHY_PATH/themes/" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null
-  } | while IFS= read -r path; do
-    slug=${path##*/}
+  omarchy-theme-list --folders | while IFS= read -r slug; do
     # theme-set rejects dot names and requires a real dir. Do not repeatedly
     # select a dangling link.
-    [[ -n $slug && $slug != .* && -d $path ]] || continue
+    [[ -n $slug && $slug != .* ]] || continue
+    [[ -d $HOME/.config/omarchy/themes/$slug || -d $OMARCHY_PATH/themes/$slug ]] || continue
     printf '%s\n' "$slug"
-  done | sort -u
+  done
 )
 total=${#slugs[@]}
 
@@ -60,7 +60,7 @@ if (( total > 0 )); then
   next=$(theme_display_name "$next_slug")
 
   if [[ $next_slug != "$current" ]]; then
-    omarchy-theme-set "$next_slug" 7>&- || exit $?
+    OMARCHY_THEME_CYCLING=1 omarchy-theme-set "$next_slug" 7>&- || exit $?
   fi
 
   exec 7>&-

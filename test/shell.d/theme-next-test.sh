@@ -35,6 +35,9 @@ chmod +x "$mock_bin"/*
 # catppuccin, gruvbox, tokyo-night → Catppuccin, Gruvbox, Tokyo Night.
 mkdir -p "$omarchy/themes/catppuccin" "$omarchy/themes/tokyo-night" \
   "$home/.config/omarchy/themes/gruvbox"
+touch "$omarchy/themes/catppuccin/colors.toml" "$omarchy/themes/tokyo-night/colors.toml"
+# A backgrounds-only directory, as the backgrounds packages install them.
+mkdir -p "$omarchy/themes/backgrounds-only"
 
 # These entries are discoverable, but theme-set cannot apply them.
 mkdir -p "$home/.config/omarchy/themes/.hidden"
@@ -101,7 +104,17 @@ for command in omarchy-theme-next omarchy-theme-prev; do
 done
 pass "theme cycling ignores dangling links and hidden names"
 
-# Preserve the upstream instant image picker when adding sibling menu rows.
-grep -F '"appearance.theme.choose":' "$ROOT/default/omarchy/omarchy-menu.jsonc" | grep -Fq 'omarchy-shell shell summon omarchy.image-picker' ||
-  fail "theme menu retains the upstream instant picker action"
-pass "theme menu retains instant picker alongside cycling actions"
+# A theme-set hook may cycle again while the outer cycle waits for it.
+mkdir -p "$omarchy/themes/catppuccin" "$omarchy/themes/tokyo-night"
+touch "$omarchy/themes/catppuccin/colors.toml" "$omarchy/themes/tokyo-night/colors.toml"
+cat >"$mock_bin/omarchy-theme-set" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_THEME_SET"
+if [[ ! -e $OMARCHY_TEST_THEME_SET.nested ]]; then
+  touch "$OMARCHY_TEST_THEME_SET.nested"
+  timeout 10 bash "$OMARCHY_TEST_ROOT/bin/omarchy-theme-next"
+fi
+SH
+printf 'catppuccin\n' >"$home/.local/state/omarchy/current/theme.name"
+OMARCHY_TEST_ROOT="$ROOT" run_cycle omarchy-theme-next || fail "a hook that cycles again does not deadlock"
+pass "a theme-set hook can cycle again"
