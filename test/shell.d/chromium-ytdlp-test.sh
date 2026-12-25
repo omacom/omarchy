@@ -377,6 +377,9 @@ pass "yt-dlp native host toasts why yt-dlp found no video"
 require_command bwrap
 require_command ffmpeg
 require_command ffprobe
+download_complete=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.complete)
+download_open=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.open)
+download_cut=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.cut)
 if bwrap --unshare-all --unshare-user --ro-bind /usr /usr \
   --symlink usr/lib /lib --symlink usr/lib /lib64 /usr/bin/true; then
   for codec in libx264 libvpx-vp9; do
@@ -407,10 +410,10 @@ if bwrap --unshare-all --unshare-user --ro-bind /usr /usr \
     bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
   mapfile -d '' -t preview_args <"$preview_argv"
   [[ ${preview_args[0]} == "-p" && ${preview_args[1]} == "-r" && ${preview_args[2]} == "7" &&
-    ${preview_args[3]} == "-g" && ${preview_args[5]} == "Download complete" && ${preview_args[6]} == "My Great Clip" &&
-    ${preview_args[7]} == "--image" && ${preview_args[9]} == "--action" && ${preview_args[10]} == "Open" &&
+    ${preview_args[3]} == "-g" && ${preview_args[5]} == "$download_complete" && ${preview_args[6]} == "My Great Clip" &&
+    ${preview_args[7]} == "--image" && ${preview_args[9]} == "--action" && ${preview_args[10]} == "$download_open" &&
     ${preview_args[11]} == "omaview" && ${preview_args[12]} == "open" &&
-    ${preview_args[13]} == "--action" && ${preview_args[14]} == "Cut" && ${preview_args[15]} == "omacut" &&
+    ${preview_args[13]} == "--action" && ${preview_args[14]} == "$download_cut" && ${preview_args[15]} == "omacut" &&
     ${preview_args[16]} == "--with" && ${preview_args[17]} == "$real_file" && ${#preview_args[@]} == 18 &&
     $(<"$preview_probe") == "mjpeg,256,256" && ! -e $unrestricted_log ]] ||
     fail "a real thumbnail accompanies the completed download and literal actions"
@@ -440,9 +443,9 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fa
   UNRESTRICTED_DECODER_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
   OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
-grep -qF -- "Download complete My Great Clip" "$notify_argv" ||
+grep -qF -- "$download_complete My Great Clip" "$notify_argv" ||
   fail "a blocked thumbnail sandbox does not fail the download"
-grep -qF -- "--action Open omaview open --action Cut omacut --with $fake_file" "$notify_argv" ||
+grep -qF -- "--action $download_open omaview open --action $download_cut omacut --with $fake_file" "$notify_argv" ||
   fail "a blocked thumbnail sandbox keeps the download actions"
 grep -qF -- "--image" "$notify_argv" &&
   fail "a blocked thumbnail sandbox does not delegate decoding to the notification"
@@ -460,9 +463,9 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fa
   OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1 ||
   fail "unavailable temporary storage does not fail the completed download"
-grep -qF -- "Download complete My Great Clip" "$notify_argv" ||
+grep -qF -- "$download_complete My Great Clip" "$notify_argv" ||
   fail "unavailable temporary storage does not fail the completed download"
-grep -qF -- "--action Open omaview open --action Cut omacut --with $fake_file" "$notify_argv" ||
+grep -qF -- "--action $download_open omaview open --action $download_cut omacut --with $fake_file" "$notify_argv" ||
   fail "unavailable temporary storage keeps the download actions"
 grep -qF -- "--image" "$notify_argv" &&
   fail "unavailable temporary storage does not advertise an image"
