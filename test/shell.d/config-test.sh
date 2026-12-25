@@ -51,9 +51,17 @@ require_command python3
     status=0
     bash "$ROOT/bin/omarchy-config-replace" "$TEST_CONTENT" "$case_root/config-link" >"$case_root/output" 2>&1 || status=$?
     chmod 700 "$case_root/dotfiles"
-    (( status != 0 )) || fail "restricted directory must refuse atomic replacement"
+    (( status == 0 )) || fail "restricted directory must not stop the caller" "$(<"$case_root/output")"
     cmp -s "$TEST_TARGET" "$case_root/before" || fail "restricted directory preserves original content"
-    pass "restricted directory refuses safely without truncating the live config"
+    pass "restricted directory is left alone without truncating the live config"
+
+    chmod 444 "$TEST_TARGET"
+    status=0
+    bash "$ROOT/bin/omarchy-config-replace" "$TEST_CONTENT" "$case_root/config-link" >"$case_root/output" 2>&1 || status=$?
+    (( status == 0 )) || fail "read-only config must not stop the caller" "$(<"$case_root/output")"
+    cmp -s "$TEST_TARGET" "$case_root/before" || fail "read-only config keeps its content"
+    chmod 640 "$TEST_TARGET"
+    pass "read-only config is left alone"
   else
     printf 'ok - restricted directory permission test requires a non-root user # SKIP\n'
   fi
