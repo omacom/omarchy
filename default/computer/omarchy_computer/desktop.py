@@ -144,8 +144,8 @@ def _command() -> list:
   }
   for name in ("kb_layout", "kb_variant", "kb_model", "kb_options"):
     settings[f"OMARCHY_AGENT_{name.upper()}"] = _option(f"input:{name}")
-  # It runs in the person's compositor unit, which takes notifications from any process in it: the STOPPING=1
-  # Hyprland sends on exit would otherwise stop the person's session.
+  # It runs in the person's compositor unit, which takes notifications from any process in it until it has started,
+  # and throughout if it could not narrow that: the STOPPING=1 Hyprland sends on exit would stop the session.
   return ["env", "-u", "NOTIFY_SOCKET", *(f"{k}={v}" for k, v in settings.items()), "dbus-run-session", "--", "sh", "-c",
           'exec Hyprland -c "$0" >"$1" 2>&1', str(CONFIG), str(_state() / "log")]
 
