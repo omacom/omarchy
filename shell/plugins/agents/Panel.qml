@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -1627,6 +1628,18 @@ Panel {
     if (!w || w.resetAt === "") return -1
     var ms = new Date(w.resetAt).getTime()
     return isFinite(ms) ? ms - root.nowMs : -1
+  }
+
+  function isWeeklyWindow(w) {
+    return !!w && /(^| )Weekly$/.test(String(w.title || ""))
+  }
+
+  // How much of a weekly window has passed, 0 to 1. -1 when the reset time is
+  // unknown or further off than a week, since there is no clock to read then.
+  function weekElapsed(w) {
+    var week = 7 * 24 * 3600 * 1000
+    var left = isWeeklyWindow(w) ? resetMsFor(w) : -1
+    return left > 0 && left <= week ? 1 - left / week : -1
   }
 
   function formatDuration(ms) {
@@ -3932,6 +3945,8 @@ Panel {
       value: compact.window ? compact.window.percent : -1
       alarming: compact.alarming
       markers: compact.scoped
+      segments: root.isWeeklyWindow(compact.window) ? 7 : 1
+      elapsed: root.weekElapsed(compact.window)
     }
 
     // Sized to the widest time left ("19h 40m"), so every meter ends in the
@@ -3976,6 +3991,13 @@ Panel {
     // Other allowances on the same clock, drawn as ticks across the track.
     property var markers: []
 
+    // Equal parts the track is cut into: a weekly window's seven days.
+    property int segments: 1
+
+    // How much of the window's time has passed, 0 to 1, pointed at from under
+    // the track. Fill short of it is under an even pace. -1 draws nothing.
+    property real elapsed: -1
+
     implicitHeight: thickness
 
     Rectangle {
@@ -3999,6 +4021,19 @@ Panel {
     }
 
     Repeater {
+      model: meter.segments - 1
+
+      Rectangle {
+        required property int index
+        width: Math.max(2, Math.round(meter.thickness * 0.4))
+        height: meterTrack.height
+        x: Math.round(meterTrack.width * (index + 1) / meter.segments - width / 2)
+        // Opaque, so the track doesn't show through on a translucent popup.
+        color: root.alpha(root.surface, 1)
+      }
+    }
+
+    Repeater {
       model: meter.markers
 
       Rectangle {
@@ -4012,6 +4047,28 @@ Panel {
         readonly property real along: root.clamp(meterTrack.width * root.clamp(Number(modelData.percent), 0, 1) - width / 2, 0, meterTrack.width - width)
         x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
         color: meter.alarming ? root.urgent : root.foreground
+      }
+    }
+
+    // A pointer rather than a tick, which already means a model's allowance.
+    Shape {
+      id: elapsedPointer
+      visible: meter.elapsed >= 0
+      width: Math.round(meter.thickness * 1.6)
+      height: Math.round(meter.thickness * 1.1)
+      anchors.top: meterTrack.bottom
+      anchors.topMargin: 1
+      readonly property real along: meterTrack.width * root.clamp(meter.elapsed, 0, 1)
+      x: (LayoutMirroring.enabled ? meterTrack.width - along : along) - width / 2
+      preferredRendererType: Shape.CurveRenderer
+
+      ShapePath {
+        strokeWidth: -1
+        fillColor: root.foreground
+        startX: elapsedPointer.width / 2
+        startY: 0
+        PathLine { x: elapsedPointer.width; y: elapsedPointer.height }
+        PathLine { x: 0; y: elapsedPointer.height }
       }
     }
   }
