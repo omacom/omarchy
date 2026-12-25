@@ -78,6 +78,12 @@ function keyboard.key(keysym)
   local selected = keyboard.selected()
   local layout = (selected.XKBLAYOUT or "us"):match("^[^,]*")
   local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
+
+  -- On Bépo, / shares workspace 9 and the US / key types F (fullscreen).
+  if keysym == "SLASH" and layout == "fr" and variant:match("^bepo") then
+    return "PERIOD"
+  end
+
   local symbol = needs_shift[keysym]
 
   if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant)

@@ -243,15 +243,26 @@ pass "scratchpad and Quake console have separate bindings"
 # Hyprland matches a keysym bind against what a key types without Shift, so a
 # bind on / moves to the key US types / on where / needs Shift, unless that key
 # types a letter there instead: F on bépo, where it would take Super + F.
-passwords_key() {
+layout_bindings() {
   local home="$tmpdir/layout-$1-$2"
   mkdir -p "$home/.config/omarchy"
   printf 'XKBLAYOUT=%s\nXKBVARIANT=%s\n' "$1" "$2" >"$home/.config/omarchy/keyboard-layouts"
-  run_omarchy_bindings "$home" | awk -F '\t' '$2 == "Passwords" { print $1 }'
+  run_omarchy_bindings "$home"
+}
+passwords_key() {
+  layout_bindings "$@" | awk -F '\t' '$2 == "Passwords" { print $1 }'
 }
 [[ $(passwords_key us "") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / where it types without Shift" "$(passwords_key us "")"
 [[ $(passwords_key dk "") == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift where / needs Shift" "$(passwords_key dk "")"
-[[ $(passwords_key fr bepo) == "SUPER + SHIFT + SLASH" ]] || fail "/ binds never move onto a letter" "$(passwords_key fr bepo)"
+bepo=$(layout_bindings "fr,fr" "bepo,azerty")
+for binding in \
+  $'SUPER + code:18\tSwitch to workspace 9' \
+  $'SUPER + SHIFT + code:18\tMove window to workspace 9' \
+  $'SUPER + PERIOD\tMonitor scaling up' \
+  $'SUPER + ALT + PERIOD\tMonitor scaling down' \
+  $'SUPER + SHIFT + PERIOD\tPasswords'; do
+  grep -Fqx "$binding" <<<"$bepo" || fail "Bépo keeps scaling and passwords off workspace 9 and F" "$binding"
+done
 [[ $(passwords_key rs latin) == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift on Serbian Latin" "$(passwords_key rs latin)"
 [[ $(passwords_key "rs,us" ",dvorak") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / when Serbian Cyrillic promotes US Dvorak" "$(passwords_key "rs,us" ",dvorak")"
 pass "/ binds follow the leading keyboard layout"

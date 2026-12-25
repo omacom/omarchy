@@ -123,7 +123,9 @@ On a touchpad, three- and four-finger swipes switch workspaces, move windows, an
 | `Super + Alt + Home` | Save window width |
 | `Super + Home` | Restore saved window width |
 
-Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-` and `=` on US keyboards, `+` and `´` on Danish and Swedish, `+` and `\` on Norwegian, `ß` and `´` on German, `'` and `¡` on Spanish, and `-` and `^` on Japanese (JIS). `Super + K` lists them as your keyboard prints them. On JIS, `Super + ^` is `Super + Equal`, while `Super + Shift + -` (which types `=`) is `Super + Shift + Minus`. Monitor scaling and the password manager use `/`; on layouts that type `/` only with Shift, as most European ones do, they use the key left of right Shift instead (`-` on Danish and German).
+Resizing uses the two keys right of 0, whatever your keyboard prints on them: `-` and `=` on US keyboards, `+` and `´` on Danish and Swedish, `+` and `\` on Norwegian, `ß` and `´` on German, `'` and `¡` on Spanish, and `-` and `^` on Japanese (JIS). `Super + K` lists them as your keyboard prints them. On JIS, `Super + ^` is `Super + Equal`, while `Super + Shift + -` (which types `=`) is `Super + Shift + Minus`.
+
+Monitor scaling and the password manager use `/`. On layouts that type `/` only with Shift, they use the key left of right Shift instead (`-` on Danish and German). On French Bépo, use `.` instead of `/` because `/` shares the workspace 9 key.
 
 ### Window groups
 
