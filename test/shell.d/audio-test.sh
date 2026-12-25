@@ -279,13 +279,14 @@ report("anc")
 shown()
 choose("transparency", 60)
 report("anc")
-choose("adaptive", 2)
-report("transparency")
+theirs.send(battery)  # always shown, so its line tells whether the late report got through
+shown()
+choose("adaptive", 0)
 shown()
 print(" ".join(modes), file=results)
 PY
 )
 
-[[ $output == $'parsed\nanc transparency adaptive transparency' ]] || fail "AirPods helper follows modes and battery" "$output"
+[[ $output == $'parsed\nanc transparency transparency adaptive anc' ]] || fail "AirPods helper follows modes and battery" "$output"
 pass "AirPods battery and mode packets are parsed"
 pass "a mode shows at once, late reports are held back, and a refusal corrects it"
