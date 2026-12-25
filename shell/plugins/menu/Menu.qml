@@ -1831,6 +1831,7 @@ Item {
                 }
 
                 Text {
+                  id: detailText
                   textFormat: Text.PlainText
                   width: parent.width
                   // A parent path's separator points along the reading direction.
@@ -1896,6 +1897,13 @@ Item {
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))
                 }
+              }
+
+              PanelToolTip {
+                visible: mouseArea.containsMouse && (labelText.truncated || (detailText.visible && detailText.truncated))
+                width: Math.min(implicitWidth, panel.width - Style.gapsOut * 2)
+                text: detailText.visible ? labelText.text + "\n" + detailText.text : labelText.text
+                fontFamily: root.fontFamily
               }
 
               PanelActionButton {
