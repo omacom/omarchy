@@ -295,6 +295,34 @@ exercise_package_install 0 || fail "Omarchy 4 upgrade goes on when the omarchy p
 pass "Omarchy 4 upgrade goes on when the omarchy package has no realtime repair"
 rm -rf "$package_calls" "$repair_bin" "$package_root_path"
 
+exercise_portal_restart_timeout() (
+  eval "$(sed -n '/^fail() {$/,/^}$/p; /^as_user() {$/,/^}$/p; /^portal_budget() {$/,/^}$/p; /^repair_portal() {$/,/^}$/p' "$ROOT/bin/omarchy-realtime-repair")"
+  restart_attempted=0
+  systemctl() {
+    case $2 in
+      show) echo active ;;
+      restart)
+        restart_attempted=1
+        echo 'Job for xdg-desktop-portal.service failed because a timeout was exceeded' >&2
+        return 1
+        ;;
+    esac
+  }
+  busctl() {
+    (( ! restart_attempted )) || return 1
+    echo 'x 0'
+  }
+  repair_portal "$(id -un)"
+)
+
+if portal_error=$(exercise_portal_restart_timeout 2>&1); then
+  fail "realtime repair reports a failed portal restart" "$portal_error"
+fi
+[[ $portal_error == *'a timeout was exceeded'* && $portal_error == *'Could not restart'* &&
+  $portal_error != *'still reports a zero realtime budget'* ]] ||
+  fail "realtime repair reports a failed portal restart" "$portal_error"
+pass "realtime repair reports a failed portal restart"
+
 # greetd takes over only once its configuration is written; otherwise SDDM
 # keeps signing in as before. SDDM's autologin user here no longer exists.
 # Every privileged call is recorded on fd 3, past the script's redirections.
