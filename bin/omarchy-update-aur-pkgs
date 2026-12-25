@@ -122,6 +122,7 @@ if (( ${#eligible_explicit[@]} > 0 )); then
     ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
     yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
+    omarchy-update-aur-prune
     echo
   else
     echo -e "\e[31m\n$(omarchy-i18n update.aurUnavailable)\e[0m"
