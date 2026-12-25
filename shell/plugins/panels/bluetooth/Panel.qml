@@ -176,21 +176,21 @@ Panel {
     expandedDiscoveryGroups = expanded
   }
 
+  property var shownRows: []
+
   // The hero and connected devices live outside the scroll area.
-  readonly property int scrollRowIndex: {
-    if (!focusedDeviceKey) return -1
-    for (var i = 0; i < scrollRows.length; i++) {
-      if (Model.rowKey(scrollRows[i].dev) === focusedDeviceKey) return i
-    }
-    return -1
-  }
+  readonly property int scrollRowIndex: shownRows.findIndex(function (row) {
+    return Model.rowKey(row.dev) === focusedDeviceKey
+  })
 
   // A row opens a section when it is the first of its kind in the flat list.
   function scrollSectionTitle(index) {
-    var rows = scrollRows
-    if (index < 0 || index >= rows.length) return ""
-    if (index > 0 && rows[index - 1].section === rows[index].section) return ""
-    return rows[index].section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
+    var row = shownRows[index]
+    if (!row) return ""
+    var section = row.displaySection || row.section
+    var previous = shownRows[index - 1]
+    if (previous && (previous.displaySection || previous.section) === section) return ""
+    return section === "known" ? Commons.I18n.t("bluetooth.paired") : Commons.I18n.t("bluetooth.available")
   }
 
   function audioSinks() {
@@ -341,20 +341,10 @@ Panel {
   function moveCursor(delta) {
     reselectFocusedDevice()
     cursorActive = true
-    var sections = ["header"].concat(visibleSections)
-    var sectionIndex = sections.indexOf(focusSection)
-    var index = selectedIndex + delta
-    if (index >= 0 && index < sectionCount(focusSection)) {
-      selectCursor(focusSection, index, false)
-      revealCursor()
-      return
-    }
-
-    var nextSection = sections[sectionIndex + delta]
-    if (nextSection) {
-      selectCursor(nextSection, delta < 0 ? Math.max(0, sectionCount(nextSection) - 1) : 0, false)
-      revealCursor()
-    }
+    var next = Model.cursorRow(connectedRows, shownRows, focusedDeviceKey, delta)
+    if (!next) return
+    selectCursor(next.section, next.indexInSection, false)
+    revealCursor()
   }
 
   function revealCursor() {
@@ -818,8 +808,11 @@ Panel {
           }
 
           function refreshRows() {
-            var rows = root.scrollRows
             var rowsByKey = root.scrollRowsByKey
+            // A pairing update can briefly report the same address in both sections.
+            var rows = root.opened && listHover.hovered
+              ? Model.heldOrder(root.shownRows, rowsByKey)
+              : Array.from(rowsByKey.values())
             for (var i = scrollModel.count - 1; i >= 0; i--) {
               if (!rowsByKey.has(scrollModel.get(i).deviceKey)) scrollModel.remove(i)
             }
@@ -832,11 +825,18 @@ Panel {
               else if (existing !== index)
                 scrollModel.move(existing, index, 1)
             }
+            root.shownRows = rows
+          }
+
+          HoverHandler {
+            id: listHover
+            onHoveredChanged: if (!hovered) deviceListView.refreshRows()
           }
 
           Component.onCompleted: refreshRows()
           Connections {
             target: root
+            function onOpenedChanged() { if (!root.opened) deviceListView.refreshRows() }
             function onScrollRowsByKeyChanged() { deviceListView.refreshRows() }
           }
 

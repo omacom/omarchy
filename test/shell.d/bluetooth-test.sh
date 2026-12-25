@@ -73,6 +73,29 @@ assertDeepEqual(arrayLikeLists.connected.map(bluetooth.deviceLabel), ['Earbuds']
 assertDeepEqual(arrayLikeLists.known.map(bluetooth.deviceLabel), ['Trackpad'], 'bluetooth groups known devices from array-like values')
 assertDeepEqual(arrayLikeLists.discovered.map(bluetooth.deviceLabel), ['Gamepad'], 'bluetooth groups discovered devices from array-like values')
 
+const scan = (devices, expanded = {}) => bluetooth.discoveryRows(devices, expanded, '')
+  .map((dev, indexInSection) => ({ dev, section: 'discovered', indexInSection }))
+const hold = (shown, rows) => bluetooth.heldOrder(shown, new Map(rows.map(row => [bluetooth.rowKey(row.dev), row])))
+const keys = rows => rows.map(row => bluetooth.rowKey(row.dev))
+const nearby = [{ name: 'Gamepad', address: 'g1' }, { name: 'Gamepad', address: 'g2' }, { name: 'Keyboard', address: 'k' }]
+const shown = scan(nearby)
+const arrived = hold(shown, scan([{ name: 'Anker', address: 'a' }].concat(nearby)))
+assertDeepEqual(keys(arrived), ['group:Gamepad', 'k', 'a'], 'bluetooth adds a device found under the pointer at the end')
+assertDeepEqual(keys(hold(shown.slice().reverse(), shown)), ['k', 'group:Gamepad'], 'bluetooth keeps rows in place when their sorting changes')
+assertDeepEqual(keys(hold(shown, scan(nearby.slice(0, 2)))), ['group:Gamepad'], 'bluetooth drops a device that is gone')
+const open = { 'group:Gamepad': true }
+const opened = hold(shown, scan(nearby, open))
+assertDeepEqual(keys(opened), ['group:Gamepad', 'g1', 'g2', 'k'], 'bluetooth opens a group in place')
+const late = scan(nearby.concat({ name: 'Gamepad', address: 'g0' }), open)
+assertDeepEqual(keys(hold(opened, late)), ['group:Gamepad', 'g1', 'g2', 'k', 'g0'], 'bluetooth appends late members without displacing a hovered address')
+const single = scan(nearby.slice(1))
+assertDeepEqual(keys(hold(single, shown)), keys(shown), 'bluetooth keeps the slot when a second device forms a group')
+assertDeepEqual(keys(hold(shown, single)), keys(single), 'bluetooth keeps the slot when a group dissolves')
+assertEqual(bluetooth.cursorRow([], arrived, 'k', 1).indexInSection, 0, 'bluetooth Down follows the appended row to its live index')
+const paired = hold(shown, [{ ...shown[1], section: 'known', indexInSection: 0 }, shown[0]])
+assertEqual(paired[1].displaySection, 'discovered', 'bluetooth pairing does not insert a heading under the pointer')
+assertEqual(bluetooth.cursorRow([], paired, 'group:Gamepad', 1).section, 'known', 'bluetooth actions follow the paired device into its live section')
+
 assertDeepEqual(
   bluetooth.deviceRow({ name: 'Deadbeef', address: '1', connected: false }),
   { address: '1', name: 'Deadbeef', deviceName: '', connected: false, state: -1, batteryAvailable: false, battery: 0, pairing: false },
