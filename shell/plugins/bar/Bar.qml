@@ -42,6 +42,11 @@ Item {
   // killing the entire shell. Hidden panels stay mapped but park off-screen
   // without an exclusion zone; updated by the FileView watcher further down.
   property bool barHidden: false
+  // Mirrors the on-disk `bar.locked` flag so pointer-driven reorder, removal,
+  // screen-edge moving, and double-click background cycling stay off while
+  // the bar is locked.
+  // Updated by applyBarConfig.
+  property bool barLocked: false
   readonly property bool sessionLocked: !!(root.shell && root.shell.sessionLocked)
   property string home: Quickshell.env("HOME")
   property string stateHome: home + "/.local/state"
@@ -290,6 +295,7 @@ Item {
     api.position = Qt.binding(function() { return root.position })
     api.vertical = Qt.binding(function() { return root.vertical })
     api.barHidden = Qt.binding(function() { return root.barHidden })
+    api.barLocked = Qt.binding(function() { return root.barLocked })
     api.sessionLocked = Qt.binding(function() { return root.sessionLocked })
     api.barSize = Qt.binding(function() { return root.barSize })
     api.transparent = Qt.binding(function() { return root.transparent })
@@ -878,6 +884,11 @@ Item {
     // opaque, glassy or none; a config from before background says
     // transparent instead.
     var look = config.background || (config.transparent === false ? "opaque" : "none")
+    barLocked = config.locked === true
+    // onPositionChanged stops updating the target once locked; drop a drag
+    // already in flight instead of letting release settle or remove it.
+    if (barLocked && barDragSource) clearBarDrag()
+    if (barLocked && barMoveActive) clearBarMove()
     setRequestedTransparency(look === "none")
     // A bar going clear waits for its text color before dropping its
     // background, so a glassy one stays glassy until then rather than
@@ -1115,6 +1126,12 @@ Item {
   // omarchy-bar, which keeps Hyprland's blur behind a glassy bar in step.
   function cycleBackground() {
     Util.execDetached("omarchy-bar background cycle")
+  }
+
+  function pointerDoubleClick(button) {
+    if (root.barLocked || button !== Qt.LeftButton) return false
+    cycleBackground()
+    return true
   }
 
   function moduleDropAtScene(scenePoint, sourceSlot) {
@@ -2948,11 +2965,11 @@ Item {
     readonly property real dragThreshold: Style.space(4)
 
     acceptedButtons: Qt.LeftButton
-    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
+    cursorShape: dragging && !root.barLocked ? Qt.ClosedHandCursor : Qt.ArrowCursor
     pressAndHoldInterval: 200
 
     function startDrag(x, y) {
-      if (dragging) return
+      if (dragging || root.barLocked) return
       dragging = true
       root.beginBarMove(root.targetWindow(gestureArea))
       var scenePoint = gestureArea.mapToItem(null, x, y)
@@ -2990,6 +3007,7 @@ Item {
     onReleased: function(mouse) {
       if (!dragging) return
       dragging = false
+      if (root.barLocked || !root.barMoveActive) return
       suppressClick = true
       root.finishBarMove()
       mouse.accepted = true
@@ -3013,8 +3031,7 @@ Item {
         suppressClick = false
         return
       }
-      if (mouse.button === Qt.LeftButton) {
-        root.cycleBackground()
+      if (root.pointerDoubleClick(mouse.button)) {
         mouse.accepted = true
       }
     }
@@ -3583,7 +3600,7 @@ Item {
       }
 
       onPositionChanged: function(mouse) {
-        if (!canReorder || !(mouse.buttons & Qt.LeftButton)) return
+        if (!canReorder || root.barLocked || !(mouse.buttons & Qt.LeftButton)) return
 
         var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
         if (distance >= dragThreshold) {

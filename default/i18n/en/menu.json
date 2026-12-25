@@ -184,6 +184,12 @@
   "appearance.top-bar.show": {
     "label": "Show"
   },
+  "appearance.top-bar.lock": {
+    "label": "Lock"
+  },
+  "appearance.top-bar.unlock": {
+    "label": "Unlock"
+  },
   "appearance.top-bar.position": {
     "label": "Position",
     "title": "Position Bar"

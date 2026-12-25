@@ -415,6 +415,33 @@ assert(
   fs.rmSync(home, { recursive: true, force: true })
 }
 
+// The bar's lock state decides which of the Lock/Unlock rows shows. Ask
+// bash, against a shell.json in each state, which rows it shows.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bar-lock-'))
+  fs.mkdirSync(path.join(home, '.config/omarchy'), { recursive: true })
+  const visible = bar => {
+    const configPath = path.join(home, '.config/omarchy/shell.json')
+    if (bar === undefined) fs.rmSync(configPath, { force: true })
+    else fs.writeFileSync(configPath, JSON.stringify({ bar }))
+    return ['lock', 'unlock'].filter(state => {
+      try {
+        execFileSync('bash', ['-c', defaultById[`appearance.top-bar.${state}`].when], { env: { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${process.env.PATH}` } })
+        return true
+      } catch (e) {
+        return false
+      }
+    })
+  }
+  assertDeepEqual(visible(undefined), ['lock'], 'menu shows Lock Bar on the default config')
+  assertDeepEqual(visible({}), ['lock'], 'menu shows Lock Bar while no lock is set')
+  assertDeepEqual(visible({ locked: true }), ['unlock'], 'menu shows Unlock Bar while the bar is locked')
+  assertDeepEqual(visible({ locked: false }), ['lock'], 'menu shows Lock Bar while the bar is unlocked')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
 // Exactly the dock's current position is checked, and a shell.json without
 // one has the dock at the bottom.
 {

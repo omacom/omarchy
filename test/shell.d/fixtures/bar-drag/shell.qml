@@ -231,8 +231,42 @@ ShellRoot {
         var twins = root.slotsOf("test.twin")
         root.check(twins.length === 2 && twins[0].activeItem === root.firstTwin && twins[1].activeItem === root.secondTwin, "side by side, each twin is still its own instance, in the order they were put")
         root.check(root.countsNow() === root.counts, "still nothing is built again or torn down: " + root.countsNow())
-
-        // A widget that shows itself mid-drag can be dropped beside.
+      }, 180],
+      // A locked bar ignores pointer-driven reorder, and unlocking
+      // hot-reloads with the rest of the config.
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.locked = true })
+      }, 100],
+      [function() {
+        root.check(root.bar.barLocked === true, "the bar reports itself locked: " + root.bar.barLocked)
+        root.check(root.bar.pointerDoubleClick(Qt.LeftButton) === false, "a locked bar ignores double-click background cycling")
+        root.lift(root.slotsOf("test.twin")[1])
+      }, 180],
+      [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() { root.letGo(root.slotOf("test.c", "right"), 0.8) }, 400],
+      [function() {
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "a locked bar keeps its layout through a drag: " + JSON.stringify(root.ids("right")))
+        host.mutateShellConfig(function(config) { config.bar.locked = false })
+      }, 250],
+      [function() {
+        root.check(root.bar.barLocked === false, "unlocking hot-reloads: " + root.bar.barLocked)
+        root.check(root.bar.pointerDoubleClick(Qt.LeftButton) === true, "unlocking restores double-click background cycling")
+      }, 100],
+      // Locking mid-drag drops it instead of letting release settle or
+      // remove it at the last target onPositionChanged saw before locking.
+      [function() { root.lift(root.slotsOf("test.twin")[1]) }, 180],
+      [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() {
+        host.mutateShellConfig(function(config) { config.bar.locked = true })
+      }, 100],
+      [function() {
+        root.check(root.bar.barDragSource === null, "locking mid-drag clears the drag source: " + root.bar.barDragSource)
+        root.letGo(root.slotOf("test.c", "right"), 0.8)
+        root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "locking mid-drag leaves the layout untouched: " + JSON.stringify(root.ids("right")))
+        host.mutateShellConfig(function(config) { config.bar.locked = false })
+      }, 250],
+      // A widget that shows itself mid-drag can be dropped beside.
+      [function() {
         root.shown = root.slotOf("test.c", "right").activeItem
         root.shown.visible = false
       }, 180],

@@ -149,6 +149,8 @@ The middle of the bar is a box: whatever is in it stays centered as one group, a
 
 A widget you want around but not always in view can go in the tray's drawer: drag it onto the tray, and the drawer opens to take it. It sits there after the app icons, shows up whenever the drawer does, and keeps its drawer open while its panel is up. Drag it back out onto the bar to put it back.
 
+If the trackpad keeps shuffling the bar around, _Appearance > Menu Bar > Lock_ (or `omarchy bar lock on`) stops pointer-driven reorder, removal, and screen-edge moving, and stops a double-click from cycling the background. Widget clicks, panels, and popups keep working, and `omarchy bar move`, `omarchy bar put` and `omarchy bar background` stay available for scripts. The menu row flips to _Unlock_ while the bar is locked.
+
 If you'd rather pick from a menu, _Appearance > Menu Bar_ has the position, and _Background_ picks how the bar is drawn: _Opaque_, _Glassy_ (see-through, with what's behind it blurred), or _Clear_.
 
 The same things have commands, which is what you want for a [dotfiles](44-dotfiles.md) setup:
@@ -159,6 +161,7 @@ omarchy bar background glassy  # opaque, glassy, none, or cycle
 omarchy bar move omarchy.weather --section centerBegin --index 0
 omarchy bar move omarchy.bluetooth --section tray  # into the tray's drawer
 omarchy bar set omarchy.clock format "HH:mm"
+omarchy bar lock on           # on or off; prints the state when given none
 omarchy bar defaults          # back to the shipped layout
 ```
 
