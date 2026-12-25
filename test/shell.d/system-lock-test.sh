@@ -105,16 +105,22 @@ exits() {
   done
   return 1
 }
+# Until execv lands, the arguments are Python's own source, which names both.
+started() {
+  for _ in {1..100}; do
+    [[ $(ps -o args= -p "$1" 2>/dev/null) == "$2 30" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
 /usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["foot --app-id=org.omarchy.screensaver", "30"])' >/dev/null 2>&1 &
 foot_pid=$!
 fixtures+=("$foot_pid")
 /usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
 lib_pid=$!
 fixtures+=("$lib_pid")
-for _ in {1..20}; do
-  kill -0 "$foot_pid" 2>/dev/null && kill -0 "$lib_pid" 2>/dev/null && break
-  sleep 0.05
-done
+started "$foot_pid" "foot --app-id=org.omarchy.screensaver" && started "$lib_pid" /usr/lib/omarchy-screensaver/omarchy-screensaver ||
+  fail "the screensaver fixtures did not start"
 if pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'; then
   kill -0 "$foot_pid" 2>/dev/null || fail "the library-path pattern killed foot"
 else
@@ -124,10 +130,7 @@ exits "$lib_pid" || fail "the library-path pattern left the native screensaver r
 /usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
 lib_pid=$!
 fixtures+=("$lib_pid")
-for _ in {1..20}; do
-  kill -0 "$lib_pid" 2>/dev/null && break
-  sleep 0.05
-done
+started "$lib_pid" /usr/lib/omarchy-screensaver/omarchy-screensaver || fail "the replacement fixture did not start"
 # Run the idle service's own stop command, so this fails if it loses a pattern.
 mapfile -t stop_command < <(sed -n '/id: screensaverStopProcess/,/^  }/s/^ *command: //p' "$ROOT/shell/plugins/services/idle/Service.qml" | jq -r '.[]')
 "${stop_command[@]}"
