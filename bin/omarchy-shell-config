@@ -67,6 +67,11 @@ commit() {
   [[ -n $target && -w $(dirname "$target") ]] || target="$CONFIG_FILE"
   _SHELL_CONFIG_TMP=$(mktemp "$target.XXXXXX")
   jq -S -e "$@" "$program" "$(source_file)" >"$_SHELL_CONFIG_TMP" || fail "could not update shell config"
+  # When replacing the link itself, the new local copy keeps mktemp's private mode.
+  if [[ -e $target && ! -L $target ]]; then
+    cp --attributes-only --preserve=mode,ownership,xattr -- "$target" "$_SHELL_CONFIG_TMP" ||
+      fail "could not preserve shell config metadata"
+  fi
   mv "$_SHELL_CONFIG_TMP" "$target"
   _SHELL_CONFIG_TMP=""
   refresh_shell_config
