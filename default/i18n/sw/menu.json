@@ -26,11 +26,11 @@
   "update": {
     "label": "Sasisha"
   },
-  "about": {
-    "label": "Kuhusu"
-  },
   "system": {
     "label": "Mfumo"
+  },
+  "system.about": {
+    "label": "Kuhusu"
   },
   "system.screensaver": {
     "label": "Kiokozi cha skrini"
@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "Mandhari"
   },
+  "appearance.theme.choose": {
+    "label": "Chagua"
+  },
+  "appearance.theme.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.theme.update": {
+    "label": "Sasisha"
+  },
+  "appearance.theme.remove": {
+    "label": "Ondoa"
+  },
   "appearance.background": {
     "label": "Mandhari ya nyuma"
   },
   "appearance.font": {
     "label": "Fonti"
   },
+  "appearance.font.install": {
+    "label": "Sakinisha",
+    "title": "Sakinisha fonti"
+  },
   "appearance.top-bar": {
     "label": "Upau wa menyu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Ficha upau"
-  },
-  "appearance.top-bar.show": {
-    "label": "Onyesha upau"
-  },
   "appearance.top-bar.position": {
-    "label": "Nafasi ya upau"
+    "title": "Nafasi ya upau",
+    "label": "Nafasi"
   },
   "appearance.top-bar.background": {
-    "label": "Mandhari ya upau"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Upau usioangavu"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Upau wa kioo"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Upau wazi"
+    "title": "Mandhari ya upau",
+    "label": "Mandhari"
   },
   "appearance.top-bar.indicators": {
-    "label": "Viashiria vya upau"
+    "title": "Viashiria vya upau",
+    "label": "Viashiria"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Saa"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Upau wa juu"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Upau wa chini"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Upau wa kushoto"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Upau wa kulia"
-  },
   "appearance.windows.corners": {
-    "label": "Pembeni za madirisha"
+    "title": "Pembeni za madirisha",
+    "label": "Pembeni"
   },
   "appearance.windows.corners.theme": {
-    "label": "Pembeni za mandhari"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Pembeni kali"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Pembeni za mviringo"
+    "label": "Mandhari"
   },
   "appearance.windows.transparency": {
-    "label": "Uangavu wa madirisha"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Madirisha yasioangavu"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Madirisha angavu"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Madirisha ya kioo"
+    "title": "Uangavu wa madirisha",
+    "label": "Uangavu"
   },
   "appearance.branding.screensaver": {
     "label": "Kiokozi cha skrini"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Ficha Dock kiotomatiki"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock wa daima"
-  },
   "appearance.dock.position": {
-    "label": "Nafasi ya Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock wa juu"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock wa chini"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock wa kushoto"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock wa kulia"
+    "title": "Nafasi ya Dock",
+    "label": "Nafasi"
   },
   "appearance.workspace-layout": {
     "label": "Mpangilio wa nafasi ya kazi",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Kuelea"
-  },
-  "appearance.unlock": {
-    "label": "Fungua"
   },
   "trigger.toggle": {
     "label": "Badilisha"
@@ -352,16 +299,16 @@
     "label": "Pokea"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Jaribio la kasi ya mtandao"
+    "label": "Mtandao"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Jaribio la kasi ya diski"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ingizo"
   },
-  "setup.language": {
+  "setup.region.language": {
     "label": "Lugha"
+  },
+  "setup.region.timezone": {
+    "label": "Eneo la saa"
   },
   "setup.network": {
     "label": "Mtandao"
@@ -386,55 +333,6 @@
   },
   "setup.default": {
     "label": "Chaguomsingi"
-  },
-  "setup.default.agent": {
-    "label": "Ajenti",
-    "title": "Ajenti chaguomsingi"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "Kivinjari",
@@ -498,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -518,20 +416,8 @@
   "setup.plugin": {
     "label": "Programu-jalizi"
   },
-  "setup.plugin.enable": {
-    "label": "Washa programu-jalizi"
-  },
-  "setup.plugin.disable": {
-    "label": "Zima programu-jalizi"
-  },
-  "setup.plugin.add": {
-    "label": "Ongeza programu-jalizi"
-  },
-  "setup.plugin.clone": {
-    "label": "Nakili programu-jalizi"
-  },
   "setup.plugin.remove": {
-    "label": "Ondoa programu-jalizi"
+    "label": "Ondoa"
   },
   "setup.security": {
     "label": "Usalama"
@@ -543,13 +429,8 @@
     "label": "Alama ya kidole"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Ufunguo wa Usalama",
+    "description": "Tumia YubiKey au ufunguo mwingine wa FIDO2 kwa sudo na maombi ya msimamizi"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bila sudo"
@@ -566,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "Anza moja kwa moja"
-  },
-  "setup.reset": {
-    "label": "Weka upya kompyuta"
+  "remove.factory-reset": {
+    "label": "Rejesha Kiwandani"
   },
   "install.package": {
     "label": "Kifurushi"
@@ -587,34 +465,22 @@
   "install.editor": {
     "label": "Kihariri"
   },
-  "install.style": {
-    "label": "Mtindo"
-  },
-  "install.style.theme": {
-    "label": "Mandhari"
-  },
-  "install.style.background": {
-    "label": "Mandhari ya nyuma"
-  },
-  "install.style.font": {
-    "label": "Fonti"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -665,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -689,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Akaunti ya Chromium"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -725,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -777,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Kizinduzi cha michezo cha RetroArch"
@@ -866,9 +699,6 @@
     "label": "Maendeleo",
     "title": "Ondoa"
   },
-  "remove.theme": {
-    "label": "Mandhari"
-  },
   "remove.gaming": {
     "label": "Michezo",
     "title": "Ondoa"
@@ -897,16 +727,10 @@
     "label": "Alama ya kidole"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Ufunguo wa Usalama"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bila sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -935,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -984,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Vidhibiti vya Xbox (󰂯)"
+    "label": "Vidhibiti vya Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -993,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1071,25 +868,18 @@
     "label": "Usanidi",
     "title": "Weka upya kwa chaguomsingi"
   },
-  "update.themes": {
-    "label": "Mandhari za ziada"
-  },
   "update.process": {
     "label": "Mchakato",
     "title": "Anzisha upya"
   },
   "update.hardware": {
-    "label": "Vifaa",
-    "title": "Anzisha upya"
+    "label": "Vifaa"
   },
   "update.firmware": {
     "label": "Firmware"
   },
   "update.password": {
     "label": "Nenosiri"
-  },
-  "update.timezone": {
-    "label": "Eneo la saa"
   },
   "update.time": {
     "label": "Muda"
@@ -1118,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1139,12 +926,6 @@
   "update.hardware.trackpad": {
     "label": "Kiguso"
   },
-  "update.password.drive": {
-    "label": "Usimbaji wa kiendeshaji"
-  },
-  "update.password.user": {
-    "label": "Mtumiaji"
-  },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "Onyesha % ya betri"
   },
@@ -1153,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Madirisha"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Washa nafasi za madirisha"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Zima nafasi za madirisha"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Washa uwiano wa dirisha 1"
@@ -1218,10 +993,12 @@
     "label": "Zima Kuakisi Skrini"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Badili hadi GPU Mseto"
+    "label": "Badili hadi dGPU",
+    "description": "Washa GPU maalum ya mseto"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Badili hadi GPU Jumuishi"
+    "label": "Badili hadi iGPU",
+    "description": "Tumia GPU iliyounganishwa tu"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Washa Touchpad"
@@ -1235,34 +1012,7 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Zima Skrini ya Mguso"
   },
-  "setup.default.agent.amp": {
-    "label": "Amp"
-  },
-  "setup.default.agent.commandcode": {
-    "label": "Command Code"
-  },
-  "setup.default.agent.devin": {
-    "label": "Devin CLI"
-  },
-  "setup.default.agent.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "setup.default.agent.freebuff": {
-    "label": "Freebuff"
-  },
-  "setup.default.agent.kilo": {
-    "label": "Kilo"
-  },
-  "setup.default.agent.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "setup.default.agent.mcode": {
-    "label": "MiniMax Code"
-  },
-  "setup.default.agent.qwen": {
-    "label": "Qwen Code"
-  },
-  "setup.config.git": {
+  "setup.git": {
     "label": "Git"
   },
   "remove.service.1password": {
@@ -1283,22 +1033,653 @@
   "setup.keyboard.keybindings": {
     "label": "Mikato ya Kibodi"
   },
-  "setup.keyboard.inputs": {
-    "label": "Maingizo ya Kibodi"
-  },
   "setup.keyboard.input-methods": {
     "label": "Mbinu za Uingizaji"
   },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
-  },
   "install.service.notion": {
     "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "Kawaida"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "Ikoni"
+  },
+  "appearance.cursors.choose": {
+    "label": "Chagua"
+  },
+  "appearance.cursors.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.cursors.remove": {
+    "label": "Ondoa"
+  },
+  "appearance.icons.choose": {
+    "label": "Chagua"
+  },
+  "appearance.icons.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.icons.update": {
+    "label": "Sasisha"
+  },
+  "appearance.icons.remove": {
+    "label": "Ondoa"
+  },
+  "system.firmware": {
+    "label": "Washa upya hadi BIOS",
+    "description": "Washa upya hadi mipangilio ya firmware ya UEFI"
+  },
+  "setup.region": {
+    "label": "Eneo"
+  },
+  "setup.region.formats": {
+    "label": "Miundo",
+    "description": "Jinsi tarehe, nyakati, nambari na vipimo vinavyoandikwa"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Michezo ya Game Vibes"
+  },
+  "setup.network.hostname": {
+    "label": "Jina la mwenyeji"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Eneo-kazi"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Ondoa"
+  },
+  "remove.ai.desktop": {
+    "label": "Eneo-kazi",
+    "title": "Ondoa"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Ondoa"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Snapshoti"
+  },
+  "system.snapshots.restore": {
+    "label": "Rejesha Snapshot Hii"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Kuingia Bila Nenosiri"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Mwonekano wa Dock",
+    "label": "Mwonekano"
+  },
+  "update.config.dock": {
+    "label": "Doki"
+  },
+  "update.process.browser": {
+    "label": "Kivinjari"
+  },
+  "setup.region.edition": {
+    "label": "Toleo",
+    "description": "Programu za China au za kimataifa, mikato ya kibodi na vioo"
+  },
+  "setup.region.edition.global": {
+    "label": "Kimataifa"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Usuli wa Dock",
+    "label": "Usuli"
+  },
+  "system.tiny": {
+    "label": "Anzisha upya Tiny",
+    "description": "Hyprland peke yake, kwa kumbukumbu ndogo au kama njia ya kurejea. Hakuna kinachojifunga wakati wa kulala. Hadi omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Uanzishaji Salama"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Tengeneza ufunguo wa SSH wa kompyuta hii na uuongeze kwenye GitHub",
+    "label": "Chapisha Ufunguo kwenye GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Futa ufunguo wa SSH wa kompyuta hii au iliyopotea kutoka GitHub",
+    "label": "Futa Ufunguo kwenye GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Ruhusu funguo za SSH zilizo kwenye GitHub kuingia hapa, na uondoe zilizofutwa huko",
+    "label": "Sawazisha Funguo kutoka GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Ruhusu kompyuta nyingine kuingia kwenye hii kupitia SSH kwa ufunguo ulioidhinishwa",
+    "label": "Ruhusu Kuingia"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Zima seva ya SSH na ufunge mlango wake",
+    "label": "Zima Kuingia"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Badilisha wakala wa SSH wa gcr na wakala wa TPM unaoshikilia ufunguo wa kompyuta hii",
+    "label": "Badilisha kwenda TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Simamisha wakala wa SSH wa gcr, ili SSH itumie uliyoiweka mwenyewe",
+    "label": "Zima Wakala wa gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "Athari ya Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Riboni za Harmoniki"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo ya Kupatwa"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Sauti Chaguomsingi"
+  },
+  "setup.default.voice.woman": {
+    "label": "Mwanamke"
+  },
+  "setup.default.voice.man": {
+    "label": "Mwanaume"
+  },
+  "setup.security.tpm": {
+    "label": "Kufuli ya Diski",
+    "description": "Fanya diski ifunguke kwenye kompyuta hii pekee, ukitumia chipu yake ya usalama ya TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Ubongo wa Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Sakinisha"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Upangaji wa RAM",
+    "description": "Rekebisha upya zram, urejeshaji na kumbukumbu ya GPU kwa RAM iliyosakinishwa"
+  },
+  "appearance.background.choose": {
+    "label": "Chagua"
+  },
+  "appearance.background.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.background.loops": {
+    "label": "Vitanzi",
+    "title": "Vitanzi vya Mandharinyuma"
+  },
+  "appearance.background.loops.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.background.loops.off": {
+    "label": "Imezimwa"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Otomatiki"
+  },
+  "appearance.background.intros": {
+    "label": "Matangulizi",
+    "title": "Matangulizi ya Mandharinyuma"
+  },
+  "appearance.background.intros.on": {
+    "label": "Imewashwa"
+  },
+  "appearance.background.intros.off": {
+    "label": "Imezimwa"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Midia"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Midia",
+    "title": "Ondoa"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Vishale"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ficha"
+  },
+  "appearance.top-bar.show": {
+    "label": "Onyesha"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Isiyoangavu"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Kama kioo"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Wazi"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Juu"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Chini"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kushoto"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Kulia"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mapengo yamewashwa"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mapengo yamezimwa"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Kali"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Duara"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Isiyoangavu"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Ya uwazi"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Ya kioo"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Otomatiki"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Uwazi kabisa"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Ya kioo"
+  },
+  "appearance.dock.position.top": {
+    "label": "Juu"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Chini"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kushoto"
+  },
+  "appearance.dock.position.right": {
+    "label": "Kulia"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Onyesha"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ficha kwenye programu"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ficha"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Zima"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diski"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Mipangilio"
+  },
+  "setup.plugin.enable": {
+    "label": "Washa"
+  },
+  "setup.plugin.disable": {
+    "label": "Zima"
+  },
+  "setup.plugin.add": {
+    "label": "Ongeza"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonisha"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Vifaa"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Sauti"
+  },
+  "setup.hardware.display": {
+    "label": "Skrini"
+  },
+  "setup.hardware.power": {
+    "label": "Umeme"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Kiokozi cha skrini"
+  },
+  "appearance.screensaver.install": {
+    "label": "Sakinisha"
+  },
+  "appearance.screensaver.update": {
+    "label": "Sasisha"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Ondoa"
   }
 }
