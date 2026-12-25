@@ -13,8 +13,16 @@ conf_dir="${OMARCHY_MKINITCPIO_CONF_DIR:-/etc/mkinitcpio.conf.d}"
 vconsole_conf="${OMARCHY_VCONSOLE_CONF:-/etc/vconsole.conf}"
 plymouth_hook="${OMARCHY_PLYMOUTH_INSTALL_HOOK:-/usr/lib/initcpio/install/plymouth}"
 rebuild_marker="${OMARCHY_VCONSOLE_REBUILD_MARKER:-/var/lib/omarchy/migrations/1791621765}"
+mkinitcpio_cmd="${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}"
 
-omarchy-cmd-present limine-mkinitcpio || exit 0
+backends=$(omarchy-boot-backend --managed 2>/dev/null || true)
+has_managed_backend=0
+[[ -n $backends && $backends != "none" ]] && has_managed_backend=1
+is_grub_mac=0
+if (( ! has_managed_backend )) && omarchy-hw-aarch64-apple && [[ -x $mkinitcpio_cmd ]]; then
+  is_grub_mac=1
+fi
+(( has_managed_backend || is_grub_mac )) || exit 0
 [[ -f $plymouth_hook ]] || exit 0
 
 # The rebuild is machine-wide: another user's migration must not repeat it.
@@ -35,15 +43,16 @@ added=$(bash -c '
 [[ -z $added ]] || exit 0
 
 echo "Rebuilding the boot image without the non-Latin keyboard layout"
-rebuild_log=$(mktemp)
-trap 'rm -f "$rebuild_log"' EXIT
-sudo limine-mkinitcpio 2>&1 | tee "$rebuild_log"
-
-# limine-mkinitcpio reports a kernel it could not rebuild and still exits 0.
-# That kernel's image keeps the file, so the migration stays pending.
-if grep -q 'mkinitcpio failed for kernel' "$rebuild_log"; then
-  echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
-  exit 1
+if (( has_managed_backend )); then
+  if ! sudo omarchy-boot-rebuild; then
+    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+    exit 1
+  fi
+else
+  if ! sudo "$mkinitcpio_cmd" -P; then
+    echo "A boot image was not rebuilt. Fix the error above, then run omarchy-migrate again before rebooting." >&2
+    exit 1
+  fi
 fi
 
 sudo install -Dm644 /dev/null "$rebuild_marker"
