@@ -56,7 +56,7 @@ while true; do
   token=$(printf '%s\0%s\0%s' "$OMARCHY_USB_LOCK_WATCH_ID" "$generation" "$blocked" | sha256sum | cut -d' ' -f1)
   [[ ! -f $requests/current || $(<"$requests/current") != "$token" ]] || exit 0
   omarchy-notification-dismiss "$blocked_title" || true
-  if omarchy-notification-wait 1 && omarchy-notification-send --urgency critical --glyph 󰖀 \
+  if omarchy-notification-wait 1 && omarchy-notification-send --urgency critical --glyph 󰕓 \
     "$blocked_title" "$(omarchy-i18n thunderbolt.reviewPending)" \
     --exec omarchy-launch-floating-terminal-with-presentation omarchy-usb-lock-review; then
     printf '%s\n' "$token" >"$requests/current"
