@@ -120,6 +120,10 @@ github_sign_in() {
 if (( interactive )); then
   echo
   if omarchy-cmd-present gh && gh auth status --hostname github.com >/dev/null 2>&1; then
+    # Leave shared credential chains alone, including helpers scoped to a URL.
+    if ! git -C / config --get-regexp '^credential(\..*)?\.helper$' >/dev/null; then
+      git config --global credential.https://github.com.helper '!gh auth git-credential'
+    fi
     omarchy-i18n gitSetup.ghSignedIn
   elif gum confirm --no-show-help --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gitSetup.ghSignIn)"; then
     github_sign_in
