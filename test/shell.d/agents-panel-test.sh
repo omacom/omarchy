@@ -627,6 +627,53 @@ deferred.shift()()
 assertDeepEqual(calls, ['rescan', 'reload', 'run:force', 'retry', 'sync'], 'finishUpdate dispatches queued pendingUpdateKind')
 assertEqual(updateState.pendingUpdateKind, '', 'finishUpdate clears pendingUpdateKind')
 
+// Run the widget's actual update command against an updater with a waiting
+// account helper. Shorten the deadline so the test can check group teardown.
+{
+  const { spawnSync } = require('node:child_process')
+  const runDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'agents-update-timeout-'))
+  const updater = path.join(runDir, 'omarchy-agent-usage-update')
+  const childPidFile = path.join(runDir, 'helper.pid')
+  const stoppedFile = path.join(runDir, 'helper.stopped')
+  const commandSrc = mainSourceForUpdate.match(/function updateCommand\([^]*?\n  \}/)[0]
+  const updateCommand = new Function('settings', commandSrc + '\nreturn updateCommand')(null)
+  fs.writeFileSync(updater, [
+    '#!/bin/bash',
+    '(',
+    '  trap \'touch "$AGENTS_TEST_STOPPED"; exit 0\' TERM',
+    '  echo "$BASHPID" >"$AGENTS_TEST_PID"',
+    '  while :; do sleep 0.1; done',
+    ') &',
+    'wait'
+  ].join('\n') + '\n', { mode: 0o700 })
+
+  let stopped = false
+  try {
+    const [command, ...args] = updateCommand('normal').map(arg => arg === '8m' ? '1' : arg)
+    const result = spawnSync(command, args, {
+      env: {
+        ...process.env,
+        PATH: runDir + path.delimiter + process.env.PATH,
+        AGENTS_TEST_PID: childPidFile,
+        AGENTS_TEST_STOPPED: stoppedFile
+      },
+      stdio: 'ignore',
+      timeout: 5000
+    })
+    const waitBuffer = new Int32Array(new SharedArrayBuffer(4))
+    for (let i = 0; i < 40 && !fs.existsSync(stoppedFile); i++) {
+      Atomics.wait(waitBuffer, 0, 0, 25)
+    }
+    stopped = result.status === 124 && fs.existsSync(stoppedFile)
+  } finally {
+    if (fs.existsSync(childPidFile) && !fs.existsSync(stoppedFile)) {
+      try { process.kill(Number(fs.readFileSync(childPidFile, 'utf8')), 'SIGKILL') } catch {}
+    }
+    fs.rmSync(runDir, { recursive: true, force: true })
+  }
+  assertEqual(stopped, true, 'an overdue usage update terminates its waiting account helper')
+}
+
 // China installs filter the add picker to mainland-accessible providers while
 // keeping global installs unchanged and preserving sign-in metadata for all.
 const signInProvidersSrc = source.match(/readonly property var signInProviders: (\[[\s\S]*?\n  \])/)[1]

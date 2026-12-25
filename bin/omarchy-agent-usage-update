@@ -8,6 +8,8 @@
 # record; this writes them to ~/.local/state/omarchy/agents/usage/ where the
 # agents panel watches them. Adding an agent is adding a collector — the
 # panel picks up any record that appears here.
+# OMARCHY_AGENT_USAGE_COLLECTOR_TIMEOUT (120s) and OMARCHY_AGENT_USAGE_DEADLINE
+# (300s) are test knobs bounding each collector and the whole refresh.
 
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
 mkdir -p "$USAGE_DIR"
@@ -46,18 +48,68 @@ wanted() {
 
 collect() {
   local collector="$1" agent="$2"
-  local record tmp
+  local record tmp child="" code=0 stopping=0
+  # Record TERM in a flag so a signal between statements never skips cleanup or
+  # leaves a collector started after the trap ran; stop() resends TERM to catch
+  # a signal arriving just before wait.
+  trap 'stopping=1' TERM
   # Two collectors still compete with a foreground using every thread, so each
   # takes only spare CPU and disk time. The alert below holds a lock, so not it.
   chrt --idle -p 0 $BASHPID 2>/dev/null
   ionice -c 3 -p $BASHPID 2>/dev/null
-  if ! record=$("$collector" "${flags[@]}") || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
-    echo "omarchy-agent-usage-update: $agent collector failed" >&2
+  # Write to a file and wait on the pid instead of $(...), so a process the
+  # collector left holding stdout open cannot hang this subshell.
+  tmp=$(mktemp "$USAGE_DIR/.$agent.XXXXXX")
+  if (( ! stopping )); then
+    timeout --kill-after=5 "$collector_timeout" "$collector" "${flags[@]}" >"$tmp" &
+    child=$!
+    (( stopping )) && kill "$child" 2>/dev/null
+    wait "$child"
+    code=$?
+    # A signal can interrupt wait while timeout is still our running job; keep
+    # forwarding TERM until it is reaped (timeout escalates to KILL after 5s).
+    while [[ -n $(jobs -pr) ]]; do
+      kill "$child" 2>/dev/null
+      wait "$child"
+      code=$?
+    done
+    # timeout leads its process group and exits with the collector, so clear
+    # any TERM-ignoring process still in its process group on stop or failure.
+    if (( stopping || code != 0 )); then
+      kill -KILL -- "-$child" 2>/dev/null
+    fi
+  fi
+  if (( stopping )); then
+    rm -f "$tmp"
+    exit 143
+  fi
+  # Snapshot the output and publish through a fresh mktemp file (mode 600) so a
+  # lingering writer still holding the first fd only writes to an unlinked file.
+  record=$(<"$tmp")
+  rm -f "$tmp"
+  if (( code != 0 )) || [[ -z $record ]] || ! jq -e . >/dev/null 2>&1 <<<"$record"; then
+    if (( code == 124 )); then
+      echo "omarchy-agent-usage-update: $agent collector timed out after ${collector_timeout}s" >&2
+    else
+      echo "omarchy-agent-usage-update: $agent collector failed" >&2
+    fi
     return 1
   fi
   tmp=$(mktemp "$USAGE_DIR/.$agent.XXXXXX")
   printf '%s\n' "$record" >"$tmp"
   mv "$tmp" "$USAGE_DIR/$agent.json"
+}
+
+# Keep signalling running collect subshells until every one exits, which only
+# happens once its collector and its process group are gone.
+stop() {
+  trap '' TERM INT
+  local running
+  while running=$(jobs -pr) && [[ -n $running ]]; do
+    kill $running 2>/dev/null
+    sleep 0.1
+  done
+  exit "$1"
 }
 
 # Accounts can be signed in to someone else since they were added; the
@@ -75,6 +127,14 @@ export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 # Every collector re-scans local session stores, and all of them at once pin
 # every core for the whole scan, so they take turns, two at a time.
 max_jobs=2
+collector_timeout=${OMARCHY_AGENT_USAGE_COLLECTOR_TIMEOUT:-120}
+deadline=${OMARCHY_AGENT_USAGE_DEADLINE:-300}
+
+# Stop running collectors and wait for them before exiting on a signal.
+trap 'stop 143' TERM
+trap 'stop 130' INT
+
+skipped=()
 
 pids=()
 for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
@@ -86,11 +146,21 @@ for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   while (( $(jobs -pr | wc -l) >= max_jobs )); do
     wait -n
   done
+  # Bound the whole refresh; already-running collectors still finish on their own timeout.
+  if (( SECONDS >= deadline )); then
+    skipped+=("$agent")
+    continue
+  fi
   collect "$collector" "$agent" &
   pids+=($!)
 done
 
 status=0
+# Report skipped collectors so callers know the refresh was incomplete.
+if (( ${#skipped[@]} > 0 )); then
+  echo "omarchy-agent-usage-update: out of time, skipped ${skipped[*]}" >&2
+  status=1
+fi
 for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
