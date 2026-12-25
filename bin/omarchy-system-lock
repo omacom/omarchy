@@ -7,10 +7,11 @@
 
 # Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
 # in by itself only once, so the login screen then asks for the password.
+lock_reply="tiny"
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
-  omarchy-shell lock lock >/dev/null
+  lock_reply=$(omarchy-shell lock lock)
 fi
 
 # Set keyboard layout to default (first layout)
@@ -40,8 +41,32 @@ if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
   fi
 fi
 
-# Avoid running screensaver when locked
+# The session lock lands half a second after the request, so wait for it to
+# cover the teardown: killing the screensaver first flashes the desktop.
+# Only a screensaver that is up has that gap, so a lock from the keybinding,
+# the menu or a lid close (no screensaver) skips the wait and pays nothing.
+# A status call blocks until its own timeout, so hold a deadline rather than
+# count polls: a shell that stops answering must not hold the lid-close
+# caller hostage for the full timeout ten times over.
 screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver'
+lock_wait_budget_ms=1000
+lock_wait_deadline_ms=$((10#${EPOCHREALTIME//[!0-9]/} / 1000 + lock_wait_budget_ms))
+
+lock_wait_remaining_ms() {
+  echo $((lock_wait_deadline_ms - 10#${EPOCHREALTIME//[!0-9]/} / 1000))
+}
+
+if [[ $lock_reply == "ok" ]] && pgrep -f "$screensaver" >/dev/null 2>&1; then
+  while (( $(lock_wait_remaining_ms) > 0 )); do
+    remaining=$(lock_wait_remaining_ms)
+    (( remaining > 0 )) || break
+    printf -v ipc_seconds '%d.%03d' $((remaining / 1000)) $((remaining % 1000))
+    [[ $(OMARCHY_SHELL_IPC_TIMEOUT="$ipc_seconds" omarchy-shell lock status 2>/dev/null | jq -r '.secure // empty') == "true" ]] && break
+    sleep 0.1
+  done
+fi
+
+# Avoid running screensaver when locked
 if pkill -f "$screensaver" 2>/dev/null; then
   timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
   # It hid the cursor, and a killed or failed exit leaves it hidden.
