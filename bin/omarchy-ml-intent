@@ -280,11 +280,15 @@ def phrase_command(query):
 def best_action(query):
   wanted = tokens(query)
   ranked = []
-  removing = bool({"remove", "uninstall", "delete"} & set(wanted))
+  verbs = {"remove", "uninstall", "delete"}
+  removing = bool(verbs & set(wanted))
   for key, label, action, when, disabled in menu_actions():
     hay = tokens(label + " " + key.replace(".", " "))
     # A request to remove something must not fall through to its installer.
-    if removing and not {"remove", "uninstall", "delete"} & set(hay):
+    if removing and not verbs & set(hay):
+      continue
+    # Removal is destructive, so one shared word ("Studio") is not enough to pick a target.
+    if removing and not set(wanted) - verbs <= set(hay):
       continue
     score = sum(1 for word in wanted if word in hay)
     if score > 0:

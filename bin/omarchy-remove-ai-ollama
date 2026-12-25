@@ -18,7 +18,7 @@ dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-mo
 if [[ -f $dropin ]]; then
   store=$(sed -n 's/^Environment="\{0,1\}OLLAMA_MODELS=\([^"]*\)"\{0,1\}$/\1/p' "$dropin")
   store=${store//%%/%}
-  if [[ $store == /*/models/ollama ]]; then
+  if [[ $store == /*/ollama ]]; then
     if [[ -d $store ]]; then
       sudo rm -rf -- "$store"
     else
