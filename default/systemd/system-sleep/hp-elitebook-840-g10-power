@@ -1,0 +1,48 @@
+#!/bin/bash
+
+# Resume hook for the HP EliteBook 840 14 inch G10 (board 8B41):
+# - Re-applies AC/battery power limits and runtime tuning after resume.
+# - Resets the ELAN07AC I2C-HID touchpad and keeps its I2C controller active
+#   to prevent post-sleep sensitivity drift, jitter, and wake pauses.
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  sysfs=/sys
+  apply_bin=/usr/bin/omarchy-apply-hp-elitebook-840-g10-power
+  rebind_delay=0.2
+else
+  sysfs=${OMARCHY_HP_ELITEBOOK_840_G10_SYSFS:-/sys}
+  apply_bin=${OMARCHY_HP_ELITEBOOK_840_G10_APPLY_BIN:-/usr/bin/omarchy-apply-hp-elitebook-840-g10-power}
+  rebind_delay=${OMARCHY_HP_ELITEBOOK_840_G10_REBIND_DELAY:-0.2}
+fi
+
+dmi_dir="$sysfs/class/dmi/id"
+if [[ ! -r $dmi_dir/sys_vendor || $(<"$dmi_dir/sys_vendor") != "HP" ]] ||
+  [[ ! -r $dmi_dir/board_name || $(<"$dmi_dir/board_name") != "8B41" ]]; then
+  exit 0
+fi
+
+case "${1:-}" in
+  post)
+    if [[ -x $apply_bin ]]; then
+      "$apply_bin" auto || true
+    fi
+
+    i2c_dev="i2c-ELAN07AC:00"
+    i2c_drv="$sysfs/bus/i2c/drivers/i2c_hid_acpi"
+    if [[ -e $i2c_drv/$i2c_dev ]]; then
+      printf '%s' "$i2c_dev" >"$i2c_drv/unbind" 2>/dev/null || true
+      sleep "$rebind_delay"
+      printf '%s' "$i2c_dev" >"$i2c_drv/bind" 2>/dev/null || true
+    fi
+
+    for ctrl in \
+      "$sysfs/bus/pci/devices/0000:00:15.0/power/control" \
+      "$sysfs/bus/platform/devices/i2c_designware.0/power/control"; do
+      if [[ -w $ctrl ]]; then
+        printf 'on\n' >"$ctrl" 2>/dev/null || true
+      fi
+    done
+    ;;
+esac
