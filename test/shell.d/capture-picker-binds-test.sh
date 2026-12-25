@@ -111,9 +111,10 @@ cat >"$stub_bin/hyprctl" <<'STUB'
 case $1 in
 monitors)
   echo '[
-    {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
+    {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 5, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
     {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}},
-    {"name": "DP-2", "focused": false, "x": -1440, "y": 0, "width": 2880, "height": 1920, "scale": 1.3333334, "transform": 5, "mirrorOf": "none", "activeWorkspace": {"id": 4}}
+    {"name": "DP-2", "focused": false, "x": -1440, "y": 0, "width": 2880, "height": 1920, "scale": 1.3333334, "transform": 5, "mirrorOf": "none", "activeWorkspace": {"id": 4}},
+    {"name": "DP-3", "focused": false, "x": 4480, "y": 0, "width": 1920, "height": 1080, "scale": 1, "transform": 7, "mirrorOf": "none", "activeWorkspace": {"id": 5}}
   ]'
   ;;
 clients)
@@ -138,4 +139,12 @@ rects=$(<"$stub_bin/rects")
 picked=$(SLURP_OUT="-1,2159 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
 [[ $picked == "monitor:DP-2" ]] || fail "a click on the last pixel of a flipped portrait monitor snaps to it (got: $picked)"
 
+picked=$(SLURP_OUT="4640,1500 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+[[ $picked == "monitor:DP-3" ]] || fail "a click below the landscape bounds of a transform 7 monitor snaps to it (got: $picked)"
+
 pass "capture picker snaps a bare click on any monitor"
+
+geo=$(PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" fullscreen)
+[[ $geo == "0,0 1440x2560" ]] || fail "fullscreen capture swaps width and height for transform 5 (got: $geo)"
+
+pass "fullscreen capture uses the focused monitor's flipped portrait bounds"
