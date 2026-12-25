@@ -38,7 +38,8 @@ import sys
 base, mode = sys.argv[1], sys.argv[2]
 guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 generic_rx = re.compile(
-    r"^efi\s+(pxe|usb|dvd|cdrom|network|hard\s+drive|internal\s+shell|floppy|optical)\b",
+    r"^(?:u?efi(?::|\s)+)?(?:built-in\s+efi\s+shell|internal\s+(?:efi\s+)?shell|efi\s+shell|"
+    r"(?:pxe|http|ipv[46]|usb|dvd|cdrom|network|hard\s+drive|floppy|optical|nvme|sata|scsi|mmc|sd)\b)",
     re.I,
 )
 
@@ -137,16 +138,36 @@ reboot_uefi() {
   local target=$1
   local target_lower=${target,,}
   local matched_num="" matched_label=""
+  local exact_num="" exact_num_label=""
+  local exact_lbl_num="" exact_lbl_label=""
+  local partial_num="" partial_label=""
   local label num _cur _hint
 
   while IFS=$'\t' read -r label num _cur _hint; do
     [[ -n $num ]] || continue
-    if [[ ${num,,} == "$target_lower" || ${label,,} == *"$target_lower"* ]]; then
-      matched_num=$num
-      matched_label=$label
+    if [[ ${num,,} == "$target_lower" ]]; then
+      exact_num=$num
+      exact_num_label=$label
       break
+    elif [[ -z $exact_lbl_num && ${label,,} == "$target_lower" ]]; then
+      exact_lbl_num=$num
+      exact_lbl_label=$label
+    elif [[ -z $partial_num && ${label,,} == *"$target_lower"* ]]; then
+      partial_num=$num
+      partial_label=$label
     fi
   done < <(list_uefi_targets list)
+
+  if [[ -n $exact_num ]]; then
+    matched_num=$exact_num
+    matched_label=$exact_num_label
+  elif [[ -n $exact_lbl_num ]]; then
+    matched_num=$exact_lbl_num
+    matched_label=$exact_lbl_label
+  elif [[ -n $partial_num ]]; then
+    matched_num=$partial_num
+    matched_label=$partial_label
+  fi
 
   if [[ -z $matched_num ]]; then
     echo "Error: No alternate UEFI boot entry matching '$target'." >&2
