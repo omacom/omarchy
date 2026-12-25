@@ -299,6 +299,36 @@ sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_output: 1 }
 assertDeepEqual(execLog[3].args, ['reverb', 'type', 'hall'], 'reverb type does not collide with reverb output')
 sandbox.finishExec(JSON.stringify({ connected: true, state: { reverb_type: 1 } }))
 
+// A failed write must not leave the mic looking muted while it is live: show the
+// last confirmed value, then read the mic once in case the write still landed.
+const statusArgs = ['status']
+for (const [failure, output] of [
+  ['HID error', JSON.stringify({ connected: true, error: 'MV7+ did not confirm mute' })],
+  ['crashed CLI', '']
+]) {
+  sandbox.setOptimistic('micMuted', true)
+  sandbox.enqueue(['mute', 'on'], monA)
+  sandbox.finishExec(output)
+  assertEqual(monB.synced.micMuted, false, `${failure} restores the confirmed mute state`)
+  assertDeepEqual(execLog[execLog.length - 1].args, statusArgs, `${failure} reads the mic back`)
+
+  const beforeFailedStatus = execLog.length
+  sandbox.finishExec(output)
+  assertEqual(execLog.length, beforeFailedStatus, `${failure} on the readback does not retry forever`)
+}
+
+sandbox.setOptimistic('micMuted', true)
+sandbox.enqueue(['mute', 'on'], monA)
+sandbox.setOptimistic('gainDb', 12.0)
+sandbox.enqueue(['gain', '12'], monA)
+sandbox.finishExec('')
+assertEqual(monA.synced.gainDb, 12.0, 'failed mute keeps the newer queued gain')
+assertDeepEqual(execLog[execLog.length - 1].args, ['gain', '12'], 'queued gain runs before the readback')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { gain_db: 12.0 } }))
+assertDeepEqual(execLog[execLog.length - 1].args, statusArgs, 'readback runs after the queued gain')
+sandbox.finishExec(JSON.stringify({ connected: true, state: { mute: 1 } }))
+assertEqual(monB.synced.micMuted, true, 'readback shows a mute that landed despite the error')
+
 // Unregistering leader hands off cleanly to remaining monitor and restarts
 // detection if the MV7+ is present on PipeWire while not yet confirmed.
 const makeHotplugPanel = (id, hasMv7) => ({
