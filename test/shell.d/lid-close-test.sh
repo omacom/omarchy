@@ -174,3 +174,100 @@ run_lid_open
 [[ ${calls[0]:-} == "omarchy-hyprland-monitor-clamshell" && ${calls[*]} != *omarchy-shell* && ${calls[*]} != *omarchy-system-wake* ]] ||
   fail "replayed lid-open while closed reconciles displays without waking" "calls: ${calls[*]}"
 pass "replayed lid-open while closed reconciles displays without waking"
+
+# omarchy-hw-laptop-closed: prefer logind over /proc/acpi/button/lid/*/state
+# when a SW_LID input switch exists (reading ACPI _LID wakes a runtime-suspended
+# dGPU on hybrid laptops), and fall back to ACPI state when logind cannot answer.
+hw_laptop_closed="$ROOT/bin/omarchy-hw-laptop-closed"
+hw_dir="$tmpdir/hw_laptop_closed"
+hw_input_lid="$hw_dir/input_lid"
+hw_input_none="$hw_dir/input_none"
+hw_lid_fifo="$hw_dir/lid_fifo"
+hw_lid_closed="$hw_dir/lid_closed"
+hw_lid_open="$hw_dir/lid_open"
+
+mkdir -p \
+  "$hw_input_lid/input0/capabilities" \
+  "$hw_input_none/input0/capabilities" \
+  "$hw_lid_fifo/LID0" \
+  "$hw_lid_closed/LID0" \
+  "$hw_lid_open/LID0"
+
+printf '1\n' >"$hw_input_lid/input0/capabilities/sw"
+printf '2\n' >"$hw_input_none/input0/capabilities/sw"
+# A FIFO with no writer blocks if opened, proving ACPI state is never read.
+mkfifo "$hw_lid_fifo/LID0/state"
+printf 'state:      closed\n' >"$hw_lid_closed/LID0/state"
+printf 'state:      open\n' >"$hw_lid_open/LID0/state"
+
+make_busctl() {
+  local dir="$hw_dir/bin_$1"
+  mkdir -p "$dir"
+  printf '#!/bin/bash\n%s\n' "$2" >"$dir/busctl"
+  chmod +x "$dir/busctl"
+}
+
+make_busctl closed 'printf "b true\n"'
+make_busctl open 'printf "b false\n"'
+make_busctl fail 'exit 1'
+make_busctl unexpected 'printf "s unknown\n"'
+make_busctl record 'echo called >>"$BUSCTL_LOG"; exit 1'
+
+run_hw_laptop_closed() {
+  local lid_path="$1" input_path="$2" busctl_bin="$hw_dir/bin_$3"
+  hw_rc=0
+  timeout 2 env \
+    OMARCHY_ACPI_LID_PATH="$lid_path" \
+    OMARCHY_INPUT_CLASS_PATH="$input_path" \
+    PATH="$busctl_bin:$PATH" \
+    "$hw_laptop_closed" || hw_rc=$?
+}
+
+run_hw_laptop_closed "$hw_lid_fifo" "$hw_input_lid" closed
+(( hw_rc == 0 )) ||
+  fail "logind closed returns 0 without reading ACPI lid state" "exit: $hw_rc"
+pass "logind closed returns 0 without reading ACPI lid state"
+
+run_hw_laptop_closed "$hw_lid_fifo" "$hw_input_lid" open
+(( hw_rc == 1 )) ||
+  fail "logind open returns 1 without reading ACPI lid state" "exit: $hw_rc"
+pass "logind open returns 1 without reading ACPI lid state"
+
+run_hw_laptop_closed "$hw_lid_closed" "$hw_input_lid" fail
+(( hw_rc == 0 )) ||
+  fail "failing busctl falls back to closed ACPI lid state" "exit: $hw_rc"
+pass "failing busctl falls back to closed ACPI lid state"
+
+run_hw_laptop_closed "$hw_lid_open" "$hw_input_lid" fail
+(( hw_rc == 1 )) ||
+  fail "failing busctl falls back to open ACPI lid state" "exit: $hw_rc"
+pass "failing busctl falls back to open ACPI lid state"
+
+run_hw_laptop_closed "$hw_lid_closed" "$hw_input_lid" unexpected
+(( hw_rc == 0 )) ||
+  fail "unexpected busctl output falls back to ACPI lid state" "exit: $hw_rc"
+pass "unexpected busctl output falls back to ACPI lid state"
+
+busctl_log="$hw_dir/busctl_calls"
+: >"$busctl_log"
+hw_rc=0
+timeout 2 env \
+  BUSCTL_LOG="$busctl_log" \
+  OMARCHY_ACPI_LID_PATH="$hw_lid_closed" \
+  OMARCHY_INPUT_CLASS_PATH="$hw_input_none" \
+  PATH="$hw_dir/bin_record:$PATH" \
+  "$hw_laptop_closed" || hw_rc=$?
+(( hw_rc == 0 )) && [[ ! -s $busctl_log ]] ||
+  fail "ACPI-only lid without SW_LID reads ACPI state without calling busctl" "exit: $hw_rc, log: $(<"$busctl_log")"
+pass "ACPI-only lid without SW_LID reads ACPI state without calling busctl"
+
+: >"$busctl_log"
+hw_rc=0
+timeout 2 env -u OMARCHY_INPUT_CLASS_PATH \
+  BUSCTL_LOG="$busctl_log" \
+  OMARCHY_ACPI_LID_PATH="$hw_lid_closed" \
+  PATH="$hw_dir/bin_record:$PATH" \
+  "$hw_laptop_closed" || hw_rc=$?
+(( hw_rc == 0 )) && [[ ! -s $busctl_log ]] ||
+  fail "ACPI-only path override reads fixture without calling busctl" "exit: $hw_rc, log: $(<"$busctl_log")"
+pass "ACPI-only path override reads fixture without calling busctl"
