@@ -9,7 +9,9 @@ dashboard RPCs the Cursor CLI itself calls: the plan and the period meters
 from GetCurrentPeriodUsage and GetPlanInfo, tokens per model and per day from
 GetAggregatedUsageEvents. They are asked with the sign-in the Cursor CLI
 stores, or failing that the one the Cursor editor keeps in its state.vscdb.
-The agents panel only ever reads the JSON this prints.
+On a unified SuperGrok account the period meters read the shared weekly pool
+the Grok collector reports. The panel hides a duplicate only if it can
+show the matching Grok meter.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from collectors import (  # noqa: E402
   empty_bucket,
   empty_stats,
   finite,
+  is_shared_grok_pool,
   number,
   open_json,
   read_json,
@@ -138,6 +141,11 @@ class CursorClient:
 
   def period(self) -> dict[str, Any]:
     return self.call("GetCurrentPeriodUsage", {})
+
+  # What GetSandUsageStatus says about whose bill the period usage is: on a
+  # unified SuperGrok account it carries the shared pool's marking.
+  def sand_status(self) -> dict[str, Any]:
+    return self.call("GetSandUsageStatus", {})
 
   # None when the plan couldn't be asked, so the last known one stands.
   def plan_info(self) -> dict[str, Any] | None:
@@ -306,7 +314,9 @@ def weekly_reset(value: Any) -> str:
   return iso(stamp * 1000 if 0 < stamp < 100_000_000_000 else stamp)
 
 
-def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def summarize_limits(
+  period: dict[str, Any], plan_info: dict[str, Any] | None = None, *, unified_pool: bool = False
+) -> list[dict[str, Any]]:
   """Cursor's own percentages, never a percentage derived from spend.
 
   The dollar figures do not divide into the allowance: bonus usage the
@@ -323,7 +333,8 @@ def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = 
   spend = usage_section(period, "spendLimitUsage")
   resets_at = iso(period.get("billingCycleEnd"))
   window, included_resets_at = "Monthly", resets_at
-  if weekly_included(plan_info):
+  weekly = weekly_included(plan_info)
+  if weekly:
     window, included_resets_at = "Weekly", weekly_reset((plan_info or {}).get("includedUsageResetsAt"))
   limits = []
 
@@ -333,7 +344,10 @@ def summarize_limits(period: dict[str, Any], plan_info: dict[str, Any] | None = 
     ("Named models", f"Named models {window}", "apiPercentUsed"),
   ):
     if key in plan:
-      limits.append({"label": label, "title": title, "percent": fraction(plan.get(key)), "resetsAt": included_resets_at})
+      limit = {"label": label, "title": title, "percent": fraction(plan.get(key)), "resetsAt": included_resets_at}
+      if weekly and unified_pool:
+        limit["sharedGrokPool"] = True
+      limits.append(limit)
 
   limit_cents = number(spend.get("individualLimit"))
   if limit_cents > 0:
@@ -437,7 +451,14 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
     # rather than reading them as Monthly on the billing cycle.
     if plan is None and cache.data.get("weekly") is True:
       raise CursorError("Cursor's plan couldn't be checked.")
-    limits = summarize_limits(period, plan)
+    # Preserve the last confirmed classification on a failed dashboard
+    # check, but let a successful non-unified answer clear it.
+    try:
+      sand = client.sand_status()
+      unified_pool = is_shared_grok_pool(sand.get("isUnified"), sand.get("billingBrand"))
+    except CursorError:
+      unified_pool = cache.data.get("unifiedPool") is True
+    limits = summarize_limits(period, plan, unified_pool=unified_pool)
   except CursorError as error:
     if error.auth:
       return failed("Sign-in expired", "Cursor refused the saved sign-in. " + AUTH_HELP)
@@ -450,7 +471,8 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
   weekly = cache.data.get("weekly") is True if plan is None else weekly_included(plan)
   # The cache only backs later runs; failing to keep it never costs this
   # run's live answer.
-  record = base_record(ready=True, tierLabel=tier, limits=limits, limitsFetchedAt=cache.save(limits, tierLabel=tier, weekly=weekly))
+  fetched_at = cache.save(limits, tierLabel=tier, weekly=weekly, unifiedPool=unified_pool)
+  record = base_record(ready=True, tierLabel=tier, limits=limits, limitsFetchedAt=fetched_at)
   if account_name:
     record["accountName"] = account_name
   record.update(week_stats(client, today, key, scan_age))
