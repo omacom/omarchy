@@ -841,6 +841,49 @@
   "setup.git": {
     "label": "Git"
   },
+  "setup.idle": {
+    "label": "Sleep & Lock",
+    "title": "Sleep & Lock",
+    "description": "Blank the screen and lock the session after a while without input"
+  },
+  "setup.idle.screensaver": {
+    "label": "Screensaver",
+    "title": "Blank the Screen After"
+  },
+  "setup.idle.screensaver.off": {
+    "label": "Never"
+  },
+  "setup.idle.screensaver.2-5m": {
+    "label": "2½ minutes"
+  },
+  "setup.idle.screensaver.5m": {
+    "label": "5 minutes"
+  },
+  "setup.idle.screensaver.10m": {
+    "label": "10 minutes"
+  },
+  "setup.idle.screensaver.15m": {
+    "label": "15 minutes"
+  },
+  "setup.idle.lock": {
+    "label": "Lock",
+    "title": "Lock the Session After"
+  },
+  "setup.idle.lock.off": {
+    "label": "Never"
+  },
+  "setup.idle.lock.5m": {
+    "label": "5 minutes"
+  },
+  "setup.idle.lock.10m": {
+    "label": "10 minutes"
+  },
+  "setup.idle.lock.20m": {
+    "label": "20 minutes"
+  },
+  "setup.idle.lock.30m": {
+    "label": "30 minutes"
+  },
   "setup.config.hyprland": {
     "label": "Hyprland"
   },
