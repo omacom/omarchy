@@ -76,6 +76,10 @@ Panel {
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
   property bool scanning: false
+  // Off while the scan started by opening the panel lands, so the list opens
+  // sorted by signal, then on until it closes, so later scans don't move rows.
+  property bool wifiOrderSettled: false
+  property bool wifiRowsUpdating: false
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -373,6 +377,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      wifiOrderSettled = false
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -401,6 +406,8 @@ Panel {
       passwordText = ""
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     }
+    // Drops a row that was only kept for its prompt.
+    if (passwordSsid === "") Qt.callLater(rebuildWifiRows)
   }
 
   // Keep selectedIndex valid as scans refresh the network list.
@@ -436,8 +443,14 @@ Panel {
     resetActiveApSignal()
   }
 
-  onWifiNetworkObjectsChanged: syncWifiNetworks()
-  onWifiStateKeyChanged: Qt.callLater(rebuildWifiRows)
+  // A scan reports its networks one at a time, dozens in a burst, so gather
+  // them into one update of the list. An action can't wait for that: a network
+  // may drop and start reconnecting in between.
+  onWifiNetworkObjectsChanged: wifiRowsUpdate.start()
+  onWifiStateKeyChanged: {
+    Qt.callLater(checkWifiActions)
+    wifiRowsUpdate.start()
+  }
 
   function selectByDelta(delta) {
     if (wifiNetworks.length === 0) { selectedIndex = -1; return }
@@ -798,6 +811,11 @@ Panel {
     scanning = false
   }
 
+  function checkWifiActions() {
+    var networks = wifiNetworkObjects || []
+    for (var i = 0; i < networks.length; i++) checkActionCompletion(networks[i])
+  }
+
   function rebuildWifiRows() {
     var nets = []
     var networks = wifiNetworkObjects || []
@@ -809,13 +827,17 @@ Panel {
       var row = Model.wifiRow(network)
       if (row) nets.push(row)
     }
-    nets = Model.sortWifiRows(nets, passwordSsid !== "" ? wifiNetworks : null)
-    // A new model rebuilds every delegate, which takes focus from a passphrase
-    // being typed, so identical rows are left in place.
+    // A weak network can miss a scan. Keep its row while its passphrase is
+    // being typed, or the prompt would vanish mid-word.
+    var promptIndex = passwordSsid !== "" && wifiDevice && Networking.wifiEnabled ? wifiIndexForSsid(passwordSsid) : -1
+    if (promptIndex >= 0 && !networkForSsid(passwordSsid)) nets.push(wifiNetworks[promptIndex])
+    nets = Model.sortWifiRows(nets, wifiOrderSettled || passwordSsid !== "" ? wifiNetworks : null)
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null
+    wifiRowsUpdating = true
     wifiNetworks = nets
+    wifiRowsUpdating = false
   }
 
   function wifiSectionTitle(index) {
@@ -1025,14 +1047,16 @@ Panel {
     })
   }
 
+  // A prompt can outlast its network's place in the scan results, and
+  // NetworkManager may still find it, so these two go by SSID alone.
   function connectWithPassphrase(ssid, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
+    runNetworkAction("connect", networkForSsid(ssid) || { name: ssid }, function(network) {
       runWifiCli(network.name || ssid, wifiConnectCommand(network.name || ssid, ["--password-stdin"]), passphrase)
     })
   }
 
   function connectEnterprise(ssid, identity, passphrase) {
-    runNetworkAction("connect", networkForSsid(ssid), function(network) {
+    runNetworkAction("connect", networkForSsid(ssid) || { name: ssid }, function(network) {
       runWifiCli(
         network.name || ssid,
         wifiConnectCommand(network.name || ssid, ["--identity", identity, "--password-stdin"]),
@@ -1184,6 +1208,19 @@ Panel {
     interval: 1500
     repeat: false
     onTriggered: root.syncWifiNetworks()
+  }
+
+  Timer {
+    id: wifiRowsUpdate
+    interval: 60
+    onTriggered: root.syncWifiNetworks()
+  }
+
+  Timer {
+    id: wifiOrderSettle
+    interval: 4000
+    running: root.opened
+    onTriggered: root.wifiOrderSettled = true
   }
 
   Process {
@@ -1892,9 +1929,28 @@ Panel {
 
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-        model: root.wifiStationAvailable ? root.wifiNetworks : []
-        currentIndex: root.selectedIndex
-        onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+        // Keyed rows, so a scan only adds, moves and removes the networks that
+        // changed. A plain array would rebuild every row, prompt included.
+        model: ScriptModel {
+          objectProp: "ssid"
+          values: root.wifiStationAvailable ? root.wifiNetworks : []
+        }
+        // The panel keeps the cursor. ListView's own would move with every
+        // row added above it, taking the scroll position and focus along.
+        currentIndex: -1
+
+        // Scroll to the cursor when the user moves it, not when a scan does.
+        Connections {
+          target: root
+          function onSelectedIndexChanged() {
+            if (!root.wifiRowsUpdating && root.selectedIndex >= 0) networkList.positionViewAtIndex(root.selectedIndex, ListView.Contain)
+          }
+          // A failed connect can reopen the prompt on a row scrolled away.
+          function onPasswordSsidChanged() {
+            var index = root.passwordSsid !== "" ? root.wifiIndexForSsid(root.passwordSsid) : -1
+            if (index >= 0) networkList.positionViewAtIndex(index, ListView.Contain)
+          }
+        }
 
         // Wrapper takes the required props from ListView's delegate context
         // (which doesn't bind into nested `component` declarations like
@@ -1926,7 +1982,6 @@ Panel {
               text: sectionTitle
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              height: visible ? implicitHeight : 0
             }
 
             NetworkRow {
@@ -2216,11 +2271,10 @@ Panel {
           // Signal strength is conveyed by the wifi-bars icon and the
           // right-edge glyph/buttons carry protection or forget affordances,
           // so the second line only carries action status (Connecting…,
-          // Connected, Failed, etc.). Collapses to zero height when empty
-          // so rows without status keep a tight one-line look.
+          // Connected, Failed, etc.). The column skips it when empty, so
+          // rows without status keep a tight one-line look.
           text: row.statusText
           visible: row.statusText !== ""
-          height: visible ? implicitHeight : 0
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption

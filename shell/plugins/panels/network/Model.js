@@ -367,11 +367,10 @@ function wifiStateKey(networks) {
   return keys.sort().join("\u001e")
 }
 
-// `held` is the list on screen, passed while a passphrase is being typed: its
-// rows keep their place and their last signal reading, so a scan doesn't
-// reshuffle the list (or rebuild it over a signal wobble) under the prompt.
-// New networks slot in by signal after them; connected and known still lead,
-// so the section headers stay right.
+// `held` is the list on screen, passed once its order should stop following
+// the signal: its rows keep their place, so a scan doesn't reshuffle the list
+// under the pointer or a passphrase prompt. New networks slot in by signal
+// after them; connected and known still lead, so the section headers stay right.
 function sortWifiRows(rows, held) {
   var nets = Array.isArray(rows) ? rows.slice() : []
   // No prototype, so an SSID like "hasOwnProperty" is just a key.
@@ -380,13 +379,6 @@ function sortWifiRows(rows, held) {
   for (var i = 0; i < heldList.length; i++) {
     if (heldList[i]) place[heldList[i].ssid] = i
   }
-  nets = nets.map(function(row) {
-    if (!(row.ssid in place)) return row
-    var copy = {}
-    for (var key in row) copy[key] = row[key]
-    copy.signal = heldList[place[row.ssid]].signal
-    return copy
-  })
   nets.sort(function(a, b) {
     if (a.connected !== b.connected) return a.connected ? -1 : 1
     if (a.known !== b.known) return a.known ? -1 : 1
