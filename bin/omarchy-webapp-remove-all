@@ -22,7 +22,12 @@ echo "Scanning for web apps in $APP_DIR..."
 
 webapp_desktop_files=()
 while IFS= read -r -d '' file; do
-  if grep -q "Exec=omarchy-launch-webapp\|Exec=omarchy-webapp-handler" "$file" 2>/dev/null; then
+  # Only the main entry identifies the launcher. Ignore comments and extra actions.
+  if awk '
+    /^\[/ { main = ($0 ~ /^\[Desktop Entry\][[:space:]]*$/) }
+    main && /^Exec=(omarchy-launch-webapp|omarchy-webapp-handler(-[[:alnum:]_-]+)?)([[:space:]]|$)/ { found = 1 }
+    END { exit !found }
+  ' "$file" 2>/dev/null; then
     [[ -f $keep_list ]] && grep -qxF -- "$(basename "$file" .desktop)" "$keep_list" && continue
     webapp_desktop_files+=("$file")
   fi
