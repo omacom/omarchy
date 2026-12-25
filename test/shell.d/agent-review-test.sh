@@ -89,7 +89,7 @@ if run 2>/dev/null; then fail 'reject non-repository'; fi
 pass 'empty, oversized and unavailable diffs never launch an agent'
 
 # Use the real launcher for a repository at HOME, where its usual Work shortcut applies.
-review_home="$tmp/home-repo"
+review_home="$(cd "$tmp" && pwd -P)/home-repo"
 mkdir -p "$review_home/Work" "$review_home/.config/omarchy/defaults"
 printf 'claude\n' >"$review_home/.config/omarchy/defaults/agent"
 cat >"$tmp/bin/claude" <<'MOCK'
