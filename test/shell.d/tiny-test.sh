@@ -148,6 +148,7 @@ for _, b in ipairs(binds) do
   assert(not (type(b.d) == "table" and tostring(b.d.exec):find("omarchy-dictation", 1, true)), "Tiny binds no dictation keys")
 end
 assert(not o.dictation_installed(), "Tiny has no dictation to bind keys to")
+assert(type(o.dictation_keys) == "table" and next(o.dictation_keys) == nil, "Tiny advertises no owned dictation keys")
 assert(not dictation_backend_loaded, "Tiny does not load the dictation backend's Hyprland integration")
 LUA
 pass "Tiny's Hyprland config disables shell shortcuts, dictation, animations, Xwayland, and startup hold"

@@ -30,8 +30,13 @@ function o.dictation_installed()
   return backend ~= nil and not o.cmd_missing(backend)
 end
 
+-- Backends can take over an Omarchy dictation chord with hl.unbind(keys).
+-- Keep one entry per chord: unbinding it removes both press and release.
+o.dictation_keys = {}
+
 if o.dictation_installed() then
   o.bind("ALT + SPACE", "Toggle dictation", "omarchy-dictation toggle")
+  o.dictation_keys["ALT + SPACE"] = true
   -- A modifier's mask changes between its press and release. Match the keysym
   -- independently of that mask.
   local hold = { ignore_mods = true }
@@ -49,5 +54,6 @@ if o.dictation_installed() then
 
   for _, key in ipairs(keys) do
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
+    o.dictation_keys[key] = true
   end
 end
