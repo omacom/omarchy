@@ -50,6 +50,8 @@ fi
 
 # The others only let the new key in once they have it, so tell them while this
 # machine still connects with the old one.
+# The others get the new key before this machine uses it, so finish even on Ctrl-C.
+trap '' HUP INT TERM
 circle_jq_update --arg pubkey "$CIRCLE_SELF_PUBKEY" --argjson now "$(date +%s)" '
   if .self.ssh_pubkey == $pubkey then . else
     .self.ssh_pubkey = $pubkey | .self.updated_at = ([$now, (.self.updated_at // 0) + 1] | max)

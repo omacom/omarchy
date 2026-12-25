@@ -14,7 +14,6 @@ Panel {
 
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item hostField: panel.loadedContent ? panel.loadedContent.hostField : null
-  readonly property alias panelContent: panel.content
 
   // Keyboard navigation state
   // focusSection: "leave" | "services" | "peers" | "addTrigger" | "candidates" | "hostInput"
@@ -452,7 +451,7 @@ Panel {
             id: hero
             width: parent.width
             title: circle.selfName || Commons.I18n.t("circle.title")
-            meta: Model.heroMetaText(circle.peers.length, circle.onlinePeerCount, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
+            meta: Model.heroMetaText(circle.peers, Commons.I18n.t, Commons.I18n.tn, Commons.I18n.formatNumber)
             foreground: root.foreground
             fontFamily: root.fontFamily
             iconOpacity: root.barActive ? 1.0 : 0.6
@@ -1007,7 +1006,7 @@ Panel {
           visible: text !== "" && width > 0
           textFormat: Text.PlainText
           text: Model.peerProblem(peerRow.peer, Commons.I18n.t)
-          color: peerRow.peer && peerRow.peer.attention ? root.urgent : root.dim
+          color: root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
           elide: Text.ElideRight

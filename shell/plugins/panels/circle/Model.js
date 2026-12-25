@@ -66,7 +66,6 @@ function buildPeers(statusData, serviceStates) {
     var svcInfo = servicePeerInfo[name] || null
     var state = String(p.state || "configured")
     var online = state === "online" || state === "reachable" || (svcInfo && svcInfo.connected === true)
-    var attention = state === "auth_failed" || state === "host_key_changed"
     var via = String(p.via || "ssh")
     out.push({
       name: name,
@@ -79,8 +78,7 @@ function buildPeers(statusData, serviceStates) {
       tailscaleDns: String(p.tailscale_dns || ""),
       tailscaleIp: String(p.tailscale_ip || ""),
       state: state,
-      online: online,
-      attention: attention
+      online: online
     })
   }
   out.sort(function(a, b) {
@@ -171,11 +169,9 @@ function canOpen(peer) {
 }
 
 function peerProblem(peer, t) {
-  if (!peer) return ""
-  if (peer.state === "host_key_changed") return t("circle.hostKeyChanged")
-  if (peer.state === "auth_failed") return t("circle.authFailed")
-  if (peer.state !== "offline" || peer.online) return ""
-  return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
+  if (!peer || peer.online) return ""
+  if (peer.reach === "local") return t("circle.lanOnly")
+  return peer.state === "offline" ? t("circle.offline") : ""
 }
 
 function peerMenuOptions(peer) {
@@ -189,10 +185,13 @@ function peerMenuOptions(peer) {
   return options
 }
 
-function heroMetaText(peerCount, onlineCount, t, tn, formatNumber) {
+function heroMetaText(peers, t, tn, formatNumber) {
+  var peerCount = peers.length
+  var onlineCount = peers.filter(function(peer) { return peer.online }).length
   if (peerCount === 0) return t("circle.noMachinesMeta")
   var countLabel = tn("circle.machinesCount", peerCount).arg(formatNumber(peerCount))
   if (onlineCount === peerCount) return countLabel + " · " + t("circle.allOnline")
+  if (onlineCount === 0 && peers.some(canOpen)) return countLabel
   if (onlineCount === 0) return countLabel + " · " + t("circle.noneOnline")
   return countLabel + " · " + t("circle.someOnline").arg(formatNumber(onlineCount))
 }

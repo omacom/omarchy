@@ -800,7 +800,8 @@ circle_sync_authorized_keys() {
     .peers | to_entries[] | select((.value.ssh_pubkey // "") != "") |
     "circle:\(.key)\t\(.value.ssh_pubkey)\tcircle:\($had[.value.host_key // ""] // .key)"
   ' "$CIRCLE_CONFIG") || return 1
-  have=$(circle_authorized_entries) || rc=1
+  # Rewriting what can't be read would drop the options.
+  have=$(circle_authorized_entries) || return 1
 
   while IFS=$'\t' read -r tag key was; do
     [[ -n $tag ]] || continue
@@ -950,10 +951,25 @@ circle_exchange() {
   printf '%s\n' "$answer"
 }
 
+# Keep what it takes to reach the others once more, in FAREWELL, before a removal takes
+# it away. The caller cleans up, and sends from a subshell that calls circle_use_farewell.
+circle_keep_farewell() {
+  FAREWELL=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/farewell.XXXXXX")
+  sed "s|$CIRCLE_KNOWN_HOSTS|$FAREWELL/known_hosts|" "$CIRCLE_SSH_CONFIG" >"$FAREWELL/ssh_config" 2>/dev/null || true
+  cp "$CIRCLE_CONFIG" "$CIRCLE_KNOWN_HOSTS" "$FAREWELL/" 2>/dev/null || true
+}
+
+circle_use_farewell() {
+  CIRCLE_SSH_CONFIG="$FAREWELL/ssh_config"
+  CIRCLE_CONFIG="$FAREWELL/circle.json"
+}
+
 # Tell a machine that one is out of the Circle, whether that's itself or another.
 circle_send_removal() {
   local slug="$1" host_key="$2" at="$3" notice
-  notice=$(jq -c --arg hk "$host_key" --argjson at "$at" '{version: 2, from: .self.host_key, members: [], removed: {($hk): $at}}' "$CIRCLE_CONFIG") &&
+  # With this machine in it, for one that only knows it was out once.
+  notice=$(jq -c --arg hk "$host_key" --argjson at "$at" "$CIRCLE_JQ_DEFS"'
+    {version: 2, from: .self.host_key, members: [self_member], removed: {($hk): $at}}' "$CIRCLE_CONFIG") &&
     circle_exchange "$slug" "$notice" >/dev/null
 }
 
