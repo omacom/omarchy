@@ -19,7 +19,7 @@ cat >"$mock_bin/git" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_GIT_CALLS"
 [[ $* == *"config --get remote.origin.url" ]] && { cat "$2/.git/origin" 2>/dev/null; exit 0; }
-[[ $* == *" status --porcelain" ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
+[[ $* == *" status --ignored --porcelain" ]] && { printf '%s' "${OMARCHY_TEST_GIT_STATUS:-}"; exit 0; }
 if [[ $1 == "clone" ]]; then
   mkdir -p "${*: -1}/.git"
   printf '%s' "${*: -2:1}" >"${*: -1}/.git/origin"

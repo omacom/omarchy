@@ -40,9 +40,9 @@ SCREENSAVER_PATH="$SCREENSAVERS/$NAME"
 
 # Installing again replaces the copy that came from the same repository, as it
 # was cloned. A screensaver made here, one from somewhere else, or a clone
-# changed since (files edited or added, changes stashed, commits its remote
-# never saw) is never written over. The quotes keep the URL from being read as
-# a pattern, and a clone git can't read is not vouched for.
+# changed since (files edited or added, ignored ones too, changes stashed,
+# commits its remote never saw) is never written over. The quotes keep the URL
+# from being read as a pattern, and a clone git can't read is not vouched for.
 refuse_another_screensaver() {
   local changes unpushed
 
@@ -53,7 +53,7 @@ refuse_another_screensaver() {
     exit 1
   fi
 
-  if ! changes=$(git -C "$SCREENSAVER_PATH" status --porcelain) || [[ -n $changes ]] ||
+  if ! changes=$(git -C "$SCREENSAVER_PATH" status --ignored --porcelain) || [[ -n $changes ]] ||
     ! unpushed=$(git -C "$SCREENSAVER_PATH" log HEAD --branches --not --remotes --oneline) || [[ -n $unpushed ]] ||
     [[ -n $(git -C "$SCREENSAVER_PATH" stash list) ]]; then
     echo "Error: ~/.config/omarchy/screensavers/$NAME has local changes. Remove it first, or keep them somewhere else."
