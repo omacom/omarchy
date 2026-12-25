@@ -1,0 +1,101 @@
+#!/bin/bash
+
+# omarchy:summary=Check that the Arch mirrors are the snapshot paired with the [omarchy] repository
+# omarchy:hidden=true
+
+set -e
+
+if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
+  exit 0
+fi
+
+# The channel the [omarchy] repository is on, read from pacman.conf.
+pkgs=unknown
+if grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/stable/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=stable
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/rc/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=rc
+elif grep -Eq '^[[:space:]]*Server[[:space:]]*=[[:space:]]*https://pkgs\.omarchy\.(org|cn)/edge/' /etc/pacman.conf 2>/dev/null; then
+  pkgs=edge
+fi
+
+# The channel of the FIRST Arch server in the mirrorlist: pacman tries servers
+# in order, so a rolling mirror listed ahead of the channel's mirror serves the
+# drifted databases even when the paired mirror is also present further down.
+# Resolve the first server the way pacman does: through the repository's own
+# include chain, not a raw read of one file. A mirrorlist that delegates via
+# Include= (the common Arch layout) otherwise reads as unknown, and stable and
+# rc machines resolving to the paired mirror through it get refused
+# (balousen's report on #22898). `|| true` keeps a missing file from killing
+# the check under set -e; no resolved servers fall through to the raw read.
+first_server=$(pacman-conf --config /etc/pacman.conf --repo core 2>/dev/null | sed -nE 's/^[[:space:]]*Server[[:space:]]*=[[:space:]]*//p' | head -1 || true)
+if [[ -z $first_server ]]; then
+  first_server=$(pacman-conf --config /etc/pacman.conf --repo extra 2>/dev/null | sed -nE 's/^[[:space:]]*Server[[:space:]]*=[[:space:]]*//p' | head -1 || true)
+fi
+if [[ -z $first_server ]]; then
+  first_server=$(sed -nE 's/^[[:space:]]*Server[[:space:]]*=[[:space:]]*//p' /etc/pacman.d/mirrorlist 2>/dev/null | head -1 || true)
+fi
+mirror=unknown
+# A server on this machine or the private networks fronts a package cache the
+# owner maintains (balousen's follow-up on #22898): it serves whatever it is
+# pointed at and cannot drift the way a public mirror does, so it is local --
+# which passes the pairing below, since pacman can sync it and the alternative
+# repair would replace the cache with the direct mirror.
+if [[ $first_server =~ ^[a-z]+://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])([:/]|$) ]] || [[ $first_server =~ ^[a-z]+://(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.) ]]; then
+  mirror=local
+else
+  case $first_server in
+    *stable-mirror.omarchy.org* | *stable-mirror.omarchy.cn*) mirror=stable ;;
+    *rc-mirror.omarchy.org* | *rc-mirror.omarchy.cn*) mirror=rc ;;
+    *mirror.omarchy.org* | *mirror.omarchy.cn*) mirror=edge ;;
+    *//*) mirror=rolling ;;
+  esac
+fi
+
+# A repository defined ahead of [omarchy] wins pacman's candidate search over
+# it, so packages built against another repository's ABI can out-compete the
+# channel's own (the cachyos-extra case in #22172). The templates put [omarchy]
+# first; anything else there is a decision this machine's owner made, so this
+# warns instead of failing -- paired mirrors cannot fix such a layout.
+#
+# pacman-conf is the authority on repository order (the legacy-mac check reads
+# it the same way): it resolves Includes and #[not] directives that a raw text
+# scan cannot. It fails on unresolvable includes or a missing Architecture,
+# which is what the awk text scan below is the fallback for.
+first_repo=""
+first_repo=$(pacman-conf --config /etc/pacman.conf --repo-list 2>/dev/null | head -1 || true)
+if [[ -z $first_repo ]]; then
+  first_repo=$(awk '/^[[:space:]]*\[/ { gsub(/[][]/, ""); if ($0 != "options") { print; exit } }' /etc/pacman.conf 2>/dev/null || true)
+fi
+if [[ -n $first_repo && $first_repo != "omarchy" ]]; then
+  omarchy-i18n update.foreignRepoFirst "$first_repo" >&2 || true
+fi
+
+# The repair line names the machine's own channel: a bare 'omarchy refresh
+# pacman' on a machine whose channel cannot be read falls back to the platform
+# default (stable), which would silently switch an rc machine's repositories.
+# paired=0 only ever happens with a known channel, so $pkgs is always real here.
+
+paired=1
+if [[ $pkgs == "stable" || $pkgs == "rc" ]]; then
+  # These repositories are built against the Arch snapshot the channel's own
+  # mirror serves. Any other Arch mirror drifts ahead of that snapshot, and a
+  # library soname bump there then leaves the combined transaction without a
+  # satisfying dependency set. Fail here, where the repair can be named. A
+  # local cache mirrors whatever its owner pointed it at, so it cannot make
+  # that promise either way and is allowed through.
+  if [[ $mirror != $pkgs && $mirror != "local" ]]; then
+    paired=0
+  fi
+elif [[ $pkgs == "edge" ]]; then
+  # Edge's mirror tracks live Arch hourly, so rolling mirrors stay close enough.
+  # Serving a stable or rc snapshot instead is the one pairing that breaks it.
+  if [[ $mirror == "stable" || $mirror == "rc" ]]; then
+    paired=0
+  fi
+fi
+
+if (( ! paired )); then
+  echo "$(omarchy-i18n update.needsPairedMirror "sudo omarchy refresh pacman $pkgs")"
+  exit 1
+fi
