@@ -7,6 +7,8 @@
 
 STATE_DIR="$HOME/.local/state/omarchy/indicators"
 STATE_FILE="$STATE_DIR/stay-awake"
+# An end time set from the bar; a choice made here replaces it.
+UNTIL_FILE="$STATE_DIR/stay-awake-until"
 
 stay_awake_enabled() {
   [[ -f $STATE_FILE ]]
@@ -29,13 +31,19 @@ print_idle_state() {
 }
 
 apply_state() {
+  # The shell takes the same lock when a timer ends Stay Awake, so neither
+  # lands in the middle of the other.
+  mkdir -p "$STATE_DIR"
+  exec 9>"$STATE_DIR/.stay-awake.lock"
+  flock 9
+
   case "$1" in
     stay-awake)
-      mkdir -p "$STATE_DIR"
       touch "$STATE_FILE"
+      rm -f "$UNTIL_FILE"
       ;;
     allow-idle)
-      rm -f "$STATE_FILE"
+      rm -f "$UNTIL_FILE" "$STATE_FILE"
       ;;
   esac
 }

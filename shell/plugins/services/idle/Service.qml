@@ -14,6 +14,10 @@ Item {
   readonly property string home: Quickshell.env("HOME")
   readonly property string stayAwakeStateDir: home + "/.local/state/omarchy/indicators"
   readonly property string stayAwakeStatePath: stayAwakeStateDir + "/stay-awake"
+  // Stay Awake can end on its own: the end time sits in stay-awake-until
+  // beside the flag, in Unix seconds, and a transient systemd timer ends it on
+  // time, through a shell restart or sleep.
+  readonly property string stayAwakeTimerUnit: "omarchy-stay-awake-end"
   readonly property int defaultScreensaverSeconds: 150
   readonly property int defaultLockSeconds: 300
   readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
@@ -47,6 +51,10 @@ Item {
   property bool stayAwakeStateLoaded: false
   property bool hasPendingStayAwakePersist: false
   property bool pendingStayAwakePersist: false
+  property real pendingStayAwakeUntil: 0
+  // 0 while Stay Awake is off or holds until turned off.
+  property real stayAwakeUntil: 0
+  property bool stayAwakeTimerChecked: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
   property string lastEvent: "starting"
@@ -179,6 +187,7 @@ Item {
       stayAwake: root.stayAwake,
       stayAwakeStateLoaded: root.stayAwakeStateLoaded,
       stayAwakeStatePath: root.stayAwakeStatePath,
+      stayAwakeUntil: root.stayAwakeUntil,
       appInhibitors: root.appInhibitors,
       idle: idleMonitor.isIdle,
       inIdleCycle: root.idledThisCycle,
@@ -203,13 +212,32 @@ Item {
     })
   }
 
-  function persistStayAwake(value) {
-    var command = value
-      ? "mkdir -p \"$HOME/.local/state/omarchy/indicators\" && touch \"$HOME/.local/state/omarchy/indicators/stay-awake\""
-      : "rm -f \"$HOME/.local/state/omarchy/indicators/stay-awake\""
+  // The flag is written before the end time and removed after it, so the
+  // directory watch never reads an end time without Stay Awake on. Every
+  // writer holds the lock omarchy-toggle-idle takes, so a timer ending Stay
+  // Awake can't land in the middle of a new choice.
+  function persistStayAwake(value, until) {
+    var end = value ? IdleModel.parseStayAwakeUntil(until) : 0
+    var dir = "\"$HOME/.local/state/omarchy/indicators\""
+    var command = "systemctl --user stop " + root.stayAwakeTimerUnit + ".timer >/dev/null 2>&1; "
+      + "mkdir -p " + dir + " && exec 9>" + dir + "/.stay-awake.lock && flock 9 && "
+    if (!value) {
+      command += "rm -f " + dir + "/stay-awake-until " + dir + "/stay-awake"
+    } else if (end > 0) {
+      command += "touch " + dir + "/stay-awake && echo " + end + " > " + dir + "/stay-awake-until"
+        // This shell's OMARCHY_PATH, which a login shell would reset, so the
+        // timer's IPC call reaches this shell.
+        + " && systemd-run --user --quiet --collect --unit=" + root.stayAwakeTimerUnit
+        + " --on-calendar=@" + end + " --timer-property=AccuracySec=1s"
+        + " --setenv=OMARCHY_PATH=" + Util.shellQuote(Quickshell.env("OMARCHY_PATH"))
+        + " omarchy-shell -q idle expireStayAwake " + end
+    } else {
+      command += "touch " + dir + "/stay-awake && rm -f " + dir + "/stay-awake-until"
+    }
 
     if (stayAwakeStateWriter.running) {
       root.pendingStayAwakePersist = !!value
+      root.pendingStayAwakeUntil = end
       root.hasPendingStayAwakePersist = true
       return
     }
@@ -222,13 +250,15 @@ Item {
     if (!stayAwakeStateProbe.running) stayAwakeStateProbe.running = true
   }
 
-  function applyStayAwake(value, persist, reason) {
+  function applyStayAwake(value, persist, reason, until) {
     var enabled = !!value
+    var end = enabled ? IdleModel.parseStayAwakeUntil(until) : 0
     var changed = !root.stayAwakeStateLoaded || root.stayAwake !== enabled
 
-    if (persist) persistStayAwake(enabled)
+    if (persist) persistStayAwake(enabled, end)
 
     root.stayAwake = enabled
+    root.stayAwakeUntil = end
     root.stayAwakeStateLoaded = true
 
     if (!changed) return enabled ? "disabled" : "enabled"
@@ -242,6 +272,63 @@ Item {
 
   function setIdleEnabled(value) {
     return applyStayAwake(!value, true, "ipc")
+  }
+
+  function stayAwakeFor(minutes) {
+    var end = IdleModel.stayAwakeUntilFor(minutes, Date.now())
+    if (end <= 0) return root.stayAwake ? "disabled" : "enabled"
+    return applyStayAwake(true, true, "for " + Math.floor(minutes) + "m", end)
+  }
+
+  function stayAwakeUntilTime(untilSeconds) {
+    var end = IdleModel.parseStayAwakeUntil(untilSeconds)
+    if (end <= 0 || IdleModel.stayAwakeExpired(end, Date.now())) return root.stayAwake ? "disabled" : "enabled"
+    return applyStayAwake(true, true, "until " + end, end)
+  }
+
+  // Called by the end-time timer. The state in memory can trail the files by
+  // a watch event, and a choice made just now (omarchy toggle idle) may have
+  // replaced the end time already, so the files decide: Stay Awake ends only
+  // while they still hold this end time, checked and removed in one step.
+  function expireStayAwake(untilSeconds) {
+    var end = IdleModel.parseStayAwakeUntil(untilSeconds)
+    if (!IdleModel.stayAwakeTimerCurrent(root.stayAwake, root.stayAwakeUntil, end) || stayAwakeExpirer.running)
+      return root.stayAwake ? "disabled" : "enabled"
+
+    logEvent("stay-awake", "end time " + end + " reached")
+    endStayAwakeAt(end)
+    return "pending"
+  }
+
+  // Ends Stay Awake only if the saved end time is still `end`, checked under
+  // the writers' lock, so a choice made since then is left alone. The state
+  // is read again once it's done.
+  function endStayAwakeAt(end) {
+    if (stayAwakeExpirer.running) return
+    stayAwakeExpirer.command = ["bash", "-c",
+      "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\" && exec 9>\"$dir/.stay-awake.lock\" && flock 9"
+        + " && [[ $(cat \"$dir/stay-awake-until\" 2>/dev/null) == " + end + " ]] && rm -f \"$dir/stay-awake-until\" \"$dir/stay-awake\"; true"]
+    stayAwakeExpirer.running = true
+  }
+
+  // A transient timer doesn't survive a reboot, so the first read of a
+  // pending end time sets it again.
+  function applyStayAwakeState(line) {
+    var parts = String(line).trim().split(/\s+/)
+    var enabled = parts[0] === "yes"
+    var end = IdleModel.parseStayAwakeUntil(parts[1])
+    var firstRead = !root.stayAwakeTimerChecked
+    root.stayAwakeTimerChecked = true
+
+    var action = IdleModel.stayAwakeStateAction(enabled, end, Date.now())
+    if (action === "end") {
+      logEvent("stay-awake", "end time " + end + " passed")
+      endStayAwakeAt(end)
+    } else if (action === "clear") {
+      endStayAwakeAt(end)
+    } else {
+      applyStayAwake(enabled, firstRead && end > 0, "state-file", end)
+    }
   }
 
   function applyAppInhibitors(line) {
@@ -357,9 +444,11 @@ Item {
 
   Process {
     id: stayAwakeStateProbe
-    command: ["bash", "-c", "mkdir -p \"$HOME/.local/state/omarchy/indicators\"; if [[ -f $HOME/.local/state/omarchy/indicators/stay-awake ]]; then echo yes; else echo no; fi"]
+    // Read under the writers' lock so the flag and end time come from the
+    // same choice. Opened without truncating, so a read changes nothing.
+    command: ["bash", "-c", "dir=\"$HOME/.local/state/omarchy/indicators\"; mkdir -p \"$dir\"; exec 9<>\"$dir/.stay-awake.lock\" && flock -s 9; if [[ -f $dir/stay-awake ]]; then state=yes; else state=no; fi; echo \"$state $(cat \"$dir/stay-awake-until\" 2>/dev/null)\""]
     stdout: SplitParser {
-      onRead: function(line) { root.applyStayAwake(String(line).trim() === "yes", false, "state-file") }
+      onRead: function(line) { root.applyStayAwakeState(line) }
     }
     onExited: function() { stayAwakeStateDirWatcher.reload() }
   }
@@ -370,12 +459,17 @@ Item {
       if (root.hasPendingStayAwakePersist) {
         var pending = root.pendingStayAwakePersist
         root.hasPendingStayAwakePersist = false
-        root.persistStayAwake(pending)
+        root.persistStayAwake(pending, root.pendingStayAwakeUntil)
         return
       }
 
       root.refreshStayAwakeState()
     }
+  }
+
+  Process {
+    id: stayAwakeExpirer
+    onExited: function() { root.refreshStayAwakeState() }
   }
 
   FileView {
@@ -413,6 +507,18 @@ Item {
 
     function toggle(): string {
       return root.setIdleEnabled(root.stayAwake)
+    }
+
+    function stayAwakeFor(minutes: int): string {
+      return root.stayAwakeFor(minutes)
+    }
+
+    function stayAwakeUntil(untilSeconds: string): string {
+      return root.stayAwakeUntilTime(untilSeconds)
+    }
+
+    function expireStayAwake(untilSeconds: string): string {
+      return root.expireStayAwake(untilSeconds)
     }
   }
 }
