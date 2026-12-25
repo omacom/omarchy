@@ -7,8 +7,12 @@ o.window({ class = "steam", title = "Friends List" }, { size = { 460, 800 } })
 
 -- Games running under Proton get class steam_app_<appid>. Float them
 -- rather than tiling them beside other windows. Battle.net's launcher
--- (steam_app_battlenet) keeps its own float rules.
-o.window("^steam_app_\\d+$", { float = true })
+-- (steam_app_battlenet) keeps its own float rules. They are usually
+-- borderless, so the game tag's fullscreen idle inhibit never fires and
+-- the machine locks itself mid-game with a controller in hand; inhibit
+-- while focused instead, so one left in the background still locks as
+-- usual (#15329).
+o.window("^steam_app_\\d+$", { float = true, idle_inhibit = "focus" })
 
 -- Native Linux Steam games keep their own window class rather than
 -- steam_app_<appid>, so they would open tiled beside other windows.
