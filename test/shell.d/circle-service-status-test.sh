@@ -14,8 +14,9 @@ JSON
 ln -s "$ROOT/bin/omarchy-circle-plugins" "$QML_FIXTURE_TMP/bin/omarchy-circle-plugins"
 cat >"$QML_FIXTURE_TMP/bin/omarchy-circle-status" <<'BASH'
 #!/bin/bash
-if [[ ! -f $HOME/status-started ]]; then
-  touch "$HOME/status-started"
+# The first call goes with the plugin list, and the second one is out of date by the time it answers.
+echo >>"$HOME/status-calls"
+if (( $(wc -l <"$HOME/status-calls") <= 2 )); then
   echo '{"peers":[{"name":"old-peer","state":"reachable"}]}'
 else
   echo '{"peers":[{"name":"new-peer","state":"reachable"}]}'
