@@ -37,6 +37,21 @@ The installer offers two kinds of install:
 - A **full-disk install** takes over the entire drive and wipes it.
 - A **free-space install** puts Omarchy in the unallocated space on a drive. That's how you dual boot alongside Windows or another OS. You'll need to turn off BitLocker in Windows first. See [dual-boot install](04-dual-boot-install.md).
 
+### Hardware requirements
+
+Omarchy supports 64-bit x86 CPUs at the [x86-64-v2 level](https://gitlab.com/x86-psABIs/x86-64-ABI/-/blob/master/x86-64-ABI/low-level-sys-info.tex) and above. SSE4.2 and POPCNT are among the features v2 requires. The level does not include AVX2 or AVX-512.
+
+Some application builds, including versions of preinstalled apps, may require a higher ISA level. If a package lists AVX2 or AVX-512F among its requirements, use these commands to check for those two flags:
+
+```
+grep -q avx2 /proc/cpuinfo && echo "AVX2 present" || echo "no AVX2"
+grep -q avx512f /proc/cpuinfo && echo "AVX-512F present" || echo "no AVX-512F"
+```
+
+`lscpu` shows the same in the Flags row. Match the reported flags to the actual build requirements. A build targeting x86-64-v3 needs the full v2 set plus AVX, AVX2, BMI1, BMI2, F16C, FMA, LZCNT (which Linux may list as `abm`) and MOVBE, with AVX state enabled by the operating system. A v4 build additionally needs `avx512f`, `avx512dq`, `avx512cd`, `avx512bw` and `avx512vl`. The two commands above report individual extensions, not a complete ISA level; virtual machines can expose AVX2 while masking another required feature. The system may refuse to launch an incompatible binary. If the binary runs an instruction your CPU lacks, it can stop with an illegal-instruction error (SIGILL).
+
+The [Dettivo Linux build configuration](https://github.com/gmickel/dettivo-linux/blob/main/.cargo/config.toml) enables AVX2 and BMI2 for its ggml engines. A v2 CPU such as the AMD FX-8350 lacks those features. Packaged Bun-based agents require SSE4.2 and POPCNT, both part of x86-64-v2 (#7881). [Bun selects AVX2 and AVX-512 code paths at runtime](https://bun.sh/docs/installation#cpu-requirements) when available.
+
 ### Use a wired or 2.4ghz keyboard!
 
 The full-disk encryption won't allow you to enter the password from a Bluetooth keyboard at startup, just like you can't use a Bluetooth keyboard to enter the BIOS on a PC. You'll need a keyboard that either uses a 2.4ghz dongle or a cable (which is much nicer for latency anyway!). I personally love the [Lofree Flow84](https://www.lofree.co/products/lofree-flow-the-smoothest-mechanical-keyboard)!

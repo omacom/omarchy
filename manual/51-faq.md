@@ -18,7 +18,7 @@ Press `Super + Space`. That opens the Omarchy menu, which is also the app launch
 
 ### How do I install an app?
 
-Pick _Install > Package_ in the Omarchy menu and type its name. If it isn't there, try _Install > AUR_. See [installing and removing software](17-other-packages.md).
+Pick _Install > Package_ in the Omarchy menu and type its name. If it isn't there, try _Install > AUR_. See [installing and removing software](17-other-packages.md). Before installing software that needs newer CPU instructions, check the [hardware requirements](02-getting-started.md#hardware-requirements).
 
 ### How do I get rid of all the extra software?
 
