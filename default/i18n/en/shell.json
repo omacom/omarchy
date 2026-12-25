@@ -246,6 +246,11 @@
   "bar.pendingUpdates": "Pending Omarchy Updates",
   "bar.remoteSession": "Remote session",
   "bar.remoteSessionFrom": "Remote session from %1",
+  "bar.scratchpadEmpty": "Scratchpad is empty",
+  "bar.scratchpadWindows": {
+    "one": "%1 window in the scratchpad",
+    "other": "%1 windows in the scratchpad"
+  },
   "bar.screenRecording": "Screen Recording",
   "bar.silenceNotifications": "Silence Notifications",
   "bar.stayAwake": "Stay Awake",
