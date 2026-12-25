@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import "MediaModel.js" as MediaModel
+import "../../../Commons/AudioNodesModel.js" as Model
 import qs.Commons
 
 Item {
@@ -443,17 +444,34 @@ Item {
   // The volume keys arrive as global shortcuts and change the volume here,
   // with no process per press, stepping, clamping, unmuting and debouncing the
   // way omarchy-audio-output-volume does, so either path lands on the same
-  // volume and OSD. That script resolves a DSP sink through to the physical
-  // An ALSA or Bluetooth sink is its own physical sink, so keys act here; any
-  // other default sink (such as a DSP filter-chain) falls back to the script.
+  // volume and OSD. The target is resolved at call time (#24541): a switch can
+  // update the pactl default without the shell receiving an event, and a stale
+  // but valid ALSA sink would otherwise pass the check below and keep the keys
+  // on the old output. An ALSA or Bluetooth sink is its own physical sink, so
+  // keys act here; a DSP filter-chain or an unknown default yields no target,
+  // so the caller falls back to the script, which resolves through to the
+  // physical.
   readonly property var defaultSink: Pipewire.defaultAudioSink
   readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
   property double lastMuteToggle: 0
 
-  // Returns false when the default sink is not one to control here, so the
-  // caller falls back to the script.
+  // The sink the keys act on: the output actually playing, the pactl default
+  // from the subscribe stream's fresh read, else the cached hardware sink.
+  // Null means the script handles it.
+  function volumeTarget() {
+    return Model.pickVolumeTarget({
+      streams: root.playbackStreams,
+      freshDefaultName: PulseAudio.defaultSinkName,
+      cachedSink: volumeSink,
+      nodes: root.nodes
+    })
+  }
+
+  // Returns false when the target is not one to control here, so the caller
+  // falls back to the script.
   function handleVolumeKey(action) {
-    var audio = volumeSink && volumeSink.audio
+    var target = volumeTarget()
+    var audio = target && target.audio
     if (!audio) return false
 
     var step = MediaModel.volumeKeyStep(action, Math.round(audio.volume * 100), audio.muted)

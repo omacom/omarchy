@@ -112,12 +112,74 @@ function parseSinkPorts(text) {
   return ports
 }
 
+// The default sink name from `pactl --format=json info`. The shell's cached
+// Pipewire.defaultAudioSink can lag behind a switch that never reached it as
+// an event (#24541); the pactl default is the server's current truth.
+function parseDefaultSinkName(text) {
+  var data = null
+  try {
+    data = JSON.parse(String(text || ""))
+  } catch (e) {
+    return ""
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return ""
+  var name = data.default_sink_name
+  return typeof name === "string" ? name : ""
+}
+
+// The sink the volume keys should control (#24541), resolved at call time:
+//
+// 1. the sink of a stream that is actually playing, when Quickshell exposes
+//    one for it (a stream's sink is not exposed today, so this stays dormant);
+// 2. the pactl default from the subscribe stream's fresh read — a non-hardware
+//    default (a DSP filter-chain, say) yields null so the caller falls back to
+//    omarchy-audio-output-volume, which resolves it through to the physical;
+// 3. with no fresh read, the cached hardware sink the shell already holds.
+//
+// Only a physical ALSA or Bluetooth sink is a volume target; anything else
+// yields null so the caller falls back to the script.
+function pickVolumeTarget(options) {
+  var o = options || {}
+  var nodes = Array.isArray(o.nodes) ? o.nodes : []
+
+  function hardwareOf(node) {
+    if (!node || !node.audio) return null
+    var name = String(node.name || "")
+    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) return node
+    return null
+  }
+
+  function nodeNamed(name) {
+    var value = String(name || "")
+    if (value === "") return null
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i]
+      if (n && String(n.name) === value) return n
+    }
+    return null
+  }
+
+  var streams = Array.isArray(o.streams) ? o.streams : []
+  for (var i = 0; i < streams.length; i++) {
+    var stream = streams[i]
+    var playingSink = stream && stream.isPlaying ? hardwareOf(stream.sink) : null
+    if (playingSink) return playingSink
+  }
+
+  var freshName = String(o.freshDefaultName || "")
+  if (freshName !== "") return hardwareOf(nodeNamed(freshName))
+
+  return hardwareOf(o.cachedSink)
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     isShellLevelMeter: isShellLevelMeter,
     parsePlatformAudio: parsePlatformAudio,
     platformHidesNode: platformHidesNode,
     parseWpctlVolume: parseWpctlVolume,
-    parseSinkPorts: parseSinkPorts
+    parseSinkPorts: parseSinkPorts,
+    parseDefaultSinkName: parseDefaultSinkName,
+    pickVolumeTarget: pickVolumeTarget
   }
 }
