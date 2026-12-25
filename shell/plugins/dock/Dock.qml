@@ -53,6 +53,19 @@ Item {
     pendingPins = null
   }
 
+  // Visible entries that can claim a window by its app id or StartupWMClass
+  // when heuristicLookup returns nothing or a NoDisplay helper entry.
+  readonly property var visibleEntries: {
+    var values = DesktopEntries.applications.values
+    var out = []
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (!entry || entry.noDisplay) continue
+      out.push({ id: entry.id, startupClass: entry.startupClass })
+    }
+    return out
+  }
+
   // Entries that can claim a terminal app's window: those run in a terminal,
   // and those that hand the terminal an app id of their own.
   readonly property var terminalEntries: {
@@ -60,6 +73,7 @@ Item {
     var out = []
     for (var i = 0; i < values.length; i++) {
       var entry = values[i]
+      if (!entry || entry.noDisplay) continue
       if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0)
         out.push({ id: entry.id, execString: entry.execString, command: entry.command, runInTerminal: entry.runInTerminal })
     }
@@ -73,6 +87,7 @@ Item {
     var out = []
     for (var i = 0; i < values.length; i++) {
       var entry = values[i]
+      if (!entry || entry.noDisplay) continue
       if (String(entry.startupClass || "").indexOf("chrome-") === 0)
         out.push({ id: entry.id, startupClass: entry.startupClass })
     }
@@ -81,9 +96,11 @@ Item {
 
   function entryForAppId(appId) {
     var entry = DesktopEntries.heuristicLookup(appId)
-    if (entry) return entry
-    var id = DockModel.claimingEntryId(appId, root.terminalEntries) || DockModel.webAppEntryId(appId, root.webAppEntries)
-    return id ? DesktopEntries.byId(id) : null
+    if (entry && !entry.noDisplay) return entry
+    var id = DockModel.visibleEntryId(appId, root.visibleEntries)
+      || DockModel.claimingEntryId(appId, root.terminalEntries)
+      || DockModel.webAppEntryId(appId, root.webAppEntries)
+    return (id && DesktopEntries.byId(id)) || entry
   }
 
   // A pinned app that is not installed has nothing to launch, so it is left

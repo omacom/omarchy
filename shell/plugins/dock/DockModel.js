@@ -72,6 +72,40 @@ function isMinimizedWorkspace(name) {
   return String(name || "") === MINIMIZED_WORKSPACE
 }
 
+// A visible desktop entry that claims a window by its app id or
+// StartupWMClass, used when heuristicLookup finds nothing or lands on a
+// NoDisplay helper entry (such as a URL-scheme handler). Exact matches win
+// over case-insensitive ones, and ties break by desktop id so the choice does
+// not depend on DesktopEntries' iteration order. Entries are
+// { id, startupClass, noDisplay }.
+function visibleEntryId(appId, entries) {
+  var raw = String(appId || "").trim()
+  if (!raw) return ""
+  var lower = raw.toLowerCase()
+  var list = entries || []
+  var bestId = ""
+  var bestRank = 4
+
+  for (var i = 0; i < list.length; i++) {
+    var entry = list[i]
+    if (!entry || entry.noDisplay) continue
+    var id = String(entry.id || "").trim()
+    if (!id) continue
+    var startupClass = String(entry.startupClass || "").trim()
+    var rank = 4
+    if (id === raw) rank = 0
+    else if (startupClass === raw) rank = 1
+    else if (id.toLowerCase() === lower) rank = 2
+    else if (startupClass.toLowerCase() === lower) rank = 3
+    if (rank < bestRank || (rank === bestRank && rank < 4 && id < bestId)) {
+      bestRank = rank
+      bestId = id
+    }
+  }
+
+  return bestId
+}
+
 // A terminal app's window carries the app id its launcher gave the terminal,
 // which no desktop entry names as its class. The entry that passes that app id
 // claims it, and so does a terminal entry for the command Omarchy's TUI
@@ -83,12 +117,14 @@ function claimingEntryId(appId, entries) {
   var list = entries || []
   var flag = "--app-id=" + id
   for (var i = 0; i < list.length; i++) {
+    if (!list[i] || list[i].noDisplay) continue
     var words = String(list[i].execString || "").split(/\s+/)
     if (words.indexOf(flag) >= 0) return list[i].id
   }
   if (id.indexOf("org.omarchy.") !== 0) return ""
   var command = id.slice("org.omarchy.".length)
   for (var j = 0; j < list.length; j++) {
+    if (!list[j] || list[j].noDisplay) continue
     var program = String((list[j].command || [])[0] || "")
     if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
   }
@@ -107,6 +143,7 @@ function webAppEntryId(appId, entries) {
   var host = id.slice(0, end + 2)
   var list = entries || []
   for (var i = 0; i < list.length; i++) {
+    if (!list[i] || list[i].noDisplay) continue
     if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
   }
   return ""
@@ -291,6 +328,7 @@ if (typeof module !== "undefined") {
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
+    visibleEntryId: visibleEntryId,
     claimingEntryId: claimingEntryId,
     webAppEntryId: webAppEntryId,
     iconCandidates: iconCandidates,

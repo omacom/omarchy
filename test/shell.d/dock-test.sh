@@ -120,6 +120,75 @@ assertEqual(dock.webAppEntryId('chrome-app.hey.com__messages_new-Default', webAp
 assertEqual(dock.webAppEntryId('chrome-app.zoom.us__wc_join_123-Default', webAppEntries), 'Zoom', 'dock gives a web app window on another path to the app on its host')
 assertEqual(dock.webAppEntryId('chrome-hey.com__-Default', webAppEntries), '', 'dock leaves a web app on another host unclaimed')
 assertEqual(dock.webAppEntryId('google-chrome', webAppEntries), '', 'dock leaves a browser window to the browser')
+assertEqual(
+  dock.claimingEntryId('org.omarchy.hey', [
+    { id: 'hey-hidden', execString: 'xdg-terminal-exec --app-id=org.omarchy.hey -e hey tui', command: ['xdg-terminal-exec'], runInTerminal: false, noDisplay: true },
+    { id: 'HEY TUI', execString: 'xdg-terminal-exec --app-id=org.omarchy.hey -e hey tui', command: ['xdg-terminal-exec'], runInTerminal: false, noDisplay: false }
+  ]),
+  'HEY TUI',
+  'dock skips NoDisplay entries when matching terminal apps'
+)
+assertEqual(
+  dock.webAppEntryId('chrome-app.hey.com__messages_new-Default', [
+    { id: 'HEY-hidden', startupClass: 'chrome-app.hey.com__-Default', noDisplay: true },
+    { id: 'HEY', startupClass: 'chrome-app.hey.com__-Default', noDisplay: false }
+  ]),
+  'HEY',
+  'dock skips NoDisplay entries when matching web apps'
+)
+
+const visibleEntries = [
+  { id: 'com.t3tools.T3Code', startupClass: '', noDisplay: true },
+  { id: 't3code', startupClass: 'com.t3tools.T3Code', noDisplay: false },
+  { id: 'org.example.Helper', startupClass: 'org.example.Helper', noDisplay: true }
+]
+assertEqual(
+  dock.visibleEntryId('com.t3tools.T3Code', visibleEntries),
+  't3code',
+  'dock matches a visible entry by StartupWMClass even when a NoDisplay entry shares the app id'
+)
+assertEqual(
+  dock.visibleEntryId('com.t3tools.t3code', visibleEntries),
+  't3code',
+  'dock matches StartupWMClass case-insensitively'
+)
+assertEqual(
+  dock.visibleEntryId('COM.T3TOOLS.T3CODE', [{ id: 't3code', startupClass: 'com.t3tools.t3code', noDisplay: false }]),
+  't3code',
+  'dock matches uppercase app ids against lowercase StartupWMClass'
+)
+assertEqual(
+  dock.visibleEntryId('org.example.Helper', visibleEntries),
+  '',
+  'dock does not match a window whose only desktop entry is NoDisplay'
+)
+assertEqual(dock.visibleEntryId('', visibleEntries), '', 'dock returns empty for a blank app id')
+
+const tieA = [
+  { id: 't3code-canary', startupClass: 'com.t3tools.T3Code', noDisplay: false },
+  { id: 't3code', startupClass: 'com.t3tools.T3Code', noDisplay: false }
+]
+const tieB = tieA.slice().reverse()
+assertEqual(dock.visibleEntryId('com.t3tools.T3Code', tieA), 't3code', 'dock breaks StartupWMClass ties deterministically by desktop id')
+assertEqual(dock.visibleEntryId('com.t3tools.T3Code', tieB), 't3code', 'dock picks the same desktop id regardless of DesktopEntries order')
+
+assertEqual(
+  dock.visibleEntryId('com.example.App', [
+    { id: 'a-case-class', startupClass: 'com.example.app', noDisplay: false },
+    { id: 'b-exact-class', startupClass: 'com.example.App', noDisplay: false },
+    { id: 'com.example.app', startupClass: '', noDisplay: false }
+  ]),
+  'b-exact-class',
+  'dock prefers an exact StartupWMClass match over case-insensitive id or class matches'
+)
+assertEqual(
+  dock.visibleEntryId('com.example.App', [
+    { id: 'a-exact-class', startupClass: 'com.example.App', noDisplay: false },
+    { id: 'com.example.App', startupClass: '', noDisplay: false }
+  ]),
+  'com.example.App',
+  'dock prefers an exact visible desktop id match over a StartupWMClass match'
+)
 
 assertDeepEqual(dock.iconCandidates('omarchy-agent', 'omarchy-agent'), ['omarchy-agent'], 'dock uses the claiming entry icon when it has one')
 assertDeepEqual(dock.iconCandidates('', 'org.omarchy.terminal'), ['org.omarchy.terminal', 'terminal', 'omarchy'], 'dock tries the suffix then Omarchy icon for unclaimed org.omarchy windows')
@@ -157,6 +226,71 @@ assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a cli
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
+const entryForAppIdFn = dockQml.match(/function entryForAppId\(appId\) \{[\s\S]*?\n  \}/)[0]
+const mockEntriesById = {
+  'com.t3tools.T3Code': { id: 'com.t3tools.T3Code', startupClass: '', noDisplay: true, categories: [] },
+  t3code: { id: 't3code', startupClass: 'com.t3tools.T3Code', noDisplay: false, categories: [] },
+  'org.example.Helper': { id: 'org.example.Helper', startupClass: '', noDisplay: true, categories: [] },
+  'org.omarchy.hey': { id: 'org.omarchy.hey', startupClass: '', noDisplay: true, categories: [] },
+  'HEY TUI': { id: 'HEY TUI', execString: 'xdg-terminal-exec --app-id=org.omarchy.hey -e hey tui', command: ['xdg-terminal-exec'], runInTerminal: false, noDisplay: false, categories: [] },
+  chromium: { id: 'chromium', startupClass: 'chromium', noDisplay: false, categories: ['WebBrowser'] }
+}
+const entryLookupCtx = {
+  DockModel: dock,
+  DesktopEntries: {
+    heuristicLookup(appId) { return mockEntriesById[appId] || null },
+    byId(id) { return mockEntriesById[id] || null }
+  },
+  root: {
+    visibleEntries: [
+      { id: 't3code', startupClass: 'com.t3tools.T3Code' },
+      { id: 'HEY TUI', startupClass: '' },
+      { id: 'chromium', startupClass: 'chromium' }
+    ],
+    terminalEntries: [
+      { id: 'HEY TUI', execString: 'xdg-terminal-exec --app-id=org.omarchy.hey -e hey tui', command: ['xdg-terminal-exec'], runInTerminal: false }
+    ],
+    webAppEntries: []
+  }
+}
+vm.runInNewContext(entryForAppIdFn, entryLookupCtx)
+
+const t3Entry = entryLookupCtx.entryForAppId('com.t3tools.T3Code')
+assertEqual(t3Entry && t3Entry.id, 't3code', 'dock entryForAppId resolves a NoDisplay heuristic hit to the visible StartupWMClass entry')
+assert(!!t3Entry && !t3Entry.noDisplay, 'dock entryForAppId returns a visible entry when one claims the window')
+const t3Items = dock.buildItems(['t3code'], [{
+  key: t3Entry ? t3Entry.id : 'com.t3tools.T3Code',
+  hasEntry: !!t3Entry && !t3Entry.noDisplay,
+  workspaceId: 1,
+  id: 10
+}])
+assertDeepEqual(
+  t3Items.map(item => [item.key, item.pinned, item.windows.map(w => w.id)]),
+  [['t3code', true, [10]]],
+  'a running window whose appId hits a NoDisplay helper still attaches to its pinned visible dock entry'
+)
+
+const helperEntry = entryLookupCtx.entryForAppId('org.example.Helper')
+assert(!!helperEntry && helperEntry.noDisplay === true, 'dock entryForAppId keeps a NoDisplay-only entry marked noDisplay')
+const helperItems = dock.buildItems([], [{
+  key: helperEntry ? helperEntry.id : 'org.example.Helper',
+  hasEntry: !!helperEntry && !helperEntry.noDisplay,
+  workspaceId: 1,
+  id: 11
+}])
+assertDeepEqual(helperItems, [], 'a window with only a NoDisplay entry and no visible claimant stays out of the dock')
+
+assertEqual(
+  entryLookupCtx.entryForAppId('org.omarchy.hey').id,
+  'HEY TUI',
+  'dock entryForAppId falls back to terminal claiming entries when heuristicLookup returns a NoDisplay entry'
+)
+assertEqual(
+  entryLookupCtx.entryForAppId('chromium').id,
+  'chromium',
+  'dock entryForAppId returns a visible heuristicLookup hit directly'
+)
+
 const bringForwardFn = dockQml.match(/function bringForward\(window\) \{[\s\S]*?\n  \}/)[0]
 const dispatches = []
 const unsets = []
