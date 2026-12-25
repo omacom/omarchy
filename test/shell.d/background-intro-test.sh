@@ -75,8 +75,8 @@ mkdir -p "$(dirname "$toggle")"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ $resolved == "$theme_intro_dir/road.mp4" ]] || fail "OWE can prepare the selected intro while the shell starts" "$resolved"
 [[ ! -e $marker && ! -s $command_log ]] || fail "startup preparation does not consume the login or start playback"
-resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
-[[ -z $resolved ]] || fail "disabled animations skip startup preparation"
+resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" ANIMATIONS=off "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-enabled)
+[[ -z $resolved ]] || fail "disabled animations skip enabled resolution"
 touch "$toggle"
 resolved=$(PATH="$command_bin:$PATH" HOME="$intro_home" "$ROOT/bin/omarchy-theme-bg-boot-intro" --resolve-startup)
 [[ -z $resolved ]] || fail "disabled intros skip startup preparation"
@@ -117,7 +117,7 @@ rm "$marker"
 ready="$test_tmp/owe-ready"
 PATH="$command_bin:$PATH" HOME="$intro_home" XDG_RUNTIME_DIR="$intro_runtime" COMMAND_LOG="$command_log" OWE_READY_FILE="$ready" OWE_READY_AFTER=3 OMARCHY_SESSION_ID=delayed-boot "$ROOT/bin/omarchy-theme-bg-boot-intro"
 [[ $(<"$marker") == "delayed-boot" ]] || fail "waiting for OWE keeps the session consumed"
-grep -Fxq "owe: intro --start first-frame $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE starts on the video's first frame without revealing the still"
+grep -Fxq "owe: intro --start first-frame --hold --print-shown $theme_intro_dir/road.mp4" "$command_log" || fail "a ready OWE holds the video on its first frame without revealing the still"
 
 rm -f "$marker" "$ready"*
 : >"$command_log"
@@ -240,3 +240,40 @@ touch "$toggle"
 PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-boot-intro" --prepare-theme demo
 [[ ! -s $command_log ]] || fail "disabled intros do not warm the renderer"
 pass "picker preparation respects the remembered background, login startup, and intro toggle"
+
+require_quickshell "BackgroundIntro framePoll failure cutoff test"
+
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$test_tmp"' EXIT
+
+mkdir -p "$QML_FIXTURE_TMP/home/.local/state/omarchy"
+printf 'framepoll-test-session\n' >"$QML_FIXTURE_TMP/home/.local/state/omarchy/background-intro.session-id"
+
+cat >"$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$QML_FIXTURE_TMP/bin/owe" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_QML_TEST_OWE_LOG"
+exit 1
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/omarchy-theme-bg-boot-intro" "$QML_FIXTURE_TMP/bin/owe"
+
+owe_poll_log="$QML_FIXTURE_TMP/owe-poll.log"
+: >"$owe_poll_log"
+cover_snapshot="$QML_FIXTURE_TMP/previous-1.ppm"
+cover_snapshot_next="$QML_FIXTURE_TMP/previous-2.ppm"
+printf 'P6\n4 4\n255\n' >"$cover_snapshot"
+dd if=/dev/zero bs=48 count=1 status=none >>"$cover_snapshot"
+cp "$cover_snapshot" "$cover_snapshot_next"
+
+OMARCHY_SESSION_ID=framepoll-test-session \
+OMARCHY_QML_TEST_OWE_LOG="$owe_poll_log" \
+OMARCHY_QML_TEST_SNAPSHOT="$cover_snapshot" \
+OMARCHY_QML_TEST_SNAPSHOT_NEXT="$cover_snapshot_next" \
+  run_qml_fixture background-intro "BackgroundIntro stops framePoll after persistent owe failures and does not cache cover snapshots" services Commons Ui
+
+poll_count=$(grep -c '^render-status$' "$owe_poll_log" || true)
+(( poll_count == 5 )) || fail "BackgroundIntro stops polling owe after 5 consecutive failures" "expected 5, got $poll_count"
+pass "BackgroundIntro stops polling owe after 5 consecutive failures"

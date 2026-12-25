@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Pilih"
+  },
+  "appearance.theme.install": {
+    "label": "Pasang"
+  },
+  "appearance.theme.update": {
+    "label": "Kemas Kini"
+  },
+  "appearance.theme.remove": {
+    "label": "Buang"
+  },
   "appearance.background": {
     "label": "Latar Belakang"
   },
   "appearance.font": {
     "label": "Fon"
   },
+  "appearance.font.install": {
+    "label": "Pasang",
+    "title": "Pasang Fon"
+  },
   "appearance.top-bar": {
     "label": "Bar Menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Sembunyi Bar"
-  },
-  "appearance.top-bar.show": {
-    "label": "Papar Bar"
-  },
   "appearance.top-bar.position": {
-    "label": "Kedudukan Bar"
+    "title": "Kedudukan Bar",
+    "label": "Kedudukan"
   },
   "appearance.top-bar.background": {
-    "label": "Latar Bar"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Bar Legap"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Bar Kaca"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Bar Jernih"
+    "title": "Latar Bar",
+    "label": "Latar"
   },
   "appearance.top-bar.indicators": {
-    "label": "Penunjuk Bar"
+    "title": "Penunjuk Bar",
+    "label": "Penunjuk"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Jam"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Bar Atas"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Bar Bawah"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Bar Kiri"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Bar Kanan"
-  },
   "appearance.windows.corners": {
-    "label": "Sudut Tetingkap"
+    "title": "Sudut Tetingkap",
+    "label": "Sudut"
   },
   "appearance.windows.corners.theme": {
-    "label": "Sudut Tema"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Sudut Tajam"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Sudut Bulat"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Kelegapan Tetingkap"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Tetingkap Legap"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Tetingkap Lutsinar"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Tetingkap Kaca"
+    "title": "Kelegapan Tetingkap",
+    "label": "Kelegapan"
   },
   "appearance.branding.screensaver": {
     "label": "Tabir Skrin"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "Dok"
   },
-  "appearance.dock.autohide": {
-    "label": "Dok Auto-sembunyi"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dok Sentiasa Papar"
-  },
   "appearance.dock.position": {
-    "label": "Kedudukan Dok"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dok Atas"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dok Bawah"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dok Kiri"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dok Kanan"
+    "title": "Kedudukan Dok",
+    "label": "Kedudukan"
   },
   "appearance.workspace-layout": {
     "label": "Susun Atur Ruang Kerja",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Terapung"
-  },
-  "appearance.unlock": {
-    "label": "Buka Kunci"
   },
   "trigger.toggle": {
     "label": "Togol"
@@ -352,12 +299,9 @@
     "label": "Terima"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Ujian Kelajuan Rangkaian"
+    "label": "Rangkaian"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Ujian Kelajuan Cakera"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Input"
   },
   "setup.region.language": {
@@ -389,54 +333,6 @@
   },
   "setup.default": {
     "label": "Lalai"
-  },
-  "agent": {
-    "label": "Ejen"
-  },
-  "agent.harness.agy": {
-    "label": "Antigravity"
-  },
-  "agent.harness.claude": {
-    "label": "Claude"
-  },
-  "agent.harness.codex": {
-    "label": "Codex"
-  },
-  "agent.harness.copilot": {
-    "label": "Copilot"
-  },
-  "agent.harness.crush": {
-    "label": "Crush"
-  },
-  "agent.harness.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "agent.harness.grok": {
-    "label": "Grok"
-  },
-  "agent.harness.hermes": {
-    "label": "Hermes"
-  },
-  "agent.harness.kimi": {
-    "label": "Kimi"
-  },
-  "agent.harness.muse": {
-    "label": "Muse Code"
-  },
-  "agent.harness.omp": {
-    "label": "omp"
-  },
-  "agent.harness.openclaw": {
-    "label": "OpenClaw"
-  },
-  "agent.harness.opencode": {
-    "label": "OpenCode"
-  },
-  "agent.harness.ori": {
-    "label": "Ori"
-  },
-  "agent.harness.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "Pelayar",
@@ -500,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -520,20 +416,8 @@
   "setup.plugin": {
     "label": "Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "Dayakan Plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Lumpuhkan Plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Tambah Plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Klon Plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Buang Plugin"
+    "label": "Buang"
   },
   "setup.security": {
     "label": "Keselamatan"
@@ -545,13 +429,8 @@
     "label": "Cap Jari"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "Ejen SSH"
+    "label": "Kunci Keselamatan",
+    "description": "Gunakan YubiKey atau kunci FIDO2 lain untuk sudo dan gesaan pentadbir"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
@@ -586,34 +465,22 @@
   "install.editor": {
     "label": "Penyunting"
   },
-  "install.style": {
-    "label": "Gaya"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Latar Belakang"
-  },
-  "install.style.font": {
-    "label": "Fon"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -689,7 +556,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -718,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -770,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Pelancar Permainan RetroArch"
@@ -859,9 +699,6 @@
     "label": "Pembangunan",
     "title": "Buang"
   },
-  "remove.theme": {
-    "label": "Tema"
-  },
   "remove.gaming": {
     "label": "Permainan",
     "title": "Buang"
@@ -890,16 +727,10 @@
     "label": "Cap Jari"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Kunci Keselamatan"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker Tanpa Sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -928,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "Ejen SSH"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -977,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Alat Kawalan Xbox (󰂯)"
+    "label": "Alat Kawalan Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -986,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1064,16 +868,12 @@
     "label": "Konfig",
     "title": "Set Semula kepada Lalai"
   },
-  "update.themes": {
-    "label": "Tema Tambahan"
-  },
   "update.process": {
     "label": "Proses",
     "title": "Mula Semula"
   },
   "update.hardware": {
-    "label": "Perkakasan",
-    "title": "Mula Semula"
+    "label": "Perkakasan"
   },
   "update.firmware": {
     "label": "Perisian Tegar"
@@ -1108,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1129,12 +926,6 @@
   "update.hardware.trackpad": {
     "label": "Pad Jejak"
   },
-  "update.password.drive": {
-    "label": "Penyulitan Pemacu"
-  },
-  "update.password.user": {
-    "label": "Pengguna"
-  },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "Papar % Bateri"
   },
@@ -1143,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Tetingkap"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Jarak Tetingkap Hidup"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Jarak Tetingkap Mati"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Nisbah 1-Tetingkap Hidup"
@@ -1202,16 +987,18 @@
     "label": "Matikan Paparan Laptop"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Hidupkan Pencerminan Paparan"
+    "label": "Aktifkan Paparan Cermin"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Matikan Pencerminan Paparan"
+    "label": "Nyahaktifkan Paparan Cermin"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Tukar ke GPU Hibrid"
+    "label": "Tukar ke dGPU",
+    "description": "Dayakan GPU khusus hibrid"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Tukar ke GPU Bersepadu"
+    "label": "Tukar ke iGPU",
+    "description": "Guna GPU bersepadu sahaja"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Dayakan Pad Sentuh"
@@ -1224,33 +1011,6 @@
   },
   "trigger.hardware.touchscreen-off": {
     "label": "Nyahdayakan Skrin Sentuh"
-  },
-  "agent.harness.amp": {
-    "label": "Amp"
-  },
-  "agent.harness.commandcode": {
-    "label": "Command Code"
-  },
-  "agent.harness.devin": {
-    "label": "Devin CLI"
-  },
-  "agent.harness.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "agent.harness.freebuff": {
-    "label": "Freebuff"
-  },
-  "agent.harness.kilo": {
-    "label": "Kilo"
-  },
-  "agent.harness.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "agent.harness.mcode": {
-    "label": "MiniMax Code"
-  },
-  "agent.harness.qwen": {
-    "label": "Qwen Code"
   },
   "setup.git": {
     "label": "Git"
@@ -1273,20 +1033,8 @@
   "setup.keyboard.keybindings": {
     "label": "Ikatan Kekunci"
   },
-  "setup.keyboard.inputs": {
-    "label": "Input Papan Kekunci"
-  },
   "setup.keyboard.input-methods": {
     "label": "Kaedah Input"
-  },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
   },
   "install.service.notion": {
     "label": "Notion"
@@ -1300,25 +1048,6 @@
   "setup.default.editor.plain": {
     "label": "Biasa"
   },
-  "agent.harness": {
-    "label": "Harness",
-    "title": "Harness Lalai"
-  },
-  "agent.instructions": {
-    "label": "Arahan"
-  },
-  "agent.make": {
-    "label": "Buat sesuatu"
-  },
-  "agent.make.theme": {
-    "label": "Buat tema"
-  },
-  "agent.make.plugin": {
-    "label": "Buat pemalam"
-  },
-  "agent.make.app": {
-    "label": "Buat apl"
-  },
   "install.browser.chromium": {
     "label": "Chromium"
   },
@@ -1328,14 +1057,26 @@
   "appearance.icons": {
     "label": "Ikon"
   },
-  "install.style.icons": {
-    "label": "Ikon"
+  "appearance.cursors.choose": {
+    "label": "Pilih"
   },
-  "remove.icons": {
-    "label": "Ikon"
+  "appearance.cursors.install": {
+    "label": "Pasang"
   },
-  "update.icons": {
-    "label": "Ikon Tambahan"
+  "appearance.cursors.remove": {
+    "label": "Buang"
+  },
+  "appearance.icons.choose": {
+    "label": "Pilih"
+  },
+  "appearance.icons.install": {
+    "label": "Pasang"
+  },
+  "appearance.icons.update": {
+    "label": "Kemas Kini"
+  },
+  "appearance.icons.remove": {
+    "label": "Buang"
   },
   "system.firmware": {
     "label": "Mulakan semula ke BIOS",
@@ -1352,19 +1093,10 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
-  },
-  "agent.make.game": {
-    "label": "Buat permainan"
-  },
-  "install.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
-  "remove.ai.antigravity": {
-    "label": "Antigravity Desktop"
   },
   "setup.network.hostname": {
     "label": "Nama Hos"
@@ -1377,5 +1109,577 @@
   },
   "install.service.dingtalk": {
     "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Desktop"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Buang"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Buang"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Buang"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Syot Kilat"
+  },
+  "system.snapshots.restore": {
+    "label": "Pulihkan Syot Kilat Ini"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Log Masuk Tanpa Kata Laluan"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Keterlihatan Dock",
+    "label": "Keterlihatan"
+  },
+  "update.config.dock": {
+    "label": "Dok"
+  },
+  "update.process.browser": {
+    "label": "Penyemak Imbas"
+  },
+  "setup.region.edition": {
+    "label": "Edisi",
+    "description": "Apl China atau global, kekunci pintas dan cermin"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Latar Dock",
+    "label": "Latar"
+  },
+  "system.tiny": {
+    "label": "But Semula ke Tiny",
+    "description": "Hyprland sahaja, untuk memori rendah atau sebagai jalan masuk semula. Tiada kunci semasa tidur. Sehingga omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "But Selamat"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Cipta kunci SSH komputer ini dan tambahkannya ke GitHub",
+    "label": "Terbitkan Kunci ke GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Padam kunci SSH komputer ini atau yang hilang daripada GitHub",
+    "label": "Batalkan Kunci di GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Benarkan kunci SSH di GitHub log masuk di sini, dan buang yang dipadam di sana",
+    "label": "Segerakkan Kunci dari GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Benarkan komputer lain log masuk ke komputer ini melalui SSH dengan kunci yang dibenarkan",
+    "label": "Benarkan Log Masuk"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Matikan pelayan SSH dan tutup portnya",
+    "label": "Hentikan Log Masuk"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Gantikan ejen SSH gcr dengan ejen TPM yang menyimpan kunci komputer ini",
+    "label": "Tukar ke TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Hentikan ejen SSH gcr supaya SSH menggunakan ejen yang anda sediakan sendiri",
+    "label": "Matikan Ejen gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "Kesan Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Reben Harmonik"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo Gerhana"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Suara Lalai"
+  },
+  "setup.default.voice.woman": {
+    "label": "Wanita"
+  },
+  "setup.default.voice.man": {
+    "label": "Lelaki"
+  },
+  "setup.security.tpm": {
+    "label": "Kunci Cakera",
+    "description": "Jadikan cakera hanya boleh dibuka pada komputer ini melalui cip keselamatan TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Otak Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Pasang"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Penalaan RAM",
+    "description": "Tala semula zram, tebus guna, dan memori GPU untuk RAM terpasang"
+  },
+  "appearance.background.choose": {
+    "label": "Pilih"
+  },
+  "appearance.background.install": {
+    "label": "Pasang"
+  },
+  "appearance.background.loops": {
+    "label": "Gelung",
+    "title": "Gelung Latar"
+  },
+  "appearance.background.loops.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.loops.off": {
+    "label": "Mati"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intro",
+    "title": "Intro Latar"
+  },
+  "appearance.background.intros.on": {
+    "label": "Hidup"
+  },
+  "appearance.background.intros.off": {
+    "label": "Mati"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Buang"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursor"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Lutsinar"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Berkaca"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Jernih"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Berkaca"
+  },
+  "appearance.dock.position.top": {
+    "label": "Atas"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bawah"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kiri"
+  },
+  "appearance.dock.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Papar"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Sembunyi pada Apl"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Sembunyi"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Nyahdayakan"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Cakera"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Susun Atur"
+  },
+  "setup.plugin.enable": {
+    "label": "Dayakan"
+  },
+  "setup.plugin.disable": {
+    "label": "Nyahdayakan"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Sembunyi"
+  },
+  "appearance.top-bar.show": {
+    "label": "Papar"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Legap"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Berkaca"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Jernih"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Atas"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bawah"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kiri"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Kanan"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Jarak Hidup"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Jarak Mati"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Tajam"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Bulat"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Legap"
+  },
+  "setup.plugin.add": {
+    "label": "Tambah"
+  },
+  "setup.plugin.clone": {
+    "label": "Klon"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Perkakasan"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Paparan"
+  },
+  "setup.hardware.power": {
+    "label": "Kuasa"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Tabir skrin"
+  },
+  "appearance.screensaver.install": {
+    "label": "Pasang"
+  },
+  "appearance.screensaver.update": {
+    "label": "Kemas kini"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Buang"
   }
 }
