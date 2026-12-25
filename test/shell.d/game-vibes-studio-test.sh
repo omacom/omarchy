@@ -709,8 +709,16 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
   writeMockJsonl('opencode', [
     { type: 'reasoning', sessionID: 'oc-1', part: { type: 'reasoning', text: 'Checking audio synth' } },
     { type: 'tool_use', sessionID: 'oc-1', part: { type: 'tool', callID: 'oc-t1', tool: 'edit', state: { status: 'completed', input: { file_path: 'index.html' } } } },
-    { type: 'text', sessionID: 'oc-1', part: { type: 'text', text: 'Sound polished.' } },
   ]);
+  // Split é across reads. Node gives the child a socket, so wait for its send queue to drain.
+  fs.appendFileSync(path.join(streamBin, 'opencode'), String.raw`python3 - <<'PY'
+import fcntl, os, struct, termios, time
+os.write(1, b'{"type":"text","sessionID":"oc-1","part":{"type":"text","text":"Caf\xc3')
+while struct.unpack("i", fcntl.ioctl(1, termios.TIOCOUTQ, bytes(4)))[0]:
+  time.sleep(0.01)
+os.write(1, b'\xa9 polished."}}\n')
+PY
+`);
   const srv5 = spawn(
     process.execPath,
     [path.join(root, 'default/games/vibes-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'],
@@ -738,8 +746,9 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
       const evs = [];
       const sse = http.request({ hostname: '127.0.0.1', port: u5.port, method: 'GET', path: '/api/events', headers: h5 }, res => {
         let b = '';
+        res.setEncoding('utf8');
         res.on('data', chunk => {
-          b += chunk.toString();
+          b += chunk;
           let idx;
           while ((idx = b.indexOf('\n\n')) !== -1) {
             const blk = b.slice(0, idx); b = b.slice(idx + 2);
@@ -785,7 +794,7 @@ printf '{"type":"message_update","assistantMessageEvent":{"type":"text_delta","c
 
     const ocEvs = await collectTurn('opencode');
     assert.equal(joinText(ocEvs, 'agent:thinking'), 'Checking audio synth');
-    assert.equal(joinText(ocEvs, 'agent:delta'), 'Sound polished.');
+    assert.equal(joinText(ocEvs, 'agent:delta'), 'Café polished.', 'a character split between two reads stays whole');
     assert.ok(ocEvs.some(e => e.type === 'agent:activity' && e.label === 'Editing index.html' && e.state === 'done'));
   } finally {
     srv5.kill('SIGTERM');
