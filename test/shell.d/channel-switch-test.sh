@@ -72,6 +72,33 @@ for channel in stable rc edge dev; do
   pass "$channel runs the refresh hook before the transaction and hands off to one update authorization"
 done
 
+# omarchy-dev needs two packages stable doesn't have: one only it needs, and one
+# an AUR package needs too. themes is on both channels.
+mkdir "$SUDO_TEST_ROOT/step"
+rm "$SUDO_TEST_ROOT/bin/pacman"
+ln -s ../bin/test-step "$SUDO_TEST_ROOT/step/pacman"
+cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
+#!/bin/bash
+case "$*" in
+  "-Qi omarchy-dev") printf 'Depends On      : themes>=2  splashd  shared\n' ;;
+  "-Qi splashd") printf 'Name            : splashd\nDepends On      : display>=1.6-2  freetype2\nRequired By     : omarchy-dev\n' ;;
+  "-Qi shared") printf 'Name            : shared\nDepends On      : other>=4\nRequired By     : from-aur  omarchy-dev\n' ;;
+  -Qi*) exit 1 ;;
+  -Slq) printf '%s\n' themes display freetype2 other ;;
+  *) exec "$SUDO_TEST_ROOT/step/pacman" "$@" ;;
+esac
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/pacman"
+reset_boundary
+SUDO_TEST_PACKAGES="omarchy-dev omarchy-settings-dev" run_channel stable || fail "leaving edge with edge-only packages failed" "$(<"$boundary_tmp/output")"
+refresh=$(grep -m1 '^step:pacman -Syyuu ' "$SUDO_TEST_LOG")
+[[ $refresh == *" --assume-installed display=1.6-2 "* && $(grep -o -- --assume-installed <<<"$refresh" | wc -l) == 1 ]] ||
+  fail "only the edge-only package's requirements are let through" "$refresh"
+[[ $(grep -E '^step:pacman -(Syyuu|Rn) ' "$SUDO_TEST_LOG" | tail -1) == "step:pacman -Rn --noconfirm splashd" ]] ||
+  fail "the edge-only package goes after the refresh, and one an AUR package needs stays" "$(<"$SUDO_TEST_LOG")"
+mv -f "$SUDO_TEST_ROOT/step/pacman" "$SUDO_TEST_ROOT/bin/pacman"
+pass "leaving edge lets an edge-only package's newer library go back and then removes the package"
+
 swap_pacman='pacman -S --needed --noconfirm --ask 4 omarchy omarchy-settings'
 reset_boundary
 run_channel stable || fail "unscoped swap failed" "$(<"$boundary_tmp/output")"

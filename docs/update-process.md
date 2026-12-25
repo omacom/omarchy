@@ -257,7 +257,7 @@ which pacman repo the mirrorlist points at (and swap between the `omarchy` and
 `omarchy-dev` packages through a guard-allowed pacman run), while `dev` links
 the runtime to a git checkout via the dev-link mechanism, after which
 `omarchy update` fast-forwards that checkout instead of upgrading a package.
-On stable and rc, the refresh ignores stale builds of `omarchy-dev` and `omarchy-settings-dev` in the destination repository. For each installed `-dev` package it requests the corresponding release package in the same transaction so the old dependencies cannot block the downgrade. Only a refresh making this swap passes `--ask 4`, which accepts conflict removals throughout the transaction.
+On stable and rc, the refresh ignores stale builds of `omarchy-dev` and `omarchy-settings-dev` in the destination repository. For each installed `-dev` package it requests the corresponding release package in the same transaction so the old dependencies cannot block the downgrade. Only a refresh making this swap passes `--ask 4`, which accepts conflict removals throughout the transaction. A package that only the `-dev` pair needs and the destination doesn't have, such as `omarchy-splashd`, may require a newer library than the destination has. The refresh passes those requirements as `--assume-installed` and removes the package after the transaction.
 Channel switching runs the `pre-refresh-pacman` hook once, during its refresh
 step, after the package config is re-synced and before the refresh transaction. It does not run if the switch fails earlier.
 
