@@ -1473,6 +1473,7 @@ cpu_mock="$cpu_tmp/mock-bin"
 cpu_home="$cpu_tmp/home"
 cpu_pkg_log="$cpu_tmp/pkg.log"
 cpu_term_log="$cpu_tmp/term.log"
+cpu_notify_log="$cpu_tmp/notify.log"
 mkdir -p "$x86_bin" "$arm_bin" "$cpu_mock" "$cpu_home"
 
 printf '#!/bin/bash\nexit 0\n' >"$x86_bin/omarchy-hw-x86"
@@ -1532,6 +1533,7 @@ printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
 printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_notify_log" >"$cpu_mock/omarchy-notification-send"
 chmod +x "$cpu_mock"/*
 
 run_penryn() {
@@ -1542,17 +1544,34 @@ run_penryn() {
 err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
   fail "omarchy-install-ai-cli claude must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-install-ai-cli claude error mismatch" "$err"
+grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-install-ai-cli should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_pkg_log ]] || fail "omarchy-install-ai-cli must not call omarchy-pkg-add-curated on unsupported CPU"
 
+: >"$cpu_notify_log"
 err=$(run_penryn "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
   fail "omarchy-default-agent --select claude must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-default-agent --select claude error mismatch" "$err"
+grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-default-agent --select should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal on unsupported CPU"
 
+: >"$cpu_notify_log"
 err=$(run_penryn "$ROOT/bin/omarchy-agent" --agent opencode 2>&1) &&
   fail "omarchy-agent --agent opencode must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-agent --agent opencode error mismatch" "$err"
+grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-agent on Penryn should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
+
+# A terminal shows the message already; a hidden PTY (stdin=/dev/null) does not.
+: >"$cpu_notify_log"
+script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode" /dev/null >/dev/null 2>&1 || true
+[[ ! -s $cpu_notify_log ]] ||
+  fail "omarchy-agent must not notify when its stderr is a terminal" "$(<"$cpu_notify_log")"
+script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode </dev/null" /dev/null >/dev/null 2>&1 || true
+grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-agent should notify when stdin is not a terminal" "$(<"$cpu_notify_log")"
 pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
 
 # Claude's AVX2 requirement holds for an existing /usr/bin/claude too, and for
@@ -1591,12 +1610,22 @@ run_ivybridge_installed() {
 if run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude; then
   fail "an installed claude must fail --check on a CPU without AVX2"
 fi
+: >"$cpu_notify_log"
+run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude || true
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-install-ai-cli --check must not notify" "$(<"$cpu_notify_log")"
+err=$(run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" claude 2>&1) &&
+  fail "installing an existing claude must fail on a CPU without AVX2"
+[[ $err == *"needs AVX2"* ]] || fail "installed claude install should mention AVX2" "$err"
+grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
+  fail "installed claude install should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 err=$(run_ivybridge_installed "$sys_commands/omarchy-default-agent" --select claude 2>&1) &&
   fail "omarchy-default-agent --select claude must fail on a CPU without AVX2"
 [[ $err == *"needs AVX2"* ]] || fail "installed claude --select should mention AVX2" "$err"
+: >"$cpu_notify_log"
 err=$(run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude 2>&1) &&
   fail "omarchy-agent --check claude must fail on a CPU without AVX2"
 [[ $err == *"needs AVX2"* ]] || fail "installed claude --check should mention AVX2" "$err"
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-agent --check must not notify" "$(<"$cpu_notify_log")"
 run_ivybridge_installed "$sys_commands/omarchy-default-agent" --installed claude ||
   fail "--installed reports an installed claude on a CPU without AVX2"
 pass "an installed claude is refused without AVX2 and still counts as installed"

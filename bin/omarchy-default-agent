@@ -120,7 +120,7 @@ agent_is_present=false
 agent_present && agent_is_present=true
 
 if [[ $agent_is_present == "false" ]]; then
-  omarchy-agent-cpu-supported "$agent" || exit 1
+  omarchy-agent-cpu-supported --notify "$agent" || exit 1
   if [[ $agent == "pi" || $agent == "local" ]]; then
     echo "$name is not installed" >&2
     exit 1

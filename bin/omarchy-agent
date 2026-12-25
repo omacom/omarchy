@@ -532,7 +532,9 @@ fi
 
 agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
 if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
-  omarchy-agent-cpu-supported "$agent" || exit 1
+  cpu_notify=()
+  [[ $check_only == "true" ]] || cpu_notify=(--notify)
+  omarchy-agent-cpu-supported "${cpu_notify[@]}" "$agent" || exit 1
 fi
 
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
