@@ -16,7 +16,6 @@
     "disableTooltip": "Turn off ~/Circle file sharing"
   },
   "hooks": {
-    "reconcile": ["omarchy-circle-sync", "reconcile", "%peer%"],
-    "peer-added": ["omarchy-circle-sync", "reconcile", "--refresh", "%peer%"]
+    "reconcile": ["omarchy-circle-sync", "reconcile"]
   }
 }

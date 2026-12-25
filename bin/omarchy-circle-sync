@@ -3,10 +3,9 @@
 # omarchy:summary=Sync ~/Circle across Circle machines with file sharing turned on
 # omarchy:subcommand=on — Turn on ~/Circle folder sync on this machine
 # omarchy:subcommand=off — Turn off ~/Circle folder sync on this machine
-# omarchy:subcommand=refresh — Exchange Syncthing IDs with Circle peers that have file sharing on
 # omarchy:subcommand=status [--json] — Show ~/Circle sync status and connected peers
 # omarchy:subcommand=open — Open ~/Circle in your file manager
-# omarchy:examples=omarchy circle sync on | omarchy circle sync status | omarchy circle sync refresh
+# omarchy:examples=omarchy circle sync on | omarchy circle sync status
 
 set -e
 
@@ -15,10 +14,16 @@ if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
   source /etc/profile.d/omarchy.sh
 fi
 
+# Needed to reach the user's services when another machine triggers this over SSH.
+if [[ -z ${XDG_RUNTIME_DIR:-} && -d /run/user/$UID ]]; then
+  export XDG_RUNTIME_DIR="/run/user/$UID"
+fi
+
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 CIRCLE_SYNC_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-syncthing"
 CIRCLE_SYNC_CONFIG="$CIRCLE_SYNC_HOME/config.xml"
+CIRCLE_SYNC_APPLIED="$CIRCLE_SYNC_HOME/applied.sha256"
 CIRCLE_SYNC_API_KEY_FILE="$CIRCLE_SYNC_HOME/api.key"
 CIRCLE_SYNC_SOCKET="$CIRCLE_RUNTIME_DIR/syncthing.sock"
 CIRCLE_SYNC_FOLDER="${OMARCHY_CIRCLE_FOLDER:-$HOME/Circle}"
@@ -29,7 +34,7 @@ circle_valid_syncthing_id() {
   [[ ${1:-} =~ $CIRCLE_SYNCTHING_ID_PATTERN ]]
 }
 
-circle_default_sync_port() {
+circle_sync_port() {
   local uid="${UID:-1000}"
   if (( uid <= 1000 )); then
     printf '22737\n'
@@ -48,13 +53,14 @@ circle_xml_escape() {
   printf '%s' "$s"
 }
 
-circle_sync_ensure_identity() {
-  circle_ensure_config
+# Create this machine's Syncthing identity and print its device ID.
+circle_sync_identity() {
   install -d -m 700 "$CIRCLE_SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
-  install -d -m 755 "$CIRCLE_SYNC_FOLDER" "$CIRCLE_SYNC_FOLDER/.stfolder"
-
-  if [[ ! -r "$CIRCLE_SYNC_HOME/cert.pem" ]]; then
+  if [[ ! -r $CIRCLE_SYNC_HOME/cert.pem ]]; then
     syncthing generate --home "$CIRCLE_SYNC_HOME" >/dev/null
+  fi
+  if [[ ! -s $CIRCLE_SYNC_API_KEY_FILE ]]; then
+    (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$CIRCLE_SYNC_API_KEY_FILE")
   fi
 
   local dev_id
@@ -63,22 +69,17 @@ circle_sync_ensure_identity() {
     echo "omarchy-circle-sync: invalid local Syncthing device ID '$dev_id'." >&2
     return 1
   fi
+  printf '%s\n' "$dev_id"
+}
 
-  if [[ ! -s $CIRCLE_SYNC_API_KEY_FILE ]]; then
-    (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$CIRCLE_SYNC_API_KEY_FILE")
-    chmod 600 "$CIRCLE_SYNC_API_KEY_FILE"
-  fi
-
-  local port
-  port=$(jq -r '.self.sync_port // 0' "$CIRCLE_CONFIG")
-  if ! circle_valid_port "$port"; then
-    port=$(circle_default_sync_port)
-  fi
-
-  circle_jq_update \
-    --arg id "$dev_id" \
-    --argjson port "$port" \
-    '.self.syncthing_id = $id | .self.sync_port = $port'
+# Syncthing stops when .stfolder is gone, so a ~/Circle that got deleted or isn't
+# mounted doesn't count as deleting every file on the other machines. Only turning
+# sync on makes a new one, and then without the old index, so the files come back.
+circle_sync_ensure_folder() {
+  [[ ! -d $CIRCLE_SYNC_FOLDER/.stfolder ]] || return 0
+  systemctl --user stop "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
+  rm -rf -- "$CIRCLE_SYNC_HOME"/index-v*
+  install -d -m 755 "$CIRCLE_SYNC_FOLDER" "$CIRCLE_SYNC_FOLDER/.stfolder"
 }
 
 circle_sync_api_get() {
@@ -91,31 +92,17 @@ circle_sync_api_get() {
     "http://localhost$path" 2>/dev/null
 }
 
-# Renders ~/.local/state/omarchy/circle-syncthing/config.xml from circle.json.
-# Sets CIRCLE_SYNC_CONFIG_CHANGED=1 if the file content changed, 0 otherwise.
-circle_sync_render_config() {
-  circle_ensure_config
-  install -d -m 700 "$CIRCLE_SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
-
-  CIRCLE_SYNC_CONFIG_CHANGED=0
-
+# Print Syncthing's configuration for the machines in circle.json that share files.
+circle_sync_config() {
   local self_id self_name self_port api_key
-  self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
-  self_name=$(jq -r '.self.name // "omarchy"' "$CIRCLE_CONFIG")
-  self_port=$(jq -r '.self.sync_port // 0' "$CIRCLE_CONFIG")
-  if ! circle_valid_port "$self_port"; then
-    self_port=$(circle_default_sync_port)
-  fi
-
-  if ! circle_valid_syncthing_id "$self_id"; then
-    echo "omarchy-circle-sync: cannot render Syncthing config without a valid self.syncthing_id." >&2
+  self_id=$(jq -r '.self.shared.sync.id // ""' "$CIRCLE_CONFIG")
+  self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
+  self_port=$(circle_sync_port)
+  api_key=$(<"$CIRCLE_SYNC_API_KEY_FILE")
+  if ! circle_valid_syncthing_id "$self_id" || [[ -z $api_key ]]; then
+    echo "omarchy-circle-sync: Syncthing isn't set up yet. Run 'omarchy circle sync on'." >&2
     return 1
   fi
-  if [[ ! -s $CIRCLE_SYNC_API_KEY_FILE ]]; then
-    (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$CIRCLE_SYNC_API_KEY_FILE")
-    chmod 600 "$CIRCLE_SYNC_API_KEY_FILE"
-  fi
-  api_key=$(<"$CIRCLE_SYNC_API_KEY_FILE")
 
   local -a peer_rows=()
   local -A seen_ids=([$self_id]=1)
@@ -126,39 +113,27 @@ circle_sync_render_config() {
     circle_valid_syncthing_id "$dev_id" || continue
     circle_valid_slug "$slug" || continue
     [[ -n $addrs_csv ]] || continue
-    circle_valid_port "$port" || port=22737
+    circle_valid_port "$port" || continue
     seen_ids[$dev_id]=1
     peer_rows+=("$dev_id"$'\x1f'"$slug"$'\x1f'"$addrs_csv"$'\x1f'"$port")
   done < <(jq -r '
     [
-      .peers // {} | to_entries[] |
-      select((.value.removed // false) != true) |
-      (
-        [
-          (.value.lan_host // ""),
-          (if .value.via == "circle" then (.value.circle_ip // "")
-           elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // "") end)
-           elif .value.via == "lan" then (.value.lan_host // "")
-           else (.value.ssh_host // "") end)
-        ] | map(select(. != "")) | unique
-      ) as $addrs |
+      .peers | to_entries[] | select(.value.shared.sync | type == "object") |
       {
-        id: (.value.syncthing_id // ""),
+        id: (.value.shared.sync.id | strings),
         slug: .key,
-        addrs: ($addrs | join(",")),
-        port: ((.value.sync_port // 22737) | tostring)
+        # Syncthing tries them all, and checks the device ID of whoever answers.
+        addrs: ([.value | .lan_host, .tailscale_ip, .ssh_host | strings | select(. != "")] | unique | join(",")),
+        port: (.value.shared.sync.port | tostring)
       }
-    ] | sort_by(.id, .slug)[] |
-    select(.id != "" and .addrs != "") |
-    [.id, .slug, .addrs, .port] | join("\u001f")
+    ] | sort_by(.id, .slug)[] | [.id, .slug, .addrs, .port] | join("\u001f")
   ' "$CIRCLE_CONFIG")
 
-  local esc_folder esc_socket esc_self_name tmp
+  local esc_folder esc_socket esc_self_name
   esc_folder=$(circle_xml_escape "$CIRCLE_SYNC_FOLDER")
   esc_socket=$(circle_xml_escape "$CIRCLE_SYNC_SOCKET")
   esc_self_name=$(circle_xml_escape "$self_name")
 
-  tmp=$(umask 077 && mktemp "$CIRCLE_SYNC_CONFIG.XXXXXX")
   {
     printf '<configuration version="51">\n'
     printf '    <folder id="circle" label="Circle" path="%s" type="sendreceive" rescanIntervalS="3600" fsWatcherEnabled="true">\n' "$esc_folder"
@@ -206,60 +181,48 @@ circle_sync_render_config() {
     printf '        <startBrowser>false</startBrowser>\n'
     printf '    </options>\n'
     printf '</configuration>\n'
-  } >"$tmp"
-
-  if [[ -r $CIRCLE_SYNC_CONFIG ]] && cmp -s "$tmp" "$CIRCLE_SYNC_CONFIG"; then
-    rm -f -- "$tmp"
-    CIRCLE_SYNC_CONFIG_CHANGED=0
-    return 0
-  fi
-
-  chmod 600 "$tmp"
-  mv "$tmp" "$CIRCLE_SYNC_CONFIG"
-  CIRCLE_SYNC_CONFIG_CHANGED=1
+  }
 }
 
+# Make Syncthing match circle.json. The applied checksum is only saved once the
+# running Syncthing has it, so a failed restart is tried again. One that won't
+# restart is stopped, since it may still let in a machine that was removed.
 circle_sync_reconcile() {
-  local force_refresh=0
-  if [[ ${1:-} == "--refresh" ]]; then
-    force_refresh=1
-    shift
-  fi
-  local peer="${1:-}"
-  [[ -s $CIRCLE_CONFIG ]] || return 0
-  local enabled self_id
-  enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
-  self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
-  if [[ $enabled != "true" ]] || ! circle_valid_syncthing_id "$self_id"; then
-    return 0
-  fi
+  [[ $(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG" 2>/dev/null) == "true" ]] || return 0
+  install -d -m 700 "$CIRCLE_SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
 
-  if [[ -n $peer ]] && circle_peer_exists "$peer"; then
-    local p_st_id
-    p_st_id=$(jq -r --arg s "$peer" '.peers[$s].syncthing_id // ""' "$CIRCLE_CONFIG")
-    if [[ $force_refresh == 1 || -z $p_st_id ]]; then
-      sync_refresh_peers "$peer" >/dev/null 2>&1 || true
+  (
+    flock -x 9
+    config=$(circle_sync_config) || exit 1
+    checksum=$(sha256sum <<<"$config")
+    [[ ! -r $CIRCLE_SYNC_APPLIED || $(<"$CIRCLE_SYNC_APPLIED") != "$checksum" ]] || exit 0
+
+    rm -f -- "$CIRCLE_SYNC_APPLIED"
+    tmp=$(umask 077 && mktemp "$CIRCLE_SYNC_CONFIG.XXXXXX")
+    if ! printf '%s\n' "$config" >"$tmp" || ! mv "$tmp" "$CIRCLE_SYNC_CONFIG"; then
+      rm -f -- "$tmp"
+      exit 1
     fi
-  fi
-
-  circle_sync_render_config
-  if (( CIRCLE_SYNC_CONFIG_CHANGED )) && systemctl --user is-active --quiet "$CIRCLE_SYNC_SERVICE" 2>/dev/null; then
-    systemctl --user restart "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
-  fi
+    if ! systemctl --user try-restart "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1; then
+      systemctl --user stop "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
+      echo "omarchy-circle-sync: couldn't restart Syncthing, so ~/Circle isn't syncing. Run 'omarchy circle sync on' to try again." >&2
+      exit 1
+    fi
+    printf '%s\n' "$checksum" >"$CIRCLE_SYNC_APPLIED"
+  ) 9>"$CIRCLE_SYNC_HOME/.lock"
 }
 
 usage() {
   cat <<'EOF'
-Usage: omarchy circle sync <on|off|refresh|status|open>
+Usage: omarchy circle sync <on|off|status|open>
 
 Continuously syncs ~/Circle across Circle machines that have file sharing turned
 on, using an isolated Syncthing 2 user service with zero global discovery, zero
 relays, and 30-day incoming trashcan versioning (~/Circle/.stversions).
 
 Subcommands:
-  on               Turn on ~/Circle sync on this machine and pair with ready peers
+  on               Turn on ~/Circle sync on this machine and with every peer that has it on
   off              Turn off ~/Circle sync (keeps all local files in ~/Circle)
-  refresh          Exchange Syncthing IDs with Circle peers that have sync on
   status [--json]  Show sync service state, folder status, and connected peers
   open             Open ~/Circle in your file manager
 EOF
@@ -279,43 +242,34 @@ run_privileged() {
   fi
 }
 
+# The tailnet rule goes in last, so finding it means they're all there.
 open_sync_firewall() {
   local port="$1"
-  if ! grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
-    return 0
-  fi
-
-  local status_out
-  if ! status_out=$(run_privileged "Circle needs to check the firewall before opening sync port $port" ufw status 2>/dev/null); then
-    echo "omarchy-circle-sync: could not open firewall port $port/tcp for ~/Circle sync." >&2
-    return 1
-  fi
-  if ! grep -q "Status: active" <<<"$status_out" || grep -qE "(^|[[:space:]])${port}/tcp.*omarchy-circle-sync" <<<"$status_out"; then
-    return 0
-  fi
-
-  local script
-  script=$(printf 'set -e\nif ip link show tailscale0 >/dev/null 2>&1; then ufw allow in on tailscale0 to any port %s proto tcp comment omarchy-circle-sync >/dev/null; fi\nfor cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do ufw allow in proto tcp from "$cidr" to any port %s comment omarchy-circle-sync >/dev/null; done\nufw reload >/dev/null\n' "$port" "$port")
-  run_privileged "Circle needs to open port $port/tcp in the firewall for ~/Circle sync" bash -c "$script"
+  grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null || return 0
+  run_privileged "Circle needs to open port $port/tcp in the firewall for ~/Circle sync" bash -c '
+    set -e
+    status=$(ufw status)
+    [[ $status == *"Status: active"* ]] || exit 0
+    ! grep -qE "^$1/tcp on tailscale0 .*omarchy-circle-sync" <<<"$status" || exit 0
+    for cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+      ufw allow in proto tcp from "$cidr" to any port "$1" comment omarchy-circle-sync >/dev/null
+    done
+    ufw allow in on tailscale0 to any port "$1" proto tcp comment omarchy-circle-sync >/dev/null
+    ufw reload >/dev/null
+  ' _ "$port"
 }
 
 close_sync_firewall() {
   local port="$1"
-  if ! grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
-    return 0
-  fi
-
-  local status_out
-  if ! status_out=$(run_privileged "Circle needs to check the firewall before closing sync port $port" ufw status 2>/dev/null); then
-    return 0
-  fi
-  if ! grep -qE "(^|[[:space:]])${port}/tcp.*omarchy-circle-sync" <<<"$status_out"; then
-    return 0
-  fi
-
-  local script
-  script=$(printf 'ufw --force delete allow in on tailscale0 to any port %s proto tcp >/dev/null 2>&1 || true\nfor cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do ufw --force delete allow in proto tcp from "$cidr" to any port %s >/dev/null 2>&1 || true; done\nufw reload >/dev/null 2>&1 || true\n' "$port" "$port")
-  run_privileged "Circle needs to close port $port/tcp in the firewall" bash -c "$script" || true
+  grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null || return 0
+  run_privileged "Circle needs to close port $port/tcp in the firewall" bash -c '
+    ufw status | grep -E "^$1/tcp.*omarchy-circle-sync" >/dev/null || exit 0
+    ufw --force delete allow in on tailscale0 to any port "$1" proto tcp >/dev/null 2>&1
+    for cidr in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+      ufw --force delete allow in proto tcp from "$cidr" to any port "$1" >/dev/null 2>&1
+    done
+    ufw reload >/dev/null 2>&1
+  ' _ "$port" || echo "omarchy-circle-sync: couldn't close port $port/tcp in the firewall." >&2
 }
 
 install_sync_unit() {
@@ -330,114 +284,15 @@ install_sync_unit() {
   fi
 }
 
-sync_refresh_peers() {
-  local target_slug="${1:-}"
-  circle_ensure_config
-
-  local self_name self_id self_port self_ts_addr self_lan_addr
-  self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
-  self_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
-  self_port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
-  self_ts_addr=$(circle_self_tailscale_ip || true)
-  self_lan_addr="$(uname -n | tr '[:upper:]' '[:lower:]').local"
-
-  if [[ -n $target_slug ]]; then
-    sync_slugs=("$target_slug")
-  else
-    mapfile -t sync_slugs < <(jq -r '
-      .peers // {} | to_entries | sort_by(.key)[] |
-      select((.value.removed // false) != true) |
-      .key
-    ' "$CIRCLE_CONFIG")
-  fi
-
-  if (( ${#sync_slugs[@]} == 0 )); then
-    return 0
-  fi
-
-  local probe_script
-  probe_script=$(cat <<'PROBE'
-cfg="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/circle.json"
-enabled="false"
-dev_id=""
-port="22737"
-if [ -r "$cfg" ] && command -v jq >/dev/null 2>&1; then
-  enabled=$(jq -r '.sync.enabled // false' "$cfg" 2>/dev/null || echo false)
-  dev_id=$(jq -r '.self.syncthing_id // ""' "$cfg" 2>/dev/null || true)
-  port=$(jq -r '.self.sync_port // 22737' "$cfg" 2>/dev/null || echo 22737)
-fi
-printf 'enabled=%s\n' "$enabled"
-printf 'syncthing_id=%s\n' "$dev_id"
-printf 'sync_port=%s\n' "$port"
-PROBE
-)
-
-  local slug probe_out r_enabled r_id r_port k v
-  for slug in "${sync_slugs[@]}"; do
-    if [[ ! -r $CIRCLE_SSH_CONFIG ]]; then
-      continue
-    fi
-    if ! probe_out=$(ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 "$slug" 'sh -s' <<<"$probe_script" 2>/dev/null); then
-      echo "  $slug: unreachable (skipped)"
-      continue
-    fi
-
-    r_enabled="false"
-    r_id=""
-    r_port="22737"
-    while IFS='=' read -r k v; do
-      case "$k" in
-      enabled) r_enabled="$v" ;;
-      syncthing_id) r_id="$v" ;;
-      sync_port) r_port="$v" ;;
-      esac
-    done <<<"$probe_out"
-
-    if [[ $r_enabled != "true" ]]; then
-      echo "  $slug: file sharing off (run 'omarchy circle sync on' on $slug)"
-      continue
-    fi
-    if ! circle_valid_syncthing_id "$r_id"; then
-      echo "  $slug: file sharing on, but Syncthing ID missing (skipped)"
-      continue
-    fi
-    circle_valid_port "$r_port" || r_port=22737
-
-    circle_jq_update \
-      --arg s "$slug" \
-      --arg id "$r_id" \
-      --argjson port "$r_port" \
-      'if .peers[$s] != null and (.peers[$s].removed // false) != true then .peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port else . end'
-
-    local peer_via self_addr=""
-    peer_via=$(jq -r --arg s "$slug" '.peers[$s].via // "ssh"' "$CIRCLE_CONFIG")
-    if [[ $peer_via == "lan" ]]; then
-      self_addr="$self_lan_addr"
-    else
-      self_addr="${self_ts_addr:-$self_lan_addr}"
-    fi
-
-    if [[ -n $self_addr ]] && circle_valid_syncthing_id "$self_id" && circle_valid_slug "$self_name"; then
-      local reg_cmd
-      reg_cmd=$(printf '
-if [ -n "${OMARCHY_PATH:-}" ] && [ -x "$OMARCHY_PATH/bin/omarchy-circle-sync" ]; then
-  exec "$OMARCHY_PATH/bin/omarchy-circle-sync" --register-peer %q %q %q %q
-elif command -v omarchy-circle-sync >/dev/null 2>&1; then
-  exec omarchy-circle-sync --register-peer %q %q %q %q
-fi
-exit 127
-' "$self_name" "$self_id" "$self_addr" "$self_port" "$self_name" "$self_id" "$self_addr" "$self_port")
-      if ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 "$slug" 'sh -s' <<<"$reg_cmd" >/dev/null 2>&1; then
-        echo "  $slug: paired (${r_id:0:7}…)"
-      else
-        echo "  $slug: recorded locally (${r_id:0:7}…); run 'omarchy circle sync refresh' on $slug to complete pairing"
-      fi
-    else
-      echo "  $slug: recorded locally (${r_id:0:7}…)"
-    fi
-  done
-
-  circle_sync_reconcile
+# Tell the rest of the Circle whether this machine shares files, and under which ID.
+# The machine list carries it, so machines that are off now find out later.
+share_sync() {
+  circle_change --argjson sync "$1" --argjson now "$(date +%s)" '
+    .self as $old |
+    .sync.enabled = ($sync != null) |
+    (if $sync == null then del(.self.shared.sync) else .self.shared.sync = $sync end) |
+    if .self != $old then .self.updated_at = ([$now, ($old.updated_at | num) + 1] | max) else . end
+  '
 }
 
 cmd_on() {
@@ -450,110 +305,38 @@ cmd_on() {
     fi
   fi
 
-  circle_sync_ensure_identity
-
+  circle_ensure_config
   local port dev_id
-  port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
-  dev_id=$(jq -r '.self.syncthing_id' "$CIRCLE_CONFIG")
-
+  port=$(circle_sync_port)
+  dev_id=$(circle_sync_identity)
+  circle_sync_ensure_folder
   open_sync_firewall "$port"
-  circle_sync_render_config
   install_sync_unit
 
-  if systemctl --user is-active --quiet "$CIRCLE_SYNC_SERVICE" 2>/dev/null; then
-    if (( CIRCLE_SYNC_CONFIG_CHANGED )); then
-      systemctl --user restart "$CIRCLE_SYNC_SERVICE"
-    fi
-  else
-    systemctl --user enable --now "$CIRCLE_SYNC_SERVICE"
+  share_sync "$(jq -nc --arg id "$dev_id" --argjson port "$port" '{id: $id, port: $port}')"
+  if ! circle_sync_reconcile || ! systemctl --user enable --now "$CIRCLE_SYNC_SERVICE"; then
+    share_sync null
+    exit 1
   fi
-
-  circle_jq_update '.sync.enabled = true'
+  "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
+  circle_notify_shell
 
   echo "Circle file sharing is on."
   echo "  Folder:    $CIRCLE_SYNC_FOLDER"
   echo "  Device ID: $dev_id"
   echo "  Port:      $port/tcp"
-
-  sync_refresh_peers
-  circle_notify_shell
 }
 
 cmd_off() {
   circle_ensure_config
-  local port
-  port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
-
-  circle_jq_update '.sync.enabled = false'
+  share_sync null
   systemctl --user disable --now "$CIRCLE_SYNC_SERVICE" >/dev/null 2>&1 || true
   rm -f -- "$CIRCLE_SYNC_SOCKET"
-  close_sync_firewall "$port"
+  close_sync_firewall "$(circle_sync_port)"
+  "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
   circle_notify_shell
 
   echo "Circle file sharing is off. Your files in $CIRCLE_SYNC_FOLDER were kept."
-}
-
-cmd_refresh() {
-  circle_ensure_config
-  local enabled
-  enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
-  if [[ $enabled != "true" ]]; then
-    echo "omarchy-circle-sync: file sharing is off on this machine. Run 'omarchy circle sync on' first." >&2
-    exit 1
-  fi
-  circle_sync_ensure_identity
-  echo "Refreshing Circle sync peers..."
-  sync_refresh_peers
-  circle_notify_shell
-}
-
-cmd_register_peer() {
-  if (( $# != 4 )); then
-    echo "omarchy-circle-sync: --register-peer expects <slug> <syncthing_id> <addr> <port>." >&2
-    exit 2
-  fi
-  local slug="$1" dev_id="$2" addr="$3" port="$4"
-
-  if ! circle_valid_slug "$slug" || ! circle_valid_syncthing_id "$dev_id" ||
-    ! circle_valid_host "$addr" || ! circle_valid_port "$port"; then
-    echo "omarchy-circle-sync: invalid peer registration parameters." >&2
-    exit 2
-  fi
-
-  circle_ensure_config
-  circle_lock_acquire
-  local enabled
-  enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
-  if [[ $enabled != "true" ]]; then
-    circle_lock_release
-    echo "omarchy-circle-sync: file sharing is not turned on on this machine." >&2
-    exit 1
-  fi
-
-  local target_slug=""
-  if circle_peer_exists "$slug"; then
-    target_slug="$slug"
-  else
-    target_slug=$(jq -r --arg id "$dev_id" '
-      (.peers // {} | to_entries[] | select((.value.removed // false) != true and (.value.syncthing_id // "") == $id) | .key) // empty
-    ' "$CIRCLE_CONFIG" | head -n1)
-  fi
-
-  if [[ -z $target_slug ]]; then
-    circle_lock_release
-    echo "omarchy-circle-sync: peer '$slug' is not enrolled in Circle on this machine. Run 'omarchy circle add' first." >&2
-    exit 1
-  fi
-
-  circle_jq_update \
-    --arg s "$target_slug" \
-    --arg id "$dev_id" \
-    --argjson port "$port" \
-    '.peers[$s].syncthing_id = $id | .peers[$s].sync_port = $port'
-  circle_lock_release
-
-  circle_sync_reconcile
-  circle_notify_shell
 }
 
 cmd_status() {
@@ -577,8 +360,8 @@ cmd_status() {
 
   local enabled dev_id port running="false"
   enabled=$(jq -r '.sync.enabled // false' "$CIRCLE_CONFIG")
-  dev_id=$(jq -r '.self.syncthing_id // ""' "$CIRCLE_CONFIG")
-  port=$(jq -r '.self.sync_port // 22737' "$CIRCLE_CONFIG")
+  dev_id=$(jq -r '.self.shared.sync.id // ""' "$CIRCLE_CONFIG")
+  port=$(circle_sync_port)
   if systemctl --user is-active --quiet "$CIRCLE_SYNC_SERVICE" 2>/dev/null; then
     running="true"
   fi
@@ -602,19 +385,13 @@ cmd_status() {
     '
     ($cfg[0]) as $c |
     [
-      ($c.peers // {} | to_entries[] |
-        select((.value.removed // false) != true) |
+      ($c.peers | to_entries[] |
+        (.value.shared.sync // {}) as $sync |
         {
           name: .key,
-          syncthing_id: (.value.syncthing_id // ""),
-          address: (
-            if .value.via == "circle" then (.value.circle_ip // "")
-            elif .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
-            elif .value.via == "lan" then (.value.lan_host // .value.ssh_host // "")
-            else (.value.ssh_host // "")
-            end
-          ),
-          sync_port: (.value.sync_port // 22737)
+          syncthing_id: ($sync.id // ""),
+          address: (.value | if .via == "tailscale" then .tailscale_ip elif .via == "lan" then .lan_host else .ssh_host end // ""),
+          sync_port: ($sync.port // 22737)
         })
     ] | map(
       . as $p |
@@ -637,10 +414,11 @@ cmd_status() {
       running: $running,
       active: ($enabled and $running),
       busy: ($enabled and $running and ($state == "syncing" or $state == "scanning")),
-      error: ($enabled and ($running | not) and $state == "stopped"),
+      error: ($enabled and ($state == "stopped" or $state == "error")),
       summary: (
         if ($enabled | not) then "off"
         elif ($running | not) then "not running"
+        elif $state == "error" then "can\u0027t read ~/Circle"
         elif ($state == "syncing" and $need > 0) then (if $need == 1 then "syncing 1 file" else ("syncing " + ($need | tostring) + " files") end)
         elif ($state == "scanning") then "scanning…"
         else "up to date"
@@ -716,10 +494,6 @@ off)
   shift
   cmd_off "$@"
   ;;
-refresh)
-  shift
-  cmd_refresh "$@"
-  ;;
 status)
   shift || true
   cmd_status "$@"
@@ -729,12 +503,7 @@ open)
   cmd_open "$@"
   ;;
 reconcile)
-  shift
-  circle_sync_reconcile "$@"
-  ;;
---register-peer)
-  shift
-  cmd_register_peer "$@"
+  circle_sync_reconcile
   ;;
 -h | --help)
   usage

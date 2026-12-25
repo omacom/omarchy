@@ -36,7 +36,6 @@ chmod 600 "$HOME/.ssh/id_ed25519"
 
 self_st_id="AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-FFFFFFF-GGGGGGG-HHHHHHH"
 peer_st_id="2222222-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
-peer2_st_id="3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC"
 peer3_st_id="4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD"
 
 cat >"$test_dir/bin/syncthing" <<STUB
@@ -56,9 +55,10 @@ device-id)
   ;;
 esac
 STUB
-cat >"$test_dir/bin/systemctl" <<'STUB'
+cat >"$test_dir/bin/systemctl" <<STUB
 #!/bin/bash
-exit 0
+echo "\$*" >>"$test_dir/systemctl.log"
+[[ \$2 != "try-restart" || ! -e "$test_dir/restart-fails" ]]
 STUB
 cat >"$test_dir/bin/ufw" <<'STUB'
 #!/bin/bash
@@ -103,28 +103,13 @@ for (( i=1; i<=\$#; i++ )); do
   fi
   if [[ \$arg == "-O" ]]; then exit 1; fi
 done
-stdin_data=\$(cat)
-if [[ \$stdin_data == *"--register-peer"* ]]; then
-  printf '%s\n' "\$stdin_data" >>"$test_dir/register.log"
-  exit 0
-elif [[ \$stdin_data == *"lan_host="* ]]; then
-  cat <<EOF
-arch=x86_64
-cores=32
-ram_gb=64
-gpu=RTX 5090
-edition=desktop
+cat >/dev/null
+cat <<EOF
 pubkey=$peer_key
 lan_host=\${MOCK_LAN_HOST:-}
 ts_ip=\${MOCK_TS_IP:-}
+refresh=1
 EOF
-else
-  cat <<EOF
-enabled=true
-syncthing_id=\${MOCK_ST_ID:-$peer_st_id}
-sync_port=22737
-EOF
-fi
 STUB
 chmod +x "$test_dir/bin"/*
 
@@ -135,19 +120,22 @@ run_circle() {
 cfg="$HOME/.config/omarchy/circle.json"
 st_cfg="$HOME/.local/state/omarchy/circle-syncthing/config.xml"
 
-# Registering while sync is off is refused.
-if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse when file sharing is off"
-fi
-pass "sync --register-peer refuses when file sharing is off"
-
 # Built-in sync.json is discovered by omarchy circle plugins.
 pl_json=$(run_circle plugins --json)
 jq -e 'any(.[]; .id == "sync" and .service != null)' <<<"$pl_json" >/dev/null ||
   fail "circle plugins loads built-in sync.json" "$pl_json"
 pass "circle plugins loads built-in sync.json"
 
-run_circle add nyc-a2 >/dev/null
+# What another machine says about itself in the Circle.
+shares() { # name, host key, updated_at, Syncthing ID, more fields
+  jq -nc --arg name "$1" --arg hk "$2" --arg pk "$peer_key" --argjson at "$3" --arg id "$4" --argjson more "${5:-{\}}" \
+    '{version: 2, removed: {}, members: [{name: $name, host_key: $hk, ssh_pubkey: $pk, ssh_user: "dhh", updated_at: $at,
+      shared: (if $id == "" then {} else {sync: {id: $id, port: 22737}} end)} + $more]}' | run_circle refresh --merge
+}
+
+run_circle add nyc-a2 >/dev/null 2>&1
+shares nyc-a2 "$host_key" 5 "$peer_st_id" >/dev/null
+[[ ! -e $st_cfg ]] || fail "nothing is set up while sync is off"
 run_circle sync on >/dev/null
 
 [[ -f $st_cfg ]] || fail "sync on creates config.xml"
@@ -159,7 +147,9 @@ grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail
 grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
 grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"
 grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
-grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
+roster=$(jq -nc '{version: 2, members: [], removed: {}}' | run_circle refresh --merge)
+jq -e --arg id "$self_st_id" 'any(.members[]; .shared.sync == {id: $id, port: 22737})' <<<"$roster" >/dev/null ||
+  fail "sync on tells the Circle this machine's device ID" "$roster"
 pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
 
 run_circle rename nyc-a2 tower >/dev/null
@@ -167,26 +157,42 @@ grep -q "<device id=\"$peer_st_id\" name=\"tower\"" "$st_cfg" || fail "a renamed
 run_circle rename tower nyc-a2 >/dev/null
 pass "renaming a machine keeps it syncing"
 
-# Unenrolled peers are refused; enrolled peers register cleanly.
-if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
-  fail "sync --register-peer must refuse an unenrolled peer"
-fi
-jq '.peers["desk"] = {via:"ssh", reach:"anywhere", ssh_host:"100.64.0.50", ssh_user:"dhh", ssh_port:22, removed:false, updated_at:1}' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
-run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null
-grep -q "<device id=\"$peer2_st_id\" name=\"desk\"" "$st_cfg" || fail "sync --register-peer updates enrolled peer in config.xml" "$(<"$st_cfg")"
-run_circle remove desk >/dev/null
-pass "sync --register-peer requires local enrollment and updates enrolled sync peer"
-
-# Dual-homed .local + Tailscale peer gets both addresses in Syncthing config.xml.
-MOCK_LAN_HOST=dual-box.local MOCK_TS_IP=100.64.0.77 MOCK_ST_ID="$peer3_st_id" run_circle add dual-box.local >/dev/null
+# Machines that turn sync on later, or reach us both ways, are picked up from the machine list.
+shares dual-box "$dual_host_key" 5 "$peer3_st_id" '{"lan_host": "dual-box.local", "tailscale_ip": "100.64.0.77"}' >/dev/null
 grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address" "$(<"$st_cfg")"
-pass "adding dual-homed .local + Tailscale peer dual-homes Syncthing"
+: >"$test_dir/systemctl.log"
+run_circle refresh >/dev/null
+run_circle sync reconcile
+! grep -q try-restart "$test_dir/systemctl.log" || fail "Syncthing keeps running when nothing changed"
+shares dual-box "$dual_host_key" 6 "" >/dev/null
+! grep -q "$peer3_st_id" "$st_cfg" || fail "a machine that turned sync off is dropped"
+shares dual-box "$dual_host_key" 7 "$peer3_st_id" '{"shared": {"sync": {"id": "'"$peer3_st_id"'", "port": "1; reboot"}}}' >/dev/null
+! grep -q "reboot" "$st_cfg" || fail "an invalid port is refused"
+pass "machines pair and leave through the machine list"
 
+# A machine that was removed must not stay connected because a restart failed.
+shares dual-box "$dual_host_key" 8 "$peer3_st_id" >/dev/null
+touch "$test_dir/restart-fails"
+: >"$test_dir/systemctl.log"
+run_circle remove dual-box >/dev/null 2>&1
+grep -q "stop omarchy-circle-sync.service" "$test_dir/systemctl.log" || fail "Syncthing stops when it can't restart without a removed machine"
+rm "$test_dir/restart-fails"
+: >"$test_dir/systemctl.log"
+run_circle sync reconcile
+grep -q "try-restart" "$test_dir/systemctl.log" || fail "a failed restart is tried again"
+pass "a removed machine can't stay connected"
+
+# A missing ~/Circle must stay an error until sync is turned on again.
+touch "$(dirname "$st_cfg")/index-v2"
+rm -r "$HOME/Circle/.stfolder"
+run_circle sync reconcile
+[[ ! -e $HOME/Circle/.stfolder && -e $(dirname "$st_cfg")/index-v2 ]] || fail "a missing folder isn't recreated behind Syncthing's back"
+run_circle sync on >/dev/null
+[[ -d $HOME/Circle/.stfolder && ! -e $(dirname "$st_cfg")/index-v2 ]] || fail "turning sync on again starts a fresh folder"
+pass "a missing ~/Circle never looks like deleted files"
 
 # Removing peer drops it from config.xml and sync off preserves ~/Circle files.
-run_circle remove dual-box >/dev/null 2>&1
-run_circle sync on >/dev/null
 run_circle remove nyc-a2 >/dev/null 2>&1
 ! grep -q "$peer_st_id" "$st_cfg" || fail "remove drops peer from Syncthing config.xml" "$(<"$st_cfg")"
 printf 'keep me\n' >"$HOME/Circle/hello.txt"
