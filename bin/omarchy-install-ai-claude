@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Claude desktop app
-# omarchy:requires-sudo=true
 
 set -euo pipefail
 
@@ -9,7 +8,7 @@ echo "Installing Claude..."
 omarchy-pkg-add-curated claude-desktop
 
 echo "Opening Claude..."
-setsid uwsm-app -- /usr/bin/claude-desktop >/dev/null 2>&1 &
+setsid omarchy-launch-app -- /usr/bin/claude-desktop >/dev/null 2>&1 &
 
 echo ""
 echo "Claude has been installed."

@@ -115,6 +115,15 @@ fi
 exit 1
 STUB
 
+# This machine answers on the local network at 192.168.1.10.
+avahi_socket="$test_dir/avahi.sock"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$avahi_socket"
+export OMARCHY_CIRCLE_AVAHI_SOCKET="$avahi_socket"
+cat >"$test_dir/bin/ip" <<'STUB'
+#!/bin/bash
+echo '[{"addr_info":[{"local":"192.168.1.10"}]}]'
+STUB
+
 cat >"$test_dir/bin/ssh-keyscan" <<STUB
 #!/bin/bash
 if [[ -n \${MOCK_KEYSCAN_MISMATCH_ADDR:-} && \${!#} == "\$MOCK_KEYSCAN_MISMATCH_ADDR" ]]; then
@@ -151,6 +160,7 @@ case "\${MOCK_SSH_MODE:-probe}" in
 probe)
   cat <<EOF
 pubkey=$peer_key
+back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 EOF
   exit 0
   ;;
@@ -333,6 +343,9 @@ merged_out=$(
 )
 jq -e '.members["cph-spark1"].removed == false' <<<"$merged_out" >/dev/null ||
   fail "refresh --merge returns merged roster including newly learned peer" "$merged_out"
+self_name=$(jq -r '.self.name' "$cfg")
+jq -e --arg name "$self_name" '.members[$name] | has("ssh_port") and .ssh_port == null' <<<"$merged_out" >/dev/null ||
+  fail "the unverified default self port is advertised as unknown"
 grep -qxF "$peer_c_key circle:cph-spark1" "$real_ak" || fail "refresh --merge authorizes newly learned peer in authorized_keys"
 grep -qxF "circle-cph-spark1 $host_c_key" "$kh" || fail "refresh --merge pins newly learned peer host key"
 grep -q "^Host cph-spark1$" "$ssh_cfg" || fail "refresh --merge adds newly learned peer to ssh_config"
@@ -360,23 +373,35 @@ host_c_new=$(new_key hostc_new)
 jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$ts_eq" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
-# Same host_key arriving under self-name "workstation" with default port 22 must merge into "desktop" and keep port 2222.
+# Same host_key arriving under self-name "workstation" without a verified port must merge into "desktop" and keep port 2222.
 jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 1 ))" \
-  '{version:1, members:{"workstation":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  '{version:1, members:{"workstation":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:null,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 ! jq -e '.peers["workstation"]' "$cfg" >/dev/null 2>&1 || fail "renamed machine must not create duplicate peer entry"
-[[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves custom ssh_port against default port 22"
+[[ $(jq -r '.peers["desktop"].ssh_port' "$cfg") == "2222" ]] || fail "roster merge preserves a known SSH port when the incoming port is unknown"
+
+jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+  '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+[[ $(jq -r '.peers.desktop.ssh_port' "$cfg") == "22" ]] || fail "roster merge applies a verified port change to 22"
+
+host_spare_key=$(new_key hostspare)
+jq -n --arg hk "$host_spare_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 3 ))" \
+  '{version:1, members:{"spare":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.6",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+jq -e --arg hk "$host_spare_key" '.peers.spare.host_key == $hk' "$cfg" >/dev/null ||
+  fail "distinct SSH host keys identify separate machines even if their user key is shared"
 # Unexpected host_key change without replaced_at must be rejected; with replaced_at > cur_updated must be accepted.
-jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 4 ))" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:0,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 grep -qxF "circle-desktop $host_c_key" "$kh" || fail "unexpected host_key change without replaced_at must be rejected"
-jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson rep "$(( ts_eq + 2 ))" --argjson ts "$(( ts_eq + 3 ))" \
+jq -n --arg hk "$host_c_new" --arg pk "$peer_c_key" --argjson rep "$(( ts_eq + 4 ))" --argjson ts "$(( ts_eq + 5 ))" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,replaced_at:$rep,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 grep -qxF "circle-desktop $host_c_new" "$kh" || fail "approved rebuilt peer with replaced_at updates host_key pin"
 # Equal timestamp removal wins over active peer.
-jq -n --argjson ts "$(( ts_eq + 3 ))" '{version:1, members:{"desktop":{updated_at:$ts,removed:true}}}' |
+jq -n --argjson ts "$(( ts_eq + 5 ))" '{version:1, members:{"desktop":{updated_at:$ts,removed:true}}}' |
   run_circle refresh --merge >/dev/null
 [[ $(jq -r '.peers["desktop"].removed' "$cfg") == "true" ]] || fail "equal-timestamp removal must win tie-break"
 pass "refresh --merge propagates adds, removal tie-breaks, alias dedup, custom ports, and rebuilt pins"
@@ -388,6 +413,58 @@ if (source "$ROOT/bin/omarchy-circle-functions" && circle_render_ssh_config) >/d
 fi
 jq 'del(.peers["bad"])' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 pass "ssh_config renderer blocks field injection from circle.json"
+
+# Auto-enable local sshd during circle add when sshd.service is inactive.
+sshd_omarchy="$test_dir/sshd-omarchy"
+mkdir -p "$sshd_omarchy/bin"
+ln -s "$ROOT"/bin/* "$sshd_omarchy/bin/"
+rm -f "$sshd_omarchy/bin/omarchy-security-sshd"
+sshd_calls="$test_dir/sshd.calls"
+sshd_roster="$test_dir/sshd.roster"
+cat >"$sshd_omarchy/bin/omarchy-security-sshd" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >>"$sshd_calls"
+cp "$cfg" "$sshd_roster" || exit 98
+grep -q "circle:" "\$HOME/.ssh/authorized_keys" || exit 99
+exit "\${STUB_SSHD_RC:-0}"
+STUB
+chmod +x "$sshd_omarchy/bin/omarchy-security-sshd"
+
+sshd_stub_bin="$test_dir/sshd-bin"
+mkdir -p "$sshd_stub_bin"
+cat >"$sshd_stub_bin/systemctl" <<'STUB'
+#!/bin/bash
+if [[ $1 == "is-active" && $3 == "sshd.service" ]]; then
+  exit "${STUB_SSHD_ACTIVE:-1}"
+fi
+exit 0
+STUB
+chmod +x "$sshd_stub_bin/systemctl"
+
+: >"$sshd_calls"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" --name setup-peer -- nyc-a2 >/dev/null
+grep -qxF -- "--existing-keys" "$sshd_calls" || fail "circle add automatically enables sshd with --existing-keys when inactive"
+jq -e '.peers["setup-peer"] == null' "$sshd_roster" >/dev/null || fail "pending SSH setup leaves the peer out of the shared roster"
+jq -e '.peers["setup-peer"].removed == false' "$cfg" >/dev/null || fail "successful SSH setup publishes the peer"
+
+: >"$sshd_calls"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=0 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null
+[[ ! -s $sshd_calls ]] || fail "circle add skips enabling sshd when sshd.service is already active"
+
+if OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_SSHD_RC=1 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" --name rollback-peer -- nyc-a2 >/dev/null 2>&1; then
+  fail "circle add fails when enabling local sshd fails"
+fi
+! jq -e '.peers["rollback-peer"]' "$cfg" >/dev/null 2>&1 || fail "failed sshd setup rolls back peer from circle.json"
+! grep -q "circle:rollback-peer" "$real_ak" || fail "failed sshd setup rolls back peer from authorized_keys"
+! grep -q "circle-rollback-peer" "$kh" || fail "failed sshd setup rolls back peer from known_hosts"
+! grep -q "^Host rollback-peer$" "$ssh_cfg" || fail "failed sshd setup rolls back peer from ssh_config"
+pass "circle add automatically enables local sshd when inactive, skips when active, and rolls back on failure"
 
 # --- 3. Circle panel Model.js ---
 
@@ -572,6 +649,20 @@ long_socket_path=$(ssh -G -F "$ssh_cfg" "$long_slug" 2>/dev/null | sed -n 's/^co
 (( ${#long_socket_path} + 17 <= 107 )) ||
   fail "OpenSSH can bind the multiplexing socket for a long Circle peer name" "$long_socket_path"
 run_circle remove "$long_slug" >/dev/null
+# A machine with no route back is refused before anything is saved, including when
+# our .local name answers from some other machine over there.
+for back_addr in "" 192.168.7.7; do
+  if MOCK_BACK_ADDR="$back_addr" run_circle add 203.0.113.5 --name far-box >/dev/null 2>"$test_dir/far.err"; then
+    fail "add refuses a machine with no route back (resolved: '$back_addr')"
+  fi
+  grep -q "can't reach this machine back" "$test_dir/far.err" || fail "add explains the missing route back" "$(<"$test_dir/far.err")"
+done
+jq -e '.peers["far-box"] == null' "$cfg" >/dev/null || fail "a refused machine stays out of circle.json"
+! grep -q "circle:far-box" "$real_ak" || fail "a refused machine is not authorized"
+! grep -q "circle-far-box" "$kh" || fail "a refused machine's host key is not pinned"
+run_circle add 203.0.113.5 --name far-box >/dev/null || fail "add accepts an SSH host that can reach us on the local network"
+run_circle remove far-box >/dev/null
+pass "add refuses machines with no route back"
 # Explicit --via ssh must not be rewritten to lan even for a private IP.
 run_circle add 192.168.1.99 --name raw-ssh --via ssh >/dev/null
 [[ $(jq -r '.peers["raw-ssh"].via' "$cfg") == "ssh" ]] || fail "--via ssh preserves ssh transit for private IP"
@@ -602,6 +693,7 @@ cat <<EOF
 pubkey=$peer_key
 lan_host=dual-box.local
 ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
+back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 EOF
 STUB
 chmod +x "$test_dir/bin/ssh"
@@ -620,6 +712,11 @@ MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null
 [[ $(jq -r '.peers["other-box"].via' "$cfg") == "lan" ]] ||
   fail "add keeps the LAN route for a Tailscale address outside the local peer list"
 pass "add keeps a working LAN route when the peer is outside the local tailnet"
+
+MOCK_BACK_ADDR="" run_circle add tailnet-box --name tailnet-box --via ssh >/dev/null ||
+  fail "add accepts an SSH host that shares our tailnet"
+run_circle remove tailnet-box >/dev/null
+pass "a shared tailnet counts as the route back"
 
 MOCK_KEYSCAN_MISMATCH_ADDR=100.64.0.77 run_circle add mismatch.local >/dev/null
 [[ $(jq -r '.peers["mismatch"].via' "$cfg") == "lan" ]] ||
