@@ -26,7 +26,8 @@ esac
 headless=false
 [[ ${OMARCHY_FONT_HEADLESS:-} == "1" ]] && headless=true
 
-if ! fc-list | grep -Fqi -- "$font_name"; then
+# Match each family alias separately, never a substring of a file path or style.
+if [[ $font_name == *$'\n'* ]] || ! fc-list -f '%{[]family{%{family}\n}}' | grep -Fxiq -- "$font_name"; then
   echo "Font '$font_name' not found."
   exit 1
 fi
