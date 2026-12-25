@@ -93,7 +93,8 @@ per local coding model added.
   the model last used there, else most used, else first listed). Claude,
   ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
   sign-in (outside China), and on demand if ever missing when clicked, in the
-  same notification as an install from the menu. The panel closes while any
+  same notification as an install from the menu. A first sign-in also pins
+  the subscription's desktop app to the dock when it's installed. The panel closes while any
   agent installs, and comes back for the ones that show a code or take a key;
   the rest of the desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
