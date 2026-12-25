@@ -7,6 +7,10 @@
 
 set -euo pipefail
 
+# sudo and a plain root shell drop OMARCHY_PATH. The installed tree is the
+# fallback, matching the other privileged apply helpers.
+: "${OMARCHY_PATH:=/usr/share/omarchy}"
+
 usage() {
   echo "Usage: omarchy-apply-pacman <stable|rc|edge> [target-root]" >&2
   echo "       omarchy-apply-pacman --render <stable|rc|edge> <output-dir> [target-root]" >&2

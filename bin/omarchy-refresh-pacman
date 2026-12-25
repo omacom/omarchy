@@ -5,6 +5,11 @@
 
 set -e
 
+# sudo drops OMARCHY_PATH. The installed tree is the fallback, matching
+# omarchy-apply-pacman, which this command renders through.
+: "${OMARCHY_PATH:=/usr/share/omarchy}"
+export OMARCHY_PATH # omarchy-channel-current needs it too
+
 if (( $# > 1 )); then
   echo "Usage: omarchy refresh pacman [stable|rc|edge]" >&2
   exit 2
