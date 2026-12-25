@@ -59,8 +59,14 @@ rm -rf "$rendered"
 # transaction below.
 omarchy-hook pre-refresh-pacman
 
+# A field of an installed package, as pacman prints it to a pipe: on one line.
+installed_field() {
+  LC_ALL=C pacman -Qi "$1" 2>/dev/null | sed -n "s/^$2 *: //p"
+}
+
 options=()
 targets=()
+edge_only=()
 if [[ $channel == "stable" || $channel == "rc" ]]; then
   # Ignore stale -dev builds in the destination repo. Replace installed ones in this
   # transaction so their dependencies can't block the downgrade (#19955).
@@ -74,6 +80,29 @@ if [[ $channel == "stable" || $channel == "rc" ]]; then
   # Accept conflict removals only when swapping out a -dev package.
   if (( ${#targets[@]} )); then
     options+=(--ask 4)
+
+    # Edge can add a package this channel doesn't have yet, tied to a newer library
+    # than this channel has, as omarchy-splashd is to aquamarine. The transaction
+    # can't replace or remove that package, so it would refuse the older library.
+    # When only the -dev pair needs it, let its requirements pass and remove it
+    # once the pair is gone.
+    omarchy-update-pacman -Syy
+    available=$(pacman -Slq)
+    while read -r pkg; do
+      [[ $(installed_field "$pkg" Name) == "$pkg" ]] || continue
+      if installed_field "$pkg" "Required By" | tr -s ' ' '\n' | grep -qvxE 'omarchy-(settings-)?dev'; then
+        continue
+      fi
+
+      edge_only+=("$pkg")
+      for requirement in $(installed_field "$pkg" "Depends On"); do
+        if [[ $requirement =~ ^([^<>=]+)'>'?=(.+)$ ]]; then
+          options+=(--assume-installed "${BASH_REMATCH[1]}=${BASH_REMATCH[2]}")
+        fi
+      done
+    done < <(comm -23 \
+      <({ installed_field omarchy-dev "Depends On"; installed_field omarchy-settings-dev "Depends On"; } | tr -s ' ' '\n' | sed 's/[<>=].*//' | sort -u) \
+      <(sort -u <<<"$available"))
   fi
 fi
 
@@ -85,3 +114,7 @@ fi
 
 # Reset all package DBs and then update
 omarchy-update-pacman -Syyuu --noconfirm "${options[@]}" "${targets[@]}"
+
+if (( ${#edge_only[@]} )); then
+  omarchy-update-pacman -Rn --noconfirm "${edge_only[@]}"
+fi
