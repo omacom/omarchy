@@ -1693,10 +1693,13 @@ Item {
 
   // ------------------------------------------------------------- surface
   //
-  // One fixed-size layer per output, so the compositor never scales a stale
-  // buffer; the mask makes everything outside the deck click-through. It stays
-  // mapped while idle (remapping re-evaluates focus and drags a scrolling
-  // layout's viewport), except where it steps aside for a fullscreen window.
+  // Keep idle layers mapped at 1x1 so remapping never disturbs focus or a
+  // scrolling layout's viewport, while avoiding an empty full-height Glassy
+  // blur strip every frame (using 1x1 instead of BackgroundEffect.blurRegion
+  // keeps Hyprland layer rules such as a user's `blur = false` authoritative).
+  // While any toast is live (including dismissal), hold a constant width and
+  // full height so visible card buffers are never rescaled. An idle layer over
+  // a fullscreen window unmaps to allow direct scanout.
   Variants {
     id: surfaceVariants
     model: Quickshell.screens
@@ -1722,9 +1725,12 @@ Item {
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
-      // Constant width and full height, so the buffer is allocated once.
-      anchors { top: true; bottom: true; right: true }
-      implicitWidth: clipper.width + Style.space(10)
+      // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
+      // processes an empty strip; hold constant width and full height while
+      // any toast remains in `toasts`, including during dismissal.
+      anchors { top: true; bottom: surface.hasSomethingToShow; right: true }
+      implicitWidth: surface.hasSomethingToShow ? clipper.width + Style.space(10) : 1
+      implicitHeight: surface.hasSomethingToShow ? 0 : 1
 
       mask: Region { item: surface.showingNotifications ? deck : null }
 
