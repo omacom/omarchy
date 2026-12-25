@@ -32,8 +32,8 @@ usage() {
 Usage: omarchy circle sync [status [--json] | open | setup]
 
 Keeps ~/Circle the same on every machine in your Circle, straight between them
-and without a cloud account. Files that were replaced or deleted elsewhere stay
-in ~/Circle/.stversions for 30 days.
+and without a cloud account. When a file is replaced or deleted elsewhere, its
+last version stays in ~/Circle/.stversions for 30 days.
 
 Subcommands:
   status [--json]  Show whether ~/Circle is up to date and which machines are connected
@@ -51,23 +51,37 @@ is_set_up() {
   omarchy-cmd-present syncthing && [[ -e $SYNC_HOME/port-open ]]
 }
 
+mark_port_changing() {
+  touch "$SYNC_HOME/port-opening"
+  rm -f -- "$SYNC_HOME/port-open"
+}
+
 # Whether sudo works without a password, not counting one typed a moment ago.
 sudo_is_free() {
   sudo -k -n true 2>/dev/null
 }
 
+# ufw keeps one rule for the same traffic, so one that someone else made would be
+# replaced by ours, or deleted as if it were. Those stay as they are.
 change_firewall() { # allow, or --force delete allow
-  local network
-  sudo ufw "$@" in on tailscale0 to any port "$SYNC_PORT" proto tcp comment omarchy-circle-sync >/dev/null || return 1
-  for network in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
-    sudo ufw "$@" in proto tcp from "$network" to any port "$SYNC_PORT" comment omarchy-circle-sync >/dev/null || return 1
+  local rules from rule ours
+  rules=$(sudo ufw show added) || return 1
+  for from in "in on tailscale0" "from 192.168.0.0/16" "from 10.0.0.0/8" "from 172.16.0.0/12"; do
+    rule="$from to any port $SYNC_PORT proto tcp"
+    ours="ufw allow $rule comment 'omarchy-circle-sync'"
+    if grep -xF -- "$ours" <<<"$rules" >/dev/null; then
+      [[ $1 != "allow" ]] || continue
+    elif [[ $1 != "allow" ]] || grep -F -- " $rule" <<<"$rules" >/dev/null; then
+      continue
+    fi
+    sudo ufw "$@" $rule comment omarchy-circle-sync >/dev/null || return 1
   done
 }
 
-notify_setup() {
+notify_setup() { # password or failed: why it needs someone
   omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
     --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" >/dev/null 2>&1 &&
-    touch "$SYNC_HOME/asked"
+    echo "$1" >"$SYNC_HOME/asked"
 }
 
 # Nothing is installed or opened on a machine without a Circle. The first other
@@ -75,13 +89,15 @@ notify_setup() {
 # with a notification. Once is enough, since the panel says it too. While nobody is
 # logged in it waits: there's no one to tell, and logind would cut an install off.
 start_setup() {
-  [[ ! -e $SYNC_HOME/asked ]] && systemctl --user is-active --quiet graphical-session.target || return 0
+  local asked=""
+  [[ ! -e $SYNC_HOME/asked ]] || asked=$(<"$SYNC_HOME/asked")
+  [[ $asked != "failed" ]] && systemctl --user is-active --quiet graphical-session.target || return 0
   if sudo_is_free; then
     # Not from here, where an install that takes long would be cut off.
     systemd-run --user --quiet --collect --unit=omarchy-circle-sync-setup --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
       "$OMARCHY_PATH/bin/omarchy-circle-sync" setup --notify
-  else
-    notify_setup
+  elif [[ -z $asked ]]; then
+    notify_setup password
   fi >/dev/null 2>&1 9>&- || true
 }
 
@@ -101,27 +117,33 @@ cmd_setup() { # --open: show ~/Circle afterwards, even if setup fails
   flock -x 8
   if ! is_set_up; then
     echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
-    if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
-      echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
-      exit 1
-    fi
-    # Serialize firewall changes with last-peer cleanup, including its roster check.
-    exec 9>"$SYNC_HOME/.lock"
-    flock -x 9
-    if ! has_peers; then
-      echo "omarchy-circle-sync: there's no other machine in your Circle any more." >&2
-      exit 1
-    fi
-    # An interrupted setup can leave rules to remove without being ready to sync.
-    touch "$SYNC_HOME/port-opening"
-    if ! change_firewall allow; then
-      change_firewall --force delete allow && rm -f -- "$SYNC_HOME/port-opening"
-      echo "omarchy-circle-sync: couldn't open port $SYNC_PORT." >&2
-      exit 1
-    fi
-    mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
-    exec 9>&-
   fi
+  if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
+    echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
+    exit 1
+  fi
+  # Ask for the password now, since Circle's refreshes wait for the lock below.
+  if ! sudo true; then
+    echo "omarchy-circle-sync: opening port $SYNC_PORT takes your password." >&2
+    exit 1
+  fi
+  # Serialize firewall changes with last-peer cleanup, including its roster check.
+  exec 9>"$SYNC_HOME/.lock"
+  flock -x 9
+  if ! has_peers; then
+    echo "omarchy-circle-sync: there's no other machine in your Circle any more." >&2
+    exit 1
+  fi
+  # Even if it was open before, since a firewall can be reset. An interrupted setup
+  # can leave rules to remove without being ready to sync.
+  mark_port_changing
+  if ! change_firewall allow; then
+    change_firewall --force delete allow && rm -f -- "$SYNC_HOME/port-opening"
+    echo "omarchy-circle-sync: couldn't open port $SYNC_PORT." >&2
+    exit 1
+  fi
+  mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
+  exec 9>&-
   cmd_reconcile "$open"
   # Tell the others this machine is ready, rather than on their next refresh.
   "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet || true
@@ -146,9 +168,13 @@ share_identity() {
 sync_config() {
   jq -r --arg me "$SYNC_ID" --arg id_pattern "$SYNC_ID_PATTERN" --arg folder "$SYNC_FOLDER" \
     --arg socket "$SYNC_SOCKET" --arg api_key "$(<"$SYNC_HOME/api.key")" --argjson port "$SYNC_PORT" '
+    # Whether every machine in the Circle has an address for it.
+    def listed: any(.lan_host, .tailscale_ip; strings | . != "");
+    (.self | listed) as $self_listed |
     ([.peers | to_entries[] | {
         id: (.value.shared.sync | strings | select(test($id_pattern) and . != $me)),
         name: .key,
+        listed: (.value | listed),
         # Syncthing tries them all, and checks the device ID of whoever answers.
         hosts: ([.value | .lan_host, .tailscale_ip, .ssh_host | strings | select(. != "")] | unique)
       }] | unique_by(.id)) as $peers |
@@ -163,8 +189,9 @@ sync_config() {
     ($peers[] |
       @html "    <device id=\"\(.id)\" name=\"\(.name)\" compression=\"metadata\">",
       # Two machines that dial each other at the same moment both fail, again and
-      # again. So only the one with the higher ID dials, and the other one listens.
-      (if $me > .id then .hosts[] | if contains(":") then "[\(.)]" else . end | "tcp://\(.):\($port)" else "dynamic" end |
+      # again. So only the one with the higher ID dials, and the other one listens,
+      # or the other way around when only the higher one can be found by everyone.
+      (if ($me > .id and (.listed or ($self_listed | not))) or ($me < .id and .listed and ($self_listed | not)) then .hosts[] | if contains(":") then "[\(.)]" else . end | "tcp://\(.):\($port)" else "dynamic" end |
         @html "        <address>\(.)</address>"),
       "    </device>"),
     @html "    <gui enabled=\"true\">
@@ -227,12 +254,16 @@ cmd_reconcile() (
     local disable_status=0
     [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
     # Without free sudo the port stays open, with nothing listening on it.
-    if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free && change_firewall --force delete allow; then
-      rm -f -- "$SYNC_HOME/port-open" "$SYNC_HOME/port-opening"
+    if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free; then
+      mark_port_changing
+      ! change_firewall --force delete allow || rm -f -- "$SYNC_HOME/port-opening"
     fi
     return "$disable_status"
   fi
   if ! is_set_up; then
+    # Syncthing keeps running when its package is removed, with the machines it knew.
+    rm -f -- "$applied" "$SYNC_HOME/config.xml"
+    [[ ! -e $unit_dst ]] || systemctl --user stop "$SYNC_SERVICE"
     start_setup
     return 0
   fi
@@ -250,7 +281,10 @@ cmd_reconcile() (
   tmp=$(umask 077 && mktemp "$SYNC_HOME/config.XXXXXX")
   printf '%s\n' "$config" >"$tmp"
   mv "$tmp" "$SYNC_HOME/config.xml"
-  install -Dm644 "$unit_src" "$unit_dst"
+  # systemd's own %S can be another folder than the one this session uses.
+  mkdir -p "${unit_dst%/*}"
+  local state="${SYNC_HOME%/omarchy/circle-syncthing}"
+  awk -v state="${state//%/%%}" '{ while (i = index($0, "%S")) $0 = substr($0, 1, i - 1) state substr($0, i + 2); print }' "$unit_src" >"$unit_dst"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null
   systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1
@@ -294,7 +328,8 @@ cmd_status() {
 
   # Syncthing answers with a state once it has looked at the folder.
   status=$(jq --argjson running "$running" --argjson set_up "$set_up" --argjson db "$db" --argjson conn "$connections" '
-    (.peers != {}) as $enabled | ($db.state // "starting") as $state | ($db.needTotalItems // 0) as $need |
+    (.peers != {}) as $enabled |
+    any(.peers[]; $conn.connections[.shared.sync | strings]?.connected == true) as $connected | ($db.state // "starting") as $state | ($db.needTotalItems // 0) as $need |
     {
       enabled: $enabled,
       active: ($enabled and $running),
@@ -308,6 +343,7 @@ cmd_status() {
         elif $state == "starting" then "starting…"
         elif $state == "scanning" then "scanning…"
         elif $need > 0 then "\($need) pending"
+        elif $state == "idle" and ($connected | not) then "no machines connected"
         elif $state == "idle" then "up to date"
         else "syncing…" end
       ),
@@ -330,7 +366,7 @@ status) cmd_status "${2:-}" ;;
 open) cmd_open ;;
 setup)
   if [[ ${2:-} == "--notify" ]]; then
-    "$0" setup || ! has_peers || notify_setup
+    "$0" setup || ! has_peers || notify_setup failed
   else
     cmd_setup "${2:-}"
   fi

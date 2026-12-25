@@ -152,7 +152,7 @@ While a machine is in your Circle, Circle keeps the SSH keys of the others in `~
 
 Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
-Once you add your first machine, every machine in your Circle keeps `~/Circle` the same. Setting that up installs Syncthing and opens its port in the firewall, so you may get a notification asking you to finish it with your password. After that, put a file there on one and it shows up on the others. It goes straight between your machines with no cloud account, and 30 days of replaced or deleted files stay in `~/Circle/.stversions`. If you delete the whole folder by accident, open it from the Circle panel (or run `omarchy circle sync open`) to get the files back.
+Once you add your first machine, every machine in your Circle keeps `~/Circle` the same. Setting that up installs Syncthing and opens its port in the firewall, so you may get a notification asking you to finish it with your password. After that, put a file there on one and it shows up on the others. It goes straight between your machines with no cloud account, and when a file is replaced or deleted on another machine, its last version stays in `~/Circle/.stversions` for 30 days. If you delete the whole folder by accident, open it from the Circle panel (or run `omarchy circle sync open`) to get the files back.
 
 ## Other VPNs
 

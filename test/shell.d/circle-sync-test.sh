@@ -78,10 +78,23 @@ STUB
 cat >"$test_dir/bin/sudo" <<STUB
 #!/bin/bash
 [[ \$1 != "-k" ]] || { [[ -e "$test_dir/sudo-free" ]]; exit; }
+[[ \$1 != "true" ]] || exit 0
 echo "\$*" >>"$test_dir/sudo.log"
-[[ ! -e "$test_dir/ufw-fails" || \$* == "ufw allow in on tailscale0 "* ]]
+[[ \$* != "ufw show added" ]] || exec cat "$test_dir/ufw-rules"
+[[ ! -e "$test_dir/ufw-fails" || \$* == "ufw allow in on tailscale0 "* ]] || exit 1
+rule="\$*"
+rule="\${rule/--force delete /}"
+rule="\${rule/ comment */ comment \'\${rule##* }\'}"
+if [[ \$* == *" delete "* ]]; then
+  grep -vxF "\$rule" "$test_dir/ufw-rules" >"$test_dir/ufw-rules.new"
+  mv "$test_dir/ufw-rules.new" "$test_dir/ufw-rules"
+else
+  echo "\$rule" >>"$test_dir/ufw-rules"
+fi
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
+not_ours="ufw deny from 10.0.0.0/8 to any port 22737 proto tcp"
+echo "$not_ours" >"$test_dir/ufw-rules"
 # The executable comes from a provider that conflicts with the named package.
 printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/omarchy-pkg-add"
 # Notifications, terminals and services must not reach the desktop running this.
@@ -168,6 +181,11 @@ run_circle refresh >/dev/null
 [[ $(grep -c "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log") == "1" ]] || fail "the first machine asks for the password once" "$(<"$test_dir/asked.log")"
 [[ ! -e $test_dir/sudo.log && ! -e $test_dir/running ]] || fail "nothing is installed or opened before that"
 [[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "status says it needs setup"
+touch "$test_dir/sudo-free"
+run_circle refresh >/dev/null
+grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "it sets itself up once that no longer takes a password"
+rm "$test_dir/sudo-free"
+: >"$test_dir/asked.log"
 run_circle sync open
 for attempt in {1..50}; do
   grep -q "^setsid" "$test_dir/asked.log" && break
@@ -185,7 +203,11 @@ done
 grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "~/Circle opens after setup, even if that failed"
 : >"$test_dir/sudo.log"
 run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
-[[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
+[[ $(grep -c "^ufw allow .*port 22737.*'omarchy-circle-sync'" "$test_dir/ufw-rules") == "3" ]] && grep -qxF "$not_ours" "$test_dir/ufw-rules" ||
+  fail "setup opens the port for the tailnet and private networks, and leaves other rules alone" "$(<"$test_dir/ufw-rules")"
+echo "$not_ours" >"$test_dir/ufw-rules"
+run_circle sync setup >/dev/null
+[[ $(wc -l <"$test_dir/ufw-rules") == "4" ]] || fail "setup opens the port again after the firewall was reset" "$(<"$test_dir/ufw-rules")"
 pass "the first machine sets Sync up"
 
 [[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"
@@ -205,6 +227,11 @@ higher_id="ZZZZZZZ-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
 shares nyc-a2 "$host_key" 6 "$higher_id" >/dev/null
 grep -A1 "<device id=\"$higher_id\" name=\"nyc-a2\"" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
   fail "only one machine of a pair dials the other" "$(<"$st_cfg")"
+jq '.self |= del(.lan_host, .tailscale_ip)' "$cfg" >"$cfg.new"
+mv "$cfg.new" "$cfg"
+run_circle sync reconcile
+grep -A1 "<device id=\"$higher_id\" name=" "$st_cfg" | grep "<address>tcp://100.121.105.104:22737</address>" >/dev/null ||
+  fail "a machine the others have no address for dials them instead" "$(<"$st_cfg")"
 shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
 for setting in globalAnnounceEnabled localAnnounceEnabled relaysEnabled natEnabled; do
   grep -q "<$setting>false</$setting>" "$st_cfg" || fail "config.xml turns off $setting"
@@ -258,9 +285,20 @@ case "\${!#}" in
 esac
 STUB
 chmod +x "$test_dir/bin/curl"
+sed -i 's/"needTotalItems":2/"needTotalItems":0/; s/"connected":true/"connected":false/' "$test_dir/bin/curl"
+[[ $(run_circle sync status --json | jq -r .summary) == "no machines connected" ]] || fail "it doesn't say up to date with nobody to compare with"
+sed -i 's/"needTotalItems":0/"needTotalItems":2/; s/"connected":false/"connected":true/' "$test_dir/bin/curl"
 run_circle sync status --json | jq -e '.summary == "2 pending" and .peers[0].status == "connected"' >/dev/null ||
   fail "a connection doesn't mean both folders are up to date"
 pass "peer status reports the connection separately from pending files"
+
+# Removing its package doesn't stop a Syncthing that's running.
+ln -s /usr/bin/false "$test_dir/bin/omarchy-cmd-present"
+run_circle sync reconcile
+rm "$test_dir/bin/omarchy-cmd-present"
+[[ ! -e $test_dir/running && ! -e $st_cfg ]] || fail "Syncthing stops with its package gone"
+run_circle sync reconcile
+pass "a Syncthing without its package lets nobody in"
 
 # A missing ~/Circle must stay an error until someone opens it.
 printf '#!/bin/bash\nexec sleep 3\n' >"$test_dir/bin/xdg-open"
@@ -288,7 +326,7 @@ touch "$test_dir/sudo-free"
 touch "$test_dir/disable-fails"
 ! run_circle sync reconcile 2>/dev/null || fail "a failed disable is reported"
 rm "$test_dir/disable-fails"
-[[ ! -e $sync_home/port-open && $(grep -c "^ufw --force delete allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "the port closes with the last machine" "$(<"$test_dir/sudo.log")"
+[[ ! -e $sync_home/port-open && $(<"$test_dir/ufw-rules") == "$not_ours" ]] || fail "the port closes with the last machine" "$(<"$test_dir/ufw-rules")"
 touch "$sync_home/index-v2"
 mv "$HOME/Circle" "$HOME/old"
 run_circle sync open
