@@ -55,7 +55,8 @@ quoted_font_name=${quoted_font_name//\"/\\\"}
 quoted_sed_font_name=$(sed_escape "$quoted_font_name")
 
 if [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-  sed --follow-symlinks -i "s/family = \".*\"/family = \"$quoted_sed_font_name\"/g" ~/.config/alacritty/alacritty.toml
+  # Match only the family's own string: the stock config keeps style on the same line.
+  sed --follow-symlinks -i -E "s/family = \"([^\"\\\\]|\\\\.)*\"/family = \"$quoted_sed_font_name\"/g" ~/.config/alacritty/alacritty.toml
 fi
 
 if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
