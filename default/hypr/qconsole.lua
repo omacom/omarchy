@@ -55,6 +55,9 @@ local function cover(side, bottom)
 
   hl.workspace_rule({
     workspace = CONSOLE,
+    -- Keep the console off dwindle so the global single_window_aspect_ratio
+    -- toggle cannot clamp the single-window 2:1 panel into a square.
+    layout = "master",
     gaps_in = 0,
     gaps_out = { top = 0, right = side, bottom = bottom, left = side },
 
