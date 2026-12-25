@@ -19,7 +19,7 @@ expect() {
   local description="$1" expected="$2" iface="$3" action="$4" name
   shift 4
   rm -rf "$tmpdir/net"
-  mkdir -p "$tmpdir/net/wlan0/device" "$tmpdir/net/$iface"
+  mkdir -p "$tmpdir/net/eth0/device" "$tmpdir/net/wlan0/device" "$tmpdir/net/$iface"
   for name in "$@"; do mkdir -p "$tmpdir/net/$name"; done
   : >"$tmpdir/calls"
   PATH="$path" OMARCHY_SYS_CLASS_NET="$tmpdir/net" /bin/bash "$hook" "$iface" "$action"
@@ -34,7 +34,10 @@ expect "the check comes back with Proton's last interface gone" true pvpnksintrf
 expect "the check is off while the kill switch is up" false pvpnksintrf0 up
 expect "Wi-Fi coming up repairs a check left off" true wlan0 up
 expect "Wi-Fi coming up under a permanent kill switch leaves it off" "" wlan0 up pvpnksintrf1
+DEVICE_IFACE=eth0 expect "PPPoE repairs the check through its Ethernet device" true ppp0 up
 expect "virtual links do not repair the check" "" docker0 up
 
 path="$tmpdir/bin"
 expect "without Proton installed the check is left alone" "" wlan0 up
+expect "a matching interface alone cannot disable checks" "" proton0 up
+expect "a matching interface alone cannot enable checks" "" proton0 down
