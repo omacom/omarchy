@@ -33,6 +33,24 @@ omarchy display text size 14
 
 That takes a pixel size between 9 and 20, and moves the Omarchy shell, GTK applications, and your terminal together, so the whole desktop stays in proportion. Run it without an argument to see where you're at, and `omarchy display text size reset` to go back to the default. Foot is the one straggler: it has no way to reload its config, so running terminals keep their old size until you open a new one.
 
+### Recovering a monitor that loses power
+
+Most monitors drop their hotplug signal when they lose power, and Hyprland removes the output by itself. Some monitors keep the signal high, so Hyprland keeps treating the dark screen as an active display and windows disappear onto it.
+
+If your monitor supports DDC/CI power reporting, Omarchy can poll its power state, move windows back to another active display when it goes dark, and restore the saved layout when it returns. This is opt-in because it has to poll DDC/CI; enable it with:
+
+```
+omarchy toggle monitor-power-guard on
+```
+
+Turn it off with `omarchy toggle monitor-power-guard off`. The guard only runs while an external display is active and the session is awake. It polls every 5 seconds by default; to check more often, set `MONITOR_POWER_GUARD_INTERVAL=2` in a systemd drop-in for the user service. A failed DDC read is inconclusive unless DDC has worked before and the monitor stays unreachable for a sustained window (20 seconds by default, adjustable with `MONITOR_POWER_GUARD_UNREACHABLE_WINDOW`); those failures are treated as a power loss. Timeout fallback also waits through a resume grace period so a waking monitor is not disabled while its DDC bus is still coming up. If DDC/CI has never worked for a display, the guard leaves it alone and notifies you once instead of guessing.
+
+The guard uses the monitor's EDID and Hyprland description to recognize it after an outage. An unreadable EDID or a changed description does not let a replacement monitor inherit the old display's layout or DDC history. A replacement display on the same port is released with the safe layout, even if it has no DDC/CI support.
+
+The guard never disables the last active display. If no other display is active, for example in external-only mode with the laptop panel disabled, it leaves the monitor alone rather than guessing at a fallback. Turning the guard off restores any display it disabled; if an enabled display cannot be restored yet, the saved state and opt-in flag stay in place so you can retry. A monitor that is simply absent is released.
+
+This doesn't help a monitor that drops its hotplug signal, because Hyprland already handles that case.
+
 ### Controlling brightness
 
 Monitor brightness is controlled by the dedicated function keys for brightness up/down. Hold `Shift` while pressing them to go to maximum or minimum brightness. The keys control the display you're focused on, so external monitors are adjusted the same way as the laptop screen, either through a kernel backlight the monitor exposes or over DDC/CI (the standard for controlling a monitor over its cable).

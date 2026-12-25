@@ -1,0 +1,1219 @@
+#!/bin/bash
+
+# omarchy:summary=Move windows off external monitors that lose power
+# omarchy:hidden=true
+
+# Some monitors keep their hotplug line high after they lose power. Hyprland
+# then keeps the output enabled even though nothing is being displayed, and
+# windows disappear onto the dark screen. Probe the monitor's DDC/CI power
+# state, disable the output after a confirmed loss, and restore the saved
+# layout when the monitor answers again.
+#
+# There is no hotplug event for this failure, so polling is the only signal
+# available. Keep the interval conservative and make the service opt-in: most
+# desktops never need it.
+
+set -uo pipefail
+umask 077
+
+INTERVAL=${MONITOR_POWER_GUARD_INTERVAL:-5}
+CONFIRM_DELAY=${MONITOR_POWER_GUARD_CONFIRM_DELAY:-0.5}
+DDC_TIMEOUT=${MONITOR_POWER_GUARD_DDC_TIMEOUT:-1}
+DDC_SLEEP=${MONITOR_POWER_GUARD_DDC_SLEEP:-0.1}
+RESUME_GRACE=${MONITOR_POWER_GUARD_RESUME_GRACE:-5}
+UNREACHABLE_WINDOW=${MONITOR_POWER_GUARD_UNREACHABLE_WINDOW:-20}
+LOCK_WAIT=${MONITOR_POWER_GUARD_LOCK_WAIT:-10}
+
+readonly DRM_PATH=${OMARCHY_DRM_PATH:-/sys/class/drm}
+readonly STATE_ROOT=${MONITOR_POWER_GUARD_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-power-guard}
+readonly SUSPENDED_DIR=$STATE_ROOT/suspended
+readonly DDC_OK_DIR=$STATE_ROOT/ddc-ok
+readonly RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+readonly LOCK_FILE=$RUNTIME_DIR/omarchy-monitor-power-guard.lock
+
+MODE=run
+MONITORS=
+DDC_STATUS=
+DDC_KIND=
+DDC_DETAIL=
+LAST_TICK=0
+LAST_DPMS_ON=0
+DPMS_UNTIL=0
+RESUME_UNTIL=0
+
+declare -A RESTORE_UNTIL=()
+declare -A NO_FALLBACK_UNTIL=()
+declare -A UNSUPPORTED_NOTIFIED=()
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-hyprland-monitor-power-guard [--once] [--restore-all]
+
+Without an option, watch external displays until the service is stopped.
+  --once         Run one check and exit.
+  --restore-all  Restore every saved output and clear the guard's state. Used
+                 when the feature is turned off.
+EOF
+}
+
+log() {
+  printf '%s omarchy-monitor-power-guard: %s\n' "$(date '+%F %T')" "$*"
+}
+
+die() {
+  log "$*" >&2
+  exit 1
+}
+
+is_number() {
+  [[ $1 =~ ^[0-9]+([.][0-9]+)?$ ]]
+}
+
+positive_number() {
+  is_number "$1" && awk -v n="$1" 'BEGIN { exit !(n > 0) }'
+}
+
+is_int() {
+  [[ $1 =~ ^[0-9]+$ ]]
+}
+
+validate_config() {
+  is_int "$INTERVAL" && (( INTERVAL >= 1 )) || die "MONITOR_POWER_GUARD_INTERVAL must be a positive integer"
+  is_number "$CONFIRM_DELAY" || die "MONITOR_POWER_GUARD_CONFIRM_DELAY must be a number"
+  positive_number "$DDC_TIMEOUT" || die "MONITOR_POWER_GUARD_DDC_TIMEOUT must be a positive number"
+  positive_number "$DDC_SLEEP" || die "MONITOR_POWER_GUARD_DDC_SLEEP must be a positive number"
+  is_int "$RESUME_GRACE" || die "MONITOR_POWER_GUARD_RESUME_GRACE must be an integer"
+  is_int "$UNREACHABLE_WINDOW" || die "MONITOR_POWER_GUARD_UNREACHABLE_WINDOW must be a non-negative integer"
+  is_int "$LOCK_WAIT" || die "MONITOR_POWER_GUARD_LOCK_WAIT must be an integer"
+}
+
+sanitize_restore_config() {
+  is_int "$INTERVAL" && (( INTERVAL >= 1 )) || INTERVAL=5
+  is_number "$CONFIRM_DELAY" || CONFIRM_DELAY=0.5
+  positive_number "$DDC_TIMEOUT" || DDC_TIMEOUT=1
+  positive_number "$DDC_SLEEP" || DDC_SLEEP=0.1
+  is_int "$RESUME_GRACE" || RESUME_GRACE=5
+  is_int "$UNREACHABLE_WINDOW" || UNREACHABLE_WINDOW=20
+  is_int "$LOCK_WAIT" || LOCK_WAIT=10
+}
+
+refresh_signature() {
+  local lock="" candidate best_mtime=-1 mtime
+  # Glob instead of piping ls through head: with pipefail, a SIGPIPE from
+  # head can fail the pipeline even though the assignment already happened.
+  for candidate in "$RUNTIME_DIR"/hypr/*/hyprland.lock; do
+    [[ -e $candidate ]] || continue
+    mtime=$(stat -c %Y -- "$candidate" 2>/dev/null) || continue
+    if (( mtime > best_mtime )); then
+      best_mtime=$mtime
+      lock=$candidate
+    fi
+  done
+  [[ -n $lock ]] || return 1
+  export HYPRLAND_INSTANCE_SIGNATURE=${lock%/hyprland.lock}
+  HYPRLAND_INSTANCE_SIGNATURE=${HYPRLAND_INSTANCE_SIGNATURE##*/}
+}
+
+hyprctl_safe() {
+  timeout 5 hyprctl "$@"
+}
+
+load_monitors() {
+  local attempt
+  for attempt in 1 2 3; do
+    MONITORS=$(hyprctl_safe monitors all -j 2>/dev/null) || MONITORS=
+    if [[ -n $MONITORS ]] && jq -e . >/dev/null 2>&1 <<<"$MONITORS"; then
+      return 0
+    fi
+    refresh_signature || true
+    sleep 0.2
+  done
+  MONITORS=
+  return 1
+}
+
+hyprland_running() {
+  local runtime=${XDG_RUNTIME_DIR:-/run/user/$UID} lock signature=${HYPRLAND_INSTANCE_SIGNATURE:-}
+
+  [[ -n $runtime ]] || return 1
+  if [[ -n $signature && -e $runtime/hypr/$signature/hyprland.lock ]]; then
+    return 0
+  fi
+  for lock in "$runtime"/hypr/*/hyprland.lock; do
+    [[ -e $lock ]] && return 0
+  done
+  return 1
+}
+
+monitor_json() {
+  local output=$1
+  [[ -n $MONITORS ]] || return 1
+  jq -c --arg output "$output" 'first(.[] | select(.name == $output)) // empty' <<<"$MONITORS" 2>/dev/null
+}
+
+monitor_live() {
+  local output=$1 monitor
+  monitor=$(monitor_json "$output") || return 1
+  [[ -n $monitor ]] || return 1
+  jq -e '(.disabled // false) != true and (.width // 0) > 0 and (.height // 0) > 0 and .dpmsStatus == true' \
+    <<<"$monitor" >/dev/null 2>&1
+}
+
+any_dpms_on() {
+  jq -e 'any(.[]; ((.name | test("^(HEADLESS-|FALLBACK)")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true and .dpmsStatus == true)' \
+    <<<"$MONITORS" >/dev/null 2>&1
+}
+
+any_output_enabled() {
+  jq -e 'any(.[]; ((.name | test("^(HEADLESS-|FALLBACK)")) | not) and ((.mirrorOf // "none") == "none") and (.disabled // false) != true)' \
+    <<<"$MONITORS" >/dev/null 2>&1
+}
+
+other_live_output_count() {
+  local output=$1
+  jq -r --arg output "$output" '
+    [ .[]
+      | select(.name != $output)
+      | select((.name | test("^(HEADLESS-|FALLBACK)")) | not)
+      | select((.disabled // false) != true and (.width // 0) > 0 and (.height // 0) > 0 and .dpmsStatus == true)
+      | select((.mirrorOf // "none") == "none")
+    ] | length' <<<"$MONITORS" 2>/dev/null
+}
+
+external_outputs() {
+  jq -r '.[] | select((.name | test("^(eDP|LVDS|DSI|HEADLESS-|FALLBACK)")) | not) | select((.disabled // false) != true) | select((.mirrorOf // "none") == "none") | .name' \
+    <<<"$MONITORS" 2>/dev/null
+}
+
+safe_output() {
+  [[ $1 =~ ^[A-Za-z0-9._-]+$ ]]
+}
+
+state_file() {
+  printf '%s/%s.json\n' "$SUSPENDED_DIR" "$1"
+}
+
+state_exists() {
+  local file
+  file=$(state_file "$1")
+  [[ -s $file ]] && jq -e . "$file" >/dev/null 2>&1
+}
+
+state_get() {
+  local output=$1 query=$2 file
+  file=$(state_file "$output")
+  jq -r "$query" "$file" 2>/dev/null
+}
+
+clear_state() {
+  rm -f "$(state_file "$1")"
+  clear_unreachable "$1"
+}
+
+write_state() {
+  local output=$1 reason=$2 config=$3 edid=$4 description=$5 file temporary
+  file=$(state_file "$output")
+  mkdir -p "$SUSPENDED_DIR" || return 1
+  temporary=$(mktemp "$file.tmp.XXXXXX") || return 1
+
+  if jq -n \
+    --arg output "$output" \
+    --arg saved_at "$(date -Is)" \
+    --arg reason "$reason" \
+    --argjson config "$config" \
+    --arg edid "$edid" \
+    --arg description "$description" \
+    '{output: $output, saved_at: $saved_at, reason: $reason, edid: $edid, description: $description, config: $config}' >"$temporary" 2>/dev/null; then
+    mv -f "$temporary" "$file"
+  else
+    rm -f "$temporary"
+    return 1
+  fi
+}
+
+drm_dir() {
+  local output=$1 directory status fallback=""
+  # On multi-GPU machines the same connector name can exist on several
+  # cards; only the connected one describes the live display. Prefer it.
+  for directory in "$DRM_PATH"/card*-"$output"; do
+    [[ -d $directory ]] || continue
+    fallback=${fallback:-$directory}
+    if [[ -r $directory/status ]] && IFS= read -r status <"$directory/status" && [[ $status == "connected" ]]; then
+      printf '%s\n' "$directory"
+      return 0
+    fi
+  done
+  [[ -n $fallback ]] || return 1
+  printf '%s\n' "$fallback"
+}
+
+drm_status() {
+  local output=$1 directory status
+  directory=$(drm_dir "$output") || {
+    printf 'unknown\n'
+    return 1
+  }
+
+  if [[ -r $directory/status ]] && IFS= read -r status <"$directory/status"; then
+    printf '%s\n' "$status"
+  else
+    printf 'unknown\n'
+    return 1
+  fi
+}
+
+drm_edid_hash() {
+  local output=$1 directory file
+  directory=$(drm_dir "$output") || return 1
+  file=$directory/edid
+  [[ -s $file ]] || return 1
+  md5sum "$file" 2>/dev/null | awk '{print $1}'
+}
+
+monitor_description() {
+  local output=$1 monitor
+  monitor=$(monitor_json "$output" 2>/dev/null) || return 1
+  jq -r '.description // empty' <<<"$monitor" 2>/dev/null
+}
+
+identity_for() {
+  local output=$1 edid description desc_hash
+  edid=$(drm_edid_hash "$output" 2>/dev/null) || edid=""
+  description=$(monitor_description "$output" 2>/dev/null) || description=""
+  desc_hash=""
+  if [[ -n $description ]]; then
+    desc_hash=$(printf '%s' "$description" | md5sum | awk '{print $1}')
+  fi
+
+  # Keep the description alongside the EDID so an unreadable EDID during an
+  # outage still cannot make a replacement monitor look like the old one.
+  if [[ -n $edid ]]; then
+    if [[ -n $desc_hash ]]; then
+      printf 'edid:%s desc:%s\n' "$edid" "$desc_hash"
+    else
+      printf 'edid:%s\n' "$edid"
+    fi
+    return 0
+  fi
+
+  [[ -n $desc_hash ]] || return 1
+  printf 'desc:%s\n' "$desc_hash"
+}
+
+state_identity_relation() {
+  local output=$1 saved_edid saved_description current_edid current_description
+  saved_edid=$(state_get "$output" '.edid // ""')
+  saved_description=$(state_get "$output" '.description // ""')
+  if [[ -z $saved_edid && -z $saved_description ]]; then
+    printf 'unknown\n'
+    return
+  fi
+
+  current_edid=$(drm_edid_hash "$output" 2>/dev/null) || current_edid=""
+  current_description=$(monitor_description "$output" 2>/dev/null) || current_description=""
+
+  if [[ -n $saved_edid && -n $current_edid ]]; then
+    if [[ $saved_edid == "$current_edid" ]]; then
+      printf 'same\n'
+    else
+      printf 'mismatch\n'
+    fi
+    return
+  fi
+
+  if [[ -n $saved_description && -n $current_description ]]; then
+    if [[ $saved_description == "$current_description" ]]; then
+      printf 'same\n'
+    else
+      printf 'mismatch\n'
+    fi
+    return
+  fi
+
+  printf 'unknown\n'
+}
+
+ddc_bus() {
+  local output=$1 directory link resolved base
+  directory=$(drm_dir "$output") || return 1
+  link=$directory/ddc
+  [[ -e $link ]] || return 1
+  resolved=$(readlink -f "$link") || return 1
+  base=${resolved##*/}
+  [[ $base =~ ^i2c-([0-9]+)$ ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+ddc_marker_file() {
+  printf '%s/%s\n' "$DDC_OK_DIR" "$1"
+}
+
+unreachable_file() {
+  printf '%s/omarchy-monitor-power-guard-unreachable-%s\n' "$RUNTIME_DIR" "$1"
+}
+
+clear_unreachable() {
+  rm -f "$(unreachable_file "$1")" 2>/dev/null || true
+}
+
+clear_all_unreachable() {
+  local file
+  for file in "$RUNTIME_DIR"/omarchy-monitor-power-guard-unreachable-*; do
+    [[ -e $file ]] && rm -f "$file" 2>/dev/null || true
+  done
+}
+
+unreachable_since() {
+  local output=$1 file now identity saved_since saved_identity
+  file=$(unreachable_file "$output")
+  now=$EPOCHSECONDS
+  identity=$(identity_for "$output" 2>/dev/null) || identity=""
+  if [[ -s $file ]]; then
+    saved_since=
+    saved_identity=
+    read -r saved_since saved_identity <"$file" || true
+    if is_int "${saved_since:-}" && [[ ${saved_identity:-} == "$identity" ]]; then
+      printf '%s\n' "$saved_since"
+      return 0
+    fi
+  fi
+  printf '%s %s\n' "$now" "$identity" >"$file" 2>/dev/null || true
+  printf '%s\n' "$now"
+}
+
+timeout_failure_sustained() {
+  local output=$1 since
+  since=$(unreachable_since "$output") || return 1
+  (( EPOCHSECONDS - since >= UNREACHABLE_WINDOW ))
+}
+
+resume_grace_active() {
+  (( EPOCHSECONDS < RESUME_UNTIL ))
+}
+
+mark_ddc_ok() {
+  local output=$1 identity file saved
+  identity=$(identity_for "$output") || return 0
+  [[ -n $identity ]] || return 0
+  file=$(ddc_marker_file "$output")
+  if [[ -s $file ]]; then
+    saved=$(cat "$file" 2>/dev/null) || saved=""
+    [[ $saved == "$identity" ]] && return 0
+  fi
+  mkdir -p "$DDC_OK_DIR" 2>/dev/null || return 0
+  printf '%s\n' "$identity" >"$file" 2>/dev/null || true
+}
+
+ddc_known() {
+  local output=$1 file saved saved_edid saved_desc token current_edid current_description current_hash
+  file=$(ddc_marker_file "$output")
+  [[ -s $file ]] || return 1
+  saved=$(cat "$file" 2>/dev/null) || return 1
+  [[ -n $saved ]] || return 1
+  saved_edid=
+  saved_desc=
+  for token in $saved; do
+    case $token in
+      edid:*) saved_edid=${token#edid:} ;;
+      desc:*) saved_desc=${token#desc:} ;;
+    esac
+  done
+
+  current_edid=$(drm_edid_hash "$output" 2>/dev/null) || current_edid=""
+  current_description=$(monitor_description "$output" 2>/dev/null) || current_description=""
+  current_hash=""
+  if [[ -n $current_description ]]; then
+    current_hash=$(printf '%s' "$current_description" | md5sum | awk '{print $1}')
+  fi
+
+  # A readable EDID mismatch proves a replacement. When the EDID is unreadable
+  # during an outage, the recorded description must still match; an old marker
+  # with neither a usable EDID nor a matching description is not known.
+  if [[ -n $saved_edid && -n $current_edid ]]; then
+    [[ $saved_edid == "$current_edid" ]]
+    return
+  fi
+  if [[ -n $saved_desc && -n $current_hash ]]; then
+    [[ $saved_desc == "$current_hash" ]]
+    return
+  fi
+  return 1
+}
+
+ddc_failure() {
+  case $DDC_KIND in
+    timeout | comm | no_device) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+probe_power() {
+  local bus=$1 output=$2 text rc detail current
+  DDC_STATUS=error
+  DDC_KIND=
+  DDC_DETAIL=
+
+  text=$(LC_ALL=C timeout -k 1 "$DDC_TIMEOUT" ddcutil --bus "$bus" --skip-ddc-checks \
+    --sleep-multiplier "$DDC_SLEEP" --maxtries 1,1,1 getvcp D6 --brief 2>&1)
+  rc=$?
+  detail=$(tr '\n' ' ' <<<"$text" | sed 's/[[:space:]]\+/ /g; s/^ //; s/ $//')
+
+  if (( rc != 0 )); then
+    if (( rc == 124 || rc == 137 )); then
+      DDC_KIND=timeout
+      DDC_DETAIL="timeout after ${DDC_TIMEOUT}s"
+    else
+      DDC_DETAIL=$detail
+      case $detail in
+        *"Permission denied"* | *EACCES*) DDC_KIND=permission ;;
+        *"Device or resource busy"* | *flock* | *"Max wait time"* | *EBUSY*) DDC_KIND=busy ;;
+        *"does not exist"*) DDC_KIND=no_bus ;;
+        *"ENXIO"* | *"No such device"* | *"Unable to open"*) DDC_KIND=no_device ;;
+        *"VCP D6 ERR"* | *"DDC communication failed"* | *"No monitor detected"* | *checksum* | *NAK*) DDC_KIND=comm ;;
+        *) DDC_KIND=other ;;
+      esac
+    fi
+    return 1
+  fi
+
+  current=$(awk '
+    $1 == "VCP" && toupper($2) == "D6" {
+      for (i = 3; i <= NF; i++) {
+        if ($i == "SNC" || $i == "C" || $i == "NC") continue
+        if ($i ~ /^([xX]|0[xX])[0-9a-fA-F]+$/ || $i ~ /^[0-9]+$/) {
+          print $i
+          exit
+        }
+      }
+    }' <<<"$text")
+
+  if [[ -z $current ]]; then
+    DDC_KIND=parse
+    DDC_DETAIL=$detail
+    return 1
+  fi
+
+  if [[ $current =~ ^0?[xX]([0-9a-fA-F]+)$ ]]; then
+    current=$((16#${BASH_REMATCH[1]}))
+  elif [[ $current =~ ^[0-9]+$ ]]; then
+    current=$((10#$current))
+  else
+    DDC_KIND=parse
+    DDC_DETAIL="unparsed D6 value: $current"
+    return 1
+  fi
+
+  DDC_DETAIL=$(printf 'D6=0x%02x' "$current")
+
+  case $current in
+    1)
+      mark_ddc_ok "$output"
+      DDC_STATUS=on
+      return 0
+      ;;
+    2 | 3 | 4 | 5)
+      mark_ddc_ok "$output"
+      DDC_STATUS=off
+      return 0
+      ;;
+    *)
+      DDC_STATUS=error
+      DDC_KIND=other
+      DDC_DETAIL=$(printf 'D6=0x%02x (unexpected)' "$current")
+      return 1
+      ;;
+  esac
+}
+
+notify() {
+  local title=$1 body=${2-}
+  if [[ -n $body ]]; then
+    timeout 3 omarchy-notification-send -g 󰍹 -u low "$title" "$body" >/dev/null 2>&1 || true
+  else
+    timeout 3 omarchy-notification-send -g 󰍹 -u low "$title" >/dev/null 2>&1 || true
+  fi
+}
+
+capture_config() {
+  local monitor=$1
+  jq -c '
+    . as $monitor
+    | ($monitor.width // 0) as $width
+    | ($monitor.height // 0) as $height
+    | ($monitor.refreshRate // 0) as $refresh
+    | {
+        mode: (
+          [ ($monitor.availableModes // [])[]
+            | capture("(?<width>[0-9]+)x(?<height>[0-9]+)@(?<hz>[0-9.]+)Hz")?
+            | select((.width | tonumber) == $width and (.height | tonumber) == $height)
+            | . + {distance: (((.hz | tonumber) - $refresh) | fabs)}
+          ]
+          | sort_by(.distance)
+          | .[0]
+          | if . == null then "" else (.width + "x" + .height + "@" + (.hz | sub("\\.0+$"; ""))) end
+        ),
+        position: ((($monitor.x // 0) | tostring) + "x" + (($monitor.y // 0) | tostring)),
+        scale: ($monitor.scale // 1),
+        transform: ($monitor.transform // 0),
+        vrr: (if ($monitor.vrr // false) then 1 else 0 end),
+        cm: ($monitor.colorManagementPreset // ""),
+        sdrbrightness: ($monitor.sdrBrightness // 0),
+        sdrsaturation: ($monitor.sdrSaturation // 0)
+      }' <<<"$monitor" 2>/dev/null
+}
+
+safe_config() {
+  local monitor=$1 scale
+  scale=$(jq -r '.scale // 1' <<<"$monitor" 2>/dev/null)
+  is_number "$scale" && positive_number "$scale" || scale=1
+  jq -n --argjson scale "$scale" \
+    '{mode: "preferred", position: "auto", scale: $scale, transform: 0, vrr: 0, cm: "", sdrbrightness: 0, sdrsaturation: 0}'
+}
+
+restore_config_for() {
+  local output=$1 monitor=$2 relation config
+  relation=$(state_identity_relation "$output")
+  if [[ $relation != "same" ]]; then
+    safe_config "$monitor"
+    return
+  fi
+
+  config=$(state_get "$output" '.config // {}')
+  if jq -e '((.mode // "") | length) > 0' <<<"$config" >/dev/null 2>&1; then
+    printf '%s\n' "$config"
+  else
+    safe_config "$monitor"
+  fi
+}
+
+restore_lua_for() {
+  local output=$1 config=$2 mode position scale transform vrr cm sdrbrightness sdrsaturation
+  local transform_part= vrr_part= cm_part= brightness_part= saturation_part=
+  mode=$(jq -r '.mode // empty' <<<"$config" 2>/dev/null)
+  position=$(jq -r '.position // empty' <<<"$config" 2>/dev/null)
+  scale=$(jq -r '.scale // 1' <<<"$config" 2>/dev/null)
+  transform=$(jq -r '.transform // 0' <<<"$config" 2>/dev/null)
+  vrr=$(jq -r '.vrr // 0' <<<"$config" 2>/dev/null)
+  cm=$(jq -r '.cm // empty' <<<"$config" 2>/dev/null)
+  sdrbrightness=$(jq -r '.sdrbrightness // 0' <<<"$config" 2>/dev/null)
+  sdrsaturation=$(jq -r '.sdrsaturation // 0' <<<"$config" 2>/dev/null)
+
+  [[ -n $mode ]] || mode=preferred
+  [[ -n $position ]] || position=auto
+  [[ $mode =~ ^[A-Za-z0-9._@+-]+$ ]] || mode=preferred
+  [[ $position =~ ^(auto|-?[0-9]+x-?[0-9]+)$ ]] || position=auto
+  is_number "$scale" && positive_number "$scale" || scale=1
+  is_int "$transform" || transform=0
+  [[ $vrr == 0 || $vrr == 1 ]] || vrr=0
+  [[ $cm =~ ^[A-Za-z0-9_-]+$ ]] || cm=""
+  is_number "$sdrbrightness" || sdrbrightness=0
+  is_number "$sdrsaturation" || sdrsaturation=0
+  (( transform != 0 )) && transform_part=", transform = $transform"
+  (( vrr != 0 )) && vrr_part=", vrr = $vrr"
+  [[ -n $cm ]] && cm_part=", cm = \"$cm\""
+  positive_number "$sdrbrightness" && brightness_part=", sdrbrightness = $sdrbrightness"
+  positive_number "$sdrsaturation" && saturation_part=", sdrsaturation = $sdrsaturation"
+
+  printf 'hl.monitor({ output = "%s", mode = "%s", position = "%s", scale = %s%s%s%s%s%s, disabled = false })\n' \
+    "$output" "$mode" "$position" "$scale" "$transform_part" "$vrr_part" "$cm_part" "$brightness_part" "$saturation_part"
+}
+
+wait_for_disabled() {
+  local output=$1 attempt monitor
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    load_monitors || true
+    monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+    if [[ -z $monitor ]] || jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+wait_for_live() {
+  local output=$1 attempt
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    load_monitors || true
+    monitor_live "$output" && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+ddc_verified_on() {
+  local output=$1 bus
+  DDC_STATUS=error
+  DDC_KIND=
+  DDC_DETAIL=
+  monitor_live "$output" || return 1
+  bus=$(ddc_bus "$output" 2>/dev/null) || return 1
+  probe_power "$bus" "$output" || return 1
+  [[ $DDC_STATUS == "on" ]]
+}
+
+disable_existing() {
+  local output=$1 now other
+  safe_output "$output" || return 0
+  load_monitors || return 0
+  any_dpms_on || return 0
+  now=$EPOCHSECONDS
+  other=$(other_live_output_count "$output") || other=0
+  is_int "$other" || other=0
+  if (( other <= 0 )); then
+    RESTORE_UNTIL[$output]=$((now + 60))
+    log "refusing to disable $output: no other active display is available"
+    return 0
+  fi
+  hyprctl_safe eval "hl.monitor({ output = \"$output\", disabled = true })" >/dev/null 2>&1 || true
+  wait_for_disabled "$output" || true
+  RESTORE_UNTIL[$output]=$((now + 10))
+  log "disabled $output again while its monitor is dark"
+}
+
+disable_output() {
+  local output=$1 reason=$2 monitor config edid description other now
+  safe_output "$output" || return 1
+
+  # The probes before this point may have taken several seconds. Re-read the
+  # monitor list so the fallback and DPMS checks cannot act on a stale snapshot.
+  load_monitors || {
+    log "could not refresh the monitor list before disabling $output"
+    return 0
+  }
+  monitor=$(monitor_json "$output") || return 1
+  [[ -n $monitor ]] || return 1
+
+  if ! any_dpms_on; then
+    log "session is DPMS-off; not moving windows off $output"
+    return 0
+  fi
+
+  other=$(other_live_output_count "$output") || other=0
+  is_int "$other" || other=0
+  if (( other <= 0 )); then
+    now=$EPOCHSECONDS
+    NO_FALLBACK_UNTIL[$output]=$((now + 60))
+    log "refusing to disable $output: no other active display is available"
+    return 0
+  fi
+
+  config=$(capture_config "$monitor" 2>/dev/null) || config=""
+  if [[ -z $config ]] || ! jq -e '((.mode // "") | length) > 0' <<<"$config" >/dev/null 2>&1; then
+    config=$(safe_config "$monitor")
+  fi
+  edid=$(drm_edid_hash "$output" 2>/dev/null) || edid=""
+  description=$(jq -r '.description // empty' <<<"$monitor" 2>/dev/null) || description=""
+
+  write_state "$output" "$reason" "$config" "$edid" "$description" || {
+    log "could not save state for $output; leaving it enabled"
+    return 1
+  }
+
+  if ! hyprctl_safe eval "hl.monitor({ output = \"$output\", disabled = true })" >/dev/null 2>&1; then
+    load_monitors || true
+    monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+    if [[ -z $monitor ]] || jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+      log "could not confirm the disable of $output, but it is disabled; keeping its saved state"
+      clear_unreachable "$output"
+      return 0
+    fi
+    clear_state "$output"
+    log "could not disable $output"
+    return 1
+  fi
+
+  if wait_for_disabled "$output"; then
+    log "disabled $output (reason: $reason); windows moved to another display"
+    clear_unreachable "$output"
+    if [[ $reason == "unreachable" ]]; then
+      notify "$(omarchy-i18n monitor.powerGuardLost)" "$(omarchy-i18n monitor.powerGuardLostBody)"
+    else
+      notify "$(omarchy-i18n monitor.powerGuardTurnedOff)" "$(omarchy-i18n monitor.powerGuardLostBody)"
+    fi
+    return 0
+  fi
+
+  # wait_for_disabled can time out even though Hyprland applied the change just
+  # after the last poll. Re-read once before discarding the state: a disabled
+  # output with no state file has no way back.
+  load_monitors || true
+  monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+  if [[ -z $monitor ]] || jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+    log "could not observe the disable of $output, but it is disabled; keeping its saved state"
+    clear_unreachable "$output"
+    return 0
+  fi
+
+  clear_state "$output"
+  log "could not disable $output; leaving it enabled"
+  return 1
+}
+
+disable_suspended() {
+  local output=$1 monitor bus since
+  safe_output "$output" || return 0
+  monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+  [[ -n $monitor ]] || return 0
+  if jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  bus=$(ddc_bus "$output" 2>/dev/null) || return 0
+  probe_power "$bus" "$output" || true
+  case $DDC_STATUS in
+    on)
+      restore_output "$output" || true
+      return 0
+      ;;
+    off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; leaving $output enabled while its monitor wakes"
+        return 0
+      fi
+      clear_unreachable "$output"
+      disable_existing "$output"
+      return 0
+      ;;
+    error)
+      if ! ddc_failure || ! ddc_known "$output"; then
+        clear_unreachable "$output"
+        log "DDC probe for enabled $output is inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+        return 0
+      fi
+      ;;
+  esac
+
+  if resume_grace_active; then
+    clear_unreachable "$output"
+    log "resume grace is active; leaving $output enabled while its monitor wakes"
+    return 0
+  fi
+
+  since=$(unreachable_since "$output") || since=$EPOCHSECONDS
+  sleep "$CONFIRM_DELAY"
+  probe_power "$bus" "$output" || true
+  case $DDC_STATUS in
+    on)
+      restore_output "$output" || true
+      return 0
+      ;;
+    off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; keeping $output enabled and its saved state"
+        return 0
+      fi
+      clear_unreachable "$output"
+      disable_existing "$output"
+      return 0
+      ;;
+    error)
+      if ! ddc_failure; then
+        clear_unreachable "$output"
+        log "confirmation for enabled $output is inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+        return 0
+      fi
+      ;;
+  esac
+
+  if (( EPOCHSECONDS - since >= UNREACHABLE_WINDOW )); then
+    clear_unreachable "$output"
+    disable_existing "$output"
+  else
+    log "DDC for $output has been unreachable for $((EPOCHSECONDS - since))s; keeping it enabled until failures span ${UNREACHABLE_WINDOW}s"
+  fi
+}
+
+restore_layout_for() {
+  local output=$1 monitor config lua safe
+  safe_output "$output" || return 1
+  state_exists "$output" || return 1
+  monitor=$(monitor_json "$output" 2>/dev/null) || return 1
+  [[ -n $monitor ]] || return 1
+
+  config=$(restore_config_for "$output" "$monitor")
+  lua=$(restore_lua_for "$output" "$config") || return 1
+  hyprctl_safe eval "$lua" >/dev/null 2>&1 || true
+
+  if ! wait_for_live "$output"; then
+    safe=$(safe_config "$monitor")
+    if [[ $config != "$safe" ]]; then
+      log "saved layout for $output did not take; trying the safe layout"
+      lua=$(restore_lua_for "$output" "$safe") || lua=""
+      if [[ -n $lua ]]; then
+        hyprctl_safe eval "$lua" >/dev/null 2>&1 || true
+        wait_for_live "$output" || true
+      fi
+    fi
+  fi
+
+  if ! monitor_live "$output"; then
+    log "could not restore $output; keeping its saved state"
+    RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+    return 1
+  fi
+  return 0
+}
+
+restore_output() {
+  local output=$1 other
+  restore_layout_for "$output" || return 1
+
+  if ! ddc_verified_on "$output"; then
+    if resume_grace_active; then
+      log "resume grace is active; keeping $output enabled and its saved state"
+      RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+      return 1
+    fi
+    if [[ $DDC_STATUS == "off" ]]; then
+      load_monitors || true
+      other=$(other_live_output_count "$output") || other=0
+      is_int "$other" || other=0
+      if (( other <= 0 )); then
+        log "not disabling $output again: no other active display is available"
+        RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 60))
+        return 1
+      fi
+      log "monitor $output is live but DDC says it is still off; disabling it again"
+      hyprctl_safe eval "hl.monitor({ output = \"$output\", disabled = true })" >/dev/null 2>&1 || true
+      wait_for_disabled "$output" || true
+      RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+    elif [[ $DDC_STATUS == "error" ]] && ddc_failure && ddc_known "$output" \
+      && ! resume_grace_active && timeout_failure_sustained "$output"; then
+      clear_unreachable "$output"
+      load_monitors || true
+      other=$(other_live_output_count "$output") || other=0
+      is_int "$other" || other=0
+      if (( other <= 0 )); then
+        log "not disabling $output again: no other active display is available"
+        RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 60))
+        return 1
+      fi
+      log "monitor $output is live but DDC remained unreachable for ${UNREACHABLE_WINDOW}s; disabling it again"
+      hyprctl_safe eval "hl.monitor({ output = \"$output\", disabled = true })" >/dev/null 2>&1 || true
+      wait_for_disabled "$output" || true
+      RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+    else
+      log "DDC could not confirm $output is on ($DDC_KIND: $DDC_DETAIL); keeping it enabled and its saved state"
+      RESTORE_UNTIL[$output]=$((EPOCHSECONDS + 30))
+    fi
+    return 1
+  fi
+
+  clear_state "$output"
+  log "restored $output"
+  notify "$(omarchy-i18n monitor.powerGuardRestored)" "$(omarchy-i18n monitor.powerGuardRestoredBody "$output")"
+  return 0
+}
+
+release_output() {
+  local output=$1 monitor=${2:-}
+  safe_output "$output" || return 0
+  state_exists "$output" || return 0
+  [[ -n $monitor ]] || monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+
+  if [[ -n $monitor ]] && jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+    restore_layout_for "$output" || return 1
+  fi
+
+  clear_state "$output"
+  rm -f "$(ddc_marker_file "$output")"
+  log "released $output"
+  return 0
+}
+
+restore_all() {
+  local file output monitor status=0
+  for file in "$SUSPENDED_DIR"/*.json; do
+    [[ -e $file ]] || continue
+    output=${file##*/}
+    output=${output%.json}
+    safe_output "$output" || continue
+
+    monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+    if [[ -n $monitor ]] && { jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1 || ! monitor_live "$output"; }; then
+      # A replacement monitor on the same port gets the safe layout, and a
+      # restore that did not make the output live keeps its saved state.
+      if ! restore_layout_for "$output"; then
+        status=1
+        continue
+      fi
+    fi
+
+    clear_state "$output"
+    rm -f "$(ddc_marker_file "$output")"
+    log "released $output"
+  done
+  return "$status"
+}
+
+check_suspended() {
+  local file output now monitor bus relation
+  for file in "$SUSPENDED_DIR"/*.json; do
+    [[ -e $file ]] || continue
+    output=${file##*/}
+    output=${output%.json}
+    safe_output "$output" || continue
+
+    now=$EPOCHSECONDS
+    (( now < ${RESTORE_UNTIL[$output]:-0} )) && continue
+    monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+    [[ -n $monitor ]] || continue
+
+    relation=$(state_identity_relation "$output")
+    if [[ $relation == "mismatch" ]]; then
+      # A replacement display on this port must not stay disabled waiting for
+      # DDC from the monitor that used to be here.
+      release_output "$output" "$monitor" || true
+      continue
+    fi
+
+    bus=$(ddc_bus "$output" 2>/dev/null) || continue
+    if jq -e '.disabled == true' <<<"$monitor" >/dev/null 2>&1; then
+      probe_power "$bus" "$output" || true
+      if [[ $DDC_STATUS == "on" ]]; then
+        restore_output "$output" || true
+      fi
+    else
+      disable_suspended "$output"
+    fi
+  done
+}
+
+check_active_output() {
+  local output=$1 monitor drm bus now since attempt
+  safe_output "$output" || return 0
+  state_exists "$output" && return 0
+
+  now=$EPOCHSECONDS
+  (( now < ${NO_FALLBACK_UNTIL[$output]:-0} )) && return 0
+
+  monitor=$(monitor_json "$output" 2>/dev/null) || monitor=""
+  [[ -n $monitor ]] || return 0
+  jq -e '(.disabled // false) != true' <<<"$monitor" >/dev/null 2>&1 || return 0
+
+  drm=$(drm_status "$output" 2>/dev/null) || drm=unknown
+  [[ $drm == "connected" ]] || return 0
+
+  bus=$(ddc_bus "$output" 2>/dev/null) || {
+    if [[ ${UNSUPPORTED_NOTIFIED[$output]:-0} != 1 ]]; then
+      notify "$(omarchy-i18n monitor.powerGuardUnsupported)" "$(omarchy-i18n monitor.powerGuardUnsupportedBody)"
+      UNSUPPORTED_NOTIFIED[$output]=1
+    fi
+    return 0
+  }
+
+  probe_power "$bus" "$output" || true
+  case $DDC_STATUS in
+    on)
+      clear_unreachable "$output"
+      NO_FALLBACK_UNTIL[$output]=0
+      UNSUPPORTED_NOTIFIED[$output]=0
+      ;;
+    off)
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; leaving $output enabled while its monitor wakes"
+        return 0
+      fi
+      sleep "$CONFIRM_DELAY"
+      probe_power "$bus" "$output" || true
+      case $DDC_STATUS in
+        off)
+          if resume_grace_active; then
+            clear_unreachable "$output"
+            log "resume grace is active; leaving $output enabled while its monitor wakes"
+            return 0
+          fi
+          clear_unreachable "$output"
+          disable_output "$output" "off"
+          ;;
+        on)
+          clear_unreachable "$output"
+          NO_FALLBACK_UNTIL[$output]=0
+          ;;
+        error)
+          if ddc_failure && ddc_known "$output"; then
+            # The monitor answered off, then stopped answering. That is still
+            # the power-loss case, not a reason to put it back in service.
+            clear_unreachable "$output"
+            disable_output "$output" "unreachable"
+          else
+            clear_unreachable "$output"
+            log "confirmation for $output was inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+          fi
+          ;;
+        *)
+          clear_unreachable "$output"
+          log "confirmation for $output was inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+          ;;
+      esac
+      ;;
+    error)
+      if ! ddc_failure; then
+        clear_unreachable "$output"
+        log "DDC probe for $output is inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+        return 0
+      fi
+      if ! ddc_known "$output"; then
+        clear_unreachable "$output"
+        if [[ ${UNSUPPORTED_NOTIFIED[$output]:-0} != 1 ]]; then
+          notify "$(omarchy-i18n monitor.powerGuardUnsupported)" "$(omarchy-i18n monitor.powerGuardUnsupportedBody)"
+          UNSUPPORTED_NOTIFIED[$output]=1
+        fi
+        return 0
+      fi
+      if resume_grace_active; then
+        clear_unreachable "$output"
+        log "resume grace is active; leaving $output enabled while its monitor wakes"
+        return 0
+      fi
+
+      # A monitor that answered DDC before is only treated as unreachable after
+      # failures persist across a sustained window, so one slow or hung bus
+      # read cannot move windows off a working display.
+      since=$(unreachable_since "$output") || since=$EPOCHSECONDS
+      for attempt in 1 2; do
+        sleep "$CONFIRM_DELAY"
+        probe_power "$bus" "$output" || true
+        case $DDC_STATUS in
+          on)
+            clear_unreachable "$output"
+            NO_FALLBACK_UNTIL[$output]=0
+            return 0
+            ;;
+          off)
+            clear_unreachable "$output"
+            disable_output "$output" "unreachable"
+            return 0
+            ;;
+          error)
+            if ! ddc_failure; then
+              clear_unreachable "$output"
+              log "DDC probe for $output is inconclusive ($DDC_KIND: $DDC_DETAIL); leaving it enabled"
+              return 0
+            fi
+            ;;
+        esac
+      done
+      if (( EPOCHSECONDS - since >= UNREACHABLE_WINDOW )); then
+        clear_unreachable "$output"
+        disable_output "$output" "unreachable"
+      else
+        log "DDC for $output has been unreachable for $((EPOCHSECONDS - since))s; keeping it enabled until failures span ${UNREACHABLE_WINDOW}s"
+      fi
+      ;;
+  esac
+}
+
+check_once() {
+  local now output
+  load_monitors || return 1
+
+  if ! any_dpms_on; then
+    LAST_DPMS_ON=0
+    # Ordinary screen sleep leaves an enabled output behind. If every output
+    # is disabled, however, a saved monitor may be the only way back and still
+    # deserves a DDC check.
+    if ! any_output_enabled; then
+      check_suspended
+      load_monitors || true
+    fi
+    return 0
+  fi
+
+  if [[ $MODE == "run" ]]; then
+    now=$EPOCHSECONDS
+    if (( LAST_DPMS_ON == 0 )); then
+      DPMS_UNTIL=$((now + 2))
+    fi
+    LAST_DPMS_ON=1
+    (( now < DPMS_UNTIL )) && return 0
+  else
+    LAST_DPMS_ON=1
+  fi
+
+  check_suspended
+  load_monitors || return 1
+
+  while IFS= read -r output; do
+    [[ -n $output ]] || continue
+    check_active_output "$output"
+  done < <(external_outputs)
+}
+
+main() {
+  case ${1:-} in
+    "") MODE=run ;;
+    --once) MODE=once ;;
+    --restore-all) MODE=restore ;;
+    *)
+      usage >&2
+      exit 1
+      ;;
+  esac
+
+  if [[ $MODE == "restore" ]]; then
+    sanitize_restore_config
+  else
+    validate_config
+  fi
+  mkdir -p "$RUNTIME_DIR" "$STATE_ROOT" "$SUSPENDED_DIR" || die "could not create the guard state directory"
+
+  exec 9>"$LOCK_FILE" || die "could not open the guard lock"
+  flock -w "$LOCK_WAIT" 9 || die "another monitor power guard instance is running"
+
+  if [[ $MODE == "restore" ]]; then
+    local file has_states=0
+    for file in "$SUSPENDED_DIR"/*.json; do
+      if [[ -e $file ]]; then
+        has_states=1
+        break
+      fi
+    done
+    if (( has_states )); then
+      if ! load_monitors; then
+        hyprland_running || {
+          log "no running Hyprland instance; releasing saved monitor state"
+          restore_all || exit 1
+          exit 0
+        }
+        die "could not read the Hyprland monitor list"
+      fi
+    fi
+    restore_all || exit 1
+    exit 0
+  fi
+
+  if [[ $MODE == "once" ]]; then
+    # Test hook only: lets one-shot scenarios exercise resume-grace paths
+    # without faking a daemon run. Unset in real use.
+    if [[ ${MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE:-} =~ ^[0-9]+$ ]]; then
+      RESUME_UNTIL=$MONITOR_POWER_GUARD_RESUME_UNTIL_OVERRIDE
+    fi
+    check_once
+    exit $?
+  fi
+
+  RESUME_UNTIL=$((EPOCHSECONDS + RESUME_GRACE))
+
+  trap 'exit 0' TERM INT
+  while true; do
+    now=$EPOCHSECONDS
+    if (( LAST_TICK > 0 && now - LAST_TICK > INTERVAL * 2 + 2 )); then
+      log "detected resume; deferring display checks for ${RESUME_GRACE}s"
+      clear_all_unreachable
+      sleep "$RESUME_GRACE"
+      clear_all_unreachable
+      RESUME_UNTIL=$((EPOCHSECONDS + RESUME_GRACE))
+    fi
+
+    check_once || log "could not read the Hyprland monitor list; will retry"
+    LAST_TICK=$EPOCHSECONDS
+    sleep "$INTERVAL"
+  done
+}
+
+main "$@"
