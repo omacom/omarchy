@@ -131,7 +131,11 @@ Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to 
 
 Every machine has one name across the whole Circle. If the name is already taken, the new machine gets a number, so a second `omarchy` becomes `omarchy-2`. Give it a better one with `omarchy circle rename omarchy-2 laptop`, from any machine in the Circle. That doesn't change its hostname.
 
-Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. Adding or removing a machine on one computer automatically propagates the updated list to the rest of your Circle (and offline machines catch up automatically via `omarchy circle refresh` when they come back online). Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
+Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.
+
+When you run `omarchy circle remove laptop`, each remaining machine revokes the laptop's Circle SSH key as it gets the update. The laptop gets no notice, even if it's online. It keeps its list of machines and still accepts their Circle SSH keys. If the laptop shows a machine as `reachable`, it can see it on the network. Run `omarchy circle status --refresh` on the laptop to check whether it can still sign in over SSH.
+
+Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
 ## Other VPNs
 
