@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Thema"
   },
+  "appearance.theme.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.theme.install": {
+    "label": "Installeren"
+  },
+  "appearance.theme.update": {
+    "label": "Bijwerken"
+  },
+  "appearance.theme.remove": {
+    "label": "Verwijderen"
+  },
   "appearance.background": {
     "label": "Achtergrond"
   },
   "appearance.font": {
     "label": "Lettertype"
   },
+  "appearance.font.install": {
+    "label": "Installeren",
+    "title": "Lettertype installeren"
+  },
   "appearance.top-bar": {
     "label": "Menubalk"
   },
-  "appearance.top-bar.hide": {
-    "label": "Balk verbergen"
-  },
-  "appearance.top-bar.show": {
-    "label": "Balk tonen"
-  },
   "appearance.top-bar.position": {
-    "label": "Balkpositie"
+    "title": "Balkpositie",
+    "label": "Positie"
   },
   "appearance.top-bar.background": {
-    "label": "Balkachtergrond"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ondoorzichtige balk"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glazen balk"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Doorzichtige balk"
+    "title": "Balkachtergrond",
+    "label": "Achtergrond"
   },
   "appearance.top-bar.indicators": {
-    "label": "Balkindicatoren"
+    "title": "Balkindicatoren",
+    "label": "Indicatoren"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klok"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Balk boven"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Balk onder"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Balk links"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Balk rechts"
-  },
   "appearance.windows.corners": {
-    "label": "Vensterhoeken"
+    "title": "Vensterhoeken",
+    "label": "Hoeken"
   },
   "appearance.windows.corners.theme": {
-    "label": "Themahoeken"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Scherpe hoeken"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Ronde hoeken"
+    "label": "Thema"
   },
   "appearance.windows.transparency": {
-    "label": "Vensterdekking"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ondoorzichtige vensters"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Doorzichtige vensters"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glazen vensters"
+    "title": "Vensterdekking",
+    "label": "Dekking"
   },
   "appearance.branding.screensaver": {
     "label": "Schermbeveiliging"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dockpositie"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock boven"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock onder"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock links"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock rechts"
+    "title": "Dockpositie",
+    "label": "Positie"
   },
   "appearance.workspace-layout": {
     "label": "Werkbladindeling",
@@ -331,12 +299,9 @@
     "label": "Ontvangen"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Netwerksnelheidstest"
+    "label": "Netwerk"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Schijfsnelheidstest"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Invoer"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Plugins"
   },
-  "setup.plugin.enable": {
-    "label": "Plugin inschakelen"
-  },
-  "setup.plugin.disable": {
-    "label": "Plugin uitschakelen"
-  },
-  "setup.plugin.add": {
-    "label": "Plugin toevoegen"
-  },
-  "setup.plugin.clone": {
-    "label": "Plugin klonen"
-  },
   "setup.plugin.remove": {
-    "label": "Plugin verwijderen"
+    "label": "Verwijderen"
   },
   "setup.security": {
     "label": "Beveiliging"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Stijl"
-  },
-  "install.style.theme": {
-    "label": "Thema"
-  },
-  "install.style.background": {
-    "label": "Achtergrond"
-  },
-  "install.style.font": {
-    "label": "Lettertype"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "Dicteren"
   },
   "remove.service": {
-    "label": "Diensten",
+    "label": "Dienst",
     "title": "Verwijderen"
   },
   "remove.development": {
     "label": "Ontwikkeling",
     "title": "Verwijderen"
-  },
-  "remove.theme": {
-    "label": "Thema"
   },
   "remove.gaming": {
     "label": "Gaming",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-controllers (󰂯)"
+    "label": "Xbox-controllers"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "Configuratie",
     "title": "Standaard herstellen"
   },
-  "update.themes": {
-    "label": "Extra thema's"
-  },
   "update.process": {
     "label": "Proces",
     "title": "Herstarten"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Vensters"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Vensterafstand aan"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Vensterafstand uit"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-vensterverhouding aan"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Sneltoetsen"
   },
-  "setup.keyboard.inputs": {
-    "label": "Toetsenbordinvoer"
-  },
   "setup.keyboard.input-methods": {
     "label": "Invoermethoden"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Pictogrammen"
   },
-  "install.style.icons": {
-    "label": "Pictogrammen"
+  "appearance.cursors.choose": {
+    "label": "Kiezen"
   },
-  "remove.icons": {
-    "label": "Pictogrammen"
+  "appearance.cursors.install": {
+    "label": "Installeren"
   },
-  "update.icons": {
-    "label": "Extra pictogrammen"
+  "appearance.cursors.remove": {
+    "label": "Verwijderen"
+  },
+  "appearance.icons.choose": {
+    "label": "Kiezen"
+  },
+  "appearance.icons.install": {
+    "label": "Installeren"
+  },
+  "appearance.icons.update": {
+    "label": "Bijwerken"
+  },
+  "appearance.icons.remove": {
+    "label": "Verwijderen"
   },
   "system.firmware": {
     "label": "Herstart naar BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1182,25 +1120,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1244,9 +1182,6 @@
   "install.ai.cli.crush": {
     "label": "Crush"
   },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1284,7 +1219,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1309,9 +1244,6 @@
   },
   "remove.ai.cli.crush": {
     "label": "Crush"
-  },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1297,19 @@
     "title": "Verwijderen"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock-zichtbaarheid"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Dock tonen"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Dock verbergen bij app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Dock verbergen"
-  },
-  "install.gaming.tools": {
-    "label": "Gamingtools",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Gamingtools",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock-zichtbaarheid",
+    "label": "Zichtbaarheid"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Dock uitschakelen"
   },
   "update.process.browser": {
     "label": "Browser"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "China"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock-achtergrond"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Transparante Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glasachtige Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatisch Dock"
+    "title": "Dock-achtergrond",
+    "label": "Achtergrond"
   },
   "system.tiny": {
     "label": "Herstart in Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSH-sleutel naar GitHub publiceren",
-    "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub"
+    "description": "Maak de SSH-sleutel van deze computer aan en voeg deze toe aan GitHub",
+    "label": "Sleutel publiceren op GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "SSH-sleutel op GitHub intrekken",
-    "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub"
+    "description": "Verwijder de SSH-sleutel van deze of een verloren computer van GitHub",
+    "label": "Sleutel intrekken op GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "SSH-sleutels van GitHub synchroniseren",
-    "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels"
+    "description": "Sta inloggen hier toe met de SSH-sleutels op GitHub en verwijder de daar verwijderde sleutels",
+    "label": "Sleutels synchroniseren vanaf GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH-inloggen toestaan",
-    "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen"
+    "description": "Laat andere computers met een geautoriseerde sleutel via SSH op deze computer inloggen",
+    "label": "Inloggen toestaan"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH-inloggen stoppen",
-    "description": "Schakel de SSH-server uit en sluit de poort"
+    "description": "Schakel de SSH-server uit en sluit de poort",
+    "label": "Inloggen stoppen"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH naar TPM overschakelen",
-    "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer"
+    "description": "Vervang de SSH-agent van gcr door de TPM-agent met de sleutel van deze computer",
+    "label": "Overschakelen naar TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH-agent uitschakelen",
-    "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt"
+    "description": "Stop de SSH-agent van gcr, zodat SSH een zelf ingestelde agent gebruikt",
+    "label": "gcr-agent uitschakelen"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effect"
@@ -1548,10 +1453,11 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice installeren"
+    "label": "Installeren"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Schijfvergrendeling",
+    "description": "Laat de schijf alleen op deze computer openen, via de TPM-beveiligingschip"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-brein"
@@ -1560,10 +1466,220 @@
     "label": "RAM-afstemming",
     "description": "Stem zram, terugwinning en GPU-geheugen opnieuw af op geïnstalleerd RAM"
   },
-  "install.phone": {
-    "label": "Telefoon"
+  "appearance.background.choose": {
+    "label": "Kiezen"
   },
-  "remove.phone": {
-    "label": "Telefoon"
+  "appearance.background.install": {
+    "label": "Installeren"
+  },
+  "appearance.background.loops": {
+    "label": "Lussen",
+    "title": "Achtergrondlussen"
+  },
+  "appearance.background.loops.on": {
+    "label": "Aan"
+  },
+  "appearance.background.loops.off": {
+    "label": "Uit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.background.intros": {
+    "label": "Intro's",
+    "title": "Achtergrondintro's"
+  },
+  "appearance.background.intros.on": {
+    "label": "Aan"
+  },
+  "appearance.background.intros.off": {
+    "label": "Uit"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Verwijderen"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Cursors"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Verbergen"
+  },
+  "appearance.top-bar.show": {
+    "label": "Tonen"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Ondoorzichtig"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Doorzichtig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Boven"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Onder"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Links"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Rechts"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Tussenruimte aan"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tussenruimte uit"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Scherp"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Afgerond"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Ondoorzichtig"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparant"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatisch"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Doorzichtig"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glazig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Boven"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Onder"
+  },
+  "appearance.dock.position.left": {
+    "label": "Links"
+  },
+  "appearance.dock.position.right": {
+    "label": "Rechts"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Tonen"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Verbergen bij app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Verbergen"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Uitschakelen"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Schijf"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Indelingen"
+  },
+  "setup.plugin.enable": {
+    "label": "Inschakelen"
+  },
+  "setup.plugin.disable": {
+    "label": "Uitschakelen"
+  },
+  "setup.plugin.add": {
+    "label": "Toevoegen"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonen"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Beeldscherm"
+  },
+  "setup.hardware.power": {
+    "label": "Energie"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Schermbeveiliging"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installeren"
+  },
+  "appearance.screensaver.update": {
+    "label": "Bijwerken"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Verwijderen"
   }
 }

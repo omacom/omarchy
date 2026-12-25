@@ -6,26 +6,45 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-BarWidget {
+Panel {
   id: root
   moduleName: "omarchy.camera"
+  ipcTarget: "omarchy.camera"
 
   readonly property bool previewMode: moduleName === "preview"
   readonly property string homeDir: Quickshell.env("HOME") || ""
   readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
   readonly property string envFilePath: configHome + "/omarchy/camera-relay.env"
 
+  // Items inside the panel's lazily built content, null until it first opens.
+  readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
+  readonly property Item panelColumn: panel.loadedContent ? panel.loadedContent.panelColumn : null
+  readonly property bool anyDragging: panel.loadedContent ? panel.loadedContent.anyDragging : false
+
   readonly property color foreground: bar ? bar.foreground : Commons.Color.popups.text
+  readonly property color accent: Commons.Color.accent
   readonly property color dim: Qt.darker(foreground, 1.4)
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property real rowInset: Style.space(6)
 
   property bool tuningInstalled: false
   property bool cameraActive: false
-  property bool opened: false
   property bool saving: false
   property bool pendingSave: false
   property bool pendingReset: false
   property bool pendingStatusRefresh: false
+
+  property bool cursorActive: false
+  property string cursorRow: "brightness"
+  readonly property var cursorRows: ["brightness", "gamma", "contrast", "saturation", "warmth", "tint"]
+  readonly property var sliderSpecs: ({
+    brightness: { valueProp: "brightnessValue", savedProp: "savedBrightness", defaultProp: "defaultBrightness", min: -0.50, max: 0.50, step: 0.05 },
+    gamma:      { valueProp: "gammaValue",      savedProp: "savedGamma",      defaultProp: "defaultGamma",      min:  1.00, max: 2.40, step: 0.05 },
+    contrast:   { valueProp: "contrastValue",   savedProp: "savedContrast",   defaultProp: "defaultContrast",   min:  0.50, max: 2.00, step: 0.05 },
+    saturation: { valueProp: "saturationValue", savedProp: "savedSaturation", defaultProp: "defaultSaturation", min:  0.00, max: 2.00, step: 0.05 },
+    warmth:     { valueProp: "warmthValue",     savedProp: "savedWarmth",     defaultProp: "defaultWarmth",     min: -1.00, max: 1.00, step: 0.05 },
+    tint:       { valueProp: "tintValue",       savedProp: "savedTint",       defaultProp: "defaultTint",       min: -1.00, max: 1.00, step: 0.05 }
+  })
 
   property string cameraLabel: Commons.I18n.t("camera.title")
   property string resolutionBadge: ""
@@ -57,14 +76,6 @@ BarWidget {
   property var dirtyKeys: ({})
   property double lastLiveSentMs: 0
 
-  readonly property bool anyDragging:
-    brightnessRow.dragging
-    || gammaRow.dragging
-    || contrastRow.dragging
-    || saturationRow.dragging
-    || warmthRow.dragging
-    || tintRow.dragging
-
   readonly property bool isModified:
     Math.abs(savedBrightness - defaultBrightness) > 0.005
     || Math.abs(savedGamma - defaultGamma) > 0.005
@@ -79,9 +90,10 @@ BarWidget {
   implicitWidth: visible ? button.implicitWidth : 0
   implicitHeight: visible ? button.implicitHeight : 0
 
-  component SliderRow: Column {
+  component SliderRow: CursorSurface {
     id: rowRoot
 
+    property string rowKey: ""
     property string label: ""
     property real minimum: 0.00
     property real maximum: 1.00
@@ -95,60 +107,127 @@ BarWidget {
     signal resetRequested()
 
     width: parent ? parent.width : Style.space(280)
-    spacing: Style.space(4)
+    implicitHeight: rowColumn.implicitHeight + Style.space(8)
+    foreground: root.foreground
+    accent: root.accent
+    hasCursor: root.cursorActive && root.cursorRow === rowKey
+    onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(rowRoot)
 
-    Item {
-      width: parent.width
-      height: rowLabel.implicitHeight
+    Column {
+      id: rowColumn
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
+      anchors.verticalCenter: parent.verticalCenter
+      spacing: Style.space(4)
 
-      Text {
-        id: rowLabel
-        textFormat: Text.PlainText
-        anchors.left: parent.left
-        anchors.verticalCenter: parent.verticalCenter
-        text: rowRoot.label
-        color: root.foreground
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
-        font.bold: true
+      Item {
+        width: parent.width
+        height: rowLabel.implicitHeight
+
+        Text {
+          id: rowLabel
+          textFormat: Text.PlainText
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          text: rowRoot.label
+          color: root.foreground
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          font.bold: true
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.formatDisplay(slider.liveValue, rowRoot.signed)
+          color: (slider.dragging || rowRoot.hasCursor) ? root.foreground : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
       }
 
-      Text {
-        textFormat: Text.PlainText
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.formatDisplay(slider.liveValue, rowRoot.signed)
-        color: slider.dragging ? root.foreground : root.dim
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.bodySmall
+      PanelSlider {
+        id: slider
+        width: parent.width
+        bar: root.bar
+        minimum: rowRoot.minimum
+        maximum: rowRoot.maximum
+        step: rowRoot.step
+        value: rowRoot.value
+        onMoved: function(v) { rowRoot.moved(v) }
+        onReleased: function(v) { rowRoot.committed(root.snapStep(v, minimum, maximum, step)) }
+        onRightClicked: rowRoot.resetRequested()
       }
     }
 
-    PanelSlider {
-      id: slider
-      width: parent.width
-      bar: root.bar
-      minimum: rowRoot.minimum
-      maximum: rowRoot.maximum
-      step: rowRoot.step
-      value: rowRoot.value
-      onMoved: function(v) { rowRoot.moved(v) }
-      onReleased: function(v) { rowRoot.committed(root.snapStep(v, minimum, maximum, step)) }
-      onRightClicked: rowRoot.resetRequested()
+    HoverHandler {
+      onHoveredChanged: if (hovered) root.setCursor(rowRoot.rowKey)
     }
   }
 
   function open() {
-    if (root.tuningInstalled || root.previewMode) root.opened = true
+    if (root.tuningInstalled || root.previewMode) controller.show()
   }
 
-  function close() {
-    root.opened = false
+  onOpenedChanged: {
+    if (opened) {
+      cursorActive = false
+      cursorRow = "brightness"
+      if (panelFlick) panelFlick.contentY = 0
+      refreshStatus()
+    }
   }
 
-  function toggle() {
-    if (root.opened) root.close()
-    else root.open()
+  function setCursor(key) {
+    cursorActive = true
+    cursorRow = key
+  }
+
+  function moveCursor(dy) {
+    var i = cursorRows.indexOf(cursorRow)
+    if (i < 0) i = 0
+    cursorRow = cursorRows[Math.max(0, Math.min(cursorRows.length - 1, i + dy))]
+  }
+
+  function commitControl(key, val) {
+    var spec = sliderSpecs[key]
+    if (!spec) return
+    var snapped = snapStep(val, spec.min, spec.max, spec.step)
+    root[spec.valueProp] = snapped
+    root[spec.savedProp] = snapped
+    root.sendLiveKey(key, snapped, true)
+    root.queuePersist(key)
+  }
+
+  function adjustCursor(dx) {
+    var spec = sliderSpecs[cursorRow]
+    if (!spec) return
+    commitControl(cursorRow, root[spec.valueProp] + dx * spec.step)
+  }
+
+  function resetControl(key) {
+    var spec = sliderSpecs[key]
+    if (!spec) return
+    var defVal = root[spec.defaultProp]
+    root[spec.savedProp] = defVal
+    root[spec.valueProp] = snapStep(defVal, spec.min, spec.max, spec.step)
+    root.sendLiveKey(key, defVal, true)
+    root.queuePersist(key)
+  }
+
+  function ensureCursorVisible(item) {
+    if (!item || !panelFlick || !panelColumn) return
+    var maxY = Math.max(0, panelFlick.contentHeight - panelFlick.height)
+    if (maxY <= 0) return
+    var margin = Style.space(6)
+    var top = item.mapToItem(panelColumn, 0, 0).y
+    var bottom = top + item.height
+    if (top < panelFlick.contentY + margin) panelFlick.contentY = Math.max(0, Math.min(maxY, top - margin))
+    else if (bottom > panelFlick.contentY + panelFlick.height - margin)
+      panelFlick.contentY = Math.max(0, Math.min(maxY, bottom + margin - panelFlick.height))
   }
 
   function snapStep(value, minVal, maxVal, stepVal) {
@@ -194,7 +273,7 @@ BarWidget {
       if (data.defaults.tint !== undefined) root.defaultTint = Number(data.defaults.tint)
     }
 
-    if (data.values && !root.saving && !root.pendingSave && !root.anyDragging) {
+    if (data.values && !root.saving && !root.pendingSave && !root.pendingReset && !root.hasDirtyKeys() && !root.anyDragging) {
       if (data.values.brightness !== undefined) {
         root.savedBrightness = Number(data.values.brightness)
         root.brightnessValue = snapStep(root.savedBrightness, -0.50, 0.50, 0.05)
@@ -439,7 +518,7 @@ BarWidget {
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
       if (root.opened && root.bar && root.bar.activePopout !== root) {
-        root.opened = false
+        root.closeForPopoutSwitch()
       }
     }
   }
@@ -457,213 +536,188 @@ BarWidget {
     }
   }
 
-  PopupCard {
-    id: card
+  KeyboardPanel {
+    id: panel
     anchorItem: button
-    bar: root.bar
     owner: root
+    bar: root.bar
     open: root.opened
-    contentWidth: card.fittedContentWidth(Style.space(320))
-    contentHeight: card.fittedContentHeight(contentColumn.implicitHeight)
+    focusTarget: panel.loadedContent
+    contentWidth: panel.fittedContentWidth(Style.space(320))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
-    Flickable {
-      id: contentFlick
+    content: PanelKeyCatcher {
+      id: keyCatcher
+      property alias panelFlick: contentFlick
+      property alias panelColumn: contentColumn
+      readonly property bool anyDragging:
+        brightnessRow.dragging
+        || gammaRow.dragging
+        || contrastRow.dragging
+        || saturationRow.dragging
+        || warmthRow.dragging
+        || tintRow.dragging
+      implicitHeight: contentColumn.implicitHeight
       anchors.fill: parent
-      contentWidth: width
-      contentHeight: contentColumn.implicitHeight
-      clip: true
-      boundsBehavior: Flickable.StopAtBounds
-      flickableDirection: Flickable.VerticalFlick
-      interactive: contentHeight > height && !root.anyDragging
-      ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
-      Column {
-        id: contentColumn
-        width: contentFlick.width
-        spacing: Style.space(12)
+      onMoveRequested: function(dx, dy) {
+        if (!root.cursorActive) { root.cursorActive = true; return }
+        if (dy !== 0) root.moveCursor(dy)
+        else if (dx !== 0) root.adjustCursor(dx)
+      }
+      onActivateRequested: if (root.cursorActive) root.resetControl(root.cursorRow)
+      onDeleteRequested: if (root.cursorActive) root.resetControl(root.cursorRow)
+      onCloseRequested: root.close()
+      onTabRequested: function(direction) { root.switchPanel(direction) }
+      onTextKey: function(t) {
+        if ((t === "r" || t === "R") && root.isModified) root.resetAll()
+      }
 
-        PanelHero {
-          width: parent.width
-          title: root.cameraLabel
-          meta: {
-            var status = Commons.I18n.t("camera.liveMeta")
-            return root.resolutionBadge !== "" ? (status + " · " + root.resolutionBadge) : status
-          }
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-
-          iconComponent: Component {
-            Text {
-              textFormat: Text.PlainText
-              text: "󰄀"
-              color: root.foreground
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.display
-            }
-          }
-
-          trailingControl: Component {
-            PanelActionButton {
-              iconText: "󰑐"
-              tooltipText: Commons.I18n.t("camera.resetTooltip")
-              foreground: root.foreground
-              fontFamily: root.fontFamily
-              bordered: true
-              enabled: root.isModified
-              onClicked: root.resetAll()
-            }
-          }
-        }
-
-        PanelSeparator {
-          foreground: root.foreground
-        }
+      Flickable {
+        id: contentFlick
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: contentColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        interactive: contentHeight > height && !keyCatcher.anyDragging
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         Column {
-          width: parent.width
-          spacing: Style.space(8)
+          id: contentColumn
+          width: contentFlick.width
+          spacing: Style.space(12)
 
-          SliderRow {
-            id: brightnessRow
-            label: Commons.I18n.t("camera.brightness")
-            minimum: -0.50
-            maximum: 0.50
-            step: 0.05
-            value: root.brightnessValue
-            signed: true
-            onMoved: function(v) { root.sendLiveKey("brightness", v, false) }
-            onCommitted: function(v) {
-              root.brightnessValue = v
-              root.savedBrightness = v
-              root.sendLiveKey("brightness", v, true)
-              root.queuePersist("brightness")
+          PanelHero {
+            width: parent.width
+            title: root.cameraLabel
+            meta: {
+              var status = Commons.I18n.t("camera.liveMeta")
+              return root.resolutionBadge !== "" ? (status + " · " + root.resolutionBadge) : status
             }
-            onResetRequested: {
-              root.savedBrightness = root.defaultBrightness
-              root.brightnessValue = root.snapStep(root.defaultBrightness, minimum, maximum, step)
-              root.sendLiveKey("brightness", root.savedBrightness, true)
-              root.queuePersist("brightness")
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+
+            iconComponent: Component {
+              Text {
+                textFormat: Text.PlainText
+                text: "󰄀"
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.display
+              }
+            }
+
+            trailingControl: Component {
+              PanelActionButton {
+                iconText: "󰑐"
+                tooltipText: Commons.I18n.t("camera.resetTooltip")
+                foreground: root.foreground
+                fontFamily: root.fontFamily
+                bordered: true
+                enabled: root.isModified
+                onClicked: root.resetAll()
+              }
             }
           }
 
-          SliderRow {
-            id: gammaRow
-            label: Commons.I18n.t("camera.gamma")
-            minimum: 1.00
-            maximum: 2.40
-            step: 0.05
-            value: root.gammaValue
-            onMoved: function(v) { root.sendLiveKey("gamma", v, false) }
-            onCommitted: function(v) {
-              root.gammaValue = v
-              root.savedGamma = v
-              root.sendLiveKey("gamma", v, true)
-              root.queuePersist("gamma")
+          PanelSeparator {
+            foreground: root.foreground
+          }
+
+          Column {
+            width: parent.width
+            spacing: Style.space(4)
+
+            SliderRow {
+              id: brightnessRow
+              rowKey: "brightness"
+              label: Commons.I18n.t("camera.brightness")
+              minimum: -0.50
+              maximum: 0.50
+              step: 0.05
+              value: root.brightnessValue
+              signed: true
+              onMoved: function(v) { root.sendLiveKey("brightness", v, false) }
+              onCommitted: function(v) { root.commitControl("brightness", v) }
+              onResetRequested: root.resetControl("brightness")
             }
-            onResetRequested: {
-              root.savedGamma = root.defaultGamma
-              root.gammaValue = root.snapStep(root.defaultGamma, minimum, maximum, step)
-              root.sendLiveKey("gamma", root.savedGamma, true)
-              root.queuePersist("gamma")
+
+            SliderRow {
+              id: gammaRow
+              rowKey: "gamma"
+              label: Commons.I18n.t("camera.gamma")
+              minimum: 1.00
+              maximum: 2.40
+              step: 0.05
+              value: root.gammaValue
+              onMoved: function(v) { root.sendLiveKey("gamma", v, false) }
+              onCommitted: function(v) { root.commitControl("gamma", v) }
+              onResetRequested: root.resetControl("gamma")
+            }
+
+            SliderRow {
+              id: contrastRow
+              rowKey: "contrast"
+              label: Commons.I18n.t("camera.contrast")
+              minimum: 0.50
+              maximum: 2.00
+              step: 0.05
+              value: root.contrastValue
+              onMoved: function(v) { root.sendLiveKey("contrast", v, false) }
+              onCommitted: function(v) { root.commitControl("contrast", v) }
+              onResetRequested: root.resetControl("contrast")
             }
           }
 
-          SliderRow {
-            id: contrastRow
-            label: Commons.I18n.t("camera.contrast")
-            minimum: 0.50
-            maximum: 2.00
-            step: 0.05
-            value: root.contrastValue
-            onMoved: function(v) { root.sendLiveKey("contrast", v, false) }
-            onCommitted: function(v) {
-              root.contrastValue = v
-              root.savedContrast = v
-              root.sendLiveKey("contrast", v, true)
-              root.queuePersist("contrast")
-            }
-            onResetRequested: {
-              root.savedContrast = root.defaultContrast
-              root.contrastValue = root.snapStep(root.defaultContrast, minimum, maximum, step)
-              root.sendLiveKey("contrast", root.savedContrast, true)
-              root.queuePersist("contrast")
-            }
-          }
-        }
-
-        PanelSeparator {
-          foreground: root.foreground
-        }
-
-        Column {
-          width: parent.width
-          spacing: Style.space(8)
-
-          SliderRow {
-            id: saturationRow
-            label: Commons.I18n.t("camera.saturation")
-            minimum: 0.00
-            maximum: 2.00
-            step: 0.05
-            value: root.saturationValue
-            onMoved: function(v) { root.sendLiveKey("saturation", v, false) }
-            onCommitted: function(v) {
-              root.saturationValue = v
-              root.savedSaturation = v
-              root.sendLiveKey("saturation", v, true)
-              root.queuePersist("saturation")
-            }
-            onResetRequested: {
-              root.savedSaturation = root.defaultSaturation
-              root.saturationValue = root.snapStep(root.defaultSaturation, minimum, maximum, step)
-              root.sendLiveKey("saturation", root.savedSaturation, true)
-              root.queuePersist("saturation")
-            }
+          PanelSeparator {
+            foreground: root.foreground
           }
 
-          SliderRow {
-            id: warmthRow
-            label: Commons.I18n.t("camera.warmth")
-            minimum: -1.00
-            maximum: 1.00
-            step: 0.05
-            value: root.warmthValue
-            signed: true
-            onMoved: function(v) { root.sendLiveKey("warmth", v, false) }
-            onCommitted: function(v) {
-              root.warmthValue = v
-              root.savedWarmth = v
-              root.sendLiveKey("warmth", v, true)
-              root.queuePersist("warmth")
-            }
-            onResetRequested: {
-              root.savedWarmth = root.defaultWarmth
-              root.warmthValue = root.snapStep(root.defaultWarmth, minimum, maximum, step)
-              root.sendLiveKey("warmth", root.savedWarmth, true)
-              root.queuePersist("warmth")
-            }
-          }
+          Column {
+            width: parent.width
+            spacing: Style.space(4)
 
-          SliderRow {
-            id: tintRow
-            label: Commons.I18n.t("camera.tint")
-            minimum: -1.00
-            maximum: 1.00
-            step: 0.05
-            value: root.tintValue
-            signed: true
-            onMoved: function(v) { root.sendLiveKey("tint", v, false) }
-            onCommitted: function(v) {
-              root.tintValue = v
-              root.savedTint = v
-              root.sendLiveKey("tint", v, true)
-              root.queuePersist("tint")
+            SliderRow {
+              id: saturationRow
+              rowKey: "saturation"
+              label: Commons.I18n.t("camera.saturation")
+              minimum: 0.00
+              maximum: 2.00
+              step: 0.05
+              value: root.saturationValue
+              onMoved: function(v) { root.sendLiveKey("saturation", v, false) }
+              onCommitted: function(v) { root.commitControl("saturation", v) }
+              onResetRequested: root.resetControl("saturation")
             }
-            onResetRequested: {
-              root.savedTint = root.defaultTint
-              root.tintValue = root.snapStep(root.defaultTint, minimum, maximum, step)
-              root.sendLiveKey("tint", root.savedTint, true)
-              root.queuePersist("tint")
+
+            SliderRow {
+              id: warmthRow
+              rowKey: "warmth"
+              label: Commons.I18n.t("camera.warmth")
+              minimum: -1.00
+              maximum: 1.00
+              step: 0.05
+              value: root.warmthValue
+              signed: true
+              onMoved: function(v) { root.sendLiveKey("warmth", v, false) }
+              onCommitted: function(v) { root.commitControl("warmth", v) }
+              onResetRequested: root.resetControl("warmth")
+            }
+
+            SliderRow {
+              id: tintRow
+              rowKey: "tint"
+              label: Commons.I18n.t("camera.tint")
+              minimum: -1.00
+              maximum: 1.00
+              step: 0.05
+              value: root.tintValue
+              signed: true
+              onMoved: function(v) { root.sendLiveKey("tint", v, false) }
+              onCommitted: function(v) { root.commitControl("tint", v) }
+              onResetRequested: root.resetControl("tint")
             }
           }
         }

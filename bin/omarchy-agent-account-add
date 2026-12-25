@@ -150,17 +150,17 @@ finish() {
     if [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
-        --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
     elif [[ ${2:-} == "more" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
-        --exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
     elif [[ ${2:-} == "again" ]]; then
       # A click starts the agent only when sessions use the renewed account;
       # otherwise it would start on another one.
       start=()
       if [[ $3 == "1" ]]; then
-        start=(--exec omarchy-agent --agent "$harness" --app-id="org.omarchy.$harness")
+        start=(--exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
       fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
@@ -230,121 +230,51 @@ interruptible() {
   wait $!
 }
 
-# Each agent's CLI is a package installed the first time it's needed. Signing
-# in is often that time, so the install happens here, where the panel can show
-# it, rather than looking like the login hanging. pacman only draws progress
-# bars on a terminal, so the installer runs with a PTY on stdout while stdin
-# stays on /dev/null (keeping polkit graphical and non-terminal). The runner
-# sits behind a `wait`, like a login, so Cancel ends the add at once without
-# waiting on a privileged pacman transaction.
-install_cli() {
-  if [[ $events != "true" ]]; then
-    "$@"
-    return
+# Each agent's CLI (and desktop app on a first sign-in for Claude, Codex, or
+# Gemini) is installed the first time it's needed, before the browser opens.
+# From the panel that's followed in the same notification as an install from the
+# menu, which also says why one failed. It sits behind a `wait`, like a login,
+# so Cancel ends the add at once; a pacman already running as root finishes.
+install_agent() {
+  if [[ $events == "true" ]]; then
+    printf '@@omarchy install %s\n' "$1"
+    omarchy-install-progress --foreground --quiet -- "$app" "${@:2}" &
+    wait $!
+  else
+    echo "$1"
+    "${@:2}"
   fi
-
-  printf '@@omarchy progress 0 0 0\n'
-  python3 - "$@" <<'PY' &
-import errno, fcntl, os, pty, re, signal, struct, subprocess, sys, termios
-
-UNITS = {"B": 1, "KB": 1000, "KIB": 1024, "MB": 1000**2, "MIB": 1024**2, "GB": 1000**3, "GIB": 1024**3}
-SPLIT = re.compile(r"\r+|\n+|\x1b\[\d*[EFGH]")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
-DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
-TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-INST_RE = re.compile(r"^\s*\((\d+)/(\d+)\)\s+.*\[[^\]]*\]\s+(\d+)%")
-BAR_RE = re.compile(r"\[[^\]]*\]\s+(\d+)%")
-
-master_fd, slave_fd = pty.openpty()
-fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-attrs = termios.tcgetattr(slave_fd)
-attrs[3] &= ~termios.ECHO
-termios.tcsetattr(slave_fd, termios.TCSANOW, attrs)
-
-proc = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=slave_fd, stderr=slave_fd)
-os.close(slave_fd)
-
-def stop(_sig, _frame):
-  for fn in (proc.terminate, lambda: os.close(master_fd)):
-    try: fn()
-    except OSError: pass
-  os._exit(130)
-
-signal.signal(signal.SIGTERM, stop)
-signal.signal(signal.SIGINT, stop)
-
-last = None
-seen_total = False
-stage = 0
-verify_step = 0
-
-def emit(pct, rate, name):
-  global last
-  state = (pct, rate, name)
-  if state != last:
-    sys.stdout.write(f"@@omarchy progress {pct} 100 {rate} {name}\n")
-    sys.stdout.flush()
-    last = state
-
-def handle(raw):
-  global seen_total, stage, verify_step
-  line = ANSI.sub("", raw).strip()
-  if not line:
-    return
-  if m := DL_RE.search(line):
-    if stage > 1 or ".sig" in line:
-      return
-    if TOTAL_RE.match(line):
-      seen_total = True
-    elif seen_total:
-      return
-    stage = 1
-    rate = int(float(m.group(1).replace(",", ".")) * UNITS.get(m.group(2).upper(), 1))
-    emit(min(100, int(m.group(3))), rate, "downloading")
-  elif m := INST_RE.match(line):
-    stage = 3
-    i, n, p = int(m.group(1)), max(1, int(m.group(2))), int(m.group(3))
-    emit(min(95, int(((i - 1) * 100 + p) * 95 / (n * 100))), 0, "installing")
-  elif stage <= 2 and (m := BAR_RE.search(line)):
-    stage = 2
-    p = int(m.group(1))
-    emit(min(100, verify_step * 25 + p // 4), 0, "verifying")
-    if p >= 100:
-      verify_step = min(3, verify_step + 1)
-  elif stage >= 3 and line.startswith("::"):
-    emit(98, 0, "installing")
-
-buf = ""
-while True:
-  try:
-    chunk = os.read(master_fd, 4096)
-  except OSError as exc:
-    if exc.errno == errno.EIO:
-      break
-    raise
-  if not chunk:
-    break
-  buf += chunk.decode("utf-8", errors="replace")
-  parts = SPLIT.split(buf)
-  for part in parts[:-1]:
-    handle(part)
-  buf = parts[-1]
-  if BAR_END.search(ANSI.sub("", buf).rstrip()):
-    handle(buf)
-    buf = ""
-
-if buf:
-  handle(buf)
-os.close(master_fd)
-sys.exit(proc.wait())
-PY
-  wait $!
 }
 
-if ! omarchy-install-ai-cli --check "$harness"; then
-  say "$(omarchy-i18n agents.installingCli "$name")"
-  install_cli omarchy-install-ai-cli "$harness" || fail "$(omarchy-i18n agents.installCliFailed "$name")"
+need_cli=false
+omarchy-install-ai-cli --check "$harness" || need_cli=true
+
+desktop_package=""
+case "$provider" in
+claude) desktop_package=claude-desktop ;;
+codex) desktop_package=openai-codex-desktop ;;
+agy) desktop_package=antigravity ;;
+esac
+need_desktop=false
+# The desktop apps aren't built for every platform, and the CLI does without.
+if [[ -n $desktop_package && -z $reauth ]] && ! primary_signed_in "$provider" && omarchy-region-global &&
+  ! omarchy-pkg-present "$desktop_package" && pacman -Si -- "$desktop_package" &>/dev/null; then
+  need_desktop=true
+fi
+
+if [[ $need_cli == "true" ]]; then
+  # Both in one transaction, so there's one download to follow.
+  with=()
+  [[ $need_desktop == "true" ]] && with=(env "OMARCHY_INSTALL_AI_CLI_WITH=$desktop_package")
+  if ! install_agent "$(omarchy-i18n agents.installingCli "$name")" "${with[@]}" omarchy-install-ai-cli "$harness"; then
+    failed=$(omarchy-i18n agents.installCliFailed "$name")
+    # The install's own notification stays up with the reason.
+    [[ $events == "true" ]] && printf '@@omarchy error %s\n' "$failed" && exit 1
+    fail "$failed"
+  fi
+elif [[ $need_desktop == "true" ]]; then
+  # The CLI is there to sign in with, whether or not the app makes it.
+  install_agent "$(omarchy-i18n agents.installingDesktop)" omarchy-pkg-add-curated "$desktop_package" || true
 fi
 # A CLI installed outside Omarchy has no account dispatcher yet.
 omarchy-agent-account-dispatch "$harness"
