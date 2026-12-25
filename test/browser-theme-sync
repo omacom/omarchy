@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# Launch a disposable Chromium profile, native host, and loopback test page.
+# This is a manual development harness, not the graphical acceptance suite.
+# Only a person runs it, because it opens a Chromium window on the current desktop.
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+exec /usr/bin/python3 "$ROOT/test/shell.d/fixtures/chromium-theme-sync/local-browser.py" "$ROOT" "$@"
