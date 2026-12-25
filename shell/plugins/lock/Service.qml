@@ -65,6 +65,11 @@ Item {
   property int fingerprintRetryBackoffMs: 0
   // Outputs the lock last saw, so only a display arriving counts as a wake.
   property int knownScreenCount: 0
+  // Set while the lock has the displays off: the key that lights them again is
+  // not part of the password. unknownInputAtMs is when lockIdleMonitor reported
+  // input that may be that key, 0 until then.
+  property bool wakeKeyPending: false
+  property double unknownInputAtMs: 0
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -236,6 +241,7 @@ Item {
     fingerprintProbeStreak = 0
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
+    wakeKeyPending = false
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
@@ -294,13 +300,18 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  // Only lockIdleMonitor wakes for input it can't name, which may be a key still
+  // on its way to the lock view. Any other wake (the lid, the pointer, a resume)
+  // is known not to be one, so the next key is already the password.
+  function runWake(delayMs, unknownInput) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    if (!unknownInput) wakeKeyPending = false
+    else if (wakeKeyPending) unknownInputAtMs = Date.now()
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -396,7 +407,18 @@ Item {
     armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
   }
 
+  // Whether a key press is the one that woke the displays. lockIdleMonitor can
+  // report the same press first and start the wake, so a press right behind that
+  // still counts. Only the first does: the rest is the password.
+  function takeWakeKey() {
+    if (!wakeKeyPending) return false
+    wakeKeyPending = false
+    return unknownInputAtMs === 0 || Date.now() - unknownInputAtMs < 250
+  }
+
   function runBlank() {
+    wakeKeyPending = true
+    unknownInputAtMs = 0
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -645,6 +667,7 @@ Item {
         inputEnabled: root.lockRequested
         loadBackground: root.locked
         passwordText: root.enteredPassword
+        takeWakeKey: root.takeWakeKey
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
@@ -996,7 +1019,7 @@ Item {
       if (isIdle) {
         if (!root.authenticatingPassword && !root.fingerprintHoldsDisplay && !idleBlankTimer.running) root.runBlank()
       } else if (root.fingerprintPaused) {
-        root.runWake()
+        root.runWake(0, true)
       }
     }
   }
@@ -1104,6 +1127,7 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
+        root.wakeKeyPending = false
         if (root.lockRequested) root.armBlankTimer()
       }
       root.knownScreenCount = screens

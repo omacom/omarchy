@@ -28,6 +28,8 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  // Asks the lock service whether a key press only woke the displays.
+  property var takeWakeKey: function() { return false }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -236,8 +238,9 @@ Item {
         }
 
         Keys.onPressed: function(event) {
+          var wakeKey = !event.isAutoRepeat && root.takeWakeKey()
           root.wakeRequested()
-          if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+          if (wakeKey || (event.isAutoRepeat && root.dropsAutoRepeat(event.key))) {
             event.accepted = true
             return
           }
