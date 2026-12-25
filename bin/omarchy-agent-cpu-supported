@@ -29,7 +29,8 @@ unsupported() {
 omarchy-hw-x86 || exit 0
 
 case "$agent" in
-  # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT).
+  # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT). Claude and
+  # Pi run on Ivy Bridge without AVX2 (#7881).
   pi | local | claude | opencode | omp | kilo | freebuff | amp | ori) ;;
   *) exit 0 ;;
 esac
@@ -42,12 +43,4 @@ flags=$(awk -F: '/^flags[[:space:]]*:/ { print " " $2 " "; exit }' "$cpuinfo")
 
 if [[ $flags != *" sse4_2 "* || $flags != *" popcnt "* ]]; then
   unsupported "$agent requires an x86-64 CPU with SSE4.2 and POPCNT support."
-fi
-
-# Claude's packaged Bun runtime needs AVX2 (#7881) and crashes at launch
-# without it. This covers a package install and an existing /usr/bin/claude
-# alike, including one refreshed by omarchy update. Freebuff's package ships
-# the baseline build, so it stays out; extend this as upstream reports land.
-if [[ $agent == "claude" ]] && ! omarchy-cpu-isa --avx2; then
-  unsupported "claude bundles a Bun runtime that needs AVX2, which this CPU lacks, so it will crash on launch. Skip it, or run it under a baseline Bun build or qemu-user emulation (issue #7881)."
 fi

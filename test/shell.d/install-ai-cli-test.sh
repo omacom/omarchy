@@ -59,37 +59,38 @@ restricted_path="$mock_bin:$fake_bin:$ROOT/bin"
 export CURATED_LOG="$test_tmp/curated"
 
 cli="$ROOT/bin/omarchy-install-ai-cli"
-no_avx2="sse sse2 sse3 sse4_1 sse4_2 ssse3 cx16 popcnt lahf_lm pni fma avx f16c bmi1 abm xsave"
-with_avx2="$no_avx2 avx2 bmi2 lzcnt movbe"
+pre_sse42="sse sse2 sse3 sse4_1 ssse3 cx16 lahf_lm pni avx f16c bmi1 abm xsave"
+printf 'flags\t\t: %s\n' "$pre_sse42" >"$test_tmp/cpuinfo-pre-sse42"
 
 : >"$CURATED_LOG"
-if PATH="$restricted_path" OMARCHY_CPU_FLAGS="$no_avx2" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err"; then
-  fail "a Bun-agent install is rejected on a CPU without AVX2"
-fi
-grep -F "needs AVX2" "$test_tmp/err" >/dev/null ||
-  fail "the AVX2 rejection names the reason"
-[[ ! -s $CURATED_LOG ]] || fail "a rejected install never reaches the package manager"
-pass "a Bun-agent install is rejected on a CPU without AVX2"
-
-: >"$CURATED_LOG"
-PATH="$restricted_path" OMARCHY_CPU_FLAGS="$no_avx2" "$cli" codex >/dev/null 2>&1 || true
-grep -qx "openai-codex" "$CURATED_LOG" ||
-  fail "the AVX2 gate does not block other agents"
-pass "the AVX2 gate does not block other agents"
-
-: >"$CURATED_LOG"
-PATH="$restricted_path" OMARCHY_CPU_FLAGS="$with_avx2" "$cli" claude >/dev/null 2>&1 || true
+PATH="$restricted_path" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err" || true
 grep -qx "claude-code" "$CURATED_LOG" ||
-  fail "an AVX2 CPU can install a Bun agent"
-pass "an AVX2 CPU can install a Bun agent"
+  fail "claude installs on an Ivy Bridge CPU without AVX2"
+[[ ! -s $test_tmp/err ]] || fail "an allowed install says nothing" "$(<"$test_tmp/err")"
+pass "claude installs on an Ivy Bridge CPU without AVX2"
+
+: >"$CURATED_LOG"
+PATH="$restricted_path" "$cli" codex >/dev/null 2>&1 || true
+grep -qx "openai-codex" "$CURATED_LOG" ||
+  fail "the gate does not block other agents"
+pass "the gate does not block other agents"
+
+: >"$CURATED_LOG"
+if PATH="$restricted_path" OMARCHY_CPUINFO_PATH="$test_tmp/cpuinfo-pre-sse42" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a CPU without SSE4.2/POPCNT rejects claude"
+fi
+grep -F "SSE4.2 and POPCNT" "$test_tmp/err" >/dev/null ||
+  fail "the SSE4.2 rejection names the reason"
+[[ ! -s $CURATED_LOG ]] || fail "a rejected install never reaches the package manager"
+pass "a CPU without SSE4.2/POPCNT rejects claude"
 
 # --check and --package only answer, with no gate warning even on a CPU the
 # install gate would refuse.
-if PATH="$restricted_path" OMARCHY_CPU_FLAGS="$no_avx2" "$cli" --check claude >"$test_tmp/out" 2>"$test_tmp/err"; then
+if PATH="$restricted_path" "$cli" --check claude >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "--check exits 1 for a missing agent"
 fi
 [[ ! -s $test_tmp/out && ! -s $test_tmp/err ]] || fail "--check stays silent"
-out=$(PATH="$restricted_path" OMARCHY_CPU_FLAGS="$no_avx2" "$cli" --package claude)
+out=$(PATH="$restricted_path" "$cli" --package claude)
 [[ $out == "claude-code" ]] || fail "--package names the package"
 pass "--check and --package stay side-effect free"
 
@@ -97,7 +98,7 @@ pass "--check and --package stay side-effect free"
 # takes the installed branch before the gate and keeps working.
 printf '#!/bin/bash\nexit 0\n' >"$fake_bin/claude"
 chmod +x "$fake_bin/claude"
-if ! PATH="$fake_bin:$mock_bin:$ROOT/bin" OMARCHY_CPU_FLAGS="$no_avx2" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err"; then
+if ! PATH="$fake_bin:$mock_bin:$ROOT/bin" "$cli" claude >"$test_tmp/out" 2>"$test_tmp/err"; then
   fail "an installed agent is not blocked by the gate"
 fi
 [[ ! -s $test_tmp/err ]] || fail "an installed agent reinstall says nothing"
