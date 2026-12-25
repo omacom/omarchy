@@ -347,6 +347,92 @@ EOF
       fail "adding a USB device reattached one that was already connected" "$(cat "$usb_tmp/events")"
     fi
 
+    # info usb names the id. The following bus/dev lines are the qtree parent
+    # of that same device, which sync has to compare with the saved mode.
+    write_qemu() {
+      local ident="$1" bus="$2"
+      cat >"$usb_tmp/qemu-usb.txt" <<EOF
+  Device 1.1, Port 1, Speed 12 Mb/s, Product PT-E310BT, ID: ${ident}
+    bus: ${bus}
+      type usb-bus
+      dev: usb-host, id "${ident}"
+EOF
+    }
+
+    windows_usb_write_conf "04f9:2201|xhci|brother_pte310bt|Brother PT-E310BT"
+    write_qemu brother_pte310bt ehci.0
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    grep -qxF 'add-04f9-2201-010-018' "$usb_tmp/events" ||
+      fail "sync left a device on EHCI after the config moved to xHCI" "$(cat "$usb_tmp/events")"
+    if grep -q '^detach ' "$usb_tmp/events"; then
+      fail "moving a device between controllers detached a different id" "$(cat "$usb_tmp/events")"
+    fi
+
+    write_qemu brother_pte310bt usb.0
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    if grep -q '^add-' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "sync reattached a device that was already on xHCI" "$(cat "$usb_tmp/events")"
+    fi
+    grep -qxF list "$usb_tmp/events" || fail "sync did not read the QEMU USB tree"
+
+    windows_usb_write_conf "04f9:2201|ehci|brother_pte310bt|Brother PT-E310BT"
+    write_qemu brother_pte310bt ehci.0
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    if grep -q '^add-' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "sync reattached a device that was already on EHCI" "$(cat "$usb_tmp/events")"
+    fi
+
+    write_qemu brother_pte310bt usb.0
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    grep -qxF 'add-04f9-2201-010-018' "$usb_tmp/events" ||
+      fail "sync left a device on xHCI after the config moved to EHCI" "$(cat "$usb_tmp/events")"
+
+    # The helper and uname disagree. A raw uname -m check would still see
+    # x86_64 from TEST_MACHINE and demand ehci.0.
+    omarchy-hw-x86() { return 1; }
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    if grep -q '^add-' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "an aarch64 sync moved a device that has only the default USB controller" "$(cat "$usb_tmp/events")"
+    fi
+    unset -f omarchy-hw-x86
+
+    cat >"$usb_tmp/qemu-usb.txt" <<'EOF'
+  Device 1.1, Port 1, Speed 12 Mb/s, Product Printer, ID: brother-printer
+    bus: ehci.0
+      type usb-bus
+      dev: usb-host, id "brother-printer"
+EOF
+    windows_usb_write_conf "04f9:2201|ehci|brother|Brother printer"
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    grep -qxF 'add-04f9-2201-010-018' "$usb_tmp/events" ||
+      fail "sync treated brother as the attached id brother-printer" "$(cat "$usb_tmp/events")"
+    if grep -q '^detach ' "$usb_tmp/events"; then
+      fail "sync detached brother-printer while adding brother" "$(cat "$usb_tmp/events")"
+    fi
+
+    cat >"$usb_tmp/qemu-usb.txt" <<'EOF'
+  Device 1.1, Port 1, Speed 12 Mb/s, Product P, ID: p-
+    bus: ehci.0
+      type usb-bus
+      dev: usb-host, id "p-"
+EOF
+    windows_usb_write_conf "04f9:2201|ehci|p-|P-touch"
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    if grep -q '^add-' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "sync missed an attached id that ends with a hyphen" "$(cat "$usb_tmp/events")"
+    fi
+    : >"$usb_tmp/events"
+    __priv_usb remove 04f9 2201 --restart no
+    grep -qxF 'detach p-' "$usb_tmp/events" ||
+      fail "removing an id that ends with a hyphen left it attached" "$(cat "$usb_tmp/events")"
+
     chmod 640 "$COMPOSE_FILE"
     : >"$usb_tmp/events"
     rc=0
@@ -365,7 +451,7 @@ EOF
     cli_tmp=$(mktemp -d)
     trap 'rm -rf "$cli_tmp"' EXIT
     mkdir -p "$cli_tmp/bin" "$cli_tmp/sys/1-5" "$cli_tmp/sys/1-5:1.0" "$cli_tmp/sys/usb2"
-    for cmd in awk grep cat chmod rm dirname; do
+    for cmd in awk grep cat chmod rm dirname touch tr sed; do
       ln -s "$(command -v "$cmd")" "$cli_tmp/bin/$cmd"
     done
     # usbutils is not a base package. The picker has to work with lsusb absent.
@@ -387,10 +473,12 @@ EOF
       [[ $1 == inspect ]] || return 1
       printf 'running\n'
     }
-    ps_called=0
-    ps() { ps_called=1; return 1; }
+    rm -f "$cli_tmp/ps_called"
+    # ps sits on the left of a pipeline, so a variable set inside this
+    # function never reaches the parent shell. A marker file does.
+    ps() { touch "$cli_tmp/ps_called"; return 1; }
     vm_running || fail "docker already reported the Windows VM running"
-    ((ps_called == 0)) || fail "ps was consulted after docker reported the VM running"
+    [[ ! -e $cli_tmp/ps_called ]] || fail "ps was consulted after docker reported the VM running"
 
     docker() { return 1; }
     ps() { printf '%s\n' "sleep 30"; }
@@ -444,6 +532,32 @@ EOF
     if [[ $listed == *1d6b* || $listed == *008* ]]; then
       fail "USB listing kept a hub or an octal bus number" "$listed"
     fi
+
+    cat >"$cli_tmp/vm-stub" <<EOF
+#!/bin/bash
+printf '%s\\n' "\$*" >"$cli_tmp/vm-args"
+EOF
+    chmod +x "$cli_tmp/vm-stub"
+    VM_BIN="$cli_tmp/vm-stub"
+    printf '1\n\n\n' | cmd_add >"$cli_tmp/add.out" 2>"$cli_tmp/add.err" ||
+      fail "choosing a USB device aborted" "$(<"$cli_tmp/add.err")"
+    [[ $(<"$cli_tmp/vm-args") == *" brother_pt_e310bt "* ]] ||
+      fail "the suggested id ignored the sysfs manufacturer and product" "$(<"$cli_tmp/vm-args")"
+    if [[ $(<"$cli_tmp/vm-args") == *brother_industries* ]]; then
+      fail "the suggested id kept the long lsusb vendor string" "$(<"$cli_tmp/vm-args")"
+    fi
+
+    rm -f "$cli_tmp/sys/1-5/manufacturer"
+    printf '1\n\n\n' | cmd_add >"$cli_tmp/add.out" 2>"$cli_tmp/add.err" ||
+      fail "a missing manufacturer file aborted the USB picker" "$(<"$cli_tmp/add.err")"
+    [[ $(<"$cli_tmp/vm-args") == *" pt_e310bt "* ]] ||
+      fail "a missing manufacturer file ignored the product name" "$(<"$cli_tmp/vm-args")"
+
+    rm -f "$cli_tmp/sys/1-5/product"
+    printf '1\n\n\n' | cmd_add >"$cli_tmp/add.out" 2>"$cli_tmp/add.err" ||
+      fail "missing sysfs names aborted the USB picker" "$(<"$cli_tmp/add.err")"
+    [[ $(<"$cli_tmp/vm-args") == *" brother_industries_ltd_pt_e310b "* ]] ||
+      fail "missing sysfs names did not fall back to the lsusb description" "$(<"$cli_tmp/vm-args")"
   )
   pass "Windows USB picker reads sysfs, speed, and both QEMU builds"
 
@@ -465,6 +579,10 @@ EOF
     export OMARCHY_WINDOWS_USB_STATE="$hot_tmp/state"
     export OMARCHY_USB_SYSFS="$hot_tmp/sys"
     export OMARCHY_USB_DEV="$hot_tmp/dev"
+    export OMARCHY_USB_DRIVERS="$hot_tmp/drivers"
+    mkdir -p "$hot_tmp/drivers/usblp" "$hot_tmp/sys/1-5:1.0"
+    ln -s "$hot_tmp/drivers/usblp" "$hot_tmp/sys/1-5:1.0/driver"
+    : >"$hot_tmp/drivers/usblp/unbind"
     qlog="$hot_tmp/q.log"
     docker() {
       if [[ $1 == inspect ]]; then
@@ -482,11 +600,41 @@ EOF
     source "$ROOT/bin/omarchy-windows-usb-hotplug"
     printf '%s\n' '04f9:2201|ehci|p|Brother PT-E310BT' >"$OMARCHY_WINDOWS_USB_CONF"
 
+    : >"$hot_tmp/drivers/usblp/unbind"
+    : >"$qlog"
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'exited\n'
+        return 0
+      fi
+      printf '%s\n' "$*" >>"$qlog"
+      return 0
+    }
+    managed_add 04f9 2201 001 005
+    [[ ! -s $hot_tmp/drivers/usblp/unbind ]] ||
+      fail "hotplug unbound usblp while the Windows VM was stopped" "$(<"$hot_tmp/drivers/usblp/unbind")"
+    if grep -q 'device_add ' "$qlog"; then
+      fail "hotplug attached a device while the Windows VM was stopped" "$(cat "$qlog")"
+    fi
+    prepare_usblp
+    [[ ! -s $hot_tmp/drivers/usblp/unbind ]] ||
+      fail "preparing USB unbound usblp while the Windows VM was stopped" "$(<"$hot_tmp/drivers/usblp/unbind")"
+
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      printf '%s\n' "$*" >>"$qlog"
+      return 0
+    }
     : >"$qlog"
     managed_add 04f9 2201 001 005
     add_line=$(grep 'device_add ' "$qlog")
     [[ $add_line == *"hostdevice=${hot_tmp}/dev/001/005,id=p"* ]] ||
       fail "a one-character USB id was not hotplugged" "$add_line"
+    grep -qxF '1-5:1.0' "$hot_tmp/drivers/usblp/unbind" ||
+      fail "a running VM did not release usblp" "$(<"$hot_tmp/drivers/usblp/unbind")"
     [[ $add_line != *'bus=ehci.0'* ]] ||
       fail "ARM hotplug still targeted ehci.0 while the platform helper said this is not x86" "$add_line"
 
@@ -518,6 +666,41 @@ EOF
     if grep -q 'device_add ' "$qlog"; then
       fail "a USB id that does not start with a letter was attached" "$(cat "$qlog")"
     fi
+
+    qemu_info=""
+    qemu_qtree=""
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      printf '%s\n' "$*" >>"$qlog"
+      case "${!#}" in
+        "info usb") printf '%s\n' "$qemu_info" ;;
+        "info qtree") printf '%s\n' "$qemu_qtree" ;;
+      esac
+      return 0
+    }
+    printf '%s\n' '04f9:2201|ehci|brother|Brother printer' >"$OMARCHY_WINDOWS_USB_CONF"
+    qemu_info='  Device 1.1, Port 1, Speed 12 Mb/s, Product Printer, ID: brother-printer'
+    qemu_qtree='      dev: usb-host, id "brother-printer"'
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    if grep -Eq '(^|[[:space:]])device_del brother([[:space:]]|$)' "$qlog"; then
+      fail "hotplug detached brother because brother-printer was attached" "$(cat "$qlog")"
+    fi
+    grep -q 'device_add usb-host,bus=ehci.0,hostdevice='"$hot_tmp"'/dev/001/005,id=brother' "$qlog" ||
+      fail "hotplug did not attach brother while brother-printer was the other id" "$(cat "$qlog")"
+
+    printf '%s\n' '04f9:2201|ehci|p-|P-touch' >"$OMARCHY_WINDOWS_USB_CONF"
+    qemu_info='  Device 1.0, Port 1, Speed 12 Mb/s, Product P, ID: p-'
+    qemu_qtree=""
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    grep -q 'device_del p-' "$qlog" ||
+      fail "hotplug missed an attached id that ends with a hyphen" "$(cat "$qlog")"
+    grep -q 'id=p-' "$qlog" ||
+      fail "hotplug did not reattach an id that ends with a hyphen" "$(cat "$qlog")"
   )
   pass "Windows USB hotplug follows the platform helper and one-character ids"
 fi
@@ -542,6 +725,22 @@ PATH="$ROOT/bin:$PATH"
 
 set -- help
 source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
+
+host_usb_fingerprint() {
+  local path
+  for path in \
+    /etc/udev/rules.d/99-omarchy-windows-usb.rules \
+    /etc/systemd/system/omarchy-windows-usb@.service \
+    /etc/systemd/system/omarchy-windows-usb-prepare.service \
+    /etc/omarchy/windows-usb.conf
+  do
+    if [[ -e $path ]]; then
+      sha256sum -- "$path"
+    else
+      printf 'absent %s\n' "$path"
+    fi
+  done
+}
 COMPOSE="$OMARCHY_WINDOWS_DIR/docker-compose.yml"
 
 unmount_all() {
@@ -975,13 +1174,28 @@ __priv_remove 2>/dev/null && fail "removal accepted stacked storage mount"
 [[ -f $HOME/.windows/disk.img && -f $HOME/Windows/keep.txt && -f $COMPOSE ]] || fail "rejected removal changed state"
 umount -- "$EXPECTED_STORAGE"
 dc() { return 1; }
+usb_root="$TMPDIR/usb-system"
+mkdir -p "$usb_root/udev/rules.d" "$usb_root/systemd/system"
+printf 'RULE\n' >"$usb_root/udev/rules.d/99-omarchy-windows-usb.rules"
+printf 'UNIT\n' >"$usb_root/systemd/system/omarchy-windows-usb@.service"
+printf 'PREP\n' >"$usb_root/systemd/system/omarchy-windows-usb-prepare.service"
+export OMARCHY_WINDOWS_USB_SYSTEM_ROOT="$usb_root"
+host_before=$(host_usb_fingerprint)
 __priv_remove 2>/dev/null && fail "removal deleted data after docker-compose down failed"
 [[ -f $HOME/.windows/disk.img && -f $HOME/Windows/keep.txt && -f $COMPOSE ]] || fail "failed down changed data or compose"
+[[ -f $usb_root/udev/rules.d/99-omarchy-windows-usb.rules ]] || fail "a failed removal deleted the USB udev rule"
+[[ -f $usb_root/systemd/system/omarchy-windows-usb@.service ]] || fail "a failed removal deleted the USB hotplug unit"
+[[ -f $usb_root/systemd/system/omarchy-windows-usb-prepare.service ]] || fail "a failed removal deleted the USB prepare unit"
 dc() { :; }
 __priv_remove
 [[ ! -e $HOME/.windows/disk.img ]] || fail "removal preserved disk data"
 [[ -e $HOME/Windows/keep.txt ]] || fail "removal deleted shared data"
 [[ ! -f $COMPOSE ]] || fail "removal left compose"
+[[ ! -e $usb_root/udev/rules.d/99-omarchy-windows-usb.rules ]] || fail "removing the VM left its USB udev rule"
+[[ ! -e $usb_root/systemd/system/omarchy-windows-usb@.service ]] || fail "removing the VM left the USB hotplug unit"
+[[ ! -e $usb_root/systemd/system/omarchy-windows-usb-prepare.service ]] || fail "removing the VM left the USB prepare unit"
+[[ $(host_usb_fingerprint) == "$host_before" ]] || fail "removing a test VM changed the host USB files"
+unset OMARCHY_WINDOWS_USB_SYSTEM_ROOT
 resolve_caller
 [[ $(mount_layer_count "$EXPECTED_STORAGE") == 0 && $(mount_layer_count "$EXPECTED_SHARED") == 0 ]] || fail "removal left binds"
 pass "removal rejects stacks, deletes disk, and preserves shared files"

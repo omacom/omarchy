@@ -55,6 +55,10 @@ usb_sysfs_root() {
   printf '%s\n' "${OMARCHY_USB_SYSFS:-/sys/bus/usb/devices}"
 }
 
+usb_driver_root() {
+  printf '%s\n' "${OMARCHY_USB_DRIVERS:-/sys/bus/usb/drivers}"
+}
+
 sysfs_for() {
   local busnum=$((10#$1)) devnum=$((10#$2)) node root
   root=$(usb_sysfs_root)
@@ -92,7 +96,7 @@ unbind_usblp() {
     [[ $driver == usblp ]] || continue
     name=$(basename "$iface")
     echo "Unbinding usblp from $name so the Windows VM can claim it"
-    if echo "$name" >"/sys/bus/usb/drivers/usblp/unbind"; then
+    if echo "$name" >"$(usb_driver_root)/usblp/unbind"; then
       UNBOUND_USB_IFS+=("$name")
     fi
   done
@@ -101,7 +105,7 @@ unbind_usblp() {
 rebind_usblp() {
   local name
   for name in "${UNBOUND_USB_IFS[@]+"${UNBOUND_USB_IFS[@]}"}"; do
-    echo "$name" >"/sys/bus/usb/drivers/usblp/bind" || true
+    echo "$name" >"$(usb_driver_root)/usblp/bind" || true
   done
 }
 
@@ -114,7 +118,7 @@ hold_usblp_off() {
       [[ -L $iface/driver ]] || continue
       [[ $(basename "$(readlink -f "$iface/driver")") == usblp ]] || continue
       name=$(basename "$iface")
-      echo "$name" >"/sys/bus/usb/drivers/usblp/unbind" 2>/dev/null || true
+      echo "$name" >"$(usb_driver_root)/usblp/unbind" 2>/dev/null || true
     done
     sleep 0.1
   done
@@ -126,10 +130,13 @@ record_state() {
   printf '%s\n' "$ident" >"$STATE_DIR/${vid}-${pid}"
 }
 
-# Drop usblp from every configured device that is plugged in. Safe to run
-# before the VM starts: QEMU's boot-time usb-host open then finds a free interface.
+# Drop usblp from every configured device that is plugged in. A udev add or
+# a prepare call while the container is stopped must leave the printer on
+# the host. The watch loop runs this again on the container start event,
+# while entry.sh is still starting and before QEMU opens the interface.
 prepare_usblp() {
   local line id mode ident desc vid pid node
+  container_running || return 0
   [[ -f $CONF ]] || return 0
   while IFS= read -r line || [[ -n $line ]]; do
     [[ $line =~ ^[[:space:]]*# ]] && continue
@@ -162,11 +169,12 @@ watch_vm() {
 qemu_has_id() {
   local ident="$1" info
   info=$(qmon "info usb" 2>/dev/null || true)
-  if grep -qE "ID: ${ident}\\b" <<<"$info"; then
+  # Same field boundary as windows_usb_qemu_attached. "-" is not a word edge.
+  if grep -qE "(^|[[:space:],])ID: ${ident}([[:space:],]|$)" <<<"$info"; then
     return 0
   fi
   info=$(qmon "info qtree" 2>/dev/null || true)
-  grep -qE "id \"${ident}\"" <<<"$info"
+  grep -qE "(^|[[:space:]])id \"${ident}\"" <<<"$info"
 }
 
 managed_add() {
@@ -185,15 +193,16 @@ managed_add() {
   # One character is a valid QEMU id. The boot arguments accept it; hotplug must too.
   [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || return 0
 
-  # Release usblp even when the VM is stopped, so a later cold boot can open
-  # the interface. The kernel may bind usblp again after a device_del, so this
-  # runs again just before device_add.
+  # A plug event while the VM is stopped must not take the printer from the
+  # host. The start watcher releases usblp once the container is up. The
+  # kernel may bind usblp again after a device_del, so this runs again just
+  # before device_add.
+  container_running || return 0
   UNBOUND_USB_IFS=()
   if sysfs=$(sysfs_for "$busnum" "$devnum"); then
     unbind_usblp "$sysfs"
   fi
 
-  container_running || return 0
   sleep 0.5
   [[ -c $devpath ]] || return 0
   record_state "$vid" "$pid" "$ident"
@@ -322,7 +331,10 @@ case "$arg" in
     ;;
   list)
     container_running || { echo "Windows VM ($CONTAINER) is not running." >&2; exit 1; }
+    # info usb names the id. info qtree names the bus (ehci.0 versus the
+    # default controller), which a mode-only sync has to compare.
     qmon "info usb"
+    qmon "info qtree" || true
     ;;
   attach)
     devpath="${2:-}"
