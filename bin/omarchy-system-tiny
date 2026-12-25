@@ -115,11 +115,14 @@ on)
   exec omarchy-system reboot
   ;;
 off)
-  rm -f "$armed"
+  if ! rm -f "$armed"; then
+    echo "Couldn't turn Tiny off, so not rebooting" >&2
+    exit 1
+  fi
   # Run in Tiny, it reboots into the desktop; from the desktop it only takes
-  # back a Tiny that hasn't started yet.
+  # back a Tiny that hasn't started yet. Keep the current boot's runtime
+  # marker: the reboot is queued asynchronously and may not happen.
   if [[ -f $runtime ]]; then
-    rm -f "$runtime"
     exec omarchy-system reboot
   fi
   ;;
@@ -134,11 +137,12 @@ status)
   fi
   ;;
 take)
-  # From default/uwsm/default at login: succeeds when this session is Tiny.
-  if [[ ! -f $armed && " $(cat "$cmdline" 2>/dev/null) " != *" omarchy.tiny "* ]]; then
-    exit 1
-  fi
+  # From default/uwsm/default at login: a boot already marked Tiny stays Tiny
+  # even if off disarmed the next boot but the reboot has not happened yet.
   if [[ ! -f $runtime ]]; then
+    if [[ ! -f $armed && " $(cat "$cmdline" 2>/dev/null) " != *" omarchy.tiny "* ]]; then
+      exit 1
+    fi
     touch "$runtime"
     skip_services
     stop_services
