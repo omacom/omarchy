@@ -69,8 +69,8 @@ per local coding model added.
   starring a local model pins it (`omarchy default agent local <model>`),
   which the default then opens instead of the model started last.
 - **Make icons** — the line in use also shows a sparkles icon beside its
-  terminal button, which opens into a theme, plugin, app, and game icon that
-  start that line's agent on the task through `omarchy agent make`, as the
+  terminal button, which opens into a theme and a game icon that
+  start that line's agent on the task through `omarchy studio`, as the
   starter tiles do with the default. They fold back when the line is left.
 - **Balance** — prepaid agents show a credit ledger instead of limits: a
   meter that fills as the funded credit is spent, and the remaining credit.
@@ -90,10 +90,11 @@ per local coding model added.
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed). Claude,
-  ChatGPT, and Antigravity install passwordlessly alongside the CLI under the
-  panel's setup progress bar on first sign-in (outside China) — and on demand
-  with live on-screen display progress if ever missing when clicked; the rest
-  appear once installed. With several
+  ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
+  sign-in (outside China), and on demand if ever missing when clicked, in the
+  same notification as an install from the menu. The panel closes while any
+  agent installs, and comes back for the ones that show a code or take a key;
+  the rest of the desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
@@ -111,8 +112,9 @@ per local coding model added.
   OpenRouter without a management key add up the costs pi and opencode wrote
   beside each reply on this machine, and mark the amount ≈ as an estimate.
   A section with a balance shows the balance alone, without the spend.
-- **Make something cool** — starter prompts (a new theme, plugin, app, or game),
-  two across, that start the default agent on the task through `omarchy agent make`.
+- **Make something cool** — a new theme or game, side by side, through
+  `omarchy studio`.
+  Themes open in Theme Studio and games in Game Vibes Studio, for the agents those run.
 - **Adding a subscription** — the + in the hero's corner swaps the page for
   three blocks: _Use a subscription_ (Claude, Codex, Grok, Gemini,
   signed in through Antigravity, Muse, Cursor, Copilot, and More: the
