@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarIndicator {
@@ -11,11 +12,10 @@ BarIndicator {
 
   active: granted
   activeText: "󰟵"
-  inactiveText: "󰟵"
-  activeTooltipText: "Disable Passwordless Sudo"
-  inactiveTooltipText: "Passwordless Sudo"
+  activeTooltipText: I18n.t("bar.disablePasswordlessSudo")
   useActiveColor: true
-  activeColor: Color.urgent
+  activeColor: Commons.Color.urgent
+  revealWhenInactive: false
 
   function refresh() {
     if (!root.bar) return
@@ -30,17 +30,13 @@ BarIndicator {
   onBarChanged: refresh()
   Component.onCompleted: refresh()
 
+  // No polling: each probe is a hardened script plus sudo calls that can log.
+  // omarchy-sudo-passwordless refreshes omarchy.indicators on enable and
+  // disable instead.
   Connections {
     target: root.indicatorHost
     ignoreUnknownSignals: true
     function onRefreshRequested() { root.refresh() }
-  }
-
-  Timer {
-    interval: 5000
-    repeat: true
-    running: !!root.bar
-    onTriggered: root.refresh()
   }
 
   Process {
@@ -57,15 +53,14 @@ BarIndicator {
     command: ["omarchy-sudo-passwordless", "--disable"]
     onExited: function(exitCode, exitStatus) {
       if ((exitCode !== 0 || exitStatus !== 0) && root.bar)
-        root.bar.run('omarchy-notification-send "Could not disable passwordless sudo" "Check the sudo configuration and try again."')
+        Util.notify(I18n.t("bar.passwordlessSudoDisableFailed"), I18n.t("bar.passwordlessSudoDisableFailedBody"))
       if (root.indicatorHost) root.indicatorHost.refresh()
       else root.refresh()
     }
   }
 
   onPressed: function() {
-    if (!root.bar || disableProc.running) return
-    if (root.granted) disableProc.running = true
-    else root.bar.run("omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless")
+    if (!root.bar || disableProc.running || !root.granted) return
+    disableProc.running = true
   }
 }

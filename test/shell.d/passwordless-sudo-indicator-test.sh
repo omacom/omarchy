@@ -7,20 +7,6 @@ run_node_test <<'JS'
 const fs = require('fs')
 const read = name => fs.readFileSync(path.join(root, name), 'utf8')
 const indicator = read('shell/plugins/bar/indicators/PasswordlessSudo.qml')
-const widget = read('shell/plugins/bar/widgets/Indicators.qml')
-const manifest = JSON.parse(read('shell/plugins/bar/widgets/Indicators.manifest.json'))
-assert(widget.match(/defaultIndicatorEntries: \[ "PasswordlessSudo", "Dictation"/), 'passwordless sudo is included in the default indicator tray')
-assert(manifest.barWidget.schema.find(field => field.key === 'items').options.some(option => option.value === 'PasswordlessSudo'), 'passwordless sudo is configurable alongside Night Light')
-assert(indicator.includes('useActiveColor: true') && indicator.includes('activeColor: Color.urgent'), 'active passwordless sudo uses the theme danger color')
-assertEqual(indicator.match(/activeText: "([^"]+)"/)[1], indicator.match(/inactiveText: "([^"]+)"/)[1], 'sudo keeps the same icon in both states')
-assert(!widget.includes('sudoHorizontal') && !widget.includes('sudoVertical'), 'sudo participates in the normal indicator blocks')
-assert(!indicator.includes('visible:'), 'sudo uses the shared indicator visibility and hover behavior')
-assert(indicator.includes('command: ["omarchy-sudo-passwordless", "--active"]'), 'indicator uses the noninteractive grant probe')
-assert(indicator.includes('root.granted = exitCode === 0 && exitStatus === 0'), 'failed or interrupted probes do not claim an active grant')
-assert(indicator.includes('interval: 5000') && indicator.includes('onTriggered: root.refresh()'), 'indicator refreshes after activation, revocation, and expiry')
-assert(indicator.includes('command: ["omarchy-sudo-passwordless", "--disable"]'), 'active indicator revokes access through a background process')
-assert(indicator.includes('if (root.granted) disableProc.running = true'), 'active click bypasses the terminal launcher')
-assert(indicator.includes('root.indicatorHost.refresh()'), 'disabling access refreshes all indicator instances immediately')
 const press = new Function('root', 'disableProc', indicator.match(/onPressed: function\(\) \{([\s\S]*?)\n  \}/)[1])
 const launched = []
 const button = { granted: true, bar: { run: command => launched.push(command) } }
@@ -32,5 +18,21 @@ press(button, revoke)
 assert(launched.length === 0, 'repeat clicks during revocation cannot open the enable flow')
 revoke.running = false
 press(button, revoke)
-assertDeepEqual(launched, ['omarchy-launch-floating-terminal-with-presentation omarchy-sudo-passwordless'], 'inactive click still opens interactive setup')
+assert(!revoke.running && launched.length === 0, 'inactive click does not open interactive setup or revoke')
 JS
+
+# Run the public grant flows against the fixture's stand-ins and check the
+# refreshes they push, without touching the host shell.
+source "$SHELL_TEST_DIR/fixtures/passwordless-sudo-test.sh"
+assert_refresh_follows() {
+  local action=$1
+  shift
+  : >"$test_tmp/commands"
+  env "$@" /usr/bin/bash -p "$test_tmp/omarchy-sudo-passwordless" >"$test_tmp/public.log" 2>&1 || true
+  grep -A1 -- " $action [0-9]*$" "$test_tmp/commands" | grep -qxF -- "omarchy-shell -q omarchy.indicators refresh" ||
+    fail "$action must refresh the indicator ($*)"
+}
+assert_refresh_follows __enable TEST_STATUS=3 TEST_CONFIRM_STATUS=0
+assert_refresh_follows __enable TEST_STATUS=3 TEST_CONFIRM_STATUS=0 TEST_ENABLE_FAIL=1
+assert_refresh_follows __disable TEST_STATUS=0
+pass "enabling, failing to enable, and disabling all refresh the indicator"

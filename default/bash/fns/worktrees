@@ -1,15 +1,15 @@
 # Create a new worktree and branch from within current git directory.
 ga() {
-  if [[ -z "$1" ]]; then
+  if [[ -z $1 ]]; then
     echo "Usage: ga [branch name]"
     return 1
   fi
 
   local branch="$1"
-  local base="$(basename "$PWD")"
-  # A slash in the branch name would nest the worktree one directory deeper.
-  local wt_path="../${base}--${branch//\//-}"
-  # release/toto and release-toto get the same directory; never enter the other
+  local base="${PWD##*/}"
+  local slug="${branch//\//-}"
+  local wt_path="../${base}--${slug}"
+
   if [[ -e $wt_path ]]; then
     echo "ga: $wt_path already exists" >&2
     return 1
@@ -17,42 +17,44 @@ ga() {
 
   git worktree add -b "$branch" "$wt_path" || return 1
   mise trust "$wt_path"
-  cd "$wt_path"
+  cd "$wt_path" || return 1
 }
 
 # Remove worktree and branch from within active worktree directory.
 gd() {
   if gum confirm "Remove worktree and branch?"; then
-    local cwd base branch name root suffix worktree
+    local cwd branch branches name root suffix worktree
 
-    cwd="$(pwd)"
-    worktree="$(basename "$cwd")"
+    cwd="$PWD"
+    worktree="${cwd##*/}"
 
     # split on first `--`
     root="${worktree%%--*}"
-    suffix="${worktree#*--}"
-
-    # ga turned any slashes in the branch name into dashes, so the directory
-    # name cannot say which branch to delete. Take the checked-out branch, but
-    # only when it is the one branch that maps back to this directory.
-    branch="$(git branch --show-current)"
-    if [[ ${branch//\//-} != "$suffix" ]]; then
-      branch=""
-    fi
-    while IFS= read -r name; do
-      if [[ $name != "$branch" && ${name//\//-} == "$suffix" ]]; then
-        branch=""
-      fi
-    done < <(git for-each-ref --format='%(refname:lstrip=2)' refs/heads)
 
     # Protect against accidentally nuking a non-worktree directory
-    if [[ "$root" != "$worktree" ]]; then
-      cd "../$root"
+    if [[ $root != "$worktree" ]]; then
+      branch=$(git branch --show-current 2>/dev/null) || return 1
+      if [[ -n $branch ]]; then
+        suffix="${worktree#*--}"
+        if [[ ${branch//\//-} != "$suffix" ]]; then
+          echo "gd: $branch does not match $worktree. Switch back or use git worktree remove to keep the branch." >&2
+          return 1
+        fi
+
+        # Both release/toto and release-toto map to the same directory.
+        branches=$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads) || return 1
+        while IFS= read -r name; do
+          if [[ $name != "$branch" && ${name//\//-} == "$suffix" ]]; then
+            echo "gd: both $name and $branch match $worktree. Use git worktree remove to keep both branches." >&2
+            return 1
+          fi
+        done <<< "$branches"
+      fi
+
+      cd "../$root" || return 1
       git worktree remove "$cwd" --force || return 1
       if [[ -n $branch ]]; then
         git branch -D "$branch"
-      else
-        echo "Kept the branch: cannot tell which one ga created for $worktree" >&2
       fi
     fi
   fi

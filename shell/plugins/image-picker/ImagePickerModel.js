@@ -6,6 +6,41 @@ function labelForPath(path) {
   return nameForPath(path).replace(/[-_]+/g, " ").replace(/\b\w/g, function(match) { return match.toUpperCase() })
 }
 
+// Extra (user-installed) theme names, one per line, as listed from the user
+// themes directory: the set omarchy-theme-remove can delete.
+function parseThemeNames(text) {
+  var names = []
+  var lines = String(text || "").split("\n")
+  for (var i = 0; i < lines.length; i++) {
+    var name = lines[i].trim()
+    if (name) names.push(name)
+  }
+  return names
+}
+
+// A user directory shadowing a stock theme holds customizations, not an
+// extra theme: removing it from here would silently revert to stock (and a
+// shadow can even list twice, once per preview extension), so only themes
+// with no stock twin can be deleted from the picker.
+function canDeleteTheme(name, extraNames, stockNames) {
+  if (!name || !Array.isArray(extraNames) || extraNames.indexOf(name) === -1) return false
+  return !Array.isArray(stockNames) || stockNames.indexOf(name) === -1
+}
+
+// Where selection lands when the selected image goes away: the previous
+// match in list order, or the next one when the first match is deleted.
+function replacementSelectionPath(images, selectedIndex, filterText) {
+  var values = Array.isArray(images) ? images : []
+  if (selectedIndex < 0 || selectedIndex >= values.length) return ""
+  for (var i = selectedIndex - 1; i >= 0; i--) {
+    if (itemMatches(values, i, filterText)) return values[i].filePath
+  }
+  for (var i = selectedIndex + 1; i < values.length; i++) {
+    if (itemMatches(values, i, filterText)) return values[i].filePath
+  }
+  return ""
+}
+
 function loadRows(rows) {
   var images = []
   var seen = {}
@@ -101,6 +136,46 @@ function visibleWindow(indices, selectedIndex, radius) {
   return items
 }
 
+var SCRUB_EDGE_MARGIN = 40
+var SCRUB_MIN_PITCH = 32
+var SCRUB_MAX_PITCH = 96
+var SCRUB_HYSTERESIS = 6
+
+// Anchor horizontal pointer scrubbing on the first move in the carousel band.
+// Left maps linearly to 0 at the left margin and right to count - 1 at the
+// right margin, with per-item pitch clamped to SCRUB_MIN_PITCH..SCRUB_MAX_PITCH.
+function createScrubAnchor(count, selectedPos, currX, panelWidth) {
+  var anchorPos = Math.max(0, Math.min(Math.max(0, count - 1), selectedPos))
+  var viewLeft = SCRUB_EDGE_MARGIN
+  var viewRight = Math.max(viewLeft, panelWidth - SCRUB_EDGE_MARGIN)
+  var leftCount = anchorPos
+  var rightCount = Math.max(0, count - 1 - anchorPos)
+  return {
+    anchorX: currX,
+    anchorPos: anchorPos,
+    leftPitch: leftCount > 0 ? Math.max(SCRUB_MIN_PITCH, Math.min(SCRUB_MAX_PITCH, Math.max(0, currX - viewLeft) / leftCount)) : SCRUB_MAX_PITCH,
+    rightPitch: rightCount > 0 ? Math.max(SCRUB_MIN_PITCH, Math.min(SCRUB_MAX_PITCH, Math.max(0, viewRight - currX) / rightCount)) : SCRUB_MAX_PITCH
+  }
+}
+
+// Map pointer reading-order X to a position in [0, count - 1] around anchor,
+// with SCRUB_HYSTERESIS px around boundaries so jitter never flaps neighbors.
+function scrubPosition(count, selectedPos, anchor, currX) {
+  if (count <= 0 || selectedPos < 0 || selectedPos >= count || !anchor) return selectedPos
+  function centerOf(pos) {
+    return pos >= anchor.anchorPos
+      ? anchor.anchorX + (pos - anchor.anchorPos) * anchor.rightPitch
+      : anchor.anchorX - (anchor.anchorPos - pos) * anchor.leftPitch
+  }
+  var leftBound = selectedPos > 0 ? (centerOf(selectedPos - 1) + centerOf(selectedPos)) / 2 : -Infinity
+  var rightBound = selectedPos < count - 1 ? (centerOf(selectedPos) + centerOf(selectedPos + 1)) / 2 : Infinity
+  if (currX >= leftBound - SCRUB_HYSTERESIS && currX <= rightBound + SCRUB_HYSTERESIS) return selectedPos
+  var raw = currX >= anchor.anchorX
+    ? anchor.anchorPos + Math.round((currX - anchor.anchorX) / anchor.rightPitch)
+    : anchor.anchorPos - Math.round((anchor.anchorX - currX) / anchor.leftPitch)
+  return Math.max(0, Math.min(count - 1, raw))
+}
+
 // Preserve overlapping delegates as selection moves, including their decoded
 // images. Replacing the entire model on every keypress makes previews flicker.
 function syncWindow(model, items) {
@@ -125,6 +200,9 @@ if (typeof module !== "undefined") {
   module.exports = {
     nameForPath: nameForPath,
     labelForPath: labelForPath,
+    parseThemeNames: parseThemeNames,
+    canDeleteTheme: canDeleteTheme,
+    replacementSelectionPath: replacementSelectionPath,
     loadRows: loadRows,
     itemMatches: itemMatches,
     firstMatchingIndex: firstMatchingIndex,
@@ -134,6 +212,8 @@ if (typeof module !== "undefined") {
     nextSelectedIndexForFilter: nextSelectedIndexForFilter,
     matchingIndices: matchingIndices,
     visibleWindow: visibleWindow,
+    createScrubAnchor: createScrubAnchor,
+    scrubPosition: scrubPosition,
     syncWindow: syncWindow
   }
 }
