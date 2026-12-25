@@ -1,8 +1,8 @@
 # Amri ya omarchy
 
-Omarchy kwa kawaida hudhibitiwa kupitia hotkeys na menyu ya Omarchy (`Super + Space`). Lakini kila kitu wanachofanya pia ni amri unayoweza kuandika katika terminal: `omarchy`, CLI (command-line interface) ya Omarchy. Hii ni muhimu hasa kwa scripts, kwa hotkeys zako mwenyewe, na unapokuwa na agent ya AI inayofanya kazi nawe kwenye ubinafsishaji au usanidi.
+Omarchy kwa kawaida hudhibitiwa kupitia vitufe vya mkato na menyu ya Omarchy (`Super + Space`). Lakini kila kitu wanachofanya pia ni amri unayoweza kuandika kwenye terminal: `omarchy`, CLI (command-line interface) ya Omarchy. Hii ni muhimu hasa kwa skripti, kwa vitufe vyako mwenyewe vya mkato, na unapokuwa na wakala wa AI anayefanya kazi nawe kwenye ubinafsishaji au usanidi.
 
-Unaweza kuona kila kitu kinachopatikana kwa kuendesha `omarchy` katika terminal.
+Unaweza kuona kila kitu kilichopo kwa kuendesha `omarchy` kwenye terminal.
 
 Inaonekana kitu kama hiki:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-Na unaweza kuchimba zaidi katika kila kikundi:
+Na unaweza kuchimba zaidi kwenye kila kikundi:
 
 ```
 ~ ❯ omarchy capture
@@ -56,13 +56,13 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Matokeo halisi pia huorodhesha chaguo ambazo kila amri inachukua.
+Matokeo halisi pia huorodhesha chaguo ambazo kila amri inakubali.
 
-Kila amri pia inachukua `--help`, iwe unauliza kikundi kizima (`omarchy capture --help`) au amri moja (`omarchy capture screenshot --help`).
+Kila amri pia inakubali `--help`, iwe unauliza kikundi kizima (`omarchy capture --help`) au amri moja tu (`omarchy capture screenshot --help`).
 
-### Kufungua menyu kutoka katika terminal
+### Kufungua menyu kutoka kwenye terminal
 
-Menyu ya Omarchy pia inaweza kuendeshwa kwa script, jambo ambalo ni muhimu kwa hotkeys zako mwenyewe. `omarchy menu` huifungua katika mzizi, na unaweza kuruka moja kwa moja hadi sehemu yoyote katika mti kwa kuitaja: `omarchy menu summon appearance.theme` huenda moja kwa moja kwenye kichagua mandhari, `omarchy menu toggle system` hufungua menyu ya mfumo na kuifunga tena ikiwa tayari iko wazi, na `omarchy menu close` huiweka kando.
+Menyu ya Omarchy pia inaweza kuendeshwa kwa skripti, jambo ambalo ni muhimu kwa vitufe vyako mwenyewe vya mkato. `omarchy menu` huifungua kwenye mzizi, na unaweza kuruka moja kwa moja hadi sehemu yoyote kwenye mti kwa kuitaja: `omarchy menu summon theme` huenda moja kwa moja kwenye kichagua mandhari, `omarchy menu toggle system` hufungua menyu ya mfumo na kuifunga tena ikiwa tayari iko wazi, na `omarchy menu close` huifunga.
 
 ### Uchunguzi
 

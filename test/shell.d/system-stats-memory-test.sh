@@ -103,3 +103,19 @@ out=$(OMARCHY_MEMINFO=$meminfo OMARCHY_ZONEINFO=$zoneinfo OMARCHY_PROC_ROOT=$pro
   PATH="$mock_bin:$ROOT/bin:/usr/bin:/bin" "$ROOT/bin/omarchy" system stats memory)
 [[ $out == *"Available for models   28.0 GiB   (27.5 GiB free & cache + 0.5 GiB GPU reclaimable)"* ]] || fail "cpu: $out"
 pass "CPU-only fallback and omarchy system stats memory route work"
+
+# zram backing RAM surfaces under Kernel and Swap used, and app-graphical services bucket under Apps.
+meminfo_zram=$test_tmp/meminfo-zram
+sed -e 's/MemFree:.*/MemFree:        26546176 kB/' \
+  -e 's/MemAvailable:.*/MemAvailable:   27594752 kB/' \
+  -e 's/SwapFree:.*/SwapFree:        6291456 kB/' "$meminfo" >"$meminfo_zram"
+zram_stat=$test_tmp/mm_stat
+printf '2147483648 671088640 734003200 0 734003200 0 0 0 0\n' >"$zram_stat"
+mkdir -p "$proc_dir/105"
+printf 'Name:\tchrome\nRssAnon:\t102400 kB\n' >"$proc_dir/105/status"
+printf '0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-graphical.slice/omarchy-browser-prewarm.service\n' >"$proc_dir/105/cgroup"
+out=$(MEMINFO=$meminfo_zram OMARCHY_ZRAM_MM_STAT=$zram_stat MOCK_PROFILE='{"gpus":[]}' run_mem)
+[[ $out == *"  Apps                  1.1 GiB   (claude 1000 MiB, chrome 100 MiB)"* ]] || fail "prewarm app bucket: $out"
+[[ $out == *"  Kernel                1.3 GiB   (zram 700 MiB, slab 200 MiB, other 198 MiB)"* ]] || fail "zram kernel breakdown: $out"
+[[ $out == *"Swap used               2.0 GiB   / 8.0 GiB (zram 700 MiB in RAM, 2.9x)"* ]] || fail "zram swap note: $out"
+pass "zram RAM footprint and app-graphical services are accounted cleanly"

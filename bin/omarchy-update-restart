@@ -50,6 +50,12 @@ if [[ $mode != "--services-only" ]]; then
   fi
 fi
 
+# An updater already running across a package upgrade calls this freshly
+# installed service phase before reloading the shell and its update checker.
+if [[ $mode == "--services-only" && ${OMARCHY_UPDATE_LOGGED:-} == "1" && ! -f /var/lib/omarchy/first-update ]]; then
+  sudo -n install -D -m 0644 /dev/null /var/lib/omarchy/first-update || true
+fi
+
 if [[ $mode != "--reboot-only" ]]; then
   for file in "$HOME"/.local/state/omarchy/restart-*-required; do
     if [[ -f $file ]]; then
