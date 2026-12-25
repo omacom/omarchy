@@ -36,7 +36,7 @@ def classify(text, app=""):
   lowered = text.lower()
   if re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
     return "mail"
-  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
+  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z][a-z0-9_-]*", lowered):
     return "chat"
   if re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered):
     return "ci"
@@ -44,7 +44,7 @@ def classify(text, app=""):
 
 def channels(text):
   found = []
-  for name in re.findall(r"#([a-z0-9][a-z0-9_-]*)", text.lower()):
+  for name in re.findall(r"#([a-z][a-z0-9_-]*)", text.lower()):
     if name not in found:
       found.append(name)
   return found
@@ -67,6 +67,10 @@ if os.path.isdir(history):
 else:
   data = read_json(history)
   rows = data if isinstance(data, list) else []
+  # Notifications still on screen are kept beside the history.
+  if os.path.basename(history) == "history.json":
+    live = read_json(os.path.join(os.path.dirname(history), "live.json"))
+    rows += live if isinstance(live, list) else []
 rows = [row for row in rows if isinstance(row, dict)]
 
 groups = {"ci": [], "mail": [], "chat": []}

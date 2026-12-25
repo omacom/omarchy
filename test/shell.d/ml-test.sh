@@ -53,6 +53,20 @@ for sentence in "uninstall google-chrome" "could you uninstall firefox"; do
   removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "$sentence") && [[ $removal == *remove* ]] ||
     fail "a removal request finds the installed app: $sentence" "${removal:-}"
 done
+for sentence in "uninstall it now" "uninstall Microsoft Word" "don't suspend" "do not suspend" "install ollama" "uninstall the screenshot tool"; do
+  if refused=$(PATH="$test_tmp/absent-bin:$PATH" intent "$sentence" 2>/dev/null) && [[ $refused == *remove* || $refused == *suspend* || $refused == *screenshot* ]]; then
+    fail "a sentence never runs what it did not ask for: $sentence" "$refused"
+  fi
+done
+mkdir -p "$XDG_CONFIG_HOME/omarchy/extensions"
+printf '{ // mine\n  "system.suspend": { "when": "false" }\n}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+if hidden=$(intent "suspend" 2>/dev/null); then
+  fail "a row hidden by an override does not run" "$hidden"
+fi
+printf '{ broken\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+[[ $(intent "clipboard history" 2>/dev/null) == "omarchy-shell shell summon omarchy.clipboard" ]] ||
+  fail "a broken menu extension keeps the built-in actions"
+rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -63,7 +77,7 @@ write_note() {
 import json, sys
 path, app, summary, body = sys.argv[1:]
 with open(path, "w", encoding="utf-8") as handle:
-    json.dump({"app": app, "summary": summary, "body": body}, handle)
+  json.dump({"app": app, "summary": summary, "body": body}, handle)
 PY
 }
 write_note ci-1 GitHub "build failed" "main"
@@ -90,6 +104,11 @@ write_note ci-2 GitHub "build succeeded" "api"
 write_note chat-ci Slack "new build workflow" "#ci"
 mixed=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
 [[ $mixed == "$(tr_count ml.failedBuilds 2), $(tr_count ml.builds 1), $(tr_count ml.messagesFrom 13 "#ops, #ci")" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
+printf '[{"app":"GitHub","summary":"Build #1234 failed"},{"app":"GitHub","summary":"Run #1235 failed"}]' >"$history"
+printf '[{"app":"GitHub","summary":"Build #1236 failed"}]' >"${history%/*}/live.json"
+[[ $("$ROOT/bin/omarchy-ml-notify-fold") == "$(tr_count ml.failedBuilds 3)" ]] ||
+  fail "numbered builds are not channels, and notifications on screen are counted" "$("$ROOT/bin/omarchy-ml-notify-fold")"
+rm "${history%/*}/live.json"
 pass "notification fold reads both current history and explicit legacy exports"
 
 shot_dir="$test_tmp/shots"
@@ -138,7 +157,7 @@ grep -Fq "gio launch" <<<"$restore" ||
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
 grep -Fq "workspace 9" <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
-grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
+grep -Fq "omarchy-launch-jupyter" <<<"$train" ||
   fail "training workspace opens the notebook" "$train"
 grep -Eq "btop|nvtop" <<<"$train" ||
   fail "training workspace opens a gpu monitor" "$train"
@@ -154,6 +173,16 @@ pass "workspace restore learns the sets you reopen"
   fail "gpu status prints the bar line"
 if OMARCHY_ML_GPU_STATUS="" "$ROOT/bin/omarchy-ml-gpu-status" >/dev/null 2>&1; then
   fail "gpu status stays quiet when no card answers"
+fi
+pci="$test_tmp/pci/0000:01:00.0"
+mkdir -p "$pci/power"
+echo 0x10de >"$pci/vendor"
+echo 0x030000 >"$pci/class"
+echo suspended >"$pci/power/runtime_status"
+OMARCHY_PCI_DEVICES="$test_tmp/pci" "$ROOT/bin/omarchy-hw-nvidia-suspended" || fail "a sleeping NVIDIA card is reported as suspended"
+echo active >"$pci/power/runtime_status"
+if OMARCHY_PCI_DEVICES="$test_tmp/pci" "$ROOT/bin/omarchy-hw-nvidia-suspended"; then
+  fail "an awake NVIDIA card is not reported as suspended"
 fi
 pass "gpu status is one line for the bar"
 
@@ -323,6 +352,10 @@ export OMARCHY_WHISPER_MODEL="$test_tmp/model.bin"
 printf 'model\n' > "$OMARCHY_WHISPER_MODEL"
 PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" start
 PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
+for (( attempt = 0; attempt < 100; attempt++ )); do
+  [[ -s $WHISPER_LOG ]] && break
+  sleep 0.05
+done
 [[ $(<"$WHISPER_LOG") == "-- hello from whisper" ]] ||
   fail "whisper.cpp types the transcript into the focused window" "$(cat "$WHISPER_LOG" 2>/dev/null)"
 PATH="$stub:$PATH" "$ROOT/bin/omarchy-dictation-whisper-cli" stop
@@ -371,18 +404,19 @@ def run(command, **kwargs):
     return subprocess.CompletedProcess(command, 0, json.dumps({"id": 3}))
   if command[:2] == ["hyprctl", "clients"]:
     return subprocess.CompletedProcess(command, 0, json.dumps(rows))
-  if command[:3] == ["hyprctl", "dispatch", "exec"]:
+  if command[:2] == ["hyprctl", "dispatch"] and command[2].startswith("hl.dsp.exec_cmd("):
     rows.append({"class": "firefox", "address": "0x2", "workspace": {"id": 7}})
-  return subprocess.CompletedProcess(command, 0, "")
+  return subprocess.CompletedProcess(command, 0, "ok")
 namespace["subprocess"].run = run
 busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", "workspace": {"id": 3}}]
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
 namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
-assert [c for c in calls if c[:3] == ["hyprctl", "dispatch", "workspace"]] == [["hyprctl", "dispatch", "workspace", "3"]]
-assert len([c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]]) == 1
-moves = [c[3] for c in calls if c[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"]]
-assert moves == ["3,address:0x1", "3,address:0x2"], moves
+sent = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"]]
+assert [c for c in sent if c.startswith("hl.dsp.focus(")] == ['hl.dsp.focus({ workspace = "3" })'], sent
+assert len([c for c in sent if c.startswith("hl.dsp.exec_cmd(")]) == 1, sent
+moves = [c for c in sent if c.startswith("hl.dsp.window.move(")]
+assert moves == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:%s" })' % a for a in ("0x1", "0x2")], moves
 assert all("touch /tmp" not in str(c) for c in calls)
 print("ok - workspace save uses the active workspace and restores desktop launchers, counts, and placement safely")
 PYTEST

@@ -10,9 +10,19 @@ set -euo pipefail
 target=$(realpath -m -- "${1:?A model directory is required}")
 [[ $target != *$'\n'* && $target != *$'\r'* && $target != *":"* ]] || { echo "The model directory cannot contain a newline or colon." >&2; exit 1; }
 
+[[ $target != "/" && "$HOME/" != "$target/"* ]] ||
+  { echo "Choose a folder just for models, not your home directory or one above it." >&2; exit 1; }
+# Without the service account the store could not be made writable for it.
+if ! id ollama >/dev/null 2>&1; then
+  echo "Ollama is not installed yet. Install it, then run this again to move its models to $target."
+  exit 0
+fi
+
 # One move at a time, from reading the current store to the restart, so two
 # runs cannot leave the service and its settings pointing at different places.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-ml-ollama-models.lock"
+lock_dir="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml}"
+mkdir -p "$lock_dir"
+exec 9>"$lock_dir/omarchy-ml-ollama-models.lock"
 flock 9
 
 environment=$(systemctl show --property=Environment --value ollama.service 2>/dev/null || true)

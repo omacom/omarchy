@@ -389,7 +389,7 @@
   "install.terminal.kitty": {"icon":"","label":"Kitty","disabled":"omarchy-pkg-present kitty","action":"omarchy-install-progress --open kitty Kitty omarchy-install-terminal kitty"},
   "install.ml": {"icon":"󱚤","label":"Machine Learning"},
   "install.ml.gpu": {"icon":"","label":"NVIDIA or ROCm","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-gpu"},
-  "install.ml.pytorch": {"icon":"","label":"PyTorch","disabled":"[[ -x $HOME/.local/share/omarchy/ml/pytorch/bin/python ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-pytorch"},
+  "install.ml.pytorch": {"icon":"","label":"PyTorch","disabled":"[[ -f $HOME/.local/share/omarchy/ml/pytorch/WHEEL_INDEX ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-pytorch"},
   "install.ml.jupyter": {"icon":"","label":"Jupyter","disabled":"[[ -x $HOME/.local/share/omarchy/ml/pytorch/bin/jupyter ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-jupyter"},
   "install.ml.llamacpp": {"icon":"󱚤","label":"llama.cpp","disabled":"omarchy-pkg-present llama-cpp","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-llamacpp"},
   "install.ml.models": {"icon":"","label":"Models folder","action":"omarchy-launch-floating-terminal-with-presentation omarchy-ml-models"},

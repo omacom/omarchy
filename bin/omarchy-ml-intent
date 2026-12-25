@@ -44,14 +44,16 @@ STOP = {"the", "a", "an", "to", "on", "of", "my", "me", "for", "and", "please", 
 def load_menu(path):
   if not path or not os.path.isfile(path):
     return {}
-  lines = []
-  with open(path, encoding="utf-8") as handle:
-    for line in handle:
-      if line.lstrip().startswith("//"):
-        continue
-      lines.append(line)
-  text = re.sub(r",(\s*[}\]])", r"\1", "".join(lines))
-  return json.loads(text)
+  try:
+    with open(path, encoding="utf-8") as handle:
+      text = handle.read()
+    # Drop comments but leave "//" inside strings, such as URLs, alone.
+    text = re.sub(r'("(?:\\.|[^"\\\n])*")|//[^\n]*|/\*.*?\*/', lambda match: match.group(1) or "", text, flags=re.S)
+    data = json.loads(re.sub(r",(\s*[}\]])", r"\1", text))
+  except (OSError, ValueError):
+    print("Skipping a menu file that does not parse: " + path, file=sys.stderr)
+    return {}
+  return data if isinstance(data, dict) else {}
 
 def shell_ok(script):
   if not script:
@@ -78,7 +80,7 @@ def menu_actions():
   order = []
   for menu in menus:
     for key, value in menu.items():
-      if not isinstance(value, dict) or not value.get("action"):
+      if not isinstance(value, dict):
         continue
       if key in merged:
         combined = dict(merged[key])
@@ -87,6 +89,7 @@ def menu_actions():
       else:
         order.append(key)
       merged[key] = value
+  order = [key for key in order if merged[key].get("action")]
   actions = []
   for key in order:
     value = merged[key]
@@ -145,22 +148,36 @@ def phrase_command(query):
     return "xdg-open " + shlex.quote(path)
   return ""
 
+VERBS = {"remove", "uninstall", "delete"}
+FILLER = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
+
+def negated(query):
+  return bool(re.search(r"\b(not|never|don'?t)\b", query.lower()))
+
+def app_name(words):
+  return set(words) - VERBS - FILLER
+
 def best_action(query):
   wanted = tokens(query)
+  removing = bool(VERBS & set(wanted))
+  # "don't suspend" must not suspend: every word has to belong to the row.
+  refusing = negated(query)
+  names = app_name(wanted)
   ranked = []
-  verbs = {"remove", "uninstall", "delete"}
-  removing = bool(verbs & set(wanted))
-  filler = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
-  names = set(wanted) - verbs - filler
   for key, label, action, when, disabled in menu_actions():
     hay = tokens(label + " " + key.replace(".", " "))
-    if removing:
-      # The availability check names the package, e.g. google-chrome for Chrome.
-      hay += tokens(re.sub(r"omarchy-[a-z0-9-]+", " ", when))
-      # Removal is destructive: a removal row must match the whole name asked for.
-      if not verbs & set(hay) or not names <= set(hay):
-        continue
     score = sum(1 for word in wanted if word in hay)
+    if removing:
+      # Removal is destructive, so the whole app name or package name has to match.
+      packages = re.findall(r"omarchy-(?:pkg|cmd)-present\s+([A-Za-z0-9._+-]+)", when)
+      spellings = [app_name(tokens(label))] + [app_name(tokens(package)) for package in packages]
+      if not VERBS & set(hay) or not names or names not in spellings:
+        continue
+      score += 1
+    elif key.startswith("remove."):
+      continue
+    if refusing and not {"not"} | (set(wanted) - {"don"}) <= set(hay):
+      continue
     if score > 0:
       ranked.append((score, len(ranked), action, when, disabled))
   ranked.sort(key=lambda row: (-row[0], row[1]))
@@ -182,7 +199,8 @@ if not query:
   print("Say what you want done.", file=sys.stderr)
   sys.exit(1)
 
-command = phrase_command(query)
+# The built-in sentences never apply to a removal or a refusal.
+command = "" if negated(query) or VERBS & set(tokens(query)) else phrase_command(query)
 if command is None:
   sys.exit(1)
 if command == "":

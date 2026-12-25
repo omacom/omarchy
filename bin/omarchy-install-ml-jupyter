@@ -6,7 +6,7 @@
 set -euo pipefail
 
 venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
-if [[ ! -x $venv/bin/python ]]; then
+if [[ ! -f $venv/WHEEL_INDEX ]]; then
   omarchy-install-ml-pytorch
 fi
 uv pip install --python "$venv/bin/python" jupyterlab

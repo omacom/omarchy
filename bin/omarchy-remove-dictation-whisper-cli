@@ -10,7 +10,11 @@ omarchy-dictation-whisper-cli cancel
 if omarchy-cmd-present whisper-cli || omarchy-pkg-present whisper-cpp; then
   omarchy-pkg-drop whisper-cpp
   rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/whisper"
-  rm -f "$HOME/.local/bin/whisper-cli"
+  # Only the link the installer made; a build the user put there stays.
+  link="$HOME/.local/bin/whisper-cli"
+  if [[ -L $link && $(readlink "$link") == */whisper-cpp ]]; then
+    rm -f "$link"
+  fi
   backend="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
   if [[ -f $backend && $(<"$backend") == "whisper-cli" ]]; then
     rm -f "$backend"
