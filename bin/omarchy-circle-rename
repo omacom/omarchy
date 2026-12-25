@@ -48,20 +48,10 @@ if circle_name_taken "$TO"; then
   exit 1
 fi
 
-now=$(date +%s)
-if [[ $FROM == "$self_name" ]]; then
-  named_at=$(jq -r '.self.named_at // 0' "$CIRCLE_CONFIG")
-  circle_rename_self "$TO" "$(( now > named_at ? now : named_at + 1 ))"
-else
-  named_at=$(jq -r --arg s "$FROM" '.peers[$s].named_at // 0' "$CIRCLE_CONFIG")
-  circle_rename_peers "$(jq -nc --arg from "$FROM" --arg to "$TO" --argjson named "$(( now > named_at ? now : named_at + 1 ))" \
-    '[{from: $from, to: $to, named_at: $named, replaced_at: 0}]')"
-fi
-
-circle_render_ssh_config
-circle_lock_release
+circle_change --arg from "$FROM" --arg to "$TO" --argjson now "$(date +%s)" '
+  def renamed: .name = $to | .named_at = ([$now, (.named_at | num) + 1] | max);
+  if .self.name == $from then .self |= renamed else .peers[$from] |= renamed end
+'
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
-circle_run_plugin_hooks reconcile "$([[ $FROM == "$self_name" ]] || printf '%s' "$TO")"
-circle_notify_shell
 
 echo "Renamed $FROM to $TO across your Circle."

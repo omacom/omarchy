@@ -235,8 +235,10 @@ setup_sshd() {
   fi
 
   disable_password_auth
-  start_sshd
+  # Open the port first. Circle runs this again only while the server isn't running,
+  # so the server has to be the last thing that can fail.
   open_firewall
+  start_sshd
   # sshd brings this up whenever it starts, but it can already have been running.
   sudo systemctl start omarchy-ssh-advertise.service 2>/dev/null || true
 

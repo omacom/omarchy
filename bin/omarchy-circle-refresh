@@ -14,11 +14,17 @@ source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 QUIET=0
 MERGE_STDIN=0
+EXPECT_PIN=""
 
 while (( $# > 0 )); do
   case "$1" in
   --quiet | -q) QUIET=1 ;;
   --merge) MERGE_STDIN=1 ;;
+  # Fail unless the peer with this host key took part.
+  --expect)
+    shift
+    EXPECT_PIN="${1:-}"
+    ;;
   -h | --help)
     cat <<'EOF'
 Usage: omarchy circle refresh [--quiet]
@@ -37,7 +43,8 @@ EOF
   shift
 done
 
-circle_fill_self_key || true
+circle_update_self || true
+circle_change '.' || true
 
 if (( MERGE_STDIN )); then
   circle_merge_roster
@@ -46,47 +53,47 @@ if (( MERGE_STDIN )); then
   exit 0
 fi
 
-mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries | sort_by(.key)[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG")
-
-if (( ${#SLUGS[@]} == 0 )) || [[ ! -r $CIRCLE_SSH_CONFIG ]]; then
-  exit 0
-fi
-
 exchange_with_peer() {
-  local slug="$1" pin="$2" roster="$3"
+  local slug="$1" roster="$2"
   # A reused SSH connection cannot check the current host pin.
-  ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 \
-    -o "HostKeyAlias=circle-$slug" -o "UserKnownHostsFile=\"$CIRCLE_KNOWN_HOSTS\"" \
-    -o GlobalKnownHostsFile=none -o StrictHostKeyChecking=yes -o ControlPath=none \
+  ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none \
     "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null
 }
 
+# Exchange with every peer that answers. Sets LEARNED when one told us something new.
 exchange_with_peers() {
-  local roster peer_out slug pin any_changed=0
+  local roster peer_out slug pin
+  local -a slugs
+  LEARNED=0
   roster=$(circle_export_roster)
-  for slug in "${SLUGS[@]}"; do
+  mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")
+  for slug in "${slugs[@]}"; do
     circle_peer_exists "$slug" || continue
     pin=$(circle_known_hosts_get "$slug")
     [[ -n $pin ]] || continue
-    if peer_out=$(exchange_with_peer "$slug" "$pin" "$roster") ||
-      { circle_find_lan_peer "$slug" "$pin" && peer_out=$(exchange_with_peer "$slug" "$pin" "$roster"); }; then
-      if [[ -n $peer_out ]] && circle_merge_roster "$slug" "$pin" <<<"$peer_out" 2>/dev/null; then
-        if (( CIRCLE_ROSTER_CHANGED )); then
-          any_changed=1
+    if peer_out=$(exchange_with_peer "$slug" "$roster") ||
+      { circle_find_lan_peer "$slug" "$pin" && peer_out=$(exchange_with_peer "$slug" "$roster"); }; then
+      if circle_merge_roster "$slug" "$pin" <<<"$peer_out" 2>/dev/null; then
+        [[ $pin != "$EXPECT_PIN" ]] || EXPECT_PIN=""
+        (( QUIET )) || echo "  $slug: synced"
+        if (( CIRCLE_CHANGED )); then
+          LEARNED=1
           roster=$(circle_export_roster)
         fi
+      else
+        (( QUIET )) || echo "  $slug: answered, but its Circle couldn't be read"
       fi
-      (( QUIET )) || echo "  $slug: synced"
     else
       (( QUIET )) || echo "  $slug: offline (skipped)"
     fi
   done
-  return $(( any_changed == 0 ? 1 : 0 ))
 }
 
-# Pass 1: bidirectional exchange with every online peer.
-# If we learned updates from a later peer, run one quick pass to propagate them.
-if exchange_with_peers; then
-  mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries | sort_by(.key)[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG")
-  QUIET=1 exchange_with_peers || true
+# Go around once more after learning something, so the first peers hear it too.
+exchange_with_peers
+if (( LEARNED )); then
+  QUIET=1
+  exchange_with_peers
 fi
+
+[[ -z $EXPECT_PIN ]]

@@ -204,16 +204,23 @@ Panel {
 
   Service {
     id: circle
-    onAddPhaseChanged: {
-      if (addPhase === "idle" && justAddedSlug !== "") {
-        for (var i = 0; i < peers.length; i++) {
-          if (peers[i].name === justAddedSlug) {
-            root.peerIndex = i
-            root.focusSection = "peers"
-            root.cursorActive = true
-            break
-          }
+    property string slugToFocus: ""
+    // The new machine shows up in the list a moment after the picker closes.
+    function focusAdded() {
+      for (var i = 0; i < peers.length; i++) {
+        if (slugToFocus !== "" && peers[i].name === slugToFocus) {
+          slugToFocus = ""
+          root.peerIndex = i
+          root.focusSection = "peers"
+          root.cursorActive = true
         }
+      }
+    }
+    onPeersChanged: focusAdded()
+    onAddPhaseChanged: {
+      slugToFocus = addPhase === "idle" ? justAddedSlug : ""
+      if (slugToFocus !== "") {
+        focusAdded()
         if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
       }
     }
@@ -693,7 +700,7 @@ Panel {
     property var plugin: null
     property int rowIndex: 0
 
-    readonly property var st: plugin ? circle.serviceState(plugin.id) : ({ enabled: false, active: false, busy: false, error: false, summary: "off" })
+    readonly property var st: plugin ? circle.serviceState(plugin.id) : ({ enabled: false, active: false, busy: false, error: false, summary: I18n.t("circle.off") })
     readonly property bool canOpen: Boolean(plugin && plugin.service && plugin.service.openCommand && plugin.service.openCommand.length > 0 && st.enabled)
     readonly property bool hasToggle: Boolean(plugin && plugin.service && plugin.service.enableCommand && plugin.service.enableCommand.length > 0)
 
@@ -971,7 +978,7 @@ Panel {
           textFormat: Text.PlainText
           text: candRow.isThisAdding
             ? Commons.I18n.t("circle.adding")
-            : (candRow.isThisError ? circle.addError : (candidate ? (candidate.subtitle || candidate.ip) : ""))
+            : (candRow.isThisError ? circle.addError : (candidate ? (candidate.subtitle || candidate.ip) + (candidate.reach === "local" ? " · " + I18n.t("circle.lanOnly") : "") : ""))
           color: candRow.isThisError ? root.urgent : root.dim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
