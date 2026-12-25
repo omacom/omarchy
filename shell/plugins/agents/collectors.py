@@ -1257,6 +1257,24 @@ def _opencode_row(session_id: Any, entry: Any, row_type: str, created: Any, acce
   return UsageRow(day, "opencode:" + str(session_id), provider, model, input_tokens, output_tokens, cache_read, cache_write, cost=cost)
 
 
+def _opencode_slim(raw: Any) -> Any:
+  """A message's JSON without the text no collector reads: a user message's
+  `summary` holds the diff of every file its turn changed, megabytes at times,
+  and `system` a whole prompt. The scan keeps rows until it has looked up their
+  first steps, so it keeps them without these."""
+  if not isinstance(raw, (str, bytes)) or len(raw) <= 4096:
+    return raw
+  try:
+    entry = json.loads(raw)
+    if entry.get("summary") is not True:
+      entry.pop("summary", None)
+    entry.pop("system", None)
+    return json.dumps(entry)
+  except Exception:
+    # Not a message object, so no reader would take it.
+    return ""
+
+
 def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageRow], bool]:
   """Every opencode reply `accept` takes, from both message stores, and
   whether the scan ran to completion.
@@ -1399,16 +1417,14 @@ def scan_opencode(providers: Iterable[str], accept: Accept) -> tuple[list[UsageR
       gate = " OR ".join("m.data LIKE ?" for _ in patterns)
       # This collector's own steps and prompts, read before the first steps
       # they need, which are looked up for their sessions alone.
-      own_steps = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"assistant\"%' AND ({gate})",
-        patterns,
-      ))
-      own_prompts = list(conn.execute(
-        f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
-        f" WHERE m.data LIKE '%\"role\"%:%\"user\"%' AND ({gate})",
-        patterns,
-      ))
+      own_steps, own_prompts = (
+        [(message_id, session_id, _opencode_slim(raw), since) for message_id, session_id, raw, since in conn.execute(
+          f"SELECT {row_id}, m.session_id, m.data, {session_created} FROM {source}"
+          f" WHERE m.data LIKE '%\"role\"%:%\"{role}\"%' AND ({gate})",
+          patterns,
+        )]
+        for role in ("assistant", "user")
+      )
       # The first step that spent tokens on each user message across every
       # provider, so a tool loop that switches providers books its prompt
       # once, on whichever collector took that step. Only valid JSON is read,
