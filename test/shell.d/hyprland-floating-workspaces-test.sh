@@ -273,7 +273,7 @@ hl = {
   get_workspace_windows = function(selector)
     local found = {}
     for _, candidate in ipairs(all) do
-      if tostring(candidate.workspace.id) == tostring(selector) then
+      if candidate.workspace and tostring(candidate.workspace.id) == tostring(selector) then
         table.insert(found, candidate)
       end
     end
@@ -294,6 +294,8 @@ hl = {
       placed[target.address] = true
       if action.relative == false then
         target[action.geometry] = { x = action.x, y = action.y }
+      elseif action.relative then
+        target.at = { x = target.at.x + action.x, y = target.at.y + action.y }
       end
     elseif action.kind == "fullscreen" then
       if action.mode == "maximized" then
@@ -508,13 +510,20 @@ local function open_rule()
 end
 local rule = open_rule()
 assert(rule and rule.float and rule.enabled and rule.match.workspace == "r[1-1]", "no open rule floats windows on the floating workspace")
-local first_position = rule.move
-local opened = window("0x1", 1, { floating = true, tags = { "omarchy-mode-opened*" } })
-state().subscriptions["window.open"][1](opened)
+local function open(address)
+  local opened = window(address, 1, { floating = true, tags = { "omarchy-mode-opened*" } })
+  state().subscriptions["window.open"][1](opened)
+  return opened
+end
+local opened = open("0x1")
 assert(has_tag(opened, "omarchy-mode-floated"), "a window the open rule floated was not claimed by the mode")
-assert(open_rule().move ~= first_position, "the next window opens exactly on top of the last")
+local next_window = open("0x2")
+assert(next_window.at.x > opened.at.x and next_window.at.y > opened.at.y, "the next window did not step down and right")
+opened.workspace, next_window.workspace = nil, nil
+local reopened = open("0x3")
+assert(reopened.at.x == opened.at.x and reopened.at.y == opened.at.y, "an empty workspace did not start at its first position")
 o.workspace_mode({ workspace = "1", mode = "dwindle" })
-assert(not opened.floating, "a window the open rule floated kept floating once the workspace tiled")
+assert(not reopened.floating, "a window the open rule floated kept floating once the workspace tiled")
 assert(open_rule().enabled == false, "the open rule still applies after the workspace tiled")
 '; then
   fail "windows the open rule floats tile again when the workspace stops floating"
@@ -688,10 +697,12 @@ require("default.hypr.workspace-layouts")
 local moved = state().subscriptions["window.move_to_workspace"][1]
 assert(moving.floating, "the window was not floated to begin with")
 
-moved(moving, { id = -98 })
+moving.workspace = { id = -98 }
+moved(moving, moving.workspace)
 assert(moving.floating and has_tag(moving, "omarchy-mode-floated"), "a window was tiled on its way to the scratchpad")
 
-moved(moving, { id = 2 })
+moving.workspace = { id = 2 }
+moved(moving, moving.workspace)
 assert(not moving.floating, "a window carried to a tiled workspace kept floating")
 '; then
   fail "the mode leaves windows on their way to a special workspace alone"

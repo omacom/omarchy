@@ -421,6 +421,11 @@ assert(#subscriptions["window.move_to_workspace"] == 1, "moves subscribed more t
 local opened = subscriptions["window.open"][1]
 local moved = subscriptions["window.move_to_workspace"][1]
 
+local function move(target, id)
+  target.workspace = { id = id }
+  moved(target, target.workspace)
+end
+
 -- A window opening on a floating workspace floats; one that arrives floating
 -- already is left alone, so the mode never claims it.
 local fresh = window("0xE")
@@ -435,24 +440,24 @@ assert(not has_tag(own_rule, CLAIMED), "a window with its own float rule was cla
 -- A window carried onto a floating workspace never had that workspace's mode
 -- applied to it.
 local carried = window("0x10", { workspace = 4 })
-moved(carried, { id = 3 })
+move(carried, 3)
 assert(carried.floating == true, "a window carried onto a floating workspace stayed tiled")
 
 -- Carried on to a tiled workspace, the mode gives back what it took.
-carried.workspace.id = 5
-moved(carried, { id = 5 })
+move(carried, 5)
 assert(carried.floating == false, "a window the mode floated stayed floating on a tiled workspace")
 assert(not has_tag(carried, CLAIMED), "a window the mode gave back is still claimed")
+moved(carried, { id = 3 })
+assert(not carried.floating, "a superseded move floated a window on its way to a tiled workspace")
 
 -- A window floating on its own account keeps floating wherever it goes.
-moved(own_rule, { id = 5 })
+move(own_rule, 5)
 assert(own_rule.floating == true, "a window floating on its own account was tiled by a move")
 
 -- Carried between two floating workspaces it stays claimed, so the workspace it
 -- ends on can still give it back.
 o.workspace_mode({ workspace = "6", mode = "floating" })
-tiled.workspace.id = 6
-moved(tiled, { id = 6 })
+move(tiled, 6)
 assert(tiled.floating == true, "a window moved between floating workspaces was tiled")
 assert(has_tag(tiled, CLAIMED), "a window moved between floating workspaces lost its claim")
 
