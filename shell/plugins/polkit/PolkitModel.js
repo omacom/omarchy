@@ -3,6 +3,17 @@ function promptLooksFingerprint(text) {
   return s.indexOf("finger") !== -1 || s.indexOf("fprint") !== -1 || s.indexOf("swipe") !== -1
 }
 
+// pam_u2f's cue, sent only while a plugged-in key waits for its touch.
+function promptLooksSecurityKey(text) {
+  return /touch the (device|fido)/i.test(String(text || ""))
+}
+
+// A key's PIN must not be asked for as a password: a password typed there is
+// spent as a failed PIN attempt, and a key locks itself after eight.
+function promptLooksPin(text) {
+  return /enter the pin/i.test(String(text || ""))
+}
+
 function fingerprintConfiguredFromPamConfig(raw) {
   // Fingerprint is available whenever pam_fprintd appears anywhere in the auth
   // stack — it need not be the first module. A clamshell gate (pam_exec) may
@@ -15,6 +26,10 @@ function fingerprintConfiguredFromPamConfig(raw) {
     if (line.indexOf("pam_fprintd.so") !== -1) return true
   }
   return false
+}
+
+function securityKeyConfiguredFromPamConfig(raw) {
+  return /^\s*auth\s.*pam_u2f\.so/m.test(String(raw || ""))
 }
 
 // pkexec's prompt, with its command line between a backtick and a quote. The
@@ -104,7 +119,10 @@ function authorizationLabel(message, tr, agentName) {
 if (typeof module !== "undefined") {
   module.exports = {
     promptLooksFingerprint: promptLooksFingerprint,
+    promptLooksSecurityKey: promptLooksSecurityKey,
+    promptLooksPin: promptLooksPin,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
+    securityKeyConfiguredFromPamConfig: securityKeyConfiguredFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,

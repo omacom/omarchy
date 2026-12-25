@@ -55,6 +55,8 @@ Item {
   property bool errorFlash: false
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
+  // pam_u2f appears in the polkit PAM stack (a security key is registered).
+  property bool securityKeyConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -83,11 +85,16 @@ Item {
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
-  readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  // A security key owns it the same way: from pam_u2f's cue on, or from the
+  // start without a reader, as the cue takes a moment to come.
+  readonly property bool fingerprintReady: fingerprintConfigured && !laptopClosed
+  readonly property bool securityKeyCued: PolkitModel.promptLooksSecurityKey(currentSupplementary)
+  readonly property bool securityKeyMode: securityKeyCued || (securityKeyConfigured && !fingerprintReady)
+  readonly property bool touchMode: (securityKeyMode || fingerprintReady) && dialogVisible && !responseRequired && !submitted && !errorFlash
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
-  // Password mode is a wide field; fingerprint mode collapses to a square that
-  // just frames the centered sensor icon.
-  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
+  // Password mode is a wide field; touch mode collapses to a square that just
+  // frames the centered fingerprint or key icon.
+  readonly property int cardWidth: touchMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
   // A pkexec prompt always shows what it runs on a dimmer second line under
   // either the caller's reason or the default authorization heading.
@@ -115,6 +122,7 @@ Item {
 
   function loadPamConfig(raw) {
     fingerprintConfigured = PolkitModel.fingerprintConfiguredFromPamConfig(raw)
+    securityKeyConfigured = PolkitModel.securityKeyConfiguredFromPamConfig(raw)
   }
 
   function refreshLidState() {
@@ -248,9 +256,9 @@ Item {
 
   function refocus() {
     if (!dialogVisible) return
-    // In fingerprint mode there is no field to type into — park focus on the
+    // In touch mode there is no field to type into — park focus on the
     // key catcher so Escape still cancels; otherwise focus the password field.
-    if (fingerprintMode) keyCatcher.forceActiveFocus()
+    if (touchMode) keyCatcher.forceActiveFocus()
     else passwordInput.forceActiveFocus()
   }
 
@@ -270,7 +278,9 @@ Item {
     }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
-    submitted = true
+    // On a later attempt the cue after the PIN repeats the last one, and a
+    // message that doesn't change isn't signaled: go straight to the key.
+    submitted = !(securityKeyCued && PolkitModel.promptLooksPin(currentPrompt))
     errorFlash = false
     flow.submit(passwordInput.text)
     passwordInput.text = ""
@@ -314,7 +324,7 @@ Item {
     watchChanges: true
     printErrors: false
     onLoaded: root.loadPamConfig(text())
-    onLoadFailed: root.fingerprintConfigured = false
+    onLoadFailed: root.loadPamConfig("")
     onFileChanged: reload()
   }
 
@@ -396,7 +406,15 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      if (!root.securityKeyCued) return
+      // The key waits for its touch, after its PIN if it has one: end
+      // "Checking..." and take the keyboard off the hidden password field.
+      root.submitted = false
+      passwordInput.text = ""
+      Qt.callLater(root.refocus)
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
@@ -478,14 +496,14 @@ Item {
         }
       }
 
-      // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
+      // Touch mode shows just the fingerprint or key icon, centered and alone \u2014 no
       // padlock, no field, no prompt text.
       OpticalGlyph {
         anchors.centerIn: parent
         width: Math.round(root.fieldHeight * 0.7)
         height: width
-        visible: root.fingerprintMode
-        text: "\udb80\ude37"
+        visible: root.touchMode
+        text: root.securityKeyMode ? "\ueb11" : "\udb80\ude37"
         fontFamily: root.fontFamily
         fontSize: Math.round(root.fieldHeight * 0.7)
         color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
@@ -493,7 +511,7 @@ Item {
 
       Row {
         id: cardRow
-        visible: !root.fingerprintMode
+        visible: !root.touchMode
         anchors.fill: parent
         anchors.topMargin: card.contentTopInset
         anchors.rightMargin: card.contentRightInset
@@ -570,7 +588,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
+            text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : PolkitModel.promptLooksPin(root.currentPrompt) ? I18n.t("polkit.enterPin") : I18n.t("polkit.enterPassword"))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
             opacity: root.errorFlash ? 1 : 0.36
             font.family: root.fontFamily
