@@ -948,7 +948,9 @@ Item {
 
   Process {
     id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+    // Lock DPMS-off can hang Hyprland 0.57 on NVIDIA (issue #17045).
+    // Keep the displays on if NVIDIA drives any of them.
+    command: ["bash", "-c", "omarchy-brightness-keyboard off; if ! omarchy-hw-nvidia || ! omarchy-hw-nvidia-display --include-enabled-outputs; then omarchy-brightness-display off; fi"]
   }
 
   Timer {

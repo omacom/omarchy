@@ -235,12 +235,81 @@ idleState.fireBlank()
 assertEqual(idleState.blanks, 2, 'the countdown firing with nothing holding it blanks')
 JS
 
+# The lock blank's display-off command, run for real against the checkout's
+# NVIDIA detectors reading fixture PCI devices. The brightness commands only
+# record that they ran.
+qml_fixture_scratch
+blank_tmp="$QML_FIXTURE_TMP/blank"
+blank_bin="$blank_tmp/bin"
+mkdir -p "$blank_bin"
+
+for cmd in omarchy-brightness-keyboard omarchy-brightness-display; do
+  {
+    echo '#!/bin/bash'
+    echo 'echo "$(basename "$0") $*" >>"$BLANK_LOG"'
+  } >"$blank_bin/$cmd"
+  chmod +x "$blank_bin/$cmd"
+done
+
+blank_command=$(awk '/id: blankProcess/ { inblank = 1 } inblank && /^ *command: / { sub(/^ *command: \["bash", "-c", "/, ""); sub(/"\]$/, ""); print; exit }' "$ROOT/shell/plugins/lock/Service.qml")
+[[ -n $blank_command ]] || fail "the lock service's blankProcess command is readable"
+
+# pci_device <dir> <vendor> <boot_vga>
+pci_device() {
+  mkdir -p "$1"
+  printf '%s\n' "$2" >"$1/vendor"
+  printf '0x030000\n' >"$1/class"
+  printf '%s\n' "$3" >"$1/boot_vga"
+}
+
+# run_lock_blank <case>
+run_lock_blank() {
+  BLANK_LOG="$blank_tmp/$1.log"
+  : >"$BLANK_LOG"
+  BLANK_LOG="$BLANK_LOG" OMARCHY_PCI_DEVICES_PATH="$blank_tmp/$1" \
+    OMARCHY_DRM_PATH="$blank_tmp/drm" PATH="$blank_bin:$ROOT/bin:$PATH" bash -c "$blank_command"
+}
+
+expect_blank() {
+  local case_name="$1" expected="$2" actual
+  actual=$(cat "$blank_tmp/$case_name.log")
+  [[ $actual == "$expected" ]] || fail "$3" "expected:"$'\n'"$expected"$'\n'"actual:"$'\n'"$actual"
+  pass "$3"
+}
+
+pci_device "$blank_tmp/nvidia/0000:01:00.0" 0x10de 1
+run_lock_blank nvidia
+expect_blank nvidia "omarchy-brightness-keyboard off" \
+  "the lock blank dims the keyboard but leaves the displays on when NVIDIA drives the display"
+
+pci_device "$blank_tmp/hybrid/0000:00:02.0" 0x8086 1
+pci_device "$blank_tmp/hybrid/0000:01:00.0" 0x10de 0
+mkdir -p "$blank_tmp/drm/card1" "$blank_tmp/drm/card1-DP-1"
+ln -s "$blank_tmp/hybrid/0000:01:00.0" "$blank_tmp/drm/card1/device"
+printf 'disabled\n' >"$blank_tmp/drm/card1-DP-1/enabled"
+run_lock_blank hybrid
+expect_blank hybrid $'omarchy-brightness-keyboard off\nomarchy-brightness-display off' \
+  "the lock blank turns the displays off on a hybrid laptop whose display is on the integrated GPU"
+
+printf 'enabled\n' >"$blank_tmp/drm/card1-DP-1/enabled"
+run_lock_blank hybrid
+expect_blank hybrid "omarchy-brightness-keyboard off" \
+  "the lock blank leaves the displays on when a hybrid laptop has an enabled NVIDIA output"
+if OMARCHY_PCI_DEVICES_PATH="$blank_tmp/hybrid" OMARCHY_DRM_PATH="$blank_tmp/drm" \
+  "$ROOT/bin/omarchy-hw-nvidia-display"; then
+  fail "the default NVIDIA display check still uses boot VGA"
+fi
+
+pci_device "$blank_tmp/other/0000:00:02.0" 0x8086 1
+run_lock_blank other
+expect_blank other $'omarchy-brightness-keyboard off\nomarchy-brightness-display off' \
+  "the lock blank turns the displays off on a machine without NVIDIA"
+
 require_quickshell "lock fingerprint service test"
 
 # Both fixtures enable fingerprint monitoring while locked with an enrolled
 # reader, which spawns gdbus. Stub it before either runs so neither joins the
 # host's system bus or activates fprintd.
-qml_fixture_scratch
 cat >"$QML_FIXTURE_TMP/bin/gdbus" <<'SH'
 #!/bin/bash
 echo "Monitoring signals from all objects owned by net.reactivated.Fprint"
