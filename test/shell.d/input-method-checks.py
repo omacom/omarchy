@@ -126,6 +126,24 @@ class InputMethodTest(unittest.TestCase):
     self.assertEqual(config["Behavior"], {"ActiveByDefault": "True"})
     self.assertEqual(quickphrase.read_text(), "[TriggerKey]\n\n")
 
+  def test_existing_omarchy_quickphrase_defaults_migrate_without_changing_custom_keys(self):
+    self.seed()
+    setup.atomic_write(self.config / "fcitx5/profile", setup.profile_text("de", "none"))
+    quickphrase = self.config / "fcitx5/conf/quickphrase.conf"
+    for keys, expected in [
+      ("0=Super+semicolon\n", "0=Super+period\n"),
+      ("0=Super+grave\n1=Super+semicolon\n", "0=Super+period\n"),
+      ("0=Alt+semicolon\n", "0=Alt+semicolon\n"),
+      ("", ""),
+    ]:
+      with self.subTest(keys=keys):
+        setup.atomic_write(quickphrase, "[TriggerKey]\n" + keys)
+        with patch.object(setup.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), patch.object(setup, "run") as calls:
+          setup.configure(argparse.Namespace(seed=False, defaults=True))
+        self.assertEqual(quickphrase.read_text(), "[TriggerKey]\n" + expected)
+        if keys != expected:
+          calls.assert_any_call(setup.CONTROLLER + ["ReloadAddonConfig", "s", "quickphrase"])
+
   def test_ctrl_space_is_removed_from_every_trigger_list(self):
     path = self.config / "fcitx5/config"
     setup.atomic_write(path, "[Hotkey/TriggerKeys]\n0=Alt+space\n1=Control+space\n2=Hangul\n\n[Behavior]\nActiveByDefault=True\n")
