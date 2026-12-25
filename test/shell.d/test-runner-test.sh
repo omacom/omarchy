@@ -106,6 +106,25 @@ printed=$(print_failure_logs "$out" 2>&1)
   fail "a failed CI run prints neither passing files nor a nested run's logs" "$printed"
 pass "a failed CI run prints its own failed and unfinished files"
 
+# The acceptance runner picks a session that answers, not the newest directory.
+acceptance_root="$test_dir/acceptance"
+mkdir -p "$acceptance_root"/{test/acceptance.d,bin,run/hypr/live}
+cp "$ROOT/test/acceptance" "$acceptance_root/test/"
+printf 'echo "ran in $HYPRLAND_INSTANCE_SIGNATURE"\n' >"$acceptance_root/test/acceptance.d/session-test.sh"
+# hyprctl accepts 0 as an instance index with -i, but never as a signature.
+printf '#!/bin/bash\n[[ $HYPRLAND_INSTANCE_SIGNATURE == "live" || $2 == "live" || $2 == "0" ]]\n' >"$acceptance_root/bin/hyprctl"
+chmod +x "$acceptance_root/bin/hyprctl"
+touch -d '1 hour ago' "$acceptance_root/run/hypr/live"
+mkdir "$acceptance_root/run/hypr/dead"
+
+for signature in "" dead 0; do
+  out=$(env HYPRLAND_INSTANCE_SIGNATURE="$signature" OMARCHY_PATH="$acceptance_root" XDG_RUNTIME_DIR="$acceptance_root/run" \
+    OMARCHY_ACCEPTANCE_DIR="$acceptance_root/artifacts" OMARCHY_ACCEPTANCE_BOOT_TIMEOUT=0 DISPLAY=:0 LANG=C.UTF-8 WAYLAND_DISPLAY=none \
+    timeout 5 bash "$acceptance_root/test/acceptance" 2>&1) && [[ $out == *"ran in live"* ]] ||
+    fail "acceptance skips a dead session (exported: ${signature:-none})" "$out"
+done
+pass "acceptance skips a dead session"
+
 # An exclusive full-shell file runs serially after the parallel batches, still
 # prints in file order, and counts like any other file.
 {
