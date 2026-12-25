@@ -21,6 +21,7 @@ printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/omarchy-hw-aarch64"
 cat >"$TEST_SEED/scripts/install.sh" <<'SH'
 #!/bin/bash
 set -e
+args=("$@")
 stage=""
 while (( $# )); do
   case "$1" in
@@ -37,6 +38,7 @@ done
 case "$stage" in
   "")
     echo setup >>"$HOME/runs"
+    printf '%s\n' "${args[@]}" >"$HOME/setup-args"
     git clone -q "$TEST_SEED" "$runtime"
     git -C "$runtime" checkout -q --detach "$commit"
     mkdir -p "$runtime/.hermes/bin"
@@ -104,3 +106,13 @@ printf '#!/bin/bash\necho mine\n' >"$command"
 if TEST_UNEXPOSED=1 setup --now >/dev/null 2>&1; then fail "a command Hermes did not write is reported"; fi
 [[ $("$command") == "mine" ]] || fail "a command Hermes did not replace is put back"
 pass "a command Hermes did not replace is put back"
+
+[[ -s $HOME/setup-args ]] && ! grep -qxF -- '--skip-computer-use' "$HOME/setup-args" ||
+  fail "setup omits --skip-computer-use when the packaged installer does not support it"
+rm -rf -- "$runtime" "$HOME/setup-args"
+sed 's/--skip-setup)/--skip-setup | --skip-computer-use)/' "$TEST_SEED/scripts/install.sh" >"$package/install.sh"
+output=$(setup --now 2>&1) || fail "setup succeeds when the packaged installer supports --skip-computer-use" "$output"
+setup --check || fail "setup with --skip-computer-use is ready"
+grep -qxF -- '--skip-computer-use' "$HOME/setup-args" ||
+  fail "setup passes --skip-computer-use when the packaged installer supports it"
+pass "setup passes --skip-computer-use only when the packaged installer supports it"
