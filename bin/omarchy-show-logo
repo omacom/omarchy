@@ -1,9 +1,249 @@
 #!/bin/bash
 
-# omarchy:summary=Display the Omarchy logo in the terminal using green color.
+# omarchy:summary=Display the responsive Braille Omarchy logo in the terminal.
+# omarchy:args=[--watch] [--no-clear]
 
-clear
-echo -e "\033[32m"
-cat <$OMARCHY_PATH/logo.txt
-echo -e "\033[0m"
-echo
+set -euo pipefail
+
+WATCH=0
+CLEAR_SCREEN=1
+
+for arg in "$@"; do
+  case $arg in
+    --watch) WATCH=1 ;;
+    --no-clear) CLEAR_SCREEN=0 ;;
+    *)
+      echo "Usage: omarchy-show-logo [--watch] [--no-clear]" >&2
+      exit 1
+      ;;
+  esac
+done
+
+LOGO_WIDE=$(cat <<'EOF'
+ ⢀⣤⣤⣤⣤⡀    ⢠⣤⣤⣤⣿⣿⣿⣤⣤⣤⡄    ⢠⣤⣤⣤⣤⣤⣤   ⣠⣤⣤⣤⣤⣤⡄   ⣤⣤⣤⣤⣤⣤⡄   ⣤  ⢠⡄    ⢀⡄  ⢠⡀
+⣶⣿⡟⠉⠉⢻⣿⣶  ⣾⣿⡏⠉⠉⣿⣿⣿⠉⠉⢹⣿⣶  ⣶⣿⡏⠉⠉⣿⣿⣿ ⢠⣾⣿⡏⠉⠉⣿⣿⡇ ⢰⣾⣿⠋⠉⠙⣿⣿⡇ ⣴⣿⣿  ⢸⣿⣷  ⣶⣿⡇  ⢸⣿⣶
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿ ⢸⣿⣿⡇  ⣿⣿⡇ ⢸⣿⣿   ⡿⠏⠁ ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⢸⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿ ⣤⣿⣿⣧⣤⣤⣿⣿⣿ ⣼⣿⣿⣧⣤⣤⣿⣿⠃ ⢸⣿⣿   ⠁  ⢠⣿⣿⣿⣤⣤⣼⣿⣿⣤ ⣿⣿⣧⣤⣤⣼⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿ ⠛⣿⣿⡟⠛⠛⣿⣿⣿ ⢻⣿⣿⡟⠛⠛⠛   ⢸⣿⣿     ⠘⠛⣿⣿⣿⠛⠛⢻⣿⣿⠁ ⠛⠛⠛⠛⠛⢻⣿⣿
+⣿⣿⡇  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿  ⢸⣿⣿  ⣿⣿⡇  ⣿⣿⣿ ⢿⣿⣿⡿⠿⠿⣿⣿⡇ ⢸⣿⣿   ⣷⣄⡀ ⣿⣿⣿  ⢸⣿⣿  ⣴⣿⡇  ⢸⣿⣿
+⠿⣿⣇⣀⣀⣸⣿⠿  ⢿⣿⡇  ⣿⣿⣿  ⢸⣿⠿  ⣿⣿⡇  ⣿⣿⠿ ⢸⣿⣿⡇  ⣿⣿⡇ ⢸⣿⣿⣀⣀⣠⣿⡿⠇ ⣿⣿⣿  ⢸⣿⡿  ⠿⣿⣇⣀⣀⣸⣿⠿
+ ⠉⠛⠛⠛⠛⠉    ⠙⠃  ⠛⠛⠛  ⠘⠋   ⠛⠛⠃  ⠛⠉  ⢸⣿⣿⡇  ⣿⣿⠃ ⠘⠛⠛⠛⠛⠛⠋⠁  ⠛⠛⠛  ⠘⠋    ⠉⠛⠛⠛⠛⠉
+                                  ⠘⠛⠛⠃  ⠛
+EOF
+)
+
+LOGO_MEDIUM=$(cat <<'EOF'
+⢀⣴⣶⣶⣄  ⣠⣶⣶⣿⣿⣶⣶⣄  ⣠⣶⣶⣶⣶ ⢀⣴⣶⣶⣶⡆ ⣠⣶⣶⣶⣶ ⢀⣴ ⢰⣄  ⣠⡆ ⣴⡀
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⠟ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⣼⣿⣧⣤⣿⣿⢠⣿⣿⣤⣼⡿⠃⢸⣿⡇   ⣠⣿⣿⣤⣼⣿⡧⢸⣿⣧⣤⣿⣿
+⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿ ⢸⣿⡇⢸⣿⡇ ⣿⣿⢰⣿⣿⣶⣶⣶⡆⢸⣿⡇ ⣤⡀ ⣿⣿ ⢸⣿⡇⢀⣴⡆ ⣿⣿
+⠻⣿⣤⣼⡿⠃⠘⢿⡇ ⣿⣿ ⢸⡿⠃⢸⣿⡇ ⣿⠟ ⣿⣿ ⢸⣿⡇⢸⣿⣧⣤⣿⠟ ⣿⣿ ⢸⡿⠃⠘⢿⣧⣤⣿⠟
+ ⠈⠉⠉      ⠈⠁     ⠉     ⠿⠿ ⠸⠏  ⠉⠉⠉⠁  ⠈⠁      ⠉⠉⠁
+EOF
+)
+
+LOGO_COMPACT=$(cat <<'EOF'
+⣴⠒⣦ ⣴⠚⣿⠒⣦⢠⡖⠲⣶⢠⡖⢲⡆⢰⡖⢲⠆⣴ ⣶ ⣴ ⣦
+⣿ ⣿ ⣿ ⣿ ⣿⢸⡷⠶⣿⢼⣷⠾⠃⢸⡇ ⠠⣿⠶⣿⠂⠿⠶⣿
+⠻⣤⡿ ⠿ ⡿ ⠟⠸⡇⠠⠟⢹⡏⢹⡇⢸⣧⡼⠂⢿ ⠿ ⢿⣤⠟
+             ⠈⠁⠈
+EOF
+)
+
+LOGO_MICRO=$(cat <<'EOF'
+⡞⢳⢰⠙⡏⣦⣴⣹⣰⣏⡇⣾⠹⢰⣀⡆⣆⣰
+⠧⠼⠸ ⠇⠟⠿⠸⢻⡏⡆⠿⠴⠸⠁⠇⠦⠽
+EOF
+)
+
+RESIZE_PENDING=0
+
+terminal_size() {
+  local size="" rows="" cols=""
+
+  if [[ -n ${COLUMNS:-} && -n ${LINES:-} ]]; then
+    cols=$COLUMNS
+    rows=$LINES
+  elif [[ -r /dev/tty && -w /dev/tty ]] && size=$(stty size </dev/tty 2>/dev/null); then
+    rows=${size%% *}
+    cols=${size##* }
+  fi
+
+  if [[ -z $cols || $cols == "0" ]]; then
+    cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
+  fi
+  if [[ -z $rows || $rows == "0" ]]; then
+    rows=${LINES:-$(tput lines 2>/dev/null || echo 24)}
+  fi
+
+  (( cols > 0 )) || cols=80
+  (( rows > 0 )) || rows=24
+  printf '%s %s\n' "$cols" "$rows"
+}
+
+select_logo() {
+  local cols=$1 rows=$2
+  local avail_rows=$((rows > 3 ? rows - 2 : rows))
+  local tier_cols tier_rows tier_var
+
+  while IFS='|' read -r tier_cols tier_rows tier_var; do
+    if (( cols >= tier_cols && avail_rows >= tier_rows )); then
+      printf '%s\n' "${!tier_var}"
+      return 0
+    fi
+  done <<'TIERS'
+72|9|LOGO_WIDE
+48|6|LOGO_MEDIUM
+28|4|LOGO_COMPACT
+18|2|LOGO_MICRO
+TIERS
+
+  local fallback="⣿ Omarchy"
+  if (( cols < ${#fallback} )); then
+    fallback="Omarchy"
+  fi
+  if (( cols < ${#fallback} )); then
+    fallback=${fallback:0:cols}
+  fi
+  printf '%s\n' "$fallback"
+}
+
+render_logo() {
+  local cols rows logo logo_lines pad=0
+  read -r cols rows < <(terminal_size)
+  logo=$(select_logo "$cols" "$rows")
+  logo_lines=$(printf '%s\n' "$logo" | wc -l)
+
+  # The blank line above and the blank line below the logo need two spare
+  # rows; drop the padding when the window is too short for logo plus padding.
+  if (( rows >= logo_lines + 2 )); then
+    pad=1
+  fi
+
+  if (( CLEAR_SCREEN )); then
+    printf '\033[2J\033[H'
+  fi
+  if (( pad )); then
+    printf '\n'
+  fi
+  printf '\033[32m%s\033[0m\n' "$logo"
+  if (( pad )); then
+    printf '\n'
+  fi
+}
+
+resize_fd=''
+resize_fifo=''
+resize_pid=''
+reader_pid=''
+sleep_pid=''
+
+on_winch() {
+  unset COLUMNS LINES
+  RESIZE_PENDING=1
+  # Wake the watcher even when the signal lands before wait starts: the byte
+  # stays in the pipe until the resize reader consumes it, so a resize that
+  # arrives during render_logo is never lost between the flag check and wait.
+  if [[ -n $resize_fd ]]; then
+    printf 'r' >&"$resize_fd" 2>/dev/null || true
+  fi
+}
+
+cleanup() {
+  if [[ -n $reader_pid ]]; then
+    kill "$reader_pid" 2>/dev/null || true
+  fi
+  if [[ -n $resize_pid ]]; then
+    kill "$resize_pid" 2>/dev/null || true
+  fi
+  if [[ -n $sleep_pid ]]; then
+    kill "$sleep_pid" 2>/dev/null || true
+  fi
+  if [[ -n $resize_fifo ]]; then
+    rm -f "$resize_fifo"
+  fi
+}
+
+start_resize_reader() {
+  read -rsn 1 -u "$resize_fd" _ &
+  resize_pid=$!
+}
+
+trap on_winch WINCH
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+trap cleanup EXIT
+
+render_logo
+
+if (( WATCH )); then
+  # Open the terminal once, before the loop: /dev/tty can pass a -r test and
+  # still fail to open, which would make every read inside the loop return
+  # immediately and spin a core.
+  tty_fd=''
+  if ! exec {tty_fd}</dev/tty 2>/dev/null; then
+    tty_fd=''
+  fi
+
+  # Self-pipe for resizes: the WINCH trap writes a byte here, and a reader
+  # on it ending is what wakes the loop. A byte written before wait starts
+  # is buffered in the pipe, so the last resize of a drag cannot be missed.
+  resize_fifo=$(mktemp -u "${XDG_RUNTIME_DIR:-/tmp}/omarchy-show-logo.XXXXXX")
+  mkfifo "$resize_fifo"
+  exec {resize_fd}<> "$resize_fifo"
+  start_resize_reader
+
+  if [[ -n $tty_fd ]]; then
+    # One background reader on the terminal. A key press ends the watcher;
+    # nothing polls on a timer.
+    read -rsn 1 -u "$tty_fd" _ &
+    reader_pid=$!
+  else
+    # No controlling terminal: nothing to read, so block on a sleep the
+    # resize reader can end the wait for.
+    sleep 86400 &
+    sleep_pid=$!
+  fi
+
+  while true; do
+    if (( RESIZE_PENDING )); then
+      RESIZE_PENDING=0
+      render_logo
+    fi
+    # A resize reader that already finished (its byte landed before this
+    # wait) must not leave us blocked on the key reader: restart it and
+    # let the flag check above redraw first.
+    if ! kill -0 "$resize_pid" 2>/dev/null; then
+      start_resize_reader
+      continue
+    fi
+    # Same for the key reader: a press that landed during render_logo has
+    # already ended it, and wait -n would ignore the finished child and
+    # block on the resize reader forever.
+    if [[ -n $tty_fd ]] && ! kill -0 "$reader_pid" 2>/dev/null; then
+      break
+    fi
+    rc=0
+    if [[ -n $tty_fd ]]; then
+      wait -n "$reader_pid" "$resize_pid" || rc=$?
+    else
+      wait -n "$sleep_pid" "$resize_pid" || rc=$?
+    fi
+    if ! kill -0 "$resize_pid" 2>/dev/null; then
+      start_resize_reader
+      continue
+    fi
+    if [[ -n $tty_fd ]]; then
+      if ! kill -0 "$reader_pid" 2>/dev/null; then
+        break
+      fi
+    elif ! kill -0 "$sleep_pid" 2>/dev/null; then
+      kill "$sleep_pid" 2>/dev/null || true
+      sleep 86400 &
+      sleep_pid=$!
+    fi
+  done
+elif (( RESIZE_PENDING )); then
+  RESIZE_PENDING=0
+  render_logo
+fi
