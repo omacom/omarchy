@@ -28,6 +28,8 @@ export CLEAN_URL_NOTIFY="$stub/notified"
 : >"$CLEAN_URL_NOTIFY"
 
 clean=$ROOT/bin/omarchy-clipboard-clean-url
+not_cleaned=$("$ROOT/bin/omarchy-i18n" clipboard.linkNotCleaned)
+link_cleaned=$("$ROOT/bin/omarchy-i18n" clipboard.linkCleaned)
 
 cafe=$(printf 'https://example.com/caf\303\251?utm_source=x&id=1')
 expected=$(printf 'https://example.com/caf\303\251?id=1')
@@ -42,20 +44,20 @@ pass "tracking params are dropped"
 if "$clean" --copy "https://"; then
   fail "a bare scheme is rejected"
 fi
-grep -q "Link not cleaned" "$CLEAN_URL_NOTIFY" || fail "a rejected --copy notifies"
+grep -qF -- "$not_cleaned" "$CLEAN_URL_NOTIFY" || fail "a rejected --copy notifies"
 pass "a bare scheme is rejected"
 
 : >"$CLEAN_URL_NOTIFY"
 if "$clean" --copy "https://not a url"; then
   fail "a link with a space is rejected"
 fi
-grep -q "Link not cleaned" "$CLEAN_URL_NOTIFY" || fail "a spaced link notifies"
+grep -qF -- "$not_cleaned" "$CLEAN_URL_NOTIFY" || fail "a spaced link notifies"
 pass "a link with a space is rejected"
 
 : >"$CLEAN_URL_NOTIFY"
 "$clean" --copy "https://example.com/a?utm_source=x" >/dev/null
 [[ $(cat "$CLEAN_URL_COPY") == "https://example.com/a" ]] || fail "copy writes the cleaned link"
-grep -q "Link cleaned" "$CLEAN_URL_NOTIFY" || fail "copy reports success"
+grep -qF -- "$link_cleaned" "$CLEAN_URL_NOTIFY" || fail "copy reports success"
 pass "copy writes the cleaned link and reports it"
 
 : >"$CLEAN_URL_NOTIFY"
