@@ -68,6 +68,8 @@ Item {
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
+  // Prompts already answered in this attempt.
+  property var answeredPrompts: []
   property string failureMessage: ""
   property int failedAttempts: 0
   property string backgroundPath: ""
@@ -407,6 +409,7 @@ Item {
 
     runWake()
     pendingPassword = password
+    answeredPrompts = []
     failureMessage = ""
     authenticatingPassword = true
 
@@ -414,12 +417,22 @@ Item {
       handlePasswordFailure()
       return
     }
-
-    Qt.callLater(respondToPasswordPrompt)
   }
 
+  // Called once per PAM message, so each prompt gets one answer. A module
+  // that asks the same question again within one attempt has refused the
+  // answer: pam_himmelblau, for one, asks for the Hello PIN again after a
+  // wrong one, until its retry limit locks the PIN. Replaying the typed secret
+  // would spend every try on one typo, so the attempt fails instead.
   function respondToPasswordPrompt() {
     if (!authenticatingPassword || !passwordPam.active || !passwordPam.responseRequired) return
+    var prompt = String(passwordPam.message || "")
+    if (answeredPrompts.indexOf(prompt) !== -1) {
+      handlePasswordFailure()
+      passwordPam.abort()
+      return
+    }
+    answeredPrompts.push(prompt)
     passwordPam.respond(pendingPassword)
   }
 
@@ -700,7 +713,8 @@ Item {
     config: "omarchy-lock-password"
     user: root.userName
 
-    onResponseRequiredChanged: root.respondToPasswordPrompt()
+    // Not onResponseRequiredChanged as well: it fires for the same prompt,
+    // and a second answer would be read as the answer to the next prompt.
     onPamMessage: root.respondToPasswordPrompt()
 
     onCompleted: function(result) {
