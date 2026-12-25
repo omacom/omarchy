@@ -48,13 +48,6 @@ with_browser_policies() {
   "$@"
 }
 
-# Theme writes skip Chrome until it has a color policy, so an explicit install
-# is what creates one.
-setup_chrome_policies() {
-  browser_policy_setup_dir "$1"
-  browser_policy_install_color "$1" "$BROWSER_POLICY_DEFAULT_COLOR"
-}
-
 # The widevine package registers its CDM for Chromium and Firefox only; Brave
 # looks for one in its own install directory.
 link_widevine_cdm() {
@@ -141,7 +134,7 @@ run_database() {
 
 case $1 in
 chromium) with_browser_policies browser_policy_setup_dir /etc/chromium/policies/managed ;;
-chrome) with_browser_policies setup_chrome_policies /etc/opt/chrome/policies/managed ;;
+chrome) with_browser_policies browser_policy_setup_chrome ;;
 edge) with_browser_policies browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
 brave | brave-origin)
   with_browser_policies browser_policy_setup_dir /etc/brave/policies/managed

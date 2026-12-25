@@ -145,6 +145,15 @@ browser_policy_setup_dir() {
   browser_policy_install_recommended "$dir"
 }
 
+# Only an Omarchy install seeds Chrome's colour. Extension repair uses the
+# directory setup alone so it leaves profile colours available.
+browser_policy_setup_chrome() {
+  local dir=/etc/opt/chrome/policies/managed
+
+  browser_policy_setup_dir "$dir"
+  browser_policy_install_color "$dir" "$BROWSER_POLICY_DEFAULT_COLOR"
+}
+
 # Themes are user-installed. Accept only three 0-255 components.
 browser_policy_theme_hex() {
   local theme_rgb=$1
@@ -171,13 +180,13 @@ browser_policy_install_color() {
   printf '{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}\n' "$hex" >"$tmp"
 
   if [[ -L $dest || -d $dest ]]; then
-    if ! rm -rf -- "$dest" 2>/dev/null; then
+    if ! rm -rf -- "$dest"; then
       rm -f "$tmp"
       return 1
     fi
   fi
 
-  if install -m 0644 -T "$tmp" "$dest" 2>/dev/null; then
+  if install -m 0644 -T "$tmp" "$dest"; then
     rm -f "$tmp"
     return 0
   fi

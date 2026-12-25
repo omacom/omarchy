@@ -255,10 +255,12 @@ SH
     fail "the writer handles an extensions-only Chrome install"
   [[ ! -e $chrome_policy/color.json ]] ||
     fail "the writer leaves an extensions-only Chrome install unthemed"
-  printf '{"BrowserThemeColor": "#ff0000"}\n' >"$chrome_policy/color.json"
-  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" 1c2027 ||
+  OMARCHY_PATH="$ROOT" OMARCHY_FIRST_INSTALL=1 as_root "$etc" "$ROOT/install/config/browser-policy.sh" ||
+    fail "fresh browser setup installs Chrome policies"
+  [[ -s $chrome_policy/color.json ]] || fail "fresh Chrome starts with an Omarchy colour"
+  as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" aabbcc ||
     fail "the writer handles a themed Chrome install"
-  [[ $(jq -r .BrowserThemeColor "$chrome_policy/color.json") == "#1c2027" ]] ||
+  [[ $(jq -r .BrowserThemeColor "$chrome_policy/color.json") == "#aabbcc" ]] ||
     fail "the writer updates an existing Chrome colour policy"
 
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
