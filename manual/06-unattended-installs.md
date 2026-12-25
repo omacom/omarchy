@@ -13,7 +13,8 @@ The files are exactly what the installer's own wizard writes, so the easiest way
 | File | Required | Purpose |
 |------|----------|---------|
 | `user_configuration.json` | Yes | Disk, hostname, timezone, keyboard |
-| `user_credentials.json` | Yes | Username and password hash, and the disk encryption password |
+| `user_credentials.json` | Yes, unless using `defer-provisioning` | Username and password hash, and the disk encryption password |
+| `defer-provisioning` | Alternative to credentials | Empty file that defers user setup to first boot. When both files are present, the installer uses only the disk encryption password from `user_credentials.json`. |
 | `authorized_keys` | No | SSH public keys, one per line |
 | `tailscale_authkey` | No | Tailscale auth key for joining your tailnet (your private Tailscale network) on first boot |
 
@@ -37,12 +38,23 @@ When `tailscale_authkey` is present, the machine joins your tailnet on first boo
 
 ## Building the cidata drive
 
-Any filesystem with the right label works. A tiny ISO is the easy way:
+Any filesystem with the right label works. A tiny ISO is the easy way. Put `user_configuration.json`, at least one of `user_credentials.json` and `defer-provisioning`, and any optional files you want to include in your working directory.
 
 ```bash
-mkdir cidata
-cp user_configuration.json user_credentials.json authorized_keys cidata/
-genisoimage -output cidata.iso -volid cidata -joliet -rock cidata/
+(
+  if [[ ! -f user_configuration.json || ( ! -f user_credentials.json && ! -f defer-provisioning ) ]]; then
+    printf '%s\n' 'Provide user_configuration.json and at least one of user_credentials.json and defer-provisioning.' >&2
+    exit 1
+  fi
+
+  files=(user_configuration.json)
+  for file in user_credentials.json defer-provisioning authorized_keys tailscale_authkey; do
+    if [[ -f $file ]]; then
+      files+=("$file")
+    fi
+  done
+  genisoimage -output cidata.iso -volid cidata -joliet -rock -f "${files[@]}"
+)
 ```
 
 Then attach it to the VM alongside the Omarchy ISO. Here's a full Proxmox example:
