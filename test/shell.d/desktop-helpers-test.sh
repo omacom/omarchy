@@ -128,24 +128,22 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
-# omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
-cat >"$tmp/bin/file" <<'SH'
-#!/bin/bash
-echo "image/png"
-SH
-cat >"$tmp/bin/magick" <<'SH'
-#!/bin/bash
-printf 'out' >"${@: -1}"
-SH
-chmod +x "$tmp/bin/file" "$tmp/bin/magick"
-
+# Use real ImageMagick to catch frame numbering in files and clipboard URIs.
 mkdir -p "$tmp/pics"
-printf 'in' >"$tmp/pics/My Photo 100% #1.png"
-HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-transcode" "$tmp/pics/My Photo 100% #1.png" jpg low >/dev/null
-[[ $(<"$tmp/wl-copy-out") == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
-  fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
-pass "omarchy-transcode percent-encodes clipboard file URIs"
+picture="$tmp/pics/My Photo 100%done #1.gif"
+magick -size 16x16 xc:red xc:blue "$tmp/animation.gif"
+mv -- "$tmp/animation.gif" "$picture"
+for format in jpg png; do
+  output="${picture%.gif}-low.$format"
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-transcode" "$picture" "$format" low >/dev/null ||
+    fail "omarchy-transcode reads an animation with a percent sign in its filename"
+  [[ -s $output && $(magick "$output" -format '%[fx:p{0,0}.r>0.9 && p{0,0}.b<0.1]' info:) == 1 ]] ||
+    fail "omarchy-transcode saves only the first frame at the requested filename"
+  [[ $(<"$tmp/wl-copy-out") == "file://$tmp/pics/My%20Photo%20100%25done%20%231-low.$format" ]] ||
+    fail "omarchy-transcode percent-encodes the saved file's URI" "$(<"$tmp/wl-copy-out")"
+done
+pass "omarchy-transcode saves the first frame and copies the encoded URI for filenames with percent signs"
 
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
