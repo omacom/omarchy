@@ -163,6 +163,14 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
     assert.equal(D.scan(summary, body).codes, codes, summary + ' / ' + body)
 }
 
+// A link loses the sentence's closing bracket, not its own.
+for (const [body, link] of [
+  ['Read https://en.wikipedia.org/wiki/Rust_(programming_language).', 'https://en.wikipedia.org/wiki/Rust_(programming_language)'],
+  ['(see https://en.wikipedia.org/wiki/Rust_(programming_language))', 'https://en.wikipedia.org/wiki/Rust_(programming_language)'],
+  ['The notes (https://example.com/notes).', 'https://example.com/notes'],
+])
+  assert.equal(D.scan('', body).link, link, body)
+
 { // Restore recomputes the link from the text under today's policy, never
   // trusting the field on the stored entry.
   const entry = body => ({ key: 'n1', app: 'Chat', summary: 'New message', body, rawBody: body, urgency: 1 })
