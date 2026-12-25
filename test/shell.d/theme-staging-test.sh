@@ -214,6 +214,28 @@ set_theme gruvbox >/dev/null && [[ $(cat "$state/theme.name") == gruvbox ]] || f
 
 pass "a theme is set by the name omarchy-theme-list shows"
 
+# The name shown in the list should resolve to the same theme under Turkish.
+if mkdir "$test_tmp/locales" && localedef --no-archive -i tr_TR -f UTF-8 "$test_tmp/locales/tr_TR.UTF-8"; then
+  (
+    export LOCPATH="$test_tmp/locales" LC_ALL=tr_TR.UTF-8 HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH"
+    mkdir "$themes/iceberg-indigo"
+    write_colors "$themes/iceberg-indigo/colors.toml"
+    listed=$(omarchy-theme-list)
+    grep -Fxq "Iceberg Indigo" <<<"$listed" || fail "the ASCII theme label is capitalized under Turkish" "$listed"
+    set_theme "Iceberg Indigo" >/dev/null || fail "the listed name selects its theme under Turkish" "$(cat "$test_tmp/stderr")"
+    [[ $(omarchy-theme-current) == "Iceberg Indigo" ]] || fail "the current theme label is capitalized under Turkish"
+    [[ $(omarchy-theme-dir "Iceberg Indigo") == "$themes/iceberg-indigo" ]] || fail "the listed name finds its theme directory under Turkish"
+    omarchy-dev-theme-preview "Iceberg Indigo" --no-color --no-osc >/dev/null || fail "the listed name previews its theme under Turkish"
+    set_theme tokyo-night >/dev/null || fail "another theme can be selected before removal" "$(cat "$test_tmp/stderr")"
+    DBUS_SESSION_BUS_ADDRESS= XDG_RUNTIME_DIR="$test_tmp" omarchy-theme-remove "Iceberg Indigo" >"$test_tmp/remove.log" 2>&1 ||
+      fail "the listed name removes its theme under Turkish" "$(cat "$test_tmp/remove.log")"
+    [[ ! -e $themes/iceberg-indigo ]] || fail "the theme folder with the ASCII name was removed"
+  )
+  pass "the listed theme name works under Turkish"
+else
+  skip "cannot generate the Turkish locale"
+fi
+
 # A denylist is only correct while someone adding a template classifies what it
 # generates. Every generated theme file is either denied to an installed theme or
 # recorded here as carrying colour, so a new template fails until it is placed.

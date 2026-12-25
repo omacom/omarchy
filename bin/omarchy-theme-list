@@ -23,5 +23,5 @@ themes=$({
 if [[ ${1:-} == "--folders" ]]; then
   echo "$themes"
 else
-  sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$themes"
+  LC_ALL=C sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$themes"
 fi
