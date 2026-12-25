@@ -42,6 +42,31 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+// A line's numbers are as of the record's updatedAt; once two refreshes have
+// passed without a new one, the collector has stopped and the panel says so.
+const fnIn = (source, name) => (source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}')) || [''])[0]
+const liveMs = Date.parse('2026-11-24T18:00:00.123Z')
+const providerFns = ['numberValue', 'balanceValue', 'spendValue', 'recordUpdatedAtMs', 'displayProvider', 'accountLines', 'updatedAtMsFor'].map(name => fnIn(mainSource, name)).join('\n')
+const mainModel = new Function('syncedStatsFor', 'aggregateData', 'agents', 'freshnessRevision',
+  providerFns + '\nreturn { displayProvider, accountLines, updatedAtMsFor: typeof updatedAtMsFor === "function" ? updatedAtMsFor : p => Number(p && p.updatedAtMs || 0) }')(
+  () => null, {}, [{ record: { id: 'claude' }, updatedAtMs: liveMs + 15 * 60000 }], 1
+)
+assertEqual(mainModel.displayProvider({ id: 'claude', updatedAt: '2026-11-24T18:00:00.123456+00:00' }).updatedAtMs, liveMs, 'a line carries when its collector wrote the record')
+assertEqual(mainModel.displayProvider({ id: 'claude' }).updatedAtMs, 0, 'an agent with no record here carries no time')
+const splitLines = mainModel.accountLines([mainModel.displayProvider({ id: 'claude', updatedAt: '2026-11-24T18:00:00.123456+00:00', accounts: [{ id: 'a' }, { id: 'b' }] })])
+assertEqual(splitLines[1].updatedAtMs, liveMs, 'split account lines inherit their record timestamp')
+const outdatedAt = (minutes, interval, usageOverride) => new Function('nowMs', 'usage', fnIn(panelSource, 'recordAgeMs') + fnIn(panelSource, 'recordOutdated') +
+  '\nreturn typeof recordOutdated === "function" ? recordOutdated : () => null')(liveMs + minutes * 60000, usageOverride || { refreshIntervalSec: interval })
+assertEqual(outdatedAt(29, 900)({ updatedAtMs: liveMs }), false, 'a record within two refreshes is current')
+assertEqual(outdatedAt(31, 900)({ updatedAtMs: liveMs }), true, 'a record two refreshes old is outdated')
+assertEqual(outdatedAt(11, 300)({ updatedAtMs: liveMs }), true, 'the threshold follows the refresh interval')
+assertEqual(outdatedAt(600, 900)({ updatedAtMs: 0 }), false, 'a line with no record is never outdated')
+assertEqual(
+  outdatedAt(31, 900, { refreshIntervalSec: 900, updatedAtMsFor: mainModel.updatedAtMsFor })({ providerId: 'claude', updatedAtMs: liveMs }),
+  false,
+  'a live collector timestamp update keeps a panel line current even when usage stayed unchanged'
+)
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {
@@ -588,6 +613,7 @@ const firstRef = agentRoot.record
 agentParse(JSON.stringify({ ...baseRecord, updatedAt: '2026-11-27T11:05:00+00:00' }))
 assertEqual(recordWrites, 1, 'updatedAt-only rewrite skips reassigning Agent.record')
 assertEqual(agentRoot.record, firstRef, 'updatedAt-only rewrite preserves record reference')
+assertEqual(agentRoot.updatedAtMs, Date.parse('2026-11-27T11:05:00+00:00'), 'updatedAt-only rewrite still tracks the fresher collector timestamp')
 
 agentParse(JSON.stringify({ ...baseRecord, todayPrompts: 4, updatedAt: '2026-11-27T11:05:00+00:00' }))
 assertEqual(recordWrites, 2, 'real usage change updates Agent.record')
@@ -596,6 +622,7 @@ assertEqual(agentRoot.record.todayPrompts, 4, 'real usage change reflects new fi
 agentParse('{bad json')
 assertEqual(agentRoot.record, null, 'malformed JSON clears Agent.record')
 assertEqual(agentRoot.parsedText, '', 'malformed JSON clears parsedText cache')
+assertEqual(agentRoot.updatedAtMs, 0, 'malformed JSON clears updatedAtMs')
 
 // Even when every usage file only bumps updatedAt (so recordChanged never fires
 // and dataRevision does not bump), finishing an update run must still schedule

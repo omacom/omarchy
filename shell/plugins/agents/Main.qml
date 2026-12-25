@@ -21,6 +21,7 @@ Item {
   property var agentIds: []
   property var agents: []
   property int dataRevision: 0
+  property int freshnessRevision: 0
 
   Process {
     id: listProcess
@@ -59,6 +60,7 @@ Item {
       agentId: modelData
       path: root.usageDir + "/" + modelData + ".json"
       onRecordChanged: root.recordsChanged()
+      onUpdatedAtMsChanged: root.freshnessRevision++
     }
 
     onObjectAdded: (index, object) => root.rebuildAgents()
@@ -575,8 +577,31 @@ Item {
 
       syncEnabled: synced,
       syncDeviceCount: deviceCount,
-      syncUpdatedAt: aggregateData && aggregateData.updatedAt ? aggregateData.updatedAt : ""
+      syncUpdatedAt: aggregateData && aggregateData.updatedAt ? aggregateData.updatedAt : "",
+
+      // When this machine's collector last wrote the record. Its limits,
+      // plan, balance and spend are as of then; an agent with no record here
+      // has none and is never aged.
+      updatedAtMs: recordUpdatedAtMs(record)
     }
+  }
+
+  // Collectors stamp the record in ISO form, down to the microsecond.
+  function recordUpdatedAtMs(record) {
+    var ms = Date.parse(String(record && record.updatedAt || ""))
+    return isFinite(ms) ? ms : 0
+  }
+
+  function updatedAtMsFor(p) {
+    var _rev = freshnessRevision
+    if (p && p.providerId) {
+      for (var i = 0; i < agents.length; i++) {
+        var record = agents[i] ? agents[i].record : null
+        if (record && String(record.id) === String(p.providerId))
+          return agents[i].updatedAtMs
+      }
+    }
+    return Number(p && p.updatedAtMs || 0)
   }
 
   function setting(name, fallback) {

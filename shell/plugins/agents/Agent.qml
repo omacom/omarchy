@@ -12,6 +12,7 @@ Item {
   property string agentId: ""
   property string path: ""
   property var record: null
+  property double updatedAtMs: 0
 
   // The text the current record was parsed from, so a reload that finds the
   // file unchanged doesn't hand every listener an identical new record.
@@ -36,20 +37,27 @@ Item {
   function clear() {
     root.parsedText = ""
     root.record = null
+    root.updatedAtMs = 0
   }
 
   function parse(content) {
     var text = String(content || "")
     // Every usage update stamps a fresh updatedAt even on unchanged records;
-    // ignore it so unchanged agents don't trigger a full panel rebuild.
-    // Nothing in the UI reads per-agent record.updatedAt (so it stays at the
-    // last meaningful change).
+    // keep the parsed record reference unchanged so idle refreshes don't
+    // rebuild the panel, while refreshing updatedAtMs for staleness checks.
     var key = text.replace(/"updatedAt"\s*:\s*"[^"]*"/, "")
-    if (root.record && key === root.parsedText) return
+    if (root.record && key === root.parsedText) {
+      var match = text.match(/"updatedAt"\s*:\s*"([^"]*)"/)
+      var freshMs = match ? Date.parse(match[1]) : NaN
+      if (isFinite(freshMs)) root.updatedAtMs = freshMs
+      return
+    }
     try {
       var parsed = JSON.parse(text)
       root.record = parsed && typeof parsed === "object" ? parsed : null
       root.parsedText = root.record ? key : ""
+      var parsedMs = root.record ? Date.parse(String(root.record.updatedAt || "")) : NaN
+      root.updatedAtMs = isFinite(parsedMs) ? parsedMs : 0
     } catch (e) {
       console.warn("agents", "Ignoring bad usage record", root.path, e)
       root.clear()
