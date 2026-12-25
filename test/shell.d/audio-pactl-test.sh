@@ -231,6 +231,12 @@ Sink #57
 	Ports:
 		[Out] analog-output-headphones: Headphones (type: Headphones, priority: 300, availability group: Headphone, not available)
 	Active Port: [Out] analog-output-headphones
+Sink #58
+	Name: alsa_output.pci-0000_00_1f.3.hdmi-stereo
+	Ports:
+		[Out] hdmi-output-0: HDMI / DisplayPort (type: HDMI, priority: 5900, availability group: Legacy 1, not available)
+	Formats:
+		pcm
 OUT
 
 : >"$CALLS"
@@ -242,9 +248,10 @@ pass 'source availability reports an empty jack input unavailable'
 
 : >"$CALLS"
 actual=$(LC_ALL=de_DE.UTF-8 omarchy-audio-sink-availability)
-[[ $actual == $'alsa_output.pci-0000_00_1f.3.analog-stereo\t0' ]] || fail 'sink availability reports an empty headphone jack unavailable' "$actual"
+expected=$'alsa_output.pci-0000_00_1f.3.analog-stereo\t0\nalsa_output.pci-0000_00_1f.3.hdmi-stereo\t0'
+[[ $actual == "$expected" ]] || fail 'sink availability reports empty jacks unavailable even without an Active Port line' "$actual"
 grep -qx 'C pactl list sinks' "$CALLS" || fail 'sink availability reads pactl in the C locale whatever the caller'"'"'s' "$(calls)"
-pass 'sink availability reports an empty headphone jack unavailable, in the C locale'
+pass 'sink availability reports empty jacks unavailable even without an Active Port line, in the C locale'
 
 # --- omarchy-audio-input-set-default ---
 
