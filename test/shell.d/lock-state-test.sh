@@ -307,4 +307,55 @@ lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
 
+// idle.lockScreensaver: an idle lock starts the screensaver in place of turning
+// the displays off. A wake stops it through its own process, so a launch still
+// on its way (before it execs the screensaver) is cancelled too, and input after
+// the stop starts nothing.
+const runBlankFn = serviceQml.match(/function runBlank\(\) \{[\s\S]*?\n  \}/)[0]
+const runWakeFn = serviceQml.match(/function runWake\(delayMs\) \{[\s\S]*?\n  \}/)[0]
+function lockScreensaverService(lockScreensaver) {
+  const proc = () => ({
+    on: false, starts: 0, stops: 0,
+    get running() { return this.on },
+    set running(on) {
+      if (on && !this.on) this.starts += 1
+      if (!on && this.on) this.stops += 1
+      this.on = on
+    }
+  })
+  const ctx = {
+    lockScreensaver,
+    lockRequested: true,
+    fingerprintPaused: false,
+    blankProcess: proc(),
+    lockScreensaverProcess: proc(),
+    wakeProcess: proc(),
+    fingerprintResumeTimer: { running: false },
+    idleBlankTimer: { resumeMs: 15000 },
+    FingerprintModel: { spannedSleep: () => false },
+    pauseFingerprint() {},
+    armBlankTimer() {},
+    resumeFingerprint() {},
+    nudgeFingerprint() {}
+  }
+  require('vm').runInNewContext(`${runBlankFn}\n${runWakeFn}\nthis.runBlank = runBlank\nthis.runWake = runWake`, ctx)
+  return ctx
+}
+
+let saver = lockScreensaverService(true)
+saver.runBlank()
+assertEqual(saver.lockScreensaverProcess.starts, 1, 'an idle lock with lockScreensaver starts the screensaver')
+assertEqual(saver.blankProcess.starts, 0, 'an idle lock with lockScreensaver leaves the displays on')
+saver.runWake()
+assertEqual(saver.lockScreensaverProcess.running, false, 'a wake stops the screensaver launch, even one not yet showing')
+saver.runWake()
+saver.runWake()
+assertEqual(saver.lockScreensaverProcess.starts + saver.lockScreensaverProcess.stops, 2, 'input after the stop neither restarts nor re-stops the screensaver')
+
+saver = lockScreensaverService(false)
+saver.runBlank()
+saver.runWake()
+assertEqual(saver.blankProcess.starts, 1, 'an idle lock without lockScreensaver blanks the displays')
+assertEqual(saver.lockScreensaverProcess.starts, 0, 'an idle lock without lockScreensaver runs no screensaver')
+
 JS
