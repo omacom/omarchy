@@ -18,6 +18,7 @@ install_app() {
 
 # Omarchy ships the icons given by name alone.
 install_app "Gmail" "https://mail.google.com/" "$ICONS/gmail.png"
+echo "Keywords=Google;" >>"$HOME/.local/share/applications/Gmail.desktop" # so searching for Google finds it
 install_app "Google Calendar" "https://calendar.google.com/" "$ICONS/google-calendar.png"
 install_app "Google Contacts" "https://contacts.google.com/" google-contacts
 install_app "Google Docs" "https://docs.google.com/document/" "$ICONS/google-docs.png"

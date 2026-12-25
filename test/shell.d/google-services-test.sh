@@ -31,6 +31,8 @@ install_google || fail "the bundle installs"
 [[ ! -e $offer ]] || fail "the launcher removes itself once the apps are in"
 [[ -f "$launchers/Gmail.desktop" && -f "$launchers/Google Slides.desktop" ]] || fail "the bundle installs"
 pass "the launcher gives way to the apps it installs"
+grep -qx 'Keywords=Google;' "$launchers/Gmail.desktop" || fail "searching for Google finds Gmail"
+pass "searching for Google finds Gmail"
 
 # Remove > Preinstalls, down to the web apps it takes out.
 for command in gum omarchy-tui-remove-all omarchy-restart-hyprctl omarchy-pkg-drop update-desktop-database omarchy-notification-send; do
