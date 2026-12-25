@@ -297,7 +297,16 @@ local function owner(id, monitors, by_connector)
 end
 
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  return workspace and not workspace.special and workspace.id and workspace.id > 0
+end
+
+local function workspace_selector(workspace)
+  if regular(workspace) then
+    return tostring(workspace.id)
+  end
+  if workspace and not workspace.special then
+    return "name:" .. workspace.name
+  end
 end
 
 -- The workspace id of a slot on a monitor.
@@ -324,19 +333,25 @@ end
 -- Show a workspace on a monitor, bringing it over from another or creating it
 -- there. Bringing it over is a move rather than a focus on the current monitor,
 -- which swaps the two monitors' workspaces when it is visible over there.
-local function show(monitor, id)
-  local workspace = hl.get_workspace(id)
+local function show(monitor, selector)
+  selector = tostring(selector)
+  local workspace = hl.get_workspace(selector)
 
+  if not workspace then
+    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    hl.dispatch(hl.dsp.focus({ workspace = selector }))
+    workspace = hl.get_workspace(selector)
+  end
+
+  -- Creation applies workspace monitor rules, which can point to a different
+  -- monitor even after focusing this one. Check placement after creation too.
   if workspace and workspace.monitor and workspace.monitor.name ~= monitor.name then
-    hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
-    workspace = hl.get_workspace(id)
+    hl.dispatch(hl.dsp.workspace.move({ workspace = selector, monitor = monitor.name }))
+    workspace = hl.get_workspace(selector)
   end
 
   if workspace then
-    monitor:set_workspace({ workspace = workspace.name })
-  else
-    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
-    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    monitor:set_workspace(selector)
   end
 end
 
@@ -368,6 +383,30 @@ local function reclaim(monitor, id)
   if away then
     local monitors = connected()
     settle(away, monitors, assign(monitors))
+
+    -- Settling can take focus before an empty workspace is recreated.
+    if not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+  end
+  return away
+end
+
+-- What each monitor shows, so a view a workspace monitor rule displaced can be
+-- put back rather than left to whichever workspace Hyprland falls back to.
+local function views()
+  local shown = {}
+  for _, monitor in ipairs(hl.get_monitors()) do
+    shown[monitor.name] = workspace_selector(monitor.active_workspace)
+  end
+  return shown
+end
+
+local function restore_view(monitor, shown)
+  local selector = shown[monitor.name]
+  local workspace = selector and hl.get_workspace(selector)
+  if workspace and workspace.monitor and workspace.monitor.name == monitor.name then
+    monitor:set_workspace(selector)
   end
 end
 
@@ -451,7 +490,16 @@ function M.focus(slot, monitor_name)
 
     local id = M.workspace_id(monitor, slot)
     reclaim(monitor, id)
+    local shown = views()
     hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+    -- A new workspace did not exist when reclaim first checked it. An older
+    -- monitor rule may have created it elsewhere and taken focus with it.
+    local away = reclaim(monitor, id)
+    if away then
+      restore_view(away, shown)
+      show(monitor, id)
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
 
@@ -466,8 +514,21 @@ function M.move_window(slot, follow)
     end
 
     local id = M.workspace_id(monitor, slot)
+    local visible = id
+    if follow == false then
+      visible = workspace_selector(monitor.active_workspace)
+    end
     reclaim(monitor, id)
+    local shown = views()
     hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
+    local away = reclaim(monitor, id)
+    if away then
+      restore_view(away, shown)
+      if visible then
+        show(monitor, visible)
+      end
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end
 
