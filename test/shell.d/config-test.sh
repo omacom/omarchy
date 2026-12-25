@@ -392,7 +392,7 @@ pass "a bar whose blur can't change keeps its old background"
 if command -v magick >/dev/null; then
   bar_text_over() {
     magick -size 64x64 "xc:$1" "$TMPDIR/wallpaper.png"
-    omarchy-bar-text-color top 26 "#a9b1d6" "#1a1b26" --background "$TMPDIR/wallpaper.png" --screen 1920x1080
+    HOME="$TMPDIR/home" omarchy-bar-text-color top 26 "#a9b1d6" "#1a1b26" --background "$TMPDIR/wallpaper.png" --screen 1920x1080
   }
 
   [[ $(bar_text_over "#1a1b26") == "#a9b1d6" ]] || fail "legible theme text stays as it is on a clear bar" "$(bar_text_over "#1a1b26")"
