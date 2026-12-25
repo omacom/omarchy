@@ -18,8 +18,10 @@ import argparse
 import datetime as dt
 import fcntl
 import json
+import math
 import os
 import re
+import sqlite3
 import sys
 import time
 import urllib.request
@@ -45,6 +47,7 @@ from collectors import (  # noqa: E402
   claude_code_index_path,
   claude_code_owner,
   claude_code_scan_match,
+  data_home,
   emit,
   empty_bucket,
   number,
@@ -65,6 +68,7 @@ from collectors import (  # noqa: E402
 AGENT_ID = "claude"
 AGENT_NAME = "Claude"
 AUTH_HELP = "Run `claude auth login` to restore authoritative usage."
+SOURCE_NAMES = {"omp": "omp", "pi": "pi", "opencode": "opencode"}
 USAGE_ENDPOINT = "https://api.anthropic.com/api/oauth/usage"
 # Anthropic rate-limits its usage endpoint readily. A refused re-check of
 # numbers this recent still describes the account; only older ones are
@@ -676,7 +680,202 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
     result["authHelpText"] = probe["helpText"]
   if probe.get("refused"):
     result["usageStatusText"] = "Sign-in expired"
+    result["refused"] = True
   return result
+
+
+# ----------------------------------------------------------- harness fallback
+#
+# omp, pi, and opencode sign in to Anthropic with Claude's OAuth client, so
+# the access tokens they keep reach the same usage endpoint. Each refreshes
+# its own token while it runs; these stores are only ever read, never
+# refreshed or written back.
+
+
+def normalize_expiry_ms(value: Any) -> int:
+  if value is None or value == "" or isinstance(value, bool):
+    return 0
+  try:
+    if isinstance(value, (int, float)) or str(value).isdigit():
+      stamp = float(value)
+      if not math.isfinite(stamp) or stamp <= 0:
+        return 0
+      return int(stamp if stamp > 1e12 else stamp * 1000)
+    parsed = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if not parsed.tzinfo:
+      parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    stamp = parsed.timestamp() * 1000
+    return int(stamp) if stamp > 0 else 0
+  except (ValueError, OverflowError, OSError):
+    return 0
+
+
+def harness_login(source: str, data: Any) -> dict[str, Any] | None:
+  if not isinstance(data, dict) or data.get("type", "oauth") != "oauth" or not isinstance(data.get("access"), str) or not data["access"]:
+    return None
+  return {
+    "source": source,
+    "accessToken": data["access"],
+    "expiresAtMs": normalize_expiry_ms(data.get("expires")),
+    "refresh": str(data.get("refresh") or ""),
+  }
+
+
+def omp_logins() -> list[dict[str, Any]]:
+  database = Path.home() / ".omp" / "agent" / "agent.db"
+  if not database.is_file():
+    return []
+  try:
+    conn = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+      rows = conn.execute(
+        "SELECT data FROM auth_credentials WHERE provider = 'anthropic' "
+        "AND credential_type = 'oauth' AND disabled_cause IS NULL"
+      ).fetchall()
+    finally:
+      conn.close()
+  except sqlite3.Error:
+    return []
+  logins: list[dict[str, Any]] = []
+  for (data,) in rows:
+    try:
+      entry = harness_login("omp", json.loads(data))
+    except (TypeError, ValueError):
+      continue
+    if entry:
+      logins.append(entry)
+  return logins
+
+
+def pi_agent_dir() -> Path:
+  return Path(os.environ.get("PI_CODING_AGENT_DIR") or (Path.home() / ".pi" / "agent"))
+
+
+def pi_logins() -> list[dict[str, Any]]:
+  auth = read_json(pi_agent_dir() / "auth.json")
+  entry = harness_login("pi", auth.get("anthropic")) if isinstance(auth, dict) else None
+  return [entry] if entry else []
+
+
+def opencode_logins() -> list[dict[str, Any]]:
+  auth = read_json(data_home() / "opencode" / "auth.json")
+  entry = harness_login("opencode", auth.get("anthropic")) if isinstance(auth, dict) else None
+  return [entry] if entry else []
+
+
+def harness_logins() -> list[dict[str, Any]]:
+  return omp_logins() + pi_logins() + opencode_logins()
+
+
+def harness_cache(entry: dict[str, Any]) -> LimitsCache:
+  identity = entry.get("refresh") or entry["accessToken"]
+  return LimitsCache(AGENT_ID, "harness", identity)
+
+
+def harness_fresh(entry: dict[str, Any], now_ms: float) -> bool:
+  return not entry["expiresAtMs"] or entry["expiresAtMs"] > now_ms
+
+
+def harness_lapsed_help(entry: dict[str, Any], kept: bool) -> tuple[str, str]:
+  name = SOURCE_NAMES[entry["source"]]
+  shown = " — showing the last known limits." if kept else "."
+  if entry["refresh"]:
+    return (
+      "Limits paused",
+      f"The Claude access token {name} keeps has lapsed{shown} Start {name} to refresh it; signing in again is not needed.",
+    )
+  return (
+    "Sign-in expired",
+    f"The Claude sign-in {name} keeps expired{shown} Start {name} to sign in again.",
+  )
+
+
+def collect_harness_limits(entries: list[dict[str, Any]], force: bool) -> dict[str, Any]:
+  now_ms = time.time() * 1000
+  ordered = sorted(entries, key=lambda e: (not harness_fresh(e, now_ms), e["expiresAtMs"] == 0, -e["expiresAtMs"]))
+  fresh = [e for e in ordered if harness_fresh(e, now_ms)]
+
+  if not force:
+    for entry in fresh:
+      cache = harness_cache(entry)
+      if cache.fresh(force):
+        fallback, fetched_at = cache.kept()
+        return {"limits": fallback, "usageStatusText": "", "authHelpText": "", "live": True, "fetchedAtMs": fetched_at}
+
+  refused: list[dict[str, Any]] = []
+  failure: tuple[dict[str, Any], dict[str, Any], LimitsCache] | None = None
+  for entry in fresh:
+    cache = harness_cache(entry)
+    probe = probe_limits(entry["accessToken"])
+    if probe["ok"]:
+      fetched_at = cache.save(probe["limits"])
+      return {"limits": probe["limits"], "usageStatusText": "", "authHelpText": "", "live": True, "fetchedAtMs": fetched_at}
+    if probe.get("refused"):
+      refused.append(entry)
+    elif failure is None:
+      failure = (entry, probe, cache)
+
+  if failure is not None:
+    _, probe, cache = failure
+    fallback, fetched_at = cache.kept()
+    out: dict[str, Any] = {
+      "limits": fallback,
+      "usageStatusText": "" if fallback else "Claude limits unavailable",
+      "authHelpText": probe["helpText"],
+      "live": bool(probe.get("rateLimited")) and cache.younger_than(CURRENT_ENOUGH_SECONDS),
+      "fetchedAtMs": fetched_at,
+    }
+    if probe.get("transport"):
+      out["retryAdvised"] = True
+    return out
+
+  lead = next(iter(refused), None) or ordered[0]
+  cache = harness_cache(lead)
+  fallback, fetched_at = cache.kept()
+  if lead in refused:
+    status_text = "Sign-in expired"
+    name = SOURCE_NAMES[lead["source"]]
+    help_text = f"Anthropic refused the Claude sign-in {name} keeps. Start {name} to sign in again."
+  else:
+    status_text, help_text = harness_lapsed_help(lead, bool(fallback))
+  return {"limits": fallback, "usageStatusText": status_text, "authHelpText": help_text, "live": False, "fetchedAtMs": fetched_at}
+
+
+def single_account_limits(claude_dir: Path, force: bool) -> tuple[dict[str, Any], str, bool]:
+  access_token, expires_at_ms, refresh_expires_at_ms, plan = oauth_login(claude_dir)
+  # Keyed by who the home is signed in as, as a registered primary is, so
+  # signing in to another subscription never shows the last one's numbers
+  # and registering the home later keeps its cache.
+  identity = re.sub(r"[^A-Za-z0-9_-]", "", current_account_id(claude_dir))
+  cache_name = f"claude-limits-{identity}.json" if identity else "claude-limits.json"
+  harness_entries = harness_logins()
+  now_ms = time.time() * 1000
+  claude_creds_present = bool(access_token or expires_at_ms > 0 or (claude_dir / ".credentials.json").is_file())
+  claude_token_fresh = bool(access_token) and (expires_at_ms == 0 or expires_at_ms > now_ms)
+
+  if claude_token_fresh:
+    limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, force, cache_name)
+    if limits["live"] or not limits.get("refused") or not any(harness_fresh(e, now_ms) for e in harness_entries):
+      return limits, plan, bool(harness_entries)
+    harness = collect_harness_limits(harness_entries, force)
+    return (harness if harness["live"] else limits), plan, True
+
+  if harness_entries and any(harness_fresh(e, now_ms) for e in harness_entries):
+    harness = collect_harness_limits(harness_entries, force)
+    if harness["live"] or not claude_creds_present:
+      return harness, plan, True
+    limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, force, cache_name)
+    return (harness if harness["fetchedAtMs"] > limits["fetchedAtMs"] else limits), plan, True
+
+  if claude_creds_present or not harness_entries:
+    limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, force, cache_name)
+    if harness_entries:
+      harness = collect_harness_limits(harness_entries, force)
+      if harness["fetchedAtMs"] > limits["fetchedAtMs"]:
+        return harness, plan, True
+    return limits, plan, bool(harness_entries)
+
+  return collect_harness_limits(harness_entries, force), plan, True
 
 
 # ---------------------------------------------------------------- accounts
@@ -769,20 +968,15 @@ def main() -> int:
     limits = {key: current[key] for key in ("limits", "usageStatusText", "authHelpText", "retryAdvised")}
     stale, fetched_at = current["stale"], current["fetchedAt"]
   else:
-    access_token, expires_at_ms, refresh_expires_at_ms, plan = oauth_login(claude_dir)
-    # Keyed by who the home is signed in as, as a registered primary is, so
-    # signing in to another subscription never shows the last one's numbers
-    # and registering the home later keeps its cache.
-    identity = re.sub(r"[^A-Za-z0-9_-]", "", current_account_id(claude_dir))
-    cache_name = f"claude-limits-{identity}.json" if identity else "claude-limits.json"
-    limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, args.force, cache_name)
+    limits, plan, has_harness = single_account_limits(claude_dir, args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
-    # Asking for a sign-in only makes sense where Claude Code is in use: its
-    # config home or profile exists, or there is local usage. A machine that
-    # never ran it prints the unused record, which the panel skips.
+    # Asking for a sign-in only makes sense where Claude Code or a harness
+    # Anthropic OAuth login is in use. A machine that never ran any prints
+    # the unused record, which the panel skips.
     in_use = (
       claude_dir.exists()
       or profile_path(claude_dir).exists()
+      or has_harness
       or number(stats.get("totalPrompts")) > 0
       or bool(stats.get("modelUsage"))
       or number(stats.get("todayPrompts")) > 0

@@ -210,7 +210,7 @@ When `~/.local/state/omarchy/agents/accounts/<claude|codex|grok>.json` registers
 
 ### Claude Code
 
-Limits come from Anthropic's OAuth usage endpoint, asked with the access token the Claude Code CLI keeps in `.credentials.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`); the plan comes from the CLI's profile, else the credentials. Only the CLI refreshes that token, so one left to lapse reads "Limits paused" and keeps the last numbers until Claude Code runs again; a lapsed refresh token reads "Sign-in expired". Without credentials the panel says so and falls back to local stats only.
+Limits come from Anthropic's OAuth usage endpoint, asked with the access token the Claude Code CLI keeps in `.credentials.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`); the plan comes from the CLI's profile, else the credentials. Only the CLI refreshes that token, so when it is absent, lapsed, or refused on a single-account setup, the collector falls back read-only to fresh Anthropic OAuth tokens kept by omp, pi (`PI_CODING_AGENT_DIR`), or opencode. If none is fresh, the record reads "Limits paused" (or "Sign-in expired" when its refresh token also lapsed or Anthropic refused it) and keeps the last known numbers until Claude Code or that harness runs again. Without credentials the panel says so and falls back to local stats only.
 
 Local stats come from the CLI's transcripts under `projects/`, falling back to `stats-cache.json` and `history.jsonl` (the cache's days are UTC dates that stop at yesterday, so its daily tokens are approximate and rarely cover today), plus pi and omp sessions (honouring `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR`) and opencode sessions on the `anthropic` provider.
 
