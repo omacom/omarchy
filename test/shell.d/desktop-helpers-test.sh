@@ -196,8 +196,29 @@ POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
   grep -Fq 'hl.dsp.window.float({ window = "address:0x1234", action = "on" })' "$tmp/hyprctl-pop-calls" &&
   grep -Fq 'hl.dsp.window.center({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
-  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" ||
+  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'fullscreen(' "$tmp/hyprctl-pop-calls" ||
   fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
+
+# A maximized (1) or fullscreen (2) window keeps its screen size when floated,
+# so both states are left before floating, in the batch and in the fallback.
+for state in 1 2; do
+  for mode in ok reject; do
+    rm -f "$tmp/hyprctl-pop-calls"
+    POP_ACTIVE_JSON="{\"address\":\"0x1234\",\"pinned\":false,\"fullscreen\":$state}" POP_BATCH_MODE=$mode \
+      PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" 800 500
+    calls=$(tr ';' '\n' <"$tmp/hyprctl-pop-calls")
+    if [[ $mode == "ok" ]]; then
+      order=$(grep -oE 'mode = "maximized", action = "unset"|fullscreen\(\{ window = "address:0x1234", action = "unset"|float\(\{ window = "address:0x1234", action = "on"' <<<"$calls" | tr '\n' '|' || true)
+      expected='mode = "maximized", action = "unset"|fullscreen({ window = "address:0x1234", action = "unset"|float({ window = "address:0x1234", action = "on"|'
+    else
+      order=$(grep -oE 'dispatch (fullscreenstate 0 0 set|setfloating address:0x1234)' <<<"$calls" | tr '\n' '|' || true)
+      expected='dispatch fullscreenstate 0 0 set|dispatch fullscreenstate 0 0 set|dispatch setfloating address:0x1234|'
+    fi
+    [[ $order == "$expected" ]] ||
+      fail "omarchy-hyprland-window-pop leaves fullscreen state $state before floating ($mode)" "$calls"
+  done
+done
 
 rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=ok \
