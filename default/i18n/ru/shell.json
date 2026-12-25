@@ -485,6 +485,7 @@
   "menu.powerProfileBalanced": "сбалансированный",
   "menu.powerProfilePerformance": "производительный",
   "menu.powerProfilePowerSaver": "энергосбережение",
+  "menu.screensaverTerminalEffects": "Эффекты терминала",
   "menu.selectPrompt": "Выбрать",
   "menu.selectedCount": {
     "few": "Выбрано: %1",

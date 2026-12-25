@@ -461,6 +461,7 @@
   "menu.powerProfileBalanced": "balanceret",
   "menu.powerProfilePerformance": "ydelse",
   "menu.powerProfilePowerSaver": "strømbesparende",
+  "menu.screensaverTerminalEffects": "Terminale effekter",
   "menu.selectPrompt": "Vælg",
   "menu.selectedCount": {
     "one": "%1 valgt",

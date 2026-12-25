@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Tabir skrin"
+  },
+  "appearance.screensaver.install": {
+    "label": "Pasang"
+  },
+  "appearance.screensaver.update": {
+    "label": "Kemas kini"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Buang"
   }
 }

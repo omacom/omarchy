@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekran saqlagich"
+  },
+  "appearance.screensaver.install": {
+    "label": "Oʻrnatish"
+  },
+  "appearance.screensaver.update": {
+    "label": "Yangilash"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Olib tashlash"
   }
 }

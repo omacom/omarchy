@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Screensaver"
+  },
+  "appearance.screensaver.install": {
+    "label": "I-install"
+  },
+  "appearance.screensaver.update": {
+    "label": "I-update"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Alisin"
   }
 }

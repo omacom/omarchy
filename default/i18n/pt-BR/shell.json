@@ -473,6 +473,7 @@
   "menu.powerProfileBalanced": "equilibrado",
   "menu.powerProfilePerformance": "desempenho",
   "menu.powerProfilePowerSaver": "economia de energia",
+  "menu.screensaverTerminalEffects": "Efeitos do terminal",
   "menu.selectPrompt": "Selecionar",
   "menu.selectedCount": {
     "many": "%1 selecionados",

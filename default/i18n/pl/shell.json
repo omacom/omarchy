@@ -485,6 +485,7 @@
   "menu.powerProfileBalanced": "zrównoważony",
   "menu.powerProfilePerformance": "wydajność",
   "menu.powerProfilePowerSaver": "oszczędny",
+  "menu.screensaverTerminalEffects": "Efekty terminala",
   "menu.selectPrompt": "Wybierz",
   "menu.selectedCount": {
     "few": "Wybrano %1",

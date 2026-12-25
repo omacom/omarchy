@@ -449,6 +449,7 @@
   "menu.powerProfileBalanced": "seimbang",
   "menu.powerProfilePerformance": "performa",
   "menu.powerProfilePowerSaver": "hemat daya",
+  "menu.screensaverTerminalEffects": "Efek Terminal",
   "menu.selectPrompt": "Pilih",
   "menu.selectedCount": {
     "other": "%1 terpilih"
