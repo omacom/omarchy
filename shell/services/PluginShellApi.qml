@@ -27,6 +27,12 @@ QtObject {
   property var _isOpen: null
   property var _updateSettings: null
   property var _mutateBarConfig: null
+  property var _menuEntrySources: null
+
+  // Menu plugins only: the enabled plugins' menu files as { id, path, dir }.
+  function menuEntrySources() {
+    return _menuEntrySources ? _menuEntrySources() : []
+  }
 
   function serviceFor(id) {
     return _serviceLookup ? _serviceLookup(String(id || "")) : null
