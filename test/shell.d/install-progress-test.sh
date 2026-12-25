@@ -126,7 +126,8 @@ echo one >"$TEST_LOG.server"
 pass "a shell restarted by the install gets a card of its own"
 
 : >"$TEST_LOG"
-output=$(env -u OMARCHY_PATH SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
+# Without a usable OMARCHY_PATH, which a command run over SSH may not have.
+output=$(OMARCHY_PATH="$tmp" SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
 [[ $output == installed && ! -s $TEST_LOG ]] || fail "over SSH an install runs in the session that asked" "$output"
 pass "over SSH an install runs in the session that asked"
 
