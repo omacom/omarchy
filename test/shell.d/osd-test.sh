@@ -92,4 +92,74 @@ assertEqual(scaled.message, '50%', 'scaled label derives percent from maxValue')
 const msg = OsdModel.stateForShow('volume-high', 'Muted', '50', '100', '1200')
 assertEqual(msg.hasProgress, false, 'explicit message disables progress')
 assertEqual(msg.message, 'Muted', 'explicit message preserved')
+
+const lockVol = OsdModel.stateForShow('volume-high', '', '65', '100', '1200')
+assertDeepEqual(
+  OsdModel.lockState(lockVol),
+  {
+    iconKey: 'volume-high',
+    maxValue: 100,
+    hasProgress: true,
+    value: 65,
+    message: '65%',
+    icon: OsdModel.iconFor('volume-high', 65),
+    duration: 1200
+  },
+  'volume progress OSD passes through on lock'
+)
+
+const boostedLock = OsdModel.stateForShow('volume-high', '', '125', '100', '1200')
+assertEqual(OsdModel.lockState(boostedLock).value, 100, 'boosted volume bar stays clamped on lock')
+assertEqual(OsdModel.lockState(boostedLock).message, '125%', 'boosted volume label keeps >100% on lock')
+
+const spoofedProgress = Object.assign({}, OsdModel.stateForShow('brightness', '', '40', '100', '1200'), { message: 'Spoofed text' })
+assertEqual(OsdModel.lockState(spoofedProgress).message, '40%', 'lock progress OSD recomputes percentage instead of trusting message text')
+
+const kbd = OsdModel.stateForShow('keyboard', '', '80', '100', '9000')
+assertEqual(OsdModel.lockState(kbd).duration, OsdModel.LOCK_MAX_DURATION_MS, 'lock OSD clamps excessive durations')
+
+const mic = OsdModel.stateForShow('microphone-muted', 'Microphone muted', '', '100', '1200')
+assertDeepEqual(
+  OsdModel.lockState(mic),
+  {
+    iconKey: 'microphone-muted',
+    maxValue: 100,
+    hasProgress: false,
+    value: 0,
+    message: 'Microphone muted',
+    icon: OsdModel.iconFor('microphone-muted', -1),
+    duration: 1200
+  },
+  'microphone status OSD keeps its status message on lock'
+)
+
+const sinkSwitch = OsdModel.stateForShow('volume-high', 'AirPods Pro', '', '100', '1200')
+assertEqual(OsdModel.lockState(sinkSwitch).message, '', 'audio output switch becomes icon-only on lock so device names do not leak')
+
+const noAudioDevices = OsdModel.stateForShow('volume-muted', 'No audio devices found', '', '100', '1200')
+assertDeepEqual(
+  OsdModel.lockState(noAudioDevices),
+  {
+    iconKey: 'volume-muted',
+    maxValue: 100,
+    hasProgress: false,
+    value: 0,
+    message: '',
+    icon: OsdModel.iconFor('volume-muted', -1),
+    duration: 1200
+  },
+  'no-audio-devices output switch shows muted icon on lock'
+)
+
+const media = OsdModel.stateForShow('media-pause', 'Private Podcast Episode', '', '100', '1200')
+assertEqual(OsdModel.lockState(media).message, '', 'media OSD becomes icon-only on lock so track titles do not leak')
+
+const launch = OsdModel.stateForShow('󱓞', 'Launching Signal', '', '100', '13000')
+assertEqual(OsdModel.lockState(launch), null, 'app launch OSD is suppressed on lock')
+
+const arbitrary = OsdModel.stateForShow('custom-glyph', 'Session expired', '', '100', '1200')
+assertEqual(OsdModel.lockState(arbitrary), null, 'unknown icon keys are suppressed on lock')
+
+const sticky = OsdModel.stateForShow('volume-high', '', '50', '100', '0')
+assertEqual(OsdModel.lockState(sticky), null, 'sticky (duration 0) OSDs are suppressed on lock')
 JS
