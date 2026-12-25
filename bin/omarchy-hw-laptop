@@ -34,6 +34,11 @@ done
 # 31=Convertible 32=Detachable.
 chassis_type=""
 read -r chassis_type <"$dmi_chassis" 2>/dev/null || true
+# The 2018 Mac mini reports a laptop chassis despite being a desktop.
+if [[ $chassis_type == "9" ]] && omarchy-hw-match '^Macmini8,1$'; then
+  exit 1
+fi
+
 case $chassis_type in
 8 | 9 | 10 | 14 | 30 | 31 | 32) exit 0 ;;
 esac
