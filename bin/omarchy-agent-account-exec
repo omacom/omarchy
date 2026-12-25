@@ -39,7 +39,9 @@ IFS=: read -r -a dirs <<<"$PATH"
 for dir in "${dirs[@]}"; do
   [[ $dir == "$dispatchers" ]] || cli_path+="${cli_path:+:}$dir"
 done
-if ! read -r agent_binary < <(type -aP "$provider" | grep -vF /omarchy/agent-accounts/bin/); then
+# Finish the lookup before exec so the agent cannot inherit its subprocess.
+agent_binary=$(type -aP "$provider" | grep -vFm1 /omarchy/agent-accounts/bin/) || true
+if [[ -z $agent_binary ]]; then
   rm -f "$dispatchers/$provider"
   echo "$provider: command not found" >&2
   exit 127
