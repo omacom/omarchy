@@ -407,31 +407,27 @@ configure_pacman_channel() {
 
   # Replace the normal Omarchy package repository. Dev package mode uses the
   # edge channel and resolves omarchy-dev / omarchy-settings-dev from [omarchy].
+  # It goes before the Arch repositories, where Omarchy 3 had it after them:
+  # packages Omarchy rebuilds, such as aquamarine, must win over Arch's or the
+  # install below can't resolve what needs them.
   local tmp
 
   tmp=$(mktemp)
   awk -v server="$package_server" '
-    BEGIN { in_omarchy = 0; wrote = 0 }
-    /^[[:space:]]*\[omarchy\][[:space:]]*$/ {
-      if (!wrote) {
-        print "[omarchy]"
-        print "SigLevel = Optional TrustAll"
-        print "Server = " server
-        wrote = 1
-      }
-      in_omarchy = 1
-      next
+    function write_omarchy() {
+      print "[omarchy]"
+      print "SigLevel = Optional TrustAll"
+      print "Server = " server
+      print ""
+      wrote = 1
     }
-    /^[[:space:]]*\[/ { in_omarchy = 0 }
-    !in_omarchy { print }
-    END {
-      if (!wrote) {
-        print ""
-        print "[omarchy]"
-        print "SigLevel = Optional TrustAll"
-        print "Server = " server
-      }
+    /^[[:space:]]*\[[^]]+\]/ {
+      section = $0
+      gsub(/^[[:space:]]*\[|\].*$/, "", section)
+      if (section != "options" && !wrote) write_omarchy()
     }
+    section != "omarchy" { print }
+    END { if (!wrote) write_omarchy() }
   ' /etc/pacman.conf >"$tmp"
   as_root install -m 0644 "$tmp" /etc/pacman.conf
   rm -f "$tmp"
