@@ -5,24 +5,33 @@
 
 set -e
 
-# Remove voxtype and its configurations.
+# Remove voxtype and its configurations. Every step tolerates missing pieces, so
+# it also cleans up after a Voxtype that was uninstalled by hand.
 
-if omarchy-cmd-present voxtype; then
-  echo "Uninstall Voxtype to remove dictation."
+config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+state_home="${XDG_STATE_HOME:-$HOME/.local/state}"
 
-  # Remove services
-  systemctl --user disable --now voxtype.service 2>/dev/null || true
-  systemctl --user daemon-reload
+echo "Removing Voxtype dictation..."
 
-  # Remove packages and configs
-  omarchy-pkg-drop voxtype-bin
-  rm -rf ~/.config/voxtype
-  rm -rf ~/.local/share/voxtype
-  backend_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"
-  if [[ -f $backend_config && $(< "$backend_config") == "voxtype" ]]; then
-    rm "$backend_config"
-  fi
-  omarchy-restart-hyprctl
-else
-  echo "Voxtype was not installed."
+# Stop the service before uninstalling the package
+systemctl --user disable --now voxtype.service 2>/dev/null ||
+  systemctl --user --root=/ disable voxtype.service 2>/dev/null || true
+omarchy-pkg-drop voxtype-bin
+
+# Clean up user files after package removal succeeds
+rm -f "$config_home/systemd/user/voxtype.service"
+systemctl --user daemon-reload 2>/dev/null || true
+rm -rf "$config_home/voxtype" "$data_home/voxtype" "$state_home/voxtype"
+
+# Remove the package's plugin link, whether or not it still resolves
+plugin_link="$config_home/omarchy/plugins/io.voxtype.settings"
+if [[ -L $plugin_link && $(readlink "$plugin_link") == /usr/share/voxtype/* ]]; then
+  rm "$plugin_link"
 fi
+
+backend_config="$config_home/omarchy/defaults/dictation"
+if [[ -f $backend_config && $(< "$backend_config") == "voxtype" ]]; then
+  rm "$backend_config"
+fi
+omarchy-restart-hyprctl
