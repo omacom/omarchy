@@ -30,6 +30,7 @@ Run `omarchy-restart-shell` after making changes to QML files.
 - Panel / overlay / menu plugins must expose `open(payloadJson)` and
   `close()` lifecycle methods for `shell summon` and `shell hide`.
 - A panel built on `KeyboardPanel` passes its card as `content: PanelKeyCatcher { … }` rather than as children, so the tree is built the first time the panel opens instead of at startup on every monitor, and kept from then on. Ids inside the content are invisible to the rest of the file: expose the ones root-level code needs with `property alias` on the content root, read them through `panel.loadedContent` (null until the first open), and keep anything that must run while the panel is closed (timers, data, IPC) outside the content.
+- `KeyboardPanel` and `PopupCard` stay open when the user clicks outside, so the click reaches the application underneath. Set `dismissOnOutsideClick: true` only for a transient surface that should close when focus moves away. `KeyboardPanel` still closes with `Escape` or shell `hide`; each surface can also close from its owning bar trigger.
 
 ## IPC
 
