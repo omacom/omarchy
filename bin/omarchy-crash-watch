@@ -162,12 +162,26 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
+    #
+    # A crash entry must come from systemd-coredump itself. Any process can
+    # write to the journal, MESSAGE_ID and COREDUMP_* fields included: a Flatpak
+    # app gets the journal socket by default. That forges a critical toast which
+    # bypasses Do Not Disturb, names any program, and hands its text to an agent
+    # launched with approvals off. Only the underscore fields are stamped by
+    # journald rather than the sender. _SYSTEMD_UNIT comes from the sender's
+    # cgroup, and a user's process cannot join a system service's cgroup. _EXE
+    # also rules out anything else that might run inside that unit. A forged
+    # entry selects nothing, so the read below fails and the UID check drops it.
+    # Only the out-of-memory entries, which other senders write, skip this.
     IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
-      jq -r 'def field:
+      jq -r --arg oomd "$OOMD_KILL_MESSAGE_ID" --arg oom "$OOM_KILL_MESSAGE_ID" 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
                else "-"
                end;
+             select(.MESSAGE_ID == $oomd or .MESSAGE_ID == $oom
+                    or (._EXE == "/usr/lib/systemd/systemd-coredump"
+                        and (._SYSTEMD_UNIT // "" | test("^systemd-coredump@[^/]+\\.service$")))) |
              [(.MESSAGE_ID | field),
               (._UID | field),
               (.COREDUMP_COMM | field),
