@@ -51,6 +51,9 @@ source = source.replace('  id: root', `  id: root
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
+  property alias testScanRestart: scanRestart
+  property alias testScanDone: scanDone
+  property alias testHotspotScanProc: hotspotScanProc
   property alias testBarButton: button`)
 fs.writeFileSync(`${stage}/network/Panel.qml`, source)
 JS
@@ -96,10 +99,13 @@ NETWORK_TEST_PORTAL_IFACE=eth1 run_panel "network multi-NIC portal"
 pass "network panel surfaces sign-in when a second link reports portal under global Limited state"
 
 stage_panel owe-transition
-# Answers in call order: 57, then a slow stale 11, then 33. Never touches the
-# host's NetworkManager.
+ln -s noop "$stage/bin/iw"
+# Answers the in-use access point read in call order: 57, then a slow stale
+# 11, then 33. Other reads (the hotspot check's profile and metering) get
+# nothing and stay out of the log. Never touches the host's NetworkManager.
 cat >"$stage/bin/nmcli" <<'SH'
 #!/bin/bash
+[[ $* == *"device wifi list"* ]] || exit 0
 printf '%s\n' "$*" >> "$NETWORK_TEST_NMCLI_LOG"
 count=$(wc -l < "$NETWORK_TEST_NMCLI_LOG")
 case $count in
@@ -116,7 +122,17 @@ done <"$stage/nmcli.log"
 pass "network keeps Wi-Fi through OWE transition scan churn, reads the in-use access point, and discards stale reads"
 
 stage_panel live-rows
-run_panel "network live rows"
+# Only advertise Phone's hotspot beacon once the fixture arms the marker after
+# the panel's initial open read has already completed without it.
+cat >"$stage/bin/iw" <<'SH'
+#!/bin/bash
+if [[ -f ${NETWORK_TEST_LATE_BEACON:-} ]]; then
+  printf 'BSS aa:bb:cc:dd:ee:ff(on test-wifi)\n\tSSID: Phone\n\tVendor specific: OUI 00:17:f2, data: 06 01 01 03 01 00 00\n'
+fi
+SH
+chmod +x "$stage/bin/iw"
+ln -s noop "$stage/bin/nmcli"
+NETWORK_TEST_LATE_BEACON="$stage/late-beacon" run_panel "network live rows"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
   fail "network panel routes direct connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
 grep -qx "disconnect -- test-wifi" "$stage/wifi.log" ||
