@@ -47,13 +47,13 @@ battery=""
 battery_info=""
 while read -r candidate; do
   [[ -n $candidate ]] || continue
-  candidate_info=$(upower -i "$candidate" 2>/dev/null) || continue
+  candidate_info=$(LC_ALL=C upower -i "$candidate" 2>/dev/null) || continue
   if grep -qE '^\s*power supply:\s+yes' <<<"$candidate_info"; then
     battery=$candidate
     battery_info=$candidate_info
     break
   fi
-done < <(upower -e 2>/dev/null | grep '/battery_')
+done < <(LC_ALL=C upower -e 2>/dev/null | grep '/battery_')
 [[ -z $battery ]] && exit 0
 
 percentage=$(awk '/percentage/ { print int($2); exit }' <<<"$battery_info")
@@ -62,7 +62,6 @@ energy=$(awk '/^ *energy:/ { print $2; exit }' <<<"$battery_info")
 energy_full=$(awk '/energy-full:/ { print $2; exit }' <<<"$battery_info")
 energy_full_design=$(awk '/energy-full-design:/ { print $2; exit }' <<<"$battery_info")
 upower_capacity=$(awk '/^ *capacity:/ { gsub(/%/, "", $2); print $2; exit }' <<<"$battery_info")
-upower_hours=$(awk '/time to (empty|full)/ { print ($5 ~ /^minute/ ? $4 / 60 : $4); exit }' <<<"$battery_info")
 power_rate_raw=$(awk '/energy-rate/ { print $2; exit }' <<<"$battery_info")
 native_path=$(awk '/native-path/ { print $2; exit }' <<<"$battery_info")
 battery_path="$power_supply_path/$native_path"
@@ -142,16 +141,24 @@ fi
 # the draw, and stands in only when the readings to do the sum are missing.
 minutes_remaining=$(awk \
   -v energy="$energy" -v full="$energy_full" -v rate="${power_rate_raw:-0}" \
-  -v state="$state" -v limit="$charge_limit" -v fallback="$upower_hours" 'BEGIN {
-  if (rate < 0) rate = -rate
-  if (energy != "" && full != "" && rate > 0.2) {
-    hours = state == "charging" ? (full * limit / 100 - energy) / rate : energy / rate
-  } else {
-    hours = fallback
+  -v state="$state" -v limit="$charge_limit" '
+  BEGIN {
+    if (rate < 0) rate = -rate
+    if (energy != "" && full != "" && rate > 0.2) {
+      minutes = 60 * ((state == "charging" ? full * limit / 100 - energy : energy) / rate)
+      exit
+    }
   }
-  if (hours == "" || hours <= 0) exit
-  printf "%d", int(hours * 60 + 0.5)
-}')
+  /time to (empty|full)/ {
+    if ($5 ~ /^second/) minutes = $4 / 60
+    else if ($5 ~ /^minute/) minutes = $4
+    else if ($5 ~ /^day/) minutes = $4 * 1440
+    else minutes = $4 * 60
+    exit
+  }
+  END {
+    if (minutes > 0) printf "%d", int(minutes + 0.5)
+  }' <<<"$battery_info")
 time_remaining=$(format_duration "$minutes_remaining")
 
 ac_online=false
