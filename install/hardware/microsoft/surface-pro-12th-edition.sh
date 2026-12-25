@@ -35,7 +35,12 @@ PY
     fi
   done
 
-  if [[ $surface_pro12e_panel == "LGD07CF" ]] && ! omarchy-hw-match-device-tree microsoft,surface-pro-12th-edition-lcd; then
+  # Reapplying hardware restores the Qualcomm auto list. Keep an existing
+  # override even when the last boot successfully used the pinned LCD tree.
+  if [[ $surface_pro12e_panel == "LGD07CF" ]] && {
+    ! omarchy-hw-match-device-tree microsoft,surface-pro-12th-edition-lcd ||
+      grep -Fqx "# BEGIN OMARCHY SURFACE PRO 12TH EDITION DEVICE TREE" "$uki_config" 2>/dev/null
+  }; then
     surface_pro12e_dtb=""
     for dtb in "$dtb_root"/linux-omarchy/qcom/mahua-microsoft-surface-pro-12th-edition-lcd.dtb \
       "$dtb_root"/linux-omarchy*/qcom/mahua-microsoft-surface-pro-12th-edition-lcd.dtb; do

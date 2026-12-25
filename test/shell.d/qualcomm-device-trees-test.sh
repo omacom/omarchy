@@ -81,3 +81,35 @@ HOOK_CALLER=omarchy-boot-rebuild run_update >/dev/null
 grep -Fq "$dtb_dir/x1e80100-hp-omnibook-x.dtb" "$uki_conf" ||
   fail "HOOK_CALLER=omarchy-boot-rebuild adds new DTBs to uki.conf" "$(<"$uki_conf")"
 pass "refreshes uki.conf for HOOK_CALLER=omarchy-boot-rebuild"
+
+# Hardware setup refreshes the Qualcomm list before the Surface leaf runs.
+# A successful LCD override makes the LCD tree the running tree on the next pass.
+lcd="$dtb_dir/mahua-microsoft-surface-pro-12th-edition-lcd.dtb"
+pro=microsoft,surface-pro-12th-edition
+write_dtb "$lcd" "$pro-lcd" "$pro" qcom,mahua
+write_dtb "$dtb_dir/mahua-microsoft-surface-pro-12th-edition.dtb" "$pro" qcom,mahua
+mkdir -p "$tmp/drm/card0-eDP-1"
+printf '\x00\xff\xff\xff\xff\xff\xff\x00\x30\xe4\xcf\x07' >"$tmp/drm/card0-eDP-1/edid" # LGD07CF
+
+apply_surface() (
+  printf '%s\0' "$@" qcom,mahua >"$proc_dir/device-tree/compatible"
+  run_update --install >/dev/null
+  OMARCHY_SURFACE_PRO12E_UKI_CONFIG=$uki_conf
+  OMARCHY_SURFACE_PRO12E_DRM_ROOT=$tmp/drm
+  OMARCHY_SURFACE_PRO12E_MKINITCPIO_DIR=$tmp/mkinitcpio
+  OMARCHY_QUALCOMM_DTB_ROOT=$tmp/dtbs
+  omarchy-hw-aarch64-qualcomm() { :; }
+  omarchy-hw-match-device-tree() { grep -Fxq "$1" < <(tr '\0' '\n' <"$proc_dir/device-tree/compatible"); }
+  omarchy-pkg-add() { :; }
+  surface-pro-12th-edition-usb4-firmware() { :; }
+  source "$ROOT/install/hardware/microsoft/surface-pro-12th-edition.sh"
+)
+
+apply_surface "$pro-lcd" "$pro"
+grep -Fq "DeviceTreeAuto=" "$uki_conf" || fail "a correctly detected LCD keeps automatic selection" "$(<"$uki_conf")"
+apply_surface "$pro"
+grep -Fqx "DeviceTree=$lcd" "$uki_conf" || fail "pin the LCD tree after an OLED boot" "$(<"$uki_conf")"
+cp "$uki_conf" "$tmp/pinned"
+apply_surface "$pro-lcd" "$pro"
+cmp -s "$tmp/pinned" "$uki_conf" || fail "reapplying hardware must keep the Surface LCD pin alone" "$(<"$uki_conf")"
+pass "keeps the Surface Pro LCD override after booting the pinned tree"
