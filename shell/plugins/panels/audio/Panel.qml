@@ -648,8 +648,15 @@ Panel {
   readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
   // What the AirPods last reported; empty while the panel is closed.
   property var airpodsState: ({})
-  // Empty until the AirPods answer, so the row never offers what it cannot do.
-  readonly property var listeningModes: airpods && airpodsState.mode !== undefined ? airpods.modes : []
+  // Only models with listening modes report one. These two are plain booleans so
+  // a battery update does not rebuild the buttons under the pointer.
+  readonly property bool hasListeningModes: airpodsState.mode !== undefined
+  readonly property bool hasAdaptive: !!airpods?.adaptive
+  readonly property var listeningModes: !hasListeningModes ? [] : [
+    { id: "anc", label: Commons.I18n.t("audio.airpods.anc"), hint: Commons.I18n.t("audio.airpods.ancHint") },
+    { id: "adaptive", label: Commons.I18n.t("audio.airpods.adaptive"), hint: Commons.I18n.t("audio.airpods.adaptiveHint") },
+    { id: "transparency", label: Commons.I18n.t("audio.airpods.transparency"), hint: Commons.I18n.t("audio.airpods.transparencyHint") }
+  ].filter(mode => mode.id !== "adaptive" || hasAdaptive)
 
   readonly property string airpodsBattery: {
     var battery = airpodsState.battery || {}
@@ -661,25 +668,13 @@ Panel {
     return parts.join("  ")
   }
 
-  function listeningModeLabel(mode) {
-    if (mode === "transparency") return Commons.I18n.t("audio.airpods.transparency")
-    if (mode === "adaptive") return Commons.I18n.t("audio.airpods.adaptive")
-    return Commons.I18n.t("audio.airpods.anc")
-  }
-
-  function listeningModeHint(mode) {
-    if (mode === "transparency") return Commons.I18n.t("audio.airpods.transparencyHint")
-    if (mode === "adaptive") return Commons.I18n.t("audio.airpods.adaptiveHint")
-    return Commons.I18n.t("audio.airpods.ancHint")
-  }
-
   function setListeningMode(mode) {
     if (airpodsLink.object) airpodsLink.object.write(mode + "\n")
   }
 
   function stepListeningMode(delta) {
-    var next = listeningModes.indexOf(airpodsState.mode) + delta
-    if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next])
+    var next = listeningModes.findIndex(mode => mode.id === airpodsState.mode) + delta
+    if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
   }
 
   // One connection to the selected AirPods, only while the panel is open.
@@ -1259,17 +1254,17 @@ Panel {
         model: sinkRow.isActive ? root.listeningModes : []
 
         Button {
-          required property string modelData
+          required property var modelData
           width: (modeRow.width - modeRow.spacing * (root.listeningModes.length - 1)) / root.listeningModes.length
-          text: root.listeningModeLabel(modelData)
-          tooltipText: root.listeningModeHint(modelData)
-          selected: modelData === root.airpodsState.mode
+          text: modelData.label
+          tooltipText: modelData.hint
+          selected: modelData.id === root.airpodsState.mode
           bordered: true
           horizontalPadding: Style.spacing.sm
           foreground: root.bar.foreground
           fontFamily: root.bar.fontFamily
           fontSize: Style.font.bodySmall
-          onClicked: root.setListeningMode(modelData)
+          onClicked: root.setListeningMode(modelData.id)
           onHovered: function(isHovered) {
             if (!isHovered) return
             root.cursorActive = true

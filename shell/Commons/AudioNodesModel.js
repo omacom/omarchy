@@ -86,20 +86,19 @@ function parseWpctlVolume(text) {
   return { volume: parseFloat(match[1]), muted: !!match[2] }
 }
 
-// AirPods by Bluetooth product id, which holds when they are renamed. The Max
-// are headphones; the rest are earbuds. Only some have listening modes.
+// AirPods by Bluetooth product id, which holds when they are renamed.
 var airpodsModels = {
-  "0x2002": { earbuds: true, modes: [] },
-  "0x200f": { earbuds: true, modes: [] },
-  "0x2013": { earbuds: true, modes: [] },
-  "0x2019": { earbuds: true, modes: [] },
-  "0x201b": { earbuds: true, modes: ["anc", "adaptive", "transparency"] },
-  "0x200e": { earbuds: true, modes: ["anc", "transparency"] },
-  "0x2014": { earbuds: true, modes: ["anc", "adaptive", "transparency"] },
-  "0x2024": { earbuds: true, modes: ["anc", "adaptive", "transparency"] },
-  "0x2027": { earbuds: true, modes: ["anc", "adaptive", "transparency"] },
-  "0x200a": { earbuds: false, modes: ["anc", "transparency"] },
-  "0x201f": { earbuds: false, modes: ["anc", "transparency"] }
+  "0x2002": { earbuds: true },                  // AirPods
+  "0x200f": { earbuds: true },                  // AirPods 2
+  "0x2013": { earbuds: true },                  // AirPods 3
+  "0x2019": { earbuds: true },                  // AirPods 4
+  "0x201b": { earbuds: true, adaptive: true },  // AirPods 4 with noise cancelling
+  "0x200e": { earbuds: true },                  // AirPods Pro
+  "0x2014": { earbuds: true, adaptive: true },  // AirPods Pro 2
+  "0x2024": { earbuds: true, adaptive: true },  // AirPods Pro 2, USB-C
+  "0x2027": { earbuds: true, adaptive: true },  // AirPods Pro 3
+  "0x200a": {},                                 // AirPods Max
+  "0x201f": {}                                  // AirPods Max, USB-C
 }
 
 // The AirPods model a sink's properties describe, or null for anything else.
