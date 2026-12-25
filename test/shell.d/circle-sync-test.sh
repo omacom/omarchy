@@ -143,6 +143,11 @@ run_circle sync on >/dev/null
 grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
 grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes sync-scoped peer" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml pins peer Tailscale address and port" "$(<"$st_cfg")"
+higher_id="ZZZZZZZ-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
+shares nyc-a2 "$host_key" 6 "$higher_id" >/dev/null
+grep -A1 "<device id=\"$higher_id\" name=\"nyc-a2\"" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
+  fail "only one machine of a pair dials the other" "$(<"$st_cfg")"
+shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
 grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail "config.xml disables global discovery"
 grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
 grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"

@@ -11,6 +11,8 @@ ExecStartPre=/usr/bin/rm -f %t/omarchy-circle/syncthing.sock
 ExecStart=/usr/bin/syncthing serve --home %S/omarchy/circle-syncthing --no-browser --no-upgrade --no-restart
 Restart=on-failure
 RestartSec=5
+# It closes its database first, and Omarchy only gives services a few seconds.
+TimeoutStopSec=20
 SuccessExitStatus=3 4
 
 [Install]

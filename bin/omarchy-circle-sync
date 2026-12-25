@@ -153,7 +153,13 @@ circle_sync_config() {
       printf '    <device id="%s" name="%s" compression="metadata">\n' "$dev_id" "$slug"
       local -a addr_list=()
       local one_addr
-      IFS=',' read -r -a addr_list <<<"$addrs_csv"
+      # Two machines that dial each other at the same moment both fail, again and
+      # again. So only the one with the higher ID dials, and the other one listens.
+      if [[ $self_id > $dev_id ]]; then
+        IFS=',' read -r -a addr_list <<<"$addrs_csv"
+      else
+        printf '        <address>dynamic</address>\n'
+      fi
       for one_addr in "${addr_list[@]}"; do
         circle_valid_host "$one_addr" || continue
         local dial_host="$one_addr"
@@ -314,7 +320,7 @@ cmd_on() {
   install_sync_unit
 
   share_sync "$(jq -nc --arg id "$dev_id" --argjson port "$port" '{id: $id, port: $port}')"
-  if ! circle_sync_reconcile || ! systemctl --user enable --now "$CIRCLE_SYNC_SERVICE"; then
+  if ! circle_sync_reconcile || ! systemctl --user enable --quiet --now "$CIRCLE_SYNC_SERVICE"; then
     share_sync null
     exit 1
   fi
