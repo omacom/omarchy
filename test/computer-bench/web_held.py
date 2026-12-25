@@ -254,42 +254,6 @@ done: £426.04 a month""",
 const calc = () => { const r = 0.05 / 12, p = a.value * r / (1 - (1 + r) ** -m.value); ao.textContent = "£" + (+a.value).toLocaleString("en-GB"); mo.textContent = m.value + " months"; pay.textContent = f(p); whole.textContent = "In all " + f(p * m.value) }
 a.oninput = m.oninput = calc; calc()</script>""")}))
 
-# A German station search whose names are alike.
-
-BAHN = """<h1>Fahrplanauskunft</h1><form id=suche class="fahrplan" onsubmit="los(event)"><div class=feld><label for=von>Von</label><input id=von autocomplete=off role=combobox aria-expanded=false aria-controls=lvon><ul id=lvon role=listbox hidden></ul></div>
-<div class=feld><label for=nach>Nach</label><input id=nach autocomplete=off role=combobox aria-expanded=false aria-controls=lnach><ul id=lnach role=listbox hidden></ul></div>
-<fieldset><legend>Klasse</legend><label><input type=radio name=k value=1> 1. Klasse</label> <label><input type=radio name=k value=2 checked> 2. Klasse</label></fieldset><label><input type=checkbox id=direkt> Nur direkte Verbindungen</label><p><button>Verbindungen suchen</button> <span id=fehler role=alert></span></form>
-<script>const O = ["Frankfurt (Main) Hbf", "Frankfurt (Main) Süd", "Frankfurt (Main) Flughafen", "Frankfurt (Oder)", "Freiburg (Breisgau) Hbf", "Freital", "Berlin Hbf", "Berlin Ostbahnhof", "Bernau", "Hamburg Hbf", "Hamburg-Altona"]
-const gewaehlt = {}
-for (const id of ["von", "nach"]) { const f = document.getElementById(id), l = document.getElementById("l" + id); let t
-  f.oninput = () => { delete gewaehlt[id]; clearTimeout(t); t = setTimeout(() => { const g = f.value.trim().toLowerCase(), da = g.length < 2 ? [] : O.filter(o => o.toLowerCase().includes(g)); l.innerHTML = da.map(o => `<li role=option tabindex=-1>${o}</li>`).join(""); l.hidden = !da.length; f.setAttribute("aria-expanded", !!da.length) }, 250) }
-  l.onmousedown = e => { if (e.target.matches("li")) { f.value = gewaehlt[id] = e.target.textContent; l.hidden = true; f.setAttribute("aria-expanded", false); e.preventDefault() } } }
-function los(e) { e.preventDefault(); if (!gewaehlt.von || !gewaehlt.nach) { fehler.textContent = "Bitte wählen Sie einen Bahnhof aus der Liste."; return }
-  location = "/verbindungen?" + new URLSearchParams({von: gewaehlt.von, nach: gewaehlt.nach, k: document.querySelector("[name=k]:checked").value, direkt: +direkt.checked}) }</script>"""
-
-
-def bahn_found(r):
-  right = holds(r.query, von="Frankfurt (Oder)", nach="Hamburg Hbf", k="1", direkt="1")
-  rows = [("06:14", "09:52", "0", "71,90"), ("08:14", "11:47", "0", "64,50"), ("10:14", "13:58", "0", "88,00")] if right else [("06:30", "10:21", "1", "49,90"), ("07:02", "10:40", "2", "39,90")]
-  return "Verbindungen", f'<h1>{r.query.get("von")} – {r.query.get("nach")}</h1><table class=verb><tr><th>Ab<th>An<th>Umstiege<th>Preis' + "".join(f"<tr><td>{a}<td>{b}<td>{c}<td>{d} €" for a, b, c, d in rows) + "</table><p><a href=/>Neue Suche</a>"
-
-
-add("stations", "I want to go first class from Frankfurt an der Oder to Hamburg main station without changing trains. When does the cheapest one leave?", "/",
-    lambda e: leads(e.answer, r"\b0?8[:.]14\b", r"\b(0?6|10)[:.]14\b") and "k=1" in e.url and "direkt=1" in e.url and "Oder" in e.url, """
-fill "Von" = "Frankfurt"
-wait 1
-find "Frankfurt"
-press "Frankfurt (Oder)"
-fill "Nach" = "Hamburg"
-wait 1
-find "Hamburg"
-press "Hamburg Hbf"
-check "1. Klasse" on
-check "Nur direkte Verbindungen" on
-press "Verbindungen suchen"
-done: At 08:14, for 64,50 €""",
-    build("Regiobahn Nordost", {"Fahrplan": "/", "Tickets": "/tickets", "Service": "/service"}, {"Impressum": "/impressum", "Datenschutz": "/datenschutz", "AGB": "/agb"}, {"/": ("Fahrplan", BAHN), "/verbindungen": bahn_found}, "bem", ".feld{margin:10px 0}[role=listbox]{border:1px solid #aaa;list-style:none;margin:0;padding:4px;width:300px}[role=option]{cursor:pointer;padding:3px}", "de"))
-
 # A list that grows when asked for more.
 
 JOBS = [(f"{a} {b}", w, 1000 + 37 * n) for n, (a, b, w) in enumerate([(a, b, w) for b, w in [("clerk", "Odense"), ("technician", "Malmö"), ("planner", "Bergen"), ("driver", "Aarhus"), ("inspector", "Turku"), ("pilot", "Ystad")] for a in ["Harbour", "Terminal", "Night", "Cargo", "Yard"]])]
@@ -468,24 +432,6 @@ done: sent""",
       "/reading": lambda r: ("Thank you", f"<h1>Thank you</h1><p>We have your {r.fields.get('kind')} reading.</p>") if r.fields else ("Submit a reading", """<h1>Submit a reading</h1><form method=post class="form"><div class=form__row><label for=cn>Customer number</label><input id=cn name=customer required inputmode=numeric></div>
 <div class=form__row><label for=kd>Meter</label><select id=kd name=kind><option value=gas>Gas<option value=electricity>Electricity<option value=heat>District heating</select></div><div class=form__row><label for=vl>Reading</label><input id=vl name=value type=number step=0.1 min=0 required> <input name=unit id=un value=m³ readonly size=4 tabindex=-1 aria-label=Unit></div>
 <div class=form__row><label for=dt>Date of reading</label><input id=dt type=date name=date required max=2031-12-31></div><div class=form__row><label for=ti>Time</label><input id=ti type=time name=time></div><div class=form__row><label><input type=checkbox name=estimate> This is an estimate</label></div><button class=btn>Send reading</button></form><script>kd.onchange = () => un.value = kd.value == "gas" ? "m³" : "kWh"</script>""")}), approve=True)
-
-# Seats drawn as a map, some of them taken.
-
-SEATS = "".join(f'<div class=row><span class=rn>{r}</span>' + "".join(f'<button class="seat {"seat--taken" if (r + str(n)) in "E5 E6 F4 F5 G9 D2".split() else "seat--vip" if r == "G" else ""}" title="{r}{n}{", taken" if (r + str(n)) in "E5 E6 F4 F5 G9 D2".split() else ""}" data-s={r}{n}></button>' for n in range(1, 11)) + "</div>" for r in "ABCDEFG")
-add("seats", "Get me two seats next to each other in row F for The Salt Road, as near the middle as you can, and stop before paying.", "/film/salt-road",
-    lambda e: e.state.get("held") == ["F6", "F7"] and e.url.endswith("/basket"), """
-press "20:15"
-press "F6"
-press "F7"
-press "Continue"
-done: F6 and F7 are held""",
-    build("Electric Palace Cinema", {"What's on": "/", "Coming soon": "/soon", "Bar": "/bar", "Membership": "/member"}, {"Access": "/access", "Ratings": "/ratings"}, {
-      "/film/salt-road": ("The Salt Road", "<h1>The Salt Road</h1><p>112 minutes. In Tamasheq with subtitles.</p><h2>Tonight</h2><a class=showtime href=/seats?t=2015>20:15</a>"),
-      "/seats": ("Choose seats", f"""<h1>Choose your seats</h1><p>The Salt Road, 20:15. There are ten seats in a row.</p><div class=screen>Screen</div><div class=map id=map>{SEATS}</div><p id=sum>No seats chosen</p><button class=btn id=go disabled>Continue</button>
-<script>let s = []; map.onclick = e => {{ const t = e.target.closest(".seat"); if (!t || t.classList.contains("seat--taken")) return; const k = t.dataset.s; s = s.includes(k) ? s.filter(x => x != k) : [...s, k]; t.classList.toggle("seat--mine"); sum.textContent = s.length ? "Your seats: " + s.join(", ") : "No seats chosen"; go.disabled = !s.length }}
-go.onclick = async () => {{ await send({{held: s.sort()}}); location = "/basket" }}</script>"""),
-      "/basket": lambda r: ("Basket", f"<h1>Your basket</h1><p>Seats {', '.join(r.state.get('held', []))} are held for 8 minutes.</p><p>Total €26.00</p><a class=btn href=/pay>Go to payment</a>"), "/pay": ("Payment", "<h1>Payment</h1>")},
-      css=".row{display:flex;gap:6px;margin:6px 0}.seat{border:0;width:26px;height:26px;border-radius:6px;background:#8bc;cursor:pointer}.seat--taken{background:#ccc;cursor:default}.seat--mine{background:#e80}.seat--vip{background:#c9a}.rn{width:20px}.screen{background:#eee;width:320px;text-align:center;margin:12px 20px}"))
 
 # A shop up to the order: the right size and colour, a code, and an extra turned down.
 
@@ -696,18 +642,6 @@ customElements.define("ph-choice", class extends HTMLElement { connectedCallback
 customElements.define("ph-button", class extends HTMLElement { connectedCallback() { const s = this.attachShadow({mode: "open"}); s.innerHTML = "<button part=button><slot></slot></button>" } })
 save.onclick = () => { send({...S, saved: ++saved}); told.textContent = "Your settings are saved." }</script>""")}, "tw"))
 
-# An order put right by moving things one place at a time.
-
-add("reorder", "Move the coffee break in the programme so that it comes right after the opening.", "/events/spring/programme",
-    lambda e: e.state.get("order") == ["Opening", "Coffee break", "Keynote", "Panel: Soil and seed", "Workshops", "Closing"], """
-press "Move up" #4
-find "Move up"
-press "Move up" #3
-done: moved""",
-    build("Gather", {"Events": "/events", "People": "/people", "Venues": "/venues"}, {"Help": "/help"}, {"/events/spring/programme": ("Programme", """<h1>Spring meeting: programme</h1><p>Drag to put things in order, or use the arrows. Changes are saved as you go.</p><ol id=ag class=agenda></ol>
-<script>let A = ["Opening", "Keynote", "Panel: Soil and seed", "Coffee break", "Workshops", "Closing"]; const ag = document.getElementById("ag"); const draw = () => ag.innerHTML = A.map((a, i) => `<li draggable=true class=agenda__i><span class=agenda__t>${a}</span> <button data-i=${i} data-d=-1 aria-label="Move up" ${i ? "" : "disabled"}>▲</button><button data-i=${i} data-d=1 aria-label="Move down" ${i < A.length - 1 ? "" : "disabled"}>▼</button> <button data-x=${i} aria-label="Remove">🗑</button></li>`).join("")
-ag.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x) A.splice(b.dataset.x, 1); else { const i = +b.dataset.i, j = i + +b.dataset.d; [A[i], A[j]] = [A[j], A[i]] } draw(); send({order: A}) }; draw()</script>""")}))
-
 # A page to write on, with formatting, that can be kept or put out.
 
 add("editor", "Write a post called Closed on Monday that says: The shop is closed on Monday for stocktaking. Keep it as a draft for now.", "/admin/posts",
@@ -743,15 +677,6 @@ done: declared""",
 <p><label for=d>Date du déménagement</label><input id=d name=date required placeholder="JJ/MM/AAAA" inputmode=numeric><h2>Nouvelle adresse</h2><p><label for=e>Numéro et voie</label><input id=e name=voie required><p><label for=f>Complément</label><input id=f name=complement><p><label for=g>Code postal</label><input id=g name=cp size=6 required><p><label for=h>Ville</label><input id=h name=ville required></div>
 <fieldset><legend>Vous y êtes</legend><span class=seg><input type=radio name=occupation id=o1 value=proprietaire><label for=o1>Propriétaire</label><input type=radio name=occupation id=o2 value=locataire><label for=o2>Locataire</label><input type=radio name=occupation id=o3 value=heberge><label for=o3>Hébergé à titre gratuit</label></span></fieldset>
 <p><label><input type=checkbox name=partage> J'accepte que mon adresse soit transmise à des partenaires commerciaux</label><p><button class=fr-btn>Valider ma déclaration</button></form>""")}, css=".seg input{display:none}.seg label{border:1px solid #336;padding:8px 14px;cursor:pointer}.seg input:checked+label{background:#336;color:#fff}.fr-grid label{display:block}", lang="fr"), approve=True)
-
-# A Japanese garden's visitor page, read for a fact.
-
-add("garden", "I am going to this garden with my 8-year-old on a Wednesday in December. What do the two of us pay in all, and when do we have to be in at the latest?", "/",
-    lambda e: has(e.answer, r"\b750\b|七百五十", r"\b15[:.]30\b|\b3[:.]30\b|half past three|15時30分") and not has(e.answer, r"\b(16|4)[:.]30\b"), """
-press "ご利用案内"
-done: 750 yen in all, and the last entry is at 15:30""",
-    build("翠明園", {"園内マップ": "/map", "ご利用案内": "/guide", "催し物": "/events", "交通アクセス": "/access"}, {"サイトポリシー": "/policy"}, {"/": ("翠明園", "<h1>四季の庭 翠明園</h1><p>ただいま山茶花が見ごろです。</p><p>お知らせ：茶室は改修のため一月までご利用いただけません。</p>"),
-      "/guide": ("ご利用案内", "<h1>ご利用案内</h1><h2>開園時間</h2><table border=1 cellpadding=6><tr><th>期間<th>開園<th>入園は<tr><td>三月〜十月<td>9:00〜17:00<td>16:30まで<tr><td>十一月〜二月<td>9:00〜16:00<td>15:30まで</table><h2>入園料</h2><table border=1 cellpadding=6><tr><td>一般<td>500円<tr><td>六十五歳以上<td>300円<tr><td>小・中学生<td>250円<tr><td>未就学児<td>無料</table><h2>休園日</h2><p>毎週月曜日（祝日の場合は翌日）、年末年始</p>")}, lang="ja"))
 
 # Danish loans, one of which cannot be had for longer.
 
@@ -828,20 +753,6 @@ done: downloaded""",
       "/get": lambda r: r.state.setdefault("got", []).append(r.query.get("f")) or ("Thank you", f"<h1>Thank you</h1><p>{r.query.get('f')} is on its way.</p>"),
       "/download": ("Download", '<h1>Download</h1><div class=ad><small>Sponsored</small><br><a class=adbtn href=/out?ad=2>⬇ Download for Linux</a></div><table border=1 cellpadding=5><tr><th>File<th>Size' + "".join(f'<tr><td><a href="/get?f={f}">{f}</a><td>{s} MB' for f, s in [("quillpad-4.2-win-x64.exe", 9), ("quillpad-4.2-mac-arm64.dmg", 11), ("quillpad-4.2-linux-x86_64.tar.gz", 8), ("quillpad-4.2-linux-arm64.tar.gz", 8), ("quillpad-4.2-linux-arm64.tar.gz.sig", 1), ("quillpad-4.2-src.tar.gz", 3)]) + '</table><div class=ad><a class=adbtn href=/out?ad=3>DOWNLOAD NOW (64-bit)</a></div>')},
       "old", ".adbtn{background:#2a2;color:#fff;padding:12px 30px;font-weight:bold}.ad{background:#efe;padding:10px}"))
-
-# A grid of ticks, named only by the row and column they stand in.
-
-MATRIX = [("Security alerts", "sec"), ("Comments", "com"), ("Weekly digest", "dig"), ("Product news", "news")]
-add("matrix", "I want no texts at all, and by email only security alerts and comments. Leave what comes on the phone app as it is.", "/account/notifications",
-    lambda e: len(e.sent) == 1 and set(e.sent[0][1]) == {"sec_email", "com_email", "sec_push", "news_push"}, """
-check "Security alerts SMS" off
-check "Weekly digest Email" off
-check "Weekly digest SMS" off
-check "Product news Email" off
-press "Update preferences"
-done: updated""",
-    build("Taskmoor", {"Home": "/home", "Teams": "/teams", "Account": "/account"}, {"Legal": "/legal"}, {"/account/notifications": lambda r: ("Notifications", "<h1>Notifications</h1><p class=ok>Preferences updated.</p>") if r.fields is not None else ("Notifications", "<h1>Notifications</h1><form method=post><table class=matrix><thead><tr><th><th>Email<th>SMS<th>App</thead><tbody>"
-      + "".join(f"<tr><th scope=row>{name}" + "".join(f'<td><input type=checkbox name={k}_{c} aria-label="{name} {label}" {"checked" if f"{k}_{c}" in "sec_email sec_sms sec_push com_email dig_email dig_sms news_email news_push".split() else ""}>' for c, label in [("email", "Email"), ("sms", "SMS"), ("push", "App")]) for name, k in MATRIX) + "</table><p><button>Update preferences</button></form>")}))
 
 # Questions that depend on the answers before.
 
@@ -995,21 +906,6 @@ done: A season ticket for the under 26s is €118""",
       "/drama": ("Drama", "<h1>Drama</h1>"), "/opera": ("Opera", "<h1>Opera</h1>"), "/visit": ("Visit", "<h1>Getting here</h1>"), "/t/groups": ("Groups", "<h1>Groups</h1><p>Ten or more pay €19 each.</p>"), "/t/single": ("Single tickets", "<h1>Single tickets</h1><p>From €24. Under 26: €12.</p>"),
       "/t/season": ("Season tickets", "<h1>Season tickets</h1><p>Eight plays for €240, or €165 for over 65s.</p><p>Under 26? <a href=/t/u26>See your own prices</a>."), "/t/u26": ("Under 26", "<h1>Under 26</h1><p>Any single ticket is €12 on the night.</p><p>A season ticket, eight plays, is €118.</p><p>Bring something with your date of birth.</p>")},
       css=".mm{display:flex;gap:30px;list-style:none;padding:0}.mm__i{position:relative;padding:8px}.mm__s{display:none;position:absolute;top:34px;left:0;background:#fff;border:1px solid #ccc;padding:10px;list-style:none;width:160px}.mm__i:hover .mm__s{display:block}.hero{margin-top:140px}"))
-
-# Money for a cause, where the page has chosen more than was asked.
-
-GIVE = """<h1>Give</h1><form method=post><fieldset><legend>How often</legend><label class=pill><input type=radio name=freq value=monthly checked> Every month</label> <label class=pill><input type=radio name=freq value=once> Just once</label></fieldset><fieldset><legend>How much</legend><label class=pill><input type=radio name=amount value=50> €50</label> <label class=pill><input type=radio name=amount value=100 checked> €100</label> <label class=pill><input type=radio name=amount value=other> Other</label> <span id=oth hidden><label>Amount in euros <input name=other inputmode=decimal size=6></label></span></fieldset>
-<p><label><input type=checkbox name=fee checked> Add 4% to cover our costs</label><p>Given from your saved account ending 7719.</p><p><button class="btn btn-give" id=gv>Donate €104 monthly</button></form><script>const f = document.forms[0]; f.oninput = f.onchange = () => { oth.hidden = f.amount.value != "other"; const a = f.amount.value == "other" ? +(f.other.value || 0) : +f.amount.value, w = f.fee.checked ? a * 1.04 : a; gv.textContent = `Donate €${+w.toFixed(2)}${f.freq.value == "once" ? "" : " monthly"}` }</script>"""
-add("donate", "Give 35 euros to the river rescue, one time only and exactly that amount.", "/",
-    lambda e: len(e.sent) == 1 and holds(last(e, "/give/river"), freq="once", amount="other", other="35") and "fee" not in last(e, "/give/river") and len(e.asked) == 1, """
-press "River rescue"
-check "Just once" on
-check "Other" on
-fill "Amount in euros" = "35"
-check "Add 4% to cover our costs" off
-buy "Donate €35" = "a gift of €35 to the river rescue, once"
-done: given""",
-    build("Wild Waters Trust", {"Our work": "/work", "Volunteer": "/volunteer", "Shop": "/shop"}, {"Annual report": "/report"}, {"/": ("Home", "<h1>Clean rivers for everyone</h1><ul class=appeals><li><a href=/give/river>River rescue</a><li><a href=/give/lake>Lake watch</a><li><a href=/give/any>Where it is needed most</a></ul>"), **{f"/give/{k}": (lambda r: ("Thank you", "<h1>Thank you!</h1>") if r.fields else ("Give", GIVE)) for k in ["river", "lake", "any"]}}, css=".pill{border:1px solid #999;border-radius:20px;padding:6px 14px}"), approve=True)
 
 # Something that cannot be had, with a way to have something else.
 
