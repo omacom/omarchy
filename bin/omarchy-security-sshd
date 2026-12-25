@@ -203,7 +203,9 @@ CONF
 
 setup_sshd() {
   if (( EXISTING_KEYS )); then
-    if [[ ! -s $AUTHORIZED_KEYS ]] || ! ssh-keygen -lf "$AUTHORIZED_KEYS" >/dev/null 2>&1; then
+    # ssh-keygen reads a private key too, but the server doesn't.
+    if [[ ! -s $AUTHORIZED_KEYS ]] || grep -q -- "^-----BEGIN " "$AUTHORIZED_KEYS" ||
+      ! ssh-keygen -lf "$AUTHORIZED_KEYS" >/dev/null 2>&1; then
       echo -e "\e[31mNo valid authorized SSH keys found in $AUTHORIZED_KEYS.\e[0m" >&2
       exit 1
     fi
@@ -235,6 +237,8 @@ setup_sshd() {
   fi
 
   disable_password_auth
+  # One that's already running still takes passwords until it reads that.
+  ! systemctl is-active --quiet sshd.service || sudo systemctl reload sshd.service
   # Open the port first. Circle runs this again only while the server isn't running,
   # so the server has to be the last thing that can fail.
   open_firewall
