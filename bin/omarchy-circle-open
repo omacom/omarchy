@@ -56,12 +56,15 @@ if [[ $WHAT == "terminal" ]]; then
 elif [[ $WHAT == "screen" ]]; then
   exec gliff "$host"
 else
-  # Folio only opens folders from here, so mount the drive for it first.
+  # Folio only opens folders from here, so mount the drive for it first. Under the lock,
+  # since a change in the Circle can give the name to another machine.
+  circle_lock_acquire
   drive="$CIRCLE_DRIVES/sftp:host=$host"
   if [[ ! -d $drive ]] && ! error=$(timeout 30 gio mount "sftp://$host/" 2>&1 </dev/null) && [[ ! -d $drive ]]; then
     echo "omarchy-circle-open: couldn't open the files on $PEER: $error" >&2
     omarchy-notification-send -g "󰉋" -u critical "$(omarchy-i18n circle.filesFailed "$PEER")" --body-text "${error##*: }" >/dev/null 2>&1 || true
     exit 1
   fi
+  circle_lock_release
   exec folio "$drive"
 fi
