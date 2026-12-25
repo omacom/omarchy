@@ -177,6 +177,9 @@ EOF
     grep -F 'ATTR{idVendor}=="04f9"' "$rules" >/dev/null || fail "configured devices did not get a udev rule"
     grep -F 'omarchy-windows-usb@add-04f9-2201-$env{BUSNUM}-$env{DEVNUM}' "$rules" >/dev/null ||
       fail "udev rule did not keep the bus and device literal"
+    remove_line=$(grep 'remove-04f9-2201' "$rules")
+    [[ $remove_line == *'ENV{PRODUCT}=="4f9/2201/*"'* && $remove_line != *ATTR* ]] ||
+      fail "unplugging a configured device still depends on sysfs attributes" "$remove_line"
     grep -F 'SYMLINK+="omarchy-windows-usb-04f9-2201"' "$rules" >/dev/null || fail "udev rule did not name the device symlink"
     grep -q 'Brother' "$rules" && fail "udev rules copied the device description"
     grep -F 'ExecStart=/usr/bin/omarchy-windows-usb-hotplug %i' "$units/omarchy-windows-usb@.service" >/dev/null ||
@@ -185,6 +188,14 @@ EOF
       fail "USB prepare unit does not watch for VM start"
     [[ $(stat -c '%a' "$rules" "$units/omarchy-windows-usb@.service" | sort -u) == 644 ]] ||
       fail "USB rules or units are not mode 0644"
+    windows_usb_write_conf "00ab:0010|xhci|p|Pad controller"
+    windows_usb_write_rules "$rules"
+    remove_line=$(grep 'remove-00ab-0010' "$rules")
+    [[ $remove_line == *'ENV{PRODUCT}=="ab/10/*"'* ]] ||
+      fail "unplug rule kept leading zeros in the USB product id" "$remove_line"
+    [[ $remove_line == *'omarchy-windows-usb@remove-00ab-0010-$env{BUSNUM}-$env{DEVNUM}'* ]] ||
+      fail "unplug rule dropped the device instance" "$remove_line"
+    [[ $remove_line != *ATTR* ]] || fail "unplug rule still reads sysfs attributes" "$remove_line"
 
     windows_usb_write_conf \
       "04c5:128d|xhci|fujitsu_scanner|Fujitsu scanner" \
@@ -235,8 +246,15 @@ EOF
     docker() { return 1; }
     dc() { printf 'dc %s\n' "$*" >>"$usb_tmp/events"; }
     windows_usb_hotplug_bin() { printf '%s\n' "$usb_tmp/bin/hotplug-stub"; }
-    printf '#!/bin/bash\nprintf "%%s\n" "$1" >>"%s"\n' "$usb_tmp/events" >"$usb_tmp/bin/hotplug-stub"
+    cat >"$usb_tmp/bin/hotplug-stub" <<EOF
+#!/bin/bash
+printf '%s\n' "\$*" >>"$usb_tmp/events"
+if [[ \$1 == list ]]; then
+  cat "$usb_tmp/qemu-usb.txt"
+fi
+EOF
     chmod +x "$usb_tmp/bin/hotplug-stub"
+    : >"$usb_tmp/qemu-usb.txt"
     : >"$usb_tmp/events"
     __priv_usb add 04f9 && fail "incomplete usb add accepted"
     __priv_usb sync --restart yes
@@ -251,7 +269,18 @@ EOF
       printf 'docker %s\n' "$*" >>"$usb_tmp/events"
       return 1
     }
-    windows_usb_hotplug_present() { printf 'present\n' >>"$usb_tmp/events"; }
+    mkdir -p "$usb_tmp/sys/1-5" "$usb_tmp/sys/2-1"
+    printf '04f9\n' >"$usb_tmp/sys/1-5/idVendor"
+    printf '2201\n' >"$usb_tmp/sys/1-5/idProduct"
+    printf '010\n' >"$usb_tmp/sys/1-5/busnum"
+    printf '018\n' >"$usb_tmp/sys/1-5/devnum"
+    printf '00\n' >"$usb_tmp/sys/1-5/bDeviceClass"
+    printf '04c5\n' >"$usb_tmp/sys/2-1/idVendor"
+    printf '128d\n' >"$usb_tmp/sys/2-1/idProduct"
+    printf '2\n' >"$usb_tmp/sys/2-1/busnum"
+    printf '4\n' >"$usb_tmp/sys/2-1/devnum"
+    printf '00\n' >"$usb_tmp/sys/2-1/bDeviceClass"
+    export OMARCHY_USB_SYSFS="$usb_tmp/sys"
     : >"$usb_tmp/events"
     cat >"$COMPOSE_FILE" <<'EOF'
 services:
@@ -268,13 +297,229 @@ EOF
     notice=$(__priv_usb sync --restart no 2>&1)
     [[ $notice == *"Full-speed devices attach after the Windows VM is restarted."* ]] ||
       fail "adding EHCI to a running VM did not say a restart is required" "$notice"
-    grep -qx present "$usb_tmp/events" || fail "a running VM did not hotplug the device already plugged in"
+    grep -qxF 'add-04f9-2201-010-018' "$usb_tmp/events" ||
+      fail "a running VM did not hotplug the device that is plugged in but not attached" "$(cat "$usb_tmp/events")"
     if grep -q '^dc ' "$usb_tmp/events"; then
       fail "usb sync restarted the VM without being asked"
     fi
     grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" || fail "usb sync rewrote the VM password"
+
+    printf '%s\n' '  Device 1.0, Speed 12 Mb/s, Product PT-E310BT, ID: brother_pte310bt' >"$usb_tmp/qemu-usb.txt"
+    : >"$usb_tmp/events"
+    __priv_usb sync --restart no
+    if grep -q '^add-' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "sync reattached a USB device whose settings did not change" "$(cat "$usb_tmp/events")"
+    fi
+    grep -qxF list "$usb_tmp/events" || fail "sync did not ask which USB devices QEMU already has"
+
+    : >"$usb_tmp/events"
+    __priv_usb remove 04f9 2201 --restart no
+    grep -qxF 'detach brother_pte310bt' "$usb_tmp/events" ||
+      fail "removing a USB device left it attached to the running VM" "$(cat "$usb_tmp/events")"
+    if grep -q '^add-' "$usb_tmp/events"; then
+      fail "removing a USB device attached it again" "$(cat "$usb_tmp/events")"
+    fi
+
+    : >"$usb_tmp/qemu-usb.txt"
+    : >"$usb_tmp/events"
+    __priv_usb add 04f9 2201 ehci brother_pte310bt "Brother PT-E310BT" --restart no
+    __priv_usb remove 04f9 2201 --restart no
+    if grep -q '^detach ' "$usb_tmp/events"; then
+      fail "removed a QEMU id that was not attached" "$(cat "$usb_tmp/events")"
+    fi
+
+    printf '%s\n' '  Device 1.0, Speed 12 Mb/s, Product PT-E310BT, ID: brother_pte310bt' >"$usb_tmp/qemu-usb.txt"
+    : >"$usb_tmp/events"
+    __priv_usb add 04f9 2201 ehci brother_pte310bt "Brother PT-E310BT" --restart no
+    : >"$usb_tmp/events"
+    __priv_usb add 04f9 2201 ehci p "P-touch" --restart no
+    grep -qxF 'detach brother_pte310bt' "$usb_tmp/events" ||
+      fail "renaming a USB id left the old QEMU device attached" "$(cat "$usb_tmp/events")"
+    grep -qxF 'add-04f9-2201-010-018' "$usb_tmp/events" ||
+      fail "renaming a USB id did not attach the new one" "$(cat "$usb_tmp/events")"
+
+    printf '%s\n' '  Device 1.0, Speed 12 Mb/s, Product PT-E310BT, ID: p' >"$usb_tmp/qemu-usb.txt"
+    : >"$usb_tmp/events"
+    __priv_usb add 04c5 128d xhci fujitsu_scanner "Fujitsu scanner" --restart no
+    grep -qxF 'add-04c5-128d-002-004' "$usb_tmp/events" ||
+      fail "a new USB device was not attached" "$(cat "$usb_tmp/events")"
+    if grep -q '^add-04f9' "$usb_tmp/events" || grep -q '^detach ' "$usb_tmp/events"; then
+      fail "adding a USB device reattached one that was already connected" "$(cat "$usb_tmp/events")"
+    fi
+
+    chmod 640 "$COMPOSE_FILE"
+    : >"$usb_tmp/events"
+    rc=0
+    notice=$(__priv_usb sync --restart yes 2>&1) || rc=$?
+    ((rc != 0)) || fail "a USB restart skipped the VM start checks" "$notice"
+    if grep -q '^dc ' "$usb_tmp/events"; then
+      fail "a USB restart started Compose without pinning the VM disks" "$(cat "$usb_tmp/events")"
+    fi
+    [[ $notice == *"refusing duplicate or missing VM mounts"* ]] ||
+      fail "a USB restart did not use the VM start path" "$notice"
+    grep -qxF '      PASSWORD: "not-the-real-secret"' "$COMPOSE_FILE" || fail "usb restart rewrote the VM password"
   )
   pass "Windows VM USB config preserves Garmin, secrets, and full-speed devices"
+
+  (
+    cli_tmp=$(mktemp -d)
+    trap 'rm -rf "$cli_tmp"' EXIT
+    mkdir -p "$cli_tmp/bin" "$cli_tmp/sys/1-5" "$cli_tmp/sys/1-5:1.0" "$cli_tmp/sys/usb2"
+    for cmd in awk grep cat chmod rm dirname; do
+      ln -s "$(command -v "$cmd")" "$cli_tmp/bin/$cmd"
+    done
+    # usbutils is not a base package. The picker has to work with lsusb absent.
+    export PATH="$cli_tmp/bin"
+    export OMARCHY_USB_SYSFS="$cli_tmp/sys"
+    export OMARCHY_WINDOWS_USB_CONF="$cli_tmp/windows-usb.conf"
+    # shellcheck disable=SC1091
+    source "$ROOT/bin/omarchy-windows-usb"
+
+    docker() { return 1; }
+    ps_called=0
+    ps() { ps_called=1; printf '%s\n' "qemu-system-aarch64 -machine virt"; }
+    vm_running || fail "an aarch64 Windows VM was treated as stopped"
+    ps() { ps_called=1; printf '%s\n' "qemu-system-x86_64 -machine q35"; }
+    vm_running || fail "an x86_64 Windows VM was treated as stopped"
+    ps() { ps_called=1; printf '%s\n' "sleep 30"; }
+    vm_running && fail "a machine without the Windows VM looked like it was running"
+    docker() {
+      [[ $1 == inspect ]] || return 1
+      printf 'running\n'
+    }
+    ps_called=0
+    ps() { ps_called=1; return 1; }
+    vm_running || fail "docker already reported the Windows VM running"
+    ((ps_called == 0)) || fail "ps was consulted after docker reported the VM running"
+
+    docker() { return 1; }
+    ps() { printf '%s\n' "sleep 30"; }
+    restart_err="$cli_tmp/restart.err"
+    restart_out=$(ask_restart 2>"$restart_err")
+    [[ $restart_out == no ]] || fail "the restart answer included the notice" "$restart_out"
+    [[ $(<"$restart_err") == *"Windows VM is not running"* ]] ||
+      fail "a stopped VM did not explain that the change waits for the next start" "$(<"$restart_err")"
+
+    printf 'ff\n' >"$cli_tmp/sys/1-5:1.0/bInterfaceClass"
+    printf '480\n' >"$cli_tmp/sys/1-5/speed"
+    [[ $(recommend_mode "$cli_tmp/sys/1-5") == xhci ]] ||
+      fail "a 480 Mbps device was sent to EHCI" "$(recommend_mode "$cli_tmp/sys/1-5")"
+    printf '12\n' >"$cli_tmp/sys/1-5/speed"
+    [[ $(recommend_mode "$cli_tmp/sys/1-5") == ehci ]] || fail "a 12 Mbps device was sent to xHCI"
+    rm -f "$cli_tmp/sys/1-5/speed"
+    [[ $(recommend_mode "$cli_tmp/sys/1-5") == xhci ]] || fail "a missing speed file was treated as full-speed"
+    printf '07\n' >"$cli_tmp/sys/1-5:1.0/bInterfaceClass"
+    printf '480\n' >"$cli_tmp/sys/1-5/speed"
+    [[ $(recommend_mode "$cli_tmp/sys/1-5") == ehci ]] || fail "a printer interface was not kept on EHCI"
+
+    printf '04f9\n' >"$cli_tmp/sys/1-5/idVendor"
+    printf '2201\n' >"$cli_tmp/sys/1-5/idProduct"
+    printf '10\n' >"$cli_tmp/sys/1-5/busnum"
+    printf '18\n' >"$cli_tmp/sys/1-5/devnum"
+    printf '00\n' >"$cli_tmp/sys/1-5/bDeviceClass"
+    printf 'Brother\n' >"$cli_tmp/sys/1-5/manufacturer"
+    printf 'PT-E310BT\n' >"$cli_tmp/sys/1-5/product"
+    printf '1d6b\n' >"$cli_tmp/sys/usb2/idVendor"
+    printf '0003\n' >"$cli_tmp/sys/usb2/idProduct"
+    printf '2\n' >"$cli_tmp/sys/usb2/busnum"
+    printf '1\n' >"$cli_tmp/sys/usb2/devnum"
+    printf '09\n' >"$cli_tmp/sys/usb2/bDeviceClass"
+    printf 'xHCI Host Controller\n' >"$cli_tmp/sys/usb2/product"
+    listed=$(enumerate_usb)
+    [[ $listed == *"04f9:2201	010	018	Brother PT-E310BT"* ]] ||
+      fail "USB listing required lsusb" "$listed"
+    if [[ $listed == *1d6b* ]]; then
+      fail "USB listing included a root hub" "$listed"
+    fi
+
+    cat >"$cli_tmp/bin/lsusb" <<'EOF'
+#!/bin/bash
+echo "Bus 010 Device 018: ID 04f9:2201 Brother Industries, Ltd PT-E310BT"
+echo "Bus 002 Device 001: ID 1d6b:0003 xHCI Host Controller"
+EOF
+    chmod +x "$cli_tmp/bin/lsusb"
+    listed=$(enumerate_usb)
+    [[ $listed == *"04f9:2201	010	018	Brother Industries, Ltd PT-E310BT"* ]] ||
+      fail "USB bus 10 device 18 was read as octal" "$listed"
+    if [[ $listed == *1d6b* || $listed == *008* ]]; then
+      fail "USB listing kept a hub or an octal bus number" "$listed"
+    fi
+  )
+  pass "Windows USB picker reads sysfs, speed, and both QEMU builds"
+
+  (
+    hot_tmp=$(mktemp -d)
+    trap 'rm -rf "$hot_tmp"' EXIT
+    mkdir -p "$hot_tmp/bin" "$hot_tmp/sys/1-5" "$hot_tmp/state" "$hot_tmp/dev/001"
+    ln -s /dev/null "$hot_tmp/dev/001/005"
+    printf '04f9\n' >"$hot_tmp/sys/1-5/idVendor"
+    printf '2201\n' >"$hot_tmp/sys/1-5/idProduct"
+    printf '1\n' >"$hot_tmp/sys/1-5/busnum"
+    printf '5\n' >"$hot_tmp/sys/1-5/devnum"
+    printf '00\n' >"$hot_tmp/sys/1-5/bDeviceClass"
+    printf '#!/bin/bash\nprintf "%%s\\n" "$TEST_MACHINE"\n' >"$hot_tmp/bin/uname"
+    chmod +x "$hot_tmp/bin/uname"
+    export PATH="$hot_tmp/bin:$PATH"
+    export TEST_MACHINE=x86_64
+    export OMARCHY_WINDOWS_USB_CONF="$hot_tmp/windows-usb.conf"
+    export OMARCHY_WINDOWS_USB_STATE="$hot_tmp/state"
+    export OMARCHY_USB_SYSFS="$hot_tmp/sys"
+    export OMARCHY_USB_DEV="$hot_tmp/dev"
+    qlog="$hot_tmp/q.log"
+    docker() {
+      if [[ $1 == inspect ]]; then
+        printf 'running\n'
+        return 0
+      fi
+      printf '%s\n' "$*" >>"$qlog"
+      return 0
+    }
+    sleep() { :; }
+    # The helper and uname disagree on purpose. A raw uname -m check would
+    # follow the kernel and pick the wrong USB controller.
+    omarchy-hw-x86() { return 1; }
+    # shellcheck disable=SC1091
+    source "$ROOT/bin/omarchy-windows-usb-hotplug"
+    printf '%s\n' '04f9:2201|ehci|p|Brother PT-E310BT' >"$OMARCHY_WINDOWS_USB_CONF"
+
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    add_line=$(grep 'device_add ' "$qlog")
+    [[ $add_line == *"hostdevice=${hot_tmp}/dev/001/005,id=p"* ]] ||
+      fail "a one-character USB id was not hotplugged" "$add_line"
+    [[ $add_line != *'bus=ehci.0'* ]] ||
+      fail "ARM hotplug still targeted ehci.0 while the platform helper said this is not x86" "$add_line"
+
+    omarchy-hw-x86() { return 0; }
+    export TEST_MACHINE=aarch64
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    add_line=$(grep 'device_add ' "$qlog")
+    [[ $add_line == *"bus=ehci.0,hostdevice=${hot_tmp}/dev/001/005,id=p"* ]] ||
+      fail "x86 hotplug left the EHCI bus off while uname reported aarch64" "$add_line"
+
+    printf '%s\n' '04f9:2201|xhci|p|Brother PT-E310BT' >"$OMARCHY_WINDOWS_USB_CONF"
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    add_line=$(grep 'device_add ' "$qlog")
+    [[ $add_line == *"device_add usb-host,hostdevice=${hot_tmp}/dev/001/005,id=p"* && $add_line != *bus=* ]] ||
+      fail "xHCI hotplug named a USB bus" "$add_line"
+
+    printf '%s\n' '04f9:2201|ehci|p|Brother PT-E310BT' >"$OMARCHY_WINDOWS_USB_CONF"
+    : >"$qlog"
+    managed_remove 04f9 2201
+    remove_line=$(grep 'device_del ' "$qlog")
+    [[ $remove_line == *'device_del p' && $remove_line != *'device_del p'[A-Za-z0-9_-]* ]] ||
+      fail "unplugging did not detach the one-character id" "$remove_line"
+
+    printf '%s\n' '04f9:2201|ehci|9|Not an id' >"$OMARCHY_WINDOWS_USB_CONF"
+    : >"$qlog"
+    managed_add 04f9 2201 001 005
+    if grep -q 'device_add ' "$qlog"; then
+      fail "a USB id that does not start with a letter was attached" "$(cat "$qlog")"
+    fi
+  )
+  pass "Windows USB hotplug follows the platform helper and one-character ids"
 fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the

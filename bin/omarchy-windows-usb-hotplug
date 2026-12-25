@@ -11,12 +11,10 @@
 # /etc/omarchy/windows-usb.conf for the QEMU id and EHCI vs xHCI bus.
 set -euo pipefail
 
-export PATH="/usr/bin:/usr/sbin:/bin:/sbin"
-
 CONTAINER="omarchy-windows"
 MONITOR_SOCK="/run/shm/monitor.sock"
 CONF="${OMARCHY_WINDOWS_USB_CONF:-/etc/omarchy/windows-usb.conf}"
-STATE_DIR="/run/omarchy-windows-usb"
+STATE_DIR="${OMARCHY_WINDOWS_USB_STATE:-/run/omarchy-windows-usb}"
 
 qmon() {
   local cmd="$1"
@@ -53,11 +51,17 @@ container_running() {
   [[ "$(docker inspect --format='{{.State.Status}}' "$CONTAINER" 2>/dev/null || true)" == "running" ]]
 }
 
+usb_sysfs_root() {
+  printf '%s\n' "${OMARCHY_USB_SYSFS:-/sys/bus/usb/devices}"
+}
+
 sysfs_for() {
-  local busnum=$((10#$1)) devnum=$((10#$2)) node
-  for node in /sys/bus/usb/devices/*; do
-    [[ -f "$node/busnum" && -f "$node/devnum" ]] || continue
-    if [[ $(<"$node/busnum") -eq $busnum && $(<"$node/devnum") -eq $devnum ]]; then
+  local busnum=$((10#$1)) devnum=$((10#$2)) node root
+  root=$(usb_sysfs_root)
+  [[ -d $root ]] || return 1
+  for node in "$root"/*; do
+    [[ -f $node/busnum && -f $node/devnum ]] || continue
+    if [[ $((10#$(<"$node/busnum"))) -eq $busnum && $((10#$(<"$node/devnum"))) -eq $devnum ]]; then
       printf '%s\n' "$node"
       return 0
     fi
@@ -136,7 +140,7 @@ prepare_usblp() {
     vid=${vid,,}
     pid=${pid,,}
     [[ $vid == 091e ]] && continue
-    for node in /sys/bus/usb/devices/*; do
+    for node in "$(usb_sysfs_root)"/*; do
       [[ -f $node/idVendor && -f $node/idProduct ]] || continue
       if [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]]; then
         unbind_usblp "$node"
@@ -167,17 +171,19 @@ qemu_has_id() {
 
 managed_add() {
   local vid="$1" pid="$2" busnum="$3" devnum="$4"
-  local devpath="/dev/bus/usb/${busnum}/${devnum}"
+  local devroot="${OMARCHY_USB_DEV:-/dev/bus/usb}"
+  local devpath="${devroot}/${busnum}/${devnum}"
   local mode ident lookup sysfs usb_info add_cmd output bus_prefix holder_pid
 
   if ! lookup=$(lookup_conf "$vid" "$pid"); then
     echo "USB ${vid}:${pid} is not in $CONF" >&2
-    exit 0
+    return 0
   fi
   mode=$(sed -n '1p' <<<"$lookup")
   ident=$(sed -n '2p' <<<"$lookup")
-  [[ $mode == ehci || $mode == xhci ]] || exit 0
-  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]+$ ]] || exit 0
+  [[ $mode == ehci || $mode == xhci ]] || return 0
+  # One character is a valid QEMU id. The boot arguments accept it; hotplug must too.
+  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || return 0
 
   # Release usblp even when the VM is stopped, so a later cold boot can open
   # the interface. The kernel may bind usblp again after a device_del, so this
@@ -187,9 +193,9 @@ managed_add() {
     unbind_usblp "$sysfs"
   fi
 
-  container_running || exit 0
+  container_running || return 0
   sleep 0.5
-  [[ -c $devpath ]] || exit 0
+  [[ -c $devpath ]] || return 0
   record_state "$vid" "$pid" "$ident"
 
   if qemu_has_id "$ident"; then
@@ -201,10 +207,11 @@ managed_add() {
     unbind_usblp "$sysfs"
   fi
 
-  # ICH9 UHCI companions do not create their own bus. Every EHCI-mode device,
-  # including full-speed printers, is attached to ehci.0.
+  # ICH9 UHCI companions do not create their own bus. On x86 every EHCI-mode
+  # device, including full-speed printers, is attached to ehci.0. aarch64 has
+  # no ICH9 chipset, so Compose leaves those devices on the default controller.
   bus_prefix=""
-  if [[ $mode == ehci ]]; then
+  if [[ $mode == ehci ]] && omarchy-hw-x86; then
     bus_prefix="bus=ehci.0,"
   fi
   add_cmd="device_add usb-host,${bus_prefix}hostdevice=${devpath},id=${ident}"
@@ -235,7 +242,7 @@ managed_add() {
     if [[ $mode == ehci ]]; then
       echo "EHCI hotplug failed. Full-speed devices need the ICH9 EHCI companion controller. Restart the Windows VM if it is not loaded." >&2
     fi
-    exit 1
+    return 1
   fi
 }
 
@@ -246,22 +253,30 @@ managed_remove() {
   elif [[ -f $STATE_DIR/${vid}-${pid} ]]; then
     ident=$(head -n 1 "$STATE_DIR/${vid}-${pid}")
   fi
-  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]+$ ]] || exit 0
-  container_running || exit 0
+  [[ $ident =~ ^[A-Za-z][A-Za-z0-9_-]*$ ]] || return 0
+  container_running || return 0
   echo "Detaching ${ident} from $CONTAINER..."
   qmon "device_del ${ident}" >/dev/null 2>&1 || true
   rm -f "$STATE_DIR/${vid}-${pid}"
 }
 
+# Tests source this file and call the functions above. A real udev start falls through.
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+  return 0
+fi
+
+# udev starts this as root. Ignore a caller-controlled PATH.
+export PATH="/usr/bin:/usr/sbin:/bin:/sbin"
+
 arg="${1:-}"
 
 if [[ $arg =~ ^add-([0-9a-fA-F]{4})-([0-9a-fA-F]{4})-([0-9]{3})-([0-9]{3})$ ]]; then
-  managed_add "${BASH_REMATCH[1],,}" "${BASH_REMATCH[2],,}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}"
+  managed_add "${BASH_REMATCH[1],,}" "${BASH_REMATCH[2],,}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" || exit $?
   exit 0
 fi
 
 if [[ $arg =~ ^remove-([0-9a-fA-F]{4})-([0-9a-fA-F]{4})-([0-9]{3})-([0-9]{3})$ ]]; then
-  managed_remove "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  managed_remove "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" || exit $?
   exit 0
 fi
 
