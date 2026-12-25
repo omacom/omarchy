@@ -21,10 +21,11 @@ o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]
 -- here: Omarchy's empty GTK button layout leaves them no close button, so they
 -- take the titlebar like any other window.
 --
--- Their maximize requests stay suppressed: Hyprland reports every app as
--- maximized and takes any maximize request as a toggle, so Chrome's request to
--- return to "maximized" after leaving fullscreen would maximize a normal window.
-o.self_framed_apps = o.chromium_browsers
+-- Their own controls remain visible, and their maximize requests stay
+-- suppressed: Hyprland reports every app as maximized and
+-- takes any maximize request as a toggle, so Chrome's request to return to
+-- "maximized" after leaving fullscreen would maximize a normal window.
+o.self_framed_apps = "(" .. o.chromium_browsers .. "|[oO]pera)"
 
 local function file_exists(path)
   local file = io.open(path, "r")
