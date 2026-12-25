@@ -268,6 +268,7 @@ io.open = function(path, mode)
 end
 
 hl = {
+  get_active_window = function() end,
   workspace_rule = function() end,
   window_rule = function(rule) table.insert(rules, rule) end,
   get_workspace_windows = function(selector)
@@ -331,6 +332,7 @@ hl = {
     subscriptions[event] = subscriptions[event] or {}
     table.insert(subscriptions[event], callback)
   end,
+  bind = function() end,
   timer = function(callback) callback() end,
   get_active_workspace = function() return active end,
   get_config = function(key) return config[key] end,
