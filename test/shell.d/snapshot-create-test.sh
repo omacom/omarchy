@@ -136,3 +136,45 @@ grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-upgrade-t
 grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-to-quattro" ||
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
+
+# A stock 3.8.4 install has Snapper without a config, where Omarchy 3's
+# omarchy-snapshot succeeds without taking a snapshot.
+pre_upgrade_snapshot() (
+  set -euo pipefail
+  configs_csv=$1
+  create_status=${2:-0}
+  list_status=${3:-0}
+  warn() { echo "$*" >&2; }
+  as_root() { "$@"; }
+  stat() { echo btrfs; }
+  snapper() {
+    if [[ $* == "--csvout list-configs" ]]; then
+      printf 'config,subvolume\n%b' "$configs_csv"
+      return "$list_status"
+    else
+      echo "snapper $*"
+      return "$create_status"
+    fi
+  }
+  omarchy-snapshot() { echo "omarchy-snapshot $*"; }
+  source <(sed -n '/^create_pre_upgrade_snapshot() {$/,/^}$/p' "$ROOT/bin/omarchy-upgrade-to-quattro")
+  create_pre_upgrade_snapshot
+)
+[[ $(pre_upgrade_snapshot 'home,/home\n') == $'snapper -c root create-config /\nomarchy-snapshot create' ]] ||
+  fail "upgrade configures Snapper for / before its snapshot"
+[[ $(pre_upgrade_snapshot 'root,/\n') == "omarchy-snapshot create" ]] ||
+  fail "upgrade keeps an existing Snapper config for /"
+pass "upgrade to quattro has a Snapper config for / before its snapshot"
+
+output=$(pre_upgrade_snapshot 'home,/home\n' 1 2>&1)
+[[ $output == *"without a snapshot of /"* && $output == *"omarchy-snapshot create" ]] ||
+  fail "failed root setup warns and still snapshots other subvolumes" "$output"
+output=$(pre_upgrade_snapshot '' 1 2>&1)
+[[ $output == *"without a snapshot of /"* && $output != *"omarchy-snapshot create"* ]] ||
+  fail "failed root setup with no configs skips the misleading snapshot banner" "$output"
+pass "the upgrade preserves other snapshots when root setup fails"
+
+output=$(pre_upgrade_snapshot '' 0 1 2>&1)
+[[ $output == *"Could not check Snapper configs"* && $output != *"create-config"* && $output == *"omarchy-snapshot create" ]] ||
+  fail "a failed query still tries the snapshot without changing configs" "$output"
+pass "a failed Snapper query does not trigger a repair"
