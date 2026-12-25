@@ -67,10 +67,17 @@ SH
 
 chmod +x "$mock_bin"/*
 
+# A runtime directory with no user manager's socket in it, so omarchy-agent does
+# not wrap the agent in a systemd scope of its own: these cases check the
+# agent's own arguments, which a host's user manager would otherwise change.
+resume_runtime_dir="$test_tmp/resume-runtime"
+mkdir -p "$resume_runtime_dir"
+
 run_resume() {
   env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u GROK_HOME \
     -u OMARCHY_AGENT_CLAUDE_HOME -u OMARCHY_AGENT_CODEX_HOME -u OMARCHY_AGENT_GROK_HOME \
     -u INVOCATION_ID \
+    XDG_RUNTIME_DIR="$resume_runtime_dir" \
     HOME="$test_home" \
     XDG_CONFIG_HOME="$test_home/.config" \
     XDG_STATE_HOME="$test_home/.local/state" \
