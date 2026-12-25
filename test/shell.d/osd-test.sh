@@ -4,40 +4,92 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command jq
+
+osd_bin="$ROOT/bin/omarchy-osd"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin"
+
+cat >"$work/bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >"$SHELL_CALL"
+SH
+chmod +x "$work/bin/omarchy-shell"
+
+run_osd() {
+  rm -f "$work/shell.call" "$work/stderr"
+  set +e
+  PATH="$work/bin:$PATH" SHELL_CALL="$work/shell.call" "$osd_bin" "$@" 2>"$work/stderr"
+  osd_rc=$?
+  set -e
+}
+
+# Valid values: negative clamps to 0, decimals truncate, leading zeros strip,
+# and boosted (>100) / huge values pass through without arithmetic overflow.
+expect_progress() {
+  local raw="$1" expected="$2" payload actual has_progress_text
+  run_osd -p "$raw" -d 3000
+  ((osd_rc == 0)) || fail "omarchy-osd -p '$raw' exited $osd_rc" "$(cat "$work/stderr")"
+  payload=$(sed -n 's/^-q osd show //p' "$work/shell.call")
+  actual=$(jq -r '.value' <<<"$payload")
+  [[ $actual == "$expected" ]] || fail "omarchy-osd -p '$raw' value" "expected: $expected"$'\n'"actual:   $actual"
+  has_progress_text=$(jq -r 'has("progressText")' <<<"$payload")
+  [[ $has_progress_text == "false" ]] || fail "omarchy-osd -p '$raw' omits dead progressText" "payload: $payload"
+  pass "omarchy-osd -p '$raw' sends value '$expected' without progressText"
+}
+
+expect_progress "0" "0"
+expect_progress "50" "50"
+expect_progress "08" "8"
+expect_progress "09" "9"
+expect_progress "50.7" "50"
+expect_progress "-1" "0"
+expect_progress "-0.5" "0"
+expect_progress "125" "125"
+expect_progress "150" "150"
+expect_progress "9223372036854775808" "9223372036854775808"
+
+# Invalid progress values are rejected with no IPC call.
+expect_invalid() {
+  local raw="$1" err
+  run_osd -p "$raw" -d 3000
+  ((osd_rc == 1)) || fail "omarchy-osd -p '$raw' exits 1" "actual exit: $osd_rc"
+  [[ ! -e "$work/shell.call" ]] || fail "omarchy-osd -p '$raw' skips omarchy-shell"
+  err=$(cat "$work/stderr")
+  [[ $err == "Invalid progress value: $raw" ]] || fail "omarchy-osd -p '$raw' stderr" "expected: Invalid progress value: $raw"$'\n'"actual:   $err"
+  pass "omarchy-osd -p '$raw' rejected"
+}
+
+expect_invalid "abc"
+expect_invalid ""
+expect_invalid " 50"
+expect_invalid "+50"
+expect_invalid "1e2"
+
 run_node_test <<'JS'
-const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+const OsdModel = requireFromRoot('shell/plugins/osd/OsdModel.js')
 
-assertEqual(osd.iconFor('', 0), osd.iconFor('muted', 50), 'osd falls back to muted icon at zero percent')
-assertEqual(osd.iconFor('volume-high', 1), osd.iconFor('', 100), 'osd maps high volume aliases')
-assertEqual(osd.iconFor('logout', 50), '󰍃', 'osd maps logout icon')
-assertEqual(osd.iconFor('custom-symbol', 50), 'custom-symbol', 'osd preserves unknown explicit icons')
-assertEqual(osd.widestIcon, osd.iconFor('volume-high', 100), 'osd sizes the icon column to a glyph it can show')
+const neg = OsdModel.stateForShow('', '', '-1', '100', '3000')
+assertEqual(neg.hasProgress, true, 'negative hasProgress')
+assertEqual(neg.value, 0, 'negative bar value clamps to 0')
+assertEqual(neg.message, '0%', 'negative label clamps to 0%')
 
-assertDeepEqual(
-  osd.stateForShow('volume', '', '75', '100', '', '800'),
-  {
-    iconKey: 'volume',
-    maxValue: 100,
-    hasProgress: true,
-    value: 75,
-    message: '75%',
-    icon: osd.iconFor('volume', 75),
-    duration: 800
-  },
-  'osd builds progress state'
-)
+const boosted = OsdModel.stateForShow('volume-high', '', '125', '100', '3000')
+assertEqual(boosted.hasProgress, true, 'boosted hasProgress')
+assertEqual(boosted.value, 100, 'boosted bar value clamps to maxValue')
+assertEqual(boosted.message, '125%', 'boosted label keeps >100%')
 
-assertDeepEqual(
-  osd.stateForShow('media-pause', 'Paused', '', '100', '', 'nope'),
-  {
-    iconKey: 'media-pause',
-    maxValue: 100,
-    hasProgress: false,
-    value: 0,
-    message: 'Paused',
-    icon: osd.iconFor('media-pause', -1),
-    duration: 1200
-  },
-  'osd builds message state'
-)
+const localized = OsdModel.stateForShow('brightness', '', '42', '100', '1500', v => `[${v}]`)
+assertEqual(localized.value, 42, 'localized bar value')
+assertEqual(localized.message, '[42]%', 'localized label uses fmt')
+
+const scaled = OsdModel.stateForShow('brightness', '', '1', '2', '1200')
+assertEqual(scaled.value, 1, 'scaled bar value')
+assertEqual(scaled.message, '50%', 'scaled label derives percent from maxValue')
+
+const msg = OsdModel.stateForShow('volume-high', 'Muted', '50', '100', '1200')
+assertEqual(msg.hasProgress, false, 'explicit message disables progress')
+assertEqual(msg.message, 'Muted', 'explicit message preserved')
 JS
