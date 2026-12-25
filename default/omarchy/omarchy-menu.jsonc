@@ -325,6 +325,7 @@
   "install.ai.cli": {"icon":"","label":"CLI"},
   "install.service": {"icon":"","label":"Service"},
   "install.development": {"icon":"󰵮","label":"Development"},
+  "install.development.mise": {"icon":"󰒔","label":"All Tools","description":"Search and install any tool from the mise registry","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-mise-browse"},
   "install.editor": {"icon":"","label":"Editor"},
   "install.media": {"icon":"󰎁","label":"Media"},
   "install.gaming": {"icon":"","label":"Gaming"},
