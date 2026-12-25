@@ -16,8 +16,11 @@ Adds a machine to your Circle over Tailscale, local network (.local), or SSH.
 Pins its host key, authorizes mutual SSH access across the Circle, and syncs
 the updated Circle membership to reachable machines.
 
+A machine is known by one name across the whole Circle. If its name is already
+taken, it gets a number: omarchy, omarchy-2, omarchy-3.
+
 Options:
-  --name <slug>       Override peer name in Circle
+  --name <slug>       Name for the machine across the Circle
   --user <user>       Override SSH username
   --port <port>       Override SSH port (default: 22 or ~/.ssh/config)
   --via <transit>     Force transit: tailscale, lan, or ssh (default: auto)
@@ -189,7 +192,10 @@ if [[ $VIA == "ssh" ]]; then
   fi
 fi
 
-if [[ -z $SLUG ]]; then
+NAME_GIVEN=0
+if [[ -n $SLUG ]]; then
+  NAME_GIVEN=1
+else
   if [[ -n $DEFAULT_SLUG ]]; then
     SLUG="$DEFAULT_SLUG"
   else
@@ -217,32 +223,41 @@ if ! circle_valid_host "$CONNECT_ADDR"; then
   exit 2
 fi
 
-circle_ensure_config
+circle_fill_self_key
 circle_detect_self_identity "$RAW_HOST"
 
 # Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
-scan_host_key() {
-  local address="$1" line
-  line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ed25519 "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
-  if [[ -z $line ]]; then
-    line=$(ssh-keyscan -T 5 -p "$SSH_PORT" -t ecdsa,rsa "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
-  fi
-  printf '%s\n' "$line"
-}
-
-SCANNED_HOST_KEY=$(scan_host_key "$CONNECT_ADDR")
+SCANNED_HOST_KEY=$(circle_scan_host_key "$CONNECT_ADDR" "$SSH_PORT")
 if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
   echo "omarchy-circle-add: could not read SSH host key from $CONNECT_ADDR:$SSH_PORT." >&2
   exit 1
 fi
 HOST_KEY_FP=$(circle_pubkey_fingerprint "$SCANNED_HOST_KEY")
 
-EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
-if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
+if [[ $SCANNED_HOST_KEY == "$(circle_self_host_key)" ]]; then
+  echo "omarchy-circle-add: $CONNECT_ADDR is this machine." >&2
+  exit 1
+fi
+
+# The host key says which machine this is. One that's already here keeps its name
+# unless you give it another. A new one can't have a name that's taken, but a
+# different key at the address we know that name by means the machine changed.
+EXISTING_SLUG=$(circle_peer_by_host_key "$SCANNED_HOST_KEY")
+if [[ -n $EXISTING_SLUG ]] && (( ! NAME_GIVEN )); then
+  SLUG="$EXISTING_SLUG"
+fi
+if circle_peer_exists "$SLUG" && circle_name_taken "$SLUG" "$SCANNED_HOST_KEY" &&
+  jq -e --arg s "$SLUG" --arg addr "$CONNECT_ADDR" --arg raw "$RAW_HOST" '
+    .peers[$s] | [.tailscale_ip, .tailscale_dns, .lan_host, .ssh_host] | any(.[]; . == $addr or . == $raw)
+  ' "$CIRCLE_CONFIG" >/dev/null; then
   echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
-  echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
+  echo "  Pinned:  $(jq -r --arg s "$SLUG" '.peers[$s].host_key_fp // ""' "$CIRCLE_CONFIG")" >&2
   echo "  Scanned: $HOST_KEY_FP" >&2
   echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+  exit 1
+fi
+if (( NAME_GIVEN )) && circle_name_taken "$SLUG" "$SCANNED_HOST_KEY"; then
+  echo "omarchy-circle-add: another machine in your Circle is already called '$SLUG'." >&2
   exit 1
 fi
 
@@ -261,14 +276,14 @@ trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
-printf 'circle-%s %s\n' "$SLUG" "$SCANNED_HOST_KEY" >"$PROBE_DIR/known_hosts"
+printf 'circle-probe %s\n' "$SCANNED_HOST_KEY" >"$PROBE_DIR/known_hosts"
 chmod 600 "$PROBE_DIR/known_hosts"
 
 build_probe_ssh_args() {
   local id_file="$1" id_agent="$2"
   PROBE_SSH_ARGS=(
     -F /dev/null
-    -o "HostKeyAlias=circle-$SLUG"
+    -o "HostKeyAlias=circle-probe"
     -o "UserKnownHostsFile=$PROBE_DIR/known_hosts"
     -o "StrictHostKeyChecking=yes"
     -o "ForwardAgent=no"
@@ -294,9 +309,20 @@ fi
 printf 'pubkey=%s\n' "$pubkey"
 lan_name=""
 if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
-  lan_name="$(uname -n | tr '[:upper:]' '[:lower:]').local"
+  lan_name=$(timeout 3 busctl --system --auto-start=no call org.freedesktop.Avahi / \
+    org.freedesktop.Avahi.Server GetHostNameFqdn 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p')
+  [ -n "$lan_name" ] || lan_name="$(uname -n).local"
 fi
-printf 'lan_host=%s\n' "$lan_name"
+printf 'hostname=%s\n' "$(uname -n)"
+printf 'lan_host=%s\n' "$(printf '%s' "$lan_name" | tr '[:upper:]' '[:lower:]')"
+circle_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/circle.json"
+if [ -r "$circle_config" ]; then
+  printf 'circle=%s\n' "$(jq -c '{
+    name: .self.name,
+    named_at: (.self.named_at // 0),
+    peers: ((.peers // {}) | with_entries(select((.value.removed // false) != true) | .value |= (.host_key // "")))
+  }' "$circle_config" 2>/dev/null)"
+fi
 ts_ip=""
 if command -v tailscale >/dev/null 2>&1; then
   ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
@@ -341,12 +367,16 @@ fi
 PROBED_PUBKEY=""
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
+PROBED_HOSTNAME=""
+PROBED_CIRCLE="{}"
 PROBED_BACK_ADDRS=()
 
 while IFS='=' read -r k v; do
   case "$k" in
   pubkey) PROBED_PUBKEY="$v" ;;
   lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
+  hostname) PROBED_HOSTNAME="$v" ;;
+  circle) jq -e '.peers | type == "object"' <<<"$v" >/dev/null 2>&1 && PROBED_CIRCLE="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
   back_addr) PROBED_BACK_ADDRS+=("${v%%%*}") ;;
   esac
@@ -360,7 +390,7 @@ fi
 if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
   if ts_match=$(circle_tailscale_lookup "$PROBED_TS_IP") &&
     [[ $(jq -r '.ip' <<<"$ts_match") == "$PROBED_TS_IP" ]] &&
-    [[ $(scan_host_key "$PROBED_TS_IP") == "$SCANNED_HOST_KEY" ]]; then
+    [[ $(circle_scan_host_key "$PROBED_TS_IP" "$SSH_PORT") == "$SCANNED_HOST_KEY" ]]; then
     VIA="tailscale"
     TAILSCALE_IP="$PROBED_TS_IP"
     TAILSCALE_DNS=$(jq -r '.dns_name' <<<"$ts_match")
@@ -434,17 +464,73 @@ if [[ $PROBE_ID_AGENT != "${SELF_ID_AGENT:-SSH_AUTH_SOCK}" ]]; then
 fi
 
 circle_lock_acquire
-EXISTING_PIN=$(circle_known_hosts_get "$SLUG")
-if [[ -n $EXISTING_PIN && $EXISTING_PIN != "$SCANNED_HOST_KEY" ]]; then
+
+# Settle the names. Both machines can already be in a Circle, and joining makes
+# the two Circles one, so a name can't mean one machine here and another there.
+NAMED_AT=$(date +%s)
+SELF_NEW_NAME=""
+EXISTING_SLUG=$(circle_peer_by_host_key "$SCANNED_HOST_KEY")
+if [[ -n $EXISTING_SLUG ]]; then
+  (( NAME_GIVEN )) || SLUG="$EXISTING_SLUG"
+  cur_named=$(jq -r --arg s "$EXISTING_SLUG" '.peers[$s].named_at // 0' "$CIRCLE_CONFIG")
+  if [[ $SLUG == "$EXISTING_SLUG" ]]; then
+    NAMED_AT="$cur_named"
+  elif (( NAMED_AT <= cur_named )); then
+    NAMED_AT=$(( cur_named + 1 ))
+  fi
+else
+  self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
+  self_host_key=$(circle_self_host_key || true)
+  clash=$(jq -r --argjson theirs "$PROBED_CIRCLE" --arg self "$self_name" '
+    first(.peers | to_entries[] | . as $p |
+      select((.value.removed // false) != true and .key != $self and
+        ($theirs.peers[$p.key] // "") != "" and (.value.host_key // "") != "" and
+        $theirs.peers[$p.key] != .value.host_key) | .key) // empty
+  ' "$CIRCLE_CONFIG")
+  if [[ -n $clash ]]; then
+    circle_lock_release
+    echo "omarchy-circle-add: both Circles have a machine called '$clash'." >&2
+    echo "Give one of them another name with 'omarchy circle rename $clash <new-name>', then add it again." >&2
+    exit 1
+  fi
+
+  their_names=$(jq -r --arg hk "$self_host_key" '.peers // {} | to_entries[] | select(.value != $hk) | .key' <<<"$PROBED_CIRCLE")
+  their_name=$(jq -r 'if (.peers // {} | length) > 0 then .name // "" else "" end' <<<"$PROBED_CIRCLE")
+  if (( NAME_GIVEN )); then
+    if grep -qxF -- "$SLUG" <<<"$their_names"; then
+      circle_lock_release
+      echo "omarchy-circle-add: another machine in that Circle is already called '$SLUG'." >&2
+      exit 1
+    fi
+  elif circle_valid_slug "$their_name" && ! circle_name_taken "$their_name" "$SCANNED_HOST_KEY"; then
+    # It already has a name in its own Circle.
+    SLUG="$their_name"
+    NAMED_AT=$(jq -r '.named_at | if type == "number" then floor else 0 end' <<<"$PROBED_CIRCLE")
+  else
+    # An address says nothing, so use the hostname there.
+    if [[ -z $DEFAULT_SLUG && ( $RAW_HOST == *:* || $RAW_HOST =~ ^[0-9.]+$ ) ]]; then
+      host_slug=$(circle_sanitize_slug "$PROBED_HOSTNAME")
+      ! circle_valid_slug "$host_slug" || SLUG="$host_slug"
+    fi
+    SLUG=$(circle_free_name "$SLUG" "$SCANNED_HOST_KEY" "$their_names")
+  fi
+  their_self_named=$(jq -r '.named_at // 0 | if type == "number" then floor else 0 end' <<<"$PROBED_CIRCLE")
+  if [[ $SLUG != "$their_name" ]] && (( NAMED_AT <= their_self_named )); then
+    NAMED_AT=$(( their_self_named + 1 ))
+  fi
+
+  if grep -qxF -- "$self_name" <<<"$their_names"; then
+    SELF_NEW_NAME=$(circle_free_name "$self_name" "$self_host_key" "$their_names"$'\n'"$SLUG")
+  fi
+fi
+
+if circle_name_taken "$SLUG" "$SCANNED_HOST_KEY"; then
   circle_lock_release
-  echo "omarchy-circle-add: HOST KEY CHANGED for '$SLUG' ($CONNECT_ADDR)!" >&2
-  echo "  Pinned:  $(circle_pubkey_fingerprint "$EXISTING_PIN")" >&2
-  echo "  Scanned: $HOST_KEY_FP" >&2
-  echo "Refusing to overwrite the pinned host key. Verify the machine and run 'omarchy circle remove $SLUG' first." >&2
+  echo "omarchy-circle-add: another machine in your Circle is already called '$SLUG'." >&2
   exit 1
 fi
-if circle_peer_exists "$SLUG"; then
-  existing_pubkey=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+if [[ -n $EXISTING_SLUG ]]; then
+  existing_pubkey=$(jq -r --arg s "$EXISTING_SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
   if [[ -n $existing_pubkey && -n $PEER_PUBKEY && $existing_pubkey != "$PEER_PUBKEY" ]]; then
     circle_lock_release
     echo "omarchy-circle-add: SSH public key for '$SLUG' changed." >&2
@@ -464,6 +550,15 @@ if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet s
   fi
 fi
 
+if [[ -n $EXISTING_SLUG && $EXISTING_SLUG != "$SLUG" ]]; then
+  circle_rename_peers "$(jq -nc --arg from "$EXISTING_SLUG" --arg to "$SLUG" --argjson named "$NAMED_AT" \
+    '[{from: $from, to: $to, named_at: $named, replaced_at: 0}]')"
+fi
+if [[ -n $SELF_NEW_NAME ]]; then
+  self_named=$(jq -r '.self.named_at // 0' "$CIRCLE_CONFIG")
+  now=$(date +%s)
+  circle_rename_self "$SELF_NEW_NAME" "$(( now > self_named ? now : self_named + 1 ))"
+fi
 circle_known_hosts_pin "$SLUG" "$SCANNED_HOST_KEY"
 
 now=$(date +%s)
@@ -472,6 +567,10 @@ cur_removed=$(jq -r --arg s "$SLUG" '.peers[$s].removed // false' "$CIRCLE_CONFI
 replaced_at=0
 if [[ $cur_removed == "true" ]]; then
   replaced_at="$cur_ts"
+fi
+removed_at=$(circle_removed_at "$SCANNED_HOST_KEY")
+if (( cur_ts < removed_at )); then
+  cur_ts="$removed_at"
 fi
 if (( now <= cur_ts )); then
   now=$(( cur_ts + 1 ))
@@ -493,6 +592,7 @@ circle_jq_update \
   --arg key_fp "$PEER_KEY_FP" \
   --arg id_file "$PEER_ID_FILE" \
   --arg id_agent "$PEER_ID_AGENT" \
+  --argjson named "$NAMED_AT" \
   --argjson rep "$replaced_at" \
   --argjson ts "$now" \
   '
@@ -512,6 +612,7 @@ circle_jq_update \
       ssh_key_fp: $key_fp,
       identity_file: $id_file,
       identity_agent: $id_agent,
+      named_at: $named,
       replaced_at: (if $rep > 0 then $rep else (.peers[$slug].replaced_at // 0) end),
       updated_at: $ts,
       removed: false
@@ -535,3 +636,6 @@ if [[ $REACH == "local" ]]; then
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Host key:    $HOST_KEY_FP"
+if [[ -n $SELF_NEW_NAME ]]; then
+  echo "  '$self_name' was taken in that Circle, so this machine is now called $SELF_NEW_NAME."
+fi

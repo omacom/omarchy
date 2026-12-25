@@ -28,10 +28,6 @@ import sys
 import tempfile
 import time
 
-# A command run straight over SSH has no OMARCHY_PATH.
-sys.path.insert(0, os.path.join(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy", "default", "omarchy"))
-from pacman_progress import UNITS, PacmanProgress, follow  # noqa: E402
-
 GLYPH_INSTALL = "\U000f01da"
 GLYPH_DONE = "\U000f012c"
 GLYPH_FAILED = "\U000f0026"
@@ -45,7 +41,7 @@ UPDATE_INTERVAL = 0.25
 
 
 def shown_size(size: float) -> tuple[str, str]:
-    value, unit = (size / UNITS["GiB"], "GiB") if size >= UNITS["GiB"] else (size / UNITS["MiB"], "MiB")
+    value, unit = (size / 1024**3, "GiB") if size >= 1024**3 else (size / 1024**2, "MiB")
     return (f"{value:.0f}" if value >= 10 else f"{max(value, 0.1):.1f}"), unit
 
 
@@ -148,6 +144,10 @@ def state_dir() -> str:
 
 def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tuple[int, str]:
     """Runs the command, following it in the toast. Returns its status and last words."""
+    # Not at the top: an install over SSH may have no OMARCHY_PATH, and doesn't get here.
+    sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
+    from pacman_progress import PacmanProgress, follow
+
     texts = {
         "starting": tr("install.starting"),
         "downloading": tr("install.downloading"),

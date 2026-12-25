@@ -67,6 +67,19 @@ grep -Fq -- '--progress|92|install.title Blender|--body-text|install.unpacking|'
   fail "a finished install shows its app, size on disk, and opens it" "$(tail -n 1 "$TEST_LOG")"
 pass "an install is followed in one notification, whatever pacman's language"
 
+# Chinese has a full-width colon, and a quick check may only be drawn once it is done.
+PYTHONPATH="$ROOT/default/omarchy" python3 -B - <<'PY' || fail "the reader takes in what pacman may draw"
+from pacman_progress import PacmanProgress
+
+progress = PacmanProgress()
+progress.feed("下载大小：  39.72 MiB")
+assert progress.total == 39.72 * 1024**2, progress.total
+for done, check in enumerate(("keys", "integrity", "files", "conflicts", "space"), 1):
+    progress.feed(f"(2/2) {check}  [####] 100%")
+    assert (progress.stage, progress.fraction) == ("verifying", done / 5), (check, progress.fraction)
+PY
+pass "the reader finds a Chinese total and counts checks that start out done"
+
 : >"$TEST_LOG"
 status=0
 "$ROOT/bin/omarchy-install-progress" --foreground "Foo's App" bash -c 'echo working; echo "error: no space left"; echo bye; exit 3' || status=$?
@@ -113,7 +126,8 @@ echo one >"$TEST_LOG.server"
 pass "a shell restarted by the install gets a card of its own"
 
 : >"$TEST_LOG"
-output=$(SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
+# Without a usable OMARCHY_PATH, which a command run over SSH may not have.
+output=$(OMARCHY_PATH="$tmp" SSH_CONNECTION=1 "$ROOT/bin/omarchy-install-progress" App echo installed)
 [[ $output == installed && ! -s $TEST_LOG ]] || fail "over SSH an install runs in the session that asked" "$output"
 pass "over SSH an install runs in the session that asked"
 

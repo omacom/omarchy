@@ -16,7 +16,7 @@ fi
 
 AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
 
-SELF_HOST=$(uname -n 2>/dev/null | tr '[:upper:]' '[:lower:]')
+SELF_HOST=$(circle_self_lan_host || uname -n | tr '[:upper:]' '[:lower:]')
 
 python3 - "$CIRCLE_CONFIG" "$SELF_HOST" "$TS_JSON" "$AVAHI_OUT" <<'PY'
 import json
@@ -66,8 +66,6 @@ self_ts_ip = first_ipv4(((ts.get("Self") or {}).get("TailscaleIPs")) or [])
 self_ts_dns = str((ts.get("Self") or {}).get("DNSName") or "").strip().lower().rstrip(".")
 if self_ts_dns:
     existing_names.add(self_ts_dns.split(".")[0])
-if self_short:
-    existing_names.add(self_short)
 
 candidates = []
 seen_short = set()
@@ -84,8 +82,6 @@ for node in ((ts.get("Peer") or {}).values()):
     if not short or not ip or ip == self_ts_ip:
         continue
     if short in existing_names or ip.lower() in existing_addrs or (dns and dns in existing_addrs):
-        continue
-    if host_name and host_name in existing_names:
         continue
     seen_short.add(short)
     if host_name:
@@ -114,7 +110,7 @@ for line in avahi_raw.splitlines():
     if not mdns_host.endswith(".local") or not ip:
         continue
     short = mdns_host[:-len(".local")].split(".")[0]
-    if not short or short in existing_names or short in seen_short:
+    if not short or short == self_short or short in existing_names or short in seen_short:
         continue
     if mdns_host in existing_addrs or ip.lower() in existing_addrs:
         continue

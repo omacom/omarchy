@@ -1,0 +1,12 @@
+[Unit]
+Description=Advertise SSH on the local network
+BindsTo=sshd.service
+PartOf=sshd.service
+After=sshd.service avahi-daemon.service
+ConditionPathExists=/usr/bin/avahi-publish-service
+
+[Service]
+ExecStart=/usr/bin/avahi-publish-service --no-fail %H _ssh._tcp 22
+User=avahi
+Restart=on-failure
+RestartSec=5
