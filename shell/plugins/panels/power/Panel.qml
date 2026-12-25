@@ -28,10 +28,7 @@ Panel {
   // icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
   readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
-  readonly property bool batteryPresent: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent)
-  }
+  readonly property bool batteryPresent: Model.isMachineBattery(UPower.displayDevice, upowerDeviceTypes())
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
   readonly property bool chargeLimitEnabled: root.activeChargeLimit === "on" || root.activeChargeLimit === "once"
   readonly property real chargeLimitFraction: Model.chargeLimitFraction(root.batteryInfo)
@@ -49,6 +46,13 @@ Panel {
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
       PendingCharge: UPowerDeviceState.PendingCharge
+    }
+  }
+
+  function upowerDeviceTypes() {
+    return {
+      Battery: UPowerDeviceType.Battery,
+      Unknown: UPowerDeviceType.Unknown
     }
   }
 
