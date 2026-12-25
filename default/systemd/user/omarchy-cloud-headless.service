@@ -1,0 +1,23 @@
+# Persistent headless Omarchy Cloud session for cloud VMs and remote servers.
+# Runs Hyprland in Omarchy Cloud mode over a virtual DRM device (vkms) under a
+# lingering user manager (loginctl enable-linger <user>), ready for gliff
+# connections without a local seat or display manager.
+[Unit]
+Description=Omarchy Cloud headless Hyprland session
+After=dbus.socket
+Requires=dbus.socket
+Conflicts=omarchy-hyprland.service wayland-wm@hyprland.desktop.service
+ConditionUser=!@system
+
+[Service]
+Type=simple
+Slice=session.slice
+ExecStart=/usr/bin/omarchy-system-session start-cloud
+ExecStopPost=-/usr/bin/omarchy-system-session cleanup-env
+ExecStopPost=-/usr/bin/rm -f %t/omarchy-cloud %t/omarchy-cloud-headless
+Restart=on-failure
+RestartSec=2
+KillMode=mixed
+
+[Install]
+WantedBy=default.target

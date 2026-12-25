@@ -561,6 +561,7 @@ visible_theme_commands=(
   omarchy-restart-helix
   omarchy-theme-set-hunk
   omarchy-theme-set-tiny
+  omarchy-theme-set-cloud
 )
 
 # Configs other apps read on their next refresh or launch: GTK, the browser

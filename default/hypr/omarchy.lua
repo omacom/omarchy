@@ -2,10 +2,16 @@
 
 require("default.hypr.helpers")
 local tiny = require("default.hypr.tiny")
+local cloud = require("default.hypr.cloud")
 local require_optional = require("default.hypr.require_optional")
 
+-- Full Omarchy: neither Tiny nor Cloud.
+function o.mega()
+  return not o.tiny() and not o.cloud()
+end
+
 -- Use Omarchy defaults, but don't edit these directly.
-if not o.tiny() then
+if o.mega() then
   require("default.hypr.autostart")
 end
 -- Before any monitor rule, so every one of them passes through it.
@@ -39,5 +45,6 @@ require_optional.module("omarchy.current.theme.hyprland")
 -- Lighter defaults for a session that renders on the CPU, over the theme's.
 require("default.hypr.software-rendering")
 
--- Tiny's lean look, over the theme's.
+-- Tiny's and Cloud's lean looks, over the theme's.
 tiny.apply()
+cloud.apply()

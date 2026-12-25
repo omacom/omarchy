@@ -1,0 +1,122 @@
+#!/bin/bash
+
+# omarchy:summary=Start a persistent headless Omarchy Cloud Hyprland session
+# omarchy:hidden=true
+
+set -euo pipefail
+
+export OMARCHY_CLOUD=1
+export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
+export HYPRLAND_NO_RT="${HYPRLAND_NO_RT:-1}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# Wait briefly for the DRM card if user linger starts ahead of
+# systemd-modules-load/udev on boot. When vkms is active and the user did not
+# pin AQ_DRM_DEVICES explicitly, pin it to the vkms card (preferring the udev
+# /dev/dri/vkms symlink when present) so firmware framebuffers
+# (simpledrm/Unknown-1) cannot hijack Hyprland.
+dri_dir=${OMARCHY_DRI_DIR:-/dev/dri}
+sys_root=${OMARCHY_SYS_ROOT:-/sys}
+vkms_conf=${OMARCHY_VKMS_CONF:-/etc/modules-load.d/vkms.conf}
+wait_limit=${OMARCHY_CLOUD_DRM_WAIT_SECONDS:-5}
+
+find_vkms_card() {
+  local card name target
+  if [[ -e $dri_dir/vkms ]]; then
+    printf '%s/vkms\n' "$dri_dir"
+    return 0
+  fi
+  for card in "$sys_root"/class/drm/card[0-9]*; do
+    name=${card##*/}
+    [[ $name == *-* || ! -e $dri_dir/$name ]] && continue
+    target=$(readlink "$card/device" 2>/dev/null || true)
+    if [[ ${target##*/} == vkms* ]] || grep -qi 'vkms' "$card/device/uevent" 2>/dev/null; then
+      printf '%s/%s\n' "$dri_dir" "$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
+connected_output_for_card() {
+  local dev resolved card_name connector status_file
+  dev=$1
+  resolved=$(readlink -f "$dev" 2>/dev/null || printf '%s' "$dev")
+  card_name=${resolved##*/}
+  for status_file in "$sys_root"/class/drm/"$card_name"-*/status; do
+    [[ -r $status_file ]] || continue
+    if [[ $(<"$status_file") == "connected" ]]; then
+      connector=${status_file%/status}
+      connector=${connector##*/}
+      printf '%s\n' "${connector#"$card_name"-}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+has_drm_card() {
+  local card
+  for card in "$dri_dir"/card*; do
+    [[ -e $card ]] && return 0
+  done
+  return 1
+}
+
+expect_vkms() {
+  [[ -d $sys_root/module/vkms || -e $vkms_conf || -e $dri_dir/vkms ]]
+}
+
+drm_ready() {
+  if [[ -n ${AQ_DRM_DEVICES:-} ]]; then
+    [[ -e ${AQ_DRM_DEVICES%%:*} ]]
+  elif expect_vkms; then
+    find_vkms_card >/dev/null
+  else
+    has_drm_card
+  fi
+}
+
+waited=0
+while ! drm_ready && (( waited < wait_limit * 10 )); do
+  sleep 0.1
+  (( waited += 1 ))
+done
+
+vkms_card=$(find_vkms_card || true)
+if [[ -z ${AQ_DRM_DEVICES:-} && -z $vkms_card ]] && expect_vkms; then
+  echo "omarchy-cloud-headless: vkms did not become ready under $dri_dir" >&2
+  exit 1
+fi
+if [[ -z ${AQ_DRM_DEVICES:-} && -n $vkms_card ]]; then
+  export AQ_DRM_DEVICES="$vkms_card"
+fi
+
+# Export the connected output name (e.g. Virtual-1, or Virtual-2 when another
+# virtual GPU loaded first) when Hyprland is pinned to vkms so cloud.lua
+# applies a crisp 1080p scale-1 default without probing sysfs itself.
+if [[ -z ${OMARCHY_CLOUD_OUTPUT:-} && -n $vkms_card && -n ${AQ_DRM_DEVICES:-} ]] &&
+   [[ $(readlink -f "${AQ_DRM_DEVICES%%:*}" 2>/dev/null || printf '%s' "${AQ_DRM_DEVICES%%:*}") == "$(readlink -f "$vkms_card" 2>/dev/null || printf '%s' "$vkms_card")" ]]; then
+  if cloud_output=$(connected_output_for_card "$vkms_card"); then
+    export OMARCHY_CLOUD_OUTPUT="$cloud_output"
+  fi
+fi
+
+if ! drm_ready && ! has_drm_card; then
+  echo "omarchy-cloud-headless: no DRM card under $dri_dir (is the vkms kernel module loaded?)" >&2
+fi
+
+# Mark this session as Cloud so omarchy-theme-set-cloud, omarchy-restart-shell,
+# omarchy-system-session, and omarchy-notification-send recognize it without a
+# login session wrapper.
+mkdir -p "$XDG_RUNTIME_DIR"
+touch "$XDG_RUNTIME_DIR/omarchy-cloud" "$XDG_RUNTIME_DIR/omarchy-cloud-headless"
+
+# Finalize freshly cloud-init-created users once: seeds the default theme,
+# passwordless keyring, agent skill symlinks, and marks shipped migrations done
+# so `omarchy update` never replays desktop migrations onto a cloud VM.
+if ! omarchy-done check finalize-user; then
+  OMARCHY_THEME_HEADLESS=1 omarchy-provision-user --first-install >/dev/null || true
+fi
+
+exec Hyprland

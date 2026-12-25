@@ -6,6 +6,9 @@
 
 set -uo pipefail
 
+# Tiny and Cloud run no notification server; fail immediately instead of polling.
+omarchy-mega || exit 1
+
 timeout=${1:-10}
 
 # Restore the desktop user's runtime directory for callers outside the session.
