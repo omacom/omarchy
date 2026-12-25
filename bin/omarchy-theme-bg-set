@@ -11,6 +11,7 @@ fi
 
 BACKGROUND="$(realpath "$1")"
 CURRENT_BACKGROUND_LINK="$HOME/.local/state/omarchy/current/background"
+THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 
 if [[ ! -f $BACKGROUND ]]; then
   echo "File does not exist: $BACKGROUND" >&2
@@ -18,8 +19,12 @@ if [[ ! -f $BACKGROUND ]]; then
 fi
 
 # A theme switch repoints the background too, so the two take turns.
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
-flock 9
+exec 9>"$THEME_SET_LOCK" || exit 1
+if ! flock -w 10 9; then
+  echo "Could not acquire the theme lock at $THEME_SET_LOCK within 10 seconds." >&2
+  echo "Retry after the lock holder exits. Wallpaper scripts should let Omarchy acquire this lock." >&2
+  exit 1
+fi
 
 INTRO=$(omarchy-theme-bg-boot-intro --resolve-enabled "$BACKGROUND")
 
