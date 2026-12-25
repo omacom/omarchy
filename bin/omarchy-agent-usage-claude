@@ -363,11 +363,9 @@ def merge_stats(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------- limits
 
 
-# The access token, its expiry, and the display-safe plan label from the
-# CLI's login. Nothing else leaves the credential store: the token goes
-# nowhere but the Authorization header of the limits probe, and only the
-# plan label may travel into the printed record.
-def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
+# None means a refresh token exists but its expiry is unknown.
+# Only the access token goes to the limits probe.
+def oauth_login(claude_dir: Path) -> tuple[str, int, int | None, str]:
   login = read_json(claude_dir / ".credentials.json").get("claudeAiOauth")
   if not isinstance(login, dict):
     return "", 0, 0, ""
@@ -378,10 +376,15 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
   if not re.search(r"max_(\d+x)", tier, re.IGNORECASE):
     tier = str(login.get("rateLimitTier") or "")
   plan = plan_label(tier, str(login.get("subscriptionType") or ""))
+  refresh_token = login.get("refreshToken")
+  refresh_expiry = login.get("refreshTokenExpiresAt")
+  refresh_expires_at_ms = 0
+  if isinstance(refresh_token, str) and refresh_token:
+    refresh_expires_at_ms = None if refresh_expiry is None else number(refresh_expiry)
   return (
     str(login.get("accessToken") or ""),
     number(login.get("expiresAt")),
-    number(login.get("refreshTokenExpiresAt")),
+    refresh_expires_at_ms,
     plan,
   )
 
@@ -594,7 +597,7 @@ def probe_limits(access_token: str) -> dict[str, Any]:
   return {"ok": True, "limits": limits}
 
 
-def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int, force: bool, cache_name: str = "claude-limits.json") -> dict[str, Any]:
+def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms: int | None, force: bool, cache_name: str = "claude-limits.json") -> dict[str, Any]:
   # `live` says the numbers came from Anthropic just now (or within the reuse
   # window) rather than from a cache kept past a failed or impossible probe.
   # `fetchedAtMs` says when they were measured, so a stale account can say
@@ -620,19 +623,15 @@ def collect_limits(access_token: str, expires_at_ms: int, refresh_expires_at_ms:
     result["limits"] = fallback
     result["usageStatusText"] = "Waiting for auth"
     return result
-  if expires_at_ms > 0 and expires_at_ms <= time.time() * 1000:
+  now_ms = time.time() * 1000
+  if 0 < expires_at_ms <= now_ms:
     result["limits"] = fallback
-    # A lapsed access token is routine, not a sign-out: it lives about eight
-    # hours, and the CLI mints a new one from the refresh token the next time
-    # it runs. Only a lapsed *refresh* token is a sign-in a person must redo,
-    # and saying so either way sends people to `claude auth login` nightly --
-    # which does not restore anything the CLI would not have restored itself.
-    if refresh_expires_at_ms > time.time() * 1000:
+    if refresh_expires_at_ms is None or refresh_expires_at_ms > now_ms:
       result["usageStatusText"] = "Limits paused"
       result["authHelpText"] = (
         "Claude Code's access token has lapsed"
         + (" — showing the last known limits." if fallback else ".")
-        + " Start Claude Code to refresh it; signing in again is not needed."
+        + " Start Claude Code to refresh it."
       )
       return result
     result["usageStatusText"] = "Sign-in expired"
