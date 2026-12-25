@@ -28,12 +28,13 @@ else
   exit 1
 fi
 
-if [[ -e $vibes/$name ]]; then
+if [[ -e $vibes/$name || -L $vibes/$name ]]; then
   echo "~/Games/vibes/$name already exists: give the copy another name, like omarchy-games-vibes-copy $game $name-2" >&2
   exit 1
 fi
 
 mkdir -p "$vibes"
-cp -r "$source" "$vibes/$name"
+# Follow a linked game directory, but leave links inside the game alone.
+cp -rH "$source" "$vibes/$name"
 chmod -R u+w "$vibes/$name"
 echo "Copied $game to ~/Games/vibes/$name"

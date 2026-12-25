@@ -8,6 +8,8 @@ status=0
 
 for game in ~/Games/vibes/*; do
   [[ ! -L $game && -d $game/.git ]] || continue
+  branch=$(git -C "$game" symbolic-ref --quiet --short HEAD) || continue
+  git -C "$game" config --get "branch.$branch.merge" >/dev/null || continue
   echo "Updating: $(basename "$game")"
   git -C "$game" pull || status=1
   # Even a pull that fails can bring in the repository's symlinks.
