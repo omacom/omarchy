@@ -49,6 +49,20 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// Escalate visual urgency only while discharging (including sustained drain on
+// an underpowered charger once the charge rate settles): warning at UPower's
+// PercentageLow (20%), urgent at Omarchy's low-battery threshold (10%).
+function batteryAlertLevel(device, onBattery, states, rateFresh) {
+  var d = device || {}
+  var s = states || {}
+  var draining = onBattery || (rateFresh !== false && s.Discharging !== undefined && d.state === s.Discharging)
+  if (!d.isPresent || !draining || typeof d.percentage !== "number" || !isFinite(d.percentage)) return "none"
+  var pct = Math.round(batteryFraction(d) * 100)
+  if (pct <= 10) return "urgent"
+  if (pct <= 20) return "warning"
+  return "none"
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
@@ -248,6 +262,7 @@ if (typeof module !== "undefined") {
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
+    batteryAlertLevel: batteryAlertLevel,
     chargeThresholdActive: chargeThresholdActive,
     batteryIcon: batteryIcon,
     modeLabel: modeLabel,
