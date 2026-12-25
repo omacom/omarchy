@@ -20,12 +20,13 @@ cat >"$stub_bin/hyprctl" <<'SH'
 #!/bin/bash
 
 if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
+  internal=${OMARCHY_TEST_INTERNAL_OUTPUT:-eDP-1}
   other=""
   [[ -n ${OMARCHY_TEST_OTHER_OUTPUT:-} ]] && other=$(printf ',{"name":"%s","disabled":false,"scale":1}' "$OMARCHY_TEST_OTHER_OUTPUT")
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
-    printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
+    printf '[{"name":"%s","disabled":true,"scale":null}%s]' "$internal" "$other"
   else
-    printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    printf '[{"name":"%s","disabled":false,"scale":%s}%s]' "$internal" "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
   fi
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
@@ -46,11 +47,6 @@ SH
 cat >"$stub_bin/omarchy-hyprland-monitor-internal-mirror" <<'SH'
 #!/bin/bash
 exit 0
-SH
-
-cat >"$stub_bin/omarchy-hyprland-monitor-laptop" <<'SH'
-#!/bin/bash
-echo eDP-1
 SH
 
 cat >"$stub_bin/omarchy-hyprland-monitor-external-active" <<'SH'
@@ -175,6 +171,21 @@ pass "clamshell recovery uses remembered internal scale"
 # Recovery of a panel that is off, under an auto config with nothing
 # remembered, still needs a number: the historical default 2.
 expect_sync "clamshell recovery falls back to the default scale" off - 'scale = 2' <<<"$auto_config"
+
+foldable_config='hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.25 })'
+OMAMOBILE_MONITOR_HANDOFF=1 OMARCHY_TEST_INTERNAL_OUTPUT=DSI-1 OMARCHY_TEST_OTHER_OUTPUT=DSI-2 \
+  expect_sync "idle wake leaves the managed cover scale alone while the inner panel is active" off - '!scale = ' <<<"$foldable_config"
+OMAMOBILE_MONITOR_HANDOFF=0 OMARCHY_TEST_INTERNAL_OUTPUT=DSI-1 OMARCHY_TEST_OTHER_OUTPUT=DSI-2 \
+  expect_sync "idle wake applies the cover scale without enabling it when handoff is off" off - 'scale = 1.25' '!disabled = false' <<<"$foldable_config"
+
+for panel in DSI-1 DSI-2; do
+  OMAMOBILE_MONITOR_HANDOFF=1 OMARCHY_TEST_INTERNAL_OUTPUT=$panel \
+    expect_sync "clamshell recovery leaves $panel off during a managed fold" off - '!disabled = false' <<<"$auto_config"
+  OMAMOBILE_MONITOR_HANDOFF=0 OMARCHY_TEST_INTERNAL_OUTPUT=$panel \
+    expect_sync "clamshell recovery re-enables $panel without a managed fold" off - 'disabled = false' <<<"$auto_config"
+done
+OMAMOBILE_MONITOR_HANDOFF=1 \
+  expect_sync "clamshell recovery still re-enables a laptop panel with fold handoff enabled" off - 'disabled = false' <<<"$auto_config"
 
 expect_sync "clamshell recovery uses configured internal monitor rule" off - 'position = "0x0"' 'scale = 1.25' <<<"$internal_config"
 
