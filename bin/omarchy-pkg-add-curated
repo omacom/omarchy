@@ -1,0 +1,62 @@
+#!/bin/bash
+
+# omarchy:summary=Install packages, without a password for the ones Omarchy curates
+# omarchy:args=<packages...>
+# omarchy:hidden=true
+
+# What the menus offer by name comes from signed repositories, so installing it
+# asks for no password at the machine: the polkit action
+# org.omarchy.pkg-add-curated allows the active local session. Run as root, this
+# installs only what the root-owned list below names, so a caller can name a
+# package there, never choose one. Anything else needs the password, as with
+# omarchy-pkg-add.
+#
+# Polkit is what tells the machine's own session from an SSH one, so it is asked
+# first, even in a terminal. Where it wants a password, as over SSH, sudo asks in
+# the terminal instead of pkexec, whose own terminal prompt fails even with the
+# right password (polkit 128, https://github.com/polkit-org/polkit/issues/686).
+
+packaged=/usr/bin/omarchy-pkg-add-curated
+list=/usr/share/omarchy/default/omarchy/curated.packages
+
+curated() {
+  local package
+
+  for package in "$@"; do
+    if [[ ! $package =~ ^[a-z0-9][a-z0-9+._-]*$ ]] || ! /usr/bin/grep -qxF -- "$package" "$list" 2>/dev/null; then
+      echo "omarchy-pkg-add-curated: '$package' is not one of Omarchy's curated packages" >&2
+      return 1
+    fi
+  done
+}
+
+if (( $# == 0 )); then
+  echo "Usage: omarchy-pkg-add-curated <packages...>" >&2
+  exit 1
+fi
+
+if (( EUID == 0 )); then
+  curated "$@" || exit 1
+  exec /usr/bin/pacman -S --noconfirm --needed -- "$@"
+fi
+
+if omarchy-pkg-present "$@"; then
+  exit 0
+fi
+
+# A checkout linked before the package that ships the list has landed has nothing
+# to match yet, so it installs the way anything else does.
+if [[ -x $packaged ]] && curated "$@" 2>/dev/null; then
+  install=("$packaged" "$@")
+else
+  install=(/usr/bin/pacman -S --noconfirm --needed -- "$@")
+fi
+
+# With no terminal to ask in, polkit asks in its dialog.
+if [[ -t 0 ]] && ! { [[ ${install[0]} == "$packaged" ]] && pkcheck --action-id org.omarchy.pkg-add-curated --process $$ &>/dev/null; }; then
+  sudo "${install[@]}" || exit
+else
+  pkexec "${install[@]}" || exit
+fi
+
+omarchy-pkg-present "$@"
