@@ -191,6 +191,6 @@ ShellRoot {
     interval: 100
     running: true
     repeat: true
-    onTriggered: test.steps[test.step++]()
+    onTriggered: if (!panel.testRowsUpdate.running) test.steps[test.step++]()
   }
 }

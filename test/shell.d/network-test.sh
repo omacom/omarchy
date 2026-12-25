@@ -246,8 +246,8 @@ assertDeepEqual(
     { ssid: 'Gone', connected: false, known: false, signal: 70 },
     { ssid: 'Weak', connected: false, known: false, signal: 30 }
   ]).map(row => row.ssid + ':' + row.signal),
-  ['Known:5', 'Strong:80', 'Weak:30', 'Fresh:99'],
-  'network holds the wifi rows on screen in place, with their signal, while a passphrase prompt is open'
+  ['Known:5', 'Strong:10', 'Weak:90', 'Fresh:99'],
+  'network holds the wifi rows on screen in place while their signal keeps updating'
 )
 assertDeepEqual(
   network.sortWifiRows([
