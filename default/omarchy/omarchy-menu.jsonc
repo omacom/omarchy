@@ -192,7 +192,7 @@
   "trigger.capture.screenshot": {"icon":"","label":"Screenshot","action":"omarchy-capture-screenshot"},
   // An update installs this file before the commands. Before 4.5, screenrecording
   // ignored --status and started a recording, but -process did not exist yet.
-  "trigger.capture.screenrecord.stop": {"icon":"","label":"Stop Screenrecording","when":"omarchy-capture-screenrecording-process && omarchy-capture-screenrecording --status","action":"omarchy-capture-screenrecording --stop-recording"},
+  "trigger.capture.screenrecord.stop": {"icon":"","label":"Stop Screenrecording","when":"omarchy-cmd-present omarchy-capture-screenrecording-process && omarchy-capture-screenrecording --status","action":"omarchy-capture-screenrecording --stop-recording"},
   "trigger.capture.screenrecord": {"icon":"","label":"Screenrecord","searchTerms":["record","recording"]},
   "trigger.capture.text": {"icon":"󰴑","label":"Text","searchTerms":["ocr"],"action":"omarchy-capture-text"},
   "trigger.capture.qr": {"icon":"󰐲","label":"QR Code","action":"omarchy-capture-qr"},
