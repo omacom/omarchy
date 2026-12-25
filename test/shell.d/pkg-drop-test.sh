@@ -341,7 +341,7 @@ rocm_queue="$test_tmp/rocm.queue"
 : >"$rocm_queue"
 OMARCHY_PCI_DEVICES_PATH="$rocm_pci_amd" OMARCHY_PKG_QUEUE_FILE="$rocm_queue" \
   PATH="$hw_x86_bin:$ROOT/bin:$PATH" bash -euo pipefail -c 'source "$1"' bash "$ROOT/install/hardware/amd/rocm.sh"
-[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi rocm-smi-lib " ]] ||
+[[ $(tr '\n' ' ' <"$rocm_queue") == "rocminfo amdsmi " ]] ||
   fail "amd/rocm.sh queues ROCm GPU tools on x86_64 AMD GPU" "$(cat "$rocm_queue")"
 
 : >"$rocm_queue"
