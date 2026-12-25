@@ -1,0 +1,34 @@
+KEEP_FREEZE=false
+FREEZE_PID=""
+CURSOR_HIDDEN_BY_CAPTURE=false
+
+# A software pointer can land in both the frozen frame and grim's final crop.
+restore_cursor() {
+  [[ $CURSOR_HIDDEN_BY_CAPTURE == "true" ]] || return 0
+  hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 && CURSOR_HIDDEN_BY_CAPTURE=false
+}
+
+hide_cursor() {
+  [[ $(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool') == "false" ]] || return 0
+  CURSOR_HIDDEN_BY_CAPTURE=true
+  hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1
+  # Let the compositor present a frame without the pointer.
+  sleep 0.3
+}
+
+cleanup_freeze() {
+  restore_cursor
+  [[ $KEEP_FREEZE == "true" ]] && return
+  [[ -n $FREEZE_PID ]] && kill "$FREEZE_PID" 2>/dev/null
+}
+
+# Keep the frozen overlay alive through grim so the crop matches the selection.
+freeze_screen() {
+  trap cleanup_freeze EXIT
+
+  hide_cursor
+  hyprpicker -r -z >/dev/null 2>&1 &
+  FREEZE_PID=$!
+  sleep .1
+  restore_cursor
+}

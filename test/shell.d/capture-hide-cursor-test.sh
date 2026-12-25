@@ -6,52 +6,55 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+export CALLS="$test_tmp/calls"
+export PATH="$test_tmp:$PATH"
+export XDG_RUNTIME_DIR="$test_tmp"
 
-mkdir -p "$test_tmp/bin"
-cat >"$test_tmp/bin/hyprctl" <<'SH'
+cat >"$test_tmp/hyprctl" <<'SH'
 #!/bin/bash
 case $1 in
   getoption) printf '{"bool": %s}\n' "${INVISIBLE:-false}" ;;
-  eval) printf '%s\n' "$2" >>"${CALLS:?}" ;;
-  monitors) echo '[]' ;;
+  eval) echo "$2" >>"$CALLS" ;;
+  monitors) echo '[{"focused":true,"x":0,"y":0,"width":1280,"height":800,"scale":1}]' ;;
 esac
 SH
-printf '#!/bin/bash\necho hyprpicker >>"${CALLS:?}"\n' >"$test_tmp/bin/hyprpicker"
-# Cancelling the selection ends each script right after the freeze.
-printf '#!/bin/bash\nexit 1\n' >"$test_tmp/bin/slurp"
-# The settle after starting hyprpicker waits for its stub, so the order holds on a loaded machine.
-cat >"$test_tmp/bin/sleep" <<'SH'
-#!/bin/bash
-[[ $1 == ".1" ]] || exit 0
-for _ in {1..500}; do
-  grep -q hyprpicker "${CALLS:?}" && exit 0
-  /bin/sleep .01
+printf '#!/bin/bash\necho hyprpicker >>"$CALLS"\n' >"$test_tmp/hyprpicker"
+printf '#!/bin/bash\necho slurp >>"$CALLS"\necho "1,1 10x10"\n' >"$test_tmp/slurp"
+printf '#!/bin/bash\necho grim >>"$CALLS"\n' >"$test_tmp/grim"
+for cmd in tesseract zbarimg wl-copy omarchy-notification-send omarchy-i18n; do
+  printf '#!/bin/bash\necho ok\n' >"$test_tmp/$cmd"
 done
-SH
-chmod +x "$test_tmp/bin"/*
-export CALLS="$test_tmp/calls"
-export PATH="$test_tmp/bin:$PATH"
+chmod +x "$test_tmp"/*
 
-run() {
-  : >"$CALLS"
-  XDG_RUNTIME_DIR="$test_tmp" "$ROOT/bin/$1" "${@:2}" >/dev/null 2>&1 || true
+# Join the background picker stub at the settle point so its log entry is ordered.
+sleep() {
+  [[ -z $! ]] || wait "$!"
+  echo "sleep $1" >>"$CALLS"
 }
+export -f sleep
 
 hidden='hl.config({ cursor = { invisible = true } })'
 shown='hl.config({ cursor = { invisible = false } })'
+for mode in text qr region; do
+  script="$ROOT/bin/omarchy-capture-$mode"
+  expected=$(printf '%s\n' "$hidden" "sleep 0.3" hyprpicker "sleep .1" "$shown" slurp)
+  if [[ $mode != "region" ]]; then
+    expected+=$'\n'$(printf '%s\n' "$hidden" "sleep 0.3" grim "$shown")
+  fi
 
-for script in omarchy-capture-text omarchy-capture-qr "omarchy-capture-region region"; do
-  read -r name mode <<<"$script"
-  run "$name" $mode
-  [[ $(head -n 3 "$CALLS") == "$hidden"$'\n'hyprpicker$'\n'"$shown" ]] ||
-    fail "$name hides the pointer around the freeze" "$(cat "$CALLS")"
+  : >"$CALLS"
+  "$script" region >/dev/null
+  [[ $(<"$CALLS") == "$expected" ]] || fail "$mode hides the pointer only for each grab" "$(<"$CALLS")"
 
-  INVISIBLE=true run "$name" $mode
-  [[ $(cat "$CALLS") != *"$shown"* ]] ||
-    fail "$name leaves an already hidden pointer hidden" "$(cat "$CALLS")"
+  for state in true null; do
+    : >"$CALLS"
+    INVISIBLE=$state "$script" region >/dev/null
+    [[ $(<"$CALLS") != *hl.config* ]] || fail "$mode changed a hidden or unknown pointer" "$(<"$CALLS")"
+  done
 done
-pass "capture hides the pointer around the freeze and restores it"
+pass "capture waits for the hidden pointer before each grab and restores it for selection"
 
-run omarchy-capture-region fullscreen
-[[ ! -s $CALLS ]] || fail "a fullscreen capture leaves the pointer setting alone" "$(cat "$CALLS")"
+: >"$CALLS"
+"$ROOT/bin/omarchy-capture-region" fullscreen >/dev/null
+[[ ! -s $CALLS ]] || fail "a fullscreen capture leaves the pointer setting alone" "$(<"$CALLS")"
 pass "a fullscreen capture leaves the pointer setting alone"

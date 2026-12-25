@@ -4,27 +4,15 @@
 # omarchy:group=capture
 # omarchy:examples=omarchy capture text
 
-# Keep hyprpicker alive until after grim captures so the screenshot sees the
-# frozen overlay rather than live content shifting during teardown.
-CURSOR_INVISIBLE_BEFORE=""
-cleanup_freeze() {
-  [[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
-  [[ -n $PID ]] && kill $PID 2>/dev/null
-}
-trap cleanup_freeze EXIT
-
-CURSOR_INVISIBLE_BEFORE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool')
-hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1 || true
-sleep 0.3
-hyprpicker -r -z >/dev/null 2>&1 &
-PID=$!
-sleep .1
-[[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
+source "$OMARCHY_PATH/default/bash/capture-freeze"
+freeze_screen
 SELECTION=$(slurp 2>/dev/null)
 
 [[ -z $SELECTION ]] && exit 0
 
+hide_cursor
 TEXT=$(grim -g "$SELECTION" - | tesseract stdin stdout --oem 1 --psm 6 -l "${OMARCHY_OCR_LANGS:-eng}" --dpi 300 -c preserve_interword_spaces=1 2>/dev/null) || exit 1
+restore_cursor
 
 [[ -z $TEXT ]] && exit 1
 

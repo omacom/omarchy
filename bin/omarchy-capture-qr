@@ -4,29 +4,17 @@
 # omarchy:group=capture
 # omarchy:examples=omarchy capture qr
 
-# Keep hyprpicker alive until after grim captures so the screenshot sees the
-# frozen overlay rather than live content shifting during teardown.
-CURSOR_INVISIBLE_BEFORE=""
-cleanup_freeze() {
-  [[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
-  [[ -n $PID ]] && kill $PID 2>/dev/null
-}
-trap cleanup_freeze EXIT
-
-CURSOR_INVISIBLE_BEFORE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool')
-hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1 || true
-sleep 0.3
-hyprpicker -r -z >/dev/null 2>&1 &
-PID=$!
-sleep .1
-[[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
+source "$OMARCHY_PATH/default/bash/capture-freeze"
+freeze_screen
 SELECTION=$(slurp 2>/dev/null)
 
 [[ -z $SELECTION ]] && exit 0
 
 # Decode QR codes only. Leaving the other symbologies enabled lets dense screen
 # content false-positive as an EAN or Code 39 barcode and take over the clipboard.
+hide_cursor
 RESULT=$(grim -g "$SELECTION" - | zbarimg -q --raw -Sdisable -Sqrcode.enable - 2>/dev/null)
+restore_cursor
 
 if [[ -z $RESULT ]]; then
   omarchy-notification-send -g 󰐲 -u critical "$(omarchy-i18n capture.qrNone)" "$(omarchy-i18n capture.qrHelp)"
