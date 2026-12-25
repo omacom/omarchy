@@ -198,6 +198,14 @@ Item {
     return item ? DesktopEntries.byId(item.key) : null
   }
 
+  // What an app is called, as the app grid names it: its desktop entry's
+  // name, or the id it was matched by when nothing names it.
+  function nameFor(item) {
+    var entry = entryFor(item)
+    if (entry && root.appLibrary) return root.appLibrary.entryName(entry)
+    return item ? String(item.key || "") : ""
+  }
+
   function iconFor(item) {
     var entry = entryFor(item)
     var candidates = DockModel.iconCandidates(entry ? entry.icon : "", item ? item.key : "")
