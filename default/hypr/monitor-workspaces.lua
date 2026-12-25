@@ -368,6 +368,12 @@ local function reclaim(monitor, id)
   if away then
     local monitors = connected()
     settle(away, monitors, assign(monitors))
+
+    -- Settling can take focus, and Hyprland recreates an empty workspace that
+    -- disappeared during the move on whichever monitor is focused.
+    if not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
   end
 end
 
