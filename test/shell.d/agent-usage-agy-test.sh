@@ -62,12 +62,12 @@ agy_payload = json.dumps({
 machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
 record, http = agy({})
 expect("agy CLI supplies grouped Gemini and Claude & GPT windows (including untouched 0% buckets) with zero direct HTTP calls",
-       ([(w["title"], w.get("group"), round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
+       ([(w["title"], w.get("group"), bool(w.get("secondary")), round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([
-         ("Gemini Session", "Gemini", 0.06, reset_early),
-         ("Gemini Weekly", "Gemini", 0.52, reset_week),
-         ("Claude & GPT Session", "Claude & GPT", 0.0, ""),
-         ("Claude & GPT Weekly", "Claude & GPT", 0.815, reset_3p),
+         ("Gemini Session", "Gemini", False, 0.06, reset_early),
+         ("Gemini Weekly", "Gemini", False, 0.52, reset_week),
+         ("Claude & GPT Session", "Claude & GPT", True, 0.0, ""),
+         ("Claude & GPT Weekly", "Claude & GPT", True, 0.815, reset_3p),
        ], []), record)
 
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
@@ -180,8 +180,8 @@ gemini_only_payload = json.dumps({
 agy_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{gemini_only_payload}'\n")
 record, http = agy({})
 expect("disabled 3rd-party buckets leave Gemini with plain ungrouped windows",
-       [(w["title"], "group" in w, round(w["percent"], 2)) for w in record["limits"]],
-       [("Session", False, 0.1), ("Weekly", False, 0.2)], record)
+       [(w["title"], "group" in w, "secondary" in w, round(w["percent"], 2)) for w in record["limits"]],
+       [("Session", False, False, 0.1), ("Weekly", False, False, 0.2)], record)
 
 markup_group_payload = json.dumps({
   "status": "SUCCESS",

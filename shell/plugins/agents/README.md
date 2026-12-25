@@ -392,7 +392,8 @@ It is the exact complement of the provider collectors: a provider id another col
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
   urgent when any account new sessions use is at 90% of one of its rows, or
   a prepaid balance is down to its last 10%. A model-scoped allowance drawn
-  as a tick on a row (Claude's Fable Weekly) never lights it.
+  as a tick on a row (Claude's Fable Weekly) or a secondary quota pool
+  (Antigravity's Claude & GPT) never lights it while primary quota remains.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
   does something, row by row: the hero's button, each line's star, a local
   model's update, share, and play or pause, sparkles (or make icons once

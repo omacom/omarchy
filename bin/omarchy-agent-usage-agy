@@ -312,6 +312,7 @@ def extract_limits(data):
         "label": title,
         "title": title,
         "group": short,
+        "secondary": True,
         "percent": used(bucket),
         "resetsAt": reset_of(bucket),
       })
