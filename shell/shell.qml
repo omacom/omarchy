@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "Commons/ShellConfigModel.js" as ShellConfigModel
 
 ShellRoot {
   id: shell
@@ -97,6 +98,7 @@ ShellRoot {
   property var shellConfig: builtinShellConfig
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
+  property bool userConfigLoaded: false
   property bool pluginReloading: false
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
@@ -126,19 +128,15 @@ ShellRoot {
     // Decide which source is canonical: a valid user shell.json overrides
     // defaults entirely; otherwise fall back to defaults. We do not deep-merge.
     var defaults = Util.isPlainObject(defaultsConfig) ? defaultsConfig : builtinShellConfig
-    var user = null
     var userText = userConfigFile.text() || ""
-    if (userText.trim()) {
-      try {
-        var parsed = JSON.parse(userText)
-        if (Util.isPlainObject(parsed) && parsed.version === 1) user = parsed
-        else if (Util.isPlainObject(parsed)) console.warn("shell.json missing version: 1, using defaults")
-      } catch (e) {
-        console.warn("shell.json parse failed, using defaults:", e)
-      }
-    }
-    userConfigUnreadable = !!userText.trim() && !user
-    shellConfig = user || defaults
+    var result = ShellConfigModel.resolveShellConfig(userText, defaults, shellConfig, userConfigLoaded)
+    if (result.unreadable && userText.trim())
+      console.warn("shell.json unreadable or missing version: 1, using defaults")
+    else if (result.unreadable)
+      console.warn("shell.json read empty after a valid load, preserving active config")
+    userConfigLoaded = result.hadValidUserConfig
+    userConfigUnreadable = result.unreadable
+    shellConfig = result.config
   }
 
   function loadDefaults(raw) {
@@ -202,7 +200,14 @@ ShellRoot {
     atomicWrites: true
     printErrors: false
     onLoaded: shell.applyShellConfig()
-    onLoadFailed: function(error) { shell.applyShellConfig() }
+    onLoadFailed: function(error) {
+      if (shell.userConfigLoaded) {
+        shell.userConfigUnreadable = true
+        console.warn("shell.json load failed after a valid load: " + error + ", preserving active config")
+        return
+      }
+      shell.applyShellConfig()
+    }
     onFileChanged: reload()
   }
 
