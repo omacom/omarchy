@@ -280,6 +280,7 @@ PanelWindow {
     window.dragIndex = -1
     window.dropIndex = -1
     window.dragOffset = 0
+    if (window.autohide) hideTimer.restart()
   }
 
   function closeMenu() {
@@ -356,15 +357,33 @@ PanelWindow {
   }
 
   onAutohideChanged: window.revealed = false
+  onRevealedChanged: if (!revealed) touchHideTimer.stop()
+
+  function anySlotPressed() {
+    for (var i = 0; i < slots.children.length; i++) {
+      if (slots.children[i].pressed) return true
+    }
+    return false
+  }
+
+  function hideIfIdle() {
+    if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen && !window.anySlotPressed()) window.revealed = false
+  }
 
   Timer {
     id: hideTimer
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
-    onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
-    }
+    onTriggered: window.hideIfIdle()
   }
+
+  Timer {
+    id: touchHideTimer
+    interval: 3000
+    onTriggered: window.hideIfIdle()
+  }
+
+  readonly property int edgeDepth: (window.gap + Style.spacing.xxs) * 2
 
   // The zone that brings an auto-hidden dock back and keeps it out. Tucked, it
   // is a strip along the screen edge, running past both ends of the dock so a
@@ -375,7 +394,7 @@ PanelWindow {
     id: edgeTrigger
 
     readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
-    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int depth: window.tucked ? window.edgeDepth : window.gap + window.slotSize + margin
     readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
     x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
@@ -385,9 +404,34 @@ PanelWindow {
 
     HoverHandler {
       id: edgeHover
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
       onHoveredChanged: {
         if (hovered) window.revealed = true
-        else hideTimer.restart()
+        else if (!touchHideTimer.running) hideTimer.restart()
+      }
+    }
+  }
+
+  // Keep a second tap at the screen edge above the revealed app slots.
+  Item {
+    z: 1
+    enabled: window.autohide
+    x: window.position === "right" ? window.width - width : edgeTrigger.x
+    y: window.position === "bottom" ? window.height - height : edgeTrigger.y
+    width: window.vertical ? window.edgeDepth : edgeTrigger.width
+    height: window.vertical ? edgeTrigger.height : window.edgeDepth
+
+    TapHandler {
+      acceptedDevices: PointerDevice.TouchScreen
+      gesturePolicy: TapHandler.ReleaseWithinBounds
+      onTapped: {
+        if (window.revealed && touchHideTimer.running) {
+          window.revealed = false
+        } else {
+          window.revealed = true
+          hideTimer.stop()
+          touchHideTimer.restart()
+        }
       }
     }
   }
@@ -448,6 +492,7 @@ PanelWindow {
 
   Item {
     id: body
+    enabled: window.contentShown
 
     // Dimmed while the dock is being dragged to another edge.
     opacity: window.movingDock ? 0.45 : 1
@@ -530,7 +575,8 @@ PanelWindow {
 
     HoverHandler {
       id: bodyHover
-      onHoveredChanged: if (!hovered && window.autohide) hideTimer.restart()
+      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus
+      onHoveredChanged: if (!hovered && window.autohide && !touchHideTimer.running) hideTimer.restart()
       // Only a real move clears it: the release itself reports the pointer too.
       onPointChanged: {
         if (!window.hoverStale || window.dragging) return
@@ -563,6 +609,10 @@ PanelWindow {
     property bool hovered: mouse.containsMouse && !window.hoverStale && !window.dragging
     property bool pressed: mouse.pressed
     property alias mouse: mouse
+
+    onPressedChanged: {
+      if (window.revealed && window.autohide && !edgeHover.hovered && !bodyHover.hovered) touchHideTimer.restart()
+    }
 
     width: window.slotSize + (window.vertical ? window.gap : 0)
     height: window.slotSize + (window.vertical ? 0 : window.gap)
@@ -606,7 +656,7 @@ PanelWindow {
     mouse.onPositionChanged: function(event) {
       if (!(appsSlot.mouse.pressedButtons & Qt.LeftButton)) return
       if (!window.movingDock) {
-        if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(6)) return
+        if (Math.hypot(event.x - appsSlot.pressPoint.x, event.y - appsSlot.pressPoint.y) < Style.space(12)) return
         window.closeMenu()
         appsSlot.dragged = true
         window.movingDock = true
@@ -739,9 +789,9 @@ PanelWindow {
       var point = appSlot.bodyPoint(event)
       var delta = window.vertical ? point.y - appSlot.pressPoint.y : point.x - appSlot.pressPoint.x
       // A press that wanders is a drag in the making, not a click.
-      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > Style.space(4)) appSlot.dragged = true
+      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > Style.space(12)) appSlot.dragged = true
       if (!window.dragging) {
-        if (Math.abs(delta) < Style.space(6)) return
+        if (Math.abs(delta) < Style.space(12)) return
         window.closeMenu()
         // The landing slot first: with the dragged slot set and no landing
         // slot yet, every slot before it would count as in between and step
