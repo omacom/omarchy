@@ -10,9 +10,8 @@ if [[ -z $place ]]; then
 fi
 
 query=$(jq -rn --arg place "$place" '$place | @uri')
-weather=$(curl -fsS --max-time 4 "https://wttr.in/${query}?format=%t|%w" 2>/dev/null | tr -d '\n')
-
-if [[ -z $weather ]]; then
+if ! weather=$(curl -fsS --max-time 4 "https://wttr.in/${query}?format=%t|%w" 2>/dev/null) ||
+  [[ ! $weather =~ ^[^|[:cntrl:]]+\|[^|[:cntrl:]]+$ ]]; then
   omarchy-i18n weather.unavailable
   exit 1
 fi
