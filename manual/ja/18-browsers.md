@@ -1,49 +1,49 @@
 # ブラウザ
 
-Omarchy には、既定のブラウザとして [Google Chrome](https://www.google.com/chrome/) が標準で入っています。`Super + Shift + Return`（または `Super + Shift + B`）で開き、`Super + Shift + Alt + B` でプライベートウィンドウを開きます。システムの他の部分に合うテーマが適用され、すべての [Web アプリ](19-web-apps.md) はこの中で動作します。
+Omarchy には、デフォルトのブラウザとして [Google Chrome](https://www.google.com/chrome/) が付属しています。`Super + Shift + Return`（または `Super + Shift + B`）で起動し、`Super + Shift + Alt + B` でプライベートウィンドウが開きます。システムの他の部分に合わせてテーマが適用され、すべての [ウェブアプリ](19-web-apps.md) はこの中で動作します。
 
-![Omarchy のテーマで omarchy.org を表示している Google Chrome](images/browsers-chrome.webp)
+![Google Chrome in the Omarchy theme showing omarchy.org](images/browsers-chrome.webp)
 
-Chrome はブラウザウィンドウでそのまま開きます。ウェルカム画面もサインインの案内もなく、使用統計やクラッシュレポートが Google に送信されることもなく、広告プライバシーの案内もオフになっています。同期を使いたくなったら、プロフィールボタンからいつでも Google アカウントにサインインできます。
+Chrome はブラウザウィンドウを直接開きます。ウェルカム画面やサインインを求める画面はなく、使用統計やクラッシュレポートが Google に送信されることもなく、広告プライバシーに関するプロンプトもオフになっています。同期したくなったら、プロフィールボタンからいつでも Google アカウントにサインインできます。
 
-Chrome が好みでなくても、それに縛られることはありません。Omarchy メニューの _Install > Browser_ には、[Chromium](https://www.chromium.org/)（Chrome の元になった、素のオープンソースビルド）、Edge、Brave、Brave Origin、Firefox、[Zen](https://zen-browser.app/)、[Ladybird](https://ladybird.org/) があります（Edge は x86 マシンのみ）。どれかを選べば、Omarchy がインストールし、まともな既定値でセットアップし、現在のテーマを適用します。
+Chrome が好みでなくても、それを使い続ける必要はありません。Omarchy メニューの _Install > Browser_ では、[Chromium](https://www.chromium.org/)（Chrome の元になったプレーンなオープンソースビルド）、Edge、Brave、Brave Origin、Firefox、[Zen](https://zen-browser.app/)、[Ladybird](https://ladybird.org/) が見つかります（Edge は x86 マシンでのみ利用できます）。1つ選べば、Omarchy がインストールし、適切なデフォルト設定を行い、現在のテーマを適用します。
 
-## どれかを既定にする
+## デフォルトに設定する
 
-ブラウザをインストールしても、それが既定になるわけではありません。切り替えるには、_Setup > Defaults > Browser_ へ進んで1つ選んでください。現在の既定にはチェックが付いています。まだインストールしていないブラウザを選ぶと、先にインストールされます。
+ブラウザをインストールしても、それがデフォルトになるわけではありません。切り替えるには、_Setup > Defaults > Browser_ に移動して1つ選びます。現在のデフォルトにはチェックマークが付き、まだインストールしていないブラウザを選ぶと、まずそれがインストールされます。
 
-ターミナルからは次のとおりです。
+ターミナルからは次のようにします。
 
 ```bash
 omarchy default browser firefox
 ```
 
-引数なしで実行すると、現在の既定を教えてくれます。これはシステム全体の既定を設定するので、従うのは Omarchy のホットキーだけではありません。チャットアプリからターミナルコマンドまで、リンクを開くものはすべて、選んだブラウザを使います。
+引数なしで実行すると、現在のデフォルトが表示されます。これによりシステム全体のデフォルトが設定されるため、Omarchy のホットキーだけが従うわけではありません。チャットアプリからターミナルコマンドまで、リンクを開くものはすべて、選んだブラウザで開きます。
 
 ## Copy URL と Download Video
 
-Chromium 系のブラウザ（Chromium 自体、Chrome、Edge、Brave、Brave Origin）には、Omarchy の拡張機能が3つ付属しています。2つはブラウザの外へ手を伸ばしてシステムの他の部分と連携し、1つは WhatsApp をすっきりさせます。
+Chromium 系ブラウザ（Chromium 自体、Chrome、Edge、Brave、Brave Origin）には、Omarchy の拡張機能が3つ付属しています。2つはブラウザの外に手を伸ばしてシステムの他の部分と連携し、1つは WhatsApp をすっきりさせます。
 
-**Copy URL** は、現在のタブのアドレスを `Alt + Shift + L` でクリップボードに入れます。アドレスバーをクリックしてコピーするより速く、ブラウザのクリップボードではなくシステムのクリップボードを通すので、Omarchy の通知で確認でき、URL はすぐに[クリップボード履歴](11-unified-clipboard-history.md)や他のすべてのアプリで使えます。クリックするほうが好みなら、ツールバーボタンもあります。
+**Copy URL** は `Alt + Shift + L` で現在のタブのアドレスをクリップボードにコピーします。アドレスバーをクリックしてコピーするより速く、ブラウザではなくシステムのクリップボードを経由するため、Omarchy の通知で確認でき、URL はすぐに [クリップボード履歴](11-unified-clipboard-history.md) や他のすべてのアプリで利用できます。クリック派のためにツールバーボタンもあります。
 
-**Download Video** は、見ているページで再生中のビデオを `Alt + Shift + D` で取得します。URL を [yt-dlp](https://github.com/yt-dlp/yt-dlp) に渡すので、YouTube よりはるかに多くのサイトで使え、ダウンロードしたファイルは `~/Videos` に入ります。進捗は音量や明るさに使うのと同じオンスクリーンディスプレイに表示され、通知を積み重ねるのではなく、その場で更新されます。ファイルを別の場所に入れたい場合は、`OMARCHY_YTDLP_DIR` を設定してください。環境変数をどこに書くかは [FAQ](51-faq.md) を参照してください。
+**Download Video** は `Alt + Shift + D` で、閲覧中のページで再生されている動画を取得します。URL を [yt-dlp](https://github.com/yt-dlp/yt-dlp) に渡すため、YouTube 以外のずっと多くのサイトで動作し、ダウンロードは `~/Videos` に保存されます。ダウンロードに続いてファイル名とサイズを示す通知が表示され、最後にそれをクリックすると動画が再生されます。ダウンロードが失敗した場合は、その理由を表示し、再試行を提案します。ファイルを別の場所に保存したい場合は `OMARCHY_YTDLP_DIR` を設定してください。環境変数をどこに記述するかについては [FAQ](51-faq.md) を参照してください。
 
-どちらの拡張機能も、ブラウザと一緒に自動でインストールされる小さなヘルパーを通して Omarchy と通信します。これがあるからこそ、Web ページのビデオがホームディレクトリに入り、URL がクリップボード履歴に入るのです。通常の拡張機能だけではできないことです。
+どちらの拡張機能も、ブラウザと一緒にインストールされる小さなヘルパーを介して Omarchy と通信します。これがあるからこそ、ウェブページの動画がホームディレクトリに保存され、URL がクリップボード履歴に入るのです。通常の拡張機能だけではできません。
 
-**WhatsApp Slim** は、WhatsApp Web をシステムテーマに従わせ、ウィンドウが狭いときにはチャットリストを折りたたみます。
+**WhatsApp Slim** は WhatsApp Web をシステムテーマに従わせ、ウィンドウが狭いときにチャットリストを折りたたみます。
 
-これらは Chromium 系専用です。Firefox と Zen には付きません。
+これらは Chromium 系のみです。Firefox と Zen には付きません。
 
 ## Firefox と Zen
 
-Firefox と Zen は別の系統なので、扱いも異なります。Omarchy はまともな既定値でセットアップし、ネイティブの Wayland モードに切り替えます（Wayland は Omarchy が動作するディスプレイシステムです）。これは、分数スケーリングや滑らかなトラックパッドスクロールのために必要です。
+Firefox と Zen は別の系統なので、扱いも異なります。Omarchy は適切なデフォルト設定を行い、ネイティブ Wayland モードに切り替えます（Wayland は Omarchy が動作するディスプレイシステムです）。これはフラクショナルスケーリングやスムーズなトラックパッドスクロールのために必要です。
 
-上記の Chromium 拡張機能は付かず、Omarchy によるテーマ適用もありません。そのあたりは自分でセットアップしてください。
+上記の Chromium 拡張機能は付かず、Omarchy によるテーマ適用もないため、その部分の体験は自分で設定してください。
 
 ## Ladybird
 
-Ladybird は、Chromium や Firefox のエンジンではなく独自のエンジンを持ち、一から書かれたブラウザです。まだアルファ版なので、動作しないサイトがあると思ってください。Omarchy はそのままの状態でインストールします。拡張機能なし、テーマなし、ポリシーなしです。プライベートウィンドウもありません。そのため、`Super + Shift + Alt + B` で開くと一時プロファイルで起動し、閉じるとそのプロファイルは削除されます。[Web アプリ](19-web-apps.md) は引き続き Chrome または Chromium で動作します。
+Ladybird はゼロから書かれたブラウザで、Chromium や Firefox のものではなく独自のエンジンを備えています。まだアルファ版なので、まだ動作しないサイトがあることを想定してください。Omarchy はそのままインストールします。拡張機能も、テーマも、ポリシーもありません。プライベートウィンドウもないため、`Super + Shift + Alt + B` を押すと一時プロファイルで開き、閉じると削除されます。[ウェブアプリ](19-web-apps.md) は引き続き Chrome または Chromium で動作します。
 
 ## ブラウザを削除する
 
-これらのブラウザは、Chrome を含め、どれも _Remove > Browser_ から削除できます。その後、リンクは、Chrome か Chromium のうちまだインストールされているほうで開きます。
+Chrome を含め、これらのブラウザはどれも _Remove > Browser_ で再び削除できます。その場合、リンクは Chrome または Chromium のうち、もう一方がまだインストールされていればそちらで開きます。

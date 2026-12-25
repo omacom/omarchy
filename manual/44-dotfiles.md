@@ -5,7 +5,7 @@ Nearly everything about Omarchy is set in plain text files, and changing your se
 - `~/.config` holds your files, for your changes. Updates leave them alone, except on the rare occasion an update has to restore a config to its original, and then your version is kept next to it as a `.bak.<timestamp>` file.
 - `/usr/share/omarchy` holds Omarchy's own defaults. Don't edit these: they belong to the Omarchy package, so your changes are simply overwritten on the next update. To change a default, override its value in `~/.config` instead.
 
-The easiest way in is the Omarchy menu (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Input_, and _Setup > Config > [file]_ open the key configs in your editor (Plain on new installs, Neovim on machines installed before 4.6; change it under _Setup > Defaults > Editor_). When you edit a file this way, anything that needs restarting is restarted for you when you close the editor.
+The easiest way in is the Omarchy menu (`Super + Space`): _Setup > Keyboard > Keybindings_, _Setup > Hardware > Input_, and _Setup > Config > [file]_ open the key configs in your editor (Plain on new installs, Neovim on machines installed before 4.6; change it under _Setup > Defaults > Editor_). When you edit a file this way, anything that needs restarting is restarted for you when you close the editor.
 
 ### The key files
 

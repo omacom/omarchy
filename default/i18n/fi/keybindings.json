@@ -1,7 +1,6 @@
 {
   "Activity": "Toiminnot",
   "Agent": "Agentti",
-  "Agent dialogue": "Agenttikeskustelu",
   "Agents": "Agentit",
   "Amap": "Amap",
   "Apps": "Sovellukset",
@@ -112,6 +111,7 @@
   "Next workspace": "Seuraava työtila",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy-valikko",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Avaa ilmoitushistoria",
   "Passwords": "Salasanat",
