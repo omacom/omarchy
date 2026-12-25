@@ -92,6 +92,18 @@
     return a
   }
 
+  // A form that takes an email address and nothing else, and says of itself or right around it that it is for a
+  // newsletter. It stands at the foot of many a page, where it is easily taken for the way to an account.
+  const newsletter = el => {
+    const form = el.closest("form")
+    if (!form || !(el.matches("input[type=email]") || el.matches("button, input[type=submit]"))) return false
+    const fields = [...form.querySelectorAll("input, textarea, select")]
+      .filter(f => !["hidden", "submit", "button", "checkbox", "radio"].includes(f.type) && !f.closest("[aria-hidden=true]"))
+    if (fields.length !== 1 || fields[0].type !== "email") return false
+    const said = [form, form.parentElement].flatMap(e => [e.id, e.getAttribute("class"), e.getAttribute("action"), e.getAttribute("aria-label")])
+    return /newsletter|mailing.?list|list-manage\.com/i.test([...said, form.innerText].join(" "))
+  }
+
   const states = el => {
     const s = []
     const disabled = el.matches(":disabled") || el.getAttribute("aria-disabled") === "true"
@@ -104,6 +116,7 @@
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
     if (typed(el) && !el.readOnly && !disabled) s.push("editable")
     if (secret(el)) s.push("secret")
+    if (newsletter(el)) s.push("newsletter")
     return s
   }
 

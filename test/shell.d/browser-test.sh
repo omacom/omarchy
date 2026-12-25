@@ -1351,6 +1351,20 @@ html("<div style='position:absolute;left:-5000px' aria-hidden=true><input name=b
      "<a href='#main' style='position:absolute;left:-5000px'>Skip to content</a><input aria-label=Email>")
 assert [c["name"] for c in run("controls", "--all")["controls"]] == ["Skip to content", "Email"]
 
+# A newsletter's form is told from the way to an account, and is no less asked about.
+html("<form class=newsletter><input type=email placeholder=you@example.com><button>Subscribe</button></form>"
+     "<form id=plan><input type=email aria-label=Email><button>Subscribe</button></form>"
+     "<form class=newsletter-user><input type=email aria-label=Mail><input type=password aria-label=Password><button>Join</button></form>")
+pilot = webpilot.WebPilot(None, "Sign up")
+pilot.begin()
+assert [e["name"] for e in pilot.entries.values() if "newsletter" in e.get("states", [])] == ["you@example.com", "Subscribe"], pilot.entries
+for entry, words in zip([e for e in pilot.entries.values() if e["name"] == "Subscribe"], ("only sends an email address", "spends money")):
+  try:
+    pilot._do(webpilot.parse(f'press {entry["n"]} "Subscribe"'))
+    raise AssertionError("a press on Subscribe must not go through by itself")
+  except ComputerError as error:
+    assert words in str(error), error
+
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")

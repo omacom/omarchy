@@ -215,6 +215,9 @@ class WebPilot(Pilot):
     try:
       return super()._act(verb, args)
     except ComputerError as error:
+      if error.details.get("purchase") and args[0].isdigit() and "newsletter" in self.entries.get(int(args[0]), {}).get("states", []):
+        raise ComputerError("That only sends an email address to a newsletter: it makes no account and starts no trial. Look for "
+                            'another button for those. If the goal asks for the newsletter, write buy N "name" = "the newsletter"') from None
       if error.details.get("purchase"):
         raise ComputerError("That spends money. If the goal asks to buy, go through the cart and checkout, and there write "
                             'buy N "name" = "what is bought". If not, find a way past it') from None
