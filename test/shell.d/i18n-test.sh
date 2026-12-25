@@ -25,6 +25,15 @@ assert(badRegistry.length === 0, 'every registry entry is complete with a UTF-8 
 // relabeled row cannot leave translations pointing at stale English.
 const enMenu = readJson('en/menu.json')
 const menuItems = MenuModel.parseMenuJsonc(fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8'))
+// A language's font must be one Appearance > Font > Install offers, from a package
+// the base install carries, so an install in that language finds it offline.
+const basePackages = fs.readFileSync(path.join(root, 'install/omarchy-base.packages'), 'utf8').split('\n').map((line) => line.trim())
+const fontRows = menuItems.filter((item) => item.id.startsWith('appearance.font.install.') && /^omarchy-install-font /.test(item.action || ''))
+  .map((item) => [...item.action.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1))
+const languageFonts = codes.filter((code) => registry[code].font)
+assert(languageFonts.length > 0, 'some language names a font of its own')
+const unshipped = languageFonts.filter((code) => !fontRows.some(([, pkg, family]) => family === registry[code].font && basePackages.includes(pkg)))
+assert(unshipped.length === 0, 'every language font is one Appearance > Font > Install offers from a package the base install carries', JSON.stringify(unshipped))
 assertEqual(enMenu.root.label, 'Go', 'English menu catalog carries the injected root label')
 assert(menuItems.some((item) => item.id === 'setup.region.language' && item.provider === 'languages'), 'Setup > Region > Language row uses the languages provider')
 const staleMenu = menuItems.filter((item) => !enMenu[item.id] || enMenu[item.id].label !== item.label || (item.title && enMenu[item.id].title !== item.title) || (item.description && enMenu[item.id].description !== item.description))
@@ -121,7 +130,10 @@ const cliKeyPattern = /omarchy-i18n (?:--count \S+ )?([a-z][a-zA-Z0-9]*(?:\.[a-z
 const cliKeys = collectKeys(path.join(root, 'bin'), [''], cliKeyPattern)
 for (const key of collectKeys(path.join(root, 'install'), ['.sh', '.hook'], cliKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'default'), ['.py'], cliKeyPattern)) cliKeys.add(key)
+const voicePhrasePattern = /\bvoice_phrase\([^,\n]+,\s*"(voice\.[a-zA-Z0-9]+)"/g
+for (const key of collectKeys(path.join(root, 'default', 'voice'), ['.py'], voicePhrasePattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'etc'), ['.jsonc'], cliKeyPattern)) cliKeys.add(key)
+for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-install-progress'], /\btr\("(install\.[a-zA-Z]+)"/g)) cliKeys.add(key)
 const formKeyPattern = /omarchy_form_text ([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)/g
 for (const key of collectKeys(path.join(root, 'install/provisioning'), ['setup-form.sh', 'oem.sh'], formKeyPattern)) cliKeys.add(key)
 for (const key of collectKeys(path.join(root, 'bin'), ['omarchy-provision-owner'], formKeyPattern)) cliKeys.add(key)
@@ -159,6 +171,14 @@ const daMerged = MenuModel.mergeMenuSources(MenuModel.applyTranslations(menuItem
 for (const route of ['reboot', 'shutdown', 'logout', 'hibernate', 'lock', 'clock', 'danish', 'setup', 'settings', 'power-menu', 'language'])
   assertEqual(MenuModel.resolveRoute(daMerged.items, daMerged.itemOrder, route), MenuModel.resolveRoute(enMerged.items, enMerged.itemOrder, route), `route "${route}" resolves the same in Danish as in English`)
 assert(MenuModel.nameSearchText(daMerged.items.setup).includes('setup'), 'English labels remain searchable in Danish')
+const titled = { id: 'dock.position', kind: 'menu', parent: 'dock', label: 'Position', title: 'Dockside' }
+const titledItems = { dock: { id: 'dock', kind: 'menu', parent: 'root', label: 'Dock' }, 'dock.position': titled }
+const titledTop = { id: 'dock.position.top', kind: 'action', parent: 'dock.position', label: 'Top' }
+assert(!MenuModel.matchesQuery(titledItems, titled, 'dock', true), 'a parent name alone does not match a compound title')
+assert(MenuModel.matchesQuery(titledItems, titled, titled.title, true), 'a submenu is found by its title')
+assert(MenuModel.matchesQuery(titledItems, titledTop, titled.title + ' top', true), 'a row is found by the title of the submenu it is in')
+assert(!MenuModel.matchesQuery({ remove: { id: 'remove', parent: 'root', label: 'Remove' } }, { id: 'remove.ai', parent: 'remove', label: 'AI', title: 'Remove' }, 'remove', true), 'a title repeating a parent does not match')
+assert(!MenuModel.matchesQuery(titledItems, { ...titled, title: 'Dock Position' }, 'dock', true), 'a parent named in a title does not match its submenu')
 
 // JS models translate through the optional tr argument and stay English
 // without one (the audio/monitor/clipboard tests assert the same English).
@@ -309,6 +329,11 @@ cat >"$work/stubs/omarchy-notification-send" <<'STUB'
 #!/bin/bash
 echo "$@" >>"$NOTIFY_LOG"
 STUB
+cat >"$work/stubs/omarchy-voice" <<'STUB'
+#!/bin/bash
+echo "$@" >>"$VOICE_LOG"
+exit "${TEST_VOICE_STATUS:-0}"
+STUB
 cat >"$work/stubs/locale" <<'STUB'
 #!/bin/bash
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
@@ -348,6 +373,7 @@ STUB
 chmod +x "$work/stubs/"*
 export PATH="$work/stubs:$PATH"
 export LOCALE_GEN_LOG=$work/locale-gen.log NOTIFY_LOG=$work/notify.log ELEVATE_LOG=$work/elevate.log SESSION_ENV_LOG=$work/session-env.log
+export VOICE_LOG=$work/voice.log
 export HYPRLAND_INSTANCE_SIGNATURE=test
 : >"$LOCALE_GEN_LOG"; : >"$NOTIFY_LOG"; : >"$ELEVATE_LOG"; : >"$SESSION_ENV_LOG"
 
@@ -371,6 +397,7 @@ assert_bash_equal "$(omarchy-language locale da)" "da_DK.UTF-8" "omarchy-languag
 # stdin is not a tty here, as when picked from the menu, and this machine has
 # no passwordless grant, so generating the locale asks through polkit.
 omarchy-language da </dev/null
+assert_bash_equal "$(cat "$VOICE_LOG")" "language --desktop-change en" "the language switch gives Voice the previous desktop locale"
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "pkexec omarchy-locale-generate da" "without the grant, the menu generates the locale through pkexec"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "da" "omarchy-language persists the choice"
 assert_bash_equal "$(omarchy-language)" "da" "omarchy-language reads the persisted choice"
@@ -448,10 +475,13 @@ cat >"$work/stubs/locale" <<'STUB'
 if [[ $1 == "-a" ]]; then echo "en_US.utf8"; else echo "LANG=en_US.UTF-8"; fi
 STUB
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"
-TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
+TEST_VOICE_STATUS=1 TEST_SUDO_GRANT=1 omarchy-language sv </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG")" "sudo -n omarchy-locale-generate sv" "with the grant, a new language generates its locale without a password prompt"
 assert_bash_equal "$(cat "$LOCALE_GEN_LOG")" "sv_SE.UTF-8" "the passwordless helper generates the language's locale"
 assert_bash_equal "$(cat "$OMARCHY_LANGUAGE_FILE")" "sv" "the passwordless switch persists the choice"
+grep -Fq "$(omarchy-i18n voice.cleanupDeferred)" "$NOTIFY_LOG" &&
+  pass "a Voice cleanup failure leaves the desktop language switched and reports the deferred work" ||
+  fail "a Voice cleanup failure leaves the desktop language switched and reports the deferred work"
 
 # A CJK language brings its glyph forms, and its input method where Fcitx
 # answers; without a session bus the switch still succeeds and says how.
@@ -478,20 +508,20 @@ rm -f "$work/stubs/busctl" "$work/stubs/fcitx5-remote" "$cjk_font"
 region_env=$XDG_CONFIG_HOME/uwsm/env.d/51-omarchy-region
 formats="LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER"
 : >"$LOCALE_GEN_LOG"; : >"$ELEVATE_LOG"; : >"$SESSION_ENV_LOG"
-TEST_SUDO_GRANT=1 omarchy-region en-DK </dev/null
+TEST_SUDO_GRANT=1 omarchy-region-formats en-DK </dev/null
 assert_bash_equal "$(cat "$ELEVATE_LOG") $(cat "$LOCALE_GEN_LOG")" "sudo -n omarchy-locale-generate en-DK en_DK.UTF-8" "a region generates its locale through the passwordless helper"
 assert_bash_equal "$(grep '^export' "$region_env" | tr '\n' ' ')" "$(printf 'export %s=en_DK.UTF-8 ' $formats)" "a region sets only the format categories for the next login"
 assert_bash_equal "$(grep -c 'hl.env("LC_[A-Z]*", "en_DK.UTF-8", true)' "$SESSION_ENV_LOG") $(tail -n 1 "$SESSION_ENV_LOG")" "5 restart" "a region hands the format categories to the running session"
-assert_bash_equal "$(omarchy-region)" "en-DK" "omarchy-region reads the region back"
+assert_bash_equal "$(omarchy-region-formats)" "en-DK" "omarchy-region-formats reads the region back"
 : >"$SESSION_ENV_LOG"
-omarchy-region default </dev/null
+omarchy-region-formats default </dev/null
 [[ ! -e $region_env ]] && pass "following the language removes the formats" || fail "following the language removes the formats"
 assert_bash_equal "$(grep -c 'hl.env("LC_[A-Z]*", "", true)' "$SESSION_ENV_LOG")" "5" "following the language clears the formats in the running session"
-assert_bash_equal "$(omarchy-region)" "default" "omarchy-region reports formats that follow the language"
-if omarchy-region en-ZZ </dev/null 2>/dev/null; then
-  fail "omarchy-region rejects unknown codes"
+assert_bash_equal "$(omarchy-region-formats)" "default" "omarchy-region-formats reports formats that follow the language"
+if omarchy-region-formats en-ZZ </dev/null 2>/dev/null; then
+  fail "omarchy-region-formats rejects unknown codes"
 else
-  pass "omarchy-region rejects unknown codes"
+  pass "omarchy-region-formats rejects unknown codes"
 fi
 [[ ! -e $region_env ]] && pass "an unknown region writes nothing" || fail "an unknown region writes nothing"
 
@@ -654,6 +684,68 @@ else
   fail "collect accepts the completion record of a pruned unit"
 fi
 assert_bash_equal "$(jq -r '.da | has("shell:a.two")' "$fix/default/i18n/translation-manifest.json")" "false" "a pruned unit leaves the manifest"
+
+# Collect must reject patches that introduce symlinks, executable modes, or
+# renames from outside the locale's paths, leaving the tree clean.
+rm -f "$work/artifacts/da.done.json"
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/da/escape b/default/i18n/da/escape
+new file mode 120000
+--- /dev/null
++++ b/default/i18n/da/escape
+@@ -0,0 +1 @@
++../../../outside
+\ No newline at end of file
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a patch that creates a symlink"
+else
+  pass "collect rejects a patch that creates a symlink"
+fi
+[[ ! -L $fix/default/i18n/da/escape ]] || fail "rejected symlink patch leaves no symlink in tree"
+
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/da/run.sh b/default/i18n/da/run.sh
+new file mode 100755
+--- /dev/null
++++ b/default/i18n/da/run.sh
+@@ -0,0 +1 @@
++#!/bin/sh
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a patch that creates an executable file"
+else
+  pass "collect rejects a patch that creates an executable file"
+fi
+[[ ! -e $fix/default/i18n/da/run.sh ]] || fail "rejected executable patch leaves no file in tree"
+
+cat >"$work/artifacts/da.patch" <<'PATCH'
+diff --git a/default/i18n/en/shell.json b/default/i18n/da/moved.json
+similarity index 100%
+rename from default/i18n/en/shell.json
+rename to default/i18n/da/moved.json
+PATCH
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  fail "collect rejects a rename patch from outside the locale"
+else
+  pass "collect rejects a rename patch from outside the locale"
+fi
+[[ -f $fix/default/i18n/en/shell.json && ! -e $fix/default/i18n/da/moved.json ]] || fail "rejected rename patch leaves tree unchanged"
+
+# A valid non-empty patch combining regular-file edit, creation, and deletion
+# passes validate_patch and applies cleanly.
+printf '{\n  "a.one": "En opdateret"\n}\n' >"$fix/default/i18n/da/shell.json"
+printf '# Ny\n' >"$fix/manual/da/02-new.md"
+rm "$fix/manual/da/01-hello.md"
+python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" pack da "$work/artifacts" >/dev/null
+git -C "$fix" reset --hard -q HEAD
+if python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" collect "$work/artifacts" --expected da >/dev/null 2>&1; then
+  pass "collect accepts a valid patch with regular-file edit, creation, and deletion"
+else
+  fail "collect accepts a valid patch with regular-file edit, creation, and deletion"
+fi
+assert_bash_equal "$(jq -r '."a.one"' "$fix/default/i18n/da/shell.json")" "En opdateret" "valid edit patch updates existing translation"
+[[ -f $fix/manual/da/02-new.md && ! -e $fix/manual/da/01-hello.md ]] || fail "valid create and delete hunks apply cleanly"
 
 # Every registry locale must be one glibc can actually generate.
 if [[ -f /usr/share/i18n/SUPPORTED ]]; then
