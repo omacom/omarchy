@@ -89,13 +89,16 @@ QtObject {
 
   property WatchedFile englishCatalogFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/en/shell.json"
+    packaged: true
   }
 
   property WatchedFile languageCatalogFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/" + root.language + "/shell.json"
+    packaged: !!root.localeSettings.formatLocale
   }
 
   property WatchedFile registryFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/locales.json"
+    packaged: true
   }
 }

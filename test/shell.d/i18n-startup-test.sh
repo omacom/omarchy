@@ -16,6 +16,7 @@ python3 <<'PY'
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -166,6 +167,13 @@ try:
     probe = Probe()
     try:
         probe.wait(english)
+        shutil.rmtree(probe.catalogs / 'fa')
+        write_text(probe.language, 'fa')
+        probe.wait(dict(persian, shellText='Hello Ada', shellPlural='۲ items'))
+        write_json(probe.catalogs / 'fa/shell.json', fa_catalog)
+        probe.wait(persian)
+        print('ok - selecting a language while its catalog directory is gone recovers on restore', flush=True)
+
         for language, expected in [('da', danish), ('pt-BR', portuguese), ('fr', french_fallback), ('en', english)]:
             write_text(probe.language, language)
             probe.wait(expected)
@@ -235,6 +243,21 @@ try:
         print('ok - editing the locale registry refreshes number formatting and direction', flush=True)
         log = probe.log_path.read_text()
         assert not any(message in log for message in ('Argument missing', 'Binding loop', 'TypeError', 'ReferenceError')), log
+
+        # Switching between omarchy and omarchy-dev removes one package, its
+        # directories included, before the other brings them back.
+        packaged = probe.path / 'packaged'
+        shutil.copytree(probe.catalogs, packaged)
+        write_json(packaged / 'en/shell.json', en_catalog)
+        write_json(packaged / 'locales.json', registry)
+        shutil.rmtree(probe.path / 'install')
+        probe.wait(dict(changed, locale='en-US', number='13.5', shellText='test.hello', shellPlural='test.items'))
+        shutil.copytree(packaged, probe.catalogs)
+        changed = dict(changed, shellFallback='English fallback')
+        probe.wait(changed)
+        write_json(probe.catalogs / 'da/shell.json', dict(da_catalog, **{'test.hello': 'Goddag %1'}))
+        probe.wait(dict(changed, shellText='Goddag Ada'))
+        print('ok - translations return and stay live after a package swap', flush=True)
     finally:
         probe.close()
 except Exception as error:
