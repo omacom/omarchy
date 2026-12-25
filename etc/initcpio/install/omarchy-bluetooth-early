@@ -44,13 +44,13 @@ build() {
   # Mount ESP read-only briefly to copy the sealed credential.
   map add_module vfat fat nls_iso8859-1 nls_utf8
 
-  # Adapter driver + HID transports + firmware.
+  # Adapter driver + HID transports + AF_ALG/CMAC crypto for BLE + firmware.
   for hci in "${hcis[@]}"; do
     [[ -e $hci/device/driver/module ]] || continue
     module=$(readlink -f "$hci/device/driver/module")
     add_module "${module##*/}"
   done
-  map add_module bluetooth hidp uhid 'hid_generic?'
+  map add_module bluetooth hidp uhid 'hid_generic?' 'cmac?' 'algif_hash?' 'algif_skcipher?' 'ecb?'
   omarchy_bluetooth_early_firmware
 
   [[ -e ${BUILDROOT:-}/etc/passwd ]] || add_file - /etc/passwd 644 <<<'root:x:0:0:root:/root:/bin/sh'

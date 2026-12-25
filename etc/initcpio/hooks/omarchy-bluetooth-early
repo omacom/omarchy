@@ -86,7 +86,7 @@ omarchy_bluetooth_early_start() {
   fi
   omarchy_bluetooth_early_log "unsealed HID bonds"
 
-  modprobe -a uhid hidp 2>/dev/null || true
+  modprobe -qa bluetooth uhid hidp cmac algif_hash algif_skcipher ecb 2>/dev/null || true
 
   [ -s /etc/machine-id ] || sed 's/-//g' /proc/sys/kernel/random/uuid >/etc/machine-id
   dbus-daemon --config-file="$lib/dbus.conf" --nofork --nopidfile &

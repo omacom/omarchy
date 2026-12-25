@@ -288,9 +288,10 @@ else
   fail "bt-hid.cred should be removed when no HID devices remain"
 fi
 
-# 11. Install hook adds 0 files without TPM2 or Bluetooth hardware, and bundles when both exist.
+# 11. Install hook adds 0 files without TPM2 or Bluetooth hardware, and bundles runtime + BLE crypto modules when both exist.
 FAKE_ROOT="$test_tmp/hookroot"
-build_probe() (
+RUNTIME_HOOK="$ROOT/etc/initcpio/hooks/omarchy-bluetooth-early"
+build_probe_items() (
   added=()
   warning() { :; }
   add_file() { added+=("file:$*"); }
@@ -304,7 +305,7 @@ build_probe() (
   OMARCHY_BT_EARLY_TEST_ROOT="$FAKE_ROOT" \
     OMARCHY_BT_EARLY_ESP_PARTUUID="448c8d8f-0aa5-49c1-b599-739df3a39c51" \
     build
-  echo "${#added[@]}"
+  printf '%s\n' "${added[@]}"
 )
 
 while read -r f; do
@@ -312,14 +313,27 @@ while read -r f; do
   : >"$FAKE_ROOT$f"
 done < <(bash -c "source '$INSTALL_HOOK'; omarchy_bluetooth_early_files")
 
-count_no_tpm=$(build_probe)
+count_no_tpm=$(build_probe_items | grep -c . || true)
 mkdir -p "$FAKE_ROOT/dev"
 : >"$FAKE_ROOT/dev/tpmrm0"
-count_no_bt=$(build_probe)
+count_no_bt=$(build_probe_items | grep -c . || true)
 mkdir -p "$FAKE_ROOT/sys/class/bluetooth/hci0"
-count_ready=$(build_probe)
-if (( count_no_tpm == 0 && count_no_bt == 0 && count_ready > 0 )); then
-  pass "install hook adds 0 items without TPM2/Bluetooth and bundles runtime when both are present"
+ready_items=$(build_probe_items)
+count_ready=$(grep -c . <<<"$ready_items" || true)
+if (( count_no_tpm == 0 && count_no_bt == 0 && count_ready > 0 )) &&
+  grep -qE '^mod:cmac\??$' <<<"$ready_items" &&
+  grep -qE '^mod:algif_hash\??$' <<<"$ready_items" &&
+  grep -qE '^mod:algif_skcipher\??$' <<<"$ready_items"; then
+  pass "install hook adds 0 items without TPM2/Bluetooth and bundles runtime + BLE AF_ALG/CMAC modules when both are present"
 else
-  fail "install hook gating mismatch" "no_tpm=$count_no_tpm no_bt=$count_no_bt ready=$count_ready"
+  fail "install hook gating or BLE crypto module mismatch" "no_tpm=$count_no_tpm no_bt=$count_no_bt ready=$count_ready"
+fi
+
+# 12. Runtime hook loads BLE AF_ALG/CMAC and HID modules before starting bluetoothd.
+modprobe_line=$(grep -n 'modprobe .*bluetooth.*uhid.*hidp.*cmac.*algif_hash.*algif_skcipher' "$RUNTIME_HOOK" | head -n1 | cut -d: -f1)
+bluetoothd_line=$(grep -n '/usr/lib/bluetooth/bluetoothd' "$RUNTIME_HOOK" | head -n1 | cut -d: -f1)
+if [[ -n $modprobe_line && -n $bluetoothd_line ]] && (( modprobe_line < bluetoothd_line )); then
+  pass "runtime hook loads Bluetooth HID and AF_ALG/CMAC modules before starting bluetoothd"
+else
+  fail "runtime hook missing early modprobe for BLE AF_ALG/CMAC modules" "modprobe=$modprobe_line bluetoothd=$bluetoothd_line"
 fi
