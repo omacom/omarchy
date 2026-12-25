@@ -25,13 +25,17 @@ fi
 # DRM device, so the probe can't tell yet at first. Keep asking for up to 10s.
 # Mesa's complaints about devices it can't open are expected on exactly these
 # machines, so they stay out of the journal.
-for (( attempt = 1; attempt <= 20; attempt++ )); do
+for (( attempt = 1; attempt <= 24; attempt++ )); do
   renderer=$(omarchy-hw-software-rendering --print 2>/dev/null)
   status=$?
   if (( status != 2 )); then
     break
   fi
-  sleep 0.5
+  if (( attempt <= 4 )); then
+    sleep 0.05
+  else
+    sleep 0.5
+  fi
 done
 
 if (( status == 0 )); then
@@ -66,7 +70,7 @@ if (( status == 0 )); then
       noticed="$HOME/.local/state/omarchy/software-rendering-noticed"
       if [[ ! -e $noticed ]] && ! omarchy-hyprland-toggle-enabled no-animations; then
         if omarchy-notification-wait 15; then
-          omarchy-notification-send --app-name "Software Rendering" -g 󰘚 -u normal -t 30000 "$(omarchy-i18n animations.softwareRendering)" "$(omarchy-i18n animations.softwareRenderingBody)"
+          omarchy-notification-send --app-name "Software Rendering" -g 󰘚 "$(omarchy-i18n animations.softwareRendering)" "$(omarchy-i18n animations.softwareRenderingBody)"
           mkdir -p "${noticed%/*}"
           touch "$noticed"
         else

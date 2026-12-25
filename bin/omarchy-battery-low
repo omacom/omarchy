@@ -16,6 +16,6 @@ if [[ $1 == "--dismiss" ]]; then
   omarchy-notification-dismiss "$title"
 else
   level=$1
-  omarchy-notification-send -g 󱐋 -u normal "$title" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution -t 30000
+  omarchy-notification-send -g 󱐋 "$title" "$(omarchy-i18n battery.lowBody "$level")" -i battery-caution
   omarchy-hook battery-low "$level"
 fi
