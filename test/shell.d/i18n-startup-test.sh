@@ -167,6 +167,13 @@ try:
     probe = Probe()
     try:
         probe.wait(english)
+        shutil.rmtree(probe.catalogs / 'fa')
+        write_text(probe.language, 'fa')
+        probe.wait(dict(persian, shellText='Hello Ada', shellPlural='۲ items'))
+        write_json(probe.catalogs / 'fa/shell.json', fa_catalog)
+        probe.wait(persian)
+        print('ok - selecting a language while its catalog directory is gone recovers on restore', flush=True)
+
         for language, expected in [('da', danish), ('pt-BR', portuguese), ('fr', french_fallback), ('en', english)]:
             write_text(probe.language, language)
             probe.wait(expected)

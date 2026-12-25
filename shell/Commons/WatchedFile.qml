@@ -11,31 +11,24 @@ QtObject {
   property string path: ""
   readonly property string text: reader.text()
 
-  // Set this for files the omarchy package ships. Replacing the package, as
-  // switching between omarchy and omarchy-dev does, deletes their directories
-  // and the watches with them, so a file that vanishes is looked for until it
-  // is back.
+  // A package swap can remove the whole directory and its watch.
+  // Retry only files the package is expected to bring back.
   property bool packaged: false
-  property bool missing: false
 
   // Watch first, then read: FileView's reload() reads and only then replaces
   // its watcher, so a change landing between the two would be lost.
   function reread() {
     watcher.reload()
     reader.reload()
-    missing = packaged && text === ""
   }
 
   // Both FileViews follow `path` in no set order, so read again once both have.
-  onPathChanged: {
-    missing = false
-    Qt.callLater(function() { root.reader.reload() })
-  }
+  onPathChanged: Qt.callLater(function() { root.reader.reload() })
 
   readonly property Timer search: Timer {
     interval: 1000
     repeat: true
-    running: root.missing
+    running: root.packaged && root.text === ""
     onTriggered: root.reread()
   }
 
