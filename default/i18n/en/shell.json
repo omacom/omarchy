@@ -234,6 +234,7 @@
   "audio.unmute": "Unmute",
   "bar.allowIdleLock": "Allow Idle Lock & Screensaver",
   "bar.allowNotifications": "Allow Notifications",
+  "bar.capsLockOn": "Caps Lock is on",
   "bar.dayLight": "Day Light",
   "bar.disablePasswordlessLogin": "Disable Passwordless Login",
   "bar.disablePasswordlessSudo": "Disable Passwordless Sudo",
