@@ -139,15 +139,16 @@ cells_path = Path(sys.argv[2])
 # (provider, model stem, api, owner on pi/omp, owner on opencode). An owner of
 # None means nobody may count it; "-" means the harness never records it.
 #
-# - pi's `openai` is an OpenAI API key, which no collector bills; opencode's
-#   `openai` is the ChatGPT sign-in the Codex collector reads.
+# - Pi's openai-codex replies belong to pi-codex, while OMP's belong to the
+#   native Codex record. pi's plain `openai` is an OpenAI API key, which no
+#   collector bills; opencode's `openai` is the ChatGPT sign-in Codex reads.
 # - pi records an Antigravity sign-in as `google-antigravity`; opencode's
 #   Antigravity plugin records a `google` provider (`google`, `google-vertex`)
 #   with an `antigravity-` model.
 PROVIDERS = [
   ("anthropic", "claude-pt", "", "claude", "claude"),
-  ("openai-codex", "gpt-pt", "openai-codex-responses", "codex", "-"),
-  ("openai", "gpt-pt", "openai-codex-responses", "codex", "-"),
+  ("openai-codex", "gpt-pt", "openai-codex-responses", "codex-split", "-"),
+  ("openai", "gpt-pt", "openai-codex-responses", "codex-split", "-"),
   ("openai", "gpt-pt", "", "-", "codex"),
   ("opencode", "zen-pt", "", "opencode", "opencode"),
   ("opencode-go", "go-pt", "", "opencode", "opencode"),
@@ -248,6 +249,8 @@ for p, (provider, stem, api, pi_owner, oc_owner) in enumerate(PROVIDERS, 1):
       line = {"type": "compaction", "id": f"{source}-{tag}", "timestamp": stamp, "summary": "s", "firstKeptEntryId": "x", "tokensBefore": tokens, "usage": usage}
     lines[source].append(line)
     owner = None if source == "omp-zero-stamp" else pi_owner
+    if owner == "codex-split":
+      owner = "pi-codex" if source.startswith("pi") else "codex"
     cells.append({"tag": tag, "provider": provider, "api": api, "source": source, "tokens": tokens, "owner": owner})
   for s, source in enumerate(OC_SOURCES, len(PI_SOURCES) + 1):
     if oc_owner == "-":
@@ -863,6 +866,200 @@ done
 if (( ${#failed[@]} > 0 )); then
   fail "agent usage collectors partition tokens by provider (failing: ${failed[*]})" "$details"
 fi
+
+# ---------------------------------------------------- Pi/OMP root ownership
+
+# The account-specific Codex collectors scan the same canonical union, then
+# split its already-deduplicated rows by root ownership. Exercise every
+# precedence rule through the real commands and require each unique model to
+# appear in exactly one record while both records sum to the fixture total.
+OVERLAP_ROOT="$WORK/pi-omp-overlaps"
+mkdir -p "$OVERLAP_ROOT/results"
+python3 - "$OVERLAP_ROOT" <<'PY'
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+root = Path(sys.argv[1])
+stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+cells = []
+scenarios = []
+
+
+def setting(home, owner, sessions):
+  path = home / f".{owner}" / "agent" / "settings.json"
+  path.parent.mkdir(parents=True, exist_ok=True)
+  path.write_text(json.dumps({"sessionDir": str(sessions)}))
+
+
+def reply(path, scenario, model, tokens, owner):
+  path.parent.mkdir(parents=True, exist_ok=True)
+  line = {
+    "type": "message",
+    "id": f"{scenario}-{model}",
+    "timestamp": stamp,
+    "message": {
+      "role": "assistant",
+      "provider": "openai-codex",
+      "model": model,
+      "usage": {"input": tokens},
+    },
+  }
+  path.write_text(json.dumps(line) + "\n")
+  cells.append({"scenario": scenario, "model": model, "tokens": tokens, "owner": owner})
+
+
+def scenario(name, pi_env=""):
+  home = root / name
+  home.mkdir(parents=True)
+  scenarios.append((name, home, pi_env))
+  return home
+
+
+home = scenario("exact-shared-settings")
+shared = home / "shared"
+setting(home, "pi", shared)
+setting(home, "omp", shared)
+reply(shared / "exact.jsonl", "exact-shared-settings", "partition-exact", 9101, "pi-codex")
+
+home = root / "pi-env-equals-omp-default"
+omp_default = home / ".omp" / "agent" / "sessions"
+omp_env_child = omp_default / "settings-child"
+scenario("pi-env-equals-omp-default", str(omp_default))
+setting(home, "omp", omp_env_child)
+reply(omp_default / "env.jsonl", "pi-env-equals-omp-default", "partition-env", 9102, "pi-codex")
+reply(omp_env_child / "child.jsonl", "pi-env-equals-omp-default", "partition-env-child", 9106, "pi-codex")
+
+home = scenario("pi-child-in-omp-parent")
+parent = home / "shared"
+child = parent / "pi-child"
+setting(home, "omp", parent)
+setting(home, "pi", child)
+reply(parent / "omp.jsonl", "pi-child-in-omp-parent", "partition-omp-parent", 9203, "codex")
+reply(child / "pi.jsonl", "pi-child-in-omp-parent", "partition-pi-child", 9103, "pi-codex")
+
+home = scenario("omp-child-in-pi-parent")
+parent = home / ".pi" / "agent" / "sessions"
+child = parent / "omp-child"
+setting(home, "omp", child)
+reply(parent / "pi.jsonl", "omp-child-in-pi-parent", "partition-pi-parent", 9104, "pi-codex")
+reply(child / "omp.jsonl", "omp-child-in-pi-parent", "partition-omp-child", 9204, "codex")
+
+home = scenario("symlink-aliases")
+actual = home / "actual"
+actual.mkdir(parents=True)
+alias = home / "alias"
+alias.symlink_to(actual)
+setting(home, "pi", alias)
+setting(home, "omp", actual)
+reply(actual / "alias.jsonl", "symlink-aliases", "partition-alias", 9105, "pi-codex")
+
+# Pi's source leaves one typed prompt unanswered. Its OMP fork copies the
+# prompt and answers it, so shared deduplication must assign the prompt, reply,
+# and only counted session to the fork before ownership filtering.
+home = scenario("cross-owner-fork")
+source = home / ".pi" / "agent" / "sessions" / "project" / "source.jsonl"
+fork = home / ".omp" / "agent" / "sessions" / "project" / "fork.jsonl"
+source.parent.mkdir(parents=True)
+fork.parent.mkdir(parents=True)
+switch = {
+  "type": "model_change",
+  "id": "partition-fork-switch",
+  "timestamp": stamp,
+  "provider": "openai-codex",
+  "modelId": "partition-fork",
+}
+prompt = {
+  "type": "message",
+  "id": "partition-fork-prompt",
+  "timestamp": stamp,
+  "message": {"role": "user", "content": "continue in the fork"},
+}
+answer = {
+  "type": "message",
+  "id": "partition-fork-answer",
+  "timestamp": stamp,
+  "message": {
+    "role": "assistant",
+    "provider": "openai-codex",
+    "model": "partition-fork",
+    "usage": {"input": 9307},
+  },
+}
+source.write_text("".join(json.dumps(line) + "\n" for line in (switch, prompt)))
+fork.write_text("".join(json.dumps(line) + "\n" for line in (
+  {"type": "session", "parentSession": str(source)}, switch, prompt, answer,
+)))
+cells.append({"scenario": "cross-owner-fork", "model": "partition-fork", "tokens": 9307, "owner": "codex"})
+
+(root / "cells.json").write_text(json.dumps(cells))
+with (root / "scenarios.tsv").open("w") as handle:
+  for name, home, pi_env in scenarios:
+    handle.write(f"{name}\t{home}\t{pi_env}\n")
+PY
+
+while IFS=$'\t' read -r scenario_home_name scenario_home pi_session_dir; do
+  vars=()
+  if [[ -n $pi_session_dir ]]; then
+    vars+=("PI_CODING_AGENT_SESSION_DIR=$pi_session_dir")
+  fi
+  run_collector "$scenario_home" pi-codex "$OVERLAP_ROOT/results/$scenario_home_name-pi" "${vars[@]}"
+  run_collector "$scenario_home" codex "$OVERLAP_ROOT/results/$scenario_home_name-omp" "${vars[@]}"
+done <"$OVERLAP_ROOT/scenarios.tsv"
+
+ownership_report=$(python3 - "$OVERLAP_ROOT" <<'PY'
+import json
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+root = Path(sys.argv[1])
+cells = json.loads((root / "cells.json").read_text())
+by_scenario = defaultdict(list)
+for cell in cells:
+  by_scenario[cell["scenario"]].append(cell)
+
+problems = []
+for scenario, expected in sorted(by_scenario.items()):
+  records = {
+    "pi-codex": json.loads((root / "results" / f"{scenario}-pi.json").read_text()),
+    "codex": json.loads((root / "results" / f"{scenario}-omp.json").read_text()),
+  }
+  expected_total = sum(cell["tokens"] for cell in expected)
+  actual_total = sum(record["todayTotalTokens"] for record in records.values())
+  if actual_total != expected_total:
+    problems.append(f"{scenario}: expected unique sum {expected_total}, got {actual_total}")
+  for cell in expected:
+    counted = {}
+    for collector, record in records.items():
+      bucket = record["modelUsage"].get(cell["model"], {})
+      tokens = sum(bucket.get(key, 0) for key in (
+        "inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"
+      ))
+      if tokens:
+        counted[collector] = tokens
+    if counted != {cell["owner"]: cell["tokens"]}:
+      problems.append(f"{scenario}/{cell['model']}: expected {cell['owner']}={cell['tokens']}, got {counted}")
+
+fork_records = {
+  "pi-codex": json.loads((root / "results/cross-owner-fork-pi.json").read_text()),
+  "codex": json.loads((root / "results/cross-owner-fork-omp.json").read_text()),
+}
+fork_stats = {
+  collector: [record["todayTotalTokens"], record["todayPrompts"], record["todaySessions"]]
+  for collector, record in fork_records.items()
+}
+if fork_stats != {"pi-codex": [0, 0, 0], "codex": [9307, 1, 1]}:
+  problems.append(f"cross-owner-fork: expected reply/prompt/session on OMP fork exactly once, got {fork_stats}")
+
+print("\n".join(problems))
+PY
+)
+if [[ -n $ownership_report ]]; then
+  fail "Pi and native Codex assign overlapping roots to exactly one owner" "$ownership_report"
+fi
+pass "Pi and native Codex assign root overlaps and a cross-owner fork once with tokens, prompts, and sessions on the deduplicated owner"
 
 # ------------------------------------------------------- harness provider ids
 

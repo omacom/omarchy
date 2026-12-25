@@ -1460,7 +1460,9 @@ Panel {
   })
 
   function harnessFor(provider) {
-    return provider && harnesses[provider.providerId] ? harnesses[provider.providerId] : ""
+    if (!provider) return ""
+    if (provider.launchAgent) return String(provider.launchAgent)
+    return harnesses[provider.providerId] ? harnesses[provider.providerId] : ""
   }
 
   // The providers whose key or plan the panel saves in OpenCode open there,

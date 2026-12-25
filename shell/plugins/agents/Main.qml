@@ -241,7 +241,12 @@ Item {
     for (var syncedId in syncedProviders) {
       if (localIds[syncedId] || !providerEnabled(syncedId)) continue
       var stats = syncedProviders[syncedId] || {}
-      var syncedDisplay = displayProvider({ id: syncedId, name: stats.providerName || syncedId })
+      var syncedDisplay = displayProvider({
+        id: syncedId,
+        name: stats.providerName || syncedId,
+        iconId: stats.iconId || "",
+        launchAgent: stats.launchAgent || ""
+      })
       if (providerHasData(syncedDisplay)) result.push(syncedDisplay)
     }
     return orderedProviders(result)
@@ -542,6 +547,8 @@ Item {
     return {
       providerId: String(record.id),
       providerName: String(record.name || record.id),
+      iconId: String(record.iconId || (stats && stats.iconId) || ""),
+      launchAgent: String(record.launchAgent || (stats && stats.launchAgent) || ""),
       ready: record.ready === true || synced,
       usageStatusText: String(record.usageStatusText || ""),
       authHelpText: String(record.authHelpText || ""),
@@ -863,6 +870,8 @@ Item {
       providers[id] = {
         providerId: id,
         providerName: "",
+        iconId: "",
+        launchAgent: "",
         ready: false,
         hasLocalStats: false,
         hasPromptStats: false,
@@ -891,6 +900,8 @@ Item {
         var acc = providerAcc(String(providerId))
         acc.devices[device] = true
         if (stats.providerName && acc.providerName === "") acc.providerName = String(stats.providerName)
+        if (stats.iconId && acc.iconId === "") acc.iconId = String(stats.iconId)
+        if (stats.launchAgent && acc.launchAgent === "") acc.launchAgent = String(stats.launchAgent)
         acc.ready = acc.ready || stats.ready === true
         acc.hasLocalStats = acc.hasLocalStats || stats.hasLocalStats !== false
         // Snapshots from before the field existed only came from agents that
@@ -936,6 +947,8 @@ Item {
       outProviders[id] = {
         providerId: acc.providerId,
         providerName: acc.providerName,
+        iconId: acc.iconId,
+        launchAgent: acc.launchAgent,
         ready: acc.ready || providerDevices.length > 0,
         hasLocalStats: acc.hasLocalStats,
         hasPromptStats: acc.hasPromptStats,
@@ -969,6 +982,8 @@ Item {
     return {
       providerId: String(record.id),
       providerName: String(record.name || record.id),
+      iconId: String(record.iconId || ""),
+      launchAgent: String(record.launchAgent || ""),
       ready: record.ready === true,
       hasLocalStats: record.hasLocalStats !== false,
       hasPromptStats: record.hasPromptStats !== false,

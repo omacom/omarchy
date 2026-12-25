@@ -39,6 +39,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, NamedTuple
@@ -675,38 +676,176 @@ class UsageRow(NamedTuple):
 Accept = Callable[[str, str, dict], bool]
 
 
-def pi_session_roots() -> list[Path]:
-  """pi's and omp's session trees, each profile's too.
+def _profile_agent_dirs(base: Path) -> list[Path]:
+  """The default and named-profile agent trees under one harness base."""
+  agent_dirs = [base / "agent"]
+  try:
+    # Sorted so the scan order does not depend on directory order.
+    agent_dirs.extend(sorted(child / "agent" for child in (base / "profiles").iterdir() if child.is_dir()))
+  except OSError:
+    # No profiles directory, or it is unreadable: the default root stands.
+    pass
+  return agent_dirs
 
-  `--profile=<name>` moves the whole agent tree under
-  <base>/profiles/<name>/. pi moves its agent tree with PI_CODING_AGENT_DIR
-  and its sessions alone with PI_CODING_AGENT_SESSION_DIR, both expanding a
-  leading ~; either is read as well as the default trees, which keep
-  whatever was written before the move. A `sessionDir` in an agent tree's
-  settings.json moves its sessions too and is read the same way; a relative
-  one resolves against the cwd pi started in, which can't be known here.
+
+SESSION_ROOT_DERIVED = "derived-sessions"
+SESSION_ROOT_SETTINGS = "settings-session-dir"
+SESSION_ROOT_PI_ENV = "pi-session-dir-env"
+
+
+@dataclass(frozen=True)
+class PiSessionRootClaim:
+  """One harness's claim on a canonical pi-format session subtree."""
+
+  owner: str
+  root: Path
+  provenance: str
+
+
+@dataclass(frozen=True)
+class PiOmpSessionPartition:
+  """One immutable ownership decision for all Pi and OMP session roots.
+
+  `roots` is the canonical, non-overlapping union both account-specific Codex
+  collectors scan. `owner(path)` assigns a scanned session to at most one
+  harness from the canonical claims. `signature` changes whenever those
+  ownership claims change, even when the union of roots does not.
   """
-  agent_dirs: list[Path] = []
-  for base in (Path.home() / ".pi", Path.home() / ".omp"):
-    agent_dirs.append(base / "agent")
-    try:
-      # Sorted so the scan order does not depend on directory order.
-      agent_dirs.extend(sorted(child / "agent" for child in (base / "profiles").iterdir() if child.is_dir()))
-    except OSError:
-      # No profiles directory, or it is unreadable: the default root stands.
-      pass
-  if os.environ.get("PI_CODING_AGENT_DIR", "").strip():
-    agent_dirs.append(Path(os.environ["PI_CODING_AGENT_DIR"].strip()).expanduser())
-  roots = [agent_dir / "sessions" for agent_dir in agent_dirs]
+
+  roots: tuple[Path, ...]
+  claims: tuple[PiSessionRootClaim, ...]
+  description: tuple[tuple[str, str, str], ...]
+  signature: str
+
+  def owner_canonical(self, path: str | Path) -> str | None:
+    """The owner of an already-canonical path, without filesystem access.
+
+    Claims are stored in ownership priority order, so the first containing
+    one is authoritative. scan_pi_sessions() already returns canonical real
+    session paths; collectors memoize this lookup once per unique session.
+    """
+    canonical = Path(path)
+    for claim in self.claims:
+      if canonical.is_relative_to(claim.root):
+        return claim.owner
+    return None
+
+  def owner(self, path: str | Path) -> str | None:
+    """The owner of an arbitrary public path, canonicalized once here."""
+    return self.owner_canonical(Path(path).resolve())
+
+  def cache_match(self) -> dict[str, str]:
+    """The non-secret ownership identity for cached_scan(match=...)."""
+    return {"piOmpSessionPartition": self.signature}
+
+
+def _agent_session_claims(owner: str, agent_dirs: Iterable[Path]) -> list[PiSessionRootClaim]:
+  """The derived and absolute settings claims made by agent trees."""
+  agent_dirs = list(agent_dirs)
+  claims = [PiSessionRootClaim(owner, agent_dir / "sessions", SESSION_ROOT_DERIVED) for agent_dir in agent_dirs]
   for agent_dir in agent_dirs:
     configured = read_json(agent_dir / "settings.json").get("sessionDir")
     if isinstance(configured, str) and configured.strip():
       configured_root = Path(configured.strip()).expanduser()
       if configured_root.is_absolute():
-        roots.append(configured_root)
-  if os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip():
-    roots.append(Path(os.environ["PI_CODING_AGENT_SESSION_DIR"].strip()).expanduser())
+        claims.append(PiSessionRootClaim(owner, configured_root, SESSION_ROOT_SETTINGS))
+  return claims
+
+
+def _agent_session_roots(agent_dirs: Iterable[Path], extra_roots: Iterable[Path] = ()) -> list[Path]:
+  """The sessions and absolute settings.json sessionDir of agent trees."""
+  roots = [claim.root for claim in _agent_session_claims("", agent_dirs)]
+  roots.extend(extra_roots)
   return canonical_roots(roots)
+
+
+def _pi_override_agent_dirs() -> list[Path]:
+  configured = os.environ.get("PI_CODING_AGENT_DIR", "").strip()
+  return [Path(configured).expanduser()] if configured else []
+
+
+def _pi_override_session_roots() -> list[Path]:
+  configured = os.environ.get("PI_CODING_AGENT_SESSION_DIR", "").strip()
+  return [Path(configured).expanduser()] if configured else []
+
+
+def pi_only_session_roots() -> list[Path]:
+  """Pi's default, profile, settings and environment-selected sessions.
+
+  The PI_CODING_AGENT_DIR and PI_CODING_AGENT_SESSION_DIR overrides belong
+  only to Pi. Defaults remain beside them so history written before a move is
+  still counted.
+  """
+  return _agent_session_roots(
+    [*_profile_agent_dirs(Path.home() / ".pi"), *_pi_override_agent_dirs()],
+    _pi_override_session_roots(),
+  )
+
+
+def omp_session_roots() -> list[Path]:
+  """OMP's default, profile and settings-selected session trees."""
+  return _agent_session_roots(_profile_agent_dirs(Path.home() / ".omp"))
+
+
+def pi_session_roots() -> list[Path]:
+  """Pi's and OMP's session trees, preserving the combined legacy view.
+
+  `--profile=<name>` moves an agent tree under <base>/profiles/<name>/. Pi's
+  PI_CODING_AGENT_DIR and PI_CODING_AGENT_SESSION_DIR overrides apply only to
+  Pi, but remain part of this combined helper for collectors that historically
+  split both harnesses together. An absolute `sessionDir` in either harness's
+  settings.json is read too; a relative one depends on the unknown launch cwd
+  and is skipped.
+  """
+  return _agent_session_roots(
+    [
+      *_profile_agent_dirs(Path.home() / ".pi"),
+      *_profile_agent_dirs(Path.home() / ".omp"),
+      *_pi_override_agent_dirs(),
+    ],
+    _pi_override_session_roots(),
+  )
+
+
+def pi_omp_session_partition() -> PiOmpSessionPartition:
+  """The canonical Pi/OMP roots and deterministic owner of every subtree.
+
+  Claims retain whether they came from a derived sessions directory, an
+  absolute settings.json sessionDir, or PI_CODING_AGENT_SESSION_DIR. This is
+  separate from the legacy root helpers: they keep serving collectors that
+  intentionally combine both harnesses without assigning account ownership.
+  """
+  claims = [
+    *_agent_session_claims(
+      "pi",
+      [*_profile_agent_dirs(Path.home() / ".pi"), *_pi_override_agent_dirs()],
+    ),
+    *(PiSessionRootClaim("pi", root, SESSION_ROOT_PI_ENV) for root in _pi_override_session_roots()),
+    *_agent_session_claims("omp", _profile_agent_dirs(Path.home() / ".omp")),
+  ]
+  canonical_claims = {
+    PiSessionRootClaim(claim.owner, claim.root.resolve(), claim.provenance)
+    for claim in claims
+  }
+  description_claims = sorted(canonical_claims, key=lambda claim: (str(claim.root), claim.provenance, claim.owner))
+  # Precedence is fixed in the snapshot, not recomputed for every usage row:
+  # the environment subtree first, then depth, explicit settings, and Pi ties.
+  ownership_claims = tuple(sorted(
+    canonical_claims,
+    key=lambda claim: (
+      int(claim.provenance == SESSION_ROOT_PI_ENV),
+      len(claim.root.parts),
+      int(claim.provenance == SESSION_ROOT_SETTINGS),
+      int(claim.owner == "pi"),
+      str(claim.root),
+    ),
+    reverse=True,
+  ))
+  roots = tuple(sorted(canonical_roots(claim.root for claim in canonical_claims), key=str))
+  description = tuple((claim.owner, claim.provenance, str(claim.root)) for claim in description_claims)
+  encoded = json.dumps(["pi-omp-session-partition-v1", description], separators=(",", ":"), ensure_ascii=True)
+  signature = hashlib.sha256(encoded.encode("utf-8", "surrogatepass")).hexdigest()
+  return PiOmpSessionPartition(roots, ownership_claims, description, signature)
 
 
 def canonical_roots(roots: Iterable[Path]) -> list[Path]:
@@ -3743,6 +3882,43 @@ def jwt_claims(token: Any) -> dict[str, Any]:
   except (ValueError, UnicodeDecodeError):
     return {}
   return claims if isinstance(claims, dict) else {}
+
+
+def openai_oauth_identity(token: str) -> str:
+  """A stable, non-secret identity from an OpenAI OAuth access token.
+
+  ChatGPT tokens commonly carry both a workspace and user id in the OpenAI
+  auth namespace. A subject is the next best stable claim. No opaque-token
+  fallback is used: a credential must never become a cache identity itself.
+  """
+  claims = jwt_claims(token)
+  auth = obj(claims.get("https://api.openai.com/auth"))
+  workspace = str(
+    auth.get("chatgpt_account_id")
+    or auth.get("account_id")
+    or auth.get("workspace_id")
+    or claims.get("account_id")
+    or ""
+  ).strip()
+  user = str(auth.get("chatgpt_user_id") or auth.get("user_id") or claims.get("sub") or "").strip()
+  if workspace and user:
+    return f"workspace:{workspace}\nuser:{user}"
+  if user:
+    return f"user:{user}"
+  email = str(claims.get("email") or "").strip()
+  return f"email:{email}" if email else ""
+
+
+def openai_oauth_label(token: str) -> str:
+  """A human account label from non-secret OpenAI OAuth claims, if present."""
+  claims = jwt_claims(token)
+  profile = obj(claims.get("https://api.openai.com/profile"))
+  for source in (claims, profile):
+    for key in ("email", "preferred_username", "name"):
+      value = source.get(key)
+      if isinstance(value, str) and value.strip():
+        return value.strip()
+  return ""
 
 
 def token_lapsed(token: str) -> bool:
