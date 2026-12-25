@@ -771,9 +771,36 @@ fi
 # it knows it by ("accounts/fireworks/models/deepseek-v4p1-flash"). An agent
 # that lists no models for the provider opens as it was.
 if [[ -n $provider ]]; then
-  provider_id=$provider
-  [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
-  provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  all_models=$(opencode models 2>/dev/null)
+  case $provider in
+  fireworks) provider_candidates=(fireworks-ai) ;;
+  minimax)
+    opencode_provider=$(omarchy-agent-usage-minimax --opencode-provider 2>/dev/null || true)
+    case $opencode_provider in
+    minimax | minimax-cn | minimax-coding-plan | minimax-cn-coding-plan)
+      provider_candidates=("$opencode_provider")
+      ;;
+    *)
+      if [[ ${MINIMAX_REGION:-} == "cn" ]] || { [[ -z ${MINIMAX_REGION:-} ]] && omarchy-region-cn; }; then
+        provider_candidates=(minimax-cn-coding-plan minimax-cn minimax-coding-plan minimax)
+      else
+        provider_candidates=(minimax-coding-plan minimax minimax-cn-coding-plan minimax-cn)
+      fi
+      ;;
+    esac
+    ;;
+  *) provider_candidates=("$provider") ;;
+  esac
+  provider_id=${provider_candidates[0]}
+  provider_models=""
+  for candidate in "${provider_candidates[@]}"; do
+    candidate_models=$(sed -n "s|^$candidate/||p" <<<"$all_models")
+    if [[ -n $candidate_models ]]; then
+      provider_id=$candidate
+      provider_models=$candidate_models
+      break
+    fi
+  done
   # OpenCode keeps the models it used, latest first.
   provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)

@@ -205,6 +205,104 @@ mapfile -d '' -t launch_args <"$launch_log"
   fail "agent launcher reopens a provider on the model OpenCode last used there: ${launch_args[*]}"
 pass "agent launcher reopens a provider on the model last used there"
 
+# MiniMax prefers its China Token Plan OpenCode provider on China installs, and
+# still discovers regional/coding-plan models across editions.
+cat >"$provider_bin/opencode" <<'SH'
+#!/bin/bash
+if [[ $1 == "models" ]]; then
+  printf '%s\n' ${OMARCHY_TEST_MINIMAX_MODELS:-"minimax/MiniMax-M3" "minimax-coding-plan/MiniMax-M4" "minimax-cn/MiniMax-M3" "minimax-cn-coding-plan/MiniMax-M3.1-Flash" "minimax-cn-coding-plan/MiniMax-M4"}
+else
+  printf '%s\0' opencode "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
+fi
+SH
+chmod +x "$provider_bin/opencode"
+printf 'cn\n' >"$test_tmp/region-cn"
+printf 'global\n' >"$test_tmp/region-global"
+echo '{"modelUsage":{"MiniMax-M4":{"inputTokens":40},"MiniMax-M3.1-Flash":{"inputTokens":5}}}' \
+  >"$test_tmp/provider-state/omarchy/agents/usage/minimax.json"
+
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" \
+  omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher opens MiniMax on minimax-cn-coding-plan on China installs: ${launch_args[*]}"
+
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB OMARCHY_REGION_FILE="$test_tmp/region-global" OMARCHY_TEST_MINIMAX_MODELS="minimax-cn-coding-plan/MiniMax-M3.1-Flash" \
+  PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn-coding-plan/MiniMax-M3.1-Flash"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher discovers minimax-cn-coding-plan models even on global installs: ${launch_args[*]}"
+
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB OMARCHY_REGION_FILE="$test_tmp/region-global" PATH="$provider_bin:$PATH" XDG_STATE_HOME="$test_tmp/provider-state" \
+  omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher prefers global coding-plan models on global installs: ${launch_args[*]}"
+
+# When OpenCode already holds MiniMax credentials (opencode.db or auth.json),
+# the launcher follows the same credential choice as omarchy-agent-usage-minimax
+# so a newer sign-in under minimax beats an older minimax-coding-plan entry.
+minimax_data="$test_tmp/minimax-data"
+minimax_state="$test_tmp/minimax-state"
+mkdir -p "$minimax_data/opencode" "$minimax_state/opencode" "$minimax_state/omarchy/agents/usage"
+echo '{"recent":[{"providerID":"minimax-coding-plan","modelID":"MiniMax-M4"}]}' >"$minimax_state/opencode/model.json"
+echo '{"modelUsage":{"MiniMax-M4":{"inputTokens":40}}}' >"$minimax_state/omarchy/agents/usage/minimax.json"
+python3 - "$minimax_data/opencode/opencode.db" <<'PY'
+import json, sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("CREATE TABLE credential (integration_id TEXT, active INTEGER, value TEXT, time_updated INTEGER)")
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 10)", ("minimax-coding-plan", json.dumps({"type": "key", "key": "old-plan-key"})))
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 20)", ("minimax", json.dumps({"type": "key", "key": "new-key"})))
+conn.commit()
+conn.close()
+PY
+
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB OMARCHY_REGION_FILE="$test_tmp/region-global" XDG_DATA_HOME="$minimax_data" \
+  XDG_STATE_HOME="$minimax_state" PATH="$provider_bin:$PATH" omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax/MiniMax-M3"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher follows the newer OpenCode MiniMax credential from opencode.db: ${launch_args[*]}"
+
+python3 - "$minimax_data/opencode/opencode.db" <<'PY'
+import json, sqlite3, sys
+conn = sqlite3.connect(sys.argv[1])
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 5)", ("minimax-cn-coding-plan", json.dumps({"type": "key", "key": "cn-plan-key"})))
+conn.commit()
+conn.close()
+PY
+
+: >"$launch_log"
+env -u OPENCODE_DB MINIMAX_REGION=cn OMARCHY_REGION_FILE="$test_tmp/region-global" XDG_DATA_HOME="$minimax_data" \
+  XDG_STATE_HOME="$minimax_state" PATH="$provider_bin:$PATH" omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher follows MINIMAX_REGION when ranking opencode.db credentials: ${launch_args[*]}"
+
+rm -f "$minimax_data/opencode/opencode.db"
+printf '%s\n' '{"minimax-cn":{"type":"api","key":"cn-json-key"}}' >"$minimax_data/opencode/auth.json"
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB OMARCHY_REGION_FILE="$test_tmp/region-global" XDG_DATA_HOME="$minimax_data" \
+  XDG_STATE_HOME="$minimax_state" PATH="$provider_bin:$PATH" omarchy-agent --provider minimax
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-cn/MiniMax-M3"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher falls back to OpenCode auth.json credential selection: ${launch_args[*]}"
+
+rm -f "$minimax_data/opencode/auth.json"
+mkdir -p "$test_home/.pi/agent"
+printf '%s\n' '{"minimax-cn":{"type":"api","key":"pi-cn-key"}}' >"$test_home/.pi/agent/auth.json"
+: >"$launch_log"
+env -u MINIMAX_REGION -u OPENCODE_DB -u PI_CODING_AGENT_DIR MINIMAX_BASE_URL="http://127.0.0.1:1" OMARCHY_REGION_FILE="$test_tmp/region-global" \
+  XDG_DATA_HOME="$minimax_data" XDG_STATE_HOME="$minimax_state" PATH="$provider_bin:$PATH" omarchy-agent --provider minimax
+rm -rf "$test_home/.pi"
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *'OPENCODE_CONFIG_CONTENT={"model":"minimax-coding-plan/MiniMax-M4"}'*"opencode --auto --standalone" ]] ||
+  fail "agent launcher ignores pi credentials and falls back cleanly without OpenCode creds: ${launch_args[*]}"
+pass "agent launcher routes MiniMax to the edition's Token Plan and regional providers"
+
 # --pick is for callers with nowhere to show an error, where stderr nobody sees
 # would make them look broken. It opens the agents panel to set one up instead.
 : >"$launch_log"

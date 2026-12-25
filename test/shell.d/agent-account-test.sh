@@ -719,6 +719,134 @@ grep -q "Fireworks is ready" "$notifications" && ! grep -q "OpenCode is ready" "
   fail "a key's sign-in says the provider is ready, not OpenCode" "$(cat "$notifications")"
 pass "a Fireworks key is saved in OpenCode"
 
+# MiniMax validates against the China endpoint on China installs and saves
+# into OpenCode's China Token Plan provider; global installs stay on global.
+minimax_bin="$test_tmp/minimax-bin"
+mkdir -p "$minimax_bin"
+cat >"$minimax_bin/omarchy-agent-usage-minimax" <<'SH'
+#!/bin/bash
+if [[ ${MINIMAX_REGION:-} == "cn" ]]; then
+  case $MINIMAX_API_KEY in
+  mm_cn_good) echo '{"usageStatusText":"","tierLabel":"Token Plan","limits":[{"label":"Session (5-hour)","percent":0.1}]}' ;;
+  *) echo '{"usageStatusText":"Sign-in expired"}' ;;
+  esac
+else
+  case $MINIMAX_API_KEY in
+  mm_global_good) echo '{"usageStatusText":"","tierLabel":"Token Plan","limits":[{"label":"Session (5-hour)","percent":0.1}]}' ;;
+  *) echo '{"usageStatusText":"Sign-in expired"}' ;;
+  esac
+fi
+SH
+cat >"$minimax_bin/opencode" <<SH
+#!/bin/bash
+if [[ \$1 == "auth" && \$2 == "import" ]]; then
+  jq -r '.[] | "auth import \(.integrationID) \(.value.key)"' >>"$test_tmp/minimax-opencode"
+else
+  echo "\$*" >>"$test_tmp/minimax-opencode"
+fi
+SH
+chmod +x "$minimax_bin"/*
+
+printf 'cn\n' >"$test_tmp/region-cn"
+printf 'global\n' >"$test_tmp/region-global"
+
+: >"$test_tmp/minimax-opencode"
+if env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
+  omarchy-agent-account-add --events minimax <<<"mm_cn_bad" >"$test_tmp/minimax-cn-bad" 2>&1 ||
+  [[ -s $test_tmp/minimax-opencode ]] ||
+  ! grep -qx "@@omarchy error MiniMax didn't accept that key." "$test_tmp/minimax-cn-bad"; then
+  fail "a refused MiniMax China key is not saved" "$(cat "$test_tmp/minimax-cn-bad")"
+fi
+
+: >"$test_tmp/minimax-opencode"
+env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-cn" PATH="$minimax_bin:$PATH" \
+  omarchy-agent-account-add --events minimax <<<"mm_cn_good" >"$test_tmp/minimax-cn-good" ||
+  fail "a valid MiniMax China key signs in on the China edition" "$(cat "$test_tmp/minimax-cn-good")"
+grep -qx "auth import minimax-cn-coding-plan mm_cn_good" "$test_tmp/minimax-opencode" &&
+  grep -q "^auth switch minimax-cn-coding-plan omarchy-" "$test_tmp/minimax-opencode" ||
+  fail "a MiniMax China key imports under minimax-cn-coding-plan" "$(cat "$test_tmp/minimax-opencode")"
+
+: >"$test_tmp/minimax-opencode"
+env -u MINIMAX_REGION OMARCHY_REGION_FILE="$test_tmp/region-global" PATH="$minimax_bin:$PATH" \
+  omarchy-agent-account-add --events minimax <<<"mm_global_good" >"$test_tmp/minimax-global-good" ||
+  fail "a valid global MiniMax key still signs in" "$(cat "$test_tmp/minimax-global-good")"
+grep -qx "auth import minimax mm_global_good" "$test_tmp/minimax-opencode" &&
+  grep -q "^auth switch minimax omarchy-" "$test_tmp/minimax-opencode" ||
+  fail "a global MiniMax key imports under minimax" "$(cat "$test_tmp/minimax-opencode")"
+pass "MiniMax validates in the edition's region and imports China keys under minimax-cn-coding-plan"
+
+# omarchy-agent-usage-minimax resolves China and Token Plan credentials from
+# OpenCode and MINIMAX_REGION to the matching regional endpoint.
+python3 - "$ROOT" "$test_tmp" <<'PY'
+import importlib.machinery, importlib.util, json, os, sqlite3, sys
+from pathlib import Path
+
+root, tmp = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / "shell/plugins/agents"))
+loader = importlib.machinery.SourceFileLoader("usage_minimax", str(root / "bin/omarchy-agent-usage-minimax"))
+spec = importlib.util.spec_from_loader("usage_minimax", loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+mm_home = tmp / "minimax-cred-home"
+db_path = mm_home / ".local/share/opencode/opencode.db"
+db_path.parent.mkdir(parents=True, exist_ok=True)
+os.environ["HOME"] = str(mm_home)
+os.environ["XDG_CONFIG_HOME"] = str(mm_home / ".config")
+os.environ["XDG_DATA_HOME"] = str(mm_home / ".local/share")
+for k in ("MINIMAX_API_KEY", "MINIMAX_REGION", "MINIMAX_BASE_URL", "MMX_CONFIG_DIR", "OPENCODE_DB", "PI_CODING_AGENT_DIR"):
+  os.environ.pop(k, None)
+
+os.environ["MINIMAX_API_KEY"] = "env-cn-key"
+os.environ["MINIMAX_REGION"] = "cn"
+assert mod.credentials() == ("env-cn-key", mod.CN_BASE_URL), mod.credentials()
+os.environ.pop("MINIMAX_API_KEY")
+os.environ.pop("MINIMAX_REGION")
+
+conn = sqlite3.connect(db_path)
+conn.execute("CREATE TABLE credential (integration_id TEXT, active INTEGER, value TEXT, time_updated INTEGER)")
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 10)", ("minimax", json.dumps({"type": "key", "key": "payg-key"})))
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 10)", ("minimax-cn-coding-plan", json.dumps({"type": "key", "key": "cn-plan-key"})))
+conn.commit()
+assert mod.credentials() == ("cn-plan-key", mod.CN_BASE_URL), mod.credentials()
+
+conn.execute("INSERT INTO credential VALUES (?, 1, ?, 20)", ("minimax-coding-plan", json.dumps({"type": "key", "key": "global-plan-key"})))
+conn.commit()
+assert mod.credentials() == ("global-plan-key", mod.DEFAULT_BASE_URL), mod.credentials()
+
+conn.execute("UPDATE credential SET time_updated = 30 WHERE integration_id = ?", ("minimax-cn-coding-plan",))
+conn.commit()
+assert mod.credentials() == ("cn-plan-key", mod.CN_BASE_URL), mod.credentials()
+
+# A newer global minimax sign-in beats a stale minimax-cn-coding-plan entry.
+conn.execute("UPDATE credential SET time_updated = 40 WHERE integration_id = ?", ("minimax",))
+conn.commit()
+assert mod.credentials() == ("payg-key", mod.DEFAULT_BASE_URL), mod.credentials()
+
+os.environ["MINIMAX_REGION"] = "cn"
+assert mod.credentials() == ("cn-plan-key", mod.CN_BASE_URL), mod.credentials()
+os.environ.pop("MINIMAX_REGION")
+conn.close()
+
+db_path.unlink()
+auth_path = mm_home / ".local/share/opencode/auth.json"
+auth_path.write_text(json.dumps({
+  "minimax": {"type": "api", "key": "payg-json-key"},
+  "minimax-cn-coding-plan": {"type": "api", "key": "cn-json-key"},
+}))
+assert mod.credentials() == ("cn-json-key", mod.CN_BASE_URL), mod.credentials()
+os.environ["MINIMAX_REGION"] = "global"
+assert mod.credentials() == ("payg-json-key", mod.DEFAULT_BASE_URL), mod.credentials()
+auth_path.write_text(json.dumps({
+  "minimax-coding-plan": {"type": "api", "key": "global-plan-json-key"},
+  "minimax-cn": {"type": "api", "key": "cn-payg-json-key"},
+}))
+os.environ["MINIMAX_REGION"] = "cn"
+assert mod.credentials() == ("cn-payg-json-key", mod.CN_BASE_URL), mod.credentials()
+os.environ.pop("MINIMAX_REGION")
+PY
+pass "omarchy-agent-usage-minimax prefers Token Plan and newest/regional OpenCode credentials"
+
 # Removing a key's sign-in logs out each of the provider's OpenCode
 # credentials, and only those.
 remove_bin="$test_tmp/remove-bin"

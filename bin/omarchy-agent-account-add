@@ -315,17 +315,33 @@ key_login() {
   # The provider has to answer for the key: a refusal returns 2, and a check
   # that couldn't reach it returns 3, so it can be tried again rather than
   # saving a key nobody has vouched for.
-  local status check_home check_args=(--force)
+  local check_output status check_home check_args=(--force) check_env=()
   # Fireworks answers for a key in a second, but its full usage takes about
   # twenty, so it only checks the key.
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
+  # MiniMax separates its global and China APIs and OpenCode providers; follow
+  # the machine's region unless MINIMAX_REGION already chose one.
+  if [[ $provider == "minimax" ]]; then
+    local minimax_region=${MINIMAX_REGION:-}
+    if [[ $minimax_region != "cn" && $minimax_region != "global" ]]; then
+      if omarchy-region-cn; then
+        minimax_region="cn"
+      else
+        minimax_region="global"
+      fi
+    fi
+    check_env=("MINIMAX_REGION=$minimax_region")
+    [[ $minimax_region == "cn" ]] && opencode_provider="minimax-cn-coding-plan"
+  fi
   check_home=$(mktemp -d) || return 3
-  status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
-    XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
-    "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
+  check_output=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
+    XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" \
+    ${check_env[@]+"${check_env[@]}"} "${provider^^}_API_KEY=$key" \
+    "omarchy-agent-usage-$provider" "${check_args[@]}")
   local check_status=$?
   rm -rf "$check_home"
-  (( check_status == 0 )) || return 3
+  (( check_status == 0 )) && [[ -n $check_output ]] || return 3
+  status=$(jq -r 'if type == "object" then (.usageStatusText // "unreadable") else "unreadable" end' <<<"$check_output" 2>/dev/null) || return 3
   # A key the provider answered for is fine even when the account is empty,
   # and OpenRouter says its balance is unavailable only after the key itself
   # was accepted; any other status means the provider wasn't reached.

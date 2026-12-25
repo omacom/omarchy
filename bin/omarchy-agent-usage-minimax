@@ -17,8 +17,11 @@ reads the JSON this prints.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import math
 import os
+import sqlite3
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -48,7 +51,6 @@ from collectors import (  # noqa: E402
   scan_routed,
   trusted_endpoint,
   warn,
-  opencode_credential_key,
 )
 
 AGENT_ID = "minimax"
@@ -59,9 +61,10 @@ AUTH_HELP = "Set MINIMAX_API_KEY, or sign in to MiniMax in opencode, to show Tok
 AUTH_HELP_BAD_KEY = "MiniMax rejected the saved credentials. Set MINIMAX_API_KEY, or sign in to MiniMax again with `mmx` or opencode."
 # The plan the quota endpoint describes: only a Token Plan has these windows.
 TIER_LABEL = "Token Plan"
-# The pi/omp and opencode provider names MiniMax bills, by region. Exact
-# names: a custom gateway in front of MiniMax is not this account.
-PROVIDERS = ("minimax", "minimax-cn", "minimax-coding-plan", "minimax-cn-coding-plan")
+# The pi/omp and opencode provider names MiniMax bills, by region. Token Plan
+# ids come first so a pay-as-you-go entry never shadows a Token Plan sign-in.
+# Exact names: a custom gateway in front of MiniMax is not this account.
+PROVIDERS = ("minimax-coding-plan", "minimax-cn-coding-plan", "minimax", "minimax-cn")
 # base_resp codes MiniMax answers a bad key with: 1004 is an authentication
 # failure, 2049 an invalid API key.
 AUTH_STATUS_CODES = {1004, 2049}
@@ -160,6 +163,68 @@ def saved_key(path: Path, providers: tuple[str, ...]) -> tuple[str, str]:
   return "", ""
 
 
+def ordered_providers() -> tuple[str, ...]:
+  region = os.environ.get("MINIMAX_REGION", "").strip().lower()
+  if region == "cn":
+    return ("minimax-cn-coding-plan", "minimax-cn", "minimax-coding-plan", "minimax")
+  if region == "global":
+    return ("minimax-coding-plan", "minimax", "minimax-cn-coding-plan", "minimax-cn")
+  return PROVIDERS
+
+
+def opencode_minimax_credential(providers: tuple[str, ...]) -> tuple[str, str]:
+  """(key, provider) for the highest-priority active MiniMax key in
+  opencode's database. MINIMAX_REGION if set wins first, then the most recently
+  updated credential, with coding-plan integrations breaking ties."""
+  path = opencode_db()
+  if not path.is_file():
+    return "", ""
+  try:
+    with contextlib.closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+      placeholders = ", ".join("?" for _ in providers)
+      rows = conn.execute(
+        f"SELECT integration_id, value, COALESCE(time_updated, 0) FROM credential"
+        f" WHERE active = 1 AND integration_id IN ({placeholders})",
+        providers,
+      ).fetchall()
+  except (sqlite3.Error, OSError):
+    return "", ""
+
+  region = os.environ.get("MINIMAX_REGION", "").strip().lower()
+  order = {name: index for index, name in enumerate(providers)}
+
+  def rank(row: tuple[Any, Any, Any]) -> tuple[int, float, int, int]:
+    integration, _, updated = row
+    region_match = 0
+    if region == "cn":
+      region_match = 1 if str(integration).startswith("minimax-cn") else 0
+    elif region == "global":
+      region_match = 1 if not str(integration).startswith("minimax-cn") else 0
+    is_plan = 1 if str(integration).endswith("-coding-plan") else 0
+    ts = number(updated) or 0.0
+    return (region_match, ts, is_plan, -order.get(integration, len(providers)))
+
+  for integration, raw_value, _ in sorted(rows, key=rank, reverse=True):
+    try:
+      value = json.loads(raw_value)
+    except (TypeError, ValueError):
+      continue
+    if isinstance(value, dict) and value.get("type") == "key":
+      api_key = str(value.get("key") or "").strip()
+      if api_key:
+        return api_key, str(integration)
+  return "", ""
+
+
+def opencode_credential(providers: tuple[str, ...] | None = None) -> tuple[str, str]:
+  """(key, provider) for the OpenCode MiniMax integration the collector reads."""
+  ordered = ordered_providers() if providers is None else providers
+  api_key, provider = opencode_minimax_credential(ordered)
+  if api_key:
+    return api_key, provider
+  return saved_key(data_home() / "opencode" / "auth.json", ordered)
+
+
 def credentials() -> tuple[str, str]:
   """(key, host). A key only answers on its own region's host, so the host
   follows wherever the key came from: mmx's region applies to mmx's key
@@ -167,7 +232,7 @@ def credentials() -> tuple[str, str]:
   override = os.environ.get("MINIMAX_BASE_URL", "").strip()
   env_key = os.environ.get("MINIMAX_API_KEY", "").strip()
   if env_key:
-    return env_key, override or (CN_BASE_URL if os.environ.get("MINIMAX_REGION") == "cn" else DEFAULT_BASE_URL)
+    return env_key, override or (CN_BASE_URL if os.environ.get("MINIMAX_REGION", "").strip().lower() == "cn" else DEFAULT_BASE_URL)
 
   config = mmx_config()
   if mmx_key := config_key(config):
@@ -176,13 +241,14 @@ def credentials() -> tuple[str, str]:
   # The key opencode or pi signed in to MiniMax with; a China-region
   # provider's key only answers on the China host. opencode keeps a key it's
   # given in its database.
-  for provider in PROVIDERS:
-    if api_key := opencode_credential_key(provider):
-      return api_key, override or (CN_BASE_URL if provider.startswith("minimax-cn") else DEFAULT_BASE_URL)
-  for path in (data_home() / "opencode" / "auth.json", pi_agent_dir() / "auth.json", Path.home() / ".omp" / "agent" / "auth.json"):
+  providers = ordered_providers()
+  api_key, provider = opencode_credential(providers)
+  if api_key:
+    return api_key, override or (CN_BASE_URL if provider.startswith("minimax-cn") else DEFAULT_BASE_URL)
+  for path in (pi_agent_dir() / "auth.json", Path.home() / ".omp" / "agent" / "auth.json"):
     # Only the provider ids MiniMax bills: a key saved under any other
     # name belongs to a gateway, and is never sent to MiniMax.
-    api_key, provider = saved_key(path, PROVIDERS)
+    api_key, provider = saved_key(path, providers)
     if api_key:
       return api_key, override or (CN_BASE_URL if provider.startswith("minimax-cn") else DEFAULT_BASE_URL)
   return "", override or DEFAULT_BASE_URL
@@ -455,7 +521,14 @@ def main() -> int:
   parser.add_argument("--force", action="store_true")
   parser.add_argument("--limits-only", action="store_true")
   parser.add_argument("--base-url")
+  parser.add_argument("--opencode-provider", action="store_true")
   args = parser.parse_args()
+
+  if args.opencode_provider:
+    _, provider = opencode_credential()
+    if provider:
+      print(provider)
+    return 0
 
   try:
     stats = cached_local_stats(scan_max_age(args.force, args.limits_only))
