@@ -26,7 +26,6 @@ list_uefi_targets() {
   local mode=$1
 
   [[ -d $EFIVARS_DIR ]] || return 0
-  omarchy-cmd-present efibootmgr || return 0
 
   python3 - "$EFIVARS_DIR" "$mode" <<'PY'
 import glob
@@ -113,7 +112,7 @@ has_targets() {
   if omarchy-hw-aarch64-apple; then
     omarchy-cmd-present asahi-bless
   else
-    [[ -d $EFIVARS_DIR ]] && omarchy-cmd-present efibootmgr && list_uefi_targets has-targets
+    [[ -d $EFIVARS_DIR ]] && list_uefi_targets has-targets
   fi
 }
 

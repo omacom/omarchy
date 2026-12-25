@@ -329,7 +329,6 @@ SH
 cat >"$rt_bin/omarchy-cmd-present" <<'SH'
 #!/bin/bash
 case $1 in
-  efibootmgr) [[ ${MOCK_HAS_EFIBOOTMGR:-true} == "true" ]] ;;
   asahi-bless) [[ ${MOCK_HAS_ASAHI_BLESS:-false} == "true" ]] ;;
   *) command -v "$1" >/dev/null 2>&1 ;;
 esac
