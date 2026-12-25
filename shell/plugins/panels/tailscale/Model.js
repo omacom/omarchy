@@ -301,6 +301,9 @@ function parseExitNodeList(raw) {
     var status = sliceTableColumn(line, statusStart, -1)
     if (!isMullvadHost(host)) continue
 
+    var selected = /\bselected\b/i.test(status)
+    var offline = /\boffline\b/i.test(status)
+
     byHost[host] = {
       id: "mullvad:" + host,
       HostName: host,
@@ -308,11 +311,11 @@ function parseExitNodeList(raw) {
       DisplayName: (city && city !== "Any" ? city + ", " : "") + country,
       TailscaleIPs: ip ? [ip] : [],
       TailscaleIPv6: [],
-      Online: true,
+      Online: !offline,
       OS: "mullvad",
       Tags: [],
       ExitNodeOption: true,
-      ExitNode: status !== "" && status !== "-",
+      ExitNode: selected,
       Mullvad: true,
       Country: country,
       City: city,
@@ -336,13 +339,20 @@ function mullvadRegionOptions(nodes) {
   for (var i = 0; i < values.length; i++) {
     var node = values[i] || {}
     if (node.Mullvad !== true) continue
+    var selected = node.ExitNode === true
+    var online = node.Online !== false
+    if (!online && !selected) continue
     var country = String(node.Country || "").trim()
     var city = String(node.City || "").trim()
     if (country === "") continue
     if (city === "" || city === "Any") continue
 
     var key = country + "\n" + city
-    if (byRegion[key]) continue
+    var existing = byRegion[key]
+    if (existing) {
+      var replace = selected && (existing.ExitNode !== true || (online && existing.Online === false))
+      if (!replace) continue
+    }
 
     var option = {}
     for (var propertyName in node) option[propertyName] = node[propertyName]
