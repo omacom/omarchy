@@ -65,6 +65,9 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
   else
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
+  for face in bold italic bold_italic; do
+    sed --follow-symlinks -i -E "/^[[:space:]]*${face}_font[[:space:]]+auto([[:space:]]|$)/! s/^[[:space:]]*${face}_font[[:space:]]+.*/${face}_font $sed_font_name/" ~/.config/kitty/kitty.conf
+  done
   if ! $headless; then
     pkill -USR1 kitty
   fi

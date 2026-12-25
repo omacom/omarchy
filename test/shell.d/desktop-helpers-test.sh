@@ -62,6 +62,20 @@ grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
 
+# Explicit bold/italic Kitty faces follow font_family past any earlier auto, while auto stays auto.
+printf 'font_family Old\nbold_font auto\nbold_font Old\nitalic_font Old\nbold_italic_font auto\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'bold_font Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fxq 'italic_font Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fxq 'bold_italic_font auto' "$tmp/headless-home/.config/kitty/kitty.conf" ||
+  fail "omarchy-font-set updates explicit Kitty faces past auto" "$(<"$tmp/headless-home/.config/kitty/kitty.conf")"
+cp "$ROOT/config/kitty/kitty.conf" "$tmp/headless-home/.config/kitty/kitty.conf"
+printf 'bold_font Old\n' >>"$tmp/headless-home/.config/kitty/kitty.conf"
+HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+grep -Fxq 'bold_font Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" ||
+  fail "omarchy-font-set updates explicit Kitty faces when appending font_family" "$(<"$tmp/headless-home/.config/kitty/kitty.conf")"
+pass "omarchy-font-set keeps explicit Kitty bold and italic faces in sync"
+
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
 mkdir -p "$tmp/list-bin"
