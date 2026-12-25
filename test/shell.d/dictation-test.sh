@@ -482,3 +482,10 @@ printf '%s\n' voxtype > "$config"
 omarchy-remove-dictation-hex
 [[ $(cat "$config") == "voxtype" ]] || fail "removing Hex preserves another selected backend"
 pass "Hex installer selects Hex only after setup succeeds, and removal clears only its own selection"
+
+mkdir -p "$test_tmp/bad/omarchy/defaults/dictation"
+if XDG_CONFIG_HOME="$test_tmp/bad" omarchy-dictation-use voxtype 2>"$test_tmp/error"; then
+  fail "saving a backend to a directory returned success"
+fi
+[[ -z $(ls -A "$test_tmp/bad/omarchy/defaults/dictation") ]] || fail "the backend was saved inside a directory"
+pass "the dictation backend must be saved as a file"
