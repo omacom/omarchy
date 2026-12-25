@@ -192,6 +192,7 @@ function dropIndex(centers, from, centerX) {
 if (typeof module !== "undefined") {
   module.exports = {
     shortName: shortName,
+    indexOf: indexOf,
     parseStatus: parseStatus,
     parseUnitState: parseUnitState,
     nearbyCount: nearbyCount,

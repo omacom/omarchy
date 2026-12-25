@@ -137,6 +137,13 @@ assertEqual(editRow(' .lan ', 'left'), 'name a machine', 'reach refuses a name w
 assert(!queued.running, 'reach queues no edit for a blank machine name')
 assertEqual(editRow('mini', 'left'), 'queued', 'reach queues an edit for a named machine')
 
+const sent = []
+const arrange = new Function('Model', 'arranging', 'isBusy', 'screens', 'me', 'run',
+  panel.match(/\n  function arrange\([\s\S]*?\n  }\n/)[0] + 'return arrange')(reach, true, () => false, ['alpha', 'beta'], 'studio', (command) => sent.push(command))
+arrange(reach.place(['alpha', 'beta'], 'studio', ' studio ', 'left'))
+arrange(reach.remove(['alpha', 'beta'], 'studio', 'absent'))
+assertDeepEqual(sent, [], 'reach leaves a row this machine is not in alone')
+
 // Installed and running come from systemd, not from the state file, which is
 // gone after a reboot with Reach turned off.
 assertDeepEqual(reach.parseUnitState('LoadState=loaded\nActiveState=active\n'), { installed: true, running: true }, 'reach is installed and running')

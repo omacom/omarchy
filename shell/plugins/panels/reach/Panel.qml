@@ -163,6 +163,8 @@ Panel {
 
   function arrange(row) {
     if (!arranging || isBusy() || JSON.stringify(row) === JSON.stringify(screens)) return
+    // A saved row without this machine belongs to the others, so never clear it.
+    if (row.length === 0 && Model.indexOf(screens, me) === -1) return
     // Draw the new row right away; the refresh after the command confirms it.
     screens = row
     run(["reach", "arrange"].concat(row), -1)
