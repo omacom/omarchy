@@ -50,4 +50,8 @@ run_guard "testuser" || fail "non-empty login.keyring with default=login" "expec
 printf 'Default_keyring\n' >"$keyrings/default"
 run_guard "testuser" && fail "orphaned login.keyring under Default_keyring" "expected non-zero"
 
-echo "keyring-has-login-test: all passed"
+# 7. A user's own default keyring keeps the password unlock of login.keyring
+printf 'work\n' >"$keyrings/default"
+run_guard "testuser" || fail "login.keyring with a user-chosen default" "expected 0"
+
+pass "keyring-has-login arms only a usable login keyring"

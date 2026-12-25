@@ -21,13 +21,13 @@ if [[ ! -s $login_keyring ]]; then
   exit 1
 fi
 
-# If the user's default keyring is explicitly set to something other than
-# login (for example Omarchy's passwordless Default_keyring), treat a stray
-# login.keyring as orphaned so autologin does not trigger an unlock loop.
+# Omarchy's passwordless Default_keyring as the default means a login.keyring
+# beside it is a stray one, so don't arm it and trigger an unlock loop. A user's
+# own default keyring keeps login.keyring working, as it unlocks the others.
 default_file="$keyrings_dir/default"
 if [[ -f $default_file ]]; then
   default_keyring=$(tr -d '[:space:]' <"$default_file")
-  if [[ -n $default_keyring && $default_keyring != "login" ]]; then
+  if [[ $default_keyring == "Default_keyring" ]]; then
     exit 1
   fi
 fi
