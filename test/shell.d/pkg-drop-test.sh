@@ -105,14 +105,6 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
-policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
-# The command derives an action's id from the package it installs.
-while IFS=$'\t' read -r id package; do
-  [[ $id == "org.omarchy.pkg-add-curated.${package//-/_}" ]] ||
-    fail "curated action ids are the package name with underscores" "$id for $package"
-done < <(sed -n -e 's|.*<action id="\(.*\)">.*|\1|p' -e 's|.*exec.argv1">\(.*\)</annotate>.*|\1|p' "$policy" | paste - -)
-pass "curated action ids are the package name with underscores"
-
 test_curated_package_routes() (
   if (( EUID == 0 )); then
     skip "curated package authorization requires an unprivileged caller"
@@ -124,8 +116,8 @@ test_curated_package_routes() (
 
   # Keep the copied helper away from the system policy and package manager.
   command="$test_tmp/omarchy-pkg-add-curated"
-  sed -e 's|^policy=.*|policy=$CURATED_POLICY|' \
-    -e 's|-x /usr/bin/omarchy-pkg-add-curated|-x $CURATED_HELPER|' \
+  sed -e 's|^list=.*|list=$CURATED_LIST|' \
+    -e 's|-x $packaged|-x $CURATED_HELPER|' \
     -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
     "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
   printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
@@ -140,7 +132,7 @@ test_curated_package_routes() (
   chmod +x "$test_tmp/bin"/*
 
   export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
-  export CURATED_POLICY="$policy" CURATED_HELPER="$command"
+  export CURATED_LIST="$ROOT/default/omarchy/curated.packages" CURATED_HELPER="$command"
 
   in_terminal() {
     rm -f "$test_tmp"/{log,installed}
@@ -155,8 +147,8 @@ test_curated_package_routes() (
   in_terminal || fail "a curated app installs in a terminal that has to authenticate"
   [[ $(<"$test_tmp/log") == "sudo /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
     fail "a terminal that has to authenticate, as over SSH, gets sudo" "$(<"$test_tmp/log")"
-  [[ $(<"$test_tmp/action") == "org.omarchy.pkg-add-curated.claude_code" ]] ||
-    fail "polkit is asked about the package's own action" "$(<"$test_tmp/action")"
+  grep -Fq "<action id=\"$(<"$test_tmp/action")\">" "$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy" ||
+    fail "polkit is asked about the action the policy defines" "$(<"$test_tmp/action")"
   pass "a terminal that has to authenticate, as over SSH, gets sudo"
 
   touch "$test_tmp/refused"
@@ -176,6 +168,24 @@ test_curated_package_routes() (
   [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
     fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
   pass "the machine's own terminal installs through pkexec, without a password"
+
+  rm -f "$test_tmp"/{log,installed}
+  "$command" steam nmap </dev/null
+  [[ $(<"$test_tmp/log") == "pkexec "*"/pacman -S --noconfirm --needed -- steam nmap" ]] ||
+    fail "a package off the list takes the password for the lot" "$(<"$test_tmp/log")"
+  pass "a package off the list takes the password for the lot"
+
+  # What the privileged half accepts, with the root check answered for it.
+  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
+  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
+  as_root() { bash "$command-root" "$@" 2>/dev/null; }
+  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
+    fail "the privileged half installs what the list names"
+  for refused in "steam nmap" "#" "Installed" "" "nmap" "steam --root=/tmp" "steam -y"; do
+    # shellcheck disable=SC2086
+    ! as_root $refused >/dev/null || fail "the privileged half refuses what the list does not name" "$refused"
+  done
+  pass "the privileged half installs only what the list names"
 )
 
 test_curated_package_routes

@@ -1,7 +1,6 @@
 {
   "Activity": "Tegevus",
   "Agent": "Agent",
-  "Agent dialogue": "Agendi dialoog",
   "Agents": "Agendid",
   "Amap": "Amap",
   "Apps": "Rakendused",
@@ -112,6 +111,7 @@
   "Next workspace": "Järgmine tööala",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy menüü",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Ava teatiste ajalugu",
   "Passwords": "Paroolid",
