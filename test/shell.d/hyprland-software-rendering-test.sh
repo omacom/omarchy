@@ -390,4 +390,5 @@ expect_window_blur_rule true "a glassy dock keeps windows unblurred" false dock-
 expect_window_blur_rule false "Glassy windows keep windows blurred" false bar-glassy window-glassy
 expect_window_blur_rule false "Glassy windows alone keep windows blurred" false window-glassy
 expect_window_blur_rule false "blur from the user's looknfeel.lua keeps windows blurred" true bar-glassy
+expect_window_blur_rule false "Animations Off leaves the window blur rule off" false no-animations bar-glassy
 pass "a glassy bar or dock leaves windows unblurred unless Glassy windows or the user turned blur on"

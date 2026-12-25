@@ -43,7 +43,7 @@ return function()
   local window_glassy = io.open(paths.state_home .. "/omarchy/toggles/hypr/window-glassy.lua", "r")
   if window_glassy then
     window_glassy:close()
-  elseif not o.blur_before_glass then
+  elseif not animations_off and not o.blur_before_glass then
     hl.window_rule({ name = "omarchy-layer-glass-no-window-blur", enabled = true })
   end
 end
