@@ -1,12 +1,15 @@
 echo "Remove the China region's web apps that the Quattro upgrade added on every machine"
 
-# The upgrade copied every launcher in applications/, including the ones only
-# that region installs. Files the user changed stay.
-if omarchy-region-global && compgen -G "$HOME/.local/share/omarchy.omarchy-upgrade-to-quattro.*.bak" >/dev/null; then
-  for name in Amap Bilibili DeepSeek Qwen Weibo; do
-    if cmp -s "$OMARCHY_PATH/applications/$name.desktop" "$HOME/.local/share/applications/$name.desktop"; then
-      rm "$HOME/.local/share/applications/$name.desktop"
-      update-desktop-database "$HOME/.local/share/applications"
-    fi
-  done
-fi
+# Omarchy 3 had no region marker. Even an explicit global marker can mean
+# someone switched back from China and wants to keep its launchers.
+[[ ! -e ${OMARCHY_REGION_FILE:-/etc/omarchy/region} ]] || exit 0
+compgen -G "$HOME/.local/share/omarchy.omarchy-upgrade-to-quattro.*.bak" >/dev/null || exit 0
+
+applications="$HOME/.local/share/applications"
+for name in Amap Bilibili DeepSeek Qwen Weibo; do
+  launcher="$applications/$name.desktop"
+  [[ -f $launcher && ! -L $launcher ]] || continue
+  if cmp -s "$OMARCHY_PATH/applications/$name.desktop" "$launcher"; then
+    rm "$launcher"
+  fi
+done
