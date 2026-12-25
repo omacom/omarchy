@@ -20,9 +20,15 @@ done
 [[ -n $src ]] || exit 0
 
 # Folio hides desktop entries marked NoDisplay, so Okular's PDF handler never
-# appears in Opens with. Keep the packaged entry and drop only that flag.
-awk '
-  BEGIN { seen = 0 }
-  /^NoDisplay=/ { next }
-  { print }
-' "$src" >"$dest"
+# appears in Opens with. Drop only that flag, keeping any edits the user made to
+# their own copy.
+if [[ -e $dest || -L $dest ]]; then
+  [[ -f $dest && ! -L $dest ]] || exit 0
+  src="$dest"
+fi
+
+rewritten=$(mktemp "$data_home/applications/.okular.XXXXXX")
+trap 'rm -f "$rewritten"' EXIT
+awk '!/^NoDisplay=/' "$src" >"$rewritten"
+chmod 644 "$rewritten"
+mv -f "$rewritten" "$dest"

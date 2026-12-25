@@ -21,7 +21,7 @@ EOF
 # by rewriting those paths.
 sed "s|/usr/local/share/applications|$src_dir|g; s|/usr/share/applications|$src_dir|g" \
   "$ROOT/bin/omarchy-okular-pdf-desktop" >"$test_tmp/omarchy-okular-pdf-desktop"
-chmod +x "$test_tmp/omarchy-okular-pdf-desktop" "$ROOT/bin/omarchy-okular-pdf-desktop"
+chmod +x "$test_tmp/omarchy-okular-pdf-desktop"
 
 HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/home/.local/share" \
   "$test_tmp/omarchy-okular-pdf-desktop"
@@ -31,3 +31,10 @@ dest="$test_tmp/home/.local/share/applications/okularApplication_pdf.desktop"
 grep -q '^NoDisplay=' "$dest" && fail "the Okular PDF launcher is still hidden from Opens with" "$(cat "$dest")"
 grep -qx 'MimeType=application/pdf;' "$dest" || fail "the Okular PDF launcher lost its PDF type" "$(cat "$dest")"
 pass "Okular's PDF launcher is visible in Opens with"
+
+printf '[Desktop Entry]\nExec=okular --presentation %%U\nNoDisplay=true\n' >"$dest"
+HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/home/.local/share" \
+  "$test_tmp/omarchy-okular-pdf-desktop"
+grep -qx 'Exec=okular --presentation %U' "$dest" || fail "a customized Okular launcher was replaced" "$(cat "$dest")"
+grep -q '^NoDisplay=' "$dest" && fail "a customized Okular launcher is still hidden" "$(cat "$dest")"
+pass "a customized Okular launcher keeps its settings"
