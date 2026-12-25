@@ -237,3 +237,13 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 
 pass "every file Omarchy generates is classified as code or colour"
+
+mkdir -p "$themes/.partial" "$test_tmp/my-theme"
+ln -s "$test_tmp/my-theme" "$themes/linked-theme"
+ln -s "$test_tmp/missing" "$themes/broken-theme"
+folders=$(HOME="$home" "$ROOT/bin/omarchy-theme-list" --folders)
+grep -Fxq linked-theme <<<"$folders" || fail "theme list lost a linked directory"
+if grep -Exq '\.partial|broken-theme' <<<"$folders"; then
+  fail "theme list includes a hidden or broken directory"
+fi
+pass "theme list keeps valid links and skips hidden or broken directories"
