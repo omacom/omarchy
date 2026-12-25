@@ -204,6 +204,23 @@ dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate(
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
+const dockWindowQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/DockWindow.qml'), 'utf8')
+const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+const luaSource = fs.readFileSync(path.join(root, 'shell/Commons/Lua.js'), 'utf8')
+const Lua = {}
+vm.runInNewContext(luaSource.replace(/^\.pragma library\n/, ''), Lua)
+const layoutCommands = []
+const utilCtx = { Lua, execDetached(command) { layoutCommands.push(command) } }
+vm.createContext(utilCtx)
+vm.runInContext(utilQml.match(/  function shellQuote\([^]*?\n  \}/)[0], utilCtx)
+vm.runInContext(utilQml.match(/  function luaQuote\([^]*?\n  \}/)[0], utilCtx)
+
+const layoutCtx = { window: { monitor: { name: 'DP-1"', focused: false } }, Util: utilCtx }
+vm.runInNewContext(dockWindowQml.match(/  function setLayout\([^]*?\n  \}/)[0], layoutCtx)
+layoutCtx.setLayout('scrolling')
+const focusCommand = 'hyprctl dispatch ' + utilCtx.shellQuote('hl.dsp.focus({ monitor = "DP-1\\"" })')
+assert(layoutCommands[0].startsWith(focusCommand + ' >/dev/null && { '), 'dock quotes the monitor name when it focuses another output for a layout change')
+
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]
 const iconForFn = dockQml.match(/function iconFor\(item\) \{[\s\S]*?\n  \}/)[0]
