@@ -168,9 +168,10 @@ Item {
   }
 
   // Reported by the open panel. Only a screen name and four numbers are kept,
-  // whoever reports them; the section comes from the bar's own layout.
-  function notePopoutCard(card) {
-    popoutCard = card ? { screen: String(card.screen || ""), section: popoutSectionOf(activePopout),
+  // whoever reports them; the owner and section are the bar's own.
+  function notePopoutCard(card, closingOwner) {
+    if (!card && closingOwner && (!popoutCard || popoutCard.owner !== closingOwner)) return
+    popoutCard = card ? { owner: activePopout, screen: String(card.screen || ""), section: popoutSectionOf(activePopout),
                           x: Number(card.x) || 0, y: Number(card.y) || 0,
                           width: Number(card.width) || 0, height: Number(card.height) || 0 } : null
   }
@@ -186,9 +187,10 @@ Item {
   // tray's drawer opens to show where.
   readonly property bool traySectionDragActive: !!barDragSource && !barDragSource.hostsTraySection
   // An open panel from a widget in the tray section keeps the tray's drawer
-  // open, so the panel's widget stays on screen under it.
+  // open, so the panel's widget stays on screen under it, until its card has
+  // faded out.
   readonly property bool traySectionPopoutOpen: {
-    var owner = activePopout
+    var owner = activePopout || (popoutCard ? popoutCard.owner : null)
     if (!owner) return false
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
@@ -430,7 +432,7 @@ Item {
       _requestPopout: function(owner) { root.requestPluginPopout(key, owner) },
       _releasePopout: function(owner) { root.releasePluginPopout(key, owner) },
       _switchPanelFrom: function(owner, direction) { return root.switchPanelFrom(owner, direction) },
-      _notePopoutCard: function(card) { root.notePopoutCard(card) },
+      _notePopoutCard: function(card, closingOwner) { root.notePopoutCard(card, closingOwner) },
       _popoutCardFor: function(owner) { return root.popoutCardFor(owner) },
       _popoutAlignOf: function(owner) { return root.popoutAlignOf(owner) },
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },

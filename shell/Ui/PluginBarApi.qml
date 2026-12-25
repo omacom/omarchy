@@ -68,8 +68,8 @@ QtObject {
     if (_releasePopout) _releasePopout(owner)
   }
 
-  function notePopoutCard(card) {
-    if (_notePopoutCard) _notePopoutCard(card)
+  function notePopoutCard(card, closingOwner) {
+    if (_notePopoutCard) _notePopoutCard(card, closingOwner)
   }
 
   // Where the last panel's card stood, if it was in this owner's section.
