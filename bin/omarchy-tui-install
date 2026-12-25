@@ -154,7 +154,6 @@ cat >"$staged_file" <<EOF
 [Desktop Entry]
 Version=1.0
 Name=$name_field
-Comment=$name_field
 Exec=$exec_field
 Terminal=false
 Type=Application
