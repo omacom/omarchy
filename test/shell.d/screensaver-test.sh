@@ -135,11 +135,26 @@ pass "a stop reaches the screensaver and nothing that only names it"
 
 mkdir -p "$screensavers/demo"
 ln -s /usr/bin/false "$mock_bin/rm"
-ln -s /usr/bin/false "$mock_bin/mv"
-if run omarchy-screensaver-remove demo; then
+printf '#!/bin/bash\ntouch "$HOME/notified"\n' >"$mock_bin/omarchy-notification-send"
+if run omarchy-screensaver-remove demo >"$test_tmp/out"; then
   fail "a failed deletion must not report success"
 fi
-if run omarchy-screensaver-set terminal-effects; then
-  fail "a failed selection must not start a preview"
+[[ ! -e $home/notified ]] || fail "a failed removal sent a notification"
+! grep -q '^Removed ' "$test_tmp/out" || fail "a failed removal printed a confirmation"
+rm "$mock_bin/rm"
+
+# Keep the capture pipe open on fd 3 until even a backgrounded preview exits.
+printf '#!/bin/bash\necho preview >&3\n' >"$mock_bin/setsid"
+chmod +x "$mock_bin/setsid"
+ln -s /usr/bin/false "$mock_bin/mv"
+current="$home/.local/state/omarchy/current"
+printf 'mine\n' >"$current/screensaver.name"
+if preview=$(run omarchy-screensaver-set terminal-effects 3>&1 >/dev/null); then
+  fail "a failed selection must return an error"
 fi
-pass "screensaver commands report failed changes"
+[[ -z $preview ]] || fail "a failed selection queued a preview"
+[[ $(<"$current/screensaver.name") == "mine" ]] || fail "a failed selection changed the previous choice"
+if compgen -G "$current/.screensaver.name.*" >/dev/null; then
+  fail "a failed selection left a temporary file"
+fi
+pass "screensaver commands report failed changes without confirming or previewing them"
