@@ -504,7 +504,9 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
     else:
         fields = ""
     ifname = args[args.index("ifname") + 1] if "ifname" in args else "wlan0"
-    if fields == "IN-USE,SIGNAL":
+    if fields == "CHAN,FREQ,SIGNAL,SSID":
+        sys.stdout.write(os.environ.get("TEST_WIFI_CACHE", ""))
+    elif fields == "IN-USE,SIGNAL":
         print("*:74" if ifname == "wlan0" else "*:61")
         print(" :90")
     elif fields == "FREQ,SSID":
@@ -577,6 +579,11 @@ if stripped[:2] == ["connection", "show"]:
         if field == "802-11-wireless-security.key-mgmt":
             print("wpa-psk")
             raise SystemExit(0)
+        if field == "802-11-wireless.band,802-11-wireless.channel,802-11-wireless.hidden":
+            print(read_s("band_pin", ""))
+            print(read_s("chan_pin", "0") or "0")
+            print("no")
+            raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
                 print("bg")
@@ -642,14 +649,30 @@ if stripped[:2] == ["connection", "modify"]:
             write_s("eth0_gw", gw)
     if "ipv4.dns" in args:
         write_s("eth0_dns", args[args.index("ipv4.dns") + 1])
+    # TEST_RESTORE_FAIL=once|always fails the calls that clear the channel pin.
+    clears_pin = "802-11-wireless.channel" in args and args[args.index("802-11-wireless.channel") + 1] == ""
+    if clears_pin and os.environ.get("TEST_RESTORE_FAIL"):
+        tries = int(read_s("restore_tries", "0")) + 1
+        write_s("restore_tries", str(tries))
+        if os.environ["TEST_RESTORE_FAIL"] == "always" or tries == 1:
+            sys.stderr.write("Error: Failed to modify connection: timeout\n")
+            raise SystemExit(1)
     if "802-11-wireless.band" in args:
         write_s("band_pin", args[args.index("802-11-wireless.band") + 1])
+    if "802-11-wireless.channel" in args:
+        write_s("chan_pin", args[args.index("802-11-wireless.channel") + 1])
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "up"]:
     if os.environ.get("TEST_SLEEP_UP"):
         import time
         time.sleep(float(os.environ["TEST_SLEEP_UP"]))
+    if os.environ.get("TEST_FAIL_UP_PINNED") == "1" and read_s("chan_pin", ""):
+        sys.stderr.write("Error: Connection activation failed: timeout\n")
+        raise SystemExit(4)
+    if os.environ.get("TEST_FAIL_UP_SECRETS") == "1" and read_s("chan_pin", ""):
+        sys.stderr.write("Error: Connection activation failed: (7) Secrets were required, but not provided.\n")
+        raise SystemExit(4)
     if os.environ.get("TEST_FAIL_UP") == "1":
         sys.stderr.write("Error: Connection activation failed: Secrets were required\n")
         raise SystemExit(4)
@@ -1052,3 +1075,99 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# Cached-channel join: a saved profile is pinned to the channel from NetworkManager's scan
+# cache for one activation, then restored exactly.
+cache_5g=$'149:5745 MHz:40:Quattro\n36:5180 MHz:70:Quattro\n6:2437 MHz:90:Other\n'
+pin_cli() { # <band> <channel> [wifi_cli args...]; env for the fake nmcli is set by the caller
+  local band=$1 chan=$2
+  shift 2
+  : >"$NET_STATE_DIR/nmcli.log"
+  rm -f "$NET_STATE_DIR/restore_tries"
+  printf '%s\n' "$band" >"$NET_STATE_DIR/band_pin"
+  printf '%s\n' "$chan" >"$NET_STATE_DIR/chan_pin"
+  pin_rc=0
+  wifi_cli connect Quattro "$@" >"$cli_tmp/pin_out" 2>"$cli_tmp/pin_err" || pin_rc=$?
+}
+pin_log() { cat "$NET_STATE_DIR/nmcli.log"; }
+pin_count() { grep -c -- "$1" "$NET_STATE_DIR/nmcli.log" || true; }
+pin_modifies() { pin_count "connection modify uuid 11111111-1111-1111-1111-111111111111 802-11-wireless"; }
+pin_clears() { pin_count "802-11-wireless.channel  802-11-wireless.band"; }
+
+TEST_WIFI_CACHE=$cache_5g pin_cli "" ""
+(( pin_rc == 0 )) || fail "cached-channel connect succeeds" "$(cat "$cli_tmp/pin_err")"
+grep -q "802-11-wireless.band a 802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" ||
+  fail "the strongest cached channel is pinned" "$(pin_log)"
+pin_line=$(grep -n "802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+up_line=$(grep -n "connection up" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+clear_line=$(grep -n "802-11-wireless.channel  802-11-wireless.band" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+(( pin_line < up_line && up_line < clear_line )) || fail "the pin is applied before up and cleared after" "$(pin_log)"
+[[ -z $(<"$NET_STATE_DIR/chan_pin") && -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "the profile is restored after the join"
+pass "a cached channel is pinned for the activation and restored afterwards"
+
+TEST_WIFI_CACHE=$'6:2437 MHz:80:Quattro\n' pin_cli "" ""
+grep -q "802-11-wireless.band bg 802-11-wireless.channel 6$" "$NET_STATE_DIR/nmcli.log" || fail "a 2.4 GHz channel is pinned with band bg" "$(pin_log)"
+TEST_WIFI_CACHE=$'6:2437 MHz:90:Other\n' pin_cli "" ""
+(( pin_rc == 0 && $(pin_modifies) == 0 )) || fail "an SSID missing from the scan cache is not pinned" "$(pin_log)"
+TEST_WIFI_CACHE=$cache_5g pin_cli "" "" --hidden
+(( pin_rc == 0 && $(pin_modifies) == 0 )) || fail "a hidden connect is not pinned" "$(pin_log)"
+pass "2.4 GHz uses band bg; uncached and hidden networks are not pinned"
+
+# A user-pinned band that excludes the cached channel wins; one that includes it is restored.
+TEST_WIFI_CACHE=$cache_5g pin_cli bg ""
+(( pin_rc == 0 && $(pin_modifies) == 0 )) || fail "an excluding user band is left alone" "$(pin_log)"
+TEST_WIFI_CACHE=$cache_5g pin_cli a ""
+[[ $pin_rc == 0 && $(<"$NET_STATE_DIR/band_pin") == "a" && -z $(<"$NET_STATE_DIR/chan_pin") ]] ||
+  fail "a matching user band is restored after the pin" "$(pin_log)"
+pass "a user-pinned band is respected and restored"
+
+# A profile with its own channel is already single-channel: never touched.
+TEST_WIFI_CACHE=$cache_5g pin_cli a 36
+(( pin_rc == 0 && $(pin_modifies) == 0 && $(pin_count "connection up") == 1 )) ||
+  fail "a profile with a fixed channel is not modified" "$(pin_log)"
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" && $(<"$NET_STATE_DIR/chan_pin") == "36" ]] || fail "the user's fixed channel survives"
+pass "a profile with its own channel is left unchanged"
+
+# A failed pinned attempt is retried once, unpinned.
+TEST_WIFI_CACHE=$cache_5g TEST_FAIL_UP_PINNED=1 pin_cli "" ""
+(( pin_rc == 0 && $(pin_count "connection up") == 2 )) || fail "a failed pinned attempt is retried once" "$(pin_log)"
+last_up=$(grep -n "connection up" "$NET_STATE_DIR/nmcli.log" | tail -1 | cut -d: -f1)
+clear_line=$(grep -n "802-11-wireless.channel  802-11-wireless.band" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+(( clear_line < last_up )) || fail "the profile is unpinned before the retry" "$(pin_log)"
+pass "a failed pinned attempt falls back to an unpinned activation"
+
+# A failed restore is retried once.
+TEST_WIFI_CACHE=$cache_5g TEST_RESTORE_FAIL=once pin_cli "" ""
+(( pin_rc == 0 && $(pin_clears) == 2 )) || fail "a failed restore is retried once" "$(pin_log)"
+[[ -z $(<"$NET_STATE_DIR/chan_pin") && ! -s $cli_tmp/pin_err ]] || fail "a restore that works on retry is clean" "$(cat "$cli_tmp/pin_err")"
+
+# A restore that keeps failing is reported with the manual fix, even when the join worked.
+TEST_WIFI_CACHE=$cache_5g TEST_RESTORE_FAIL=always pin_cli "" ""
+(( $(pin_clears) == 2 )) || fail "a failing restore stops after one retry" "$(pin_log)"
+grep -q "could not restore profile" "$cli_tmp/pin_err" &&
+  grep -q 'nmcli connection modify uuid 11111111-1111-1111-1111-111111111111 802-11-wireless.channel "" 802-11-wireless.band ""' "$cli_tmp/pin_err" ||
+  fail "a failing restore is reported with the manual fix" "$(cat "$cli_tmp/pin_err")"
+
+# A failed pinned join with a failed restore must not retry while still pinned.
+TEST_WIFI_CACHE=$cache_5g TEST_FAIL_UP_PINNED=1 TEST_RESTORE_FAIL=always pin_cli "" ""
+(( pin_rc != 0 && $(pin_count "connection up") == 1 )) || fail "no unpinned fallback runs while the profile is still pinned" "rc=$pin_rc $(pin_log)"
+grep -q "could not restore profile" "$cli_tmp/pin_err" || fail "the failed restore is reported when the join also failed" "$(cat "$cli_tmp/pin_err")"
+pass "a failing restore is retried once, reported, and blocks the unpinned fallback"
+
+# A wrong passphrase is not retried unpinned, and the profile is still restored.
+TEST_WIFI_CACHE=$cache_5g TEST_FAIL_UP_SECRETS=1 pin_cli "" ""
+(( pin_rc != 0 && $(pin_count "connection up") == 1 )) || fail "wrong secrets are not retried" "rc=$pin_rc $(pin_log)"
+(( $(pin_clears) >= 1 )) && [[ -z $(<"$NET_STATE_DIR/chan_pin") && -z $(<"$NET_STATE_DIR/band_pin") ]] ||
+  fail "wrong secrets still unpin the profile" "$(pin_log)"
+pass "a wrong-secrets failure is not retried and still unpins"
+
+# The passphrase path pins after the secret is saved and unpins afterwards.
+TEST_WIFI_CACHE=$cache_5g pin_cli "" "" --password-stdin <<<"correct horse"
+(( pin_rc == 0 )) || fail "passphrase connect succeeds" "$(cat "$cli_tmp/pin_err")"
+edit_line=$(grep -n "connection edit" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+pin_line=$(grep -n "802-11-wireless.channel 36$" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+up_line=$(grep -n "connection up" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+clear_line=$(grep -n "802-11-wireless.channel  802-11-wireless.band" "$NET_STATE_DIR/nmcli.log" | head -1 | cut -d: -f1)
+[[ -n $edit_line && -n $pin_line && -n $up_line && -n $clear_line ]] && (( edit_line < pin_line && pin_line < up_line && up_line < clear_line )) ||
+  fail "passphrase connect saves, pins, ups, then unpins" "$(pin_log)"
+pass "the passphrase path pins after saving the secret and unpins afterwards"
