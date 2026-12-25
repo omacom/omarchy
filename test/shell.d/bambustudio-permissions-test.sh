@@ -28,10 +28,13 @@ repair() {
   OMARCHY_BAMBUSTUDIO_ROOT="$root" "$ROOT/bin/omarchy-bambustudio-permissions"
 }
 
-status=0
-NO_SUDO=1 repair >/dev/null || status=$?
-(( status == 75 )) || fail "without sudo authorization the repair stays pending" "status $status"
-pass "the repair waits for sudo authorization instead of prompting"
+# Root never asks sudo, so there is nothing to wait for.
+if (( EUID != 0 )); then
+  status=0
+  NO_SUDO=1 repair >/dev/null || status=$?
+  (( status == 75 )) || fail "without sudo authorization the repair stays pending" "status $status"
+  pass "the repair waits for sudo authorization instead of prompting"
+fi
 
 repair
 [[ -z $(find "$root" \( -type d ! -perm -005 -o -type f ! -perm -004 \)) ]] ||
