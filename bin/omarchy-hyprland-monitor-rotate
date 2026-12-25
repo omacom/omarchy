@@ -71,7 +71,7 @@ width=$(jq -r '.width' <<<"$monitor_info")
 height=$(jq -r '.height' <<<"$monitor_info")
 mode=$(jq -r '"\(.width)x\(.height)@\(.refreshRate)"' <<<"$monitor_info")
 
-omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "" "" "$transform"
+omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "" "" "$transform" || exit 1
 
 # A quarter turn swaps the monitor's width and height in the layout. The layout
 # reads the size through the current transform, so the new size goes in swapped
