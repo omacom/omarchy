@@ -1,0 +1,28 @@
+name: Translate a locale
+description: Translate and publish this locale's completed units.
+inputs:
+  locale:
+    description: Language code from the translation plan.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Translate pending units
+      shell: bash
+      continue-on-error: true
+      env:
+        LOCALE: ${{ inputs.locale }}
+      run: python3 scripts/i18n-sync.py translate --locale "$LOCALE" --concurrency 2 --model "$MUSE_MODEL" --done-file "$RUNNER_TEMP/done-$LOCALE.json"
+    - name: Package this language
+      shell: bash
+      env:
+        LOCALE: ${{ inputs.locale }}
+      run: python3 scripts/i18n-sync.py pack "$LOCALE" "$RUNNER_TEMP/translations/$LOCALE" --done-file "$RUNNER_TEMP/done-$LOCALE.json"
+    - uses: actions/upload-artifact@v4.6.2
+      with:
+        name: translations-${{ inputs.locale }}
+        path: |
+          ${{ runner.temp }}/translations/${{ inputs.locale }}/*.patch
+          ${{ runner.temp }}/translations/${{ inputs.locale }}/*.done.json
+        retention-days: 3
+        if-no-files-found: error
