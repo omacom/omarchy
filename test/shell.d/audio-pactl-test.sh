@@ -535,3 +535,9 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+: >"$CALLS"
+SINK_VOLUME='Volume: mono: 32768 /  50% / -18.06 dB' omarchy-audio-output-volume +08
+grep -q 'pactl set-sink-volume alsa_output.speakers 38010$' "$CALLS" ||
+  fail 'a zero-padded volume step should raise 50% to 58%' "$(calls)"
+pass 'audio-output-volume reads padded steps as decimal'
