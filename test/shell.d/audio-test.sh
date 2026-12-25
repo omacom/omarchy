@@ -384,11 +384,28 @@ assert(refreshMock.stops > 0 && reconnectMock.starts > 0, 'the subscription exit
 started(host, refreshMock)
 assert(snap.inFlight && snap.running, 'the subscription restart reads the default again')
 
-// The strict target and the display sink stay separate at their consumers.
-const panelSrc = read('shell/plugins/panels/audio/Panel.qml')
-assert(/readonly property var sink: PulseAudio\.displaySink/.test(panelSrc), 'the panel shows the display sink')
-const serviceSrc = read('shell/plugins/services/media/Service.qml')
-assert(/readonly property var defaultSink: PulseAudio\.defaultSink/.test(serviceSrc), 'the volume keys read the strict target')
+// The consumers, exercised through the binding they actually evaluate: each
+// expression is taken from the file and run with the two candidates told
+// apart, so the old Pipewire.defaultAudioSink binding fails here instead of
+// matching a comment.
+const bindingOf = (file, name) => {
+  const source = read(file)
+  const match = source.match(new RegExp('readonly property var ' + name + ': (.*)'))
+  if (!match) throw new Error('no ' + name + ' binding in ' + file)
+  return new Function('PulseAudio', 'Pipewire', 'return (' + match[1] + ')')
+}
+const panelSink = bindingOf('shell/plugins/panels/audio/Panel.qml', 'sink')
+assertEqual(
+  panelSink({ defaultSink: null, displaySink: earbuds }, { defaultAudioSink: builtIn }),
+  earbuds,
+  'the panel shows the display sink, not the cached default'
+)
+const keySink = bindingOf('shell/plugins/services/media/Service.qml', 'defaultSink')
+assertEqual(
+  keySink({ defaultSink: earbuds, displaySink: dsp }, { defaultAudioSink: builtIn }),
+  earbuds,
+  'the volume keys read the strict target, not the display sink or the cache'
+)
 JS
 
 require_quickshell "live audio port test"
