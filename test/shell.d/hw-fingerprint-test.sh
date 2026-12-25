@@ -11,105 +11,42 @@ trap 'rm -rf "$tmp_dir"' EXIT
 # USB fixtures.
 platform_root_copy "$ROOT/bin/omarchy-hw-fingerprint" "$tmp_dir/omarchy-hw-fingerprint" "$tmp_dir/platform"
 
-write_usb_devices() {
-  rm -rf "$tmp_dir/devices"
-  mkdir -p "$tmp_dir/devices"
+check_reader() {
+  local expected=$1 description=$2 id=$3 product=$4
+  local dev="$tmp_dir/devices/1-0" driver interface=0 status=0
+  shift 4
 
-  local index=0
-  local spec
-  for spec in "$@"; do
-    local vendor=${spec%%:*}
-    local remainder=${spec#*:}
-    local product_id=${remainder%%:*}
-    # A spec with no third field describes a device with no product
-    # descriptor. Without this guard ${remainder#*:} would return the product
-    # id unchanged and quietly write it out as the product string.
-    local product=""
-    if [[ $remainder == *:* ]]; then
-      product=${remainder#*:}
-    fi
-    local dev="$tmp_dir/devices/1-$index"
+  rm -rf "$dev"
+  mkdir -p "$dev"
+  printf '%s\n' "${id%:*}" >"$dev/idVendor"
+  printf '%s\n' "${id#*:}" >"$dev/idProduct"
+  [[ -n $product ]] && printf '%s\n' "$product" >"$dev/product"
 
-    mkdir -p "$dev"
-    printf '%s\n' "$vendor" >"$dev/idVendor"
-    printf '%s\n' "$product_id" >"$dev/idProduct"
-    [[ -n $product ]] && printf '%s\n' "$product" >"$dev/product"
-    index=$((index + 1))
+  # A sysfs driver link must resolve for the detector to count it.
+  for driver in "$@"; do
+    mkdir -p "$tmp_dir/drivers/$driver" "$dev/1-0:1.$interface"
+    ln -s "$tmp_dir/drivers/$driver" "$dev/1-0:1.$interface/driver"
+    (( ++interface ))
   done
-}
 
-hw_fingerprint() {
-  OMARCHY_USB_DEVICES_PATH="$tmp_dir/devices" "$tmp_dir/omarchy-hw-fingerprint"
-}
-
-assert_detects() {
-  local description="$1"
-
-  hw_fingerprint || fail "$description"
+  OMARCHY_USB_DEVICES_PATH="$tmp_dir/devices" "$tmp_dir/omarchy-hw-fingerprint" || status=$?
+  (( status == expected )) || fail "$description" "expected exit $expected, got $status"
   pass "$description"
 }
 
-assert_rejects() {
-  local description="$1"
+check_reader 0 "Realtek's spaced product name alone identifies a reader" 1234:fa03 "Realtek USB2.0 Finger Print Bridge"
+check_reader 1 "unrelated words between finger and print do not identify a reader" 1234:5678 "Five Finger USB Printer" usblp
+check_reader 0 "a Realtek reader needs no product descriptor" 2541:fa03 ""
+check_reader 1 "a kernel driver rules out a Realtek vendor guess" 2541:fa03 "" usbhid
 
-  if hw_fingerprint; then
-    fail "$description"
-  fi
-  pass "$description"
-}
-
-write_usb_devices '10a5:a305:FPC L:0000 FW:1425046'
-assert_detects "an FPC reader is detected by its product string"
-
-write_usb_devices '10a5:1234:Generic USB Device'
-assert_rejects "a generic 10a5 USB device is not detected"
-
-write_usb_devices '10a5:9800:FPC Sensor Controller L:0002 FW:25.26.23.14'
-assert_detects "an FPC reader is detected by its sensor-controller string"
-
-# Pins the match to a prefix. FPC abbreviates unrelated things too, and this
-# branch is trusted with no kernel-driver check, so the token is not enough.
-write_usb_devices '0bda:5842:USB2.0 FPC Camera'
-assert_rejects "an FPC token mid-string is not detected"
-
-write_usb_devices '1234:5678:Goodix Fingerprint USB Device'
-assert_detects "a reader is detected by an existing product-name match"
-
-write_usb_devices '1234:fa03:Realtek USB2.0 Finger Print Bridge'
-assert_detects "a Realtek reader is detected by its spaced Finger Print product string"
-
-write_usb_devices '2541:fa03'
-assert_detects "a Realtek reader is detected by its vendor id"
-
-write_usb_devices '27c6:1234'
-assert_detects "a reader is detected by an existing vendor match"
-
-bind_driver() {
-  local dev="$1" driver="$2"
-
-  # sysfs links the interface at a driver directory, and the detector's [[ -e ]]
-  # follows the link, so the target has to exist for this to model anything.
-  mkdir -p "$tmp_dir/drivers/$driver" "$tmp_dir/devices/$dev"
-  ln -sf "$tmp_dir/drivers/$driver" "$tmp_dir/devices/$dev/driver"
-}
-
-write_usb_devices '27c6:1234'
-bind_driver '1-0/1-0:1.0' uvcvideo
-assert_rejects "a vendor guess bound to a kernel driver is rejected"
-
-write_usb_devices '27c6:1234'
-bind_driver '1-0/1-0:1.0' usbfs
-assert_detects "a vendor guess claimed through usbfs is still detected"
-
-write_usb_devices '27c6:1234'
-bind_driver '1-0/1-0:1.0' usbfs
-bind_driver '1-0/1-0:1.1' uvcvideo
-assert_rejects "a real driver alongside a usbfs claim is still rejected"
-
-# The product-name branch is trusted outright, whatever is bound to it.
-write_usb_devices '27c6:1234:Goodix Fingerprint USB Device'
-bind_driver '1-0/1-0:1.0' uvcvideo
-assert_detects "a self-named reader is detected with a driver bound"
-
-write_usb_devices '1234:5678:Generic USB Device'
-assert_rejects "a machine with no matching USB devices detects nothing"
+check_reader 0 "an FPC reader is detected by its product string" 10a5:a305 "FPC L:0000 FW:1425046"
+check_reader 1 "a generic 10a5 USB device is not detected" 10a5:1234 "Generic USB Device"
+check_reader 0 "an FPC reader is detected by its sensor-controller string" 10a5:9800 "FPC Sensor Controller L:0002 FW:25.26.23.14"
+check_reader 1 "an FPC token mid-string is not detected" 0bda:5842 "USB2.0 FPC Camera"
+check_reader 0 "a reader is detected by an existing product-name match" 1234:5678 "Goodix Fingerprint USB Device"
+check_reader 0 "a reader is detected by an existing vendor match" 27c6:1234 ""
+check_reader 1 "a vendor guess bound to a kernel driver is rejected" 27c6:1234 "" uvcvideo
+check_reader 0 "a vendor guess claimed through usbfs is still detected" 27c6:1234 "" usbfs
+check_reader 1 "a real driver alongside a usbfs claim is still rejected" 27c6:1234 "" usbfs uvcvideo
+check_reader 0 "a self-named reader is detected with a driver bound" 27c6:1234 "Goodix Fingerprint USB Device" uvcvideo
+check_reader 1 "a machine with no matching USB devices detects nothing" 1234:5678 "Generic USB Device"
