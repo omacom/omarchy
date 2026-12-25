@@ -32,6 +32,38 @@ OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"
 STATE_DIR="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
 MIGRATIONS_DIR="$OMARCHY_PATH/migrations"
 
+# Markers live in $HOME, which a snapshot restore leaves alone, while much of
+# what migrations change is on the root filesystem and goes back with it. So a
+# completed migration also gets a record on the root filesystem, and a receipt
+# next to the markers saying that record was written on this machine. A receipt
+# whose record is gone means the root filesystem was restored to a point before
+# the migration ran, so the migration is pending again. Markers without a
+# receipt (older runs, another machine's home) are trusted as before.
+RECORDS_DIR="${OMARCHY_MIGRATION_RECORDS:-/var/lib/omarchy/migration-records/$UID}"
+machine_id=""
+IFS= read -r machine_id 2>/dev/null <"${OMARCHY_MIGRATION_MACHINE_ID:-/etc/machine-id}" || true
+[[ $machine_id =~ ^[0-9a-f]{32}$ ]] || machine_id=""
+RECEIPTS_DIR="$STATE_DIR-receipts/$machine_id"
+
+rolled_back() {
+  [[ -n $machine_id && -f $RECEIPTS_DIR/$1 && ! -f $RECORDS_DIR/$1 ]]
+}
+
+# The records directory is on the root filesystem but owned by the user, so it
+# takes root once to create and nothing after that. Only a run that inherited
+# the update lock creates it, which is what omarchy update gives it along with
+# its authorization, and sudo -n never asks. Any other run records when the
+# directory is there and otherwise goes on without, which leaves its markers
+# trusted as before.
+record_on_root() {
+  [[ -n $machine_id ]] || return 1
+  if [[ ! -d $RECORDS_DIR ]]; then
+    omarchy-update-lock held 2>/dev/null || return 1
+    sudo -n install -d -m 755 -o "$UID" "$RECORDS_DIR" 2>/dev/null || return 1
+  fi
+  touch "$RECORDS_DIR/$1" 2>/dev/null && [[ -f $RECORDS_DIR/$1 ]]
+}
+
 migration_entries() {
   [[ -d $MIGRATIONS_DIR ]] || return 0
 
@@ -49,7 +81,7 @@ pending_migrations() {
 
   while IFS=$'\t' read -r name file marker; do
     [[ -n $name ]] || continue
-    if [[ ! -f $marker ]]; then
+    if [[ ! -f $marker ]] || rolled_back "$name"; then
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
@@ -98,23 +130,34 @@ while IFS=$'\t' read -r name file marker <&3; do
 
   if [[ ! -f $marker ]]; then
     echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
-    status=0
-    OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
-
-    # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
-    # landed yet, such as a dev checkout ahead of its settings package. It stays
-    # pending and holds back the rest of the queue, but the update goes on.
-    if (( status == 75 )); then
-      echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
-      deferred=1
-      break
-    elif (( status != 0 )); then
-      exit $status
-    fi
-
-    mkdir -p "$(dirname "$marker")"
-    touch "$marker"
+  elif rolled_back "$name"; then
+    echo -e "\e[32m\n$(omarchy-i18n update.migrationAgain "${name%.sh}")\e[0m"
+  else
+    continue
   fi
+  status=0
+  OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
+
+  # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
+  # landed yet, such as a dev checkout ahead of its settings package. It stays
+  # pending and holds back the rest of the queue, but the update goes on.
+  if (( status == 75 )); then
+    echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+    deferred=1
+    break
+  elif (( status != 0 )); then
+    exit $status
+  fi
+
+  mkdir -p "$(dirname "$marker")"
+  # Receipts are best effort: one that cannot be written only loses the
+  # rerun after a restore, and must not fail a migration that succeeded.
+  if record_on_root "$name"; then
+    { mkdir -p "$RECEIPTS_DIR" && touch "$RECEIPTS_DIR/$name"; } 2>/dev/null || true
+  elif [[ -n $machine_id ]]; then
+    rm -f "$RECEIPTS_DIR/$name" 2>/dev/null || true
+  fi
+  touch "$marker"
 done 3< <(migration_entries)
 
 # Clear a login-time notification the user left sitting there and then resolved
