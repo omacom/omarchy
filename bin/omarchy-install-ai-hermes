@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Hermes desktop app
-# omarchy:requires-sudo=true
 
 set -e
 
@@ -14,7 +13,7 @@ fi
 omarchy-install-hermes-cli --now
 
 echo "Opening Hermes Desktop..."
-setsid uwsm-app -- /usr/bin/hermes-desktop >/dev/null 2>&1 &
+setsid omarchy-launch-app -- /usr/bin/hermes-desktop >/dev/null 2>&1 &
 
 echo ""
 echo "Hermes Desktop has been installed."
