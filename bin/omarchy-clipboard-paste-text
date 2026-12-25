@@ -49,7 +49,7 @@ copy_history_entry() {
   entry_json=$(jq -ce --argjson index "$history_index" '
     .[$index] | select(type == "object" and .type == "text" and (.text | type == "string")) | .text
   ' "$history_path" 2>/dev/null) || exit
-  jq -rj '.' <<<"$entry_json" | wl-copy
+  jq -rj '.' <<<"$entry_json" | wl-copy --type "text/plain;charset=utf-8"
 }
 
 if [[ -n $history_index ]]; then
@@ -60,7 +60,7 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
-  printf '%s' "$text" | wl-copy
+  printf '%s' "$text" | wl-copy --type "text/plain;charset=utf-8"
 fi
 
 if [[ $copy_only == "true" ]]; then
