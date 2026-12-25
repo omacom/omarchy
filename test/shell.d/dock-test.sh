@@ -175,33 +175,47 @@ assertEqual(dispatches.length, 0, 'dock bringForward rejects non-hex window addr
 assertEqual(fallbackActivated, 1, 'dock bringForward falls back to toplevel.activate on invalid address')
 
 dockCtx.bringForward({ address: 'deadbeef', minimized: false, toplevel: { activate() {} } })
-assert(dispatches.length === 2 && dispatches.every(d => d.includes('address:0xdeadbeef')), 'dock bringForward dispatches valid hex addresses in-process')
+assert(dispatches.length === 1 && dispatches[0].includes('address:0xdeadbeef'), 'dock bringForward dispatches valid hex addresses in-process')
 const { spawnSync } = require('child_process')
-const raiseTest = spawnSync('lua', ['-'], { encoding: 'utf8', input: `
+// Before Hyprland reloads its helpers, the dispatch focuses and raises itself,
+// and still raises only floating windows.
+const fallback = spawnSync('lua', ['-'], { encoding: 'utf8', input: `
 local window = { floating = false }
-local raises = 0
-local hl = {
+local actions = {}
+hl = {
   get_window = function(address)
     assert(address == "address:0xdeadbeef")
     return window
   end,
-  dispatch = function(action) action() end,
-  dsp = { window = { alter_zorder = function(args)
-    assert(args.mode == "top" and (args.window == window or args.window == "address:0xdeadbeef"))
-    return function() raises = raises + 1 end
-  end } }
+  dispatch = function(action) actions[#actions + 1] = action end,
+  dsp = {
+    focus = function() return "focus" end,
+    window = { alter_zorder = function(args)
+      assert(args.mode == "top" and args.window == window)
+      return "raise"
+    end },
+  },
 }
-hl.dispatch(${dispatches[1]})
-assert(raises == 0, "a tiled window keeps its cycle position")
-window.floating = true
-hl.dispatch(${dispatches[1]})
-assert(raises == 1, "the same window is raised after it becomes floating")
+local activate = ${dispatches[0]}
+activate()
+assert(table.concat(actions, ",") == "focus", "a tiled window keeps its cycle position")
+actions, window.floating = {}, true
+activate()
+assert(table.concat(actions, ",") == "focus,raise", "the same window is raised after it becomes floating")
 ` })
-assert(raiseTest.status === 0, 'dock raises only floating windows', raiseTest.stderr)
+assertEqual(fallback.status, 0, 'dock activation works before Hyprland reloads its helpers: ' + fallback.stderr)
+const helperPath = spawnSync('lua', ['-'], { encoding: 'utf8', input: `
+local called
+o = { focus_dock_window = function(selector) called = selector end }
+hl = { dispatch = function() error("dispatched past the helper") end, dsp = { focus = function() end } }
+;(${dispatches[0]})()
+assert(called == "address:0xdeadbeef", "the helper was not used")
+` })
+assertEqual(helperPath.status, 0, 'dock activation hands off to the Hyprland helper once loaded: ' + helperPath.stderr)
 
 dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
-assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
+assertEqual(dispatches.length, 1, 'dock bringForward restores and focuses minimized windows in one dispatch')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
@@ -506,6 +520,64 @@ omarchy_dock visibility off >/dev/null
   fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
+
+(
+  cd "$ROOT"
+  lua - <<'LUA'
+require("default.hypr.helpers")
+
+local workspace = { id = 3 }
+local window = { workspace = workspace, floating = true }
+local pointer, focused, no_warps, fail_focus, raises
+
+hl = {
+  dsp = {
+    focus = function() return "focus" end,
+    window = { alter_zorder = function() return "raise" end },
+  },
+  get_window = function() return window end,
+  get_active_workspace = function() return workspace end,
+  get_config = function() return no_warps end,
+  config = function(spec) no_warps = spec.cursor.no_warps end,
+  dispatch = function(action)
+    if action == "raise" then
+      raises = raises + 1
+      focused = pointer
+      return
+    end
+    assert(not fail_focus, "window closed before focus")
+    focused = "selected"
+    if not no_warps then
+      pointer = focused
+    end
+  end,
+}
+
+for _, setting in ipairs({ false, true }) do
+  pointer, no_warps, raises = "other", setting, 0
+  o.focus_dock_window("address:0xabc")
+  assert(pointer == "other" and focused == "selected", "dock moved the pointer or lost focus")
+  assert(no_warps == setting, "dock changed the cursor setting")
+  assert(raises == 1, "dock did not raise the floating window")
+end
+
+window.floating, pointer, raises = false, "other", 0
+o.focus_dock_window("address:0xabc")
+assert(raises == 0, "dock raised a tiled window, changing its cycle position")
+assert(pointer == "other" and focused == "selected", "dock moved the pointer from a tiled window")
+
+no_warps, fail_focus = false, true
+assert(not pcall(o.focus_dock_window, "address:0xabc"), "dispatch error was hidden")
+assert(not no_warps, "failed focus left cursor warps disabled")
+
+window.workspace, window.floating = { id = 4 }, true
+pointer, fail_focus, raises = "other", false, 0
+o.focus_dock_window("address:0xabc")
+assert(pointer == "selected" and focused == "selected", "dock changed cross-workspace focus behavior")
+assert(raises == 1, "dock did not raise a floating window on another workspace")
+LUA
+) || fail "dock keeps the pointer and focuses the selected window on the active workspace"
+pass "dock keeps the pointer and focuses the selected window on the active workspace"
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
