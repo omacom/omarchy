@@ -29,6 +29,9 @@ fi
 
 # Give the app the same keys as the terminal herdr before it first opens.
 omarchy-refresh-herdr-app
+if font=$(omarchy-font-current) && [[ -n $font ]]; then
+  omarchy-font-set-herdr-app "$font"
+fi
 
 echo "Opening Herdr..."
 setsid omarchy-launch-app -- "$HOME/.local/bin/herdr-app" >/dev/null 2>&1 &

@@ -29,6 +29,12 @@ ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
 ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
 ln -s "$tmp/dots/shell.toml" "$tmp/home/.config/omarchy/shell.toml"
 
+unset HERDR_APP_HOME
+mkdir -p "$tmp/home/.config/herdr-app"
+echo '{"font":"Old","zoom":1.2,"layouts":{"custom":{"font":"Other"}}}' >"$tmp/dots/herdr.json"
+chmod 644 "$tmp/dots/herdr.json"
+ln -s "$tmp/dots/herdr.json" "$tmp/home/.config/herdr-app/settings.json"
+
 font_name='B&H <Mono> "Pro" / 1'\''s'
 HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name"
 
@@ -43,6 +49,22 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=11' "$tmp/dots/foot.ini" ||
 grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tmp/home/.config/fontconfig/fonts.conf" ||
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
+[[ -L $tmp/home/.config/herdr-app/settings.json ]] &&
+  jq -e --arg font "$font_name" '. == {font: $font, zoom: 1.2, layouts: {custom: {font: "Other"}}}' "$tmp/dots/herdr.json" >/dev/null ||
+  fail "Herdr follows the font without replacing the symlink or layout overrides"
+[[ $(stat -c %a "$tmp/dots/herdr.json") == "644" ]] || fail "Herdr font sync preserves settings permissions"
+
+mkdir "$tmp/herdr"
+HERDR_APP_HOME="$tmp/herdr" "$ROOT/bin/omarchy-font-set-herdr-app" "New Font"
+jq -e '.font == "New Font"' "$tmp/herdr/settings.json" >/dev/null || fail "Herdr starts with the selected font"
+printf '{"zoom":' >"$tmp/herdr/settings.json"
+HERDR_APP_HOME="$tmp/herdr" "$ROOT/bin/omarchy-font-set-herdr-app" "New Font" 2>"$tmp/herdr-error"
+[[ $(<"$tmp/herdr/settings.json") == '{"zoom":' ]] || fail "invalid Herdr settings survive a font change"
+ln -sf "$tmp/missing/settings.json" "$tmp/herdr/settings.json"
+HERDR_APP_HOME="$tmp/herdr" "$ROOT/bin/omarchy-font-set-herdr-app" "New Font" 2>"$tmp/herdr-error" ||
+  fail "Herdr font sync skips a missing symlink target directory"
+[[ -L $tmp/herdr/settings.json && ! -e $tmp/missing ]] || fail "Herdr leaves the dangling symlink alone"
+pass "Herdr font sync preserves user settings and symlinks"
 
 # Headless, as install sets a language's font, it writes the configs and signals,
 # restarts and notifies nothing.
@@ -55,6 +77,7 @@ chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
 printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
 HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+[[ ! -e $tmp/headless-home/.config/herdr-app ]] || fail "font changes leave an unconfigured Herdr alone"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
   grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
