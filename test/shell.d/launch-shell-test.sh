@@ -48,10 +48,10 @@ if [[ $* == *"/startup-cover.qml" ]]; then
 fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
-printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
+printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s icons=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
-  "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
+  "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${QS_ICON_THEME:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
@@ -121,6 +121,7 @@ launch_shell() {
   XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
+  QS_ICON_THEME="" \
   OMARCHY_TEST_COVER_LOG="$cover_log" \
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
@@ -148,6 +149,10 @@ pass "a shell that exits cleanly is left alone"
 [[ $(<"$qs_env_log") == "watcher=1 popup=1 crash-handler-off=1 theme= portal=1 "* ]] ||
   fail "the shell launches with Quickshell's own reloading, crash handler, and portal theme off" "$(<"$qs_env_log")"
 pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
+# The platform theme is also what names the icon theme.
+[[ $(<"$qs_env_log") == *" icons=Adwaita "* ]] ||
+  fail "the shell launches with an icon theme" "$(<"$qs_env_log")"
+pass "the shell keeps its icon theme without Qt's platform theme"
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
 
