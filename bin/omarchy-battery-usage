@@ -335,9 +335,9 @@ format_days_hours() {
   local hours=$1
   awk -v h="$hours" 'BEGIN {
     if (h + 0 <= 0) exit 1
+    mins = int(h * 60 + 0.5)
     total_h = int(h + 0.5)
-    if (total_h < 1) {
-      mins = int(h * 60 + 0.5)
+    if (mins < 60) {
       if (mins < 1) mins = 1
       printf "%dm", mins
     } else if (total_h < 24) {
