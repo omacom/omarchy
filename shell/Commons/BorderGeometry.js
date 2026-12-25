@@ -91,12 +91,13 @@ function bevelRings(colors) {
 }
 
 // "stripes(a b [px])" and "gradient(a b ...)": what a surface is filled with
-// over its color. Colors are hex; stripes are px high each, one unless given.
+// over its color. Colors are #rrggbb, four of them at most; stripes are px high
+// each, one unless given.
 function parseTexture(value) {
   var m = String(value || "").match(/^\s*(stripes|gradient)\(([^()]*)\)\s*$/)
   if (!m) return null
   var parts = m[2].replace(/^\s+|\s+$/g, "").split(/\s+/)
-  var colors = parts.filter(function(part) { return /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(part) })
+  var colors = parts.filter(function(part) { return /^#[0-9A-Fa-f]{6}$/.test(part) }).slice(0, 4)
   if (colors.length < 2) return null
   var size = m[1] === "stripes" ? Number(parts[2]) : 0
   return { kind: m[1], colors: colors.map(function(color) { return canonicalColor(color, 1) }), size: isFinite(size) && size >= 1 ? Math.round(size) : 1 }

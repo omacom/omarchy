@@ -100,10 +100,24 @@ cp "$tmp/bin/omarchy-restart-hyprctl" "$tmp/bin/omarchy-icons-set"
 echo 'exit 1' >"$tmp/bin/omarchy-icons-set"
 ! omarchy-overhaul off --keep-theme 2>/dev/null || fail "leaving for another theme says when something did not come back"
 mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
+omarchy-overhaul set omiga-workbench 2>/dev/null
 omarchy-overhaul off 2>/dev/null
-[[ $(desktop) == "$start" && $(<"$state/theme.name") == "nord" ]] || fail "trying again keeps the theme that was picked"
+[[ $(desktop) == "$start" && $(<"$state/theme.name") == "nord" ]] || fail "trying again keeps the theme that was picked, even after another overhaul"
 echo gruvbox >"$state/theme.name"
 pass "leaving an overhaul keeps what was there until all of it is back"
+
+omarchy-overhaul set omac-os-x 2>/dev/null
+cp "$HOME/.config/omarchy/shell.json" "$tmp/shell.json"
+jq '.dock.pinned += ["omacalc"]' "$tmp/shell.json" >"$HOME/.config/omarchy/shell.json"
+jq '.theme = "long-gone" | .icons = "long-gone"' "$HOME/.local/state/omarchy/overhaul/before.json" >"$tmp/before.json"
+cp "$tmp/before.json" "$HOME/.local/state/omarchy/overhaul/before.json"
+omarchy-overhaul off 2>/dev/null || fail "a theme and icons removed since do not keep an overhaul in use"
+[[ -z $(omarchy-overhaul current) && $(<"$HOME/icons") == "original" ]] || fail "the original icons stand in for ones removed since"
+[[ $(jq -r '.dock | "\(.visibility) \(.pinned | join(","))"' "$HOME/.config/omarchy/shell.json") == "always foot,omacalc" ]] || fail "apps pinned while an overhaul is on stay pinned"
+echo arcade >"$HOME/icons"
+jq '.dock.pinned = ["foot"]' "$HOME/.config/omarchy/shell.json" >"$tmp/shell.json"
+cp "$tmp/shell.json" "$HOME/.config/omarchy/shell.json"
+pass "leaving an overhaul keeps pinned apps, and does without what was removed since"
 
 omarchy-overhaul set omac-os-x 2>/dev/null
 echo nord >"$state/theme.name"

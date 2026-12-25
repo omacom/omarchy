@@ -565,6 +565,21 @@ local function titlebars()
     return has_images and name and skin.folder .. name .. ".svg" or nil
   end
 
+  -- What only some themes set goes back first, or it stays from the last one.
+  if has_images then
+    hl.config({
+      plugin = {
+        hyprbars = {
+          bar_image = "",
+          bar_image_inactive = "",
+          bar_text_plate = "rgba(00000000)",
+          bar_text_plate_padding = 0,
+          col = { text_inactive = "rgba(00000000)" },
+        },
+      },
+    })
+  end
+
   if next(skin) then
     local options = skin.config or {}
     if has_images then
@@ -581,18 +596,6 @@ local function titlebars()
     end
     options.bar_title_enabled = true
     hl.config({ plugin = { hyprbars = options } })
-  elseif has_images then
-    hl.config({
-      plugin = {
-        hyprbars = {
-          bar_image = "",
-          bar_image_inactive = "",
-          bar_text_plate = "rgba(00000000)",
-          bar_text_plate_padding = 0,
-          col = { text_inactive = "rgba(00000000)" },
-        },
-      },
-    })
   end
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })

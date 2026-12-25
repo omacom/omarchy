@@ -34,8 +34,15 @@ Item {
   // The overhaul in use draws the lock as it does the login screen. The field
   // here stays, unseen, and takes the keys. One that won't load leaves the
   // lock as it always was.
-  readonly property string overhaul: /^[a-z0-9][a-z0-9-]*$/.test(overhaulFile.text().trim()) ? overhaulFile.text().trim() : ""
+  // Read once here and then set by the handlers below, as text() still holds
+  // what a file that went away said.
+  property string overhaul: overhaulNamed(overhaulFile.text())
   readonly property bool skinned: skin.status === Loader.Ready
+
+  function overhaulNamed(text) {
+    var name = String(text || "").trim()
+    return /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : ""
+  }
 
   FileView {
     id: overhaulFile
@@ -43,6 +50,8 @@ Item {
     blockLoading: true
     watchChanges: true
     printErrors: false
+    onLoaded: root.overhaul = root.overhaulNamed(text())
+    onLoadFailed: root.overhaul = ""
     onFileChanged: reload()
   }
 
@@ -289,6 +298,8 @@ Item {
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
+        // An overhaul hides the field, and the icon still has to be seen.
+        parent: root.skinned ? skinnedFingerprint : inputField
         textFormat: Text.PlainText
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
@@ -398,6 +409,15 @@ Item {
         target: skin.item
         function onSubmit() { passwordInput.accepted() }
       }
+    }
+
+    Item {
+      id: skinnedFingerprint
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: 48
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: fingerprintIcon.implicitWidth + fingerprintIcon.anchors.rightMargin * 2
+      height: fingerprintIcon.implicitHeight
     }
   }
 }

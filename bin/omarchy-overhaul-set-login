@@ -18,10 +18,9 @@ if (( EUID != 0 )); then
 elif [[ ${1:-} == "none" ]]; then
   rm -f "$SKIN"
 elif [[ ${1:-} =~ ^[a-z0-9][a-z0-9-]*$ && -f /usr/share/omarchy/overhauls/$1/Login.qml ]]; then
-  next=$(mktemp "$SKIN.XXXXXX") || exit 1
-  printf '%s\n' "$1" >"$next"
-  chmod 0644 "$next"
-  mv -f "$next" "$SKIN"
+  install -d -m 0755 -o root -g root "${SKIN%/*}" && next=$(mktemp "$SKIN.XXXXXX") || exit 1
+  trap 'rm -f "$next"' EXIT
+  printf '%s\n' "$1" >"$next" && chmod 0644 "$next" && mv -fT "$next" "$SKIN" || exit 1
 else
   echo "Usage: omarchy-overhaul-set-login <overhaul|none>" >&2
   exit 1

@@ -77,9 +77,10 @@ snapshot() {
 # The parts of shell.json an overhaul lays out, all in one write. Pinned apps
 # stay the user's own.
 lay_out() {
-  commit "$NORMALIZE | \$parts[0] as \$p
+  commit "$NORMALIZE | \$parts[0] as \$p | .dock.pinned? as \$pinned
     | if \$p.bar then .bar = \$p.bar else del(.bar) end
-    | if \$p.dock then .dock = (\$p.dock + (if \$p.dock.pinned == null and .dock.pinned != null then {pinned: .dock.pinned} else {} end)) else del(.dock) end
+    | if \$p.dock then .dock = \$p.dock else del(.dock) end
+    | if \$pinned then .dock.pinned = \$pinned else del(.dock.pinned?) end
     | if \$p.desktop then .desktop = \$p.desktop else del(.desktop) end" --slurpfile parts <(printf '%s' "$1")
   omarchy-hyprland-window-minimize --return-stranded
 }
@@ -150,9 +151,10 @@ cmd_set() {
 
 # --keep-theme is omarchy-theme-set's: picking another theme leaves the
 # overhaul, and that theme is the one to keep. Only the snapshot is needed, not
-# the overhaul itself, and it is kept until everything in it is back.
+# the overhaul itself, and it is kept until everything in it is back. What has
+# been removed since is not waited for, as it may never be.
 cmd_off() {
-  local name before theme background lost=()
+  local name before theme background icons cursors error lost=()
 
   name=$(current)
   if [[ -z $name && ! -s $BEFORE ]]; then
@@ -163,29 +165,56 @@ cmd_off() {
   before=$(cat "$BEFORE" 2>/dev/null)
   jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the overhaul is missing from $BEFORE"
 
+  # The picked theme is what to come back to from here on, however many tries or
+  # other overhauls it takes.
+  if [[ ${1:-} == "--keep-theme" ]]; then
+    before=$(jq --arg theme "$(cat "$CURRENT/theme.name")" --arg background "$(readlink "$CURRENT/background")" \
+      '.theme = $theme | .background = $background' <<<"$before") && printf '%s\n' "$before" | write "$BEFORE" ||
+      fail "could not keep the theme that was picked, so the overhaul's other pieces are still in use"
+  fi
+
   # Gone first, or setting the theme would leave the overhaul a second time.
   rm -f "$ACTIVE" || fail "could not leave the overhaul, so nothing was changed"
   (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
 
   theme=$(jq -r .theme <<<"$before")
-  if [[ ${1:-} != "--keep-theme" && -n $theme ]]; then
+  if [[ -n $theme && ! -d $HOME/.config/omarchy/themes/$theme && ! -d $OMARCHY_PATH/themes/$theme ]]; then
+    echo "The theme from before, $theme, has since been removed, so this one is kept." >&2
+  elif [[ ${1:-} != "--keep-theme" && -n $theme ]]; then
     if omarchy-theme-set "$theme"; then
       background=$(jq -r .background <<<"$before")
-      [[ ! -f $background ]] || omarchy-theme-bg-set "$background" || lost+=("wallpaper")
+      if [[ -f $background ]]; then
+        omarchy-theme-bg-set "$background" || lost+=("wallpaper")
+      elif [[ -n $background ]]; then
+        echo "The wallpaper from before is no longer at $background, so the theme's own is used." >&2
+      fi
     else
       lost+=("theme")
     fi
   fi
 
-  omarchy-icons-set "$(jq -r .icons <<<"$before")" || lost+=("icons")
-  omarchy-cursors set "$(jq -r .cursors <<<"$before")" || lost+=("cursors")
+  icons=$(jq -r .icons <<<"$before")
+  if [[ $icons != "original" && ! -d $HOME/.config/omarchy/icons/$icons && ! -d $OMARCHY_PATH/icons/$icons ]]; then
+    echo "The icons from before, $icons, have since been removed, so the original ones are used." >&2
+    icons=original
+  fi
+  omarchy-icons-set "$icons" || lost+=("icons")
+
+  cursors=$(jq -r .cursors <<<"$before")
+  if ! error=$(omarchy-cursors set "$cursors" 2>&1); then
+    if [[ $error == *"Unknown cursor set"* ]]; then
+      echo "The cursors from before, $cursors, have since been removed, so the standard ones are used." >&2
+      omarchy-cursors set adwaita || lost+=("cursors")
+    else
+      echo "$error" >&2
+      lost+=("cursors")
+    fi
+  fi
   pick_screensaver "$(jq -r .screensaver <<<"$before")" || lost+=("screensaver")
   restore_layouts "$before" || lost+=("workspace layouts")
 
   if (( ${#lost[@]} > 0 )); then
     [[ -z $name ]] || printf '%s\n' "$name" | write "$ACTIVE"
-    # Trying again keeps the theme that was picked, too.
-    [[ ${1:-} != "--keep-theme" ]] || jq '.theme = ""' <<<"$before" | write "$BEFORE"
     fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy overhaul off can be run again"
   fi
 

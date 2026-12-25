@@ -16,9 +16,9 @@ An overhaul turns the whole desktop into another computer: Omarchy 95, Omiga Wor
 
 ## Setting one, and leaving it
 
-`omarchy overhaul set <name>` first writes everything it is about to replace to `~/.local/state/omarchy/overhaul/before.json`, and stops if it can't. Going from one overhaul to another keeps the first snapshot, so `omarchy overhaul off` always returns to the desktop from before any of them. The snapshot is all `off` needs, and it is kept until everything in it is back, so an `off` that fails halfway can be run again. `~/.local/state/omarchy/current/overhaul` names the one in use.
+`omarchy overhaul set <name>` first writes everything it is about to replace to `~/.local/state/omarchy/overhaul/before.json`, and stops if it can't. Going from one overhaul to another keeps the first snapshot, so `omarchy overhaul off` always returns to the desktop from before any of them. The snapshot is all `off` needs, and it is kept until everything in it is back, so an `off` that fails halfway can be run again. A theme, icon set, cursor set or wallpaper that has been removed since is done without. `~/.local/state/omarchy/current/overhaul` names the one in use.
 
-An overhaul is its theme and all that goes with it, so `omarchy-theme-set` to any other theme leaves it (`omarchy-overhaul off --keep-theme`): the bar, icons and the rest come back around the newly picked theme. Changing only the icons, cursors, background or screensaver doesn't. Changes made to the bar, dock or desktop icons while an overhaul is on go with it.
+An overhaul is its theme and all that goes with it, so `omarchy-theme-set` to any other theme leaves it (`omarchy-overhaul off --keep-theme`): the bar, icons and the rest come back around the newly picked theme. Changing only the icons, cursors, background or screensaver doesn't. Changes made to the bar, dock or desktop icons while an overhaul is on go with it. Pinned apps stay.
 
 ## What the shell gained for them
 

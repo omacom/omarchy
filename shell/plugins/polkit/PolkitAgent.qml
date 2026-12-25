@@ -457,6 +457,7 @@ Item {
       anchors.horizontalCenterOffset: root.shakeOffset
       color: root.background
       borderSpec: root.borderSpec
+      texture: Border.texture("polkit")
       padding: root.contentMargin
 
       MouseArea { anchors.fill: parent; onClicked: root.refocus() }

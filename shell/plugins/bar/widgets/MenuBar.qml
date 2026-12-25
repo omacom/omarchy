@@ -48,6 +48,14 @@ BarWidget {
     if (root.bar) root.bar.run(command)
   }
 
+  // A copy of this widget may not summon the menu itself, and asks for it.
+  function omarchyMenu(menu) {
+    var shell = root.bar ? root.bar.shell : null
+    var payload = JSON.stringify({ menu: menu })
+    if (!shell || typeof shell.summon !== "function" || !shell.summon("omarchy.menu", payload))
+      root.run("omarchy-shell shell summon omarchy.menu " + Util.shellQuote(payload))
+  }
+
   function onWindow(action) {
     if (root.active) Hyprland.dispatch(action.replace("%", open.target(root.active)))
   }
@@ -56,9 +64,13 @@ BarWidget {
     return function() { root.run("xdg-open \"$(xdg-user-dir " + kind + ")\"") }
   }
 
+  // On every workspace, not only the windows listed here.
   function closeApp() {
-    var windows = open.windows.filter(function(window) { return root.active && window.appId === root.active.appId })
-    for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
+    if (!root.active) return
+    var appId = root.active.appId
+    var windows = Hyprland.toplevels.values.map(function(window) { return window.wayland })
+      .filter(function(toplevel) { return toplevel && toplevel.appId === appId })
+    for (var i = 0; i < windows.length; i++) windows[i].close()
   }
 
   // { title, items: [{ text, run, enabled, checked } or null for a line] }
@@ -68,8 +80,8 @@ BarWidget {
     var out = [{ mark: true, title: "\ue900", items: [
       { text: t("menuBar.about"), run: function() { root.run("omarchy-launch-about") } },
       null,
-      { text: t("menuBar.omarchyMenu"), run: function() { root.bar.shell.summon("omarchy.menu", JSON.stringify({ menu: "root" })) } },
-      { text: t("menuBar.settings"), run: function() { root.bar.shell.summon("omarchy.menu", JSON.stringify({ menu: "setup" })) } },
+      { text: t("menuBar.omarchyMenu"), run: function() { root.omarchyMenu("root") } },
+      { text: t("menuBar.settings"), run: function() { root.omarchyMenu("setup") } },
       null,
       { text: t("menuBar.lock"), run: function() { root.run("omarchy-system-lock") } },
       { text: t("menuBar.sleep"), run: function() { root.run("omarchy-system suspend") } },
@@ -161,7 +173,13 @@ BarWidget {
           anchors.fill: parent
           hoverEnabled: true
           onClicked: root.openMenu = heading.down ? -1 : heading.index
-          onEntered: if (root.openMenu >= 0) root.openMenu = heading.index
+          // The one that is down goes first, or it takes the next one's grab and
+          // place as the open popup with it.
+          onEntered: {
+            if (root.openMenu < 0 || heading.down) return
+            root.openMenu = -1
+            root.openMenu = heading.index
+          }
         }
 
         PopupCard {
