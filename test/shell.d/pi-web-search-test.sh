@@ -131,6 +131,24 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    if (req.url === "/keenable") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          results: [
+            { title: "Keenable Hit", url: "https://keenable.example", snippet: "Text", published_at: "2026-12-01" },
+          ],
+        }),
+      );
+      return;
+    }
+
+    if (req.url === "/keenable-key-error") {
+      res.writeHead(401, { "Content-Type": "text/plain" });
+      res.end(`rejected ${req.headers["x-api-key"]}`);
+      return;
+    }
+
     res.writeHead(404);
     res.end("not found");
   });
@@ -229,6 +247,38 @@ try {
   assert.equal(brave.resultCount, 1);
   assert.equal(lastRequest.headers["x-subscription-token"], "brave-key");
   console.log("ok - BRAVE_API_KEY routes to Brave Search");
+
+  // Keenable backend
+  const keenable = await runSearch({
+    query: "arch",
+    numResults: 3,
+    signal: AbortSignal.timeout(5000),
+    env: { KEENABLE_API_KEY: "keen-key" },
+    endpoints: { keenable: `${base}/keenable` },
+  });
+  assert.equal(keenable.backend, "keenable");
+  assert.equal(keenable.resultCount, 1);
+  assert.match(keenable.text, /1\. Keenable Hit\nURL: https:\/\/keenable\.example\nPublished: 2026-12-01\nSnippet: Text/);
+  assert.equal(lastRequest.headers["x-api-key"], "keen-key");
+  assert.deepEqual(JSON.parse(lastRequest.body), { query: "arch", max_results: 3 });
+  await assert.rejects(
+    () =>
+      runSearch({
+        query: "arch",
+        signal: AbortSignal.timeout(5000),
+        env: { KEENABLE_API_KEY: "keen-key" },
+        endpoints: { keenable: `${base}/keenable-key-error` },
+      }),
+    (err) => !err.message.includes("keen-key") && err.message.includes("[REDACTED]"),
+  );
+  const exaFirst = await runSearch({
+    query: "arch",
+    signal: AbortSignal.timeout(5000),
+    env: { EXA_API_KEY: "e", KEENABLE_API_KEY: "keen-key" },
+    endpoints: { exa: `${base}/exa-sse`, keenable: `${base}/keenable` },
+  });
+  assert.equal(exaFirst.backend, "exa");
+  console.log("ok - KEENABLE_API_KEY routes to Keenable when no other backend is set and is redacted from errors");
 
   // Empty query rejected
   await assert.rejects(
