@@ -513,7 +513,7 @@ local pointer = { x = 80, y = 50 }
 hl = {
   get_active_monitor = function() return focused end,
   get_monitors = function() return { left, right } end,
-  get_workspace_windows = function() return {} end,
+  get_workspace_windows = function() return os.getenv("STORE_POPULATED") and { {} } or {} end,
   get_cursor_pos = function() return pointer end,
   dispatch = function(action) action() end,
   dsp = {
@@ -535,9 +535,8 @@ hl = {
   },
 }
 assert(load(arg[1]))()
-assert(not right.active_special_workspace, "the store stayed open")
 assert(focused == initial and pointer.x == 80 and pointer.y == 50, "the original focus or pointer was lost")
-print("closed the store")
+print(right.active_special_workspace and "store still visible" or "closed the store")
 LUA
     ;;
 esac
@@ -553,12 +552,20 @@ grep -qxF 'closed the store' "$TMPDIR/hyprctl.log" ||
 if grep -qF 'address:0xdef' "$TMPDIR/hyprctl.log"; then
   fail "turning the dock off leaves other windows alone" "$(cat "$TMPDIR/hyprctl.log")"
 fi
+: >"$TMPDIR/hyprctl.log"
+STORE_POPULATED=1 minimize 0xabc &&
+  grep -qF 'address:0xabc' "$TMPDIR/hyprctl.log" &&
+  grep -qxF 'store still visible' "$TMPDIR/hyprctl.log" ||
+  fail "with the dock off minimize retries recovery without hiding windows that failed to move" "$(cat "$TMPDIR/hyprctl.log")"
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
 
 : >"$TMPDIR/hyprctl.log"
-STORE_FOCUSED=1 minimize && [[ $(cat "$TMPDIR/hyprctl.log") == "closed the store" ]] ||
+STORE_FOCUSED=1 STORE_POPULATED=1 minimize && [[ $(cat "$TMPDIR/hyprctl.log") == "closed the store" ]] ||
   fail "minimizing from the visible store hides it without moving the window" "$(cat "$TMPDIR/hyprctl.log")"
+: >"$TMPDIR/hyprctl.log"
+STORE_POPULATED=1 minimize 0xabc && [[ $(cat "$TMPDIR/hyprctl.log") == "closed the store" ]] ||
+  fail "minimizing by address hides the store on the monitor showing it" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize hides an already visible store"
 
 require_quickshell "app grid context menu test"

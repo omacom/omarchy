@@ -13,21 +13,15 @@ else
   read -r ADDRESS WORKSPACE WORKSPACE_NAME < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "-") \(.workspace.name // "")"')
 fi
 
-[[ -n $ADDRESS && ( $WORKSPACE =~ ^[0-9]+$ || $WORKSPACE_NAME == "special:minimized" ) ]] || exit 1
+# A reload can leave the store on screen without a new focus event.
+if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
+  exec omarchy-dock hide-minimized
+fi
+
+[[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
-
-# A reload can leave the store on screen without a new focus event.
-if [[ $WORKSPACE_NAME == "special:minimized" ]]; then
-  exec hyprctl eval '
-    local monitor = hl.get_active_monitor()
-    local special = monitor and monitor.active_special_workspace
-    if special and special.name == "special:minimized" then
-      hl.dispatch(hl.dsp.workspace.toggle_special("minimized"))
-    end
-  ' >/dev/null
-fi
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag
