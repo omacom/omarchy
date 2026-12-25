@@ -66,22 +66,23 @@ change_firewall() { # allow, or --force delete allow
 
 notify_setup() {
   omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
-    --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
+    --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" >/dev/null 2>&1 &&
+    touch "$SYNC_HOME/asked"
 }
 
 # Nothing is installed or opened on a machine without a Circle. The first other
 # machine can come from anywhere, so when this takes a password, or fails, say so
-# with a notification. Once is enough, since the panel says it too.
+# with a notification. Once is enough, since the panel says it too. While nobody is
+# logged in it waits: there's no one to tell, and logind would cut an install off.
 start_setup() {
-  [[ ! -e $SYNC_HOME/asked ]] || return 0
+  [[ ! -e $SYNC_HOME/asked ]] && systemctl --user is-active --quiet graphical-session.target || return 0
   if sudo_is_free; then
     # Not from here, where an install that takes long would be cut off.
-    systemd-run --user --quiet --collect --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
+    systemd-run --user --quiet --collect --unit=omarchy-circle-sync-setup --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
       "$OMARCHY_PATH/bin/omarchy-circle-sync" setup --notify
   else
     notify_setup
-  fi >/dev/null 2>&1 9>&- || return 0
-  touch "$SYNC_HOME/asked"
+  fi >/dev/null 2>&1 9>&- || true
 }
 
 cmd_setup() {
@@ -89,14 +90,28 @@ cmd_setup() {
     echo "omarchy-circle-sync: add a machine to your Circle first." >&2
     exit 1
   fi
-  echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
-  if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
-    echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
-    exit 1
-  fi
-  change_firewall allow
   install -d -m 700 "$SYNC_HOME"
-  touch "$SYNC_HOME/port-open"
+  # The panel, a notification and Circle itself can all start this.
+  exec 8>"$SYNC_HOME/.setup.lock"
+  flock -x 8
+  if ! is_set_up; then
+    echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
+    if ! omarchy-pkg-add syncthing; then
+      echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
+      exit 1
+    fi
+    # The last machine can have been removed while this waited for a password.
+    if ! has_peers; then
+      echo "omarchy-circle-sync: there's no other machine in your Circle any more." >&2
+      exit 1
+    fi
+    if ! change_firewall allow; then
+      change_firewall --force delete allow || true
+      echo "omarchy-circle-sync: couldn't open port $SYNC_PORT." >&2
+      exit 1
+    fi
+    touch "$SYNC_HOME/port-open"
+  fi
   cmd_reconcile
   # Tell the others this machine is ready, rather than on their next refresh.
   "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet || true
@@ -189,6 +204,7 @@ cmd_reconcile() (
   exec 9>"$SYNC_HOME/.lock"
   flock -x 9
   trap '(( $? == 0 )) || stop_broken' EXIT
+  trap 'exit 1' HUP INT TERM
 
   if [[ ${1:-} == "open" && ! -e $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
     systemctl --user stop "$SYNC_SERVICE"
@@ -198,11 +214,11 @@ cmd_reconcile() (
   if ! has_peers; then
     # The unit needs config.xml, so it can't start again even if disabling it fails.
     rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
+    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE"
     # Without free sudo the port stays open, with nothing listening on it.
     if [[ -e $SYNC_HOME/port-open ]] && sudo_is_free && change_firewall --force delete allow; then
       rm -f -- "$SYNC_HOME/port-open"
     fi
-    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE"
     return 0
   fi
   if ! is_set_up; then
@@ -297,7 +313,7 @@ status) cmd_status "${2:-}" ;;
 open) cmd_open ;;
 setup)
   if [[ ${2:-} == "--notify" ]]; then
-    "$0" setup || notify_setup
+    "$0" setup || ! has_peers || notify_setup
   else
     cmd_setup
   fi

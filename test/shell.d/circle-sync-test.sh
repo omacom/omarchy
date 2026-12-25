@@ -64,7 +64,13 @@ echo "\$*" >>"$test_dir/systemctl.log"
 case "\$2" in
 restart) [[ ! -e "$test_dir/restart-fails" ]] && touch "$test_dir/running" ;;
 stop | disable) rm -f "$test_dir/running" ;;
-is-active) [[ -e "$test_dir/running" ]] ;;
+is-active)
+  if [[ \$* == *graphical-session.target ]]; then
+    [[ ! -e "$test_dir/logged-out" ]]
+  else
+    [[ -e "$test_dir/running" ]]
+  fi
+  ;;
 esac
 STUB
 # sudo wants a password until there's a sudo-free file.
@@ -74,6 +80,8 @@ cat >"$test_dir/bin/sudo" <<STUB
 echo "\$*" >>"$test_dir/sudo.log"
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
+# Syncthing counts as installed, unless there's a no-package file.
+printf '#!/bin/bash\n[[ ! -e %q ]]\n' "$test_dir/no-package" >"$test_dir/bin/omarchy-pkg-add"
 # Notifications, terminals and services must not reach the desktop running this.
 for command in systemd-run busctl xdg-open; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
@@ -155,7 +163,11 @@ run_circle sync reconcile
   fail "a machine on its own doesn't sync, ask or change anything"
 pass "a Circle without other machines is dormant"
 
+touch "$test_dir/logged-out"
 run_circle add nyc-a2 >/dev/null 2>&1
+! grep -q "omarchy-circle-sync setup" "$test_dir/asked.log" || fail "setup waits until someone is logged in"
+rm "$test_dir/logged-out"
+run_circle refresh >/dev/null
 run_circle refresh >/dev/null
 [[ $(grep -c "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log") == "1" ]] || fail "the first machine asks for the password once" "$(<"$test_dir/asked.log")"
 [[ ! -e $test_dir/sudo.log && ! -e $test_dir/running ]] || fail "nothing is installed or opened before that"
@@ -276,10 +288,7 @@ run_circle sync open
 [[ ! -e $sync_home/index-v2 ]] || fail "opening a missing folder while alone resets its index before the next join"
 run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
-rm "$test_dir/bin/syncthing"
-printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/omarchy-pkg-add"
-printf '#!/bin/bash\n[[ $1 != syncthing ]] && command -v "$1" >/dev/null\n' >"$test_dir/bin/omarchy-cmd-present"
-chmod +x "$test_dir/bin/"omarchy-*
+touch "$test_dir/no-package"
 rm "$test_dir/asked.log"
 run_circle sync setup --notify >/dev/null 2>&1
 grep -q "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "a failed install tells you"
