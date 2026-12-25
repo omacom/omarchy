@@ -34,6 +34,8 @@ target_user() {
 run_as_root() {
   if (( EUID == 0 )); then
     "$@"
+  elif [[ -n ${OMARCHY_PATH:-} ]]; then
+    sudo env OMARCHY_PATH="$OMARCHY_PATH" "$@"
   else
     sudo "$@"
   fi
@@ -62,6 +64,14 @@ has_tpm2_hardware() {
       "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
   else
     "$SCRIPT_DIR/omarchy-hw-tpm2" 2>/dev/null
+  fi
+}
+
+check_tpm2_auto() {
+  if [[ -n $TEST_ROOT ]]; then
+    OMARCHY_TPM2_GATE_TEST_ROOT="$TEST_ROOT" "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto 2>&1
+  else
+    run_as_root "$OMARCHY_PATH/bin/omarchy-hw-tpm2" --auto 2>&1
   fi
 }
 
@@ -367,6 +377,11 @@ enable_tpm() {
 
   echo "TPM2 disk unlock is currently disabled."
   echo "Binds your disk password to this TPM chip and adds a recovery key."
+  local auto_reason=""
+  if ! auto_reason=$(check_tpm2_auto); then
+    auto_reason=${auto_reason%%$'\n'*}
+    echo "Warning: this TPM chip did not pass automatic compatibility checks (${auto_reason:-ineligible})."
+  fi
   if (( ${#bare_slot_list[@]} > 1 )); then
     echo ""
     echo "Warning: root drive has ${#bare_slot_list[@]} passphrase/keyfile slots (${bare_slots//,/, })."
@@ -390,7 +405,7 @@ enable_tpm() {
 
   local status=0 user
   user=$(target_user)
-  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --stage-for "$user" || status=$?
+  run_tpm2_with_spinner "Enabling TPM2 disk unlock..." "$password" enroll --force --stage-for "$user" || status=$?
   password=""
 
   if (( status == 0 )); then
