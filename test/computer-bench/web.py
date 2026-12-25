@@ -143,6 +143,7 @@ def leftover(browser) -> bool:
 def attempt(task, model, site) -> dict:
   from omarchy_computer import browser, commitment, webpilot
   asked, log = [], []
+  webpilot.PERSON_WAIT = 5  # nobody is there to answer a site's check, and the task is then lost
   commitment._confirm = lambda label, *_, **__: asked.append(label) or bool(task.approve)
   site.show(task.pages)
   start = task.start if task.start.startswith("http") else f"http://127.0.0.1:{site.server_port}{task.start}"
