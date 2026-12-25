@@ -928,8 +928,46 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
   OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
   omarchy-agent --gui --agent claude --account main
-[[ $(<"$gui_focus_log") == *'address:0xmain'* && $(<"$multi_use_log") == "claude main" ]] ||
-  fail "--account main switches active account and focuses Claude Main" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
+[[ $(<"$gui_focus_log") == *'address:0xmain'* && ! -s $gui_app_log && ! -s $multi_use_log ]] ||
+  fail "--gui --account main focuses Claude Main without switching the active account" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
+
+# An account that isn't there is an error, not the active account's window.
+: >"$gui_focus_log"
+if PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  omarchy-agent --gui --agent claude --account nobody >/dev/null 2>&1; then
+  fail "--gui rejects an unknown --account"
+fi
+[[ ! -s $gui_app_log && ! -s $gui_focus_log && ! -s $multi_use_log ]] || fail "an unknown --account opens nothing"
+
+# A requested Codex account that isn't active opens with its own profile and home.
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent --gui --agent codex --account main
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop " && ! -s $multi_use_log ]] &&
+  grep -qx 'ACCOUNT=main' "$multi_env_log" && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
+  fail "--gui --account main opens Codex Main without switching the active account" "$(<"$multi_env_log") / $(<"$multi_use_log")"
+
+# Antigravity has a single sign-in, so opening another account switches to it.
+: >"$gui_app_log"
+cp "$multi_state/omarchy/agents/accounts/agy.json" "$test_tmp/agy-registry.json"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[]" omarchy-agent --gui --agent agy --account main
+[[ $(<"$multi_use_log") == "agy main" && $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " ]] ||
+  fail "--gui --account switches the active Antigravity account" "$(<"$multi_use_log")"
+mv "$test_tmp/agy-registry.json" "$multi_state/omarchy/agents/accounts/agy.json"
+
+# Where there's no desktop app to open, the terminal runs as the requested
+# account, which takes switching to it.
+no_desktop_bin="$test_tmp/no-desktop-bin"
+mkdir -p "$no_desktop_bin" "$test_tmp/no-desktop-data"
+printf '#!/bin/bash\nexit 1\n' >"$no_desktop_bin/omarchy-region-global"
+chmod +x "$no_desktop_bin/omarchy-region-global"
+: >"$launch_log"
+: >"$gui_app_log"
+: >"$multi_use_log"
+PATH="$no_desktop_bin:$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$test_tmp/no-desktop-data" XDG_DATA_DIRS="$test_tmp/no-desktop-data" \
+  omarchy-agent --gui --agent claude --account main
+[[ $(<"$multi_use_log") == "claude main" && -s $launch_log && ! -s $gui_app_log ]] ||
+  fail "--gui --account switches accounts when it falls back to a terminal" "$(<"$multi_use_log")"
 
 # Codex Work launches ChatGPT with both CODEX_HOME and --user-data-dir.
 : >"$gui_app_log"

@@ -1260,8 +1260,9 @@ Panel {
   }
 
   // Focuses the account's desktop window when open, launches it for that
-  // account (switching active account when needed), or installs it on first
-  // use. Harness-backed apps delegate to omarchy-agent --gui so multi-account
+  // account, or installs it on first use. Claude and Codex leave the active
+  // account alone; the others have one sign-in, so they switch to it.
+  // Harness-backed apps delegate to omarchy-agent --gui so multi-account
   // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
   function launchDesktop(provider) {
     var app = desktopFor(provider)
