@@ -402,11 +402,15 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   assertEqual(ids(ranked, 'reboot bios')[0], 'system.firmware', 'naming the variant explicitly selects it')
   assert(!ids(desk, 'obs').includes('system.firmware'), 'obs ignores scattered letters in Reboot to BIOS')
   const code = withApps(app('code', 'Visual Studio Code'), app('duck', 'Duck Duck Go'), app('go', 'Duck Go'), app('steak', 'Steak'), app('vsc', 'Vsc'))
-  assertDeepEqual(ids(code, 'vsc').slice(0, 2), ['apps.vsc', 'apps.code'], 'initials find an app, after the app of exactly that name')
+  const literalCode = ids(code, 'vsc', { fuzzy: false })
+  assertDeepEqual(ids(code, 'vsc').slice(0, literalCode.length + 1), [...literalCode, 'apps.code'], 'initials find Visual Studio Code just after all literal matches')
   assert(!ids(code, 'vsc', { fuzzy: false }).includes('apps.code'), 'initials count as a loose spelling')
   const initials = withApps(app('code', 'Visual Studio Code'), app('vsc', 'VSCode Studio'), app('cool', 'Another Really Cool App'), app('area', 'Area'))
   assertEqual(ids(initials, 'vsc')[0], 'apps.vsc', 'a literal app prefix beats the initials of another app')
   assert(ids(initials, 'arca').includes('apps.area'), 'initials do not suppress a spelling correction')
+  const substring = withApps(app('cool', 'Another Really Cool App'), app('marca', 'Marca Editor'))
+  for (const uses of [undefined, { 'app:cool.desktop': 25 }])
+    assertDeepEqual(ids(substring, 'arca', { uses }).slice(0, 2), ['apps.marca', 'apps.cool'], 'a literal substring beats initials even after repeated launches')
   assertEqual(ids(withApps(app('color', 'Color Constructor'), app('cc', 'Constructor Color')), 'constructor colxr')[0], 'apps.cc', 'a term can be a JavaScript property name')
 
   // Every row found with loose spellings off comes first, in the same order.

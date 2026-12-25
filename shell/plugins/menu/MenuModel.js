@@ -629,6 +629,8 @@ function looseSpeller(fuzzyMatch, words) {
 
   return function(text, term) {
     if (term.length > text.nameLines.length) return null
+    // Full initials stand for the whole label, still behind literal matches.
+    if (term === text.initials) return { name: text.entry.label, gap: 0, slip: false }
     // Reject most entries before scoring their names individually.
     var pos = -1
     for (var k = 0; k < term.length; k++) {
@@ -637,14 +639,13 @@ function looseSpeller(fuzzyMatch, words) {
     }
     var best = null
     for (var i = 0; pos >= 0 && i < text.names.length; i++) {
-      var initials = i === 0 && term === text.initials
       var score = fuzzyMatch.matchTerm(text.names[i], term)
-      if (!initials && score < 0) continue
-      var gap = initials ? 0 : letter * term.length + fuzzyMatch.BONUS_BOUNDARY_WHITE - score
+      if (score < 0) continue
+      var gap = letter * term.length + fuzzyMatch.BONUS_BOUNDARY_WHITE - score
       var word = text.names[i].split(/\s+/).find(function(word) { return fuzzyMatch.fuzzyMatch(word, term) >= score })
       // Crossing into another word can buy an undeserved boundary bonus.
       // Prefer "rbt" in Reboot over the same letters in "Reboot to BIOS".
-      if (!word && !initials) gap += letter
+      if (!word) gap += letter
       if (best && best.gap <= gap) continue
       best = { name: word || text.names[i], gap: gap, slip: false }
     }
@@ -721,11 +722,6 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = (LOOSE_TIER + spelled.gap) * SEARCH_TIER + searchScore(folded, entry, searchTerms(meant).join(" "))
     } else {
       score = searchScore(folded, entry, needle)
-    }
-    // Full initials rank like a label prefix for apps and an alias for menu
-    // entries. They are still abbreviations, so keep spelling alternatives.
-    if (spell && needle.length > 2 && needle === text.initials) {
-      score = Math.min(score, (isApp ? 10 : 30) * SEARCH_TIER + text.depth * 100000 + 50000 + entry.order)
     }
     literal = literal || !spelled
 
