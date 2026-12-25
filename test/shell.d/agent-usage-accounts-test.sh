@@ -149,7 +149,7 @@ JSON
 # A stand-in app-server that answers for whichever home it was started in.
 stub_cli "$home" codex >/dev/null <<PY
 #!$(command -v python3)
-import json, os, sys
+import json, os, sys, time
 used = 91 if os.environ.get("CODEX_HOME", "").endswith("/side") else 40
 for line in sys.stdin:
   message = json.loads(line)
@@ -157,6 +157,8 @@ for line in sys.stdin:
     continue
   result = {}
   if message["method"] == "account/rateLimits/read":
+    if used == 91 and os.environ.get("CODEX_SLOW_LIMITS"):
+      time.sleep(9)
     result = {"rateLimits": {"planType": "pro", "primary": {"usedPercent": used, "windowDurationMins": 300}}}
   print(json.dumps({"id": message["id"], "result": result}), flush=True)
 PY
@@ -168,6 +170,10 @@ expect_jq "Codex record's own limits describe the active account" '.limits[0].pe
 
 record=$(run_collector "$home" codex CODEX_HOME="$accounts/codex/side")
 expect_jq "Main's Codex limits come from ~/.codex whatever CODEX_HOME says" '[.accounts[] | .limits[0].percent]' '[0.4,0.91]' "$record"
+
+record=$(run_collector "$home" codex CODEX_SLOW_LIMITS=1)
+expect_jq "Codex keeps waiting for limits through a slow account refresh" \
+  '.accounts[] | select(.id == "side") | [.limits[0].percent, .stale]' '[0.91,false]' "$record"
 
 # A secondary home nobody signed in to is waiting for auth, even while
 # ~/.codex holds a login, and its app-server is never started.
