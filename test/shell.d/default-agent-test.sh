@@ -1414,7 +1414,7 @@ printf -v quoted_dir '%q' "$make_dir"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
 
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
-# or directly, setting altScreenMode="always" without overwriting user choices
+# or directly, setting altScreenMode="default" without overwriting user choices
 # and writing through a symlinked dotfiles settings file.
 agy_bin="$test_tmp/agy-bin"
 mkdir -p "$agy_bin" "$test_tmp/agy-fresh" "$test_tmp/agy-theirs/.gemini/antigravity-cli" \
@@ -1431,11 +1431,11 @@ for home in agy-theirs agy-linked; do
   HOME="$test_tmp/$home" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
     "$ROOT/bin/omarchy-install-ai-cli-agy" || fail "omarchy-install-ai-cli-agy configures agy in $home"
 done
-[[ $(jq -c '.altScreenMode' "$test_tmp/agy-fresh/.gemini/antigravity-cli/settings.json") == '"always"' ]] ||
-  fail "omarchy-install-ai-cli-agy enables altScreenMode by default"
+[[ $(jq -c '.altScreenMode' "$test_tmp/agy-fresh/.gemini/antigravity-cli/settings.json") == '"default"' ]] ||
+  fail "omarchy-install-ai-cli-agy leaves altScreenMode at agy's default"
 [[ $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json") == '[["/work"],"default"]' ]] ||
   fail "omarchy-install-ai-cli-agy keeps a user's own altScreenMode choice"
-[[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
+[[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"default"]' ]] ||
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
 
