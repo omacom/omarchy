@@ -79,6 +79,14 @@ ShellRoot {
       check(!service.fingerprintConfigured, "empty enrollment is not a fingerprint")
       check(!retry.running, "empty enrollment stops authentication retries")
       check(!service.fingerprintAuthenticating && !reach.running, "empty enrollment closes the attempt and reach timer")
+      check(recheck.running && recheck.interval === 10000, "definitive no while locked schedules a gentle re-probe")
+      service.fingerprintLastNudgeMs = 0
+      service.nudgeFingerprint()
+      check(recheck.running && recheck.interval === 250, "input accelerates a negative probe recheck")
+      service.lockRequested = false
+      service.applyFingerprintProbe("no")
+      check(!service.fingerprintConfigured && !recheck.running, "definitive no while unlocked stops recheck")
+      service.lockRequested = true
 
       service.fingerprintConfigured = true
       service.fingerprintAuthenticating = true
