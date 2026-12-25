@@ -640,7 +640,13 @@ muse)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 omp)
+  resume_supported=true
   command=(omp --auto-approve)
+  if [[ -n $session ]]; then
+    command+=(--resume "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 ori)

@@ -255,6 +255,18 @@ run_resume run
   fail "pi resume passes --session and prompt" "$(cat "$tui_log")"
 
 rm -f "$tui_log"
+run_resume set --agent omp --session omp-1 --dir "$work_dir" --prompt "Check plan" >/dev/null
+run_resume run
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent omp --auto-approve --resume omp-1 -- Check\\ plan "* ]] ||
+  fail "omp --session passes --resume and prompt" "$(cat "$tui_log")"
+
+rm -f "$tui_log"
+run_resume set --agent omp --continue --dir "$work_dir" --prompt "Check logs" >/dev/null
+run_resume run
+[[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent omp --auto-approve --continue -- Check\\ logs "* ]] ||
+  fail "omp --continue passes --continue and prompt" "$(cat "$tui_log")"
+
+rm -f "$tui_log"
 run_resume set --agent opencode --continue --dir "$work_dir" --prompt "Check logs" >/dev/null
 run_resume run
 [[ $(cat "$tui_log") == *"ARGS=--app-id=org.omarchy.agent opencode --auto --continue --prompt Check\\ logs "* ]] ||
