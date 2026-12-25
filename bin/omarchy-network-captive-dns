@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-NM_DNS_CONF = Path(os.environ.get("OMARCHY_NM_DNS_CONF", "/etc/NetworkManager/conf.d/20-omarchy-dns.conf"))
+RESOLVED_CONF = Path(os.environ.get("OMARCHY_RESOLVED_CONF", "/etc/systemd/resolved.conf"))
 STATE_DIR = Path(os.environ.get("OMARCHY_CAPTIVE_DNS_STATE", "/run/omarchy-captive-dns"))
 PROBE_HOST = "ping.omacom.io"
 VALID_IFACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -64,24 +64,25 @@ def parse_valid_domains(tokens) -> list[str]:
 
 
 def read_pinned_servers(conf: Path | None = None) -> list[str]:
-  path = conf if conf is not None else NM_DNS_CONF
+  """Return the provider servers omarchy-dns wrote to resolved.conf; none under DHCP."""
+  path = conf if conf is not None else RESOLVED_CONF
   if not path.is_file():
     return []
-  in_default = False
+  tokens: list[str] = []
+  in_resolve = False
   for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
     line = raw.strip()
-    if not line or line.startswith("#"):
-      continue
-    if line == "[global-dns-domain-*]":
-      in_default = True
+    if not line or line.startswith(("#", ";")):
       continue
     if line.startswith("["):
-      in_default = False
+      in_resolve = line == "[Resolve]"
       continue
-    if in_default and line.startswith("servers") and "=" in line:
-      value = line.split("=", 1)[1]
-      return parse_valid_ips(re.split(r"[\s,]+", value))
-  return []
+    if in_resolve and "=" in line:
+      key, value = line.split("=", 1)
+      if key.strip() == "DNS":
+        # Like systemd, add each DNS= line to the list and reset it on an empty one.
+        tokens = tokens + value.split() if value.strip() else []
+  return parse_valid_ips(tokens)
 
 
 def build_dns_query(host: str, txid: int = 0x51A7) -> bytes:

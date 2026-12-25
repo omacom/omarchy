@@ -26,14 +26,19 @@ class CaptiveDnsTests(unittest.TestCase):
   def setUp(self):
     self.tmp = tempfile.TemporaryDirectory()
     self.root = Path(self.tmp.name)
-    self.conf = self.root / "20-omarchy-dns.conf"
+    self.conf = self.root / "resolved.conf"
     self.state = self.root / "state"
-    self.conf.write_text("[global-dns]\n\n[global-dns-domain-*]\nservers=1.1.1.1,2606:4700:4700::1111\n")
-    mod.NM_DNS_CONF = self.conf
+    self.conf.write_text("[Resolve]\nDNS=1.1.1.1#cloudflare-dns.com 2606:4700:4700::1111#cloudflare-dns.com\n")
+    mod.RESOLVED_CONF = self.conf
     mod.STATE_DIR = self.state
 
   def tearDown(self):
     self.tmp.cleanup()
+
+  def test_read_pinned_servers_reads_the_provider_from_resolved_conf(self):
+    self.assertEqual(mod.read_pinned_servers(), ["1.1.1.1", "2606:4700:4700::1111"])
+    self.conf.write_text("[Resolve]\nDNSOverTLS=no\n")
+    self.assertEqual(mod.read_pinned_servers(), [])
 
   def test_parse_valid_ips_rejects_flags_and_garbage(self):
     got = mod.parse_valid_ips(["-h", "--interface=eth0", "192.168.77.1", "fe80::1", "not-an-ip", "1.1.1.1#cloudflare-dns.com"])

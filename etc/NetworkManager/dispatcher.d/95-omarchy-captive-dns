@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# When omarchy-dns pins global DNS, a captive portal blocking outbound 53/853
+# When omarchy-dns pins a DNS provider, a captive portal blocking outbound 53/853
 # leaves NetworkManager stuck in LIMITED. Delegate to the helper only on events
 # where a transient DHCP DNS fallback or cleanup is needed.
 
