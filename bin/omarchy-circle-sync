@@ -81,7 +81,7 @@ change_firewall() { # allow, or --force delete allow
     ours="ufw allow $rule comment 'omarchy-circle-sync'"
     if grep -xF -- "$ours" <<<"$rules" >/dev/null; then
       [[ $1 != "allow" ]] || continue
-    elif [[ $1 != "allow" ]] || grep -E -- "^ufw (allow|deny|reject|limit)( log(-all)?)? $rule" <<<"$rules" >/dev/null; then
+    elif [[ $1 != "allow" ]] || sed -E 's/ log(-all)? / /' <<<"$rules" | grep -E -- "^ufw (allow|deny|reject|limit) $rule" >/dev/null; then
       continue
     fi
     sudo ufw "$@" $rule comment omarchy-circle-sync >/dev/null || return 1
@@ -179,8 +179,9 @@ share_identity() {
 sync_config() {
   jq -r --arg me "$SYNC_ID" --arg id_pattern "$SYNC_ID_PATTERN" --arg folder "$SYNC_FOLDER" \
     --arg socket "$SYNC_SOCKET" --arg api_key "$(<"$SYNC_HOME/api.key")" --argjson port "$SYNC_PORT" '
-    # Whether every machine in the Circle has an address for it.
-    def listed: any(.lan_host, .tailscale_ip; strings | . != "");
+    # Whether every machine in the Circle has an address for it. Only the machine that
+    # added it by IP address knows that one.
+    def listed: any((.tailscale_ip | strings | . != ""), (.lan_host | strings | endswith(".local")); .);
     (.self | listed) as $self_listed |
     ([.peers | to_entries[] | {
         id: (.value.shared.sync | strings | select(test($id_pattern) and . != $me)),
@@ -232,6 +233,11 @@ stop_broken() {
   exit 1
 }
 
+# 5 means systemd doesn't know the service, so there's nothing to stop.
+stop_sync() {
+  systemctl --user stop "$SYNC_SERVICE" 2>/dev/null || (( $? == 5 ))
+}
+
 # Make Syncthing match circle.json: running while there are other machines, and
 # with just those. Circle runs this whenever its machines change, and every few
 # minutes, so whatever went wrong is put right.
@@ -255,7 +261,7 @@ cmd_reconcile() (
   trap 'exit 1' HUP INT TERM
 
   if [[ ${1:-} == "open" && ! -e $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
-    systemctl --user stop "$SYNC_SERVICE"
+    stop_sync
     rm -rf -- "$SYNC_HOME"/index-v*
   fi
 
@@ -275,7 +281,7 @@ cmd_reconcile() (
   if ! is_set_up; then
     # Syncthing keeps running when its package is removed, with the machines it knew.
     rm -f -- "$applied" "$SYNC_HOME/config.xml"
-    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user stop "$SYNC_SERVICE"
+    [[ ! -e $SYNC_HOME/cert.pem ]] || stop_sync
     start_setup
     return 0
   fi

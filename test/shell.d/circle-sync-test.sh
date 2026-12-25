@@ -64,7 +64,7 @@ echo "\$*" >>"$test_dir/systemctl.log"
 case "\$2" in
 restart) [[ ! -e "$test_dir/restart-fails" ]] && touch "$test_dir/running" ;;
 disable) [[ ! -e "$test_dir/disable-fails" ]] && rm -f "$test_dir/running" ;;
-stop) rm -f "$test_dir/running" ;;
+stop) [[ -e "$test_dir/running" ]] || exit 5; rm "$test_dir/running" ;;
 is-active)
   if [[ \$* == *graphical-session.target ]]; then
     [[ ! -e "$test_dir/logged-out" ]]
@@ -212,6 +212,12 @@ run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing pr
 echo "$not_ours" >"$test_dir/ufw-rules"
 run_circle sync setup >/dev/null
 [[ $(wc -l <"$test_dir/ufw-rules") == "6" ]] || fail "setup opens the port again after the firewall was reset" "$(<"$test_dir/ufw-rules")"
+logged="ufw deny in on tailscale0 log to any port 22737 proto tcp"
+printf '%s\n' "$not_ours" "$logged" >"$test_dir/ufw-rules"
+run_circle sync setup >/dev/null
+[[ $(grep -c "tailscale0" "$test_dir/ufw-rules") == "1" ]] || fail "setup leaves a rule that logs alone" "$(<"$test_dir/ufw-rules")"
+echo "$not_ours" >"$test_dir/ufw-rules"
+run_circle sync setup >/dev/null
 pass "the first machine sets Sync up"
 
 [[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"
@@ -236,6 +242,11 @@ mv "$cfg.new" "$cfg"
 run_circle sync reconcile
 grep -A1 "<device id=\"$higher_id\" name=" "$st_cfg" | grep "<address>tcp://100.121.105.104:22737</address>" >/dev/null ||
   fail "a machine the others have no address for dials them instead" "$(<"$st_cfg")"
+jq '.self.lan_host = "self.local" | .peers["nyc-a2"] |= (del(.tailscale_ip) | .lan_host = "192.168.1.50")' "$cfg" >"$cfg.new"
+mv "$cfg.new" "$cfg"
+shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
+grep -A1 "<device id=\"$peer_st_id\" name=" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
+  fail "a machine added by its IP address dials, since only this one knows it" "$(<"$st_cfg")"
 shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
 for setting in globalAnnounceEnabled localAnnounceEnabled relaysEnabled natEnabled; do
   grep -q "<$setting>false</$setting>" "$st_cfg" || fail "config.xml turns off $setting"
