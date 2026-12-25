@@ -165,7 +165,7 @@ Panel {
     if (!cursorActive) return
     if (focusSection === "services") {
       var svc = selectedServicePlugin()
-      circle.openPluginService(svc)
+      if (circle.openPluginService(svc)) root.close()
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
       if (peer && armedRemoveKey === peer.hostKey) armOrRemove(peer)
@@ -726,7 +726,7 @@ Panel {
         root.serviceIndex = svcRow.rowIndex
       }
       onClicked: {
-        if (svcRow.canOpen) circle.openPluginService(svcRow.plugin)
+        if (svcRow.canOpen && circle.openPluginService(svcRow.plugin)) root.close()
       }
     }
 
