@@ -208,6 +208,11 @@ tb_lock_defaults() {
         -e /var/lib/omarchy/thunderbolt-authorization/boot-recovery.json ]]; then
     tb_fail 'Finish the previous Thunderbolt removal before enabling device protection'; return 1
   fi
+  case $(systemctl is-enabled bolt.service 2>/dev/null) in
+    masked|masked-runtime)
+      echo 'Bolt is masked. Thunderbolt lock protection was not enabled.' >&2
+      return 0 ;;
+  esac
   if [[ $(tb_config_authmode "$TB_CONFIG") == "disabled" && ! -e $TB_STATE ]]; then
     echo 'An independently managed Bolt policy was preserved; Thunderbolt lock protection was not enabled.' >&2
     return 0

@@ -32,7 +32,9 @@ if (( EUID == 0 )) || [[ " $(id -Gn) " == *" wheel "* ]]; then
       exit 75
     fi
   done
-  omarchy-pkg-add usbguard bolt
+  # Accept installed providers without asking pacman to replace them.
+  pacman -T usbguard >/dev/null || omarchy-pkg-add usbguard
+  pacman -T bolt >/dev/null || omarchy-pkg-add bolt
   sudo /usr/bin/omarchy-usb-lock-admin defaults
 fi
 

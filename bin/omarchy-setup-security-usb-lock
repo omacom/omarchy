@@ -18,7 +18,9 @@ case "$mode" in
   *) exit 0 ;;
 esac
 omarchy-shell lock status >/dev/null
-omarchy-pkg-add usbguard bolt
+# Accept installed providers without asking pacman to replace them.
+pacman -T usbguard >/dev/null || omarchy-pkg-add usbguard
+pacman -T bolt >/dev/null || omarchy-pkg-add bolt
 # Start the packaged watcher before enabling the approval mode. A missing UI
 # must not leave USBGuard denying new devices without a way to review them.
 systemctl --user daemon-reload
