@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekrano užsklanda"
+  },
+  "appearance.screensaver.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.screensaver.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Pašalinti"
   }
 }

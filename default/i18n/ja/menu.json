@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "スクリーンセーバー"
+  },
+  "appearance.screensaver.install": {
+    "label": "インストール"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "削除"
   }
 }

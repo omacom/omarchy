@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekraanisäästja"
+  },
+  "appearance.screensaver.install": {
+    "label": "Paigalda"
+  },
+  "appearance.screensaver.update": {
+    "label": "Uuenda"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Eemalda"
   }
 }

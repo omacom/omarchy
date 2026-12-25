@@ -131,7 +131,13 @@ Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to 
 
 Every machine has one name across the whole Circle. If the name is already taken, the new machine gets a number, so a second `omarchy` becomes `omarchy-2`. Give it a better one with `omarchy circle rename omarchy-2 laptop`, from any machine in the Circle. That doesn't change its hostname.
 
-Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. Adding or removing a machine on one computer automatically propagates the updated list to the rest of your Circle (and offline machines catch up automatically via `omarchy circle refresh` when they come back online). Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
+Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.
+
+A machine is in your Circle until it leaves or another machine removes it. Run `omarchy circle leave` on a machine to take it out, or `omarchy circle remove laptop` on any other machine in the Circle. The panel does both. Either way, the machine and the rest of the Circle stop letting each other in. If the laptop is off when you remove it, the others shut it out right away, but it keeps its list and still lets them in until you run `omarchy circle leave` on it.
+
+While a machine is in your Circle, Circle keeps the SSH keys of the others in `~/.ssh/authorized_keys` and puts them back if you delete them. To shut them out, leave the Circle.
+
+Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
 Once you add your first machine, every machine in your Circle keeps `~/Circle` the same. Setting that up installs Syncthing and opens its port in the firewall, so you may get a notification asking you to finish it with your password. After that, put a file there on one and it shows up on the others. It goes straight between your machines with no cloud account, and 30 days of replaced or deleted files stay in `~/Circle/.stversions`. If you delete the whole folder by accident, open it from the Circle panel (or run `omarchy circle sync open`) to get the files back.
 

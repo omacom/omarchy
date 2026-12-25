@@ -206,7 +206,7 @@ for arg in "$@"; do
         'downloading 616  40.0%' 'finished 616 100.0%' 'downloading 251   0.0%' \
         'downloading 251  50.0%' 'finished 251 100.0%'; do
         read -r status format pct <<<"$record"
-        printf 'OMARCHY_PROG\t%s\t%s\t%s\n' "$status" "$format" "$pct"
+        printf 'OMARCHY_PROG\t%s\t%s\t%s\t7340032\n' "$status" "$format" "$pct"
         sleep 0.3
       done
     fi
@@ -296,9 +296,12 @@ shown=$(sed -n 's/.*--progress \([0-9]*\) .*/\1/p' "$notify_argv" | paste -sd' '
   fail "yt-dlp native host shows video and audio as one bar that only moves forward" "$shown"
 pass "yt-dlp native host shows video and audio as one bar that only moves forward"
 
-downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSize 204 MiB)
+downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSize 213 MB)
 [[ $(head -n 1 "$notify_argv") == *"--progress 0 My Great Clip --body-text $downloading" ]] ||
   fail "yt-dlp native host names the video and its size while it downloads" "$(cat "$notify_argv")"
+downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSpeed 213 MB 7)
+grep -qF -- "--progress 45 My Great Clip --body-text $downloading" "$notify_argv" ||
+  fail "yt-dlp native host says how fast the video downloads" "$(cat "$notify_argv")"
 [[ $(grep -c -- '^-p -r 7 ' "$notify_argv") == "$(($(wc -l <"$notify_argv") - 1))" ]] ||
   fail "yt-dlp native host keeps a download in one card" "$(cat "$notify_argv")"
 pass "yt-dlp native host follows a download in one card, by name and size"
@@ -308,7 +311,7 @@ grep -qF -- $'video:OMARCHY_PARTS\t%(format_id)s' "$ytdlp_argv" ||
   fail "yt-dlp native host asks which streams make up the download" "$(cat "$ytdlp_argv")"
 pass "yt-dlp native host asks which streams make up the download"
 
-grep -qF -- $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s' "$ytdlp_argv" ||
+grep -qF -- $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s\t%(progress.speed|0)d' "$ytdlp_argv" ||
   fail "yt-dlp native host tags each progress report with its status and stream" "$(cat "$ytdlp_argv")"
 pass "yt-dlp native host tags each progress report with its status and stream"
 

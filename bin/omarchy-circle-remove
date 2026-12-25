@@ -19,6 +19,9 @@ removes its pinned host key, revokes its circle:<name>
 entry in ~/.ssh/authorized_keys, and warns if the same key fingerprint is still
 authorized under another line (such as github:<user>).
 
+The removed machine lets go of your Circle too, if it's online. To take this
+machine out instead, use 'omarchy circle leave'.
+
 A machine's name can change at any time and its host key can't, so --host-key
 always removes the machine you mean.
 EOF
@@ -61,20 +64,37 @@ PEER_KEY_FP=""
 [[ -z $PEER_KEY ]] || PEER_KEY_FP=$(circle_pubkey_fingerprint "$PEER_KEY")
 AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
 
-circle_change --arg s "$SLUG" --arg hk "$HOST_KEY" --argjson now "$(date +%s)" '
-  .removed[$hk] = ([$now, (.peers[$s].added_at | num)] | max)
+REMOVED_AT=$(jq -r --arg s "$SLUG" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"' [$now, (.peers[$s].added_at | num)] | max' "$CIRCLE_CONFIG")
+# Its access goes first, so keep what it takes to reach it once more.
+FAREWELL=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/remove.XXXXXX")
+trap 'rm -rf -- "$FAREWELL"' EXIT
+cp "$CIRCLE_SSH_CONFIG" "$CIRCLE_KNOWN_HOSTS" "$FAREWELL/" 2>/dev/null || true
+
+circle_change --arg hk "$HOST_KEY" --argjson at "$REMOVED_AT" '
+  .removed[$hk] = $at
 '
-# Its name can already belong to another machine, but not with this key.
+# Its name can already belong to another machine, but not with this key. An earlier
+# failure can have left an older key of its behind, too.
 # The others take back its access even if that fails here.
+(
+  CIRCLE_SSH_CONFIG="$FAREWELL/ssh_config"
+  circle_send_removal "$SLUG" "$HOST_KEY" "$REMOVED_AT" -o UserKnownHostsFile="$FAREWELL/known_hosts"
+) &
+told=$!
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
-if [[ -n $PEER_KEY && $(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG") != "$PEER_KEY" ]] &&
-  circle_peer_authorized "$SLUG" "$PEER_KEY"; then
+knows=1
+wait "$told" || knows=0
+current_key=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+if circle_authorized_entries | awk -F'\t' -v tag="circle:$SLUG" -v key="$current_key" '$1 == tag && $2 != key { found = 1 } END { exit !found }'; then
   echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key is still in ~/.ssh/authorized_keys." >&2
   echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
   exit 1
 fi
 
 echo "Removed $SLUG from Circle."
+if (( ! knows )); then
+  echo "It couldn't be told, so it still lets the others in. Run 'omarchy circle leave' on it to end that."
+fi
 
 if [[ -n $PEER_KEY_FP ]]; then
   residual=$("$AUTH_BIN" find-fingerprint "$PEER_KEY_FP" || true)

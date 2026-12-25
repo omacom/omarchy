@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "محافظ صفحه"
+  },
+  "appearance.screensaver.install": {
+    "label": "نصب"
+  },
+  "appearance.screensaver.update": {
+    "label": "به‌روزرسانی"
+  },
+  "appearance.screensaver.remove": {
+    "label": "حذف"
   }
 }

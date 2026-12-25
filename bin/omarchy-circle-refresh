@@ -55,12 +55,22 @@ fi
 circle_change '.' || true
 circle_update_refresh_timer
 
+# Extra arguments go to ssh.
 exchange_with_peer() {
   local slug="$1" roster="$2"
   # ssh notices a dead connection by itself, but not a command that's stuck there.
   # A reused SSH connection cannot check the current host pin.
-  timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none \
+  timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none "${@:3}" \
     "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null
+}
+
+# While Tailscale is off, a machine on the same network still answers to its local name.
+exchange_over_lan() {
+  local slug="$1" roster="$2" lan_host port
+  IFS=$'\t' read -r lan_host port < <(jq -r --arg s "$slug" '
+    .peers[$s] | select(.via == "tailscale" and .route != "tailscale" and (.lan_host // "") != "") | [.lan_host, .ssh_port // 22] | @tsv
+  ' "$CIRCLE_CONFIG") || return 1
+  exchange_with_peer "$slug" "$roster" -o HostName="$lan_host" -o Port="$port"
 }
 
 # Exchange with every peer at once, so ones that are off don't hold up the rest.
@@ -75,7 +85,8 @@ exchange_with_peers() {
     slugs+=("$slug") pins+=("$pin")
   done < <(jq -r '.peers | to_entries[] | [.key, .value.host_key] | @tsv' "$CIRCLE_CONFIG")
   for i in "${!slugs[@]}"; do
-    (exchange_with_peer "${slugs[i]}" "$roster" >"$ANSWERS/$i" || rm -f -- "$ANSWERS/$i") &
+    (exchange_with_peer "${slugs[i]}" "$roster" >"$ANSWERS/$i" ||
+      exchange_over_lan "${slugs[i]}" "$roster" >"$ANSWERS/$i" || rm -f -- "$ANSWERS/$i") &
   done
   wait
 
@@ -85,7 +96,7 @@ exchange_with_peers() {
     [[ -n $slug ]] || continue
     if [[ -e $ANSWERS/$i ]]; then
       peer_out=$(<"$ANSWERS/$i")
-    elif ! circle_find_lan_peer "$slug" "$pin" || ! peer_out=$(exchange_with_peer "$slug" "$roster"); then
+    elif ! circle_find_lan_peer "$slug" "$pin" || ! peer_out=$(exchange_with_peer "$slug" "$roster" || exchange_over_lan "$slug" "$roster"); then
       (( QUIET )) || echo "  $slug: offline (skipped)"
       continue
     fi

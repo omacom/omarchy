@@ -175,15 +175,17 @@ cmd_list() {
   ] | join("\u001f")' <<<"$payload")
 }
 
-# Run every plugin's reconcile hook, which makes it match circle.json.
+# Run every plugin's reconcile hook, which makes it match circle.json. They run side by
+# side, so a slow one holds up nobody else.
 cmd_reconcile() {
   local payload i
   local -a argv
   payload=$(load_plugins_json 0)
   for i in $(jq -r 'to_entries[] | select(.value.hooks.reconcile) | .key' <<<"$payload"); do
     mapfile -d '' -t argv < <(jq -j --argjson i "$i" '.[$i].hooks.reconcile[] + "\u0000"' <<<"$payload")
-    PATH="$OMARCHY_PATH/bin:$PATH" "${argv[@]}" || true
+    PATH="$OMARCHY_PATH/bin:$PATH" "${argv[@]}" &
   done
+  wait
 }
 
 case "${1:-list}" in

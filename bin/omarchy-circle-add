@@ -346,7 +346,7 @@ for key in "$HOME"/.ssh/id_tpm "$HOME"/.ssh/id_ed25519 "$HOME"/.ssh/id_*; do
 done
 printf 'pubkey=%s\n' "$pubkey"
 lan_name=""
-if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
+if [ -S /run/avahi-daemon/socket ]; then
   lan_name=$(timeout 3 busctl --system --auto-start=no call org.freedesktop.Avahi / \
     org.freedesktop.Avahi.Server GetHostNameFqdn 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p')
   [ -n "$lan_name" ] || lan_name="$(uname -n).local"
@@ -361,7 +361,7 @@ for key in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /et
 done
 if [ -r "$circle_config" ]; then
   printf 'removed=%s\n' "$(jq -r --arg hk "${2:-}" '.removed[$hk] // empty' "$circle_config" 2>/dev/null)"
-  printf 'circle=%s\n' "$(jq -c '{name: .self.name, named_at: .self.named_at, joined: ((.peers // {}) != {})}' "$circle_config" 2>/dev/null)"
+  printf 'circle=%s\n' "$(jq -c '{name: .self.name, named_at: .self.named_at, joined: ((.peers // {}) != {}), out: .removed[.self.host_key // ""]}' "$circle_config" 2>/dev/null)"
 fi
 ! command -v omarchy-circle-refresh >/dev/null 2>&1 || echo refresh=1
 ts_ip=""
@@ -369,6 +369,8 @@ if command -v tailscale >/dev/null 2>&1; then
   ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
 fi
 printf 'ts_ip=%s\n' "$ts_ip"
+# A router can forward a different port to the one sshd accepted here.
+printf 'ssh_port=%s\n' "${SSH_CONNECTION##* }"
 if [ -n "${1:-}" ]; then
   timeout 5 getent ahosts "$1" 2>/dev/null | awk '!seen[$1]++ { print "back_addr=" $1 }'
 fi
@@ -411,6 +413,7 @@ fi
 PROBED_PUBKEY=""
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
+PROBED_SSH_PORT="$SSH_PORT"
 PROBED_HOSTNAME=""
 PROBED_CIRCLE="{}"
 PROBED_REFRESH=""
@@ -430,6 +433,7 @@ while IFS= read -r line; do
   host_key) PROBED_HOST_KEY=$(circle_canonical_pubkey "$v" || true) ;;
   removed) [[ ! $v =~ ^[1-9][0-9]{0,10}$ ]] || PROBED_REMOVED="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
+  ssh_port) circle_valid_port "$v" && PROBED_SSH_PORT="$v" ;;
   back_addr) PROBED_BACK_ADDRS+=("${v%%%*}") ;;
   esac
 done <<<"$PROBE_OUT"
@@ -463,7 +467,6 @@ fi
 # here: a shared tailnet, or this machine's .local name on the same network.
 has_route_back() {
   [[ $VIA != "tailscale" ]] || return 0
-  [[ -z $TAILSCALE_IP ]] || return 0
 
   # Another machine can hold the same .local name, so check it resolved to us.
   local addr self_addrs
@@ -472,7 +475,11 @@ has_route_back() {
   for addr in "${PROBED_BACK_ADDRS[@]}"; do
     grep -qxF -- "$addr" <<<"$self_addrs" && return 0
   done
-  return 1
+
+  # A machine on some other tailnet can have the same address as one on ours. Tailscale
+  # SSH answers with a host key of its own, so there the address has to do.
+  [[ -n $TAILSCALE_IP ]] &&
+    { [[ $TAILSCALE_SSH == "true" ]] || [[ $(circle_scan_host_key "$TAILSCALE_IP" "$PROBED_SSH_PORT") == "$SCANNED_HOST_KEY" ]]; }
 }
 
 if ! has_route_back; then
@@ -599,8 +606,11 @@ circle_change \
   (if $cur != null and ($name_given == 0 or $cur.name == $name) then {name: $cur.name, named_at: ($cur.named_at | num)}
    elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
    else {name: $name, named_at: $newest} end) as $named |
+  # Whoever left or was removed can be in a Circle again from here on.
+  del(.removed[.self.host_key // ""]) |
   (if $self_removed > 0 then .self.added_at = ([$self_removed + 1, (.self.added_at | num)] | max) else . end) |
-  ([(if .removed[$host_key] then (.removed[$host_key] | num) + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
+  # It can know that it is out before we do.
+  ([(.removed[$host_key], $theirs.out | if . then num + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
   put_peer($host_key; ($cur // {updated_at: 0}) + {
     via: $via, route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at

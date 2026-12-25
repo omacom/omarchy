@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Pauseskærm"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installer"
+  },
+  "appearance.screensaver.update": {
+    "label": "Opdater"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Fjern"
   }
 }

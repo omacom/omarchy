@@ -1,0 +1,60 @@
+#!/bin/bash
+
+# omarchy:summary=Take this machine out of its Circle
+# omarchy:examples=omarchy circle leave
+
+set -e
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  cat <<'EOF'
+Usage: omarchy circle leave
+
+Takes this machine out of its Circle. The other machines stop letting it in, and
+it stops letting them in. To take another machine out, use 'omarchy circle remove'.
+EOF
+  exit 0
+fi
+if (( $# > 0 )); then
+  echo "Usage: omarchy circle leave" >&2
+  exit 2
+fi
+
+circle_ensure_config
+if ! jq -e '(.peers // {}) != {}' "$CIRCLE_CONFIG" >/dev/null; then
+  echo "This machine isn't in a Circle with other machines."
+  exit 0
+fi
+
+HOST_KEY=$(jq -r '.self.host_key // ""' "$CIRCLE_CONFIG")
+NAME=$(jq -r '.self.name' "$CIRCLE_CONFIG")
+LEFT_AT=$(jq -r --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"' [$now, (.self.added_at | num)] | max' "$CIRCLE_CONFIG")
+mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")
+
+# The others go first, since this machine can't reach them afterwards. One of them is
+# enough, as it tells the rest.
+pids=()
+for slug in "${slugs[@]}"; do
+  circle_send_removal "$slug" "$HOST_KEY" "$LEFT_AT" &
+  pids+=("$!")
+done
+missed=()
+for i in "${!pids[@]}"; do
+  wait "${pids[i]}" || missed+=("${slugs[i]}")
+done
+
+circle_change --arg hk "$HOST_KEY" --argjson at "$LEFT_AT" '.removed[$hk] = $at'
+circle_update_refresh_timer
+if [[ -n $(circle_authorized_entries) ]]; then
+  echo "omarchy-circle-leave: this machine is out of the Circle, but the others' SSH keys are still in ~/.ssh/authorized_keys." >&2
+  echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
+  exit 1
+fi
+
+echo "This machine has left its Circle."
+if (( ${#missed[@]} == ${#slugs[@]} )); then
+  echo "The others couldn't be reached. Run 'omarchy circle remove $NAME' on one of them." >&2
+elif (( ${#missed[@]} > 0 )); then
+  echo "Couldn't reach ${missed[*]}. The others pass it on."
+fi

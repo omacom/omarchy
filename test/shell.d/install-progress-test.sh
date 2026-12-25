@@ -17,6 +17,7 @@ printf '%s|' "$@" >>"$TEST_LOG"
 echo >>"$TEST_LOG"
 echo 7
 SH
+printf '#!/bin/bash\necho "$*" >>"$TEST_LOG.dismissed"\n' >"$tmp/bin/omarchy-shell"
 printf '#!/bin/bash\ncat "$TEST_LOG.server" 2>/dev/null | tee "$TEST_LOG.read"\n' >"$tmp/bin/busctl"
 printf '#!/bin/bash\nshift 0\necho "$*"\n' >"$tmp/bin/omarchy-i18n"
 
@@ -54,16 +55,17 @@ for package in blender:943718400:blender:Blender lib-tool:104857600:tool:Tool; d
   printf '[Desktop Entry]\nName=%s\nIcon=%s-icon\n' "$title" "$id" >"$OMARCHY_PACMAN_ROOT/usr/share/applications/$id.desktop"
 done
 SH
+echo initial >"$TEST_LOG.server"
 chmod +x "$tmp/bin"/*
 export PATH="$tmp/bin:$ROOT/bin:$PATH"
 
 "$ROOT/bin/omarchy-install-progress" --foreground --open blender Blender fake-pacman
-grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSize 340 MiB|' "$TEST_LOG" ||
+grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSpeed 357 MB 10|' "$TEST_LOG" ||
   fail "the download shows its size, from the total and not one package" "$(<"$TEST_LOG")"
 grep -Fq -- '-r|7|--sticky|--transient|-g|' "$TEST_LOG" || fail "progress stays in one card" "$(<"$TEST_LOG")"
 grep -Fq -- '--progress|92|install.title Blender|--body-text|install.unpacking|' "$TEST_LOG" ||
   fail "installing carries on from the checks" "$(<"$TEST_LOG")"
-[[ $(tail -n 1 "$TEST_LOG") == *'|--image|'"$tmp"'/root/usr/share/icons/hicolor/256x256/apps/blender-icon.png|-i|blender-icon|install.ready Blender|--body-text|install.diskSize 1000 MiB|--exec|omarchy-launch-app|--|gtk-launch|blender|' ]] ||
+[[ $(tail -n 1 "$TEST_LOG") == *'|--image|'"$tmp"'/root/usr/share/icons/hicolor/256x256/apps/blender-icon.png|-i|blender-icon|install.ready Blender|--body-text|install.diskSize 1.0 GB|--exec|omarchy-launch-app|--|gtk-launch|blender|' ]] ||
   fail "a finished install shows its app, size on disk, and opens it" "$(tail -n 1 "$TEST_LOG")"
 pass "an install is followed in one notification, whatever pacman's language"
 
@@ -119,11 +121,44 @@ grep -Fq 'install.title Two|--body-text|install.waiting|' "$TEST_LOG" || fail "a
 pass "installs queue behind one another"
 
 : >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-progress" --foreground Stopped bash -c 'echo $$ >"$TEST_LOG.stopped"; echo " pkg 1 MiB 1 MiB/s 00:01 [##--] 50%"; exec sleep 20' &
+runner=$!
+wait-for-log 'install.title Stopped' && wait-for-log '-r|7|' || fail "the install to cancel starts"
+kill -TERM "$runner"
+status=0
+wait "$runner" || status=$?
+# The stopped command is reaped a moment after the runner leaves.
+for _ in {1..100}; do
+  kill -0 "$(<"$TEST_LOG.stopped")" 2>/dev/null || break
+  sleep 0.05
+done
+(( status == 130 )) && ! kill -0 "$(<"$TEST_LOG.stopped")" 2>/dev/null || fail "cancelling stops the install" "$status"
+grep -qx -- '-q notifications dismissId 7' "$TEST_LOG.dismissed" || fail "cancelling takes the notification away"
+pass "a cancelled install stops and takes its notification away"
+
+: >"$TEST_LOG"
+rm "$TEST_LOG.dismissed"
+"$ROOT/bin/omarchy-install-progress" --foreground --quiet Quiet true
+grep -qx -- '-q notifications dismissId 7' "$TEST_LOG.dismissed" && ! grep -q 'install.ready' "$TEST_LOG" ||
+  fail "a quiet install ends without saying it's ready" "$(<"$TEST_LOG")"
+: >"$TEST_LOG"
+"$ROOT/bin/omarchy-install-progress" --foreground --quiet Quiet false || true
+grep -q 'install.failed Quiet' "$TEST_LOG" && ! grep -q -- '--quiet' "$TEST_LOG" ||
+  fail "a quiet install still reports failing, and Try again reports success" "$(<"$TEST_LOG")"
+pass "a quiet install only speaks up when it fails"
+
+: >"$TEST_LOG"
 echo one >"$TEST_LOG.server"
 "$ROOT/bin/omarchy-install-progress" --foreground Font bash -c 'wait-for-log one "$TEST_LOG.read" && echo two >"$TEST_LOG.server"'
 [[ $(tail -n 1 "$TEST_LOG") == '-p|-g|'*'install.ready Font|'* ]] ||
   fail "a shell restarted by the install gets a card of its own" "$(<"$TEST_LOG")"
 pass "a shell restarted by the install gets a card of its own"
+
+: >"$TEST_LOG.dismissed"
+: >"$TEST_LOG.read"
+"$ROOT/bin/omarchy-install-progress" --foreground --quiet Font bash -c 'wait-for-log two "$TEST_LOG.read" && echo three >"$TEST_LOG.server"'
+[[ ! -s $TEST_LOG.dismissed ]] || fail "a quiet install leaves a restarted shell's reused id alone"
+pass "a quiet install leaves a restarted shell's reused id alone"
 
 : >"$TEST_LOG"
 # Without a usable OMARCHY_PATH, which a command run over SSH may not have.

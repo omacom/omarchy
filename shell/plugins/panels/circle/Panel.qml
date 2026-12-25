@@ -17,13 +17,14 @@ Panel {
   readonly property alias panelContent: panel.content
 
   // Keyboard navigation state
-  // focusSection: "services" | "peers" | "addTrigger" | "candidates" | "hostInput"
+  // focusSection: "leave" | "services" | "peers" | "addTrigger" | "candidates" | "hostInput"
   property string focusSection: "peers"
   property int serviceIndex: 0
   property int peerIndex: 0
   property int candidateIndex: 0
   property bool cursorActive: false
   property string armedRemoveKey: ""
+  property bool leaveArmed: false
   property string hostDraft: ""
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
@@ -40,6 +41,7 @@ Panel {
 
   function disarmRemove() {
     armedRemoveKey = ""
+    leaveArmed = false
     removeArmTimer.stop()
   }
 
@@ -50,6 +52,18 @@ Panel {
       circle.removePeer(peer)
     } else {
       armedRemoveKey = peer.hostKey
+      removeArmTimer.restart()
+    }
+  }
+
+  function armOrLeave() {
+    if (circle.changing) return
+    var armed = leaveArmed
+    disarmRemove()
+    if (armed) {
+      circle.leave()
+    } else {
+      leaveArmed = true
       removeArmTimer.restart()
     }
   }
@@ -85,7 +99,7 @@ Panel {
   }
 
   function handleEscape() {
-    if (armedRemoveKey !== "") {
+    if (armedRemoveKey !== "" || leaveArmed) {
       disarmRemove()
       return
     }
@@ -111,6 +125,7 @@ Panel {
 
   function sectionsList() {
     var list = []
+    if (circle.peers.length > 0) list.push("leave")
     if (circle.servicePluginList.length > 0) list.push("services")
     if (circle.peers.length > 0) list.push("peers")
     if (circle.addPhase === "idle") {
@@ -163,7 +178,9 @@ Panel {
 
   function activateCursor() {
     if (!cursorActive) return
-    if (focusSection === "services") {
+    if (focusSection === "leave") {
+      armOrLeave()
+    } else if (focusSection === "services") {
       var svc = selectedServicePlugin()
       if (circle.openPluginService(svc)) root.close()
     } else if (focusSection === "peers") {
@@ -202,7 +219,7 @@ Panel {
     id: removeArmTimer
     interval: 3000
     repeat: false
-    onTriggered: root.armedRemoveKey = ""
+    onTriggered: root.disarmRemove()
   }
 
   Service {
@@ -222,7 +239,7 @@ Panel {
     onPeersChanged: {
       focusAdded()
       root.peerIndex = Math.max(0, Math.min(root.peerIndex, peers.length - 1))
-      if (!root.isAddOpen && (!root.cursorActive || (peers.length === 0 && root.focusSection === "peers"))) root.resetCursor()
+      if (!root.isAddOpen && (!root.cursorActive || (peers.length === 0 && (root.focusSection === "peers" || root.focusSection === "leave")))) root.resetCursor()
     }
     onCandidatesChanged: root.candidateIndex = Math.max(0, Math.min(root.candidateIndex, candidates.length - 1))
     onTerminalOpened: root.close()
@@ -364,6 +381,43 @@ Panel {
                 active: root.barActive
                 syncing: root.opened && circle.anyServiceBusy
                 error: circle.anyServiceError
+              }
+            }
+
+            trailingControl: Component {
+              Item {
+                visible: circle.peers.length > 0
+                implicitWidth: root.leaveArmed ? leaveConfirm.implicitWidth : leaveButton.implicitWidth
+                implicitHeight: Math.max(leaveConfirm.implicitHeight, leaveButton.implicitHeight)
+
+                PanelActionButton {
+                  id: leaveButton
+                  anchors.centerIn: parent
+                  visible: !root.leaveArmed
+                  iconText: "󰍃"
+                  tooltipText: Commons.I18n.t("circle.leave")
+                  foreground: root.dim
+                  hoverColor: root.urgent
+                  hasCursor: root.cursorActive && root.focusSection === "leave"
+                  fontFamily: root.fontFamily
+                  enabled: !circle.changing
+                  onClicked: root.armOrLeave()
+                }
+
+                Button {
+                  id: leaveConfirm
+                  anchors.centerIn: parent
+                  visible: root.leaveArmed
+                  text: Commons.I18n.t("circle.leaveConfirm")
+                  bordered: true
+                  foreground: root.urgent
+                  accent: root.urgent
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.caption
+                  horizontalPadding: Style.space(8)
+                  verticalPadding: Style.space(3)
+                  onClicked: root.armOrLeave()
+                }
               }
             }
           }
@@ -687,8 +741,7 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                // A machine in the list shows its own error.
-                visible: circle.addError !== "" && !circle.candidates.some(candidate => candidate.target === circle.addTarget)
+                visible: circle.addError !== "" && (circle.addTargetSource === "ssh" || !circle.candidates.some(candidate => candidate.target === circle.addTarget))
                 width: parent.width
                 text: circle.addError
                 color: root.urgent
