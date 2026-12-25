@@ -140,6 +140,7 @@ const fs = require('fs')
 const vm = require('vm')
 const agentSource = fs.readFileSync(path.join(root, 'shell/plugins/polkit/PolkitAgent.qml'), 'utf8')
 const dialogExpr = agentSource.match(/readonly property bool dialogVisible:\s*([^\n]+)/)[1]
+const canExplainExpr = agentSource.match(/readonly property bool canExplain:\s*([^\n]+)/)[1]
 const labelProgramExpr = agentSource.match(/readonly property string labelProgram:\s*([^\n]+)/)[1]
 const extractFn = (name, required = true) => {
   const m = agentSource.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
@@ -172,6 +173,13 @@ const makeScope = () => {
     currentAgent: { mark: 'claude', name: 'Claude', light: false },
     requesterPending: false,
     requestSerial: 0,
+    explainProc: { running: false },
+    explainCheckProc: { running: false },
+    explaining: false,
+    explanation: '',
+    explainError: '',
+    explainerName: '',
+    explainSerial: 0,
     expected: null,
     PolkitModel: polkit,
     findRequester: () => {},
@@ -195,6 +203,7 @@ const makeScope = () => {
     extractFn('authorizationLabel'),
     extractFn('hideCancel'),
     extractFn('clearRequester'),
+    extractFn('explain'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
@@ -209,6 +218,8 @@ const makeScope = () => {
   ].filter(Boolean).join('\n'), scope)
   scope.isDialogVisible = () => vm.runInContext(`(${dialogExpr})`, scope)
   scope.getLabelProgram = () => vm.runInContext(`(${labelProgramExpr})`, scope)
+  Object.defineProperty(scope, 'labelProgram', { get: () => scope.getLabelProgram() })
+  Object.defineProperty(scope, 'canExplain', { get: () => vm.runInContext(`(${canExplainExpr})`, scope) })
   return scope
 }
 
@@ -281,6 +292,33 @@ const makeScope = () => {
   assertEqual(s.getLabelProgram(), '', 'non-pkexec prompts leave the second line empty')
   s.currentLabel = '   \n  '
   assertEqual(s.authorizationLabel('  \n\t '), 'polkit.authenticationNeeded', 'whitespace-only label and message fall back to default authentication prompt')
+}
+{
+  // Tab asks the default agent about the command the prompt shows, and who
+  // asked for it, once that is known. A new prompt drops the answer.
+  const s = makeScope()
+  s.currentMessage = multilineSh
+  s.currentLabel = ''
+  s.submitted = false
+  s.requesterPending = true
+  s.explainerName = 'Claude'
+  s.explain()
+  assert(!s.explaining && !s.canExplain, 'polkit waits for the requester lookup before offering an explanation')
+  s.requesterPending = false
+  assert(s.canExplain, 'polkit offers an explanation for a pkexec prompt')
+  s.explain()
+  assert(s.explaining && s.explainProc.running, 'Tab starts the explanation')
+  assertEqual(
+    JSON.stringify(Array.from(s.explainProc.command)),
+    JSON.stringify(['omarchy-agent-explain', '--', polkit.promptProgram(multilineSh), 'Claude', 'polkit.authorizeAgentCommand']),
+    'the explanation gets the command pkexec shows, the requesting agent and the heading'
+  )
+  s.explainProc.running = false
+  s.resetSnapshot()
+  assert(!s.explaining && s.explanation === '' && s.requestSerial === 1, 'a new prompt drops an explanation in progress')
+  s.currentMessage = 'Authentication is required to change system settings'
+  s.explainerName = 'Claude'
+  assert(!s.canExplain, 'polkit offers no explanation when the prompt has no command')
 }
 {
   // Revealing the Cancel pill on one prompt never leaks into the next prompt
