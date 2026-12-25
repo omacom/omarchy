@@ -148,6 +148,7 @@ cat >"$RESETS/bin/systemd-run" <<TIMER
 echo "\$*" >>"$RESETS/timers"
 TIMER
 chmod +x "$RESETS/bin/"*
+ln -s "$ROOT/bin/omarchy-i18n" "$RESETS/bin/omarchy-i18n"
 later=$(date -u -d '+3 days' -Iseconds)
 due=$(date -u -d '+2 minutes' -Iseconds)
 
