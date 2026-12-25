@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Téama"
   },
+  "appearance.theme.choose": {
+    "label": "Roghnaigh"
+  },
+  "appearance.theme.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.theme.update": {
+    "label": "Nuashonraigh"
+  },
+  "appearance.theme.remove": {
+    "label": "Bain"
+  },
   "appearance.background": {
     "label": "Cúlra"
   },
   "appearance.font": {
     "label": "Clú"
   },
+  "appearance.font.install": {
+    "label": "Suiteáil",
+    "title": "Suiteáil cló"
+  },
   "appearance.top-bar": {
     "label": "Barra roghchláir"
   },
-  "appearance.top-bar.hide": {
-    "label": "Folaigh barra"
-  },
-  "appearance.top-bar.show": {
-    "label": "Taispeáin barra"
-  },
   "appearance.top-bar.position": {
-    "label": "Suigh barra"
+    "title": "Suigh barra",
+    "label": "Suíomh"
   },
   "appearance.top-bar.background": {
-    "label": "Cúlra barra"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Barra teimhneach"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Barra gloineach"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Barra glan"
+    "title": "Cúlra barra",
+    "label": "Cúlra"
   },
   "appearance.top-bar.indicators": {
-    "label": "Táscairí barra"
+    "title": "Táscairí barra",
+    "label": "Táscairí"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Clog"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Barra barr"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Barra bun"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Barra ar chlé"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Barra ar dheis"
-  },
   "appearance.windows.corners": {
-    "label": "Cúinní fuinneog"
+    "title": "Cúinní fuinneog",
+    "label": "Cúinní"
   },
   "appearance.windows.corners.theme": {
-    "label": "Cúinní téama"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Cúinní géara"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Cúinní cruinne"
+    "label": "Téama"
   },
   "appearance.windows.transparency": {
-    "label": "Teimhneacht fuinneog"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Fuinneoga teimhneacha"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Fuinneoga trédhearcacha"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Fuinneoga gloineacha"
+    "title": "Teimhneacht fuinneog",
+    "label": "Teimhneacht"
   },
   "appearance.branding.screensaver": {
     "label": "Coigilteoir scáileáin"
@@ -213,19 +192,8 @@
     "label": "Duga"
   },
   "appearance.dock.position": {
-    "label": "Suíomh duga"
-  },
-  "appearance.dock.position.top": {
-    "label": "Duga barr"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Duga bun"
-  },
-  "appearance.dock.position.left": {
-    "label": "Duga ar chlé"
-  },
-  "appearance.dock.position.right": {
-    "label": "Duga ar dheis"
+    "title": "Suíomh duga",
+    "label": "Suíomh"
   },
   "appearance.workspace-layout": {
     "label": "Leagan amach oibre",
@@ -331,12 +299,9 @@
     "label": "Glac"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Tástáil luais líonra"
+    "label": "Líonra"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Tástáil luais diosca"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ionchur"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Forlíontáin"
   },
-  "setup.plugin.enable": {
-    "label": "Cumasaigh forlíontán"
-  },
-  "setup.plugin.disable": {
-    "label": "Díchumasaigh forlíontán"
-  },
-  "setup.plugin.add": {
-    "label": "Cuir forlíontán leis"
-  },
-  "setup.plugin.clone": {
-    "label": "Clónáil forlíontán"
-  },
   "setup.plugin.remove": {
-    "label": "Bain forlíontán"
+    "label": "Bain"
   },
   "setup.security": {
     "label": "Slándáil"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Eagarthóir"
   },
-  "install.style": {
-    "label": "Stíl"
-  },
-  "install.style.theme": {
-    "label": "Téama"
-  },
-  "install.style.background": {
-    "label": "Cúlra"
-  },
-  "install.style.font": {
-    "label": "Clú"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "Deachtú"
   },
   "remove.service": {
-    "label": "Seirbhísí",
+    "label": "Seirbhís",
     "title": "Bain"
   },
   "remove.development": {
     "label": "Forbairt",
     "title": "Bain"
-  },
-  "remove.theme": {
-    "label": "Téama"
   },
   "remove.gaming": {
     "label": "Cluichí",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Rialaitheoirí Xbox (󰂯)"
+    "label": "Rialaitheoirí Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "Cumraíocht",
     "title": "Athshocraigh go réamhshocrú"
   },
-  "update.themes": {
-    "label": "Téamaí breise"
-  },
   "update.process": {
     "label": "Próiseas",
     "title": "Atosaigh"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Fuinneoga"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Bearnaí Fuinneoge Ar"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Bearnaí Fuinneoge As"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Cóimheas 1-Fhuinneog Ar"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Aicearraí Méarchláir"
   },
-  "setup.keyboard.inputs": {
-    "label": "Ionchuir Méarchláir"
-  },
   "setup.keyboard.input-methods": {
     "label": "Modhanna Ionchuir"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Deilbhíní"
   },
-  "install.style.icons": {
-    "label": "Deilbhíní"
+  "appearance.cursors.choose": {
+    "label": "Roghnaigh"
   },
-  "remove.icons": {
-    "label": "Deilbhíní"
+  "appearance.cursors.install": {
+    "label": "Suiteáil"
   },
-  "update.icons": {
-    "label": "Deilbhíní Breise"
+  "appearance.cursors.remove": {
+    "label": "Bain"
+  },
+  "appearance.icons.choose": {
+    "label": "Roghnaigh"
+  },
+  "appearance.icons.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.icons.update": {
+    "label": "Nuashonraigh"
+  },
+  "appearance.icons.remove": {
+    "label": "Bain"
   },
   "system.firmware": {
     "label": "Atosaigh go BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Cluiche Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Cluichí Game Vibes"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1297,19 @@
     "title": "Bain"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Infheictheacht an Duga"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Taispeáin an Duga"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Folaigh an Duga ar Aip"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Folaigh an Duga"
-  },
-  "install.gaming.tools": {
-    "label": "Uirlisí Cluichí",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Uirlisí Cluichí",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Infheictheacht an Duga",
+    "label": "Infheictheacht"
   },
   "update.config.dock": {
     "label": "Duga"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Díchumasaigh an Duga"
   },
   "update.process.browser": {
     "label": "Brabhsálaí"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "An tSín"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Cúlra an Duga"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Duga Soiléir"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Duga Gloineach"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Duga Uathoibríoch"
+    "title": "Cúlra an Duga",
+    "label": "Cúlra"
   },
   "system.tiny": {
     "label": "Atosaigh i Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Foilsigh Eochair SSH ar GitHub",
-    "description": "Cruthaigh eochair SSH an ríomhaire seo agus cuir í le GitHub"
+    "description": "Cruthaigh eochair SSH an ríomhaire seo agus cuir í le GitHub",
+    "label": "Foilsigh Eochair ar GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Cúlghair Eochair SSH ar GitHub",
-    "description": "Scrios eochair SSH an ríomhaire seo nó ríomhaire caillte ó GitHub"
+    "description": "Scrios eochair SSH an ríomhaire seo nó ríomhaire caillte ó GitHub",
+    "label": "Cúlghair Eochair ar GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sioncronaigh Eochracha SSH ó GitHub",
-    "description": "Lig do na heochracha SSH ar GitHub logáil isteach anseo, agus bain na cinn a scriosadh ann"
+    "description": "Lig do na heochracha SSH ar GitHub logáil isteach anseo, agus bain na cinn a scriosadh ann",
+    "label": "Sioncronaigh Eochracha ó GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "Ceadaigh Logálacha SSH",
-    "description": "Lig do ríomhairí eile logáil isteach sa ríomhaire seo thar SSH le heochair údaraithe"
+    "description": "Lig do ríomhairí eile logáil isteach sa ríomhaire seo thar SSH le heochair údaraithe",
+    "label": "Ceadaigh Logáil Isteach"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stad Logálacha SSH",
-    "description": "Múch an freastalaí SSH agus dún a phort"
+    "description": "Múch an freastalaí SSH agus dún a phort",
+    "label": "Stad Logáil Isteach"
   },
   "setup.security.ssh.switch": {
-    "label": "Aistrigh SSH go TPM",
-    "description": "Cuir an gníomhaire TPM a choinníonn eochair an ríomhaire seo in ionad ghníomhaire SSH gcr"
+    "description": "Cuir an gníomhaire TPM a choinníonn eochair an ríomhaire seo in ionad ghníomhaire SSH gcr",
+    "label": "Athraigh go TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Múch Gníomhaire SSH gcr",
-    "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin"
+    "description": "Stad gníomhaire SSH gcr, ionas go n-úsáidfidh SSH ceann a shocraigh tú féin",
+    "label": "Múch Gníomhaire gcr"
   },
   "appearance.voice-effect": {
     "label": "Éifeacht Omavoice"
@@ -1548,22 +1453,233 @@
     "label": "Fear"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Glas Diosca",
+    "description": "Déan an diosca a oscailt sa ríomhaire seo amháin, ag úsáid a sceallóg slándála TPM"
   },
   "setup.default.voice-brain": {
     "label": "Inchinn Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Suiteáil Omavoice"
+    "label": "Suiteáil"
   },
   "update.hardware.ram-tuning": {
     "label": "Tiúnadh RAM",
     "description": "Aththiúin zram, aisghabháil agus cuimhne GPU don RAM suiteáilte"
   },
-  "install.phone": {
-    "label": "Phone"
+  "appearance.background.choose": {
+    "label": "Roghnaigh"
   },
-  "remove.phone": {
-    "label": "Phone"
+  "appearance.background.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.background.loops": {
+    "label": "Lúba",
+    "title": "Lúba Cúlra"
+  },
+  "appearance.background.loops.on": {
+    "label": "Ar"
+  },
+  "appearance.background.loops.off": {
+    "label": "As"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Uathoibríoch"
+  },
+  "appearance.background.intros": {
+    "label": "Intreonna",
+    "title": "Intreonna Cúlra"
+  },
+  "appearance.background.intros.on": {
+    "label": "Ar"
+  },
+  "appearance.background.intros.off": {
+    "label": "As"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Meáin"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Meáin",
+    "title": "Bain"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Cúrsóirí"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Trédhearcach"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Uathoibríoch"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Glan"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.dock.position.top": {
+    "label": "Barr"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bun"
+  },
+  "appearance.dock.position.left": {
+    "label": "Clé"
+  },
+  "appearance.dock.position.right": {
+    "label": "Deas"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Taispeáin"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Folaigh ar Aip"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Folaigh"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Díchumasaigh"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diosca"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Leaganacha"
+  },
+  "setup.plugin.enable": {
+    "label": "Cumasaigh"
+  },
+  "setup.plugin.disable": {
+    "label": "Díchumasaigh"
+  },
+  "setup.plugin.add": {
+    "label": "Cuir Leis"
+  },
+  "setup.plugin.clone": {
+    "label": "Clónáil"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Folaigh"
+  },
+  "appearance.top-bar.show": {
+    "label": "Taispeáin"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Teimhneach"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Gloineach"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Trédhearcach"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Barr"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bun"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Clé"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Deas"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Bearnaí ar"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Bearnaí as"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Géar"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Cruinn"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Teimhneach"
+  },
+  "setup.hardware": {
+    "label": "Crua-earraí"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Fuaim"
+  },
+  "setup.hardware.display": {
+    "label": "Scáileán"
+  },
+  "setup.hardware.power": {
+    "label": "Cumhacht"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Coigilteoir scáileáin"
+  },
+  "appearance.screensaver.install": {
+    "label": "Suiteáil"
+  },
+  "appearance.screensaver.update": {
+    "label": "Nuashonraigh"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Bain"
   }
 }

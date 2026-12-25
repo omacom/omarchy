@@ -19,8 +19,7 @@ cat >"$mock_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
 SH
 
-# Guard against any package install during sign-in, ahead of every PATH the
-# tests use, so nothing real installs and we can assert the log stays empty.
+# Guard against any real package install during sign-in tests.
 pkg_bin="$test_tmp/pkg-bin"
 export OMARCHY_TEST_PKG_LOG="$test_tmp/pkg-log"
 mkdir -p "$pkg_bin"
@@ -28,6 +27,7 @@ printf '#!/bin/bash\necho "pkexec $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/pk
 printf '#!/bin/bash\necho "pkg-add $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/omarchy-pkg-add"
 printf '#!/bin/bash\nexit 1\n' >"$pkg_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$pkg_bin/omarchy-region-global"
+printf '#!/bin/bash\n[[ $1 != -Si || -z ${OMARCHY_TEST_NOT_BUILT:-} ]]\n' >"$pkg_bin/pacman"
 chmod +x "$pkg_bin"/*
 
 # The CLIs report which home they were started in, and a login writes the
@@ -871,62 +871,13 @@ grep -q "^run codex" "$test_tmp/lazy-log" && fail "a cancelled install never sta
 : >"$test_tmp/lazy-log"
 OMARCHY_TEST_LOGIN_UUID=u-lazy OMARCHY_TEST_LOGIN_EMAIL=lazy@example.com add_lazy Lazy >"$test_tmp/lazy-output" 2>&1 ||
   fail "adding an account installs its CLI first" "$(cat "$test_tmp/lazy-output")"
-[[ $(grep '^@@omarchy \(status\|progress\)' "$test_tmp/lazy-output" | head -3) == $'@@omarchy status Installing the Codex CLI…\n@@omarchy progress 0 0 0\n@@omarchy status Sign in as the account you\'re adding in the private window that opens.' ]] ||
+[[ $(grep '^@@omarchy \(status\|install\)' "$test_tmp/lazy-output" | head -2) == "@@omarchy install $(omarchy-i18n agents.installingCli Codex)"$'\n'"@@omarchy status $(omarchy-i18n agents.signInPrivate)" ]] ||
   fail "a CLI install is reported before the sign-in" "$(cat "$test_tmp/lazy-output")"
 # Through the packaged helper when it's installed, pacman itself until then.
 [[ $(cat "$test_tmp/lazy-log") == @($'pkexec /usr/bin/omarchy-pkg-add-curated openai-codex\nrun codex login'|$'pkexec /usr/bin/pacman -S --noconfirm --needed -- openai-codex\nrun codex login') ]] ||
   fail "the CLI's package is installed before its login runs" "$(cat "$test_tmp/lazy-log")"
 grep -qx "@@omarchy done Added Lazy (lazy@example.com)." "$test_tmp/lazy-output" ||
   fail "a sign-in after an install finishes as usual" "$(cat "$test_tmp/lazy-output")"
-
-# When pacman draws progress bars on the stdout PTY, install_cli translates
-# downloading, verification, extraction, and hooks into monotonic progress
-# events while keeping stdin off the terminal for graphical polkit.
-rm -f "$lazy_bin/codex"
-cat >"$lazy_pkexec/pkexec" <<SH
-#!/bin/bash
-if [[ -t 0 || ! -t 1 ]]; then
-  echo "expected stdin non-tty and stdout tty" >&2
-  exit 2
-fi
-printf ':: Retrieving packages...\r\n'
-printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:00 [######] 100%%\r\n'
-printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
-sleep 0.1
-printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
-printf 'checking keys in keyring          [##########] 100%%\r\n'
-printf 'checking package integrity        [#####-----]  50%%\r'
-sleep 0.1
-printf 'checking package integrity        [##########] 100%%\r\n'
-printf ':: Processing package changes...\r\n'
-printf '(1/1) installing openai-codex     [#####-----]  50%%\r'
-sleep 0.1
-printf '(1/1) installing openai-codex     [##########] 100%%\r\n'
-printf ':: Running post-transaction hooks...\r\n'
-printf '(1/2) Updating desktop file MIME type database...\r\n'
-printf '(2/2) Updating icon theme caches...\r\n'
-ln -s "$lazy_bin/mise" "$lazy_bin/codex"
-SH
-chmod +x "$lazy_pkexec/pkexec"
-OMARCHY_TEST_LOGIN_UUID=u-prog OMARCHY_TEST_LOGIN_EMAIL=prog@example.com add_lazy Prog >"$test_tmp/lazy-progress" 2>&1 ||
-  fail "a CLI install streams pacman progress over a stdout PTY" "$(cat "$test_tmp/lazy-progress")"
-python3 - "$test_tmp/lazy-progress" <<'PY' || fail "pacman progress lines map to downloading, verifying, and installing events" "$(cat "$test_tmp/lazy-progress")"
-import sys
-events = []
-for line in open(sys.argv[1]):
-  if line.startswith("@@omarchy progress "):
-    parts = line.strip().split()
-    events.append((int(parts[2]), int(parts[3]), int(parts[4]), parts[5] if len(parts) > 5 else ""))
-dl = [e for e in events if e[3] == "downloading"]
-ver = [e for e in events if e[3] == "verifying"]
-inst = [e for e in events if e[3] == "installing"]
-assert len(dl) >= 2, f"expected download updates: {events}"
-assert dl[0][0] < dl[0][1] and dl[0][2] > 15_000_000, f"expected partial download with rate (ignoring .sig): {dl}"
-assert dl[-1][0] == dl[-1][1] and dl[-1][0] > dl[0][0], f"expected download completion: {dl}"
-assert ver and ver[-1][0] > ver[0][0] and ver[-1][2] == 0, f"expected verifying progress: {ver}"
-assert inst and inst[-1][0] > inst[0][0] and inst[-1][0] >= 95, f"expected extraction + hooks progress: {inst}"
-PY
-pass "a CLI install streams real download, verification, and install progress"
 
 # Installed, by Omarchy or some other way: it signs in directly.
 : >"$test_tmp/lazy-log"
@@ -940,7 +891,7 @@ OMARCHY_TEST_LOGIN_UUID=u-lazy-3 OMARCHY_TEST_LOGIN_EMAIL=lazy3@example.com \
   PATH="$lazy_path:$lazy_data/shims" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex Mised </dev/null >>"$test_tmp/lazy-again" 2>&1 ||
   fail "a CLI from the user's own mise signs in directly" "$(cat "$test_tmp/lazy-again")"
 rm "$lazy_data/shims/codex"
-grep -q "^@@omarchy progress" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
+grep -q "^@@omarchy install" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
 grep -q "^pkexec" "$test_tmp/lazy-log" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-log")"
 pass "a missing CLI is installed, with a way to cancel, before its sign-in"
 
@@ -1062,19 +1013,34 @@ omarchy-agent-account-state refresh claude
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
-# Signing in never installs desktop apps on its own, whether from a terminal
-# or from the panel (--events).
-(
-  export HOME="$test_tmp/events-first-home" XDG_STATE_HOME="$test_tmp/events-first-state"
-  mkdir -p "$HOME/.codex"
-  OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com \
-    omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
-  grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-first-output" ||
-    fail "a panel first sign-in reports done" "$(cat "$test_tmp/events-first-output")"
-)
-[[ ! -s $OMARCHY_TEST_PKG_LOG ]] ||
-  fail "signing in does not install desktop apps" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
-pass "signing in does not install desktop apps"
+# A first sign-in for Claude, Codex, and Gemini installs the desktop app along
+# with the CLI, in one transaction followed in the install notification, before
+# the browser opens. Where the app isn't built, the CLI installs by itself.
+for not_built in "" 1; do
+  : >"$test_tmp/lazy-log"
+  : >"$notifications"
+  rm -f "$lazy_bin/codex"
+  cat >"$lazy_pkexec/pkexec" <<SH
+#!/bin/bash
+echo "pkexec \$*" >>"$test_tmp/lazy-log"
+ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+SH
+  (
+    export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
+    mkdir -p "$HOME/.codex"
+    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
+  ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
+  packages="openai-codex openai-codex-desktop"
+  [[ -z $not_built ]] || packages="openai-codex"
+  grep '^pkexec' "$test_tmp/lazy-log" | grep -qE -- " $packages\$" && [[ $(grep -c '^pkexec' "$test_tmp/lazy-log") == 1 ]] ||
+    fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
+  grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
+    fail "a panel install is followed in the install notification" "$(cat "$notifications")"
+  [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
+  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
+    fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
+done
+pass "a first sign-in installs the CLI and desktop app together, in the install notification"
 
 # ------------------------------------------------------------ removing the primary
 
@@ -1293,4 +1259,78 @@ pass "any account can be removed, the primary handing its role on"
   omarchy-agent-account-remove agy </dev/null >/dev/null
   [[ ! -e $keyring && ! -e $live_file ]] || fail "removing the last Gemini account signs agy out here"
   pass "Gemini accounts are removed like any other"
+
+  # Multi-account desktop profile metadata, in-use guard, and promotion.
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work" "$accounts/claude/.desktop/work"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
+  echo "work-profile" >"$accounts/claude/.desktop/work/marker"
+  jq -n --arg home "$accounts/claude/work" \
+    '{active:"work", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+    >"$accounts/claude.json"
+
+  [[ $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') == "" ]] ||
+    fail "primary Claude account uses the app's default desktop profile"
+  [[ $(omarchy-agent-account-state desktop claude work | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "added Claude account gets its own desktop profile under .desktop/"
+
+  python3 -c 'import time; time.sleep(30)' "--user-data-dir=$accounts/claude/.desktop/work" &
+  desktop_holder=$!
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account whose desktop profile is open is refused"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Renaming pins the desktop profile and migrates per-account launch mode keys.
+  # Promoting Day to primary keeps its own isolated desktop profile intact and
+  # never deletes or overwrites ~/.config/Claude.
+  printf '{"claude/main":"cli","claude/work":"cli"}\n' >"$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
+  omarchy-agent-account-rename claude work Day >/dev/null
+  [[ $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "renaming an account preserves its desktop profile path"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli","claude/day":"cli"}' ]] ||
+    fail "renaming an account migrates its per-account launch mode" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+  omarchy-agent-account-use claude day >/dev/null
+  ln -s "localhost-$$" "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  if omarchy-agent-account-remove claude main </dev/null >/dev/null 2>&1; then
+    fail "removing primary refuses while its default desktop profile is open"
+  fi
+  rm -f "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" && $(<"$accounts/claude/.desktop/work/marker") == "work-profile" ]] ||
+    fail "promoting an account preserves ~/.config/Claude and keeps the successor on its own desktop profile"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli"}' ]] ||
+    fail "removing down to one account migrates its launch mode back to the single-account key" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+
+  mv "$accounts/claude/.desktop/work" "$test_tmp/parked-work-profile"
+  OMARCHY_TEST_LOGIN_UUID=u-new-work OMARCHY_TEST_LOGIN_EMAIL=new-work@example.com \
+    omarchy-agent-account-add claude Work </dev/null >/dev/null
+  new_work=$(omarchy-agent-account-state registry claude | jq -r '.accounts[] | select(.label == "Work") | .id')
+  new_work_profile=$(omarchy-agent-account-state desktop claude "$new_work" | jq -r '.desktopDir')
+  [[ -n $new_work && -n $new_work_profile && $new_work_profile != "$accounts/claude/.desktop/work" ]] ||
+    fail "reusing a renamed account's original label gets a separate desktop profile"
+  omarchy-agent-account-remove claude "$new_work" </dev/null >/dev/null
+  mv "$test_tmp/parked-work-profile" "$accounts/claude/.desktop/work"
+
+  # Removing the last account removes its Omarchy-managed desktop profile, or
+  # isolates a default-profile account so a future sign-in never inherits the
+  # forgotten account's ~/.config/Claude while keeping ~/.config/Claude intact.
+  omarchy-agent-account-remove claude day </dev/null >/dev/null
+  [[ ! -e $accounts/claude/.desktop/work ]] ||
+    fail "removing the last account removes its Omarchy-managed desktop profile"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{}' ]] ||
+    fail "removing the last renamed account clears the single-account launch mode"
+  jq -n '{active:"main", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"}]}' >"$accounts/claude.json"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && -n $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') ]] ||
+    fail "forgetting the last default-profile account preserves ~/.config/Claude and detaches future sign-ins to a fresh isolated profile"
+  pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
 )

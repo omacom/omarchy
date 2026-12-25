@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "تھیم"
   },
+  "appearance.theme.choose": {
+    "label": "منتخب کریں"
+  },
+  "appearance.theme.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.theme.update": {
+    "label": "اپ ڈیٹ کریں"
+  },
+  "appearance.theme.remove": {
+    "label": "ہٹائیں"
+  },
   "appearance.background": {
     "label": "پس منظر"
   },
   "appearance.font": {
     "label": "فونٹ"
   },
+  "appearance.font.install": {
+    "label": "انسٹال کریں",
+    "title": "فونٹ انسٹال کریں"
+  },
   "appearance.top-bar": {
     "label": "مینیُو بار"
   },
-  "appearance.top-bar.hide": {
-    "label": "بار چھپائیں"
-  },
-  "appearance.top-bar.show": {
-    "label": "بار دکھائیں"
-  },
   "appearance.top-bar.position": {
-    "label": "بار کی جگہ"
+    "title": "بار کی جگہ",
+    "label": "جگہ"
   },
   "appearance.top-bar.background": {
-    "label": "بار کا پس منظر"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "غیر شفاف بار"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "شیشہ نما بار"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "شفاف بار"
+    "title": "بار کا پس منظر",
+    "label": "پس منظر"
   },
   "appearance.top-bar.indicators": {
-    "label": "بار اشارے"
+    "title": "بار اشارے",
+    "label": "اشارے"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "گھڑی"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "بالائی بار"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "نچلی بار"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "بائیں بار"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "دائیں بار"
-  },
   "appearance.windows.corners": {
-    "label": "ونڈو کونے"
+    "title": "ونڈو کونے",
+    "label": "کونے"
   },
   "appearance.windows.corners.theme": {
-    "label": "تھیم کونے"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "نوکدار کونے"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "گول کونے"
+    "label": "تھیم"
   },
   "appearance.windows.transparency": {
-    "label": "ونڈو دھندلاہٹ"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "غیر شفاف ونڈوز"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "شفاف ونڈوز"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "شیشہ نما ونڈوز"
+    "title": "ونڈو دھندلاہٹ",
+    "label": "دھندلاہٹ"
   },
   "appearance.branding.screensaver": {
     "label": "اسکرین سیور"
@@ -213,19 +192,8 @@
     "label": "ڈاک"
   },
   "appearance.dock.position": {
-    "label": "Dock کی جگہ"
-  },
-  "appearance.dock.position.top": {
-    "label": "بالائی Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "نچلا Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "بایاں Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "دایاں Dock"
+    "title": "Dock کی جگہ",
+    "label": "جگہ"
   },
   "appearance.workspace-layout": {
     "label": "ورک اسپیس لے آؤٹ",
@@ -331,12 +299,9 @@
     "label": "وصول کریں"
   },
   "trigger.tests.network-speedtest": {
-    "label": "نیٹ ورک رفتار ٹیسٹ"
+    "label": "نیٹ ورک"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "ڈسک رفتار ٹیسٹ"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "ان پٹ"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "پلگ انز"
   },
-  "setup.plugin.enable": {
-    "label": "پلگ ان آن کریں"
-  },
-  "setup.plugin.disable": {
-    "label": "پلگ ان بند کریں"
-  },
-  "setup.plugin.add": {
-    "label": "پلگ ان شامل کریں"
-  },
-  "setup.plugin.clone": {
-    "label": "پلگ ان کلون کریں"
-  },
   "setup.plugin.remove": {
-    "label": "پلگ ان ہٹائیں"
+    "label": "ہٹائیں"
   },
   "setup.security": {
     "label": "سیکیورٹی"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "ایڈیٹر"
   },
-  "install.style": {
-    "label": "اسٹائل"
-  },
-  "install.style.theme": {
-    "label": "تھیم"
-  },
-  "install.style.background": {
-    "label": "پس منظر"
-  },
-  "install.style.font": {
-    "label": "فونٹ"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "ڈکٹیشن"
   },
   "remove.service": {
-    "label": "سروسز",
+    "label": "سروس",
     "title": "ہٹائیں"
   },
   "remove.development": {
     "label": "ڈیولپمنٹ",
     "title": "ہٹائیں"
-  },
-  "remove.theme": {
-    "label": "تھیم"
   },
   "remove.gaming": {
     "label": "گیمنگ",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox کنٹرولرز (󰂯)"
+    "label": "Xbox کنٹرولرز"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -929,9 +867,6 @@
   "update.config": {
     "label": "کنفگ",
     "title": "طے شدہ پر ری سیٹ"
-  },
-  "update.themes": {
-    "label": "اضافی تھیمز"
   },
   "update.process": {
     "label": "پروسیس",
@@ -1032,12 +967,6 @@
   "update.kernel": {
     "label": "کرنل"
   },
-  "appearance.windows.gaps-on": {
-    "label": "ونڈو گیپس آن"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "ونڈو گیپس آف"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-ونڈو تناسب آن"
   },
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "کی بائنڈنگز"
   },
-  "setup.keyboard.inputs": {
-    "label": "کی بورڈ ان پٹ"
-  },
   "setup.keyboard.input-methods": {
     "label": "ان پٹ طریقے"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "آئیکنز"
   },
-  "install.style.icons": {
-    "label": "آئیکنز"
+  "appearance.cursors.choose": {
+    "label": "منتخب کریں"
   },
-  "remove.icons": {
-    "label": "آئیکنز"
+  "appearance.cursors.install": {
+    "label": "انسٹال کریں"
   },
-  "update.icons": {
-    "label": "اضافی آئیکنز"
+  "appearance.cursors.remove": {
+    "label": "ہٹائیں"
+  },
+  "appearance.icons.choose": {
+    "label": "منتخب کریں"
+  },
+  "appearance.icons.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.icons.update": {
+    "label": "اپ ڈیٹ کریں"
+  },
+  "appearance.icons.remove": {
+    "label": "ہٹائیں"
   },
   "system.firmware": {
     "label": "BIOS میں ری بوٹ",
@@ -1155,7 +1093,7 @@
     "label": "گیم وائبز"
   },
   "remove.gaming.vibes": {
-    "label": "گیم وائبز گیم"
+    "label": "گیم وائبز"
   },
   "update.games": {
     "label": "گیم وائبز گیمز"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1316,9 +1251,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1356,7 +1288,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli.hunk": {
     "label": "Hunk"
@@ -1377,19 +1309,19 @@
     "title": "ہٹائیں"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "ڈاک کی نمائش"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "ڈاک دکھائیں"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "ایپ پر ڈاک چھپائیں"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "ڈاک چھپائیں"
-  },
-  "install.gaming.tools": {
-    "label": "گیمنگ ٹولز",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "گیمنگ ٹولز",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "ڈاک کی نمائش",
+    "label": "نمائش"
   },
   "update.config.dock": {
     "label": "ڈاک"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "ڈاک بند کریں"
   },
   "update.process.browser": {
     "label": "براؤزر"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "چین"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "ڈاک کا پس منظر"
-  },
-  "appearance.dock.background.clear": {
-    "label": "شفاف ڈاک"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "شیشہ نما ڈاک"
-  },
-  "appearance.dock.background.auto": {
-    "label": "خودکار Dock"
+    "title": "ڈاک کا پس منظر",
+    "label": "پس منظر"
   },
   "system.tiny": {
     "label": "Tiny میں ری بوٹ کریں",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "GitHub پر SSH کلید شائع کریں",
-    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں"
+    "description": "اس کمپیوٹر کی SSH کلید بنائیں اور GitHub میں شامل کریں",
+    "label": "GitHub پر کلید شائع کریں"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub پر SSH کلید منسوخ کریں",
-    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں"
+    "description": "اس یا گمشدہ کمپیوٹر کی SSH کلید GitHub سے حذف کریں",
+    "label": "GitHub پر کلید منسوخ کریں"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHub سے SSH کلیدیں ہم آہنگ کریں",
-    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں"
+    "description": "GitHub پر موجود SSH کلیدوں کو یہاں لاگ ان کرنے دیں، اور وہاں سے ہٹائی گئی کلیدیں ختم کریں",
+    "label": "GitHub سے کلیدیں ہم آہنگ کریں"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH لاگ ان کی اجازت دیں",
-    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں"
+    "description": "دوسرے کمپیوٹرز کو مجاز کلید کے ساتھ SSH کے ذریعے اس کمپیوٹر میں لاگ ان کرنے دیں",
+    "label": "لاگ ان کی اجازت دیں"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH لاگ ان بند کریں",
-    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں"
+    "description": "SSH سرور بند کریں اور اس کا پورٹ بند کریں",
+    "label": "لاگ ان بند کریں"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH کو TPM پر منتقل کریں",
-    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں"
+    "description": "gcr کے SSH ایجنٹ کو اس کمپیوٹر کی کلید رکھنے والے TPM ایجنٹ سے بدلیں",
+    "label": "TPM پر منتقل کریں"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH ایجنٹ بند کریں",
-    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے"
+    "description": "gcr کا SSH ایجنٹ بند کریں، تاکہ SSH آپ کا خود ترتیب دیا ہوا ایجنٹ استعمال کرے",
+    "label": "gcr ایجنٹ بند کریں"
   },
   "appearance.voice-effect": {
     "label": "Omavoice ایفیکٹ"
@@ -1548,22 +1453,233 @@
     "label": "مرد"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ڈسک لاک",
+    "description": "اس کمپیوٹر کی TPM سیکیورٹی چپ استعمال کر کے ڈسک کو صرف اسی کمپیوٹر پر کھلنے کے قابل بنائیں"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice برین"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice انسٹال کریں"
+    "label": "انسٹال کریں"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM ٹیوننگ",
     "description": "انسٹال شدہ RAM کے لیے zram، reclaim اور GPU میموری دوبارہ ٹیون کریں"
   },
-  "install.phone": {
-    "label": "فون"
+  "appearance.background.choose": {
+    "label": "منتخب کریں"
   },
-  "remove.phone": {
-    "label": "فون"
+  "appearance.background.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.background.loops": {
+    "label": "لوپس",
+    "title": "پس منظر لوپس"
+  },
+  "appearance.background.loops.on": {
+    "label": "آن"
+  },
+  "appearance.background.loops.off": {
+    "label": "آف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "خودکار"
+  },
+  "appearance.background.intros": {
+    "label": "انٹروز",
+    "title": "پس منظر انٹروز"
+  },
+  "appearance.background.intros.on": {
+    "label": "آن"
+  },
+  "appearance.background.intros.off": {
+    "label": "آف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "میڈیا"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "میڈیا",
+    "title": "ہٹائیں"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "کرسر"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.dock.background.auto": {
+    "label": "خودکار"
+  },
+  "appearance.dock.background.clear": {
+    "label": "صاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.dock.position.top": {
+    "label": "اوپر"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "نیچے"
+  },
+  "appearance.dock.position.left": {
+    "label": "بائیں"
+  },
+  "appearance.dock.position.right": {
+    "label": "دائیں"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "دکھائیں"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ایپ پر چھپائیں"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "چھپائیں"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "غیر فعال کریں"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ڈسک"
+  },
+  "setup.keyboard.inputs": {
+    "label": "لے آؤٹ"
+  },
+  "setup.plugin.enable": {
+    "label": "فعال کریں"
+  },
+  "setup.plugin.disable": {
+    "label": "غیر فعال کریں"
+  },
+  "appearance.top-bar.hide": {
+    "label": "چھپائیں"
+  },
+  "appearance.top-bar.show": {
+    "label": "دکھائیں"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "غیر شفاف"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "شیشے جیسا"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "اوپر"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "نیچے"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "بائیں"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "دائیں"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "خلا آن"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "خلا آف"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "تیز"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "گول"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "غیر شفاف"
+  },
+  "setup.plugin.add": {
+    "label": "شامل کریں"
+  },
+  "setup.plugin.clone": {
+    "label": "کلون کریں"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "ہارڈویئر"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "بلوٹوتھ"
+  },
+  "setup.hardware.audio": {
+    "label": "آڈیو"
+  },
+  "setup.hardware.display": {
+    "label": "ڈسپلے"
+  },
+  "setup.hardware.power": {
+    "label": "پاور"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "اسکرین سیور"
+  },
+  "appearance.screensaver.install": {
+    "label": "انسٹال کریں"
+  },
+  "appearance.screensaver.update": {
+    "label": "اپ ڈیٹ کریں"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ہٹائیں"
   }
 }
