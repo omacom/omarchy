@@ -245,7 +245,8 @@ ShellRoot {
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
 
-      // Input and lid wakes use the plain wake.
+      // Input and lid wakes with no sleep behind them use the plain wake.
+      var forcedWake = wake
       wake = plainWake
 
       // Lid open while locked and blanked with no suspend (e.g. external power):
@@ -265,6 +266,8 @@ ShellRoot {
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
       retry.stop()
+      wake.running = false
+      wake = forcedWake
       wake.running = false
       service.fingerprintUnreachedStreak = 4
       service.fingerprintResumedAtMs = 0
