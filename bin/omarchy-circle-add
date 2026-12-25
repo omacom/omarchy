@@ -463,7 +463,6 @@ fi
 # here: a shared tailnet, or this machine's .local name on the same network.
 has_route_back() {
   [[ $VIA != "tailscale" ]] || return 0
-  [[ -z $TAILSCALE_IP ]] || return 0
 
   # Another machine can hold the same .local name, so check it resolved to us.
   local addr self_addrs
@@ -472,7 +471,11 @@ has_route_back() {
   for addr in "${PROBED_BACK_ADDRS[@]}"; do
     grep -qxF -- "$addr" <<<"$self_addrs" && return 0
   done
-  return 1
+
+  # A machine on some other tailnet can have the same address as one on ours. Tailscale
+  # SSH answers with a host key of its own, so there the address has to do.
+  [[ -n $TAILSCALE_IP ]] &&
+    { [[ $TAILSCALE_SSH == "true" ]] || [[ $(circle_scan_host_key "$TAILSCALE_IP" "$SSH_PORT") == "$SCANNED_HOST_KEY" ]]; }
 }
 
 if ! has_route_back; then

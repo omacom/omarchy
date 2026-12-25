@@ -158,7 +158,11 @@ for (( i=1; i<=\$#; i++ )); do
   if [[ \$arg == "-G" ]]; then
     next=\$((i + 1))
     printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
-    [[ -z \${MOCK_IDENTITY:-} ]] || printf 'identityfile %s\n' "\$MOCK_IDENTITY"
+    if [[ -n \${MOCK_DEFAULT_IDENTITY:-} ]]; then
+      printf 'identityfile %s\n' "\$MOCK_DEFAULT_IDENTITY"
+    elif [[ -n \${MOCK_IDENTITY:-} && " \$* " != *" -F none "* ]]; then
+      printf 'identityfile %s\n' "\$MOCK_IDENTITY"
+    fi
     if [[ \${MOCK_AGENT_FALLBACK:-0} == 1 ]]; then
       printf 'identityfile %s/.ssh/id_ed25519\n' "\$HOME"
     fi
@@ -433,9 +437,12 @@ grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $peer_c_key circle:fenced" "
 fenced_rekeyed=$(new_key fenced_rekeyed)
 roster "$(member fenced "$host_key_b" 101 "{\"ssh_pubkey\": \"$fenced_rekeyed\"}")" | merge >/dev/null
 grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_rekeyed circle:fenced" "$real_ak" || fail "a new key keeps the options" "$(<"$real_ak")"
-sed -i 's|^\(.*\) circle:fenced$|\1\tcircle:fenced  |' "$real_ak"
+fenced_again=$(new_key fenced_again)
+roster "$(member gated "$host_key_b" 102 "{\"ssh_pubkey\": \"$fenced_again\", \"named_at\": 9999999999}")" | merge >/dev/null
+grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_again circle:gated" "$real_ak" || fail "a new name and key at once keep the options" "$(<"$real_ak")"
+sed -i 's|^\(.*\) circle:gated$|\1\tcircle:gated  |' "$real_ak"
 removal "$host_key_b" 200 | merge >/dev/null
-! grep -q circle:fenced "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
+! grep -q circle:gated "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
 edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
 pass "options on a key are kept, and odd spacing doesn't hide it"
 
@@ -503,6 +510,20 @@ chmod 500 "$test_dir/locked"
 timer_circle refresh >/dev/null 2>&1 || fail "refresh works while the key can't be taken out"
 ! grep -q disable "$test_dir/systemctl.log" || fail "the timer stays while a removed machine's key is still let in"
 chmod 700 "$test_dir/locked"
+timer_circle refresh
+roster "$(member timed "$quick_key" 5 '{"added_at": 99999999999}')" | timer_circle refresh --merge >/dev/null
+chmod 500 "$test_dir/locked"
+roster "$(member timed "$quick_key" 6 "{\"ssh_pubkey\": \"$(new_key timed_rekeyed)\"}")" | timer_circle refresh --merge >/dev/null 2>&1
+! timer_circle remove timed >/dev/null 2>&1 || fail "removing a machine reports an older key of its that's still let in"
+chmod 700 "$test_dir/locked"
+# A failure with the timer keeps nobody from the news.
+mv "$test_dir/timer/systemd" "$test_dir/timer/systemd.off"
+touch "$test_dir/timer/systemd"
+roster "$(member timed-too "$(new_key timed_too)" 5)" | timer_circle refresh --merge 2>/dev/null | jq -e '.members | length == 2' >/dev/null ||
+  fail "a refresh goes on when the timer can't be set up"
+timer_circle remove timed-too >/dev/null 2>&1
+rm "$test_dir/timer/systemd"
+mv "$test_dir/timer/systemd.off" "$test_dir/timer/systemd"
 timer_circle refresh
 grep -q -- "disable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "the timer stops with the last machine"
 ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
@@ -733,6 +754,9 @@ cp "$test_dir/self" "$keyless_home/.ssh/id_ed25519"
 late_roster=$(roster | HOME="$keyless_home" run_circle refresh --merge)
 jq -e --arg pk "$self_key" 'any(.members[]; .ssh_pubkey == $pk)' <<<"$late_roster" >/dev/null ||
   fail "a later SSH key is shared with the Circle" "$late_roster"
+# The keys ssh tries everywhere are no choice for this host.
+HOME="$keyless_home" MOCK_DEFAULT_IDENTITY="$test_dir/manual" XDG_CONFIG_HOME="$test_dir/default-key" run_circle add nyc-a2 >/dev/null 2>&1
+[[ $(jq -r '.peers["nyc-a2"].identity_file // ""' "$test_dir/default-key/omarchy/circle.json") == "" ]] || fail "one of ssh's default keys isn't kept for a machine"
 pass "an SSH key made later is picked up"
 
 for tag in $(grep -o 'circle:[a-z0-9.-]*$' "$real_ak"); do
@@ -942,6 +966,11 @@ roster "$(member shared-desk "$shared_key" 5)" | run_circle refresh --merge >/de
 [[ ! -s $CIRCLE_HOOK_LOG ]] || fail "news that isn't new runs no hooks"
 run_circle refresh >/dev/null
 hooks_saw "nyc-a2 shared-desk" "a refresh runs the hook too, for a plugin that missed something"
+# They run together, so one that takes its time holds up nobody.
+edit_circle "$user_plugins/sample.json" --arg f "$test_dir/later-hook" '.hooks.reconcile = ["bash", "-c", "for i in {1..50}; do [[ ! -e $1 ]] || exec rm \"$1\"; sleep 0.1; done", "bash", $f]'
+edit_circle "$user_plugins/pingpong.json" --arg f "$test_dir/later-hook" '.hooks.reconcile = ["touch", $f]'
+run_circle refresh >/dev/null
+[[ ! -e $test_dir/later-hook ]] || fail "a slow hook doesn't hold up the next"
 rm -f "$user_plugins/pingpong.json"
 edit_circle "$user_plugins/sample.json" 'del(.hooks)'
 pass "plugins follow every change in the Circle"
@@ -1067,6 +1096,11 @@ MOCK_BACK_ADDR="" run_circle add tailnet-box --name tailnet-box --via ssh >/dev/
   fail "add accepts an SSH host that shares our tailnet"
 run_circle remove tailnet-box >/dev/null
 pass "a shared tailnet counts as the route back"
+
+if MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.121.105.104 run_circle add foreign-box --name foreign-box --via ssh >/dev/null 2>&1; then
+  fail "the same address on another tailnet isn't a route back"
+fi
+pass "another tailnet's machine with an address of ours is told apart"
 
 MOCK_KEYSCAN_MISMATCH_ADDR=100.64.0.77 run_circle add mismatch.local >/dev/null
 [[ $(jq -r '.peers["mismatch"].via' "$cfg") == "lan" ]] ||

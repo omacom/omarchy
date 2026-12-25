@@ -64,11 +64,12 @@ AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
 circle_change --arg s "$SLUG" --arg hk "$HOST_KEY" --argjson now "$(date +%s)" '
   .removed[$hk] = ([$now, (.peers[$s].added_at | num)] | max)
 '
-# Its name can already belong to another machine, but not with this key.
+# Its name can already belong to another machine, but not with this key. An earlier
+# failure can have left an older key of its behind, too.
 # The others take back its access even if that fails here.
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
-if [[ -n $PEER_KEY && $(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG") != "$PEER_KEY" ]] &&
-  circle_peer_authorized "$SLUG" "$PEER_KEY"; then
+current_key=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+if circle_authorized_entries | awk -F'\t' -v tag="circle:$SLUG" -v key="$current_key" '$1 == tag && $2 != key { found = 1 } END { exit !found }'; then
   echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key is still in ~/.ssh/authorized_keys." >&2
   echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
   exit 1
