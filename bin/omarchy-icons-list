@@ -1,10 +1,17 @@
 #!/bin/bash
 
 # omarchy:summary=List available icon sets
+# omarchy:args=[--folders]
 
 # Original is the set with nothing in it: every app shows its own icon.
-{
+sets=$({
   find ~/.config/omarchy/icons/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
   find "$OMARCHY_PATH/icons/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
   echo original
-} | sort -u | sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g'
+} | sort -u)
+
+if [[ ${1:-} == --folders ]]; then
+  printf '%s\n' "$sets"
+else
+  sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$sets"
+fi

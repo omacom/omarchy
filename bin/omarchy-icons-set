@@ -13,12 +13,26 @@ fi
 CURRENT="$HOME/.local/state/omarchy/current"
 
 # A set is named as omarchy-icons-list prints it or as its directory is.
-SET_NAME=$(tr '[:upper:]' '[:lower:]' <<<"$1" | tr ' ' '-')
+SET_NAME=${1// /-}
 
 # The name is joined into paths, so it is held to what a set name needs.
-if ! (LC_ALL=C; [[ $SET_NAME =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]); then
+if ! (LC_ALL=C; [[ $SET_NAME =~ ^[A-Za-z0-9_][A-Za-z0-9._+-]*$ ]]); then
   echo "Error: '$1' is not an icon set name."
   exit 1
+fi
+
+# Prefer an exact folder from the picker. Display names like "Paper Craft"
+# also need to resolve to their on-disk spelling, such as paper-craft.
+if [[ ${SET_NAME,,} == original ]]; then
+  SET_NAME=original
+elif [[ ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
+  SET_NAME=${SET_NAME,,}
+  while IFS= read -r folder; do
+    if [[ ${folder,,} == "${SET_NAME,,}" ]]; then
+      SET_NAME=$folder
+      [[ $folder == "${folder,,}" ]] && break
+    fi
+  done < <(omarchy-icons-list --folders)
 fi
 
 if [[ $SET_NAME != "original" && ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then

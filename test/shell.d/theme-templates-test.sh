@@ -255,12 +255,18 @@ pass "removing the icon set in use falls back to the default"
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" >"%s"\nls "${@: -1}" >"%s"\necho arcade\n' "$test_tmp/picker-args" "$test_tmp/picker-previews" >"$test_tmp/stubs/omarchy-menu-images"
 chmod +x "$test_tmp/stubs/omarchy-menu-images"
 mkdir -p "$sets/papercraft" "$sets/drawn"
+mkdir "$sets/Solar-Pack"
+printf 'solar\n' >"$sets/Solar-Pack/preview.png"
+icons icons-set "Solar Pack"
+[[ $(icons icons-current --id) == Solar-Pack ]] || fail "icon selection lost the folder's case"
 printf 'mine\n' >"$sets/papercraft/preview.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="{{ icon_main }}"/></svg>\n' >"$sets/drawn/mpv.svg.tpl"
 icons icons-set Papercraft
 picked=$(XDG_CACHE_HOME="$test_tmp/cache" icons icons-switcher)
 previews="$test_tmp/cache/omarchy/icons-selector/previews"
 [[ $picked == "arcade" ]] || fail "the icon switcher prints the set that was picked"
+[[ $(readlink "$previews/Solar-Pack.png") == "$sets/Solar-Pack/preview.png" ]] ||
+  fail "a mixed-case icon folder keeps its preview"
 [[ $(readlink "$previews/arcade.png") == "$ROOT/icons/arcade/preview.png" && $(readlink "$previews/original.png") == "$ROOT/icons/original/preview.png" ]] || fail "the icon switcher shows each built-in set's preview"
 [[ $(<"$previews/papercraft.png") == "mine" ]] || fail "a user's preview goes ahead of the built-in set's"
 grep -Fxq -- "$previews/papercraft.png" "$test_tmp/picker-args" && grep -Fxq -- "--print-name" "$test_tmp/picker-args" || fail "the icon switcher opens the picker on the set in use"
