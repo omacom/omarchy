@@ -17,7 +17,10 @@ printf 'wpctl %s\n' "$*" >>"$CALLS"
 state=$(cat "$MIC_STATE" 2>/dev/null)
 case "$*" in
   "get-volume @DEFAULT_AUDIO_SOURCE@")
-    if [[ -z $state ]]; then
+    if [[ $state == "read-error" ]]; then
+      echo "Volume: 1.00"
+      exit 1
+    elif [[ -z $state ]]; then
       echo "Translate ID error: '-1' is not a valid ID (returned by default-nodes-api)" >&2
     elif [[ $state == "muted" ]]; then
       echo "Volume: 1.00 [MUTED]"
@@ -26,6 +29,11 @@ case "$*" in
     fi
     ;;
   "set-mute @DEFAULT_AUDIO_SOURCE@ toggle")
+    case "$state" in
+      failed-toggle) exit 1 ;;
+      disconnected) rm -f "$MIC_STATE"; exit 0 ;;
+      failed-read) echo read-error >"$MIC_STATE"; exit 0 ;;
+    esac
     if [[ $state == "muted" ]]; then echo on >"$MIC_STATE"; else echo muted >"$MIC_STATE"; fi
     ;;
 esac
@@ -202,6 +210,17 @@ grep -qx 'omarchy-brightness-keyboard-mute off' "$CALLS" &&
   grep -qx 'omarchy-osd -i microphone -m Microphone on' "$CALLS" ||
   fail 'input mute shows the microphone on after unmuting it' "$(calls)"
 pass 'input mute still toggles a microphone and shows what it became'
+
+for failure in failed-toggle disconnected failed-read; do
+  echo "$failure" >"$MIC_STATE"
+  : >"$CALLS"
+  if omarchy-audio-input-mute 2>"$work/err"; then
+    fail "input mute succeeds on $failure" "$(calls)"
+  fi
+  grep -q '^wpctl set-mute ' "$CALLS" || fail "input mute never attempted $failure" "$(calls)"
+  ! grep -qE 'keyboard-mute|omarchy-osd' "$CALLS" || fail "input mute announces a state on $failure" "$(calls)"
+done
+pass 'input mute only updates the LED and OSD after a confirmed toggle'
 
 # --- omarchy-audio-sink-availability ---
 

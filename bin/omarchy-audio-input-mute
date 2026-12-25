@@ -5,9 +5,12 @@
 # With no default source wpctl prints an error, nothing on stdout, and exits 0,
 # so only a Volume: answer says there is a microphone to toggle.
 if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q '^Volume:'; then
-  wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle >/dev/null
+  wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle >/dev/null || exit 1
 
-  if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ | grep -q MUTED; then
+  # The source can disappear during the toggle. Only announce a confirmed state.
+  volume=$(wpctl get-volume @DEFAULT_AUDIO_SOURCE@) || exit 1
+  [[ $volume == Volume:* ]] || exit 1
+  if [[ $volume == *MUTED* ]]; then
     omarchy-brightness-keyboard-mute on
     omarchy-osd -i microphone-muted -m "$(omarchy-i18n audio.micMuted)"
   else
