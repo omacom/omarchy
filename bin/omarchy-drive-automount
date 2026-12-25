@@ -77,7 +77,8 @@ handle_block_device() {
       org.freedesktop.UDisks2.Encrypted CleartextDevice 2>/dev/null
   ); then
     if [[ $cleartext == 'o "/"' ]]; then
-      omarchy-drive-unlock "$dev" >/dev/null 2>&1 &
+      # Queue the prompt before a removal can dismiss it.
+      omarchy-drive-unlock "$dev" >/dev/null 2>&1
     fi
   fi
 }
@@ -103,11 +104,11 @@ IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
 scan_existing
 
-while IFS= read -r line <&"${MONITOR[0]}"; do
+while IFS= read -r line; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
     handle_block_device "${BASH_REMATCH[1]}"
   elif [[ $line =~ InterfacesRemoved\ \(objectpath\ \'/org/freedesktop/UDisks2/block_devices/([^\']+)\'.*UDisks2\.Encrypted ]]; then
     # The next drive often gets the same device name, so its prompt must not be mistaken for this one's.
     omarchy-shell -q omarchy.polkit forgetDrive "/dev/$(decode_udisks_name "${BASH_REMATCH[1]}")"
   fi
-done
+done <&"${MONITOR[0]}"

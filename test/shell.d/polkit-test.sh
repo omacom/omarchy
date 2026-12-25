@@ -198,6 +198,7 @@ const makeScope = () => {
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
+    extractFn('queueDrive'),
     extractFn('nextDrive'),
     extractFn('forgetDrive'),
     extractFn('beginDrive'),
@@ -272,6 +273,19 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock c', 'unplugging the drive being asked for moves on to the next one')
   s.forgetDrive('/dev/sdc')
   assert(!s.isDialogVisible(), 'unplugging the last drive closes the prompt')
+}
+{
+  const s = makeScope()
+  s.cancelRequest()
+  s.queueDrive('/dev/sda', 'First')
+  s.driveUnlock = { device: '/dev/sda', running: true }
+  s.forgetDrive('/dev/sda')
+  s.queueDrive('/dev/sda', 'Second')
+  assert(!s.isDialogVisible(), 'a replacement waits for the old unlock command to exit')
+  s.driveUnlock.running = false
+  s.Qt.callLater = fn => fn()
+  s.driveChecked(s.driveUnlock.device, 0, '')
+  assertEqual(s.currentLabel, 'Unlock Second', 'the old result cannot dismiss a replacement using the same device name')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,

@@ -181,7 +181,7 @@ Item {
   }
 
   function nextDrive() {
-    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    if (driveUnlock.running || driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
     var next = driveQueue[0]
     driveQueue = driveQueue.slice(1)
     beginDrive(next.device, next.label)
@@ -197,6 +197,9 @@ Item {
   }
 
   function driveChecked(device, exitCode, error) {
+    // The next prompt can use the shared process once it has finished exiting.
+    Qt.callLater(nextDrive)
+    if (device === "") return
     if (exitCode === 0) driveQueue = driveQueue.filter(function(d) { return d.device !== device })
     // An answer for a drive no longer asked for (cancelled, or set aside for polkit).
     if (device !== driveDevice) return
@@ -207,7 +210,6 @@ Item {
     if (exitCode !== 0) console.warn("omarchy drive unlock failed: " + error.trim())
     driveDevice = ""
     resetSnapshot()
-    nextDrive()
   }
 
   function beginFlow() {
@@ -271,9 +273,7 @@ Item {
 
   function submitResponse() {
     if (driveDevice !== "") {
-      // An unplugged or cancelled drive's unlock may still be ending; its
-      // answer must not be taken for this drive's.
-      if (submitted || driveUnlock.running) return
+      if (submitted) return
       submitted = true
       errorFlash = false
       driveUnlock.secret = passwordInput.text
@@ -378,7 +378,7 @@ Item {
       secret = ""
       stdinEnabled = false
     }
-    onExited: function(exitCode) { if (device !== "") root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
+    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
   PolkitAgent {
