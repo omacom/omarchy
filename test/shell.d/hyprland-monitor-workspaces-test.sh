@@ -552,6 +552,35 @@ check(world.windows["0xb"].workspace == 22 and on(22) == "DP-2", "the other twin
 ' || fail "a monitor keeps its block when its identical twin is unplugged"
 pass "a monitor keeps its block when its identical twin is unplugged"
 
+run_lua twins-renumbered '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-5", 1, "LG", 11)
+plug("DP-8", 2, "LG", 21)
+world.focused = "DP-5"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 11)
+world.focused = "DP-8"
+window("0xb", 21)
+world.focused = "eDP-1"
+
+-- A dock that renegotiates gives both twins new connectors, numbered in the
+-- order it found them, past DP-9.
+unplug("DP-5")
+unplug("DP-8")
+world.handlers["monitor.removed"]({ name = "DP-5" })
+world.handlers["monitor.removed"]({ name = "DP-8" })
+fire_timers()
+plug("DP-6", 1, "LG", 5)
+plug("DP-10", 2, "LG", 6)
+world.handlers["monitor.added"]({ name = "DP-6" })
+world.handlers["monitor.added"]({ name = "DP-10" })
+check(m.workspace_id(hl.get_monitor("DP-6"), 1) == 11, "DP-10 sorted before DP-6 and took the first twin'"'"'s block")
+check(world.windows["0xa"].workspace == 11 and on(11) == "DP-6", "the first twin'"'"'s workspace went to " .. tostring(on(11)))
+check(world.windows["0xb"].workspace == 21 and on(21) == "DP-10", "the second twin'"'"'s workspace went to " .. tostring(on(21)))
+' || fail "identical twins renumbered past DP-9 keep their blocks in connector order"
+pass "identical twins renumbered past DP-9 keep their blocks in connector order"
+
 run_lua reused '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
