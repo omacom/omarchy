@@ -280,12 +280,12 @@ QtObject {
   property string cachePath: ""
 
   // The path is set by _applyLanguage, which then reads the file itself:
-  // blockLoading makes text() synchronous, so the snapshot is in place
-  // before the first frame, and always lands in the registry for the
-  // language it belongs to. A missing file reads as empty: English until a
-  // source registers.
+  // blockAllReads makes text() synchronous at startup and on every
+  // language switch, so each snapshot is in place before the next frame
+  // and always lands in the registry for the language it belongs to. A
+  // missing file reads as empty: English until a source registers.
   property FileView cacheFile: FileView {
-    blockLoading: true
+    blockAllReads: true
     atomicWrites: true
     printErrors: false
   }
