@@ -37,6 +37,55 @@ apply stable
 chmod 644 "$TARGET_ROOT/etc/pacman.conf"
 pass "refresh keeps existing config file modes"
 
+# A switch or refresh replaces Omarchy's sections, never a repository the
+# machine added: one listed ahead of Omarchy's stays ahead, the rest follow.
+cat > "$TARGET_ROOT/etc/pacman.conf" <<'EOF'
+[options]
+SigLevel = Never
+
+[core-testing]
+Include = /etc/pacman.d/mirrorlist
+
+[omarchy]
+Server = https://pkgs.omarchy.org/rc/$arch
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[aur]
+Server = https://pkgs.omarchy.org/aur/$arch
+
+[offline]
+Server = file:///var/cache/omarchy/mirror/offline/
+
+[vendor]
+SigLevel = Required
+Server = https://vendor.example/arch/$arch
+EOF
+apply stable 2> "$scratch/error"
+{
+  sed '/^\[omarchy\]$/,$d' "$ROOT/default/pacman/pacman-stable.conf"
+  printf '[core-testing]\nInclude = /etc/pacman.d/mirrorlist\n\n'
+  sed -n '/^\[omarchy\]$/,$p' "$ROOT/default/pacman/pacman-stable.conf"
+  printf '\n[vendor]\nSigLevel = Required\nServer = https://vendor.example/arch/$arch\n'
+} | cmp - "$TARGET_ROOT/etc/pacman.conf" || fail "keeps added repositories in place" "$(<"$TARGET_ROOT/etc/pacman.conf")"
+rg -qxF 'Keeping the repositories this machine added: core-testing vendor' "$scratch/error" || fail "says which repositories it kept" "$(<"$scratch/error")"
+apply stable 2> /dev/null
+cmp "$TARGET_ROOT/etc/pacman.conf.bak" "$TARGET_ROOT/etc/pacman.conf" || fail "keeping added repositories is idempotent"
+
+# A refresh renders as the user: a config it can't read stops the refresh,
+# rather than replacing it without the repositories it adds.
+chmod 000 "$TARGET_ROOT/etc/pacman.conf"
+mkdir -p "$scratch/unreadable"
+if "$ROOT/bin/omarchy-apply-pacman" --render stable "$scratch/unreadable" "$TARGET_ROOT" > "$scratch/error" 2>&1; then
+  chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+  fail "render replaced a pacman.conf it couldn't read"
+fi
+chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+rg -qF "Can't read $TARGET_ROOT/etc/pacman.conf" "$scratch/error" || fail "says it can't read pacman.conf" "$(<"$scratch/error")"
+cp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
+pass "channel switches and refreshes keep repositories the machine added, drop Omarchy's own and the ISO's, and stop on a config they can't read"
+
 printf 'cn\n' > "$TARGET_ROOT/etc/omarchy/region"
 for channel in stable rc edge; do
   case "$channel" in
