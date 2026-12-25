@@ -579,8 +579,10 @@ circle_merge_roster() {
     return 1
   fi
 
-  local self_name
+  local self_name self_host_key
   self_name=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
+  self_host_key=$(circle_self_host_key || true)
+  [[ -n $self_host_key ]] || self_host_key=$(jq -r '.self.host_key // ""' "$CIRCLE_CONFIG")
 
   local -a changed_slugs=() hook_events=()
   local slug via reach ssh_host lan_host ts_ip ts_dns ssh_user ssh_port host_key pubkey replaced_at updated_at removed
@@ -601,6 +603,8 @@ circle_merge_roster() {
         canon_hk=$(circle_canonical_pubkey "$host_key" 2>/dev/null) || continue
         hk_fp=$(circle_pubkey_fingerprint "$canon_hk")
       fi
+      # Another machine may know this one by a name of its own.
+      [[ -z $canon_hk || $canon_hk != "$self_host_key" ]] || continue
       if [[ -n $canon_hk ]]; then
         local alias_slug
         alias_slug=$(jq -r --arg s "$slug" --arg hk "$canon_hk" '

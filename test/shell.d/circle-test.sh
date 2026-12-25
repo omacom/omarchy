@@ -370,6 +370,7 @@ run_circle refresh --merge <<<"$tombstone" >/dev/null
 # Equal-timestamp tie-break: removal wins when updated_at matches; renamed aliases dedupe by host_key; custom port preserved; rebuilt peer accepted via replaced_at.
 ts_eq=$(( ts_del + 20 ))
 host_c_new=$(new_key hostc_new)
+host_b_self=$(new_key hostself)
 jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$ts_eq" \
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:2222,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
@@ -384,6 +385,14 @@ jq -n --arg hk "$host_c_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 
   '{version:1, members:{"desktop":{via:"ssh",reach:"anywhere",ssh_host:"10.9.0.5",ssh_user:"dhh",ssh_port:22,host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
   run_circle refresh --merge >/dev/null
 [[ $(jq -r '.peers.desktop.ssh_port' "$cfg") == "22" ]] || fail "roster merge applies a verified port change to 22"
+
+# This machine under a name someone else gave it is still this machine.
+jq '.self.host_key = $hk' --arg hk "$host_b_self" "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
+self_hk=$(source "$ROOT/bin/omarchy-circle-functions" && circle_self_host_key)
+jq -n --arg hk "${self_hk:-$host_b_self}" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 2 ))" \
+  '{version:1, members:{"nickname":{via:"lan",lan_host:"me.local",ssh_user:"dhh",host_key:$hk,ssh_pubkey:$pk,updated_at:$ts,removed:false}}}' |
+  run_circle refresh --merge >/dev/null
+jq -e '.peers.nickname == null' "$cfg" >/dev/null || fail "a machine must not join its own Circle under another name"
 
 host_spare_key=$(new_key hostspare)
 jq -n --arg hk "$host_spare_key" --arg pk "$peer_c_key" --argjson ts "$(( ts_eq + 3 ))" \
