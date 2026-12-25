@@ -198,6 +198,7 @@ const makeScope = () => {
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
+    extractFn('forgetDrive'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
@@ -258,6 +259,18 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock Backup', 'delayed polkit teardown preserves the drive label')
   s.driveChecked('/dev/sdb1', 0, '')
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
+}
+{
+  // An unplugged drive leaves both the prompt and the queue.
+  const s = makeScope()
+  s.driveQueue = ['a', 'b', 'c'].map(name => ({ device: `/dev/sd${name}`, label: name }))
+  s.cancelRequest()
+  s.forgetDrive('/dev/sdb')
+  assertEqual(s.driveDevice, '/dev/sda', 'unplugging a waiting drive keeps the current prompt')
+  s.forgetDrive('/dev/sda')
+  assertEqual(s.currentLabel, 'Unlock c', 'unplugging the drive being asked for moves on to the next one')
+  s.forgetDrive('/dev/sdc')
+  assert(!s.isDialogVisible(), 'unplugging the last drive closes the prompt')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,

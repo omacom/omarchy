@@ -106,5 +106,8 @@ scan_existing
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then
     handle_block_device "${BASH_REMATCH[1]}"
+  elif [[ $line =~ InterfacesRemoved\ \(objectpath\ \'/org/freedesktop/UDisks2/block_devices/([^\']+)\'.*UDisks2\.Encrypted ]]; then
+    # The next drive often gets the same device name, so its prompt must not be mistaken for this one's.
+    omarchy-shell -q omarchy.polkit forgetDrive "/dev/$(decode_udisks_name "${BASH_REMATCH[1]}")"
   fi
 done

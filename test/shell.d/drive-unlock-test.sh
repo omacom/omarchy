@@ -97,6 +97,9 @@ else
 printf 'Monitoring signals\n'
 printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
 while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
+printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdy', ['org.freedesktop.UDisks2.Block'])\n"
+printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdz_31', ['org.freedesktop.UDisks2.Block', 'org.freedesktop.UDisks2.Encrypted'])\n"
+sleep 0.5
 STUB
 
   cat >"$fake_bin/busctl" <<'STUB'
@@ -128,6 +131,10 @@ STUB
     (( $(grep -cFx "mount --no-user-interaction -b $test_device" "$test_tmp/calls.log") == 3 )) ||
     fail "a freshly unlocked drive is mounted once UDisks2 allows it" "$(cat "$test_tmp/calls.log")"
   pass "a freshly unlocked drive is mounted once UDisks2 allows it"
+
+  [[ $(grep forgetDrive "$test_tmp/calls.log") == "omarchy-shell -q omarchy.polkit forgetDrive /dev/sdz1" ]] ||
+    fail "only an unplugged encrypted drive is no longer asked for" "$(cat "$test_tmp/calls.log")"
+  pass "only an unplugged encrypted drive is no longer asked for"
 fi
 
 # --- omarchy-drive-mount and omarchy-drive-unmount ---

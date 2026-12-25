@@ -111,6 +111,10 @@ Item {
       root.queueDrive(device, label)
       return "ok"
     }
+    function forgetDrive(device: string): string {
+      root.forgetDrive(device)
+      return "ok"
+    }
   }
 
   function loadPamConfig(raw) {
@@ -162,6 +166,15 @@ Item {
   function queueDrive(device, label) {
     if (device === driveDevice || driveQueue.some(function(d) { return d.device === device })) return
     driveQueue = driveQueue.concat([{ device: device, label: label }])
+    nextDrive()
+  }
+
+  // The drive was unplugged, so there is nothing left to unlock.
+  function forgetDrive(device) {
+    driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    if (device !== driveDevice) return
+    driveDevice = ""
+    resetSnapshot()
     nextDrive()
   }
 
