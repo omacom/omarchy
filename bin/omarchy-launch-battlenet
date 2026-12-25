@@ -74,22 +74,57 @@ match_dpi_to_monitor_scale() {
   mv "$registry" "$PREFIX/user.reg"
 }
 
-if ! prefix_running; then
-  match_dpi_to_monitor_scale
+battlenet_window_address() {
+  # Proton gives games the same class as the launcher.
+  hyprctl clients -j 2>/dev/null | jq -r '
+    first(.[] | select(
+      (.class | ascii_downcase) == "battle.net.exe" or
+      (.class == "steam_app_battlenet" and .title == "Battle.net")
+    ) | .address) // empty
+  ' 2>/dev/null || true
+}
+
+battlenet_running() {
+  # Fixed-string match on the umu-run + prefix path so $HOME metacharacters
+  # and sibling dirs like battlenet-old/ do not false-positive.
+  local procs
+  procs=$(pgrep -af umu-run 2>/dev/null) || return 1
+  grep -Fq -- "umu-run $PREFIX/" <<<"$procs"
+}
+
+WINDOW_ADDRESS=$(battlenet_window_address)
+if [[ -n $WINDOW_ADDRESS ]]; then
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS" >/dev/null 2>&1 || true
+else
+  # Hold the lock across the check and launch, before umu-run appears in pgrep.
+  exec {launch_lock}>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-launch-battlenet.lock"
+  if ! flock -n "$launch_lock" || battlenet_running; then
+    echo "Battle.net is already running or still starting (no window to focus)." >&2
+    prefix_pattern=$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<<"$PREFIX")
+    printf -v stop_command 'pkill -f -- %q' "umu-run $prefix_pattern/"
+    omarchy-notification-send -u normal -g "🎮" "$(omarchy-i18n battlenet.alreadyRunning)" \
+      "$(omarchy-i18n battlenet.alreadyRunningBody "$stop_command")" \
+      2>/dev/null || true
+  else
+    if ! prefix_running; then
+      match_dpi_to_monitor_scale
+    fi
+
+    if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
+      omarchy-notification-send --transient -g "" \
+        "$(omarchy-i18n gpu.integratedActive)" \
+        "$(omarchy-i18n gpu.switchToDgpuHint)" </dev/null >/dev/null 2>&1 {launch_lock}>&- &
+    fi
+
+    env_args=(
+      WINEPREFIX="$PREFIX"
+      PROTONPATH=GE-Proton
+      GAMEID=umu-battlenet
+      PROTON_VERB=run
+    )
+    (( with_mangohud )) && env_args+=(MANGOHUD=1)
+
+    env "${env_args[@]}" umu-run "$LAUNCHER" {launch_lock}>&-
+  fi
 fi
-
-if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "${OMARCHY_SUPERGFXD_CONF:-/etc/supergfxd.conf}" 2>/dev/null && omarchy-hw-hybrid-gpu; then
-  omarchy-notification-send --transient -g "" \
-    "$(omarchy-i18n gpu.integratedActive)" \
-    "$(omarchy-i18n gpu.switchToDgpuHint)" </dev/null >/dev/null 2>&1 &
-fi
-
-env_args=(
-  WINEPREFIX="$PREFIX"
-  PROTONPATH=GE-Proton
-  GAMEID=umu-battlenet
-  PROTON_VERB=run
-)
-(( with_mangohud )) && env_args+=(MANGOHUD=1)
-
-env "${env_args[@]}" umu-run "$LAUNCHER"
