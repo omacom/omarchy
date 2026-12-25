@@ -295,7 +295,13 @@ cleanup_main() {
 trap 'cleanup_main; exit 0' TERM INT
 trap 'cleanup_main' EXIT
 
-exec {socket_fd}< <(exec socat -U - "UNIX-CONNECT:$SOCKET")
+# Hyprland emits dozens of windowtitle/activewindow events per second. Filter
+# them in C before Bash's byte-at-a-time read loop so the watcher only wakes
+# for monitor hotplug and config reloads, using exec in both process
+# substitutions so no extra bash subshell stays alive.
+exec {raw_socket_fd}< <(exec socat -U - "UNIX-CONNECT:$SOCKET")
+exec {socket_fd}< <(exec env LC_ALL=C grep -a --line-buffered -E '^(monitoradded|monitoraddedv2|monitorremoved|monitorremovedv2|configreloaded)>>' <&"$raw_socket_fd")
+exec {raw_socket_fd}<&-
 
 sync_clamshell_after_monitor_change
 sync_logind_watch
