@@ -11,8 +11,11 @@ mock_bin=$test_tmp/bin
 log=$test_tmp/log
 state=$test_tmp/state/omarchy
 mkdir -p "$mock_bin" "$test_tmp/run"
-for cmd in omarchy-system systemctl sudo; do
+for cmd in omarchy-system systemctl sudo hyprctl; do
   printf '#!/bin/bash\necho "%s $*" >>"$LOG"\n' "$cmd" >"$mock_bin/$cmd"
+done
+for cmd in pgrep pkill; do
+  printf '#!/bin/bash\nexit 1\n' >"$mock_bin/$cmd"
 done
 chmod +x "$mock_bin"/*
 echo "root=/dev/mapper/root" >"$test_tmp/cmdline"
