@@ -90,7 +90,7 @@ grep -q "/api/generate" "$eyes_home/curl.log" || fail "eyes asks the local model
 eyes_out=$(eyes_run ask "what does this error mean")
 [[ $eyes_out == *"cannot find that file"* ]] || fail "eyes answers a question about the screen" "$eyes_out"
 eyes_out=$(eyes_run locate "the export button")
-[[ $eyes_out == *"62% across, 31% down"* ]] || fail "eyes locates an element as a screen position" "$eyes_out"
+[[ $eyes_out == *"$("$ROOT/bin/omarchy-i18n" capture.eyesScreenPosition 62 31)"* ]] || fail "eyes locates an element as a screen position" "$eyes_out"
 eyes_out=$(eyes_run describe --copy)
 grep -q "error dialog" "$eyes_home/clipboard.txt" || fail "eyes copies its answer on request"
 
@@ -116,12 +116,12 @@ eyes_out=$(eyes_run --region --copy)
 [[ $eyes_out == "A code editor with an error dialog." ]] || fail "flags alone use the default describe action" "$eyes_out"
 [[ $(cat "$eyes_home/clipboard.txt") == "$eyes_out" ]] || fail "flag-only copy retains the description"
 eyes_out=$(eyes_run locate button --region)
-[[ $eyes_out == *"down the selected region"* ]] || fail "cropped positions name the selected region" "$eyes_out"
+[[ $eyes_out == *"$("$ROOT/bin/omarchy-i18n" capture.eyesRegionPosition 62 31)"* ]] || fail "cropped positions name the selected region" "$eyes_out"
 for malformed in 'no coordinates' '{"x":"left","y":1}' '{"x":2001,"y":10}' '{"x":-1,"y":-1}'; do
   eyes_out=$(EYES_TEST_COORDS="$malformed" eyes_run locate button --notify 2>&1)
-  [[ $eyes_out == *"not visible: button"* && $eyes_out != *"0% across"* ]] || fail "malformed or absent positions must not become coordinates" "$eyes_out"
+  [[ $eyes_out == *"$("$ROOT/bin/omarchy-i18n" capture.eyesNotVisible button)"* && $eyes_out != *"%"* ]] || fail "malformed or absent positions must not become coordinates" "$eyes_out"
 done
-grep -q 'not visible: button' "$eyes_home/notices" || fail "detached locate failures notify the user"
+grep -qF "$("$ROOT/bin/omarchy-i18n" capture.eyesNotVisible button)" "$eyes_home/notices" || fail "detached locate failures notify the user"
 
 for scenario in EYES_LOOKUP_FAIL EYES_SWITCH_ON_PROBE EYES_SWITCH_ON_SELECTION EYES_SWITCH_ON_CAPTURE; do
   rm -f "$eyes_home/private-window" "$eyes_home/captures" "$eyes_home/request-payload" "$eyes_home/notices"
