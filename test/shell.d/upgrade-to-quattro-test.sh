@@ -336,36 +336,14 @@ login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
 
-(
-  tmpdir=$(mktemp -d)
-  trap 'rm -rf "$tmpdir"' EXIT
-  export pam="$tmpdir/system-auth"
-  cat >"$tmpdir/original-pam" <<'PAM'
-auth required pam_faillock.so preauth silent deny=10 unlock_time=120
+# Apply the upgrade's system-auth edits both before and after the lockout repair.
+pam_edits=$(awk -F"'" '/as_root sed -i .*\/etc\/pam.d\/system-auth$/ { print $2 }' "$upgrade_to_quattro")
+original_pam='auth required pam_faillock.so preauth silent deny=10 unlock_time=120
 auth [default=die] pam_faillock.so authfail deny=10 unlock_time=120
-auth sufficient pam_faillock.so authsucc
-PAM
-  sed 's/preauth silent/preauth/' "$tmpdir/original-pam" >"$tmpdir/repaired-pam"
-  sudo() {
-    [[ $1 == "sed" && ${*: -1} == "$pam" ]] || return 99
-    shift
-    command sed "$@"
-  }
-  export -f sudo
-# The upgrade can run before or after the migration. Exercise its actual
-# system-auth transforms on both so it neither keeps nor restores silent.
-grep -F 'as_root sed -i' "$ROOT/bin/omarchy-upgrade-to-quattro" |
-  grep -F '/etc/pam.d/system-auth' >"$tmpdir/upgrade.sh"
-[[ -s $tmpdir/upgrade.sh ]] || fail "upgrade system-auth transforms were found"
-sed -i "s|/etc/pam.d/system-auth|$pam|g; s/as_root sed/sudo sed/g" "$tmpdir/upgrade.sh"
-for state in repaired original; do
-  cp "$tmpdir/$state-pam" "$pam"
-  PATH="$tmpdir/bin:$PATH" bash -euo pipefail "$tmpdir/upgrade.sh"
-  grep -Eq 'pam_faillock\.so preauth deny=10 unlock_time=120' "$pam" ||
-    fail "upgrade leaves a visible lockout on the $state system-auth" "$(cat "$pam")"
-  ! grep -Eq 'preauth[[:space:]]+silent' "$pam" ||
-    fail "upgrade leaves no silent preauth on the $state system-auth" "$(cat "$pam")"
+auth sufficient pam_faillock.so authsucc'
+repaired_pam=${original_pam/preauth silent/preauth}
+for pam in "$original_pam" "$repaired_pam"; do
+  result=$(sed "$pam_edits" <<<"$pam")
+  [[ $result == "$repaired_pam" ]] || fail "upgrade makes and keeps the lockout visible" "$result"
 done
 pass "upgrade makes and keeps the lockout visible"
-
-)
