@@ -38,19 +38,21 @@ fi
 
 token=$(openssl rand -hex 8)
 : > "$state/jupyter.log"
-nohup "$python" -m jupyter lab \
+JUPYTER_TOKEN="$token" nohup "$python" -m jupyter lab \
   --no-browser \
   --ip=127.0.0.1 \
   --port=8888 \
   --ServerApp.port_retries=0 \
-  --ServerApp.token="$token" \
   --ServerApp.password='' \
   > "$state/jupyter.log" 2>&1 {launch_lock}>&- &
 server_pid=$!
 
 url=""
 for (( attempt = 0; attempt < 60; attempt++ )); do
-  url=$(grep -oE 'http://127\.0\.0\.1:[0-9]+/lab\?token=[A-Za-z0-9._~%+/-]+' "$state/jupyter.log" | head -n 1 || true)
+  # The log redacts a supplied token; the server list reports the live one.
+  url=$("$python" -m jupyter server list --json 2>/dev/null | T="$token" jq -sr '
+    map(select(.token == env.T)) | first // empty | .url + "lab?token=" + (env.T | @uri)
+  ' || true)
   if [[ -n $url ]]; then
     break
   fi

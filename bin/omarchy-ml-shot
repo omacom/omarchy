@@ -210,6 +210,8 @@ def search(query):
   best = None
   best_score = 0
   for row in load_rows():
+    if not os.path.isfile(str(row.get("path") or "")):
+      continue
     points = score(row, query)
     if points > best_score:
       best = row

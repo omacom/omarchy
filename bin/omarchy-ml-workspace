@@ -221,7 +221,9 @@ def layout_save(name):
   if not name:
     print("Name the layout.", file=sys.stderr)
     sys.exit(1)
-  wid, apps = grouped(clients())
+  # The menu asks for the name in its own floating terminal, which holds focus.
+  wid, apps = grouped([client for client in clients() if not (client.get("focusHistoryID") == 0
+    and client.get("floating") and client.get("class") == "org.omarchy.terminal")])
   if not apps:
     print("No windows to save.", file=sys.stderr)
     sys.exit(1)

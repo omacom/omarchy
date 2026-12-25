@@ -10,6 +10,11 @@ set -euo pipefail
 target=$(realpath -m -- "${1:?A model directory is required}")
 [[ $target != *$'\n'* && $target != *$'\r'* && $target != *":"* ]] || { echo "The model directory cannot contain a newline or colon." >&2; exit 1; }
 
+# One move at a time, from reading the current store to the restart, so two
+# runs cannot leave the service and its settings pointing at different places.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-ml-ollama-models.lock"
+flock 9
+
 environment=$(systemctl show --property=Environment --value ollama.service 2>/dev/null || true)
 store=$(python3 - "$environment" <<'PY'
 import shlex, sys
@@ -65,8 +70,10 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
 python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
-print("[Service]")
 path = sys.argv[1].replace("%", "%%")
+print("[Unit]")
+print("RequiresMountsFor=" + json.dumps(path))
+print("[Service]")
 print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
 print("ProtectHome=tmpfs")
 print("BindPaths=" + json.dumps(path))

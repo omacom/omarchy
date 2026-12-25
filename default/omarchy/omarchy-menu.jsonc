@@ -204,7 +204,7 @@
   "trigger.ml.intent": {"icon":"","label":"Run by asking","action":"omarchy-launch-floating-terminal-with-presentation omarchy-ml-intent"},
   "trigger.ml.fold": {"icon":"󰂛","label":"Fold notifications","action":"omarchy-ml-notify-fold --notify"},
   "trigger.ml.search": {"icon":"","label":"Search screenshots","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-shot search'"},
-  "trigger.ml.record": {"icon":"󰝥","label":"Record workspace for restore","action":"omarchy-ml-workspace record"},
+  "trigger.ml.record": {"icon":"󰝥","label":"Save workspace for restore","action":"omarchy-ml-workspace record"},
   "trigger.ml.restore": {"icon":"󰝥","label":"Restore workspace","action":"omarchy-ml-workspace restore"},
   "trigger.ml.layout-save": {"icon":"󰝥","label":"Save workspace layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout save'"},
   "trigger.ml.layout": {"icon":"󰝥","label":"Open a saved layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout restore'"},

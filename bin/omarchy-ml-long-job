@@ -2,6 +2,7 @@
 
 # omarchy:summary=Keep a machine awake while a GPU process is running
 # omarchy:args=<busy|once|watch|limits|enable>
+# omarchy:requires-sudo=true
 
 set -euo pipefail
 
@@ -19,27 +20,23 @@ busy() {
   if omarchy-cmd-present rocm-smi; then
     local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
-    [[ $apps == *PID* ]]
+    # The table has a PID header even when idle, so only a numbered row counts.
+    grep -qE '^[[:space:]]*[0-9]+[[:space:]]' <<<"$apps"
     return
   fi
   return 1
 }
 
 write_limits() {
-  local dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user.conf.d"
-  mkdir -p "$dir"
-  cat > "$dir/omarchy-ml.conf" <<'EOF'
-[Manager]
-DefaultLimitNOFILE=1048576
-EOF
-  if ((EUID == 0)); then
-    mkdir -p /etc/security/limits.d
-    cat > /etc/security/limits.d/omarchy-ml.conf <<'EOF'
-* soft nofile 1048576
-* hard nofile 1048576
-EOF
-  fi
-  echo "Open files limit is 1048576 for this user. Log in again so it applies."
+  # A user manager cannot raise its own hard limit, so both halves are system files.
+  printf '[Service]\nLimitNOFILE=1048576\n' |
+    sudo install -Dm644 /dev/stdin /etc/systemd/system/user@.service.d/omarchy-ml.conf
+  printf '[Manager]\nDefaultLimitNOFILE=1048576\n' |
+    sudo install -Dm644 /dev/stdin /etc/systemd/user.conf.d/omarchy-ml.conf
+  printf '* soft nofile 1048576\n* hard nofile 1048576\n' |
+    sudo install -Dm644 /dev/stdin /etc/security/limits.d/omarchy-ml.conf
+  sudo systemctl daemon-reload
+  echo "Open files limit is 1048576. Reboot so it applies."
   echo "Lid close and suspend stay blocked only while a GPU process is running."
 }
 
