@@ -105,6 +105,7 @@ What works depends mostly on which Apple security chip the Mac has.
 
 | Mac | Model | Chip | What to expect |
 | --- | --- | --- | --- |
+| MacBook Pro (Retina, 15-inch, Mid 2012 and Early 2013) | A1398 | None | See [below](#macbook-pro-retina-15-inch-mid-2012-and-early-2013) |
 | MacBook Pro 13-inch (2016, two Thunderbolt 3 ports) | A1706 | T1 | Touch Bar and sound don't work |
 | MacBook Pro 13-inch (2016, four Thunderbolt 3 ports) | A1708 | T1 | Touch Bar and sound don't work |
 | MacBook Pro 15-inch (2016) | A1707 | T1 | Touch Bar and sound don't work |
@@ -126,6 +127,15 @@ The T1 chip was used only in the first-generation MacBook Pro models with Touch 
 On T2 models, the installer automatically sets up the patched `linux-t2` kernel, the T2 audio configuration, Apple's Broadcom Wi-Fi/Bluetooth firmware, and fan control via `t2fanrd`. The Touch Bar runs on the kernel's built-in Boot Camp-style support.
 
 The community is constantly working on the remaining gaps, so if one is a problem for you, join #omarchy-on-other in the [Discord](https://discord.gg/tXFUdasqhY) and see if there's an up-to-date fix.
+
+#### MacBook Pro Retina 15-inch (Mid 2012 and Early 2013)
+
+These models have no T1 or T2 chip. On a normal install of Omarchy 4.6.1, the internal display, keyboard, trackpad, and camera worked. To raise the scale of the 2880×1800 panel, open the display panel with `Super + Ctrl + D`. See [Monitors](34-monitors.md#scaling).
+
+- Wi-Fi is the Broadcom BCM4331. The installer sets the driver up.
+- The camera is a normal USB camera. The FaceTime HD firmware steps [below](#the-facetime-hd-camera) are for the later Broadcom 1570 camera and do not apply here.
+- Nouveau drives the internal display through the GeForce GT 650M on a normal install. The current proprietary NVIDIA driver does not support this GPU.
+- The tested external display ran at 3840×1600 at 30 Hz over HDMI.
 
 #### iMac Retina 5K (2017)
 
