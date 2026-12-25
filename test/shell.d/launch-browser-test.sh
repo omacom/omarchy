@@ -301,7 +301,11 @@ fi
 SH
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
-[[ -n $OMARCHY_TEST_CLIENTS ]] && echo "$OMARCHY_TEST_CLIENTS"
+if [[ ${1:-} == monitors ]]; then
+  [[ -n ${OMARCHY_TEST_MONITORS:-} ]] && echo "$OMARCHY_TEST_MONITORS"
+else
+  [[ -n ${OMARCHY_TEST_CLIENTS:-} ]] && echo "$OMARCHY_TEST_CLIENTS"
+fi
 SH
 cat >"$mock_bin/pgrep" <<'SH'
 #!/bin/bash
@@ -393,6 +397,24 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
   bash "$ROOT/bin/omarchy-launch-browser-prewarm"
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
+
+# Headless sessions without an active non-FALLBACK display skip browser
+# prewarming cleanly rather than spinning Chromium with zero Wayland outputs.
+prewarm_script="$test_tmp/prewarm.sh"
+sed "s|/usr/bin/chromium|$mock_bin/chromium|" "$ROOT/bin/omarchy-launch-browser-prewarm" >"$prewarm_script"
+run_prewarm() {
+  rm -f "$prewarm_log"
+  HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+    OMARCHY_TEST_MONITORS="$1" bash "$prewarm_script"
+}
+for no_monitors in '[]' '[{"name": "FALLBACK", "disabled": false}]' '[{"name": "DP-1", "disabled": true}]'; do
+  run_prewarm "$no_monitors" || fail "prewarm fails instead of skipping cleanly when monitors are: $no_monitors"
+  [[ ! -e $prewarm_log ]] || fail "prewarm starts a hidden browser with no active monitor ($no_monitors)" "$(cat "$prewarm_log")"
+done
+run_prewarm '[{"name": "DP-1", "disabled": false}]' || fail "prewarm fails when a real monitor is active"
+[[ $(cat "$prewarm_log" 2>/dev/null) == "--no-startup-window --keep-alive-for-test" ]] ||
+  fail "prewarm does not start the hidden browser when an active monitor is present" "$(cat "$prewarm_log" 2>/dev/null)"
+pass "browser prewarm skips without an active monitor and runs when one is connected"
 
 # Stopping the service asks the browser to quit: the process that has left the
 # service's cgroup, which behind a vendor wrapper that doesn't pass signals on

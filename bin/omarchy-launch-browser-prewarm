@@ -34,6 +34,12 @@ case $(type -P "$browser") in
 *) exit 0 ;;
 esac
 
+# Skip prewarming when Hyprland has no active display to avoid a Wayland event loop.
+if monitors=$(hyprctl monitors -j 2>/dev/null) &&
+  jq -e 'type == "array" and all(.[]; .name == "FALLBACK" or .disabled == true)' <<<"$monitors" >/dev/null 2>&1; then
+  exit 0
+fi
+
 # Without a window, Chromium exits once startup settles and again whenever its
 # last window closes. --keep-alive-for-test holds it open through both.
 exec "$browser" --no-startup-window --keep-alive-for-test
