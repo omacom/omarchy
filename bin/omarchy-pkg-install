@@ -15,10 +15,12 @@ fzf_args=(
   --color 'pointer:green,marker:green'
 )
 
-pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
+# pacman -Sl marks installed packages; leave them out so picking one can't
+# upgrade it outside omarchy update.
+pkg_names=$(LC_ALL=C pacman -Sl | awk '$4 !~ /^\[installed/ { print $2 }' | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
-  echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
+  echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm --needed
   omarchy-show-done $?
 fi
