@@ -290,3 +290,25 @@ mapfile -d '' -t missing_args <"$WORKDIR/missing-notification"
   ${missing_args[-1]} == "$(jq -r '."tailscale.notInstalled"' "$ROOT/default/i18n/en/cli.json")" ]] ||
   fail "clipboard send shows the clean missing-tailscale notification" "${missing_args[-1]}"
 pass "clipboard send refuses cleanly when the tailscale CLI is missing"
+
+# A failure that lasts is logged once, while the receiver keeps retrying. The
+# stand-in for sleep fails on its third call, which ends the receiver.
+mkdir "$WORKDIR/denied"
+cat >"$WORKDIR/denied/tailscale" <<'SH'
+#!/bin/bash
+echo "getting WaitingFiles: Access denied: file access denied" >&2
+exit 1
+SH
+cat >"$WORKDIR/denied/sleep" <<SH
+#!/bin/bash
+echo retry >>"$WORKDIR/retries"
+(( \$(wc -l <"$WORKDIR/retries") < 3 ))
+SH
+chmod +x "$WORKDIR/denied/"*
+
+status=0
+OMARCHY_PATH="$ROOT" PATH="$WORKDIR/denied:$ROOT/bin:$PATH" \
+  timeout 10 "$ROOT/bin/omarchy-tailscale-receive" "$downloads" 2>"$WORKDIR/errors" || status=$?
+(( status == 1 && $(wc -l <"$WORKDIR/retries") == 3 && $(grep -c "Access denied" "$WORKDIR/errors") == 1 )) ||
+  fail "taildrop receive logs a repeated failure once" "$(cat "$WORKDIR/errors")"
+pass "taildrop receive logs a repeated failure once"
