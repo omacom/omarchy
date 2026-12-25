@@ -210,7 +210,24 @@ The filename decides the target section, so the `[lock]` header is optional.
 The running shell reads `shell.toml` into two QML singletons:
 
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
-- `Style` for controls, spacing, font scale, corner radius, and bar sizing.
+- `Style` for controls, spacing, font scale, label voice (`[font] label-*`),
+  motion (`[motion] preset`), corner radius, and bar sizing.
+
+### Motion and label voice
+
+Themes can set shell motion and section label styling in `shell.toml` (or in partial `shell.motion.toml` / `shell.font.toml` overrides):
+
+```toml
+[motion]
+preset = "spring" # glide (default), snap, or spring
+
+[font]
+label-case = "upper" # normal (default) or upper
+label-tracking = 0.12 # letter spacing in em, 0 (default) to 0.25
+label-weight = 500 # 300 to 700 (default)
+```
+
+`[motion] preset` sets the timing and curve of bar popups, keyboard panels, the polkit cancel button, and the keyboard cursor. Every preset opens a surface within 200ms and moves the cursor within 90ms, and drops to zero duration when animations are disabled.
 
 ### Borders
 
