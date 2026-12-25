@@ -187,6 +187,9 @@ ShellRoot {
     root.assertTrue(!registry.isEnabled("third.bar"), "third-party bar options start inactive")
     root.assertTrue(!registry.isEnabled("third.panel"), "third-party plugins start disabled")
     root.assertEqual(registry.resolveEnabledId("omarchy.first-widget"), "omarchy.first-widget", "inactive clones do not replace their source id")
+    root.assertTrue(!registry.setEnabled("does.not.exist", true), "enabling an unknown plugin is refused")
+    root.assertTrue(!registry.setEnabled("does.not.exist", false), "disabling an unknown plugin is refused")
+    root.assertTrue(!registry.setEnabled("constructor", false), "an inherited object property is not an installed plugin")
 
     registry.setEnabled("third.bar", true)
     root.assertEqual(root.config.bar.id, "third.bar", "enabling third-party bar options writes bar id")
@@ -195,12 +198,25 @@ ShellRoot {
     registry.setEnabled("third.bar", false)
     root.assertTrue(root.config.bar.id === undefined, "disabling active bar options resets to built-in")
     root.assertTrue(registry.isEnabled("omarchy.bar"), "built-in bar option returns after reset")
+    root.assertTrue(!registry.setEnabled("", false), "a missing bar selection does not match an empty plugin ID")
 
     registry.setEnabled("third.panel", true)
     root.assertDeepEqual(root.config.plugins, [{ id: "third.panel" }], "enabling third-party panels writes plugins array")
     root.assertTrue(registry.isEnabled("third.panel"), "enabled third-party panels are found")
     registry.setEnabled("third.panel", false)
     root.assertDeepEqual(root.config.plugins, [], "disabling third-party panels removes plugins array entry")
+    root.config.plugins = [{ id: "ghost.panel" }]
+    root.assertTrue(registry.setEnabled("ghost.panel", false), "disabling an uninstalled plugin cleans up config")
+    root.assertDeepEqual(root.config.plugins, [], "uninstalled plugin entry is removed from config")
+    root.assertTrue(!registry.setEnabled("ghost.panel", false), "disabling a cleaned up uninstalled plugin is refused")
+    root.config.bar.id = "ghost.bar"
+    registry.scanning = true
+    root.assertTrue(!registry.setEnabled("ghost.bar", false), "a selected bar may still be discovered by the scan")
+    root.assertEqual(root.config.bar.id, "ghost.bar", "disabling an unscanned bar leaves the selection intact")
+    registry.scanning = false
+    root.assertTrue(registry.setEnabled("ghost.bar", false), "disabling an uninstalled bar option cleans up config")
+    root.assertTrue(root.config.bar.id === undefined, "uninstalled bar option resets to built-in")
+    root.assertTrue(!registry.setEnabled("ghost.bar", false), "disabling a cleaned up uninstalled bar option is refused")
 
     registry.setEnabled("third.widget", true)
     root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget" }], "enabling bar widgets uses their default section")
