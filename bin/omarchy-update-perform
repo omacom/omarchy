@@ -28,6 +28,8 @@ if omarchy-update-needs-quattro; then
   else
     echo "No system packages were updated. Run the update again when you're ready to upgrade."
   fi
+
+  hyprctl dispatch tagwindow -- -noidle &>/dev/null || true
   exit
 fi
 
