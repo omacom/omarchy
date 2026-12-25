@@ -109,6 +109,11 @@ if exercise_already_on_quattro "$already_home" none 1; then
   fail "Omarchy 4 upgrade runs where the omarchy package is missing"
 fi
 already_root="$already_home/.local/share/omarchy"
+mkdir "$already_root.upgrading"
+if exercise_already_on_quattro "$already_home" omarchy 0; then
+  fail "Omarchy 4 upgrade can resume between moving the checkout and linking its replacement"
+fi
+rmdir "$already_root.upgrading"
 for link in /usr/share/omarchy "$already_home/.local/state/omarchy/upgrade-to-quattro-live-omarchy"; do
   ln -sfn "$link" "$already_root"
   exercise_already_on_quattro "$already_home" omarchy-dev 1 ||
