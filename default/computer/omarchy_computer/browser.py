@@ -712,7 +712,7 @@ def _same_order(before: tuple, now: tuple) -> bool:
 
 
 # A site's check that nobody but a person is there. Saying so for them would be untrue.
-HUMAN = re.compile(r"\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
+HUMAN = re.compile(r"\b(?:slide|drag)\b[^.]{0,40}\b(?:verify|puzzle|captcha)\b|\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
 
 
 def is_human_check(name: str) -> bool:
@@ -797,6 +797,134 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     if not _gone(tab):
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
+
+
+# What is dropped there is thrown away.
+DISCARDS = re.compile(r"^(?:trash|bin|recycle bin|wastebasket|rubbish|papirkurv|papperskorg|papierkorb|corbeille|papelera|cestino|prullenbak)\b", re.I)
+
+SLIDES = re.compile(r"(?:slide|swipe|drag|pull) (?:right )?to (.+)", re.I)
+
+
+def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
+  """Drag a card or a line of a list to a place, or before or after another, by the pointer as a person does. Pages differ in
+  what they make of where it is let go, so where it came to lie is looked at, and it is put right."""
+  numbered = lambda said: int(said) if said.isascii() and said.isdigit() else said
+  for said in (control, place):
+    if isinstance(numbered(said), int):
+      _target(tab, said, None)
+  with contextlib.suppress(ComputerError):
+    tab.js("window.__omarchy.written(true)", timeout=5)
+  took = tab.js(f"window.__omarchy.take({json.dumps(numbered(control))}, {json.dumps(numbered(place))}, {json.dumps(how)})")
+  if took.get("error") == "same":
+    raise ComputerError("That is the thing itself: say where to drag it")
+  if took.get("error") == "apart":
+    raise ComputerError(f'{_q(took["what"])} is in another part of the page than {_q(took["place"])}, so it is not what is dragged there: say what is, by its words')
+  if took.get("error"):
+    raise NotFound(f'{took["count"] or "Nothing"} on the page {"are" if took["count"] else "is"} called {_q(took["what"])}'
+                   + (": give the number" if took["count"] else ""), **({"candidates": took["which"]} if took["count"] else {}))
+  if is_human_check(took["dragged"]) or is_human_check(took["label"]) or is_human_check(took["place"]):
+    raise ComputerError(f'{_q(took["dragged"])} is the site\'s check that a person is there, which only the person can answer: ask them to', person=True)
+  how = took["how"]
+  if took["there"]:
+    return {**_lies(took, how, tab.js("window.__omarchy.landed()")), "already": True}
+  if slides := SLIDES.match(took["dragged"]):  # a button in all but name
+    confirmation.check(slides[1], action=took["dragged"])
+  elif how == "to":
+    discards = DISCARDS.search(took["place"])
+    confirmation.check("Delete" if discards else took["place"], action=f'Drag {took["item"]} to {took["place"]}')
+  # Of the page only the part that holds both: elsewhere an advertisement may come at any time.
+  look = "window.__omarchy.landed()"
+  before = tab.js(look)
+  now = {}
+  with tab.drawing():
+    for slow in (0, 0.35, 0.35):
+      if not _carry(tab, slow):
+        break  # a dialog opened, or the page went on to another: the report says so
+      until, last = time.monotonic() + 0.9, None
+      while True:  # it may still slide into place, or be drawn anew
+        after = now = tab.js(look)
+        # What is dropped on a place need not come to lie in it: the page may only say so.
+        if now["there"] or time.monotonic() > until or how == "to" and after != before and after == last:
+          break
+        last = after
+        tab.conn.pump(0.06)
+      if now["there"] or how == "to" and after != before:
+        break
+    else:
+      if after == before:
+        raise ComputerError(f'{_q(took["item"])} did not move: the page may have no dragging there, or another way to do it, such as a menu or the keyboard')
+  return _lies(took, how, now)
+
+
+def _lies(took: dict, how: str, now: dict) -> dict:
+  return {"dragged": took["item"], how: took["place"], "there": now.get("there"), "order": now.get("order", [])}
+
+
+def _carry(tab: Tab, slow: float) -> bool:
+  """Pick the thing up, take it there and let go. Whether the page is still there and answering."""
+  mark, held, over = len(tab.conn.events), None, None
+
+  def move(x, y):
+    nonlocal held, over
+    over = {"x": x, "y": y}
+    if held is None:
+      tab.input("Input.dispatchMouseEvent", {"type": "mouseMoved", **over, "button": "left", "buttons": 1})
+      # What the browser itself would carry is handed over here, so that nothing is dragged on the person's desktop.
+      for event in tab.conn.events[mark:]:
+        if event.get("method") == "Input.dragIntercepted" and event.get("sessionId") == tab.session:
+          held = event["params"]["data"]
+          tab.input("Input.dispatchDragEvent", {"type": "dragEnter", **over, "data": held})
+    if held is not None:
+      tab.input("Input.dispatchDragEvent", {"type": "dragOver", **over, "data": held})
+
+  lies = lambda: tab.js("window.__omarchy.landed()", acts=True)["there"]
+  start = tab.js("window.__omarchy.grip()")
+  if "x" not in start:
+    raise ComputerError(f'It is covered by {_q(start["covered"])}: deal with that first, such as a cookie banner or a dialog' if start.get("covered")
+                        else "It is not shown on the page, so it cannot be dragged")
+  tab.call("Input.setInterceptDrags", {"enabled": True})
+  down = False
+  try:
+    tab.input("Input.dispatchMouseEvent", {"type": "mouseMoved", **start})
+    tab.input("Input.dispatchMouseEvent", {"type": "mousePressed", **start, "button": "left", "buttons": 1, "clickCount": 1})
+    down = True
+    tab.conn.pump(slow)  # some wait to see that it is held
+    for step in (3, 7, 12):
+      move(start["x"] + step / 2, start["y"] + step)
+    tab.conn.pump(0.03 + slow / 3)
+    at, goal = dict(over), {}
+    for _ in range(3):
+      # What it passes makes room, so where that goes now is no longer where to let go. Unless that did not do.
+      if goal and not slow and not goal["scrolled"]:
+        break
+      goal = tab.js("window.__omarchy.spot()", acts=True)
+      if "x" not in goal or abs(goal["x"] - at["x"]) + abs(goal["y"] - at["y"]) < 3:
+        break
+      steps = 16 if slow else 8
+      for n in range(1, steps + 1):
+        move(at["x"] + (goal["x"] - at["x"]) * n / steps, at["y"] + (goal["y"] - at["y"]) * n / steps)
+      at = {"x": goal["x"], "y": goal["y"]}
+      tab.conn.pump(0.04 + slow / 3)
+      if lies():
+        break
+    # Let go where the page shows it in its place. Some have it change places with what is under it at every move.
+    for nudge in (1, 0, 1):
+      if lies():
+        break
+      at = {"x": at["x"], "y": goal.get("y", at["y"]) + nudge}
+      move(**at)
+    if held is not None:
+      tab.input("Input.dispatchDragEvent", {"type": "drop", **at, "data": held})
+    tab.input("Input.dispatchMouseEvent", {"type": "mouseReleased", **at, "button": "left", "clickCount": 1})
+    down = False
+    return not tab.moved(mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading") and not tab.dialog()
+  except Interrupted:
+    return False
+  finally:
+    with contextlib.suppress(ComputerError, OSError):
+      if down and not tab.dialog():
+        tab.input("Input.dispatchMouseEvent", {"type": "mouseReleased", **(over or start), "button": "left", "clickCount": 1}, timeout=2)
+      tab.call("Input.setInterceptDrags", {"enabled": False}, timeout=2)
 
 
 def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: Confirmation) -> dict:
@@ -1031,6 +1159,13 @@ def _parser(verb: str) -> Parser:
     p.add_argument("--new-password", action="store_true", help="fill a sign-up's password field with a new password, saved in the person's keyring")
     p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
     p.add_argument("--about", help="with --confirm, what is being bought, shown to the person beside the page's total")
+  elif verb == "drag":
+    p.add_argument("control", help="what to drag, by its number from controls or its words")
+    where = p.add_mutually_exclusive_group(required=True)
+    where.add_argument("--to", help="the list or place to drop it in, by its heading, words or number")
+    where.add_argument("--before", help="the item to put it before")
+    where.add_argument("--after", help="the item to put it after")
+    p.add_argument("--confirm", action="store_true", help="ask the person to confirm this action on their desktop")
   elif verb == "card":
     p.add_argument("--use", choices=["link", "shop", "saved"], help="pay with a one-time card from Link or Shop, connected here, or with the saved card")
     p.add_argument("--forget", action="store_true", help="take the card out of the keyring")
@@ -1073,7 +1208,7 @@ def _parser(verb: str) -> Parser:
     pass
   else:
     raise Usage(f"Unknown verb {verb}")
-  if verb in ("press", "type", "key"):
+  if verb in ("press", "type", "key", "drag"):
     p.add_argument("--no-changes", action="store_true", help="skip reporting what changed on the page")
   p.add_argument("--json", action="store_true", help="print JSON, for programs")
   return p
@@ -1163,7 +1298,7 @@ def _run(verb: str, a, url: str | None):
       raise ComputerError("The agent's browser did not close")
     return {"quit": "closed"}, a.json
   conn = Connection(start=verb == "open")
-  report = verb in ("press", "type", "key") and not a.json and not a.no_changes
+  report = verb in ("press", "type", "key", "drag") and not a.json and not a.no_changes
   if verb == "open":
     if not a.new_tab:
       tab = Tab(conn, navigating=True)
@@ -1207,7 +1342,7 @@ def _run(verb: str, a, url: str | None):
       conn.pump(0.05)
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
-  before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key") else set()
+  before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key", "drag") else set()
   dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
   if verb == "dialog":
     if not dialog:
@@ -1251,7 +1386,8 @@ def _run(verb: str, a, url: str | None):
       conn.sock.close()
   if verb == "read":
     return tab.js(f"window.__omarchy.text({a.limit})"), a.json
-  if verb in ("press", "type", "key"):
+  if verb in ("press", "type", "key", "drag"):
+    text = None
     if verb == "press":
       if a.enter and a.text is None:
         raise Usage("--enter goes with --text")
@@ -1275,6 +1411,12 @@ def _run(verb: str, a, url: str | None):
           result = {"pressed": _click(tab, n, confirmation, watch.restart if watch and a.confirm else None, a.about)}
         else:
           result = fill(tab, n, text, a.enter, confirmation)
+      elif verb == "drag":
+        how = next(h for h in ("to", "before", "after") if getattr(a, h) is not None)
+        result = _drag(tab, a.control, getattr(a, how), how, Confirmation(a.confirm))
+        if not watch:  # it may still slide into place, where it cannot be taken up again
+          with contextlib.suppress(ComputerError, Interrupted):
+            tab.js("window.__omarchy.settle(150, 800)", timeout=3, acts=True)
       elif verb == "type":
         if _secret_focused(tab):  # looked at after the report's snapshot, which a page can answer by moving focus
           raise ComputerError(SECRET_FOCUS)
@@ -1371,6 +1513,16 @@ def _changes(c: dict) -> list:
   return lines
 
 
+def lies(r: dict) -> str:
+  """Where what was dragged lies now."""
+  how = next(h for h in ("to", "before", "after") if h in r)
+  place = f'{"in" if how == "to" else how} {_q(r[how])}'
+  said = (f'{_q(r["dragged"])} is already {place}' if r.get("already") else f'{_q(r["dragged"])} is now {place}' if r["there"]
+          else f'{_q(r["dragged"])} was dropped there' if how == "to" else f'{_q(r["dragged"])} was dragged, but is not {place}')
+  order = r["order"] if r["there"] or how != "to" else []
+  return said + (f'. The order there: {", ".join(f"{n}. {what}" for n, what in enumerate(order, 1))}' if 1 < len(order) <= 20 else "")
+
+
 def render(verb: str, r: dict) -> str:
   if verb == "shop":
     from . import offers
@@ -1420,6 +1572,8 @@ def render(verb: str, r: dict) -> str:
         lines.append(r["note"])
   elif verb == "type":
     lines.append(f"typed {r['typed']} characters")
+  elif verb == "drag":
+    lines.append(lies(r))
   elif verb == "key":
     lines.append(f"sent {' '.join(r['keys'])}")
   if r.get("changes"):

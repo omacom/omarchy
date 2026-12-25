@@ -110,6 +110,8 @@ def _parse(line: str) -> dict | None:
   if not match:
     return None
   verb, rest = match[1].lower(), match[2].strip()
+  if verb in ("done", "ask") and rest[:1] == '"' and not re.fullmatch(QUOTED, rest, re.S):
+    return {"verb": verb, "text": rest}  # a sentence that begins with a name in quotes
   if verb in ("done", "ask", "key", "window", "read"):
     return {"verb": verb, "text": _unquote(rest)}
   if verb == "press" and _is_keys(rest := re.sub(r"^keys?\s+", "", rest, flags=re.I)):

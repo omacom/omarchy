@@ -201,7 +201,17 @@
     if (tag(el) === "input" && WRITTEN[el.type]) s.push(WRITTEN[el.type])
     if (secret(el)) s.push("secret")
     if (newsletter(el)) s.push("newsletter")
+    if (!typed(el) && carries(el)) s.push("draggable")
     return s
+  }
+
+  // Whether a control is what its page lets one drag: it says so, or has the hand that does. Of a card that holds several
+  // controls, the first.
+  const grabs = el => el.getAttribute("draggable") === "true" || /drag|sort/i.test(el.getAttribute("aria-roledescription") || "") || /^(-webkit-)?(grab|move)$/.test(getComputedStyle(el).cursor)
+  const carries = el => {
+    if (grabs(el)) return true
+    const card = el.closest("[draggable=true]")
+    return !!card && card.querySelector(CONTROLS) === el
   }
 
   const box = el => {
@@ -239,8 +249,8 @@
   const pressable = el => {
     if (/^(html|body|main|form|label|svg|script|style|option|iframe)$/i.test(el.tagName) || el.ownerSVGElement || el.childElementCount > 8) return false
     if (el.getAttribute("role") === "gridcell") return !el.querySelector(CONTROLS) && !!clean(el.innerText)
-    const own = el.hasAttribute("onclick")
-    if (!own && (getComputedStyle(el).cursor !== "pointer" || el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) return false
+    const own = el.hasAttribute("onclick") || el.getAttribute("draggable") === "true", hand = getComputedStyle(el).cursor
+    if (!own && (!/^(pointer|grab|move)$/.test(hand) || el.parentElement && getComputedStyle(el.parentElement).cursor === hand)) return false
     const said = clean(el.innerText)
     return said.length > 0 && said.length <= 120 && !el.closest(`${CONTROLS}, label`) && !el.querySelector(CONTROLS)
   }
@@ -381,7 +391,191 @@
     return found.size <= 3 ? [...found.values()].join(" \u00b7 ") : ""
   }
 
+  const first = el => cut(clean((el.innerText || "").split("\n").map(clean).find(line => /[\p{L}\p{N}]/u.test(line)) || name(el)).replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, ""), 60)
+  const kin = (a, b) => a !== b && a.tagName === b.tagName && (a.getAttribute("class") || "").split(" ")[0] === (b.getAttribute("class") || "").split(" ")[0]
+  const parted = el => [...el.children].filter(box)
+
+  // What on the page goes by some words, or by a control's number: a control, a heading with its count behind it, a part
+  // that is labelled so, or plain words.
+  const called = (said, but) => {
+    if (typeof said === "number") return [element(said)].filter(Boolean)
+    const wanted = clean(said).toLowerCase(), found = [[], []]
+    const every = function* (root) {
+      for (const el of root.querySelectorAll("*")) {
+        yield el
+        if (el.shadowRoot) yield* every(el.shadowRoot)
+        else if (inside(el) && box(el)) yield* every(inside(el))
+      }
+    }
+    for (const el of every(document)) {
+      if (/^(script|style|option|html|body)$/i.test(el.tagName) || but && within(el, but)) continue
+      const label = clean(el.getAttribute("aria-label")), text = label || (el.textContent.length < 400 ? clean(el.innerText ?? "") : "")
+      if (!text || text.length > wanted.length + 12) continue
+      const own = el.childElementCount ? clean([...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : "").join(" ")) : ""  // beside a handle, say
+      const words = text.toLowerCase(), reads = words === wanted || own.toLowerCase() === wanted || clean(el.innerText).toLowerCase() === wanted
+      if (!reads && !(words.startsWith(wanted) && /^[\s\d()/·:.,-]+$/.test(words.slice(wanted.length)))) continue
+      if (box(el)) found[reads ? 0 : 1].push(el)
+    }
+    const hits = found[0].length ? found[0] : found[1]
+    return hits.filter(el => !hits.some(other => other !== el && within(other, el)))
+  }
+
+  // The card or line of a list that a thing on it stands for: what is dragged as one.
+  const item = (el, but) => {
+    const own = el.closest("[draggable=true], [data-rbd-draggable-id], [data-rfd-draggable-id]")
+    if (own && !(but && within(but, own))) return own
+    if (grabs(el) && /[\p{L}\p{N}]/u.test(el.innerText || "")) return el
+    let at = el
+    for (; at.parentElement && at.parentElement !== at.ownerDocument.body; at = at.parentElement) {
+      const up = at.parentElement
+      if (at.matches("li, tr, [role=listitem], [role=row]") || [...up.children].some(other => kin(other, at) && box(other) && clean(other.innerText))) break
+      if (but && within(but, up) || [...up.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading]")].some(h => !within(h, at) && !within(at, h))) break
+    }
+    return at
+  }
+
+  // The part around a place that the thing dragged is not in, such as one list of a board, or a line of the same list.
+  const part = (place, from) => {
+    let at = place
+    while (at.parentElement && !within(from, at.parentElement)) at = at.parentElement
+    return at
+  }
+
+  // Whether a thing is in the list of a heading already: nothing around the two of them has another heading like it.
+  const under = (it, to) => {
+    if (within(it, to)) return true
+    if (!to.matches("h1, h2, h3, h4, h5, h6, [role=heading]")) return false
+    let up = it.parentElement
+    while (up && !within(to, up)) up = up.parentElement
+    if (!up || up === up.ownerDocument.body) return false
+    const cards = parted(it.parentElement).filter(e => e === it || kin(e, it))
+    return ![...up.querySelectorAll(to.tagName)].some(e => e !== to && box(e) && !cards.some(card => within(e, card)))
+  }
+
+  // A line that can be dragged, where no control says so: many have only a mark to hold them by.
+  const loose = () => {
+    for (const el of document.querySelectorAll("body *")) {
+      if (!handle(el) || !box(el) || box(el).width > innerWidth / 2) continue
+      const it = item(el)
+      if (/[\p{L}\p{N}]/u.test(it.innerText || "") && [...it.parentElement.children].some(other => kin(other, it) && box(other))) return first(it)
+    }
+  }
+  const handle = el => grabs(el) || /(^|[-_ ])(handle|grip)/i.test(el.getAttribute("class") || "") && !/resiz/i.test(el.getAttribute("class"))
+
+  const middle = r => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+  // Whether a list runs across rather than down.
+  const across = (a, b) => !!a && !!b && Math.abs(a.top - b.top) < Math.min(a.height, b.height) / 2
+
   window.__omarchy = {
+    // Take hold of a thing to drag it "to" a place, or "before" or "after" another: which it is, or why it cannot be.
+    take: (said, place, how) => {
+      const from = called(said)
+      const which = hits => hits.slice(0, 20).map(el => describe(el, true))
+      if (from.length !== 1) return { error: from.length ? "several" : "none", what: said, count: from.length, which: which(from) }
+      let to = called(place, from[0])
+      // The top or the end of the list it is in.
+      if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)\b/i.test(place)) {
+        const it = item(from[0]), line = parted(it.parentElement).filter(e => e === it || kin(e, it)), top = /top|start|begin|first/i.test(place)
+        const end = line.at(top ? 0 : -1)
+        if (line.length > 1) [to, how, place] = [[end === it ? line.at(top ? 1 : -2) : end], top ? "before" : "after", null]
+      }
+      if (to.length > 1 && how === "to") {
+        const heads = to.filter(el => el.matches("h1, h2, h3, h4, h5, h6, [role=heading]"))
+        const parts = to.filter(el => el.hasAttribute("aria-label") && !el.matches(CONTROLS) && clean(el.innerText) !== clean(place))
+        if (parts.length === 1 || heads.length === 1) to = parts.length === 1 ? parts : heads
+      }
+      if (!to.length && called(place).length) return { error: "same" }
+      if (to.length !== 1) return { error: to.length ? "several" : "none", what: place, count: to.length, which: which(to) }
+      if (from[0].ownerDocument !== to[0].ownerDocument) return { error: "apart", what: said, place }
+      const it = item(from[0], to[0])
+      if (within(to[0], it)) return { error: "same" }
+      // The head of a column stands for the cell under it, in the line the thing is in.
+      const head = how === "to" && to[0].closest("th, [role=columnheader]"), line = it.closest("tr, [role=row]")
+      if (head && line && head.parentElement !== line && head.closest("table, [role=grid]") === line.closest("table, [role=grid]"))
+        to = [line.children[[...head.parentElement.children].indexOf(head)] || to[0]]
+      const drag = state.drag = { it, to: to[0], how, said: clean(it.innerText), name: typeof said === "string" && /[\p{L}\p{N}]/u.test(it.innerText || "") ? first(it) : name(from[0]), from: from[0], place: typeof place === "string" ? place : first(to[0]) }
+      const zone = part(to[0], it)
+      drag.around = it.parentElement
+      while (!within(to[0], drag.around)) drag.around = drag.around.parentElement
+      drag.zone = [zone, zone.parentElement, [...zone.parentElement.children].indexOf(zone)]
+      return { item: drag.name, place: drag.place, how, label: name(to[0]), dragged: name(from[0]), there: how === "to" ? under(it, to[0]) : window.__omarchy.landed().there }
+    },
+
+    // Where to press to pick it up.
+    grip: () => {
+      const { it, from } = state.drag
+      getSelection().removeAllRanges()  // which the browser would drag in its place
+      if (!it.isConnected || !box(it)) return { gone: true }
+      const handles = [from, ...it.querySelectorAll("*")].filter(el => within(el, it) && box(el) && handle(el))
+      const held = handles.find(el => el !== it) || (handles.length || grabs(it) ? it : from)
+      if (!within(at(...Object.values(middle(box(held)))), it)) bring(held)
+      const spots = held === it ? [middle(box(it)), ...[from, it].flatMap(el => { const r = box(el); return r ? [middle(r), { x: r.left + 6, y: r.top + 6 }] : [] })] : [middle(box(held))]
+      const clear = spots.find(({ x, y }) => { const hit = at(x, y); return within(hit, it) && (held !== it || !hit.closest("input, select, textarea, button") || hit.closest("button") === it) }) || spots.find(({ x, y }) => within(at(x, y), it))
+      const over = at(...Object.values(spots[0])), above = over && (over.closest(CONTROLS) || over)
+      return state.drag.start = clear || { covered: over && !within(it, over) ? cut(name(above) || tag(above)) : "" }
+    },
+
+    // Where to let go of it, as the page stands now, which moves its things about meanwhile.
+    spot: () => {
+      const { it, to, how, start } = state.drag
+      if (!to.isConnected) return { gone: true }
+      const lie = part(to, it), line = parted(it.parentElement || it), seen = r => r && r.top + r.height / 2 > 0 && r.top + r.height / 2 < innerHeight && r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth
+      let el = to, where = [0.5, 0.5], room = null, straight = ""
+      if (how === "to") {
+        // One list of a board is dropped on behind what it holds. Its heading often is not part of what takes things.
+        const held = [...lie.querySelectorAll("*")].filter(e => box(e) && (kin(e, it) || e.matches("[draggable=true]")) && !within(to, e))
+        const list = held.length ? held[0].parentElement : [...lie.querySelectorAll("*")].find(e => kin(e, it.parentElement) && box(e)) || lie
+        const heads = to.matches("h1, h2, h3, h4, h5, h6, [role=heading], header *") || held.length > 0 || kin(list, it.parentElement) || clean(lie.getAttribute("aria-label")) === state.drag.place
+        if (heads && lie !== to) {
+          const last = held.filter(e => e.parentElement === list).at(-1), r = box(list), b = last && box(last)
+          el = last || list
+          if (b && r.bottom - b.bottom > 16) room = { x: b.left + b.width / 2, y: b.bottom + Math.min(24, (r.bottom - b.bottom) / 2) }
+          else if (b) where = [0.5, 0.8]
+          else if (!within(to, list)) where = [0.5, 0.5]
+          else room = { x: r.left + r.width / 2, y: Math.min(r.bottom - 4, (box(to)?.bottom ?? r.top) + 30) }
+        }
+      } else {
+        let other = lie
+        if (lie.parentElement !== it.parentElement) for (let up = to; up && up !== lie; up = up.parentElement) if (kin(up, it)) { other = up; break }
+        el = other
+        const now = line.indexOf(it), then = line.indexOf(other), flat = line.length > 1 && across(box(line[0]), box(line[1]))
+        let late = how === "after"
+        if (then >= 0 && now >= 0) {
+          // What takes the place of another moves it up or down, by which side it comes from: so onto the one next to where
+          // it goes that it reaches first.
+          if (now < then && how === "before") { el = line[then - 1]; late = true }
+          else if (now > then && how === "after") { el = line[then + 1]; late = false }
+        }
+        where = flat ? [late ? 0.8 : 0.2, 0.5] : [0.5, late ? 0.8 : 0.2]
+        // Straight along the list, as a hand does: some lose what strays from its line.
+        if (then >= 0 && now >= 0) straight = flat ? "y" : "x"
+      }
+      const scrolled = !seen(box(el))
+      if (scrolled) { bring(el); room = null }
+      const r = box(el)
+      if (!seen(r)) return { gone: true }
+      const spot = room || { x: r.left + r.width * where[0], y: r.top + r.height * where[1] }
+      if (straight === "x" && start.x > r.left && start.x < r.right) spot.x = start.x
+      if (straight === "y" && start.y > r.top && start.y < r.bottom) spot.y = start.y
+      // Of one that is taller than what is shown of the page, the part that is.
+      return { x: Math.min(Math.max(spot.x, 4), innerWidth - 4), y: Math.min(Math.max(spot.y, 4), innerHeight - 4), scrolled }
+    },
+
+    // Where it came to lie, on a page that may have drawn it anew.
+    landed: () => {
+      const drag = state.drag, says = drag.around.isConnected ? clean(drag.around.innerText) : null, again = (was, said) => was.isConnected && box(was) ? was : [...document.querySelectorAll(was.tagName)].find(e => box(e) && clean(e.innerText) === said)
+      const it = again(drag.it, drag.said), to = drag.to.isConnected && box(drag.to) ? drag.to : called(drag.place, it)[0]
+      if (!it || !to) return { there: null, order: [], at: [], says }
+      drag.it = it
+      drag.to = to
+      const line = parted(it.parentElement).filter(e => e === it || kin(e, it)).sort((a, b) => { const p = box(a), q = box(b); return across(p, q) ? p.left - q.left : p.top - q.top })
+      const order = line.map(first), now = line.indexOf(it), other = line.findIndex(e => e !== it && within(to, e))
+      const r = box(it), lies = { order, says, at: [Math.round(r.left + scrollX), Math.round(r.top + scrollY)] }
+      if (drag.how !== "to") return { there: other >= 0 && now === other + (drag.how === "before" ? -1 : 1), ...lies }
+      const [zone, around, nth] = drag.zone, place = zone.isConnected ? zone : around.isConnected ? around.children[nth] : null
+      return { there: place ? within(it, place) : null, ...lies }
+    },
+
     order: () => ({ site: location.host, shop: cut(clean(document.querySelector("meta[property='og:site_name']")?.content) || location.host), total: orderTotal() }),
     lines: () => (document.body?.innerText || "").split("\n").map(clean).filter(Boolean),
     // Holds a password made for the person, whatever the page turns its field into.
@@ -494,7 +688,7 @@
         if (rows.get(el)) d.trail = [`row:${rows.get(el)}`]
         return d
       })
-      return { ...window.__omarchy.page(), controls: out, above, below, truncated }
+      return { ...window.__omarchy.page(), controls: out, above, below, truncated, ...(all && !out.some(e => e.states?.includes("draggable")) ? { drags: loose() } : {}) }
     },
 
     // All of a page at once, as it is told to a model.

@@ -1483,6 +1483,32 @@ pilot._do(pilot._parse('fill "Answer" = "Receipts"'))
 pilot._do(pilot._parse('press "OK"'))
 assert run("read")["title"] == "Receipts"
 
+# A card is dragged to a list by its heading, and a line of a list to its place, by the browser's own dragging or the page's.
+pilot, seen = told("""<style>section{display:inline-block;vertical-align:top;width:150px;height:200px}</style>""" + "".join(f"<section><h2>{n} (1)</h2><div draggable=true>{c}</div></section>" for n, c in (("Doing", "Badges"), ("Done", "Office")))
+  + """<script>let d; ondragstart = e => { d = e.target; e.dataTransfer.setData('text', 'x') }; ondragover = e => e.preventDefault()
+  ondrop = e => { const s = e.target.closest('section'); if (s && e.dataTransfer.getData('text') == 'x') { s.append(d); document.title = 'moved' } }</script>""")
+assert "[draggable]" in seen and "drag N" in seen, seen
+said, sure = pilot._do(pilot._parse('drag "Badges" to "Done"'))
+assert sure and '"Badges" is now in "Done"' in said and "1. Office, 2. Badges" in said and run("read")["title"] == "moved", said
+SORTS = "<ul style='width:200px'>" + "".join(f"<li style='height:%dpx'><i class=handle>::</i> {n}</li>" for n in ("One", "Two", "Three", "Four")) + """</ul><script>let d
+  onmousedown = e => { d = e.target.closest('.handle')?.parentElement }; onmouseup = () => { d = null }
+  onmousemove = e => { const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('li'), l = [...document.querySelectorAll('li')]; if (d && t && t != d) l.indexOf(t) > l.indexOf(d) ? t.after(d) : t.before(d) }</script>"""
+for height in (30, 170):  # all in view, and with a way to scroll
+  pilot, seen = told(SORTS.replace("%d", str(height)))
+  assert 'such as "One"' in seen, seen
+  assert "1. Four, 2. One, 3. Two, 4. Three" in pilot._do(pilot._parse('drag "Four" before "One"'))[0]
+  assert "1. Four, 2. Two, 3. One, 4. Three" in pilot._do(pilot._parse('drag "One" after "Two"'))[0]
+  assert "already" in pilot._do(pilot._parse('drag "One" before "Three"'))[0]
+  assert "1. One, 2. Four" in pilot._do(pilot._parse('drag "One" to "top"'))[0]
+# Nothing is claimed of a page that does not drag, what is thrown away is asked about, and a check for a person stays theirs.
+html("<ul><li>Milk</li><li>Bread</li></ul><p>Trash</p><p id=ad></p><script>setInterval(() => { ad.textContent = 'Ad ' + performance.now() }, 100)</script><button>Slide to complete the puzzle</button><button>Slide to pay</button><p>Slot</p>")
+for args, says in ((("Milk", "--after", "Bread"), "did not move"), (("Milk", "--to", "Trash"), "confirmation"), (("Slide to pay", "--to", "Slot"), "confirmation"), (("Slide to complete the puzzle", "--to", "Slot"), "only the person"), (("Eggs", "--to", "Trash"), "Nothing on the page")):
+  try:
+    run("drag", *args)
+    raise AssertionError(f"{args} must not pass")
+  except ComputerError as error:
+    assert says in str(error), error
+
 # A number set out by its field is what was typed, and another number is not.
 for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "DK50 0040 0440 1162 43", True), ("1500", "150", False), ("-5", "5", False), ("1.5", "15", False), ("1.000", "1", False)):
   assert (browser._bare(typed) == browser._bare(reads)) == same, (typed, reads)

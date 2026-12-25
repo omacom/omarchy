@@ -5,6 +5,7 @@
 # omarchy:subcommand=open <url> [--new-tab] — Open a page, starting the browser if it is not running, and list its controls in view
 # omarchy:subcommand=controls [--all] [--find text] [--role role] [--limit n] — List the page's links, buttons and fields in view by number, or with --all, --find or --role the whole page's
 # omarchy:subcommand=press <number|name> [--role role] [--text text|-] [--enter] [--new-password] [--confirm [--about text]] [--no-changes] — Press a control by its number or name, fill a field or choose an option with --text, or fill a sign-up with a password it makes and saves
+# omarchy:subcommand=drag <number|words> --to place | --before item | --after item [--confirm] [--no-changes] — Drag a card or a line of a list to a list or place, or before or after another item, and say where it lies then
 # omarchy:subcommand=shop <query> | --order n [--quantity n] [--confirm] — Search every Shopify store at once for a product, or buy an offer it listed: through the person's Shop account on their approval, or else by opening its filled checkout
 # omarchy:subcommand=download <number|name> [--folder name] [--timeout seconds] [--confirm] — Press a download control and report the saved path and size
 # omarchy:subcommand=type <text|-> [--no-changes] — Type text where the page's focus is

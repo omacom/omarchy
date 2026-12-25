@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from . import browser, offers, workspace
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
-from .pilot import _q, _same, _unquote, _unremarked
+from .pilot import QUOTED, _aimed, _q, _same, _unquote, _unremarked
 from .text import begins
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
@@ -17,10 +17,18 @@ MOST_CONTROLS = 160
 MOST_SAID = 1600  # characters of a page's words told at once
 MENU = 12  # links on a page that were on the one before, from which on they are its site's menu and not listed again
 PERSON_WAIT = 600  # seconds for the person to answer a site's check
-WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order)\b\s*:?\s*(.*?)[`]?$", re.I)
+WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order|drag)\b\s*:?\s*(.*?)[`]?$", re.I)
 
 # Such a step right behind a remark on its line, as in First the password.password 4 "Password".
 WEB_JOINED = re.compile(r'[.!?\u2026:]\s*((?:open|find)\s+"[^"]*"|(?:password|buy)\s+\d+\s+".*)$', re.I | re.S)
+
+# One side of a drag: a control's number, its name, or both.
+SIDE = rf'(?:\d+(?:\s+[a-z ]*?{QUOTED})?|[a-z ]*?{QUOTED})(?:\s+in\s+{QUOTED})?'
+DRAG = re.compile(rf'^({SIDE})\s+(?:to\s+)?(to|into|onto|in|on|before|above|after|below|under|behind)\s+({SIDE})$', re.I | re.S)
+HOWS = {"before": "before", "above": "before", "after": "after", "below": "after", "under": "after", "behind": "after"}
+# Told only where there is something to drag, since a small model tries what it reads.
+DRAGS = re.compile(r"\bdrag(?:ging|gable)?\b", re.I)
+DRAG_HINT = 'Things can be dragged here: drag N "name" before "other item", or after it, or to a list or place, as in drag N "name" to "top"'
 
 WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").replace(
   'window "title"\n', 'password N "name"\nbuy N "name" = "what is bought"\nfind "text"\nopen "address"\nback\n').replace(
@@ -132,6 +140,7 @@ class WebPilot(Pilot):
     self.ends = {}  # how often a page came with more at its end
     self.behind = []  # the tabs that links have opened others from
     self.read = ""  # the page's text when last read
+    self.drags = False  # whether the page has things to drag
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
   def _entries(self) -> dict:
@@ -153,6 +162,10 @@ class WebPilot(Pilot):
       return {**(parse(f"fill {rest}") or {}), "verb": "buy"}
     if verb == "password":
       return {**(parse(f"press {rest}") or {}), "verb": "password"}
+    if verb == "drag":
+      if not (sides := DRAG.match(rest)):
+        return {"verb": verb, "error": 'Write drag N "name" to "place", or before "other item", or after "other item"'}
+      return {**_aimed("press", sides[1]), "verb": verb, "how": HOWS.get(sides[2].lower(), "to"), "place": _aimed("press", sides[3])}
     if verb == "order":
       if not (which := OFFER.match(rest)):
         return {"verb": verb, "error": "Write order N x how many, with the number of an offer"}
@@ -226,6 +239,9 @@ class WebPilot(Pilot):
     if page.get("truncated"):
       lines.append('The page has more controls: write find "text" for one not shown')
     text = page["text"] if "text" in page else self._text()
+    self.drags = bool(page.get("drags") or any("draggable" in e.get("states", []) for e in self.entries.values()) or DRAGS.search(text))
+    if self.drags:
+      lines.append(DRAG_HINT + (f', by its words, such as {_q(page["drags"])}' if page.get("drags") else ""))
     self.unwelcome = (urlsplit(self.url).hostname or "This page") if len(text) < 1500 and UNWELCOME.search(text) else None
     if words := self._news(text):
       lines += ["it says:", *words]
@@ -365,7 +381,8 @@ class WebPilot(Pilot):
         return self._step(step)
       wanted = step["text"].casefold()
       said = [line for raw in self._text().splitlines() if wanted in (line := " ".join(raw.split())).casefold()]
-      return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:5])]), False
+      return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:5]),
+                        *(["To drag what is no control, give its words alone, as the page has them"] if said and self.drags else [])]), False
     if verb == "shop":
       found = self._act("shop", ["--", step["text"]])
       return found["text"] + ("\nwrite order N x 1 to take one of offer N to its checkout" if found["result"]["offers"] else ""), False
@@ -381,6 +398,8 @@ class WebPilot(Pilot):
       return (bought["text"] if "placed" in bought["result"] else self._look("its checkout opened, now on page", bought["result"])), False
     if verb == "key":
       return self._told(self._act("key", [step["text"]] if step["text"] else []), {}, (self._state(), "key", step["text"]))
+    if verb == "drag":
+      return self._drag(step)
     entry = self._find(step)
     n, states = entry["n"], set(entry.get("states", []))
     if "disabled" in states and verb != "buy":  # which may wait for the card that buy fills in
@@ -437,6 +456,34 @@ class WebPilot(Pilot):
     self._once(key, "That step")
     args = [str(n)] + ([f'--text={step["text"]}', "--enter"] if verb == "enter" else [])
     return self._told(self._act("press", args), entry, key)
+
+  def _drag(self, step: dict) -> tuple:
+    """Drag one thing to another. Neither has to be a control: a list has only its heading, and many a line only its words."""
+    def side(said):
+      try:
+        return str(self._find({"verb": "drag", **said})["n"])
+      except ComputerError:
+        if said["name"] is None or said["row"] or sum(_same(e["name"], said["name"]) for e in self.entries.values()) > 1:
+          raise
+        return said["name"]
+    what, place = side({k: step[k] for k in ("n", "name", "row")}), side(step["place"])
+    try:
+      answer = self._act("drag", [" " + what if what.startswith("-") else what, f'--{step["how"]}={place}'])
+    except ComputerError as error:
+      if not (which := error.details.get("candidates")):
+        raise
+      raise ComputerError("\n".join([f"{error}, from first to last on the page", *self._lines(set(self._take(which)))])) from None
+    result = answer["result"]
+    said = browser.lies(result)
+    if result.get("already"):
+      return said, True
+    told, _ = self._told(answer, {}, (self._state(), "drag", what, place))
+    self._caught_up(True)
+    changes = result.get("changes") or {}
+    went = "dialog" in changes or changes.get("navigated") or changes.get("moved") or result.get("opened")
+    if told.startswith("it went through"):
+      return said, bool(result["there"])
+    return f"{said}\n{told}", bool(result["there"]) and not went
 
   def _edit(self, n: int, entry: dict, text: str) -> str:
     """Write in what is only words until it is pressed, such as a cell of a table or a title."""

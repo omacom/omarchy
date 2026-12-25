@@ -793,6 +793,7 @@ for wrong, why in (('press 2 "Save"', '"Save" is 1'), ('press 3 "Wi-Fi"', "write
   assert not result["done"], wrong
 flight, result = fly('check 3 "Wi-Fi" on\ndone: on')
 assert not flight.runner.sent and result["done"], "a check box that is on already is left alone"
+assert pilot.parse('done: "Bob" is gone now')["text"] == '"Bob" is gone now' and pilot.parse('done: "Bob"')["text"] == "Bob"
 flight, result = fly('press 5 "Remove" in "Bob"\npress 5 "Remove" in "Bob"', "done: ok")
 assert len(flight.runner.sent) == 1 and "already done" in flight.messages[-1]["content"], flight.messages
 # On a keypad every button goes by name: a small model takes another button's number for a digit.
