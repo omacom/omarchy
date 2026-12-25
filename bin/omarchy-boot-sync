@@ -807,22 +807,32 @@ render_secure_boot_entries() {
     done <<<"$sorted"
   done
 
-  # Determine fallback signed kernel (either last successfully published live
-  # image or existing previous link) and publish it BEFORE rotating state.
+  # Rebuilding the same kernel must not displace an older working kernel.
+  # A second update before reboot can remove the rebuilt kernel's modules.
   last_pub=$(state_get "last_signed_$preferred")
-  next_prev=$(previous_image "$preferred")
-  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && verify_signed_efi "$(image_signed_vmlinuz "$last_pub")"; then
-    next_prev=$last_pub
+  local previous candidates live_kver
+  live_kver=$(image_get "$live" KVER)
+  previous=$(previous_image "$preferred")
+  if [[ -n $last_pub && -n $previous && $(image_get "$last_pub" KVER) == "$live_kver" && $(image_get "$previous" KVER) != "$live_kver" ]]; then
+    candidates=("$previous" "$last_pub")
+  else
+    candidates=("$last_pub" "$previous")
   fi
-  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && verify_signed_efi "$(image_signed_vmlinuz "$next_prev")"; then
+  next_prev=""
+  for image in "${candidates[@]}"; do
+    [[ -n $image && $image != "$live" ]] || continue
+    kver=$(image_get "$image" KVER)
+    [[ -n $kver && -f $(live_root)/usr/lib/modules/$kver/modules.builtin ]] || continue
+    verify_signed_efi "$(image_signed_vmlinuz "$image")" || continue
+    next_prev=$image
     publish_type1_image "$ns" "$next_prev"
     wanted_img[$next_prev]=1
-    kver=$(image_get "$next_prev" KVER)
     conf_name=$(type1_conf_name "$ns" "$next_prev" "previous")
     publish_type1_conf "$ns" "$next_prev" "previous" "Omarchy (previous)" "$kver" "$(cmdline_with_secure_boot "$(image_get "$next_prev" CMDLINE)")"
     wanted_conf[$conf_name]=1
     entries+=("$(printf 'omarchy-previous	%s	Omarchy (previous — %s)' "$conf_name" "$kver")")
-  fi
+    break
+  done
 
   printf '%s
 ' "${entries[@]}" | sort >"$STORE/entries.new"
@@ -850,7 +860,7 @@ render_secure_boot_entries() {
   # Commit fallback rotation and cleanup only when not staging a deferred/override transition.
   if [[ -z $MODE_OVERRIDE ]]; then
     if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
-      if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]]; then
+      if [[ -n $next_prev ]]; then
         mkdir -p "$STORE/previous"
         ln -sfn "../images/$next_prev" "$STORE/previous/.$preferred.new"
         mv -T "$STORE/previous/.$preferred.new" "$STORE/previous/$preferred"
@@ -877,6 +887,12 @@ render_secure_boot_entries() {
         log "removed $(basename "$file")"
       fi
     done
+    # Release the module pin only after the entry is gone, including any one-shot.
+    if [[ -n $previous && -z $next_prev && ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" && ! -e $BOOT/loader/entries/$(type1_conf_name "$ns" "$previous" previous) ]]; then
+      sync "$BOOT/loader/entries"
+      rm -f "$STORE/previous/$preferred"
+      sync "$STORE/previous"
+    fi
     for file in "$BOOT"/omarchy-"$ns"/*; do
       [[ -e $file ]] || continue
       if [[ -z ${wanted_img[$(basename "$file")]:-} ]]; then

@@ -45,7 +45,7 @@ add_image() {
 install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
-  touch "$1/usr/lib/modules/$3/.owned"
+  touch "$1/usr/lib/modules/$3/"{.owned,modules.builtin}
 }
 
 # A snapshot of a root, pinned to an image.
@@ -363,7 +363,7 @@ add_image live2 linux-omarchy 7.3
 mark_signed live2
 ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.3
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
@@ -387,6 +387,36 @@ printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 printf 'not-a-valid-ca\n' >"$test_tmp/bad-ca.pem"
 ! TEST_CA_PEM="$test_tmp/bad-ca.pem" run_sb_sync sync >/dev/null 2>&1 || fail "tampered CA PEM refused at runtime"
 pass "omarchy-boot-sync refuses a tampered CA certificate at runtime"
+
+# The previous entry boots the live root, so an upgrade past a kernel whose
+# modules are gone keeps the older one that still has them, and offers none
+# once those are gone too.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+run_sb_sync sync >/dev/null
+modules=$test_tmp/top/@/usr/lib/modules
+fallback=$test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf
+rm "$modules/7.2/.owned"
+for image in update rebuild upgrade; do
+  kver=7.3
+  if [[ $image == "upgrade" ]]; then
+    kver=7.4
+    rm -rf "$modules/7.3"
+    mkdir -p "$modules/7.3/build"
+  fi
+  add_image "$image" linux-omarchy "$kver"
+  mark_signed "$image"
+  ln -sfn "../images/$image" "$test_tmp/store/current/linux-omarchy"
+  install_kernel "$test_tmp/top/@" linux-omarchy "$kver"
+  run_sb_sync sync >/dev/null
+  grep -Fxq "version 7.2" "$fallback" ||
+    fail "$image keeps the previous kernel with modules" "$(cat "$test_tmp/store/entries")"
+done
+rm -rf "$modules/7.2"
+run_sb_sync sync >/dev/null
+[[ ! -e $fallback && ! -L $test_tmp/store/previous/linux-omarchy ]] && ! grep -q '^omarchy-previous' "$test_tmp/store/entries" ||
+  fail "no previous entry without its modules" "$(cat "$test_tmp/store/entries")"
+pass "the previous entry only offers a kernel that still has its modules"
 
 # Snapshots: signed snapshot publishes as Type 1; unsigned snapshot is omitted.
 new_sb_machine
