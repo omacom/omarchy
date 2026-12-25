@@ -1236,6 +1236,152 @@ check(
   and collectors.claude_code_endpoint("http://127.0.0.1:4000") == "local",
 )
 
+# The shared Claude Code scan index appends per-change frames to a sidecar
+# .delta journal instead of rewriting the full base snapshot on every refresh.
+claude_idx_home = home / "claude-delta"
+claude_idx_proj = claude_idx_home / "projects" / "demo"
+claude_idx_proj.mkdir(parents=True)
+claude_idx_file = collectors.claude_code_index_path(claude_idx_home / "projects")
+claude_delta_file = claude_idx_file.with_name(claude_idx_file.name + ".delta")
+
+
+def claude_snapshot(owner, idx):
+  rows, complete = collectors.claude_code_usage(owner, claude_idx_home / "projects", idx, "")
+  stats = collectors.Stats()
+  for row in rows:
+    stats.add_row(row, row.model)
+  return stats.snapshot(), complete
+
+
+t_main = claude_idx_proj / "main.jsonl"
+t_drop = claude_idx_proj / "drop.jsonl"
+t_main.write_text("".join(json.dumps(line) + "\n" for line in [
+  claude_prompt("p1", "s1"),
+  claude_reply("m1", "claude-sonnet-4-5", 100, "s1"),
+  claude_prompt("p2", "s1"),
+  {**claude_prompt("p3", "s1"), "message": {"role": "user", "content": "/model"}},
+]))
+t_drop.write_text(json.dumps(claude_reply("m-drop", "claude-opus-4-6", 50, "s-drop")) + "\n")
+
+initial_claude = claude_snapshot("claude", claude_idx_file)
+base_before = claude_idx_file.stat()
+check(
+  "an unchanged Claude Code refresh leaves the index untouched and matches an uncached scan",
+  initial_claude == claude_snapshot("claude", None)
+  and claude_snapshot("claude", claude_idx_file) == initial_claude
+  and claude_idx_file.stat().st_ino == base_before.st_ino
+  and claude_idx_file.stat().st_mtime_ns == base_before.st_mtime_ns
+  and not claude_delta_file.exists(),
+)
+
+# Appending a streamed update, local-command cancellation, routed reply,
+# cost-state line, and deleting another transcript appends only a delta
+# frame and keeps the base snapshot inode and mtime unchanged.
+with t_main.open("a") as handle:
+  for line in [
+    {"type": "assistant", "timestamp": stamp, "sessionId": "s1", "requestId": "r-m1",
+     "message": {"id": "m1", "role": "assistant", "model": "claude-sonnet-4-5",
+                 "usage": {"input_tokens": 100, "output_tokens": 45}}},
+    {"type": "user", "parentUuid": "p3", "timestamp": stamp, "sessionId": "s1",
+     "message": {"role": "user", "content": "<local-command-stdout>ok</local-command-stdout>"}},
+    claude_reply("m2", "glm-4.6", 200, "s1"),
+    {"type": "cost-state", "startTime": "lin-1", "sessionId": "s1",
+     "modelUsage": {"claude-sonnet-4-5[1m]": {"inputTokens": 350, "outputTokens": 60}}},
+    claude_prompt("p4", "s1"),
+  ]:
+    handle.write(json.dumps(line) + "\n")
+t_drop.unlink()
+
+appended_claude = claude_snapshot("claude", claude_idx_file)
+appended_zai = claude_snapshot("zai", claude_idx_file)
+base_after = claude_idx_file.stat()
+check(
+  "an incremental Claude Code change appends a delta frame without rewriting the base snapshot",
+  appended_claude == claude_snapshot("claude", None)
+  and appended_zai == claude_snapshot("zai", None)
+  and base_after.st_ino == base_before.st_ino
+  and base_after.st_mtime_ns == base_before.st_mtime_ns
+  and claude_delta_file.is_file()
+  and claude_delta_file.stat().st_mode & 0o777 == 0o644,
+  json.dumps({"claude": appended_claude, "zai": appended_zai, "delta_exists": claude_delta_file.exists()}),
+)
+
+streamed_reply = claude_reply("m2", "glm-4.6", 200, "s1")
+streamed_reply["message"]["usage"]["output_tokens"] = 21
+with t_main.open("a") as handle:
+  handle.write(json.dumps(streamed_reply) + "\n")
+streamed_zai = claude_snapshot("zai", claude_idx_file)
+streamed_delta = claude_delta_file.stat()
+check(
+  "successive Claude Code frames replay a streamed reply and its prompt answer without rewriting the cache",
+  streamed_zai != appended_zai
+  and claude_snapshot("zai", claude_idx_file) == streamed_zai == claude_snapshot("zai", None)
+  and claude_idx_file.stat().st_ino == base_before.st_ino
+  and claude_delta_file.stat().st_mtime_ns == streamed_delta.st_mtime_ns,
+)
+
+# A legacy v12 snapshot with no generation field accepts incremental delta
+# frames without rewriting the base.
+legacy_payload = json.loads(claude_idx_file.read_text())
+legacy_payload.pop("generation", None)
+collectors.write_json(claude_idx_file, legacy_payload)
+claude_delta_file.unlink(missing_ok=True)
+legacy_stat = claude_idx_file.stat()
+with t_main.open("a") as handle:
+  handle.write(json.dumps(claude_reply("m-leg", "claude-sonnet-4-5", 25, "s1")) + "\n")
+legacy_after = claude_snapshot("claude", claude_idx_file)
+check(
+  "a legacy Claude Code index accepts incremental delta frames without rewriting the base",
+  legacy_after == claude_snapshot("claude", None)
+  and claude_idx_file.stat().st_ino == legacy_stat.st_ino
+  and claude_delta_file.is_file(),
+)
+
+# A truncated or malformed delta frame self-heals by compacting into a clean
+# base snapshot instead of failing the scan.
+with claude_delta_file.open("ab") as handle:
+  handle.write(b'{"v":12,"b":"truncated')
+healed = claude_snapshot("claude", claude_idx_file)
+damaged_base = json.loads(claude_idx_file.read_text())
+claude_delta_file.write_text(json.dumps({
+  "v": collectors.CLAUDE_CODE_INDEX_VERSION,
+  "b": damaged_base["generation"],
+  "ops": [{
+    "op": "app", "k": str(t_main),
+    "size": 0, "file": [0, 0], "mtime": 0, "head": "", "offset": 0, "lines": 0, "stamp": None,
+    "pa": [[[], "claude"]],
+  }],
+}) + "\n")
+healed_malformed = claude_snapshot("claude", claude_idx_file)
+check(
+  "a truncated or malformed Claude Code delta self-heals via compaction with exact parity",
+  healed == claude_snapshot("claude", None)
+  and healed_malformed == healed
+  and not claude_delta_file.exists(),
+)
+
+# Once the delta journal crosses the compaction threshold, it folds back into
+# a fresh base snapshot; lone surrogates and literal escapes stay distinct.
+t_surr = claude_idx_proj / "surr.jsonl"
+t_surr.write_text("".join(json.dumps(line) + "\n" for line in [
+  claude_reply("ms1", "claude-\udcff", 40, "s-surr"),
+  claude_reply("ms2", r"claude-\udcff", 60, "s-surr"),
+]))
+orig_compact_min = collectors.CLAUDE_CODE_DELTA_MIN_COMPACT_BYTES
+collectors.CLAUDE_CODE_DELTA_MIN_COMPACT_BYTES = 256
+try:
+  compacted_snap, compacted_ok = claude_snapshot("claude", claude_idx_file)
+finally:
+  collectors.CLAUDE_CODE_DELTA_MIN_COMPACT_BYTES = orig_compact_min
+check(
+  "the Claude Code delta journal compacts at threshold and keeps surrogate and literal model names distinct",
+  (compacted_snap, compacted_ok) == claude_snapshot("claude", None)
+  and not claude_delta_file.exists()
+  and compacted_snap["modelUsage"]["claude-\udcff"]["inputTokens"] == 40
+  and compacted_snap["modelUsage"][r"claude-\udcff"]["inputTokens"] == 60,
+  json.dumps(compacted_snap["modelUsage"]),
+)
+
 # MiniMax Code's routes: its own are MiniMax's, a custom provider its
 # config.yaml baseURL's (read without a YAML library: block mappings, quoted
 # and commented scalars), and one it no longer declares nobody's.

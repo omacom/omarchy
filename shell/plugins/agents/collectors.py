@@ -1698,6 +1698,16 @@ CLAUDE_CODE_INDEX_VERSION = 12
 # append.
 CLAUDE_CODE_INDEX_HEAD_BYTES = 4096
 
+# Changes to already-indexed transcripts append one JSON commit frame to a
+# sidecar `.delta` journal instead of rewriting the full base snapshot. Once
+# the journal grows past this share of the base (clamped to the floor and
+# ceiling below) or past this many frames, the writer compacts it back into
+# a fresh base snapshot.
+CLAUDE_CODE_DELTA_MIN_COMPACT_BYTES = 256 * 1024
+CLAUDE_CODE_DELTA_MAX_COMPACT_BYTES = 4 * 1024 * 1024
+CLAUDE_CODE_DELTA_COMPACT_RATIO = 8
+CLAUDE_CODE_DELTA_MAX_FRAMES = 4000
+
 # What Claude Code puts in a user line that nobody typed: a background task
 # reporting back, a local command's output and its caveat, and the marker an
 # interruption leaves.
@@ -1728,17 +1738,194 @@ def claude_code_index_path(projects: Path) -> Path:
   return cache_root() / f"claude-index-{digest}.json"
 
 
+def _claude_code_delta_path(index_file: Path) -> Path:
+  return index_file.with_name(index_file.name + ".delta")
+
+
 # Records hold local days, so an index is only true in the timezone that
 # wrote it; after a change every transcript is read again.
 def _claude_code_index_zone() -> list[Any]:
   return [os.environ.get("TZ"), list(time.tzname), time.timezone, time.altzone]
 
 
-def _claude_code_load_index(index_file: Path) -> dict[str, Any]:
-  data = read_json(index_file)
-  if data.get("version") == CLAUDE_CODE_INDEX_VERSION and data.get("zone") == _claude_code_index_zone() and isinstance(data.get("files"), dict):
-    return data["files"]
-  return {}
+class _ClaudeIndexStore(NamedTuple):
+  files: dict[str, Any]
+  base_token: str | None
+  base_size: int
+  delta_size: int
+  delta_frames: int
+  corrupt: bool
+
+
+def _claude_code_base_token(data: dict[str, Any], info: os.stat_result) -> str:
+  generation = data.get("generation")
+  if isinstance(generation, str) and generation:
+    return generation
+  # Legacy v12 snapshots written before `generation` existed are replaced
+  # atomically when rewritten, so their stat identity binds any delta frames.
+  return f"stat:{info.st_dev}:{info.st_ino}:{info.st_mtime_ns}:{info.st_size}"
+
+
+def _claude_code_apply_op(
+  files: dict[str, Any], op: Any, record_positions: dict[str, dict[str, int]]
+) -> bool:
+  if not isinstance(op, dict):
+    return False
+  kind = op.get("op")
+  key = op.get("k")
+  if not isinstance(key, str):
+    return False
+  if kind == "set":
+    entry = op.get("e")
+    if not isinstance(entry, dict):
+      return False
+    files[key] = entry
+    record_positions.pop(key, None)
+    return True
+  if kind == "del":
+    files.pop(key, None)
+    record_positions.pop(key, None)
+    return True
+  if kind != "app":
+    return False
+  entry = files.get(key)
+  if not isinstance(entry, dict):
+    return False
+  records = entry.get("records")
+  prompts = entry.get("prompts")
+  costs = entry.get("costs")
+  if not isinstance(records, list) or not isinstance(prompts, list) or not isinstance(costs, list):
+    return False
+  for field in ("size", "file", "mtime", "head", "offset", "lines", "stamp"):
+    if field not in op:
+      return False
+  records_upserted = op.get("r")
+  prompts_removed = op.get("pr")
+  prompts_answered = op.get("pa")
+  prompts_added = op.get("pd")
+  costs_added = op.get("c")
+  # Validate every diff payload before mutating the entry so a malformed op
+  # can never leave a transcript half-updated.
+  if records_upserted is not None and (
+    not isinstance(records_upserted, list)
+    or any(not isinstance(record, list) or len(record) < 11 or not isinstance(record[0], str) for record in records_upserted)
+  ):
+    return False
+  if prompts_removed is not None and (
+    not isinstance(prompts_removed, list)
+    or any(not isinstance(prompt_key, str) for prompt_key in prompts_removed)
+  ):
+    return False
+  if prompts_answered is not None and (
+    not isinstance(prompts_answered, list)
+    or any(not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str) for pair in prompts_answered)
+  ):
+    return False
+  if prompts_added is not None and (
+    not isinstance(prompts_added, list)
+    or any(not isinstance(prompt, list) or len(prompt) < 4 or not isinstance(prompt[0], str) for prompt in prompts_added)
+  ):
+    return False
+  if costs_added is not None and (
+    not isinstance(costs_added, list)
+    or any(not isinstance(cost, list) or len(cost) < 5 or not isinstance(cost[4], dict) for cost in costs_added)
+  ):
+    return False
+
+  if records_upserted:
+    positions = record_positions.get(key)
+    if positions is None:
+      positions = {record[0]: index for index, record in enumerate(records) if isinstance(record, list) and record and isinstance(record[0], str)}
+      record_positions[key] = positions
+    for record in records_upserted:
+      held = positions.get(record[0])
+      if held is None:
+        positions[record[0]] = len(records)
+        records.append(record)
+      else:
+        records[held] = record
+
+  if prompts_removed:
+    removed = set(prompts_removed)
+    prompts = [prompt for prompt in prompts if not (isinstance(prompt, list) and prompt and isinstance(prompt[0], str) and prompt[0] in removed)]
+    entry["prompts"] = prompts
+  if prompts_answered:
+    answered = {pair[0]: pair[1] for pair in prompts_answered}
+    for prompt in prompts:
+      if isinstance(prompt, list) and len(prompt) >= 4 and isinstance(prompt[0], str) and prompt[0] in answered:
+        prompt[3] = answered[prompt[0]]
+  if prompts_added:
+    prompts.extend(prompts_added)
+  if costs_added:
+    costs.extend(costs_added)
+
+  for field in ("size", "file", "mtime", "head", "offset", "lines", "stamp"):
+    entry[field] = op[field]
+  return True
+
+
+def _claude_code_load_store(index_file: Path, delta_file: Path) -> _ClaudeIndexStore:
+  try:
+    with index_file.open("rb") as handle:
+      info = os.fstat(handle.fileno())
+      data = json.loads(handle.read().decode("utf-8"))
+  except Exception:
+    return _ClaudeIndexStore({}, None, 0, 0, 0, False)
+  if (
+    not isinstance(data, dict)
+    or data.get("version") != CLAUDE_CODE_INDEX_VERSION
+    or data.get("zone") != _claude_code_index_zone()
+    or not isinstance(data.get("files"), dict)
+  ):
+    return _ClaudeIndexStore({}, None, 0, 0, 0, False)
+
+  files = data["files"]
+  base_token = _claude_code_base_token(data, info)
+  base_size = info.st_size
+  delta_size = 0
+  delta_frames = 0
+  corrupt = False
+  record_positions: dict[str, dict[str, int]] = {}
+  try:
+    with delta_file.open("rb") as handle:
+      for raw in handle:
+        delta_size += len(raw)
+        if not raw.endswith(b"\n"):
+          corrupt = True
+          break
+        try:
+          frame = json.loads(raw.decode("utf-8"))
+        except Exception:
+          corrupt = True
+          break
+        if (
+          not isinstance(frame, dict)
+          or frame.get("v") != CLAUDE_CODE_INDEX_VERSION
+          or frame.get("b") != base_token
+          or not isinstance(frame.get("ops"), list)
+        ):
+          corrupt = True
+          break
+        applied_in_frame = 0
+        for op in frame["ops"]:
+          if not _claude_code_apply_op(files, op, record_positions):
+            corrupt = True
+            if applied_in_frame:
+              base_only = read_json(index_file).get("files")
+              files = base_only if isinstance(base_only, dict) else {}
+            break
+          applied_in_frame += 1
+        if corrupt:
+          break
+        delta_frames += 1
+  except FileNotFoundError:
+    pass
+  except Exception:
+    corrupt = True
+    base_only = read_json(index_file).get("files")
+    files = base_only if isinstance(base_only, dict) else {}
+
+  return _ClaudeIndexStore(files, base_token, base_size, delta_size, delta_frames, corrupt)
 
 
 # What was already read, by its first and last few kilobytes: a transcript
@@ -1867,28 +2054,39 @@ def read_claude_code_transcript(path: Path, entry: dict[str, Any] | None) -> dic
   output, cacheRead, cacheWrite]}], each cost-state line's totals at the
   time of the last line before it. A `day` is None, and a `moment` (epoch
   seconds) too, when the line carries no timestamp."""
+  return _read_claude_code_transcript_delta(path, entry)[0]
+
+
+def _read_claude_code_transcript_delta(
+  path: Path, entry: dict[str, Any] | None
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+  """Like read_claude_code_transcript(), plus the delta operation that turns
+  `entry` into the returned entry (None when unchanged)."""
   info = path.stat()
   size = info.st_size
   mtime = info.st_mtime_ns
 
   if entry and entry.get("size") == size and entry.get("mtime") == mtime:
-    return entry
+    return entry, None
 
   # Only the same file, grown past what was read with what was read still in
   # place, is an append. A transcript replaced by a larger one is a new file,
   # and one rewritten in place has a different start or end.
-  if (
+  appended = bool(
     entry
     and size > number(entry.get("size"))
     and entry.get("file") == [info.st_dev, info.st_ino]
     and entry.get("head") == _claude_code_digest(path, number(entry.get("offset")))
-  ):
+  )
+  if appended:
     records = list(entry.get("records") or [])
     prompts = [list(prompt) for prompt in entry.get("prompts") or []]
     costs = list(entry.get("costs") or [])
     stamp = entry.get("stamp")
     offset = number(entry.get("offset"))
     line_number = number(entry.get("lines"))
+    prev_prompts = {prompt[0]: prompt[3] for prompt in prompts}
+    prev_costs_len = len(costs)
   else:
     records = []
     prompts = []
@@ -1907,6 +2105,7 @@ def read_claude_code_transcript(path: Path, entry: dict[str, Any] | None) -> dic
   prompted = {prompt[0] for prompt in prompts}
   # Prompts still waiting for their reply, which says who answered them.
   unanswered = [prompt for prompt in prompts if prompt[3] is None]
+  changed_records: dict[str, list[Any]] = {}
   stamped: tuple[bytes, int] | None = None
 
   def last_stamp() -> Any:
@@ -2034,28 +2233,89 @@ def read_claude_code_transcript(path: Path, entry: dict[str, Any] | None) -> dic
           records.append(record)
         else:
           records[held] = record
+        if appended:
+          changed_records[record_key] = record
 
-  return {
+  header = {
     "size": size,
     "file": [info.st_dev, info.st_ino],
     "mtime": mtime,
     "head": _claude_code_digest(path, offset),
     "offset": offset,
     "lines": line_number,
+    "stamp": last_stamp(),
+  }
+  new_entry = {
+    **header,
     "records": records,
     "prompts": prompts,
     "costs": costs,
-    "stamp": last_stamp(),
   }
+  path_key = str(path)
+  if appended:
+    op = {"op": "app", "k": path_key, **header}
+    if changed_records:
+      op["r"] = list(changed_records.values())
+    current_prompt_keys = {prompt[0] for prompt in prompts}
+    prompts_removed = [prompt_key for prompt_key in prev_prompts if prompt_key not in current_prompt_keys]
+    prompts_answered = [[prompt[0], prompt[3]] for prompt in prompts if prompt[0] in prev_prompts and prompt[3] != prev_prompts[prompt[0]]]
+    prompts_added = [prompt for prompt in prompts if prompt[0] not in prev_prompts]
+    if prompts_removed:
+      op["pr"] = prompts_removed
+    if prompts_answered:
+      op["pa"] = prompts_answered
+    if prompts_added:
+      op["pd"] = prompts_added
+    costs_added = costs[prev_costs_len:]
+    if costs_added:
+      op["c"] = costs_added
+    return new_entry, op
+
+  # A file whose mtime or inode moved without changing any parsed records,
+  # prompts, or costs only needs its header fields updated in the delta.
+  if (
+    entry is not None
+    and records == entry.get("records")
+    and prompts == entry.get("prompts")
+    and costs == entry.get("costs")
+  ):
+    return new_entry, {"op": "app", "k": path_key, **header}
+
+  return new_entry, {"op": "set", "k": path_key, "e": new_entry}
 
 
 def _claude_code_index_stamp(index_file: Path) -> tuple[int, int, int] | None:
-  """Which index file is there now: a write replaces it whole."""
+  """Which file is there now, by inode, mtime, and size."""
   try:
     info = index_file.stat()
   except OSError:
     return None
   return (info.st_ino, info.st_mtime_ns, info.st_size)
+
+
+def _claude_code_store_stamp(
+  index_file: Path, delta_file: Path
+) -> tuple[tuple[int, int, int] | None, tuple[int, int, int] | None]:
+  return (_claude_code_index_stamp(index_file), _claude_code_index_stamp(delta_file))
+
+
+def _claude_code_append_delta(delta_file: Path, frame: bytes) -> None:
+  flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC
+  fd = os.open(delta_file, flags, 0o644)
+  try:
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+      raise OSError(f"{delta_file} is not a regular file")
+    if info.st_size == 0 and (info.st_mode & 0o777) != 0o644:
+      os.fchmod(fd, 0o644)
+    view = memoryview(frame)
+    while view:
+      written = os.write(fd, view)
+      if written <= 0:
+        raise OSError("short write appending to Claude scan delta")
+      view = view[written:]
+  finally:
+    os.close(fd)
 
 
 def _claude_code_index_fresh(index: dict[str, Any], files: list[Path]) -> bool:
@@ -2074,17 +2334,24 @@ def _claude_code_index_fresh(index: dict[str, Any], files: list[Path]) -> bool:
   return True
 
 
-def _claude_code_read_transcripts(files: list[Path], previous: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool]:
+def _claude_code_read_transcripts_delta(
+  files: list[Path], previous: dict[str, Any]
+) -> tuple[dict[str, Any], list[str], bool, list[dict[str, Any]], int]:
   """Each transcript's index entry, reusing `previous`, the order they were
-  read in, and whether every one could be read."""
+  read in, whether every one could be read, the delta ops turning `previous`
+  into `current`, and how many keys left the index."""
   current: dict[str, Any] = {}
   order: list[str] = []
+  ops: list[dict[str, Any]] = []
   unreadable_count = 0
   unreadable_examples: list[str] = []
   for path in files:
     key = str(path)
     try:
-      current[key] = read_claude_code_transcript(path, previous.get(key))
+      entry, op = _read_claude_code_transcript_delta(path, previous.get(key))
+      current[key] = entry
+      if op is not None:
+        ops.append(op)
     except Exception as exc:
       unreadable_count += 1
       if len(unreadable_examples) < 3:
@@ -2095,10 +2362,23 @@ def _claude_code_read_transcripts(files: list[Path], previous: dict[str, Any]) -
     if key in current:
       order.append(key)
 
+  deleted_count = 0
+  for key in previous:
+    if key not in current:
+      ops.append({"op": "del", "k": key})
+      deleted_count += 1
+
   if unreadable_count:
     examples = "; ".join(unreadable_examples)
     print(f"Ignoring {unreadable_count} unreadable Claude project files (examples: {examples})", file=sys.stderr)
-  return current, order, not unreadable_count
+  return current, order, not unreadable_count, ops, deleted_count
+
+
+def _claude_code_read_transcripts(files: list[Path], previous: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool]:
+  """Each transcript's index entry, reusing `previous`, the order they were
+  read in, and whether every one could be read."""
+  current, order, complete, _, _ = _claude_code_read_transcripts_delta(files, previous)
+  return current, order, complete
 
 
 _DEFAULT_INDEX = object()
@@ -2160,32 +2440,71 @@ def claude_code_usage(
     current, order, complete = _claude_code_read_transcripts(files, {})
   else:
     lock_file = index_file.with_name(index_file.name + ".lock")
+    delta_file = _claude_code_delta_path(index_file)
 
-    def build(previous: dict[str, Any]) -> tuple[dict[str, Any], list[str], bool]:
-      current, order, complete = _claude_code_read_transcripts(files, previous)
-      if current != previous:
-        try:
-          write_json(index_file, {"version": CLAUDE_CODE_INDEX_VERSION, "zone": _claude_code_index_zone(), "files": current}, sort_keys=True)
-        except Exception as exc:
-          warn(f"could not write the Claude scan index {index_file} ({exc})")
+    def write_compacted(current: dict[str, Any]) -> None:
+      generation = os.urandom(8).hex()
+      try:
+        write_json(index_file, {"version": CLAUDE_CODE_INDEX_VERSION, "zone": _claude_code_index_zone(), "generation": generation, "files": current})
+        delta_file.unlink(missing_ok=True)
+      except Exception as exc:
+        warn(f"could not write the Claude scan index {index_file} ({exc})")
+
+    def build(store: _ClaudeIndexStore, force_compact: bool) -> tuple[dict[str, Any], list[str], bool]:
+      previous = {} if force_compact else store.files
+      current, order, complete, ops, deleted_count = _claude_code_read_transcripts_delta(files, previous)
+      if not ops and not force_compact and not store.corrupt:
+        return current, order, complete
+      if force_compact and not current and not index_file.exists() and not delta_file.exists():
+        return current, order, complete
+
+      frame = b""
+      if not force_compact and store.base_token is not None and not store.corrupt:
+        frame = json.dumps(
+          {"v": CLAUDE_CODE_INDEX_VERSION, "b": store.base_token, "ops": ops},
+          separators=(",", ":"),
+        ).encode("utf-8") + b"\n"
+      threshold = max(
+        CLAUDE_CODE_DELTA_MIN_COMPACT_BYTES,
+        min(CLAUDE_CODE_DELTA_MAX_COMPACT_BYTES, store.base_size // CLAUDE_CODE_DELTA_COMPACT_RATIO),
+      )
+      should_compact = (
+        force_compact
+        or store.base_token is None
+        or store.corrupt
+        or (not current and store.base_size > 1024)
+        or deleted_count >= max(64, len(store.files) // 4)
+        or store.delta_frames + 1 > CLAUDE_CODE_DELTA_MAX_FRAMES
+        or store.delta_size + len(frame) >= threshold
+      )
+      if should_compact:
+        write_compacted(current)
+        return current, order, complete
+      try:
+        _claude_code_append_delta(delta_file, frame)
+      except Exception as exc:
+        warn(f"could not append to the Claude scan delta {delta_file} ({exc})")
+        write_compacted(current)
       return current, order, complete
 
-    loaded = _claude_code_index_stamp(index_file)
-    previous = {} if reread else _claude_code_load_index(index_file)
-    built = None
-    if reread or not _claude_code_index_fresh(previous, files):
+    loaded_stamp = _claude_code_store_stamp(index_file, delta_file)
+    store = _ClaudeIndexStore({}, None, 0, 0, 0, False) if reread else _claude_code_load_store(index_file, delta_file)
+    built: tuple[dict[str, Any], list[str], bool] | None = None
+    if reread or store.corrupt or not _claude_code_index_fresh(store.files, files):
       with exclusive_lock(lock_file):
-        if reread or _claude_code_index_stamp(index_file) == loaded:
-          built = build(previous)
-      # Whoever held the lock wrote the index meanwhile, most likely all
+        if reread:
+          built = build(store, True)
+        elif _claude_code_store_stamp(index_file, delta_file) == loaded_stamp:
+          built = build(store, False)
+      # Whoever held the lock updated the index meanwhile, most likely all
       # this reader needs.
       if built is None:
-        previous = _claude_code_load_index(index_file)
-        if not _claude_code_index_fresh(previous, files):
+        store = _claude_code_load_store(index_file, delta_file)
+        if store.corrupt or not _claude_code_index_fresh(store.files, files):
           with exclusive_lock(lock_file):
-            built = build(_claude_code_load_index(index_file))
+            built = build(_claude_code_load_store(index_file, delta_file), False)
     # An index fresh for every transcript read them all.
-    current, order, complete = built or (previous, [str(path) for path in files], True)
+    current, order, complete = built or (store.files, [str(path) for path in files], True)
 
   owners: dict[Any, str | None] = {}
 
