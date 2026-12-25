@@ -153,6 +153,7 @@ cyan = "#00ffff"
 white = "#a0b0c0"
 TOML
 
+sed -i 's/$/\r/' "$legacy/alacritty.toml"
 set_theme legacy || fail "omarchy-theme-set applies a theme that only ships alacritty.toml"
 assert_staged colors.toml "a legacy theme's palette is recovered from its alacritty.toml"
 grep -q '#102030' "$(staged colors.toml)" || fail "the recovered palette is the theme's"

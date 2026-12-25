@@ -36,6 +36,7 @@ declare -A COLORS
 while IFS=$'\t' read -r key value; do
   COLORS[$key]=$value
 done < <(awk '
+  { sub(/\r$/, "") }
   /^[ \t]*\[/ {
     line = $0
     sub(/^[ \t]+/, "", line)
