@@ -635,8 +635,9 @@ jq -e --arg first "$omarchy3_key" --arg second "$laptop_key" \
   '.peers.twin.host_key == $first and .peers["twin-2"].host_key == $second and .peers["twin-2"].name == "twin"' "$names_cfg" >/dev/null ||
   fail "one name for two machines is settled by age" "$(jq -c .peers "$names_cfg")"
 new_twin=$(new_key new_twin)
+edit_circle "$names_cfg" '.self.named_at = 8'
 names_merge "$(named laptop "$new_twin" 7)" >/dev/null
-jq -e --arg hk "$new_twin" '.self.name == "laptop-2" and .self.named_at > 0 and .peers.laptop.host_key == $hk' "$names_cfg" >/dev/null ||
+jq -e --arg hk "$new_twin" '.self.name == "laptop-2" and .self.named_at == 9 and .peers.laptop.host_key == $hk' "$names_cfg" >/dev/null ||
   fail "this machine steps aside for one that had the name first" "$(jq -c '[.self, .peers.laptop]' "$names_cfg")"
 
 # Using a removed machine's name for another one doesn't undo the removal.
@@ -675,6 +676,9 @@ pass "add notices overlapping adds and a missing way back"
 MOCK_CIRCLE='{"name": "attic", "named_at": 7, "joined": true}' added "Added attic to Circle" 192.168.1.80
 MOCK_CIRCLE='{"name": "attic", "named_at": 3, "joined": true}' added "Added attic-2 to Circle" 192.168.1.81
 MOCK_CIRCLE='{"name": "omarchy", "named_at": 0, "joined": false}' added "Added cellar to Circle" cellar.local
+edit_circle "$names_cfg" '.peers.cellar.ssh_host = "203.0.113.5"'
+added "Added cellar to Circle" cellar.local
+jq -e '.peers.cellar | .via == "lan" and has("ssh_host") == false' "$names_cfg" >/dev/null || fail "adding a machine again by its .local name switches it to the LAN" "$(jq -c .peers.cellar "$names_cfg")"
 pass "joining another Circle keeps its names"
 
 # Each machine picks a route that works from where it is.

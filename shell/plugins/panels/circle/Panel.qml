@@ -222,8 +222,9 @@ Panel {
     onPeersChanged: {
       focusAdded()
       root.peerIndex = Math.max(0, Math.min(root.peerIndex, peers.length - 1))
-      if (!root.isAddOpen && (!root.cursorActive || peers.length === 0)) root.resetCursor()
+      if (!root.isAddOpen && (!root.cursorActive || (peers.length === 0 && root.focusSection === "peers"))) root.resetCursor()
     }
+    onCandidatesChanged: root.candidateIndex = Math.max(0, Math.min(root.candidateIndex, candidates.length - 1))
     onTerminalOpened: root.close()
     onAddPhaseChanged: {
       slugToFocus = addPhase === "idle" ? justAddedSlug : ""
@@ -361,7 +362,7 @@ Panel {
                 color: root.heroIconColor
                 errorColor: root.urgent
                 active: root.barActive
-                syncing: circle.anyServiceBusy
+                syncing: root.opened && circle.anyServiceBusy
                 error: circle.anyServiceError
               }
             }
@@ -686,7 +687,8 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                visible: circle.addError !== "" && circle.addTargetSource !== "tailscale" && circle.addTargetSource !== "lan"
+                // A machine in the list shows its own error.
+                visible: circle.addError !== "" && !circle.candidates.some(candidate => candidate.target === circle.addTarget)
                 width: parent.width
                 text: circle.addError
                 color: root.urgent
@@ -852,7 +854,7 @@ Panel {
             tooltipText: modelData.name
             foreground: root.foreground
             fontFamily: root.fontFamily
-            enabled: !circle.busy
+            enabled: !circle.changing
             onClicked: {
               if (circle.runPluginAction(modelData, peerRow.peer)) root.close()
             }
@@ -873,7 +875,7 @@ Panel {
           foreground: root.dim
           hoverColor: root.urgent
           fontFamily: root.fontFamily
-          enabled: !circle.busy
+          enabled: !circle.changing
           onClicked: root.armOrRemove(peerRow.peer)
         }
       }

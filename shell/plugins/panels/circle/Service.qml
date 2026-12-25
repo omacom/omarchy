@@ -31,7 +31,8 @@ Item {
 
   readonly property var servicePluginList: Model.servicePlugins(plugins)
   readonly property var statusPlugins: servicePluginList.filter(plugin => plugin.service.statusCommand?.length)
-  readonly property bool busy: statusProc.running || pluginsProc.running || serviceStatusProc.running || actionProc.running || addProc.running
+  readonly property bool changing: actionProc.running || addProc.running
+  readonly property bool busy: changing || statusProc.running || pluginsProc.running || serviceStatusProc.running
   readonly property int onlinePeerCount: {
     var n = 0
     for (var i = 0; i < peers.length; i++) if (peers[i].online) n++
@@ -120,8 +121,11 @@ Item {
   }
 
   function rebuildModels() {
-    root.peers = Model.buildPeers(root._lastStatusJson, root.serviceStates)
-    root.candidates = Model.filterDiscoveredCandidates(root._lastDiscoveredJson, root.peers)
+    // New lists make new rows, so keep the ones that say the same.
+    var nextPeers = Model.buildPeers(root._lastStatusJson, root.serviceStates)
+    if (JSON.stringify(nextPeers) !== JSON.stringify(root.peers)) root.peers = nextPeers
+    var nextCandidates = Model.filterDiscoveredCandidates(root._lastDiscoveredJson, root.peers)
+    if (JSON.stringify(nextCandidates) !== JSON.stringify(root.candidates)) root.candidates = nextCandidates
   }
 
   function binPath(name) {
@@ -407,6 +411,7 @@ Item {
       var slug = m ? m[1] : root.addTarget
       root.addTarget = ""
       root.addError = ""
+      root.lastError = Model.conciseError(root._addErr, "")
       // The panel moves the cursor to it as the picker closes.
       root.justAddedSlug = slug
       root.addPhase = "idle"
