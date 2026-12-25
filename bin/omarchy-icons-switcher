@@ -67,7 +67,7 @@ while read -r set_name; do
 
   [[ -n $preview ]] || continue
   ln -s "$preview" "$preview_dir/$set_name.${preview##*.}"
-done < <(omarchy-icons-list | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+done < <(omarchy-icons-list | LC_ALL=C tr '[:upper:]' '[:lower:]' | tr ' ' '-')
 
 current=$(omarchy-icons-current --id)
 selected=""

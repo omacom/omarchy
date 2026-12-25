@@ -408,3 +408,19 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# The panel must see enrolled fingers even when the locale sorts i outside [a-z].
+mkdir -p "$scratch/locale"
+localedef -i tr_TR -f UTF-8 "$scratch/locale/tr_TR.UTF-8"
+
+cat >"$scratch/bin/fprintd-list" <<'STUB'
+#!/bin/bash
+printf '%s\n' ' - #0: left-thumb' ' - #1: right-index-finger'
+STUB
+chmod +x "$scratch/bin/fprintd-list"
+
+output=$(SCAN_TYPE=press LOCPATH="$scratch/locale" LC_ALL=tr_TR.UTF-8 \
+  "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" status)
+grep -qx 'finger right-index-finger' <<<"$output" ||
+  fail "fingerprint status lists the enrolled index finger under Turkish collation" "$output"
+pass "fingerprint status lists the enrolled index finger under Turkish collation"

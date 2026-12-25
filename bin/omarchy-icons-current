@@ -12,5 +12,5 @@ name=$(cat "$ICONS_NAME_PATH" 2>/dev/null)
 if [[ ${1:-} == "--id" ]]; then
   printf '%s\n' "$name"
 else
-  sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$name"
+  LC_ALL=C sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$name"
 fi
