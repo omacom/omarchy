@@ -208,10 +208,10 @@ io.popen = function(cmd)
   return { read = function() return "key <RALT> { [ ISO_Level3_Shift ] };" end, close = function() end }
 end
 local keyboard = require("default.hypr.keyboard")
-assert(keyboard.altgr(), "AltGr layout is detected")
+assert(keyboard.right_alt_roles(), "AltGr layout is detected")
 local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
 print(count)
 LUA
 )
-[[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
-pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
+[[ $altgr_calls == "1" ]] || fail "keyboard.right_alt_roles deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
+pass "keyboard.right_alt_roles deduplicates identical layouts across Hyprland and Fcitx"
