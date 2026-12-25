@@ -121,3 +121,30 @@ HOME="$test_tmp/home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
 ! grep -q -- '--set DOWNLOAD ' "$TEST_COMMAND_LOG" || fail "provisioning keeps a folder the user already named"
 grep -q -- '--set PICTURES ' "$TEST_COMMAND_LOG" || fail "provisioning still names the folders the user has not"
 pass "provisioning keeps a folder the user already named, in any language"
+
+cursor_home="$test_tmp/cursor-home"
+pci_device="$test_tmp/pci/0000:01:00.0"
+nouveau_driver="$test_tmp/drivers/nouveau"
+looknfeel="$cursor_home/.config/hypr/looknfeel.lua"
+intel_connector="$test_tmp/pci/0000:00:02.0/drm/card0/card0-eDP-1"
+mkdir -p "$(dirname "$looknfeel")" "$pci_device/drm/card1" "$nouveau_driver" "$intel_connector"
+ln -s "$pci_device" "$nouveau_driver/0000:01:00.0"
+printf '0x10de\n' >"$pci_device/vendor"
+printf 'connected\n' >"$intel_connector/status"
+: >"$looknfeel"
+
+install_cursor_workaround() {
+  HOME="$cursor_home" OMARCHY_NOUVEAU_DRIVER_PATH="$nouveau_driver" \
+    OMARCHY_NVIDIA_MODPROBE_CONFIG="$test_tmp/nvidia.conf" \
+    bash -eE -c 'source "$1"' bash "$ROOT/install/user/hardware/fix-nouveau-cursor.sh"
+}
+
+install_cursor_workaround
+[[ ! -s $looknfeel ]] || fail "render-only nouveau leaves the Intel panel's cursor settings alone"
+pass "render-only nouveau leaves the Intel panel's cursor settings alone"
+
+mkdir -p "$pci_device/drm/card1/card1-HDMI-A-1"
+printf 'disconnected\n' >"$pci_device/drm/card1/card1-HDMI-A-1/status"
+install_cursor_workaround
+grep -q 'no_hardware_cursors = true' "$looknfeel" || fail "nouveau keeps the workaround for an unplugged display connector"
+pass "nouveau keeps the workaround for an unplugged display connector"

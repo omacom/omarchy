@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,37 +71,41 @@
   "appearance.theme": {
     "label": "Тема"
   },
+  "appearance.theme.choose": {
+    "label": "Избери"
+  },
+  "appearance.theme.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.theme.update": {
+    "label": "Обнови"
+  },
+  "appearance.theme.remove": {
+    "label": "Премахни"
+  },
   "appearance.background": {
     "label": "Фон"
   },
   "appearance.font": {
     "label": "Шрифт"
   },
+  "appearance.font.install": {
+    "label": "Инсталирай",
+    "title": "Инсталиране на шрифт"
+  },
   "appearance.top-bar": {
     "label": "Лента"
   },
-  "appearance.top-bar.hide": {
-    "label": "Скрий лентата"
-  },
-  "appearance.top-bar.show": {
-    "label": "Покажи лентата"
-  },
   "appearance.top-bar.position": {
-    "label": "Позиция на лентата"
+    "title": "Позиция на лентата",
+    "label": "Позиция"
   },
   "appearance.top-bar.background": {
-    "label": "Фон на лентата"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Непрозрачна лента"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Стъклена лента"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Прозрачна лента"
+    "title": "Фон на лентата",
+    "label": "Фон"
   },
   "appearance.top-bar.indicators": {
+    "title": "Индикатори",
     "label": "Индикатори"
   },
   "appearance.top-bar.indicators.clock": {
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Горна лента"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Долна лента"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Лява лента"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Дясна лента"
-  },
   "appearance.windows.corners": {
-    "label": "Ъгли прозорци"
+    "title": "Ъгли прозорци",
+    "label": "Ъгли"
   },
   "appearance.windows.corners.theme": {
-    "label": "Ъгли от темата"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Остри ъгли"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Заоблени ъгли"
+    "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "label": "Непрозрачност прозорци"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Непрозрачни прозорци"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Прозрачни прозорци"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Стъклени прозорци"
+    "title": "Непрозрачност прозорци",
+    "label": "Непрозрачност"
   },
   "appearance.branding.screensaver": {
     "label": "Скрийнсейвър"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "Док"
   },
-  "appearance.dock.autohide": {
-    "label": "Скривай дока"
-  },
-  "appearance.dock.always-on": {
-    "label": "Винаги видим док"
-  },
   "appearance.dock.position": {
-    "label": "Позиция на дока"
-  },
-  "appearance.dock.position.top": {
-    "label": "Горен док"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Долен док"
-  },
-  "appearance.dock.position.left": {
-    "label": "Ляв док"
-  },
-  "appearance.dock.position.right": {
-    "label": "Десен док"
+    "title": "Позиция на дока",
+    "label": "Позиция"
   },
   "appearance.workspace-layout": {
     "label": "Оформление",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Плаващо"
-  },
-  "appearance.unlock": {
-    "label": "Отключи"
   },
   "trigger.toggle": {
     "label": "Превключи"
@@ -352,12 +299,9 @@
     "label": "Получи"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Тест мрежа"
+    "label": "Мрежа"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Тест диск"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Въвеждане"
   },
   "setup.region.language": {
@@ -452,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -472,20 +416,8 @@
   "setup.plugin": {
     "label": "Добавки"
   },
-  "setup.plugin.enable": {
-    "label": "Включи добавка"
-  },
-  "setup.plugin.disable": {
-    "label": "Изключи добавка"
-  },
-  "setup.plugin.add": {
-    "label": "Добави добавка"
-  },
-  "setup.plugin.clone": {
-    "label": "Клонирай добавка"
-  },
   "setup.plugin.remove": {
-    "label": "Премахни добавка"
+    "label": "Премахни"
   },
   "setup.security": {
     "label": "Сигурност"
@@ -497,13 +429,8 @@
     "label": "Пръстов отпечатък"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH агент"
+    "label": "Ключ за сигурност",
+    "description": "Използвай YubiKey или друг FIDO2 ключ за sudo и администраторски потвърждения"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker без sudo"
@@ -538,34 +465,22 @@
   "install.editor": {
     "label": "Редактор"
   },
-  "install.style": {
-    "label": "Стил"
-  },
-  "install.style.theme": {
-    "label": "Тема"
-  },
-  "install.style.background": {
-    "label": "Фон"
-  },
-  "install.style.font": {
-    "label": "Шрифт"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -641,7 +556,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -670,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -722,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch стартер"
@@ -804,15 +692,12 @@
     "label": "Диктовка"
   },
   "remove.service": {
-    "label": "Услуги",
+    "label": "Услуга",
     "title": "Премахни"
   },
   "remove.development": {
     "label": "Разработка",
     "title": "Премахни"
-  },
-  "remove.theme": {
-    "label": "Тема"
   },
   "remove.gaming": {
     "label": "Игри",
@@ -842,16 +727,10 @@
     "label": "Пръстов отпечатък"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Ключ за сигурност"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker без sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -880,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -929,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox контролери (󰂯)"
+    "label": "Xbox контролери"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -938,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1016,16 +868,12 @@
     "label": "Конфигурация",
     "title": "Нулирай по подразбиране"
   },
-  "update.themes": {
-    "label": "Допълнителни теми"
-  },
   "update.process": {
     "label": "Процес",
     "title": "Рестартиране"
   },
   "update.hardware": {
-    "label": "Хардуер",
-    "title": "Рестартиране"
+    "label": "Хардуер"
   },
   "update.firmware": {
     "label": "Фърмуер"
@@ -1060,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1089,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Прозорци"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Прозоречни пролуки Вкл."
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Прозоречни пролуки Изкл."
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Съотношение за 1 прозорец Вкл."
@@ -1157,16 +996,18 @@
     "label": "Дисплей на лаптоп изкл."
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Огледален екран вкл."
+    "label": "Включи огледален дисплей"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Огледален екран изкл."
+    "label": "Изключи огледален дисплей"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Превключи на хибриден GPU"
+    "label": "Превключи на dGPU",
+    "description": "Включи хибридния дискретен GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Превключи на вграден GPU"
+    "label": "Превключи на iGPU",
+    "description": "Използвай само вградения GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Включи тъчпад"
@@ -1192,20 +1033,8 @@
   "setup.keyboard.keybindings": {
     "label": "Клавишни комбинации"
   },
-  "setup.keyboard.inputs": {
-    "label": "Клавиатурно въвеждане"
-  },
   "setup.keyboard.input-methods": {
     "label": "Методи за въвеждане"
-  },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
   },
   "install.service.notion": {
     "label": "Notion"
@@ -1228,14 +1057,26 @@
   "appearance.icons": {
     "label": "Икони"
   },
-  "install.style.icons": {
-    "label": "Икони"
+  "appearance.cursors.choose": {
+    "label": "Избери"
   },
-  "remove.icons": {
-    "label": "Икони"
+  "appearance.cursors.install": {
+    "label": "Инсталирай"
   },
-  "update.icons": {
-    "label": "Допълнителни икони"
+  "appearance.cursors.remove": {
+    "label": "Премахни"
+  },
+  "appearance.icons.choose": {
+    "label": "Избери"
+  },
+  "appearance.icons.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.icons.update": {
+    "label": "Обнови"
+  },
+  "appearance.icons.remove": {
+    "label": "Премахни"
   },
   "system.firmware": {
     "label": "Рестартиране в BIOS",
@@ -1252,16 +1093,10 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Игра Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Игри Game Vibes"
-  },
-  "install.ai.antigravity": {
-    "label": "Antigravity Desktop"
-  },
-  "remove.ai.antigravity": {
-    "label": "Antigravity Desktop"
   },
   "setup.network.hostname": {
     "label": "Име на хоста"
@@ -1274,5 +1109,577 @@
   },
   "install.service.dingtalk": {
     "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Десктоп"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Премахване"
+  },
+  "remove.ai.desktop": {
+    "label": "Десктоп",
+    "title": "Премахване"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Премахване"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Снимки"
+  },
+  "system.snapshots.restore": {
+    "label": "Възстанови тази снимка"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Вход без парола"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Видимост на дока",
+    "label": "Видимост"
+  },
+  "update.config.dock": {
+    "label": "Док"
+  },
+  "update.process.browser": {
+    "label": "Браузър"
+  },
+  "setup.region.edition": {
+    "label": "Издание",
+    "description": "Китайски или глобални приложения, бързи клавиши и огледални сървъри"
+  },
+  "setup.region.edition.global": {
+    "label": "Глобално"
+  },
+  "setup.region.edition.cn": {
+    "label": "Китай"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Фон на дока",
+    "label": "Фон"
+  },
+  "system.tiny": {
+    "label": "Рестартиране в Tiny",
+    "description": "Само Hyprland, при малко памет или като път за връщане. Нищо не се заключва при заспиване. До omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Създай SSH ключа на този компютър и го добави в GitHub",
+    "label": "Публикувай ключ в GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Изтрий от GitHub SSH ключа на този или на изгубен компютър",
+    "label": "Оттегли ключ от GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Позволи на SSH ключовете от GitHub да влизат тук и премахни изтритите там",
+    "label": "Синхронизирай ключове от GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Позволи на други компютри да влизат в този чрез SSH с оторизиран ключ",
+    "label": "Разреши влизания"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Изключи SSH сървъра и затвори порта му",
+    "label": "Спри влизания"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Замени SSH агента на gcr с TPM агента, който съхранява ключа на този компютър",
+    "label": "Превключи към TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Спри SSH агента на gcr, за да използва SSH агент, настроен от теб",
+    "label": "Изключи gcr агента"
+  },
+  "appearance.voice-effect": {
+    "label": "Ефект на Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Хармонични ленти"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Ореол на затъмнение"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Глас по подразбиране"
+  },
+  "setup.default.voice.woman": {
+    "label": "Жена"
+  },
+  "setup.default.voice.man": {
+    "label": "Мъж"
+  },
+  "setup.security.tpm": {
+    "label": "Дисково заключване",
+    "description": "Дискът се отключва само на този компютър чрез неговия TPM чип за сигурност"
+  },
+  "setup.default.voice-brain": {
+    "label": "Мозък на Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Инсталирай"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Настройка на RAM",
+    "description": "Пренастройка на zram, reclaim и GPU паметта за инсталираната RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Избери"
+  },
+  "appearance.background.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.background.loops": {
+    "label": "Цикли",
+    "title": "Фонови цикли"
+  },
+  "appearance.background.loops.on": {
+    "label": "Включено"
+  },
+  "appearance.background.loops.off": {
+    "label": "Изключено"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Автоматично"
+  },
+  "appearance.background.intros": {
+    "label": "Интрота",
+    "title": "Фонови интрота"
+  },
+  "appearance.background.intros.on": {
+    "label": "Включено"
+  },
+  "appearance.background.intros.off": {
+    "label": "Изключено"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Медия"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Медия",
+    "title": "Премахване"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Курсори"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Прозрачен"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Автоматичен"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачен"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.dock.position.top": {
+    "label": "Горе"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Долу"
+  },
+  "appearance.dock.position.left": {
+    "label": "Ляво"
+  },
+  "appearance.dock.position.right": {
+    "label": "Дясно"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Покажи"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрий при приложение"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Скрий"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Изключи"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Диск"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Подредби"
+  },
+  "setup.plugin.enable": {
+    "label": "Включи"
+  },
+  "setup.plugin.disable": {
+    "label": "Изключи"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Скрий"
+  },
+  "appearance.top-bar.show": {
+    "label": "Покажи"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Непрозрачен"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Стъклен"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Прозрачен"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Горе"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Долу"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Ляво"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Дясно"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "С разстояния"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Без разстояния"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Остри"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Заоблени"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Непрозрачни"
+  },
+  "setup.plugin.add": {
+    "label": "Добави"
+  },
+  "setup.plugin.clone": {
+    "label": "Клонирай"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Хардуер"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Звук"
+  },
+  "setup.hardware.display": {
+    "label": "Дисплей"
+  },
+  "setup.hardware.power": {
+    "label": "Захранване"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Скрийнсейвър"
+  },
+  "appearance.screensaver.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.screensaver.update": {
+    "label": "Обнови"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Премахни"
   }
 }

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DATA_DIR
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
@@ -14,8 +15,8 @@ notification_history="$test_tmp/notification-history"
 agent_open_log="$test_tmp/agent-open"
 launch_log="$test_tmp/launch"
 inline_log="$test_tmp/inline"
-mise_log="$test_tmp/mise"
-mise_history="$test_tmp/mise-history"
+install_log="$test_tmp/install"
+install_history="$test_tmp/install-history"
 stub_log="$test_tmp/stubs"
 terminal_log="$test_tmp/terminal"
 menu_log="$test_tmp/menu"
@@ -67,35 +68,17 @@ cat >"$mock_bin/pi" <<'SH'
 printf '%s\0' pi "$@" >"$OMARCHY_TEST_AGENT_INLINE_LOG"
 SH
 
-cat >"$mock_bin/omarchy-mise-install" <<'SH'
+cat >"$mock_bin/omarchy-install-ai-cli" <<'SH'
 #!/bin/bash
-printf '%s\n' "$*" >>"$OMARCHY_TEST_STUB_LOG"
-SH
-
-cat >"$mock_bin/mise" <<'SH'
-#!/bin/bash
-printf '%s\0' "$@" >"$OMARCHY_TEST_MISE_LOG"
-printf '%s\n' "$*" >>"$OMARCHY_TEST_MISE_HISTORY"
-if [[ -n ${MISE_PRERELEASES:-} ]]; then
-  printf 'prereleases=%s %s\n' "$MISE_PRERELEASES" "$*" >>"$OMARCHY_TEST_MISE_HISTORY"
-fi
-
-if [[ $1 == "tool" && $3 == "--backend" ]]; then
-  case "$2" in
-  npm:*) printf '%s\n' "$2" ;;
-  amp) printf '%s\n' "npm:@ampcode/cli" ;;
-  qwen) printf '%s\n' "npm:@qwen-code/qwen-code" ;;
-  *) printf '%s\n' "aqua:example/$2" ;;
-  esac
-  exit 0
-fi
-
-if [[ $1 == "where" || $1 == "which" ]]; then
+# Which agents are packages is the real installer's to say.
+[[ $1 == "--package" ]] && exec "$OMARCHY_PATH/bin/omarchy-install-ai-cli" "$@"
+printf '%s\n' "$*" >>"$OMARCHY_TEST_INSTALL_HISTORY"
+if [[ $1 == "--check" ]]; then
   [[ ${OMARCHY_TEST_AGENT_INSTALLED:-false} == "true" ]]
   exit
 fi
-
-[[ ${OMARCHY_TEST_MISE_FAIL:-false} != "true" ]]
+printf '%s\0' "$@" >"$OMARCHY_TEST_INSTALL_LOG"
+[[ ${OMARCHY_TEST_INSTALL_FAIL:-false} != "true" ]]
 SH
 
 cat >"$mock_bin/omarchy-menu" <<'SH'
@@ -105,7 +88,7 @@ SH
 
 cat >"$mock_bin/omarchy-pkg-add" <<'SH'
 #!/bin/bash
-echo "Muse must install through mise" >&2
+echo "Agents install through omarchy-install-ai-cli" >&2
 exit 1
 SH
 ln -s omarchy-pkg-add "$mock_bin/omarchy-pkg-aur-add"
@@ -141,152 +124,24 @@ export OMARCHY_TEST_NOTIFICATION_HISTORY="$notification_history"
 export OMARCHY_TEST_AGENT_OPEN_LOG="$agent_open_log"
 export OMARCHY_TEST_AGENT_LAUNCH_LOG="$launch_log"
 export OMARCHY_TEST_AGENT_INLINE_LOG="$inline_log"
-export OMARCHY_TEST_MISE_LOG="$mise_log"
-export OMARCHY_TEST_MISE_HISTORY="$mise_history"
+export OMARCHY_TEST_INSTALL_LOG="$install_log"
+export OMARCHY_TEST_INSTALL_HISTORY="$install_history"
 export OMARCHY_TEST_STUB_LOG="$stub_log"
 export OMARCHY_TEST_AGENT_TERMINAL_LOG="$terminal_log"
 export OMARCHY_TEST_AGENT_MENU_LOG="$menu_log"
 export OMARCHY_TEST_MUSE_LOGIN_LOG="$muse_login_log"
 export OMARCHY_TEST_CLIPBOARD="$clipboard_log"
 export OMARCHY_PATH="$ROOT"
-export OMARCHY_MISE_CONFIG_PATH="$test_tmp/etc/mise/config.toml"
 
-grok_package="grok"
-omp_package="oh-my-pi"
-crush_package="crush"
-agy_package="antigravity-cli"
-ori_package="ori"
-kimi_package="npm:@moonshot-ai/kimi-code"
-qwen_package="qwen"
-dsh_package="npm:@deepseek-ai/dsh"
-# Omarchy declares a tool with backend options under its bare name; the
-# bracketed package is what a user without the declarations gets.
-mcode_tool="npm:@minimax-ai/code"
-mcode_package="$mcode_tool[allow_builds=better-sqlite3]"
-kiro_cli_tool="http:kiro-cli"
-kiro_cli_package="$kiro_cli_tool[platforms_linux_x64_url=https://prod.download.cli.kiro.dev/stable/{{version}}/kirocli-x86_64-linux.tar.gz,platforms_linux_arm64_url=https://prod.download.cli.kiro.dev/stable/{{version}}/kirocli-aarch64-linux.tar.gz,version_list_url=https://prod.download.cli.kiro.dev/stable/latest/manifest.json,version_json_path=.version]"
-freebuff_package="npm:freebuff"
-kilo_package="npm:@kilocode/cli"
-devin_tool="http:devin"
-devin_package="$devin_tool[platforms_linux_x64_url=https://static.devin.ai/cli/{{ version }}/devin-{{ version }}-x86_64-unknown-linux.tar.gz,platforms_linux_arm64_url=https://static.devin.ai/cli/{{ version }}/devin-{{ version }}-aarch64-unknown-linux.tar.gz,bin_path=bin,version_list_url=https://static.devin.ai/cli/current/manifest.json,version_json_path=.version]"
-amp_package="amp"
-commandcode_package="npm:command-code"
-cursor_agent_package="cursor-agent"
-muse_package="muse"
-
-assert_lazy_stub() {
-  local package=$1
-  local command=$2
-
-  : >"$mise_history"
-  "$ROOT/bin/omarchy-mise-install" "$package" "$command"
-  "$test_home/.local/bin/$command" --version
-  mapfile -t mise_calls <"$mise_history"
-
-  [[ ${mise_calls[0]} == "use -g --quiet $package" && ${mise_calls[1]} == "x $package -- $command --version" ]] ||
-    fail "$command lazy stub preserves its mise package"
-}
-
-assert_lazy_stub "$grok_package" grok
-assert_lazy_stub "$omp_package" omp
-assert_lazy_stub "$crush_package" crush
-assert_lazy_stub "$ori_package" ori
-assert_lazy_stub "$kimi_package" kimi
-assert_lazy_stub "$cursor_agent_package" cursor-agent
-assert_lazy_stub "$muse_package" muse
-pass "custom agent lazy stubs preserve their mise packages"
-
-source "$ROOT/install/user/mise.sh"
-lazy_config="$ROOT/etc/mise/conf.d/omarchy-tools.toml"
-[[ -f $lazy_config ]] || fail "Omarchy ships the system mise config"
-grep -Fx 'locked_scopes = ["project", "global"]' "$lazy_config" >/dev/null ||
-  fail "system tools remain installable when the user enables locked mode"
-for tool in "$agy_package" "$grok_package" "$omp_package" "$crush_package" "$cursor_agent_package" "$muse_package"; do
-  grep -Eq "^$tool = \\{ version = \"latest\", lazy = true, auto_update = \"4h\", minimum_release_age = \"0s\" \\}$" "$lazy_config" ||
-    fail "user setup declares $tool as a self-updating native lazy tool"
-done
-for tool in "$ori_package" basecamp; do
-  grep -Eq "^$tool = \\{ version = \"latest\", lazy = true, minimum_release_age = \"0s\" \\}$" "$lazy_config" ||
-    fail "user setup declares $tool as a native lazy tool"
-done
-for tool in codex claude copilot opencode "\"$kimi_package\""; do
-  grep -Eq "^$tool = \\{ version = \"latest\", lazy = true, auto_update = \"4h\", " "$lazy_config" ||
-    fail "user setup declares $tool as a self-updating native lazy tool"
-done
-grep -Eq "^$qwen_package = \\{ version = \"latest\", lazy = true, auto_update = \"4h\", minimum_release_age = \"0s\" \\}$" "$lazy_config" ||
-  fail "user setup declares Qwen Code as a self-updating native lazy tool"
-# A tool without registry bin metadata names the commands mise shims for it.
-declare -A declared_bins=(
-  [$amp_package]='"amp"'
-  ["\"$dsh_package\""]='"dsh"'
-  ["\"$freebuff_package\""]='"freebuff"'
-  ["\"$kilo_package\""]='"kilo"'
-  ["\"$commandcode_package\""]='"commandcode"'
-)
-for tool in "${!declared_bins[@]}"; do
-  grep -Fx "$tool = { version = \"latest\", lazy = true, auto_update = \"4h\", lazy_bins = [${declared_bins[$tool]}], minimum_release_age = \"0s\" }" "$lazy_config" >/dev/null ||
-    fail "user setup declares $tool as a self-updating native lazy tool with its commands"
-done
-# mise drops bracket options from a table-valued key, so a tool with backend
-# options is declared by its bare name with the options inside the table: the
-# same options the launcher hands a user without the declarations.
-declare -A declared_option_bins=(
-  [mcode]='"mcode"'
-  [kiro_cli]='"kiro-cli"'
-  [devin]='"devin"'
-)
-for agent in "${!declared_option_bins[@]}"; do
-  tool_var="${agent}_tool"
-  package_var="${agent}_package"
-  declaration=$(grep -F "\"${!tool_var}\" = { version = \"latest\", lazy = true, auto_update = \"4h\", lazy_bins = [${declared_option_bins[$agent]}], minimum_release_age = \"0s\", " "$lazy_config") ||
-    fail "user setup declares ${!tool_var} as a self-updating native lazy tool with its commands"
-  options=${!package_var#*[}
-  IFS=, read -ra options <<<"${options%]}"
-  for option in "${options[@]}"; do
-    [[ $declaration == *" ${option%%=*} = \"${option#*=}\""* ]] ||
-      fail "user setup declares ${!tool_var} with ${option%%=*} inside its table"
-  done
-done
-[[ $(grep -c 'auto_update = "4h"' "$lazy_config") == 20 ]] || fail "only the agent CLIs update themselves"
-for tool in node uv; do
-  grep -Eq "^$tool = \\{ version = \"latest\", lazy = true, minimum_release_age = \"0s\" \\}$" "$lazy_config" ||
-    fail "user setup declares $tool as a native lazy tool"
-done
-[[ $(grep -c 'lazy = true' "$lazy_config") == 30 ]] || fail "user setup declares every default mise tool as lazy"
-grep -Fx "reshim --system" "$mise_history" >/dev/null || fail "user setup builds the system lazy bootstrap shims"
-pass "user setup configures system lazy tools from registry shorthands"
-: >"$stub_log"
-source "$ROOT/install/user/mise.sh"
-[[ ! -s $stub_log ]] || fail "user setup must not create handwritten mise wrappers"
-pass "user setup leaves ordinary lazy wrappers to mise"
-
-"$ROOT/bin/omarchy-mise-install" "$muse_package" muse
-"$ROOT/bin/omarchy-mise-install" "$kimi_package" kimi
-"$ROOT/bin/omarchy-mise-install" "$cursor_agent_package" cursor-agent
-"$ROOT/bin/omarchy-mise-install" "$grok_package" grok
-"$ROOT/bin/omarchy-mise-install" "$omp_package" omp
-"$ROOT/bin/omarchy-mise-install" "$crush_package" crush
-touch "$test_home/.local/bin/agy" "$test_home/.local/bin/ori"
+# An agent in ~/.local/bin is the user's own, from its own installer, and
+# Remove Preinstalls has no business with it.
+mkdir -p "$test_home/.local/bin"
+printf '#!/bin/bash\necho own-claude\n' >"$test_home/.local/bin/claude"
+chmod +x "$test_home/.local/bin/claude"
 omarchy-remove-preinstalls >/dev/null
-for command in agy omp ori grok crush cursor-agent muse kimi; do
-  [[ ! -e $test_home/.local/bin/$command ]] || fail "Remove Preinstalls deletes the $command lazy stub"
-done
-pass "Remove Preinstalls deletes every optional agent lazy stub"
-
-# Cursor's installer links the same path, so anything but the mise wrapper is
-# the user's own install.
-touch "$test_home/.local/bin/cursor-agent.official"
-ln -s cursor-agent.official "$test_home/.local/bin/cursor-agent"
-omarchy-remove-preinstalls >/dev/null
-[[ -L $test_home/.local/bin/cursor-agent ]] || fail "Remove Preinstalls keeps an official Cursor CLI install"
-rm -f "$test_home/.local/bin/cursor-agent" "$test_home/.local/bin/cursor-agent.official"
-pass "Remove Preinstalls keeps an official Cursor CLI install"
-printf '#!/bin/bash\necho user-muse\n' >"$test_home/.local/bin/muse"
-chmod +x "$test_home/.local/bin/muse"
-omarchy-remove-preinstalls >/dev/null
-[[ $("$test_home/.local/bin/muse") == "user-muse" ]] || fail "Remove Preinstalls deletes a user-managed Muse"
-rm "$test_home/.local/bin/muse"
-pass "Remove Preinstalls keeps a user-managed Muse install"
+[[ $("$test_home/.local/bin/claude") == "own-claude" ]] || fail "Remove Preinstalls keeps an agent the user installed"
+rm "$test_home/.local/bin/claude"
+pass "Remove Preinstalls keeps an agent the user installed"
 
 
 [[ -z $(omarchy-default-agent) ]] || fail "default agent is unset until one is chosen"
@@ -420,8 +275,6 @@ declare -A expected_agents=(
   [mcode]="mcode"
   [minimax-code]="mcode"
   [minimax]="mcode"
-  [kiro-cli]="kiro-cli"
-  [kiro]="kiro-cli"
   [freebuff]="freebuff"
   [kilo]="kilo"
   [kilocode]="kilo"
@@ -430,9 +283,6 @@ declare -A expected_agents=(
   [devin-cli]="devin"
   [amp]="amp"
   [ampcode]="amp"
-  [commandcode]="commandcode"
-  [command-code]="commandcode"
-  [cmdc]="commandcode"
   [cursor]="cursor-agent"
   [cursor-agent]="cursor-agent"
   [muse]="muse"
@@ -440,55 +290,19 @@ declare -A expected_agents=(
   [musecode]="muse"
 )
 
-declare -A expected_packages=(
-  [omp]="$omp_package"
-  [opencode]="opencode"
-  [ori]="$ori_package"
-  [claude]="claude"
-  [codex]="codex"
-  [crush]="$crush_package"
-  [grok]="$grok_package"
-  [agy]="$agy_package"
-  [copilot]="copilot"
-  [kimi]="$kimi_package"
-  [qwen]="$qwen_package"
-  [dsh]="$dsh_package"
-  [mcode]="$mcode_package"
-  [kiro-cli]="$kiro_cli_package"
-  [freebuff]="$freebuff_package"
-  [kilo]="$kilo_package"
-  [devin]="$devin_package"
-  [amp]="$amp_package"
-  [commandcode]="$commandcode_package"
-  [cursor-agent]="$cursor_agent_package"
-  [muse]="$muse_package"
-)
-
 for selection in "${!expected_agents[@]}"; do
   expected=${expected_agents[$selection]}
   : >"$agent_open_log"
   : >"$stub_log"
-  : >"$mise_log"
+  : >"$install_log"
   OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent "$selection"
   [[ $(omarchy-default-agent) == $expected ]] || fail "default agent canonicalizes $selection"
 
-  if [[ $expected == "claude" ]]; then
-    grep -qx claude-extension "$stub_log" || fail "Claude selection installs the browser extension"
-  else
-    [[ ! -s $stub_log ]] || fail "other agents do not install the Claude extension"
-  fi
+  # The extension comes with signing in to a Claude subscription, not with
+  # choosing a default.
+  ! grep -qx claude-extension "$stub_log" || fail "selecting $selection does not install the Claude extension"
 
-  if [[ $expected == "pi" ]]; then
-    [[ ! -s $mise_log ]] || fail "Pi comes from its package, not through mise"
-  else
-    mapfile -d '' -t mise_args <"$mise_log"
-    [[ ${mise_args[0]} == "use" && ${mise_args[1]} == "-g" ]] ||
-      fail "default agent installs $selection globally through mise"
-    case ${mise_args[2]} in
-      "${expected_packages[$expected]}") ;;
-      *) fail "default agent preserves $selection backend options" ;;
-    esac
-  fi
+  [[ ! -s $install_log ]] || fail "selecting an installed $selection installs nothing"
 
   mapfile -d '' -t agent_open_args <"$agent_open_log"
   [[ ${#agent_open_args[@]} == 1 && ${agent_open_args[0]} == "omarchy-agent" ]] ||
@@ -511,20 +325,17 @@ pass "default agent stores its selection in Omarchy user config"
 : >"$agent_open_log"
 OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
 [[ $(omarchy-default-agent) == "codex" && ! -s $agent_open_log ]] || fail "--select makes an agent the default without opening it"
-if OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select claude 2>/dev/null; then
-  fail "--select refuses an agent that isn't installed"
-fi
-[[ $(omarchy-default-agent) == "codex" && ! -s $terminal_log ]] || fail "a refused --select changes nothing and installs nothing"
 pass "--select makes an installed agent the default without opening it"
 
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent pi
-: >"$agent_open_log"
-OMARCHY_TEST_AGENT_INSTALLED=true OMARCHY_TEST_EXTENSION_FAIL=true omarchy-default-agent claude >"$test_tmp/extension-failure" 2>&1
-[[ $(omarchy-default-agent) == "claude" ]] || fail "extension installation failure still selects Claude"
-mapfile -d '' -t agent_open_args <"$agent_open_log"
-[[ ${agent_open_args[*]} == "omarchy-agent" ]] || fail "extension installation failure still launches Claude"
-[[ ! -s $test_tmp/extension-failure ]] || fail "extension installation failure is silent"
-pass "extension installation failure silently continues selecting and launching Claude"
+# Starring a subscription whose CLI isn't installed here installs it in a
+# terminal first; the default changes only once it's there.
+: >"$terminal_log"
+OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --select claude
+[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-cli claude && omarchy-default-agent --select claude " ]] ||
+  fail "--select installs a missing CLI in a terminal" "$(tr '\0' ' ' <"$terminal_log")"
+[[ $(omarchy-default-agent) == "codex" ]] || fail "--select leaves the default until the CLI is installed"
+pass "--select installs a missing CLI before making it the default"
+
 OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent pi
 : >"$notification_history"
 : >"$agent_open_log"
@@ -538,10 +349,8 @@ mapfile -d '' -t terminal_args <"$terminal_log"
 [[ $(omarchy-default-agent) == "pi" ]] || fail "missing agent installation waits to change the selection"
 
 omarchy-default-agent --install github-copilot >"$test_tmp/install-output"
-mapfile -d '' -t mise_args <"$mise_log"
-[[ ${mise_args[0]} == "use" && ${mise_args[1]} == "-g" && ${mise_args[2]} == "copilot" ]] ||
-  fail "visible agent installation activates the provider globally through mise"
-[[ $(omarchy-default-agent) == "copilot" ]] || fail "visible agent installation changes the selection after mise succeeds"
+[[ $(tr '\0' ' ' <"$install_log") == "copilot " ]] || fail "visible agent installation installs the agent"
+[[ $(omarchy-default-agent) == "copilot" ]] || fail "visible agent installation changes the selection after the install succeeds"
 [[ ! -s $notification_history ]] || fail "visible agent installation leaves progress to the terminal"
 [[ $(<"$test_tmp/install-output") == $'\033[2J\033[3J\033[H' ]] ||
   fail "visible agent installation clears its terminal before opening the agent"
@@ -600,42 +409,10 @@ pass "an install from a terminal sharing one process across windows finds its ow
 OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent github-copilot
 [[ ! -s $terminal_log ]] || fail "installed agent selection skips the terminal"
 [[ ! -s $notification_history ]] || fail "installed agent selection skips notifications"
-mapfile -d '' -t mise_args <"$mise_log"
-[[ ${mise_args[0]} == "use" && ${mise_args[1]} == "-g" && ${mise_args[2]} == "copilot" ]] ||
-  fail "default agent still activates an installed provider globally through mise"
 mapfile -d '' -t agent_open_args <"$agent_open_log"
 [[ ${#agent_open_args[@]} == 1 && ${agent_open_args[0]} == "omarchy-agent" ]] ||
   fail "installed agent opens in a new terminal after selection"
 pass "installed agents select and open without notifications"
-
-# Cursor's installer links the wrapper's path, and the mise shims precede
-# ~/.local/bin, so a mise copy would shadow the user's own install.
-touch "$test_home/.local/bin/cursor-agent.official"
-chmod +x "$test_home/.local/bin/cursor-agent.official"
-ln -s cursor-agent.official "$test_home/.local/bin/cursor-agent"
-: >"$terminal_log"
-: >"$mise_log"
-: >"$agent_open_log"
-omarchy-default-agent cursor-agent
-[[ ! -s $terminal_log ]] || fail "an official Cursor CLI install needs no install terminal"
-[[ ! -s $mise_log ]] || fail "an official Cursor CLI install is left to itself by mise"
-[[ $(<"$agent_file") == "cursor-agent" ]] || fail "an official Cursor CLI install becomes the default"
-mapfile -d '' -t agent_open_args <"$agent_open_log"
-[[ ${#agent_open_args[@]} == 1 && ${agent_open_args[0]} == "omarchy-agent" ]] ||
-  fail "an official Cursor CLI install opens after selection"
-rm -f "$test_home/.local/bin/cursor-agent" "$test_home/.local/bin/cursor-agent.official"
-printf '%s\n' copilot >"$agent_file"
-pass "selecting an official Cursor CLI install skips mise"
-
-# A file nothing can run is not an install; the wrapper is still wanted.
-touch "$test_home/.local/bin/cursor-agent"
-: >"$terminal_log"
-omarchy-default-agent cursor-agent
-mapfile -d '' -t terminal_args <"$terminal_log"
-[[ ${terminal_args[*]} == "omarchy-default-agent --install cursor-agent" ]] ||
-  fail "a dead file at the wrapper's path still installs Cursor CLI"
-rm -f "$test_home/.local/bin/cursor-agent"
-pass "a dead file at the wrapper's path does not pass for an install"
 
 : >"$agent_open_log"
 if omarchy-default-agent unsupported >"$test_tmp/invalid-output" 2>&1; then
@@ -661,29 +438,17 @@ pass "--installed tells whether a harness is installed and changes nothing"
 
 : >"$notification_history"
 : >"$agent_open_log"
-if OMARCHY_TEST_MISE_FAIL=true omarchy-default-agent --install codex >"$test_tmp/install-failure-output" 2>&1; then
-  fail "default agent rejects a failed mise installation"
+if OMARCHY_TEST_INSTALL_FAIL=true omarchy-default-agent --install codex >"$test_tmp/install-failure-output" 2>&1; then
+  fail "default agent rejects a failed installation"
 fi
 [[ $(omarchy-default-agent) == "copilot" ]] || fail "failed installation preserves the current default agent"
-grep -F "Could not install Codex with mise" "$test_tmp/install-failure-output" >/dev/null ||
-  fail "default agent reports a failed mise installation in the terminal"
+grep -F "Could not install Codex" "$test_tmp/install-failure-output" >/dev/null ||
+  fail "default agent reports a failed installation in the terminal"
 [[ ! -s $notification_history ]] || fail "failed visible agent installation skips notifications"
 [[ ! -s $agent_open_log ]] || fail "failed installation does not open an agent"
-pass "default agent opens only after mise installs the provider"
+pass "default agent opens only after the agent installs"
 
-: >"$notification_history"
-: >"$agent_open_log"
-if OMARCHY_TEST_AGENT_INSTALLED=true OMARCHY_TEST_MISE_FAIL=true omarchy-default-agent codex >"$test_tmp/setup-failure-output" 2>&1; then
-  fail "default agent rejects a failed mise activation"
-fi
-[[ $(omarchy-default-agent) == "copilot" ]] || fail "failed activation preserves the current default agent"
-grep -F "Could not set Codex as the default coding agent" "$test_tmp/setup-failure-output" >/dev/null ||
-  fail "default agent reports a failed activation for an installed provider"
-[[ ! -s $notification_history ]] || fail "failed activation skips notifications"
-[[ ! -s $agent_open_log ]] || fail "failed activation does not open an agent"
-pass "default agent reports mise failures without notifications"
-
-# Muse follows the shared mise installation and launch path.
+# Muse follows the shared installation and launch path.
 : >"$notification_history"
 : >"$agent_open_log"
 : >"$terminal_log"
@@ -695,86 +460,14 @@ mapfile -d '' -t terminal_args <"$terminal_log"
 [[ ! -s $agent_open_log ]] || fail "missing Muse installation waits to open the agent"
 [[ $(omarchy-default-agent) == "copilot" ]] || fail "missing Muse installation waits to change the selection"
 
-if OMARCHY_TEST_MISE_FAIL=true omarchy-default-agent --install muse >"$test_tmp/muse-install-failure-output" 2>&1; then
-  fail "missing Muse rejects a failed mise installation"
+if OMARCHY_TEST_INSTALL_FAIL=true omarchy-default-agent --install muse >"$test_tmp/muse-install-failure-output" 2>&1; then
+  fail "missing Muse rejects a failed installation"
 fi
 [[ $(omarchy-default-agent) == "copilot" ]] || fail "failed Muse installation preserves the current default"
 [[ ! -s $muse_login_log && ! -s $agent_open_log ]] || fail "failed Muse installation skips login and launch"
-grep -F "Could not install Muse Code with mise" "$test_tmp/muse-install-failure-output" >/dev/null ||
-  fail "failed Muse installation identifies mise"
-pass "failed Muse mise installation preserves the selection and skips login"
-
-# Without Omarchy's declarations nothing declares Muse, so selecting it adds it
-# to the user's config.
-: >"$mise_history"
-omarchy-default-agent --install muse >/dev/null
-grep -Fx "use -g $muse_package" "$mise_history" >/dev/null ||
-  fail "Muse selection adds Muse to the user config when no system config declares it"
-rm -f "$agent_file"
-
-# mise skips the declarations for a user who removed the preinstalls, so the
-# same applies.
-mkdir -p "$(dirname "$OMARCHY_MISE_CONFIG_PATH")" "$test_home/.config/mise"
-cp "$ROOT/etc/mise/conf.d/omarchy-tools.toml" "$OMARCHY_MISE_CONFIG_PATH"
-printf 'ignored_config_paths = ["%s"]\n' "$OMARCHY_MISE_CONFIG_PATH" >"$test_home/.config/mise/miserc.toml"
-: >"$mise_history"
-omarchy-default-agent --install muse >/dev/null
-grep -Fx "use -g $muse_package" "$mise_history" >/dev/null ||
-  fail "Muse selection adds Muse to the user config after Remove Preinstalls"
-# Every DSH release is a prerelease, which `mise use` skips unless told otherwise.
-: >"$mise_history"
-omarchy-default-agent --install dsh >/dev/null
-grep -Fx "prereleases=true use -g $dsh_package" "$mise_history" >/dev/null ||
-  fail "DSH selection lets mise pick a prerelease after Remove Preinstalls"
-: >"$mise_history"
-omarchy-default-agent --install kilo >/dev/null
-grep -q '^prereleases=' "$mise_history" && fail "other agents install only stable releases after Remove Preinstalls"
-# An npm-backed agent brings node along here too, since node may still be
-# declared without being installed; Muse isn't npm-backed and doesn't.
-node_line=$(grep -nx "install node" "$mise_history" | cut -d: -f1)
-kilo_line=$(grep -nFx "use -g $kilo_package" "$mise_history" | cut -d: -f1)
-[[ -n $node_line && -n $kilo_line ]] && (( node_line < kilo_line )) ||
-  fail "an npm-backed agent installs node before it after Remove Preinstalls"
-: >"$mise_history"
-omarchy-default-agent --install muse >/dev/null
-grep -qx "install node" "$mise_history" && fail "an agent that isn't npm-backed installs no node after Remove Preinstalls"
-rm -f "$agent_file" "$test_home/.config/mise/miserc.toml"
-
-# With Omarchy's system config, installing is enough; the user config stays alone.
-: >"$mise_history"
-: >"$stub_log"
-omarchy-default-agent --install muse >"$test_tmp/muse-install-output"
-grep -Fx "install $muse_package" "$mise_history" >/dev/null || fail "visible Muse installation uses the registry shorthand"
-grep -q '^use ' "$mise_history" && fail "Muse selection leaves the user config alone when the system config declares it"
-[[ ! -s $stub_log ]] || fail "Muse selection recreates its preinstalled wrapper"
-[[ ! -s $muse_login_log ]] || fail "Muse selection runs a separate login flow"
-[[ $(omarchy-default-agent) == "muse" ]] || fail "visible Muse installation changes the selection"
-mapfile -d '' -t agent_open_args <"$agent_open_log"
-[[ ${#agent_open_args[@]} == 2 && ${agent_open_args[0]} == "omarchy-agent" && ${agent_open_args[1]} == "--inline" ]] ||
-  fail "newly installed Muse opens in the installation terminal"
-pass "Muse installs visibly through mise and opens directly"
-
-saved_agent=$(<"$agent_file")
-for agent in qwen dsh mcode kiro-cli freebuff kilo devin amp commandcode; do
-  tool_var="${agent//-/_}_tool"
-  package_var="${agent//-/_}_package"
-  declared_tool=${!tool_var:-${!package_var}}
-  : >"$mise_history"
-  omarchy-default-agent --install "$agent" >/dev/null
-  # npm-backed agents bring node along, which a fresh machine doesn't have yet.
-  case "$agent" in
-  kiro-cli | devin) expected_install="install $declared_tool" ;;
-  *) expected_install="install node $declared_tool" ;;
-  esac
-  grep -Fx "$expected_install" "$mise_history" >/dev/null || fail "visible $agent installation installs Omarchy's declaration (expected: $expected_install)"
-  : >"$mise_history"
-  OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent "$agent" >/dev/null
-  grep -Fx "where $declared_tool" "$mise_history" >/dev/null || fail "$agent selection looks for Omarchy's declaration"
-  grep -q '^use ' "$mise_history" && fail "$agent selection leaves the user config alone when the system config declares it"
-  [[ $(omarchy-default-agent) == "$agent" ]] || fail "visible $agent installation changes the selection"
-done
-printf '%s\n' "$saved_agent" >"$agent_file"
-pass "the added agents install through Omarchy's mise declarations"
+grep -F "Could not install Muse Code" "$test_tmp/muse-install-failure-output" >/dev/null ||
+  fail "failed Muse installation says so"
+pass "failed Muse installation preserves the selection and skips login"
 
 : >"$terminal_log"
 : >"$muse_login_log"
@@ -788,33 +481,11 @@ mapfile -d '' -t agent_open_args <"$agent_open_log"
   fail "installed Muse opens in a new terminal after selection"
 pass "installed Muse selects and opens directly"
 
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent pi
-: >"$agent_open_log"
-if OMARCHY_TEST_AGENT_INSTALLED=true OMARCHY_TEST_MISE_FAIL=true omarchy-default-agent musecode >"$test_tmp/muse-failure-output" 2>&1; then
-  fail "default agent rejects a failed Muse activation"
-fi
-[[ $(omarchy-default-agent) == "pi" ]] || fail "failed Muse activation preserves the current default agent"
-grep -F "Could not set Muse Code as the default coding agent" "$test_tmp/muse-failure-output" >/dev/null ||
-  fail "default agent reports a failed Muse activation"
-[[ ! -s $agent_open_log ]] || fail "failed Muse activation does not open an agent"
-pass "default agent reports Muse mise failures without changing the selection"
-
-# A manually installed launcher belongs to the user; selecting it must not
-# install a second copy or replace it with the Omarchy wrapper.
-printf '#!/bin/bash\necho user-muse\n' >"$test_home/.local/bin/muse"
-chmod +x "$test_home/.local/bin/muse"
-: >"$mise_history"
-: >"$stub_log"
-: >"$terminal_log"
-omarchy-default-agent muse
-[[ $(omarchy-default-agent) == "muse" ]] || fail "a user-installed Muse can be selected"
-[[ ! -s $mise_history && ! -s $stub_log && ! -s $terminal_log ]] || fail "a user-installed Muse skips installation and wrapper creation"
-[[ $("$test_home/.local/bin/muse") == "user-muse" ]] || fail "a user-installed Muse is preserved"
-rm "$test_home/.local/bin/muse"
-pass "selecting a user-installed Muse preserves its launcher"
-
 rm "$mock_bin/omarchy-agent"
 hash -r
+
+# The launches below run agents that are installed.
+export OMARCHY_TEST_AGENT_INSTALLED=true
 
 assert_launched() {
   local agent=$1
@@ -823,6 +494,8 @@ assert_launched() {
   # Every agent window launches under the same app-id, whichever agent is
   # default, so window rules and themes see one class for all of them.
   local expected=(--app-id=org.omarchy.agent "$@")
+  # Antigravity sets no window title of its own, so the launcher names it.
+  [[ $agent == "agy" ]] && expected=(--app-id=org.omarchy.agent "--title=◆ Antigravity" "$@")
 
   mapfile -d '' -t actual <"$launch_log"
 
@@ -883,13 +556,11 @@ assert_launched dsh "opens its browser UI for a prompt" env DSH_PERMISSION_MODE=
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH launcher says where the prompt went"
 assert_launch mcode mcode -- "Review this project"
-assert_launch kiro-cli kiro-cli chat --trust-all-tools -- "Review this project"
 : >"$notification_history"
 assert_launch freebuff freebuff
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
-assert_launch commandcode commandcode --yolo -- "Review this project"
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
@@ -925,14 +596,12 @@ assert_bypass kimi kimi --yolo
 assert_bypass qwen qwen --yolo
 assert_bypass dsh env DSH_PERMISSION_MODE=danger-full-access dsh web
 assert_bypass mcode mcode
-assert_bypass kiro-cli kiro-cli chat --trust-all-tools
 : >"$clipboard_log"
 : >"$notification_history"
 assert_bypass freebuff freebuff
 assert_bypass kilo kilo --auto
 assert_bypass devin devin --permission-mode dangerous --respect-workspace-trust false
 assert_bypass amp amp --dangerously-allow-all
-assert_bypass commandcode commandcode --yolo
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"
 
@@ -945,10 +614,12 @@ pass "agent launcher starts the selected agent without an initial prompt"
 
 # A make icon on one of the agents panel's lines starts that line's agent on
 # the task, not the default.
+mkdir -p "$test_tmp/make-cli-state/omarchy/agents"
+printf '{"claude/main":"cli"}\n' >"$test_tmp/make-cli-state/omarchy/agents/launch-modes.json"
 : >"$launch_log"
-omarchy-agent-make --agent claude theme
+XDG_STATE_HOME="$test_tmp/make-cli-state" omarchy-studio --new --agent grok theme
 mapfile -d '' -t launch_args <"$launch_log"
-[[ ${launch_args[*]} == *"claude"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
+[[ ${launch_args[*]} == *"grok"*"Make me a new Omarchy theme."* && ${launch_args[*]} != *opencode* ]] ||
   fail "make starts the named agent on the task: ${launch_args[*]}"
 pass "make starts the named agent on the task"
 
@@ -969,12 +640,344 @@ mapfile -d '' -t launch_args <"$launch_log"
 # With an agent chosen there is nothing to pick, so the keybinding launches.
 : >"$launch_log"
 : >"$menu_log"
-omarchy-agent --pick
+XDG_DATA_DIRS="$test_tmp/no-desktop-apps" omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == "--app-id=org.omarchy.agent opencode --auto" ]] ||
   fail "--pick launches once an agent is chosen"
 [[ ! -s $menu_log ]] || fail "--pick opens no menu once an agent is chosen"
 pass "--pick launches once an agent is chosen"
+
+# Interactive desktop launches (--pick) follow the agents panel's GUI/CLI
+# preference, defaulting to GUI on new setups for Claude, Codex, and
+# Antigravity (installing on first click outside China) and focusing an open
+# desktop window before launching a new one.
+gui_state="$test_tmp/gui-state"
+gui_data="$test_tmp/gui-data"
+gui_app_log="$test_tmp/gui-app"
+gui_pkg_log="$test_tmp/gui-pkg"
+gui_notify_log="$test_tmp/gui-notify"
+gui_focus_log="$test_tmp/gui-focus"
+gui_bin="$test_tmp/gui-bin"
+mkdir -p "$gui_state/omarchy/agents" "$gui_data/applications" "$gui_bin"
+
+cat >"$gui_bin/omarchy-launch-app" <<SH
+#!/bin/bash
+printf '%s\0' "\$@" >"$gui_app_log"
+SH
+cat >"$gui_bin/omarchy-notification-send" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$gui_notify_log"
+SH
+cat >"$gui_bin/omarchy-pkg-add-curated" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$gui_pkg_log"
+if [[ \${OMARCHY_TEST_CURATED_FAIL:-false} == "true" ]]; then
+  exit 1
+fi
+printf ' %s-1.0  50.0 MiB  25.0 MiB/s 00:02 [#####-----]  50%%\r' "\$1"
+sleep 0.3
+printf ' %s-1.0 100.0 MiB  25.0 MiB/s 00:00 [##########] 100%%\n' "\$1"
+sleep 0.3
+printf '(1/1) checking package integrity [##########] 100%%\n'
+printf ':: Processing package changes...\n'
+printf '(1/1) installing %s [##########] 100%%\n' "\$1"
+printf ':: Running post-transaction hooks...\n'
+sleep 0.3
+case "\$1" in
+  claude-desktop) printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$gui_data/applications/com.anthropic.Claude.desktop" ;;
+  openai-codex-desktop) printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$gui_data/applications/chatgpt.desktop" ;;
+  antigravity) printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$gui_data/applications/antigravity.desktop" ;;
+esac
+SH
+cat >"$gui_bin/hyprctl" <<SH
+#!/bin/bash
+if [[ \$1 == "clients" ]]; then
+  printf '%s\n' "\${OMARCHY_TEST_HYPR_CLIENTS:-[]}"
+else
+  printf '%s\n' "\$*" >"$gui_focus_log"
+fi
+SH
+chmod +x "$gui_bin"/*
+
+# New setup (no launch-mode file) with no desktop app installed yet installs
+# Claude, Codex, and Antigravity passwordlessly via omarchy-pkg-add-curated
+# while a notification follows the progress, then launches the newly installed app.
+for pair in "claude:claude-desktop:com.anthropic.Claude.desktop" \
+            "codex:openai-codex-desktop:chatgpt.desktop" \
+            "agy:antigravity:antigravity.desktop"; do
+  IFS=: read -r agent_name pkg_name desktop_name <<<"$pair"
+  : >"$gui_pkg_log"
+  : >"$gui_notify_log"
+  : >"$gui_app_log"
+  : >"$launch_log"
+  printf '%s\n' "$agent_name" >"$agent_file"
+  PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+    OMARCHY_REGION_FILE="$test_tmp/global-region" omarchy-agent --pick
+  [[ $(<"$gui_pkg_log") == "$pkg_name" && ! -s $launch_log ]] ||
+    fail "fresh $agent_name --pick installs $pkg_name by default" "$(<"$gui_pkg_log")"
+  grep -Fq -- '--progress' "$gui_notify_log" && [[ $(tail -n 1 "$gui_notify_log") == *"gtk-launch ${desktop_name%.desktop}" ]] ||
+    fail "fresh $agent_name install is followed in a notification" "$(<"$gui_notify_log")"
+  [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch $desktop_name " ]] ||
+    fail "fresh $agent_name launches $desktop_name once the install finishes" "$(tr '\0' ' ' <"$gui_app_log")"
+done
+
+# A failed desktop install says so in its notification.
+rm -f "$gui_data/applications/com.anthropic.Claude.desktop"
+: >"$gui_notify_log"
+printf '%s\n' claude >"$agent_file"
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_REGION_FILE="$test_tmp/global-region" OMARCHY_TEST_CURATED_FAIL=true omarchy-agent --pick; then
+  fail "failed desktop install should exit non-zero"
+fi
+failed=$(omarchy-i18n install.failed "Claude Desktop")
+[[ $(tail -n 1 "$gui_notify_log") == *"$failed"* ]] || fail "failed desktop install notifies the user" "$(<"$gui_notify_log")"
+
+# When the desktop entry is installed, --pick launches it via gtk-launch and
+# focuses an already-open desktop window without matching terminal harnesses.
+printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$gui_data/applications/com.anthropic.Claude.desktop"
+: >"$gui_app_log"
+: >"$gui_focus_log"
+printf '%s\n' claude >"$agent_file"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_TEST_HYPR_CLIENTS='[{"class":"org.omarchy.claude","address":"0xcli"}]' omarchy-agent --pick
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop " && ! -s $gui_focus_log ]] ||
+  fail "installed desktop app launches via gtk-launch and ignores terminal harness windows" "$(tr '\0' ' ' <"$gui_app_log")"
+
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  OMARCHY_TEST_HYPR_CLIENTS='[{"class":"com.anthropic.Claude","address":"0xdesk"}]' omarchy-agent --pick
+[[ $(<"$gui_focus_log") == *'address:0xdesk'* && ! -s $gui_app_log ]] ||
+  fail "open desktop window is focused instead of spawning a second instance" "$(<"$gui_focus_log")"
+
+# Remembering CLI preference for one account opens CLI for that account while
+# leaving other accounts/providers on GUI; --cli and --prompt always open CLI.
+printf '{"claude/main":"cli"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" omarchy-agent --pick
+[[ -s $launch_log && ! -s $gui_app_log ]] || fail "per-account cli preference opens the terminal harness for claude/main"
+
+# Codex (still unset in launch-modes.json) keeps defaulting to GUI.
+printf '%s\n' codex >"$agent_file"
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" omarchy-agent --pick
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop " && ! -s $launch_log ]] ||
+  fail "other providers stay on GUI when claude/main prefers CLI" "$(tr '\0' ' ' <"$gui_app_log")"
+
+printf '%s\n' claude >"$agent_file"
+printf '{"claude/main":"gui"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" omarchy-agent --cli --pick
+[[ -s $launch_log && ! -s $gui_app_log ]] || fail "--cli overrides gui launch mode"
+
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" omarchy-agent --prompt "Fix tests"
+[[ -s $launch_log && ! -s $gui_app_log ]] || fail "--prompt without --pick always launches the CLI harness"
+
+# With --pick, supported native GUIs receive prompts via their deep link
+# and include the folder when one is given.
+make_dir="$test_tmp/make-themes"
+mkdir -p "$make_dir"
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --pick --dir "$make_dir" --prompt "Make theme: "
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop claude://code/new?prompt=Make%20theme%3A%20&folder=$(jq -rn --arg v "$make_dir" '$v | @uri') " && ! -s $launch_log ]] ||
+  fail "Claude GUI --pick --prompt passes deep link with the prompt and folder" "$(tr '\0' ' ' <"$gui_app_log")"
+
+printf '%s\n' codex >"$agent_file"
+: >"$gui_app_log"
+(
+  cd "$test_tmp"
+  PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+    omarchy-agent --pick --dir "make-themes" --prompt "Make plugin"
+)
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch chatgpt.desktop codex://threads/new?prompt=Make%20plugin&path=$(jq -rn --arg v "$make_dir" '$v | @uri') " ]] ||
+  fail "Codex GUI --pick --prompt resolves relative --dir to an absolute path" "$(tr '\0' ' ' <"$gui_app_log")"
+
+printf '%s\n' agy >"$agent_file"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --pick --prompt "Build app"
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop antigravity://open?prompt=Build%20app " ]] ||
+  fail "Antigravity GUI --pick --prompt passes antigravity://open" "$(tr '\0' ' ' <"$gui_app_log")"
+
+# When an account prefers CLI, a prompt opens in a terminal even with --pick.
+printf '%s\n' claude >"$agent_file"
+printf '{"claude/main":"cli"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
+: >"$launch_log"
+: >"$gui_app_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --pick --prompt "Fix tests"
+[[ -s $launch_log && ! -s $gui_app_log ]] && grep -Fq "Fix tests" "$launch_log" ||
+  fail "--pick --prompt opens in CLI when account prefers CLI" "$(cat "$launch_log")"
+
+# --gui rejects CLI-only flags instead of silently ignoring them.
+printf '{"claude/main":"gui"}\n' >"$gui_state/omarchy/agents/launch-modes.json"
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --agent codex --session abc >/dev/null 2>&1; then
+  fail "--gui rejects CLI-only flags like --session"
+fi
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --check --agent codex >/dev/null 2>&1; then
+  fail "--gui rejects --check"
+fi
+
+# --dir also sets the working directory when launching in CLI mode.
+cli_pwd_log="$test_tmp/cli-pwd"
+cat >"$gui_bin/omarchy-launch-tui" <<SH
+#!/bin/bash
+pwd >"$cli_pwd_log"
+printf '%s\0' "\$@" >"$launch_log"
+SH
+chmod +x "$gui_bin/omarchy-launch-tui"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --cli --agent claude --dir "$make_dir"
+[[ $(<"$cli_pwd_log") == "$make_dir" ]] ||
+  fail "--dir changes working directory for CLI launches too" "$(<"$cli_pwd_log")"
+rm -f "$gui_bin/omarchy-launch-tui"
+pass "--pick follows per-account GUI/CLI preference and delivers GUI Make deep links"
+
+# Multi-account GUI launches isolate Claude and Codex added accounts in
+# per-account --user-data-dir profiles (plus CODEX_HOME for Codex), match only
+# the requested account's window, and gracefully restart Antigravity when
+# switching to a different running account.
+multi_state="$test_tmp/multi-gui-state"
+multi_data="$test_tmp/multi-gui-data"
+multi_bin="$test_tmp/multi-gui-bin"
+multi_env_log="$test_tmp/multi-gui-env"
+multi_use_log="$test_tmp/multi-gui-use"
+mkdir -p "$multi_state/omarchy/agents/accounts/claude/work" "$multi_state/omarchy/agents/accounts/codex/work" "$multi_data/applications" "$multi_bin"
+printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$multi_data/applications/com.anthropic.Claude.desktop"
+printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$multi_data/applications/chatgpt.desktop"
+printf '[Desktop Entry]\nName=Antigravity\nStartupWMClass=Antigravity\n' >"$multi_data/applications/antigravity.desktop"
+
+jq -n --arg home "$multi_state/omarchy/agents/accounts/claude/work" \
+  '{active:"work", seated:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work\nTeam",home:$home,primary:false,email:"work@example.com"}]}' \
+  >"$multi_state/omarchy/agents/accounts/claude.json"
+jq -n --arg home "$multi_state/omarchy/agents/accounts/codex/work" \
+  '{active:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+  >"$multi_state/omarchy/agents/accounts/codex.json"
+jq -n --arg home "$multi_state/omarchy/agents/accounts/agy/work" \
+  '{active:"work", seated:"work", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+  >"$multi_state/omarchy/agents/accounts/agy.json"
+
+cat >"$multi_bin/omarchy-launch-app" <<SH
+#!/bin/bash
+printf '%s\0' "\$@" >"$gui_app_log"
+printf 'ACCOUNT=%s\nCODEX_HOME=%s\n' "\${OMARCHY_AGENT_ACCOUNT:-}" "\${CODEX_HOME-unset}" >"$multi_env_log"
+SH
+cat >"$multi_bin/omarchy-agent-account-use" <<SH
+#!/bin/bash
+printf '%s %s\n' "\$1" "\$2" >>"$multi_use_log"
+jq --arg id "\$2" '.active = \$id | if has("seated") then .seated = \$id else . end' \
+  "$multi_state/omarchy/agents/accounts/\$1.json" >"$multi_state/omarchy/agents/accounts/\$1.json.tmp"
+mv "$multi_state/omarchy/agents/accounts/\$1.json.tmp" "$multi_state/omarchy/agents/accounts/\$1.json"
+SH
+chmod +x "$multi_bin"/*
+
+# Claude Work gets its own --user-data-dir even while seated, and ignores a
+# running Claude Main window.
+claude_main_pid=""
+claude_work_pid=""
+agy_main_pid=""
+cleanup_multi_pids() {
+  for p in "$claude_main_pid" "$claude_work_pid" "$agy_main_pid"; do
+    [[ -n $p ]] && kill "$p" 2>/dev/null || true
+  done
+}
+OMARCHY_AGENT_ACCOUNT=main python3 -c 'import time; time.sleep(30)' --ozone-platform=wayland &
+claude_main_pid=$!
+OMARCHY_AGENT_ACCOUNT=work python3 -c 'import time; time.sleep(30)' "--user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work" &
+claude_work_pid=$!
+
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid}]" \
+  omarchy-agent --gui --agent claude
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work " && ! -s $gui_focus_log ]] ||
+  fail "Claude Work launches with its own --user-data-dir rather than focusing Claude Main" "$(tr '\0' ' ' <"$gui_app_log")"
+grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "Claude Work launch exports OMARCHY_AGENT_ACCOUNT=work"
+
+# When Claude Work's own window is open, launching Work focuses Work and
+# launching Main focuses Main; with a prompt it also delivers the deep link.
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
+  omarchy-agent --gui --agent claude
+[[ $(<"$gui_focus_log") == *'address:0xwork'* && ! -s $gui_app_log ]] ||
+  fail "Claude Work focuses its own open window" "$(<"$gui_focus_log")"
+
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
+  omarchy-agent --pick --agent claude --prompt "Theme idea"
+[[ $(<"$gui_focus_log") == *'address:0xwork'* && $(tr '\0' ' ' <"$gui_app_log") == "-- claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work claude://code/new?prompt=Theme%20idea " ]] ||
+  fail "running Claude Work with --prompt focuses Work and delivers the deep link to its profile" "$(tr '\0' ' ' <"$gui_app_log")"
+
+: >"$gui_app_log"
+: >"$gui_focus_log"
+: >"$multi_use_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xmain\",\"pid\":$claude_main_pid},{\"class\":\"com.anthropic.Claude\",\"address\":\"0xwork\",\"pid\":$claude_work_pid}]" \
+  omarchy-agent --gui --agent claude --account main
+[[ $(<"$gui_focus_log") == *'address:0xmain'* && $(<"$multi_use_log") == "claude main" ]] ||
+  fail "--account main switches active account and focuses Claude Main" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
+
+# Codex Work launches ChatGPT with both CODEX_HOME and --user-data-dir.
+: >"$gui_app_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  omarchy-agent --gui --agent codex
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$multi_state/omarchy/agents/accounts/codex/.desktop/work " ]] ||
+  fail "Codex Work launches ChatGPT Desktop with its own --user-data-dir" "$(tr '\0' ' ' <"$gui_app_log")"
+grep -qx "CODEX_HOME=$multi_state/omarchy/agents/accounts/codex/work" "$multi_env_log" ||
+  fail "Codex Work exports CODEX_HOME to ChatGPT Desktop" "$(<"$multi_env_log")"
+
+codex_registry="$multi_state/omarchy/agents/accounts/codex.json"
+codex_desktop="$multi_state/omarchy/agents/accounts/codex/.desktop/work"
+jq --arg desktop "$codex_desktop" '.accounts |= map(select(.id == "work") | .primary = true | .home = "" | .desktop = $desktop)' \
+  "$codex_registry" >"$codex_registry.tmp"
+mv "$codex_registry.tmp" "$codex_registry"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  CODEX_HOME="$test_tmp/other-codex-home" omarchy-agent --gui --agent codex
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- chatgpt --user-data-dir=$codex_desktop " ]] && grep -qx 'CODEX_HOME=unset' "$multi_env_log" ||
+  fail "promoted Codex uses the default CLI home with its existing desktop profile" "$(<"$multi_env_log")"
+
+# Antigravity running on Main or an unknown account restarts when launching Work.
+for running_account in main ""; do
+  OMARCHY_AGENT_ACCOUNT=$running_account python3 -c 'import time; time.sleep(30)' &
+  agy_main_pid=$!
+  : >"$gui_app_log"
+  : >"$gui_focus_log"
+  PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+    XDG_CONFIG_HOME="$test_tmp/no-antigravity-profile" \
+    OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
+    omarchy-agent --gui --agent agy
+  ! kill -0 "$agy_main_pid" 2>/dev/null || fail "switching Antigravity from ${running_account:-an unknown account} stops the old instance"
+  [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch antigravity.desktop " && ! -s $gui_focus_log ]] ||
+    fail "Antigravity relaunches onto the newly seated account" "$(tr '\0' ' ' <"$gui_app_log")"
+  grep -qx 'ACCOUNT=work' "$multi_env_log" || fail "relaunched Antigravity exports OMARCHY_AGENT_ACCOUNT=work"
+done
+
+OMARCHY_AGENT_ACCOUNT=work python3 -c 'import time; time.sleep(30)' &
+agy_main_pid=$!
+: >"$gui_app_log"
+: >"$gui_focus_log"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"Antigravity\",\"address\":\"0xagy\",\"pid\":$agy_main_pid}]" \
+  omarchy-agent --gui --agent agy
+kill -0 "$agy_main_pid" 2>/dev/null && [[ $(<"$gui_focus_log") == *'address:0xagy'* && ! -s $gui_app_log ]] ||
+  fail "Antigravity already on the active account focuses instead of restarting" "$(<"$gui_focus_log")"
+cleanup_multi_pids
+wait "$claude_main_pid" "$claude_work_pid" "$agy_main_pid" 2>/dev/null || true
+pass "multi-account GUI launches isolate Claude/Codex profiles and switch Antigravity cleanly"
 
 # A default of "local" is the local model, which opens in pi. The mock reports
 # whatever status the test writes to OMARCHY_TEST_LOCAL_STATUS, and no status
@@ -988,9 +991,9 @@ esac
 SH
 chmod +x "$mock_bin/omarchy-models"
 # Selecting it installs nothing: pi is a base package.
-: >"$mise_log"
+: >"$install_log"
 omarchy-default-agent local
-[[ $(omarchy-default-agent) == "local" && ! -s $mise_log ]] || fail "the local model is a default agent that needs no install"
+[[ $(omarchy-default-agent) == "local" && ! -s $install_log ]] || fail "the local model is a default agent that needs no install"
 : >"$launch_log"
 OMARCHY_TEST_LOCAL_STATUS='{"last":"big","models":{"big":{"unit":"active","sub_state":"running"}}}' omarchy-agent --pick
 mapfile -d '' -t launch_args <"$launch_log"
@@ -1088,8 +1091,8 @@ grep -F "missing is not installed" "$test_tmp/missing-output" >/dev/null ||
   fail "agent launcher explains when the default command is missing"
 pass "agent launcher reports a missing default command"
 
-# OpenClaw is its own self-updating runtime, not mise's: choosing it must route
-# through omarchy-install-openclaw-cli and never touch a mise environment.
+# OpenClaw is its own self-updating runtime, not a package: choosing it must
+# route through omarchy-install-openclaw-cli.
 # openclaw-cli-test.sh covers the installer itself.
 cat >"$mock_bin/omarchy-install-openclaw-cli" <<'SH'
 #!/bin/bash
@@ -1112,7 +1115,7 @@ chmod +x "$mock_bin/omarchy-install-openclaw-cli" \
 
 : >"$launch_log"
 : >"$terminal_log"
-: >"$mise_history"
+: >"$install_history"
 OMARCHY_TEST_OPENCLAW_INSTALLED=true omarchy-default-agent openclaw
 read -r chosen <"$agent_file"
 [[ $chosen == openclaw ]] || fail "choosing OpenClaw records it as the default agent"
@@ -1120,7 +1123,7 @@ mapfile -d '' -t launch_args <"$launch_log"
 [[ ${launch_args[*]} == "--app-id=org.omarchy.agent omarchy-launch-openclaw --tui" ]] ||
   fail "choosing OpenClaw launches its terminal UI"
 [[ ! -s $terminal_log ]] || fail "an installed OpenClaw needs no install terminal"
-! grep -q 'use -g openclaw' "$mise_history" || fail "OpenClaw never installs through mise"
+[[ ! -s $install_history ]] || fail "OpenClaw never installs as a package"
 pass "choosing OpenClaw uses its runtime and launches its terminal UI"
 
 : >"$terminal_log"
@@ -1174,33 +1177,6 @@ fi
 [[ ! -s $launch_log ]] || fail "OpenClaw's agent without the package starts nothing"
 pass "OpenClaw's agent hands a missing command to its launcher only when the package is there"
 
-# Native lazy shims can precede ~/.local/bin. The agent launcher must still run
-# the official command when the default-agent selector recognized one, for
-# every agent and whether or not it is wrapped in env or bash.
-lazy_shims="$test_tmp/lazy-shims"
-mkdir -p "$lazy_shims"
-for agent in cursor-agent muse claude kiro-cli devin amp dsh hermes; do
-  printf '#!/bin/bash\nprintf "official %s\\n"\n' "$agent" >"$test_home/.local/bin/$agent"
-  printf '#!/bin/bash\nprintf "lazy shim %s\\n"\n' "$agent" >"$lazy_shims/$agent"
-  chmod +x "$test_home/.local/bin/$agent" "$lazy_shims/$agent"
-  printf '%s\n' "$agent" >"$agent_file"
-  output=$(PATH="$lazy_shims:$PATH" "$ROOT/bin/omarchy-agent" --inline)
-  [[ $output == "official $agent" ]] || fail "agent launcher preserves the user-installed $agent ahead of a mise shim"
-  output=$(PATH="$lazy_shims:$PATH" omarchy-agent-prompt --inline "Review this project")
-  [[ $output == "official $agent" ]] || fail "prompted agent launcher preserves the user-installed $agent ahead of a mise shim"
-  # Once mise has its own copy installed, a terminal runs that one, so the
-  # launcher does too rather than a leftover install in ~/.local/bin.
-  output=$(OMARCHY_TEST_AGENT_INSTALLED=true PATH="$lazy_shims:$PATH" "$ROOT/bin/omarchy-agent" --inline)
-  [[ $output == "lazy shim $agent" ]] || fail "agent launcher runs mise's installed $agent over a leftover ~/.local/bin copy"
-  # An older wrapper set its variable on the install line; it is still a
-  # wrapper, not the user's own install.
-  printf '#!/bin/bash\nMISE_MINIMUM_RELEASE_AGE=0 mise use -g --quiet "%s" || exit 1\nprintf "old wrapper %s\\n"\n' "$agent" "$agent" >"$test_home/.local/bin/$agent"
-  output=$(PATH="$lazy_shims:$PATH" "$ROOT/bin/omarchy-agent" --inline)
-  [[ $output == "lazy shim $agent" ]] || fail "agent launcher treats an older one-line mise wrapper for $agent as a wrapper"
-  rm "$test_home/.local/bin/$agent" "$lazy_shims/$agent"
-done
-pass "agent launcher runs user-installed agents ahead of native lazy shims"
-
 # Each local model that is set up gets a launcher of its own, and the warm-up
 # behind it starts a stopped model before its agent opens.
 applications="$HOME/.local/share/applications"
@@ -1251,8 +1227,8 @@ entry=$(<"$applications/omarchy-models-qwen-fast.desktop")
 [[ $entry == *$'\nName=Qwen3.8 Flash Next\n'* ]] || fail "the launcher carries the model's name" "$entry"
 [[ $entry == *$'\nExec=omarchy-agent --local-model qwen-fast --app-id=org.omarchy.local.qwen-fast\n'* ]] ||
   fail "the launcher opens an agent on its model" "$entry"
-[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
-  fail "the launcher has its vendor's icon and a window class of its own" "$entry"
+[[ $entry == *$'\nIcon=omarchy-models-qwen\n'* && $entry == *$'\nX-Omarchy-Titlebar-Icon=omarchy-models-qwen-logo\n'* && $entry == *$'\nStartupWMClass=org.omarchy.local.qwen-fast\n'* ]] ||
+  fail "the launcher has its vendor's icon, titlebar logo, and a window class of its own" "$entry"
 pass "each local model that is set up gets a launcher of its own"
 
 # An image model gets no launcher, and loses the one an earlier Omarchy gave
@@ -1302,6 +1278,25 @@ echo '{"models":{}}' >"$status_file"
 omarchy-models-launchers
 [[ $(launchers) == "omarchy-models-*.desktop" ]] || fail "the last model removed leaves no launcher" "$(launchers)"
 pass "removing a local model removes its launcher"
+
+# A themed icon set takes precedence over the generated fallback tile, and
+# syncing or removing local models never clobbers or deletes icon-set links.
+mkdir -p "$HOME/.local/state/omarchy/current/icons"
+printf '<svg>themed-qwen</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg"
+printf '<svg>themed-zai</svg>\n' >"$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" "$icons/omarchy-models-qwen.svg"
+ln -sfn "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" "$icons/omarchy-models-zai.svg"
+write_status "$(model qwen-fast "Qwen3.8 Flash Next" qwen inactive)"
+omarchy-models-launchers
+[[ -L $icons/omarchy-models-qwen.svg && $(readlink "$icons/omarchy-models-qwen.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-qwen.svg" ]] ||
+  fail "syncing local models keeps the active icon set's link" "$(readlink "$icons/omarchy-models-qwen.svg" 2>&1)"
+[[ -L $icons/omarchy-models-zai.svg && $(readlink "$icons/omarchy-models-zai.svg") == "$HOME/.local/state/omarchy/current/icons/omarchy-models-zai.svg" ]] ||
+  fail "pruning local models leaves other vendors' icon-set links alone" "$(ls -la "$icons")"
+[[ -f $HOME/.local/state/omarchy/agent-local/icons/omarchy-models-qwen.svg ]] ||
+  fail "syncing local models still seeds the fallback tile for Original"
+rm -f "$icons/omarchy-models-qwen.svg" "$icons/omarchy-models-zai.svg"
+rm -rf "$HOME/.local/state/omarchy/current/icons"
+pass "local model launchers preserve icon-set symlinks while seeding fallbacks"
 
 # A reading that fails says nothing about which models are gone, so it leaves
 # every launcher where it was and says so.
@@ -1385,3 +1380,241 @@ else
   skip "the warm-up puts on a show in a terminal (no script command)"
 fi
 rm "$mock_bin/omarchy-models" "$mock_bin/update-desktop-database"
+
+# Removing an agent's CLI leaves its sign-ins, but a default that's gone would
+# leave the AI hotkey with nothing to open, so it asks for a new one.
+applications="$HOME/.local/share/applications"
+mkdir -p "$applications"
+touch "$applications/omarchy-agent-codex.desktop"
+printf '%s\n' codex >"$agent_file"
+omarchy-remove-ai-cli codex
+[[ ! -e $agent_file ]] || fail "removing the default agent's CLI clears the default"
+[[ ! -e $applications/omarchy-agent-codex.desktop ]] || fail "removing an agent's CLI removes its launcher"
+printf '%s\n' claude >"$agent_file"
+omarchy-remove-ai-cli codex
+[[ $(<"$agent_file") == "claude" ]] || fail "removing another agent's CLI keeps the default"
+pass "removing an agent's CLI clears its launcher and a default it held"
+
+# A sign-in whose CLI isn't installed here installs it in a terminal and then
+# opens, rather than opening a window that fails.
+: >"$launch_log"
+: >"$terminal_log"
+printf '%s\n' claude >"$agent_file"
+OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent </dev/null >/dev/null 2>&1
+[[ $(tr '\0' ' ' <"$terminal_log") == "omarchy-install-ai-cli claude && omarchy-agent " ]] ||
+  fail "launching a claude that isn't installed installs it first" "$(tr '\0' ' ' <"$terminal_log")"
+(
+  cd "$test_tmp"
+  OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent --dir make-themes </dev/null >/dev/null 2>&1
+)
+printf -v quoted_dir '%q' "$make_dir"
+[[ $(tr '\0' ' ' <"$terminal_log") == *"--dir $quoted_dir " ]] ||
+  fail "the CLI install relaunch keeps the absolute launch directory" "$(tr '\0' ' ' <"$terminal_log")"
+[[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
+pass "launching an agent whose CLI isn't installed installs it, then opens it"
+
+# Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
+# or directly, setting altScreenMode="always" without overwriting user choices
+# and writing through a symlinked dotfiles settings file.
+agy_bin="$test_tmp/agy-bin"
+mkdir -p "$agy_bin" "$test_tmp/agy-fresh" "$test_tmp/agy-theirs/.gemini/antigravity-cli" \
+  "$test_tmp/agy-linked/.gemini/antigravity-cli" "$test_tmp/agy-linked/dotfiles"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/agy"
+printf '#!/bin/bash\nexit 0\n' >"$agy_bin/omarchy-pkg-present"
+chmod +x "$agy_bin/agy" "$agy_bin/omarchy-pkg-present"
+printf '{"trustedWorkspaces": ["/work"], "altScreenMode": "default"}\n' >"$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json"
+printf '{"trustedWorkspaces": ["/work"]}\n' >"$test_tmp/agy-linked/dotfiles/agy-settings.json"
+ln -s "$test_tmp/agy-linked/dotfiles/agy-settings.json" "$test_tmp/agy-linked/.gemini/antigravity-cli/settings.json"
+HOME="$test_tmp/agy-fresh" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-install-ai-cli" agy || fail "omarchy-install-ai-cli delegates to omarchy-install-ai-cli-agy"
+for home in agy-theirs agy-linked; do
+  HOME="$test_tmp/$home" OMARCHY_PATH="$ROOT" PATH="$agy_bin:$ROOT/bin:/usr/bin:/bin" \
+    "$ROOT/bin/omarchy-install-ai-cli-agy" || fail "omarchy-install-ai-cli-agy configures agy in $home"
+done
+[[ $(jq -c '.altScreenMode' "$test_tmp/agy-fresh/.gemini/antigravity-cli/settings.json") == '"always"' ]] ||
+  fail "omarchy-install-ai-cli-agy enables altScreenMode by default"
+[[ $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-theirs/.gemini/antigravity-cli/settings.json") == '[["/work"],"default"]' ]] ||
+  fail "omarchy-install-ai-cli-agy keeps a user's own altScreenMode choice"
+[[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
+  fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
+pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
+# fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
+# non-x86 hosts, non-Bun agents, and user-installed binaries outside /usr/bin
+# continue working unchanged.
+cpu_tmp="$test_tmp/cpu-check"
+penryn="$cpu_tmp/cpuinfo-penryn"
+ivybridge="$cpu_tmp/cpuinfo-ivybridge"
+haswell="$cpu_tmp/cpuinfo-haswell"
+x86_bin="$cpu_tmp/x86-bin"
+arm_bin="$cpu_tmp/arm-bin"
+cpu_mock="$cpu_tmp/mock-bin"
+cpu_home="$cpu_tmp/home"
+cpu_pkg_log="$cpu_tmp/pkg.log"
+cpu_term_log="$cpu_tmp/term.log"
+mkdir -p "$x86_bin" "$arm_bin" "$cpu_mock" "$cpu_home"
+
+printf '#!/bin/bash\nexit 0\n' >"$x86_bin/omarchy-hw-x86"
+printf '#!/bin/bash\nexit 1\n' >"$arm_bin/omarchy-hw-x86"
+chmod +x "$x86_bin/omarchy-hw-x86" "$arm_bin/omarchy-hw-x86"
+
+cat >"$penryn" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM)2 Duo CPU     L9400  @ 1.86GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx lm constant_tsc arch_perfmon pebs bts rep_good nopl cpuid aperfmperf pni dtes64 monitor ds_cpl vmx smx est tm2 ssse3 cx16 xtpr pdcm sse4_1 xsave lahf_lm pti tpr_shadow vnmi flexpriority vpid dtherm ida
+CPU
+
+cat >"$ivybridge" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i5-3210M CPU @ 2.50GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx rdtscp lm constant_tsc arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 cx16 xtpr pdcm pcid sse4_1 sse4_2 x2apic popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm
+CPU
+
+cat >"$haswell" <<'CPU'
+processor	: 0
+model name	: Intel(R) Core(TM) i7-4770 CPU @ 3.40GHz
+flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc avx f16c rdrand sse4_1 sse4_2 popcnt avx2 bmi1 bmi2
+CPU
+
+bun_agents=(pi local claude opencode omp kilo freebuff amp ori)
+
+for agent in "${bun_agents[@]}"; do
+  err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
+    fail "Penryn must reject $agent"
+  [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "Penryn error for $agent should mention SSE4.2 and POPCNT" "$err"
+done
+for agent in codex copilot openclaw; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Penryn must allow non-Bun agent $agent"
+done
+pass "Penryn (SSE4.1 only) rejects packaged Bun agents and allows non-Bun agents"
+
+for agent in "${bun_agents[@]}"; do
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Ivy Bridge (SSE4.2 + POPCNT) must allow $agent"
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$haswell" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Haswell+ must allow $agent"
+  PATH="$arm_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "non-x86 host must allow $agent"
+done
+pass "Ivy Bridge, Haswell+, and non-x86 hosts allow all packaged Bun agents"
+
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_pkg_log" >"$cpu_mock/omarchy-pkg-add-curated"
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_term_log" >"$cpu_mock/omarchy-launch-floating-terminal-with-presentation"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
+printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
+chmod +x "$cpu_mock"/*
+
+run_penryn() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
+  fail "omarchy-install-ai-cli claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-install-ai-cli claude error mismatch" "$err"
+[[ ! -s $cpu_pkg_log ]] || fail "omarchy-install-ai-cli must not call omarchy-pkg-add-curated on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
+  fail "omarchy-default-agent --select claude must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-default-agent --select claude error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal on unsupported CPU"
+
+err=$(run_penryn "$ROOT/bin/omarchy-agent" --agent opencode 2>&1) &&
+  fail "omarchy-agent --agent opencode must fail on Penryn"
+[[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-agent --agent opencode error mismatch" "$err"
+[[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
+pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
+
+cpu_user_bin="$cpu_home/.local/bin"
+mkdir -p "$cpu_user_bin"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/claude"
+printf '#!/bin/bash\nexit 0\n' >"$cpu_user_bin/pi"
+chmod +x "$cpu_user_bin/claude" "$cpu_user_bin/pi"
+
+run_penryn_user() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+    PATH="$cpu_user_bin:$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+
+run_penryn_user "$ROOT/bin/omarchy-install-ai-cli" --check claude ||
+  fail "user-installed claude in ~/.local/bin must pass --check on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --installed pi ||
+  fail "user-installed pi in ~/.local/bin must pass --installed on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select claude ||
+  fail "user-installed claude in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-default-agent" --select pi ||
+  fail "user-installed pi in ~/.local/bin must pass --select on Penryn"
+run_penryn_user "$ROOT/bin/omarchy-agent" --check --agent claude ||
+  fail "user-installed claude in ~/.local/bin must pass omarchy-agent --check on Penryn"
+pass "user-installed binaries outside /usr/bin are allowed on pre-SSE4.2 CPUs"
+
+# Pi is a base package, so selection cannot install it when it is missing.
+ln -s "$(command -v awk)" "$cpu_mock/awk"
+ln -s "$(command -v grep)" "$cpu_mock/grep"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-default-agent" pi 2>&1) &&
+  fail "selecting missing Pi should fail without installing"
+[[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
+  fail "selecting missing Pi should explain why without opening a terminal" "$err"
+pass "missing Pi never opens an installation terminal"
+
+# omarchy-agent-instructions refuses unknown harness names (including the
+# internal ~/.config/AGENTS.md target name and empty strings) without creating
+# links or opening the editor, while accepting every known harness, including
+# those that need no link of their own.
+instructions_home="$test_tmp/instructions-home"
+mkdir -p "$instructions_home"
+editor_log="$test_tmp/instructions-editor"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s"\n' "$editor_log" >"$mock_bin/omarchy-launch-editor"
+chmod +x "$mock_bin/omarchy-launch-editor"
+
+for bad in unknownharness config ""; do
+  if HOME="$instructions_home" omarchy-agent-instructions "$bad" >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err"; then
+    fail "omarchy-agent-instructions refuses unknown harness '$bad'"
+  fi
+  grep -Fq "Unknown harness: $bad" "$test_tmp/instructions.err" ||
+    fail "omarchy-agent-instructions names rejected harness '$bad'" "$(<"$test_tmp/instructions.err")"
+done
+
+: >"$editor_log"
+if HOME="$instructions_home" omarchy-agent-instructions --edit codex unknownharness >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err"; then
+  fail "omarchy-agent-instructions refuses mixed valid and unknown harnesses"
+fi
+grep -Fq "Unknown harness: unknownharness" "$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions names unknown harness in mixed args" "$(<"$test_tmp/instructions.err")"
+[[ ! -e $instructions_home/.agents/AGENTS.md && ! -e $instructions_home/.codex/AGENTS.md && ! -s $editor_log ]] ||
+  fail "omarchy-agent-instructions creates nothing and opens no editor when any harness is unknown"
+
+for noop in omp kimi dsh devin muse openclaw hermes cursor-agent ori local; do
+  HOME="$instructions_home" omarchy-agent-instructions "$noop" >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+    fail "omarchy-agent-instructions accepts no-link harness $noop" "$(<"$test_tmp/instructions.err")"
+  [[ ! -s $test_tmp/instructions.err ]] ||
+    fail "omarchy-agent-instructions is silent on stderr for no-link harness $noop" "$(<"$test_tmp/instructions.err")"
+done
+
+HOME="$instructions_home" omarchy-agent-instructions codex crush >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions links valid harnesses" "$(<"$test_tmp/instructions.err")"
+[[ -L $instructions_home/.codex/AGENTS.md && -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
+  fail "omarchy-agent-instructions links codex and shared config harnesses"
+
+rm -f "$instructions_home/.config/AGENTS.md"
+HOME="$instructions_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions unnamed run succeeds" "$(<"$test_tmp/instructions.err")"
+[[ -L $instructions_home/.config/AGENTS.md && ! -s $test_tmp/instructions.err ]] ||
+  fail "omarchy-agent-instructions unnamed run still links ~/.config/AGENTS.md"
+
+instructions_existing_home="$test_tmp/instructions-existing-home"
+mkdir -p "$instructions_existing_home/.codex" "$instructions_existing_home/.config"
+printf '%s\n' 'Existing Codex instructions' >"$instructions_existing_home/.codex/AGENTS.md"
+printf '%s\n' 'Existing shared config instructions' >"$instructions_existing_home/.config/AGENTS.md"
+HOME="$instructions_existing_home" omarchy-agent-instructions >"$test_tmp/instructions.out" 2>"$test_tmp/instructions.err" ||
+  fail "omarchy-agent-instructions links existing instructions" "$(<"$test_tmp/instructions.err")"
+[[ $(<"$instructions_existing_home/.agents/AGENTS.md") == 'Existing Codex instructions' && $(<"$instructions_existing_home/.config/AGENTS.md.bak") == 'Existing shared config instructions' ]] ||
+  fail "omarchy-agent-instructions preserves which file supplies existing shared instructions"
+
+rm "$mock_bin/omarchy-launch-editor"
+pass "omarchy-agent-instructions refuses unknown harnesses and accepts every known one"

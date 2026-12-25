@@ -9,6 +9,29 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
+const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
+assertDeepEqual(
+  [snapshotLabel, snapshotDetail],
+  ['Snapshot 12', 'Dec 2 00:07 · 4.0.5-1 (255bb001a)'],
+  'snapshot rows show the date before the version and nested commit hash'
+)
+assertDeepEqual(
+  menu.snapshotTitleParts('Snapshot 12 (update)'),
+  ['Snapshot 12', 'update'],
+  'snapshot titles without a date retain their description'
+)
+assertDeepEqual(
+  menu.snapshotTitleParts('Snapshot 12 (manual · update · Dec 2 00:07)'),
+  ['Snapshot 12', 'Dec 2 00:07 · manual · update'],
+  'snapshot descriptions can contain the separator before the date'
+)
+assertDeepEqual(
+  menu.matchesQuery({}, { id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
+  true,
+  'snapshot rows in custom menus remain searchable by version substring'
+)
+
 assertDeepEqual(
   menu.summonAction("omarchy-shell shell summon omarchy.speedtest"),
   { id: 'omarchy.speedtest', payload: '{}' },
@@ -59,7 +82,11 @@ assertDeepEqual(
     when: '',
     checked: '',
     disabled: '',
-    alt: ''
+    alt: '',
+    ctrl: '',
+    important: false,
+    localSearch: false,
+    belowList: false
   },
   'menu normalizes parsed items'
 )
@@ -118,30 +145,38 @@ assert(menu.isDisabled({ 'install.browser.zen': true }, installed), 'menu disabl
 assert(!menu.isDisabled({ 'install.browser.zen': false }, installed), 'menu leaves a row selectable when its disabled: failed')
 assert(!menu.isDisabled({ 'install.browser.zen': true }, visibilityItems.laptop), 'menu never disables a row that declares no disabled:')
 
-// `alt:` swaps a row for another entry while Alt is held, unless that
-// entry's own guards rule it out on this machine.
+// `alt:` and `ctrl:` swap a row for another entry while Alt or Ctrl is held,
+// unless that entry's own guards rule it out on this machine.
 const altItems = {
-  'system.reboot': menu.normalizeItem('system.reboot', { label: 'Reboot', alt: 'system.firmware', action: 'reboot' }),
+  'system.reboot': menu.normalizeItem('system.reboot', { label: 'Reboot', alt: 'system.firmware', ctrl: 'system.tiny', action: 'reboot' }),
   'system.firmware': menu.normalizeItem('system.firmware', { label: 'Reboot to BIOS', when: 'uefi', disabled: 'busy', action: 'firmware' }),
+  'system.tiny': menu.normalizeItem('system.tiny', { label: 'Reboot into Tiny', action: 'tiny' }),
   'system.lock': menu.normalizeItem('system.lock', { label: 'Lock', alt: 'system', action: 'lock' }),
   system: menu.normalizeItem('system', { label: 'System' })
 }
 assertEqual(menu.altVariant(altItems, { 'system.firmware': true }, {}, altItems['system.reboot']).id, 'system.firmware', 'menu swaps a row for its alt stand-in')
+assertEqual(menu.altVariant(altItems, {}, {}, altItems['system.reboot'], 'ctrl').id, 'system.tiny', 'menu swaps a row for its ctrl stand-in')
 assertEqual(menu.altVariant(altItems, { 'system.firmware': false }, {}, altItems['system.reboot']), null, 'menu keeps the row when the stand-in is guarded out')
 assertEqual(menu.altVariant(altItems, { 'system.firmware': true }, { 'system.firmware': true }, altItems['system.reboot']), null, 'menu keeps the row when the stand-in is disabled')
 assertEqual(menu.altVariant(altItems, {}, {}, altItems['system.lock']), null, 'menu only swaps a row for an action')
-assertDeepEqual(menu.altVariantIds(altItems, Object.keys(altItems)), { 'system.firmware': true }, 'menu hides only entries that can stand in for another row')
+assertDeepEqual(menu.altVariantIds(altItems, Object.keys(altItems)), { 'system.firmware': true, 'system.tiny': true }, 'menu hides only entries that can stand in for another row')
 assert(
   menu.displayRow({ 'install.browser.zen': installed }, ['install.browser.zen'], {}, { 'install.browser.zen': true }, installed, '', 0).disabled,
   'menu display rows carry their disabled state'
 )
 
 const entry = merged.items['style.theme']
-assert(menu.matchesQuery(entry, 'theme', true), 'menu matches labels and aliases')
-assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
-assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
-assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
+assert(menu.matchesQuery(merged.items, entry, 'theme', true), 'menu matches labels and aliases')
+assert(menu.matchesQuery(merged.items, entry, 'colors', true), 'menu matches aliases')
+assert(!menu.matchesQuery(merged.items, entry, 'missing', true), 'menu rejects missing terms')
+assert(!menu.matchesQuery(merged.items, entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
+
+const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
+assert(!menu.matchesQuery({}, localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
@@ -175,7 +210,13 @@ const rankBase = menu.mergeMenuSources(defaultItems, [])
 const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.brave', parent: 'apps', kind: 'app', label: 'Brave', description: '', aliases: [] },
   { id: 'apps.fontforge', parent: 'apps', kind: 'app', label: 'FontForge', description: '', aliases: [] },
-  { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] }
+  { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
+  { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
+  { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
+  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
+  { id: 'apps.studio', parent: 'apps', kind: 'app', label: 'Theme Studio', description: '', aliases: [] },
+  { id: 'apps.palettes', parent: 'apps', kind: 'app', label: 'Palettes', description: '', aliases: ['theme'] },
+  { id: 'apps.browser', parent: 'apps', kind: 'app', label: 'Browser', description: '', aliases: [] }
 ])
 const rankScore = (id, query) => menu.searchScore(ranked.items, ranked.items[id], query)
 assert(
@@ -191,6 +232,16 @@ assert(
   'menu ranks an app matching the query as a whole word above exact-labeled menu entries'
 )
 assert(
+  ['install.browser.chrome', 'remove.browser.chrome', 'setup.default.browser.chrome'].every(
+    id => rankScore('apps.chrome', 'chro') < rankScore(id, 'chro')
+  ),
+  'menu ranks an app whose later name-word the query prefixes above a settings leaf with the same prefix'
+)
+assert(
+  rankScore('apps.vim', 'vi') < rankScore('apps.evince', 'vi'),
+  'menu keeps an app whose name starts with the query above one whose later word does'
+)
+assert(
   rankScore('appearance.font', 'font') < rankScore('apps.fontforge', 'font'),
   'menu keeps a better-matching menu entry above a weaker app match'
 )
@@ -198,6 +249,78 @@ assert(
   rankScore('system.about', 'abou') < rankScore('appearance.branding.about', 'abou'),
   'menu ranks a shallower equal match above a deeper submenu'
 )
+assert(
+  rankScore('update.omarchy', 'omar') < rankScore('learn.omarchy', 'omar'),
+  'menu ranks an important entry above an equal match'
+)
+assert(
+  rankScore('apps.vim', 'vi') < menu.searchScore(ranked.items, { ...ranked.items['apps.evince'], important: true }, 'vi'),
+  'menu keeps a better match above an important one'
+)
+
+assertDeepEqual(
+  ['apps.palettes', 'appearance.theme.choose', 'apps.studio', 'appearance.theme'].sort((a, b) => rankScore(a, 'theme') - rankScore(b, 'theme')),
+  ['appearance.theme', 'apps.studio', 'appearance.theme.choose', 'apps.palettes'],
+  'menu ranks a top submenu above an app that only contains its name, and a full alias above an app keyword'
+)
+assert(
+  rankScore('apps.browser', 'browser') < rankScore('install.browser', 'browser'),
+  'menu ranks an app of exactly that name above a submenu'
+)
+for (const query of ['th', 'them'])
+  assert(rankScore('appearance.theme', query) < rankScore('apps.studio', query), `menu keeps the submenu first while "${query}" is being typed`)
+const topResult = query => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, 'root'))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))[0]
+const everyday = {
+  fonts: 'appearance.font',
+  cursor: 'appearance.cursors',
+  settings: 'setup',
+  date: 'update.time',
+  record: 'trigger.capture.screenrecord',
+  'install app': 'install.webapp',
+  'install apps': 'install.webapp',
+  'formats units': 'setup.region.formats',
+  'vis hide': 'appearance.dock.visibility.hidden',
+  'lock screen': 'system.lock',
+  bluetooth: 'setup.hardware.bluetooth',
+  volume: 'setup.hardware.audio',
+  monitor: 'setup.hardware.display',
+  brightness: 'setup.hardware.display',
+  battery: 'setup.hardware.power',
+  wifi: 'setup.network.wifi',
+  'restart bluetooth': 'update.hardware.bluetooth',
+  'color picker': 'trigger.capture.color',
+  'do not disturb': 'trigger.toggle.notifications-off'
+}
+assertDeepEqual(Object.fromEntries(Object.keys(everyday).map(query => [query, topResult(query)])), everyday, 'menu search answers everyday words with the row meant')
+assert(rankScore('install.package', 'install app') < rankScore('appearance.theme.install', 'install app'), 'a search name outranks a parent that only starts with the word')
+
+// Search by path: the submenus above a row are part of its name.
+const pathResults = (query, active = 'root') => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, active))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))
+const pathJumps = {
+  'install steam': 'install.gaming.steam',
+  'steam install': 'install.gaming.steam',
+  'install ste': 'install.gaming.steam',
+  'remove steam': 'remove.gaming.steam',
+  'install theme': 'appearance.theme.install',
+  'choose icons': 'appearance.icons.choose',
+  'background loops': 'appearance.background.loops',
+  'loops off': 'appearance.background.loops.off',
+  'default browser': 'setup.default.browser',
+  'dns cloudflare': 'setup.network.dns.cloudflare',
+  'install': 'install'
+}
+assertDeepEqual(
+  Object.fromEntries(Object.keys(pathJumps).map(query => [query, pathResults(query)[0]])),
+  pathJumps,
+  'menu search jumps to a row by any part of its path'
+)
+assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
+assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
@@ -211,7 +334,7 @@ assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power-menu'), 'sy
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power_menu'), 'system', 'menu normalizes underscores in routes')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, ''), 'root', 'menu routes empty input to root')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'no-such-route'), 'no-such-route', 'menu falls through to the literal input')
-assert(menu.matchesQuery(routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
+assert(menu.matchesQuery(routed.items, routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
 
 // Style folded into Appearance; the old route still lands there.
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'style'), 'appearance', 'menu still routes style to Appearance')
@@ -225,6 +348,28 @@ assertDeepEqual(
 )
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggle'), 'trigger.toggle', 'menu routes toggle to the Toggle menu')
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggles'), 'trigger.toggle', 'menu routes toggles to the Toggle menu')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'background'), 'appearance.background.choose', 'menu still routes background directly to the background picker')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'wallpaper'), 'appearance.background.choose', 'menu still routes wallpaper directly to the background picker')
+assert(
+  ['on', 'off', 'auto'].every(mode => {
+    const item = defaultById[`appearance.background.loops.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.loops')
+  }),
+  'Appearance > Background > Loops choices only match search inside the Loops submenu'
+)
+assert(
+  ['on', 'off'].every(mode => {
+    const item = defaultById[`appearance.background.intros.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.intros')
+  }),
+  'Appearance > Background > Intros choices only match search inside the Intros submenu'
+)
 
 // Install rows dim what is already there through `disabled:` (docs/menu.md);
 // hiding one on a presence check makes installed software vanish from the
@@ -248,7 +393,9 @@ assert(
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bar-background-'))
   fs.mkdirSync(path.join(home, '.config/omarchy'), { recursive: true })
   const checked = bar => {
-    fs.writeFileSync(path.join(home, '.config/omarchy/shell.json'), JSON.stringify({ bar }))
+    const configPath = path.join(home, '.config/omarchy/shell.json')
+    if (bar === undefined) fs.rmSync(configPath, { force: true })
+    else fs.writeFileSync(configPath, JSON.stringify({ bar }))
     return ['opaque', 'glassy', 'clear'].filter(look => {
       try {
         execFileSync('bash', ['-c', defaultById[`appearance.top-bar.background.${look}`].checked], { env: { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${process.env.PATH}` } })
@@ -258,53 +405,13 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked({}), ['opaque'], 'menu checks Opaque Bar while the bar is opaque')
-  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks Glassy Bar while the bar is glassy')
-  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks Clear Bar while the bar has no background')
-  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks Clear Bar for a bar made transparent before backgrounds')
-  fs.rmSync(home, { recursive: true, force: true })
-}
-
-// The dock only appears on floating workspaces, so its settings only show
-// there. Ask bash, against a stubbed layout for the active workspace.
-{
-  const os = require('os')
-  const { execFileSync } = require('child_process')
-  const stub = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-dock-layout-'))
-  const shown = layout => {
-    fs.writeFileSync(path.join(stub, 'omarchy-hyprland-workspace-layout-current'), `#!/bin/bash\necho ${layout}\n`, { mode: 0o755 })
-    try {
-      execFileSync('bash', ['-c', defaultById['appearance.dock'].when], { env: { ...process.env, PATH: `${stub}:${process.env.PATH}` } })
-      return true
-    } catch (e) {
-      return false
-    }
-  }
-  assert(shown('floating'), 'menu shows Appearance > Dock on a floating workspace')
-  assert(!shown('dwindle') && !shown('scrolling'), 'menu hides Appearance > Dock on a tiled workspace')
-  fs.rmSync(stub, { recursive: true, force: true })
-}
-
-// Auto-hide Dock shows while the dock stays up, and Always-on Dock while it
-// hides. Ask bash, against a shell.json in each state, which rows it shows.
-{
-  const os = require('os')
-  const { execFileSync } = require('child_process')
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-dock-autohide-'))
-  fs.mkdirSync(path.join(home, '.config/omarchy'), { recursive: true })
-  const shown = dock => {
-    fs.writeFileSync(path.join(home, '.config/omarchy/shell.json'), JSON.stringify({ version: 1, dock }))
-    return ['autohide', 'always-on'].filter(row => {
-      try {
-        execFileSync('bash', ['-c', defaultById[`appearance.dock.${row}`].when], { env: { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${process.env.PATH}` } })
-        return true
-      } catch (e) {
-        return false
-      }
-    })
-  }
-  assertDeepEqual(shown({}), ['autohide'], 'menu offers Auto-hide Dock while the dock stays up')
-  assertDeepEqual(shown({ autohide: true }), ['always-on'], 'menu offers Always-on Dock while the dock hides')
+  assertDeepEqual(checked(undefined), ['clear'], 'menu checks the bar\'s Clear on the default config')
+  assertDeepEqual(checked({}), ['clear'], 'menu checks the bar\'s Clear while no background is set')
+  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks the bar\'s Opaque while the bar is opaque')
+  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks the bar\'s Glassy while the bar is glassy')
+  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks the bar\'s Clear while the bar has no background')
+  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks the bar\'s Clear for a bar made transparent before backgrounds')
+  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks the bar\'s Opaque for a bar explicitly opaque before backgrounds')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -326,8 +433,82 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
-  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks the dock\'s Bottom while no position is set')
+  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks the dock\'s Left while the dock is on the left')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background loops default to auto, persist [loops] mode in owe's loops.toml
+// without touching config.toml, and check the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-loops-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  const oweLog = path.join(home, 'owe.log')
+  fs.writeFileSync(path.join(stubs, 'owe'), `#!/bin/bash\nprintf '%s\\n' "$*" >>"${oweLog}"\n`, { mode: 0o755 })
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const loopsConfig = path.join(home, '.config/owe/loops.toml')
+  const checked = () => ['on', 'off', 'auto'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.loops.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe loops.toml does not exist yet')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['off'], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "on"\n', 'setting loops on updates loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['auto'], { env })
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto after setting loops auto')
+  assert(!fs.existsSync(loopsConfig), 'setting loops auto removes loops.toml')
+
+  const calls = fs.readFileSync(oweLog, 'utf8').trim().split('\n')
+  assertDeepEqual(
+    calls,
+    ['reload-config', 'reload-config', 'reload-config'],
+    'omarchy-theme-bg-loops reloads owe config after each change'
+  )
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background intros default to on, toggle via omarchy-theme-bg-intro, and check
+// the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-intros-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  fs.writeFileSync(path.join(stubs, 'omarchy-notification-send'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
+  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const checked = () => ['on', 'off'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.intros.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['on'], 'menu checks On for background intros by default')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.off'].action], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after turning background intros off')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.on'].action], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after turning background intros back on')
+
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -417,6 +598,16 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
+// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
+const listRows = (parent, value) => {
+  const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
+  let merged = menu.swapProviderRows(listMenu.items, listMenu.itemOrder, parent, [{ ...row }])
+  merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
+  return merged.itemOrder.filter(id => merged.items[id].parent === parent)
+}
+assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.
 const rerunProviderMerge = menu.swapProviderRows(firstProviderMerge.items, firstProviderMerge.itemOrder, 'style.font', providerRowsFor(['serif']))
@@ -464,6 +655,13 @@ const missingGlyphs = fontGlyphRows
   .filter(({ code }) => !fontRanges.some(([start, end = start]) => code >= start && code <= end))
   .map(({ id, code }) => `${id} U+${code.toString(16)}`)
 assertDeepEqual(missingGlyphs, [], 'every menu glyph drawn in the Omarchy font is one the font carries')
+
+// Minified SVGs run arc flags into the next number, in repeated arcs too.
+const arcTokens = JSON.parse(require('child_process').execFileSync('python3', ['-I', '-c', `
+import json, runpy, sys
+print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
+`, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
+assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
@@ -486,7 +684,7 @@ chmod +x "$select_tmp/bin/omarchy-shell"
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
   "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
-  --on-change '["apply","--set"]' --change-key "k1" --width 640 --maxheight 480)
+  --on-change '["apply","--set"]' --change-key "k1" --width 0640 --maxheight +0480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
@@ -514,7 +712,7 @@ jq -e '
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
-  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)
+  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 0400)
 [[ $input_answer == "15" ]] || fail "omarchy-menu-input returns the entered value" "$input_answer"
 jq -e '
   .mode == "input"
@@ -522,3 +720,110 @@ jq -e '
   and .width == 400
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
+
+# Non-positive or non-numeric dimension values fail immediately without summoning the menu shell.
+for bad_case in \
+  "input:--width:0" \
+  "input:--width:00" \
+  "input:--width:abc" \
+  "input:--width:-10" \
+  "input:--width:400.5" \
+  "input:--width:" \
+  "select:--width:0" \
+  "select:--width:00" \
+  "select:--maxheight:0" \
+  "select:--maxheight:00" \
+  "select:--height:0" \
+  "select:--width:abc" \
+  "select:--maxheight:abc" \
+  "select:--height:abc" \
+  "select:--width:-10" \
+  "select:--width:--multiple"; do
+  IFS=: read -r kind flag val <<<"$bad_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects invalid $flag '$val'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag requires a positive integer" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names positive integer error for $flag '$val'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "invalid $kind $flag '$val' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject non-positive and non-numeric dimensions"
+
+# Missing option values fail cleanly with exit 1 without summoning the menu shell.
+for missing_case in \
+  "input:--width:requires a value" \
+  "select:--width:requires a value" \
+  "select:--maxheight:requires a value" \
+  "select:--height:requires a value" \
+  "select:--selected:requires a value" \
+  "select:--change-key:requires a value" \
+  "select:--on-change:requires a JSON command array"; do
+  IFS=: read -r kind flag expected_msg <<<"$missing_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects missing value for $flag" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag $expected_msg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names missing value error for $flag" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "missing value for $kind $flag must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject missing option values"
+
+# Unknown options fail cleanly with exit 1 without summoning the menu shell.
+for unknown_case in \
+  "input:--widht" \
+  "input:unexpected" \
+  "select:--widht" \
+  "select:unexpected"; do
+  IFS=: read -r kind arg <<<"$unknown_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects unknown option '$arg'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: unknown option: $arg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names unknown option error for '$arg'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "unknown option $kind '$arg' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
+
+# The Snapshots provider lists systemd-boot's entries. On Limine its menu is
+# hidden, and a search must not run omarchy-snapshot list there: it asks sudo
+# for snapper's table, with no terminal to ask in.
+snapshots_script=$(node -e '
+  const src = require("fs").readFileSync(process.argv[1], "utf8")
+  process.stdout.write(JSON.parse(src.match(/"snapshots": \{\s*script: ("(?:[^"\\]|\\.)*")/)[1]))
+' "$ROOT/shell/plugins/menu/Menu.qml")
+mkdir -p "$select_tmp/snapshots"
+printf '#!/bin/bash\necho "$BOOT_BACKEND"\n' >"$select_tmp/snapshots/omarchy-boot-backend"
+printf '#!/bin/bash\necho "omarchy-snapshot $*" >>"$CALLS"\nprintf "12\\tSnapshot 12 (update)\\n"\n' >"$select_tmp/snapshots/omarchy-snapshot"
+chmod +x "$select_tmp/snapshots/"*
+rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
+[[ -z $rows && ! -e $select_tmp/snapshot-calls ]] || fail "on Limine the Snapshots provider runs nothing" "$rows"
+rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
+[[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
+pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"

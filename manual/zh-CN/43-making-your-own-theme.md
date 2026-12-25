@@ -1,41 +1,69 @@
-# 打造你自己的主题
+# 制作你自己的主题
 
-你可以把自己的主题添加到 `~/.config/omarchy/themes`。直接复制一个现有的主题作为基础（去 `/usr/share/omarchy/themes` 里看），然后随心所欲地调整。只要你的主题放在那个文件夹里，它就会出现在主题选择菜单中。
+主题是 `~/.config/omarchy/themes` 中的一个文件夹。它的核心是一个颜色文件 `colors.toml`，Omarchy 会用它为它所主题化的每个应用生成相匹配的配置。只要你的主题位于那个文件夹中，它就会出现在主题选择菜单里。
 
-你需要调整的主要文件是 `colors.toml`。它定义了配色方案，随后会被用来生成终端（Foot/Alacritty/Ghostty/Kitty）、btop、Chromium、Hyprland、Neovim、Helix、VSCode、Obsidian、Qt 应用、键盘背光、输入法、屏幕共享选择器、应用图标、几款 AI 工具（Claude、Pi、Hermes、T3 Code、Herdr）以及整个 Omarchy shell（顶栏、菜单、通知、OSD 和锁屏）的配置。
+制作主题有三种方法：
 
-你也可以使用自带的 Aether 应用来创建新主题，它有可爱的 GUI 界面，可以让你玩转颜色并搜索背景。只需在应用网格里用 `Super + Alt + Space` 启动它。
+- **使用 agent。** 在 agents 面板中选择 _Make something cool > Theme_，从应用启动器打开 Theme Studio，或者运行 `omarchy studio theme`，然后描述一种外观、一种氛围，或者一个地方。Theme Studio 会在你的 agent 处理主题时，把主题绘制成一个桌面。点击桌面可以查看没有窗口的壁纸，你也可以自己更改任何颜色或壁纸，满意时按下 _Apply theme_。
+- **手动制作。** 复制一个现有的主题作为基础（可以在 `/usr/share/omarchy/themes` 中查看），然后尽情调整到你喜欢为止。
+- **使用 Aether。** 附带的 Aether 应用让你可以使用一个漂亮的 GUI 来创建新主题，调整颜色并搜索背景。从 `Super + Alt + Space` 打开的应用网格中启动它。
 
-### 已安装的主题可以包含什么
+### colors.toml 会为哪些应用生成主题
 
-你在 `~/.config/omarchy/themes` 里自己写的主题可以包含任何你喜欢的内容——这是你的机器、你的文件，Omarchy 会全部应用。
+你需要调整的主要文件是 `colors.toml`。它定义了用于生成以下配置的颜色集：
 
-你用 `omarchy theme install` 从别人的仓库安装的主题会保留所有与颜色有关的内容，但会丢掉那少数几个会在你机器上运行代码的文件：任何 `.lua` 文件、终端配置（`alacritty.toml`、`foot.ini`、`ghostty.conf`、`kitty.conf`）以及 `vscode.json`。主题的 `hyprland.lua` 是合成器在登录时运行的 Lua 代码，终端配置会指定你的终端要启动的程序，而 `vscode.json` 会指定要安装的 VSCode 扩展。安装别人的主题应该改变你的桌面外观，绝不应该改变它运行什么。
-
-其他一切仍然会完全按照主题作者所写的那样工作——`btop.theme`、`chromium.theme`、`helix.toml`、`shell.toml`、背景和预览都会被保留。只有被丢掉的内容会在你的机器上根据 `colors.toml` 重新生成。
-
-Omarchy 通过主题内部是否带有自己的 git 仓库来区分这两种情况，而这正是 `omarchy theme install` 克隆时留下的痕迹。所以你自己写的主题依然由你掌控，而你从互联网上拉下来的主题就只管颜色。
+- 整个 Omarchy shell（顶栏、菜单、通知、OSD 和锁屏）以及 Hyprland
+- 终端（Foot/Alacritty/Ghostty/Kitty）和 btop
+- Chrome 和其他 Chromium 浏览器
+- Neovim、Helix、VSCode 和 Obsidian
+- Qt 应用、应用图标、输入法和屏幕共享选择器
+- 键盘背光
+- 几款 AI 工具（Claude、Pi、Hermes、T3 Code、Herdr）
 
 ### 浅色模式
 
-如果你在制作浅色模式主题，请在 `colors.toml` 顶部设置 `mode = "light"`。然后它会自动与所有应用的浅色模式配对。（旧的做法是在主题根目录里放一个名为 `light.mode` 的空文件，这种方式仍然有效。）
+如果你正在制作浅色模式主题，请在 `colors.toml` 的顶部设置 `mode = "light"`。然后它会自动与所有应用的浅色模式配对。（在主题的根目录放一个名为 `light.mode` 的空文件也可以。）
 
-### 解锁图片
+### 启动和登录屏幕
 
-带有 `unlock.png` 和 `preview-unlock.png` 图片的主题会列在_外观 > 解锁_下。你的 `unlock.png` 最好是一个透明 png。你可以使用 `omarchy plymouth preview` 来创建预览图片。
+启动时询问驱动器密码的屏幕以及登录屏幕，会在 `background` 上以你主题的 `accent` 颜色绘制 Omarchy 标志，密码字段使用 `foreground`，密码错误时使用 `red`。你不需要为它们额外提供任何东西，主题的 `unlock.png` 或 `preview-unlock.png` 也不会被使用。在 Apple Silicon Mac 上，无论使用什么主题，驱动器密码屏幕都会保持 Omarchy 的默认外观。
 
 ### 为 Omarchy 未覆盖的应用设置主题
 
-如果你使用的某个应用不在那个列表里，你可以自己用模板教 Omarchy 为它设置主题。在 `~/.config/omarchy/themed/` 里放一个文件，文件名以它生成的配置文件命名，再加上 `.tpl` 扩展名，并在配置中用 `{{ background }}`、`{{ foreground }}`、`{{ accent }}`、`{{ red }}`、`{{ color0 }}` 到 `{{ color15 }}` 以及调色板中的其他颜色作为占位符。每当你切换主题时，该文件都会用该主题的颜色重新生成。
+如果你使用的应用不在上面的列表中，你可以使用模板来教会 Omarchy 自己为它生成主题。将一个文件放在 `~/.config/omarchy/themed/` 中，按它生成的配置文件命名，再加上 `.tpl` 扩展名，然后使用 `{{ background }}`、`{{ foreground }}`、`{{ accent }}`、`{{ red }}`、`{{ color0 }}` 到 `{{ color15 }}` 以及调色板的其他项作为占位符来编写配置。每次切换主题时，该文件都会用那个主题的颜色重新生成。
 
-那个文件夹里有一个带完整注释的 `alacritty.toml.tpl.sample` 可以复制——它列出了所有可用的变量，还有 `_strip` 和 `_rgb` 修饰符，供那些想要不带 `#` 的颜色或十进制 RGB 颜色的应用使用。你的模板优先级高于 Omarchy 自带的模板，所以你也可以用它来覆盖内置应用的主题设置方式。
+那个文件夹中有一个带有完整注释的 `alacritty.toml.tpl.sample`，你可以以它为模板进行复制。它列出了所有可用的变量，以及适用于那些希望颜色不带 `#` 或使用十进制 RGB 的应用的 `_strip` 和 `_rgb` 修饰符。你的模板优先于 Omarchy 自带的模板，因此你也可以用它来覆盖内置应用的主题生成方式。
 
-### 发布你的主题
+### 分发你的主题
 
-如果你想发布你的主题让其他人使用，你需要把它放到一个公共 git 服务器上，比如 GitHub。然后人们可以在 Omarchy 菜单里使用_安装 > 样式 > 主题_，通过那个 URL 来安装它。建议你遵循 `omarchy-[themename]-theme` 的命名惯例，这样安装后主题在主题选择菜单里会正确地只显示为 `[themename]`。
+要分享你的主题，请把它放在公共 git 服务器上，比如 GitHub。然后其他人可以使用该 URL，通过 Omarchy 菜单（`Super + Space`）中的 _Appearance > Theme > Install_ 来安装它。
 
-剩下的那个 `[themename]` 会成为主题的目录名，所以它必须是一个 Omarchy 可以安全传递的名称：它必须以字母、数字或下划线开头，其余部分可以包含字母、数字、`.`、`_`、`+` 和 `-`。大写字母会为你转换成小写，但其他任何字符——空格、引号、非英文字符——都会在安装时被拒绝，而不是被变成目录名。所以 `omarchy-tokyo-night-theme`、`omarchy-flexoki_light-theme` 和 `omarchy-c++-theme` 都可以正常安装。
+将仓库命名为 `omarchy-[themename]-theme`，安装后该主题在主题选择菜单中就会正确地只显示为 `[themename]`。那个 `[themename]` 会成为主题的目录名，因此有以下规则：
 
-请记住，一旦主题从仓库安装，它附带的任何 `.lua`、终端配置或 `vscode.json` 都会被丢掉，所以不要围绕这些文件来构建主题。
+- 它必须以字母、数字或下划线开头。
+- 其余部分可以包含字母、数字、`.`、`_`、`+` 和 `-`。
+- 大写字母会为你转换成小写字母。
+- 其他任何字符，如空格、引号或非英文字符，都会在安装时被拒绝。
 
-你可以通过向 [omarchy-site 仓库](https://github.com/omacom-io/omarchy-site) 发送 pull request，把你的主题添加到[额外主题页面](https://omarchy.org/themes/)。
+因此 `omarchy-tokyo-night-theme`、`omarchy-flexoki_light-theme` 和 `omarchy-c++-theme` 都可以顺利安装。
+
+你可以通过向 [omarchy-site 仓库](https://github.com/omacom-io/omarchy-site) 发送 pull request，将你的主题添加到[额外的主题页面](https://omarchy.org/themes/)。
+
+### 已安装的主题可以包含什么
+
+安装别人的主题应该只改变你桌面的外观，而永远不要改变它运行什么。因此 Omarchy 会对这两种主题区别对待：
+
+- **你自己在 `~/.config/omarchy/themes` 中编写的主题**可以包含任何你喜欢的内容。这是你的机器，也是你的文件，Omarchy 会应用其中的全部内容。
+- **使用 `omarchy theme install` 从别人的仓库安装的主题**会保留所有与颜色有关的内容，而去掉少数会在你的机器上运行代码的文件。
+
+已安装主题中会被去掉的文件及其原因：
+
+| 文件 | 删除原因 |
+| --- | --- |
+| 任何 `.lua` 文件 | 主题的 `hyprland.lua` 是你的合成器在登录时运行的 Lua |
+| 终端配置（`alacritty.toml`、`foot.ini`、`ghostty.conf`、`kitty.conf`） | 终端配置指定了你的终端要启动的程序 |
+| `vscode.json` | 它指定了要安装的 VSCode 扩展 |
+
+其他所有内容都依然会完全按主题作者所写的那样工作：`btop.theme`、`chromium.theme`、`helix.toml`、`shell.toml`、背景和预览都会被保留。只有被去掉的文件才会在你的机器上根据 `colors.toml` 重新生成。因此，如果你要分发主题，不要围绕那些文件来构建它。
+
+Omarchy 通过检查主题内部是否有它自己的 git 仓库来区分这两种主题，这正是 `omarchy theme install` 克隆时所留下的东西。
