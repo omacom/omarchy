@@ -1,48 +1,48 @@
 # Mavzular
 
-Mavzu butun tizimning ranglari va fonini bir yoʻla belgilaydi. Omarchy yigirma uchta goʻzal mavzu bilan birga keladi. Ular orasidan Omarchy menyusida (`Super + Space`) _Tashqi koʻrinish > Mavzu_ orqali tanlashingiz mumkin yoki `Super + Ctrl + T` yordamida toʻgʻridan-toʻgʻri mavzu tanlagichga oʻtishingiz mumkin.
+Mavzu butun tizimning ranglari va fonini birdaniga belgilaydi. Omarchy yigirma uchta chiroyli mavzu bilan birga keladi. Omarchy menyusidagi (`Super + Space`) _Tashqi ko‘rinish > Mavzu > Tanlash_ orqali ular orasidan tanlashingiz mumkin yoki `Super + Ctrl + T` yordamida to‘g‘ridan-to‘g‘ri mavzu tanlagichga o‘tishingiz mumkin.
 
-Har bir mavzu ish stolini, terminalni, Neovim, Activity Monitor (btop), brauzeringizni (Chrome, Chromium, Edge yoki Brave) va butun Omarchy qobigʻini uslub bilan bezaydi: yuqori panel, menyu, bildirishnomalar, ovoz balandligi va yorqinlik qalqib chiquvchi oynalari hamda bloklash ekrani. Obsidian uchun Omarchy mavzusini ilova ichida _Tashqi koʻrinish > Mavzular_ orqali qoʻlda tanlashingiz kerak.
+Har bir mavzu ish stolini, terminalni, Neovim’ni, Activity Monitor’ni (btop), brauzeringizni (Chrome, Chromium, Edge yoki Brave) va butun Omarchy qobig‘ini: yuqori panelni, menyuni, bildirishnomalarni, ovoz balandligi va yorqinlik qalqib chiquvchi oynalarini hamda qulflash ekranini bezaydi. Obsidian uchun Omarchy mavzusini ilova ichidagi _Tashqi ko‘rinish > Mavzular_ orqali qo‘lda tanlashingiz kerak.
 
-Mavzularda fon rasmlari toʻplami bor va siz ularning orasidan `Super + Ctrl + W` yordamida tanlashingiz mumkin. Oʻzingiznikini qoʻshish uchun [fonlar](40-backgrounds.md) boʻlimiga qarang.
+Mavzularda fon rasmlari to‘plami bor, ular orasidan `Super + Ctrl + W` yordamida tanlashingiz mumkin. O‘zingiznikini qo‘shish uchun [fon rasmlari](40-backgrounds.md) sahifasiga qarang.
 
-Yanada koʻproq mavzularni [qoʻshimcha mavzular sahifasi](https://omarchy.org/themes/) da topishingiz yoki hatto [oʻzingizning mavzuingizni yaratishingiz](43-making-your-own-theme.md) mumkin.
+Yana ko‘proq mavzularni [qo‘shimcha mavzular sahifasida](https://omarchy.org/themes/) topishingiz yoki hatto [o‘z mavzungizni yaratishingiz](43-making-your-own-theme.md) ham mumkin.
 
 ### Sichqoncha kursorlari
 
-Toʻplamlarni joriy ranglaringizda oldindan koʻrish uchun _Tashqi koʻrinish > Kursorlar_ boʻlimini oching. **Kite** da buklangan koʻrsatkich va aylanadigan halqa bor. **Arcade** qadamli qirralar va pikselli qum soatni Arcade piktogrammalari bilan birlashtiradi. Ikkalasi ham mavzularni almashtirganingizda ranglaringizga ergashadi. Standart kursorga qaytish uchun **Adwaita** ni tanlang.
+Joriy ranglaringizda to‘plamlarni oldindan ko‘rish uchun _Tashqi ko‘rinish > Kursorlar > Tanlash_ ni oching. Standart bo‘lgan **Kite**, buklangan ko‘rsatkich va aylanadigan halqaga ega. **Arcade** pog‘onali qirralar va pikselli qum soatni Arcade piktogrammalari bilan birlashtiradi. Ikkalasi ham mavzularni o‘zgartirganingizda ranglaringizga ergashadi. Standart kursorga qaytish uchun **Adwaita** ni tanlang.
 
-Oʻzingiz oʻrnatgan kursor mavzulari, paketdan yoki `~/.local/share/icons` ichiga, xuddi shu tanlagichda oʻz oldindan koʻrinishi bilan paydo boʻladi. Ular oʻz ranglarini saqlab qoladi.
+O‘zingiz o‘rnatgan kursor mavzulari, paketdan yoki `~/.local/share/icons` ga o‘rnatilgan bo‘lsin, xuddi shu tanlagichda o‘z oldindan ko‘rinishi bilan paydo bo‘ladi. Ular o‘z ranglarini saqlab qoladi.
 
-Shuningdek, `omarchy cursors list`, `omarchy cursors current` va `omarchy cursors set Kite` buyruqlarini ishga tushirishingiz mumkin. Toʻplamni Git repozitoriyidan _Oʻrnatish > Uslub > Kursorlar_ orqali yoki `omarchy cursors install <git-url>` bilan oʻrnating. Uni olib tashlash uchun _Olib tashlash > Kursorlar_ yoki `omarchy cursors remove <name>` buyrugʻidan foydalaning. Faol toʻplamni olib tashlash Adwaita ni qaytaradi.
+Shuningdek, `omarchy cursors list`, `omarchy cursors current` va `omarchy cursors set Kite` buyruqlarini ishga tushirishingiz mumkin. To‘plamni Git repozitoriyasidan _Tashqi ko‘rinish > Kursorlar > O‘rnatish_ ostida yoki `omarchy cursors install <git-url>` bilan o‘rnating. Birini olib tashlash uchun _Tashqi ko‘rinish > Kursorlar > Olib tashlash_ yoki `omarchy cursors remove <name>` dan foydalaning. Faol to‘plamni olib tashlash Kite’ni qaytaradi.
 
-Ish stoli koʻrsatkichi darhol oʻzgaradi. Agar oyna hali ham avvalgi koʻrsatkichni koʻrsatsa, ilovani yoping va uni ishga tushirgichdan qayta oching. Qt, Electron, XWayland va Flatpak ilovalari ishga tushganda yuklagan kursorini saqlab qolishi mumkin. Siz allaqachon ochib qoʻygan terminal avvalgi tanlovni oʻzining farzand jarayonlariga uzatishi mumkin.
+Ish stoli ko‘rsatkichi darhol o‘zgaradi. Agar oyna hali ham oldingi ko‘rsatkichni ko‘rsatsa, ilovadan chiqing va uni ishga tushirgichdan qayta oching. Qt, Electron, XWayland va Flatpak ilovalari ishga tushganda yuklagan kursorini saqlab qolishi mumkin. Allaqachon ochib qo‘ygan terminalingiz oldingi tanlovni o‘zining bola jarayonlariga uzatishi mumkin.
 
 ### Ilova piktogrammalari
 
-Ilovani ishga tushirgich va dokdagi piktogrammalar mavzuingiz ranglarida chiziladi, shuning uchun ular mavzu bilan birga oʻzgaradi. Ular piktogrammalar toʻplamidan keladi va siz uni mavzudan alohida, _Tashqi koʻrinish > Piktogrammalar_ orqali, har bir toʻplamning oldindan koʻrinishlari asosida, mavzuni tanlaganingizdek tanlaysiz:
+Ilovalarni ishga tushirgich va dock’dagi piktogrammalar mavzungiz ranglarida chiziladi, shuning uchun ular u bilan birga o‘zgaradi. Ular piktogrammalar to‘plamidan keladi, uni mavzudan alohida, _Tashqi ko‘rinish > Piktogrammalar > Tanlash_ ostida, har bir to‘plamning oldindan ko‘rinishlaridan, xuddi mavzu tanlagandek tanlaysiz:
 
-- _Papercraft_ standart hisoblanadi: oʻrnatilgan hamma narsa bitta uslubda chiziladi. Chrome, HEY yoki YouTube kabi logotipi bilan tanilgan ilovalar shaklini saqlab qoladi va mavzu ranglarini oladi.
-- _Arcade_ xuddi shu ilovalarni 8-bitli pikselli sanʼat sifatida chizadi, xuddi eski oʻyin konsoli chizgandek.
-- _Original_ har bir ilovani uning yaratuvchisi bergan piktogramma bilan koʻrsatadi.
+- _Papercraft_ standart hisoblanadi: o‘rnatilgan hamma narsa bitta uslubda chizilgan. Logotipi bilan tanilgan Chrome, HEY yoki YouTube kabi ilovalar shaklini saqlab qoladi va mavzu ranglarini oladi.
+- _Arcade_ xuddi shu ilovalarni eski o‘yin konsoli chizgandek 8-bitli piksel art sifatida chizadi.
+- _Original_ har bir ilovani uning yaratuvchisi bergan piktogramma bilan ko‘rsatadi.
 
-#### Piktogrammalar toʻplamlarini oʻrnatish va yaratish
+#### Piktogramma to‘plamlarini o‘rnatish va yaratish
 
-Boshqa birov yaratgan piktogrammalar toʻplamini _Oʻrnatish > Uslub > Piktogrammalar_ bilan (yoki `omarchy icons install <git url>` orqali) oʻrnatishingiz va _Olib tashlash > Piktogrammalar_ orqali yana olib tashlashingiz mumkin. _Yangilash > Qoʻshimcha piktogrammalar_ siz oʻrnatgan toʻplamlarning eng soʻnggi versiyasini olib keladi.
+Boshqa birov yaratgan piktogrammalar to‘plamini _Tashqi ko‘rinish > Piktogrammalar > O‘rnatish_ bilan (yoki `omarchy icons install <git url>`) o‘rnatishingiz va _Tashqi ko‘rinish > Piktogrammalar > Olib tashlash_ ostida yana olib tashlashingiz mumkin. _Tashqi ko‘rinish > Piktogrammalar > Yangilash_ o‘rnatgan to‘plamlaringizning eng so‘nggi versiyasini olib keladi.
 
-Oʻzingiznikini yaratish uchun piktogrammalaringizni `~/.config/omarchy/icons/<name>/` ichiga joylashtiring, har bir ilovaga bitta fayl, ilovaning `.desktop` faylidagi (uning ishga tushirgich yozuvidagi) `Icon=` qatoriga koʻra nomlangan:
+O‘zingiznikini yaratish uchun piktogrammalaringizni `~/.config/omarchy/icons/<name>/` ga qo‘ying, har bir ilova uchun bitta fayl, ilovaning `.desktop` faylidagi (uning ishga tushirgich yozuvi) `Icon=` qatori nomi bilan atalgan:
 
-- `.svg` bilan tugaydigan fayl qanday boʻlsa, shunday koʻrsatiladi.
-- `.svg.tpl` bilan tugaydigan fayl mavzu ranglarida chiziladi: rang qoʻyiladigan joyga `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` yoki `{{ icon_orange }}` deb yozing.
-- Toʻplamingizni tanlagichda koʻrsatish uchun `preview.png` qoʻshing. Usiz Omarchy piktogrammalaringizdan oldindan koʻrinish chizadi.
+- `.svg` bilan tugaydigan fayl qanday bo‘lsa, shunday ko‘rsatiladi.
+- `.svg.tpl` bilan tugaydigan fayl mavzu ranglarida chiziladi: rang qo‘yiladigan joyga `{{ icon_main }}`, `{{ icon_mark }}`, `{{ icon_paper }}`, `{{ icon_body }}`, `{{ icon_edge }}`, `{{ icon_ink }}`, `{{ icon_shadow }}`, `{{ icon_red }}` yoki `{{ icon_orange }}` deb yozing.
+- To‘plamingizni tanlagichda ko‘rsatish uchun `preview.png` qo‘shing. Busiz Omarchy piktogrammalaringizdan oldindan ko‘rinish chizadi.
 
-`/usr/share/omarchy/icons/papercraft/` dagi standart toʻplam boshlash uchun yaxshi joy. Standart toʻplamning bitta piktogrammasini oʻzgartirish uchun oʻz versiyangizni `~/.config/omarchy/icons/papercraft/` ichiga joylashtiring.
+`/usr/share/omarchy/icons/papercraft/` dagi standart to‘plam boshlash uchun yaxshi joy. Standart to‘plamning bitta piktogrammasini o‘zgartirish uchun o‘z versiyangizni `~/.config/omarchy/icons/papercraft/` ga qo‘ying.
 
 ### Yuklanish va kirish
 
-Kompyuter ishga tushganda disk parolingizni soʻraydigan ekran va kirish ekrani ham mavzuga ergashadi. Har safar mavzularni almashtirganingizda ular uning fon, matn, aksent va qizil ranglarini oladi, shuning uchun alohida tanlanadigan qulfni ochish dizayni yoʻq. Apple Silicon Mac kompyuterlarida disk paroli ekrani mavzu qanday boʻlishidan qatʼi nazar Omarchy ning standart koʻrinishini saqlab qoladi.
+Kompyuter ishga tushganda disk parolingizni so‘raydigan ekran va kirish ekrani ham mavzuga ergashadi. Har safar mavzularni almashtirganingizda, ular uning fonini, matnini, urg‘u rangini va qizil ranglarini oladi, shuning uchun tanlash uchun alohida qulfdan chiqarish dizayni yo‘q. Apple Silicon Mac’larda disk paroli ekrani mavzu qanday bo‘lishidan qat’i nazar Omarchy’ning standart ko‘rinishini saqlab qoladi.
 
-![Uchta mavzudagi disk paroli ekrani, har birida Omarchy logotipi va parol maydoni oʻsha mavzu ranglarida](images/themes-login.webp)
+![Uchta mavzudagi disk paroli ekrani, har birida Omarchy logotipi va parol maydoni o‘sha mavzu ranglarida](images/themes-login.webp)
 
 ### Mavzular
 
