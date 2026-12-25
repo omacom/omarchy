@@ -74,4 +74,26 @@ assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still 
 
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
+
+const duplicateApps = [
+  { name: 'ChatGPT', genericName: 'Desktop App', id: 'chatgpt-desktop.desktop' },
+  { name: 'ChatGPT', genericName: 'Web App', id: 'chatgpt-web.desktop' }
+]
+const duplicateResults = values => search.sortedEntries(values, 'chatgpt').map(row => [row.entry.id, row.label])
+const expectedDuplicateResults = [
+  ['chatgpt-desktop.desktop', 'ChatGPT (Desktop)'],
+  ['chatgpt-web.desktop', 'ChatGPT (Web)']
+]
+assertDeepEqual(duplicateResults(duplicateApps), expectedDuplicateResults, 'duplicate app names show their distinct generic names in stable desktop-id order')
+assertDeepEqual(duplicateResults(duplicateApps.slice().reverse()), expectedDuplicateResults, 'duplicate app labels and order do not depend on desktop-entry discovery order')
+
+const duplicateFallback = [
+  { name: 'ChatGPT', genericName: 'AI Assistant', comment: 'ChatGPT assistant', id: 'chatgpt-web.desktop' },
+  { name: 'ChatGPT', genericName: 'AI Assistant', comment: 'ChatGPT assistant', id: 'chatgpt-desktop.desktop' }
+]
+assertDeepEqual(
+  search.sortedEntries(duplicateFallback, '').map(row => row.label),
+  ['ChatGPT (chatgpt-desktop.desktop)', 'ChatGPT (chatgpt-web.desktop)'],
+  'duplicate names fall back to desktop ids when metadata cannot distinguish them'
+)
 JS

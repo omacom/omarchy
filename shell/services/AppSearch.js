@@ -10,6 +10,24 @@ function entrySortKey(entry) {
   return entryName(entry).toLowerCase()
 }
 
+function duplicateLabelSuffix(entry, group) {
+  for (var property of ["genericName", "comment"]) {
+    var values = []
+    var distinct = true
+    for (var i = 0; i < group.length; i++) {
+      var value = String(group[i] && group[i][property] || "").trim()
+      var key = value.toLowerCase()
+      if (!key || values.indexOf(key) !== -1) {
+        distinct = false
+        break
+      }
+      values.push(key)
+    }
+    if (distinct) return String(entry[property]).trim().replace(/\s+app$/i, "")
+  }
+  return String((entry && entry.id) || "")
+}
+
 function keywordText(entry) {
   try {
     if (entry && entry.keywords && typeof entry.keywords.join === "function") return entry.keywords.join(" ")
@@ -97,6 +115,7 @@ function fuzzyScore(entry, query) {
 function sortedEntries(values, query, hiddenCallback) {
   var q = String(query || "").trim()
   var rows = []
+  var groups = Object.create(null)
 
   for (var i = 0; i < values.length; i++) {
     var entry = values[i]
@@ -104,9 +123,23 @@ function sortedEntries(values, query, hiddenCallback) {
     if (hiddenCallback && hiddenCallback(entry)) continue
     var name = entryName(entry)
     if (!name) continue
+    var key = entrySortKey(entry)
+    if (!groups[key]) groups[key] = []
+    groups[key].push(entry)
     var score = fuzzyScore(entry, q)
     if (score < 0) continue
-    rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase() })
+    rows.push({
+      entry: entry,
+      score: score,
+      key: key,
+      name: name.toLowerCase(),
+      label: name
+    })
+  }
+
+  for (var j = 0; j < rows.length; j++) {
+    var group = groups[rows[j].key]
+    if (group.length > 1) rows[j].label += " (" + duplicateLabelSuffix(rows[j].entry, group) + ")"
   }
 
   rows.sort(function(a, b) {
@@ -115,6 +148,10 @@ function sortedEntries(values, query, hiddenCallback) {
     if (a.key > b.key) return 1
     if (a.name < b.name) return -1
     if (a.name > b.name) return 1
+    var aId = String((a.entry && a.entry.id) || "")
+    var bId = String((b.entry && b.entry.id) || "")
+    if (aId < bId) return -1
+    if (aId > bId) return 1
     return 0
   })
 
