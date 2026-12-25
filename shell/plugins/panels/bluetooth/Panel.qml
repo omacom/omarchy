@@ -55,12 +55,7 @@ Panel {
   readonly property var knownDevices: deviceGroups.known || []
   readonly property var discoveredDevices: deviceGroups.discovered || []
 
-  readonly property string icon: {
-    if (!adapter) return ""
-    if (!adapter.enabled) return "󰂲"
-    if (connectedDevices.length > 0) return "󰂱"
-    return "󰂯"
-  }
+  readonly property string icon: Model.adapterIcon(adapter, connectedDevices.length)
 
   property int phraseIndex: 0
   readonly property var activePhrases: [
@@ -484,8 +479,6 @@ Panel {
   onVisibleSectionsChanged: Qt.callLater(refreshDeviceCursor)
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
-  readonly property bool panelAvailable: adapter !== null
-  visible: panelAvailable
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
