@@ -30,6 +30,9 @@ Item {
   property bool hasVisualContent: text !== ""
   property var revealHost: bar
   property string tooltipText: ""
+  property string tooltipAction: ""
+  property string tooltipBindingLabel: ""
+  property string tooltipShortcut: ""
   property var registeredBar: null
   // Set by the bar while its own press handler, laid over the widget for
   // dragging, holds this button down; mouseArea never sees that press.

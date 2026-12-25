@@ -144,6 +144,8 @@ Item {
   property string pendingTooltipText: ""
   property bool tooltipShown: false
   property int tooltipRequest: 0
+  // The binds that open a panel, by plugin id or by place in the bar.
+  readonly property var panelShortcuts: BarModel.panelShortcuts(Commons.Keybindings.records)
   property var activePopout: null
   // Where the open panel's card stands, and in which section of the bar, so
   // a panel taking over in the same section can start its card from there.
@@ -1786,12 +1788,49 @@ Item {
       process.running = true
   }
 
+  function slotHolding(target) {
+    for (var item = target; item; item = item.parent) {
+      for (var i = 0; i < moduleSlots.length; i++) {
+        if (moduleSlots[i] && moduleSlots[i].activeItem === item) return moduleSlots[i]
+      }
+    }
+    return null
+  }
+
+  // An open panel needs no hint of how to open it.
+  function tooltipWithShortcuts(target, text) {
+    var slot = slotHolding(target)
+    if (!slot || !slot.activeItem || slot.activeItem.opened === true) return text
+
+    if (target && (target.tooltipAction || target.tooltipBindingLabel || target.tooltipShortcut)) {
+      if (target.tooltipAction || target.tooltipBindingLabel) {
+        var wantLabel = target.tooltipBindingLabel
+          ? BarModel.translateBindingLabel(target.tooltipBindingLabel, Commons.Keybindings.labels)
+          : ""
+        var found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, wantLabel)
+        if (!found && wantLabel && wantLabel !== target.tooltipBindingLabel) {
+          found = BarModel.recordShortcut(Commons.Keybindings.records, target.tooltipAction, target.tooltipBindingLabel)
+        }
+        if (found) return BarModel.appendShortcut(text, found.label, found.keys)
+      }
+      if (target.tooltipShortcut) return BarModel.appendShortcut(text, "", target.tooltipShortcut)
+    }
+
+    var id = canonicalWidgetId(slot.moduleName)
+    var metadata = barWidgetRegistry ? barWidgetRegistry.metadataFor(id) : null
+    return BarModel.tooltipWithShortcuts(text, id, String(metadata && metadata.displayName || ""), panelShortcuts,
+      // A replacement bar's registry resolves only the bar's own id.
+      function(panel) { return (root.pluginRegistry && root.pluginRegistry.resolveEnabledId(panel)) || panel },
+      function(region, index) { return root.canonicalWidgetId(root.panelWidgetIdAt(region, index)) })
+  }
+
   function showTooltip(target, text) {
     // The delay only guards the first tooltip against a passing pointer. Once
     // one is up, or was a moment ago, the next icon's shows at once, so
     // sliding along the bar reads each label without waiting on every one.
     var warm = tooltipShown || tooltipWarmTimer.running
     clearTooltip()
+    if (targetTooltipHovered(target)) text = tooltipWithShortcuts(target, text)
 
     if (!targetTooltipHovered(target) || !text) {
       tooltipRequest += 1
