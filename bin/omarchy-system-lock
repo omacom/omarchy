@@ -42,15 +42,13 @@ fi
 
 # Avoid running screensaver when locked. foot is started with the app id and
 # does not have the library path on its command line.
-screensavers=(
-  '[o]rg.omarchy.screensaver'
-  '[/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run'
-)
+screensaver='[/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run'
+screensavers=('[o]rg.omarchy.screensaver' "$screensaver")
 stopped_screensaver=0
-for screensaver in "${screensavers[@]}"; do
-  if pkill -f "$screensaver" 2>/dev/null; then
+for pattern in "${screensavers[@]}"; do
+  if pkill -f "$pattern" 2>/dev/null; then
     stopped_screensaver=1
-    timeout 1s pidwait -f "$screensaver" 2>/dev/null || pkill -KILL -f "$screensaver" 2>/dev/null || true
+    timeout 1s pidwait -f "$pattern" 2>/dev/null || pkill -KILL -f "$pattern" 2>/dev/null || true
   fi
 done
 if (( stopped_screensaver )); then
