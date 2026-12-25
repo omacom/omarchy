@@ -12,16 +12,28 @@ else
   read -r ADDRESS WORKSPACE WORKSPACE_NAME < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "") \(.workspace.name // "")"')
 fi
 
+# toggle_special acts on the focused monitor only, so go to the one showing it.
+close_minimized_special() {
+  local monitors shown focused
+  monitors=$(hyprctl monitors -j 2>/dev/null) || return 0
+  shown=$(jq -r 'first(.[] | select((.specialWorkspace.name // "") == "special:minimized") | .name) // empty' <<<"$monitors" 2>/dev/null) || return 0
+  [[ -n $shown ]] || return 0
+  focused=$(jq -r 'first(.[] | select(.focused == true) | .name) // empty' <<<"$monitors")
+  hyprctl dispatch "hl.dsp.focus({ monitor = \"$shown\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
+  if [[ -n $focused && $focused != "$shown" ]]; then
+    hyprctl dispatch "hl.dsp.focus({ monitor = \"$focused\" })" >/dev/null
+  fi
+}
+
 if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
   ORIGIN=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | (.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // empty')
   if [[ -z $ORIGIN ]]; then
     ORIGIN=$(hyprctl monitors -j | jq -r 'first(.[] | select(.focused == true) | .activeWorkspace.id | select(. >= 1)) // first(.[] | .activeWorkspace.id | select(. >= 1)) // empty')
   fi
+  close_minimized_special
   if [[ -n $ORIGIN ]]; then
     hyprctl dispatch "hl.dsp.focus({ workspace = \"$ORIGIN\" })" >/dev/null
-  fi
-  if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$(hyprctl monitors -j 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
-    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
   fi
   exit 0
 fi
@@ -30,14 +42,6 @@ fi
 
 # Without a dock there is nowhere to bring a window back from.
 [[ $(omarchy-dock visibility) != "off" ]] || exit 0
-
-close_minimized_special() {
-  local monitors
-  monitors=$(hyprctl monitors -j 2>/dev/null) || return 0
-  if jq -e 'any(.[]; (.specialWorkspace.name // "") == "special:minimized")' <<<"$monitors" >/dev/null 2>&1; then
-    hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
-  fi
-}
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag
