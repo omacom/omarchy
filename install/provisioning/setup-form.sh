@@ -77,6 +77,7 @@ Estonian|et
 Finnish|fi
 French|fr-latin1
 French (Canada)|cf
+French (Macintosh)|mac-fr
 French (Switzerland)|fr_CH-latin1
 Georgian|ge
 German|de-latin1
@@ -126,6 +127,7 @@ omarchy_keymap_xkb_extra() {
     bg-cp1251) layout=bg,us variant=phonetic, options=$switch ;;
     cz) layout=cz,us variant=qwerty, options=$switch ;;
     de_CH-latin1) layout=ch ;;
+    mac-fr) layout=fr variant=mac ;;
     kyrgyz) layout=kg,us options=$switch ;;
     no-latin1) layout=no ;;
     pl) layout=pl ;;
