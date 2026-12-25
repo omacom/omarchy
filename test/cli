@@ -829,16 +829,183 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsetti
 pass "gnome sync gives every theme the Adwaita icons"
 
 qt_home="$PI_TMPDIR/qt-home"
-mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
-jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
-ln -s "$qt_home/dotfiles/qtengine.json" "$qt_home/.config/qtengine/config.json"
+qt_theme_dir="$qt_home/.local/state/omarchy/current/theme"
+qt_data_home="$qt_home/xdg-data"
+qt_config_link="$qt_home/.config/qtengine/config.json"
+qt_config_target="$qt_home/dotfiles/qtengine.json"
+qt_dark_dir="$qt_data_home/icons/omarchy-dark"
+qt_dark_index="$qt_dark_dir/index.theme"
+qt_breeze_dir="$qt_data_home/icons/breeze"
+qt_breeze_index="$qt_breeze_dir/index.theme"
 
-jq '.theme.iconTheme = "Yaru-blue"' "$qt_home/dotfiles/qtengine.json" >"$qt_home/dotfiles/qtengine.tmp" && mv "$qt_home/dotfiles/qtengine.tmp" "$qt_home/dotfiles/qtengine.json"
+IFS= read -r -d '' qt_expected_dark_index <<'EOF' || true
+[Icon Theme]
+Name=Omarchy Dark
+Comment=Adwaita icons with dark Breeze fallback for Qt apps
+Inherits=Adwaita,breeze-dark,hicolor
+Directories=16x16/actions
+
+[16x16/actions]
+Size=16
+Context=Actions
+Type=Fixed
+EOF
+
+IFS= read -r -d '' qt_expected_breeze_index <<'EOF' || true
+[Icon Theme]
+# Managed by omarchy-theme-set-qt
+Name=Breeze
+Comment=Dark Breeze fallback for Qt and KDE apps on dark themes
+Inherits=breeze-dark,hicolor
+Directories=16x16/actions
+
+[16x16/actions]
+Size=16
+Context=Actions
+Type=Fixed
+EOF
+
+run_qt_sync() {
+  HOME="$qt_home" \
+    XDG_CONFIG_HOME="$qt_home/.config" \
+    XDG_DATA_HOME="$qt_data_home" \
+    PATH="$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-theme-set-qt"
+}
+
+mkdir -p "$qt_theme_dir"
+cat >"$qt_theme_dir/colors.toml" <<'TOML'
+mode = "dark"
+background = "#1a1b26"
+foreground = "#c0caf5"
+TOML
+
+run_qt_sync
+[[ ! -e $qt_config_link && ! -e $qt_dark_dir && ! -e $qt_breeze_dir ]] ||
+  fail "qt sync does nothing when qtengine config is absent"
+pass "qt sync does nothing when qtengine config is absent"
+
+mkdir -p "$qt_home/dotfiles" "$qt_home/.config/qtengine"
+jq '.theme.font.family = "Inter" | .misc.singleClickActivate = true | .theme.iconTheme = "Yaru-blue"' \
+  "$ROOT/config/qtengine/config.json" >"$qt_config_target"
+ln -s "$qt_config_target" "$qt_config_link"
+
+run_qt_sync
+[[ -L $qt_config_link ]] || fail "qt sync writes through a symlinked config"
+jq -e '.theme.iconTheme == "omarchy-dark" and .theme.font.family == "Inter" and .misc.singleClickActivate == true' "$qt_config_target" >/dev/null ||
+  fail "qt sync changes only the icon theme in the user's config, to omarchy-dark on dark themes"
+[[ -d $qt_dark_dir/16x16/actions && -f $qt_dark_index ]] ||
+  fail "qt sync creates the omarchy-dark icon theme on dark themes"
+cmp -s "$qt_dark_index" <(printf '%s' "$qt_expected_dark_index") ||
+  fail "qt sync writes expected omarchy-dark/index.theme"
+[[ -d $qt_breeze_dir/16x16/actions && -f $qt_breeze_index ]] ||
+  fail "qt sync creates the managed breeze dark fallback override on dark themes"
+cmp -s "$qt_breeze_index" <(printf '%s' "$qt_expected_breeze_index") ||
+  fail "qt sync writes expected breeze/index.theme"
+pass "qt sync writes omarchy-dark and managed breeze override on dark themes"
+
+touch -d '2020-01-01 00:00:00 UTC' "$qt_config_target" "$qt_dark_index" "$qt_breeze_index"
+qt_config_stamp=$(stat -c '%i:%Y' "$qt_config_target")
+qt_dark_stamp=$(stat -c '%i:%Y' "$qt_dark_index")
+qt_breeze_stamp=$(stat -c '%i:%Y' "$qt_breeze_index")
+run_qt_sync
+[[ $(stat -c '%i:%Y' "$qt_config_target") == "$qt_config_stamp" ]] ||
+  fail "idempotent dark qt sync does not rewrite qtengine config"
+[[ $(stat -c '%i:%Y' "$qt_dark_index") == "$qt_dark_stamp" ]] ||
+  fail "idempotent dark qt sync does not rewrite omarchy-dark/index.theme"
+[[ $(stat -c '%i:%Y' "$qt_breeze_index") == "$qt_breeze_stamp" ]] ||
+  fail "idempotent dark qt sync does not rewrite breeze/index.theme"
+pass "idempotent dark qt sync skips rewriting config and managed icon themes"
+
+printf '[Icon Theme]\nName=Stale\n' >"$qt_dark_index"
+printf '[Icon Theme]\n# Managed by omarchy-theme-set-qt\nName=Stale\n' >"$qt_breeze_index"
+run_qt_sync
+cmp -s "$qt_dark_index" <(printf '%s' "$qt_expected_dark_index") ||
+  fail "dark qt sync repairs stale omarchy-dark/index.theme when config already matches"
+cmp -s "$qt_breeze_index" <(printf '%s' "$qt_expected_breeze_index") ||
+  fail "dark qt sync repairs stale managed breeze/index.theme when config already matches"
+rm -rf "$qt_breeze_dir"
+run_qt_sync
+[[ -d $qt_breeze_dir/16x16/actions ]] && cmp -s "$qt_breeze_index" <(printf '%s' "$qt_expected_breeze_index") ||
+  fail "dark qt sync recreates missing managed breeze override when config already matches"
+[[ $(stat -c '%i:%Y' "$qt_config_target") == "$qt_config_stamp" ]] ||
+  fail "reconciling dark icon themes does not rewrite matching qtengine config"
+pass "dark qt sync reconciles managed icon themes without rewriting matching config"
+
+cat >"$qt_theme_dir/colors.toml" <<'TOML'
+mode = "light"
+background = "#eff1f5"
+foreground = "#4c4f69"
+TOML
+run_qt_sync
+[[ -L $qt_config_link ]] || fail "light qt sync preserves symlinked qtengine config"
+jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter" and .misc.singleClickActivate == true' "$qt_config_target" >/dev/null ||
+  fail "qt sync switches the icon theme to Adwaita on light themes"
+[[ ! -e $qt_breeze_dir ]] || fail "light qt sync removes managed breeze override"
+pass "qt sync switches to Adwaita and removes managed breeze override on light themes"
+
+touch -d '2020-01-01 00:00:00 UTC' "$qt_config_target"
+qt_config_stamp=$(stat -c '%i:%Y' "$qt_config_target")
+run_qt_sync
+[[ $(stat -c '%i:%Y' "$qt_config_target") == "$qt_config_stamp" ]] ||
+  fail "idempotent light qt sync does not rewrite qtengine config"
+mkdir -p "$qt_breeze_dir"
+printf '%s' "$qt_expected_breeze_index" >"$qt_breeze_index"
+run_qt_sync
+[[ ! -e $qt_breeze_dir ]] || fail "light qt sync removes stale managed breeze override when config already matches"
+[[ $(stat -c '%i:%Y' "$qt_config_target") == "$qt_config_stamp" ]] ||
+  fail "removing managed breeze override does not rewrite matching light qtengine config"
+pass "idempotent light qt sync reconciles managed breeze override without rewriting config"
+
+mkdir -p "$qt_breeze_dir/16x16/actions"
+printf '%s' "$qt_expected_breeze_index" >"$qt_breeze_index"
+printf 'custom icon\n' >"$qt_breeze_dir/16x16/actions/custom.svg"
+run_qt_sync
+[[ ! -e $qt_breeze_index ]] && cmp -s "$qt_breeze_dir/16x16/actions/custom.svg" <(printf 'custom icon\n') ||
+  fail "light qt sync removes its Breeze index and preserves user icons"
+pass "light qt sync removes its Breeze index and preserves user icons"
+
+printf 'mode = "dark"\n' >"$qt_theme_dir/colors.toml"
+run_qt_sync
+cmp -s "$qt_breeze_index" <(printf '%s' "$qt_expected_breeze_index") &&
+  cmp -s "$qt_breeze_dir/16x16/actions/custom.svg" <(printf 'custom icon\n') ||
+  fail "dark qt sync restores its Breeze index alongside user icons"
+pass "dark qt sync restores its Breeze index alongside user icons"
+
+mkdir -p "$qt_breeze_dir"
+printf '[Icon Theme]\nName=Custom Breeze\n' >"$qt_breeze_index"
+printf 'background = "#1a1b26"\nforeground = "#c0caf5"\n' >"$qt_theme_dir/colors.toml"
+run_qt_sync
+jq -e '.theme.iconTheme == "omarchy-dark"' "$qt_config_target" >/dev/null ||
+  fail "qt sync detects dark theme from background luminance"
+cmp -s "$qt_breeze_index" <(printf '[Icon Theme]\nName=Custom Breeze\n') ||
+  fail "dark qt sync preserves unmanaged user breeze override"
+printf 'background = "#eff1f5"\nforeground = "#4c4f69"\n' >"$qt_theme_dir/colors.toml"
+run_qt_sync
+jq -e '.theme.iconTheme == "Adwaita"' "$qt_config_target" >/dev/null ||
+  fail "qt sync detects light theme from background luminance"
+cmp -s "$qt_breeze_index" <(printf '[Icon Theme]\nName=Custom Breeze\n') ||
+  fail "light qt sync preserves unmanaged user breeze override"
+rm -rf "$qt_breeze_dir"
+pass "qt sync detects mode from luminance and preserves unmanaged user breeze override"
+
+rm -f "$qt_theme_dir/colors.toml"
 HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
-[[ -L $qt_home/.config/qtengine/config.json ]] || fail "qt sync writes through a symlinked config"
-jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_home/dotfiles/qtengine.json" >/dev/null ||
-  fail "qt sync changes only the icon theme in the user's config, to Adwaita"
-pass "qt sync changes only the icon theme in the user's config, to Adwaita"
+jq -e '.theme.iconTheme == "omarchy-dark"' "$qt_config_target" >/dev/null ||
+  fail "missing colors.toml defaults to dark icon theme"
+[[ -f $qt_home/.local/share/icons/omarchy-dark/index.theme && -d $qt_home/.local/share/icons/omarchy-dark/16x16/actions ]] ||
+  fail "unset XDG_DATA_HOME writes omarchy-dark under ~/.local/share/icons"
+[[ -f $qt_home/.local/share/icons/breeze/index.theme && -d $qt_home/.local/share/icons/breeze/16x16/actions ]] ||
+  fail "unset XDG_DATA_HOME writes managed breeze override under ~/.local/share/icons"
+pass "missing colors.toml defaults to dark and honors default XDG_DATA_HOME"
+
+touch "$qt_theme_dir/light.mode"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-qt"
+jq -e '.theme.iconTheme == "Adwaita"' "$qt_config_target" >/dev/null ||
+  fail "legacy light.mode marker selects Adwaita"
+[[ ! -e $qt_home/.local/share/icons/breeze ]] ||
+  fail "legacy light.mode marker removes managed breeze override"
+pass "legacy light.mode marker selects Adwaita and removes managed breeze override"
 
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash
