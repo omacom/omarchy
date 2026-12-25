@@ -104,6 +104,7 @@ EOF
   printf 'USERGROUPS_ENAB yes\n' >"$factory/etc/login.defs"
   printf 'seller:100000:65536\n' >"$factory/etc/subuid"
   printf 'seller:100000:65536\n' >"$factory/etc/subgid"
+  printf 'seller-laptop\n' >"$factory/etc/hostname"
   chmod 600 "$factory/etc/"{shadow,gshadow}
   for file in passwd shadow group gshadow subuid subgid; do
     cp "$factory/etc/$file" "$factory/etc/$file-"
@@ -117,6 +118,7 @@ assert_scrubbed() {
   ! grep -q 'original-.*-hash\|seller' "$root/etc/"{passwd,shadow,group,gshadow} ||
     fail "reset removes seller account credentials and group membership"
   [[ ! -e $root/home/seller ]] || fail "reset removes the seller's baseline home"
+  ! grep -q seller "$root/etc/hostname" || fail "reset removes the seller's hostname"
   grep -q '^daemon:\*:' "$root/etc/shadow" || fail "reset preserves service accounts"
   [[ $(stat -c '%a' "$root/etc/shadow") == "600" ]] || fail "shadow stays private"
   for file in passwd shadow group gshadow subuid subgid; do

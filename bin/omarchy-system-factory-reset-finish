@@ -100,6 +100,7 @@ scrub_legacy_degraded_state() {
 
   # Fresh machine identity from the next boot on.
   systemd-id128 new >/etc/machine-id 2>/dev/null || :>/etc/machine-id
+  echo omarchy >/etc/hostname
 
   # The kept root still carries its accumulated snapper snapshots (nested under
   # /.snapshots); a factory clone loses them with the old root.
