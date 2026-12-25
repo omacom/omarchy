@@ -44,7 +44,6 @@ EOF
 done
 
 circle_update_self || true
-circle_change '.' || true
 
 if (( MERGE_STDIN )); then
   circle_merge_roster
@@ -53,6 +52,7 @@ if (( MERGE_STDIN )); then
   exit 0
 fi
 
+circle_change '.' || true
 circle_update_refresh_timer
 
 exchange_with_peer() {
@@ -109,7 +109,7 @@ if (( LEARNED )); then
   exchange_with_peers
 fi
 
-# The last other machine can be gone by now.
-circle_update_refresh_timer
+# Also without a change, so a plugin that couldn't keep up gets another chance.
+circle_run_plugin_hooks
 
 [[ -z $EXPECT_PIN ]]

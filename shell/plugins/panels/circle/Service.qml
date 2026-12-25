@@ -77,9 +77,11 @@ Item {
   property string _addOut: ""
   property string _addErr: ""
   property string _actionErr: ""
-  property var _pendingServiceAction: null
   property string _removingName: ""
   property bool _cancelPending: false
+
+  // Setting up SSH goes on in a terminal, which the panel would cover.
+  signal terminalOpened()
 
   // Watch ~/.config/omarchy/circle.json reactively — zero polling while closed.
   WatchedFile {
@@ -105,24 +107,10 @@ Item {
       return
     }
     if (data.self && data.self.name) root.selfName = String(data.self.name)
-    if (data.peers && !(data.peers instanceof Array) && root._lastStatusJson && root._lastStatusJson.peers) {
-      var prevByName = {}
-      var prevPeers = root._lastStatusJson.peers
-      if (prevPeers instanceof Array) {
-        for (var i = 0; i < prevPeers.length; i++) {
-          if (prevPeers[i] && prevPeers[i].name) prevByName[prevPeers[i].name] = prevPeers[i]
-        }
-      } else if (typeof prevPeers === "object") {
-        var prevKeys = Object.keys(prevPeers)
-        for (var j = 0; j < prevKeys.length; j++) prevByName[prevKeys[j]] = prevPeers[prevKeys[j]]
-      }
-      var nextKeys = Object.keys(data.peers)
-      for (var k = 0; k < nextKeys.length; k++) {
-        var slug = nextKeys[k]
-        var prev = prevByName[slug]
-        if (prev && data.peers[slug]) {
-          if (prev.state && !data.peers[slug].state) data.peers[slug].state = prev.state
-        }
+    if (data.peers) {
+      for (var slug in data.peers) {
+        var known = root.peers.find(peer => peer.name === slug)
+        if (known) data.peers[slug].state = known.state
       }
     }
     root._lastStatusJson = data
@@ -140,7 +128,7 @@ Item {
   }
 
   function serviceState(pluginId) {
-    return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: I18n.t("circle.off"), peers: [] })
+    return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: "", peers: [] })
   }
 
   function refreshStatus() {
@@ -198,42 +186,14 @@ Item {
     if (!plugin || !peer) return false
     var argv = Model.expandPluginCommand(plugin.command, peer)
     if (argv.length === 0) return false
-    Quickshell.execDetached(argv)
+    Util.execArgv(argv)
     return true
-  }
-
-  function togglePluginService(plugin) {
-    if (!plugin || !plugin.service || actionProc.running) return
-    var st = serviceState(plugin.id)
-    var turningOn = !st.enabled
-    var cmd = turningOn ? plugin.service.enableCommand : plugin.service.disableCommand
-    var argv = Model.expandPluginCommand(cmd, null)
-    if (argv.length === 0) return
-
-    root.lastError = ""
-    // Optimistic flip for instant switch feedback.
-    var nextMap = {}
-    for (var k in root.serviceStates) nextMap[k] = root.serviceStates[k]
-    var pendingState = {
-      enabled: turningOn,
-      active: turningOn,
-      busy: true,
-      error: false,
-      summary: turningOn ? I18n.t("circle.starting") : I18n.t("circle.off"),
-      peers: st.peers || []
-    }
-    root._pendingServiceAction = { id: plugin.id, previous: nextMap[plugin.id], state: pendingState }
-    nextMap[plugin.id] = pendingState
-    root.serviceStates = nextMap
-    root._actionErr = ""
-    actionProc.command = argv
-    actionProc.running = true
   }
 
   function openPluginService(plugin) {
     if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return
     var argv = Model.expandPluginCommand(plugin.service.openCommand, null)
-    if (argv.length > 0) Quickshell.execDetached(argv)
+    if (argv.length > 0) Util.execArgv(argv)
   }
 
   function openAddPicker() {
@@ -244,36 +204,19 @@ Item {
     root.refresh(true)
   }
 
-  function shellQuote(arg) {
-    return "'" + String(arg).replace(/'/g, "'\\''") + "'"
+  function cancelAdd() {
+    if (sshdCheckProc.running || addProc.running) root._cancelPending = true
+    sshdCheckProc.running = false
+    addProc.running = false
+    root.addError = ""
+    root.addPhase = "picker"
   }
 
   function closeAddPicker() {
-    if (sshdCheckProc.running) {
-      root._cancelPending = true
-      sshdCheckProc.running = false
-    }
-    if (addProc.running) {
-      root._cancelPending = true
-      addProc.running = false
-    }
-    root.addError = ""
+    cancelAdd()
     root.addTarget = ""
     root.addTargetSource = ""
     root.addPhase = "idle"
-  }
-
-  function cancelAdd() {
-    if (sshdCheckProc.running) {
-      root._cancelPending = true
-      sshdCheckProc.running = false
-    }
-    if (addProc.running) {
-      root._cancelPending = true
-      addProc.running = false
-    }
-    root.addError = ""
-    root.addPhase = "picker"
   }
 
   function beginAddHost(target, source) {
@@ -282,6 +225,7 @@ Item {
     root.addTarget = clean
     root.addTargetSource = source || "ssh"
     root.addError = ""
+    root.lastError = ""
     root.addPhase = "adding"
     root._cancelPending = false
     root._addOut = ""
@@ -326,6 +270,14 @@ Item {
     interval: 700
     repeat: false
     onTriggered: root.justAddedSlug = ""
+  }
+
+  // Nothing tells us when a plugin is done, so keep asking while it's at work.
+  Timer {
+    interval: 3000
+    repeat: true
+    running: root.anyServiceBusy
+    onTriggered: root.pollServicePlugins()
   }
 
   Process {
@@ -408,8 +360,7 @@ Item {
       if (code === 0 && root.servicePluginList.some(plugin => plugin.id === root._currentServiceId)) {
         var parsed = Model.parseJsonSafe(root._serviceStatusBuf)
         if (parsed) {
-          var nextMap = {}
-          for (var k in root.serviceStates) nextMap[k] = root.serviceStates[k]
+          var nextMap = Object.assign({}, root.serviceStates)
           nextMap[root._currentServiceId] = parsed
           root.serviceStates = nextMap
           root.rebuildModels()
@@ -432,11 +383,11 @@ Item {
         addProc.running = true
         return
       }
-      var cmd = root.shellQuote(binPath("omarchy-circle-add")) + " -- " + root.shellQuote(root.addTarget)
-      Quickshell.execDetached([binPath("omarchy-launch-floating-terminal-with-presentation"), cmd])
+      var cmd = Util.shellQuote(binPath("omarchy-circle-add")) + " -- " + Util.shellQuote(root.addTarget)
+      Util.execArgv([binPath("omarchy-launch-floating-terminal-with-presentation"), cmd])
       root.addTarget = ""
-      root.addError = ""
       root.addPhase = "idle"
+      root.terminalOpened()
     }
   }
 
@@ -468,7 +419,7 @@ Item {
       root.justAddedSlug = slug
       root.addPhase = "idle"
       clearFlashTimer.restart()
-      root.refresh(true)
+      root.refresh(false)
     }
   }
 
@@ -480,24 +431,11 @@ Item {
     }
     onExited: function(code) {
       root.actionStatus = ""
-      var pending = root._pendingServiceAction
-      root._pendingServiceAction = null
       var removed = root._removingName
       root._removingName = ""
-      if (pending && root.serviceStates[pending.id] === pending.state) {
-        var nextMap = Object.assign({}, root.serviceStates)
-        if (code === 0) {
-          nextMap[pending.id] = Object.assign({}, pending.state, { busy: false, summary: pending.state.enabled ? "" : pending.state.summary })
-        } else if (pending.previous) {
-          nextMap[pending.id] = pending.previous
-        } else {
-          delete nextMap[pending.id]
-        }
-        root.serviceStates = nextMap
-      }
       if (code !== 0) {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
-      } else if (removed !== "" && root._actionErr.trim() !== "") {
+      } else if (root._actionErr.indexOf("still authorized") >= 0) {
         root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
       }
       root.refresh(root.addPhase !== "idle")

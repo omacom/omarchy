@@ -106,18 +106,6 @@ circle_scan_host_key() {
   printf '%s\n' "$line"
 }
 
-circle_in_list() {
-  local needle="$1"
-  shift
-  local item
-  for item in "$@"; do
-    if [[ $item == "$needle" ]]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
 circle_ensure_dirs() {
   install -d -m 700 "$CIRCLE_CONFIG_ROOT" "$CIRCLE_DIR" "$CIRCLE_RUNTIME_DIR"
   if [[ ! -e $CIRCLE_KNOWN_HOSTS ]]; then
@@ -356,6 +344,10 @@ CIRCLE_JQ_DEFS='
   def newer_name($a; $b): [($a.named_at | num), $a.name] > [($b.named_at | num), $b.name];
   def take_name($m): if newer_name($m; .) then .name = $m.name | .named_at = $m.named_at else . end;
   def take_added($m): .added_at = ([(.added_at | num), ($m.added_at | num)] | max);
+  # Where this machine finds a peer.
+  def address: .via as $via | [
+    (if $via == "tailscale" then .tailscale_ip, .tailscale_dns elif $via == "lan" then .lan_host else empty end), .ssh_host, ""
+  ] | map(strings | select(. != "")) | first // "";
   def self_member: .self | shared + {ssh_user: .user};
   def peers_by_key: reduce ((.peers // {}) | to_entries[]) as $p ({};
     if ($p.value.host_key // "") == "" then . else .[$p.value.host_key] = ({name: $p.key} + $p.value) end);
@@ -387,7 +379,7 @@ circle_change() {
   circle_ensure_config
   CIRCLE_CHANGED=0
 
-  local old new filter="${*: -1}" events event peer
+  local old new filter="${*: -1}"
   circle_lock_acquire || return 1
 
   old=$(<"$CIRCLE_CONFIG")
@@ -401,18 +393,7 @@ circle_change() {
 
   [[ $old != "$new" ]] || return 0
   CIRCLE_CHANGED=1
-  events=$(jq -nr --argjson old "$old" --argjson new "$new" '
-    def by_key: reduce (.peers | to_entries[]) as $p ({}; .[$p.value.host_key // $p.key] = $p);
-    ($old | by_key) as $o | ($new | by_key) as $n |
-    ($n | keys[] | . as $k | if $o[$k] == null then ["peer-added", $n[$k].key]
-      elif $o[$k] != $n[$k] then ["reconcile", $n[$k].key] else empty end),
-    ($o | keys[] | select($n[.] == null) | ["reconcile", $o[.].key]),
-    (if $old.self.name != $new.self.name then ["reconcile", ""] else empty end) |
-    join("\u001f")
-  ')
-  while IFS=$'\x1f' read -r event peer; do
-    [[ -z $event ]] || circle_run_plugin_hooks "$event" "$peer"
-  done <<<"$events"
+  circle_run_plugin_hooks
   circle_notify_shell
 }
 
@@ -459,13 +440,7 @@ circle_free_name() {
 
 circle_peer_address() {
   local slug="$1"
-  jq -r --arg slug "$slug" '
-    .peers[$slug] |
-    if .via == "tailscale" then ((.tailscale_ip // "") | if . != "" then . else (.tailscale_dns // .ssh_host // "") end)
-    elif .via == "lan" then (.lan_host // .ssh_host // "")
-    else (.ssh_host // "")
-    end
-  ' "$CIRCLE_CONFIG"
+  jq -r --arg slug "$slug" "$CIRCLE_JQ_DEFS"' .peers[$slug] | address' "$CIRCLE_CONFIG"
 }
 
 # Keep what the other machines know about this one current: its addresses, its
@@ -511,7 +486,7 @@ circle_update_self() {
     ) |
     # New host keys make this a new machine to the others.
     (if ($old.host_key // "") != "" and $old.host_key != .self.host_key then
-      .removed[$old.host_key] = $now else . end) |
+      .removed[$old.host_key] = ([$now, $old.added_at // 0] | max) else . end) |
     if .self != $old then .self.updated_at = ([$now, ($old.updated_at // 0) + 1] | max) else . end
     '
 }
@@ -557,7 +532,7 @@ circle_choose_routes() {
   [[ $chosen != "{}" ]] || return 0
   circle_jq_update --argjson chosen "$chosen" '
     reduce ($chosen | to_entries[]) as $c (.;
-      .peers[$c.key] += {via: $c.value, reach: (if $c.value == "lan" then "local" else "anywhere" end)})
+      .peers[$c.key].via = $c.value)
   '
 }
 
@@ -637,8 +612,9 @@ circle_render_ssh_config() {
       return 1
     fi
 
-    # A connection belongs to one machine at one address. Keep them distinct within OpenSSH's Unix socket path limit.
-    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" | sha256sum)
+    # A connection belongs to one machine at one address, and to the key it was made
+    # with. Keep them distinct within OpenSSH's Unix socket path limit.
+    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" "$id_file" "$id_agent" | sha256sum)
     control_path="$CIRCLE_RUNTIME_DIR/cm-${socket_id:0:40}"
 
     {
@@ -674,14 +650,12 @@ circle_render_ssh_config() {
       printf '  ServerAliveCountMax 2\n'
       printf '  ConnectTimeout 8\n\n'
     } >>"$tmp" || { rm -f -- "$tmp"; return 1; }
-  done < <(jq -r '
+  done < <(jq -r "$CIRCLE_JQ_DEFS"'
     .peers | to_entries | sort_by(.key)[] |
     [
       .key,
       (.value.via // "ssh"),
-      (if .value.via == "tailscale" then ((.value.tailscale_ip // "") | if . != "" then . else (.value.tailscale_dns // .value.ssh_host // "") end)
-       elif .value.via == "lan" then (.value.lan_host // .value.ssh_host // "")
-       else (.value.ssh_host // "") end),
+      (.value | address),
       (.value.ssh_user // ""),
       ((if .value.via == "ssh" then (.value.ssh_host_port // .value.ssh_port) else .value.ssh_port end) // 22 | tostring),
       (.value.host_key // ""),
@@ -717,14 +691,6 @@ circle_ssh_close() {
   ssh -F "$CIRCLE_SSH_CONFIG" -O exit "$slug" >/dev/null 2>&1 || true
 }
 
-circle_ssh_close_all() {
-  [[ -s $CIRCLE_CONFIG ]] || return 0
-  local slug
-  while IFS= read -r slug; do
-    [[ -n $slug ]] && circle_ssh_close "$slug"
-  done < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG" 2>/dev/null || true)
-}
-
 circle_render_known_hosts() {
   circle_ensure_dirs
   local tmp
@@ -734,12 +700,6 @@ circle_render_known_hosts() {
     rm -f -- "$tmp"
     return 1
   fi
-}
-
-circle_known_hosts_get() {
-  local slug="$1"
-  [[ -r $CIRCLE_KNOWN_HOSTS ]] || return 0
-  awk -v host="circle-$slug" '$1 == host { print $2 " " $3; exit }' "$CIRCLE_KNOWN_HOSTS"
 }
 
 # The circle: lines in authorized_keys as tag, key and options, separated by tabs.
@@ -849,7 +809,7 @@ circle_merge_roster() {
         .ssh_port |= port |
         reduce ("lan_host", "tailscale_ip", "tailscale_dns") as $k (.; .[$k] |= if matches($host) then . else "" end) |
         .shared |= if type == "object" and (tojson | length) < 4096 then . else {} end],
-      removed: (.removed | if type == "object" then with_entries(select((.key | matches($key)) and (.value | type) == "number")) else {} end)
+      removed: (.removed | if type == "object" then with_entries(select((.key | matches($key)) and (.value | type) == "number") | .value |= num) else {} end)
     }
   ') || raw=""
   if [[ -z $raw ]]; then
@@ -894,14 +854,15 @@ circle_merge_roster() {
   '
 }
 
-# Refresh every few minutes while there are other machines, and not without them.
+# Refresh every few minutes while there are other machines, or keys of removed ones
+# that couldn't be taken out of authorized_keys yet.
 circle_update_refresh_timer() {
   if [[ -n ${OMARCHY_CIRCLE_NO_TIMER:-} ]]; then
     return 0
   fi
   local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   if ! jq -e '(.peers // {}) != {}' "$CIRCLE_CONFIG" >/dev/null; then
-    [[ ! -e $unit_dir/omarchy-circle-refresh.timer ]] ||
+    [[ ! -e $unit_dir/omarchy-circle-refresh.timer || -n $(circle_authorized_entries) ]] ||
       systemctl --user disable --now omarchy-circle-refresh.timer >/dev/null 2>&1 || true
     return 0
   fi
@@ -980,12 +941,10 @@ circle_self_tailscale_ip() {
   ' <<<"$ts_json" 2>/dev/null
 }
 
+# Have the plugins match circle.json. A stuck one must not hold up the machine list,
+# here or for whoever sent it.
 circle_run_plugin_hooks() {
-  local event="${1:-}"
-  local peer="${2:-}"
-  [[ -n $event ]] || return 0
-  # A stuck plugin must not hold up the machine list, here or for whoever sent it.
-  timeout -k 5 60 "$OMARCHY_PATH/bin/omarchy-circle-plugins" --hook "$event" "$peer" >/dev/null 2>&1 || true
+  timeout -k 5 60 "$OMARCHY_PATH/bin/omarchy-circle-plugins" --reconcile >/dev/null 2>&1 || true
 }
 
 circle_notify_shell() {

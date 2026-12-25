@@ -13,15 +13,6 @@ function cleanDnsName(dns) {
   return String(dns || "").trim().replace(/\.+$/, "")
 }
 
-function firstIPv4(ips) {
-  if (!(ips instanceof Array)) return ""
-  for (var i = 0; i < ips.length; i++) {
-    var ip = String(ips[i] || "").trim()
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return ip
-  }
-  return ips.length > 0 ? String(ips[0] || "").trim() : ""
-}
-
 function peerAddress(peer) {
   if (!peer) return ""
   if (peer.address) return String(peer.address)
@@ -81,12 +72,11 @@ function buildPeers(statusData, serviceStates) {
     var online = state === "online" || state === "reachable" || (svcInfo && svcInfo.connected === true)
     var attention = state === "auth_failed" || state === "host_key_changed"
     var via = String(p.via || "ssh")
-    var reach = String(p.reach || (via === "lan" ? "local" : "anywhere"))
     out.push({
       name: name,
       hostKey: String(p.host_key || ""),
       via: via,
-      reach: reach,
+      reach: via === "lan" ? "local" : "anywhere",
       address: peerAddress(p),
       lanHost: String(p.lan_host || ""),
       sshUser: String(p.ssh_user || ""),
@@ -125,7 +115,8 @@ function filterDiscoveredCandidates(discovered, existingPeers) {
     if (!c || !c.name || !c.target) continue
     var ip = String(c.ip || "").toLowerCase()
     var tgt = String(c.target).toLowerCase()
-    if ((ip && existingAddrs[ip]) || existingAddrs[tgt]) continue
+    // A port other than 22 is part of the target, but not of what a peer is known by.
+    if ((ip && existingAddrs[ip]) || existingAddrs[tgt] || existingAddrs[String(c.hostName || "").toLowerCase()]) continue
     out.push({
       name: String(c.name),
       hostName: String(c.hostName || c.name),
@@ -223,7 +214,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseJsonSafe: parseJsonSafe,
     cleanDnsName: cleanDnsName,
-    firstIPv4: firstIPv4,
     peerAddress: peerAddress,
     buildPeers: buildPeers,
     filterDiscoveredCandidates: filterDiscoveredCandidates,

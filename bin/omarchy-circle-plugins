@@ -76,7 +76,7 @@ def load_dir(directory, source):
         has_service = isinstance(service, dict)
         norm_hooks = {}
         if isinstance(hooks, dict):
-            norm_hooks = {hk: hv for hk, hv in hooks.items() if valid_argv(hv)}
+            norm_hooks = {hk: resolve_argv(hv) for hk, hv in hooks.items() if valid_argv(hv)}
 
         if (
             not isinstance(pid, str) or not id_re.match(pid)
@@ -89,19 +89,9 @@ def load_dir(directory, source):
 
         norm_service = None
         if has_service:
-            s_label = service.get("label") or name
-            s_icon = service.get("icon") or icon
-            if not isinstance(s_label, str) or not isinstance(s_icon, str):
-                continue
             norm_service = {
-                "label": s_label.strip(),
-                "icon": s_icon.strip(),
-                "statusCommand": service["statusCommand"] if valid_argv(service.get("statusCommand")) else [],
-                "enableCommand": service["enableCommand"] if valid_argv(service.get("enableCommand")) else [],
-                "disableCommand": service["disableCommand"] if valid_argv(service.get("disableCommand")) else [],
-                "openCommand": service["openCommand"] if valid_argv(service.get("openCommand")) else [],
-                "enableTooltip": str(service.get("enableTooltip") or ""),
-                "disableTooltip": str(service.get("disableTooltip") or ""),
+                key: resolve_argv(service[key]) if valid_argv(service.get(key)) else []
+                for key in ("statusCommand", "openCommand")
             }
 
         requires = data.get("requires", [])
@@ -185,46 +175,21 @@ cmd_list() {
   ] | join("\u001f")' <<<"$payload")
 }
 
-cmd_hook() {
-  local event="${1:-}"
-  local peer="${2:-}"
-  [[ -n $event ]] || exit 0
-
-  local payload
+# Run every plugin's reconcile hook, which makes it match circle.json.
+cmd_reconcile() {
+  local payload i
+  local -a argv
   payload=$(load_plugins_json 0)
-  python3 - "$payload" "$event" "$peer" "$OMARCHY_PATH/bin" <<'PY'
-import json
-import os
-import subprocess
-import sys
-
-plugins = json.loads(sys.argv[1])
-event = sys.argv[2]
-peer = sys.argv[3]
-env = os.environ.copy()
-env["PATH"] = sys.argv[4] + os.pathsep + env.get("PATH", "")
-
-for p in plugins:
-    hooks = p.get("hooks") or {}
-    cmd = hooks.get(event)
-    if not cmd and event == "peer-added":
-        cmd = hooks.get("reconcile")
-    if not cmd:
-        continue
-    argv = [a.replace("%peer%", peer) for a in cmd if not (a == "%peer%" and not peer)]
-    if not argv:
-        continue
-    try:
-        subprocess.run(argv, env=env, check=False)
-    except OSError:
-        pass
-PY
+  for i in $(jq -r 'to_entries[] | select(.value.hooks.reconcile) | .key' <<<"$payload"); do
+    mapfile -d '' -t argv < <(jq -j --argjson i "$i" '.[$i].hooks.reconcile[] + "\u0000"' <<<"$payload")
+    PATH="$OMARCHY_PATH/bin:$PATH" "${argv[@]}" || true
+  done
 }
 
 case "${1:-list}" in
 list) shift || true; cmd_list "$@" ;;
 --json | --all) cmd_list "$@" ;;
---hook) shift; cmd_hook "$@" ;;
+--reconcile) cmd_reconcile ;;
 -h | --help) usage ;;
 *)
   echo "omarchy-circle-plugins: unknown command '$1'. Try --help." >&2

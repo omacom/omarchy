@@ -16,8 +16,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 Inside the panel:
 
 - `j` / `k` or arrows: move cursor
-- `enter` / `space`: toggle selected service or activate current control
-- `o`: open selected enabled service (e.g. `~/Circle` folder)
+- `enter` / `space`: open the selected service (e.g. the `~/Circle` folder) or activate the current control
 - `a`: open Add Machine picker
 - `c` / `C`: copy selected machine address or name
 - `d` then `d`: remove selected machine from Circle
@@ -30,8 +29,8 @@ Circle core provides mutual SSH access and automatic ring membership sync across
 A plugin manifest can declare any combination of:
 
 - **`command`**: a machine-row action button
-- **`service`**: a panel service row with a toggle switch, live status command, and optional open command
-- **`hooks`**: lifecycle hooks (`reconcile`, `peer-added`) triggered automatically when machines join or leave the Circle
+- **`service`**: a panel row with a live status command and an optional open command
+- **`hooks`**: a `reconcile` command that makes the plugin match `~/.config/omarchy/circle.json`. It runs when anything in the Circle changes and on every refresh, so it has to be quick when there's nothing to do
 
 ```json
 {
@@ -39,16 +38,10 @@ A plugin manifest can declare any combination of:
   "id": "drop",
   "name": "Send files",
   "icon": "󰒊",
-  "scope": "drop",
   "requires": ["omarchy-circle-drop"],
-  "onlineOnly": true,
   "order": 10,
   "shortcut": "f",
-  "command": ["omarchy-circle-drop", "%peer%"],
-  "inbound": {
-    "verb": "drop",
-    "command": ["omarchy-circle-receive", "drop", "--from", "%peer%"]
-  }
+  "command": ["omarchy-circle-drop", "%peer%"]
 }
 ```
 
