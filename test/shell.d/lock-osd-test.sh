@@ -120,6 +120,8 @@ OSD_CALL_FILE="$no_dev_dir/osd.call" PATH="$no_dev_dir/bin:$ROOT/bin:$PATH" \
 if (( rc != 1 )) || ! grep -Fq -- "-i volume-muted -m audio.noDevices" "$no_dev_dir/osd.call"; then
   fail "omarchy-audio-output-switch sends -i volume-muted and exits 1 when no outputs exist (rc=$rc)"
 fi
+rm -rf "$no_dev_dir"
+trap - EXIT
 pass "omarchy-audio-output-switch sends -i volume-muted and exits 1 when no outputs exist"
 
 require_quickshell "lock OSD test"
