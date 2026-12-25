@@ -1,0 +1,479 @@
+#!/bin/bash
+
+# omarchy:group=windows
+# omarchy:name=usb
+# omarchy:summary=Choose USB devices to pass into the Windows VM
+# omarchy:subcommand=add --vid VVVV --pid PPPP --mode (ehci|xhci) --id NAME --desc TEXT [--restart yes|no] — Pass a USB device into Windows
+# omarchy:subcommand=remove --vid VVVV --pid PPPP [--restart yes|no] — Stop passing a USB device into Windows
+# omarchy:subcommand=list — Show configured USB devices
+# omarchy:subcommand=sync [--restart yes|no] — Rewrite the VM USB settings from the saved config
+# omarchy:subcommand=[menu] — Open the menu of USB devices
+# omarchy:requires-sudo=true
+
+# Choose USB devices to pass into the Omarchy Windows VM.
+set -euo pipefail
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+VM_BIN="$SCRIPT_DIR/omarchy-windows-vm"
+HOTPLUG="$SCRIPT_DIR/omarchy-windows-usb-hotplug"
+CONF="${OMARCHY_WINDOWS_USB_CONF:-/etc/omarchy/windows-usb.conf}"
+CONTAINER="omarchy-windows"
+
+die() {
+  echo "omarchy-windows-usb: $*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-windows-usb [list|add|remove|sync]
+       omarchy-windows-usb add --vid VVVV --pid PPPP --mode ehci|xhci --id NAME --desc TEXT [--restart yes|no]
+       omarchy-windows-usb remove --vid VVVV --pid PPPP [--restart yes|no]
+       omarchy-windows-usb sync [--restart yes|no]
+
+With no arguments, open the menu. Garmin 091e stays on its built-in rule.
+EOF
+}
+
+have_gum() {
+  command -v gum >/dev/null 2>&1
+}
+
+vm_running() {
+  if docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running; then
+    return 0
+  fi
+  # dockurr/windows runs qemu-system-aarch64 on ARM. docker inspect is
+  # unavailable to users outside the docker group, so this is the fallback.
+  ps -eo args | grep -E -q '[q]emu-system-(x86_64|aarch64)'
+}
+
+ask_restart() {
+  local answer
+  if ! vm_running; then
+    echo "Windows VM is not running. This applies the next time it starts." >&2
+    printf '%s\n' no
+    return 0
+  fi
+  if have_gum && [[ -t 0 && -t 1 ]]; then
+    if gum confirm --negative="Leave it running" --affirmative="Restart now" \
+      "Restart the Windows VM now? Leaving it running hotplugs the device when the controller is already there."; then
+      printf '%s\n' yes
+    else
+      printf '%s\n' no
+    fi
+    return 0
+  fi
+  read -r -p "Restart the Windows VM now? [y/N] " answer || true
+  if [[ ${answer,,} == y || ${answer,,} == yes ]]; then
+    printf '%s\n' yes
+  else
+    printf '%s\n' no
+  fi
+}
+
+slug() {
+  local text value
+  text=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/_/g; s/^_+//; s/_+$//; s/_+/_/g')
+  [[ $text =~ ^[a-z] ]] || text="dev_${text}"
+  value=${text:0:31}
+  value=${value%_}
+  printf '%s\n' "$value"
+}
+
+usb_sysfs_root() {
+  printf '%s\n' "${OMARCHY_USB_SYSFS:-/sys/bus/usb/devices}"
+}
+
+sysfs_for_busdev() {
+  local busnum=$((10#$1)) devnum=$((10#$2)) node root
+  root=$(usb_sysfs_root)
+  [[ -d $root ]] || return 1
+  for node in "$root"/*; do
+    [[ -f $node/busnum && -f $node/devnum ]] || continue
+    if [[ $((10#$(<"$node/busnum"))) -eq $busnum && $((10#$(<"$node/devnum"))) -eq $devnum ]]; then
+      printf '%s\n' "$node"
+      return 0
+    fi
+  done
+  return 1
+}
+
+driver_of() {
+  local sysfs="$1" iface driver found=""
+  for iface in "$sysfs":*; do
+    [[ -L $iface/driver ]] || continue
+    driver=$(basename "$(readlink -f "$iface/driver")")
+    found+="${found:+,}${driver}"
+  done
+  printf '%s\n' "${found:-none}"
+}
+
+recommend_mode() {
+  local sysfs="$1" iface class speed
+  for iface in "$sysfs":*; do
+    [[ -f $iface/bInterfaceClass ]] || continue
+    class=$(<"$iface/bInterfaceClass")
+    case "$class" in
+      01|02|07|0a)
+        printf '%s\n' ehci
+        return 0
+        ;;
+    esac
+  done
+  # $(<file) only fills the substitution when that redirection stands alone.
+  # Folded into a || list, a readable speed file contributes nothing and awk
+  # treats the empty value as 0, so a 480 Mbps device looks full-speed.
+  [[ -r $sysfs/speed ]] && speed=$(<"$sysfs/speed") || speed=480
+  if awk -v speed="$speed" 'BEGIN { exit !(speed+0 <= 12) }'; then
+    printf '%s\n' ehci
+  else
+    printf '%s\n' xhci
+  fi
+}
+
+conf_lines() {
+  [[ -f $CONF ]] || return 0
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*# ]] && continue
+    [[ -z ${line//[[:space:]]/} ]] && continue
+    printf '%s\n' "$line"
+  done <"$CONF"
+}
+
+qemu_ids() {
+  local output
+  if output=$("$HOTPLUG" list 2>/dev/null); then
+    printf '%s\n' "$output"
+    return 0
+  fi
+  return 1
+}
+
+cmd_list() {
+  local line id mode ident desc vid pid state driver qemu_info qemu="n/a" node
+  if ! qemu_info=$(qemu_ids); then
+    qemu_info=""
+    qemu="unknown"
+  fi
+  local -a rows=()
+  while IFS= read -r line; do
+    [[ -n $line ]] && rows+=("$line")
+  done < <(conf_lines)
+  if ((${#rows[@]} == 0)); then
+    echo "No devices in $CONF. Garmin 091e still uses the built-in hotplug rule."
+    return 0
+  fi
+  printf '%-11s %-5s %-22s %-10s %-16s %-8s %s\n' \
+    "VID:PID" "MODE" "ID" "PLUGGED" "DRIVER" "QEMU" "DESCRIPTION"
+  for line in "${rows[@]}"; do
+    IFS='|' read -r id mode ident desc <<<"$line"
+    vid=${id%%:*}
+    pid=${id##*:}
+    state="absent"
+    driver="-"
+    for node in "$(usb_sysfs_root)"/*; do
+      [[ -f $node/idVendor ]] || continue
+      if [[ $(<"$node/idVendor") == "${vid,,}" && $(<"$node/idProduct") == "${pid,,}" ]]; then
+        state="plugged"
+        driver=$(driver_of "$node")
+        break
+      fi
+    done
+    if [[ -n $qemu_info ]]; then
+      if grep -qE "ID: ${ident}\b" <<<"$qemu_info"; then
+        qemu="attached"
+      else
+        qemu="absent"
+      fi
+    fi
+    printf '%-11s %-5s %-22s %-10s %-16s %-8s %s\n' \
+      "$id" "$mode" "$ident" "$state" "$driver" "$qemu" "$desc"
+    if [[ $driver == *usblp* ]]; then
+      echo "  usblp holds ${id}. Attaching unbinds it so Windows can claim the printer."
+    fi
+  done
+}
+
+choose_from() {
+  local header="$1"
+  shift
+  if (($# == 0)); then
+    return 1
+  fi
+  if have_gum && [[ -t 0 && -t 1 ]]; then
+    gum choose --header "$header" --height=15 "$@"
+    return
+  fi
+  local pick
+  echo "$header" >&2
+  select pick in "$@"; do
+    [[ -n ${pick:-} ]] || continue
+    printf '%s\n' "$pick"
+    return 0
+  done
+}
+
+enumerate_usb() {
+  local root node class vid pid bus dev name mfg prod line lsusb_out
+  local -A names=()
+  root=$(usb_sysfs_root)
+  [[ -d $root ]] || return 0
+  # lsusb is not part of the base install. Use it only to borrow a friendlier
+  # name; the device list itself comes from sysfs.
+  if command -v lsusb >/dev/null 2>&1 && lsusb_out=$(lsusb 2>/dev/null); then
+    while IFS= read -r line; do
+      [[ $line =~ ^Bus\ ([0-9]+)\ Device\ ([0-9]+):\ ID\ [0-9a-fA-F]{4}:[0-9a-fA-F]{4}\ (.*)$ ]] || continue
+      # lsusb zero-pads bus and device. A bare %03d reads 010 as octal 8 and
+      # rejects 018 under set -e.
+      bus=$(printf '%03d' "$((10#${BASH_REMATCH[1]}))")
+      dev=$(printf '%03d' "$((10#${BASH_REMATCH[2]}))")
+      names["${bus}:${dev}"]=${BASH_REMATCH[3]}
+    done <<<"$lsusb_out"
+  fi
+  for node in "$root"/*; do
+    [[ -f $node/idVendor && -f $node/idProduct && -f $node/busnum && -f $node/devnum && -f $node/bDeviceClass ]] || continue
+    class=$(<"$node/bDeviceClass")
+    # 09 is a hub, including the root hubs lsusb used to hide by vendor name.
+    [[ $class == 09 ]] && continue
+    vid=$(<"$node/idVendor")
+    pid=$(<"$node/idProduct")
+    vid=${vid,,}
+    pid=${pid,,}
+    bus=$(printf '%03d' "$((10#$(<"$node/busnum")))")
+    dev=$(printf '%03d' "$((10#$(<"$node/devnum")))")
+    mfg=""
+    prod=""
+    [[ -r $node/manufacturer ]] && mfg=$(<"$node/manufacturer")
+    [[ -r $node/product ]] && prod=$(<"$node/product")
+    name=${names["${bus}:${dev}"]:-}
+    if [[ -z $name ]]; then
+      name="${mfg:+$mfg }${prod}"
+      name=${name%% }
+    fi
+    [[ -n $name ]] || name="USB device"
+    printf '%s:%s\t%s\t%s\t%s\t%s\n' "$vid" "$pid" "$bus" "$dev" "$name" "$name"
+  done
+}
+
+cmd_add() {
+  local vid="" pid="" mode="" ident="" description="" restart="" bus="" dev="" noninteractive=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --vid) vid=${2,,}; shift 2 ;;
+      --pid) pid=${2,,}; shift 2 ;;
+      --mode) mode=${2,,}; shift 2 ;;
+      --id) ident=$2; shift 2 ;;
+      --desc) description=$2; shift 2 ;;
+      --restart) restart=$2; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [[ -n $vid || -n $pid || -n $mode || -n $ident || -n $description ]]; then
+    noninteractive=1
+  fi
+
+  if [[ $noninteractive == 0 ]]; then
+    local -a labels=() rows=()
+    local row label choice
+    while IFS= read -r row; do
+      [[ -n $row ]] || continue
+      rows+=("$row")
+      IFS=$'\t' read -r id bus dev name _ <<<"$row"
+      labels+=("${id}  ${name}  (bus ${bus} dev ${dev})")
+    done < <(enumerate_usb)
+    [[ ${#labels[@]} -gt 0 ]] || die "no USB devices found besides root hubs"
+    choice=$(choose_from "Select a USB device" "${labels[@]}") || die "no device selected"
+    local index=0
+    for label in "${labels[@]}"; do
+      if [[ $label == "$choice" ]]; then
+        IFS=$'\t' read -r id bus dev name _ <<<"${rows[$index]}"
+        vid=${id%%:*}
+        pid=${id##*:}
+        description=$name
+        break
+      fi
+      index=$((index + 1))
+    done
+    [[ -n $vid ]] || die "could not read the selected device"
+
+    if [[ ${vid} == 091e ]]; then
+      echo "Garmin ${vid}:${pid} already hotplugs through the built-in 091e rule."
+    fi
+
+    local sysfs="" recommended="xhci" driver="none"
+    if sysfs=$(sysfs_for_busdev "$bus" "$dev"); then
+      recommended=$(recommend_mode "$sysfs")
+      driver=$(driver_of "$sysfs")
+    fi
+    if [[ $driver == *usblp* ]]; then
+      echo "Linux has claimed this device with usblp. Attaching unbinds that driver so Windows can use it."
+    fi
+    if [[ $driver == *usbhid* ]]; then
+      echo "This device is claimed by usbhid. Passing a keyboard or mouse to Windows detaches it from the desktop."
+      if have_gum && [[ -t 0 && -t 1 ]]; then
+        gum confirm "Pass this input device through anyway?" || exit 0
+      else
+        local answer
+        read -r -p "Pass this input device through anyway? [y/N] " answer || true
+        [[ ${answer,,} == y || ${answer,,} == yes ]] || exit 0
+      fi
+    fi
+
+    local ehci_label="EHCI (USB 1.1/2.0, for printers and full-speed devices)"
+    local xhci_label="xHCI (USB 3.0, the VM default)"
+    local mode_choice
+    if [[ $recommended == ehci ]]; then
+      echo "EHCI is recommended for this device."
+    fi
+    if have_gum && [[ -t 0 && -t 1 ]]; then
+      if [[ $recommended == ehci ]]; then
+        mode_choice=$(gum choose --header "Controller inside Windows" "$ehci_label" "$xhci_label")
+      else
+        mode_choice=$(gum choose --header "Controller inside Windows" "$xhci_label" "$ehci_label")
+      fi
+    else
+      echo "1) $ehci_label"
+      echo "2) $xhci_label"
+      local pick
+      read -r -p "Controller [$([[ $recommended == ehci ]] && echo 1 || echo 2)]: " pick || true
+      if [[ -z $pick ]]; then
+        mode_choice=$([[ $recommended == ehci ]] && echo "$ehci_label" || echo "$xhci_label")
+      elif [[ $pick == 1 ]]; then
+        mode_choice=$ehci_label
+      else
+        mode_choice=$xhci_label
+      fi
+    fi
+    [[ $mode_choice == EHCI* ]] && mode=ehci || mode=xhci
+
+    local mfg="" prod="" default_id
+    if [[ -n $sysfs ]]; then
+      # $(<file) only captures the file when the redirect stands alone.
+      # Folding it into "|| true" leaves the id built from the lsusb string.
+      mfg=""
+      [[ -r $sysfs/manufacturer ]] && mfg=$(<"$sysfs/manufacturer")
+      prod=""
+      [[ -r $sysfs/product ]] && prod=$(<"$sysfs/product")
+    fi
+    default_id=$(slug "${mfg:+$mfg }${prod:-$description}")
+    if have_gum && [[ -t 0 && -t 1 ]]; then
+      ident=$(gum input --header "QEMU device id" --value "$default_id")
+    else
+      read -r -p "QEMU device id [$default_id]: " ident || true
+      ident=${ident:-$default_id}
+    fi
+    [[ -n $ident ]] || die "device id is required"
+  fi
+
+  [[ $vid =~ ^[0-9a-f]{4}$ && $pid =~ ^[0-9a-f]{4}$ ]] || die "VID and PID must be 4 hex digits"
+  [[ $mode == ehci || $mode == xhci ]] || die "mode must be ehci or xhci"
+  [[ -n $ident && -n $description ]] || die "id and description are required"
+  if [[ -z $restart ]]; then
+    restart=$(ask_restart)
+  fi
+  [[ $restart == yes || $restart == no ]] || die "--restart needs yes or no"
+  [[ -x $VM_BIN ]] || die "missing $VM_BIN"
+  "$VM_BIN" usb add "$vid" "$pid" "$mode" "$ident" "$description" --restart "$restart"
+}
+
+cmd_remove() {
+  local vid="" pid="" restart=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --vid) vid=${2,,}; shift 2 ;;
+      --pid) pid=${2,,}; shift 2 ;;
+      --restart) restart=$2; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [[ -z $vid || -z $pid ]]; then
+    local -a lines=() labels=()
+    local line choice id
+    while IFS= read -r line; do
+      [[ -n $line ]] || continue
+      lines+=("$line")
+      IFS='|' read -r id _ _ desc <<<"$line"
+      labels+=("${id}  ${desc}")
+    done < <(conf_lines)
+    [[ ${#labels[@]} -gt 0 ]] || die "no configured devices"
+    choice=$(choose_from "Remove a USB device" "${labels[@]}") || die "no device selected"
+    local index=0
+    for label in "${labels[@]}"; do
+      if [[ $label == "$choice" ]]; then
+        id=${lines[$index]%%|*}
+        vid=${id%%:*}
+        pid=${id##*:}
+        break
+      fi
+      index=$((index + 1))
+    done
+  fi
+  [[ $vid =~ ^[0-9a-f]{4}$ && $pid =~ ^[0-9a-f]{4}$ ]] || die "VID and PID must be 4 hex digits"
+  if [[ -z $restart ]]; then
+    restart=$(ask_restart)
+  fi
+  [[ -x $VM_BIN ]] || die "missing $VM_BIN"
+  "$VM_BIN" usb remove "$vid" "$pid" --restart "$restart"
+}
+
+cmd_sync() {
+  local restart=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --restart) restart=$2; shift 2 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [[ -z $restart ]]; then
+    restart=$(ask_restart)
+  fi
+  [[ -x $VM_BIN ]] || die "missing $VM_BIN"
+  "$VM_BIN" usb sync --restart "$restart"
+}
+
+menu() {
+  local choice
+  while true; do
+    if have_gum && [[ -t 0 && -t 1 ]]; then
+      choice=$(gum choose --header "Windows USB passthrough" \
+        "Add USB device" "Remove USB device" "List configured devices" "Re-sync compose file" "Quit") || exit 0
+    else
+      echo "Windows USB passthrough"
+      select choice in "Add USB device" "Remove USB device" "List configured devices" "Re-sync compose file" "Quit"; do
+        break
+      done
+    fi
+    case "$choice" in
+      "Add USB device") cmd_add ;;
+      "Remove USB device") cmd_remove ;;
+      "List configured devices") cmd_list ;;
+      "Re-sync compose file") cmd_sync ;;
+      "Quit"|"") exit 0 ;;
+    esac
+  done
+}
+
+main() {
+  case "${1:-}" in
+    "" )
+      if [[ ! -t 0 ]]; then
+        usage
+        exit 2
+      fi
+      menu
+      ;;
+    list|status) cmd_list ;;
+    add) shift; cmd_add "$@" ;;
+    remove) shift; cmd_remove "$@" ;;
+    sync) shift; cmd_sync "$@" ;;
+    -h|--help|help) usage ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  export PATH="/usr/bin:/usr/sbin:/bin:/sbin:${PATH:-}"
+  main "$@"
+fi
