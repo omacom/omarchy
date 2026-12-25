@@ -1,0 +1,58 @@
+#!/bin/bash
+
+# omarchy:summary=Switch to the remembered power profile when AC is plugged in or pulled
+# omarchy:hidden=true
+
+# The shell does this itself from UPower.onBattery. Tiny runs no shell, so it
+# runs this instead: gdbus monitor + bash (~2 MiB) on UPower's OnBattery, with
+# omarchy-powerprofiles-set picking the profile remembered for AC or battery
+# (performance on AC, balanced on battery, until one is chosen).
+
+set -uo pipefail
+
+apply_profile() {
+  local reading source
+
+  reading=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null) || return 1
+  case "$reading" in
+    "b true") source=battery ;;
+    "b false") source=ac ;;
+    *) return 1 ;;
+  esac
+
+  # Remember the source the setter successfully applied from this reading.
+  if [[ $source != "$last" ]]; then
+    omarchy-powerprofiles-set "$source" || return 1
+    last=$source
+  fi
+}
+
+follow_power_source() {
+  while :; do
+    last=""
+    while IFS= read -r line; do
+      # gdbus reports the owner when monitoring starts or UPower restarts.
+      if [[ $line == *"'OnBattery'"* || $line == "The name org.freedesktop.UPower is owned by "* ]]; then
+        delay=1
+        until apply_profile; do
+          sleep "$delay"
+          if (( delay < 32 )); then
+            delay=$((delay * 2))
+          fi
+        done
+      fi
+    done < <(exec setpriv --pdeathsig TERM gdbus monitor --system \
+      --dest org.freedesktop.UPower --object-path /org/freedesktop/UPower 2>/dev/null)
+    # Reconnect if the monitor exits, even when the bus is still unavailable.
+    sleep 1
+  done
+}
+
+# Without a battery the power source never changes: apply the AC profile once
+# and keep nothing running, since Tiny is for machines short on memory.
+if omarchy-battery-present; then
+  follow_power_source
+else
+  omarchy-powerprofiles-set ac
+fi

@@ -7,7 +7,7 @@ require_command xkbcli
 
 resolved_input_for() {
   local module="$1"
-  OMARCHY_PATH="$ROOT" OMARCHY_MODULE="$module" OMARCHY_VCONSOLE="${2-}" lua <<'LUA'
+  OMARCHY_PATH="$ROOT" OMARCHY_MODULE="$module" OMARCHY_VCONSOLE="${2-}" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
 
 local vconsole = os.getenv("OMARCHY_VCONSOLE")
@@ -53,6 +53,8 @@ hl = {
     local input = config.input
     print(("[%s] [%s] [%s]"):format(input.kb_layout, input.kb_variant, input.kb_options))
   end,
+  get_config = function() end,
+  on = function() end,
 }
 
 o = { window = function() end }
@@ -65,10 +67,22 @@ resolved_input() {
   resolved_input_for "default.hypr.input" "${1-}"
 }
 
-# The greeter compositor resolves the layout from its own entrypoint.
-resolved_greeter_input() {
-  resolved_input_for "default.sddm.hyprland" "${1-}"
-}
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+
+# The greeter compositor takes the layouts default/splash/greeter exports from
+# default/splash/layouts, with the greeter's own export reading a fixture.
+greeter_vconsole=$test_tmp/vconsole.conf
+sed -n '/^while IFS=/,/^done/p' "$ROOT/default/splash/greeter" |
+  sed -e "s|/etc/vconsole.conf|$greeter_vconsole|" -e "s|/usr/share/omarchy|$ROOT|" >"$test_tmp/greeter-layouts.sh"
+grep -qF "$ROOT/default/splash/layouts $greeter_vconsole" "$test_tmp/greeter-layouts.sh" ||
+  fail "the greeter's layouts are read from the fixture" "$(cat "$test_tmp/greeter-layouts.sh")"
+
+resolved_greeter_input() (
+  printf '%s' "${1-}" >"$greeter_vconsole"
+  . "$test_tmp/greeter-layouts.sh"
+  resolved_input_for "default.splash.greeter"
+)
 
 assert_resolved_input() {
   local resolver="$1"
@@ -77,9 +91,9 @@ assert_resolved_input() {
   local actual
 
   if (( $# > 3 )); then
-    actual=$("$resolver" "$4")
+    actual=$("$resolver" "$4") || fail "$description" "$actual"
   else
-    actual=$("$resolver")
+    actual=$("$resolver") || fail "$description" "$actual"
   fi
 
   [[ $actual == "$expected" ]] ||
@@ -114,8 +128,18 @@ assert_input "non-latin layout gains us in front" "[us,ara] [,] [$toggle_options
 assert_input "prepended us keeps variants aligned" "[us,ru] [,phonetic] [$toggle_options]" 'XKBLAYOUT=ru
 XKBVARIANT=phonetic
 '
-
-assert_input "non-latin layout in front gains us even when us trails" "[us,il,us] [,] [$toggle_options]" 'XKBLAYOUT=il,us
+assert_input "non-latin layout in front moves a trailing us to the front" "[us,il] [,] [$toggle_options]" 'XKBLAYOUT=il,us
+'
+assert_input "a trailing us is not duplicated, so the toggle has one stop per layout" "[us,ru] [,] [$toggle_options]" 'XKBLAYOUT=ru,us
+'
+assert_input "moving us keeps every layout paired with its variant" "[us,ru] [intl,phonetic] [$toggle_options]" 'XKBLAYOUT=ru,us
+XKBVARIANT=phonetic,intl
+'
+assert_input "a third layout keeps its place and variant" "[us,ua,de] [,,nodeadkeys] [$toggle_options]" 'XKBLAYOUT=ua,us,de
+XKBVARIANT=,,nodeadkeys
+'
+assert_input "a us variant that can't type latin still gets a plain us in front" "[us,ru,us] [,,rus] [$toggle_options]" 'XKBLAYOUT=ru,us
+XKBVARIANT=,rus
 '
 
 caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout us,ru --options omarchy:shift_caps_compose | grep -A5 'key <CAPS>')
@@ -124,14 +148,12 @@ caps=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layo
 pass "Shift + Caps Lock composes without toggling Caps Lock"
 
 # The greeter takes no compose or capslock options: they're session comfort
-# settings with nothing to do with typing a password.
-assert_greeter_input "greeter falls back to us without vconsole.conf" "[us] [] []"
-
-assert_greeter_input "greeter follows the system layout" "[fr] [] []" 'XKBLAYOUT=fr
-'
-
-assert_greeter_input "greeter keeps a latin layout in front" "[us,ru] [,phonetic] [grp:alts_toggle]" 'XKBLAYOUT=ru
+# settings with nothing to do with typing a password. Nor a layout shortcut:
+# the screen's keyboard switches (default/splash/layouts orders the layouts,
+# test/shell.d/boot-splash-layouts-test.sh).
+assert_greeter_input "greeter starts a non-Latin layout in US, without a layout shortcut" "[us,ru] [,phonetic] []" 'XKBLAYOUT=ru
 XKBVARIANT=phonetic
+XKBOPTIONS=grp:alts_toggle
 '
 
 hooks_conf="$ROOT/etc/mkinitcpio.conf.d/omarchy_hooks.conf"
@@ -146,12 +168,12 @@ lua_layouts=$(sed -n '/^local non_latin_layouts =/,+1p' "$input_lua" | grep -o '
   fail "non-latin layout lists stay in sync" "$(diff <(echo "$hooks_layouts") <(echo "$lua_layouts"))"
 pass "non-latin layout lists stay in sync with the initramfs hook"
 
-sddm_lua="$ROOT/default/sddm/hyprland.lua"
-sddm_layouts=$(sed -n '/^local non_latin_layouts =/,+1p' "$sddm_lua" | grep -o '"[^"]*"' | tr -d '"' | tr ' ' '\n' | grep '^[a-z]\+$' | sort)
+kmscon_sh="$ROOT/install/provisioning/kmscon.sh"
+kmscon_layouts=$(sed -n '/^omarchy_keymap_xkb() {/,/^}/p' "$kmscon_sh" | awk -F')' '/ \| ua\)$/ { gsub(/[[:space:]|]+/, "\n", $1); print $1 }' | grep '^[a-z]\+$' | sort)
 
-[[ $hooks_layouts == "$sddm_layouts" ]] ||
-  fail "greeter non-latin layout list stays in sync" "$(diff <(echo "$hooks_layouts") <(echo "$sddm_layouts"))"
-pass "greeter non-latin layout list stays in sync with the initramfs hook"
+[[ $hooks_layouts == "$kmscon_layouts" ]] ||
+  fail "kmscon non-latin layout list stays in sync" "$(diff <(echo "$hooks_layouts") <(echo "$kmscon_layouts"))"
+pass "kmscon non-latin layout list stays in sync with the initramfs hook"
 
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\n XKB_LAYOUT="kr" # desktop only\n' assert_input "Korean selection overrides its installer US layout" "[kr] [] [$base_options]" $'XKBLAYOUT=us\n'
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n' assert_input "Korean Right Alt selection maps 한/영 and 한자 to Right Alt and Right Ctrl" "[kr] [kr104] [$base_options]" $'XKBLAYOUT=us\n'
@@ -161,6 +183,35 @@ TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr\n' assert_input "a la
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr\n' assert_input "a later layout overrides the Korean preference" "[de] [nodeadkeys] [$base_options]" $'XKBLAYOUT=de\nXKBVARIANT=nodeadkeys\n'
 
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n' assert_input "menu selections replace installer desktop defaults" "[us,fr] [intl,] [$base_options]" $'XKBLAYOUT=jp\n'
-TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,fr\nXKBVARIANT=intl,\n' assert_greeter_input "menu selections leave the greeter keyboard unchanged" "[jp] [] []" $'XKBLAYOUT=jp\n'
 
 TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=us,ru\nXKBVARIANT=,phonetic\n' assert_input "saved non-Latin selections retain the layout shortcut" "[us,ru] [,phonetic] [$toggle_options]" $'XKBLAYOUT=us\n'
+assert_input "Serbian Latin stays native on the desktop without a forced US prefix" "[rs] [latin] [$base_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latin\n'
+assert_input "Serbian Latin Unicode still gets US first because Q/W/X are replaced" "[us,rs] [,latinunicode] [$toggle_options]" $'XKBLAYOUT=rs\nXKBVARIANT=latinunicode\n'
+assert_input "existing US + Serbian Latin keeps the desktop toggle shortcut" "[us,rs] [,latin] [$toggle_options]" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latin\n'
+assert_input "Serbian Latin + US keeps the desktop toggle shortcut" "[rs,us] [latin,] [$toggle_options]" $'XKBLAYOUT=rs,us\nXKBVARIANT=latin,\n'
+assert_input "Serbian Cyrillic gets US first and a layout toggle on the desktop" "[us,rs] [,] [$toggle_options]" $'XKBLAYOUT=rs\n'
+
+altgr_calls=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local real_open = io.open
+io.open = function(path, mode)
+  if path:match("/omarchy/keyboard%-layouts$") then
+    local f = io.tmpfile(); f:write("XKBLAYOUT=de,de\nXKBVARIANT=nodeadkeys,nodeadkeys\n"); f:seek("set"); return f
+  elseif path:match("/fcitx5/profile$") then
+    local f = io.tmpfile(); f:write("[Groups/0/Items/0]\nName=keyboard-de-nodeadkeys\n"); f:seek("set"); return f
+  end
+  return real_open(path, mode)
+end
+local seen_cmd
+io.popen = function(cmd)
+  seen_cmd = cmd
+  return { read = function() return "key <RALT> { [ ISO_Level3_Shift ] };" end, close = function() end }
+end
+local keyboard = require("default.hypr.keyboard")
+assert(keyboard.altgr(), "AltGr layout is detected")
+local _, count = seen_cmd:gsub("xkbcli compile%-keymap", "")
+print(count)
+LUA
+)
+[[ $altgr_calls == "1" ]] || fail "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx" "got $altgr_calls calls"
+pass "keyboard.altgr deduplicates identical layouts across Hyprland and Fcitx"
