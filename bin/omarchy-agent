@@ -1,15 +1,27 @@
 #!/bin/bash
 
-# omarchy:summary=Launch the default coding agent in a terminal
-# omarchy:args=[--inline] [--pick] [--local] [--local-model <recipe>] [--prefer-local] [--agent <id>]
-# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --local | omarchy agent --agent codex
+# omarchy:summary=Launch the default coding agent
+# omarchy:args=[--inline] [--pick] [--cli|--gui] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
 pick=false
+force_cli=false
+force_gui=false
+check_only=false
 use_local=false
-prefer_local=false
 local_model=""
 agent_override=""
+account_override=""
+provider=""
+session=""
+continue_last=false
+account_home_override=""
+account_home_overridden=false
+app_id="org.omarchy.agent"
+launch_dir=""
+launch_dir_arg_indices=()
+launch_args=("$@")
 
 # Flags only. A bare prompt would shadow the subcommands under this group, so
 # prompts go through omarchy-agent-prompt, which passes one here as --prompt.
@@ -23,8 +35,16 @@ while (($#)); do
       pick=true
       shift
       ;;
-    --local)
-      use_local=true
+    --cli)
+      force_cli=true
+      shift
+      ;;
+    --gui)
+      force_gui=true
+      shift
+      ;;
+    --check)
+      check_only=true
       shift
       ;;
     --local-model)
@@ -32,16 +52,44 @@ while (($#)); do
       local_model=${2:?--local-model needs a recipe id}
       shift 2
       ;;
-    --prefer-local)
-      prefer_local=true
-      shift
-      ;;
     --agent)
       agent_override=${2:?--agent needs an agent id}
       shift 2
       ;;
+    --account)
+      account_override=${2:?--account needs an account id}
+      shift 2
+      ;;
+    --provider)
+      provider=${2:?--provider needs a provider id}
+      shift 2
+      ;;
+    --session)
+      session=${2:?--session needs a value}
+      shift 2
+      ;;
+    --continue)
+      continue_last=true
+      shift
+      ;;
+    --account-home=*)
+      account_home_override=${1#--account-home=}
+      account_home_overridden=true
+      shift
+      ;;
+    # A launcher of its own (Codex, Claude Code, Grok Build) gives its windows
+    # their own class, so the dock keeps them under that launcher.
+    --app-id=*)
+      app_id=${1#--app-id=}
+      shift
+      ;;
     --prompt)
       prompt=${2:?--prompt needs a value}
+      shift 2
+      ;;
+    --dir)
+      launch_dir=${2:?--dir needs a value}
+      launch_dir_arg_indices+=($(( ${#launch_args[@]} - $# + 1 )))
       shift 2
       ;;
     *)
@@ -52,81 +100,477 @@ while (($#)); do
   esac
 done
 
+if [[ $force_cli == "true" && $force_gui == "true" ]]; then
+  echo "Use either --cli or --gui, not both." >&2
+  exit 2
+fi
+
+if [[ $force_gui == "true" ]] && { [[ $check_only == "true" || $inline == "true" || $use_local == "true" || -n $provider || -n $session || $continue_last == "true" ]]; }; then
+  echo "Cannot combine --gui with CLI-only flags (--inline, --check, --local-model, --provider, --session, --continue)." >&2
+  exit 2
+fi
+
+if [[ -n $session && $continue_last == "true" ]]; then
+  echo "Use either --session or --continue, not both." >&2
+  exit 2
+fi
+
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
-# menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+# menu start in the work directory instead of re-asking on every session. An
+# explicit --dir resolves to an absolute path before changing directories so
+# both GUI deep links and any relaunches keep the intended folder.
+if [[ -n $launch_dir ]]; then
+  if [[ ! -d $launch_dir ]]; then
+    echo "Directory not found: $launch_dir" >&2
+    exit 1
+  fi
+  launch_dir=$(CDPATH="" cd -- "$launch_dir" >/dev/null && pwd) || exit 1
+  for idx in "${launch_dir_arg_indices[@]}"; do
+    launch_args[$idx]=$launch_dir
+  done
+  CDPATH="" cd -- "$launch_dir" || exit 1
+elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
+  CDPATH="" cd -- "$HOME/Work"
+fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.
 if [[ -n $agent_override ]]; then
   agent=$agent_override
-  if omarchy-cmd-missing "$agent"; then
-    omarchy-notification-send "$(omarchy-i18n agents.harnessMissing "$agent")" "$(omarchy-i18n agents.harnessMissingBody "$agent")"
-    exit 1
-  fi
 else
   agent=$(omarchy-default-agent)
 fi
 
-# --prefer-local takes the local model when one is up and the usual agent when
-# not, so the Quake console opens on whatever the machine is running. The model
-# last started wins when it is running; any other running one will do. One
-# still loading is not up yet, and opening an agent on it would only error.
-if [[ $prefer_local == "true" && $use_local != "true" ]]; then
-  local_model=$(omarchy-agent-local status --json 2>/dev/null | jq -r '
-    [.models // {} | to_entries[] | select(.value.unit == "active" and .value.sub_state == "running") | .key] as $up
-    | if (.last as $last | $up | index($last)) != null then .last else ($up[0] // empty) end' 2>/dev/null)
-  [[ -n $local_model ]] && use_local=true
-fi
+# --provider opens a pay-as-you-go provider with no harness of its own
+# (Fireworks, OpenRouter, and the agents panel's More list) in OpenCode, where
+# the panel's sign-in saves its key.
+[[ -n $provider ]] && agent=opencode
 
-# Only agents with a launch-time overlay can be pointed at the local model. When
-# the default can't, or none is set, the local model opens in pi, or OpenCode
-# without pi: the agents panel launches it whether or not a default was chosen.
-if [[ $use_local == "true" && $agent != "pi" && $agent != "opencode" ]]; then
-  local_agent=""
-  for candidate in pi opencode; do
-    if omarchy-cmd-present "$candidate"; then
-      local_agent=$candidate
-      break
+# A default of "local" is the local model. It opens in pi, as --local-model
+# does whatever the default agent is: the agents panel launches a model
+# whether or not a default was chosen. An agent asked for by name is opened
+# as asked.
+if [[ $agent == "local" ]]; then
+  use_local=true
+  agent=pi
+  # The model the default pins, unless it's since been removed from this
+  # machine; a paired machine's is that machine's to answer for.
+  pinned=$(cat "$HOME/.config/omarchy/defaults/local-model" 2>/dev/null)
+  if [[ -z $local_model && -n $pinned ]]; then
+    if [[ $pinned == */* ]] || omarchy-models status --json 2>/dev/null | jq -e --arg recipe "$pinned" '.models[$recipe]' >/dev/null; then
+      local_model=$pinned
     fi
-  done
-  if [[ -z $local_agent && $prefer_local == "true" ]]; then
-    # Preferred, not asked for: without an agent that can take the overlay,
-    # open the usual one rather than nothing.
-    use_local=false
-  elif [[ -z $local_agent ]]; then
-    omarchy-notification-send -u critical "$(omarchy-i18n agents.localUnsupported)" "$(omarchy-i18n agents.localUnsupportedBody)"
-    exit 1
-  else
-    agent=$local_agent
   fi
+elif [[ $use_local == "true" ]]; then
+  agent=pi
 fi
 
 # Omarchy ships without a default, so there is nothing to launch until one is
 # picked. --pick offers the choice instead of the error, which is what the
 # keybinding wants: a keypress that opens nothing explains nothing.
 if [[ -z $agent ]]; then
-  [[ $pick == "true" ]] && exec omarchy-menu summon setup.default.agent
+  if [[ $pick == "true" ]]; then
+    # The agents panel sets one up, and its agent is started from there, so a
+    # prompt (a crash report, a Make something task) waits on the clipboard
+    # to paste into it.
+    if [[ -n ${prompt:-} ]]; then
+      printf '%s' "$prompt" | wl-copy
+      omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
+    fi
+    exec omarchy-shell omarchy.agents open
+  fi
   echo "Choose default agent with: omarchy default agent <name>" >&2
   exit 1
 fi
 
+find_desktop_file() {
+  local id=$1 dir path
+  local dirs=("${XDG_DATA_HOME:-$HOME/.local/share}")
+  local IFS=:
+  read -r -a sys_dirs <<<"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  dirs+=("${sys_dirs[@]}")
+
+  for dir in "${dirs[@]}"; do
+    [[ -n $dir ]] || continue
+    path="$dir/applications/$id.desktop"
+    if [[ -f $path ]]; then
+      printf '%s\n' "$path"
+      return 0
+    fi
+  done
+  return 1
+}
+
+pid_user_data_dir() {
+  local pid=$1
+  [[ -n $pid && -r /proc/$pid/cmdline ]] || return 1
+  local arg next=false
+  while IFS= read -r -d '' arg; do
+    if [[ $next == "true" ]]; then
+      printf '%s\n' "$arg"
+      return 0
+    elif [[ $arg == --user-data-dir=* ]]; then
+      printf '%s\n' "${arg#--user-data-dir=}"
+      return 0
+    elif [[ $arg == "--user-data-dir" ]]; then
+      next=true
+    fi
+  done <"/proc/$pid/cmdline"
+  return 1
+}
+
+pid_env_var() {
+  local pid=$1 key=$2
+  [[ -n $pid && -r /proc/$pid/environ ]] || return 1
+  local entry
+  while IFS= read -r -d '' entry; do
+    if [[ $entry == "$key="* ]]; then
+      printf '%s\n' "${entry#*=}"
+      return 0
+    fi
+  done <"/proc/$pid/environ"
+  return 1
+}
+
+focus_window() {
+  local address=$1
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$address" >/dev/null 2>&1
+}
+
+# Switch active account when a specific account was requested (e.g. clicking a
+# non-active account row in the agents panel).
+if [[ -n $account_override && $check_only != "true" ]]; then
+  case "$agent" in
+    claude | codex | grok | agy)
+      current_active=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.id // empty' 2>/dev/null)
+      if [[ $current_active != "$account_override" ]]; then
+        omarchy-agent-account-use "$agent" "$account_override" >/dev/null || exit 1
+      fi
+      ;;
+  esac
+fi
+
+# Install a curated desktop app package passwordlessly while driving Omarchy's
+# on-screen display with live pacman progress (downloading, verifying, and
+# installing). A lock prevents repeated clicks from racing on pacman's db lock.
+install_desktop() {
+  local package=$1 display_name=$2 desktop_id=${3:-}
+  local lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-agent-desktop-install-$package.lock"
+
+  exec 9>"$lock"
+  if ! flock -n 9; then
+    exit 0
+  fi
+
+  if [[ -n $desktop_id ]] && find_desktop_file "$desktop_id" >/dev/null; then
+    flock -u 9 2>/dev/null || true
+    exec 9>&-
+    return 0
+  fi
+
+  # In the foreground, since the app opens once it is there. A failure says so itself.
+  local status=0
+  omarchy-install-progress --foreground --open "$desktop_id" "$display_name" omarchy-pkg-add-curated "$package" || status=$?
+  flock -u 9 2>/dev/null || true
+  exec 9>&-
+  (( status == 0 )) || exit "$status"
+}
+
+uri_encode() {
+  jq -rn --arg v "$1" '$v | @uri'
+}
+
+desktop_windows() {
+  local desktop_id=$1 desktop_file=$2 startup_class=""
+  startup_class=$(awk -F= '/^StartupWMClass=/{print $2; exit}' "$desktop_file" 2>/dev/null)
+  hyprctl clients -j 2>/dev/null | jq -r \
+    --arg id "${desktop_id,,}" --arg sc "${startup_class,,}" '
+      .[]? | select((.class // "" | ascii_downcase) as $c |
+        $c != "" and ($c == $id or ($sc != "" and $c == $sc) or ($id == "chatgpt" and $c == "codex")))
+      | "\(.address)\t\(.pid // "")"' 2>/dev/null
+}
+
+desktop_prompt_url() {
+  local target_agent=$1 text=$2
+  local encoded=""
+  encoded=$(uri_encode "$text")
+  case "$target_agent" in
+    claude)
+      local url="claude://code/new?prompt=$encoded"
+      [[ -n $launch_dir && -d $launch_dir ]] && url+="&folder=$(uri_encode "$launch_dir")"
+      printf '%s\n' "$url"
+      ;;
+    codex)
+      local url="codex://threads/new?prompt=$encoded"
+      [[ -n $launch_dir && -d $launch_dir ]] && url+="&path=$(uri_encode "$launch_dir")"
+      printf '%s\n' "$url"
+      ;;
+    agy)
+      printf 'antigravity://open?prompt=%s\n' "$encoded"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+desktop_account_loaded=false
+account_id=""
+account_label=""
+account_email=""
+account_home=""
+desktop_dir=""
+account_launch_key=""
+
+load_desktop_account_info() {
+  [[ $desktop_account_loaded == "true" ]] && return 0
+  desktop_account_loaded=true
+  case "$agent" in
+    claude | codex | agy | grok)
+      local info=""
+      info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
+      if [[ -n $info ]]; then
+        local -a fields=()
+        mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir, .launchKey) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
+        account_id=${fields[0]:-}
+        account_label=${fields[1]:-}
+        account_email=${fields[2]:-}
+        account_home=${fields[3]:-}
+        desktop_dir=${fields[4]:-}
+        account_launch_key=${fields[5]:-}
+      fi
+      ;;
+  esac
+}
+
+# Launch or focus the agent's desktop app, or install it passwordlessly on
+# first GUI use for Claude, Codex, and Antigravity (outside China) with live
+# progress. Claude and Codex isolate added accounts in per-account Electron
+# --user-data-dir profiles (plus CODEX_HOME for Codex); Antigravity reads the
+# seated keyring entry on startup, so switching to a different running account
+# restarts it gracefully. When a prompt is provided, supported GUIs receive it
+# via their native deep link (pre-filled composer).
+launch_desktop_app() {
+  local desktop_id=""
+  case "$agent" in
+    agy) desktop_id="antigravity" ;;
+    claude) desktop_id="com.anthropic.Claude" ;;
+    codex) desktop_id="chatgpt" ;;
+    cursor-agent) desktop_id="cursor" ;;
+    grok) desktop_id="grok-bot" ;;
+    hermes) desktop_id="hermes-desktop" ;;
+    opencode) desktop_id="ai.opencode.desktop" ;;
+    *) return 1 ;;
+  esac
+
+  local prompt_url=""
+  if [[ -n ${prompt:-} ]]; then
+    prompt_url=$(desktop_prompt_url "$agent" "$prompt") || return 1
+  fi
+
+  load_desktop_account_info
+
+  local desktop_file=""
+  if ! desktop_file=$(find_desktop_file "$desktop_id"); then
+    if omarchy-region-global; then
+      case "$agent" in
+        claude) install_desktop claude-desktop "Claude Desktop" "$desktop_id" ;;
+        codex) install_desktop openai-codex-desktop "ChatGPT Desktop" "$desktop_id" ;;
+        agy) install_desktop antigravity "Antigravity Desktop" "$desktop_id" ;;
+        *) return 1 ;;
+      esac
+      desktop_file=$(find_desktop_file "$desktop_id") || exit 1
+    else
+      return 1
+    fi
+  fi
+
+  local -a matches=()
+  mapfile -t matches < <(desktop_windows "$desktop_id" "$desktop_file")
+
+  local -a url_args=()
+  [[ -n $prompt_url ]] && url_args=("$prompt_url")
+
+  if [[ $agent == "claude" || $agent == "codex" ]]; then
+    local accounts_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/accounts"
+    local accounts_prefix
+    accounts_prefix=$(realpath -m "$accounts_dir" 2>/dev/null || printf '%s' "$accounts_dir")
+    local wanted_dir=""
+    [[ -n $desktop_dir ]] && wanted_dir=$(realpath -m "$desktop_dir" 2>/dev/null || printf '%s' "$desktop_dir")
+    local match address win_pid win_dir resolved_win_dir matched
+    for match in "${matches[@]}"; do
+      [[ -n $match ]] || continue
+      address=${match%%$'\t'*}
+      win_pid=${match#*$'\t'}
+      win_dir=$(pid_user_data_dir "$win_pid" 2>/dev/null || true)
+      resolved_win_dir=""
+      [[ -n $win_dir ]] && resolved_win_dir=$(realpath -m "$win_dir" 2>/dev/null || printf '%s' "$win_dir")
+      matched=false
+      if [[ -n $wanted_dir ]]; then
+        [[ $resolved_win_dir == "$wanted_dir" ]] && matched=true
+      elif [[ -z $resolved_win_dir || $resolved_win_dir != "$accounts_prefix/"* ]]; then
+        matched=true
+      fi
+      if [[ $matched == "true" ]]; then
+        focus_window "$address"
+        [[ -z $prompt_url ]] && exit 0
+        break
+      fi
+    done
+
+    local -a env_cmd=(env)
+    local -a app_cmd=(gtk-launch "$desktop_id.desktop")
+    if [[ -n $desktop_dir ]]; then
+      mkdir -p "$desktop_dir"
+      chmod 700 "$desktop_dir"
+    fi
+    if [[ $agent == "claude" ]]; then
+      env_cmd+=(-u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME=)
+      [[ -n $desktop_dir ]] && app_cmd=(claude-desktop "--user-data-dir=$desktop_dir")
+    else
+      if [[ -n $account_home ]]; then
+        env_cmd+=(CODEX_HOME="$account_home" OMARCHY_AGENT_CODEX_HOME="$account_home")
+      else
+        env_cmd+=(-u CODEX_HOME OMARCHY_AGENT_CODEX_HOME=)
+      fi
+      [[ -n $desktop_dir ]] && app_cmd=(chatgpt "--user-data-dir=$desktop_dir")
+    fi
+    env_cmd+=(OMARCHY_AGENT_ACCOUNT="$account_id")
+    exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
+  elif [[ $agent == "agy" ]]; then
+    if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
+      local address=${matches[0]%%$'\t'*}
+      local win_pid=${matches[0]#*$'\t'}
+      local different=false
+      local running_email="" running_acct=""
+      running_email=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT_EMAIL 2>/dev/null || true)
+      running_acct=$(pid_env_var "$win_pid" OMARCHY_AGENT_ACCOUNT 2>/dev/null || true)
+      if [[ -n $running_email && -n $account_email ]]; then
+        [[ ${running_email,,} != "${account_email,,}" ]] && different=true
+      elif [[ -n $running_acct && -n $account_id ]]; then
+        [[ $running_acct != "$account_id" ]] && different=true
+      elif [[ -n $account_email ]]; then
+        local last_email=""
+        last_email=$(jq -r '.["agy.onboarding.lastLoginUsername"] // empty' \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/Antigravity/app_storage.json" 2>/dev/null)
+        [[ ${last_email,,} != "${account_email,,}" ]] && different=true
+      fi
+
+      if [[ $different == "true" ]]; then
+        local exited=false
+        if [[ -n $win_pid ]]; then
+          kill -TERM "$win_pid" 2>/dev/null || true
+          for _ in {1..50}; do
+            if ! kill -0 "$win_pid" 2>/dev/null; then
+              exited=true
+              break
+            fi
+            sleep 0.1
+          done
+        fi
+        if [[ $exited != "true" ]]; then
+          omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo agy)" \
+            "Antigravity is still running" "Quit Antigravity and reopen to use ${account_label:-$account_id}."
+          exit 0
+        fi
+      else
+        focus_window "$address"
+        [[ -z $prompt_url ]] && exit 0
+      fi
+    fi
+    exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
+      omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
+  else
+    if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
+      focus_window "${matches[0]%%$'\t'*}"
+      exit 0
+    else
+      exec omarchy-launch-app -- gtk-launch "$desktop_id.desktop"
+    fi
+  fi
+}
+
+launch_mode_key() {
+  case "$agent" in
+    claude | codex | agy | grok)
+      printf '%s\n' "${account_launch_key:-$agent/main}"
+      ;;
+    cursor-agent) printf 'cursor\n' ;;
+    *) printf '%s\n' "$agent" ;;
+  esac
+}
+
+# Interactive desktop launches (--pick from the keybinding, dock, bar right-click,
+# ready notification, or Make tasks) follow the per-account GUI/CLI preference
+# remembered by the agents panel, defaulting to GUI on new setups and newly
+# added accounts. Prompts go to the GUI when the active GUI backend supports
+# prompt handoff for the agent, and fall back to a terminal otherwise.
+# CLI-only flags (--inline, --session, --continue, --local-model, --provider,
+# --cli, or --prompt without --pick) always open in a terminal.
+can_use_gui=false
+if [[ $force_gui == "true" ]]; then
+  can_use_gui=true
+elif [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_only != "true" && $use_local != "true" && -z $provider && -z $session && $continue_last != "true" ]]; then
+  modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  launch_mode="gui"
+  if [[ -f $modes_file ]]; then
+    load_desktop_account_info
+    mode_key=$(launch_mode_key)
+    saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
+    [[ $saved_mode == "cli" ]] && launch_mode="cli"
+  fi
+  [[ $launch_mode != "cli" ]] && can_use_gui=true
+fi
+
+if [[ $can_use_gui == "true" ]]; then
+  launch_desktop_app || true
+fi
+
+agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
+if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
+  omarchy-agent-cpu-supported "$agent" || exit 1
+fi
+
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
 # this user's OpenClaw moved, so with the package a missing command is its to fix.
-if omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
-  echo "$agent is not installed. Choose an installed agent with: omarchy default agent <name>" >&2
-  exit 1
+if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent == "openclaw" ]] && omarchy-pkg-present openclaw; }; then
+  # An agent you still have a sign-in for can be missing its CLI: removed, or
+  # signed in to on another machine and copied over. Launching it installs the
+  # CLI first and then opens as asked, in this terminal or a floating one.
+  if omarchy-install-ai-cli --package "$agent" &>/dev/null; then
+    if [[ -t 0 ]]; then
+      omarchy-install-ai-cli "$agent" || exit 1
+    else
+      printf -v relaunch '%q ' omarchy-agent "${launch_args[@]}"
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-install-ai-cli $agent && ${relaunch% }"
+    fi
+  else
+    echo "$agent is not installed. Choose an installed agent with: omarchy default agent <name>" >&2
+    exit 1
+  fi
 fi
 
 # Agents launched from the keybinding or menu run unattended, so each one starts
 # with its own spelling of "don't stop to ask". Pi and Ori have none to skip.
+resume_supported=false
 case "$agent" in
 opencode)
+  resume_supported=true
   command=(opencode --auto)
+  if [[ -n $session ]]; then
+    command+=(--session "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=(--prompt "$prompt")
   ;;
 agy)
+  resume_supported=true
   command=(agy --dangerously-skip-permissions)
+  if [[ -n $session ]]; then
+    command+=(--conversation "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=(--prompt-interactive "$prompt")
   ;;
 copilot)
@@ -142,7 +586,13 @@ crush)
   fi
   ;;
 claude)
+  resume_supported=true
   command=(claude --permission-mode auto)
+  if [[ -n $session ]]; then
+    command+=(--resume "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 grok)
@@ -159,7 +609,14 @@ openclaw)
   [[ -n ${prompt:-} ]] && command+=(--message "$prompt")
   ;;
 codex)
-  command=(codex --approve-for-me)
+  resume_supported=true
+  if [[ -n $session ]]; then
+    command=(codex --approve-for-me resume "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command=(codex --approve-for-me resume --last)
+  else
+    command=(codex --approve-for-me)
+  fi
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 cursor-agent)
@@ -194,7 +651,13 @@ ori)
   [[ -n ${prompt:-} ]] && command+=(--interactive --prompt "$prompt")
   ;;
 pi)
+  resume_supported=true
   command=(pi)
+  if [[ -n $session ]]; then
+    command+=(--session "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=("$prompt")
   ;;
 kimi)
@@ -222,12 +685,6 @@ mcode)
   command=(mcode)
   [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
-kiro-cli)
-  # A positional input seeds the interactive chat; -- keeps a prompt starting
-  # with a dash literal.
-  command=(kiro-cli chat --trust-all-tools)
-  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
-  ;;
 freebuff)
   # Freebuff takes no starting prompt and asks no tool permissions, so a
   # prompt goes to the clipboard below instead.
@@ -237,7 +694,13 @@ freebuff)
 kilo)
   # Kilo is built on OpenCode and shares its flags. Bind the prompt so one
   # starting with a dash stays literal.
+  resume_supported=true
   command=(kilo --auto)
+  if [[ -n $session ]]; then
+    command+=(--session "$session")
+  elif [[ $continue_last == "true" ]]; then
+    command+=(--continue)
+  fi
   [[ -n ${prompt:-} ]] && command+=("--prompt=$prompt")
   ;;
 devin)
@@ -248,19 +711,12 @@ devin)
   ;;
 amp)
   # Amp takes its first interactive message from piped input; a positional
-  # message is for --execute, which exits after one turn. The binary rides in
-  # as $0 so a user install below can replace it.
+  # message is for --execute, which exits after one turn.
   if [[ -n ${prompt:-} ]]; then
     command=(bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "$prompt")
   else
     command=(amp --dangerously-allow-all)
   fi
-  ;;
-commandcode)
-  # --yolo skips permission prompts and implies --trust. A positional prompt
-  # seeds the interactive session; -- keeps one starting with a dash literal.
-  command=(commandcode --yolo)
-  [[ -n ${prompt:-} ]] && command+=(-- "$prompt")
   ;;
 *)
   echo "Unsupported default agent: $agent" >&2
@@ -268,22 +724,85 @@ commandcode)
   ;;
 esac
 
-# --local points the agent at the model `omarchy agent local use` runs, through
-# a launch-time overlay Omarchy owns, never by editing the agent's own config.
-# Only agents with such an overlay can be pointed there.
+if [[ -n $session || $continue_last == "true" ]] && [[ $resume_supported != "true" ]]; then
+  echo "$agent does not support --session or --continue; omit it to open a new session with --prompt." >&2
+  exit 2
+fi
+
+if [[ $check_only == "true" ]]; then
+  exit 0
+fi
+
+# A model that is set up but not running, as one opened from its launcher may
+# be, is started first, in the terminal the agent will have: loading takes a
+# minute or so, and omarchy-models-warmup puts on a show for it there. So
+# a launch from outside a terminal reruns itself inside one. A model on a
+# paired machine is that machine's to start.
+if [[ $use_local == "true" && $local_model != */* ]]; then
+  local_state=$(omarchy-models status --json 2>/dev/null | jq -r --arg recipe "$local_model" '
+    (if $recipe == "" then .last // "" else $recipe end) as $recipe
+    | .models[$recipe] // empty | "\(.unit)/\(.sub_state)"' 2>/dev/null)
+  if [[ -n $local_state && $local_state != "active/running" ]]; then
+    if [[ $inline == "true" ]]; then
+      omarchy-models-warmup ${local_model:+"$local_model"} || exit 1
+    else
+      exec omarchy-launch-tui --app-id="$app_id" omarchy-agent --inline "${launch_args[@]}"
+    fi
+  fi
+fi
+
+# A local model points pi at the model `omarchy models use` runs, through a
+# launch-time overlay Omarchy owns, never by editing pi's own config.
 if [[ $use_local == "true" ]]; then
-  mapfile -t overlay < <(omarchy-agent-local overlay "$agent" ${local_model:+"$local_model"})
-  (( ${#overlay[@]} == 3 )) || exit 1
-  case "$agent" in
-  opencode)
-    # The shared background service never sees the overlay, so run a private one.
-    model=$(jq -nc --arg model "${overlay[1]}/${overlay[2]}" '{model: $model}')
-    command=(env "OPENCODE_CONFIG=${overlay[0]}" "OPENCODE_CONFIG_CONTENT=$model" "${command[@]}" --standalone)
-    ;;
-  pi)
-    command+=(--extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}")
-    ;;
-  esac
+  mapfile -t overlay < <(omarchy-models overlay pi ${local_model:+"$local_model"})
+  if (( ${#overlay[@]} != 3 )); then
+    omarchy-notification-send -u critical "$(omarchy-i18n agents.localMissing)" "$(omarchy-i18n agents.localMissingBody)"
+    exit 1
+  fi
+  command+=(--extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}")
+fi
+
+# --provider starts the session on one of the provider's models, passed at
+# launch rather than written to the agent's config, so it never opens on
+# another provider: the model the agent last used there, so a switch made in
+# a session sticks; else the one the provider's usage record has spent most
+# tokens on; else the first the agent lists. The record names a model by its
+# short name ("deepseek-v4.1-flash"), so the agent's own list supplies the id
+# it knows it by ("accounts/fireworks/models/deepseek-v4p1-flash"). An agent
+# that lists no models for the provider opens as it was.
+if [[ -n $provider ]]; then
+  provider_id=$provider
+  [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
+  provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  # OpenCode keeps the models it used, latest first.
+  provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
+    "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)
+
+  provider_record="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage/$provider.json"
+  provider_model=$(awk -v last="$provider_last" '
+    FILENAME == ARGV[1] { used[++count] = $0; next }
+    $0 == "" { next }
+    {
+      if (first == "") first = $0
+      listed[$0] = 1
+      short = $0
+      sub(/.*\//, "", short)
+      while (match(short, /[0-9]p[0-9]/)) short = substr(short, 1, RSTART) "." substr(short, RSTART + 2)
+      if (!(short in id)) id[short] = $0
+    }
+    END {
+      if (last in listed) { print last; exit }
+      for (i = 1; i <= count; i++) if (used[i] in id) { print id[used[i]]; exit }
+      print first
+    }
+  ' <(jq -r '.modelUsage // {} | to_entries | sort_by(-([.value[]? | numbers] | add // 0)) | .[].key' "$provider_record" 2>/dev/null) \
+    <(printf '%s\n' "$provider_models"))
+
+  if [[ -n $provider_model ]]; then
+    # The shared background service never sees the choice, so run a private one.
+    model=$(jq -nc --arg model "$provider_id/$provider_model" '{model: $model}')
+    command=(env "OPENCODE_CONFIG_CONTENT=$model" "${command[@]}" --standalone)
+  fi
 fi
 
 # An agent with no way to take a starting prompt still opens, with the prompt
@@ -293,29 +812,6 @@ if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
   printf '%s' "$prompt" | wl-copy
   omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
     "$(omarchy-i18n agents.promptOnClipboardBody)"
-fi
-
-# omarchy-mise-install's wrappers run `mise use` and `mise x`, current ones on
-# lines of their own and older ones after an inline variable; either way
-# running one installs the tool it wraps. A symlink is the user's own install.
-mise_wrapper() {
-  [[ ! -L $1 ]] && head -c 4096 "$1" | grep -qaE 'mise (use|x) '
-}
-
-# The user's own install in ~/.local/bin, which omarchy-default-agent counts as
-# installed, still wins over mise's lazy shim earlier on PATH, which would
-# install and run mise's copy instead. Once mise has installed its own, a
-# terminal runs that one, so the launcher does too. OpenClaw's command runs its
-# launcher, so its prompt is the only argument that could match the name.
-user_install="$HOME/.local/bin/$agent"
-if [[ $agent != "openclaw" && -f $user_install && -x $user_install ]] &&
-  ! mise_wrapper "$user_install" && ! MISE_OFFLINE=1 mise which "$agent" &>/dev/null; then
-  for i in "${!command[@]}"; do
-    if [[ ${command[i]} == "$agent" ]]; then
-      command[i]=$user_install
-      break
-    fi
-  done
 fi
 
 # A new session uses the current selection rather than its parent's account
@@ -329,22 +825,38 @@ grok) home_env="GROK_HOME" ;;
 esac
 if [[ -n $home_env ]]; then
   account_pin="OMARCHY_AGENT_${agent^^}_HOME"
-  if [[ -v $account_pin && ${!home_env:-} == "${!account_pin}" ]]; then
-    unset "$home_env"
-  fi
-  unset "$account_pin"
-  if [[ -z ${!home_env:-} ]]; then
-    home=$(omarchy-agent-account-home "$agent")
-    account_env=(env -u "$home_env" "$account_pin=$home")
-    [[ -n $home ]] && account_env+=("$home_env=$home")
+  if [[ $account_home_overridden == "true" ]]; then
+    account_env=(env -u "$home_env" "$account_pin=$account_home_override")
+    [[ -n $account_home_override ]] && account_env+=("$home_env=$account_home_override")
     command=("${account_env[@]}" "${command[@]}")
+  else
+    if [[ -v $account_pin && ${!home_env:-} == "${!account_pin}" ]]; then
+      unset "$home_env"
+    fi
+    unset "$account_pin"
+    if [[ -z ${!home_env:-} ]]; then
+      home=$(omarchy-agent-account-home "$agent")
+      account_env=(env -u "$home_env" "$account_pin=$home")
+      [[ -n $home ]] && account_env+=("$home_env=$home")
+      command=("${account_env[@]}" "${command[@]}")
+    elif [[ $inline != "true" ]]; then
+      command=(env "$home_env=${!home_env}" "${command[@]}")
+    fi
   fi
 fi
 
+# Agents that never set a window title of their own get a proper name instead
+# of their binary's ("agy").
+case "$agent" in
+agy) title="◆ Antigravity" ;;
+*) title="" ;;
+esac
+
 if [[ $inline == "true" ]]; then
+  [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
   # A fixed app-id rather than the default org.omarchy.<binary>, so every agent
   # window shares one class for window rules and themes to single out.
-  exec omarchy-launch-tui --app-id=org.omarchy.agent "${command[@]}"
+  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} "${command[@]}"
 fi

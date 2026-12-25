@@ -94,3 +94,79 @@ if grep -Eq '^(sudo cp |step:pacman )' "$SUDO_TEST_LOG"; then
   fail "failed render reached privileged work" "$(<"$SUDO_TEST_LOG")"
 fi
 pass "failed render removes its scratch directory"
+
+# Setup > Region > Edition: outside an update's log it first reruns itself under
+# one; inside, the marker comes before anything that reads it and the update
+# comes last. Root's installs are steps here, never writes to the host's /etc.
+copy_boundary_file bin/omarchy-region-set
+copy_boundary_file default/regions/cn/environment.conf
+for step in install omarchy-refresh-applications omarchy-update; do
+  ln -sf test-step "$SUDO_TEST_ROOT/bin/$step"
+done
+printf '#!/bin/bash\necho "step:script $OMARCHY_UPDATE_LOGGED $*" >>"$SUDO_TEST_LOG"\n' >"$SUDO_TEST_ROOT/bin/script"
+chmod +x "$SUDO_TEST_ROOT/bin/script"
+printf '#!/bin/bash\necho rc\n' >"$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_UPDATE_LOGGED
+for file in .gemrc .bundle/config .cargo/config.toml .config/composer/config.json; do
+  copy_boundary_file "default/regions/cn/home/$file"
+done
+# The switch seeds ~/, so the home is the sandbox's from here on.
+export HOME=$SUDO_TEST_HOME
+
+reset_boundary
+"$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+[[ $(<"$SUDO_TEST_LOG") == "step:script 1 -qefc "*"omarchy-region-set cn ; exit \$? /tmp/omarchy-update.log" ]] ||
+  fail "the switch reruns itself under the update's log before anything else" "$(<"$SUDO_TEST_LOG")"
+
+reset_boundary
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+python3 - "$SUDO_TEST_LOG" "$SUDO_TEST_ROOT" <<'PY'
+import sys
+events = open(sys.argv[1]).read().splitlines()
+root = sys.argv[2]
+order = [
+    'sudo install -D -m 644 /dev/stdin /etc/omarchy/region',
+    f'sudo install -D -m 644 {root}/default/regions/cn/environment.conf /etc/environment.d/60-omarchy-region.conf',
+    'step:omarchy-refresh-applications ',
+]
+positions = [events.index(event) for event in order]
+assert positions == sorted(positions), events
+refresh = next(i for i, e in enumerate(events) if e.startswith('sudo cp -f '))
+assert positions[-1] < refresh, events
+assert events[-1] == 'step:omarchy-update -y', events
+PY
+
+reset_boundary
+if OMARCHY_UPDATE_LOGGED=1 SUDO_TEST_FAIL_STEP=pacman "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1; then
+  fail "a failed edition switch succeeds"
+fi
+grep -qF "rerun: omarchy-region-set cn" "$boundary_tmp/output" || fail "a failed switch says how to finish it" "$(<"$boundary_tmp/output")"
+pass "an edition switch writes the marker first, refreshes pacman, updates last, and says how to finish a failed one"
+
+# China's config-file mirrors go in beside the user's own, and leave with China
+# only while they still match what it shipped.
+reset_boundary
+rm -rf "$SUDO_TEST_HOME"
+mkdir -p "$SUDO_TEST_HOME/.cargo" "$boundary_tmp/bundle-dotfiles"
+printf 'mine\n' >"$SUDO_TEST_HOME/.cargo/config.toml"
+ln -s "$boundary_tmp/bundle-dotfiles" "$SUDO_TEST_HOME/.bundle"
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" cn >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+cmp -s "$ROOT/default/regions/cn/home/.gemrc" "$SUDO_TEST_HOME/.gemrc" || fail "China seeds its config files"
+[[ $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "China keeps a config file the user already had"
+[[ -z $(ls -A "$boundary_tmp/bundle-dotfiles") ]] || fail "China seeds nothing through a symlinked folder"
+rm "$SUDO_TEST_HOME/.bundle"
+mkdir -p "$SUDO_TEST_HOME/.bundle"
+cp "$ROOT/default/regions/cn/home/.bundle/config" "$SUDO_TEST_HOME/.bundle/config"
+printf '# mine\n' >>"$SUDO_TEST_HOME/.gemrc"
+# A symlinked folder on the way, as a dotfiles repo makes, is never reached into.
+mkdir -p "$boundary_tmp/dotfiles"
+cp "$ROOT/default/regions/cn/home/.config/composer/config.json" "$boundary_tmp/dotfiles/config.json"
+rm -r "$SUDO_TEST_HOME/.config/composer"
+ln -s "$boundary_tmp/dotfiles" "$SUDO_TEST_HOME/.config/composer"
+reset_boundary
+OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-region-set" global >"$boundary_tmp/output" 2>&1 || fail "edition switch failed" "$(<"$boundary_tmp/output")"
+[[ ! -e $SUDO_TEST_HOME/.bundle/config ]] || fail "unaltered China config files leave with China"
+[[ -f $SUDO_TEST_HOME/.gemrc && $(<"$SUDO_TEST_HOME/.cargo/config.toml") == "mine" ]] || fail "edited and pre-existing config files stay"
+[[ -f $boundary_tmp/dotfiles/config.json ]] || fail "a file behind a symlinked folder stays"
+pass "an edition switch swaps the config-file mirrors, leaving any the user wrote, changed or linked"

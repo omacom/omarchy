@@ -9,16 +9,16 @@ if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
 fi
 
-# $1 mountpoint, $2 required bytes, $3 human size, $4 optional " on <path>" suffix
+# $1 mountpoint, $2 required bytes, $3 message when there is less
 check_free() {
-  local avail where=${4:-}
+  local avail
 
   # df fails on a missing path; skip rather than block the update.
   read -r avail < <(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) || return 0
   [[ $avail =~ ^[0-9]+$ ]] || return 0
 
   if (( avail < $2 )); then
-    echo "You need at least $3 free${where} to safely update Omarchy."
+    echo "$3"
     exit 1
   fi
 }
@@ -31,8 +31,8 @@ if [[ -r $limine_default ]]; then
   [[ -n $esp_path ]] || esp_path="/boot"
 fi
 
-check_free / $((10 * 1024 * 1024 * 1024)) "10 GiB"
+check_free / $((10 * 1024 * 1024 * 1024)) "$(omarchy-i18n update.needsFreeSpace 10)"
 # The UKI lands on the ESP in a post-transaction hook that has no space check
 # of its own. 300 MiB is roughly one UKI plus margin; limine-snapper-sync may
 # already sit near LIMIT_USAGE_PERCENT before that write.
-check_free "$esp_path" $((300 * 1024 * 1024)) "300 MiB" " on $esp_path"
+check_free "$esp_path" $((300 * 1024 * 1024)) "You need at least 300 MiB free on $esp_path to safely update Omarchy."
