@@ -24,6 +24,7 @@
 -- the block they stay guests, and the bar lists them after the monitor's own.
 
 local paths = require("default.hypr.paths")
+local workspace_modes = require("default.hypr.workspace-modes")
 
 local SLOTS = 10
 local STATE_DIR = paths.state_home .. "/omarchy/monitors"
@@ -62,7 +63,8 @@ load_blocks()
 
 -- Workspace id -> where it came from, { id, identity }, for each workspace that
 -- joined another monitor's block while its own monitor was unplugged. Kept in a
--- file to outlive config reloads, and cleared when Hyprland starts.
+-- file to outlive config reloads. Only records marked "layout" track a move
+-- that could have carried a saved layout.
 local merged = {}
 
 local function load_merged()
@@ -72,9 +74,10 @@ local function load_merged()
   end
 
   for line in file:lines() do
-    local id, original, identity = line:match("^(%d+)\t(%d+)\t(.+)$")
+    local record, marked = line:gsub("^layout\t", "")
+    local id, original, identity = record:match("^(%d+)\t(%d+)\t(.+)$")
     if id then
-      merged[tonumber(id)] = { id = tonumber(original), identity = identity }
+      merged[tonumber(id)] = { id = tonumber(original), identity = identity, legacy = marked == 0 }
     end
   end
 
@@ -92,7 +95,9 @@ local function save_merged()
 
   local lines = {}
   for _, id in ipairs(ids) do
-    lines[#lines + 1] = id .. "\t" .. merged[id].id .. "\t" .. merged[id].identity .. "\n"
+    local origin = merged[id]
+    local prefix = origin.legacy and "" or "layout\t"
+    lines[#lines + 1] = prefix .. id .. "\t" .. origin.id .. "\t" .. origin.identity .. "\n"
   end
 
   local file = io.open(MERGED_FILE, "w")
@@ -269,10 +274,37 @@ local function identity_of_block(block)
   return nil
 end
 
--- Give a workspace another id, carrying where it came from with it.
-local function renumber(workspace, id)
+local function minimized_tag(id)
+  return "omarchy-minimized-from-" .. tostring(id)
+end
+
+-- A window brought back from the dock can keep its tag, so count only
+-- windows that are still waiting there.
+local function minimized_windows(id)
+  local windows = {}
+  for _, window in ipairs(hl.get_windows({ tag = minimized_tag(id) })) do
+    if window.workspace and window.workspace.name == "special:minimized" then
+      windows[#windows + 1] = window
+    end
+  end
+  return windows
+end
+
+local function move_minimized(windows, from, to)
+  for _, window in ipairs(windows) do
+    hl.dispatch(hl.dsp.window.tag({ tag = "-" .. minimized_tag(from), window = window }))
+    hl.dispatch(hl.dsp.window.tag({ tag = "+" .. minimized_tag(to), window = window }))
+  end
+end
+
+-- Give a workspace another id, carrying where it came from and its layout
+-- with it.
+local function renumber(workspace, id, origin)
   local old = workspace.id
   hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(old), id = id }))
+  move_minimized(minimized_windows(old), old, id)
+  origin = origin or merged[old]
+  workspace_modes.renumber(old, id, origin and origin.legacy)
 
   -- A record left under the new id belonged to a workspace that has gone.
   if merged[old] or merged[id] then
@@ -280,6 +312,40 @@ local function renumber(workspace, id)
     merged[old] = nil
     save_merged()
   end
+end
+
+local function taken(id)
+  local there = hl.get_workspace(id)
+  if there and (there.windows or 0) > 0 then
+    return true
+  end
+
+  return #minimized_windows(id) > 0 or workspace_modes.saved(id)
+end
+
+-- A workspace that joined another block while its monitor was unplugged took
+-- its layout to the number it was given there. Closed before going home, it
+-- sends the layout back to the number it came from, unless that number is taken
+-- again meanwhile -- by another workspace, or by the one its own windows are
+-- minimized from -- in which case the layout belongs nowhere, and the number it
+-- borrowed goes back to the default rather than to whoever opens a workspace
+-- under it next. An empty number is only the one Hyprland parked a returning
+-- monitor on.
+local function send_layout_home(id, origin)
+  if origin.legacy then
+    return
+  end
+
+  local minimized = minimized_windows(id)
+  if taken(origin.id) then
+    if #minimized == 0 then
+      workspace_modes.forget(id)
+    end
+    return
+  end
+
+  move_minimized(minimized, id, origin.id)
+  workspace_modes.renumber(id, origin.id)
 end
 
 local function owner(id, monitors, by_connector)
@@ -371,9 +437,17 @@ local function reclaim(monitor, id)
   end
 end
 
+-- A number is free when no workspace has it, no layout is saved for it, and no
+-- window is waiting in the dock from it. A saved layout is the user's choice for
+-- the next workspace opened under that number, and a minimized window still
+-- belongs to it, so a workspace from elsewhere doesn't take the number.
+local function free(id)
+  return not hl.get_workspace(id) and not workspace_modes.saved(id) and #minimized_windows(id) == 0
+end
+
 -- Renumber a workspace into a block, keeping its slot when that one is free and
 -- taking the first free one otherwise. False when all ten are taken.
-local function adopt(workspace, block)
+local function adopt(workspace, block, origin)
   local wanted = block * SLOTS + (workspace.id - 1) % SLOTS + 1
   local candidates = { wanted }
   for slot = 1, SLOTS do
@@ -381,8 +455,8 @@ local function adopt(workspace, block)
   end
 
   for _, id in ipairs(candidates) do
-    if not hl.get_workspace(id) then
-      renumber(workspace, id)
+    if free(id) then
+      renumber(workspace, id, origin)
       return true
     end
   end
@@ -392,7 +466,7 @@ end
 
 -- The first free id after the highest of a block in use, as Niri appends an
 -- unplugged output's workspaces after another's, or any free one in the block
--- when the last is taken. Nil when all ten are.
+-- when none after it is. Nil when all ten are taken.
 local function append_slot(block)
   local highest = block * SLOTS
   for _, workspace in ipairs(hl.get_workspaces()) do
@@ -401,12 +475,14 @@ local function append_slot(block)
     end
   end
 
-  if highest < block * SLOTS + SLOTS then
-    return highest + 1
+  for id = highest + 1, block * SLOTS + SLOTS do
+    if free(id) then
+      return id
+    end
   end
 
-  for id = block * SLOTS + 1, block * SLOTS + SLOTS do
-    if not hl.get_workspace(id) then
+  for id = block * SLOTS + 1, highest do
+    if free(id) then
       return id
     end
   end
@@ -497,7 +573,8 @@ function M.move_to_monitor(direction)
     end
 
     -- Moved by hand, it belongs where it was put, as in Niri.
-    if merged[id] then
+    local origin = merged[id]
+    if origin then
       merged[id] = nil
       save_merged()
     end
@@ -506,7 +583,7 @@ function M.move_to_monitor(direction)
     local by_connector = assign(monitors)
     local block = by_connector[moved.monitor.name]
     if block and block_of_id(id) ~= block then
-      adopt(moved, block)
+      adopt(moved, block, origin)
     end
     if from then
       settle(from, monitors, by_connector)
@@ -586,7 +663,8 @@ function M.reconcile(added, gone)
   end
 
   -- Workspaces that joined another monitor's block while theirs was unplugged
-  -- go back to it, under their old numbers when those are free.
+  -- go back to it, under their old numbers when those are free. One closed
+  -- since sends back its layout.
   local function restore()
     local ids = {}
     for id in pairs(merged) do
@@ -613,12 +691,23 @@ function M.reconcile(added, gone)
             hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
           end
 
-          if block_of_id(origin.id) == by_connector[monitor.name] and not hl.get_workspace(origin.id) then
-            renumber(workspace, origin.id)
+          if block_of_id(origin.id) == by_connector[monitor.name]
+              and not hl.get_workspace(origin.id)
+              and #minimized_windows(origin.id) == 0 then
+            -- A layout saved under its old number while it was away belonged
+            -- to a workspace that closed there, and gives way to this one.
+            -- Windows only minimized from that number still own their layout,
+            -- so the visitor joins another number in the same block instead.
+            if not origin.legacy then
+              workspace_modes.forget(origin.id)
+            end
+            renumber(workspace, origin.id, origin)
           elseif block_of_id(id) ~= by_connector[monitor.name] then
-            adopt(workspace, by_connector[monitor.name])
+            adopt(workspace, by_connector[monitor.name], origin)
           end
           changed = true
+        else
+          send_layout_home(id, origin)
         end
       end
     end
@@ -677,16 +766,21 @@ function M.reconcile(added, gone)
 end
 
 hl.on("hyprland.start", function()
-  -- Windows don't outlive a session, so neither do the workspaces that held them.
+  -- Windows don't outlive a session, so neither do the workspaces that held
+  -- them, and those from elsewhere send back their layouts.
+  for id, origin in pairs(merged) do
+    send_layout_home(id, origin)
+  end
   merged = {}
   save_merged()
   M.reconcile()
 end)
 
--- A workspace created under a remembered number is a new one; the one that
--- came from elsewhere has gone.
+-- A workspace created under a remembered number is new unless windows from
+-- that number are still waiting in the dock.
 hl.on("workspace.created", function(workspace)
-  if workspace and merged[workspace.id] then
+  if workspace and merged[workspace.id] and #minimized_windows(workspace.id) == 0 then
+    send_layout_home(workspace.id, merged[workspace.id])
     merged[workspace.id] = nil
     save_merged()
   end
