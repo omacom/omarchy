@@ -8,8 +8,8 @@ dispatch="$ROOT/bin/omarchy-lifecycle-dispatch"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-operations=(provision-prepare provision-commit provision-verify reset-prepare reset-verify reset-commit reset-rollback update-verify update-takeover luks-slots setup-boot)
-apple_optional=()
+operations=(provision-prepare provision-commit provision-verify reset-check reset-prepare reset-verify reset-commit reset-rollback update-verify update-takeover luks-slots setup-boot)
+apple_optional=(reset-check)
 
 for platform in aarch64-apple aarch64 x86; do
   fake_platform "$tmp/$platform" "$platform"
