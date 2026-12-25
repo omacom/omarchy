@@ -23,7 +23,7 @@ etc="$test_tmp/etc"
 omarchy_hooks="base udev omarchy-slim-hwdb keyboard autodetect omarchy-splash microcode modconf kms keymap consolefont block encrypt filesystems fsck omarchy-snapshot-overlay omarchy-restore"
 omarchy_hooks_nvidia=${omarchy_hooks/ kms / omarchy-kms }
 apple_hooks="base systemd omarchy-slim-hwdb plymouth autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck"
-nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
+nvidia_modules="nvidia nvidia_modeset nvidia_drm"
 
 # The kernel being built, as modinfo answers for it: KERNEL_MODULES names its
 # modules (thunderbolt, as on x86 and Aurora, unless a case says otherwise) and
