@@ -176,7 +176,7 @@ Panel {
 
   function editRow(name, side) {
     // A blank name would still send the row back, and clear one this machine isn't in.
-    if (String(name).trim() === "") return "name a machine"
+    if (Model.shortName(name) === "") return "name a machine"
     if (isBusy() || _pendingToggle) return "busy"
     if (!arranging) { refresh(); return "try again" }
     editProc.machine = name
