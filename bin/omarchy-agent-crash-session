@@ -6,7 +6,8 @@
 set -uo pipefail
 
 name=${1:?missing program name}
-prompt=${2:?missing diagnosis prompt}
+shift
+(($#)) || { echo "missing agent command" >&2; exit 1; }
 name=${name##*/}
 [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
 state_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy/crash-diagnosis"
@@ -34,5 +35,5 @@ fi
 
 # The parent keeps the lock even if the harness closes inherited descriptors.
 # A failed runtime-directory/lock operation must not prevent diagnosis.
-omarchy-agent --inline --prompt "$prompt" 9>&-
+"$@" 9>&-
 exit $?
