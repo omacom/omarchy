@@ -45,6 +45,11 @@ for (const file of users) {
   for (const [, mirror, target] of mirrors) {
     assert(mirror === target && new RegExp(`property alias ${target}: \\w+`).test(source), `${name} exposes ${target} from its content`)
   }
+  // Tailscale's content is a ColumnLayout with only inner Flickables, not a
+  // full-card Flickable: opting out of outer scrolling clips its lower
+  // sections off-card when the OSK shrinks the card.
+  if (name.endsWith('panels/tailscale/Panel.qml'))
+    assert(/scrollOverflow:\s*true/.test(source), `${name} scrolls overflow instead of clipping its column under the OSK`)
 }
 pass('first-party keyboard panels build their content on first open')
 JS

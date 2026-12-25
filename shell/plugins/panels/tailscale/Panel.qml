@@ -658,7 +658,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
-    scrollOverflow: false
+    scrollOverflow: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
