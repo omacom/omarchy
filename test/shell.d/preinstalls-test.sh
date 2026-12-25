@@ -178,3 +178,168 @@ for list in "$ROOT"/default/regions/*/applications; do
   [[ -z $unknown ]] || fail "a regional launcher list names only shipped launchers" "$list: $unknown"
 done
 pass "launcher lists match the shipped launchers"
+
+# GTK MIME handlers launched via xdg-open from Java AWT inherit GDK_BACKEND=x11.
+# Refreshing applications must pin installed GTK handlers to Wayland while
+# preserving translations, respecting user-authored overrides, and cleaning up
+# generated overrides once the system desktop entry is gone.
+wayland_home="$test_tmp/wayland-home"
+wayland_apps="$wayland_home/.local/share/applications"
+wayland_config="$wayland_home/.config"
+system_apps="$test_tmp/system-share/applications"
+fake_apps="$test_tmp/fake-apps"
+open_log="$test_tmp/xdg-open.log"
+target_dir="$test_tmp/sample-dir"
+target_pdf="$test_tmp/sample.pdf"
+mkdir -p "$wayland_apps" "$wayland_config" "$system_apps" "$fake_apps" "$target_dir"
+printf '%%PDF-1.4\n' >"$target_pdf"
+
+cat >"$system_apps/org.gnome.Nautilus.desktop" <<'EOF'
+[Desktop Entry]
+Name=Files
+Name[fr]=Fichiers
+Exec=nautilus --new-window %U
+Type=Application
+MimeType=inode/directory;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=nautilus --new-window
+EOF
+
+cat >"$system_apps/org.gnome.Papers.desktop" <<'EOF'
+[Desktop Entry]
+Name=Document Viewer
+Exec=papers %U
+Type=Application
+MimeType=application/pdf;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=papers
+EOF
+
+for app in nautilus papers; do
+  cat >"$fake_apps/$app" <<SH
+#!/bin/bash
+printf '%s GDK_BACKEND=%s args=%s\n' "$app" "\${GDK_BACKEND:-}" "\$*" >>"$open_log"
+SH
+  chmod +x "$fake_apps/$app"
+done
+
+cat >"$wayland_config/mimeapps.list" <<'EOF'
+[Default Applications]
+inode/directory=org.gnome.Nautilus.desktop
+application/pdf=org.gnome.Papers.desktop
+EOF
+
+refresh_wayland() {
+  HOME="$wayland_home" \
+    XDG_DATA_HOME="$wayland_home/.local/share" \
+    XDG_DATA_DIRS="$test_tmp/system-share" \
+    PATH="$refresh_bin:$PATH" \
+    OMARCHY_PATH="$ROOT" \
+    OMARCHY_REGION_FILE="$test_tmp/region" \
+    "$ROOT/bin/omarchy-refresh-applications" "$@"
+}
+
+refresh_wayland --wayland-overrides
+[[ ! -e "$wayland_apps/Bilibili.desktop" ]] ||
+  fail "--wayland-overrides refreshes GTK overrides without re-copying regional launchers"
+
+: >"$open_log"
+env \
+  HOME="$wayland_home" \
+  XDG_CONFIG_HOME="$wayland_config" \
+  XDG_DATA_HOME="$wayland_home/.local/share" \
+  XDG_DATA_DIRS="$test_tmp/system-share" \
+  XDG_CURRENT_DESKTOP="Hyprland" \
+  WAYLAND_DISPLAY="wayland-1" \
+  DISPLAY=":0" \
+  GDK_BACKEND="x11" \
+  PATH="$fake_apps:/usr/bin:/bin" \
+  xdg-open "$target_dir"
+
+env \
+  HOME="$wayland_home" \
+  XDG_CONFIG_HOME="$wayland_config" \
+  XDG_DATA_HOME="$wayland_home/.local/share" \
+  XDG_DATA_DIRS="$test_tmp/system-share" \
+  XDG_CURRENT_DESKTOP="Hyprland" \
+  WAYLAND_DISPLAY="wayland-1" \
+  DISPLAY=":0" \
+  GDK_BACKEND="x11" \
+  PATH="$fake_apps:/usr/bin:/bin" \
+  xdg-open "$target_pdf"
+
+grep -qxF "nautilus GDK_BACKEND=wayland args=--new-window $target_dir" "$open_log" ||
+  fail "xdg-open launches Nautilus with GDK_BACKEND=wayland even when caller leaks x11" "$(<"$open_log")"
+grep -qxF "papers GDK_BACKEND=wayland args=$target_pdf" "$open_log" ||
+  fail "xdg-open launches Papers with GDK_BACKEND=wayland even when caller leaks x11" "$(<"$open_log")"
+grep -qxF "Name[fr]=Fichiers" "$wayland_apps/org.gnome.Nautilus.desktop" ||
+  fail "Wayland desktop override preserves upstream translations"
+grep -qxF "Exec=env GDK_BACKEND=wayland nautilus --new-window" "$wayland_apps/org.gnome.Nautilus.desktop" ||
+  fail "Wayland desktop override also pins desktop action Exec lines"
+pass "GTK MIME handlers launch on Wayland even when caller leaks GDK_BACKEND=x11"
+
+# Removing the system package cleans up Omarchy's generated override, while a
+# user-authored override or dangling symlink is never overwritten or deleted.
+rm -f "$system_apps/org.gnome.Nautilus.desktop"
+printf '[Desktop Entry]\nName=Custom Papers\nExec=papers %%U\n' >"$wayland_apps/org.gnome.Papers.desktop"
+refresh_wayland --wayland-overrides
+[[ ! -e "$wayland_apps/org.gnome.Nautilus.desktop" ]] ||
+  fail "refresh removes generated Wayland override when system desktop file disappears"
+grep -qxF "Name=Custom Papers" "$wayland_apps/org.gnome.Papers.desktop" ||
+  fail "refresh leaves user-authored desktop overrides untouched"
+rm -f "$system_apps/org.gnome.Papers.desktop"
+refresh_wayland --wayland-overrides
+[[ -f "$wayland_apps/org.gnome.Papers.desktop" ]] ||
+  fail "refresh does not delete a user-authored override when system desktop file disappears"
+cat >"$system_apps/org.gnome.Nautilus.desktop" <<'EOF'
+[Desktop Entry]
+Name=Files
+Exec=nautilus --new-window %U
+Type=Application
+EOF
+ln -s "$test_tmp/missing-dotfiles-target.desktop" "$wayland_apps/org.gnome.Nautilus.desktop"
+refresh_wayland --wayland-overrides
+[[ -L "$wayland_apps/org.gnome.Nautilus.desktop" && $(readlink "$wayland_apps/org.gnome.Nautilus.desktop") == "$test_tmp/missing-dotfiles-target.desktop" ]] ||
+  fail "refresh leaves a dangling user symlink untouched"
+pass "generated Wayland overrides clean up on removal without touching user overrides or symlinks"
+
+cat >"$system_apps/org.gnome.Papers.desktop" <<'EOF'
+[Desktop Entry]
+Name=Document Viewer
+Exec=papers %U
+Type=Application
+EOF
+custom_home="$test_tmp/custom-xdg-home"
+custom_data_home="$test_tmp/custom-xdg-data"
+mkdir -p "$custom_home"
+env \
+  HOME="$custom_home" \
+  XDG_CONFIG_HOME="$custom_home/.config" \
+  XDG_DATA_HOME="$custom_data_home" \
+  XDG_DATA_DIRS="$test_tmp/system-share" \
+  OMARCHY_PATH="$ROOT" \
+  PATH="$refresh_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-refresh-applications" --wayland-overrides >/dev/null
+[[ -f "$custom_data_home/applications/org.gnome.Nautilus.desktop" && -f "$custom_data_home/applications/org.gnome.Papers.desktop" ]] ||
+  fail "refresh writes GTK Wayland overrides into custom XDG_DATA_HOME"
+[[ ! -e "$custom_home/.local/share/applications" ]] ||
+  fail "refresh with --wayland-overrides and custom XDG_DATA_HOME does not create ~/.local/share/applications"
+
+rm -f "$system_apps/org.gnome.Papers.desktop"
+env \
+  HOME="$custom_home" \
+  XDG_CONFIG_HOME="$custom_home/.config" \
+  XDG_DATA_HOME="$custom_data_home" \
+  XDG_DATA_DIRS="$custom_data_home:$test_tmp/system-share" \
+  OMARCHY_PATH="$ROOT" \
+  PATH="$refresh_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-refresh-applications" --wayland-overrides >/dev/null
+[[ -f "$custom_data_home/applications/org.gnome.Nautilus.desktop" && ! -e "$custom_data_home/applications/org.gnome.Papers.desktop" ]] ||
+  fail "refresh ignores custom XDG_DATA_HOME when searching XDG_DATA_DIRS"
+pass "refresh respects custom XDG_DATA_HOME for Wayland overrides"
