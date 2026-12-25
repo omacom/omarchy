@@ -98,17 +98,35 @@ QtObject {
       "-u", "MALLOC_CONF",
       "-u", "QT_NO_XDG_DESKTOP_PORTAL",
       "-u", "OMARCHY_CHILD_QT_QPA_PLATFORMTHEME",
+      "-u", "OMARCHY_CHILD_QT_QUICK_BACKEND",
       "-u", "OMARCHY_STARTUP_BACKGROUND",
       "-u", "OMARCHY_STARTUP_COVER_IMAGE"
     ]
     var savedTheme = Quickshell.env("OMARCHY_CHILD_QT_QPA_PLATFORMTHEME")
     if (savedTheme && savedTheme.length > 0) prefix.push("QT_QPA_PLATFORMTHEME=" + savedTheme)
     else prefix.push("-u", "QT_QPA_PLATFORMTHEME")
+    var savedBackend = Quickshell.env("OMARCHY_CHILD_QT_QUICK_BACKEND")
+    if (savedBackend && savedBackend.length > 0) prefix.push("QT_QUICK_BACKEND=" + savedBackend)
     return prefix
   }
 
+  // Sync a shell-scoped QT_QUICK_BACKEND override against the systemd user
+  // session before execing child apps: unset it if absent from the session, or
+  // restore the session's exact value (e.g. rhi) if present. Skipped when
+  // QT_QUICK_BACKEND is unset or OMARCHY_CHILD_QT_QUICK_BACKEND already restored it.
+  function childQtQuickBackendPreamble() {
+    var savedBackend = Quickshell.env("OMARCHY_CHILD_QT_QUICK_BACKEND")
+    if (savedBackend && savedBackend.length > 0) return ""
+    var currentBackend = Quickshell.env("QT_QUICK_BACKEND")
+    if (!currentBackend || currentBackend.length === 0) return ""
+    return 'if _omarchy_senv=$(systemctl --user show-environment 2>/dev/null); then '
+      + '_omarchy_qb=$(sed -n "s/^QT_QUICK_BACKEND=//p" <<<"$_omarchy_senv"); '
+      + 'if [ -n "$_omarchy_qb" ]; then export QT_QUICK_BACKEND="$_omarchy_qb"; else unset QT_QUICK_BACKEND; fi; '
+      + 'unset _omarchy_senv _omarchy_qb; fi; '
+  }
+
   function execDetached(command) {
-    Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", command]))
+    Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", childQtQuickBackendPreamble() + command]))
   }
 
   // Run an argv vector without a shell interpreting it: the constant `exec "$@"`
@@ -119,7 +137,7 @@ QtObject {
   // settings so shell-only overrides never leak into launched apps. Prefer this
   // over execDetached for anything built from input.
   function execArgv(argv) {
-    Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", 'exec "$@"', "bash"]).concat(argv))
+    Quickshell.execDetached(childEnvPrefix().concat(["bash", "-lc", childQtQuickBackendPreamble() + 'exec "$@"', "bash"]).concat(argv))
   }
 
   // A notification from the shell's own code, handed to the notification
