@@ -28,27 +28,49 @@ as_root() {
 # $OMARCHY_PATH trees but leaves /usr/bin untouched.
 fprintd_gate="auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed"
 
+# Match active PAM auth rules (including backslash line continuations), never
+# comments or arguments to another module.
+auth_module='^[[:blank:]]*-?[Aa][Uu][Tt][Hh][[:blank:]]+(\[[^]#]+\]|[^[:blank:]#]+)[[:blank:]]+([^[:blank:]#]*/)?'
+fingerprint_rule="${auth_module}pam_fprintd\.so([[:blank:]#]|$)"
+gate_rule="${auth_module}pam_exec\.so[[:blank:]]+([^#]*[[:blank:]])?([^[:blank:]#]*/)?omarchy-hw-laptop-closed([[:blank:]#]|$)"
+
+pam_has_rule() {
+  local rule=$1 pam=$2
+  sed -E ':c; /^[^#]*\\[[:blank:]]*$/ { $! { N; s/\\[[:blank:]]*\n/ /; bc; }; }' "$pam" | grep -Eq "$rule"
+}
+
+configure_stack() {
+  local pam=$1
+  local name=${pam##*/}
+  if [[ $name == "polkit-1" ]]; then
+    name=polkit
+  fi
+
+  if ! pam_has_rule "$fingerprint_rule" "$pam"; then
+    echo "Configuring $name for fingerprint authentication..."
+    as_root sed -i '1i auth      sufficient pam_fprintd.so' "$pam"
+  fi
+  if ! pam_has_rule "$gate_rule" "$pam"; then
+    echo "Adding clamshell gate to $name..."
+    # Insert immediately before pam_fprintd so success=1 skips exactly it.
+    as_root sed -Ei \
+      -e ':c' \
+      -e '/^[^#]*\\[[:blank:]]*$/ { $! { N; bc; }; }' \
+      -e 'h' \
+      -e 's/\\[[:blank:]]*\n/ /g' \
+      -e "\\@${fingerprint_rule}@ { g; i $fprintd_gate" \
+      -e 'b; }' \
+      -e 'g' \
+      "$pam"
+  fi
+}
+
 # Configure sudo
-if ! grep -q pam_fprintd.so /etc/pam.d/sudo; then
-  echo "Configuring sudo for fingerprint authentication..."
-  as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/sudo
-fi
-if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
-  echo "Adding clamshell gate to sudo..."
-  # Insert immediately before pam_fprintd so success=1 skips exactly it.
-  as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/sudo
-fi
+configure_stack /etc/pam.d/sudo
 
 # Configure polkit
 if [[ -f /etc/pam.d/polkit-1 ]]; then
-  if ! grep -q 'pam_fprintd.so' /etc/pam.d/polkit-1; then
-    echo "Configuring polkit for fingerprint authentication..."
-    as_root sed -i '1i auth      sufficient pam_fprintd.so' /etc/pam.d/polkit-1
-  fi
-  if ! grep -q 'omarchy-hw-laptop-closed' /etc/pam.d/polkit-1; then
-    echo "Adding clamshell gate to polkit..."
-    as_root sed -i "/pam_fprintd\.so/i $fprintd_gate" /etc/pam.d/polkit-1
-  fi
+  configure_stack /etc/pam.d/polkit-1
 else
   echo "Creating polkit configuration with fingerprint authentication..."
   # omarchy:heredoc-expands paths=none -- $fprintd_gate is the literal PAM

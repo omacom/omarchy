@@ -50,6 +50,11 @@ fi
 if [[ $* == "omarchy-lifecycle-dispatch disable-fingerprint" ]]; then
   exit "${TEST_HOOK_FAIL:-0}"
 fi
+if [[ ${TEST_ALLOW_SED:-0} == 1 && $1 == sed ]]; then
+  target=${!#}
+  [[ $target == "$TEST_PAM_DIR/"* ]] || exit 93
+  exec /usr/bin/sed "${@:2}"
+fi
 [[ $# == 4 && $1 == rm && $2 == -rf && $3 == -- && $4 == "$TEST_FPRINT/$TEST_EXPECTED_USER" ]] || exit 91
 [[ ${TEST_DELETE_FAIL:-0} == 0 ]] || exit 92
 exec /usr/bin/rm -rf -- "$4"
@@ -99,6 +104,7 @@ run_remove() {
     "TEST_PRINTS_OUTPUT=${prints_output:-}" "TEST_SUDO_CACHED=${sudo_cached:-0}" "TEST_SUDO_V_FAIL=${sudo_v_fail:-0}"
     "TEST_HOOK_FAIL=${hook_fail:-0}" "TEST_RESOLVE_FAIL=${resolve_fail:-0}"
     "TEST_DISABLE_HOOK=${disable_hook-/usr/lib/omarchy/mac/disable-fingerprint}"
+    "TEST_ALLOW_SED=${allow_sed:-0}" "TEST_PAM_DIR=$test_tmp/etc/pam.d"
     "USER=spoofed" "SUDO_USER=spoofed"
     "PATH=$test_tmp/bin:/usr/bin:/bin"
   )
@@ -295,3 +301,48 @@ fi
 
 [[ ! -e $test_tmp/untrusted-id-called ]] || fail "malicious PATH id was executed"
 pass "PATH id was never executed in any identity case"
+
+# --active and --disable match active auth rules (including -auth) and never
+# match or delete comments mentioning pam_fprintd.so or omarchy-hw-laptop-closed.
+cat >"$test_tmp/etc/pam.d/sudo" <<'EOF'
+#%PAM-1.0
+# -auth sufficient pam_fprintd.so
+auth include system-auth # pam_fprintd.so
+EOF
+if bash "$copy" --active; then
+  fail "--active ignores commented pam_fprintd.so lines"
+fi
+cat >"$test_tmp/etc/pam.d/sudo" <<'EOF'
+#%PAM-1.0
+# Touch ID uses pam_fprintd.so and omarchy-hw-laptop-closed.
+auth      [success=1 default=ignore] pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed
+-auth      sufficient   pam_fprintd.so
+auth include system-auth
+EOF
+bash "$copy" --active || fail "--active recognizes optional -auth pam_fprintd.so rules"
+cp "$test_tmp/etc/pam.d/sudo" "$test_tmp/etc/pam.d/polkit-1"
+direct_user=alice expected=alice allow_sed=1 run_remove || fail "removal cleans -auth pam_fprintd and clamshell gate lines" "$(cat "$output")"
+unset allow_sed
+expected_clean=$'#%PAM-1.0\n# Touch ID uses pam_fprintd.so and omarchy-hw-laptop-closed.\nauth include system-auth'
+[[ $(cat "$test_tmp/etc/pam.d/sudo") == "$expected_clean" && $(cat "$test_tmp/etc/pam.d/polkit-1") == "$expected_clean" ]] ||
+  fail "removal strips active -auth and gate rules while preserving comments" "$(cat "$test_tmp/etc/pam.d/sudo")"
+pass "--active and --disable match active -auth rules and preserve comments"
+
+# Continued PAM rules (backslash line continuations) are matched by --active and
+# removed cleanly in full by --disable without touching comments ending in \.
+printf '%s\n' \
+  '#%PAM-1.0' \
+  '# Touch ID note \' \
+  'auth      [success=1 default=ignore] \' \
+  '          pam_exec.so quiet /usr/bin/omarchy-hw-laptop-closed' \
+  '-AUTH     sufficient \ ' \
+  '          pam_fprintd.so' \
+  'auth include system-auth' >"$test_tmp/etc/pam.d/sudo"
+bash "$copy" --active || fail "--active recognizes continued -auth pam_fprintd.so rules"
+cp "$test_tmp/etc/pam.d/sudo" "$test_tmp/etc/pam.d/polkit-1"
+direct_user=alice expected=alice allow_sed=1 run_remove || fail "removal cleans continued -auth and gate rules" "$(cat "$output")"
+unset allow_sed
+expected_cont_clean=$'#%PAM-1.0\n# Touch ID note \\\nauth include system-auth'
+[[ $(cat "$test_tmp/etc/pam.d/sudo") == "$expected_cont_clean" && $(cat "$test_tmp/etc/pam.d/polkit-1") == "$expected_cont_clean" ]] ||
+  fail "removal strips complete continued -auth and gate rules while preserving comment backslashes" "$(cat "$test_tmp/etc/pam.d/sudo")"
+pass "--active and --disable handle continued PAM rules and comment backslashes"
