@@ -78,7 +78,7 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property int iconSize: Math.round((dock ? dock.iconSize : DockModel.normalizeIconSize()) * Style.fontScale)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -464,7 +464,8 @@ PanelWindow {
     // on the workspace it was already out on: a dock that was not shown, or
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
-    // in says nothing about where either went.
+    // in says nothing about where either went. A dock set to come and go
+    // instantly is always where it belongs at once.
     readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
@@ -480,7 +481,7 @@ PanelWindow {
     function placeTuck() {
       if (window.covered()) return
       tuckMotion.stop()
-      if (window.present && tuckWorkspace === window.workspaceId) {
+      if (window.present && tuckWorkspace === window.workspaceId && window.dock.reveal === "slide") {
         tuckMotion.to = tuckTarget
         tuckMotion.start()
       } else {
