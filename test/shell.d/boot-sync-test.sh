@@ -45,7 +45,7 @@ add_image() {
 install_kernel() {
   mkdir -p "$1/usr/lib/modules/$3"
   echo "$2" >"$1/usr/lib/modules/$3/pkgbase"
-  touch "$1/usr/lib/modules/$3/.owned"
+  touch "$1/usr/lib/modules/$3/"{.owned,modules.builtin}
 }
 
 # A snapshot of a root, pinned to an image.
@@ -394,20 +394,27 @@ pass "omarchy-boot-sync refuses a tampered CA certificate at runtime"
 new_sb_machine
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 run_sb_sync sync >/dev/null
-for kver in 7.3 7.4; do
-  add_image "live$kver" linux-omarchy "$kver"
-  mark_signed "live$kver"
-  ln -sfn "../images/live$kver" "$test_tmp/store/current/linux-omarchy"
+modules=$test_tmp/top/@/usr/lib/modules
+fallback=$test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf
+rm "$modules/7.2/.owned"
+for image in update rebuild upgrade; do
+  kver=7.3
+  if [[ $image == "upgrade" ]]; then
+    kver=7.4
+    rm -rf "$modules/7.3"
+    mkdir -p "$modules/7.3/build"
+  fi
+  add_image "$image" linux-omarchy "$kver"
+  mark_signed "$image"
+  ln -sfn "../images/$image" "$test_tmp/store/current/linux-omarchy"
   install_kernel "$test_tmp/top/@" linux-omarchy "$kver"
-  rm -f "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
-  [[ $kver == "7.3" ]] || rm -rf "$test_tmp/top/@/usr/lib/modules/7.3"
   run_sb_sync sync >/dev/null
-  [[ $(run_sb_sync previous-kernel) == "7.2" ]] ||
-    fail "the previous entry is the last kernel with modules" "$(cat "$test_tmp/store/entries")"
+  grep -Fxq "version 7.2" "$fallback" ||
+    fail "$image keeps the previous kernel with modules" "$(cat "$test_tmp/store/entries")"
 done
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm -rf "$modules/7.2"
 run_sb_sync sync >/dev/null
-[[ -z $(run_sb_sync previous-kernel) && ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] ||
+[[ ! -e $fallback ]] && ! grep -q '^omarchy-previous' "$test_tmp/store/entries" ||
   fail "no previous entry without its modules" "$(cat "$test_tmp/store/entries")"
 pass "the previous entry only offers a kernel that still has its modules"
 
