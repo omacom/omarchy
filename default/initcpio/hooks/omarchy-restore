@@ -145,6 +145,11 @@ omarchy_restore_get() {
   sed -n "s/^$1=//p" "$OMARCHY_RESTORE_JOURNAL" | tail -1
 }
 
+omarchy_restore_children() {
+  # The journal separates paths with colons, not spaces within a path.
+  omarchy_restore_get CHILDREN | tr ':' '\n'
+}
+
 omarchy_restore_set() {
   sed "/^$1=/d" "$OMARCHY_RESTORE_JOURNAL" >"$OMARCHY_RESTORE_JOURNAL.new" &&
     echo "$1=$2" >>"$OMARCHY_RESTORE_JOURNAL.new" &&
@@ -168,12 +173,11 @@ omarchy_restore_is_subvol() {
 }
 
 omarchy_restore_apply() {
-  local top=$1 staged backup staged_uuid root_uuid child children
+  local top=$1 staged backup staged_uuid root_uuid child
   staged=$(omarchy_restore_get STAGED)
   backup=$(omarchy_restore_get BACKUP)
   staged_uuid=$(omarchy_restore_get STAGED_UUID)
   root_uuid=$(omarchy_restore_get ROOT_UUID)
-  children=$(omarchy_restore_get CHILDREN | sed 's/:/ /g')
   omarchy_restore_set STATE swapping
 
   # 1. The old root steps aside, unless an interrupted run already moved it.
@@ -193,7 +197,8 @@ omarchy_restore_apply() {
   [ "$(omarchy_restore_uuid "$top/@")" = "$staged_uuid" ] || omarchy_restore_fail "@ is not the staged root" || return 1
 
   # 3. Nested subvolumes move over, each onto an empty placeholder.
-  for child in $children; do
+  while IFS= read -r child; do
+    [ -n "$child" ] || continue
     if omarchy_restore_is_subvol "$top/@/$child"; then
       continue
     fi
@@ -204,26 +209,29 @@ omarchy_restore_apply() {
     mkdir -p "$(dirname "$top/@/$child")"
     mv "$top/$backup/$child" "$top/@/$child" || omarchy_restore_fail "could not move $child" || return 1
     sync
-  done
+  done <<EOF
+$(omarchy_restore_children)
+EOF
   return 0
 }
 
 # Undoes whatever apply got through, in reverse.
 omarchy_restore_rollback() {
-  local top=$1 staged backup staged_uuid root_uuid child children
+  local top=$1 staged backup staged_uuid root_uuid child
   staged=$(omarchy_restore_get STAGED)
   backup=$(omarchy_restore_get BACKUP)
   staged_uuid=$(omarchy_restore_get STAGED_UUID)
   root_uuid=$(omarchy_restore_get ROOT_UUID)
-  children=$(omarchy_restore_get CHILDREN | sed 's/:/ /g')
-
   if [ "$(omarchy_restore_uuid "$top/@")" = "$staged_uuid" ]; then
-    for child in $children; do
+    while IFS= read -r child; do
+      [ -n "$child" ] || continue
       if omarchy_restore_is_subvol "$top/@/$child" && [ ! -e "$top/$backup/$child" ]; then
         mv "$top/@/$child" "$top/$backup/$child"
         mkdir -p "$top/@/$child"
       fi
-    done
+    done <<EOF
+$(omarchy_restore_children)
+EOF
     mv "$top/@" "$top/$staged"
   fi
   if [ ! -e "$top/@" ] && [ "$(omarchy_restore_uuid "$top/$backup")" = "$root_uuid" ]; then
