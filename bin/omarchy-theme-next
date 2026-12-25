@@ -1,0 +1,68 @@
+#!/bin/bash
+
+# omarchy:summary=Cycle to the next installed theme
+
+# Display name mapping matches omarchy-theme-list / omarchy-theme-current:
+# tokyo-night → Tokyo Night. omarchy-theme-set accepts either form.
+theme_display_name() {
+  local slug=$1
+  local -a parts
+  IFS=- read -r -a parts <<<"$slug"
+  local i name=""
+
+  for i in "${!parts[@]}"; do
+    if (( i > 0 )); then
+      name+=" "
+    fi
+    name+=${parts[$i]^}
+  done
+
+  printf '%s\n' "$name"
+}
+
+# Hold the same per-user lock while choosing and applying the theme. A theme-set
+# hook that cycles again runs inside this hold, so it must not wait for it.
+state_dir="$HOME/.local/state/omarchy"
+mkdir -p "$state_dir" || exit $?
+exec 7>"$state_dir/theme-cycle.lock" || exit $?
+if [[ -z ${OMARCHY_THEME_CYCLING:-} ]]; then
+  flock 7 || exit $?
+fi
+
+# The themes omarchy-theme-list offers, so hidden and unfinished ones are skipped.
+mapfile -t slugs < <(
+  omarchy-theme-list --folders | while IFS= read -r slug; do
+    # theme-set rejects dot names and requires a real dir. Do not repeatedly
+    # select a dangling link.
+    [[ -n $slug && $slug != .* ]] || continue
+    [[ -d $HOME/.config/omarchy/themes/$slug || -d $OMARCHY_PATH/themes/$slug ]] || continue
+    printf '%s\n' "$slug"
+  done
+)
+total=${#slugs[@]}
+
+if (( total > 0 )); then
+  current=$(cat "$state_dir/current/theme.name" 2>/dev/null || true)
+  index=-1
+  for i in "${!slugs[@]}"; do
+    if [[ ${slugs[$i]} == "$current" ]]; then
+      index=$i
+      break
+    fi
+  done
+
+  if (( index == -1 )); then
+    next_slug="${slugs[0]}"
+  else
+    next_slug="${slugs[$(((index + 1) % total))]}"
+  fi
+
+  next=$(theme_display_name "$next_slug")
+
+  if [[ $next_slug != "$current" ]]; then
+    OMARCHY_THEME_CYCLING=1 omarchy-theme-set "$next_slug" 7>&- || exit $?
+  fi
+
+  exec 7>&-
+  omarchy-notification-send "$next" -t 2000
+fi

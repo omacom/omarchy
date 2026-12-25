@@ -64,6 +64,8 @@
   "appearance.theme.install": {"icon":"󰉉","label":"Install","action":"omarchy-launch-floating-terminal-with-presentation omarchy-theme-install"},
   "appearance.theme.update": {"icon":"","label":"Update","when":"omarchy-theme-extras","action":"omarchy-launch-floating-terminal-with-presentation omarchy-theme-update"},
   "appearance.theme.remove": {"icon":"󰭌","label":"Remove","when":"find \"$HOME/.config/omarchy/themes\" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | grep -q .","action":"omarchy-theme-remove"},
+  "appearance.theme-next": {"icon":"󰸌","label":"Next Theme","action":"omarchy-theme-next"},
+  "appearance.theme-prev": {"icon":"󰸌","label":"Previous Theme","action":"omarchy-theme-prev"},
   "appearance.background": {"icon":"","label":"Background"},
   "appearance.background.choose": {"icon":"","label":"Choose","aliases":["background","wallpaper"],"searchTerms":["change"],"action":"omarchy-shell shell summon omarchy.image-picker '{\"source\":\"backgrounds\"}'"},
   "appearance.background.install": {"icon":"󰉉","label":"Install","action":"omarchy-theme-bg-install"},
