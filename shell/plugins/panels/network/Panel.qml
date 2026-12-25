@@ -73,12 +73,15 @@ Panel {
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
+  // Only an open panel shows the rows' signal.
+  readonly property string wifiSignalKey: opened ? Model.wifiSignalKey(wifiNetworkObjects, wifiOrderHeld) : ""
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
   property bool scanning: false
   // Off while the scan started by opening the panel lands, so the list opens
   // sorted by signal, then on until it closes, so later scans don't move rows.
   property bool wifiOrderSettled: false
+  readonly property bool wifiOrderHeld: wifiOrderSettled || passwordSsid !== ""
   property bool wifiRowsUpdating: false
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
@@ -447,6 +450,7 @@ Panel {
   // them into one update of the list. An action can't wait for that: a network
   // may drop and start reconnecting in between.
   onWifiNetworkObjectsChanged: wifiRowsUpdate.start()
+  onWifiSignalKeyChanged: if (opened) wifiRowsUpdate.start()
   onWifiStateKeyChanged: {
     Qt.callLater(checkWifiActions)
     wifiRowsUpdate.start()
@@ -831,7 +835,7 @@ Panel {
     // being typed, or the prompt would vanish mid-word.
     var promptIndex = passwordSsid !== "" && wifiDevice && Networking.wifiEnabled ? wifiIndexForSsid(passwordSsid) : -1
     if (promptIndex >= 0 && !networkForSsid(passwordSsid)) nets.push(wifiNetworks[promptIndex])
-    nets = Model.sortWifiRows(nets, wifiOrderSettled || passwordSsid !== "" ? wifiNetworks : null)
+    nets = Model.sortWifiRows(nets, wifiOrderHeld ? wifiNetworks : null)
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
     var selected = wifiNetworks[selectedIndex]
     cursorSsid = selected ? selected.ssid : null

@@ -103,6 +103,7 @@ ShellRoot {
       guest.signalStrength = 0.8
     },
     function() {
+      check(order() === "Home Guest Cafe", "a signal change alone sorts the list while it is opening: " + order())
       // Known networks lead the list.
       scan([home, cafe, guest])
       cafe.known = true
@@ -127,6 +128,16 @@ ShellRoot {
       check(order() === "Home Guest Cafe Passing", "a settled list keeps its order and adds new networks after it: " + order())
       check(delegateFor("Cafe") === cafeDelegate, "a signal change does not rebuild the row")
       check(cafeDelegate.modelData.signal === 85, "a kept row shows its new signal")
+      rebuilds = 0
+      cafe.signalStrength = 0.84
+    },
+    function() {
+      check(rebuilds === 0, "a settled list ignores a signal change too small to show")
+      cafe.signalStrength = 0.2
+    },
+    function() {
+      check(cafeDelegate.modelData.signal === 20, "a signal change alone reaches a settled row")
+      check(order() === "Home Guest Cafe Passing" && delegateFor("Cafe") === cafeDelegate, "without moving or rebuilding it: " + order())
       panel.openPasswordPrompt("Cafe")
       ready = function() { return fieldFor("Cafe") && fieldFor("Cafe").activeFocus }
     },

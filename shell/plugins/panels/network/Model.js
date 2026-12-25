@@ -367,6 +367,19 @@ function wifiStateKey(networks) {
   return keys.sort().join("\u001e")
 }
 
+// The signal of every listed network as one comparable value: a reading can
+// change without the list or any state doing so. `barsOnly` leaves out changes
+// too small to show.
+function wifiSignalKey(networks, barsOnly) {
+  var list = networks || []
+  var keys = []
+  for (var i = 0; i < list.length; i++) {
+    var signal = list[i] ? Math.round((list[i].signalStrength || 0) * 100) : 0
+    keys.push(barsOnly ? wifiIconFor(signal) : signal)
+  }
+  return keys.join(" ")
+}
+
 // `held` is the list on screen, passed once its order should stop following
 // the signal: its rows keep their place, so a scan doesn't reshuffle the list
 // under the pointer or a passphrase prompt. New networks slot in by signal
@@ -468,6 +481,7 @@ if (typeof module !== "undefined") {
     formatPingLatency: formatPingLatency,
     wifiRow: wifiRow,
     wifiStateKey: wifiStateKey,
+    wifiSignalKey: wifiSignalKey,
     sortWifiRows: sortWifiRows,
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
