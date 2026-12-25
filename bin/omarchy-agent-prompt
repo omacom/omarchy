@@ -76,5 +76,6 @@ args=()
 [[ $inline == "true" ]] && args+=(--inline)
 if [[ $from_stdin == "true" ]]; then
   exec omarchy-agent ${args[@]+"${args[@]}"} --prompt-fd 3 3<<<"$prompt"
+else
+  exec omarchy-agent ${args[@]+"${args[@]}"} --prompt "$prompt"
 fi
-exec omarchy-agent ${args[@]+"${args[@]}"} --prompt "$prompt"
