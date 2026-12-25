@@ -134,7 +134,7 @@ run_database() {
 
 case $1 in
 chromium) with_browser_policies browser_policy_setup_dir /etc/chromium/policies/managed ;;
-chrome) with_browser_policies browser_policy_setup_dir /etc/opt/chrome/policies/managed ;;
+chrome) with_browser_policies browser_policy_setup_chrome ;;
 edge) with_browser_policies browser_policy_setup_dir /etc/opt/edge/policies/managed ;;
 brave | brave-origin)
   with_browser_policies browser_policy_setup_dir /etc/brave/policies/managed
