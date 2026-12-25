@@ -155,6 +155,11 @@ main() {
 
   repair_snapshots_dir
 
+  # The factory clone likewise carries Docker's subvolumes as plain empty
+  # directories. Failing here only costs snapshot space, so the wipe goes on.
+  "${BASH_SOURCE[0]%/*}/omarchy-docker-nested-subvolumes" ||
+    log "could not recreate the Docker subvolumes"
+
   umount "$TOP_MNT"
   rmdir "$TOP_MNT" 2>/dev/null || true
 
