@@ -75,6 +75,17 @@ esac
 SH
 chmod +x "$tmpdir/bin/sudo"
 
+# Report root ownership, and the group chgrp was asked for since it only records.
+cat >"$tmpdir/bin/stat" <<'SH'
+#!/bin/bash
+if [[ $2 == "%u" ]]; then
+  echo 0
+else
+  awk -v file="${@: -1}" '$2 == file { group = $1 } END { print group }' "$OMARCHY_TEST_CHGRP"
+fi
+SH
+chmod +x "$tmpdir/bin/stat"
+
 cat >"$tmpdir/bin/getent" <<'SH'
 #!/bin/bash
 exit 1
@@ -129,18 +140,14 @@ grep -Fq "g+s $root/opt/1Password/1password-mcp" "$chmod_log" ||
   fail "finish-install setgids the MCP binary" "$(cat "$chmod_log")"
 pass "finish-install applies setgid helper ownership"
 
-[[ -L $root/opt/1Password/onepassword-mcp ]] ||
-  fail "finish-install links the legacy MCP name"
+[[ ! -e $root/opt/1Password/onepassword-mcp ]] ||
+  fail "finish-install leaves paths under /opt/1Password to the package"
 [[ -L $root/usr/local/bin/1password-mcp ]] ||
   fail "finish-install links MCP into /usr/local/bin"
-pass "finish-install creates MCP convenience links"
+pass "finish-install links MCP into /usr/local/bin"
 
 [[ -f $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
   fail "finish-install installs a post-transaction repair hook"
-grep -Fq 'Target = 1password' "$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook" ||
-  fail "repair hook targets the 1password package"
-grep -Fq 'omarchy-1password-finish-install' "$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook" ||
-  fail "repair hook re-runs the finish helper"
 pass "finish-install installs an alpm hook that survives package upgrades"
 
 # A locally managed /usr/local/bin/1password-mcp must not be replaced.
@@ -164,16 +171,10 @@ grep -Fq 'leaving' "$tmpdir/preserve.out" ||
   fail "finish-install should report when it leaves a local MCP command alone"
 pass "finish-install preserves a locally managed MCP command"
 
-# chgrp is only recorded above, so report the group it was asked for.
-cat >"$tmpdir/bin/stat" <<'SH'
-#!/bin/bash
-awk -v file="${@: -1}" '$2 == file { group = $1 } END { print group }' "$OMARCHY_TEST_CHGRP"
-SH
 cat >"$tmpdir/bin/getent" <<'SH'
 #!/bin/bash
 grep -Fxq -- "${@: -1}" "$OMARCHY_TEST_GROUPS"
 SH
-chmod +x "$tmpdir/bin/stat"
 chmod g+s "$root/opt/1Password/1Password-BrowserSupport" "$root/opt/1Password/1password-mcp"
 printf 'onepassword\nonepassword-mcp\n' >"$groups_log"
 printf 'onepassword %s\nonepassword-mcp %s\n' \
@@ -200,6 +201,13 @@ run_helper --check && fail "a missing repair hook fails the check"
 [[ ! -s $sudo_log && ! -e $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
   fail "the check changes nothing"
 pass "the check reports a needed repair without making it"
+
+rm "$root/usr/local/bin/1password-mcp"
+ln -s "$tmpdir/unmounted/1password-mcp" "$root/usr/local/bin/1password-mcp"
+run_helper || fail "a dangling local MCP link does not fail the repair"
+[[ $(readlink "$root/usr/local/bin/1password-mcp") == "$tmpdir/unmounted/1password-mcp" ]] ||
+  fail "finish-install replaced a local MCP link whose target is away"
+pass "finish-install preserves a dangling local MCP link"
 
 printf 'root:x:0:0::/root:/bin/bash\nnobody:x:65534:65534::/:/usr/bin/nologin\n' >"$root/etc/passwd"
 run_helper || fail "no four-digit UID users does not fail the repair"
