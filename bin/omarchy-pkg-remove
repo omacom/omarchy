@@ -20,5 +20,30 @@ pkg_names=$(yay -Qqe | fzf "${fzf_args[@]}")
 if [[ -n $pkg_names ]]; then
   # Convert newline-separated selections to space-separated for yay
   echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -Rns --noconfirm
-  omarchy-show-done $?
+  status=$?
+
+  # Omarchy copies these launchers into the user's applications dir, so pacman leaves them behind
+  if (( status == 0 )); then
+    while IFS= read -r pkg; do
+      ignore=()
+      case "$pkg" in
+      alacritty) template="$OMARCHY_PATH/default/alacritty/Alacritty.desktop" ;;
+      foot)
+        template="$OMARCHY_PATH/applications/foot.desktop"
+        # Older Omarchy copies lack the stock titlebar icon key.
+        ignore=(-I '^X-Omarchy-Titlebar-Icon=omarchy-terminal-logo$')
+        ;;
+      *) continue ;;
+      esac
+
+      launcher="$HOME/.local/share/applications/${template##*/}"
+      if [[ -f $launcher && ! -L $launcher ]] && diff -q "${ignore[@]}" -- "$template" "$launcher" &>/dev/null; then
+        rm -f -- "$launcher"
+      fi
+    done <<<"$pkg_names"
+
+    update-desktop-database ~/.local/share/applications &>/dev/null || true
+  fi
+
+  omarchy-show-done $status
 fi
