@@ -196,6 +196,8 @@ All of it is stored in `~/.config/omarchy/shell.json`, under the `bar` key. Here
 
 Every widget is one entry in one of the five layout arrays, and its settings sit inline on that entry. There's no separate settings file and no `config` sub-object. The clock's `format`, `formatAlt` (what right-click cycles to), and `verticalFormat` all live right there on `{ "id": "omarchy.clock" }`.
 
+To label the first three workspaces on each monitor, use `{ "id": "omarchy.workspaces", "labels": ["一", "二", "三"] }`. Each label takes one character and stays visible when the workspace is active. Click it to cycle layouts as usual. Leave an entry empty to keep the usual number and layout icon.
+
 `center` is the box in the middle of the bar: everything in it is centered on the screen as one group. `centerBegin` and `centerEnd` hang off either side of the box, which is how the clock stays dead center even as the weather and update badge come and go. Put more than one widget in `center` and they're centered together; leave it empty and `centerBegin` and `centerEnd` meet in the middle of the bar.
 
 One rule worth internalizing: **once you have your own `shell.json`, it's the one that counts**. Until you customize anything, the shell reads Omarchy's default file. The moment you drag a widget, run `omarchy bar`, or edit the file yourself, you own it. Omarchy doesn't merge its defaults into your file, so new default widgets in future Omarchy releases won't appear on your bar automatically. `omarchy bar defaults` puts the shipped layout back whenever you want a clean slate.
