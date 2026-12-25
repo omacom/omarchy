@@ -301,6 +301,11 @@ Item {
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    // Waking from a DPMS blank needs the same longer run-up as resume from
+    // suspend because external monitors can take several seconds to resync.
+    if (lockRequested && fingerprintPaused && !idleBlankTimer.running) {
+      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+    }
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -1103,8 +1108,9 @@ Item {
     function onScreensChanged() {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
+        var wasPaused = root.fingerprintPaused
         root.resumeFingerprint()
-        if (root.lockRequested) root.armBlankTimer()
+        if (root.lockRequested) root.armBlankTimer(wasPaused && !idleBlankTimer.running ? idleBlankTimer.resumeMs : 0)
       }
       root.knownScreenCount = screens
       root.requestSessionLock()
