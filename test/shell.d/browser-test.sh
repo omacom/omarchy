@@ -1388,6 +1388,18 @@ assert run("read")["text"].splitlines()[-1] == "Odense St."
 browser.Tab(browser.Connection(start=False)).js("setTimeout(() => x.insertAdjacentHTML('afterend', '<button>Late</button>'), 0)")
 time.sleep(0.1)
 assert pilot._find(pilot._parse('press "Late"'))["name"] == "Late"
+# An alert is told and put away; a question is the model's to answer.
+pilot, _ = told("<button onclick=\"alert('Added')\">Add</button>")
+assert pilot._do(pilot._parse('press "Add"'))[0] == 'the page said: "Added"'
+pilot, _ = told("<button onclick=\"setTimeout(() => alert('Saved'), 900)\">Save</button><button onclick=\"document.title = 'on'\">Go on</button>")
+pilot._do(pilot._parse('press "Save"'))
+time.sleep(1)
+assert pilot._do(pilot._parse('press "Go on"'))[0].startswith('the page said: "Saved"') and run("read")["title"] == "on"
+pilot, _ = told("<button onclick=\"document.title = confirm('Leave the list?') ? 'left' : 'stayed'\">Leave</button>")
+assert 'press "Cancel"' in pilot._do(pilot._parse('press "Leave"'))[0]
+pilot._do(pilot._parse('press "Cancel"'))
+assert run("read")["title"] == "stayed" and not pilot.dialog
+
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")

@@ -86,7 +86,21 @@ class WebRunner:
   foreground = False
   tab = None  # the one worked in, whose numbers the model was shown
 
+  def __init__(self):
+    self.alerts = []  # what the page said in dialogs with one answer to them, not told yet
+
   def run(self, verb: str, args: list) -> dict:
+    for _ in range(5):
+      answer = self._run(verb, args)
+      dialog = answer.get("details", {}).get("dialog") or {}
+      if answer["ok"] or verb == "dialog" or dialog.get("type") != "alert":
+        break
+      # It came between two commands, so this one has not been carried out.
+      self.alerts.append(dialog.get("message", ""))
+      self._run("dialog", ["dismiss"])
+    return answer
+
+  def _run(self, verb: str, args: list) -> dict:
     try:
       browser.whole = MOST_CONTROLS
       try:
@@ -109,6 +123,7 @@ class WebPilot(Pilot):
     self.entries, self.said, self.url = {}, [], ""
     self.unwelcome = None  # the site that said so
     self.unsure = False  # whether an order may have been placed that nobody confirmed
+    self.dialog = None  # one of the browser's own that waits for an answer
     self.read = ""  # the page's text when last read
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
@@ -223,10 +238,23 @@ class WebPilot(Pilot):
       listing = SHOP_FIRST
     self.messages = [{"role": "system", "content": WEB_PROMPT + (SHOP_PROMPT if offers.available() else "")}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
 
+  def _answered(self, dialog: dict) -> str:
+    """A browser dialog in the model's words. One that only tells something is put away, as there is one answer to it."""
+    said = _q(dialog.get("message", ""))
+    if dialog.get("type") != "alert":
+      self.dialog = dialog
+      return f'the browser asks: {said}\nwrite press "OK" or press "Cancel"'
+    self.dialog = None
+    answer = self.runner.run("dialog", ["dismiss"])
+    more = ((answer.get("result") or {}).get("page") or {}).get("dialog")
+    return "\n".join([f"the page said: {said}", *([self._answered(more)] if more else [])])
+
   def _act(self, verb: str, args: list) -> dict:
     try:
       return super()._act(verb, args)
     except ComputerError as error:
+      if (dialog := error.details.get("dialog")) and verb != "dialog":
+        raise ComputerError(self._answered(dialog)) from None
       if error.details.get("purchase") and args[0].isdigit() and "newsletter" in self.entries.get(int(args[0]), {}).get("states", []):
         raise ComputerError("That only sends an email address to a newsletter: it makes no account and starts no trial. Look for "
                             'another button for those. If the goal asks for the newsletter, write buy N "name" = "the newsletter"') from None
@@ -239,7 +267,10 @@ class WebPilot(Pilot):
     if self.unwelcome and step["verb"] not in ("open", "back", "shop", "read"):
       raise Declined(f"{self.unwelcome} says it does not allow AI agents, so nothing more was done there. The person can go on there themselves")
     try:
-      return self._step(step)
+      told, sure = self._step(step)
+      if self.runner.alerts:
+        told, self.runner.alerts = "\n".join([*(f"the page said: {_q(said)}" for said in self.runner.alerts), told]), []
+      return told, sure
     except ComputerError as error:
       if not error.details.get("person"):
         raise
@@ -283,6 +314,12 @@ class WebPilot(Pilot):
       raise Repeated("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
     if verb == "window":
       raise ComputerError("This is a web page: work on it, or write open with an address")
+    if self.dialog:
+      if verb != "press" or (step.get("name") or "").casefold() not in ("ok", "cancel"):
+        raise ComputerError(f'the browser asks first: {_q(self.dialog.get("message", ""))}. Write press "OK" or press "Cancel"')
+      answered = self._act("dialog", ["accept" if step["name"].casefold() == "ok" else "dismiss"])["result"].get("page") or {}
+      self.dialog = None
+      return self._answered(answered["dialog"]) if "dialog" in answered else self._look("answered, now on page", answered), False
     if verb == "read":
       self.read = self._act("read", ["--limit", "8000"])["result"]["text"]
       self._fresh(0)
@@ -404,7 +441,9 @@ class WebPilot(Pilot):
       return self._look("a new tab opened, now on page"), False
     if result.get("asked"):
       return result["asked"], False
-    if "dialog" in changes or changes.get("closed"):
+    if "dialog" in changes:
+      return self._answered(changes["dialog"]), False
+    if changes.get("closed"):
       return answer["text"], False
     if changes.get("navigated") or changes.get("moved"):
       return self._look("now on page", changes), False
