@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Show Okular in Opens with for PDF files
+# omarchy:hidden=true
+
+set -euo pipefail
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/applications/okularApplication_pdf.desktop"
+mkdir -p "$data_home/applications"
+
+src=""
+for dir in /usr/local/share/applications /usr/share/applications; do
+  if [[ -f $dir/okularApplication_pdf.desktop ]]; then
+    src="$dir/okularApplication_pdf.desktop"
+    break
+  fi
+done
+
+[[ -n $src ]] || exit 0
+
+# Folio hides desktop entries marked NoDisplay, so Okular's PDF handler never
+# appears in Opens with. Drop only that flag, keeping any edits the user made to
+# their own copy.
+if [[ -e $dest || -L $dest ]]; then
+  [[ -f $dest && ! -L $dest ]] || exit 0
+  src="$dest"
+fi
+
+rewritten=$(mktemp "$data_home/applications/.okular.XXXXXX")
+trap 'rm -f "$rewritten"' EXIT
+awk '!/^NoDisplay=/' "$src" >"$rewritten"
+chmod 644 "$rewritten"
+mv -f "$rewritten" "$dest"
