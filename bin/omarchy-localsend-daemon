@@ -1,0 +1,113 @@
+#!/bin/bash
+
+# omarchy:summary=Run LocalSend background receive server
+# omarchy:hidden=true
+
+set -euo pipefail
+
+seed_config() {
+  local data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/org.localsend.localsend_app"
+  local prefs_file="$data_dir/shared_preferences.json"
+  local downloads_dir
+
+  downloads_dir="$(xdg-user-dir DOWNLOAD 2>/dev/null || true)"
+  if [[ -z $downloads_dir || $downloads_dir == "$HOME" ]]; then
+    downloads_dir="${XDG_DOWNLOAD_DIR:-$HOME/Downloads}"
+  fi
+
+  local default_dest="$downloads_dir/LocalSend"
+
+  mkdir -p "$data_dir"
+
+  if [[ ! -f $prefs_file ]]; then
+    mkdir -p "$default_dest"
+    jq -n --arg dest "$default_dest" '{
+      "flutter.ls_destination": $dest,
+      "flutter.ls_minimize_to_tray": true,
+      "flutter.ls_auto_start_launch_minimized": true
+    }' > "$prefs_file"
+  else
+    local tmp_file
+    tmp_file="$(mktemp "$data_dir/shared_preferences.json.XXXXXX")"
+    if jq --arg dest "$default_dest" '
+      if (.["flutter.ls_destination"] // "") == "" then .["flutter.ls_destination"] = $dest else . end
+      | if has("flutter.ls_minimize_to_tray") then . else .["flutter.ls_minimize_to_tray"] = true end
+      | if has("flutter.ls_auto_start_launch_minimized") then . else .["flutter.ls_auto_start_launch_minimized"] = true end
+    ' "$prefs_file" > "$tmp_file"; then
+      mv "$tmp_file" "$prefs_file"
+      local configured_dest
+      configured_dest="$(jq -r '.["flutter.ls_destination"] // empty' "$prefs_file")"
+      if [[ $configured_dest == "$default_dest" ]]; then
+        mkdir -p "$default_dest"
+      fi
+    else
+      rm -f "$tmp_file"
+    fi
+  fi
+}
+
+seed_config
+
+if [[ ${1:-} == "--init-config" ]]; then
+  exit 0
+fi
+
+# Wait up to 30s for a non-loopback IPv4 address so multicast discovery (UDP 53317)
+# binds cleanly after boot/login instead of failing before Wi-Fi/Ethernet comes up.
+for (( i = 0; i < 30; i++ )); do
+  if ip -4 -o addr show scope global 2>/dev/null | grep -q 'inet '; then
+    break
+  fi
+  sleep 1
+done
+
+# Give the Wayland compositor/outputs a brief moment to settle right after login.
+sleep 2
+
+localsend_pid=""
+cleanup() {
+  if [[ -n $localsend_pid ]] && kill -0 "$localsend_pid" 2>/dev/null; then
+    kill -TERM "$localsend_pid" 2>/dev/null || true
+    wait "$localsend_pid" 2>/dev/null || true
+  fi
+}
+trap cleanup TERM INT
+
+localsend --hidden &
+localsend_pid=$!
+
+# Verify that LocalSend actually initialized its HTTP(S) server on TCP 53317
+# (and UDP 53317 when a network interface is up). On Wayland/Hyprland, launching
+# with --hidden can occasionally wedge before Flutter renders its first frame,
+# leaving the process alive without listening on port 53317.
+has_net=0
+if ip -4 -o addr show scope global 2>/dev/null | grep -q 'inet '; then
+  has_net=1
+fi
+
+ready=0
+for (( i = 0; i < 15; i++ )); do
+  if ! kill -0 "$localsend_pid" 2>/dev/null; then
+    wait "$localsend_pid"
+    exit $?
+  fi
+
+  tcp_ok=0
+  udp_ok=0
+  ss -tlnH 'sport = :53317' 2>/dev/null | grep -q . && tcp_ok=1
+  ss -ulnH 'sport = :53317' 2>/dev/null | grep -q . && udp_ok=1
+
+  if (( tcp_ok == 1 && (has_net == 0 || udp_ok == 1) )); then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+
+if (( ready != 1 )); then
+  echo "omarchy-localsend-daemon: LocalSend started (pid $localsend_pid) but port 53317 did not come up; restarting..." >&2
+  cleanup
+  exit 1
+fi
+
+wait "$localsend_pid"
