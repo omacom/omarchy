@@ -272,6 +272,11 @@ case "$action" in
       updates["$key"]="$val"
     done
 
+    if [[ -z $(tuning_match) ]]; then
+      echo "No camera tuning matches this laptop." >&2
+      exit 1
+    fi
+
     mkdir -p "$(dirname "$override_file")"
     tmp="$(mktemp)"
     trap 'rm -f "$tmp"' EXIT
