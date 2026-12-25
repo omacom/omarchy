@@ -347,6 +347,15 @@ grep -q "IdentityFile \"$HOME/.ssh/id_tpm.pub\"" "$ssh_cfg" || fail "rekey selec
 grep -q "IdentityAgent \"$XDG_RUNTIME_DIR/ssh-tpm-agent.sock\"" "$ssh_cfg" || fail "rekey pins TPM IdentityAgent" "$(<"$ssh_cfg")"
 pass "rekey switches Circle to TPM key and pins IdentityAgent"
 
+# A TPM reset can replace the key without changing either path.
+peer_socket() { ssh -G -F "$ssh_cfg" nyc-a2 2>/dev/null | sed -n 's/^controlpath //p'; }
+before_reset=$(peer_socket)
+cp "$test_dir/ecdsa.pub" "$HOME/.ssh/id_tpm.pub"
+run_circle rekey >/dev/null
+after_reset=$(peer_socket)
+[[ -n $before_reset && -n $after_reset && $before_reset != "$after_reset" ]] || fail "rekey leaves the old connection behind"
+pass "rekey switches sockets when the key changes in place"
+
 # Removing a machine records its host key, takes back its access, and warns about the same key elsewhere.
 remove_err=$(run_circle remove nyc-a2 2>&1 >/dev/null) ||
   fail "remove completes successfully" "$remove_err"
@@ -1042,7 +1051,7 @@ chmod +x "$test_dir/bin/ssh"
 dual_out=$(run_circle add dual-box.local 2>"$test_dir/dual.err")
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
-[[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates reach to anywhere"
+run_circle status --json | jq -e 'any(.peers[]; .name == "dual-box" and .reach == "anywhere")' >/dev/null || fail "dual-homed peer graduates reach to anywhere"
 [[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
   fail "dual-homed peer records the verified Tailscale DNS name"
 grep -qF "has Tailscale SSH enabled" "$test_dir/dual.err" ||

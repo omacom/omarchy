@@ -30,6 +30,7 @@ Item {
   property string lastError: ""
 
   readonly property var servicePluginList: Model.servicePlugins(plugins)
+  readonly property var statusPlugins: servicePluginList.filter(plugin => plugin.service.statusCommand?.length)
   readonly property bool busy: statusProc.running || pluginsProc.running || serviceStatusProc.running || actionProc.running || addProc.running
   readonly property int onlinePeerCount: {
     var n = 0
@@ -157,14 +158,7 @@ Item {
   }
 
   function pollServicePlugins() {
-    var queue = []
-    var list = Model.servicePlugins(root.plugins)
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].service && list[i].service.statusCommand && list[i].service.statusCommand.length > 0) {
-        queue.push(list[i])
-      }
-    }
-    root._serviceStatusQueue = queue
+    root._serviceStatusQueue = root.statusPlugins
     if (!serviceStatusProc.running) nextServiceStatus()
   }
 
@@ -276,7 +270,7 @@ Item {
   Timer {
     interval: 3000
     repeat: true
-    running: root.anyServiceBusy
+    running: root.anyServiceBusy && !serviceStatusProc.running
     onTriggered: root.pollServicePlugins()
   }
 
@@ -332,7 +326,7 @@ Item {
         if (parsed instanceof Array) {
           root.plugins = parsed
           var activeServiceIds = {}
-          var svcs = Model.servicePlugins(parsed)
+          var svcs = root.statusPlugins
           for (var i = 0; i < svcs.length; i++) activeServiceIds[svcs[i].id] = true
           var pruned = {}
           var changed = false
@@ -357,14 +351,12 @@ Item {
       onRead: data => { root._serviceStatusBuf += data }
     }
     onExited: function(code) {
-      if (code === 0 && root.servicePluginList.some(plugin => plugin.id === root._currentServiceId)) {
-        var parsed = Model.parseJsonSafe(root._serviceStatusBuf)
-        if (parsed) {
-          var nextMap = Object.assign({}, root.serviceStates)
-          nextMap[root._currentServiceId] = parsed
-          root.serviceStates = nextMap
-          root.rebuildModels()
-        }
+      if (root.statusPlugins.some(plugin => plugin.id === root._currentServiceId)) {
+        var parsed = code === 0 && Model.parseJsonSafe(root._serviceStatusBuf)
+        var nextMap = Object.assign({}, root.serviceStates)
+        nextMap[root._currentServiceId] = parsed || { error: true }
+        root.serviceStates = nextMap
+        root.rebuildModels()
       }
       root._currentServiceId = ""
       root.nextServiceStatus()
