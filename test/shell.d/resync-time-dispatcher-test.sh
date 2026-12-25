@@ -140,6 +140,6 @@ guess=Unknown/City "$suggest"
 profile=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa "$suggest" switch "$profile" America/New_York "$guess"
 [[ ! -e $tmpdir/changes ]] || fail "suggestions and stale clicks leave the clock alone"
 "$suggest" switch "$profile" America/New_York "$guess"
-[[ $(<"$tmpdir/changes") == "-n timedatectl set-timezone Europe/Copenhagen" ]] ||
+[[ $(<"$tmpdir/changes") == "-n /usr/bin/omarchy-apply-timezone Europe/Copenhagen" ]] ||
   fail "accepting the current suggestion sets the offered zone"
 pass "timezone suggestions respect VPN routes, dismissals and network changes"

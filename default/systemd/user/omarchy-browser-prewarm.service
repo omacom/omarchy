@@ -11,6 +11,7 @@ ConditionMemory=>=5G
 
 [Service]
 Type=exec
+Slice=app-graphical.slice
 ExecStart=/usr/bin/omarchy-launch-browser-prewarm
 # The browser leaves this cgroup at startup, so it is asked to quit before
 # systemd kills the helpers it needs to shut down cleanly.
