@@ -37,6 +37,11 @@ mount_filesystem() {
   done
 }
 
+mount_mtp_volume() {
+  local uri=$1
+  gio mount "$uri" >/dev/null 2>&1
+}
+
 handle_block_device() {
   local path=$1 name dev hint_path backing mount_points cleartext
   local -a props
@@ -91,6 +96,55 @@ scan_existing() {
   done < <(busctl tree --list org.freedesktop.UDisks2 2>/dev/null)
 }
 
+scan_mtp_volumes() {
+  command -v gio >/dev/null 2>&1 || return 0
+
+  local output line section="" uri="" should_automount=0
+  local -a candidates=()
+  declare -A mounted=()
+
+  output=$(gio mount -li 2>/dev/null) || return 0
+
+  # A Volume or Mount header ends the entry before it, as does the end of output.
+  while IFS= read -r line; do
+    if [[ $line =~ ^[[:space:]]*(Mount|Volume)\([0-9]+\): || $line == "end" ]]; then
+      if [[ -n $uri ]] && (( should_automount )); then
+        candidates+=("$uri")
+      fi
+      section=${BASH_REMATCH[1]:-}
+      uri=""
+      should_automount=0
+      if [[ $section == "Mount" && $line =~ (mtp://[^[:space:]]+) ]]; then
+        mounted["${BASH_REMATCH[1]}"]=1
+      fi
+    elif [[ $section == "Mount" && $line =~ default_location=(mtp://[^[:space:]]+) ]]; then
+      mounted["${BASH_REMATCH[1]}"]=1
+    elif [[ $section == "Volume" ]]; then
+      if [[ $line =~ activation_root=(mtp://[^[:space:]]+) ]]; then
+        uri=${BASH_REMATCH[1]}
+      elif [[ $line =~ should_automount=1 ]]; then
+        should_automount=1
+      fi
+    fi
+  done <<<"$output"$'\n'"end"
+
+  for uri in "${candidates[@]}"; do
+    [[ -n ${mounted[$uri]:-} ]] && continue
+    mount_mtp_volume "$uri" &
+  done
+}
+
+watch_mtp_volumes() {
+  command -v gio >/dev/null 2>&1 || return 0
+
+  local line
+  setpriv --pdeathsig TERM gio mount -o 2>/dev/null | while IFS= read -r line; do
+    if [[ $line == "Volume added:"* ]]; then
+      scan_mtp_volumes
+    fi
+  done
+}
+
 # Subscribe before scanning so drives plugged in during startup are never missed.
 coproc MONITOR {
   setpriv --pdeathsig TERM gdbus monitor --system \
@@ -101,7 +155,15 @@ coproc MONITOR {
 # subscription is active before enumerating existing devices.
 IFS= read -r _ <&"${MONITOR[0]}" || exit 0
 
+mtp_watcher_pid=""
+if command -v gio >/dev/null 2>&1; then
+  watch_mtp_volumes &
+  mtp_watcher_pid=$!
+  trap '[[ -n $mtp_watcher_pid ]] && kill "$mtp_watcher_pid" 2>/dev/null || true' EXIT
+fi
+
 scan_existing
+scan_mtp_volumes
 
 while IFS= read -r line <&"${MONITOR[0]}"; do
   if [[ $line =~ InterfacesAdded\ \(objectpath\ \'(/org/freedesktop/UDisks2/block_devices/[^\']+)\' ]]; then

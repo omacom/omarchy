@@ -424,3 +424,103 @@ run_mount_cli "$unmount_cmd" /dev/sdb1 >/dev/null
 ! grep -q '^udisksctl unmount' "$test_tmp/mount-calls.log" || fail "unmounted LUKS skips udisksctl unmount" "$(cat "$test_tmp/mount-calls.log")"
 grep -qx "udisksctl lock -b /dev/sdb1" "$test_tmp/mount-calls.log" || fail "unmounted LUKS still locks backing partition" "$(cat "$test_tmp/mount-calls.log")"
 pass "unmount locks an unlocked-but-unmounted LUKS partition without failing on unmount"
+
+# --- omarchy-drive-automount MTP support ---
+
+mtp_bin="$test_tmp/mtp-bin"
+mkdir -p "$mtp_bin"
+
+# The monitor stays up until the expected mount is logged, so nothing races it.
+cat >"$mtp_bin/gdbus" <<'STUB'
+#!/bin/bash
+printf 'Monitoring signals\n'
+for ((i = 0; i < 500; i++)); do
+  if grep -qx "gio mount $TEST_EXPECT" "$TEST_LOG"; then
+    # Each mount is its own background job, so let any others get logged.
+    sleep 0.5
+    exit 0
+  fi
+  sleep 0.02
+done
+STUB
+
+cat >"$mtp_bin/busctl" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+
+cat >"$mtp_bin/setpriv" <<'STUB'
+#!/bin/bash
+while [[ ${1:-} == --* ]]; do shift 2; done
+exec "$@"
+STUB
+
+# As in real gio, -o monitors events and -m needs a location.
+cat >"$mtp_bin/gio" <<'STUB'
+#!/bin/bash
+case "$1 ${2:-}" in
+  "mount -li")
+    if [[ -z ${TEST_PLUG_IN:-} || -e $TEST_PLUG_IN ]]; then
+      cat "$TEST_LISTING"
+    fi
+    touch "$TEST_LOG.listed"
+    ;;
+  "mount -o")
+    if [[ -n ${TEST_PLUG_IN:-} ]]; then
+      until [[ -e $TEST_LOG.listed ]]; do sleep 0.02; done
+      touch "$TEST_PLUG_IN"
+      echo "Volume added:   'Pixel 8'"
+    fi
+    ;;
+  "mount -m") exit 1 ;;
+  "mount "*) printf 'gio %s\n' "$*" >>"$TEST_LOG" ;;
+esac
+STUB
+chmod +x "$mtp_bin"/*
+
+run_mtp_automount() {
+  : >"$test_tmp/mtp-calls.log"
+  rm -f "$test_tmp/mtp-calls.log.listed" "$test_tmp/plugged"
+  TEST_LOG="$test_tmp/mtp-calls.log" TEST_LISTING="$test_tmp/mtp-listing" \
+    TEST_EXPECT=mtp://Google_Pixel_8_12345/ PATH="$mtp_bin:$PATH" \
+    timeout 30 bash "$ROOT/bin/omarchy-drive-automount" ||
+    fail "automount exits cleanly when its monitor ends"
+}
+
+pixel_volume='Volume(0): Pixel 8
+  Type: GProxyVolume (GProxyVolumeMonitorMTP)
+  activation_root=mtp://Google_Pixel_8_12345/
+  can_mount=1
+  should_automount=1'
+
+# An unrelated mount listed after the phone must not drop it.
+printf '%s\nMount(0): share -> smb://nas/share/\n  default_location=smb://nas/share/\n' "$pixel_volume" >"$test_tmp/mtp-listing"
+run_mtp_automount
+grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
+  fail "automount mounts unmounted MTP volumes with should_automount=1" "$(cat "$test_tmp/mtp-calls.log")"
+pass "automount mounts unmounted MTP volumes with should_automount=1"
+
+printf '%s\n' "$pixel_volume" >"$test_tmp/mtp-listing"
+TEST_PLUG_IN="$test_tmp/plugged" run_mtp_automount
+grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
+  fail "automount mounts an MTP volume plugged in after startup" "$(cat "$test_tmp/mtp-calls.log")"
+pass "automount mounts an MTP volume plugged in after startup"
+
+# The eligible Pixel is the control proving the scan ran.
+cat >"$test_tmp/mtp-listing" <<EOF
+Volume(0): Tablet
+  activation_root=mtp://Mounted_Tablet_1/
+  should_automount=1
+  Mount(0): Tablet -> mtp://Mounted_Tablet_1/
+    default_location=mtp://Mounted_Tablet_1/
+Volume(1): Locked Phone
+  activation_root=mtp://Locked_Phone_999/
+  should_automount=0
+$pixel_volume
+EOF
+run_mtp_automount
+grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
+  fail "automount still mounts the eligible phone beside skipped volumes" "$(cat "$test_tmp/mtp-calls.log")"
+! grep -qE 'Mounted_Tablet|Locked_Phone' "$test_tmp/mtp-calls.log" ||
+  fail "automount skips already-mounted and should_automount=0 MTP volumes" "$(cat "$test_tmp/mtp-calls.log")"
+pass "automount skips already-mounted and should_automount=0 MTP volumes"
