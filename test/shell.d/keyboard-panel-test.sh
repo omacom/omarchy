@@ -14,7 +14,8 @@ const panelQml = fs.readFileSync(path.join(root, 'shell/Ui/KeyboardPanel.qml'), 
 // Evaluate the production geometry bindings, in surface coordinates, against
 // a full-screen bar window whose dimensions say nothing about the strip.
 const bindings = {}
-for (const [type, name] of [['bool', 'barReserved'], ['real', 'originX'], ['real', 'originY'],
+for (const [type, name] of [['var', 'reserved'], ['real', 'reservedLeft'], ['real', 'reservedTop'],
+  ['bool', 'barReserved'], ['real', 'originX'], ['real', 'originY'],
   ['real', 'surfaceW'], ['real', 'surfaceH'], ['real', 'barInset'],
   ['real', 'availableCardWidth'], ['real', 'availableCardHeight']]) {
   const found = panelQml.match(new RegExp('property ' + type + ' ' + name + ': ([^\\n]+(?:\\n    [^\\n]+)*)'))
@@ -89,7 +90,16 @@ assert(panel({...top, bar: {barHidden: true}}).cardOrigin.x === 467,
   'hidden top bar translates its widget by the left reservation')
 assert(panel({...top, bar: {barHidden: true}}).growOrigin.x === 150,
   'hidden top bar grows toward the translated widget')
-assert(panel(top).cardOrigin.x === 667, 'visible top bar already shares the panel origin')
+assert(panel(top).cardOrigin.x === 467, 'visible top bar translates its widget by the left reservation')
+assert(panel(top).growOrigin.x === 150, 'visible top bar grows toward the translated widget')
+assert(panel(top).originX === 200 && panel(top).originY === 120,
+  'visible top bar surface origin is the reserved start edges')
+assert(panel({...top, barPos: 'left'}).cardOrigin.y === 197,
+  'visible left bar translates its widget by the top reservation')
+assert(panel({...top, barPos: 'bottom'}).cardOrigin.x === 467,
+  'visible bottom bar translates its widget by the left reservation')
+assert(panel({...top, barPos: 'right'}).cardOrigin.y === 197,
+  'visible right bar translates its widget by the top reservation')
 assert(panel({...top, insetOverlay: false, bar: {barHidden: true}}).cardOrigin.x === 667,
   'full-screen panel shares the hidden bar origin')
 assert(panel({...top, barPos: 'left', bar: {barHidden: true}}).cardOrigin.y === 197,

@@ -233,16 +233,25 @@ PanelWindow {
   // the first map, so only trust them once the backing window is visible.
   readonly property bool insetOverlay: backingWindowVisible
     && (Math.abs(width - screenW) > 1 || Math.abs(height - screenH) > 1)
+  // Space other surfaces reserve at the output's left/top edges. The inset
+  // panel surface starts after it, which need not be where the bar starts:
+  // a full-width top bar begins at x=0 even when a side surface reserves a
+  // band on the left. Null until the monitor IPC object is available.
+  readonly property var reserved: anchorMonitor && anchorMonitor.lastIpcObject ? anchorMonitor.lastIpcObject.reserved : null
+  readonly property real reservedLeft: reserved ? (reserved[0] || 0) : 0
+  readonly property real reservedTop: reserved ? (reserved[1] || 0) : 0
+  readonly property bool barReserved: insetOverlay && !(bar && bar.barHidden)
   // Screen-space origin of this surface. A PanelWindow root exposes no x/y
   // position (reading them yields undefined and poisons the card origin to
-  // NaN, parking every panel at the top-left), so derive it from the bar edge
-  // the inset surface starts after instead: a top/left bar pushes the surface
-  // past its edge, while bottom/right bars and fullscreen windows start at
-  // the output origin. A hidden bar reserves nothing, so an OSK alone insets
-  // only the far edge.
-  readonly property bool barReserved: insetOverlay && !(bar && bar.barHidden)
-  readonly property real originX: (barPos === "left" && barReserved) ? barThickness : 0
-  readonly property real originY: (barPos === "top" && barReserved) ? barThickness : 0
+  // NaN, parking every panel at the top-left), so derive it from the
+  // reservations the surface insets past. Before the monitor IPC arrives,
+  // fall back to the bar edge the surface starts after: a top/left bar
+  // pushes it past its thickness, while bottom/right bars and fullscreen
+  // windows start at the output origin.
+  readonly property real originX: insetOverlay
+    ? (reserved ? reservedLeft : ((barPos === "left" && barReserved) ? barThickness : 0)) : 0
+  readonly property real originY: insetOverlay
+    ? (reserved ? reservedTop : ((barPos === "top" && barReserved) ? barThickness : 0)) : 0
   // The surface the card is placed in. ExclusionMode.Auto with all four
   // anchors insets it around the bar, an OSK and any reserved area once
   // mapped; until then it is measured as the screen.
@@ -250,26 +259,27 @@ PanelWindow {
   readonly property real surfaceH: insetOverlay ? height : screenH
   readonly property var anchorMonitor: screen ? Hyprland.monitorFor(screen) : null
 
-  // The hidden bar spans the output, while this panel starts inside the
-  // reserved area. Translate its widget position into panel coordinates.
+  // The anchor's widget position in this surface's coordinates. The bar
+  // spans the output from the origin along its axis, while this surface
+  // starts after the reserved bands, so translate by the surface origin.
+  // Along the bar axis both surfaces start at the output edge; on the
+  // perpendicular axis cardOrigin uses barInset instead of this position
+  // and growOrigin clamps to the bar-facing edge, so the bar strip itself
+  // landing outside the surface (a negative coordinate) is harmless.
   readonly property point anchorSurfacePos: {
-    if (!insetOverlay || !bar || !bar.barHidden) return anchorScreenPos
-    var ipc = anchorMonitor ? anchorMonitor.lastIpcObject : null
-    var reserved = ipc ? ipc.reserved : null
-    if (!reserved) return anchorScreenPos
-    return Qt.point(anchorScreenPos.x - (reserved[0] || 0), anchorScreenPos.y - (reserved[1] || 0))
+    return Qt.point(anchorScreenPos.x - originX, anchorScreenPos.y - originY)
   }
 
-  function refreshHiddenAnchor() {
-    if (open && bar && bar.barHidden) Hyprland.refreshMonitors()
+  function refreshAnchorOrigin() {
+    if (open && insetOverlay) Hyprland.refreshMonitors()
   }
 
-  onSurfaceWChanged: Qt.callLater(refreshHiddenAnchor)
-  onSurfaceHChanged: Qt.callLater(refreshHiddenAnchor)
+  onSurfaceWChanged: Qt.callLater(refreshAnchorOrigin)
+  onSurfaceHChanged: Qt.callLater(refreshAnchorOrigin)
   Connections {
-    target: root.open && root.bar && root.bar.barHidden ? Hyprland : null
+    target: root.open && root.bar ? Hyprland : null
     function onRawEvent(event) {
-      if (event.name === "configreloaded") Qt.callLater(root.refreshHiddenAnchor)
+      if (event.name === "configreloaded") Qt.callLater(root.refreshAnchorOrigin)
     }
   }
   // How far the bar strip reaches into the surface from its edge: none when
@@ -371,7 +381,7 @@ PanelWindow {
   onOpenChanged: {
     heightLive = false
     if (open) {
-      refreshHiddenAnchor()
+      refreshAnchorOrigin()
       heightSettle.restart()
       if (content) contentRequested = true
       focusPrimed = false
@@ -484,8 +494,8 @@ PanelWindow {
     property bool hoveringBar: false
     cursorShape: hoveringBar ? Qt.PointingHandCursor : Qt.ArrowCursor
 
-    // Mouse coordinates are window-local. The inset overlay starts past the
-    // bar edge (see originX/originY), so translate to screen coordinates
+    // Mouse coordinates are window-local. The inset overlay starts after the
+    // reserved bands (see originX/originY), so translate to screen coordinates
     // before testing against screen-space bar geometry; a fullscreen window
     // shares the output origin and the translation is a no-op there.
     function inBarRegion(px, py) {
