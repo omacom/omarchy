@@ -753,6 +753,29 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
 fi
 pass "floating windows get titlebars on any workspace"
 
+if ! run_lua '
+hl.plugin.hyprbars = { add_button = function() end }
+state().config["plugin.hyprbars.workspace_tag"] = "omarchy-titlebar"
+require("default.hypr.workspace-layouts")
+assert(state().plugin_loads == 1, "an already-loaded stock plugin was omitted from the reload")
+' TITLEBARS_INSTALLED=1; then
+  fail "stock titlebars stay requested across reloads"
+fi
+pass "stock titlebars stay requested across reloads"
+
+# A registered user hyprbars keeps its own settings and load request.
+if ! run_lua '
+hl.plugin.hyprbars = { add_button = function() end }
+window("0x1", 1)
+require("default.hypr.workspace-layouts")
+local s = state()
+assert(s.plugin_loads == 0, "stock titlebars loaded over a user hyprbars plugin")
+assert(s.titlebar_config == nil, "stock titlebar options were written for a user hyprbars plugin")
+' TITLEBARS_INSTALLED=1; then
+  fail "a user hyprbars plugin keeps the namespace"
+fi
+pass "a user hyprbars plugin keeps the namespace"
+
 # A tiled window has no titlebar to float it again from, so the tile button
 # says which key does, the first time only.
 reset_logs
