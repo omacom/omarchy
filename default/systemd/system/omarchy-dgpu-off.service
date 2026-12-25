@@ -1,0 +1,13 @@
+[Unit]
+Description=Power off the MacBookPro14,3 AMD dGPU when Intel drives the panel
+After=systemd-modules-load.service systemd-udev-settle.service sys-kernel-debug.mount
+Requires=sys-kernel-debug.mount
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-mbp14-3-dgpu-off
+RemainAfterExit=yes
+
+[Install]
+WantedBy=graphical.target
