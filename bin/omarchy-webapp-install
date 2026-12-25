@@ -75,7 +75,7 @@ download_icon() {
   temporary=$(mktemp "${2%/*}/.icon.XXXXXX") || return 1
   if curl -fsSL --max-time 10 -o "$temporary" "$1" 2>/dev/null &&
     [[ -s $temporary && $(file -b --mime-type "$temporary") == image/* ]] &&
-    chmod 644 "$temporary" && mv -f -- "$temporary" "$2"; then
+    chmod 644 "$temporary" && mv -fT -- "$temporary" "$2"; then
     return 0
   else
     rm -f -- "$temporary"

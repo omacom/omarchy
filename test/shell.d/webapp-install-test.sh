@@ -231,4 +231,10 @@ SH
   long_icon="$scratch/icons/$(printf 'a%.0s' {1..245}).png"
   download_icon https://example.test/icon "$long_icon" || fail "a long app name still gets its icon"
   pass "a long app name still gets its icon"
+
+  mkdir "$scratch/icons/folder.png"
+  if download_icon https://example.test/icon "$scratch/icons/folder.png" 2>/dev/null; then
+    fail "an icon download refuses a directory at its destination"
+  fi
+  pass "an icon download refuses a directory at its destination"
 )
