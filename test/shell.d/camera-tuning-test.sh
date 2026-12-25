@@ -146,6 +146,27 @@ grep -q "GAMMA=1.65" "$work/config/omarchy/camera-relay.env" || fail "override g
 ! run_tuning set warmth=bogus 2>/dev/null || fail "invalid warmth value is rejected"
 ! run_tuning set evil=1 2>/dev/null || fail "unknown override key is rejected"
 
+# Formats containing 'I' (like I420) must be accepted under Turkish and C locales
+cam_tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -n 1) && [[ -n $found_tr ]]; then
+  cam_tr_locale=$found_tr
+fi
+
+LC_ALL=C run_tuning set format=I420 >/dev/null || fail "format=I420 accepted under LC_ALL=C"
+grep -qx "format=I420" "$work/config/omarchy/camera.conf" || fail "format=I420 saved under LC_ALL=C"
+! LC_ALL=C run_tuning set "card_label=bad'quote" 2>/dev/null || fail "single quote in card_label rejected under LC_ALL=C"
+! LC_ALL=C run_tuning set "card_label=bad\"quote" 2>/dev/null || fail "double quote in card_label rejected under LC_ALL=C"
+
+if [[ -n $cam_tr_locale ]]; then
+  LC_ALL="$cam_tr_locale" run_tuning set format=I420 >/dev/null || fail "format=I420 accepted under Turkish locale"
+  grep -qx "format=I420" "$work/config/omarchy/camera.conf" || fail "format=I420 saved under Turkish locale"
+  ! LC_ALL="$cam_tr_locale" run_tuning set "card_label=bad'quote" 2>/dev/null || fail "single quote in card_label rejected under Turkish locale"
+  ! LC_ALL="$cam_tr_locale" run_tuning set "card_label=bad\"quote" 2>/dev/null || fail "double quote in card_label rejected under Turkish locale"
+  pass "format=I420 override accepted under Turkish locale"
+else
+  skip "tr_TR.UTF-8 unavailable; skipping Turkish camera format override test"
+fi
+
 # 4b. Live hot-apply over the Unix control socket skips restarting the relay
 touch "$work/relay-active"
 live_sock="$work/relay.sock"

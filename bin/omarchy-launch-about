@@ -79,6 +79,11 @@ about_heading() {
   printf '\e[90m┌%s%s%s┐' "$(printf '─%.0s' $(seq "$left"))" "$title" "$(printf '─%.0s' $(seq "$right"))"
 }
 
+valid_language() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-z]{2,3}(-[A-Za-z]{2})?$ ]]
+}
+
 # fastfetch has no translations of its own, so the About box runs from a copy of
 # Omarchy's config with its section headings and keys in the current language.
 # Rows the copy does not recognise, as after a user edit, stay as they are.
@@ -92,7 +97,7 @@ write_about_config() {
     candidate=""
     read -r candidate <"$language_file" || true
     candidate=${candidate//[[:space:]]/}
-    if [[ $candidate =~ ^[a-z]{2,3}(-[A-Za-z]{2})?$ && -f $OMARCHY_PATH/default/i18n/$candidate/cli.json ]]; then
+    if valid_language "$candidate" && [[ -f $OMARCHY_PATH/default/i18n/$candidate/cli.json ]]; then
       language=$candidate
     fi
   fi
@@ -218,6 +223,10 @@ settle_grid() {
   done
 }
 
+strip_ansi() {
+  LC_ALL=C sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'
+}
+
 fit_window() {
   custom_fastfetch_config && return 0
 
@@ -228,7 +237,7 @@ fit_window() {
   # The guard character keeps command substitution from eating the trailing
   # break line, which provides the bottom padding row.
   local modules module_w
-  modules=$(about_fastfetch --logo none | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g'; printf X)
+  modules=$(about_fastfetch --logo none | strip_ansi; printf X)
   modules=${modules%X}
   module_w=$(printf '%s' "$modules" | display_columns)
 
@@ -309,7 +318,7 @@ measure_layout() {
   IFS=$'\t' read -r offset needle < <(logo_landmark) || return 1
   [[ -n $needle ]] || return 1
 
-  plain=$(printf '%s' "$rendered" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g')
+  plain=$(printf '%s' "$rendered" | strip_ansi)
   found=$(printf '%s' "$plain" | LC_ALL=C.UTF-8 awk -v needle="$needle" \
     'index($0, needle) { print NR, index($0, needle); exit }')
   [[ -n $found ]] || return 1
