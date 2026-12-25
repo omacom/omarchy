@@ -70,6 +70,17 @@ pass "omarchy-launch-tui takes an explicit --title"
   fail "a plain launch is unchanged" "$(cat "$test_tmp/window-env")"
 pass "what the user set for themselves stays as it is"
 
+(
+  mkdir -p "$test_tmp/no-url"
+  printf '#!/bin/bash\nexit 0\n' >"$test_tmp/no-url/omarchy-launch-or-focus"
+  chmod +x "$test_tmp/no-url/omarchy-launch-or-focus"
+  export PATH="$test_tmp/no-url:$PATH"
+  if bash "$ROOT/bin/omarchy-launch-or-focus-webapp" Calendar >/dev/null; then exit 1; fi
+  if bash "$ROOT/bin/omarchy-launch-or-focus-webapp" Calendar "" >/dev/null; then exit 1; fi
+  exit 0
+) || fail "launch-or-focus-webapp requires a URL"
+pass "launch-or-focus-webapp requires a URL"
+
 # launch-or-focus and its TUI/webapp wrappers must pass arguments without eval
 # splitting or shell-executing metacharacters such as & and $(...).
 cat >"$test_tmp/bin/hyprctl" <<'STUB'
