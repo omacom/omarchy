@@ -134,3 +134,22 @@ rects=$(<"$stub_bin/rects")
 [[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
 
 pass "capture picker snaps a bare click on any monitor"
+
+# Flipped portrait transforms (5 = flipped 90°, 7 = flipped 270°) swap width and height.
+cat >"$stub_bin/hyprctl" <<'STUB'
+#!/bin/bash
+if [[ $1 == monitors ]]; then
+  echo '[
+    {"name": "DP-1", "focused": true, "x": 0, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 5, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
+    {"name": "DP-2", "focused": false, "x": 1440, "y": 0, "width": 1920, "height": 1080, "scale": 1, "transform": 7, "mirrorOf": "none", "activeWorkspace": {"id": 2}}
+  ]'
+else
+  echo '[]'
+fi
+STUB
+
+geo=$(PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" fullscreen)
+[[ $geo == "0,0 1440x2560" ]] || fail "fullscreen capture swaps width and height for transform 5 (got: $geo)"
+picked=$(SLURP_OUT="1600,1500 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+[[ $picked == "monitor:DP-2" ]] || fail "bare click on a transform 7 monitor matches its rotated geometry (got: $picked)"
+pass "capture region swaps width and height for flipped portrait transforms (5 and 7)"

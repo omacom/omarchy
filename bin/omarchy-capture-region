@@ -29,8 +29,8 @@ JQ_MONITOR_GEO='
     .x as $x | .y as $y |
     (.width / .scale | floor) as $w |
     (.height / .scale | floor) as $h |
-    .transform as $t |
-    if $t == 1 or $t == 3 then
+    (.transform // 0) as $t |
+    if ($t % 2) == 1 then
       "\($x),\($y) \($h)x\($w)"
     else
       "\($x),\($y) \($w)x\($h)"
