@@ -56,11 +56,21 @@ def command_line(argv: list, own_profile: bool) -> list:
   return list(argv)
 
 
+def _desktop_app(desktop_id: str):
+  """The desktop entry, or None when it is missing or its program isn't installed. PyGObject raises TypeError
+  where GLib returns NULL."""
+  from gi.repository import Gio
+  try:
+    return Gio.DesktopAppInfo.new(desktop_id)
+  except TypeError:
+    return None
+
+
 def desktop_command(desktop_id: str, own_profile: bool) -> list:
   if not own_profile:
     return ["gtk-launch", "--", desktop_id]
-  from gi.repository import Gio, GLib
-  app = Gio.DesktopAppInfo.new(desktop_id)
+  from gi.repository import GLib
+  app = _desktop_app(desktop_id)
   if app is None or not app.get_commandline():
     raise ComputerError("This app has no executable desktop entry")
   try:
@@ -82,7 +92,7 @@ def desktop_command(desktop_id: str, own_profile: bool) -> list:
       chosen = subprocess.run(["omarchy-cmd-default-browser"], capture_output=True, text=True, timeout=2).stdout.strip()
     except (OSError, subprocess.SubprocessError) as error:
       raise ComputerError("Could not determine the default browser") from error
-    default = Gio.DesktopAppInfo.new(chosen) if chosen else None
+    default = _desktop_app(chosen) if chosen else None
     if len(argv) == 1 and default is not None and os.path.basename(default.get_executable() or "") in CHROMIUM:
       return [default.get_executable()]
     raise ComputerError("The default browser cannot open in a separate agent profile. Ask to use the person's screen")
