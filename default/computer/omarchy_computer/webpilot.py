@@ -10,9 +10,11 @@ from . import browser, offers, workspace
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
 from .pilot import _q, _same, _unquote, _unremarked
+from .text import begins
 
 ROLES = {"checkbox": "check box", "radio": "radio button", "combobox": "combo box", "searchbox": "search box"}
 MOST_CONTROLS = 160
+MOST_SAID = 1600  # characters of a page's words told at once
 MENU = 12  # links on a page that were on the one before, from which on they are its site's menu and not listed again
 PERSON_WAIT = 600  # seconds for the person to answer a site's check
 WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order)\b\s*:?\s*(.*?)[`]?$", re.I)
@@ -107,6 +109,7 @@ class WebPilot(Pilot):
     self.entries, self.said, self.url = {}, [], ""
     self.unwelcome = None  # the site that said so
     self.unsure = False  # whether an order may have been placed that nobody confirmed
+    self.read = ""  # the page's text when last read
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
   def _entries(self) -> dict:
@@ -141,7 +144,7 @@ class WebPilot(Pilot):
     """Controls as the pilot knows them."""
     took = []
     for control in controls:
-      if not control["name"] and "editable" not in control.get("states", []):
+      if not control["name"] and "editable" not in control.get("states", []) and not control.get("trail"):
         continue
       entry = {**control, "role": ROLES.get(control["role"], control["role"])}
       self.entries[entry["n"]] = entry
@@ -159,12 +162,21 @@ class WebPilot(Pilot):
     lines = [line for raw in text.splitlines() if (line := " ".join(raw.split()))]
     names = {entry["name"] for entry in self.entries.values()}
     known, self.said = set(self.said), lines
-    fresh, size = [], 0
-    for line in dict.fromkeys(lines):
-      if line in known or line in names or size > 1200:
+    fresh, size, of = [], 0, None
+    for line in lines if not known else dict.fromkeys(lines):
+      if line in names:
+        of = line
         continue
-      fresh.append(line[:200])
-      size += len(line)
+      if line in known:
+        of = None
+        continue
+      if size > MOST_SAID:
+        fresh.append("and more: write read for all of it")
+        break
+      # What stands right behind a control's name is about it, as a price is, and says nothing without it.
+      fresh.append(f"{of}: {line[:200]}" if of else line[:200])
+      size += len(fresh[-1])
+      of = None
     return fresh
 
   def _look(self, title: str = "", page: dict | None = None) -> str:
@@ -267,17 +279,24 @@ class WebPilot(Pilot):
     if step.get("error"):
       raise ComputerError(step["error"])
     self.reads = self.reads + 1 if verb == "read" else 0
-    if self.reads > 1:
+    if self.reads > 1 and not self._changed():
       raise Repeated("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
     if verb == "window":
       raise ComputerError("This is a web page: work on it, or write open with an address")
     if verb == "read":
-      return "text:\n" + self._act("read", ["--limit", "8000"])["result"]["text"], False
+      self.read = self._act("read", ["--limit", "8000"])["result"]["text"]
+      self._fresh(0)
+      came = self._lines(set(self._take(self.unlisted)))[:60]  # what the page has drawn since it was listed
+      return "\n".join(["text:", self.read, *(["and these controls are new:", *came] if came else [])]), False
     if verb in ("open", "back"):
       return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
       found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
-      return "\n".join(self._lines(set(self._take(found)))) or f'no control on the page holds {_q(step["text"])}', False
+      if found:
+        return "\n".join(self._lines(set(self._take(found)))), False
+      wanted = step["text"].casefold()
+      said = [line for raw in self._text().splitlines() if wanted in (line := " ".join(raw.split())).casefold()]
+      return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:5])]), False
     if verb == "shop":
       found = self._act("shop", ["--", step["text"]])
       return found["text"] + ("\nwrite order N x 1 to take one of offer N to its checkout" if found["result"]["offers"] else ""), False
@@ -322,8 +341,14 @@ class WebPilot(Pilot):
       filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
       if note := filled["result"].get("note"):
         raise ComputerError(note)
-      self._fresh(n)
-      return f'{n} = {_q(step["text"])}', True
+      came = self._came(n, wait=entry["role"] == "combo box" and "editable" in states)
+      # A field that offers what fits what is typed there takes only one of those.
+      offered = [e for e in came if e["role"] in ("option", "menuitem", "link", "button") and begins(e["name"].casefold(), step["text"].casefold())]
+      if verb == "choose" and "editable" in states and (picked := [e for e in offered if _same(e["name"], step["text"])] or offered)[1:] == [] and picked:
+        self._act("press", [str(picked[0]["n"]), "--no-changes"])
+        self._fresh(n)
+        return f'{n} = {_q(picked[0]["name"])}', True
+      return "\n".join([f'{n} = {_q(step["text"])}', *self._lines({e["n"] for e in came})[:40]]), not came
     if verb == "buy":
       self.say("  waiting for your approval on the desktop")
       return self._told(self._act("press", [str(n), "--confirm", f'--about={step["text"]}']), entry,
@@ -333,12 +358,39 @@ class WebPilot(Pilot):
     args = [str(n)] + ([f'--text={step["text"]}', "--enter"] if verb == "enter" else [])
     return self._told(self._act("press", args), entry, key)
 
+  def _find(self, step: dict) -> dict:
+    try:
+      return super()._find(step)
+    except ComputerError:
+      self._fresh(0)
+      if not self._take(self.unlisted):  # what the page has drawn since it was listed
+        raise
+      return super()._find(step)
+
+  def _came(self, n: int, wait: bool = False) -> list:
+    """The controls that came with what was put in a field, such as what it offers for it. Those take a moment."""
+    until = time.monotonic() + (0.8 if wait else 0)
+    while True:
+      self._fresh(n)
+      if self.unlisted or time.monotonic() >= until:
+        return [self.entries[k] for k in self._take(self.unlisted)]
+      time.sleep(0.08)
+
+  def _changed(self) -> bool:
+    """Whether the page comes to say something else than when last read, as one does that is still at it."""
+    until = time.monotonic() + 2
+    while time.monotonic() < until:
+      if self._act("read", ["--limit", "8000"])["result"]["text"] != self.read:
+        return True
+      time.sleep(0.15)
+    return False
+
   def _fresh(self, n: int) -> dict | None:
     """A control as it reads now."""
     now = self.runner.run("controls", ["--all", "--limit", "5000"])
     controls = now["result"].get("controls", []) if now["ok"] else []
     self._take([c for c in controls if c["n"] in self.entries])
-    named = [c for c in controls if c["n"] not in self.entries and (c["name"] or "editable" in c.get("states", []))]
+    named = [c for c in controls if c["n"] not in self.entries and (c["name"] or c.get("trail") or "editable" in c.get("states", []))]
     self.unlisted = [] if self.partial else named
     return self.entries.get(n)
 

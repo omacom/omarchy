@@ -73,7 +73,33 @@
       const text = clean(get())
       if (text) return cut(text)
     }
+    return cut(clean(unlabelled(el)))
+  }
+
+  // What a control is called that its page gives no name to: an icon's own title, a field's id, and of a box to tick,
+  // the words it stands beside.
+  const unlabelled = el => {
+    const title = el.querySelector?.("svg title")?.textContent
+    if (clean(title)) return title
+    if (el.matches("select, textarea, input:not([type=checkbox], [type=radio])")) return el.id.replace(/[_-]+/g, " ")
+    if (!el.matches("input, [role=checkbox], [role=radio], [role=switch]")) return ""
+    for (let up = el.parentElement, n = 0; up && n < 4; up = up.parentElement, n++) {
+      if (up.querySelectorAll("input:not([type=hidden]), [role=checkbox], [role=radio], [role=switch]").length > 1) return ""
+      const said = clean(up.innerText)
+      if (said) return said.length <= 80 ? said : ""
+    }
     return ""
+  }
+
+  // Which row a control is of, where others have its name: the most of the page around it that holds none of them, by its
+  // heading, its link or its first words. The twins before and after it in the page are the nearest.
+  const row = (el, twins) => {
+    let around = null
+    for (let up = el.parentElement; up && up !== document.body && !twins.some(twin => up.contains(twin)); up = up.parentElement) around = up
+    if (!around) return ""
+    const own = name(el), first = [...around.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], th, a[href]")].map(e => clean(e.innerText))
+    const said = [...first, ...(around.innerText || "").split("\n").map(clean)].find(text => text && text !== own && /[\p{L}\p{N}]/u.test(text))
+    return said ? cut(said, 60).replace(/\|/g, "/") : ""
   }
 
   const value = el => {
@@ -124,7 +150,9 @@
     const r = el.getBoundingClientRect()
     if (r.width < 1 || r.height < 1) return null
     const style = getComputedStyle(el)
-    if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return null
+    if (style.visibility === "hidden" || style.display === "none") return null
+    // A box to tick is often drawn by something else under it, and is itself see-through but there to press.
+    if (Number(style.opacity) === 0 && !(r.width > 7 && r.height > 7 && el.matches("input[type=checkbox], input[type=radio]") && !el.labels.length)) return null
     return r
   }
 
@@ -286,7 +314,7 @@
       const wanted = find.toLowerCase(), whole = all || !!find || !!only
       let out = []
       let above = 0, below = 0, truncated = false
-      const seen = new Set()
+      const seen = new Set(), every = [], rest = []
       for (const el of controls(document)) {
         const r = box(stand(el))
         if (!r) continue
@@ -306,8 +334,22 @@
           continue
         }
         if (only && e.role !== only) continue
-        if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) continue
+        e.el = el
+        every.push(e)
+        if (wanted && !(e.name.toLowerCase().includes(wanted) || String(value(el) ?? "").toLowerCase().includes(wanted))) {
+          rest.push([el, inView])
+          continue
+        }
         out.push([el, inView])
+      }
+      const rows = new Map()
+      if (whole) {
+        const alike = new Map()
+        for (const e of every) alike.set(`${e.role}\n${e.name}`, [...(alike.get(`${e.role}\n${e.name}`) || []), e.el])
+        for (const twins of alike.values())
+          if (twins.length > 1) twins.forEach((el, n) => rows.set(el, row(el, [twins[n - 1], twins[n + 1]].filter(Boolean))))
+        // Found by the row it is in too, as the Delete beside what is looked for.
+        if (wanted) out.push(...rest.filter(([el]) => rows.get(el)?.toLowerCase().includes(wanted)))
       }
       // Of a page too long to list, what it is about, and only the start of the menus around it: a shop's closed
       // ones hold hundreds of links, which would leave no room for what it sells.
@@ -324,6 +366,7 @@
         if (!inView) d.offscreen = true
         const to = all && d.role === "link" && el.closest("a[href]")
         if (to) d.to = to.href
+        if (rows.get(el)) d.trail = [`row:${rows.get(el)}`]
         return d
       })
       return { ...window.__omarchy.page(), controls: out, above, below, truncated }
@@ -369,6 +412,8 @@
         const over = hit.closest(CONTROLS)
         // A picture and its caption that are one link twice, the one laid over the other.
         if (over?.matches("a[href]") && over.href === el.href && name(over) === name(el)) return { x, y, control: describe(el) }
+        // Or a form's button drawn twice.
+        if (over?.form && over.form === el.form && over.type === "submit" && el.type === "submit" && name(over) === name(el)) return { x, y, control: describe(el) }
         return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
       }
       return { x, y, control: describe(el) }
@@ -481,7 +526,15 @@
     settle: (quiet = 150, longest = 2000) => new Promise(done => {
       let timer
       // A page that says it is busy is still fetching or drawing what comes next, however quiet it is meanwhile.
-      const busy = () => !!document.querySelector("html[aria-busy=true], body[aria-busy=true], form[aria-busy=true]")
+      // So is one that keeps what it is about hidden until it is drawn, or shows where it is going to be.
+      const busy = () => {
+        if (document.querySelector("html[aria-busy=true], body[aria-busy=true], form[aria-busy=true]")) return true
+        if (state.idle) return false
+        const main = document.querySelector("main, [role=main]")
+        if (main && clean(main.textContent).length > 40 && !clean(main.innerText)) return true
+        return [...document.querySelectorAll("[aria-busy=true], [role=progressbar], [class*=skeleton i], [class*=spinner i], [class*=loading i]")]
+          .slice(0, 50).some(el => { const r = box(el); return r && r.bottom > 0 && r.top < innerHeight })
+      }
       const finish = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true) }
       const quieted = () => { if (!busy()) finish() }
       // What keeps changing in the same place is a clock or a banner that turns, and never ends.
@@ -491,7 +544,15 @@
       observer.observe(document, { subtree: true, childList: true, characterData: true,
         attributeFilter: ["class", "style", "hidden", "disabled", "open", "inert", "href", "aria-hidden", "aria-disabled", "aria-expanded", "aria-busy"] })
       timer = setTimeout(quieted, quiet)
-      let cap = setTimeout(() => busy() ? cap = setTimeout(finish, longest) : finish(), longest)
+      // One that still looks busy after that always does, and is not waited for again.
+      const patience = performance.now() + Math.max(2 * longest, 1500)
+      const over = () => {
+        if (!busy()) return finish()
+        if (performance.now() < patience) return cap = setTimeout(over, 60)
+        state.idle = true
+        finish()
+      }
+      let cap = setTimeout(over, longest)
     }),
   }
 })()

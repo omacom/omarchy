@@ -1365,6 +1365,29 @@ for entry, words in zip([e for e in pilot.entries.values() if e["name"] == "Subs
   except ComputerError as error:
     assert words in str(error), error
 
+# What is said of a thing is told with its name, and as often as it is said.
+def told(page):
+  html(page)
+  seen = webpilot.WebPilot(None, "x")
+  seen.begin()
+  return seen, seen.messages[1]["content"]
+_, seen = told("<div><a href=/a>Alma</a><p>$140</p><p>Pool</p></div><div><a href=/c>Cedar</a><p>$98</p><p>Pool</p></div>")
+assert "Alma: $140\nPool\nCedar: $98\nPool" in seen, seen
+# A control its page gives no name to has one by what it stands beside, and one of many says which row it is in.
+pilot, seen = told("".join(f"<li><input type=checkbox style='opacity:0;width:20px;height:20px'><b>{t}</b> <button><svg width=9 height=9><title>Trash</title></svg></button></li>" for t in ("Milk", "Bread"))
+                   + "<select id=sort_by><option>Name<option>Price</select>")
+assert 'check box "Bread" off' in seen and 'button "Trash" in "Bread"' in seen and 'combo box "sort by"' in seen, seen
+assert 'button "Trash" in "Milk"' in pilot._do(pilot._parse('find "milk"'))[0]
+# What comes late is there to use: a page still hidden, controls drawn after it was read, and what a field offers.
+_, seen = told("<main style='visibility:hidden'><h1>Plans for everyone, from small to large</h1><a href=/f>Choose Solo</a></main><footer>" + "<a href=/x>About</a>" * 6
+               + "</footer><script>setTimeout(() => document.querySelector('main').style.visibility = '', 500)</script>")
+assert "Choose Solo" in seen, seen
+pilot, seen = told("<p id=x>Welcome</p><label>City <input role=combobox oninput=\"setTimeout(() => o.innerHTML = '<div role=option onclick=&quot;c.textContent=this.textContent&quot;>Odense St.</div>', 200)\"></label><div id=o></div><p id=c></p>")
+assert pilot._do(pilot._parse('choose "City" = "Odense"'))[0].endswith('= "Odense St."'), pilot.entries
+assert run("read")["text"].splitlines()[-1] == "Odense St."
+browser.Tab(browser.Connection(start=False)).js("setTimeout(() => x.insertAdjacentHTML('afterend', '<button>Late</button>'), 0)")
+time.sleep(0.1)
+assert pilot._find(pilot._parse('press "Late"'))["name"] == "Late"
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="document.title='Paid'">Checkout</button></div>""")
