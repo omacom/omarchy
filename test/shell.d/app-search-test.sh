@@ -534,8 +534,9 @@ pass "runtime-enabled frecency persists merged history"
 # The fixture temporarily puts a directory in the file's place after loading.
 rm -f "$history"
 run_app_search_qml retry "the launcher encounters a real save failure"
-rmdir "$history"
-mv "$history.saved" "$history"
+# A missing file tells the running shell to clear history. Swap it back atomically.
+mv -T --exchange -- "$history.saved" "$history"
+rmdir "$history.saved"
 stop_app_search_qml
 [[ $(stat -c %a "$history") == 600 ]] || fail "new launcher history is private" "$(stat -c %a "$history")"
 pass "new launcher history is private"
