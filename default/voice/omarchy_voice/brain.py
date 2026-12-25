@@ -258,6 +258,21 @@ def _hypr_ok(proc: subprocess.CompletedProcess[str]) -> bool:
   return proc.returncode == 0 and not (proc.stdout or "").lstrip().startswith("error:")
 
 
+def _media_status(run: Callable[[list[str]], subprocess.CompletedProcess[str]]) -> str:
+  proc = run(["omarchy-shell", "media", "status"])
+  try:
+    status = json.loads(proc.stdout) if proc.returncode == 0 else {}
+  except ValueError:
+    status = {}
+  if not isinstance(status, dict):
+    status = {}
+  title = str(status.get("title") or "").strip()
+  artist = str(status.get("artist") or "").strip()
+  if not title:
+    return "Nothing is playing right now."
+  return f"Now playing {title} by {artist}." if artist else f"Now playing {title}."
+
+
 def _hypr_dispatch(
   runner: Callable[[list[str]], subprocess.CompletedProcess[str]],
   lua_expr: str,
@@ -2294,13 +2309,15 @@ _AUDIO_ACTIONS = {
   "up": (["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "10%+"], "Turned volume up."),
   "down": (["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "10%-"], "Turned volume down."),
 }
+# Calls of the media service of the shell. It controls the same player as the bar and the media keys.
+# The shell has no stop call, so stop pauses.
 _MEDIA_ACTIONS = {
-  "play_pause": ("play-pause", "Toggled playback."),
+  "play_pause": ("playPause", "Toggled playback."),
   "pause": ("pause", "Paused playback."),
   "play": ("play", "Resumed playback."),
   "next": ("next", "Skipped to the next track."),
   "previous": ("previous", "Back to the previous track."),
-  "stop": ("stop", "Stopped playback."),
+  "stop": ("pause", "Paused playback."),
 }
 _WINDOW_TOGGLES = {
   "fullscreen": ('hl.dsp.window.fullscreen({ mode = "fullscreen" })', ["fullscreen", "0"], "Toggled fullscreen."),
@@ -2423,12 +2440,12 @@ def execute_desktop_tool(
   if tool_name == "media_control":
     act = str(args.get("action") or "").lower()
     if act in _MEDIA_ACTIONS:
-      subcmd, msg = _MEDIA_ACTIONS[act]
-      return msg if run(["playerctl", subcmd]).returncode == 0 else "I couldn't control playback right now."
+      method, msg = _MEDIA_ACTIONS[act]
+      # The shell answers "unhandled" with exit status 0 when no player takes the call.
+      proc = run(["omarchy-shell", "media", method])
+      return msg if proc.returncode == 0 and proc.stdout.strip() == "ok" else "I couldn't control playback right now."
     if act == "status":
-      proc = run(["playerctl", "metadata", "--format", "{{ title }} by {{ artist }}"])
-      out = proc.stdout.strip()
-      return f"Now playing {out}." if proc.returncode == 0 and out and out != "by" else "Nothing is playing right now."
+      return _media_status(run)
     return None
 
   if tool_name == "window_action":

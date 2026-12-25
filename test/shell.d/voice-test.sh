@@ -554,7 +554,7 @@ try:
     "",
     agent_brain=FakeAgentBrain(),
     vision_brain=FakeLocalLLM(),
-    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")),
+    runner=lambda cmd: (router_ran.append(cmd) or subprocess.CompletedProcess(cmd, 0, stdout="ok" if cmd[:2] == ["omarchy-shell", "media"] else "", stderr="")),
     spawn=router_spawned.append,
     screen_capturer=lambda: b"\xff\xd8\xffJPG",
   )
@@ -565,7 +565,7 @@ try:
   assert "".join(rb.stream_reply("Search YouTube for PipeWire tutorial", [])) == "Searching YouTube for PipeWire tutorial."
   assert "youtube.com/results?search_query=PipeWire+tutorial" in router_spawned[-1][1]
   assert "".join(rb.stream_reply("Pause the music", [])) == "Toggled playback."
-  assert router_ran[-1] == ["playerctl", "play-pause"]
+  assert router_ran[-1] == ["omarchy-shell", "media", "playPause"]
   assert "".join(rb.stream_reply("Close this window", [])) == "Closed the window."
   assert router_ran[-1] == ["hyprctl", "dispatch", "hl.dsp.window.close()"]
   assert "".join(rb.stream_reply("Open Bluetooth settings", [])) == "Opening Bluetooth."
@@ -1756,11 +1756,20 @@ assert slow_p.played == 6, f"expected 6 played clauses, got {slow_p.played}"
 media_cmds = []
 def media_run(cmd):
   media_cmds.append(cmd)
-  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+  return subprocess.CompletedProcess(cmd, 0, stdout="ok" if cmd[:2] == ["omarchy-shell", "media"] else "", stderr="")
 assert try_local_reflex("Pause playback", runner=media_run, spawn=lambda _: None) == "Paused playback."
-assert media_cmds[-1] == ["playerctl", "pause"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "pause"]
 assert try_local_reflex("Resume music", runner=media_run, spawn=lambda _: None) == "Resumed playback."
-assert media_cmds[-1] == ["playerctl", "play"]
+assert media_cmds[-1] == ["omarchy-shell", "media", "play"]
+
+# The shell exits 0 when no player takes a call. Voice reads the track from the status JSON of the shell.
+no_player = lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout="unhandled", stderr="")
+assert execute_desktop_tool("media_control", {"action": "next"}, runner=no_player) == "I couldn't control playback right now."
+shell_status = lambda out: (lambda cmd: subprocess.CompletedProcess(cmd, 0, stdout=out, stderr=""))
+playing = json.dumps({"hasPlayer": True, "hasMedia": True, "playing": True, "title": "Undertow", "artist": "Hollow Coast"})
+assert execute_desktop_tool("media_control", {"action": "status"}, runner=shell_status(playing)) == "Now playing Undertow by Hollow Coast."
+nothing = json.dumps({"hasPlayer": False, "hasMedia": False, "playing": False, "title": "", "artist": ""})
+assert execute_desktop_tool("media_control", {"action": "status"}, runner=shell_status(nothing)) == "Nothing is playing right now."
 
 # Router without local LLM never hands low-confidence side-effect to unrestricted coding agent
 agent_only_brain = RoutedVoiceBrain(
