@@ -10,15 +10,18 @@ usage() {
 
 # Hyprland only accepts scales where the mode divides into whole logical
 # pixels (in 1/120 steps), so clean scales are divisors of gcd(w*120, h*120).
-# Round the scale up to the nearest clean value for the new mode.
+# Round the scale up to the nearest clean value for the new mode. With its
+# checks switched off Hyprland takes any scale, so only the 1/120 step is kept.
 clean_scale() {
-  awk -v scale="$1" -v width="$2" -v height="$3" '
+  awk -v scale="$1" -v width="$2" -v height="$3" -v checked="$SCALE_CHECKS" '
     function gcd(a, b, t) { while (b) { t = a % b; a = b; b = t } return a }
     BEGIN {
-      g = gcd(width * 120, height * 120)
       k = int(scale * 120 + 0.5)
-      if (k > g) k = g
-      while (g % k != 0) k++
+      if (checked) {
+        g = gcd(width * 120, height * 120)
+        if (k > g) k = g
+        while (g % k != 0) k++
+      }
       printf "%g\n", k / 120
     }'
 }
@@ -82,6 +85,11 @@ mode=$(jq -r --arg size "$size" --arg rate "$rate" '
 if [[ -z $mode ]]; then
   echo "$active_monitor does not support $1" >&2
   exit 1
+fi
+
+SCALE_CHECKS=1
+if [[ $(hyprctl -j getoption debug:disable_scale_checks 2>/dev/null | jq -r '.bool' 2>/dev/null) == "true" ]]; then
+  SCALE_CHECKS=0
 fi
 
 old_scale=$(jq -r '.scale' <<<"$monitor_info")

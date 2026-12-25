@@ -71,9 +71,11 @@ Panel {
     for (var i = 0; i < displays.length; i++) {
       var display = displays[i]
       if (!display || !display.name || !display.enabled || !(display.width > 0)) continue
+      // With Hyprland's debug:disable_scale_checks it takes every preset as it is.
+      var unchecked = display.disableScaleChecks === true
       // Matched here, on the plain arrays: once they're handed through a QML
       // property they're no longer ones Array.isArray accepts.
-      var scales = Model.availableScales(scalePresets, display.width, display.height)
+      var scales = Model.availableScales(scalePresets, display.width, display.height, unchecked)
       var resolutions = Model.resolutionOptions(display.availableModes, display.width, display.height)
       list.push({
         name: display.name,
@@ -84,7 +86,8 @@ Panel {
         height: display.height,
         current: display.width + "x" + display.height,
         scales: scales,
-        scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height),
+        scaleIndex: Model.matchingScaleIndex(scales, display.scale, display.width, display.height, unchecked),
+        uncheckedScales: unchecked,
         resolutions: resolutions.length > 1 ? resolutions : [],
         refreshes: Model.refreshOptions(display.availableModes, display.width, display.height),
         refreshRate: Number(display.refreshRate) || 0,
@@ -1466,7 +1469,7 @@ Panel {
     required property string scaleValue
     required property int scaleIndex
 
-    text: root.current ? Commons.I18n.formatNumber(Model.cleanScale(scaleValue, root.current.width, root.current.height)) + "x" : ""
+    text: root.current ? Commons.I18n.formatNumber(Model.cleanScale(scaleValue, root.current.width, root.current.height, root.current.uncheckedScales)) + "x" : ""
     fontSize: Style.font.caption
     foreground: root.bar.foreground
     fontFamily: root.bar.fontFamily

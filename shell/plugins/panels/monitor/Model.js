@@ -19,21 +19,28 @@ function gcd(a, b) {
   return a
 }
 
-function cleanScale(scale, width, height) {
+// The scale Hyprland ends up at for a requested one: the next that divides the
+// mode into whole logical pixels, in 1/120 steps. With unchecked, which is
+// Hyprland's debug:disable_scale_checks, it takes the scale as asked, so only
+// the 1/120 step is kept. bin/omarchy-hyprland-monitor-scaling and
+// bin/omarchy-hyprland-monitor-resolution do the same.
+function cleanScale(scale, width, height, unchecked) {
   var requested = Number(scale)
   var modeWidth = Number(width)
   var modeHeight = Number(height)
   if (!isFinite(requested) || !isFinite(modeWidth) || !isFinite(modeHeight)
       || requested <= 0 || modeWidth <= 0 || modeHeight <= 0) return ""
 
-  var divisor = gcd(Math.round(modeWidth * 120), Math.round(modeHeight * 120))
   var scaleUnits = Math.round(requested * 120)
-  if (scaleUnits > divisor) scaleUnits = divisor
-  while (divisor % scaleUnits !== 0) scaleUnits++
+  if (!unchecked) {
+    var divisor = gcd(Math.round(modeWidth * 120), Math.round(modeHeight * 120))
+    if (scaleUnits > divisor) scaleUnits = divisor
+    while (divisor % scaleUnits !== 0) scaleUnits++
+  }
   return normalizeScale(scaleUnits / 120)
 }
 
-function matchingScaleIndex(scales, currentScale, width, height) {
+function matchingScaleIndex(scales, currentScale, width, height, unchecked) {
   var current = Number(currentScale)
   if (!Array.isArray(scales) || !isFinite(current)) return -1
 
@@ -41,7 +48,7 @@ function matchingScaleIndex(scales, currentScale, width, height) {
   var bestDistance = Infinity
   var normalizedCurrent = normalizeScale(current)
   for (var i = 0; i < scales.length; i++) {
-    if (cleanScale(scales[i], width, height) !== normalizedCurrent) continue
+    if (cleanScale(scales[i], width, height, unchecked) !== normalizedCurrent) continue
 
     var distance = Math.abs(Number(scales[i]) - current)
     if (distance < bestDistance) {
@@ -52,13 +59,13 @@ function matchingScaleIndex(scales, currentScale, width, height) {
   return bestIndex
 }
 
-function availableScales(scales, width, height) {
+function availableScales(scales, width, height, unchecked) {
   if (!Array.isArray(scales) || Number(width) <= 0 || Number(height) <= 0) return scales || []
 
   var byEffectiveScale = {}
   for (var i = 0; i < scales.length; i++) {
     var requested = Number(scales[i])
-    var effective = Number(cleanScale(requested, width, height))
+    var effective = Number(cleanScale(requested, width, height, unchecked))
 
     if (!isFinite(requested) || !isFinite(effective)) continue
 
