@@ -11,7 +11,15 @@ if omarchy-pkg-missing reach; then
   omarchy-pkg-add reach
 fi
 
-systemctl --user enable --now reach.service
+# Reach requires a graphical session. --root=/ reads and writes unit files even without a user bus.
+state=$(systemctl --user --root=/ is-enabled reach.service 2>/dev/null || true)
+if [[ $state != "masked" && $state != "masked-runtime" ]]; then
+  if systemctl --user is-active --quiet graphical-session.target; then
+    systemctl --user enable --now reach.service
+  else
+    systemctl --user --root=/ enable reach.service
+  fi
+fi
 
 # Its bar icon stays hidden until Circle is up and another of your machines is
 # close by, so it can sit in every bar: before Network, or at the end of the
