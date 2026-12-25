@@ -75,7 +75,8 @@ Panel {
   readonly property string wifiStateKey: Model.wifiStateKey(wifiNetworkObjects)
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
-  property bool scanning: false
+  readonly property bool scanning: scanProc.running
+  property real lastScanAt: 0
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -360,7 +361,9 @@ Panel {
   // what makes the SUPER+CTRL+W keybind land here with navigation ready.
   onOpenedChanged: {
     if (opened) {
-      refresh(!(wifiDevice && wifiDevice.scannerEnabled))
+      // Every open scans, unless one finished a moment ago; cached rows show
+      // straight away either way.
+      refresh(Date.now() - lastScanAt > 4000)
       selectedIndex = wifiNetworks.length > 0 ? 0 : -1
       wifiActionFocused = false
       focusSection = hasCaptivePortal ? "portal" : (wifiNetworks.length > 0 ? "wifi" : "dns")
@@ -373,6 +376,7 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      scanProc.running = false
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -678,7 +682,10 @@ Panel {
     // reaches here from action completion, timeouts and construction.
     if (opened && wifiDevice) {
       if (scanWifi) {
-        scanning = true
+        // Ask NetworkManager for a fresh scan right away. The scanner itself
+        // is (re)enabled a frame later so the open animation isn't stalled by
+        // the AP flood.
+        startScan()
         setScannerEnabled(false)
         scanRestart.start()
       } else {
@@ -686,6 +693,12 @@ Panel {
       }
     }
     syncWifiNetworks()
+  }
+
+  function startScan() {
+    if (!wifiDevice || !Networking.wifiEnabled || scanProc.running) return
+    scanProc.command = ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "ifname", wifiDevice.name, "--rescan", "yes"]
+    scanProc.running = true
   }
 
   function formatHeaderSpeed(mbps) {
@@ -795,7 +808,6 @@ Panel {
   function syncWifiNetworks() {
     rebuildWifiRows()
     wifiStationAvailable = !!wifiDevice
-    scanning = false
   }
 
   function rebuildWifiRows() {
@@ -1174,16 +1186,18 @@ Panel {
     onTriggered: {
       if (root.opened && root.wifiDevice) {
         root.setScannerEnabled(true)
-        scanDone.start()
       }
     }
   }
 
-  Timer {
-    id: scanDone
-    interval: 1500
-    repeat: false
-    onTriggered: root.syncWifiNetworks()
+  // nmcli waits for updated scan results and handles retries and its timeout.
+  Process {
+    id: scanProc
+    onExited: function(exitCode, exitStatus) {
+      if (!root.opened) return
+      if (exitCode === 0 && exitStatus === 0) root.lastScanAt = Date.now()
+      root.syncWifiNetworks()
+    }
   }
 
   Process {
