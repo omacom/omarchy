@@ -687,7 +687,8 @@ watch_events() {
   last_layout_check=$(now_epoch)
   last_guard=$last_layout_check
   exec 3< <(socat -U - "UNIX-CONNECT:$socket" 2>/dev/null || true)
-  while true; do
+  # disable only removes the flag, so look for it between reads.
+  while sense_enabled; do
     event=""
     # Five seconds is short enough to notice a brief lock, and long enough
     # that the socket is not spun on. Flow, offers and layout samples stay
