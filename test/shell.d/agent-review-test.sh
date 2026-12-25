@@ -1,6 +1,9 @@
 #!/bin/bash
+
 set -euo pipefail
-source "$(dirname -- "${BASH_SOURCE[0]}")/base-test.sh"
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export CAPTURE="$tmp/capture" REVIEW_CWD="$tmp/cwd" MARKER="$tmp/external-diff-ran"
