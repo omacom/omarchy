@@ -142,3 +142,37 @@ if unshare --user --map-root-user --mount true 2>/dev/null; then
 else
   skip "read-only sysfs regression needs unprivileged mount namespaces"
 fi
+
+# x86 can load hid_asus while only asus_wmi exposes the Fn-lock parameter.
+cat >"$stub_bin/modinfo" <<'SH'
+#!/bin/bash
+if [[ ${TARGET_KERNEL_ONLY:-} == "1" ]]; then
+  [[ $* == "-p -k target-kernel hid_asus" ]] || exit 1
+  echo 'fnlock_default: (bool)'
+fi
+SH
+chmod +x "$stub_bin/modinfo"
+mkdir -p "$bare/asus_wmi/parameters"
+mv "$bare/hid_asus/parameters/fnlock_default" "$bare/asus_wmi/parameters/fnlock_default"
+rm -f "$conf"
+: >"$calls"
+sys_module="$bare" toprow fnkeys >/dev/null
+if grep -q 'options hid_asus fnlock_default=' "$conf" || [[ -s $calls ]]; then
+  fail "toprow skips an unsupported HID option and rebuild"
+fi
+[[ $(sys_module="$bare" toprow) == "fnkeys" ]] || fail "toprow reports the configured WMI mode"
+
+# Reapplying a setting must clean the boot image even with the keyboard unplugged.
+rmdir "$bare/hid_asus/parameters" "$bare/hid_asus"
+echo 'options hid_asus fnlock_default=1' >>"$conf"
+sys_module="$bare" toprow fnkeys >/dev/null
+sys_module="$bare" toprow fnkeys >/dev/null
+[[ $(<"$calls") == "rebuild" ]] || fail "toprow rebuilds to drop a stale HID option"
+! grep -q 'options hid_asus fnlock_default=' "$conf" || fail "toprow removes the stale HID option"
+pass "toprow ignores an unsupported HID option and cleans up a stale one"
+
+mkdir -p "$test_tmp/modules/target-kernel"
+echo linux-omarchy >"$test_tmp/modules/target-kernel/pkgbase"
+TARGET_KERNEL_ONLY=1 OMARCHY_KERNEL_MODULES_DIR="$test_tmp/modules" sys_module="$bare" toprow fnkeys --no-rebuild >/dev/null
+grep -qx 'options hid_asus fnlock_default=1' "$conf" || fail "toprow checks the installed kernel during setup"
+pass "toprow checks the installed kernel when the running kernel's modules are absent"
