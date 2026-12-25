@@ -97,7 +97,7 @@ PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   fail "image menu recovers thumbnails from stranded locks"
 (( $(awk 'END { print NR }' "$cache_dir/$cache_key.rows") == 3 )) ||
   fail "image menu rebuilds every row after cache invalidation"
-[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v4" ]] ||
+[[ $(head -n 1 "$cache_dir/$cache_key.signature") == "v5" ]] ||
   fail "image menu invalidates stale row caches"
 [[ ! -e $stale_tmp ]] ||
   fail "image menu clears partial thumbnails left by killed generators"
@@ -194,6 +194,37 @@ rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
 grep -Fxq "$images/one.png"$'\t'"$cache_dir/$hash.jpg" <<<"$rows" ||
   fail "image menu regenerates the thumbnail of an image overwritten in place"
 pass "image menu notices an image overwritten in place"
+
+# A still with a loop or intro gets its video and animated preview path as
+# extra columns; a direct video does too, while a plain still keeps two.
+live_images="$tmp/live-images"
+mkdir -p "$live_images/loops" "$live_images/intros"
+printf 'road' >"$live_images/road.png"
+printf 'loop' >"$live_images/loops/road.mp4"
+printf 'meadow' >"$live_images/meadow.png"
+printf 'intro' >"$live_images/intros/meadow.mp4"
+printf 'plain' >"$live_images/plain.png"
+rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --print-rows "$live_images")
+road_row=$(grep "^$live_images/road.png"$'\t' <<<"$rows")
+meadow_row=$(grep "^$live_images/meadow.png"$'\t' <<<"$rows")
+plain_row=$(grep "^$live_images/plain.png"$'\t' <<<"$rows")
+IFS=$'\t' read -r road_image road_thumb road_live road_preview <<<"$road_row"
+IFS=$'\t' read -r meadow_image meadow_thumb meadow_live meadow_preview <<<"$meadow_row"
+IFS=$'\t' read -r plain_image plain_thumb plain_live plain_preview <<<"$plain_row"
+[[ $road_live == "$live_images/loops/road.mp4" && $road_preview == "$cache_dir/"*.webp ]] ||
+  fail "image menu marks a looped still with its loop and preview path" "$road_row"
+[[ $meadow_live == "$live_images/intros/meadow.mp4" && $meadow_preview == "$cache_dir/"*.webp ]] ||
+  fail "image menu falls back to a still's intro when it has no loop" "$meadow_row"
+[[ -z ${plain_live:-} && -z ${plain_preview:-} ]] ||
+  fail "image menu leaves a plain still without live columns" "$plain_row"
+rm "$live_images/loops/road.mp4"
+rows=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-menu-images" --print-rows "$live_images")
+road_row=$(grep "^$live_images/road.png"$'\t' <<<"$rows")
+IFS=$'\t' read -r road_image road_thumb road_live road_preview <<<"$road_row"
+[[ -z ${road_live:-} ]] && pass "image menu refreshes live columns when a companion video changes" ||
+  fail "image menu refreshes live columns when a companion video changes" "$road_row"
 
 bg_home="$tmp/bg-home"
 bg_bin="$tmp/bg-bin"

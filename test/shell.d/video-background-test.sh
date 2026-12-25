@@ -144,6 +144,29 @@ grep -Fqx "$still_backgrounds/plain.png"$'\t'"$still_backgrounds/plain.png" <<<"
   fail "direct picker falls back to original still image when cache is empty" "$empty_still_rows"
 pass "direct picker handles legacy thumbnails, backslash paths, and empty caches"
 
+# The picker asks for a small animated WebP when the selected background is
+# live; an existing preview is reused without running ffmpeg again.
+live_tmp="$test_tmp/live-preview"
+mkdir -p "$live_tmp/bin"
+cat >"$live_tmp/bin/ffmpeg" <<'SH'
+#!/bin/bash
+printf 'called\n' >>"$FFMPEG_CALLS"
+printf 'animated preview\n' >"${@: -1}"
+SH
+chmod +x "$live_tmp/bin/ffmpeg"
+preview="$live_tmp/preview.webp"
+preview_source="$test_tmp/backgrounds/sample.mp4"
+PATH="$live_tmp/bin:$PATH" FFMPEG_CALLS="$live_tmp/calls" \
+  "$ROOT/shell/plugins/image-picker/live-preview.sh" "$preview_source" "$preview" ||
+  fail "live preview generator creates an animated preview"
+[[ -s $preview ]] || fail "live preview generator writes its output"
+PATH="$live_tmp/bin:$PATH" FFMPEG_CALLS="$live_tmp/calls" \
+  "$ROOT/shell/plugins/image-picker/live-preview.sh" "$preview_source" "$preview" ||
+  fail "live preview generator reuses an existing preview"
+(( $(wc -l <"$live_tmp/calls") == 1 )) ||
+  fail "live preview generator skips ffmpeg when the cached preview exists"
+pass "live preview generator caches an animated WebP per video"
+
 # Qt Multimedia ships for building apps; the shell itself plays video through OWE.
 if grep -rqs 'import QtMultimedia' "$ROOT/shell"; then
   fail "Qt Multimedia is no longer needed by the shell"

@@ -125,8 +125,8 @@ cache_key=$(printf '%s' "$image_dirs_env" | md5sum | cut -d ' ' -f 1)
 rows_cache_file="$cache_dir/$cache_key.rows"
 rows_signature_file="$cache_dir/$cache_key.signature"
 rows_fast_signature_file="$cache_dir/$cache_key.fast-signature"
-rows_signature="v4"$'\n'
-rows_fast_signature="v4"$'\n'
+rows_signature="v5"$'\n'
+rows_fast_signature="v5"$'\n'
 rows_cacheable=true
 rows_cache_hit=false
 image_files=()
@@ -136,8 +136,14 @@ index_loaded=false
 
 # Each file's size and mtime, not just the directory's: overwriting an image in
 # place leaves the directory untouched. One find per directory keeps it cheap.
+# loops/ and intros/ feed the live badge and preview, so they are tracked too.
 for dir in "${image_dirs[@]}"; do
-  [[ -d $dir ]] && rows_fast_signature+="$dir"$'\n'"$(find -L "$dir" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)"$'\n'
+  if [[ -d $dir ]]; then
+    rows_fast_signature+="$dir"$'\n'"$(find -L "$dir" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)"$'\n'
+    for sub in loops intros; do
+      [[ -d $dir/$sub ]] && rows_fast_signature+="$dir/$sub"$'\n'"$(find -L "$dir/$sub" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)"$'\n'
+    done
+  fi
 done
 
 if [[ -f $rows_cache_file && -f $rows_fast_signature_file ]] && cmp -s "$rows_fast_signature_file" <(printf '%s' "$rows_fast_signature"); then
@@ -147,6 +153,9 @@ else
   for dir in "${image_dirs[@]}"; do
     if [[ -d $dir ]]; then
       rows_signature+="$dir:$(stat -Lc '%Y' "$dir")"$'\n'
+      for sub in loops intros; do
+        [[ -d $dir/$sub ]] && rows_signature+="$dir/$sub"$'\n'"$(find -L "$dir/$sub" -maxdepth 1 -type f -printf '%f:%s:%T@\n' 2>/dev/null)"$'\n'
+      done
 
       while IFS= read -r -d '' entry; do
         image=${entry%$'\t'*}
@@ -164,6 +173,46 @@ fi
 
 is_video_path() {
   [[ ${1,,} =~ \.(mp4|m4v|mov|webm|mkv|avi)$ ]]
+}
+
+# A direct video is live itself; a still is live when it has a sibling loop or
+# intro. Prefer the loop because it repeats seamlessly in the picker.
+live_video_for() {
+  local image=$1 dir base stem kind ext
+
+  if is_video_path "$image"; then
+    printf '%s\n' "$image"
+    return 0
+  fi
+
+  dir=${image%/*}
+  base=${image##*/}
+  stem=${base%.*}
+  for kind in loops intros; do
+    for ext in mp4 m4v mov webm mkv avi; do
+      if [[ -f $dir/$kind/$stem.$ext ]]; then
+        printf '%s\n' "$dir/$kind/$stem.$ext"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+# The animated preview shares the thumbnail cache's hash namespace, so a media
+# edit invalidates both. The preview itself is generated on selection.
+live_preview_for() {
+  local media=$1 signature hash
+
+  signature=$(stat -Lc '%s:%Y' "$media" 2>/dev/null) || return 1
+  hash="${index_hashes["$media"$'\t'"$signature"]:-}"
+  if [[ -z $hash ]]; then
+    hash=$(printf '%s\t%s' "$media" "$signature" | md5sum)
+    hash=${hash%% *}
+    index_hashes["$media"$'\t'"$signature"]="$hash"
+    printf '%s\t%s\t%s\n' "$media" "$signature" "$hash" >>"$index_file"
+  fi
+  printf '%s/%s.webp\n' "$cache_dir" "$hash"
 }
 
 generate_thumbnail() {
@@ -355,10 +404,17 @@ elif [[ $rows_cache_hit != true ]]; then
       rows_cacheable=false
     fi
 
+    row="$image"$'\t'"$thumbnail"
+    live_video=$(live_video_for "$image" || true)
+    if [[ -n $live_video ]]; then
+      live_preview=$(live_preview_for "$live_video" || true)
+      [[ -z $live_preview ]] || row+=$'\t'"$live_video"$'\t'"$live_preview"
+    fi
+
     if [[ -z $rows ]]; then
-      rows="$image"$'\t'"$thumbnail"
+      rows="$row"
     else
-      rows+=$'\n'"$image"$'\t'"$thumbnail"
+      rows+=$'\n'"$row"
     fi
   done
 
@@ -366,16 +422,18 @@ elif [[ $rows_cache_hit != true ]]; then
 
   if [[ -s $pending_file || -s $pending_video_file ]]; then
     pruned=""
-    while IFS=$'\t' read -r row_image row_thumbnail; do
+    while IFS=$'\t' read -r row_image row_thumbnail row_live row_preview; do
       if [[ ! -e $row_thumbnail ]]; then
         rows_cacheable=false
         continue
       fi
 
+      row="$row_image"$'\t'"$row_thumbnail"
+      [[ -z $row_live || -z $row_preview ]] || row+=$'\t'"$row_live"$'\t'"$row_preview"
       if [[ -z $pruned ]]; then
-        pruned="$row_image"$'\t'"$row_thumbnail"
+        pruned="$row"
       else
-        pruned+=$'\n'"$row_image"$'\t'"$row_thumbnail"
+        pruned+=$'\n'"$row"
       fi
     done <<<"$rows"
     rows="$pruned"

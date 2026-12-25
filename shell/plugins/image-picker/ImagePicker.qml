@@ -48,6 +48,11 @@ Item {
   property bool backgroundOpenPending: false
   property int backgroundRowsGeneration: 0
   property string currentBackgroundPath: ""
+  // preview path -> true/false once live-preview.sh has tried it.
+  property var livePreviewReady: ({})
+  property var livePreviewFailed: ({})
+  // preview path -> true while a rejected load is being retried once.
+  property var livePreviewRetried: ({})
   property string initialBackgroundSelection: ""
   property var extraThemeNames: []
   property var stockThemeNames: []
@@ -79,7 +84,14 @@ Item {
 
   onOpenedChanged: {
     disarmPointer()
-    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
+    if (!opened) {
+      livePreviewTimer.stop()
+      layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false
+    } else {
+      livePreviewFailed = ({})
+      livePreviewRetried = ({})
+      livePreviewTimer.restart()
+    }
   }
   onDeleteConfirmOpenChanged: disarmPointer()
 
@@ -383,14 +395,97 @@ Item {
   }
 
   property var imageArray: []
-  onImageArrayChanged: disarmPointer()
+  onImageArrayChanged: {
+    disarmPointer()
+    livePreviewTimer.restart()
+  }
   readonly property var matchingImageIndices: ImagePickerModel.matchingIndices(imageArray, filterText)
   onMatchingImageIndicesChanged: updateVisibleItems()
   onSelectedIndexChanged: {
     updateVisibleItems()
     introPrepareTimer.restart()
+    livePreviewTimer.restart()
   }
   onThemeModeChanged: if (themeMode) introPrepareTimer.restart()
+  onBackgroundModeChanged: if (backgroundMode) livePreviewTimer.restart()
+
+  Connections {
+    target: Style
+    function onReduceMotionChanged() {
+      if (!Style.reduceMotion) livePreviewTimer.restart()
+    }
+  }
+
+  function prepareLivePreview() {
+    if (!root.opened || !root.backgroundMode || Style.reduceMotion) return
+    var data = root.imageArray[root.selectedIndex]
+    var preview = data ? String(data.livePreviewPath || "") : ""
+    var source = data ? String(data.livePath || "") : ""
+    if (!preview || !source || root.livePreviewReady[preview] || root.livePreviewFailed[preview]) return
+    if (livePreviewProc.running) return
+    livePreviewProc.preview = preview
+    livePreviewProc.command = [root.scriptPath("live-preview.sh"), source, preview]
+    livePreviewProc.running = true
+  }
+
+  // The cached preview can disappear between selections (or while the picker
+  // is closed). Drop the stale ready flag so prepareLivePreview runs the
+  // helper again and the new file is picked up when it has been regenerated.
+  // Retry only once: a nonempty file that cannot be decoded is returned by
+  // the helper unchanged, so a second error must stop instead of looping.
+  function invalidateLivePreview(preview) {
+    if (!preview || root.livePreviewReady[preview] !== true) return
+    var ready = {}
+    for (var r in root.livePreviewReady) if (r !== preview) ready[r] = true
+    root.livePreviewReady = ready
+    if (root.livePreviewRetried[preview]) {
+      var failed = {}
+      for (var f in root.livePreviewFailed) failed[f] = true
+      failed[preview] = true
+      root.livePreviewFailed = failed
+      return
+    }
+    var retried = {}
+    for (var t in root.livePreviewRetried) retried[t] = true
+    retried[preview] = true
+    root.livePreviewRetried = retried
+    livePreviewTimer.restart()
+  }
+
+  function clearLivePreviewRetry(preview) {
+    if (!preview || !root.livePreviewRetried[preview]) return
+    var retried = {}
+    for (var r in root.livePreviewRetried) if (r !== preview) retried[r] = true
+    root.livePreviewRetried = retried
+  }
+
+  Timer {
+    id: livePreviewTimer
+    interval: 75
+    onTriggered: root.prepareLivePreview()
+  }
+
+  Process {
+    id: livePreviewProc
+    property string preview: ""
+    onExited: function(exitCode) {
+      if (preview) {
+        if (exitCode === 0) {
+          var ready = {}
+          for (var r in root.livePreviewReady) ready[r] = true
+          ready[preview] = true
+          root.livePreviewReady = ready
+        } else {
+          var failed = {}
+          for (var f in root.livePreviewFailed) failed[f] = true
+          failed[preview] = true
+          root.livePreviewFailed = failed
+        }
+        preview = ""
+      }
+      root.prepareLivePreview()
+    }
+  }
 
   Timer {
     id: introPrepareTimer
@@ -930,6 +1025,11 @@ Item {
               readonly property string filePath: imageData ? imageData.filePath : ""
               readonly property string fileName: imageData ? imageData.fileName : ""
               readonly property string thumbnailPath: imageData ? imageData.thumbnailPath : ""
+              readonly property string livePath: imageData ? String(imageData.livePath || "") : ""
+              readonly property string livePreviewPath: imageData ? String(imageData.livePreviewPath || "") : ""
+              readonly property bool live: root.backgroundMode && livePath !== ""
+              readonly property bool liveReady: live && livePreviewPath !== "" && root.livePreviewReady[livePreviewPath] === true
+              readonly property bool liveVisible: root.opened && root.backgroundMode && imageIndex === root.selectedIndex && liveReady && !Style.reduceMotion
 
               readonly property bool selected: imageIndex === root.selectedIndex
               readonly property bool previewReady: image.status === Image.Ready || image.status === Image.Error
@@ -1007,6 +1107,25 @@ Item {
                   onStatusChanged: if (item.selected && (status === Image.Ready || status === Image.Error)) root.neighborImagesEnabled = true
                 }
 
+                AnimatedImage {
+                  id: livePreview
+                  anchors.fill: parent
+                  visible: item.liveVisible
+                  source: item.liveVisible && previewHold.held ? Util.fileUrl(item.livePreviewPath) : ""
+                  playing: item.liveVisible
+                  fillMode: Image.PreserveAspectCrop
+                  asynchronous: true
+                  cache: false
+                  smooth: true
+                  opacity: status === Image.Ready ? 1 : 0
+                  onStatusChanged: {
+                    if (status === Image.Ready && item.liveReady)
+                      root.clearLivePreviewRetry(item.livePreviewPath)
+                    else if (status === Image.Error && item.liveReady)
+                      Qt.callLater(function() { root.invalidateLivePreview(item.livePreviewPath) })
+                  }
+                }
+
                 Rectangle {
                   anchors.fill: parent
                   color: Util.alpha(root.dimColor, item.selected ? 0 : 0.42)
@@ -1026,6 +1145,32 @@ Item {
                   PathLine { x: item.bottomRight; y: item.height }
                   PathLine { x: item.bottomLeft; y: item.height }
                   PathLine { x: item.topLeft; y: 0 }
+                }
+              }
+
+              Rectangle {
+                id: liveBadge
+                visible: item.live
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: item.selected ? 14 : 8
+                anchors.rightMargin: item.selected ? 16 : 8
+                width: liveBadgeText.implicitWidth + (item.selected ? 14 : 10)
+                height: item.selected ? 22 : 15
+                radius: height / 2
+                color: Util.alpha(root.dimColor, 0.82)
+                border.width: 1
+                border.color: Util.alpha(root.foreground, 0.7)
+
+                Text {
+                  id: liveBadgeText
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: "LIVE"
+                  color: root.foreground
+                  font.family: Style.font.family
+                  font.pixelSize: item.selected ? Style.font.caption : 8
+                  font.weight: Font.DemiBold
                 }
               }
 
