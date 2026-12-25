@@ -98,7 +98,8 @@ pass "a screensaver made here, installed from elsewhere, or changed since it was
 # With the real git: one made here and put under git to be shared has nothing
 # to pull from yet.
 git init -q "$screensavers/mine"
-PATH="$ROOT/bin:$PATH" HOME="$home" omarchy-screensaver-update >"$test_tmp/out" 2>&1 || true
+PATH="$ROOT/bin:$PATH" HOME="$home" omarchy-screensaver-update >"$test_tmp/out" 2>&1 ||
+  fail "omarchy-screensaver-update has nothing to fail on in a screensaver made here" "$(cat "$test_tmp/out")"
 if grep -q "mine" "$test_tmp/out"; then
   fail "omarchy-screensaver-update leaves a screensaver made here alone" "$(cat "$test_tmp/out")"
 fi
