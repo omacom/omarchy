@@ -1123,14 +1123,36 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
   fi
   kill "$session"; wait "$session" 2>/dev/null || true
 
+  # Another HOME can have its own login or link back to the primary's.
+  other="$test_tmp/other-home"
+  mkdir -p "$other/.codex"
+  ln -s "$HOME/.codex/auth.json" "$other/.codex/auth.json"
+  (HOME="$other" exec -a codex sleep 30) &
+  session=$!
+  trap 'kill "$session" 2>/dev/null || true; wait "$session" 2>/dev/null || true' EXIT
+  for _ in {1..100}; do
+    [[ $(tr '\0' ' ' </proc/$session/cmdline 2>/dev/null) == "codex 30 " ]] && break
+    sleep 0.05
+  done
+  [[ $(tr '\0' ' ' </proc/$session/cmdline 2>/dev/null) == "codex 30 " ]] || fail "the stand-in Codex never started"
+  if omarchy-agent-account-remove codex main </dev/null >/dev/null 2>&1; then
+    fail "a session sharing the primary login through a symlink blocks replacing it"
+  fi
+  unlink "$other/.codex/auth.json"
+  echo '{}' >"$other/.codex/auth.json"
+
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
-  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
+  STATE="$ROOT/bin/omarchy-agent-account-state" SESSION="$session" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
 import importlib.machinery, importlib.util, json, os
 loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
 spec = importlib.util.spec_from_loader(loader.name, loader)
 state = importlib.util.module_from_spec(spec)
 loader.exec_module(state)
+
+session = int(os.environ["SESSION"])
+os.kill(session, 0)
+assert session not in state.primary_users("codex"), "a Codex session with a separate login counts as primary"
 
 def broken_save(provider, registry):
   raise OSError("disk full")

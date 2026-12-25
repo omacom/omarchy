@@ -809,11 +809,12 @@ def home_users(provider: str, home: Path) -> list[int]:
   return users
 
 
-# The CLI's processes started as the primary, which name no home: they're
-# found by the program they run instead.
+# Without a provider-specific override the CLI uses its own HOME, which
+# needn't be ours. Different homes can still link to the same login.
 def primary_users(provider: str) -> list[int]:
   wanted = f"{PROVIDERS[provider]['home_env']}=".encode()
-  # Every process has a HOME: an agy uses the seated sign-in when it's ours.
+  primary = primary_home(provider)
+  # Gemini uses the seated sign-in when it runs under our HOME.
   own_home = f"HOME={Path.home()}".encode()
   users = []
   for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
@@ -832,6 +833,15 @@ def primary_users(provider: str) -> list[int]:
         continue
     elif any(entry.startswith(wanted) and len(entry) > len(wanted) for entry in entries):
       continue
+    elif provider in LOGIN_FILES:
+      home = next((os.fsdecode(entry[5:]) for entry in entries if entry.startswith(b"HOME=")), "")
+      if os.path.isabs(home):
+        other = Path(home) / f".{provider}"
+        try:
+          if all(not (primary / name).samefile(other / name) for name in LOGIN_FILES[provider]):
+            continue
+        except OSError:
+          pass  # Keep protecting the login when we can't tell.
     users.append(pid)
   return users
 
