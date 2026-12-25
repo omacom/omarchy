@@ -40,7 +40,6 @@ Panel {
   property bool cursorActive: false
 
   readonly property bool active: _desired === -1 ? running : _desired === 1
-  readonly property bool busy: controlProc.running
   readonly property var tiles: Model.tiles(screens, me, peers, connected)
   readonly property int nearby: Model.nearbyCount(peers)
   readonly property var addList: Model.addable(screens, me, peers)
@@ -136,10 +135,8 @@ Panel {
   function applyStatus(raw) {
     var s = Model.parseStatus(raw)
     if (!s.ok) return
-    // Only an installed Reach writes the file; systemd has the final word on open.
-    available = true
-    // Reach wrote it, so it's running unless systemd says otherwise on open.
-    if (!opened) running = true
+    // A new row while off can mean an external start or a stale file.
+    if (!running && !activeProc.running) activeProc.running = true
     me = s.me
     circleUp = s.circleUp
     if (JSON.stringify(s.screens) !== JSON.stringify(screens)) screens = s.screens
@@ -153,19 +150,19 @@ Panel {
   // Ask systemd first, then toggle: right after login, or once the panel has
   // been closed a while, what the panel last saw may be stale or missing.
   function toggleReach() {
-    if (busy) return
+    if (isBusy()) return
     _pendingToggle = true
     refresh()
   }
 
   function applyToggle() {
-    if (!available || busy) return
+    if (!available || isBusy()) return
     var on = !active
     run(["systemctl", "--user", on ? "enable" : "disable", "--now", "reach.service"], on ? 1 : 0)
   }
 
   function arrange(row) {
-    if (!arranging || busy || JSON.stringify(row) === JSON.stringify(screens)) return
+    if (!arranging || isBusy() || JSON.stringify(row) === JSON.stringify(screens)) return
     // Draw the new row right away; the refresh after the command confirms it.
     screens = row
     run(["reach", "arrange"].concat(row), -1)
@@ -174,6 +171,17 @@ Panel {
   function place(name, side) { arrange(Model.place(screens, me, name, side)) }
   function remove(name) { arrange(Model.remove(screens, me, name)) }
   function moveTo(name, index) { arrange(Model.moveTo(screens, me, name, index)) }
+
+  function isBusy() { return controlProc.running || editProc.running }
+
+  function editRow(name, side) {
+    if (isBusy() || _pendingToggle) return "busy"
+    if (!arranging) { refresh(); return "try again" }
+    editProc.machine = name
+    editProc.side = side
+    editProc.running = true
+    return "queued"
+  }
 
   function nudgeSelected(dx) {
     var tile = selectedTile()
@@ -220,14 +228,10 @@ Panel {
     // `omarchy-shell omarchy.reach place laptop left`, `... unplace laptop`.
     function place(name: string, side: string): string {
       if (side !== "left" && side !== "right") return "side must be left or right"
-      if (!root.arranging) { root.refresh(); return "try again" }
-      root.place(name, side)
-      return "ok"
+      return root.editRow(name, side)
     }
     function unplace(name: string): string {
-      if (!root.arranging) { root.refresh(); return "try again" }
-      root.remove(name)
-      return "ok"
+      return root.editRow(name, "")
     }
   }
 
@@ -264,6 +268,23 @@ Panel {
         root._pendingToggle = false
         root.applyToggle()
       }
+    }
+  }
+
+  // A peer can change the saved row before the file watcher catches up.
+  Process {
+    id: editProc
+    property string machine
+    property string side
+    command: ["bash", "-c", "systemctl --user is-active --quiet reach.service && exec reach status --json"]
+    stdout: StdioCollector { id: editOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      var row = Model.parseStatus(editOut.text)
+      if (exitCode !== 0 || !row.ok) { root.refresh(); return }
+      root.me = row.me
+      root.screens = row.screens
+      if (side === "") root.remove(machine)
+      else root.place(machine, side)
     }
   }
 
@@ -351,7 +372,7 @@ Panel {
               id: powerSwitch
               visible: root.available
               checked: root.active
-              busy: root.busy
+              busy: root.isBusy()
               hasCursor: root.cursorActive && root.focusSection === "header"
               foreground: hero.foreground
               onHovered: function(on) { if (on) { root.cursorActive = true; root.focusSection = "header" } }
@@ -587,14 +608,14 @@ Panel {
           foreground: root.foreground
           hoverColor: root.bar ? root.bar.urgent : Commons.Color.urgent
           fontFamily: root.fontFamily
-          enabled: !root.busy
+          enabled: !root.isBusy()
           onHovered: function(on) { hot = on }
           onClicked: root.remove(tile.modelData.name)
         }
 
         MouseArea {
           id: tileMouse
-          readonly property bool canDrag: map.count > 1 && !root.busy
+          readonly property bool canDrag: map.count > 1 && !root.isBusy()
           anchors.fill: parent
           z: -1
           hoverEnabled: true
@@ -698,7 +719,7 @@ Panel {
           tooltipText: Commons.I18n.t("reach.addLeft")
           foreground: root.foreground
           fontFamily: root.fontFamily
-          enabled: !root.busy
+          enabled: !root.isBusy()
           onClicked: root.place(addRow.peer.name, "left")
         }
 
@@ -707,7 +728,7 @@ Panel {
           tooltipText: Commons.I18n.t("reach.addRight")
           foreground: root.foreground
           fontFamily: root.fontFamily
-          enabled: !root.busy
+          enabled: !root.isBusy()
           onClicked: root.place(addRow.peer.name, "right")
         }
       }

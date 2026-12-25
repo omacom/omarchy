@@ -23,7 +23,7 @@ Inside the panel:
 - `r`: refresh
 - `esc`: close
 
-From a script: `omarchy-shell omarchy.reach place <machine> left|right` and `omarchy-shell omarchy.reach unplace <machine>`.
+Scripts can use `omarchy-shell omarchy.reach place <machine> left|right` and `omarchy-shell omarchy.reach unplace <machine>`. A `queued` reply means the panel will check the service and read the latest saved row before applying the edit. A `busy` or `try again` reply means the panel did not queue the edit.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ From a script: `omarchy-shell omarchy.reach place <machine> left|right` and `oma
 
 ## State
 
-Reach keeps `$XDG_RUNTIME_DIR/reach.json` current: the row, the machines it's connected to, and your Circle machines, marking the ones close by (on one of this machine's own networks). The panel watches that file, so a hidden icon runs nothing. Opening the panel, or right-clicking its icon, asks systemd whether Reach is installed and running, since the file stays behind when it's turned off and is gone after a reboot.
+Reach records the row, connections and nearby Circle machines on local networks in `$XDG_RUNTIME_DIR/reach.json`. The panel watches that file without polling. It asks systemd whether Reach is installed and running when a row loads while Reach appears off, when you open the panel and when you right-click its icon. The file stays behind when Reach stops and disappears on reboot.
 
 ## In the bar
 
