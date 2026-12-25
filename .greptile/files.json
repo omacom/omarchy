@@ -191,6 +191,18 @@
       ]
     },
     {
+      "path": "docs/framework16-speaker-volume.md",
+      "description": "Framework 16 Ryzen AI 300 software volume, hardware gain initialization, UCM route preservation and the settings-package shipping dependency",
+      "scope": [
+        "bin/omarchy-apply-framework16-speaker-levels",
+        "default/systemd/user/omarchy-framework16-speaker-levels.service",
+        "default/wireplumber/wireplumber.conf.d/framework16-ai300-soft-mixer.conf",
+        "install/user/hardware/framework/fix-f16-ai300-speaker-volume.sh",
+        "migrations/1791044739.sh",
+        "test/shell.d/audio-pactl-test.sh"
+      ]
+    },
+    {
       "path": "docs/input-methods.md",
       "description": "Input method setup for CJK languages",
       "scope": [
