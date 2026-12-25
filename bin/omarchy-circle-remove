@@ -68,7 +68,8 @@ REMOVED_AT=$(jq -r --arg s "$SLUG" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"
 # Its access goes first, so keep what it takes to reach it once more.
 FAREWELL=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/remove.XXXXXX")
 trap 'rm -rf -- "$FAREWELL"' EXIT
-cp "$CIRCLE_SSH_CONFIG" "$CIRCLE_KNOWN_HOSTS" "$FAREWELL/" 2>/dev/null || true
+sed "s|$CIRCLE_KNOWN_HOSTS|$FAREWELL/known_hosts|" "$CIRCLE_SSH_CONFIG" >"$FAREWELL/ssh_config" 2>/dev/null || true
+cp "$CIRCLE_CONFIG" "$CIRCLE_KNOWN_HOSTS" "$FAREWELL/" 2>/dev/null || true
 
 circle_change --arg hk "$HOST_KEY" --argjson at "$REMOVED_AT" '
   .removed[$hk] = $at
@@ -77,17 +78,18 @@ circle_change --arg hk "$HOST_KEY" --argjson at "$REMOVED_AT" '
 # failure can have left an older key of its behind, too.
 # The others take back its access even if that fails here.
 (
-  CIRCLE_SSH_CONFIG="$FAREWELL/ssh_config"
-  circle_send_removal "$SLUG" "$HOST_KEY" "$REMOVED_AT" -o UserKnownHostsFile="$FAREWELL/known_hosts"
+  CIRCLE_SSH_CONFIG="$FAREWELL/ssh_config" CIRCLE_CONFIG="$FAREWELL/circle.json"
+  circle_send_removal "$SLUG" "$HOST_KEY" "$REMOVED_AT"
 ) &
 told=$!
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 knows=1
 wait "$told" || knows=0
 current_key=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
-if circle_authorized_entries | awk -F'\t' -v tag="circle:$SLUG" -v key="$current_key" '$1 == tag && $2 != key { found = 1 } END { exit !found }'; then
-  echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key is still in ~/.ssh/authorized_keys." >&2
-  echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
+if ! entries=$(circle_authorized_entries) ||
+  awk -F'\t' -v tag="circle:$SLUG" -v key="$current_key" '$1 == tag && $2 != key { found = 1 } END { exit !found }' <<<"$entries"; then
+  echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key could still be in ~/.ssh/authorized_keys." >&2
+  echo "Check that the file can be read and written, then run 'omarchy circle refresh'." >&2
   exit 1
 fi
 

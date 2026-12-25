@@ -9,6 +9,7 @@ set -euo pipefail
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 BUILTIN_DIR="$OMARCHY_PATH/default/circle/plugins"
+# Where packages install theirs, also when Omarchy itself runs from a checkout.
 SYSTEM_DIR="${OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR:-/usr/share/omarchy/circle/plugins}"
 USER_DIR="$CIRCLE_DIR/plugins"
 
