@@ -729,6 +729,12 @@
   "setup.default.terminal.kitty": {
     "label": "Kitty"
   },
+  "setup.default.audio": {
+    "label": "Audio Player"
+  },
+  "setup.default.video": {
+    "label": "Video Player"
+  },
   "setup.default.editor": {
     "label": "Editor",
     "title": "Default Editor"

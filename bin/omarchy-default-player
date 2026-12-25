@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Choose the default app for audio or video files
+# omarchy:args=<audio|video> [desktop-id]
+# omarchy:examples=omarchy default player audio | omarchy default player video mpv.desktop
+
+from pathlib import Path
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+
+def translate(key, *args):
+  return subprocess.check_output([*key.split(), *args], text=True).strip()
+
+
+def notify(key, *args):
+  subprocess.run(["omarchy-notification-send", translate(key, *args)], check=True)
+
+
+def clear_overrides(types):
+  # Hyprland's desktop-specific list takes precedence over GIO's defaults.
+  config = Path(GLib.get_user_config_dir())
+  path = config / "hyprland-mimeapps.list"
+  if not path.is_file() or path.samefile(config / "mimeapps.list"):
+    return
+  keys = GLib.KeyFile()
+  keys.load_from_file(str(path), GLib.KeyFileFlags.KEEP_COMMENTS)
+  group = "Default Applications"
+  if not keys.has_group(group):
+    return
+  wanted = {Gio.content_type_from_mime_type(t) for t in types}
+  changed = False
+  for key in keys.get_keys(group)[0]:
+    if Gio.content_type_from_mime_type(key) in wanted:
+      keys.remove_key(group, key)
+      changed = True
+  if changed:
+    keys.save_to_file(str(path.resolve()))
+
+
+def main():
+  if len(sys.argv) not in (2, 3) or sys.argv[1] not in ("audio", "video"):
+    sys.exit("Usage: omarchy-default-player <audio|video> [desktop-id]")
+
+  kind = sys.argv[1]
+  players = {}
+  for app in Gio.AppInfo.get_all():
+    if app.get_id() and app.should_show() and (app.supports_files() or app.supports_uris()):
+      types = [t for t in app.get_supported_types() or [] if t.startswith(kind + "/")]
+      if types:
+        players[app.get_id()] = (app, types)
+
+  if len(sys.argv) == 3:
+    choice = sys.argv[2]
+    if choice not in players:
+      sys.exit(f"No installed {kind} handler named {choice}")
+  else:
+    if not players:
+      notify("omarchy-i18n default.noPlayer")
+      return 1
+    rows = {f"{app.get_display_name()}\t{key}": key for key, (app, _) in players.items()}
+    result = subprocess.run(["omarchy-menu-select", translate("omarchy-i18n default.audioPlayer" if kind == "audio" else "omarchy-i18n default.videoPlayer"),
+                             *["\t" + row for row in sorted(rows)]], capture_output=True, text=True)
+    if result.returncode:
+      return result.returncode
+    choice = rows.get(result.stdout.rstrip("\n"))
+    if not choice:
+      return 0
+
+  app, types = players[choice]
+  try:
+    for mime in types:
+      if not app.set_as_default_for_type(mime):
+        raise RuntimeError(mime)
+    clear_overrides(types)
+  except (GLib.Error, RuntimeError, OSError) as error:
+    notify("omarchy-i18n default.playerFailed")
+    sys.exit(str(error))
+  notify("omarchy-i18n default.audioPlayerSet" if kind == "audio" else "omarchy-i18n default.videoPlayerSet", app.get_display_name())
+
+
+if __name__ == "__main__":
+  sys.exit(main())
