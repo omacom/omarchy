@@ -35,7 +35,6 @@ unprivileged_as_root() {
   fi
 }
 
-as_root() { unprivileged_as_root "$@"; }
 write_dir=$test_tmp/writable
 mkdir -p "$write_dir"
 browser_policy_install_color "$write_dir" "#aabbcc" ||

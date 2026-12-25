@@ -171,13 +171,13 @@ browser_policy_install_color() {
   printf '{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}\n' "$hex" >"$tmp"
 
   if [[ -L $dest || -d $dest ]]; then
-    if ! as_root rm -rf -- "$dest"; then
+    if ! rm -rf -- "$dest" 2>/dev/null; then
       rm -f "$tmp"
       return 1
     fi
   fi
 
-  if as_root install -m 0644 -o root -g root -T "$tmp" "$dest"; then
+  if install -m 0644 -T "$tmp" "$dest" 2>/dev/null; then
     rm -f "$tmp"
     return 0
   fi
