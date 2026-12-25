@@ -715,10 +715,8 @@ Panel {
   property string pairingLocal: ""
   // So does one found running here while it's added.
   property string addingLocal: ""
-  // One whose server wants a key is added in a terminal, and only has its id
-  // once the key has shown what's served: it's the first model of that server
-  // that wasn't there before. `{address, known}`, until it's added, its
-  // terminal is done without adding it, or something else is chosen.
+  // Some servers list models before asking for a key. Others reveal only
+  // their address until the terminal adds a model.
   property var addingServer: null
 
   Process {
@@ -755,7 +753,7 @@ Panel {
       return
     }
     keyTerminalSettle.stop()
-    addingServer = { address: String(offer.found.address), known: Object.keys(localModels) }
+    addingServer = { address: String(offer.found.address), target: offer.found.model ? offer.target : "", known: Object.keys(localModels) }
     keyTerminal.command = Util.childEnvPrefix().concat(["omarchy-models-add-terminal", String(offer.target)])
     keyTerminal.running = true
   }
@@ -764,7 +762,8 @@ Panel {
     return lines.find(function(line) {
       var id = line.localModel.target
       return (target !== "" && id === target)
-        || (!!server && !!models[id] && models[id].external === true && models[id].server === server.address && server.known.indexOf(id) < 0)
+        || (!!server && (!server.target || id === server.target) && !!models[id] && models[id].external === true
+            && models[id].server === server.address && server.known.indexOf(id) < 0)
     }) || null
   }
   readonly property var addFailure: localModelsService ? localModelsService.addFailure : null
