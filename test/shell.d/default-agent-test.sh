@@ -312,7 +312,7 @@ for selection in "${!expected_agents[@]}"; do
   grep -qx "Exec=omarchy-agent --agent $expected --app-id=org.omarchy.$expected" "$launcher" 2>/dev/null ||
     fail "installing $expected adds a launcher that starts it"
   icon=$(sed -n 's/^Icon=//p' "$launcher")
-  [[ -f $ROOT/icons/papercraft/$icon.svg.tpl && -f $ROOT/icons/arcade/$icon.svg.tpl && -f $ROOT/applications/icons/$icon.png ]] ||
+  [[ -f $ROOT/icons/papercraft/$icon.svg.tpl && -f $ROOT/icons/arcade/$icon.svg.tpl && -f $ROOT/icons/glasscraft/$icon.svg.tpl && -f $ROOT/applications/icons/$icon.png ]] ||
     fail "the $expected launcher's icon is in the icon sets"
 done
 pass "default agent selects and opens every supported provider and alias"
