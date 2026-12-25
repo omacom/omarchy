@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Open Obsidian, focusing an open vault when given nothing to open
+# omarchy:args=[files-or-links...]
+# omarchy:hidden=true
+
+# omarchy-launch-or-focus drops the command's arguments once a window exists, so
+# links and files go straight to Obsidian, which routes them to its own window.
+if (($# == 0)); then
+  omarchy-launch-or-focus '^obsidian$' -- obsidian
+else
+  exec setsid obsidian "$@"
+fi

@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Point the Obsidian launcher at the focusing wrapper
+# omarchy:hidden=true
+
+set -euo pipefail
+
+src=${OMARCHY_OBSIDIAN_DESKTOP:-/usr/share/applications/obsidian.desktop}
+dest="${XDG_DATA_HOME:-$HOME/.local/share}/applications/obsidian.desktop"
+
+[[ -f $src ]] || exit 0
+
+# A launcher the user has customized is theirs to keep.
+generate() {
+  sed -E 's#^Exec=.*#Exec=omarchy-launch-obsidian %U#' "$src"
+}
+
+if [[ -f $dest ]] && ! cmp -s "$src" "$dest" && ! cmp -s <(generate) "$dest"; then
+  exit 0
+fi
+
+# Copy the packaged entry so its link and file associations stay registered.
+mkdir -p "${dest%/*}"
+generate >"$dest"
