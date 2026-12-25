@@ -56,12 +56,13 @@ if [[ $action == "mute-toggle" ]]; then
   debounce_file="$runtime_dir/omarchy-audio-output-volume-mute-toggle.last"
   now_us=${EPOCHREALTIME//[!0-9]/}
   now=$(( 10#$now_us / 1000 ))
-  last=0
-  [[ -r $debounce_file ]] && read -r last <"$debounce_file" || true
-  if ((now - last < 250)); then
+  # The next press can target another output. Keep device names out of the stamp.
+  sink_id=$(sha256sum <<<"$sink")
+  if [[ -r $debounce_file ]] && { read -r last && read -r last_sink; } <"$debounce_file" &&
+    [[ $last_sink == "$sink_id" && $last =~ ^[0-9]+$ ]] && ((now >= 10#$last && now - 10#$last < 250)); then
     exit 0
   fi
-  printf '%s\n' "$now" >"$debounce_file"
+  printf '%s\n%s\n' "$now" "$sink_id" >"$debounce_file"
 
   pactl set-sink-mute "$sink" toggle
   read_volume || percent=0
