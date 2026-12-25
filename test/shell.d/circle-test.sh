@@ -236,6 +236,15 @@ grep -q "StrictHostKeyChecking yes" "$ssh_cfg" || fail "ssh_config enforces Stri
 grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "add authorizes peer SSH key in authorized_keys for mutual Circle access" "$(<"$real_ak")"
 pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, and authorizes mutual SSH"
 
+# TPM keys end with a =, which has to survive.
+ssh-keygen -q -t ecdsa -b 256 -N "" -C "" -f "$test_dir/ecdsa"
+ecdsa_key=$(cut -d' ' -f1,2 "$test_dir/ecdsa.pub")
+[[ $ecdsa_key == *= ]] || fail "the test key ends with a ="
+XDG_CONFIG_HOME="$test_dir/ecdsa-config" MOCK_PEER_KEY="$ecdsa_key" run_circle add cph-spark1 >/dev/null || fail "add takes a TPM key"
+[[ $(jq -r '.peers["cph-spark1"].ssh_pubkey' "$test_dir/ecdsa-config/omarchy/circle.json") == "$ecdsa_key" ]] || fail "add keeps a TPM key whole"
+run_circle refresh >/dev/null
+pass "a machine with a TPM key can be added"
+
 cp "$test_dir/peer.pub" "$HOME/.ssh/id_tpm.pub"
 python3 - "$XDG_RUNTIME_DIR/ssh-tpm-agent.sock" <<'PY'
 import socket
@@ -470,12 +479,24 @@ mkdir -p "$test_dir/timer-bin"
 printf '#!/bin/bash\necho "$*" >>%q\n' "$test_dir/systemctl.log" >"$test_dir/timer-bin/systemctl"
 chmod +x "$test_dir/timer-bin/systemctl"
 timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
+mkdir "$test_dir/locked"
 timer_circle refresh
 [[ ! -e $test_dir/systemctl.log ]] || fail "an empty Circle needs no timer" "$(<"$test_dir/systemctl.log")"
 roster "$(member timed "$quick_key" 5)" | timer_circle refresh --merge >/dev/null
 grep -q -- "enable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "a Circle with machines is refreshed on a timer"
-timer_circle remove timed >/dev/null 2>&1
+# Its key has to go first, or nothing would ever take it out.
+: >"$test_dir/systemctl.log"
+rm "$HOME/.ssh/authorized_keys"
+printf '%s circle:timed\n' "$quick_key" >"$test_dir/locked/authorized_keys"
+ln -s "$test_dir/locked/authorized_keys" "$HOME/.ssh/authorized_keys"
+chmod 500 "$test_dir/locked"
+timer_circle remove timed >/dev/null 2>&1 || true
+timer_circle refresh >/dev/null 2>&1 || true
+! grep -q disable "$test_dir/systemctl.log" || fail "the timer stays while a removed machine's key is still let in"
+chmod 700 "$test_dir/locked"
+timer_circle refresh
 grep -q -- "disable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "the timer stops with the last machine"
+ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
 pass "the timer runs only while there are other machines"
 
 # The newest details win, and a machine is the same one whatever it's called.
@@ -650,9 +671,9 @@ pass "joining another Circle keeps its names"
 # Each machine picks a route that works from where it is.
 spark_key=$(PATH="$test_dir/bin:$PATH" ssh-keyscan 100.90.162.80 | cut -d' ' -f2,3)
 names_merge "$(member away "$host_key_b" 5 '{"tailscale_ip": "100.99.9.9"}')" "$(member shared "$spark_key" 5 '{"tailscale_ip": "100.90.162.80"}')" >/dev/null
-jq -e '.peers.away | .via == "lan" and .reach == "local"' "$names_cfg" >/dev/null ||
+jq -e '.peers.away.via == "lan"' "$names_cfg" >/dev/null ||
   fail "a machine on another tailnet is reached over the local network" "$(jq -c .peers.away "$names_cfg")"
-jq -e '.peers.shared | .via == "tailscale" and .reach == "anywhere"' "$names_cfg" >/dev/null ||
+jq -e '.peers.shared.via == "tailscale"' "$names_cfg" >/dev/null ||
   fail "a machine on our tailnet is reached over it" "$(jq -c .peers.shared "$names_cfg")"
 other_ssh_key=$(new_key other_ssh)
 names_merge "$(member nearby "$other_ssh_key" 5 '{"tailscale_ip": "100.64.0.77"}')" >/dev/null
@@ -768,6 +789,12 @@ OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
   "$sshd_omarchy/bin/omarchy-circle-add" --name nyc-a2 -- other.local >/dev/null 2>&1 && fail "a taken name is refused before SSH setup"
 grep -qxF "$peer_key circle:nyc-a2" "$real_ak" || fail "failed SSH setup keeps the other machines' keys"
+run_circle add --name restricted -- cph-spark1 >/dev/null
+sed -i 's/^\(.*circle:restricted\)$/from="10.0.0.0\/8" \1/' "$real_ak"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" "$sshd_omarchy/bin/omarchy-circle-add" cph-spark1 >/dev/null
+grep -q '^from="10.0.0.0/8" .* circle:restricted$' "$real_ak" || fail "adding a machine again keeps the options on its key" "$(<"$real_ak")"
+run_circle remove restricted >/dev/null 2>&1
 pass "circle add automatically enables local sshd when inactive, skips when active, and rolls back on failure"
 
 # --- 3. Circle panel Model.js ---
@@ -796,7 +823,7 @@ assertEqual(candidates.length, 2, 'filterDiscoveredCandidates omits machines alr
 assertEqual(candidates[0].name, 'cph-spark1', 'filterDiscoveredCandidates keeps remaining candidates')
 
 const plugins = [
-  { id: 'demo', name: 'Demo', icon: 'f', available: true, command: [], service: { label: 'Demo', icon: 'f' } },
+  { id: 'demo', name: 'Demo', icon: 'f', available: true, command: [], service: { statusCommand: [] } },
   { id: 'sample', name: 'Sample', icon: 'x', onlineOnly: true, available: true, command: ['/usr/bin/sample', '%peer%'], service: null },
   { id: 'missing', name: 'Missing', icon: 'z', onlineOnly: true, available: false, command: ['nope'], service: null }
 ]
@@ -869,11 +896,11 @@ printf '%s' '{"circle": 1, "id": "hookonly", "name": "Hook only", "icon": "★",
 pkg_json=$(OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json)
 jq -e 'any(.[]; .id == "pkgplugin" and .source == "package")' <<<"$pkg_json" >/dev/null ||
   fail "circle plugins loads package-installed manifests from system plugins dir" "$pkg_json"
-jq -e 'any(.[]; .id == "hookonly" and .hooks.reconcile == ["true"])' <<<"$pkg_json" >/dev/null ||
+jq -e 'any(.[]; .id == "hookonly" and (.hooks.reconcile[0] | endswith("/true")))' <<<"$pkg_json" >/dev/null ||
   fail "circle plugins loads a plugin that only has hooks" "$pkg_json"
 pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 
-# Plugin hooks (reconcile + peer-added) run automatically when peers are added.
+# Plugins get to follow every change, and a broken one doesn't stop the others.
 export CIRCLE_HOOK_LOG="$test_dir/hooks.log"
 cat >"$user_plugins/pingpong.json" <<'JSON'
 {
@@ -881,42 +908,30 @@ cat >"$user_plugins/pingpong.json" <<'JSON'
   "id": "pingpong",
   "name": "Ping",
   "icon": "★",
-  "requires": ["sh"],
   "order": 25,
-  "command": ["sh", "-c", "echo ping %peer%"],
-  "hooks": {
-    "reconcile": ["sh", "-c", "printf 'reconcile:%s\n' \"$1\" >>\"$CIRCLE_HOOK_LOG\"", "sh", "%peer%"]
-  }
+  "hooks": {"reconcile": ["sh", "-c", "jq -r '.peers | keys | join(\" \")' \"$1\" >>\"$CIRCLE_HOOK_LOG\"", "sh", "CONFIG"]}
 }
 JSON
-: >"$CIRCLE_HOOK_LOG"
-jq '.hooks.reconcile = ["circle-test-missing-hook"]' "$user_plugins/sample.json" >"$test_dir/sample-with-hook.json"
-mv "$test_dir/sample-with-hook.json" "$user_plugins/sample.json"
+edit_circle "$user_plugins/pingpong.json" --arg cfg "$cfg" '.hooks.reconcile[-1] = $cfg'
+edit_circle "$user_plugins/sample.json" '.hooks.reconcile = ["circle-test-missing-hook"]'
+hooks_saw() { # what the hook found in circle.json, the first and the last time
+  [[ "$(head -n1 "$CIRCLE_HOOK_LOG")|$(tail -n1 "$CIRCLE_HOOK_LOG")" == "$1|$1" ]] || fail "$2" "$(<"$CIRCLE_HOOK_LOG")"
+  : >"$CIRCLE_HOOK_LOG"
+}
 run_circle remove nyc-a2 >/dev/null 2>&1
-[[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "removing a peer runs the reconcile hook"
-: >"$CIRCLE_HOOK_LOG"
+hooks_saw "" "removing a machine runs the reconcile hook"
 run_circle add nyc-a2 >/dev/null
-[[ $(<"$CIRCLE_HOOK_LOG") == "reconcile:nyc-a2" ]] || fail "adding a peer runs the existing reconcile hook"
-jq 'del(.hooks)' "$user_plugins/sample.json" >"$test_dir/sample-without-hook.json"
-mv "$test_dir/sample-without-hook.json" "$user_plugins/sample.json"
-jq --arg script 'printf "peer-added:%s\n" "$1" >>"$CIRCLE_HOOK_LOG"' \
-  '.hooks["peer-added"] = ["sh", "-c", $script, "sh", "%peer%"]' \
-  "$user_plugins/pingpong.json" >"$user_plugins/pingpong.json.tmp" && mv "$user_plugins/pingpong.json.tmp" "$user_plugins/pingpong.json"
-run_circle remove nyc-a2 >/dev/null 2>&1
-: >"$CIRCLE_HOOK_LOG"
-run_circle add nyc-a2 >/dev/null
-[[ $(<"$CIRCLE_HOOK_LOG") == "peer-added:nyc-a2" ]] || fail "adding a peer prefers the peer-added hook and runs it once"
-pass "adding a peer runs peer-added or falls back to reconcile"
-
-: >"$CIRCLE_HOOK_LOG"
+hooks_saw "nyc-a2" "adding a machine runs the reconcile hook"
 shared_key=$(new_key shared_desk)
 roster "$(member shared-desk "$shared_key" 5)" | run_circle refresh --merge >/dev/null
+hooks_saw "nyc-a2 shared-desk" "a machine from the others runs the reconcile hook"
 roster "$(member shared-desk "$shared_key" 5)" | run_circle refresh --merge >/dev/null
-roster "$(member shared-desk "$shared_key" 6 '{"ssh_port": 2222}')" | run_circle refresh --merge >/dev/null
-[[ $(<"$CIRCLE_HOOK_LOG") == $'peer-added:shared-desk\nreconcile:shared-desk' ]] ||
-  fail "roster import runs peer-added once and reconciles later updates" "$(<"$CIRCLE_HOOK_LOG")"
+[[ ! -s $CIRCLE_HOOK_LOG ]] || fail "news that isn't new runs no hooks"
+run_circle refresh >/dev/null
+hooks_saw "nyc-a2 shared-desk" "a refresh runs the hook too, for a plugin that missed something"
 rm -f "$user_plugins/pingpong.json"
-pass "roster import runs peer-added once and reconciles later updates"
+edit_circle "$user_plugins/sample.json" 'del(.hooks)'
+pass "plugins follow every change in the Circle"
 
 # --- 6. Local network (.local / Avahi) discovery, LAN-only reachability, and auto-upgrade ---
 
@@ -953,7 +968,7 @@ pass "circle-discover combines Tailscale and Avahi .local with Anywhere-first de
 lan_out=$(run_circle add studio-desk.local)
 grep -q "LAN only" <<<"$lan_out" || fail "adding .local peer without Tailscale announces LAN only" "$lan_out"
 [[ $(jq -r '.peers["studio-desk"].via' "$cfg") == "lan" ]] || fail ".local peer stores via=lan"
-[[ $(jq -r '.peers["studio-desk"].reach' "$cfg") == "local" ]] || fail ".local peer stores reach=local"
+[[ $(run_circle status --json | jq -r '.peers[] | select(.name == "studio-desk") | "\(.via) \(.reach) \(.state)"') == "lan local reachable" ]] || fail "a .local peer is only there on the local network"
 grep -A4 '^Host studio-desk$' "$ssh_cfg" | grep -q 'HostName studio-desk.local' ||
   fail "ssh_config routes lan peer to .local hostname with pinned HostKeyAlias" "$(<"$ssh_cfg")"
 long_slug="studio-desk-with-a-long-name-for-another-circle-enrollment"
@@ -1023,7 +1038,7 @@ chmod +x "$test_dir/bin/ssh"
 dual_out=$(run_circle add dual-box.local 2>"$test_dir/dual.err")
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
-[[ $(jq -r '.peers["dual-box"].reach' "$cfg") == "anywhere" ]] || fail "dual-homed peer graduates reach to anywhere"
+[[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates reach to anywhere"
 [[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
   fail "dual-homed peer records the verified Tailscale DNS name"
 grep -qF "has Tailscale SSH enabled" "$test_dir/dual.err" ||

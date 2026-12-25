@@ -784,7 +784,6 @@
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
   "circle.title": "Circle",
-  "circle.refreshTooltip": "Refresh Circle",
   "circle.noMachinesMeta": "No machines yet",
   "circle.machinesCount": {
     "one": "%1 machine",
@@ -793,8 +792,6 @@
   "circle.allOnline": "all online",
   "circle.noneOnline": "offline",
   "circle.someOnline": "%1 online",
-  "circle.off": "off",
-  "circle.starting": "starting…",
   "circle.offline": "offline",
   "circle.lanOnly": "LAN only",
   "circle.lanTag": "LAN",
