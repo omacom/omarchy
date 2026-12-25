@@ -80,10 +80,20 @@ read_sysfs_number() {
 # UPower's energy-rate can lag the kernel telemetry by tens of seconds. Use
 # the instantaneous sysfs reading when there is one so the open panel stays
 # live; without one, UPower's rate, worked out from the falling charge, stands.
+sysfs_rate=""
 if microwatts=$(read_sysfs_number "$battery_path/power_now"); then
-  power_rate_raw=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
+  sysfs_rate=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
 elif microamps=$(read_sysfs_number "$battery_path/current_now") && microvolts=$(read_sysfs_number "$battery_path/voltage_now"); then
-  power_rate_raw=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+  sysfs_rate=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+fi
+
+# Some MSI firmware turns a 0.5 A discharge into a 65 A reading. Above
+# 200 W in either direction, use UPower's estimate if it has one.
+if [[ -n $sysfs_rate ]]; then
+  power_rate_raw=$(awk -v live="$sysfs_rate" -v fallback="$power_rate_raw" 'BEGIN {
+    if (live >= -200 && live <= 200) print live
+    else if (fallback > 0) print fallback
+  }')
 fi
 
 # Some kernels sign power_now by direction (negative while discharging on
@@ -220,7 +230,7 @@ if [[ $shell_output == "true" ]]; then
   else
     printf 'state\t%s\n' "$state"
   fi
-  printf 'rate\t%s\n' "${power_rate}W"
+  [[ -n $power_rate_raw ]] && printf 'rate\t%s\n' "${power_rate}W"
   printf 'size\t%s\n' "${capacity}Wh"
   printf 'time\t%s\n' "$time_remaining"
 

@@ -108,6 +108,34 @@ grep -Fx $'cycles\t0' <<<"$(cycles_output)" >/dev/null || fail "an unreadable Su
 rm -r "$surface_dir" "$tmp_dir/power/CMB0/cycle_count"
 pass "battery status takes the Surface EC's cycle count when the battery reports none"
 
+battery_status() {
+  OMARCHY_TEST_NATIVE_PATH=CMB0 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" "$@"
+}
+
+printf '%s\n' '-900000' >"$tmp_dir/power/CMB0/current_now"
+printf '12000000\n' >"$tmp_dir/power/CMB0/voltage_now"
+grep -Fx $'rate\t10.8W' <<<"$(battery_status --shell)" >/dev/null || fail "signed discharge current gives the live draw"
+
+printf '60000000\n' >"$tmp_dir/power/CMB0/power_now"
+grep -Fx $'rate\t60W' <<<"$(battery_status --shell)" >/dev/null || fail "a load spike wins over a lagging UPower rate"
+rm "$tmp_dir/power/CMB0/power_now"
+
+# MSI Prestige 16 reports a discharge of more than a kilowatt.
+printf '%s\n' '-65041000' >"$tmp_dir/power/CMB0/current_now"
+printf '17343000\n' >"$tmp_dir/power/CMB0/voltage_now"
+fallback_output=$(battery_status --shell)
+grep -Fx $'rate\t7.3W' <<<"$fallback_output" >/dev/null || fail "an implausible draw leaves UPower's rate in place" "$fallback_output"
+grep -Fx $'time\t3h 53m' <<<"$fallback_output" >/dev/null || fail "time left follows the fallback rate" "$fallback_output"
+
+sed -i 's/7[.]3 W/0 W/' "$tmp_dir/bin/upower"
+shell_output=$(battery_status --shell)
+if grep -q '^rate' <<<"$shell_output"; then
+  fail "battery status omits the rate when no trustworthy reading exists" "$shell_output"
+fi
+plain_output=$(battery_status)
+[[ $plain_output == *"56Wh" && $plain_output != *"/"* ]] || fail "battery status omits the rate segment in plain output too" "$plain_output"
+pass "battery status falls back to UPower only for implausible readings"
+
 # An 80% hold threshold doesn't trip while the battery is still below it.
 hold_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir" "$hold_dir"' EXIT
