@@ -62,6 +62,21 @@ grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
 
+# The system loads the package's 50-omarchy.conf before the user's fonts.conf
+# (50-user.conf), so the chosen font has to still find monospace to lead it.
+cat >"$tmp/fonts-order.conf" <<XML
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include>$ROOT/default/fontconfig/conf.avail/50-omarchy.conf</include>
+  <include>$tmp/headless-home/.config/fontconfig/fonts.conf</include>
+</fontconfig>
+XML
+monospace_family=$(FONTCONFIG_FILE="$tmp/fonts-order.conf" fc-pattern -c monospace -f '%{family[0]}')
+[[ $monospace_family == "Maple Mono NF CN" ]] ||
+  fail "the chosen font leads monospace after the package default" "$monospace_family"
+pass "the chosen font leads monospace after the package default"
+
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
 mkdir -p "$tmp/list-bin"
