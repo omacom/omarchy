@@ -320,6 +320,7 @@
   "diskSpeedtest.failed": "Disk speed test failed",
   "diskSpeedtest.read": "READ",
   "diskSpeedtest.write": "WRITE",
+  "dock.addToDock": "Add to Dock",
   "dock.keepInDock": "Keep in Dock",
   "dock.layout": "Layout",
   "dock.layoutFloating": "Floating",
