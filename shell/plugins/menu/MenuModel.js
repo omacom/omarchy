@@ -616,6 +616,7 @@ var GUARD_READERS = [
   "omarchy-shell notifications isDnd",
   "omarchy-shell shell listOpenablePanels",
   "omarchy-theme-bg-loops",
+  "omarchy-toggle-meeting status",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",
   "omarchy-voice effect --current"
