@@ -669,6 +669,9 @@ grep -q "^rfkill block " "$BT_STATE_DIR/bt.log" || fail "bluetooth off while sto
 rc=0
 bt_cli list --bogus >/dev/null 2>&1 || rc=$?
 (( rc == 2 )) || fail "bluetooth list --bogus while stopped still exits 2" "got $rc"
+rc=0
+bt_cli info "   " >/dev/null 2>&1 || rc=$?
+(( rc == 2 )) || fail "blank device name while stopped should exit 2" "got $rc"
 
 : >"$BT_STATE_DIR/bt.log"
 out=$(bt_cli start --json)

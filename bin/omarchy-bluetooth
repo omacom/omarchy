@@ -363,6 +363,7 @@ def resolve_device(query: str) -> tuple[dict, bool]:
     raw = query.strip()
     if not raw:
         raise UsageError("device name must not be empty")
+    require_bluetooth_service()
     if is_mac(raw):
         addr = normalize_mac(raw)
         info = read_device_info(addr)
@@ -582,7 +583,6 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
-    require_bluetooth_service()
     dev, known_in_bluez = resolve_device(pos[0])
     addr = dev["address"]
     label = dev["label"]
