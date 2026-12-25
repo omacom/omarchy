@@ -32,7 +32,33 @@ ShellRoot {
     }
   }
 
-  Item { id: host; width: 800; height: 600 }
+  // A hidden window lets Qt exercise item focus without taking the desktop's keyboard.
+  Window {
+    id: lockWindow
+    visible: false
+    width: 800
+    height: 600
+
+    TextInput { id: otherInput }
+  }
+
+  function checkPasswordFocus(view) {
+    var passwordInput = lockWindow.activeFocusItem
+    assertTrue(passwordInput && passwordInput.echoMode === TextInput.Password, "password field starts focused")
+
+    view.authenticatingPassword = true
+    otherInput.forceActiveFocus()
+    assertTrue(lockWindow.activeFocusItem === otherInput, "focus moves away during the password check")
+    // Let the focus-change handler run while PAM still has the field disabled.
+    Qt.callLater(function() {
+      view.authenticatingPassword = false
+      Qt.callLater(function() {
+        root.assertTrue(passwordInput && lockWindow.activeFocusItem === passwordInput, "password field regains focus when the check finishes")
+        view.destroy()
+        root.writeResult()
+      })
+    })
+  }
 
   Timer {
     interval: 1
@@ -41,16 +67,10 @@ ShellRoot {
     onTriggered: {
       try {
         var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
-        if (component.status !== Component.Ready) {
-          root.fail("LockView failed to load: " + component.errorString())
-          return
-        }
+        if (component.status !== Component.Ready) throw new Error(component.errorString())
 
-        var view = component.createObject(host, { width: 800, height: 600, loadBackground: false })
-        if (!view) {
-          root.fail("LockView failed to instantiate: " + component.errorString())
-          return
-        }
+        var view = component.createObject(lockWindow.contentItem, { width: 800, height: 600, loadBackground: false })
+        if (!view) throw new Error(component.errorString())
 
         var dropped = [Qt.Key_A, Qt.Key_Z, Qt.Key_0, Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape]
         for (var i = 0; i < dropped.length; i++) {
@@ -62,10 +82,9 @@ ShellRoot {
           root.assertTrue(!view.dropsAutoRepeat(kept[j]), "auto-repeat of key " + kept[j] + " still edits the field")
         }
 
-        view.destroy()
+        Qt.callLater(root.checkPasswordFocus, view)
       } catch (error) {
-        root.fail("lock autorepeat fixture threw: " + error)
-      } finally {
+        root.fail("LockView fixture threw: " + error)
         root.writeResult()
       }
     }
