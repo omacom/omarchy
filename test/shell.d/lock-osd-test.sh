@@ -22,6 +22,18 @@ assertDeepEqual(
   'volume progress OSD passes through on lock'
 )
 
+const boostedVol = osd.stateForShow('volume-high', '', '125', '100', '1200')
+assertEqual(
+  osd.lockState(boostedVol).value,
+  100,
+  'boosted volume bar stays clamped on lock'
+)
+assertEqual(
+  osd.lockState(boostedVol).message,
+  '125%',
+  'boosted volume label keeps >100% on lock'
+)
+
 const customProgressText = Object.assign({}, osd.stateForShow('brightness', '', '40', '100', '1200'), { message: 'Spoofed text' })
 assertEqual(
   osd.lockState(customProgressText).message,

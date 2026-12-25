@@ -58,6 +58,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawDuration, fmt, 
     maxValue: maxValue,
     hasProgress: hasProgress,
     value: value,
+    percent: percent,
     message: String(rawMessage || (hasProgress ? number(percent) + "%" : "")),
     icon: iconFor(iconName, percent, hasProgress ? port : undefined),
     duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
@@ -139,7 +140,9 @@ function lockState(state, fmt) {
     if (!isLockProgressKey(key)) return null
     var maxValue = Math.max(1, state.maxValue)
     var value = clamp(state.value, 0, maxValue)
-    var percent = Math.round(value * 100 / maxValue)
+    var percent = (typeof state.percent === "number" && isFinite(state.percent) && state.percent >= 0)
+      ? Math.round(state.percent)
+      : Math.round(value * 100 / maxValue)
     return {
       iconKey: key,
       maxValue: maxValue,
