@@ -14,6 +14,9 @@
 -- gets EDID color too, until a rule for its port or a narrower description
 -- says otherwise.
 --
+-- Display firmware 27 maps sRGB into the built-in panel's gamut itself, as it
+-- does under macOS, so there the panel is left on sRGB like any other monitor.
+--
 -- A workaround for the Asahi display driver: remove it once that handles color.
 --
 -- Every monitor rule goes through hl.monitor, from the config and from the
@@ -52,9 +55,36 @@ local function desc_prefix(output)
   end
 end
 
+-- Whether the display firmware maps sRGB into the built-in panel's gamut. The
+-- device tree's dcp alias names the panel's display controller, whose
+-- firmware-compat starts with the major version as a big-endian 32-bit number.
+-- The driver's fw27_panel_p3_passthrough option turns the mapping off. Only
+-- plain file reads: this runs on Hyprland's main thread.
+local function read_file(path)
+  local file = io.open(path, "rb")
+  if not file then
+    return ""
+  end
+  local content = file:read("a") or ""
+  file:close()
+  return content
+end
+
+local function firmware_maps_srgb()
+  if read_file("/sys/module/appledrm/parameters/fw27_panel_p3_passthrough"):match("^Y") then
+    return false
+  end
+
+  local controller = read_file("/proc/device-tree/aliases/dcp"):match("^[^\0]+")
+  local version = controller and read_file("/proc/device-tree" .. controller .. "/apple,firmware-compat") or ""
+  return #version >= 4 and string.unpack(">I4", version) >= 27
+end
+
+local panel_maps_srgb = false
+
 local function wide_gamut(output, description)
   if output:match("^eDP%-") then
-    return true
+    return not panel_maps_srgb
   end
 
   local desc = desc_prefix(output)
@@ -105,6 +135,9 @@ end
 -- (src/output/Monitor.cpp). On a reload, the panel is already listed.
 local function panel_outputs()
   local outputs = {}
+  if panel_maps_srgb then
+    return outputs
+  end
   for _, monitor in ipairs(hl.get_monitors()) do
     if (monitor.name or ""):match("^eDP%-") and (monitor.description or "") ~= "" then
       outputs[#outputs + 1] = copy_output(monitor.description)
@@ -203,6 +236,8 @@ end
 
 if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64-apple")) then
   local monitor = hl.monitor
+
+  panel_maps_srgb = firmware_maps_srgb()
 
   local function apply(rule)
     local output = rule.output
