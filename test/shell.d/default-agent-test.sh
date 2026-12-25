@@ -931,6 +931,15 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 [[ $(<"$gui_focus_log") == *'address:0xmain'* && $(<"$multi_use_log") == "claude main" ]] ||
   fail "--account main switches active account and focuses Claude Main" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
 
+# Desktop launches run the launch hook too.
+gui_hook="$HOME/.config/omarchy/hooks/agent-launch"
+mkdir -p "${gui_hook%/*}"
+printf 'printf "%%s\\n" "$1" >"%s"\n' "$test_tmp/gui-hook" >"$gui_hook"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  omarchy-agent --gui --agent codex
+rm -f "$gui_hook"
+[[ $(cat "$test_tmp/gui-hook" 2>/dev/null) == "codex" ]] || fail "a desktop launch runs the agent-launch hook"
+
 # Codex Work launches ChatGPT with both CODEX_HOME and --user-data-dir.
 : >"$gui_app_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
