@@ -48,6 +48,44 @@ for (const body of ['<img src="file:///etc/passwd">', '<svg><image href="https:/
 // A bare URL is a link even beside formatting, but never inside the sender's own anchor.
 assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <a href="https://example.com/x">https://example.com/x</a>')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
+// Anchors and bare URLs with query ampersands or single quotes keep literal '&'
+// in href (Qt Text.StyledText does not decode entities in href) and strip cleanly in previews.
+assert.equal(
+  M.render('<a href="https://example.com/search?a=1&b=2">View</a>'),
+  '<a href="https://example.com/search?a=1&b=2">View</a>',
+)
+assert.equal(M.oneLine('<a href="https://example.com/search?a=1&b=2">View</a>'), 'View')
+assert.equal(
+  M.render("<a href='https://example.com/search?a=1&b=2' title='A & B'>Link</a>"),
+  '<a href="https://example.com/search?a=1&b=2">Link</a>',
+)
+assert.equal(M.oneLine("<a href='https://example.com/'>Link</a>"), 'Link')
+assert.equal(
+  M.render('<a href="https://user@example.com/search?a=1&b=2">Blocked</a>'),
+  'Blocked',
+)
+assert.equal(
+  M.render('See https://example.com/search?a=1&b=2'),
+  'See <a href="https://example.com/search?a=1&b=2">https://example.com/search?a=1&amp;b=2</a>',
+)
+// Keep the sentence outside the link and the URL's own brackets inside it.
+assert.equal(M.render('<https://example.com/docs>'), '&lt;<a href="https://example.com/docs">https://example.com/docs</a>&gt;')
+assert.equal(
+  M.render('Link <https://example.com/a?x=1&y=2>'),
+  'Link &lt;<a href="https://example.com/a?x=1&y=2">https://example.com/a?x=1&amp;y=2</a>&gt;',
+)
+{
+  const url = 'https://example.com/search?q=hello!'
+  const link = '<a href="' + url + '">' + url + '</a>'
+  assert.equal(M.render(url), link)
+  assert.equal(M.render('See <' + url + '>.'), 'See &lt;' + link + '&gt;.')
+  assert.equal(M.render('See ' + url), 'See <a href="https://example.com/search?q=hello">https://example.com/search?q=hello</a>!')
+}
+for (const path of ['docs', 'Mercury_(planet)', 'a[1]', 'a{b}']) {
+  const url = 'https://example.com/' + path
+  assert.equal(M.render('See (' + url + ').'), 'See (<a href="' + url + '">' + url + '</a>).')
+}
+assert.equal(M.render('https://example.com/?q=1&'), '<a href="https://example.com/?q=1&">https://example.com/?q=1&amp;</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'

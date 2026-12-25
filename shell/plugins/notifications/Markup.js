@@ -55,9 +55,12 @@ function unescapeAllowed(text) {
   out = out.replace(/&lt;br\s*\/?&gt;/gi, "<br/>")
   // Anchors keep only their href, and only when Security allows it: a click
   // goes straight to the desktop URL handler, and the sender writes the label.
+  // Qt Text.StyledText returns href values verbatim without decoding entities,
+  // so keep the validated URL literal inside href="...".
   // A refused link keeps its text and loses its click.
-  out = out.replace(/&lt;a\s+href=(?:&quot;|")([^"&]+)(?:&quot;|")[^&]*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
-                    function (whole, href, label) {
+  out = out.replace(/&lt;a\s+href=(?:"((?:[^"&]|&amp;)+)"|'((?:[^'&]|&amp;)+)')(?:[^&<>]|&amp;)*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
+                    function (whole, dqHref, sqHref, label) {
+                      var href = (dqHref !== undefined ? dqHref : sqHref).replace(/&amp;/g, "&")
                       var safe = Security.safeExternalUrl(href)
                       return safe ? '<a href="' + safe + '">' + label + '</a>' : label
                     })
@@ -84,10 +87,32 @@ function liftSource(body) {
   return { source: host, body: text.slice(m[0].length) }
 }
 
+// A closing bracket can belong to the path itself, as in /wiki/Mercury_(planet).
+function bareUrl(text) {
+  var pairs = { ")": "(", "]": "[", "}": "{" }
+  var extra = {}
+  for (var close in pairs)
+    extra[close] = text.split(close).length - text.split(pairs[close]).length
+
+  var end = text.length
+  while (end > 0) {
+    var last = text[end - 1]
+    if (pairs[last] ? extra[last]-- <= 0 : ".,;:!?<>'\"".indexOf(last) < 0) break
+    end--
+  }
+  return text.slice(0, end)
+}
+
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
-    var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
+  var whole = escaped.trim()
+  return escaped.replace(/https?:\/\/[^\s<]+/g, function(raw, offset) {
+    // Undo escapeAll once so punctuation never splits an entity such as &amp;.
+    var text = decodeOnce(raw)
+    // Only guess where prose ends when the message gives no explicit boundary.
+    var close = escaped.endsWith("&lt;", offset) ? text.indexOf(">") : -1
+    var url = close >= 0 ? text.slice(0, close) : raw === whole ? text : bareUrl(text)
+    var safe = Security.safeHttpUrl(url)
+    return safe ? '<a href="' + safe + '">' + escapeAll(url) + '</a>' + escapeAll(text.slice(url.length)) : raw
   })
 }
 
