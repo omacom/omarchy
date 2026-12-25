@@ -176,6 +176,7 @@ A test whose fixtures are dated today calls `freeze_today()` (and stamps rows wi
 ## Conventions worth copying
 
 - **Redirect background output.** Send background fixtures' stdout to a log or `/dev/null` and clean up the processes on exit. An inherited output pipe can hold the runner open after the test exits.
+- **Ask for a user namespace before mapping ids.** `unshare --map-users`, `--map-groups` and `--map-auto` fork a helper before calling unshare(2) and leave it holding stdout when the call fails. `./test/shell` writes each file's output to its own log, so there a file that maps ids without a guard only leaves the helper behind, but a pipe still waits forever: one reading the file's output, or a `$(…)` around the mapping `unshare` inside a test, which then holds the file and the runner with it. Gate those forms on `user_namespace_available` from `base-test.sh`, which tries the same namespaces without mappings and fails cleanly.
 - **Keep read-only mocks side-effect free.** Stubs for checks (such as `sudo -n true`) must not touch or rewrite shared credential or state files; this restricts mock state writes, not side effects of a command wrapped in `sudo -n`. Under parallel load, check-then-touch races against concurrent `rm` or `mv` calls and hides the state change.
 - **Stub the world, run the real code.** Tests build a scratch `bin/` of stub
   executables (`sudo`, `tmux`, `gsettings`, helper commands) that log their
