@@ -1027,7 +1027,9 @@ ln -s "$lazy_bin/mise" "$lazy_bin/codex"
 SH
   (
     export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
-    mkdir -p "$HOME/.codex"
+    export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+    mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
+    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
     OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
   ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
   packages="openai-codex openai-codex-desktop"
@@ -1039,7 +1041,23 @@ SH
   [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
   grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
     fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
+  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
+  if [[ -z $not_built ]]; then
+    grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
+    # Taken out of the dock, it stays out when another account is added.
+    (
+      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+      omarchy-dock unpin chatgpt
+      OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||
+        fail "a second account signs in" "$(cat "$test_tmp/second-output")"
+      ! omarchy-dock pinned | grep -qx "chatgpt" || fail "a second account leaves the dock alone"
+    ) || exit 1
+  else
+    ! grep -qx "chatgpt" <<<"$pinned" || fail "an app that isn't installed isn't put in the dock" "$pinned"
+  fi
 done
+pass "a first sign-in keeps the desktop app in the dock, and only then"
 pass "a first sign-in installs the CLI and desktop app together, in the install notification"
 
 # ------------------------------------------------------------ removing the primary

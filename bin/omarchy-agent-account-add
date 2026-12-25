@@ -119,6 +119,30 @@ install_launcher() {
   omarchy-agent-launcher "$harness"
 }
 
+# A first sign-in keeps the subscription's desktop app in the dock, where there
+# is one and it's installed. Later accounts and renewed sign-ins leave the dock
+# alone, so an app taken out of it stays out.
+pin_desktop() {
+  local id="" dir dirs=()
+  case "$provider" in
+  agy) id="antigravity" ;;
+  claude) id="com.anthropic.Claude" ;;
+  codex) id="chatgpt" ;;
+  cursor) id="cursor" ;;
+  grok) id="grok-bot" ;;
+  opencode) id="ai.opencode.desktop" ;;
+  *) return 0 ;;
+  esac
+
+  IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "${dirs[@]}"; do
+    if [[ -n $dir && -f $dir/applications/$id.desktop ]]; then
+      omarchy-dock pin "$id" >/dev/null 2>&1 || true
+      return 0
+    fi
+  done
+}
+
 # The first agent signed in on a machine with none chosen becomes the
 # default, so `omarchy agent` and the panel's starter prompts have one to run.
 # A default someone already picked is never touched.
@@ -139,6 +163,7 @@ finish() {
   # however it was signed in to.
   omarchy-shell omarchy.agents showAgent "$provider" true >/dev/null 2>&1
   install_launcher
+  [[ ${2:-} == "ready" ]] && pin_desktop
   # A Claude subscription brings the Claude browser extension with it. The
   # installer is passwordless through etc/sudoers.d/omarchy-chromium-claude
   # and does nothing once the extension is seeded.
