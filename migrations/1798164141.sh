@@ -6,7 +6,7 @@ if omarchy-region-global && compgen -G "$HOME/.local/share/omarchy.omarchy-upgra
   for name in Amap Bilibili DeepSeek Qwen Weibo; do
     if cmp -s "$OMARCHY_PATH/applications/$name.desktop" "$HOME/.local/share/applications/$name.desktop"; then
       rm "$HOME/.local/share/applications/$name.desktop"
+      update-desktop-database "$HOME/.local/share/applications"
     fi
   done
-  update-desktop-database "$HOME/.local/share/applications"
 fi
