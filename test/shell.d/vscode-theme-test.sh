@@ -87,6 +87,15 @@ run_vscode_sync
 grep -q '"workbench.colorTheme": "Hackerman"' "$TEST_HOME/.config/Code/User/settings.json" || fail "VS Code theme sync selects the theme of a registered extension"
 pass "VS Code theme sync finds a registered extension without starting the editor"
 
+SETTINGS="$TEST_HOME/.config/Code/User/settings.json"
+for settings in '{"workbenchXcolorTheme":"keep"}' '{"workbenchXcolorTheme":"keep","workbench.colorTheme":"Old Theme"}'; do
+  printf '%s\n' "$settings" >"$SETTINGS"
+  run_vscode_sync
+  jq -e '.workbenchXcolorTheme == "keep" and .["workbench.colorTheme"] == "Hackerman"' "$SETTINGS" >/dev/null ||
+    fail "VS Code theme sync matches the literal setting key" "$(cat "$SETTINGS")"
+done
+pass "VS Code theme sync matches the literal setting key"
+
 printf '{"bjarne.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
 run_vscode_sync
 [[ $(editor_calls) == "--install-extension Bjarne.hackerman-omarchy" ]] || fail "VS Code theme sync reinstalls an extension marked obsolete" "$(editor_calls)"
