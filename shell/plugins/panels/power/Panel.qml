@@ -62,6 +62,9 @@ Panel {
       showTopUpButton,
       profiles.length
     )
+    // Nothing above the top row takes the cursor, so Up goes on to the readings.
+    if (dy < 0 && next.focusRow === focusRow && next.profileIndex === profileIndex) panel.scrollToTop()
+    else Qt.callLater(panel.revealCursor)
     focusRow = next.focusRow
     profileIndex = next.profileIndex
   }
@@ -484,6 +487,7 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollable: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
@@ -491,7 +495,11 @@ Panel {
       anchors.fill: parent
       implicitHeight: column.implicitHeight
       onMoveRequested: function(dx, dy) {
-        if (!root.cursorActive) { root.cursorActive = true; return }
+        if (!root.cursorActive) {
+          root.cursorActive = true
+          Qt.callLater(panel.revealCursor)
+          return
+        }
         root.moveCursor(dx, dy)
       }
       onActivateRequested: if (root.cursorActive) root.activateCursor()
@@ -891,6 +899,7 @@ Panel {
                 trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                 cursorPad: Style.space(3)
                 hasCursor: root.cursorActive && root.focusRow === "limit"
+                onHasCursorChanged: if (hasCursor) panel.cursorItem = limitSwitch
                 foreground: root.bar.foreground
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
@@ -948,6 +957,7 @@ Panel {
                   trackHeight: Math.round(limitLabel.font.pixelSize * 1.2)
                   cursorPad: Style.space(3)
                   hasCursor: root.cursorActive && root.focusRow === "topup"
+                  onHasCursorChanged: if (hasCursor) panel.cursorItem = topUpSwitch
                   foreground: root.bar.foreground
                   anchors.right: parent.right
                   anchors.verticalCenter: parent.verticalCenter
@@ -1022,6 +1032,7 @@ Panel {
                 bordered: true
                 active: root.activeProfile === modelData
                 hasCursor: root.cursorActive && root.focusRow === "profile" && root.profileIndex === index
+                onHasCursorChanged: if (hasCursor) panel.cursorItem = profileRow
                 onClicked: root.setProfile(modelData)
                 onHovered: function(h) {
                   if (h) {

@@ -657,11 +657,15 @@ Panel {
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
+    scrollable: true
 
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias heroStatus: heroStatus
-      function revealDeviceCursor() { Qt.callLater(deviceListView.revealCursor) }
+      function revealDeviceCursor() {
+        Qt.callLater(deviceListView.revealCursor)
+        Qt.callLater(panel.revealCursor)
+      }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
@@ -711,6 +715,7 @@ Panel {
             visible: !!root.adapter
             checked: !!root.adapter && root.adapter.enabled
             hasCursor: root.headerHasCursor
+            onHasCursorChanged: if (hasCursor) panel.cursorItem = powerSwitch
             foreground: root.bar.foreground
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
@@ -802,7 +807,9 @@ Panel {
         ListView {
           id: deviceListView
           width: parent.width
-          height: Math.min(contentHeight, Style.space(400))
+          // On a screen too short for the capped list, the panel scrolls instead.
+          readonly property real cappedHeight: Math.min(contentHeight, Style.space(400))
+          height: y + cappedHeight > panel.availableContentHeight ? contentHeight : cappedHeight
           spacing: Style.space(4)
           clip: true
           boundsBehavior: Flickable.StopAtBounds
@@ -915,6 +922,7 @@ Panel {
     }
 
     readonly property bool rowSelected: root.cursorActive && Model.rowKey(dev) === root.focusedDeviceKey && !!root.focusedDeviceKey
+    onRowSelectedChanged: if (rowSelected) panel.cursorItem = row
     readonly property bool forgetAvailable: (sectionName === "known" || sectionName === "connected") && !isDiscovered
     readonly property bool showForgetButton: forgetAvailable && (rowMouse.containsMouse || rowSelected)
 
