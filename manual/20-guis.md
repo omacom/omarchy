@@ -112,7 +112,7 @@ You start Signed via the Omarchy menu (`Super + Space`), or open a PDF with it f
 
 Press `F` for fullscreen, `E` to edit a picture in Omasnap or trim a video in Omacut, `Ctrl + P` to print a picture, and `Delete` to move a file to the Trash (`Ctrl + Z` brings it back). Press `?` inside it to see every hotkey.
 
-You start Omaview as _Media Viewer_ via the Omarchy menu (`Super + Space`), or just double-click a picture, video, or song in the file manager.
+You start Omaview as _Media Viewer_ via the Omarchy menu (`Super + Space`), or just double-click a picture, video, or song in the file manager. Videos in your `~/Movies` folder (or in `~/Videos` if you don't have one) are also listed under _Trigger > Movies_: loose files are movies, and each folder is a series with its episodes inside. Pick one to open it in Omaview, or search the menu for a title.
 
 ### Omacut
 

@@ -445,6 +445,9 @@
   "trigger.toggle.crash-capture-off": {
     "label": "Crash Capture Off"
   },
+  "trigger.movies": {
+    "label": "Movies"
+  },
   "trigger.emoji": {
     "label": "Emoji"
   },

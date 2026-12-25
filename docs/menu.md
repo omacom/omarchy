@@ -146,6 +146,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   icon, and selection runs the spec's `actionFor(value)`. Row ids are
   `<menuId>.<slugify(value)>`, with a `-` appended on collision so two values
   that slugify alike cannot silently drop a row.
+- `movies` lists the videos under `~/Movies`, or under the XDG Videos folder when there is no `~/Movies` (screen recordings land in Videos too, which is why `~/Movies` wins when a user keeps one). A loose file is a movie; a file inside a folder is grouped under a submenu named after that top-level folder, so a series reads as a folder of episodes, and each episode is labeled by its path inside it (`Season 1/E01`) so two seasons never collide. Symlinks, such as `~/Movies` pointing at another disk, are followed, and hidden files and folders are skipped. That uses an optional fifth field, a folder name: rows that share one land in a submenu of that name, created the first time it appears, and the name is also a search term for each row. Selecting a row runs `xdg-open`, which hands the file to Omaview.
 
 A provider marked `volatile` re-runs every time its submenu is entered — a
 font installed since the shell started shows up without a restart — but not
