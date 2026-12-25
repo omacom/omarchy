@@ -36,3 +36,33 @@ share "$tmp/work/shared-note.txt" || fail "a symlink is shared"
 grep -Fqx -- "--user --quiet --collect localsend --headless send $tmp/work/shared-note.txt" "$tmp/log" ||
   fail "a symlink keeps its shared name" "$(cat "$tmp/log")"
 pass "a symlink keeps its shared name"
+
+# Exercise the portal response without opening a chooser.
+/usr/bin/python3 - "$ROOT/bin/omarchy-file-select" <<'PY'
+import fnmatch
+import runpy
+import sys
+from unittest.mock import Mock, patch
+
+chooser = runpy.run_path(sys.argv[1])
+sys.argv = ["omarchy-file-select", "--title", "Test", "--extensions", "png"]
+bus = Mock()
+bus.get_unique_name.return_value = ":1.2"
+bus.call_sync.return_value.unpack.return_value = ["/request"]
+with patch.object(chooser["Gio"], "bus_get_sync", return_value=bus), \
+     patch.object(chooser["GLib"], "MainLoop") as loop, \
+     patch.object(chooser["GLib"], "timeout_add_seconds") as timer:
+    loop.return_value.run.side_effect = lambda: timer.call_args.args[1]()
+    assert chooser["main"]() == 1, "an unanswered chooser is not a launch failure"
+    for code in (1, 2):
+        def respond():
+            params = Mock()
+            params.unpack.return_value = (code, {})
+            bus.signal_subscribe.call_args.args[-1](None, None, None, None, None, params)
+        loop.return_value.run.side_effect = respond
+        assert chooser["main"]() == code
+    options = bus.call_sync.call_args.args[4].unpack()[2]
+    patterns = options["filters"][0][1]
+    assert any(fnmatch.fnmatchcase("Logo.PnG", glob) for _, glob in patterns)
+PY
+pass "file selection distinguishes failure from cancellation and accepts mixed-case extensions"
