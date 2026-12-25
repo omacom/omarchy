@@ -4,6 +4,11 @@
 
 set -euo pipefail
 
+# Snapshot the shell.json this rewrites, so `omarchy dots restore` can take it back.
+if [[ -z ${OMARCHY_DOTS_CAPTURED:-} ]] && omarchy-dots-enabled 2>/dev/null; then
+  exec omarchy-dots-capture "omarchy refresh dock" -- "$0" "$@"
+fi
+
 config_file="$HOME/.config/omarchy/shell.json"
 backup_file="$config_file.bak.$(date +%s)"
 

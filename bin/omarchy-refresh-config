@@ -31,6 +31,16 @@ if [[ ! -e $default_config_file ]]; then
   exit 1
 fi
 
+# Snapshot the config this replaces, so `omarchy dots restore` can take it back.
+# Only a config dots saves: one it does not, like tmux, has nothing to snapshot.
+if [[ -z ${OMARCHY_DOTS_CAPTURED:-} && -f $user_config_file ]] && omarchy-dots-enabled 2>/dev/null; then
+  tracked=$(mise --cd "$HOME" dot files "$user_config_file" --tracked --json 2>/dev/null) || tracked=""
+  # A failed lookup must not look like an untracked file: snapshot, then refresh.
+  if [[ -z $tracked ]] || jq -e 'length > 0' >/dev/null 2>&1 <<<"$tracked"; then
+    exec omarchy-dots-capture "omarchy refresh config $config_file" -- "$0" "$@"
+  fi
+fi
+
 mkdir -p "$(dirname "$user_config_file")"
 
 if [[ -f $user_config_file ]]; then

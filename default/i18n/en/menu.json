@@ -784,6 +784,10 @@
   "setup.config": {
     "label": "Config"
   },
+  "setup.dots": {
+    "label": "Dots",
+    "title": "Config history"
+  },
   "setup.security.fingerprint": {
     "label": "Fingerprint"
   },
@@ -849,6 +853,27 @@
   },
   "setup.config.xcompose": {
     "label": "XCompose"
+  },
+  "setup.dots.enable": {
+    "label": "Turn On"
+  },
+  "setup.dots.history": {
+    "label": "History"
+  },
+  "setup.dots.changes": {
+    "label": "Last Change"
+  },
+  "setup.dots.restore": {
+    "label": "Restore File"
+  },
+  "setup.dots.push": {
+    "label": "Push"
+  },
+  "setup.dots.pull": {
+    "label": "Pull"
+  },
+  "setup.dots.disable": {
+    "label": "Turn Off"
   },
   "remove.factory-reset": {
     "label": "Factory Reset"
@@ -1665,6 +1690,9 @@
   },
   "update.config.dock": {
     "label": "Dock"
+  },
+  "update.config.restore": {
+    "label": "Restore Previous"
   },
   "update.hardware.audio": {
     "label": "Audio"

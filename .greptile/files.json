@@ -277,6 +277,16 @@
       ]
     },
     {
+      "path": "docs/dots.md",
+      "description": "Config history and sync between machines on mise's dotfile history: the tracked list, capture around updates and refreshes, push, pull, and when dots stay off",
+      "scope": [
+        "bin/omarchy-dots-*",
+        "default/mise/dots.toml",
+        "install/user/dots.sh",
+        "install/user/first-run/dots-watcher.sh"
+      ]
+    },
+    {
       "path": "agents/skills/motion.md",
       "description": "Qt Quick motion and animation timing, easing, and behavior rules for shell/",
       "scope": [

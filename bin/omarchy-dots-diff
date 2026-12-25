@@ -1,0 +1,39 @@
+#!/bin/bash
+
+# omarchy:summary=Show what the last Omarchy update or reset changed in your configs
+# omarchy:args=[version]
+# omarchy:examples=omarchy dots diff | omarchy dots diff 42
+
+# Without a version, the last update, config reset, restore, or pull, from its
+# before snapshot to its after snapshot. With one, that version against the
+# version before it; `omarchy dots log` lists them.
+
+set -euo pipefail
+
+if (($#)); then
+  exec mise --cd "$HOME" dot history diff "$1" --patch
+fi
+
+history=$(mise --cd "$HOME" dot history --json --limit 0)
+operation=$(jq -c 'first(.[] | select(.operation != null)) // empty' <<<"$history")
+if [[ -z $operation ]]; then
+  echo "No Omarchy update or reset has changed your configs since dots were turned on."
+  exit 0
+fi
+
+mise --cd "$HOME" dot history diff --operation --patch
+
+# Files kept per machine, like monitors.lua, have their own history, where a
+# reset is an operation of its own under the same label. The newest one is this
+# operation's only when it was saved after this one began.
+label=$(jq -r '.labels[0] // empty' <<<"$operation")
+began=$(jq -r --argjson operation "$operation" 'first(.[] | select(.commit == $operation.operation.before)) | .created_at // empty' <<<"$history")
+if [[ -n $label && -n $began ]]; then
+  read -r version saved < <(mise --cd "$HOME" dot --local history --json --limit 0 2>/dev/null |
+    jq -r --arg label "$label" 'first(.[] | select(.operation != null and ((.labels // []) | index($label)))) | "\(.id) \(.created_at)"') || true
+  if [[ -n ${saved:-} ]] && (( $(date -d "$saved" +%s) >= $(date -d "$began" +%s) )) &&
+    ! mise --cd "$HOME" dot --local history diff "$version" --operation --exit-code >/dev/null 2>&1; then
+    echo "Kept on this machine only:"
+    mise --cd "$HOME" dot --local history diff "$version" --operation --patch
+  fi
+fi

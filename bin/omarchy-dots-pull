@@ -1,0 +1,139 @@
+#!/bin/bash
+
+# omarchy:summary=Apply your configs from your private dots repository
+# omarchy:args=[url]
+# omarchy:examples=omarchy dots pull | omarchy dots pull https://github.com/you/omarchy-dots.git
+
+# On a machine that is already connected, applies what other machines pushed.
+# With a URL on a machine that is not, sets the machine up from that
+# repository. Either way it shows which files would change and asks first.
+# For each file that changed both here and in the repository, choose the
+# repository's version or keep this machine's; a kept version goes to your
+# other machines on the next push. A file that takes the repository's version
+# is saved first, so `omarchy dots restore` brings it back. Files kept per
+# machine, like monitors.lua, are never touched. Cancelling or declining exits
+# 130, which closes the menu's terminal without a failure screen.
+
+set -euo pipefail
+
+url="${1:-}"
+origin=$(mise --cd "$HOME" dot status --json | jq -r '.history.sync.origin // empty')
+
+nothing_applied() {
+  echo "Nothing applied."
+  exit 130
+}
+
+# Reads the files that changed on both sides, one per line, and prints the
+# ones to keep this machine's version of. Fails when the choice is cancelled.
+choose_kept() {
+  local files count choice file
+
+  files=$(cat)
+  count=$(wc -l <<<"$files")
+  printf '%s\n' "Changed here and in the repository:" "$files" | sed '2,$s/^/  /' >&2
+  choice=$(printf '%s\n' \
+    "Use the repository's version of every file" \
+    "Keep this machine's version of every file" \
+    "Choose for each file" |
+    gum choose --header "$count file(s) changed on both sides. A kept version is shared on your next push.") || return 1
+
+  case "$choice" in
+  "Use the repository's"*) ;;
+  "Keep this machine's"*) printf '%s\n' "$files" ;;
+  "Choose for each file")
+    while IFS= read -r file; do
+      choice=$(printf '%s\n' "Use the repository's version" "Keep this machine's version" |
+        gum choose --header "$file") || return 1
+      [[ $choice != Keep* ]] || printf '%s\n' "$file"
+    done <<<"$files"
+    ;;
+  *) return 1 ;;
+  esac
+}
+
+if [[ -n $origin ]]; then
+  if [[ -n $url && $url != "$origin" ]]; then
+    echo "This machine already uses $origin for dots." >&2
+    exit 1
+  fi
+  if ! omarchy-dots-enabled; then
+    echo "Turn on Omarchy dots first: omarchy dots enable" >&2
+    exit 1
+  fi
+  mise --cd "$HOME" dot sync --fetch-only
+  status=$(mise --cd "$HOME" dot status --json)
+  conflicts=$(jq -r '.history.sync.conflicts // [] | .[][0]' <<<"$status")
+  pending=$(jq '.history.sync.pending_applications // [] | length' <<<"$status")
+  if [[ -z $conflicts ]] && ((pending == 0)); then
+    echo "Already up to date."
+    exit 0
+  fi
+
+  args=()
+  if [[ -n $conflicts ]]; then
+    mise --cd "$HOME" dot conflicts
+    kept=$(choose_kept <<<"$conflicts") || nothing_applied
+    args+=(--take-remote-all)
+    while IFS= read -r file; do
+      [[ -z $file ]] || args+=(--keep-local "${file/#\~/$HOME}")
+    done <<<"$kept"
+  fi
+
+  mise --cd "$HOME" dot pull --dry-run "${args[@]}"
+  gum confirm "Apply these changes?" || nothing_applied
+  mise --cd "$HOME" dot pull "${args[@]}"
+else
+  if [[ -z $url ]]; then
+    url=$(gum input --header "Git URL of your dots repository") || nothing_applied
+  fi
+  if [[ -z $url ]]; then
+    nothing_applied
+  fi
+
+  # This machine's own history is replaced by the repository's, which then
+  # holds the versions of every machine.
+  adopt=(mise --cd "$HOME" bootstrap --adopt "$url" --replace-history --only dotfiles)
+
+  # Without --take-remote-all, a dry run holds each file that differs from the
+  # repository as a conflict, and lists the others it would write.
+  plan_errors=$(mktemp)
+  trap 'rm -f "$plan_errors"' EXIT
+  plan=$("${adopt[@]}" --dry-run --json 2>"$plan_errors") || {
+    cat "$plan_errors" >&2
+    exit 1
+  }
+  # shellcheck disable=SC2016 # a jq program
+  tilde='def tilde: if startswith($home + "/") then "~" + .[($home | length):] else . end;'
+  files=$(jq -r --arg home "$HOME" "$tilde"' .paths[] | select(.action != "skipped") | .path | tilde' <<<"$plan")
+  conflicts=$(jq -r --arg home "$HOME" "$tilde"' .paths[] | select(.conflict != null) | .path | tilde' <<<"$plan")
+
+  echo "Setting up dots from $url replaces this machine's dots history with the repository's."
+  if [[ -n $files ]]; then
+    printf '%s\n' "Files from the repository:" "$files" | sed '2,$s/^/  /'
+  fi
+  kept=""
+  if [[ -n $conflicts ]]; then
+    kept=$(choose_kept <<<"$conflicts") || nothing_applied
+  fi
+  gum confirm "Set up dots from this repository?" || nothing_applied
+
+  # Only now, so declining leaves dots as they were, off included. The dots
+  # list also makes the adopted repository sync manually.
+  if ! omarchy-dots-enabled; then
+    omarchy-dots-enable
+  fi
+
+  # Every file that differs takes the repository's version, after this
+  # machine's version is saved, except the kept ones, which mise saves on top
+  # of the adopted history. The question was asked above, so mise does not ask
+  # again.
+  keep=()
+  while IFS= read -r file; do
+    [[ -z $file ]] || keep+=(--keep-local "${file/#\~/$HOME}")
+  done <<<"$kept"
+  "${adopt[@]}" --take-remote-all "${keep[@]}" --yes
+  if (( ${#keep[@]} )); then
+    echo "Kept this machine's version of $(( ${#keep[@]} / 2 )) file(s). omarchy dots push shares them with your other machines."
+  fi
+fi

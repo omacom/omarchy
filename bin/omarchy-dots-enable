@@ -1,0 +1,170 @@
+#!/bin/bash
+
+# omarchy:summary=Save the history of your Omarchy configs
+# omarchy:args=[--force]
+
+# Links Omarchy's list of dotfiles (default/mise/dots.toml) into the user's
+# mise configuration, saves the first snapshot, and starts the mise watcher
+# that saves later edits. Install, first run, and the enabling migration call
+# this with --auto, which respects `omarchy dots disable` and stands down
+# quietly instead of failing. With --auto, a mise that is too old exits 75, so
+# the migration can stay pending until the newer mise lands.
+
+set -euo pipefail
+
+auto=0
+force=0
+
+while (($#)); do
+  case "$1" in
+    --auto)
+      auto=1
+      ;;
+    --force)
+      force=1
+      ;;
+    *)
+      echo "Usage: omarchy-dots-enable [--force]" >&2
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+config_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+link="$config_dir/conf.d/omarchy-dots.toml"
+state_dir="$HOME/.local/state/omarchy"
+disabled="$state_dir/dots-disabled"
+# Dots have been on for this user before: what mise tracks and where it syncs
+# were chosen with dots on, and `omarchy dots disable` leaves them in place.
+enabled_before="$state_dir/dots-enabled-before"
+
+# stand_down <message> [exit status with --auto]
+stand_down() {
+  echo "$1"
+  if (( auto )); then
+    exit "${2:-0}"
+  else
+    exit 1
+  fi
+}
+
+# Another dotfile manager already keeps these files. Saving them a second time
+# is not harmful, but it is not what the user chose either.
+other_manager() {
+  local entry path found origin
+
+  if [[ -e $HOME/.git ]]; then
+    echo "your home directory is a Git repository"
+    return 0
+  fi
+  if [[ -d $HOME/.local/share/chezmoi ]]; then
+    echo "chezmoi manages your dotfiles"
+    return 0
+  fi
+  if [[ -d $HOME/.local/share/yadm || -d $HOME/.config/yadm ]]; then
+    echo "yadm manages your dotfiles"
+    return 0
+  fi
+  # Stow may link any tracked file, a directory above it, or a file anywhere
+  # inside a tracked directory, so check each entry of the dots list all three
+  # ways.
+  while read -r entry; do
+    entry="${entry/#\~/$HOME}"
+    path=$entry
+    while [[ $path == "$HOME"/* ]]; do
+      if [[ -L $path ]]; then
+        echo "${path/#$HOME/\~} is a link, as a dotfile manager like Stow makes"
+        return 0
+      fi
+      path=$(dirname "$path")
+    done
+    if [[ -d $entry ]]; then
+      found=$(find "$entry" -type l -print -quit 2>/dev/null)
+      if [[ -n $found ]]; then
+        echo "${found/#$HOME/\~} is a link, as a dotfile manager like Stow makes"
+        return 0
+      fi
+    fi
+  done < <(grep -oE '^"~[^"]+"' "$OMARCHY_PATH/default/mise/dots.toml" | tr -d '"')
+
+  # mise's own dotfiles, set up before Omarchy dots were ever on. Linking the
+  # dots list would add Omarchy's files to that history, and to its origin.
+  if [[ ! -e $enabled_before ]] && ! omarchy-dots-enabled; then
+    if ! status_json=$(mise --cd "$HOME" dot status --json); then
+      echo "mise could not read its configuration"
+      return 0
+    fi
+    origin=$(jq -r '.history.sync.origin // empty' <<<"$status_json")
+    if [[ -n $origin ]]; then
+      echo "mise already syncs your dotfiles with $origin"
+      return 0
+    fi
+    if ! paths_json=$({ mise --cd "$HOME" dot paths --json && mise --cd "$HOME" dot --local paths --json; }); then
+      echo "mise could not read its configuration"
+      return 0
+    fi
+    if jq -es 'map(.entries | length) | add > 0' >/dev/null <<<"$paths_json"; then
+      echo "mise already tracks dotfiles of yours"
+      return 0
+    fi
+  fi
+  return 1
+}
+
+if (( auto )) && [[ -e $disabled ]]; then
+  exit 0
+fi
+
+# mise is a package the user may have removed, and then nothing brings it back.
+if ! command -v mise >/dev/null; then
+  stand_down "Omarchy dots needs mise, which is not installed. Install it, then run: omarchy dots enable"
+fi
+
+# What dots asks of mise, newest first: `services apply <name>` starts only the
+# dots watcher (mise 2026.12.10, which also records a reset of monitors.lua as
+# an operation for `omarchy dots diff`); --keep-local lets `omarchy dots pull
+# <url>` keep chosen files while adopting a repository; and
+# --allow-plaintext-history exists only in a mise whose `mise dot sync` refuses
+# to publish saved versions that look like secrets. Each is one word, so help
+# that wraps in a narrow terminal still matches.
+if ! grep -qF -- '[NAME]' <<<"$(NO_COLOR=1 mise --cd "$HOME" bootstrap services apply --help 2>/dev/null)" ||
+  ! grep -q -- '--keep-local' <<<"$(NO_COLOR=1 mise --cd "$HOME" bootstrap --help 2>/dev/null)" ||
+  ! grep -q -- '--allow-plaintext-history' <<<"$(NO_COLOR=1 mise --cd "$HOME" dot sync --help 2>/dev/null)"; then
+  stand_down "Omarchy dots needs a newer mise. Run omarchy update, then omarchy dots enable." 75
+fi
+
+# A file of the user's own with the link's name is never replaced.
+if [[ -e $link || -L $link ]] && ! omarchy-dots-enabled; then
+  stand_down "Omarchy dots stayed off: ${link/#$HOME/\~} is not Omarchy's link. Move it away, then run: omarchy dots enable"
+fi
+
+if (( ! force )) && reason=$(other_manager); then
+  stand_down "Omarchy dots stayed off: $reason. To save Omarchy's history of these files too, run: omarchy dots enable --force"
+fi
+
+created=1
+if omarchy-dots-enabled; then
+  created=0
+fi
+mkdir -p "$config_dir/conf.d"
+ln -sfn "$OMARCHY_PATH/default/mise/dots.toml" "$link"
+
+# The first snapshot: every later version is compared with it. Without it
+# nothing is saved, so dots stay off.
+if ! mise --cd "$HOME" dot save --label "omarchy dots enabled" --best-effort; then
+  if (( created )); then
+    rm -f "$link"
+  fi
+  stand_down "Omarchy dots stayed off: mise could not save the first snapshot. Fix the error above, then run: omarchy dots enable"
+fi
+
+mkdir -p "$state_dir"
+rm -f "$disabled"
+touch "$enabled_before"
+
+# Save edits as they happen. The user manager is not running in the install
+# chroot, so first run starts the watcher there.
+omarchy-dots-watcher
+
+echo "Omarchy dots are on. See what they save with: omarchy dots status"

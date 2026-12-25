@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Stop saving the history of your Omarchy configs
+
+# Removes the link to Omarchy's list of dotfiles and stops the watcher. Saved
+# history stays in mise's store, and a connected dots repository stays
+# connected, so `omarchy dots enable` picks up where this left off.
+
+set -euo pipefail
+
+config_dir="${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}"
+link="$config_dir/conf.d/omarchy-dots.toml"
+disabled="$HOME/.local/state/omarchy/dots-disabled"
+
+if omarchy-dots-enabled; then
+  # The dots list is what makes sharing manual for a repository this machine
+  # adopted or connected by hand. Without it mise would go back to syncing
+  # automatically, so keep it manual in the user's own configuration.
+  if ! status_json=$(mise --cd "$HOME" dot status --json); then
+    echo "Could not read dots status; leaving dots on." >&2
+    exit 1
+  fi
+  sync=$(jq -r '.history.sync | select(.origin != null) | .mode // empty' <<<"$status_json")
+  if [[ $sync == "manual" ]] && ! mise --cd "$HOME" settings set history.sync manual; then
+    echo "Could not keep sharing manual. Set history.sync = \"manual\" in your mise settings before the next save." >&2
+    exit 1
+  fi
+  rm "$link"
+elif [[ -e $link || -L $link ]]; then
+  echo "Left ${link/#$HOME/\~} alone: it is not Omarchy's link."
+fi
+
+# Install, first run, and migrations never turn dots back on after this.
+mkdir -p "$(dirname "$disabled")"
+touch "$disabled"
+
+# The watcher belongs to the user's own mise configuration when it declares one.
+if ! grep -qs 'mise-history' "$config_dir"/config*.toml "$config_dir"/conf.d/*.toml; then
+  mise --cd "$HOME" bootstrap services remove mise-history >/dev/null 2>&1 || true
+fi
+
+echo "Omarchy dots are off. Your saved history is kept; turn them back on with: omarchy dots enable"
