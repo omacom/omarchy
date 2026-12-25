@@ -24,6 +24,7 @@ text)
   omarchy-launch-editor ~/.config/omarchy/branding/screensaver.txt >/dev/null 2>&1 && preview
   ;;
 reset)
+  mkdir -p ~/.config/omarchy/branding
   cp "$OMARCHY_PATH/logo.txt" ~/.config/omarchy/branding/screensaver.txt && preview
   ;;
 *)
