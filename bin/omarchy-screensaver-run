@@ -31,7 +31,7 @@ if [[ ${2:-} == "--look" ]]; then
     exit 1
   fi
 
-  look=$(realpath "$3")
+  look=$(realpath "$3") || exit 1
   [[ ${4:-$host} == "$host" ]] || seconds=$4
 fi
 
@@ -87,7 +87,8 @@ stage() {
   # that was killed.
   find "$cache" -mindepth 1 -maxdepth 1 -type d -name '.stage.*' -exec rm -rf {} +
   fresh=$(mktemp -d "$cache/.stage.XXXXXX")
-  cp -r --preserve=timestamps "$source/." "$fresh" || return 1
+  # A folder that is read-only would hold on to what is taken out below.
+  cp -r --preserve=timestamps "$source/." "$fresh" && chmod -R u+rwX "$fresh" || return 1
 
   # Named for what was copied, which an update may have changed since.
   scene="$cache/$name.$(stamp "$fresh")"
@@ -95,24 +96,26 @@ stage() {
 
   # Only what a screensaver is made of is kept. A symlink points wherever its
   # author chose, and a qmldir or a library would be code Qt loads as its own.
-  find "$fresh" -name .git -prune -exec rm -rf {} +
-  find "$fresh" -type l -delete
+  find "$fresh" -name .git -prune -exec rm -rf {} + || return 1
+  find "$fresh" -type l -delete || return 1
   find "$fresh" -type f ! \( -iname '*.qml' -o -iname '*.js' -o -iname '*.mjs' -o -iname '*.frag' -o -iname '*.vert' -o -iname '*.glsl' \
     -o -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.gif' -o -iname '*.svg' \
-    -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.json' -o -iname '*.txt' \) -delete
+    -o -iname '*.ttf' -o -iname '*.otf' -o -iname '*.json' -o -iname '*.txt' \) -delete || return 1
 
   # Qt draws with whichever graphics API the machine has, so a shader is
   # written once and compiled for all of them. The compiler reads a stranger's
-  # file, so it gets a sandbox of its own and twenty seconds.
+  # file, so it gets a sandbox of its own and twenty seconds, in the background
+  # so a stop is not held off that long.
   while IFS= read -r -d '' shader; do
     shader=${shader#"$fresh/"}
-    if ! bwrap --unshare-all --die-with-parent --new-session --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    bwrap --unshare-all --unshare-user --disable-userns --die-with-parent --new-session --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 \
       --proc /proc --dev /dev --tmpfs /tmp --bind "$fresh" /scene \
-      /usr/bin/timeout 20 /usr/lib/qt6/bin/qsb --qt6 -o "/scene/$shader.qsb" "/scene/$shader"; then
+      /usr/bin/timeout 20 /usr/lib/qt6/bin/qsb --qt6 -o "/scene/$shader.qsb" "/scene/$shader" &
+    if ! wait $!; then
       echo "Error: $shader does not compile." >&2
       return 1
     fi
-  done < <(find "$fresh" \( -name '*.frag' -o -name '*.vert' \) -print0)
+  done < <(find "$fresh" -type f \( -iname '*.frag' -o -iname '*.vert' \) -print0)
 
   # Earlier copies go once no other run is showing one or about to.
   if ! pgrep --ignore-ancestors -f "[/]${host#/}" >/dev/null; then
@@ -123,6 +126,12 @@ stage() {
 
   mv -T "$fresh" "$scene" && fresh=""
 }
+
+# Without a name this would hand over the whole folder of sockets.
+if [[ ! -S $XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-} ]]; then
+  echo "Error: there is no display to show a screensaver on." >&2
+  exit 1
+fi
 
 exec 8>"$cache/.stage.lock"
 flock 8 || exit 1
@@ -180,7 +189,7 @@ usage() {
 
 stop() {
   systemctl --user kill "$unit.scope" 2>/dev/null
-  sleep 1
+  pause 1
   systemctl --user kill --signal=KILL "$unit.scope" 2>/dev/null
 }
 
