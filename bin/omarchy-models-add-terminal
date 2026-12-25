@@ -22,16 +22,15 @@ reader=$!
 trap 'kill "$reader" 2>/dev/null; rm -rf "$dir"' EXIT
 
 # A pipe nobody reads any more ends whatever writes to it, so each word is
-# written from a shell of its own and the terminal carries on.
-printf -v command '{ (echo open >&9) || :; omarchy-models add %q && { (echo added >&9) || :; }; } 9>%q' "$id" "$dir/adding"
+# written from a shell of its own and the terminal carries on. That it opened is
+# marked first of all, for a launcher that fails after opening it. One that opens
+# when the wait is already over just adds the model.
+printf -v command 'if (: >%q) 2>/dev/null; then { (echo open >&9) || :; omarchy-models add %q && { (echo added >&9) || :; }; } 9>%q; else omarchy-models add %q; fi' "$dir/opened" "$id" "$dir/adding" "$id"
 {
   omarchy-launch-floating-terminal-with-presentation "$command" 3<&- >/dev/null 2>&1 ||
     { [[ -p $dir/adding && ! -e $dir/opened ]] && kill "$reader" 2>/dev/null; }
 } &
 
 said=""
-if read -r -t 30 said <&3; then
-  touch "$dir/opened"
-  read -r -t 900 said <&3
-fi
+read -r -t 30 said <&3 && read -r -t 900 said <&3
 [[ $said == "added" ]]

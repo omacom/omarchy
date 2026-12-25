@@ -611,7 +611,9 @@ Panel {
     // Then what this machine already serves without Omarchy, to be added.
     var found = localModelsService ? localModelsService.discoveredModels || {} : {}
     for (var fid in found)
-      offers.push({ target: fid, name: found[fid].name, vendor: found[fid].vendor || "local", host: "", server: serverName(found[fid]),
+      offers.push({ target: fid, name: found[fid].name, vendor: found[fid].vendor || "local", host: "",
+                    // Until its key is given, one is told from another by where it is.
+                    server: found[fid].needs_key ? [String(found[fid].container || ""), String(found[fid].address || "").replace("http://", "")].filter(function(part) { return part !== "" }).join(" · ") : serverName(found[fid]),
                     facts: { context: found[fid].ctx }, found: found[fid] })
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
@@ -721,11 +723,7 @@ Panel {
 
   Process {
     id: keyTerminal
-    // It succeeds only when it added the model.
-    onExited: function(exitCode) {
-      if (exitCode === 0) keyTerminalSettle.restart()
-      else root.addingServer = null
-    }
+    onExited: function(exitCode) { root.keyTerminalDone(exitCode) }
   }
 
   // What the terminal added reaches the lines through a file, a moment later.
@@ -735,9 +733,27 @@ Panel {
     onTriggered: root.addingServer = null
   }
 
-  // A server that wants its key is asked for it in a terminal, one at a time.
+  // A server that wants its key is asked for it in a terminal. Choosing another
+  // while one is open stops waiting on that one, which can still be answered,
+  // and asks for the other's.
+  property var nextKeyOffer: null
+
+  // It succeeds only when it added the model.
+  function keyTerminalDone(exitCode) {
+    var next = nextKeyOffer
+    nextKeyOffer = null
+    if (next) Qt.callLater(addWithKey, next)
+    else if (exitCode === 0) keyTerminalSettle.restart()
+    else addingServer = null
+  }
+
   function addWithKey(offer) {
-    if (keyTerminal.running) return
+    if (keyTerminal.running) {
+      nextKeyOffer = offer
+      addingServer = null
+      keyTerminal.running = false
+      return
+    }
     keyTerminalSettle.stop()
     addingServer = { address: String(offer.found.address), known: Object.keys(localModels) }
     keyTerminal.command = Util.childEnvPrefix().concat(["omarchy-models-add-terminal", String(offer.target)])

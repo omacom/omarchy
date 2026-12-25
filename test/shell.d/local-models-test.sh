@@ -171,6 +171,19 @@ echo 0 >"$terminal_dir/answer"
 for _ in {1..60}; do [[ -s $terminal_dir/shown ]] && break; sleep 0.05; done
 [[ $(cat "$terminal_dir/shown" 2>/dev/null) == "0" ]] || fail "a key given after the wait is over still shows the model was added"
 pass "a key given after the wait is over still shows the model was added"
+# So does a terminal that only opens once nobody is waiting: it has no pipe to tell through.
+rm -f "$terminal_dir"/{asked,answer,pid,shown}
+printf '#!/bin/bash\nprintf "%%s" "$*" >"%s/command"\nsleep 5\n' "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+waiting=$!
+for _ in {1..100}; do [[ -s $terminal_dir/command ]] && break; sleep 0.05; done
+kill "$waiting"
+wait "$waiting" 2>/dev/null || true
+echo 0 >"$terminal_dir/answer"
+PATH="$terminal_dir:$PATH" timeout 10 bash -c "$(cat "$terminal_dir/command")" && [[ $(cat "$terminal_dir/asked") == "add ext-vllm-chat" ]] ||
+  fail "a terminal that opens after the wait is over still adds the model"
+pass "a terminal that opens after the wait is over still adds the model"
+printf '#!/bin/bash\n[[ -e "%s/broken" ]] && exit 1\n' "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
 touch "$terminal_dir/broken"
 status=0
 PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" timeout 10 "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" || status=$?

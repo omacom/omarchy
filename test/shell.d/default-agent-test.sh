@@ -1060,6 +1060,23 @@ mapfile -d '' -t launch_args <"$launch_log"
 rm "$mock_bin/omarchy-models-warmup"
 pass "a stopped local model is started in the agent's terminal before the agent opens"
 
+# A model Omarchy doesn't run is never started: it opens, or the engine's reason is shown.
+served='{"models":{"ext-a":{"external":true,"unit":"inactive","sub_state":"dead"}}}'
+: >"$launch_log"
+OMARCHY_TEST_LOCAL_STATUS=$served omarchy-agent --local-model ext-a
+mapfile -d '' -t launch_args <"$launch_log"
+[[ ${launch_args[*]} == *"pi --extension /overlays/pi-ext-a.config --provider omarchy-local --model ext-a" ]] ||
+  fail "a served model opens when its server answers, whatever its last known state: ${launch_args[*]}"
+sed -i 's|^overlay)|overlay) [[ -n ${OMARCHY_TEST_OVERLAY_ERROR:-} ]] \&\& { printf "Error: %b\\n" "$OMARCHY_TEST_OVERLAY_ERROR" >\&2; exit 1; };|' "$mock_bin/omarchy-models"
+: >"$launch_log"
+: >"$notification_history"
+if OMARCHY_TEST_LOCAL_STATUS=$served OMARCHY_TEST_OVERLAY_ERROR='It wants another key\nAdd it again' omarchy-agent --local-model ext-a; then
+  fail "a served model that can't be used fails the launch"
+fi
+[[ ! -s $launch_log ]] || fail "a served model that can't be used opens no agent"
+tr '\0' '\n' <"$notification_history" | grep -Fxq "It wants another key" || fail "a served model that can't be used says why" "$(tr '\0' ' ' <"$notification_history")"
+pass "a served model opens, or says why it can't"
+
 rm "$mock_bin/omarchy-models"
 
 : >"$launch_log"

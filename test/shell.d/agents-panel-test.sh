@@ -234,6 +234,27 @@ assertEqual(addedTarget('', { address: servedAt.server, known: Object.keys(serve
 assertEqual(addedTarget('ext-vllm-old', null), 'ext-vllm-old', 'one added from the panel is known by its id')
 assertEqual(addedTarget('', null), null, 'nothing being added matches no line')
 
+// A server that wants a key is always asked about, even with another's prompt still open.
+const later = []
+const settle = { on: false, stop() { this.on = false }, restart() { this.on = true } }
+const keyPanel = { keyTerminal: { running: false }, keyTerminalSettle: settle, localModels: {}, Util: { childEnvPrefix: () => [] }, addingServer: null, nextKeyOffer: null,
+  Qt: { callLater: (call, ...args) => later.push(() => call(...args)) } }
+const { addWithKey, keyTerminalDone } = new Function('panel', 'with (panel) {' + fn('addWithKey') + fn('keyTerminalDone') + '\nreturn { addWithKey, keyTerminalDone } }')(keyPanel)
+const keyOffer = name => ({ target: name, found: { address: 'http://' + name } })
+addWithKey(keyOffer('one'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.keyTerminal.command], [true, ['omarchy-models-add-terminal', 'one']], 'a server that wants a key is asked about in a terminal')
+addWithKey(keyOffer('two'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer], [false, null], 'choosing another stops waiting on the first, whose model is no longer the one expected')
+keyTerminalDone(0)
+assertEqual(settle.on, false, 'the first ending well just then changes nothing')
+later.shift()()
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer.address, keyPanel.nextKeyOffer], [true, 'http://two', null], 'the other is asked about next')
+keyPanel.keyTerminal.running = false
+keyTerminalDone(0)
+assertDeepEqual([settle.on, keyPanel.addingServer.address, later.length], [true, 'http://two', 0], 'a model added in the terminal has a moment for its line to show')
+keyTerminalDone(1)
+assertEqual(keyPanel.addingServer, null, 'a terminal that added nothing leaves nothing expected')
+
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
 assertEqual(offerRecommended({ host: '', best: true }, 1), false, 'a single offered local model gets no recommended pill')
