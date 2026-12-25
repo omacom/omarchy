@@ -68,6 +68,7 @@ done
 for i in 1 2 3 4 5; do
   "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag "circle:peer$i"
 done
+"$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag "circle:nyc-a2"
 pass "concurrent authorized_keys updates serialize cleanly under flock"
 
 # --- 2. Circle CLI: add, trust, status, remove, rekey ---
@@ -175,8 +176,14 @@ fi
 
 case "\${MOCK_SSH_MODE:-probe}" in
 probe)
+  if [[ -n \${MOCK_DURING_PROBE:-} && ! -e "\$MOCK_DURING_PROBE" ]]; then
+    touch "\$MOCK_DURING_PROBE"
+    MOCK_PEER_KEY="" bash "\$OMARCHY_PATH/bin/omarchy-circle-add" nyc-a2 >/dev/null 2>&1
+  fi
   cat <<EOF
-pubkey=$peer_key
+pubkey=\${MOCK_PEER_KEY:-$peer_key}
+host_key=\${MOCK_OWN_HOST_KEY:-}
+removed=\${MOCK_REMOVED:-}
 back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 hostname=\${MOCK_HOSTNAME:-}
 circle=\${MOCK_CIRCLE:-}
@@ -383,6 +390,94 @@ jq -e '.peers == {}' "$cfg" >/dev/null || fail "a removal wins a tie"
 jq -e --arg hk "$host_c_key" '.removed[$hk] == 51' "$cfg" >/dev/null || fail "the removal is kept"
 pass "only adding a removed machine again brings it back"
 
+# A machine that was removed and then adds another one hasn't been added back itself.
+removed_home="$test_dir/removed-machine"
+XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+jq -e '.self.added_at == 0 and .peers["nyc-a2"].added_at == 0' "$removed_home/omarchy/circle.json" >/dev/null ||
+  fail "adding a machine says nothing about removals it doesn't know of" "$(jq -c . "$removed_home/omarchy/circle.json")"
+MOCK_REMOVED=70 XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+jq -e '.self.added_at == 71' "$removed_home/omarchy/circle.json" >/dev/null ||
+  fail "a machine that knows about the removal can let this one back in"
+edit_circle "$removed_home/omarchy/circle.json" --arg hk "$host_key_a" '.removed[$hk] = 90 | .peers = {}'
+XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+jq -e '.peers["nyc-a2"].added_at == 91' "$removed_home/omarchy/circle.json" >/dev/null || fail "adding goes past the removal known here"
+"$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
+pass "a removed machine can't add itself back"
+
+# Someone can put their own options on a line, and write it with any spacing.
+roster "$(member limited "$host_key_b" 100)" | merge >/dev/null
+sed -i 's|^\(.*\) circle:limited$|from="10.0.0.0/8",command="echo a b" \1\tcircle:limited  |' "$real_ak"
+limited_line=$(grep circle:limited "$real_ak")
+run_circle refresh >/dev/null 2>&1
+[[ $(grep circle:limited "$real_ak") == "$limited_line" ]] || fail "a refresh keeps the options on a key" "$(<"$real_ak")"
+run_circle rename limited fenced >/dev/null
+grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $peer_c_key circle:fenced" "$real_ak" || fail "a rename keeps the options on a key" "$(<"$real_ak")"
+fenced_rekeyed=$(new_key fenced_rekeyed)
+roster "$(member fenced "$host_key_b" 101 "{\"ssh_pubkey\": \"$fenced_rekeyed\"}")" | merge >/dev/null
+grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_rekeyed circle:fenced" "$real_ak" || fail "a new key keeps the options" "$(<"$real_ak")"
+sed -i 's|^\(.*\) circle:fenced$|\1\tcircle:fenced  |' "$real_ak"
+removal "$host_key_b" 200 | merge >/dev/null
+! grep -q circle:fenced "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
+edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
+pass "options on a key are kept, and odd spacing doesn't hide it"
+
+# When two machines want one name, removing the first gives it to the second.
+want_a=$(new_key want_a) want_b=$(new_key want_b) want_b_pk=$(new_key want_b_pk)
+roster "$(member wanted "$want_a" 5 '{"named_at": 1}')" "$(member wanted "$want_b" 5 "{\"named_at\": 2, \"ssh_pubkey\": \"$want_b_pk\"}")" | merge >/dev/null
+run_circle remove wanted >/dev/null 2>"$test_dir/wanted.err" || fail "removing a machine works when another takes its name" "$(<"$test_dir/wanted.err")"
+jq -e --arg hk "$want_b" '.peers.wanted.host_key == $hk' "$cfg" >/dev/null || fail "the second machine gets the name"
+! run_circle remove --host-key "$want_a" >/dev/null 2>&1 || fail "the host key says which machine to remove"
+run_circle remove --host-key "$want_b" >/dev/null 2>&1 || fail "a machine can be removed by its host key"
+jq -e '.peers == {}' "$cfg" >/dev/null || fail "both are gone"
+pass "removing goes by machine, not by name"
+
+# A name that isn't in the SSH config must not lead anywhere.
+ssh_settings=$(ssh -G -F "$ssh_cfg" not-a-peer 2>/dev/null)
+grep -qxF 'stricthostkeychecking true' <<<"$ssh_settings" && grep -qxF "userknownhostsfile $kh" <<<"$ssh_settings" ||
+  fail "an unknown name is held to the Circle's own pins" "$ssh_settings"
+pass "SSH never leaves the Circle's pins"
+
+# A machine whose command hangs must not hold up the others.
+cat >"$test_dir/bin/timeout" <<'STUB'
+#!/bin/bash
+[[ $1 != "-k" ]] || shift 2
+case $1 in 60 | 90) set -- 1 "${@:2}" ;; esac
+exec /usr/bin/timeout "$@"
+STUB
+chmod +x "$test_dir/bin/timeout"
+mv "$test_dir/bin/ssh" "$test_dir/ssh-normal"
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+[[ " \$* " != *" stuck omarchy-circle-refresh --merge "* ]] || exec sleep 30
+[[ " \$* " != *"--merge"* ]] || { cat >/dev/null; cat "$test_dir/answer"; exit; }
+exec "$test_dir/ssh-normal" "\$@"
+STUB
+chmod +x "$test_dir/bin/ssh"
+stuck_key=$(new_key stuck) quick_key=$(new_key quick)
+roster "$(member stuck "$stuck_key" 5)" "$(member quick "$quick_key" 5)" | merge >/dev/null
+removal "$stuck_key" 9 >"$test_dir/answer"
+SECONDS=0
+run_circle refresh >/dev/null 2>&1
+(( SECONDS < 15 )) || fail "a stuck machine doesn't hold up a refresh" "${SECONDS}s"
+jq -e '(.peers | keys) == ["quick"]' "$cfg" >/dev/null || fail "the others' answers still count" "$(jq -c .peers "$cfg")"
+mv "$test_dir/ssh-normal" "$test_dir/bin/ssh"
+rm "$test_dir/bin/timeout"
+run_circle remove quick >/dev/null 2>&1
+pass "a stuck machine doesn't block the rest"
+
+# Refreshing on a timer is only for a Circle with other machines in it.
+mkdir -p "$test_dir/timer-bin"
+printf '#!/bin/bash\necho "$*" >>%q\n' "$test_dir/systemctl.log" >"$test_dir/timer-bin/systemctl"
+chmod +x "$test_dir/timer-bin/systemctl"
+timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
+timer_circle refresh
+[[ ! -e $test_dir/systemctl.log ]] || fail "an empty Circle needs no timer" "$(<"$test_dir/systemctl.log")"
+roster "$(member timed "$quick_key" 5)" | timer_circle refresh --merge >/dev/null
+grep -q -- "enable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "a Circle with machines is refreshed on a timer"
+timer_circle remove timed >/dev/null 2>&1
+grep -q -- "disable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "the timer stops with the last machine"
+pass "the timer runs only while there are other machines"
+
 # The newest details win, and a machine is the same one whatever it's called.
 desk_key=$(new_key hostdesk)
 roster "$(member desktop "$desk_key" 100 '{"ssh_port": 2222, "tailscale_ip": "100.99.1.1"}')" | merge >/dev/null
@@ -451,7 +546,21 @@ if names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a host key that differs from the user's own"
 fi
 grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the user's own pin" "$(<"$test_dir/taken.err")"
+rsa_key=$(ssh-keygen -q -t rsa -b 2048 -N "" -f "$test_dir/rsa" && cut -d' ' -f1,2 "$test_dir/rsa.pub")
+printf 'pinned.local %s\n' "$rsa_key" >"$HOME/.ssh/known_hosts"
+if names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a host that can't show the kind of key the user has for it"
+fi
+printf '@revoked pinned.local %s\n' "$host_key_b" >"$HOME/.ssh/known_hosts"
+if MOCK_HOST_KEY="$host_key_b" names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a revoked host key"
+fi
+grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the revoked key" "$(<"$test_dir/taken.err")"
 rm "$HOME/.ssh/known_hosts"
+if MOCK_OWN_HOST_KEY="$host_key_b" names_circle add 192.168.1.75 >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses an address that answers with another machine's host key"
+fi
+grep -q "another host key than the one" "$test_dir/taken.err" || fail "add explains the other host key" "$(<"$test_dir/taken.err")"
 if MOCK_REFRESH="" names_circle add 192.168.1.74 >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a machine without Circle"
 fi
@@ -507,6 +616,30 @@ names_circle rename laptop tower >/dev/null
 names_merge "$(member laptop "$new_twin" 9 "{\"named_at\": $(( later + 50 ))}")" >/dev/null
 jq -e --arg hk "$new_twin" 'all(.peers[]; .host_key != $hk)' "$names_cfg" >/dev/null || fail "a removal survives reuse of the name"
 pass "names and removals follow each machine around the Circle"
+
+# Another add of the same machine finishes while this one is still asking it for its key.
+if MOCK_DURING_PROBE="$test_dir/overlap" MOCK_PEER_KEY="$manual_key" XDG_CONFIG_HOME="$test_dir/overlapping" \
+  run_circle add nyc-a2 >/dev/null 2>"$test_dir/overlap.err"; then
+  fail "add checks the SSH key against one saved in the meantime"
+fi
+grep -q "SSH public key for 'nyc-a2' changed" "$test_dir/overlap.err" || fail "add explains the changed SSH key" "$(<"$test_dir/overlap.err")"
+[[ $(jq -r '.peers["nyc-a2"].ssh_pubkey' "$test_dir/overlapping/omarchy/circle.json") == "$peer_key" ]] || fail "the first key stays"
+
+# Being in the Circle is no use without a way back.
+ln -sfn "$test_dir/missing/authorized_keys" "$HOME/.ssh/authorized_keys"
+if XDG_CONFIG_HOME="$test_dir/no-way-back" run_circle add nyc-a2 >/dev/null 2>"$test_dir/back.err"; then
+  fail "add fails when the machine can't connect back"
+fi
+ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
+grep -q "can't connect back here" "$test_dir/back.err" || fail "add explains that the key wasn't saved" "$(<"$test_dir/back.err")"
+
+# Settings that only root can read leave the port unknown, not 22.
+printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/sshd"
+chmod +x "$test_dir/bin/sshd"
+port_roster=$(roster | XDG_CONFIG_HOME="$test_dir/unknown-port" run_circle refresh --merge)
+jq -e '.members[0].ssh_port == null' <<<"$port_roster" >/dev/null || fail "an unknown port isn't shared as 22" "$port_roster"
+rm "$test_dir/bin/sshd"
+pass "add notices overlapping adds and a missing way back"
 
 # Joining a machine that's already in a Circle keeps the name it has there.
 MOCK_CIRCLE='{"name": "attic", "named_at": 7, "joined": true}' added "Added attic to Circle" 192.168.1.80
@@ -732,9 +865,12 @@ cat >"$sys_plugins/pkgplugin.json" <<'JSON'
   "command": ["sh", "-c", "echo %peer%"]
 }
 JSON
+printf '%s' '{"circle": 1, "id": "hookonly", "name": "Hook only", "icon": "★", "hooks": {"reconcile": ["true"]}}' >"$sys_plugins/hookonly.json"
 pkg_json=$(OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$sys_plugins" run_circle plugins --json)
 jq -e 'any(.[]; .id == "pkgplugin" and .source == "package")' <<<"$pkg_json" >/dev/null ||
   fail "circle plugins loads package-installed manifests from system plugins dir" "$pkg_json"
+jq -e 'any(.[]; .id == "hookonly" and .hooks.reconcile == ["true"])' <<<"$pkg_json" >/dev/null ||
+  fail "circle plugins loads a plugin that only has hooks" "$pkg_json"
 pass "circle plugins loads package & user Folio-style manifests and resolves executables from PATH"
 
 # Plugin hooks (reconcile + peer-added) run automatically when peers are added.
@@ -800,6 +936,17 @@ disc_json=$(PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-discover")
 # cph-spark1 is on BOTH Tailscale and Avahi: must appear only ONCE as 'anywhere' (Tailscale), while studio-desk appears as 'local' (LAN only).
 [[ $(jq -r 'map("\(.name):\(.reach)") | join(",")' <<<"$disc_json") == "cph-spark1:anywhere,dual-box:anywhere,nyc-a2:local,studio-desk:local" ]] ||
   fail "circle-discover deduplicates Tailscale+Avahi machines and marks .local-only peers as local" "$disc_json"
+mv "$test_dir/bin/ssh" "$test_dir/ssh-normal"
+cat >"$test_dir/bin/ssh" <<STUB
+#!/bin/bash
+if [[ \$1 == "-G" && \$2 == "dual-box" ]]; then echo "hostname 203.0.113.9"; exit; fi
+exec "$test_dir/ssh-normal" "\$@"
+STUB
+chmod +x "$test_dir/bin/ssh"
+alias_json=$(PATH="$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-discover")
+mv "$test_dir/ssh-normal" "$test_dir/bin/ssh"
+[[ $(jq -r '[.[] | select(.via == "tailscale") | .target] | join(",")' <<<"$alias_json") == "cph-spark1,100.64.0.77" ]] ||
+  fail "circle-discover offers the machine it shows, not one ~/.ssh/config has under that name" "$alias_json"
 pass "circle-discover combines Tailscale and Avahi .local with Anywhere-first deduplication"
 
 # Adding studio-desk.local without remote Tailscale records via=lan, reach=local.
@@ -835,6 +982,10 @@ run_circle remove far-box >/dev/null
 pass "add refuses machines with no route back"
 # Explicit --via ssh must not be rewritten to lan even for a private IP.
 run_circle add 192.168.1.99 --name raw-ssh --via ssh >/dev/null
+# How we get there is our own business: it can go through our router or ~/.ssh/config.
+raw_roster=$(roster | run_circle refresh --merge)
+jq -e '.members[] | select(.name == "raw-ssh") | has("ssh_host") or has("ssh_host_port") | not' <<<"$raw_roster" >/dev/null ||
+  fail "a direct SSH route isn't shared" "$raw_roster"
 [[ $(jq -r '.peers["raw-ssh"].via' "$cfg") == "ssh" ]] || fail "--via ssh preserves ssh transit for private IP"
 run_circle remove raw-ssh >/dev/null
 # LAN peer without Avahi advertisement remains 'configured' (not 'offline') so direct SSH/Drop actions stay usable.
@@ -896,16 +1047,17 @@ pass "add keeps a working LAN route when the Tailscale endpoint has a different 
 
 run_node_test <<'JS'
 const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
-const t = (k) => ({ 'circle.lanOnly': 'LAN only', 'circle.lanTag': 'LAN', 'circle.offline': 'offline', 'circle.synced': 'synced' }[k] || k)
+const catalog = requireFromRoot('default/i18n/en/shell.json')
+const t = (k) => catalog[k]
 
 assertEqual(
   Model.peerMetaText({ state: 'offline', reach: 'local' }, t),
-  'LAN only',
+  catalog['circle.lanOnly'],
   'offline LAN-only machine explains it is LAN only'
 )
 assertEqual(
   Model.peerMetaText({ state: 'offline', reach: 'anywhere' }, t),
-  'offline',
+  catalog['circle.offline'],
   'offline Anywhere machine shows offline'
 )
 assertEqual(
@@ -915,7 +1067,7 @@ assertEqual(
 )
 assertEqual(
   Model.peerMetaText({ state: 'online', reach: 'local', address: 'desktop.local', pluginStatus: 'synced' }, t),
-  'LAN · synced',
+  `${catalog['circle.lanTag']} · synced`,
   'plugin status remains visible for a peer without hardware data'
 )
 JS

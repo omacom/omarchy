@@ -127,6 +127,8 @@ if [[ $RAW_HOST == *:* && $RAW_HOST != *:*:* ]]; then
   fi
 fi
 
+RAW_HOST="${RAW_HOST%.}"
+
 if [[ -n $VIA_OVERRIDE && $VIA_OVERRIDE != "tailscale" && $VIA_OVERRIDE != "ssh" && $VIA_OVERRIDE != "lan" ]]; then
   echo "omarchy-circle-add: --via must be 'tailscale', 'lan', or 'ssh'." >&2
   exit 2
@@ -146,7 +148,7 @@ SSH_CFG_PORT=""
 if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
   while read -r opt val; do
     case "$opt" in
-    hostname) SSH_CFG_HOST="$val" ;;
+    hostname) SSH_CFG_HOST="${val%.}" ;;
     user) SSH_CFG_USER="$val" ;;
     port) SSH_CFG_PORT="$val" ;;
     esac
@@ -257,7 +259,7 @@ norm_host() { local host="${1,,}"; printf '%s\n' "${host%.}"; }
 known_peer_at_address() {
   jq -r --arg hk "$SCANNED_HOST_KEY" --arg addr "$(norm_host "$CONNECT_ADDR")" --arg raw "$(norm_host "$RAW_HOST")" '
     first(.peers | to_entries[] | select(.value.host_key != $hk and
-      ([.value | .tailscale_ip, .tailscale_dns, .lan_host, .ssh_host | . // "" | ascii_downcase] | any(. == $addr or . == $raw))) |
+      ([.value | .tailscale_ip, .tailscale_dns, .lan_host, .ssh_host | . // "" | ascii_downcase | rtrimstr(".")] | any(. == $addr or . == $raw))) |
       "\(.key)\u001f\(.value.host_key)") // empty
   ' "$CIRCLE_CONFIG"
 }
@@ -271,7 +273,7 @@ if known_peer=$(known_peer_at_address) && [[ -n $known_peer ]]; then
   fi
 fi
 for host in "$RAW_HOST" "$CONNECT_ADDR"; do
-  user_pin=$(circle_conflicting_user_pin "$host" "$SSH_PORT" "$SCANNED_HOST_KEY")
+  user_pin=$(circle_conflicting_user_pin "$host" "$SSH_PORT" "$SCANNED_HOST_KEY" "$CONNECT_ADDR")
   if [[ -n $user_pin ]]; then
     refuse_changed_key "$host" "$user_pin"
     echo "Your ~/.ssh/known_hosts has another key for it. If you know why it changed, run 'ssh-keygen -R $host' first." >&2
@@ -351,7 +353,14 @@ if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket 
 fi
 printf 'hostname=%s\n' "$(uname -n)"
 printf 'lan_host=%s\n' "$(printf '%s' "$lan_name" | tr '[:upper:]' '[:lower:]')"
+for key in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /etc/ssh/ssh_host_rsa_key.pub; do
+  if [ -r "$key" ]; then
+    printf 'host_key=%s\n' "$(cut -d' ' -f1,2 "$key" | head -n1)"
+    break
+  fi
+done
 if [ -r "$circle_config" ]; then
+  printf 'removed=%s\n' "$(jq -r --arg hk "${2:-}" '.removed[$hk] // empty' "$circle_config" 2>/dev/null)"
   printf 'circle=%s\n' "$(jq -c '{name: .self.name, named_at: .self.named_at, joined: ((.peers // {}) != {})}' "$circle_config" 2>/dev/null)"
 fi
 ! command -v omarchy-circle-refresh >/dev/null 2>&1 || echo refresh=1
@@ -369,9 +378,11 @@ SELF_LAN_HOST=$(circle_self_lan_host || true)
 # Over Tailscale it has a way back already, so there's nothing to look up.
 [[ $VIA != "tailscale" ]] && circle_valid_host "$SELF_LAN_HOST" || SELF_LAN_HOST=""
 
+PROBE_CMD="sh -s -- '$SELF_LAN_HOST' '$(circle_self_host_key || true)'"
+
 build_probe_ssh_args "$CIRCLE_SELF_IDENTITY_FILE" "$CIRCLE_SELF_IDENTITY_AGENT"
 
-if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "sh -s -- $SELF_LAN_HOST" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "$PROBE_CMD" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
   probe_ok=0
   # If the preferred TPM key is not yet authorized on this peer, try fallback
   # IdentityFiles configured in ~/.ssh/config for this host.
@@ -382,7 +393,7 @@ if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "sh -s -- 
       [[ -r $expanded ]] || continue
       [[ $expanded == "$CIRCLE_SELF_IDENTITY_FILE" || "$expanded.pub" == "$CIRCLE_SELF_IDENTITY_FILE" ]] && continue
       build_probe_ssh_args "$expanded" ""
-      if PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "sh -s -- $SELF_LAN_HOST" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+      if PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "$PROBE_CMD" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
         CIRCLE_SELF_IDENTITY_FILE="$expanded"
         CIRCLE_SELF_IDENTITY_AGENT=""
         probe_ok=1
@@ -403,6 +414,8 @@ PROBED_TS_IP=""
 PROBED_HOSTNAME=""
 PROBED_CIRCLE="{}"
 PROBED_REFRESH=""
+PROBED_HOST_KEY=""
+PROBED_REMOVED=0
 PROBED_BACK_ADDRS=()
 
 while IFS='=' read -r k v; do
@@ -412,6 +425,8 @@ while IFS='=' read -r k v; do
   hostname) PROBED_HOSTNAME="$v" ;;
   circle) jq -e 'type == "object"' <<<"$v" >/dev/null 2>&1 && PROBED_CIRCLE="$v" ;;
   refresh) PROBED_REFRESH="$v" ;;
+  host_key) PROBED_HOST_KEY=$(circle_canonical_pubkey "$v" || true) ;;
+  removed) [[ ! $v =~ ^[1-9][0-9]{0,10}$ ]] || PROBED_REMOVED="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
   back_addr) PROBED_BACK_ADDRS+=("${v%%%*}") ;;
   esac
@@ -419,6 +434,15 @@ done <<<"$PROBE_OUT"
 
 if [[ -z $PROBED_REFRESH ]]; then
   echo "omarchy-circle-add: '$SLUG' doesn't have Omarchy Circle. Update Omarchy there, then add it again." >&2
+  exit 1
+fi
+
+# The host key is what the others know it by, so it has to be its own one.
+if [[ -n $PROBED_HOST_KEY && $PROBED_HOST_KEY != "$SCANNED_HOST_KEY" ]]; then
+  echo "omarchy-circle-add: $CONNECT_ADDR:$SSH_PORT answers with another host key than the one '$SLUG' has itself." >&2
+  if [[ $TAILSCALE_SSH == "true" ]]; then
+    echo "Tailscale SSH does that. Run 'sudo tailscale set --ssh=false' on '$SLUG' or add it by its .local name." >&2
+  fi
   exit 1
 fi
 
@@ -496,8 +520,17 @@ if [[ -z $EXISTING_SLUG && -z $DEFAULT_SLUG ]] && (( ! NAME_GIVEN )); then
   fi
 fi
 
-circle_ensure_refresh_timer
 circle_lock_acquire
+
+# Another add can have finished in the meantime.
+EXISTING_SLUG=$(circle_peer_by_host_key "$SCANNED_HOST_KEY")
+if [[ -n $EXISTING_SLUG ]] && (( ! NAME_GIVEN )); then
+  SLUG="$EXISTING_SLUG"
+fi
+if (( NAME_GIVEN )) && circle_name_taken "$SLUG" "$SCANNED_HOST_KEY"; then
+  echo "omarchy-circle-add: another machine in your Circle is already called '$SLUG'." >&2
+  exit 1
+fi
 
 if [[ -n $EXISTING_SLUG ]]; then
   existing_pubkey=$(jq -r --arg hk "$SCANNED_HOST_KEY" 'first(.peers[] | select(.host_key == $hk) | .ssh_pubkey) // ""' "$CIRCLE_CONFIG")
@@ -532,11 +565,10 @@ fi
 
 # From here on it's added. Finish even when the panel closes or someone presses Ctrl-C.
 trap '' HUP INT TERM
-staged_authorization=0
 self_name=$(jq -r '.self.name' "$CIRCLE_CONFIG")
 
 # Its own details win over what we saw from here, so .updated_at stays as it was.
-# Adding from this side also says this machine belongs, in case it was removed before.
+# When the other machine knows this one was removed, adding it from here puts this one back.
 circle_change \
   --arg via "$VIA" \
   --arg route "$VIA_OVERRIDE" \
@@ -554,6 +586,7 @@ circle_change \
   --argjson name_given "$NAME_GIVEN" \
   --argjson keep_named_at "$KEEP_NAMED_AT" \
   --argjson theirs "$PROBED_CIRCLE" \
+  --argjson self_removed "$PROBED_REMOVED" \
   --argjson now "$(date +%s)" \
   '
   peers_by_key[$host_key] as $cur |
@@ -561,14 +594,16 @@ circle_change \
   (if $cur != null and ($name_given == 0 or $cur.name == $name) then {name: $cur.name, named_at: ($cur.named_at | num)}
    elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
    else {name: $name, named_at: $newest} end) as $named |
-  (if $cur == null then .self.added_at = ([$now, (.self.added_at | num)] | max) else . end) |
-  ([$now, (.removed[$host_key] | num) + 1] | max) as $added_at |
+  (if $self_removed > 0 then .self.added_at = ([$self_removed + 1, (.self.added_at | num)] | max) else . end) |
+  ([(if .removed[$host_key] then (.removed[$host_key] | num) + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
   put_peer($host_key; ($cur // {updated_at: 0}) + {
     via: $via, reach: (if $via == "lan" then "local" else "anywhere" end), route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at
   } + $named + ({ssh_host: $ssh_host, lan_host: $lan_host, tailscale_ip: $ts_ip, tailscale_dns: $ts_dns} | filled) +
-    (if $via == "ssh" then {ssh_host_port: $ssh_port, ssh_port: ($cur.ssh_port // $ssh_port)} else {ssh_port: $ssh_port} end))
+    (if $via == "ssh" then {ssh_host_port: $ssh_port, ssh_port: $cur.ssh_port} else {ssh_port: $ssh_port} end))
   '
+staged_authorization=0
+circle_update_refresh_timer
 
 shared=1
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet --expect "$SCANNED_HOST_KEY" >/dev/null 2>&1 || shared=0
@@ -576,6 +611,12 @@ shared=1
 SLUG=$(circle_peer_by_host_key "$SCANNED_HOST_KEY")
 if [[ -z $SLUG ]]; then
   echo "omarchy-circle-add: the machine was removed again while it was being added." >&2
+  exit 1
+fi
+PEER_PUBKEY=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey' "$CIRCLE_CONFIG")
+if ! circle_peer_authorized "$SLUG" "$PEER_PUBKEY"; then
+  echo "Check that ~/.ssh/authorized_keys can be written, then run 'omarchy circle refresh'." >&2
+  echo "omarchy-circle-add: $SLUG is in your Circle, but it can't connect back here because its key couldn't be saved." >&2
   exit 1
 fi
 VIA=$(jq -r --arg s "$SLUG" '.peers[$s].via' "$CIRCLE_CONFIG")
