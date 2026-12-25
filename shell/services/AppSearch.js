@@ -158,7 +158,17 @@ function modernFuzzyScore(entry, q, fm) {
   if (commentIdx >= 0) return 6000 - Math.min(200, commentIdx)
 
   var terms = queryTerms(fm, qFolded)
-  if (terms.length <= 1 && (terms.length === 0 || qFolded === terms[0])) return -1
+  if (terms.length === 1 && qFolded === terms[0]) {
+    // Recover a misspelled name only after all literal and ordered matches.
+    if (qFolded.length >= 4) {
+      var words = nameLower.split(/\s+/)
+      for (var w = 0; w < words.length; w++) {
+        if (fm.oneEdit(qFolded, words[w])) return 1000
+      }
+    }
+    return -1
+  }
+  if (!terms.length) return -1
 
   var termsTotal = 0
   for (var i = 0; i < terms.length; i++) {

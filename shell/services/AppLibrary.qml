@@ -548,13 +548,17 @@ Item {
     onTriggered: root.closeLaunchFeedback(root.launchSerial)
   }
 
+  // A desktop-entry rescan can emit once per app. Refresh the menu and
+  // grid once with the complete list instead of rescoring it for every row.
+  function applicationsChanged() {
+    root.refreshDesktopEntries()
+    iconIndexDebounce.restart()
+    root.appsChanged()
+  }
+
   Connections {
     target: DesktopEntries.applications
-    function onValuesChanged() {
-      root.refreshDesktopEntries()
-      iconIndexDebounce.restart()
-      root.appsChanged()
-    }
+    function onValuesChanged() { Qt.callLater(root.applicationsChanged) }
   }
 
   function startDeferredScans() {

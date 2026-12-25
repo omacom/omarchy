@@ -207,6 +207,10 @@ const recordN = (st, key, n, start = T0, step = 1) => { for (let i = 0; i < n; i
   ]
   assertEqual(search.sortedEntries(launcherApps, 'fi')[0].entry.name, 'Files', 'AppSearch: shorter prefix beats without frecency')
   const fState = recordN(recordN(frecency.emptyState(), 'app:firefox.desktop', 5), 'app:obsidian.desktop', 10)
+  const typo = 'firfeox'
+  assertDeepEqual(search.sortedEntries(launcherApps, typo).map(r => r.entry.name), ['Firefox'], 'AppSearch: a transposition finds a complete app name')
+  assertDeepEqual(search.sortedEntries(launcherApps, typo, null, { fuzzy: false }), [], 'AppSearch: disabling fuzzy also disables typo recovery')
+  assertEqual(search.sortedEntries(launcherApps.concat({ name: 'Firfeox Notes', id: 'example' }), typo, null, { frecency: fState, now: T0 + 10 })[0].entry.name, 'Firfeox Notes', 'AppSearch: even a favorite typo stays behind a literal match')
   assertEqual(search.sortedEntries(launcherApps, 'fi', null, { frecency: fState, now: T0 + 10 })[0].entry.name, 'Firefox', 'AppSearch: frecency promotes Firefox for fi')
   assertEqual(search.sortedEntries(launcherApps, 'obs', null, { frecency: fState, now: T0 + 10 })[0].entry.name, 'Obsidian', 'AppSearch: frecency promotes Obsidian for obs')
   assertDeepEqual(search.sortedEntries(launcherApps, '', null, { frecency: fState, now: T0 + 10 }).map(r => r.entry.name), ['Files', 'Firefox', 'OBS Studio', 'Obsidian'], 'AppSearch: empty query stays alphabetical with frecency')
