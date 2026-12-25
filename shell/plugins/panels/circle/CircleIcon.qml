@@ -51,7 +51,7 @@ Item {
           : (root.syncing ? (index === root.step ? 1.0 : 0.45) : 1.0))
 
       Behavior on opacity {
-        NumberAnimation { duration: Style.duration(120) }
+        NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
       }
     }
   }
