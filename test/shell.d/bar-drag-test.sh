@@ -34,4 +34,10 @@ if (( count != 1 )); then
 fi
 pass "the double-click cycles the background with the click on and stays put with it off"
 
+# The nested test compositor does not load Omarchy's Hyprland config, so
+# o.workspaces.focus is undefined there; the workspaces widget dispatches
+# through it for a workspace in the active block. Stand in a dispatcher that
+# focuses the slot directly, unless the compositor already has the real one.
+hyprctl eval 'o = o or {}; if not (o.workspaces and o.workspaces.focus) then o.workspaces = { focus = function(slot) return function() hl.dispatch(hl.dsp.focus({ workspace = tostring(slot) })) end end } end' >/dev/null
+
 run_qml_fixture bar-clicks-workspaces "the active workspace cycles the layout only while the click is on, and other presses still focus" Ui Commons
