@@ -1,0 +1,3 @@
+# Omarchy updates lazygit through pacman, so don't show its update reminder at startup
+update:
+  method: never
