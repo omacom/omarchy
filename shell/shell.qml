@@ -251,6 +251,14 @@ ShellRoot {
     return shell.barManifestFor(shell.activeBarId)
   }
   readonly property string activeBarSourceUrl: activeBarId === defaultBarId ? "" : shell.pluginRegistry.entryPointUrl(activeBarManifest, "bar")
+  // configureBar() assigns the manifest once, at load, and a plugin rescan can
+  // re-read it without the entry point's url changing, so nothing would load
+  // the bar again to refresh it. Pushed the way barConfig is, through the same
+  // public view of it.
+  onActiveBarManifestChanged: {
+    if (bar && "manifest" in bar)
+      bar.manifest = shell.publicPluginManifest(shell.activeBarManifest)
+  }
   property var bar: null
 
   onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
@@ -277,6 +285,20 @@ ShellRoot {
 
   function isActiveBarOption(pluginId) {
     return String(pluginId || "") === shell.activeBarId
+  }
+
+  // What a plugin bar is handed at creation (pluginBarLoader): the same scoped
+  // facades configureBar() assigns once it has loaded, never the host objects,
+  // so a bar that reads them early sees what one reading them later does.
+  function barInjectionFor(manifest) {
+    return {
+      omarchyPath: shell.omarchyPath,
+      shell: shell.pluginShellFor(manifest),
+      manifest: shell.publicPluginManifest(manifest),
+      barWidgetRegistry: shell.pluginBarWidgetRegistryFor(manifest),
+      pluginRegistry: shell.pluginRegistryFor(manifest),
+      barConfig: shell.barConfigFor(manifest)
+    }
   }
 
   function configureBar(target, manifest) {
@@ -314,16 +336,43 @@ ShellRoot {
   Loader {
     id: pluginBarLoader
 
+    // A bar may declare what it is handed `required`, and QML will not create
+    // a component with a required property unset, so a bound `source` could
+    // never load one: the handover in onLoaded comes too late. setSource hands
+    // it all over at creation instead, as configureBar does afterwards.
+    function loadPluginBar() {
+      // Read once: on the change that empties the url, its handler can run
+      // while `active` still says true.
+      var url = shell.activeBarSourceUrl
+      if (!active || url === "") {
+        setSource("")
+        return
+      }
+      setSource(url, shell.barInjectionFor(shell.activeBarManifest))
+    }
+
     active: !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
-    source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    // With `source` unbound the load is driven from here, so a loader that
+    // starts out active still gets one.
+    Component.onCompleted: loadPluginBar()
+    onActiveChanged: {
+      if (!active) shell.bar = null
+      loadPluginBar()
+    }
     onStatusChanged: {
       if (status === Loader.Error) {
         console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
         shell.failedBarId = shell.activeBarId
       }
+    }
+
+    // Switching straight from one bar plugin to another keeps `active` true,
+    // so the url change has to drive the reload by itself.
+    Connections {
+      target: shell
+      function onActiveBarSourceUrlChanged() { pluginBarLoader.loadPluginBar() }
     }
   }
 
