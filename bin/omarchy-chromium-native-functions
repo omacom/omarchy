@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# omarchy:summary=Read bounded Chromium native messaging requests
+# omarchy:hidden=true
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "This is an internal function library." >&2
+  exit 64
+fi
+
+read_native_message() {
+  local length payload LC_ALL=C
+  length=$(head -c4 | od -An -v -tu4 --endian=little | tr -d ' ')
+  # Chromium keeps URLs up to 2 MiB, and JSON can spell one byte with six.
+  (( length > 0 && length <= 16777216 )) || return 1
+  # The sentinel retains JSON's trailing whitespace through substitution.
+  payload=$(head -c "$length"; printf '.')
+  payload=${payload%.}
+  (( ${#payload} == length )) || return 1
+  printf '%s' "$payload"
+}
