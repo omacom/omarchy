@@ -47,11 +47,8 @@ Item {
   }
 
   function runApply(temp) {
-    applyProcess.command = ["bash", "-lc",
-      "omarchy-runs-hyprsunset || { setsid omarchy-launch-app -- hyprsunset >/dev/null 2>&1 & sleep 1; }; " +
-      "hyprctl hyprsunset temperature " + Number(temp) +
-      // Even daylight tints the screen, so off also restores the identity matrix
-      (temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")]
+    // Even daylight tints the screen, so off also restores the identity matrix
+    applyProcess.command = NightlightModel.applyCommand(temp, temp === dayTemperature)
     applyProcess.running = true
   }
 
