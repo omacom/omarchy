@@ -71,7 +71,8 @@ install_user_icon() {
 
 download_icon() {
   local temporary
-  temporary=$(mktemp "$2.XXXXXX") || return 1
+  # A short name of its own, so a long app name still fits the filename limit.
+  temporary=$(mktemp "${2%/*}/.icon.XXXXXX") || return 1
   if curl -fsSL --max-time 10 -o "$temporary" "$1" 2>/dev/null &&
     [[ -s $temporary && $(file -b --mime-type "$temporary") == image/* ]] &&
     chmod 644 "$temporary" && mv -f -- "$temporary" "$2"; then
