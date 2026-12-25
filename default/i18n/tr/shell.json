@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "OpenCode'da başka bir sağlayıcı…",
   "agents.mostlyModel": "Çoğunlukla %1",
   "agents.nameAccount": "Bu hesaba bir ad verin. Gizli bir pencereden giriş yaptığı için tarayıcınızın geçerli hesabı kullanılmaz.",
-  "agents.noFittingLocalModel": "Bu makineye uygun yerel metin modeli yok. Ayrıntılar için omarchy models list çalıştırın.",
+  "agents.noFittingLocalModel": "Bu makineye uygun yerel metin modeli yok.",
   "agents.openDesktopApp": "%1 aç",
   "agents.outOfCredits": "Krediler bitti",
   "agents.pasteCode": "Sayfa bitirmek yerine bir kod gösteriyorsa buraya yapıştırın.",

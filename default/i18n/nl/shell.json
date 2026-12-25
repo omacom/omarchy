@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Nog een provider in OpenCode…",
   "agents.mostlyModel": "Meestal %1",
   "agents.nameAccount": "Geef dit account een naam. Het meldt zich aan via een privévenster, dus het huidige account van je browser wordt niet overgenomen.",
-  "agents.noFittingLocalModel": "Geen lokaal tekstmodel past bij deze machine. Voer omarchy models list uit voor details.",
+  "agents.noFittingLocalModel": "Geen lokaal tekstmodel past bij deze machine.",
   "agents.openDesktopApp": "Open %1",
   "agents.outOfCredits": "Tegoed op",
   "agents.pasteCode": "Als de pagina een code toont in plaats van af te ronden, plak die hier.",

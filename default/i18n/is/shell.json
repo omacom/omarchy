@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Önnur þjónustuveita í OpenCode…",
   "agents.mostlyModel": "Mest %1",
   "agents.nameAccount": "Nefndu þennan reikning. Hann skráir inn í gegnum einkaglugga, svo núverandi reikningur vafrans er ekki tekinn yfir.",
-  "agents.noFittingLocalModel": "Ekkert staðbundið textalíkan hentar þessari vél. Keyrðu omarchy models list fyrir nánari upplýsingar.",
+  "agents.noFittingLocalModel": "Ekkert staðbundið textalíkan hentar þessari vél.",
   "agents.openDesktopApp": "Opna %1",
   "agents.outOfCredits": "Inneign búin",
   "agents.pasteCode": "Ef síðan sýnir kóða í stað þess að ljúka, límdu hann hér.",

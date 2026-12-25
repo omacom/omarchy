@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Další poskytovatel v OpenCode…",
   "agents.mostlyModel": "Převážně %1",
   "agents.nameAccount": "Pojmenujte účet. Přihlásí se v soukromém okně, takže se nepřevezme aktuální účet prohlížeče.",
-  "agents.noFittingLocalModel": "Žádný místní textový model se pro tento počítač nehodí. Spusťte omarchy models list pro podrobnosti.",
+  "agents.noFittingLocalModel": "Žádný místní textový model se pro tento počítač nehodí.",
   "agents.openDesktopApp": "Otevřít %1",
   "agents.outOfCredits": "Kredity vyčerpány",
   "agents.pasteCode": "Pokud stránka místo dokončení ukáže kód, vložte ho sem.",

@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Un altro provider in OpenCode…",
   "agents.mostlyModel": "Soprattutto %1",
   "agents.nameAccount": "Dai un nome a questo account. Accede tramite una finestra privata, quindi l'account attuale del browser non viene rilevato.",
-  "agents.noFittingLocalModel": "Nessun modello di testo locale è adatto a questa macchina. Esegui omarchy models list per i dettagli.",
+  "agents.noFittingLocalModel": "Nessun modello di testo locale adatto a questo computer.",
   "agents.openDesktopApp": "Apri %1",
   "agents.outOfCredits": "Crediti esauriti",
   "agents.pasteCode": "Se la pagina mostra un codice invece di finire, incollalo qui.",

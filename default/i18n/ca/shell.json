@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Un altre proveïdor a OpenCode…",
   "agents.mostlyModel": "Sobretot %1",
   "agents.nameAccount": "Posa nom a aquest compte. Inicia sessió en una finestra privada, de manera que no s'agafa el compte actual del navegador.",
-  "agents.noFittingLocalModel": "Cap model de text local s'adapta a aquesta màquina. Executa omarchy models list per veure'n els detalls.",
+  "agents.noFittingLocalModel": "No hi ha cap model de text local adequat per a aquesta màquina.",
   "agents.openDesktopApp": "Obre %1",
   "agents.outOfCredits": "Sense crèdits",
   "agents.pasteCode": "Si la pàgina mostra un codi en comptes d'acabar, enganxa'l aquí.",

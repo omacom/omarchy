@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "En annen leverandør i OpenCode…",
   "agents.mostlyModel": "Stort sett %1",
   "agents.nameAccount": "Gi denne kontoen et navn. Den logger inn gjennom et privat vindu, så nettleserens nåværende konto ikke overtas.",
-  "agents.noFittingLocalModel": "Ingen lokal tekstmodell passer til denne maskinen. Kjør omarchy models list for detaljer.",
+  "agents.noFittingLocalModel": "Ingen lokal tekstmodell passer til denne maskinen.",
   "agents.openDesktopApp": "Åpne %1",
   "agents.outOfCredits": "Tom for kreditt",
   "agents.pasteCode": "Hvis siden viser en kode i stedet for å fullføre, lim den inn her.",

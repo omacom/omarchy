@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "OpenCode で別のプロバイダー…",
   "agents.mostlyModel": "主に %1",
   "agents.nameAccount": "このアカウントに名前を付けます。プライベートウィンドウでサインインするため、ブラウザの現在のアカウントは使用されません。",
-  "agents.noFittingLocalModel": "このマシンに合うローカルのテキストモデルがありません。詳細は omarchy models list を実行してください。",
+  "agents.noFittingLocalModel": "このマシンに適したローカルテキストモデルがありません",
   "agents.openDesktopApp": "%1 を開く",
   "agents.outOfCredits": "クレジット不足",
   "agents.pasteCode": "完了せずにコードが表示された場合は、ここに貼り付けてください。",

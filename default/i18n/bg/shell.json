@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Друг доставчик в OpenCode…",
   "agents.mostlyModel": "Предимно %1",
   "agents.nameAccount": "Назови този профил. Влиза чрез частен прозорец, така че текущият профил в браузъра не се използва.",
-  "agents.noFittingLocalModel": "Няма локален текстов модел, подходящ за тази машина. Изпълни omarchy models list за подробности.",
+  "agents.noFittingLocalModel": "Няма локален текстов модел, подходящ за този компютър.",
   "agents.openDesktopApp": "Отвори %1",
   "agents.outOfCredits": "Без кредити",
   "agents.pasteCode": "Ако страницата покаже код вместо да завърши, постави го тук.",
