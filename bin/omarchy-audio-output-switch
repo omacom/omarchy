@@ -9,13 +9,13 @@ fronted=$(omarchy-audio-tuning fronted-sink 2>/dev/null || true)
 # pactl translates availability, headers and yes/no; parse them in the C locale.
 current_sink_name=$(timeout 2 pactl get-default-sink)
 
-next_sink_index=""
+next_sink_node_id=""
 next_sink_name=""
 next_sink_description=""
 next_sink_json_volume=""
 
 {
-  IFS= read -r -d '' next_sink_index &&
+  IFS= read -r -d '' next_sink_node_id &&
     IFS= read -r -d '' next_sink_name &&
     IFS= read -r -d '' next_sink_description &&
     IFS= read -r -d '' next_sink_json_volume
@@ -29,7 +29,7 @@ next_sink_json_volume=""
           | if $idx != null then ($idx + 1) % ($sinks | length) else 0 end) as $next_idx
         | $sinks[$next_idx]
         | [
-            (.index | tostring),
+            (.properties."object.id" // "" | tostring),
             .name,
             ((.description // .properties."device.description" // .name) | gsub("[\t\r\n]"; " ")),
             ((.volume | to_entries[0]?.value.value_percent // "") | sub("%$"; ""))
@@ -71,7 +71,7 @@ else
 fi
 
 if [[ $next_sink_name != "$current_sink_name" ]]; then
-  omarchy-audio-output-set-default "$next_sink_index" "$next_sink_name"
+  omarchy-audio-output-set-default "$next_sink_node_id" "$next_sink_name" || exit 1
 fi
 
 omarchy-osd -i "volume-${icon_state}" -m "$next_sink_description"

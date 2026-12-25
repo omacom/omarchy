@@ -16,6 +16,7 @@ cat >"$work/bin/wpctl" <<'SH'
 printf 'wpctl %s\n' "$*" >>"$CALLS"
 state=$(cat "$MIC_STATE" 2>/dev/null)
 case "$*" in
+  "set-default "*) exit "${WP_DEFAULT_STATUS:-0}" ;;
   "get-volume @DEFAULT_AUDIO_SOURCE@")
     if [[ -z $state ]]; then
       echo "Translate ID error: '-1' is not a valid ID (returned by default-nodes-api)" >&2
@@ -55,6 +56,7 @@ cat >"$work/bin/pactl" <<'SH'
 #!/bin/bash
 printf '%s pactl %s\n' "${LC_ALL:-unset}" "$*" >>"$CALLS"
 case "$*" in
+  "set-default-sink "*) exit "${PA_DEFAULT_STATUS:-0}" ;;
   "list sink-inputs")
     cat <<'OUT'
 Sink Input #42
@@ -78,6 +80,7 @@ OUT
     "index": 2,
     "name": "alsa_output.headphones",
     "description": "Studio\\DAC Headphones",
+    "properties": {"object.id": "22"},
     "ports": [{"name": "analog-output-headphones", "availability": "available"}],
     "volume": {"front-left": {"value_percent": "70%"}}
   }
@@ -137,7 +140,23 @@ grep -qx 'C pactl get-sink-mute alsa_output.headphones' "$CALLS" ||
   fail 'audio-output-switch reads sink mute in the C locale' "$(calls)"
 grep -Fxq 'omarchy-osd -i volume-medium -m Studio\DAC Headphones' "$CALLS" ||
   fail 'audio-output-switch preserves backslashes in sink descriptions' "$(calls)"
+grep -qx 'wpctl set-default 22' "$CALLS" ||
+  fail 'audio-output-switch passes the PipeWire node ID to wpctl' "$(calls)"
 pass 'audio-output-switch reads pactl outputs in the C locale'
+
+: >"$CALLS"
+WP_DEFAULT_STATUS=1 PA_DEFAULT_STATUS=1 omarchy-audio-output-switch &&
+  fail 'audio-output-switch fails when neither backend selects the sink' "$(calls)"
+grep -Eq 'pactl move-sink-input|omarchy-osd' "$CALLS" &&
+  fail 'a failed switch leaves streams alone and shows no new output' "$(calls)"
+for backend in WP_DEFAULT_STATUS PA_DEFAULT_STATUS; do
+  : >"$CALLS"
+  env "$backend=1" omarchy-audio-output-switch || fail 'either backend can select the output' "$(calls)"
+  grep -q 'pactl move-sink-input 42 alsa_output.headphones' "$CALLS" ||
+    fail 'a successful switch moves streams' "$(calls)"
+  grep -q '^omarchy-osd ' "$CALLS" || fail 'a successful switch shows the output' "$(calls)"
+done
+pass 'audio-output-switch requires a successful default change before moving streams and showing the output'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-volume +5 2>/dev/null || true
