@@ -146,6 +146,12 @@ function osdMessage(player, fallback) {
   return label || fallback
 }
 
+// A closed player's timeout can cover a newer OSD. A player that
+// opens under the same name doesn't own the old skip.
+function pendingSkip(skip, players) {
+  return skip && skip.player && players.indexOf(skip.player) !== -1 ? skip : null
+}
+
 // Whether a skip has landed its player on a track other than the one in skip.message.
 // Browsers clear a track's metadata for a moment mid-skip, so a blank title is not it yet.
 // A browser also has one player for all its tabs, and reports another tab's paused media
@@ -189,6 +195,7 @@ if (typeof module !== "undefined") {
     playerKey: playerKey,
     labelFor: labelFor,
     osdMessage: osdMessage,
+    pendingSkip: pendingSkip,
     skipLanded: skipLanded,
     volumeKeyStep: volumeKeyStep,
     volumeOsdIcon: volumeOsdIcon
