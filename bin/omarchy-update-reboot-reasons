@@ -1,0 +1,62 @@
+#!/bin/bash
+
+# omarchy:summary=List what in the pending update will need a reboot
+# omarchy:hidden=true
+
+# Predicts the reboot prompts omarchy-update-restart makes after an update, so
+# the confirm prompt can say before the update starts whether a reboot follows.
+# Prints one reason per line:
+#   pending   a reboot is already owed (running kernel replaced, Hyprland
+#             binary replaced, or a migration asked for one)
+#   kernel    the running kernel's package has an update
+#   hyprland  the running Hyprland's package has an update
+# Exits 0 with reasons, 1 without, and 2 when the pending updates could not be
+# read. Migrations that ship in the update can still ask for a reboot; those
+# are unknown until the new packages are installed.
+
+kernel_modules_path="${OMARCHY_KERNEL_MODULES_PATH:-/usr/lib/modules}"
+
+reasons=()
+
+# Every kernel package owns modules.builtin; omarchy-update-restart reads the same file.
+kernel_package=$(pacman -Qoq -- "$kernel_modules_path/$(uname -r)/modules.builtin" 2>/dev/null)
+
+hyprland_package=""
+hyprland_replaced=false
+# Look at every session, as omarchy-update-restart does: another user's
+# Hyprland may come first and be unreadable.
+while IFS= read -r hyprland_pid; do
+  [[ -n $hyprland_pid ]] || continue
+  hyprland_exe=$(readlink "/proc/$hyprland_pid/exe" 2>/dev/null)
+  if [[ $hyprland_exe == *"(deleted)"* ]]; then
+    hyprland_replaced=true
+  elif [[ -n $hyprland_exe && -z $hyprland_package ]]; then
+    hyprland_package=$(pacman -Qoq -- "$hyprland_exe" 2>/dev/null)
+  fi
+done < <(pgrep -x Hyprland 2>/dev/null)
+
+if [[ -z $kernel_package || $hyprland_replaced == "true" || -f $HOME/.local/state/omarchy/reboot-required ]]; then
+  reasons+=(pending)
+fi
+
+# checkupdates exits 2 when nothing is pending and 1 when it cannot check.
+pending=$(checkupdates --nocolor 2>/dev/null)
+status=$?
+if (( status == 0 )); then
+  packages=$(awk '{ print $1 }' <<<"$pending")
+  if [[ -n $kernel_package ]] && grep -qxF -- "$kernel_package" <<<"$packages"; then
+    reasons+=(kernel)
+  fi
+  if [[ -n $hyprland_package ]] && grep -qxF -- "$hyprland_package" <<<"$packages"; then
+    reasons+=(hyprland)
+  fi
+fi
+
+if (( ${#reasons[@]} > 0 )); then
+  printf '%s\n' "${reasons[@]}"
+  exit 0
+elif (( status == 0 || status == 2 )); then
+  exit 1
+else
+  exit 2
+fi
