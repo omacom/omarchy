@@ -573,6 +573,13 @@ loader_entry() {
   [[ -n $num ]] && echo "$num"
 }
 
+# The hibernation resume entry depends on what boots next, which BootNext
+# changes: let it re-evaluate, without failing the switch over it.
+reconcile_hibernation() {
+  [[ -x /usr/bin/omarchy-hibernation-kernel-reconcile ]] || return 0
+  as_root /usr/bin/omarchy-hibernation-kernel-reconcile || true
+}
+
 register_trial() {
   local num order live
   num=$(loader_entry) ||
@@ -587,7 +594,8 @@ register_trial() {
     order=$(boot_order_without "$order${live:+,$live}" "$num")
     set_boot_order "${order:+$order,}$num" "$num" require-fallback
   fi
-  efibootmgr --quiet --bootnext "$num"
+  efibootmgr --quiet --bootnext "$num" || return 1
+  reconcile_hibernation
 }
 
 stage() {
@@ -943,6 +951,7 @@ revert() {
     set_boot_order "$order" || die "Could not restore the firmware boot order. Switch state was kept."
   fi
   efibootmgr --quiet --delete-bootnext 2>/dev/null || true
+  reconcile_hibernation
   if [[ -n $created ]]; then
     efibootmgr --quiet --delete-bootnum --bootnum "$created" 2>/dev/null || true
   fi

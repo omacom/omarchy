@@ -1,0 +1,12 @@
+# Runs after 90-mkinitcpio-install and 91-omarchy-initcpio-rebuild, which regenerate
+# the boot loader's entries this reads, and after the PreTransaction pause it may lift.
+[Trigger]
+Operation = Upgrade
+Operation = Remove
+Type = Path
+Target = usr/lib/modules/*/modules.builtin
+
+[Action]
+Description = Keeping hibernation available if a boot entry still resumes the running kernel...
+When = PostTransaction
+Exec = /usr/bin/omarchy-hibernation-kernel-reconcile

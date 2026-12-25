@@ -1,0 +1,215 @@
+#!/bin/bash
+
+# omarchy:summary=Find, set and clear the boot entry that resumes a hibernation image on the kernel that wrote it
+# omarchy:subcommand=find [KERNEL] — Print the boot entry that boots exactly KERNEL (default: the running kernel) and can resume
+# omarchy:subcommand=next-kernel — Print the kernel the next boot loads by default
+# omarchy:subcommand=set ENTRY — Boot ENTRY once, on the next boot only
+# omarchy:subcommand=pending — Print the entry set to boot once, if any
+# omarchy:subcommand=clear — Drop the entry set to boot once
+# omarchy:subcommand=probe ENTRY — Check that the one-shot can be written, leaving nothing pending
+# omarchy:hidden=true
+
+# A hibernation image only resumes on the kernel build that wrote it. When an
+# update replaces that kernel, the default boot entry can no longer resume the
+# image, but an entry that still boots the old kernel (a snapshot taken before
+# the update) can. The sleep hook points the next boot at it once.
+#
+# Everything boot-loader specific is in the <loader>_* functions below. A loader
+# without them reports no entry, and the kernel pause stands.
+
+set -u
+
+limine_conf() {
+  local esp=${OMARCHY_LIMINE_ESP:-}
+
+  if [[ -z $esp && -f /etc/default/limine ]]; then
+    esp=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -1)
+  fi
+  ESP=${esp:-/boot}
+  CONF=$ESP/limine.conf
+}
+
+# The Boot Loader Interface one-shot variable: Limine boots the entry it names
+# once and deletes the variable itself when it has consumed it.
+limine_var() {
+  echo "${OMARCHY_EFIVARS_DIR:-/sys/firmware/efi/efivars}/LoaderEntryOneShot-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+}
+
+# The boot loader that started this boot names itself in LoaderInfo. Only Limine
+# honors an entry path in the one-shot variable, and omarchy-boot-backend can say
+# limine while systemd-boot started the machine (a boot switch on trial). No EFI
+# variables (BIOS boot) fails the same way: there is no one-shot to set.
+limine_started() {
+  local info=${OMARCHY_EFIVARS_DIR:-/sys/firmware/efi/efivars}/LoaderInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+
+  [[ -r $info ]] || return 1
+  [[ $(tail -c +5 "$info" | iconv -f UTF-16LE -t UTF-8 | tr -d '\0') == "Limine"* ]]
+}
+
+# The firmware's BootNext (a trial boot of another loader, as omarchy-boot-switch
+# sets) wins over the loader's own entry list: a one-shot written for Limine
+# would go unread. A BootNext other than the entry this boot came from means the
+# next boot is not this Limine. Without BootCurrent that can't be ruled out.
+# The values are a 4-byte attribute header and a little-endian uint16.
+boot_number() {
+  local var=${OMARCHY_EFIVARS_DIR:-/sys/firmware/efi/efivars}/$1-8be4df61-93ca-11d2-aa0d-00e098032b8c
+
+  [[ -r $var ]] || return 1
+  tail -c +5 "$var" | od -An -tu2 --endian=little -N2 | tr -d ' \n'
+}
+
+limine_next_boot_elsewhere() {
+  local next current
+
+  next=$(boot_number BootNext) || return 1
+  current=$(boot_number BootCurrent) || return 0
+  [[ -n $next && $next != "$current" ]]
+}
+
+# The resume= and resume_offset= parameters of a kernel command line, sorted,
+# once each: an image's own line and the loader's can both carry them.
+resume_params() {
+  tr -s ' \t' '\n\n' | grep -E '^resume(_offset)?=' | sort -u
+}
+
+limine_find() {
+  local want=$1 candidates wanted entry uki cmdline info
+
+  limine_started || return 1
+  limine_next_boot_elsewhere && return 1
+  limine_conf
+  [[ -r $CONF ]] || return 1
+
+  # limine-entry-tool writes a "Kernel version:" comment, a "path: boot():" line
+  # and usually a "cmdline:" line per entry. Live entries come before snapshot
+  # entries, and snapshots newest first, so the first match is the live image of
+  # the running kernel if its package is still installed, else the newest
+  # snapshot taken before the update. The entry's menu path is built from the
+  # "/" nesting depth.
+  candidates=$(awk -v want="$want" '
+    function esc(s) { gsub(/\\/, "\\\\", s); gsub(/\//, "\\/", s); gsub(/#/, "\\#", s); return s }
+    function flush() { if (leaf && ver == want && uki != "") print path "\t" uki "\t" cmd; leaf = 0; ver = ""; uki = ""; cmd = "" }
+    /^[ \t]*\/+\+?[^ \t]/ {
+      flush()
+      line = $0; sub(/^[ \t]*/, "", line); sub(/[ \t]*$/, "", line)
+      depth = match(line, /[^\/]/) - 1
+      name = substr(line, depth + 1); sub(/^\+/, "", name)
+      names[depth] = esc(name)
+      path = names[1]; for (i = 2; i <= depth; i++) path = path "/" names[i]
+      leaf = 1; next
+    }
+    /Kernel version:/ { v = $0; sub(/.*Kernel version:[ \t]*/, "", v); sub(/[ \t].*/, "", v); ver = v }
+    /^[ \t]*path:[ \t]*boot\(\):/ { p = $0; sub(/.*boot\(\):/, "", p); sub(/#.*/, "", p); uki = p }
+    /^[ \t]*(kernel_)?cmdline:/ { c = $0; sub(/^[ \t]*(kernel_)?cmdline:[ \t]*/, "", c); cmd = c }
+    END { flush() }
+  ' "$CONF")
+
+  # The comment is only a hint: the image itself must hold exactly this kernel
+  # and the resume hook, or it could not restore the hibernation image. The
+  # entry must also find the image where this boot puts it: a snapshot entry
+  # keeps the command line from its day, and a swapfile made since moves it.
+  wanted=$(resume_params <"${OMARCHY_PROC_CMDLINE:-/proc/cmdline}")
+  while IFS=$'\t' read -r entry uki cmdline; do
+    [[ -n $entry && -r $ESP$uki ]] || continue
+    info=$(lsinitcpio -a "$ESP$uki" 2>/dev/null) || continue
+    grep -qE "^==> Kernel:[[:space:]]+${want//./\\.}$" <<<"$info" || continue
+    grep -qE '(^|[[:space:]])resume([[:space:]]|$)' <<<"$info" || continue
+    # Limine passes the entry's cmdline; without one the image's own applies.
+    [[ -n $cmdline ]] || cmdline=$(sed -n 's/^==> Command line:[[:space:]]*//p' <<<"$info")
+    [[ -z $wanted || $(resume_params <<<"$cmdline") == "$wanted" ]] || continue
+    printf '%s\n' "$entry"
+    return 0
+  done <<<"$candidates"
+  return 1
+}
+
+# Omarchy's menu puts the default kernel entry first; default_entry is not parsed.
+limine_next_kernel() {
+  limine_conf
+  [[ -r $CONF ]] || return 1
+  sed -n 's/.*Kernel version:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$CONF" | head -n1
+}
+
+limine_pending() {
+  local var
+  var=$(limine_var)
+  [[ -e $var ]] || return 0
+  tail -c +5 "$var" | iconv -f UTF-16LE -t UTF-8 | tr -d '\0'
+  echo
+}
+
+limine_set() {
+  local var stage
+  limine_next_boot_elsewhere && return 1
+  var=$(limine_var)
+  stage=$(mktemp) || return 1
+  # 4-byte attributes (non-volatile, boot-service, runtime), then UTF-16LE with a
+  # terminating NUL, as systemd writes it. efivarfs takes the whole variable in
+  # one write, hence the staging file and a single dd. efivarfs marks variables
+  # immutable, which has to come off before they can be replaced.
+  {
+    printf '\x07\x00\x00\x00'
+    printf '%s' "$1" | iconv -f UTF-8 -t UTF-16LE
+    printf '\x00\x00'
+  } >"$stage"
+  [[ -e $var ]] && chattr -i "$var" 2>/dev/null
+  dd if="$stage" of="$var" bs=64k status=none
+  local status=$?
+  rm -f "$stage"
+  return $status
+}
+
+limine_clear() {
+  local var
+  var=$(limine_var)
+  [[ -e $var ]] || return 0
+  chattr -i "$var" 2>/dev/null
+  rm -f "$var"
+}
+
+# The sleep hook can't stop a hibernation whose one-shot fails to write (a full
+# firmware store is a supported state), so callers ask beforehand: write the
+# one-shot and take it back. One already pending is another tool's and is left
+# alone. A success holds for the boot, so the firmware store is written once,
+# not on every reconcile. The lock keeps the probe from clearing a one-shot the
+# sleep hook sets in between.
+limine_probe() {
+  local stamp=${OMARCHY_HIBERNATION_ONESHOT_STAMP:-/run/omarchy-hibernation-oneshot-ok}
+  local lock=${OMARCHY_HIBERNATION_RESUME_LOCK:-/run/omarchy-hibernation-resume.lock}
+
+  [[ -e $stamp ]] && return 0
+  (
+    flock -w 10 9 || exit 1
+    var=$(limine_var)
+    [[ -e $var ]] && exit 0
+    limine_set "$1"
+    status=$?
+    limine_clear
+    (( status == 0 )) && touch "$stamp"
+    exit $status
+  ) 9>"$lock"
+}
+
+# Backends: none means "no entry", so a loader without one keeps the pause.
+# find exits 1 when no entry qualifies; the others exit 1 when the loader can't.
+backend=$(omarchy-boot-backend)
+call() {
+  if [[ $backend == "limine" ]]; then
+    "limine_$1" "${@:2}"
+  else
+    return 1
+  fi
+}
+
+case ${1:-} in
+  find) call find "${2:-$(uname -r)}" ;;
+  next-kernel) call next_kernel ;;
+  pending) call pending ;;
+  set) call set "${2:?usage: omarchy-hibernation-resume-entry set ENTRY}" ;;
+  clear) call clear ;;
+  probe) call probe "${2:?usage: omarchy-hibernation-resume-entry probe ENTRY}" ;;
+  *)
+    echo "usage: omarchy-hibernation-resume-entry find [KERNEL] | next-kernel | set ENTRY | pending | clear | probe ENTRY" >&2
+    exit 2
+    ;;
+esac
