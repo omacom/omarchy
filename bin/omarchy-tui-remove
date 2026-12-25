@@ -5,6 +5,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy tui remove --help
+
 ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
 OLD_ICON_DIR="$HOME/.local/share/applications/icons"
 DESKTOP_DIR="$HOME/.local/share/applications/"
@@ -79,6 +81,6 @@ if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
 fi
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
-  omarchy-notification-send -g  "$(omarchy-i18n tui.removed)" "$APP_NAME"
+  omarchy-notification-send -u low -g  "$(omarchy-i18n tui.removed)" "$APP_NAME"
 fi
 update-desktop-database "$DESKTOP_DIR" &>/dev/null || true
