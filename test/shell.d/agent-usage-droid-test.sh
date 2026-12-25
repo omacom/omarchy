@@ -238,11 +238,11 @@ def limits_record(mode="up", routes=ANSWER, args=("--force",)):
 machine()
 fresh = check_limits_contract(Adapter("droid", plant=sign_in, answer=ANSWER, requests_per_probe=2))
 expect("Droid reads Standard and Core windows as grouped pools and names its Factory plan",
-       [fresh["tierLabel"], [(w["label"], w["percent"], w.get("title"), w.get("group")) for w in fresh["limits"]]],
-       ["Pro", [("Standard Session", 0.18, "Standard Session", "Standard"),
-                ("Standard Weekly", 0.06, "Standard Weekly", "Standard"),
-                ("Standard Monthly", 0.03, "Standard Monthly", "Standard"),
-                ("Core Session", 0.9, "Core Session", "Core")]], fresh)
+       [fresh["tierLabel"], [(w["label"], w["percent"], w.get("title"), w.get("group"), bool(w.get("secondary"))) for w in fresh["limits"]]],
+       ["Pro", [("Standard Session", 0.18, "Standard Session", "Standard", False),
+                ("Standard Weekly", 0.06, "Standard Weekly", "Standard", False),
+                ("Standard Monthly", 0.03, "Standard Monthly", "Standard", False),
+                ("Core Session", 0.9, "Core Session", "Core", True)]], fresh)
 
 token = sign_in()
 record, http = limits_record()
@@ -375,8 +375,8 @@ expect("an idle Core pool still renders under its own grouped section",
 record, _ = limits_record(routes={ENDPOINT: {"hasActiveSubscription": True, "limits": {
   "standard": ANSWER[ENDPOINT]["limits"]["standard"], "core": {}}}})
 expect("a Standard-only response with an empty Core pool stays ungrouped",
-       [(w["label"], "group" in w) for w in record["limits"]],
-       [("Session (5-hour)", False), ("Weekly (7-day)", False), ("Monthly", False)], record)
+       [(w["label"], "group" in w, "secondary" in w) for w in record["limits"]],
+       [("Session (5-hour)", False, False), ("Weekly (7-day)", False, False), ("Monthly", False, False)], record)
 
 def billed(**fields):
   return {ENDPOINT: {**ANSWER[ENDPOINT], **fields}}
@@ -391,4 +391,22 @@ for fields in ({"extraUsageBalanceCents": 0, "extraUsageAllowed": True},
                {"extraUsageBalanceCents": True, "extraUsageAllowed": True}):
   record, _ = limits_record(routes=billed(**fields))
   expect(f"no Extra Usage balance for {fields}", "balance" in record, False, record)
+
+sandbox()
+sessions_dir = home() / ".factory" / "sessions"
+sessions_dir.mkdir(parents=True)
+real_walk = os.walk
+def fail_walk(top, *args, **kwargs):
+  if Path(top) == sessions_dir:
+    onerror = kwargs.get("onerror")
+    if onerror:
+      onerror(PermissionError("unreadable"))
+    return iter(())
+  return real_walk(top, *args, **kwargs)
+diagnostics = io.StringIO()
+with patch.object(os, "walk", fail_walk), contextlib.redirect_stderr(diagnostics):
+  record = droid()
+expect("an unreadable Droid sessions directory with no login reports Factory Droid unavailable",
+       [record["ready"], record["hasLocalStats"], record["usageStatusText"], record["authHelpText"], bool(scan_cache_files("droid"))],
+       [True, False, "Factory Droid unavailable", "Factory Droid usage scan failed", False], record)
 PY

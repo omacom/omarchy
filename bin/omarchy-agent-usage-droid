@@ -39,6 +39,7 @@ PAUSED_HELP = "Start `droid` to see its limits; signing in again is not needed."
 INSECURE_HELP = "FACTORY_API_BASE_URL must use HTTPS or loopback HTTP."
 UNREACHABLE_HELP = "Couldn't reach Factory's limits service. Retrying shortly."
 UNREADABLE_HELP = "Factory's limits service sent an answer that couldn't be read."
+SCAN_FAILED_HELP = "Factory Droid usage scan failed"
 TIERS = {"team": "Pro", "team_annual": "Pro Annual", "pro_plus": "Plus",
          "max": "Max", "ultra": "Ultra", "teams": "Teams"}
 
@@ -121,7 +122,7 @@ WINDOWS = (("fiveHour", "Session (5-hour)", "Session"), ("weekly", "Weekly (7-da
            ("monthly", "Monthly", "Monthly"))
 
 
-def pool_windows(pool, group=""):
+def pool_windows(pool, group="", secondary=False):
   limits = []
   prefix = f"{group} " if group else ""
   for key, label, title in WINDOWS:
@@ -154,6 +155,8 @@ def pool_windows(pool, group=""):
     if group:
       entry["title"] = f"{prefix}{title}"
       entry["group"] = group
+    if secondary:
+      entry["secondary"] = True
     limits.append(entry)
   return limits
 
@@ -165,18 +168,18 @@ def extract_limits(data):
     return [], None
   pools = obj(data.get("limits"))
   active_pools = []
-  for name, group in (("standard", "Standard"), ("core", "Core")):
+  for name, group, secondary in (("standard", "Standard", False), ("core", "Core", True)):
     pool = pools.get(name)
     if pool is None:
       continue
     if not isinstance(pool, dict):
       raise HttpError()
     if pool_windows(pool):
-      active_pools.append((group, pool))
+      active_pools.append((group, pool, secondary))
   grouped = len(active_pools) > 1
   limits = []
-  for group, pool in active_pools:
-    limits += pool_windows(pool, group if grouped else "")
+  for group, pool, secondary in active_pools:
+    limits += pool_windows(pool, group if grouped else "", secondary=grouped and secondary)
   cents = data.get("extraUsageBalanceCents")
   balance = None
   if (data.get("extraUsageAllowed") is True and not isinstance(cents, bool)
@@ -387,17 +390,21 @@ def main():
   parser.add_argument("--limits-only", action="store_true")
   args = parser.parse_args()
   root = Path.home() / ".factory" / "sessions"
-  stats = cached_scan(AGENT_ID, [Path.home(), root], scan_max_age(args.force, args.limits_only),
-                      lambda: scan_sessions(root))
+  stats, complete = cached_scan(AGENT_ID, [Path.home(), root], scan_max_age(args.force, args.limits_only),
+                                lambda: scan_sessions(root), with_complete=True)
   used = stats["totalSessions"] > 0
   entry = login()
-  ready = used or bool(entry)
+  scan_failed = not complete and not used
+  ready = used or bool(entry) or scan_failed
   record = base_record(AGENT_ID, "Factory Droid", ready=ready, hasLocalStats=used, retryAdvised=False)
-  if ready:
+  if entry or used:
     record.update(collect_limits(entry, args.force))
     record["tierLabel"] = record.get("tierLabel") or tier_label()
     if record.get("balance") is None:
       record.pop("balance", None)
+  elif scan_failed:
+    record["usageStatusText"] = "Factory Droid unavailable"
+    record["authHelpText"] = SCAN_FAILED_HELP
   record.update(stats)
   emit(record)
   return 0

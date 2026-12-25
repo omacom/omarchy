@@ -151,23 +151,41 @@ assertEqual(
 
 // Independent quota pools carry a group: each pool stays standalone in order
 // with a short row title ("Session", "Weekly", "Monthly") instead of
-// collapsing into ticks on the first pool's bars.
+// collapsing into ticks on the first pool's bars, and secondary pools do not
+// light the global bar alarm while primary quota remains.
 assertDeepEqual(
   displayWindows({ limits: [
     { label: 'Standard Session', title: 'Standard Session', group: 'Standard', percent: 0.12, resetsAt: 's' },
     { label: 'Standard Weekly', title: 'Standard Weekly', group: 'Standard', percent: 0.34, resetsAt: 'w' },
     { label: 'Standard Monthly', title: 'Standard Monthly', group: 'Standard', percent: 0.09, resetsAt: 'm' },
-    { label: 'Core Session', title: 'Core Session', group: 'Core', percent: 0, resetsAt: '' },
-    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', percent: 0.5, resetsAt: 'w2' }
+    { label: 'Core Session', title: 'Core Session', group: 'Core', secondary: true, percent: 0, resetsAt: '' },
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 1, resetsAt: 'w2' }
   ] }),
   [
     { title: 'Standard Session', percent: 0.12, resetAt: 's', group: 'Standard', rowTitle: 'Session', scoped: [] },
     { title: 'Standard Weekly', percent: 0.34, resetAt: 'w', group: 'Standard', rowTitle: 'Weekly', scoped: [] },
     { title: 'Standard Monthly', percent: 0.09, resetAt: 'm', group: 'Standard', rowTitle: 'Monthly', scoped: [] },
-    { title: 'Core Session', percent: 0, resetAt: '', group: 'Core', rowTitle: 'Session', scoped: [] },
-    { title: 'Core Weekly', percent: 0.5, resetAt: 'w2', group: 'Core', rowTitle: 'Weekly', scoped: [] }
+    { title: 'Core Session', percent: 0, resetAt: '', group: 'Core', rowTitle: 'Session', secondary: true, scoped: [] },
+    { title: 'Core Weekly', percent: 1, resetAt: 'w2', group: 'Core', rowTitle: 'Weekly', secondary: true, scoped: [] }
   ],
   'agents panel keeps grouped quota pools as standalone rows with short row titles'
+)
+
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Standard Weekly', title: 'Standard Weekly', group: 'Standard', percent: 0.1, resetsAt: 'w' },
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 1, resetsAt: 'w2' }
+  ] }).title,
+  'Standard Weekly',
+  'agents panel excludes secondary quota pools from the global bar alarm while primary quota remains'
+)
+
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 0.95, resetsAt: 'w2' }
+  ] }).title,
+  'Core Weekly',
+  'agents panel falls back to secondary quota pools when no primary pool exists'
 )
 JS
 

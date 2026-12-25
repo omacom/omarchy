@@ -1606,7 +1606,7 @@ Panel {
   // as a one-minute window. Independent quota pools (such as Factory Droid's
   // Standard vs Core pools) carry a `group` so each pool keeps its own rows
   // under a compact subheader instead of crowding the label column.
-  function limitWindow(label, percent, resetAt, title, group) {
+  function limitWindow(label, percent, resetAt, title, group, secondary) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
     var resolvedTitle = String(title || "") !== "" ? String(title) : windowTitle(label)
@@ -1621,6 +1621,7 @@ Panel {
       var part = scopedPart(resolvedTitle)
       entry.rowTitle = part ? part.window : resolvedTitle
     }
+    if (secondary === true) entry.secondary = true
     return entry
   }
 
@@ -1631,7 +1632,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, entry.group))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, entry.group, entry.secondary))
     }
     return out
   }
@@ -1671,16 +1672,21 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left: the fullest of the rows,
-  // since that stops the next prompt. A model-scoped allowance only stops that
-  // model, so it rides its row without deciding.
+  // The window that decides how much room is left: the fullest of the primary
+  // rows, since that stops the next prompt. A model-scoped allowance or a
+  // secondary quota pool (such as Droid's Core or Antigravity's Claude & GPT)
+  // only stops those models, so it never lights the bar alarm while primary
+  // quota remains. If a provider only reports secondary rows, those decide.
   function bindingWindow(p) {
     var windows = displayWindows(p)
-    var best = null
+    var primary = null
+    var fallback = null
     for (var i = 0; i < windows.length; i++) {
-      if (!best || windows[i].percent > best.percent) best = windows[i]
+      if (!fallback || windows[i].percent > fallback.percent) fallback = windows[i]
+      if (windows[i].secondary === true) continue
+      if (!primary || windows[i].percent > primary.percent) primary = windows[i]
     }
-    return best
+    return primary || fallback
   }
 
   function resetMsFor(w) {
@@ -1772,6 +1778,8 @@ Panel {
       return Commons.I18n.t("agents.helpLimitsServiceUnreachable").arg("Factory")
     case "Factory's limits service sent an answer that couldn't be read.":
       return Commons.I18n.t("agents.helpLimitsServiceUnreadable").arg("Factory")
+    case "Factory Droid usage scan failed":
+      return Commons.I18n.t("agents.helpScanFailed").arg("Factory Droid")
     }
     return value
   }
@@ -3640,6 +3648,7 @@ Panel {
               anchors.left: parent.left
               anchors.right: parent.right
               anchors.bottom: parent.bottom
+              horizontalAlignment: LayoutMirroring.enabled ? Text.AlignRight : Text.AlignLeft
               textFormat: Text.PlainText
               text: groupName
               color: root.dim
@@ -4050,8 +4059,10 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
+      anchors.left: parent.left
       width: Math.max(0, parent.width * root.labelColumnRatio - Style.space(12))
       anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: LayoutMirroring.enabled ? Text.AlignRight : Text.AlignLeft
       text: compact.window ? root.windowDisplayTitle(compact.window.rowTitle || compact.window.title) : ""
       color: root.foreground
       font.family: root.fontFamily
@@ -4060,8 +4071,8 @@ Panel {
     }
 
     Meter {
-      anchors.left: parent.left
-      anchors.leftMargin: parent.width * root.labelColumnRatio
+      anchors.left: compactTitle.right
+      anchors.leftMargin: Style.space(12)
       anchors.right: compactValue.left
       anchors.rightMargin: Style.space(20)
       anchors.verticalCenter: parent.verticalCenter

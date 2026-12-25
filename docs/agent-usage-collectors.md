@@ -55,7 +55,7 @@ Its main entry points, each documented where it is defined:
 | `ready` | `true` once the agent is in use on this machine (a credential or local usage) |
 | `tierLabel` | The plan as the service names it, or `""`; never a placeholder or a guess. `"Prepaid"` is special to the panel |
 | `usageStatusText`, `authHelpText` | See [Status](#status) |
-| `limits` | `[{label, percent, resetsAt, title?, group?}]`, `percent` in 0..1, `resetsAt` ISO or `""`, never `null`. Add `title` (Session, Weekly, Monthly) when the label doesn't parse as one, and `group` when a provider exposes separate quota pools with independent reset clocks so each pool renders under its own subheader rather than attaching as a scoped tick |
+| `limits` | `[{label, percent, resetsAt, title?, group?, secondary?}]`, `percent` in 0..1, `resetsAt` ISO or `""`, never `null`. Add `title` (Session, Weekly, Monthly) when the label doesn't parse as one, `group` when a provider exposes separate quota pools with independent reset clocks so each pool renders under its own subheader rather than attaching as a scoped tick, and `secondary: true` on non-primary pools so exhausting them does not light the bar alarm while primary quota remains |
 | `limitsStale`, `limitsFetchedAt` | Whether `limits` were kept past a failed check, and when they were measured (epoch ms, `0` when never) |
 | `retryAdvised` | `true` only when the service couldn't be reached at all (DNS, connection, timeout), so the panel retries this agent in 30 seconds |
 | `balance` | `{remaining, funded, spent, currency, estimated}` for prepaid accounts |
