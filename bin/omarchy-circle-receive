@@ -64,8 +64,11 @@ MAX_BYTES="${OMARCHY_CIRCLE_DROP_MAX_BYTES:-4294967296}"
 MAX_FILES="${OMARCHY_CIRCLE_DROP_MAX_FILES:-1000}"
 
 RECEIVER_PY=$(cat <<'PY'
+import atexit
 import os
 import re
+import shutil
+import signal
 import sys
 import tempfile
 
@@ -91,19 +94,24 @@ def sanitize_name(raw_name):
         name = "_" + name.lstrip(".")
         if name == "_":
             fail(f"invalid filename {raw_name!r}")
-    if len(name) > 200:
-        stem, ext = os.path.splitext(name)
-        name = stem[: 200 - len(ext)] + ext
-    return name
+    # File systems count bytes, and a number may still be added for a duplicate.
+    stem, ext = split_name(name)
+    stem = stem.encode("utf-8")[: 240 - len(ext.encode("utf-8"))].decode("utf-8", errors="ignore")
+    return stem + ext
+
+def split_name(name):
+    stem, ext = os.path.splitext(name)
+    return (stem, ext) if len(ext.encode("utf-8")) <= 32 else (name, "")
 
 def place_unique(tmp_path, target_dir, name):
-    stem, ext = os.path.splitext(name)
+    stem, ext = split_name(name)
     for n in range(1, 10000):
         candidate = name if n == 1 else f"{stem} ({n}){ext}"
         final_path = os.path.join(target_dir, candidate)
         try:
-            os.link(tmp_path, final_path)
-            os.unlink(tmp_path)
+            # Claim the name first, which works on file systems without hard links too.
+            os.close(os.open(final_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            os.replace(tmp_path, final_path)
             return final_path
         except FileExistsError:
             continue
@@ -113,8 +121,14 @@ header = stdin.readline(64)
 if header != b"CIRCLE-DROP 1\n":
     fail("invalid or missing CIRCLE-DROP 1 header")
 
+# Nothing shows up in the folder until everything has arrived.
+for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+    signal.signal(sig, lambda *_: sys.exit(1))
+stage_dir = tempfile.mkdtemp(prefix=".circle-drop-", dir=dest_dir)
+atexit.register(shutil.rmtree, stage_dir, ignore_errors=True)
+
 total_bytes = 0
-saved = []
+received = []
 
 while True:
     line = stdin.readline(4096)
@@ -133,37 +147,29 @@ while True:
         fail("invalid file size")
     if size < 0 or total_bytes + size > max_bytes:
         fail(f"transfer exceeds limit ({max_bytes} bytes)")
-    if len(saved) >= max_files:
+    if len(received) >= max_files:
         fail(f"transfer exceeds file limit ({max_files} files)")
 
     raw_name = parts[2].decode("utf-8", errors="replace")
     safe_name = sanitize_name(raw_name)
 
-    fd, tmp_path = tempfile.mkstemp(prefix=".circle-drop-", dir=dest_dir)
-    try:
-        remaining = size
-        with os.fdopen(fd, "wb") as out:
-            while remaining > 0:
-                chunk = stdin.read(min(65536, remaining))
-                if not chunk:
-                    fail(f"truncated stream while receiving {safe_name}")
-                out.write(chunk)
-                remaining -= len(chunk)
-        os.chmod(tmp_path, 0o644)
-        final_path = place_unique(tmp_path, dest_dir, safe_name)
-        tmp_path = None
-        total_bytes += size
-        saved.append(final_path)
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
+    tmp_path = os.path.join(stage_dir, str(len(received)))
+    remaining = size
+    with open(tmp_path, "wb") as out:
+        while remaining > 0:
+            chunk = stdin.read(min(65536, remaining))
+            if not chunk:
+                fail(f"truncated stream while receiving {safe_name}")
+            out.write(chunk)
+            remaining -= len(chunk)
+    os.chmod(tmp_path, 0o644)
+    total_bytes += size
+    received.append((tmp_path, safe_name))
 
-if not saved:
+if not received:
     fail("no files received")
 
+saved = [place_unique(tmp_path, dest_dir, name) for tmp_path, name in received]
 for path in saved:
     print(path)
 PY

@@ -17,6 +17,7 @@ export OMARCHY_PATH="$ROOT"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_NOTIFY=1
+unset XDG_CACHE_HOME
 
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin" "$test_dir/downloads"
 chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
@@ -65,12 +66,8 @@ if [[ \${MOCK_SSH_MODE:-add} == "drop" ]]; then
   exec "$ROOT/bin/omarchy-circle-receive" drop --from dhh-laptop
 fi
 cat <<EOF
-arch=x86_64
-cores=32
-ram_gb=64
-gpu=RTX 5090
-edition=desktop
 pubkey=$peer_key
+refresh=1
 EOF
 STUB
 chmod +x "$test_dir/bin"/*
@@ -117,6 +114,20 @@ fi
 ! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "failed circle-receive cleans up temp files"
 pass "circle-receive safely lands files, avoids overwrites, blocks traversal/dotfiles, and enforces size limits"
 
+# A transfer that breaks off leaves nothing behind, not even the files that made it.
+if printf 'CIRCLE-DROP 1\nFILE 5 first.txt\nhelloFILE 9 second.txt\nhel' | "$ROOT/bin/omarchy-circle-receive" drop >/dev/null 2>&1; then
+  fail "circle-receive refuses a transfer that breaks off"
+fi
+[[ ! -e $drop_dir/first.txt ]] && ! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "a broken transfer leaves nothing behind"
+
+# Names are limited in bytes, and these take four each.
+long_name=$(printf '🎄%.0s' {1..100})
+for name in "$long_name.txt" "$long_name.txt" "x.$long_name"; do
+  printf 'CIRCLE-DROP 1\nFILE 2 %s\nhiEND\n' "$name" | "$ROOT/bin/omarchy-circle-receive" drop >/dev/null || fail "circle-receive shortens a long name"
+done
+[[ $(compgen -G "$drop_dir/🎄*.txt" | wc -l) == "2" ]] || fail "a shortened name keeps its extension"
+pass "circle-receive lands a transfer as a whole and shortens long names"
+
 # End-to-end Drop of dash-prefixed duplicate-named folders and a file named --.
 run_circle add nyc-a2 >/dev/null
 mkdir -p "$test_dir/one/-notes" "$test_dir/two/-notes"
@@ -137,4 +148,5 @@ printf 'plain file\n' >"$test_dir/--"
   run_circle drop nyc-a2 -- >/dev/null
 )
 [[ $(<"$drop_sent/--") == "plain file" ]] || fail "Drop sends a file named --"
+[[ -z $(ls -A "$HOME/.cache/omarchy/circle-drop") ]] || fail "Drop cleans up packed folders"
 pass "Drop archives dash-prefixed folders independently and handles a file named --"

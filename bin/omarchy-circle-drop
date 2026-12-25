@@ -60,8 +60,14 @@ if (( ${#FILES[@]} == 0 )); then
   mapfile -t FILES <<<"$picked"
 fi
 
-STAGE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/drop.XXXXXX")
+# Packed folders can be big, so keep them on disk rather than in memory.
+STAGE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/circle-drop"
+install -d -m 700 "$STAGE_ROOT"
+STAGE_DIR=$(umask 077 && mktemp -d "$STAGE_ROOT/XXXXXX")
 trap 'rm -rf -- "$STAGE_DIR"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 SEND_PATHS=()
 SEND_NAMES=()
@@ -106,15 +112,17 @@ names = sys.argv[2 + count:]
 out = sys.stdout.buffer
 out.write(b"CIRCLE-DROP 1\n")
 for path, name in zip(paths, names):
-    size = os.path.getsize(path)
     safe_name = name.replace("\n", "_").replace("\r", "_")
-    out.write(f"FILE {size} {safe_name}\n".encode("utf-8"))
     with open(path, "rb") as fh:
-        while True:
-            chunk = fh.read(65536)
+        remaining = os.fstat(fh.fileno()).st_size
+        out.write(f"FILE {remaining} {safe_name}\n".encode("utf-8", errors="replace"))
+        # The size is promised now, so a file that's still growing is cut off there.
+        while remaining > 0:
+            chunk = fh.read(min(65536, remaining))
             if not chunk:
-                break
+                sys.exit(f"{name} got shorter while it was being sent")
             out.write(chunk)
+            remaining -= len(chunk)
 out.write(b"END\n")
 out.flush()
 PY
@@ -129,7 +137,7 @@ else
 fi
 
 ERR_FILE="$STAGE_DIR/ssh.err"
-if SAVED=$(stream_files | ssh -F "$CIRCLE_SSH_CONFIG" -T "$PEER" "$REMOTE_CMD" 2>"$ERR_FILE"); then
+if SAVED=$(stream_files 2>"$STAGE_DIR/stream.err" | ssh -F "$CIRCLE_SSH_CONFIG" -T "$PEER" "$REMOTE_CMD" 2>"$ERR_FILE"); then
   echo "Sent $WHAT to $PEER."
   if [[ -n $SAVED ]]; then
     while IFS= read -r line; do
@@ -140,7 +148,7 @@ if SAVED=$(stream_files | ssh -F "$CIRCLE_SSH_CONFIG" -T "$PEER" "$REMOTE_CMD" 2
     omarchy-notification-send -g "󰒊" "$(omarchy-i18n circle.dropSent "$PEER")" "$NOTIFY_WHAT" >/dev/null 2>&1 || true
   fi
 else
-  err_msg=$(cat "$ERR_FILE" 2>/dev/null || true)
+  err_msg=$(grep -v '^Traceback\|BrokenPipe\|^ ' "$STAGE_DIR/stream.err" || cat "$ERR_FILE" 2>/dev/null || true)
   echo "omarchy-circle-drop: failed to send to $PEER: ${err_msg:-transfer failed}" >&2
   if (( GUI_PICKED )) && [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] && command -v omarchy-notification-send >/dev/null 2>&1; then
     omarchy-notification-send -g "󰒊" -u critical "$(omarchy-i18n circle.dropFailed "$PEER")" "${err_msg:-$(omarchy-i18n circle.dropTransferFailed)}" >/dev/null 2>&1 || true
