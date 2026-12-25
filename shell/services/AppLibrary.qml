@@ -224,36 +224,57 @@ Item {
     // and the generic application-x-executable fallback PNG lives under
     // mimetypes (where Qt's Adwaita lookup otherwise picks the 16x16 PNG, and
     // Adwaita's scalable SVG uses nested clipPaths that QtSvg misrenders).
-    // Deduplicating in awk keeps SVG ahead of PNG, preserves XDG directory
-    // precedence, prefers Adwaita/AdwaitaLegacy/hicolor over unrelated themes
-    // within a directory, picks the largest PNG size, and avoids streaming
-    // thousands of shadowed duplicates into QML.
+    // Deduplicating in awk keeps SVG ahead of PNG, then goes by theme: the
+    // user's own hicolor icons, the active icon theme, the themes it inherits,
+    // Adwaita/AdwaitaLegacy/hicolor, then the rest. After that the earlier XDG
+    // directory and the largest size win. It also avoids streaming thousands of
+    // shadowed duplicates into QML.
     return [
       'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
       'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
       'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
+      // Visit each parent's own themes before its next sibling.
+      'theme=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "\'");',
+      'declare -A seen; chain=();',
+      'visit() {',
+      '  local name=$1 base parent;',
+      '  [[ -z $name || $name == */* || $name == "." || $name == ".." || ${seen[$name]} ]] && return;',
+      '  seen[$name]=1; chain+=("$name");',
+      '  for base in "${dirs[@]}"; do',
+      '    [[ -f $base/$name/index.theme ]] || continue;',
+      '    while read -r parent || [[ -n $parent ]]; do visit "$parent"; done < <(',
+      '      sed -nE "/^Inherits[[:space:]]*=/{s/^[^=]*=//; s/\\r$//; s/,/\\n/g; p; q;}" "$base/$name/index.theme");',
+      '    break;',
+      '  done;',
+      '};',
+      'visit "$theme";',
+      'icons=(\\( \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -o \\( -path "*/mimetypes/*" -name "application-x-executable.png" \\) \\));',
       '{',
       '  for base in "${dirs[@]}"; do',
-      '    [[ -d $base ]] && find "$base" \\( \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -o \\( -path "*/mimetypes/*" -name "application-x-executable.png" \\) \\) 2>/dev/null;',
-      '    echo;',
+      '    echo "$base/";',
+      '    [[ -d $base ]] && find "$base" "${icons[@]}" 2>/dev/null;',
+      // Dark variants often only link to the main theme's app icons.
+      '    for theme in "${chain[@]}"; do',
+      '      [[ -d $base/$theme ]] && find -L "$base/$theme" "${icons[@]}" 2>/dev/null;',
+      '    done;',
       '  done;',
+      '  echo;',
       '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
-      '} | awk \'',
-      '!length { dir++; next }',
+      '} | awk -v own="${dirs[1]}/hicolor/" -v chain="$(IFS=,; echo "${chain[*]}")" \'',
+      'BEGIN { n = split(chain, themes, /,/); for (i = 1; i <= n; i++) rank[themes[i]] = i - n - 1 }',
+      '!length || /\\/$/ { base = $0; dir++; next }',
       '{',
       '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
       '  if (!length(name)) next;',
       '  is_png = !/\\.svg$/;',
-      '  tier = ($0 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\//) ? 0 : ($0 ~ /\\/HighContrast\\//) ? 2 : 1;',
-      '  sz = is_png && match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
-      '  if (!(name in best)) {',
-      '    order[++count] = name;',
-      '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
-      '  } else if (!is_png) {',
-      '    if (best_png[name] || (dir == best_dir[name] && tier < best_tier[name])) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = 0 }',
-      '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && (tier < best_tier[name] || (tier == best_tier[name] && sz > best_sz[name]))))) {',
-      '    best[name] = $0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
-      '  }',
+      '  theme = substr($0, length(base) + 1); sub(/\\/.*/, "", theme);',
+      '  tier = index($0, own) == 1 ? -n - 1 : (theme in rank && name != "application-x-executable") ? rank[theme] : (theme ~ /^(Adwaita|AdwaitaLegacy|hicolor)$/) ? 0 : (theme == "HighContrast") ? 2 : 1;',
+      '  sz = /\\/scalable\\// ? 9999 : match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
+      '  if (!(name in best)) order[++count] = name;',
+      '  else if (is_png != best_png[name]) { if (is_png) next }',
+      '  else if (tier != best_tier[name]) { if (tier > best_tier[name]) next }',
+      '  else if (dir != best_dir[name] || sz < best_sz[name] || (sz == best_sz[name] && $0 >= best[name])) next;',
+      '  best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
       '}',
       'END {',
       '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
