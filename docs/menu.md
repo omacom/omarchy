@@ -79,10 +79,12 @@ query restores the configured menu order or the alphabetical app list.
 Select lists and keybindings use fuzzy matching without learning selections.
 
 Both features default to on. Set either option to `false` under `launcher`
-in `~/.config/omarchy/shell.json` to turn it off independently.
+in `~/.config/omarchy/shell.json` to turn it off. Keep your other settings
+if the file already exists. This minimal file turns both features off.
 
 ```json
 {
+  "version": 1,
   "launcher": { "fuzzy": false, "frecency": false }
 }
 ```
