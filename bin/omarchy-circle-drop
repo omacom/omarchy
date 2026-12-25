@@ -58,7 +58,7 @@ circle_peer_exists "$PEER" || fail "peer '$PEER' is not in Circle." "$(omarchy-i
 
 if (( GUI_PICKED )); then
   status=0
-  mapfile -d '' -t FILES < <(omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple --null)
+  mapfile -d '' -t FILES < <(circle_restore_locale; omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple --null)
   wait "$!" || status=$?
   (( status <= 1 )) || fail "the file chooser closed unexpectedly." "$(omarchy-i18n share.chooserClosed)"
   (( ${#FILES[@]} )) || exit 0
