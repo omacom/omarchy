@@ -280,6 +280,12 @@ local function renumber(workspace, id)
     merged[old] = nil
     save_merged()
   end
+
+  -- Hyprland renumbers the workspace without revisiting its mode; apply the
+  -- mode saved for the id it landed on.
+  if o.workspace_renumbered then
+    o.workspace_renumbered(id)
+  end
 end
 
 local function owner(id, monitors, by_connector)
