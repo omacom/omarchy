@@ -1,0 +1,73 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Color man pages with bat while keeping groff hyperlinks
+# omarchy:hidden=true
+
+import os
+import re
+import shlex
+import subprocess
+import sys
+from heapq import merge
+
+SGR = re.compile(rb"\x1b\[[0-9;:]*m")
+LINK = re.compile(rb"\x1b]8;[^\x00-\x1f\x7f;]*;([^\x00-\x1f\x7f]*)(?:\x1b\\|\x07)")
+
+
+def markers(pattern, data):
+  removed = 0
+  for match in pattern.finditer(data):
+    yield match.start() - removed, match[0]
+    removed += len(match[0])
+
+
+def restore_links(line, colored):
+  # bat parses the man syntax before ANSI escapes and can split an OSC 8
+  # terminator after --option=VALUE. Merge by byte offset in the plain text.
+  text = LINK.sub(b"", line)
+  if text == line or SGR.sub(b"", colored) != text:
+    return colored
+
+  result = bytearray()
+  start = 0
+  for offset, code in merge(markers(LINK, line), markers(SGR, colored)):
+    result.extend(text[start:offset])
+    result.extend(code)
+    start = offset
+  result.extend(text[start:])
+  return result
+
+
+def display(data):
+  # Passing the result through bat again splits one link into several
+  # clickable regions at color changes. Send it straight to the pager.
+  if sys.stdout.isatty() and os.getenv("BAT_PAGING") != "never":
+    pager = shlex.split(os.getenv("BAT_PAGER", os.getenv("PAGER", "less")))
+    if pager == ["less"]:
+      pager.append("-RK" if os.getenv("BAT_PAGING") == "always" else "-RFK")
+    if pager:
+      try:
+        sys.exit(subprocess.run(pager, input=data).returncode)
+      except OSError:
+        # Match bat's direct output when the configured pager cannot start.
+        pass
+  sys.stdout.buffer.write(data)
+
+
+page = SGR.sub(b"", sys.stdin.buffer.read())
+plain = subprocess.check_output(["col", "-bx"], input=LINK.sub(b"", page))
+bat = ["bat", "-l", "man", "-p"]
+targets = LINK.findall(page)
+if not targets or targets[-1]:
+  # An empty OSC 8 target closes the link. Never emit an unclosed span.
+  sys.exit(subprocess.run(bat, input=plain).returncode)
+else:
+  if sys.stdout.isatty() and not os.getenv("NO_COLOR"):
+    bat.append("--color=always")
+  colored = subprocess.check_output(bat + ["--paging=never", "--wrap=never"], input=plain)
+  lines = colored.split(b"\n")
+  for i, (source, line) in enumerate(zip(page.split(b"\n"), lines)):
+    lines[i] = restore_links(source, line)
+  # If col changed just one end of a multiline link, discard both ends.
+  restored = b"\n".join(lines)
+  display(restored if LINK.findall(restored) == targets else colored)
