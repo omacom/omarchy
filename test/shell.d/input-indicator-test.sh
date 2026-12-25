@@ -222,6 +222,12 @@ def snapshot(bus):
   return dict(live, methods=list(live["methods"]))
 
 def fake_call(bus, method, args=None):
+  if method == "CurrentInputMethodInfo":
+    reads[0] += 1
+    if failures[0]:
+      failures[0] -= 1
+      raise indicator.GLib.Error("timed out")
+    return (live["current"], live["name"], "", "", live["label"], live["language"], "", True, "", {})
   assert method == "InputMethodGroups", method
   if group_failures[0]:
     group_failures[0] -= 1
@@ -396,6 +402,78 @@ with patch.object(indicator, "call", return_value=(groups,)):
   assert indicator.Indicator(None).switchable(["keyboard-us", "mozc"])
   assert indicator.Indicator(None).switchable(["pinyin"])
 print("ok - a second group or a lone composition engine keeps polling, since neither switch has a signal")
+
+# Steady-state polls reuse the cached method list instead of fetching group info
+# on every tick, while multi-group setups and unexpected methods still refresh.
+called = []
+current_group = ["Default"]
+group_items = {
+  "Default": [("keyboard-us", ""), ("mozc", "")],
+  "Second": [("keyboard-us", ""), ("hangul", "")],
+}
+active_im = [("keyboard-us", "English", "", "input-keyboard", "en", "en", "keyboard", True, "", {})]
+group_list = [["Default"]]
+
+def recording_call(bus, method, args=None):
+  called.append(method)
+  if method == "InputMethodGroups":
+    return (list(group_list[0]),)
+  if method == "CurrentInputMethodGroup":
+    return (current_group[0],)
+  if method == "InputMethodGroupInfo":
+    return ("us", list(group_items[args.unpack()[0]]))
+  if method == "CurrentInputMethodInfo":
+    return active_im[0]
+  raise AssertionError(method)
+
+with patch.object(indicator, "call", side_effect=recording_call):
+  reader = indicator.Indicator(None)
+  first = reader.refresh(refresh_methods=True)
+  assert first["methods"] == ["keyboard-us", "mozc"]
+  assert reader.switchable(first["methods"])
+  called.clear()
+
+  # Single-group steady-state poll calls only CurrentInputMethodInfo.
+  active_im[0] = ("mozc", "Mozc", "", "fcitx_mozc", "あ", "ja", "mozc", True, "", {})
+  second = reader.refresh(refresh_methods=False)
+  assert second["current"] == "mozc" and second["methods"] == ["keyboard-us", "mozc"]
+  assert called == ["CurrentInputMethodInfo"], called
+
+  # An unexpected current method triggers a full snapshot fallback.
+  called.clear()
+  group_items["Default"] = [("keyboard-us", ""), ("mozc", ""), ("pinyin", "")]
+  active_im[0] = ("pinyin", "Pinyin", "", "fcitx-pinyin", "拼", "zh_CN", "pinyin", True, "", {})
+  recovered = reader.refresh(refresh_methods=False)
+  assert recovered["methods"] == ["keyboard-us", "mozc", "pinyin"]
+  assert "InputMethodGroupInfo" in called, called
+
+  # Multi-group setup checks CurrentInputMethodGroup and only re-reads
+  # InputMethodGroupInfo when the active group changes.
+  reader.invalidate()
+  group_list[0] = ["Default", "Second"]
+  group_items["Default"] = [("keyboard-us", ""), ("mozc", "")]
+  active_im[0] = ("keyboard-us", "English", "", "input-keyboard", "en", "en", "keyboard", True, "", {})
+  reader.refresh(refresh_methods=True)
+  assert reader.switchable(["keyboard-us", "mozc"])
+  called.clear()
+  reader.refresh(refresh_methods=False)
+  assert "InputMethodGroupInfo" in called, called
+  called.clear()
+  reader.refresh(refresh_methods=False)
+  assert called == ["CurrentInputMethodGroup", "CurrentInputMethodInfo"], called
+  called.clear()
+  current_group[0] = "Second"
+  switched = reader.refresh(refresh_methods=False)
+  assert switched["methods"] == ["keyboard-us", "hangul"]
+  assert called == ["CurrentInputMethodGroup", "InputMethodGroupInfo", "CurrentInputMethodInfo"], called
+
+  # A shortcut reads a different group between polls. Both groups share keyboard-us.
+  current_group[0] = "Default"
+  group_items["Default"] = [("keyboard-us", "")]
+  assert reader.refresh()["methods"] == ["keyboard-us"]
+  current_group[0] = "Second"
+  assert reader.refresh(refresh_methods=False)["methods"] == ["keyboard-us", "hangul"]
+print("ok - steady-state polls cache group methods (1 D-Bus call on single-group, 2 on multi-group)")
 
 PY
 

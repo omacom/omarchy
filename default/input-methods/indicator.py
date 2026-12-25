@@ -20,12 +20,22 @@ def call(bus, method, args=None):
                        Gio.DBusCallFlags.NO_AUTO_START, 1000, None).unpack()
 
 
-def snapshot(bus):
-  group = call(bus, "CurrentInputMethodGroup")[0]
-  methods = list(dict.fromkeys(item[0] for item in
-                              call(bus, "InputMethodGroupInfo", GLib.Variant("(s)", (group,)))[1]))
+def current_info(bus):
   info = call(bus, "CurrentInputMethodInfo")
-  return {"methods": methods, "current": info[0], "name": info[1], "label": info[4], "language": info[5]}
+  return {"current": info[0], "name": info[1], "label": info[4], "language": info[5]}
+
+
+def group_methods(bus, group=None):
+  if group is None:
+    group = call(bus, "CurrentInputMethodGroup")[0]
+  methods = list(dict.fromkeys(item[0] for item in
+                               call(bus, "InputMethodGroupInfo", GLib.Variant("(s)", (group,)))[1]))
+  return group, methods
+
+
+def snapshot(bus):
+  _, methods = group_methods(bus)
+  return {"methods": methods, **current_info(bus)}
 
 
 def layout_keyboard(keyboards):
@@ -83,12 +93,39 @@ class Indicator:
     self.pending = ""
     self.last = ""
     self.entries = {}
+    self.group = None
+    self.methods = None
+    self.multi_group = None
+
+  def invalidate(self):
+    self.group = None
+    self.methods = None
+    self.multi_group = None
+
+  def _snapshot(self):
+    state = snapshot(self.bus)
+    # A shortcut can read another group between polls. Recheck it next poll.
+    self.group = None
+    self.methods = list(state["methods"])
+    return state
+
+  def _read(self, refresh_methods):
+    if refresh_methods or self.methods is None:
+      return self._snapshot()
+    if self.multi_group:
+      group = call(self.bus, "CurrentInputMethodGroup")[0]
+      if group != self.group:
+        self.group, self.methods = group_methods(self.bus, group)
+    state = {"methods": list(self.methods), **current_info(self.bus)}
+    if state["current"] and state["current"] not in self.methods:
+      return self._snapshot()
+    return state
 
   def select_next(self, step=1):
     devices = subprocess.run(["hyprctl", "-j", "devices"], check=True, text=True, capture_output=True)
     keyboards = json.loads(devices.stdout).get("keyboards", [])
     try:
-      state = snapshot(self.bus)
+      state = self._snapshot()
     except GLib.Error:
       # Without Fcitx, Super+I still cycles the compositor layouts.
       for command in layout_switches(keyboards, step=step):
@@ -105,8 +142,8 @@ class Indicator:
       subprocess.run(command, check=True, capture_output=True)
     self.refresh()
 
-  def refresh(self):
-    state = snapshot(self.bus)
+  def refresh(self, refresh_methods=True):
+    state = self._read(refresh_methods)
     methods = state["methods"]
     if self.pending not in methods:
       self.pending = ""
@@ -114,7 +151,7 @@ class Indicator:
       # Before the first application gains focus Fcitx has no input context.
       # Retain the click until it has one, without changing startup defaults.
       call(self.bus, "SetCurrentIM", GLib.Variant("(s)", (self.pending,)))
-      state = snapshot(self.bus)
+      state = self._read(refresh_methods)
       if state["current"] == self.pending:
         self.pending = ""
     if state["current"]:
@@ -132,9 +169,11 @@ class Indicator:
     # With one keyboard method in one group the reading cannot change until the
     # configuration does, and Fcitx saves that to the profile being watched. A
     # lone composition engine still toggles, and steps aside in password fields.
+    if self.multi_group is None:
+      self.multi_group = len(call(self.bus, "InputMethodGroups")[0]) > 1
     if len(methods) > 1 or not all(method.startswith("keyboard-") for method in methods):
       return True
-    return len(call(self.bus, "InputMethodGroups")[0]) > 1
+    return self.multi_group
 
 
 def owner_environment(bus):
@@ -222,12 +261,15 @@ def watch(bus):
   failed = False
   present = True
 
-  def refresh():
+  def refresh(refresh_methods=False, invalidate_groups=False):
     nonlocal previous, polling, failed
+    if invalidate_groups or failed:
+      indicator.invalidate()
     try:
-      state = indicator.refresh()
+      state = indicator.refresh(refresh_methods=refresh_methods or invalidate_groups or failed)
     except GLib.Error:
       failed = True
+      indicator.invalidate()
       indicator.pending = ""
       indicator.last = ""
       # Keep the configured cadence: a timed-out call is not a configuration
@@ -263,7 +305,7 @@ def watch(bus):
   def poll():
     nonlocal timer
     timer = 0
-    refresh()
+    refresh(refresh_methods=False)
     schedule()
     return GLib.SOURCE_REMOVE
 
@@ -278,7 +320,7 @@ def watch(bus):
   def settled():
     nonlocal settle
     settle = 0
-    refresh()
+    refresh(refresh_methods=True, invalidate_groups=True)
     schedule()
     return GLib.SOURCE_REMOVE
 
@@ -300,7 +342,7 @@ def watch(bus):
           indicator.select_next(-1 if line == "cycle back" else 1)
         except (GLib.Error, OSError, ValueError, subprocess.CalledProcessError):
           indicator.pending = ""
-        refresh()
+        refresh(refresh_methods=True)
     schedule()
     return GLib.SOURCE_CONTINUE
 
@@ -311,7 +353,8 @@ def watch(bus):
   GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, command)
   # Held for as long as the loop runs.
   watchers = follow(bus, changed, presence)  # noqa: F841
-  poll()
+  refresh(refresh_methods=True, invalidate_groups=True)
+  schedule()
   loop.run()
 
 
