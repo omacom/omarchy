@@ -25,11 +25,32 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 | `Return` | Paste the entry straight into the app you were in |
 | `Shift + Return` | Only copy it to the clipboard |
 | `Alt + Return` | Open it |
-| `Delete` | Remove it from the history |
-| `Shift + Delete` | Clear the whole history |
+| `Ctrl + P` | Pin or unpin it |
+| `Delete` | Remove it from the history, even if it's pinned |
+| `Shift + Delete` | Clear the whole history, pins included, after you confirm |
 
 ![The clipboard history listing recent copies with a preview of the selected one](images/clipboard-history.webp)
 
 You can also search the history just by starting to type:
 
 ![The clipboard history narrowed to one entry by typing "reminder"](images/clipboard-history-search.webp)
+
+### Pinned entries
+
+Pin the things you paste again and again, like a snippet, an address or a screenshot, so they stay at the top of the clipboard history instead of scrolling away. Select an entry and press `Ctrl + P`, or click **Pin** beside it. Pinned entries can be text or images, still show up when you search, and survive logging out, restarting and powering off.
+
+You can keep up to 10 pins. Press `Ctrl + P` again or click **Unpin** to free a slot. Once all 10 are in use, unpin one before pinning another: Omarchy never replaces a pin on its own.
+
+To pin whatever is on the clipboard right now from a terminal:
+
+```bash
+omarchy clipboard pin
+```
+
+Or copy and pin text from a command in one step:
+
+```bash
+printf '%s' 'Keep this text' | omarchy clipboard pin --copy
+```
+
+Pins are kept with the rest of the history in `~/.local/state/omarchy/clipboard-history.json` (under `$XDG_STATE_HOME` if you set it). A pinned image keeps its own copy of the picture, but a pinned file link only keeps the link, so the file itself still has to exist. Anything an app marks as sensitive, like a password from a password manager, is never pinned from the clipboard, just as it never enters the history. With `--copy`, the text you pipe in is pinned no matter what is on the clipboard.
