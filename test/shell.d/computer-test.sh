@@ -31,7 +31,9 @@ omarchy-agent-computer controls --no-changes >/dev/null 2>&1 || status=$?
 
 XDG_RUNTIME_DIR="$TMP_ROOT" PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import os, socket, struct, threading
-from omarchy_computer import hypr, keyboard, capture, pointer
+from omarchy_computer import hypr, keyboard, capture, pointer, activity
+from pathlib import Path
+activity.POINTER_FLAG = Path(os.environ["XDG_RUNTIME_DIR"]) / "agent-pointer"  # not the developer's own toggle
 from omarchy_computer.commitment import Confirmation, consequence
 from omarchy_computer.errors import ComputerError, NotFound, Usage
 from io import StringIO
@@ -1321,6 +1323,29 @@ with patch.object(hypr, "monitors", return_value=[{"x": 0, "y": 0, "width": 1280
       ("move", 150, 150), ("button", True), ("move", 225, 150), ("button", False)
     ], fake.sent
 pointer._session, pointer.time.sleep, hypr.cursor, hypr.monitors = real_session, real_psleep, real_cursor, real_monitors_p
+# With omarchy toggle agent-pointer on, the overlay flies the agent's pointer in from the person's,
+# measured on the target's monitor, and the action waits for it to land; off, it only outlines.
+shown, naps = [], []
+screens = [{"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080}, {"name": "DP-2", "x": 1920, "y": 0, "width": 2560, "height": 1440}]
+with patch.object(hypr, "SHOW_ACTIONS", True), patch.object(hypr, "DESKTOP", False), patch.object(hypr, "monitors", return_value=screens), \
+    patch.object(hypr, "monitor_box", side_effect=lambda monitor: monitor), patch.object(hypr, "cursor", return_value={"x": 100, "y": 50}), \
+    patch.object(hypr, "query", return_value={"option": "animations:enabled", "bool": True}) as option, \
+    patch.object(activity.subprocess, "run", side_effect=lambda argv, **_: shown.append(argv) or type("Done", (), {"returncode": 1})()), \
+    patch.object(activity.time, "sleep", side_effect=naps.append):
+  activity.POINTER_FLAG.touch()
+  activity.show("Clicking", 2400, 300)
+  overlay = [argv for argv in shown if argv[0] == "omarchy-shell"][-1]
+  assert overlay[4:6] == ["DP-2", "Clicking"] and overlay[-3:] == [str(activity.FLIGHT_MS), "-1820", "50"], shown
+  assert naps == [activity.FLIGHT_MS / 1000], naps
+  # Animations off in Hyprland, by any means: the overlay lands the pointer at once, so the action doesn't wait.
+  naps.clear()
+  option.return_value = {"option": "animations:enabled", "bool": False}
+  activity.show("Clicking", 2400, 300)
+  assert [argv for argv in shown if argv[0] == "omarchy-shell"][-1][-3] == str(activity.FLIGHT_MS) and naps == [], (shown, naps)
+  activity.POINTER_FLAG.unlink()
+  naps.clear()
+  activity.show("Clicking", 2400, 300)
+  assert [argv for argv in shown if argv[0] == "omarchy-shell"][-1][-3] == "0" and naps == [], (shown, naps)
 # A hidden window with no accessibility tree needs the screen, and says so.
 canvas["visible"] = False
 assert "borrow" in a11y._hint(canvas) and "borrow" not in a11y._hint({**canvas, "visible": True})
