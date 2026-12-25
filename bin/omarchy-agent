@@ -77,7 +77,7 @@ while (($#)); do
       account_home_overridden=true
       shift
       ;;
-    # A launcher of its own (Codex, Claude Code, Grok Build) gives its windows
+    # A launcher of its own (Codex, Claude Code, Grok Build CLI) gives its windows
     # their own class, so the dock keeps them under that launcher.
     --app-id=*)
       app_id=${1#--app-id=}
