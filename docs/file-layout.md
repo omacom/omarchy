@@ -77,6 +77,7 @@ omarchy/                            built into          installed at
 
 bin/omarchy-*                  ──►  omarchy             /usr/bin/omarchy-*
                                                         (and symlinks in /usr/share/omarchy/bin/)
+bin/amd-smi                    ──►  omarchy             /usr/bin/amd-smi  (wrapper on every install)
 bin/omarchy-debug,
 bin/omarchy-debug-idle,
 bin/omarchy-upload-log         ──►  omarchy-settings    /usr/bin/  (needed before omarchy is installed)

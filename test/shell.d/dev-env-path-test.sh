@@ -125,6 +125,39 @@ rocm_path=$(HOME="$home" PATH=/usr/bin bash -c '. "$1"; printf "%s" "$ROCM_PATH"
 pass "env-bootstrap sets ROCM_PATH when ROCm is installed"
 rm -rf "$tmpdir/rocm"
 
+# Substitute only the ROCm tool. The wrapper must use the real system
+# interpreter even when a mise shim shadows python3 on PATH.
+mkdir -p "$tmpdir/rocm/bin" "$tmpdir/mise-shims"
+cat >"$tmpdir/rocm/bin/amd-smi" <<'PYTHON'
+import sys
+print(sys.executable, *sys.argv[1:])
+PYTHON
+cat >"$tmpdir/mise-shims/python3" <<SH
+#!/bin/bash
+touch "$tmpdir/shim-called"
+exit 97
+SH
+chmod +x "$tmpdir/rocm/bin/amd-smi" "$tmpdir/mise-shims/python3"
+
+sed "s#/opt/rocm/bin/amd-smi#$tmpdir/rocm/bin/amd-smi#g" "$ROOT/bin/amd-smi" >"$tmpdir/amd-smi-under-test"
+chmod +x "$tmpdir/amd-smi-under-test"
+
+status=0
+output=$(PATH="$tmpdir/mise-shims:$tmpdir/rocm/bin:/usr/bin" "$tmpdir/amd-smi-under-test" list 2>&1) || status=$?
+(( status == 0 )) || fail "amd-smi passes the tool's exit status through" "status: $status, output: $output"
+pass "amd-smi runs the ROCm tool and passes its exit status through"
+[[ $output == "/usr/bin/python3 list" ]] || fail "amd-smi runs the tool with the system Python and forwards arguments" "output: $output"
+pass "amd-smi runs the tool with the system Python and forwards arguments"
+[[ ! -e $tmpdir/shim-called ]] || fail "amd-smi does not run the tool through a mise shim"
+pass "amd-smi does not run the tool through a mise shim"
+
+rm "$tmpdir/rocm/bin/amd-smi"
+status=0
+output=$(PATH="$tmpdir/mise-shims:/usr/bin" "$tmpdir/amd-smi-under-test" list 2>&1) || status=$?
+(( status != 0 )) || fail "amd-smi without the ROCm tool exits non-zero" "output: $output"
+grep -q "is missing" <<<"$output" || fail "amd-smi without the ROCm tool reports what is missing" "output: $output"
+pass "amd-smi without the ROCm tool reports what is missing"
+
 # Interactive shell startup caches static starship/zoxide init output keyed by
 # binary fingerprint (invalidating on both newer and older-timestamp replacements)
 # and lazy-loads bash_completion on first completion request.

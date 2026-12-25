@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# Arch's amdsmi package installs /opt/rocm/bin/amd-smi with a #!/usr/bin/env python3
+# shebang, but installs its Python library only for the system Python. Omarchy puts
+# mise's shims ahead of /usr/bin, so once a Python is set up through
+# Install > Development, `env python3` resolves to that one and the tool fails with
+# "No module named 'amdsmi'". Run it with the interpreter the library is installed
+# for instead. Both paths are absolute, so no PATH resolution can shadow either side;
+# when upstream points the shebang at /usr/bin/python3 this wrapper can go away.
+
+if [[ ! -x /opt/rocm/bin/amd-smi ]]; then
+  echo "amd-smi: /opt/rocm/bin/amd-smi is missing (is the amdsmi package installed?)" >&2
+  exit 1
+fi
+if [[ ! -x /usr/bin/python3 ]]; then
+  echo "amd-smi: /usr/bin/python3 is missing (amd-smi needs the system Python)" >&2
+  exit 1
+fi
+exec /usr/bin/python3 /opt/rocm/bin/amd-smi "$@"
