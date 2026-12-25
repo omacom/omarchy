@@ -702,6 +702,19 @@ jq -e '.name == "Omarchy" and .base == "light" and .overrides.text == "#ffffff" 
 pass "claude theme template is generated from standard themed templates"
 cp "$NEXT_THEME/claude.json" "$CURRENT_THEME/claude.json"
 
+(
+  export HOME="$PI_TMPDIR/fcitx-empty"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" OMARCHY_FCITX5_PACKAGED_THEME="$HOME/stock"
+  conf="$XDG_CONFIG_HOME/fcitx5/conf/classicui.conf"
+  mkdir -p "${conf%/*}"
+  printf 'Theme=\nDarkTheme=custom\n' >"$conf"
+  busctl() { :; }
+  export -f busctl
+  bash "$ROOT/bin/omarchy-theme-set-fcitx5" --activate || exit 1
+  [[ $(<"$conf") == $'Theme=omarchy\nDarkTheme=custom' ]]
+) || fail "Fcitx activation replaces an empty key without adding a duplicate"
+pass "Fcitx activation replaces an empty key without adding a duplicate"
+
 CLAUDE_TEST_CONFIG="$PI_TMPDIR/.claude-work"
 mkdir -p "$CLAUDE_TEST_CONFIG"
 HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-claude"
