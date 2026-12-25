@@ -48,6 +48,8 @@ if [[ $* == *"/startup-cover.qml" ]]; then
 fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
+printf '%s:%s\n' "${QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE-unset}" \
+  "${OMARCHY_SHELL_GLYPH_CACHE_LIMIT_APPLIED:-unset}" >>"${OMARCHY_TEST_QS_GLYPH_CACHE_LOG:-/dev/null}"
 printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
@@ -103,6 +105,7 @@ chmod +x "$fake_bin/quickshell" "$fake_bin/systemd-cat" "$fake_bin/hyprctl" "$fa
 
 qs_log="$test_tmp/quickshell.log"
 qs_env_log="$test_tmp/quickshell-env.log"
+glyph_cache_log="$test_tmp/quickshell-glyph-cache.log"
 logger_log="$test_tmp/logger.log"
 qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
@@ -112,6 +115,7 @@ cover_env_log="$test_tmp/cover-env.log"
 launch_shell() {
   : >"$qs_log"
   : >"$qs_env_log"
+  : >"$glyph_cache_log"
   : >"$logger_log"
   : >"$cover_log"
   : >"$cover_env_log"
@@ -125,6 +129,7 @@ launch_shell() {
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_GLYPH_CACHE_LOG="$glyph_cache_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
@@ -150,6 +155,18 @@ pass "a shell that exits cleanly is left alone"
 pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
+
+(
+  unset OMARCHY_SHELL_LIMIT_GLYPH_CACHE QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE
+  launch_shell '0' || fail "the shell launches without a glyph cache setting"
+  [[ $(<"$glyph_cache_log") == "unset:unset" ]] || fail "default Qt glyph cache settings are inherited"
+  OMARCHY_SHELL_LIMIT_GLYPH_CACHE=1 launch_shell '0' || fail "the shell launches with the glyph cache limit"
+  [[ $(<"$glyph_cache_log") == "4096:1" ]] || fail "the opt-in limit is marked as shell-only"
+  OMARCHY_SHELL_LIMIT_GLYPH_CACHE=1 QSG_DISTANCEFIELD_MAX_TEXTURE_SIZE=8192 launch_shell '0' ||
+    fail "the shell launches with an explicit Qt glyph cache limit"
+  [[ $(<"$glyph_cache_log") == "8192:unset" ]] || fail "an explicit Qt glyph cache limit takes precedence"
+) || exit 1
+pass "only a shell glyph cache limit that Omarchy set is marked shell-only"
 
 # The startup cover runs in-process inside omarchy-shell rather than spawning
 # a second Quickshell instance.
