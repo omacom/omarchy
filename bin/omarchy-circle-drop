@@ -66,8 +66,9 @@ fi
 
 # Packed folders can be big, so keep them on disk rather than in memory.
 STAGE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/circle-drop"
-install -d -m 700 "$STAGE_ROOT"
-STAGE_DIR=$(umask 077 && mktemp -d "$STAGE_ROOT/XXXXXX")
+if ! install -d -m 700 "$STAGE_ROOT" || ! STAGE_DIR=$(umask 077 && mktemp -d "$STAGE_ROOT/XXXXXX"); then
+  fail "couldn't create a temporary directory under $STAGE_ROOT"
+fi
 trap 'rm -rf -- "$STAGE_DIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -109,8 +110,6 @@ count = int(sys.argv[1])
 paths = sys.argv[2:2 + count]
 names = sys.argv[2 + count:]
 
-# When SSH closes the pipe its error is the one to report.
-signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 out = sys.stdout.buffer
 out.write(b"CIRCLE-DROP 1\n")
 for path, name in zip(paths, names):

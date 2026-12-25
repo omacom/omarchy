@@ -176,6 +176,9 @@ chmod +x "$test_dir/bin/omarchy-"{file-select,notification-send}
 unset OMARCHY_CIRCLE_NO_NOTIFY
 PICK_STATUS=1 run_circle drop nyc-a2
 [[ ! -e $HOME/notice ]] || fail "Cancelling the file chooser stays quiet"
+! XDG_CACHE_HOME="$test_dir/large" PICK_FILE="$test_dir/large" run_circle drop nyc-a2 >/dev/null 2>&1 && grep -Fq "$test_dir/large/omarchy/circle-drop" "$HOME/notice" ||
+  fail "Drop identifies an unusable staging directory"
+rm -f "$HOME/notice"
 if PICK_STATUS=2 run_circle drop nyc-a2; then
   fail "Drop reports a chooser that failed to open"
 fi
