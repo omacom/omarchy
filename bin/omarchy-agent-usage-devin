@@ -13,8 +13,16 @@ of its stores) that ran on the devin provider.
 The daily and weekly quota comes from the user-status cache the Devin CLI
 writes at $XDG_CACHE_HOME/devin/cli/user_status.*.bin every time it starts:
 the GetUserStatus answer it fetched, base64 protobuf. The collector reads that
-cache, the same data the CLI's /usage command renders, and makes no network
-call of its own. The agents panel only ever reads the JSON this prints.
+cache, the same data the CLI's /usage command renders, makes no network call of
+its own, and never writes user_status.*.bin directly; when signed in (and
+DEVIN_CACHE_DIR is not set), it invokes Devin's own CLI
+(`devin --process-model=in-process ls` with closed stdin) so the CLI refreshes
+its cache before re-reading it: on `--force` (always, bypassing freshness and
+cooldown), or on `--limits-only` when the cache is missing or older than 15
+minutes and `OMARCHY_AGENT_PANEL_OPEN` is not `0` (while the panel is open or
+run directly outside the panel, rate-limited by a 15-minute cooldown; never on
+bare background runs or while the panel is closed). The agents panel only ever
+reads the JSON this prints.
 """
 
 import argparse
@@ -22,7 +30,9 @@ import base64
 import json
 import math
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 from datetime import datetime, timezone
@@ -62,11 +72,14 @@ REFRESH_HELP = "Devin hasn't recorded its quota since it was signed in. Start De
 # The quota is a file read, so it is read on every run; only the local scan
 # is cached.
 
-# The quota comes from a cache the CLI writes when it starts, never from a
-# check of ours, and cloud sessions keep spending it meanwhile. Numbers this
-# recent still describe the account; older ones are reported stale, with
-# their age.
+# The quota comes from a cache the CLI writes when it starts, and cloud
+# sessions keep spending it meanwhile. Numbers this recent still describe the
+# account; older ones trigger a one-shot CLI cache refresh on explicit or
+# panel-open refreshes (with a cooldown matching this window), and are
+# reported stale with their age if the refresh yields no newer cache.
 LIMITS_CURRENT_ENOUGH_SECONDS = 900
+REFRESH_TIMEOUT_SECONDS = 10
+REFRESH_COOLDOWN_SECONDS = LIMITS_CURRENT_ENOUGH_SECONDS
 
 # The plan tiers GetUserStatus numbers, named as Devin names them. Only asked
 # when the plan carries no name of its own.
@@ -454,9 +467,72 @@ def read_quota():
 # ------------------------------------------------------------------ record
 
 
-def build_record(stats, unreadable):
+def refresh_state_path():
+  return cache_root() / "devin-refresh.json"
+
+
+def refresh_in_cooldown(signed_in_at):
+  state = read_json(refresh_state_path())
+  if state.get("signedInAt") != signed_in_at:
+    return False
+  attempted_at = epoch_seconds(state.get("attemptedAt"))
+  if attempted_at is None:
+    return False
+  return 0 <= time.time() - attempted_at < REFRESH_COOLDOWN_SECONDS
+
+
+def record_refresh_attempt(signed_in_at):
+  try:
+    write_json(refresh_state_path(), {"signedInAt": signed_in_at, "attemptedAt": time.time()})
+  except OSError as exc:
+    warn(f"could not write the refresh state ({exc})")
+
+
+def should_refresh_quota(force, limits_only):
+  if force:
+    return True
+  return limits_only and os.environ.get("OMARCHY_AGENT_PANEL_OPEN") != "0"
+
+
+def refresh_user_status_cache(force=False):
+  """Trigger a one-shot CLI startup so Devin refreshes user_status.*.bin.
+
+  Returns True whenever the subprocess ran to completion (regardless of exit
+  code, since `devin ls` with closed stdin may exit non-zero after fetching
+  startup status), and False when skipped or failed.
+  """
+  if os.environ.get("DEVIN_CACHE_DIR") or not credentials_path().is_file():
+    return False
+  devin = shutil.which("devin")
+  if not devin:
+    return False
+  signed_in_at = sign_in_time()
+  if signed_in_at is None:
+    return False
+  if not force and refresh_in_cooldown(signed_in_at):
+    return False
+  record_refresh_attempt(signed_in_at)
+  try:
+    subprocess.run(
+      [devin, "--process-model=in-process", "ls"],
+      stdin=subprocess.DEVNULL,
+      stdout=subprocess.DEVNULL,
+      stderr=subprocess.DEVNULL,
+      timeout=REFRESH_TIMEOUT_SECONDS,
+    )
+  except (OSError, subprocess.SubprocessError):
+    return False
+  return True
+
+
+def build_record(stats, unreadable, force=False, limits_only=False):
   quota = read_quota()
   signed_in = credentials_path().is_file()
+  if signed_in and (force or quota is None or quota["limitsStale"]) and should_refresh_quota(force, limits_only):
+    if refresh_user_status_cache(force=force):
+      refreshed = read_quota()
+      if refreshed is not None:
+        quota = refreshed
   in_use = number(stats.get("totalPrompts")) > 0 or bool(stats.get("modelUsage"))
 
   # A sign-in with no sessions here has no local stats to show.
@@ -489,7 +565,7 @@ def main():
   # A scan served from the cache read every database.
   unreadable = []
   stats = cached_scan(AGENT_ID, scan_sources(), scan_max_age(args.force, args.limits_only), lambda: run_local_scans(unreadable))
-  emit(build_record(stats, unreadable), sort_keys=True)
+  emit(build_record(stats, unreadable, force=args.force, limits_only=args.limits_only), sort_keys=True)
   return 0
 
 
