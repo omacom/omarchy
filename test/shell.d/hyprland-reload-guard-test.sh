@@ -281,16 +281,17 @@ run_guard pause
 rm "$test_tmp/hang"
 pass "reload guard bounds waits for unresponsive IPC"
 
-# Run this file under a root user namespace with subordinate UID/GID mappings
-# for real kernel permission checks, without creating accounts or touching IPC
-# in the development session. Ordinary runs retain all parser coverage above.
+# CI runs as the desktop user. For kernel permission checks, run this file in
+# a disposable VM as root or in a root user namespace with subordinate IDs.
 if (( EUID != 0 )) || ! setpriv --reuid=65534 --regid=65534 --clear-groups true 2>/dev/null; then
   skip "root with subordinate IDs unavailable; cross-user IPC isolation"
   exit 0
 fi
 require_command hyprctl
 chmod 0755 "$test_tmp"
-python - "$ROOT/bin/omarchy-hyprland-reload-guard" "$test_tmp" <<'PY'
+# The fixture users cannot traverse a checkout in a private home directory.
+install -m 0755 "$ROOT/bin/omarchy-hyprland-reload-guard" "$test_tmp/guard"
+python - "$test_tmp/guard" "$test_tmp" <<'PY'
 import json
 import os
 from pathlib import Path
