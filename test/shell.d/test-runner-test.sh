@@ -129,6 +129,25 @@ stdin_lua=$(rg -l -P '\blua[[:space:]]*<<' "$SHELL_TEST_DIR" || true)
 [[ -z $stdin_lua ]] || fail "shell tests run Lua heredocs as scripts" "$stdin_lua"
 pass "shell tests run Lua heredocs as scripts"
 
+# Missing ripgrep must fail base-test.sh consumers and test/cli up front
+# instead of letting negative `rg` guards silently report ok.
+no_rg_path="$test_dir/no-rg-bin"
+mkdir -p "$no_rg_path"
+for tool in dirname grep locale; do
+  ln -s "$(type -P "$tool")" "$no_rg_path/$tool"
+done
+
+no_rg_shell_status=0
+no_rg_shell_out=$(PATH="$no_rg_path" /bin/bash "$test_dir/test/shell.d/a-pass-test.sh" 2>&1) || no_rg_shell_status=$?
+(( no_rg_shell_status != 0 )) && [[ $no_rg_shell_out == *"required command is available: rg"* ]] ||
+  fail "base-test.sh fails closed when rg is missing" "$no_rg_shell_out"
+
+no_rg_cli_status=0
+no_rg_cli_out=$(PATH="$no_rg_path" /bin/bash "$ROOT/test/cli" 2>&1) || no_rg_cli_status=$?
+(( no_rg_cli_status != 0 )) && [[ $no_rg_cli_out == *"required command is available: rg"* ]] ||
+  fail "test/cli fails closed when rg is missing" "$no_rg_cli_out"
+pass "shell and CLI suites fail closed when ripgrep is missing"
+
 # test/headless must fail closed when a live Wayland socket exists and the
 # private compositor cannot be probed, rather than running against the desktop.
 fake_rt="$test_dir/rt"
