@@ -1,20 +1,22 @@
 #!/bin/bash
 
 # omarchy:summary=Install the OpenClaw agent platform and its Control UI web app
-# omarchy:requires-sudo=true
 
 set -e
 
-echo "Installing OpenClaw..."
-omarchy-pkg-add openclaw
+# The same self-updating install the default agent gets.
+omarchy-install-openclaw-cli --now
 
 # The desktop app is OpenClaw's Control UI: a web app served by its own
 # gateway. The launcher entry goes through omarchy-launch-openclaw, which
 # onboards or starts that gateway before opening the window. The icon ships
 # inside the package, so nothing is fetched here.
+# The package before the seed kept the icon inside OpenClaw itself.
+icon=/usr/share/openclaw/openclaw.png
+[[ -r $icon ]] || icon=/usr/lib/node_modules/openclaw/dist/control-ui/apple-touch-icon.png
 echo "Installing the OpenClaw web app..."
 omarchy-webapp-install OpenClaw "http://127.0.0.1:18789" \
-  /usr/lib/node_modules/openclaw/dist/control-ui/apple-touch-icon.png \
+  "$icon" \
   omarchy-launch-openclaw
 
 # A first install runs onboarding right here: launching the app instead would
@@ -24,10 +26,10 @@ omarchy-webapp-install OpenClaw "http://127.0.0.1:18789" \
 # that is already onboarded goes straight to the app.
 if [[ -f $HOME/.openclaw/openclaw.json ]]; then
   echo "Opening OpenClaw..."
-  setsid uwsm-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
 elif omarchy-openclaw-onboard && [[ -f $HOME/.openclaw/openclaw.json ]]; then
   echo "Opening OpenClaw..."
-  setsid uwsm-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- gtk-launch OpenClaw >/dev/null 2>&1 &
 fi
 
 echo ""
