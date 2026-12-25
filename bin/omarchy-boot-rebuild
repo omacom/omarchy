@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images after an initramfs, kernel or command line change
-# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove
+# omarchy:args=[--initramfs PKGBASE=FILE]... [PKGBASE...] | --prebuilt | --pacman-install | --pacman-remove | --recover-limine
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -28,6 +28,7 @@ MODULES=${OMARCHY_BOOT_MODULES:-/usr/lib/modules}
 MKINITCPIO=${OMARCHY_BOOT_MKINITCPIO:-/usr/bin/mkinitcpio}
 STORE=${OMARCHY_BOOT_STORE:-/var/lib/omarchy/boot}
 PREBUILT_MARKER=$STORE/prebuilt-initramfs
+LIMINE_RECOVERY_MARKER=$STORE/limine-recovery-pending
 REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
@@ -47,7 +48,7 @@ with_rebuild_lock() {
 
 # Catches a fast pacman transaction that starts and finishes while mkinitcpio runs.
 pacman_db_stamp() {
-  [[ -d $PACMAN_LOCAL_DB ]] && stat -c '%Y:%Z' "$PACMAN_LOCAL_DB" 2>/dev/null || true
+  [[ -d $PACMAN_LOCAL_DB ]] && stat -c '%y:%z' "$PACMAN_LOCAL_DB" 2>/dev/null || true
 }
 
 # Only the kernel package owns modules.builtin (pkgbase may be the aarch64 shim's, the directory
@@ -73,6 +74,108 @@ rebuild_limine() {
   fi
   rm -f "$log"
   return "$status"
+}
+
+# Ask Limine's configuration loader where it writes limine.conf. Keep its
+# functions and configuration variables in a subshell.
+limine_config_path() (
+  source /usr/lib/limine/limine-common-functions || return 1
+  load_config && check_boot_partition "$ESP_PATH" || return 1
+  printf '%s/limine.conf\n' "${ESP_PATH%/}"
+)
+
+# limine-entry-tool --tree exposes names only. The generated comments in
+# limine.conf carry the kernel version for both UKIs and split boot images.
+# Ignore other installations and entries under the snapshot or fallback menus.
+limine_live_kernels() {
+  local config=${OMARCHY_LIMINE_CONFIG:-} machine_id_file=${OMARCHY_BOOT_MACHINE_ID:-/etc/machine-id}
+  [[ -n $config ]] || config=$(limine_config_path) || return 1
+  awk -v id="$(<"$machine_id_file")" '
+    /^[[:space:]]*\// {
+      if ($1 ~ /^\/[^\/]/) mine = 0
+      live = mine && $1 ~ /^\/\/[^\/]/
+      name = version = ""
+    }
+    /^comment: machine-id=/ { mine = ($2 == "machine-id=" id) }
+    live && $1 == "comment:" && $2 == "Kernel" && $3 == "version:" && NF == 4 { version = $4 }
+    live && $1 == "comment:" && $2 ~ /^kernel-id=/ { name = substr($2, 11) }
+    live && name && version { print name, version; name = version = "" }
+  ' "$config"
+}
+
+limine_package_state_matches() {
+  if [[ -e $PACMAN_LOCK || $(pacman_db_stamp) != "$1" ]]; then
+    echo "Packages are still changing. Retry the update before rebooting." >&2
+    return 1
+  fi
+}
+
+# pacman can already have recorded the new kernel before it reaches depmod
+# and Limine's install hook. A retry has no kernel package change to trigger
+# either hook. Keep the marker until both jobs have finished, so repairing the
+# indexes does not hide a failed or interrupted image build on the next retry.
+recover_limine() {
+  local modules package kver fstype db_before entries kernel stale=0
+  local -a packages=() unindexed=() expected=()
+  with_rebuild_lock
+  db_before=$(pacman_db_stamp)
+  limine_package_state_matches "$db_before"
+
+  if ! entries=$(limine_live_kernels); then
+    echo "Cannot read the Limine boot configuration. Check that the EFI system partition is mounted." >&2
+    return 1
+  fi
+  for modules in "$MODULES"/*/modules.builtin; do
+    [[ -f $modules ]] || continue
+    # Limine names its entries after the owning package, which can differ
+    # from pkgbase. Old module trees restored for the running kernel have no owner.
+    package=$(pacman -Qqo -- "$modules" 2>/dev/null) || continue
+    modules=${modules%/modules.builtin}
+    kver=${modules##*/}
+    packages+=("$package")
+    expected+=("$package $kver")
+    if ! grep -Fqx -- "$package $kver" <<<"$entries"; then
+      stale=1
+    fi
+    if [[ ! -s $modules/modules.dep.bin || ! -s $modules/modules.alias.bin ]]; then
+      unindexed+=("$kver")
+    fi
+  done
+
+  if ((${#packages[@]} == 0)); then
+    echo "No installed kernel found for Limine recovery." >&2
+    return 1
+  fi
+  limine_package_state_matches "$db_before"
+  if [[ ! -e $LIMINE_RECOVERY_MARKER ]] && ((${#unindexed[@]} == 0 && !stale)); then
+    return 0
+  fi
+  if ! fstype=$(findmnt -nro FSTYPE --target /) || [[ -z $fstype || $fstype == "overlay" ]]; then
+    echo "Cannot repair Limine boot images outside the live system." >&2
+    return 1
+  fi
+
+  mkdir -p "$STORE"
+  touch "$LIMINE_RECOVERY_MARKER"
+  echo "Recovering Limine boot images after an incomplete kernel update."
+  for kver in "${unindexed[@]}"; do
+    depmod "$kver"
+    if [[ ! -s $MODULES/$kver/modules.dep.bin || ! -s $MODULES/$kver/modules.alias.bin ]]; then
+      echo "Missing module indexes for kernel $kver after depmod." >&2
+      return 1
+    fi
+  done
+  limine_package_state_matches "$db_before"
+  rebuild_limine "${packages[@]}"
+  entries=$(limine_live_kernels)
+  for kernel in "${expected[@]}"; do
+    if ! grep -Fqx -- "$kernel" <<<"$entries"; then
+      echo "Limine did not publish a boot entry for $kernel." >&2
+      return 1
+    fi
+  done
+  limine_package_state_matches "$db_before"
+  rm -f "$LIMINE_RECOVERY_MARKER"
 }
 
 # The boot hooks Limine's entry tool runs before it builds an image, kept as
@@ -183,6 +286,9 @@ record_initcpio_state() {
 }
 
 case ${1:-} in
+--recover-limine)
+  recover_limine
+  ;;
 --prebuilt)
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot
