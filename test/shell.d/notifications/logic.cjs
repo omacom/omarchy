@@ -7,6 +7,34 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
+function newNotificationDesktop() {
+  const service = runIn(newCapacityScope(), 'windowsForSource', 'raiseUrgent')
+  const windows = [], commands = []
+  service.Hyprland.toplevels = { values: windows }
+  service.Hyprland.dispatch = command => commands.push(command)
+
+  function openWindow(wmClass, pid) {
+    const id = (windows.length + 1).toString(16)
+    windows.push({ lastIpcObject: { class: wmClass, pid, address: '0x' + id } })
+    return id
+  }
+
+  function clickNotification({ senderPid, ...fields }) {
+    const notification = Object.assign(service.fakeNotification(1), fields)
+    if (senderPid) notification.hints = { 'sender-pid': senderPid }
+    // Quickshell dismisses a non-resident notification without waiting for the app to raise its window.
+    notification.actions = [{ identifier: 'default', invoke: () => notification.dismiss() }]
+    service.admit(notification)
+    service.activate(service.newestLive())
+  }
+
+  function expectFocusOn(id) {
+    assert.deepEqual(commands, ['hl.dsp.focus({window = hl.get_window("address:0x' + id + '")})'])
+  }
+  function expectNoFocusChange() { assert.deepEqual(commands, []) }
+  return { openWindow, clickNotification, markUrgent: service.raiseUrgent, expectFocusOn, expectNoFocusChange }
+}
+
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.
@@ -567,6 +595,19 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // The sender PID identifies the right Firefox profile even when another matches the app name.
+  const desktop = newNotificationDesktop()
+  const personal = desktop.openWindow('firefox', 41)
+  // Firefox launched with --name firefox-work --class firefox-work still sends "firefox".
+  const work = desktop.openWindow('firefox-work', 42)
+
+  desktop.clickNotification({ appName: 'Firefox', desktopEntry: 'firefox', senderPid: 42 })
+  desktop.markUrgent(personal)
+  desktop.expectNoFocusChange()
+  desktop.markUrgent(work)
+  desktop.expectFocusOn(work)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()

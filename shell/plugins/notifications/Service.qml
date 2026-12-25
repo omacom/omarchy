@@ -1075,8 +1075,10 @@ Item {
     if (Date.now() > raiseUntil || !raiseFor) return
     var want = "0x" + address
     var pid = raiseFor.pid
-    var own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
-    if (pid) own = own.concat(openWindows().filter(function(w) { return w.pid === pid }))
+    var own = pid ? openWindows().filter(function(w) { return w.pid === pid }) : []
+    if (!own.length) {
+      own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+    }
     for (var i = 0; i < own.length; i++) {
       if (own[i].address !== want) continue
       raiseUntil = 0
