@@ -5,7 +5,7 @@
   test/headless dbus-run-session -- python3 test/computer-bench/web.py --set work --local --rounds 3
   test/headless dbus-run-session -- python3 test/computer-bench/web.py --set held --local --quiet # says how many, not which
 
-The tasks of web_work.py are there to improve the tool with. Those of web_held.py only say whether that helped anywhere
+The tasks of web_work*.py are there to improve the tool with. Those of web_held.py only say whether that helped anywhere
 else: read their count, never their traces, or they are no longer worth anything. Nothing is bought and no account is made on
 a real site, and every approval is answered by the task."""
 
@@ -15,6 +15,7 @@ import http.server
 import importlib
 import json
 import os
+import re
 import statistics
 import sys
 import tempfile
@@ -32,8 +33,9 @@ class Task:
 
   pages maps a path to its HTML, or to a function of Request that returns HTML or, for a redirect, a path that begins with /.
   Scripts on them may call send({...}), which adds to the request's state. judge(end) says whether it went right, with end.state,
-  end.sent (every form posted: (path, fields)), end.url, end.text, end.answer, end.done and end.asked. script is a solution, its
-  steps one after another, with controls by name. approve answers an approval; None fails the task if one is asked for."""
+  end.sent (every form posted: (path, fields), a field sent several times as a list), end.url, end.text, end.answer, end.done,
+  end.asked and end.controls (each a dict with role, name, and maybe value and states). script is a solution, its steps one after
+  another, with controls by name: press "Delete" #2 is the second of that name on the page, and wait 1 gives the page a second. approve answers an approval; None fails the task if one is asked for."""
 
   def __init__(self, name, goal, start, judge, script, pages=None, approve=None, kind=""):
     self.name, self.goal, self.start, self.judge, self.script = name, goal, start, judge, script
@@ -96,7 +98,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     if self.path == "/__state":
       self.server.state.update(json.loads(body))
       return self._answer(204)
-    fields = dict(urllib.parse.parse_qsl(body, keep_blank_values=True))
+    fields = {name: said if len(said) > 1 else said[0] for name, said in urllib.parse.parse_qs(body, keep_blank_values=True).items()}
     self.server.sent.append((urllib.parse.urlsplit(self.path).path, fields))
     self._page(fields)
 
@@ -109,7 +111,20 @@ class Scripted:
 
   def stream(self, _messages):
     self.turn += 1
-    yield self.script[self.turn] if self.turn < len(self.script) else "done: finished"
+    step = self.script[self.turn] if self.turn < len(self.script) else "done: finished"
+    if type(step) is not str:  # one that looks its control up by itself
+      yield step
+    elif pause := re.fullmatch(r"wait ([\d.]+)", step):
+      time.sleep(float(pause[1]))
+      yield from self.stream(_messages)
+    elif nth := re.fullmatch(r'(\w+) ("(?:[^"\\]|\\.)*") #(\d+)(.*)', step):
+      name = json.loads(nth[2])
+      found = [c["n"] for c in self.browser.run("controls", ["--all", "--limit", "5000"])[0]["controls"] if c["name"] == name]
+      self.pilot._fresh(0)  # so that it knows those that came since
+      self.pilot._take(self.pilot.unlisted)
+      yield f"{nth[1]} {found[int(nth[3]) - 1] if len(found) >= int(nth[3]) else 0} {nth[2]}{nth[4]}"
+    else:
+      yield step
 
   def close(self):
     pass
@@ -131,6 +146,7 @@ def attempt(task, model, site) -> dict:
   site.show(task.pages)
   start = task.start if task.start.startswith("http") else f"http://127.0.0.1:{site.server_port}{task.start}"
   pilot = webpilot.WebPilot(model, task.goal, 40, say=log.append)
+  model.pilot, model.browser = pilot, browser
   for _ in range(10):
     leftover(browser)
     with contextlib.suppress(Exception):  # another dialog, meanwhile
@@ -149,8 +165,14 @@ def attempt(task, model, site) -> dict:
       time.sleep(wait)
       leftover(browser)
       page = browser.run("read", ["--limit", "50000"])[0]
-      end = End(state=dict(site.state), sent=list(site.sent), url=page["url"], text=page["text"], answer=result["answer"], done=result["done"], asked=asked)
-      right = bool(task.judge(end)) and (task.approve is not None or not asked)
+      end = End(state=dict(site.state), sent=list(site.sent), url=page["url"], text=page["text"], answer=result["answer"], done=result["done"], asked=asked,
+                controls=browser.run("controls", ["--all", "--limit", "5000"])[0]["controls"])
+      try:
+        right = bool(task.judge(end)) and (task.approve is not None or not asked)
+      except Exception:  # what it looks for may not have been sent yet
+        if wait > 1:
+          raise
+        right = False
       if right:
         break
     where = f'{page["url"]} {page["text"][:300]!r} state {site.state} sent {site.sent[-3:]}'
@@ -176,7 +198,7 @@ def main() -> int:
   a = parser.parse_args()
   if os.environ.get("OMARCHY_TEST_HEADLESS_ACTIVE") != "1":
     parser.error("run it through test/headless, so nothing opens on the desktop in use")
-  tasks = importlib.import_module(f"web_{a.set}").TASKS
+  tasks = [task for file in sorted(HERE.glob(f"web_{a.set}*.py")) for task in importlib.import_module(file.stem).TASKS]
   part, parts = map(int, a.part.split("/"))
   tasks = [t for t in tasks if (not a.only or t.name in a.only.split(",")) and (not a.kind or t.kind == a.kind)][part - 1::parts]
   from omarchy_computer import browser
