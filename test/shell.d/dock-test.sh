@@ -498,6 +498,7 @@ cat >"$mock_bin/hyprctl" <<STUB
 case "\$1" in
   clients) printf '[{"address":"0x888","workspace":{"name":"special:minimized"},"tags":[]},{"address":"0xabc","workspace":{"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]},{"address":"0xdef","workspace":{"name":"2"},"tags":[]},{"address":"0x789","workspace":{"name":"special:minimized"},"tags":[]}]\n' ;;
   activeworkspace) printf '{"id":2}\n' ;;
+  activewindow) printf '{"address":"0xabc","workspace":{"name":"special:minimized"}}\n' ;;
   dispatch)
     [[ \$2 != *address:0x888* ]] || exit 1
     printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log"
@@ -506,7 +507,8 @@ case "\$1" in
     lua - "\$2" >>"$TMPDIR/hyprctl.log" <<'LUA'
 local left = { name = "left" }
 local right = { name = "right", active_special_workspace = { name = "special:minimized" } }
-local focused = left
+local initial = os.getenv("STORE_FOCUSED") and right or left
+local focused = initial
 local pointer = { x = 80, y = 50 }
 hl = {
   get_active_monitor = function() return focused end,
@@ -533,9 +535,9 @@ hl = {
   },
 }
 assert(load(arg[1]))()
-assert(not right.active_special_workspace, "the empty store stayed open")
-assert(focused == left and pointer.x == 80 and pointer.y == 50, "the original focus or pointer was lost")
-print("closed the empty store")
+assert(not right.active_special_workspace, "the store stayed open")
+assert(focused == initial and pointer.x == 80 and pointer.y == 50, "the original focus or pointer was lost")
+print("closed the store")
 LUA
     ;;
 esac
@@ -546,13 +548,18 @@ grep -qxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "addre
   fail "turning the dock off returns tagged windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
 grep -qxF 'hl.dsp.window.move({ workspace = "2", follow = false, window = "address:0x789" })' "$TMPDIR/hyprctl.log" ||
   fail "turning the dock off returns untagged windows to the active workspace" "$(cat "$TMPDIR/hyprctl.log")"
-grep -qxF 'closed the empty store' "$TMPDIR/hyprctl.log" ||
+grep -qxF 'closed the store' "$TMPDIR/hyprctl.log" ||
   fail "turning the dock off closes the empty store on the monitor showing it" "$(cat "$TMPDIR/hyprctl.log")"
 if grep -qF 'address:0xdef' "$TMPDIR/hyprctl.log"; then
   fail "turning the dock off leaves other windows alone" "$(cat "$TMPDIR/hyprctl.log")"
 fi
 omarchy_dock visibility first-app >/dev/null
 pass "turning the dock off brings minimized windows back"
+
+: >"$TMPDIR/hyprctl.log"
+STORE_FOCUSED=1 minimize && [[ $(cat "$TMPDIR/hyprctl.log") == "closed the store" ]] ||
+  fail "minimizing from the visible store hides it without moving the window" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimize hides an already visible store"
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
