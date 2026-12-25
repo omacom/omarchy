@@ -281,6 +281,21 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// When the workspace itself reports no fullscreen window, ignore any stale
+// toplevel still carrying an old fullscreen flag.
+function fullscreenMode(toplevels, workspaceId, hasFullscreen) {
+  if (!hasFullscreen) return 0
+  var mode = 0
+  var list = toplevels || []
+  for (var i = 0; i < list.length; i++) {
+    var toplevel = list[i]
+    if (!toplevel || !toplevel.workspace || toplevel.workspace.id !== workspaceId) continue
+    var ipc = toplevel.lastIpcObject
+    mode = Math.max(mode, ipc && ipc.fullscreen ? ipc.fullscreen : 0)
+  }
+  return mode
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -302,6 +317,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    fullscreenMode: fullscreenMode
   }
 }
