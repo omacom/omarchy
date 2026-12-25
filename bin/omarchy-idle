@@ -1,0 +1,137 @@
+#!/bin/bash
+
+# omarchy:summary=Set how long the screen stays idle before the screensaver and the lock
+# omarchy:group=idle
+# omarchy:args=[status] [get <lock|screensaver>] [state <lock|screensaver>] [lock <minutes|off>] [screensaver <minutes|off>] [reset <lock|screensaver|all>]
+# omarchy:subcommand=status — Print both effective timeouts as JSON
+# omarchy:subcommand=get <lock|screensaver> — Print one effective timeout in seconds
+# omarchy:subcommand=state <lock|screensaver> — Print the configured value, or "default" when unset
+# omarchy:subcommand=lock <minutes|off> — Lock after this many idle minutes, or never
+# omarchy:subcommand=screensaver <minutes|off> — Start the screensaver after this many idle minutes, or never
+# omarchy:subcommand=reset <lock|screensaver|all> — Go back to the shipped timeouts
+# omarchy:examples=omarchy idle | omarchy idle lock 10 | omarchy idle screensaver off | omarchy idle reset lock
+
+# The idle block in shell.json is seconds counted from the moment the user went
+# idle. The shell service watches the file, so a write is picked up live.
+
+set -euo pipefail
+
+source omarchy-shell-config
+
+# Qt Timer intervals are signed 32-bit milliseconds; a larger value wraps and
+# the shell clamps it to 1 ms, so refuse what the service could not honor.
+MAX_MINUTES=$(( 2147483647 / 1000 / 60 ))
+
+usage() {
+  echo "Usage: omarchy-idle [status|get <lock|screensaver>|state <lock|screensaver>|<lock|screensaver> <minutes|off>|reset <lock|screensaver|all>]"
+  echo "  (no args)                     print both effective timeouts as JSON"
+  echo "  get <lock|screensaver>        print one effective timeout in seconds"
+  echo "  state <lock|screensaver>      print the configured value, or \"default\" when unset"
+  echo "  lock <minutes|off>            lock after this many idle minutes, or never"
+  echo "  screensaver <minutes|off>     start the screensaver after this many idle minutes, or never"
+  echo "  reset <lock|screensaver|all>  go back to the shipped timeouts"
+}
+
+# Seconds for one timeout: the user's value, or the shipped default when unset.
+effective() {
+  local key=$1 value
+  value=$(jq -r --arg key "$key" '.idle[$key] // empty' "$(source_file)")
+  if [[ -z $value ]]; then
+    value=$(jq -r --arg key "$key" '.idle[$key] // 0' "$DEFAULTS_FILE")
+  fi
+  printf '%s\n' "$value"
+}
+
+# The value written in the user's shell.json, if it has one.
+configured() {
+  local key=$1
+  if [[ -s $CONFIG_FILE ]]; then
+    jq -r --arg key "$key" '.idle[$key] // empty' "$CONFIG_FILE"
+  fi
+}
+
+print_status() {
+  printf '{"screensaver":%s,"lock":%s}\n' "$(effective screensaver)" "$(effective lock)"
+}
+
+print_state() {
+  local value
+  value=$(configured "$1")
+  printf '%s\n' "${value:-default}"
+}
+
+set_timeout() {
+  local key=$1 minutes=$2 seconds
+
+  if [[ $minutes == off ]]; then
+    seconds=0
+  else
+    # Leading zeros are octal to (( )), so parse as decimal, and bound the
+    # length before arithmetic can overflow.
+    [[ $minutes =~ ^[0-9]{1,5}$ ]] || fail "minutes must be a number of up to 5 digits, or off"
+    minutes=$(( 10#$minutes ))
+    (( minutes >= 1 )) || fail "minutes must be at least 1, or off"
+    (( minutes <= MAX_MINUTES )) || fail "minutes must be at most $MAX_MINUTES, or off"
+    seconds=$(( minutes * 60 ))
+  fi
+
+  commit "$NORMALIZE | .idle = ((.idle // {}) | .[\$key] = \$seconds)" \
+    --arg key "$key" --argjson seconds "$seconds"
+
+  if [[ $minutes == off ]]; then
+    echo "Idle $key disabled"
+  else
+    echo "Idle $key set to $minutes minutes"
+  fi
+}
+
+reset_timeouts() {
+  local key=$1
+
+  if [[ $key == all ]]; then
+    commit "$NORMALIZE | del(.idle)"
+    echo "Idle timeouts restored to the shipped defaults"
+  else
+    commit "$NORMALIZE | del(.idle[\$key])" --arg key "$key"
+    echo "Idle $key restored to the shipped default"
+  fi
+}
+
+case "${1:-}" in
+  ""|status)
+    (( $# <= 1 )) || fail "status takes no arguments"
+    print_status
+    ;;
+  get)
+    (( $# == 2 )) || fail "get takes lock or screensaver"
+    case "$2" in
+      lock|screensaver) effective "$2" ;;
+      *) fail "unknown timeout: $2 (expected lock or screensaver)" ;;
+    esac
+    ;;
+  state)
+    (( $# == 2 )) || fail "state takes lock or screensaver"
+    case "$2" in
+      lock|screensaver) print_state "$2" ;;
+      *) fail "unknown timeout: $2 (expected lock or screensaver)" ;;
+    esac
+    ;;
+  lock|screensaver)
+    (( $# == 2 )) || fail "$1 takes minutes or off"
+    set_timeout "$1" "$2"
+    ;;
+  reset)
+    (( $# == 2 )) || fail "reset takes lock, screensaver, or all"
+    case "$2" in
+      lock|screensaver|all) reset_timeouts "$2" ;;
+      *) fail "unknown timeout: $2 (expected lock, screensaver, or all)" ;;
+    esac
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    usage >&2
+    fail "unknown argument: $1"
+    ;;
+esac
