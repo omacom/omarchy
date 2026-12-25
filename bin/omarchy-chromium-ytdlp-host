@@ -244,9 +244,11 @@ download_url() {
     ((${#title} > 50)) && title="${title:0:50}…" # keep the toast compact
 
     # Square, center-cropped thumbnail so the notification preview isn't stretched.
-    local preview
+    # From a tenth into the video, since many fade in from black.
+    local preview tenth
     preview="$(mktemp --suffix=.jpg)"
-    ffmpeg -y -i "$filepath" -ss 00:00:00.1 -vframes 1 \
+    tenth=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
+    ffmpeg -y -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
       -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
       "$preview" -loglevel quiet 2>/dev/null || true
 
