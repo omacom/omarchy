@@ -3424,6 +3424,39 @@ Panel {
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerRemove", section.providerIndex) }
           onClicked: root.deleteTarget = section.provider
         }
+
+        // Hover-only drag handle styled like the other action buttons, so
+        // reordering is discoverable without cluttering rows at rest.
+        PanelActionButton {
+          id: sectionDrag
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.providers.length > 1 && !section.makesOpen && (section.engaged || section.dragged)
+          iconText: "󰇜"
+          foreground: section.dragged || sectionDragMouse.containsMouse ? Commons.Color.accent : root.foreground
+          fontFamily: root.fontFamily
+
+          MouseArea {
+            id: sectionDragMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onPressed: function(mouse) {
+              root.beginProviderDrag(section.providerIndex, mapToItem(root.column, mouse.x, mouse.y).y)
+            }
+            onPositionChanged: function(mouse) {
+              if (pressed) root.dragProviderOver(mapToItem(root.column, mouse.x, mouse.y).y)
+            }
+            onReleased: root.dropProvider()
+            onCanceled: root.settleProviderDrag(true)
+          }
+
+          PanelToolTip {
+            visible: sectionDragMouse.containsMouse && !sectionDragMouse.pressed
+            text: Commons.I18n.t("agents.dragToReorder")
+          }
+        }
       }
     }
 

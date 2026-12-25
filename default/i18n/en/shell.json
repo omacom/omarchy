@@ -86,6 +86,7 @@
   "agents.signInUnfinished": "The sign-in didn't finish.",
   "agents.downloadRate": "%1 MB/s",
   "agents.loginBrowser": "Log in through your browser",
+  "agents.dragToReorder": "Drag to reorder (Ctrl+↑/↓)",
   "agents.editInstructions": "Edit AGENTS.md, the instructions every agent follows",
   "agents.forgetAccountConfirm": "Remove %1?",
   "agents.removeFailed": "Couldn't remove %1",
