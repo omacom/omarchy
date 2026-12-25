@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set who the login screen signs in, and whether boot signs them in by itself
-# omarchy:args=[--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)
+# omarchy:args=[--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --sddm-configuration | --restore-sddm [--temporary] | --reset)
 # omarchy:examples=omarchy system login alice --autologin | omarchy system login --no-autologin
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
@@ -16,6 +16,9 @@ set -euo pipefail
 #   <user> [--autologin]  the user the login screen signs in, and autologin
 #   --no-autologin        keep the user, stop signing them in by itself
 #   --from-sddm           carry over the user and autologin SDDM had
+#   --sddm-configuration  report whether SDDM's configuration is stock or custom
+#   --restore-sddm        restore legacy files and remember the choice to keep SDDM
+#     --temporary        restore the files while the migration is pending
 #   --reset               nobody in particular, as before setup creates a user
 #
 # --root writes the configuration of the system tree at <dir> (a snapshot a
@@ -31,11 +34,12 @@ elif (( EUID != 0 )); then
 fi
 
 config=$root/etc/greetd/config.toml
+keep_sddm=$root/var/lib/omarchy/login/keep-sddm
 splash=/usr/share/omarchy/default/splash
 username_pattern='^[a-z_][a-z0-9_-]*[$]?$'
 
 usage() {
-  echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)" >&2
+  echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --sddm-configuration | --restore-sddm [--temporary] | --reset)" >&2
   exit 1
 }
 
@@ -85,6 +89,119 @@ sddm_autologin_user() (
     "$root/etc/sddm.conf"
 )
 
+sddm_package_default() {
+  local owner
+  owner=$(pacman --root "${root:-/}" -Qqo -- "$1" 2>/dev/null) || return 1
+  [[ $owner == "$(pacman --root "${root:-/}" -Qqo -- "$root/usr/bin/sddm" 2>/dev/null)" ]]
+}
+
+# Only the files old Omarchy actually wrote qualify as stock. In particular,
+# the installer wrote autologin.conf for Omarchy, but an administrator can
+# change that same file to start another session or change autologin behavior.
+sddm_configuration() (
+  shopt -s nullglob
+  local file contents user session
+
+  # Migrations run per user, but SDDM's last session and service are shared.
+  if [[ -f $keep_sddm ]]; then
+    echo custom
+    return
+  fi
+
+  for file in "$root/usr/lib/sddm/sddm.conf.d"/* "$root/etc/sddm.conf" "$root/etc/sddm.conf.d"/* \
+    "$root/etc/systemd/system/sddm.service" "$root/etc/systemd/system/sddm.service.d"/*.conf \
+    "$root/etc/systemd/system/display-manager.service.d"/*.conf; do
+    [[ -f $file || -L $file ]] || continue
+    if [[ -L $file ]]; then
+      echo custom
+      return
+    fi
+    contents=$(cat -- "$file") || return 1
+    [[ -n $contents ]] || continue
+
+    case ${file#"$root"} in
+      /usr/lib/sddm/sddm.conf.d/default.conf)
+        # SDDM itself ships default.conf, but other packages can ship a
+        # desktop's defaults in the same directory.
+        sddm_package_default "$file" && continue ;;
+      /etc/sddm.conf.d/10-theme.conf)
+        [[ $contents == $'[Theme]\nCurrent=omarchy' ]] && continue ;;
+      /etc/sddm.conf.d/10-wayland.conf)
+        [[ $contents == $'[General]\nDisplayServer=wayland\n\n[Wayland]\nCompositorCommand=start-hyprland -- --config /usr/share/sddm/hyprland.lua' ]] && continue ;;
+      /etc/sddm.conf.d/99-omarchy-login.conf)
+        # Older stock installs also set the Omarchy theme in this file.
+        case $contents in
+          $'[Users]\nRememberLastUser=true\nRememberLastSession=true' | \
+            $'[Theme]\nCurrent=omarchy\n\n[Users]\nRememberLastUser=true\nRememberLastSession=true') continue ;;
+        esac ;;
+      /etc/sddm.conf.d/autologin.conf)
+        user=$(sddm_ini_value Autologin User "$file") || return 1
+        [[ $user =~ $username_pattern && $contents == "$(printf '[Autologin]\nUser=%s\nSession=omarchy.desktop' "$user")" ]] && continue ;;
+    esac
+
+    echo custom
+    return
+  done
+
+  session=$(sddm_ini_value Last Session "$root/var/lib/sddm/state.conf") || return 1
+  case ${session##*/} in
+    "" | omarchy.desktop) echo stock ;;
+    *) echo custom ;;
+  esac
+)
+
+# Package upgrades retired these legacy assets and saved modified drop-ins as
+# .pacsave. Restore missing files only for the systems that will still use SDDM.
+restore_sddm() (
+  shopt -s nullglob
+  local fallback=$root/usr/share/omarchy/install/login/sddm-fallback
+  local assets=$root/usr/share/sddm
+  local drop_ins=$root/etc/sddm.conf.d wayland file dest display_server script
+  local vendor_files=()
+  wayland=$drop_ins/10-wayland.conf
+
+  # A dev-linked checkout runs its own command through sudo's secure_path.
+  # Use the matching checkout's assets, even when the package is older.
+  if [[ -z $root ]]; then
+    script=$(realpath -e -- "${BASH_SOURCE[0]}")
+    if [[ $script != "/usr/bin/omarchy-system-login" ]]; then
+      fallback=${script%/bin/*}/install/login/sddm-fallback
+    fi
+  fi
+
+  if [[ ! -L $assets && ! -e $assets/hyprland.lua && ! -L $assets/hyprland.lua ]]; then
+    install -Dm644 -- "$fallback/hyprland.lua" "$assets/hyprland.lua"
+  fi
+  if [[ ! -L $assets && ! -L $assets/themes && ! -L $assets/themes/omarchy ]]; then
+    for file in "$fallback/omarchy"/*; do
+      dest=$assets/themes/omarchy/${file##*/}
+      [[ -e $dest || -L $dest ]] || install -Dm644 -- "$file" "$dest"
+    done
+  fi
+
+  [[ ! -L $drop_ins ]] || return 0
+  for dest in "$drop_ins/10-theme.conf" "$wayland"; do
+    if [[ ! -e $dest && ! -L $dest && -f $dest.pacsave ]]; then
+      mv --update=none -- "$dest.pacsave" "$dest"
+    fi
+  done
+
+  # The old Wayland default disappeared from unmodified configs. Keep it when
+  # the installation has no other choice of backend to respect.
+  if [[ ! -e $wayland && ! -L $wayland ]]; then
+    for file in "$root/usr/lib/sddm/sddm.conf.d"/*; do
+      if [[ ${file##*/} == "default.conf" ]] && sddm_package_default "$file"; then
+        continue
+      fi
+      vendor_files+=("$file")
+    done
+    display_server=$(sddm_ini_value General DisplayServer "${vendor_files[@]}" "$drop_ins"/* "$root/etc/sddm.conf")
+    if [[ -z $display_server ]]; then
+      install -Dm644 -- "$fallback/10-wayland.conf" "$wayland"
+    fi
+  fi
+)
+
 # The user the current configuration's login screen names, if any.
 configured_user() {
   [[ -f $config ]] || return 0
@@ -101,6 +218,19 @@ user_exists() {
 
 user="" autologin=false carried=false
 case ${1:-} in
+  --sddm-configuration)
+    (( $# == 1 )) || usage
+    sddm_configuration
+    exit
+    ;;
+  --restore-sddm)
+    (( $# == 1 )) || [[ $# == 2 && $2 == "--temporary" ]] || usage
+    restore_sddm
+    if (( $# == 1 )) && [[ ! -e $keep_sddm ]]; then
+      install -Dm644 /dev/null "$keep_sddm"
+    fi
+    exit
+    ;;
   --no-autologin)
     (( $# == 1 )) || usage
     user=$(configured_user)

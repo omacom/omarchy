@@ -106,6 +106,13 @@ while IFS=$'\t' read -r name file marker <&3; do
     # pending and holds back the rest of the queue, but the update goes on.
     if (( status == 75 )); then
       echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+      # A deferred migration can hold back the login switch after the
+      # packages already removed SDDM's old greeter files. The updater itself
+      # may still be running the old release, so restore them here.
+      if [[ -f $MIGRATIONS_DIR/1795834060.sh && ! -f $STATE_DIR/1795834060.sh ]] &&
+        systemctl is-enabled --quiet sddm.service 2>/dev/null; then
+        sudo omarchy-system-login --restore-sddm --temporary 3<&-
+      fi
       deferred=1
       break
     elif (( status != 0 )); then
