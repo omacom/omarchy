@@ -605,6 +605,9 @@ Item {
         root.pendingSessionLock = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
+        // Hand the audio idle inhibitor off: playback that overlaps a lock
+        // forfeits idle inhibition until playback stops and starts again.
+        if (!audioInhibitSyncProc.running) audioInhibitSyncProc.running = true
       }
 
       if (!locked && root.lockRequested) {
@@ -944,6 +947,11 @@ Item {
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
+  }
+
+  Process {
+    id: audioInhibitSyncProc
+    command: ["omarchy-audio-inhibit", "--once"]
   }
 
   Process {
