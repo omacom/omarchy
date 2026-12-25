@@ -180,9 +180,9 @@ grep -qx 'XKBLAYOUT=us' "$conf" && grep -qx 'XKBVARIANT=colemak' "$conf" ||
 # The desktop must type what the console does, or the shared password differs:
 # kbd's cz is QWERTY and bg-cp1251 phonetic, unlike XKB's defaults.
 fresh_root
-answers 'Czech|cz'
+answers 'Czech (QWERTY)|cz'
 echo no-xkb >"$tmp/firstboot-modes"
-form || fail "Czech is set" "$(cat "$tmp/screen" "$tmp/log")"
+form || fail "Czech (QWERTY) is set" "$(cat "$tmp/screen" "$tmp/log")"
 grep -qx 'XKBLAYOUT=cz,us' "$conf" && grep -qx 'XKBVARIANT=qwerty,' "$conf" ||
   fail "Czech is QWERTY on the desktop as on the console" "$(cat "$conf")"
 

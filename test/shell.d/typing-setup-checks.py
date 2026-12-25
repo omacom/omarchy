@@ -39,7 +39,7 @@ class TypingSetupTest(unittest.TestCase):
     # Converted as the installer does.
     self.assertEqual(catalog["fr"], "French")
     self.assertEqual(catalog["bg:phonetic"], "Bulgarian")
-    self.assertEqual(catalog["cz:qwerty"], "Czech")
+    self.assertEqual(catalog["cz:qwerty"], "Czech (QWERTY)")
     self.assertNotIn("az", catalog)
     self.assertEqual(catalog["latam"], "Spanish (Latin American)")
     self.assertNotIn("us:intl", catalog)
