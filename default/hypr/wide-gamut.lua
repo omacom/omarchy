@@ -290,4 +290,6 @@ if o.shell_succeeds(o.shell_quote(paths.omarchy_path .. "/bin/omarchy-hw-aarch64
       end
     end
   end)
+else
+  require("default.hypr.wide-gamut-intel")()
 end
