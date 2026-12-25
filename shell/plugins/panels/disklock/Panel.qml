@@ -279,6 +279,7 @@ Item {
 
                 TextField {
                   id: passwordField
+                  accessibleName: Commons.I18n.t("disklock.password")
                   width: parent.width - action.width - parent.spacing
                   height: action.height
                   password: true
