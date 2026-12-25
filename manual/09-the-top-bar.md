@@ -141,7 +141,7 @@ If you'd rather they were always visible, set `alwaysShow` to `true` on the `oma
 
 You don't have to open a config file to move things. You do it with the mouse:
 
-- **Move the bar.** Grab an empty patch of the bar around the center and drag it toward another screen edge, and the bar moves there. Left, right, top, or bottom all work, and every widget adapts (vertical bars fall back to compact icon-only forms). A click-and-hold starts the same drag.
+- **Move the bar.** Press and hold an empty patch of the bar around the center for about half a second to pick the bar up — the cursor turns into a grab hand — then drag toward another screen edge and release, and the bar moves there. Left, right, top, or bottom all work, and every widget adapts (vertical bars fall back to compact icon-only forms). A plain drag does not move the bar, so a sloppy click can't reposition it by accident.
 - **Change its background.** Double-left-click that same empty space to cycle the bar background from clear to glassy to opaque.
 - **Move a widget.** Drag any widget to reorder it or throw it into another section. The other widgets slide apart to make room where it will land.
 

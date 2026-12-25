@@ -2943,13 +2943,12 @@ Item {
 
     property bool dragging: false
     property bool suppressClick: false
-    property real pressedX: 0
-    property real pressedY: 0
-    readonly property real dragThreshold: Style.space(4)
 
     acceptedButtons: Qt.LeftButton
     cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
-    pressAndHoldInterval: 200
+    // Only a held press picks the bar up; a plain drag must not, or a sloppy
+    // click that slides toward another edge repositions the bar by accident.
+    pressAndHoldInterval: 500
 
     function startDrag(x, y) {
       if (dragging) return
@@ -2962,8 +2961,6 @@ Item {
     onPressed: function(mouse) {
       dragging = false
       suppressClick = false
-      pressedX = mouse.x
-      pressedY = mouse.y
     }
 
     onPressAndHold: function(mouse) {
@@ -2974,14 +2971,7 @@ Item {
     }
 
     onPositionChanged: function(mouse) {
-      if (!(mouse.buttons & Qt.LeftButton)) return
-
-      if (!dragging) {
-        var distance = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
-        if (distance < dragThreshold) return
-        startDrag(mouse.x, mouse.y)
-        return
-      }
+      if (!dragging || !(mouse.buttons & Qt.LeftButton)) return
 
       var scenePoint = gestureArea.mapToItem(null, mouse.x, mouse.y)
       root.updateBarMove(root.windowScreenPoint(scenePoint, root.barMoveWindow))
