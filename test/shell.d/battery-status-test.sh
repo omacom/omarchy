@@ -655,4 +655,35 @@ STUB
 chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+if [[ \$1 == "suspend" ]]; then
+  printf '19000.00 0.00\n' >"$usage_dir/uptime"
+  printf '39000000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf '7225032704\n' >"$usage_dir/suspend_stats/total_hw_sleep"
+  printf '8100000000\n' >"$usage_dir/cpuidle/low_power_idle_system_residency_us"
+  printf '5\n' >"$usage_dir/suspend_stats/success"
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$usage_dir/bin/systemctl"
+
+check_usage_residency() {
+  local pre_uptime=$1 pre_hw_us=$2 pre_lpi_us=$3 expected=$4 output
+  printf '%s 0.00\n' "$pre_uptime" >"$usage_dir/uptime"
+  printf '39500000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf '%s\n' "$pre_hw_us" >"$usage_dir/suspend_stats/total_hw_sleep"
+  printf '%s\n' "$pre_lpi_us" >"$usage_dir/cpuidle/low_power_idle_system_residency_us"
+  printf '4\n' >"$usage_dir/suspend_stats/success"
+  output=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+  grep -q "Deep sleep.*S0ix $expected%" <<<"$output" || fail "battery-usage reports S0ix $expected%" "$output"
+}
+
+# Use LPI when the other delta lost exactly one 32-bit period.
+check_usage_residency 11800.00 4420000000 1000000000 99
+# Keep a genuine zero and reject a large LPI delta that does not match a wrap.
+check_usage_residency 11800.00 7225032704 3805032704 0
+check_usage_residency 11000.00 5625032704 1500000000 20
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

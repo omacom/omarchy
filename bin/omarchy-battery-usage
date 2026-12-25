@@ -681,14 +681,26 @@ if [[ $skip_sleep == "false" ]]; then
     fi
 
     if [[ $sleep_mode == "s2idle" ]]; then
+      # The LPI counter also includes awake idle time. Prefer suspend residency
+      # unless the difference matches an Intel 32-bit wrap within sampling skew.
+      wrap_us=4294967296
+      wrap_tolerance_us=60000000
       hw_us=""
       for candidate in \
         "$([[ -n $pre_total_hw_sleep_us && -n $post_total_hw_sleep_us ]] && printf '%s' "$(( post_total_hw_sleep_us - pre_total_hw_sleep_us ))")" \
         "$([[ -n $pre_lpi_us && -n $post_lpi_us ]] && printf '%s' "$(( post_lpi_us - pre_lpi_us ))")"; do
         [[ $candidate =~ ^[0-9]+$ ]] || continue
-        if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw >= 0 && hw <= wall * 1.05) }'; then
+        if [[ -n $hw_us ]]; then
+          difference_us=$(( candidate - hw_us ))
+          wraps=$(( (difference_us + wrap_us / 2) / wrap_us ))
+          drift_us=$(( difference_us - wraps * wrap_us ))
+          if (( hw_us == 0 || hw_us >= wrap_us || wraps < 1 ||
+            drift_us < -wrap_tolerance_us || drift_us > wrap_tolerance_us )); then
+            break
+          fi
+        fi
+        if awk -v hw="$candidate" -v wall="$wall_us" 'BEGIN { exit !(hw <= wall * 1.05) }'; then
           hw_us=$candidate
-          break
         fi
       done
       if [[ -n $hw_us ]]; then
