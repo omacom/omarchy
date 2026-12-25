@@ -511,8 +511,11 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         if ifname == "wlan1":
             print("2437 MHz:LabNet")
         elif "TEST_SCAN_SSID" in os.environ:
-            print("5200 MHz:" + os.environ["TEST_SCAN_SSID"])
-            print("6135 MHz:" + os.environ["TEST_SCAN_SSID"])
+            ssid = os.environ["TEST_SCAN_SSID"]
+            if not escape_off:
+                ssid = ssid.replace("\\", "\\\\").replace(":", r"\:")
+            print("5200 MHz:" + ssid)
+            print("6135 MHz:" + ssid)
             print("2412 MHz:Neighbor")
         elif os.environ.get("TEST_IWD_SCAN") == "1":
             print("6135 MHz:Quattro")
