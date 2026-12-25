@@ -2,18 +2,44 @@
 
 # omarchy:summary=Set up hibernation with swap and boot resume configuration
 # omarchy:requires-sudo=true
-# omarchy:args=[--force] [--no-rebuild]
+# omarchy:args=[--force] [--no-rebuild] [--size <SIZE>]
 
 FORCE=false
 NO_REBUILD=false
-for arg in "$@"; do
-  case "$arg" in
+SWAPSIZE=""
+# Consume arguments one at a time so --size can appear in any position.
+# A `for arg in "$@"` loop iterates a snapshot while `shift` mutates the
+# positional parameters, which made `--size` pick up the wrong value unless
+# it happened to be first (e.g. `--force --size 8G` yielded SWAPSIZE=--size).
+while (( $# )); do
+  case "$1" in
     --force) FORCE=true ;;
     --no-rebuild) NO_REBUILD=true ;;
+    --size)
+      if [[ -z ${2:-} || $2 == --* ]]; then
+        echo "--size requires a value (e.g. --size 8G)" >&2
+        exit 1
+      fi
+      SWAPSIZE="$2"
+      shift
+      ;;
+    --size=*)
+      SWAPSIZE="${1#--size=}"
+      [[ -n $SWAPSIZE ]] || { echo "--size requires a value" >&2; exit 1; }
+      ;;
+    *) echo "Unknown argument: $1" >&2; exit 1 ;;
   esac
+  shift
 done
 
-# Resume is Limine-oriented and hibernate is unreliable on Asahi.
+# Validate before any system changes, including when an existing swapfile is reused.
+if [[ -n $SWAPSIZE ]] && { [[ ! $SWAPSIZE =~ ^[1-9][0-9]*[kKmMgGtTpP]?$ ]] ||
+  ! numfmt --from=iec "${SWAPSIZE^^}" >/dev/null 2>&1; }; then
+  echo "Invalid swap size: $SWAPSIZE (use a positive size such as 8G)" >&2
+  exit 1
+fi
+
+# Hibernate is unreliable on Asahi.
 if omarchy-hw-aarch64-apple; then
   echo "Skipping hibernation setup (not supported on Apple Silicon)"
   exit 0
@@ -39,6 +65,53 @@ fi
 MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
 SWAP_FILE="/swap/swapfile"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
+SWAP_SUBVOLUME="@swap"
+SWAP_MOUNT="${SWAP_FILE%/swapfile}"
+
+# A readable swapfile is not enough: old setups may still live below @.
+# Reconcile the mount and fstab on full setup, even when resume already works.
+swap_layout_is_current() {
+  local root_uuid swap_uuid
+  root_uuid=$(findmnt -no UUID /) && [[ -n $root_uuid ]] || return 1
+  swap_uuid=$(findmnt -no UUID -M "$SWAP_MOUNT") || return 1
+  [[ $swap_uuid == "$root_uuid" ]] || return 1
+  [[ $(findmnt -no FSROOT -M "$SWAP_MOUNT") == "/$SWAP_SUBVOLUME" ]] &&
+    awk -v mount="$SWAP_MOUNT" -v uuid="$root_uuid" '
+      $1 !~ /^#/ && $2 == mount && $3 == "btrfs" {
+        count++
+        if ($1 == "UUID=" uuid && $4 ~ /(^|,)subvol=\/?@swap(,|$)/ && $4 !~ /(^|,)(subvolid=|ro(,|$)|noauto(,|$)|nodatacow(,|$))/) valid++
+      }
+      END { exit !(count == 1 && valid == 1) }
+    ' /etc/fstab
+}
+
+# A stable subvolume ID bridges the rename: interruption before or after it
+# must still leave fstab pointing at the same existing swap subvolume.
+write_swap_mount() {
+  local fstab fstab_result
+  fstab=$(mktemp) || return 1
+  if ! awk -v mount="$SWAP_MOUNT" -v uuid="$ROOT_UUID" -v selector="$1" '
+    $1 !~ /^#/ && $2 == mount {
+      if ($3 != "btrfs" || seen++) exit 1
+      n = split($4, options, ","); keep = ""
+      for (i = 1; i <= n; i++)
+        if (options[i] !~ /^(subvol=|subvolid=|ro$|noauto$|nodatacow$)/) keep = keep options[i] ","
+      $1 = "UUID=" uuid; $4 = keep selector
+      print; next
+    }
+    { print }
+    END { if (!seen) print "UUID=" uuid, mount, "btrfs", selector, "0 0" }
+  ' /etc/fstab >"$fstab"; then
+    rm -f "$fstab"
+    echo "Could not reconcile the swap mount in /etc/fstab" >&2
+    return 1
+  fi
+  sudo cp -a --backup=numbered /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back" &&
+    install_root_file "$fstab" /etc/fstab 0644
+  fstab_result=$?
+  rm -f "$fstab"
+  (( fstab_result == 0 )) || return 1
+}
 
 # The running kernel can keep image_size while refusing hibernation, for
 # example under lockdown. An offline setup may boot a different kernel.
@@ -83,7 +156,7 @@ safe_stage_path() {
 # fstab entry changes last, so a failed install leaves the swapfile in use at
 # boot rather than a machine that can no longer hibernate.
 use_swapfile_only_for_hibernation() {
-  local fstab
+  local fstab stage result
 
   sudo mkdir -p /etc/systemd/system/systemd-logind.service.d &&
     install_root_file "$OMARCHY_PATH/default/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf" \
@@ -93,13 +166,21 @@ use_swapfile_only_for_hibernation() {
     sudo systemctl enable omarchy-hibernate-swap.service || return 1
 
   fstab=$(awk -v file="$SWAP_FILE" '
+    $1 == file && $3 == "swap" { found=1 }
     $1 == file && $3 == "swap" && $4 !~ /(^|,)noauto(,|$)/ {
       gsub(/(^|,)defaults(,|$)/, ",", $4); gsub(/^,+|,+$/, "", $4)
       $4 = $4 == "" ? "noauto" : "noauto," $4
     }
-    { print }' /etc/fstab) || return 1
+    { print }
+    END { if (!found) print file, "none swap noauto,pri=0 0 0" }' /etc/fstab) || return 1
   if [[ $fstab != "$(</etc/fstab)" ]]; then
-    printf '%s\n' "$fstab" | sudo tee /etc/fstab >/dev/null
+    stage=$(mktemp) || return 1
+    printf '%s\n' "$fstab" >"$stage" || { rm -f "$stage"; return 1; }
+    sudo cp -a --backup=numbered /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back" &&
+      install_root_file "$stage" /etc/fstab 0644
+    result=$?
+    rm -f "$stage"
+    return "$result"
   fi
 }
 
@@ -135,7 +216,7 @@ rename_resume_device() {
   device=$(resume_device)
   [[ $device == UUID=* ]] || return 0
 
-  if { $NO_REBUILD || sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING"; } &&
+  if sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING" &&
     sudo omarchy-boot-cmdline set resume "resume=$device" "resume_offset=$offset"; then
     echo "Named the resume device by $device"
     return 0
@@ -152,38 +233,48 @@ rebuild_renamed_resume_device() {
     return
   fi
 
-  echo "Could not rebuild the boot image with the renamed resume device; run omarchy-hibernation-setup again once that is fixed" >&2
+  echo "Could not rebuild the boot image with the updated resume configuration; run omarchy-hibernation-setup again once that is fixed" >&2
   return 1
 }
 
-# Check if hibernation is already configured
-if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
-  # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
+# Check if hibernation is already configured. --force must bypass this guard
+# so a half-configured or stale setup can always be rebuilt (see #7619).
+if ! $FORCE && swap_layout_is_current && [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
-  if [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
+  RESUME_OFFSET=""
+  if [[ -f $SWAP_FILE && ! -L $SWAP_FILE ]]; then
     RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE" 2>/dev/null)
-    if [[ -n $RESUME_OFFSET ]]; then
-      echo "Fixing empty resume_offset ($RESUME_OFFSET)"
-      sudo omarchy-boot-cmdline set resume "$RESUME_PARAMS$RESUME_OFFSET"
-      if ! $NO_REBUILD; then
-        sudo omarchy-boot-rebuild
+  fi
+  if [[ $RESUME_OFFSET =~ ^[0-9]+$ ]]; then
+    # Repair missing, empty or stale parameters through the current boot
+    # backend. Keep the rebuild marker until the boot image is updated.
+    if [[ ! $RESUME_PARAMS =~ (^|[[:space:]])resume=[^[:space:]]+($|[[:space:]]) ||
+      ! $RESUME_PARAMS =~ (^|[[:space:]])resume_offset=([0-9]+)($|[[:space:]]) ||
+      ${BASH_REMATCH[2]} != "$RESUME_OFFSET" ]]; then
+      RESUME_DEVICE=$(resume_device)
+      if [[ -z $RESUME_DEVICE ]]; then
+        echo "Could not determine the resume device for $SWAP_FILE" >&2
+        exit 1
       fi
+      echo "Repairing incomplete hibernation resume configuration"
+      sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING" || exit 1
+      sudo omarchy-boot-cmdline set resume "resume=$RESUME_DEVICE" "resume_offset=$RESUME_OFFSET" || exit 1
     fi
-  fi
 
-  # After the offset repair, which leaves the device as it found it.
-  rename_resume_device || exit 1
-  rebuild_renamed_resume_device || exit 1
-  if grep -Fq "$SWAP_FILE" /etc/fstab && ! use_swapfile_only_for_hibernation; then
-    echo "Could not set the swapfile aside for hibernation" >&2
-    exit 1
+    rename_resume_device || exit 1
+    rebuild_renamed_resume_device || exit 1
+    if ! use_swapfile_only_for_hibernation; then
+      echo "Could not set the swapfile aside for hibernation" >&2
+      exit 1
+    fi
+    if ! $NO_REBUILD && ! kernel_allows_hibernation; then
+      echo "Hibernation is unavailable with the running kernel; resume configuration remains in place" >&2
+    else
+      echo "Hibernation is already set up"
+    fi
+    exit 0
   fi
-  if ! $NO_REBUILD && ! kernel_allows_hibernation; then
-    echo "Hibernation is unavailable with the running kernel; resume configuration remains in place" >&2
-  else
-    echo "Hibernation is already set up"
-  fi
-  exit 0
+  echo "Repairing incomplete hibernation resume configuration"
 fi
 
 if ! $NO_REBUILD && ! kernel_allows_hibernation; then
@@ -198,33 +289,125 @@ if ! $FORCE; then
   fi
 fi
 
-SWAP_SUBVOLUME="/swap"
+# Mount subvolid 5 only while inspecting/moving the subvolume. A Btrfs
+# subvolume rename on the same filesystem preserves the file and its extents;
+# never delete working swap just to change the layout.
+ROOT_DEVICE=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+ROOT_UUID=$(findmnt -no UUID /)
+if [[ -z $ROOT_DEVICE || -z $ROOT_UUID ]]; then
+  echo "Could not determine the root Btrfs device" >&2
+  exit 1
+fi
+BTRFS_TOP=$(mktemp -d) || exit 1
+TOP_MOUNTED=false
+SWAP_STAGE=""
+cleanup_top() {
+  if [[ -n $SWAP_STAGE ]]; then
+    sudo rm -f -- "$SWAP_STAGE/swapfile"
+    sudo rmdir -- "$SWAP_STAGE" || return 1
+  fi
+  if $TOP_MOUNTED; then
+    sudo umount "$BTRFS_TOP" || return 1
+  fi
+  rmdir "$BTRFS_TOP"
+}
+trap cleanup_top EXIT
+sudo mount -t btrfs -o subvolid=5 "$ROOT_DEVICE" "$BTRFS_TOP" || exit 1
+TOP_MOUNTED=true
 
-# Create btrfs subvolume for swap
-if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
-  echo "Creating Btrfs subvolume"
-  sudo btrfs subvolume create "$SWAP_SUBVOLUME"
-  sudo chattr +C "$SWAP_SUBVOLUME"
+# Refuse ambiguous layouts and unrelated mounts rather than overwriting them.
+if sudo btrfs subvolume show "$BTRFS_TOP/@/swap" &>/dev/null &&
+  [[ -e $BTRFS_TOP/$SWAP_SUBVOLUME ]]; then
+  echo "Both @/swap and @swap exist; refusing to replace either subvolume" >&2
+  exit 1
+fi
+if findmnt -rn -M "$SWAP_MOUNT" >/dev/null; then
+  swap_uuid=$(findmnt -no UUID -M "$SWAP_MOUNT")
+  swap_fsroot=$(findmnt -no FSROOT -M "$SWAP_MOUNT")
+  if [[ $swap_uuid != "$ROOT_UUID" ||
+    ( $swap_fsroot != "/@/swap" && $swap_fsroot != "/$SWAP_SUBVOLUME" ) ]]; then
+    echo "$SWAP_MOUNT is an unrelated mount; refusing to change it" >&2
+    exit 1
+  fi
 fi
 
-# Create swapfile
+# Record retry work BEFORE changing the layout or resume configuration. Keep it
+# even with --no-rebuild: the caller may fail to build its boot image afterwards.
+sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING" || exit 1
+if sudo btrfs subvolume show "$BTRFS_TOP/@/swap" &>/dev/null; then
+  if swapon --noheadings --raw --show=NAME | grep -Fxq "$SWAP_FILE"; then
+    sudo swapoff "$SWAP_FILE" || exit 1
+  fi
+  if findmnt -rn -M "$SWAP_MOUNT" >/dev/null; then
+    sudo umount "$SWAP_MOUNT" || exit 1
+  fi
+  swap_id=$(sudo btrfs subvolume show "$BTRFS_TOP/@/swap" | awk '/^[[:space:]]*Subvolume ID:/ { print $3 }')
+  [[ $swap_id =~ ^[0-9]+$ ]] || { echo "Could not identify the old swap subvolume" >&2; exit 1; }
+  write_swap_mount "subvolid=$swap_id" || exit 1
+  echo "Moving @/swap to top-level @swap (preserving the swapfile)"
+  sudo mv -T -- "$BTRFS_TOP/@/swap" "$BTRFS_TOP/$SWAP_SUBVOLUME" || exit 1
+  sudo btrfs filesystem sync "$BTRFS_TOP" || exit 1
+fi
+if ! sudo btrfs subvolume show "$BTRFS_TOP/$SWAP_SUBVOLUME" &>/dev/null; then
+  # Do not hide unrelated files at /swap with the new mount.
+  if [[ -d $SWAP_MOUNT && -n $(sudo ls -A "$SWAP_MOUNT") ]]; then
+    echo "$SWAP_MOUNT is not empty; refusing to hide its contents" >&2
+    exit 1
+  fi
+  sudo btrfs subvolume create "$BTRFS_TOP/$SWAP_SUBVOLUME" || exit 1
+fi
+
+if ! findmnt -rn -M "$SWAP_MOUNT" >/dev/null; then
+  sudo install -d -m 0755 "$SWAP_MOUNT" || exit 1
+  sudo mount -t btrfs -o "subvol=$SWAP_SUBVOLUME" "$ROOT_DEVICE" "$SWAP_MOUNT" || exit 1
+fi
+
+# Finish the transition with the readable, persistent top-level name.
+write_swap_mount "subvol=$SWAP_SUBVOLUME" || exit 1
+
+if [[ -L $SWAP_FILE || ( -e $SWAP_FILE && ! -f $SWAP_FILE ) ]]; then
+  echo "$SWAP_FILE is not a regular file; refusing to replace it" >&2
+  exit 1
+fi
+
+# --size selects the size of a NEW file, never a destructive resize of one
+# already present. Creation failure must be visible and must not touch resume.
+if [[ ! -f $SWAP_FILE ]]; then
+  if [[ -n $SWAPSIZE ]]; then
+    MEM_TOTAL_ARG="$SWAPSIZE"
+  else
+    RAM_KIB=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+    MEM_TOTAL_ARG="$(( (RAM_KIB + 1048575) / 1048576 + 2 ))G"
+  fi
+  SWAP_BYTES=$(numfmt --from=iec "${MEM_TOTAL_ARG^^}") || exit 1
+  AVAILABLE_BYTES=$(df --output=avail -B1 "$SWAP_MOUNT" | awk 'NR == 2 { print $1 }')
+  if [[ ! $AVAILABLE_BYTES =~ ^[0-9]+$ ]] || (( AVAILABLE_BYTES < SWAP_BYTES )); then
+    echo "Not enough free space for a $MEM_TOTAL_ARG hibernation swapfile" >&2
+    exit 1
+  fi
+  echo "Creating $MEM_TOTAL_ARG hibernation swapfile"
+  SWAP_STAGE=$(sudo mktemp -d "$SWAP_MOUNT/.omarchy-swap.XXXXXX") || exit 1
+  if ! sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_ARG" "$SWAP_STAGE/swapfile" ||
+    ! sudo swaplabel "$SWAP_STAGE/swapfile" &>/dev/null; then
+    echo "Could not create the hibernation swapfile" >&2
+    exit 1
+  fi
+  sudo mv -T -- "$SWAP_STAGE/swapfile" "$SWAP_FILE" || exit 1
+  sudo rmdir -- "$SWAP_STAGE" || exit 1
+  SWAP_STAGE=""
+fi
 if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
-  echo "Creating swapfile in Btrfs subvolume"
-  MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
-  sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_KB" "$SWAP_FILE"
+  echo "$SWAP_FILE is not a valid swapfile; leaving it in place" >&2
+  exit 1
 fi
-
-# Add swapfile to fstab
-if ! grep -Fq "$SWAP_FILE" /etc/fstab; then
-  echo "Adding swapfile to /etc/fstab"
-  sudo cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
-  printf "\n# Btrfs swapfile for system hibernation\n%s none swap noauto,pri=0 0 0\n" "$SWAP_FILE" | sudo tee -a /etc/fstab >/dev/null
-fi
+cleanup_top || exit 1
+TOP_MOUNTED=false
+trap - EXIT
 
 # Enable swap
-if ! swapon --show | grep -q "$SWAP_FILE"; then
+if ! swapon --noheadings --raw --show=NAME | grep -Fxq "$SWAP_FILE"; then
   echo "Enabling swap on $SWAP_FILE"
-  sudo swapon -p 0 "$SWAP_FILE"
+  sudo swapon -p 0 "$SWAP_FILE" || exit 1
 fi
 
 if ! use_swapfile_only_for_hibernation; then
@@ -245,26 +428,25 @@ fi
 # hibernation image. Without these, resume happens late (after GPU drivers load) and fails.
 # Always rewrite them: parameters left by an earlier setup names that swapfile's offset.
 # Write them before the hook: once the hook exists, a rerun reports hibernation as
-# set up and never comes back for them, so a failed lookup stops here, changing nothing.
+# set up, so a failed lookup must not commit the hook or new parameters.
 echo "Adding resume kernel parameters"
-sudo swapon -p 0 "$SWAP_FILE" 2>/dev/null
 RESUME_DEVICE=$(resume_device)
 RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE")
-if [[ -z $RESUME_DEVICE || -z $RESUME_OFFSET ]]; then
+if [[ -z $RESUME_DEVICE || ! $RESUME_OFFSET =~ ^[0-9]+$ ]]; then
   echo "Warning: Could not determine resume parameters for $SWAP_FILE; run omarchy-hibernation-setup again once that is fixed" >&2
-  exit 0
+  exit 1
 fi
 sudo omarchy-boot-cmdline set resume "resume=$RESUME_DEVICE" "resume_offset=$RESUME_OFFSET" || exit 1
 
 # Add resume hook to mkinitcpio
-sudo mkdir -p /etc/mkinitcpio.conf.d
+sudo mkdir -p /etc/mkinitcpio.conf.d || exit 1
 echo "Adding resume hook to $MKINITCPIO_CONF"
-echo "HOOKS+=(resume)" | sudo tee "$MKINITCPIO_CONF" >/dev/null
+echo "HOOKS+=(resume)" | sudo tee "$MKINITCPIO_CONF" >/dev/null || exit 1
 
 # Use ACPI alarm for RTC wakeup on s2idle systems (needed for suspend-then-hibernate)
 if grep -q "\[s2idle\]" /sys/power/mem_sleep 2>/dev/null && [[ -z $(omarchy-boot-cmdline get rtc-alarm) ]]; then
   echo "Enabling ACPI RTC alarm for s2idle suspend"
-  sudo omarchy-boot-cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1
+  sudo omarchy-boot-cmdline set rtc-alarm rtc_cmos.use_acpi_alarm=1 || exit 1
 fi
 
 if ! $NO_REBUILD; then
@@ -273,6 +455,7 @@ if ! $NO_REBUILD; then
     echo "Could not rebuild the boot image for hibernation; run omarchy-hibernation-setup again once that is fixed" >&2
     exit 1
   fi
+  sudo rm -f "$RESUME_REBUILD_PENDING" || exit 1
   echo
 fi
 

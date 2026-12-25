@@ -11,7 +11,9 @@ SWAP_FILE="$SWAP_SUBVOLUME/swapfile"
 # Check if hibernation is configured (including partial setup or stale resume parameters)
 if ! grep -qs "^HOOKS+=(resume)$" "$MKINITCPIO_CONF" &&
   [[ -z $(omarchy-boot-cmdline get resume) && ! -f $RESUME_REBUILD_PENDING && ! -f $SWAP_FILE ]] &&
-  ! grep -Fq "$SWAP_FILE" /etc/fstab 2>/dev/null; then
+  ! awk -v file="$SWAP_FILE" -v mount="$SWAP_SUBVOLUME" '
+    $1 !~ /^#/ && ($1 == file || $2 == mount) { found=1 }
+    END { exit !found }' /etc/fstab; then
   echo "Hibernation is not set up"
   exit 0
 fi
@@ -20,39 +22,93 @@ if ! gum confirm "Remove hibernation setup?"; then
   exit 0
 fi
 
-# Disable swap if active
-if swapon --show | grep -q "$SWAP_FILE"; then
-  echo "Disabling swap on $SWAP_FILE"
-  sudo swapoff "$SWAP_FILE"
+# Check ownership before removing files or changing any mount. Never delete
+# some other filesystem mounted at /swap, or unrelated data in the subvolume.
+ROOT_DEVICE=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+ROOT_UUID=$(findmnt -no UUID /)
+[[ -n $ROOT_DEVICE && -n $ROOT_UUID ]] || exit 1
+BTRFS_TOP=$(mktemp -d) || exit 1
+TOP_MOUNTED=false
+cleanup_top() {
+  if $TOP_MOUNTED; then
+    sudo umount "$BTRFS_TOP" || return 1
+  fi
+  rmdir "$BTRFS_TOP"
+}
+trap cleanup_top EXIT
+sudo mount -t btrfs -o subvolid=5 "$ROOT_DEVICE" "$BTRFS_TOP" || exit 1
+TOP_MOUNTED=true
+swap_path=""
+for candidate in "$BTRFS_TOP/@swap" "$BTRFS_TOP/@/swap"; do
+  if sudo btrfs subvolume show "$candidate" &>/dev/null; then
+    [[ -z $swap_path ]] || { echo "Both swap layouts exist; refusing to remove either" >&2; exit 1; }
+    swap_path=$candidate
+  fi
+done
+if findmnt -rn -M "$SWAP_SUBVOLUME" >/dev/null; then
+  swap_uuid=$(findmnt -no UUID -M "$SWAP_SUBVOLUME")
+  swap_fsroot=$(findmnt -no FSROOT -M "$SWAP_SUBVOLUME")
+  if [[ $swap_uuid != "$ROOT_UUID" ||
+    ( $swap_fsroot != "/@swap" && $swap_fsroot != "/@/swap" ) ]]; then
+    echo "$SWAP_SUBVOLUME is an unrelated mount; refusing to remove it" >&2
+    exit 1
+  fi
+fi
+if [[ -n $swap_path ]]; then
+  if [[ -L $swap_path/swapfile || ( -e $swap_path/swapfile && ! -f $swap_path/swapfile ) ]]; then
+    echo "The swap subvolume contains an unexpected swapfile; refusing to remove it" >&2
+    exit 1
+  fi
+  extra=$(sudo find "$swap_path" -mindepth 1 -maxdepth 1 ! -name swapfile -print) || exit 1
+  if [[ -n $extra ]]; then
+    echo "The swap subvolume contains unrelated files; refusing to remove it" >&2
+    exit 1
+  fi
 fi
 
-# Remove what turns the swapfile on only to hibernate
+# Keep interrupted removal retryable if a boot image must change.
+if [[ -f $MKINITCPIO_CONF || -n $(omarchy-boot-cmdline get resume) ]]; then
+  sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING" || exit 1
+fi
+
+# Disable swap before unmounting/deleting. A failure leaves configuration intact.
+if swapon --noheadings --raw --show=NAME | grep -Fxq "$SWAP_FILE"; then
+  sudo swapoff "$SWAP_FILE" || exit 1
+fi
+if findmnt -rn -M "$SWAP_SUBVOLUME" >/dev/null; then
+  sudo umount "$SWAP_SUBVOLUME" || exit 1
+fi
+# Remove both the mount and swap entries, including partial setup with only a
+# mount entry left. Keep unrelated mounts, swap devices, and comments intact.
+fstab=$(mktemp) || exit 1
+awk -v file="$SWAP_FILE" -v mount="$SWAP_SUBVOLUME" '
+  $1 !~ /^#/ && ($1 == file || $2 == mount) { next }
+  /^# (@swap subvolume for hibernation|Btrfs swapfile for system hibernation)$/ { next }
+  { print }
+' /etc/fstab >"$fstab" || exit 1
+stage=$(sudo mktemp /etc/.fstab.omarchy.XXXXXX) || exit 1
+if ! { sudo cp -a --backup=numbered /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back" &&
+  sudo install -m 0644 "$fstab" "$stage" && sudo mv -Tf -- "$stage" /etc/fstab; }; then
+  rm -f "$fstab"
+  sudo rm -f "$stage"
+  exit 1
+fi
+rm -f "$fstab"
+
+if [[ -n $swap_path ]]; then
+  sudo btrfs subvolume delete "$swap_path" || exit 1
+fi
+cleanup_top || exit 1
+TOP_MOUNTED=false
+trap - EXIT
+
+# Remove what turns the swapfile on only to hibernate.
 if [[ -f /etc/systemd/system/omarchy-hibernate-swap.service ]]; then
   sudo systemctl disable omarchy-hibernate-swap.service || exit 1
-  sudo rm -f /etc/systemd/system/omarchy-hibernate-swap.service /run/omarchy-hibernate-swap
+  sudo rm -f /etc/systemd/system/omarchy-hibernate-swap.service /run/omarchy-hibernate-swap || exit 1
 fi
-sudo rm -f /etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf
-sudo systemctl daemon-reload
-
-# Remove swapfile
-if [[ -f $SWAP_FILE ]]; then
-  echo "Removing swapfile"
-  sudo rm "$SWAP_FILE"
-fi
-
-# Remove swap subvolume
-if sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
-  echo "Removing Btrfs subvolume $SWAP_SUBVOLUME"
-  sudo btrfs subvolume delete "$SWAP_SUBVOLUME"
-fi
-
-# Remove fstab entry
-if grep -Fq "$SWAP_FILE" /etc/fstab; then
-  echo "Removing swapfile from /etc/fstab"
-  sudo cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
-  sudo sed -i "\|$SWAP_FILE|d" /etc/fstab
-  sudo sed -i '/^# Btrfs swapfile for system hibernation$/d' /etc/fstab
-fi
+sudo rm -f /etc/systemd/system/systemd-logind.service.d/10-omarchy-hibernate-swap.conf || exit 1
+sudo systemctl daemon-reload || exit 1
 
 # Remove mkinitcpio resume hook and the kernel parameters setup added
 rebuild_initramfs=false
@@ -65,7 +121,6 @@ fi
 if [[ -n $(omarchy-boot-cmdline get resume) || -f $RESUME_REBUILD_PENDING ]]; then
   echo "Removing resume kernel parameters"
   sudo omarchy-boot-cmdline unset resume || exit 1
-  sudo rm -f "$RESUME_REBUILD_PENDING" || exit 1
   rebuild_initramfs=true
 fi
 
@@ -76,7 +131,8 @@ fi
 
 if $rebuild_initramfs; then
   echo "Regenerating initramfs..."
-  sudo omarchy-boot-rebuild
+  sudo omarchy-boot-rebuild || exit 1
+  sudo rm -f "$RESUME_REBUILD_PENDING" || exit 1
 fi
 
 echo "Hibernation removed"

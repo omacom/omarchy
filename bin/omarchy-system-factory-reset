@@ -376,6 +376,9 @@ cleanup() {
     rmdir "$mnt" 2>/dev/null || true
   done
 
+  if [[ ${next_swap_mounted:-0} == 1 ]]; then
+    umount "$TOP_MNT/$NEXT_NAME/swap" 2>/dev/null || true
+  fi
   if [[ ${next_store_mounted:-0} == 1 ]]; then
     umount "$TOP_MNT/$NEXT_NAME/var/lib/omarchy/boot" 2>/dev/null || true
   fi
@@ -712,6 +715,63 @@ verify_limine_hashes() {
   ((checked > 0)) || fail "limine.conf has no rebuilt boot entry for this system"
 }
 
+# A saved session still refers to the root reset will replace. In particular,
+# Tiny can boot with noresume while that image remains in shared @swap. Check
+# before staging anything, and fail closed if a header cannot be read.
+require_no_hibernation_image() {
+  local file page_size magic
+  page_size=$(getconf PAGESIZE) || fail "could not determine the swap header size"
+  for file in "$TOP_MNT/@swap/swapfile" "$TOP_MNT/@/swap/swapfile"; do
+    [[ -f $file ]] || continue
+    magic=$(dd if="$file" bs=1 skip=$((page_size - 10)) count=10 2>/dev/null | tr -d '\0') ||
+      fail "could not read the swap header; cannot safely factory-reset"
+    [[ $magic == "SWAPSPACE2" ]] ||
+      fail "the swapfile may hold a hibernation image; boot Omarchy normally to resume it before factory resetting"
+  done
+}
+
+# Top-level swap survives a root replacement. Bind it into the staged root
+# rather than letting an older factory setup recreate nested swap alongside it.
+prepare_shared_hibernation_swap() {
+  local next=$1 file=$TOP_MNT/@swap/swapfile source uuid offset fstab
+  [[ -f $file ]] || return 1
+  source=$(findmnt -no SOURCE -T "$file") || return 1
+  source=${source%%\[*}
+  uuid=$(findmnt -no UUID -T "$file") || return 1
+  offset=$(btrfs inspect-internal map-swapfile -r "$file") || return 1
+  [[ -n $source && -n $uuid && $offset =~ ^[0-9]+$ ]] || return 1
+  [[ $source == /dev/mapper/* ]] || source="UUID=$uuid"
+
+  if [[ -d $next/swap && -n $(ls -A "$next/swap") ]]; then
+    return 1
+  fi
+  mkdir -p "$next/swap" || return 1
+  mount --bind "$TOP_MNT/@swap" "$next/swap" || return 1
+  next_swap_mounted=1
+  fstab=$(mktemp "$next/etc/.fstab.omarchy.XXXXXX") || return 1
+  if ! { awk '$1 ~ /^#/ || $2 != "/swap"' "$next/etc/fstab" >"$fstab" &&
+    printf 'UUID=%s /swap btrfs subvol=@swap 0 0\n' "$uuid" >>"$fstab" &&
+    chmod --reference="$next/etc/fstab" "$fstab" && mv -Tf -- "$fstab" "$next/etc/fstab"; }; then
+    rm -f "$fstab"
+    return 1
+  fi
+  if [[ -x $next/usr/bin/omarchy-boot-cmdline ]]; then
+    chroot "$next" env OMARCHY_PATH=/usr/share/omarchy /usr/bin/omarchy-boot-cmdline set resume \
+      "resume=$source" "resume_offset=$offset" || return 1
+  else
+    # @factory is read-only and can predate the boot-cmdline helper. Write
+    # both supported formats so its own rebuild uses the new offset without
+    # depending on commands added after the factory image was made.
+    mkdir -p "$next/etc/limine-entry-tool.d" "$next/etc/cmdline.d" || return 1
+    printf 'KERNEL_CMDLINE[default]+=" resume=%s resume_offset=%s"\n' "$source" "$offset" \
+      >"$next/etc/limine-entry-tool.d/resume.conf" || return 1
+    printf 'resume=%s resume_offset=%s\n' "$source" "$offset" \
+      >"$next/etc/cmdline.d/resume.conf" || return 1
+  fi
+  mkdir -p "$next/etc/mkinitcpio.conf.d" || return 1
+  printf 'HOOKS+=(resume)\n' >"$next/etc/mkinitcpio.conf.d/omarchy_resume.conf"
+}
+
 # Rebuild the UKI from inside the next root so the deployed kernel/initramfs
 # match the factory root's modules (the seller may have updated kernels since
 # install) and embed the auto-unlock keyfile on encrypted machines.
@@ -758,7 +818,9 @@ rebuild_next_boot() {
   # lived. Recreate it and refresh the resume offset before the UKI build
   # bakes the cmdline; the empty placeholder directory has to go first so the
   # subvolume can be recreated.
-  if [[ -x $next/usr/bin/omarchy-hibernation-setup ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
+  if [[ -f $TOP_MNT/@swap/swapfile ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
+    prepare_shared_hibernation_swap "$next" || fail "could not prepare the shared hibernation swapfile in the factory root"
+  elif [[ -x $next/usr/bin/omarchy-hibernation-setup ]] && grep -q "/swap/swapfile" "$next/etc/fstab"; then
     log "Recreating the hibernation swapfile in the factory system"
     if [[ -d $next/swap ]] && ! btrfs subvolume show "$next/swap" >/dev/null 2>&1; then
       rmdir "$next/swap" 2>/dev/null || true
@@ -813,6 +875,10 @@ rebuild_next_boot() {
     verify_limine_hashes "$next" "$esp_mount"
   fi
 
+  if [[ ${next_swap_mounted:-0} == 1 ]]; then
+    umount "$next/swap" || fail "could not unmount the staged hibernation swap"
+    next_swap_mounted=0
+  fi
   for dir in run dev sys proc; do
     umount -R "$next/$dir" 2>/dev/null || true
   done
@@ -1093,6 +1159,7 @@ main() {
   mountpoint -q "$TOP_MNT" || mount -o subvolid=5 "$device" "$TOP_MNT"
 
   require_factory_snapshot
+  require_no_hibernation_image
 
   # Decided before anything is asked: a platform whose boot package is missing
   # stops here, with the dispatcher's error naming the package.
