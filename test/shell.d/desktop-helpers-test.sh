@@ -53,14 +53,45 @@ for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; d
 done
 chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
-printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
-HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+kitty_config="$tmp/headless-home/.config/kitty/kitty.conf"
+set_headless_font() {
+  HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+}
+cat >"$kitty_config" <<'CONF'
+font_family Old
+bold_font auto
+bold_font Old
+  \ Bold
+  \ Font
+  italic_font
+  \ Old Italic
+bold_italic_font Old Bold Italic
+bold_italic_font
+map ctrl+shift+enter launch
+  \ --type=tab
+CONF
+set_headless_font
+grep -Fxq 'bold_font auto' "$kitty_config" &&
+  grep -Fxq 'italic_font auto' "$kitty_config" &&
+  grep -Fxq 'bold_italic_font auto' "$kitty_config" &&
+  grep -Fxq 'bold_italic_font' "$kitty_config" &&
+  ! grep -Eq 'Old|^[[:space:]]*\\ (Bold|Font)$' "$kitty_config" &&
+  grep -Fxq '  \ --type=tab' "$kitty_config" ||
+  fail "omarchy-font-set resets Kitty faces and their continuations" "$(<"$kitty_config")"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
   grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
   fail "a headless font set writes the terminal configs and the monospace default"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
+
+cp "$ROOT/config/kitty/kitty.conf" "$kitty_config"
+printf 'bold_font Old\n' >>"$kitty_config"
+set_headless_font
+grep -Fxq 'font_family Maple Mono NF CN' "$kitty_config" &&
+  grep -Fxq 'bold_font auto' "$kitty_config" ||
+  fail "omarchy-font-set resets Kitty faces when it appends font_family" "$(<"$kitty_config")"
+pass "omarchy-font-set makes Kitty faces follow the selected family"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
