@@ -297,6 +297,7 @@ assertEqual(network.requiresCredentials(security.Open, security.Open, security.O
 const reasons = { NoSecrets: 1, WifiAuthTimeout: 2, WifiNetworkLost: 3, WifiClientDisconnected: 4, WifiClientFailed: 5 }
 assertEqual(network.networkFailureReason(reasons.NoSecrets, true, reasons), 'Passphrase required', 'network maps missing credential failures')
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons), 'Wrong password', 'network maps credentialed auth timeouts')
+assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons, undefined, true), 'Connection timed out', 'network does not call enterprise timeouts a wrong password')
 assertEqual(network.networkFailureReason(reasons.NoSecrets, false, reasons), 'Failed to connect', 'network gives passwordless missing-secret failures generic copy')
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, false, reasons), 'Failed to connect', 'network gives passwordless auth timeouts generic copy')
 assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect', 'network maps unknown failures')
@@ -565,6 +566,7 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": ("eduroam", ""),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
@@ -574,8 +576,11 @@ if stripped[:2] == ["connection", "show"]:
             print("wpa-psk")
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
             raise SystemExit(0)
+        if field == "802-1x.identity,802-1x.password":
+            print("saved-user\nsaved-secret")
+            raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
-            print("wpa-psk")
+            print("wpa-eap" if uid.startswith("aaaaaaaa") else "wpa-psk")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
             if uid == "55555555-5555-5555-5555-555555555555":
@@ -600,6 +605,8 @@ if stripped[:2] == ["connection", "show"]:
     print(r"Cafe\:2\\4:33333333-3333-3333-3333-333333333333:802-11-wireless:--:yes")
     if os.environ.get("TEST_SAVED_SIXONLY") == "1":
         print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:no")
+    if os.environ.get("TEST_SAVED_EAP") == "1":
+        print("eduroam:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:no")
     if os.environ.get("TEST_SAVED_MIXEDPIN") == "1":
         print("MixedPin:77777777-7777-7777-7777-777777777777:802-11-wireless:--:yes")
     if os.environ.get("TEST_DUAL_WIFI") == "1":
@@ -868,6 +875,23 @@ grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leak
 grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
+
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+printf 'eap-secret\n' | TEST_SAVED_EAP=1 wifi_cli connect eduroam --identity alice --password-stdin --json >/dev/null
+grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "a saved enterprise profile must be reused"
+grep -q "connection up uuid aaaaaaaa-" "$NET_STATE_DIR/nmcli.log" || fail "the saved enterprise profile is activated"
+grep -q "set 802-1x.identity alice" "$NET_STATE_DIR/nmcli_stdin.log" || fail "identity updated on the saved profile"
+grep -q "set 802-1x.password eap-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "secret updated on the saved profile"
+(( $(grep -cx save "$NET_STATE_DIR/nmcli_stdin.log") == 1 )) || fail "save the enterprise identity and password together"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'eap-secret\n' | TEST_SAVED_EAP=1 TEST_FAIL_UP=1 wifi_cli connect eduroam --identity alice --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed saved enterprise reconnect should exit 1" "got $status"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" && fail "a failed reconnect must keep the institutional profile"
+[[ $(grep "set 802-1x.password" "$NET_STATE_DIR/nmcli_stdin.log" | tail -1) == "set 802-1x.password saved-secret" ]] ||
+  fail "a failed reconnect restores the saved enterprise password"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \

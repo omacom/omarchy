@@ -425,11 +425,14 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
-function networkFailureReason(reason, needsCredentials, reasons, tr) {
+function networkFailureReason(reason, needsCredentials, reasons, tr, isEnterprise) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
   if (needsCredentials && reason === r.NoSecrets) return t("network.passphraseRequired", "Passphrase required")
-  if (needsCredentials && reason === r.WifiAuthTimeout) return t("network.wrongPassword", "Wrong password")
+  // PSK timeouts usually mean a bad passphrase. Enterprise timeouts commonly
+  // mean a slow RADIUS round-trip, so do not call them a wrong password.
+  if (needsCredentials && reason === r.WifiAuthTimeout)
+    return isEnterprise ? t("network.connectionTimedOut", "Connection timed out") : t("network.wrongPassword", "Wrong password")
   if (reason === r.WifiNetworkLost) return t("network.networkLost", "Network lost")
   if (reason === r.WifiClientDisconnected) return t("network.disconnected", "Disconnected")
   if (reason === r.WifiClientFailed) return t("network.connectionFailed", "Connection failed")
@@ -438,10 +441,11 @@ function networkFailureReason(reason, needsCredentials, reasons, tr) {
 
 // Whether a failed connect should reopen the passphrase prompt. NoSecrets
 // means credentials are missing only for a network that actually uses them.
-// An auth timeout on such a network means the saved passphrase is wrong (the
+// An auth timeout on a PSK network means the saved passphrase is wrong (the
 // same profile a first failed attempt leaves behind as "known"), so the user
 // needs a chance to re-enter it -- connectWithPsk overwrites the stored PSK on
-// submit.
+// submit. Enterprise timeouts still reprompt so identity/password can be fixed
+// without inventing a second insecure profile.
 function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
   var r = reasons || {}
   if (!needsCredentials) return false
