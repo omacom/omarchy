@@ -72,7 +72,7 @@ is_bash_file() {
 
 # Changed line numbers per file, from a zero-context diff: "file<TAB>line".
 changed_lines() {
-  git diff --unified=0 --no-color --no-ext-diff "$base" -- "$@" | awk '
+  git diff --src-prefix=a/ --dst-prefix=b/ --unified=0 --no-color --no-ext-diff "$base" -- "$@" | awk '
     /^\+\+\+ / {
       file = substr($0, 5)
       sub(/^b\//, "", file)
