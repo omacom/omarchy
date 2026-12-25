@@ -51,6 +51,11 @@ printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
 
 case "$*" in
   *'shell ping')
+    if [[ -n ${OMARCHY_TEST_LOCK_PROBE:-} ]]; then
+      status=0
+      flock -n -E 75 "$XDG_RUNTIME_DIR/omarchy-shell-restart.lock" true || status=$?
+      echo "$status" >"$OMARCHY_TEST_LOCK_PROBE"
+    fi
     [[ $* == *"-p $OMARCHY_TEST_SESSION_PATH/shell"* ]] &&
       grep -Fx '303' "$OMARCHY_TEST_QS_STATE" >/dev/null &&
       printf 'ok\n'
@@ -77,6 +82,12 @@ cat >"$restart_bin/quickshell" <<'SH'
 # ignores both, but records restart-cover launches so a test can tell whether
 # one was started.
 if [[ $* == *"/restart-cover.qml"* ]]; then
+  # The real cover outlives the restart while it fades out.
+  for fd in /proc/$$/fd/*; do
+    if [[ $fd -ef $XDG_RUNTIME_DIR/omarchy-shell-restart.lock ]]; then
+      echo "inherited restart lock" >>"${OMARCHY_TEST_COVER_LOG:-/dev/null}"
+    fi
+  done
   printf '%s display=%s runtime=%s platform=%s crash_handler=%s\n' \
     "$*" \
     "${WAYLAND_DISPLAY:-unset}" \
@@ -228,6 +239,7 @@ OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
 OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
 OMARCHY_TEST_IPC_LOG="$ipc_log" \
 OMARCHY_TEST_SESSION_PATH="$restart_root" \
+OMARCHY_TEST_LOCK_PROBE="$test_tmp/lock-probe" \
 OMARCHY_TEST_TRANSIENT_ENV=leaked \
 OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
   timeout 5 "$ROOT/bin/omarchy-restart-shell"
@@ -249,6 +261,9 @@ grep -F "kill -p $restart_root/shell --any-display" "$restart_log" >/dev/null ||
 grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches the fresh shell through Hyprland"
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
 pass "restart replaces duplicate shell instances from the session checkout"
+grep -Fxq 75 "$test_tmp/lock-probe" || fail "restart holds the lock while the replacement answers its first ping"
+flock -n "$runtime_dir/omarchy-shell-restart.lock" true || fail "restart releases the lock on exit"
+pass "restart holds the lock through startup and releases it on exit"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
 pass "restart waits for notification readiness before one-time update hooks"
 
@@ -445,12 +460,30 @@ restart_with_test_display() {
     timeout "$deadline" "$ROOT/bin/omarchy-restart-shell"
 }
 
+cover_log="$test_tmp/restart-cover.log"
+restart_lock="$runtime_dir/omarchy-shell-restart.lock"
+: >"$restart_log"
+: >"$restart_state"
+(
+  flock 8
+  status=0
+  restart_with_test_display "$runtime_dir" 1 || status=$?
+  (( status == 124 )) || fail "a second restart waits for the first to finish"
+  [[ ! -s $restart_log ]] || fail "a waiting restart leaves the loading shell alone"
+) 8>"$restart_lock"
+rm "$restart_lock"
+mkdir "$restart_lock"
+status=0
+restart_with_test_display "$runtime_dir" 5 2>/dev/null || status=$?
+(( status == 1 )) && [[ ! -s $restart_log ]] || fail "restart stops before shutdown if the lock cannot be opened"
+rmdir "$restart_lock"
+pass "restart waits for the lock and stops if it cannot open it"
+
 # SSH callers inherit neither a display nor a Hyprland signature.
 sleep 30 &
 restart_pid_one=$!
 printf '%s\n' "$restart_pid_one" >"$restart_state"
 rm -f "$restart_state.locked"
-cover_log="$test_tmp/restart-cover.log"
 : >"$cover_log"
 : >"$restart_log"
 
@@ -461,6 +494,9 @@ restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart without WAYLAND_DISPLAY still brings up a fresh shell"
 [[ $(grep -c '/restart-cover.qml' "$cover_log") == 1 ]] || fail "restart over SSH still holds the cover" "$(cat "$cover_log")"
 grep -F ' display=wayland-1' "$cover_log" >/dev/null || fail "the SSH cover renders on the session's recovered display" "$(cat "$cover_log")"
+if grep -Fxq "inherited restart lock" "$cover_log"; then
+  fail "restart cover does not inherit the restart lock"
+fi
 pass "restart over SSH recovers the display and keeps holding the cover"
 
 # Without a display, the restart should reach the launch and report its readiness failure.

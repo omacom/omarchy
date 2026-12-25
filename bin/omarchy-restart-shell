@@ -21,6 +21,12 @@ if [[ -f $runtime_dir/omarchy-tiny ]]; then
   exit 0
 fi
 
+# Keep concurrent callers from stopping a replacement shell during startup.
+if [[ -d $runtime_dir ]]; then
+  exec 9>"$runtime_dir/omarchy-shell-restart.lock" || exit 1
+  flock -x 9 || exit 1
+fi
+
 # A caller opened after dev link/unlink may disagree with the still-running
 # desktop. The user manager receives Hyprland's environment at session start.
 session_omarchy_path=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^OMARCHY_PATH=//p' | tail -n 1)
@@ -117,7 +123,7 @@ if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]
   rm -f "$cover_socket"
   QT_QPA_PLATFORM=wayland \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" 9>&- >/dev/null 2>&1 &
   cover_pid=$!
   trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
 
@@ -179,7 +185,7 @@ done
 
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
-hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null
+hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' 9>&- >/dev/null
 
 shell_ready=0
 # The shell answers once its plugins have loaded, which on a large bar is
@@ -240,5 +246,5 @@ fi
 # unit is therefore an unanswered invitation — re-run it so its toast
 # reappears on the new shell. Answered invitations have already exited
 # and been collected, so the glob no longer matches them.
-systemctl --user try-restart 'omarchy-*-invitation.service' 2>/dev/null || true
+systemctl --user try-restart 'omarchy-*-invitation.service' 9>&- 2>/dev/null || true
 exit 0
