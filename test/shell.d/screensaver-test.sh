@@ -132,3 +132,14 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+
+mkdir -p "$screensavers/demo"
+ln -s /usr/bin/false "$mock_bin/rm"
+ln -s /usr/bin/false "$mock_bin/mv"
+if run omarchy-screensaver-remove demo; then
+  fail "a failed deletion must not report success"
+fi
+if run omarchy-screensaver-set terminal-effects; then
+  fail "a failed selection must not start a preview"
+fi
+pass "screensaver commands report failed changes"
