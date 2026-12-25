@@ -77,6 +77,20 @@ grep -Fx $'rate\t7.3W' <<<"$generic_output" >/dev/null || fail "battery status a
 grep -Fx $'time\t3h 53m' <<<"$generic_output" >/dev/null || fail "battery status time left follows the live draw"
 pass "battery status supports Apple Silicon and arbitrary native battery paths"
 
+charge_status() {
+  printf '%s\n' "$1" >"$tmp_dir/power/CMB0/charge_types"
+  OMARCHY_TEST_NATIVE_PATH=CMB0 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell
+}
+fast=$(charge_status '[Fast] Standard Long_Life')
+grep -Fx $'fast_charge\ton' <<<"$fast" >/dev/null || fail "fast charge follows the active type"
+grep -Fx $'charge_device\tCMB0' <<<"$fast" >/dev/null || fail "fast charge targets the system battery"
+grep -Fx $'fast_charge\toff' <<<"$(charge_status '[Standard] Fast')" >/dev/null || fail "standard can switch to fast"
+for types in 'Fast Standard [Long_Life]' '[Fast] Adaptive' '[Standard] Fastest'; do
+  [[ $(charge_status "$types") != *fast_charge* ]] || fail "no fast toggle for $types"
+done
+rm "$tmp_dir/power/CMB0/charge_types"
+pass "fast charging requires a reversible pair of charging modes"
+
 # Firmware that doesn't know the present rate leaves current_now in place but
 # gives nothing on read; UPower's rate, from the falling charge, stands.
 rm "$tmp_dir/power/CMB0/power_now"

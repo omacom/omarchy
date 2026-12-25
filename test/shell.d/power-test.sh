@@ -12,6 +12,9 @@ assertEqual(power.selectProfileIndex(0, 1, ['balanced', 'performance']), 1, 'pow
 assertEqual(power.selectProfileIndex(1, 1, ['balanced', 'performance']), 1, 'power clamps profile selection')
 
 assertDeepEqual(power.parseKeyValue('time\t2:00\nenergy\t42\n'), { time: '2:00', energy: '42' }, 'power parses key-value output')
+assertEqual(power.parseBatteryInfo('fast_charge\toff\n', 0, 1), null, 'a read started before the write cannot unlock charging controls')
+assertEqual(power.parseBatteryInfo('', 1, 1), null, 'an empty refresh leaves charging controls pending')
+assertDeepEqual(power.parseBatteryInfo('fast_charge\ton\n', 1, 1), { fast_charge: 'on' }, 'a fresh reading confirms fast charging')
 assertDeepEqual(
   power.parseProfiles('power-saver\t0\nbalanced\t1\nperformance\t0\n', 5),
   { profiles: ['power-saver', 'balanced', 'performance'], activeProfile: 'balanced', profileIndex: 2 },
@@ -102,6 +105,11 @@ assert(power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '64%' }), 'power flag
 assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power does not flag healthy S0ix residency')
 assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
 
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, false, false, 3, true),
+  { focusRow: 'fast', profileIndex: 1 },
+  'power can reach fast charging without charge limit support'
+)
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, false, 3),
   { focusRow: 'limit', profileIndex: 1 },

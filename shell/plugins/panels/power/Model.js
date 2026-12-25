@@ -20,6 +20,13 @@ function parseKeyValue(raw) {
   return next
 }
 
+// Ignore reads started before a charging change and empty results during AC transitions.
+function parseBatteryInfo(raw, readRevision, chargeRevision) {
+  if (readRevision !== chargeRevision) return null
+  var next = parseKeyValue(raw)
+  return Object.keys(next).length ? next : null
+}
+
 function parseProfiles(raw, previousIndex) {
   var lines = String(raw || "").split("\n")
   var list = []
@@ -174,10 +181,11 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, hasFastCharge) {
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
+  if (hasFastCharge) rows.push("fast")
   rows.push("profile")
 
   var rowIdx = rows.indexOf(focusRow)
@@ -245,6 +253,7 @@ if (typeof module !== "undefined") {
     clampIndex: clampIndex,
     selectProfileIndex: selectProfileIndex,
     parseKeyValue: parseKeyValue,
+    parseBatteryInfo: parseBatteryInfo,
     parseProfiles: parseProfiles,
     profileIcon: profileIcon,
     batteryFraction: batteryFraction,
