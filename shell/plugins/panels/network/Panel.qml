@@ -32,6 +32,49 @@ Panel {
   // Live connection details from `ip` / /sys / iw.
   property var info: ({})  // { iface, type, ip, prefix, gateway, speed, duplex, ssid, signal, freq, bitrate, rx_bytes, tx_bytes, router_ping_ms, internet_ping_ms }
 
+  // Negotiated link rate behind the bar badge, hero name and details row: one
+  // cheap read of the active link (`iw` for Wi-Fi, sysfs for wired), refreshed
+  // while the popup is open and on interface changes so an idle shell spawns
+  // no processes. `linkSpeedRxMbps` is Wi-Fi only; wired links are symmetric.
+  property real linkSpeedMbps: 0
+  property real linkSpeedRxMbps: 0
+  property string linkSampleIface: ""
+  // One switch per place the rate appears, so the bar can stay compact while
+  // the panel keeps the detail (or the other way round).
+  readonly property bool showLinkSpeed: setting("showLinkSpeed", true) === true           // bar label + tooltip
+  readonly property bool showLinkSpeedRow: setting("showLinkSpeedRow", true) === true     // a row among the details
+  readonly property bool showLinkSpeedTitle: setting("showLinkSpeedTitle", true) === true // "(960M)" after the name // i18n: ignore
+  readonly property var linkDevice: kind === "ethernet" ? wiredDevice : (kind === "wifi" ? wifiDevice : null)
+  // Wi-Fi's default-route interface comes from the verbose status (an Ethernet
+  // dock can be connected locally while Wi-Fi carries the route). For wired
+  // links prefer the physical device: tunnels such as tailscale0/wg0 are also
+  // labelled "ethernet" but have no PHY speed in sysfs.
+  readonly property string linkIface: root.kind === "disconnected" ? ""
+    : ((info.type === "wifi" && info.iface) ? info.iface
+      : (linkDevice && linkDevice.name ? linkDevice.name : (info.iface || "")))
+  readonly property string linkType: root.kind === "disconnected" ? ""
+    : ((info.type === "wifi" && info.iface) ? "wifi" : (linkDevice ? root.kind : (info.type || root.kind)))
+  // Speed unit for every rate the widget shows (bar badge, tooltip, hero name,
+  // link speed row, receiving/sending). Totals stay in bytes. Saved to
+  // shell.json as `speedUnit`; reading `setting()` directly keeps every panel
+  // and monitor in sync on config reloads and `omarchy bar set`.
+  readonly property string speedUnit: Model.normalizeSpeedUnit(setting("speedUnit", "bits"))
+  function setSpeedUnit(unit) {
+    var next = Model.normalizeSpeedUnit(unit)
+    if (next === speedUnit) return
+    // `next` is always the literal "bits" or "bytes" (normalized above).
+    root.bar.run("omarchy bar set " + root.moduleName + " speedUnit " + next)
+  }
+  function toggleSpeedUnit() { setSpeedUnit(speedUnit === "bits" ? "bytes" : "bits") }
+
+  readonly property string linkSpeedLabel: Model.formatLinkSpeed(linkSpeedMbps, Commons.I18n.formatNumber, speedUnit)
+  readonly property string linkSpeedDetail: {
+    var tx = headerDetail()
+    return tx !== ""
+      ? tx + (linkSpeedRxMbps > 0 ? " · " + Model.formatSpeedMbps(linkSpeedRxMbps, Commons.I18n.formatNumber, speedUnit) + " rx" : "")
+      : ""
+  }
+
   // Throughput tracking. Rates are computed as deltas between successive
   // `omarchy-network-status --verbose` samples (~1.5s apart via detailsPoll).
   // We hold "prev" alongside a timestamp so the first sample after open or
@@ -140,9 +183,9 @@ Panel {
   property bool cursorActive: false
 
   // Keyboard focus zone for the panel. j/k crosses row boundaries:
-  // header actions ⇄ portal ⇄ band ⇄ DNS row ⇄ Wi-Fi networks. h/l move
-  // within header actions, band pills, or DNS providers.
-  property string focusSection: "dns"  // "header" | "portal" | "band" | "dns" | "wifi"
+  // header actions ⇄ portal ⇄ speed units ⇄ band ⇄ DNS row ⇄ Wi-Fi networks.
+  // h/l move within header actions, speed units, band pills, or DNS providers.
+  property string focusSection: "dns"  // "header" | "portal" | "units" | "band" | "dns" | "wifi"
   property int headerIndex: 0
   readonly property bool canDisconnect: !!connectedWifiNetwork
   readonly property bool headerHasDisconnect: false
@@ -202,6 +245,33 @@ Panel {
   // disappears, or the panel is left highlighting nothing.
   onBandAvailableChanged: {
     if (bandIndex > bandAvailable.length - 1) bandIndex = Math.max(0, bandAvailable.length - 1)
+  }
+
+  // The speed-unit pair lives in the details grid, which is only on screen
+  // while there is a connection (or one coming up) to describe.
+  readonly property var speedUnits: ["bits", "bytes"]
+  property int unitIndex: 0
+  readonly property bool unitsVisible: !!info.iface || kind !== "disconnected" || switchingNetwork
+
+  function focusUnits() {
+    focusSection = "units"
+    unitIndex = Math.max(0, speedUnits.indexOf(speedUnit))
+  }
+
+  function selectUnitByDelta(delta) {
+    unitIndex = Math.max(0, Math.min(speedUnits.length - 1, unitIndex + delta))
+  }
+
+  function activateUnits() {
+    if (unitIndex < 0 || unitIndex >= speedUnits.length) return
+    setSpeedUnit(speedUnits[unitIndex])
+  }
+
+  onUnitsVisibleChanged: {
+    if (!unitsVisible && focusSection === "units") {
+      focusSection = canSelectBand ? "band" : "dns"
+      bandAutoFocused = true
+    }
   }
 
   onCanSelectBandChanged: {
@@ -368,6 +438,7 @@ Panel {
       dnsIndex = idx >= 0 ? idx : 0
       syncBandIndex()
       cursorActive = hasCaptivePortal
+      refreshLinkSpeed()
     } else {
       // Drop a restart armed by this open: without it a close/reopen inside
       // the 100ms window reuses the running timer and re-enables the scanner
@@ -686,6 +757,9 @@ Panel {
       }
     }
     syncWifiNetworks()
+    // A panel constructed with a live link has no linkIface change to trigger
+    // the first sample, so the bar badge would stay blank until first open.
+    refreshLinkSpeed()
   }
 
   function formatHeaderSpeed(mbps) {
@@ -697,7 +771,11 @@ Panel {
   }
 
   function headerDetail() {
-    return Model.headerDetail(info, Commons.I18n.formatNumber)
+    // One sample feeds the hero name, the details row and the tooltip. Fall
+    // back to the verbose status before the first iw/sysfs read arrives (or
+    // while the panel is closed), and to the physical link under a VPN tunnel.
+    return Model.formatSpeedMbps(linkSpeedMbps, Commons.I18n.formatNumber, speedUnit)
+      || Model.headerDetail(info, Commons.I18n.formatNumber, speedUnit)
   }
 
   function updateDetails(raw) {
@@ -758,7 +836,7 @@ Panel {
   }
 
   function formatRate(bytesPerSec) {
-    return Model.formatRate(bytesPerSec, Commons.I18n.formatNumber)
+    return Model.formatRateIn(bytesPerSec, Commons.I18n.formatNumber, speedUnit)
   }
 
   function formatPingLatency(ms) {
@@ -1248,6 +1326,47 @@ Panel {
     onTriggered: root.startDetailsRead()
   }
 
+  // Cheap link-rate read for the bar badge, hero name and details row, while
+  // the popup is open: no idle-shell process spawns. `linkSampleIface` drops a
+  // sample still in flight for the previous interface, so a switch never
+  // paints the old rate.
+  function refreshLinkSpeed() {
+    if (root.linkIface === "" || linkSpeedProc.running) return
+    linkSpeedProc.command = root.linkType === "wifi"
+      ? ["iw", "dev", root.linkIface, "link"]
+      : ["cat", "/sys/class/net/" + root.linkIface + "/speed"]
+    root.linkSampleIface = root.linkIface
+    linkSpeedProc.running = true
+  }
+
+  Process {
+    id: linkSpeedProc
+    command: ["true"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        if (root.linkSampleIface !== root.linkIface) return
+        var sample = Model.parseLinkSpeedSample(text)
+        root.linkSpeedMbps = sample.mbps
+        root.linkSpeedRxMbps = sample.rxMbps
+      }
+    }
+  }
+
+  Timer {
+    id: linkSpeedPoll
+    interval: 4000
+    repeat: true
+    running: root.opened && root.linkIface !== ""
+    onTriggered: root.refreshLinkSpeed()
+  }
+
+  onLinkIfaceChanged: {
+    root.linkSpeedMbps = 0
+    root.linkSpeedRxMbps = 0
+    root.refreshLinkSpeed()
+  }
+
   Timer {
     id: connectionPhraseTimer
     interval: 2800
@@ -1332,9 +1451,13 @@ Panel {
     anchors.fill: parent
     bar: root.bar
     text: root.icon
+    // Same label mechanism as the battery percentage: the slot widens by what
+    // the text adds, and a vertical bar stays icon-only.
+    labelText: root.showLinkSpeed && !vertical ? root.linkSpeedLabel : ""
     active: root.restricted
     tooltipText: root.hasCaptivePortal ? Commons.I18n.t("network.signInToNetwork")
-      : (root.restricted ? Commons.I18n.t("network.limitedAccess") : "")
+      : (root.restricted ? Commons.I18n.t("network.limitedAccess")
+      : (root.showLinkSpeed ? root.linkSpeedDetail : ""))
 
     onPressed: function(b) {
       if (root.opened) root.close()
@@ -1386,6 +1509,8 @@ Panel {
             if (dy > 0) {
               if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
+              } else if (root.unitsVisible) {
+                root.focusUnits()
               } else if (root.canSelectBand) {
                 root.focusSection = "band"
                 root.bandAutoFocused = true
@@ -1398,6 +1523,22 @@ Panel {
               root.focusSection = "header"
               root.headerIndex = 0
             } else if (dy > 0) {
+              if (root.unitsVisible) {
+                root.focusUnits()
+              } else {
+                root.focusSection = root.canSelectBand ? "band" : "dns"
+                root.bandAutoFocused = true
+              }
+            }
+          } else if (root.focusSection === "units") {
+            if (dy < 0) {
+              if (root.hasCaptivePortal) {
+                root.focusSection = "portal"
+              } else if (root.headerActionCount > 0) {
+                root.focusSection = "header"
+                root.headerIndex = 0
+              }
+            } else {
               root.focusSection = root.canSelectBand ? "band" : "dns"
               root.bandAutoFocused = true
             }
@@ -1407,6 +1548,8 @@ Panel {
             if (dy < 0) {
               if (!root.bandAutoFocused) {
                 root.bandAutoFocused = true
+              } else if (root.unitsVisible) {
+                root.focusUnits()
               } else if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
@@ -1426,6 +1569,8 @@ Panel {
               if (root.canSelectBand) {
                 root.focusSection = "band"
                 root.bandAutoFocused = !root.bandPillsVisible
+              } else if (root.unitsVisible) {
+                root.focusUnits()
               } else if (root.hasCaptivePortal) {
                 root.focusSection = "portal"
               } else if (root.headerActionCount > 0) {
@@ -1448,6 +1593,7 @@ Panel {
         }
         if (dx !== 0) {
           if (root.focusSection === "header") root.selectHeaderByDelta(dx)
+          else if (root.focusSection === "units") root.selectUnitByDelta(dx)
           else if (root.focusSection === "band") { if (!root.bandAutoFocused) root.selectBandByDelta(dx) }
           else if (root.focusSection === "dns") root.selectDnsByDelta(dx)
           else if (root.focusSection === "wifi") root.selectWifiActionByDelta(dx)
@@ -1457,6 +1603,7 @@ Panel {
         if (root.cursorActive) {
           if (root.focusSection === "header") root.activateHeader()
           else if (root.focusSection === "portal") root.openCaptivePortal()
+          else if (root.focusSection === "units") root.activateUnits()
           else if (root.focusSection === "band") root.activateBand()
           else if (root.focusSection === "dns") root.activateDns()
           else root.activateSelected()
@@ -1559,30 +1706,48 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           spacing: Style.space(2)
 
-          // Link detail rides inline after the name — "Ethernet (2.5gbit)" —
-          // rather than in a pill, which crowded the on/off switch.
-          Text {
-            id: heroSsid
-            textFormat: Text.PlainText
+          // Link detail rides inline after the name — "WLAN_2001_5G (960 Mbps)"
+          // — rather than in a pill, which crowded the on/off switch. The name
+          // is the part allowed to elide: the unit is the fact being shown.
+          Row {
+            id: heroTitle
             width: parent.width
+            spacing: 0
 
-            readonly property string title: {
-              if (root.switchingNetwork) return root.actionSsid || Commons.I18n.t("network.hidden")
-              // The HTTP restriction does not undo association. Show the live
-              // SSID even before route/details polling has returned anything.
-              if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
-              if (root.info.type === "wifi") return root.info.ssid || "Wi-Fi"
-              if (root.info.type === "ethernet") return Commons.I18n.t("network.ethernet")
-              return root.info.iface || (root.kind === "disconnected" ? Commons.I18n.t("network.disconnected") : Commons.I18n.t("network.noConnection"))
+            Text {
+              id: heroSsid
+              textFormat: Text.PlainText
+              width: Math.max(0, Math.min(implicitWidth, heroTitle.width - heroDetail.implicitWidth))
+
+              readonly property string title: {
+                if (root.switchingNetwork) return root.actionSsid || Commons.I18n.t("network.hidden")
+                // The HTTP restriction does not undo association. Show the live
+                // SSID even before route/details polling has returned anything.
+                if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
+                if (root.info.type === "wifi") return root.info.ssid || "Wi-Fi"
+                if (root.info.type === "ethernet") return Commons.I18n.t("network.ethernet")
+                return root.info.iface || (root.kind === "disconnected" ? Commons.I18n.t("network.disconnected") : Commons.I18n.t("network.noConnection"))
+              }
+              readonly property string detail: root.showLinkSpeedTitle && !root.switchingNetwork
+                ? root.headerDetail() : ""
+
+              text: heroSsid.title
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.title
+              font.bold: true
+              elide: Text.ElideRight
             }
-            readonly property string detail: root.switchingNetwork ? "" : root.headerDetail()
 
-            text: heroSsid.detail !== "" ? heroSsid.title + " (" + heroSsid.detail + ")" : heroSsid.title
-            color: root.bar.foreground
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.title
-            font.bold: true
-            elide: Text.ElideRight
+            Text {
+              id: heroDetail
+              textFormat: Text.PlainText
+              text: heroSsid.detail !== "" ? " (" + heroSsid.detail + ")" : ""
+              color: root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.title
+              font.bold: true
+            }
           }
 
           Text {
@@ -1687,6 +1852,35 @@ Panel {
             text: root.info.gateway || "--"
             copyable: !!root.info.gateway
             tooltipText: Commons.I18n.t("network.copyGateway")
+          }
+
+          // The negotiated PHY rate. Ethernet already carried it in the hero
+          // name; a full row makes it readable for Wi-Fi too, where the rate
+          // is the number that moves with band and signal. A switch tears the
+          // link down, so the last sample would be the old one: hold "--".
+          // Invisible rows are skipped by the GridLayout, so hiding the pair
+          // leaves no gap.
+          InfoLabel { text: Commons.I18n.t("network.linkSpeed"); visible: root.showLinkSpeedRow }
+          DetailValue {
+            text: root.switchingNetwork ? "--" : (root.headerDetail() || "--")
+            visible: root.showLinkSpeedRow
+            hoverTooltip: root.linkSpeedRxMbps > 0
+            tooltipText: root.linkSpeedDetail
+          }
+
+          // Bits/bytes switch for every speed above and in the bar. Fills the
+          // two empty cells beside Link speed; the active unit is full
+          // strength, the other dimmed, and either half picks its unit.
+          InfoLabel { text: Commons.I18n.t("network.speedUnits") }
+          Row {
+            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+            spacing: Style.space(4)
+
+            Repeater {
+              model: [{ unit: "bits", label: "b/s" }, { unit: "bytes", label: "B/s" }]
+
+              delegate: SpeedUnitPill {}
+            }
           }
         }
       }
@@ -1926,7 +2120,9 @@ Panel {
               text: sectionTitle
               foreground: root.bar.foreground
               fontFamily: root.bar.fontFamily
-              height: visible ? implicitHeight : 0
+              // No height override: Column already leaves no room for an
+              // invisible child, and binding a Text's height to its own
+              // implicitHeight is a binding loop.
             }
 
             NetworkRow {
@@ -1973,6 +2169,35 @@ Panel {
       root.focusSection = "band"
       root.bandAutoFocused = false
       root.bandIndex = pill.slot
+    }
+  }
+
+  // One half of the speed-unit toggle in the details grid. Same Button as the
+  // DNS pills -- `active` is the unit in use, `hasCursor` the keyboard cursor
+  // -- but padded tight so the row keeps the grid's text height.
+  component SpeedUnitPill: Button {
+    id: unitPill
+    required property var modelData
+    required property int index
+
+    text: modelData.label
+    tooltipText: modelData.unit === "bits" ? Commons.I18n.t("network.showInBits") : Commons.I18n.t("network.showInBytes")
+    fontSize: Style.font.bodySmall
+    foreground: root.bar.foreground
+    fontFamily: root.bar.fontFamily
+    horizontalPadding: Style.space(6)
+    verticalPadding: 0
+
+    active: root.speedUnit === modelData.unit
+    hasCursor: root.cursorActive && root.focusSection === "units" && root.unitIndex === index
+
+    onClicked: root.setSpeedUnit(modelData.unit)
+
+    onHovered: function(isHovered) {
+      if (!isHovered) return
+      root.cursorActive = true
+      root.focusSection = "units"
+      root.unitIndex = unitPill.index
     }
   }
 
@@ -2220,7 +2445,7 @@ Panel {
           // so rows without status keep a tight one-line look.
           text: row.statusText
           visible: row.statusText !== ""
-          height: visible ? implicitHeight : 0
+          // Column skips it while invisible; no height override (that loops).
           color: row.statusColor
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
@@ -2381,6 +2606,7 @@ Panel {
 
   component DetailValue: InfoValue {
     property bool copyable: false
+    property bool hoverTooltip: false
     property string tooltipText: Commons.I18n.t("network.copyToClipboard")
 
     Layout.fillWidth: true
@@ -2389,10 +2615,10 @@ Panel {
     MouseArea {
       id: valueMouse
       anchors.fill: parent
-      enabled: copyable && parent.text !== ""
+      enabled: (copyable || hoverTooltip) && parent.text !== ""
       hoverEnabled: enabled
-      cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-      onClicked: root.copyToClipboard(parent.text)
+      cursorShape: copyable && enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+      onClicked: if (copyable) root.copyToClipboard(parent.text)
     }
 
     PanelToolTip {

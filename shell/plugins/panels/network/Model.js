@@ -77,6 +77,8 @@ function connectionIcon(kind, signalStrength, connectivity) {
   return "󰤮"
 }
 
+// Link rates keep the panel's existing "mbit" / "gbit" form; throughput rates
+// beside them use "KB/s" / "MB/s".
 function formatHeaderSpeed(mbps, fmt) {
   var f = formatter(fmt)
   var v = parseInt(mbps, 10)
@@ -99,13 +101,99 @@ function formatHeaderFreq(mhz, fmt) {
   return f(ghz, ghz % 1 === 0 ? 0 : 1) + "ghz"
 }
 
+// The bar badge beside the icon has no room for a unit, so the prefix
+// carries it: "720M", "1.2G". Values over 100 drop the decimal (the rate is a
+// rounded PHY figure anyway); below it the decimal still says something, as
+// with 5.5M. The spelled-out "Mb/s" form stays inside the panel.
+// In bytes the badge says "150MB" / "1.5GB": a bare "150M" would read as bits.
+function formatLinkSpeed(mbps, fmt, unit) {
+  var f = formatter(fmt)
+  var v = parseFloat(mbps)
+  if (!v || v < 0) return ""
+  if (unit === "bytes") {
+    var mB = v / 8
+    if (mB >= 1000) return f(Math.round(mB / 100) / 10) + "GB"
+    return f(mB >= 100 ? Math.floor(mB) : Math.round(mB * 10) / 10) + "MB"
+  }
+  if (v >= 1000) {
+    var g = v / 1000
+    return f(g >= 100 ? Math.round(g) : Math.round(g * 10) / 10) + "G"
+  }
+  return f(v >= 100 ? Math.floor(v) : Math.round(v * 10) / 10) + "M"
+}
+
+// One reader for all three link-rate forms: `iw dev <iface> link` prints
+// "tx bitrate: 720.5 MBit/s" (rx just above it); `omarchy-network-status
+// --verbose` strips the label and emits a bare "1.2 GBit/s"; and a wired
+// link's /sys/class/net/<iface>/speed file is a bare number in Mb/s. Unknown
+// or unreadable output yields 0, which hides the label.
+function parseLinkSpeedSample(raw) {
+  var text = String(raw || "")
+  var tx = /^[ \t]*tx bitrate:\s*([0-9.]+)\s*([GM])bit\/s/im.exec(text)
+  if (tx) {
+    var rx = /^[ \t]*rx bitrate:\s*([0-9.]+)\s*([GM])bit\/s/im.exec(text)
+    return { mbps: bitrateMbps(tx), rxMbps: rx ? bitrateMbps(rx) : 0 }
+  }
+  var bare = /^\s*([0-9.]+)\s*([GM])bit\/s/i.exec(text)
+  if (bare) return { mbps: bitrateMbps(bare), rxMbps: 0 }
+  var wired = parseFloat(text)
+  return { mbps: isNaN(wired) || wired <= 0 ? 0 : wired, rxMbps: 0 }
+}
+
+function bitrateMbps(match) {
+  var value = parseFloat(match[1])
+  if (!isFinite(value)) return 0
+  return String(match[2]).toUpperCase() === "G" ? value * 1000 : value
+}
+
 // Wi-Fi band state belongs in the selector section, not beside the hero name.
-// Ethernet has no equivalent selector, so keep its negotiated link speed here.
-function headerDetail(info, fmt) {
+// The negotiated rate is a different fact, so it rides on the name for both
+// kinds: Ethernet has no band selector at all, and a single-band AP gives Wi-Fi
+// no selector either.
+function headerDetail(info, fmt, unit) {
   var value = info || {}
-  if (value.type === "ethernet") return formatHeaderSpeed(value.speed || "", fmt)
+  if (value.type === "ethernet") return formatSpeedMbps(value.speed || "", fmt, unit)
+  // The verbose sample spells the rate as "720.5 MBit/s"; the bar's parser
+  // reads that bare form too, so both paths share one conversion.
+  if (value.type === "wifi") return formatSpeedMbps(parseLinkSpeedSample(value.bitrate).mbps, fmt, unit)
   return ""
 }
+
+// The panel's speed unit, "bits" (Mb/s, the network convention) or "bytes"
+// (MB/s, what a download dialog shows). Anything else reads as bits.
+function normalizeSpeedUnit(unit) {
+  return unit === "bytes" ? "bytes" : "bits"
+}
+
+// A link rate given in Mb/s, written in the chosen unit. Bits keep the
+// existing "720 Mb/s" / "1.2 Gb/s" form; bytes divide by 8: "90 MB/s".
+function formatSpeedMbps(mbps, fmt, unit) {
+  if (normalizeSpeedUnit(unit) === "bits") return formatHeaderSpeed(mbps, fmt)
+  var f = formatter(fmt)
+  var v = parseFloat(mbps)
+  if (!v || v < 0) return ""
+  var rounded = v / 8
+  rounded = rounded >= 100 ? Math.round(rounded) : Math.round(rounded * 10) / 10
+  if (rounded >= 1000) return f(rounded / 1000, 1) + " GB/s"
+  if (rounded < 10) return f(rounded, 1) + " MB/s"
+  return f(rounded) + " MB/s"
+}
+
+// A measured throughput given in bytes/s. Bytes keep the 1024-based "KB/s"
+// the panel always showed; bits are decimal, as network rates are: "1.2 Mb/s".
+function formatRateIn(bytesPerSec, fmt, unit) {
+  if (normalizeSpeedUnit(unit) === "bytes") return formatRate(bytesPerSec, fmt)
+  var f = formatter(fmt)
+  var b = Number(bytesPerSec) * 8
+  if (!isFinite(b) || b < 0) b = 0
+  if (b < 1000) return f(Math.round(b)) + " b/s"
+  if (b < 1000 * 1000) return f(b / 1000, 1) + " Kb/s"
+  if (b < 1000 * 1000 * 1000) return f(b / (1000 * 1000), 1) + " Mb/s"
+  return f(b / (1000 * 1000 * 1000), 2) + " Gb/s"
+}
+
+// The same fact, sized for the hero name: the unit stays spelled out, so the
+// name is the part that elides when room runs out.
 
 function bandLabel(band, tr, fmt) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
@@ -459,6 +547,11 @@ if (typeof module !== "undefined") {
     captivePortalUrl: captivePortalUrl,
     formatHeaderSpeed: formatHeaderSpeed,
     formatHeaderFreq: formatHeaderFreq,
+    formatLinkSpeed: formatLinkSpeed,
+    normalizeSpeedUnit: normalizeSpeedUnit,
+    formatSpeedMbps: formatSpeedMbps,
+    formatRateIn: formatRateIn,
+    parseLinkSpeedSample: parseLinkSpeedSample,
     headerDetail: headerDetail,
     bandLabel: bandLabel,
     bandSectionTitle: bandSectionTitle,
