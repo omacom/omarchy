@@ -1,0 +1,9 @@
+# HandleLidSwitchExternalPower=ignore (30-lid-external-power.conf) leaves a
+# closed lid alone while on AC so docked clamshell stays awake. Unplugging with
+# the lid already shut does not make logind recheck that lid on its own: the
+# machine stays awake on battery until something else talks to it (#22098).
+# Starting any transient unit on the power_supply change is enough — the same
+# poke the Wi-Fi powersave rule happens to provide as a side effect. Keep this
+# dedicated rule so removing that helper cannot regress the lid again.
+ACTION=="change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains|USB*", \
+  RUN+="/usr/bin/systemd-run --no-block --collect /usr/bin/true"
