@@ -80,6 +80,17 @@ PanelWindow {
   // the card takes clicks, a click elsewhere doesn't close the panel, and
   // the keyboard comes back to the panel when it stops waiting.
   property bool yielding: false
+
+  // A yielding panel can still opt into keyboard focus. Some panels stay open
+  // on purpose (e.g. a system monitor in stay-open mode) and need their Keys
+  // handlers -- arrows, terminate keys -- to work while the card steps aside
+  // for clicks. The pass-through mask keeps pointer events flowing to the
+  // windows beneath the card, and focus is released as soon as the user clicks
+  // another window. Off by default: yielding keeps meaning "cedes the
+  // keyboard" for panels that wait on another window (password manager
+  // approval).
+  property bool keyboardWhenYielding: false
+
   onYieldingChanged: {
     if (yielding || !open) return
     focusPrimed = false
@@ -154,7 +165,7 @@ PanelWindow {
   // focus when the previously focused application has constrained the pointer.
   // The brief prime covers both cases; OnDemand then releases compositor-wide
   // pointer hit-testing so clicks can reach the dismissal windows below.
-  WlrLayershell.keyboardFocus: open && !yielding
+  WlrLayershell.keyboardFocus: open && (!yielding || keyboardWhenYielding)
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
