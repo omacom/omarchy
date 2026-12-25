@@ -177,7 +177,7 @@ case $1 in
   tee) cat >"$2" ;;
   mktemp) mktemp "${MODEL_SERVICE_CALLS}.stage.XXXXXX" ;;
   mv) mv "$3" "$MODEL_SERVICE_CALLS.dropin" ;;
-  test | cp) exec "$@" ;;
+  test | bash) exec "$@" ;;
   mkdir) if [[ $* != *"/etc/systemd/"* ]]; then exec "$@"; fi ;;
 esac
 SHMODEL

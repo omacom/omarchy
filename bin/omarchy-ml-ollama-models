@@ -50,7 +50,20 @@ fi
 sudo mkdir -p "$target"
 if [[ -n $store && $store != "$target" ]] && sudo test -d "$store"; then
   # Keep the old store intact and preserve any models already at the target.
-  sudo cp -a -n -- "$store/." "$target/"
+  # Each file is renamed into place once complete, so an interrupted copy is
+  # redone on the next run instead of being skipped as present.
+  sudo bash -euo pipefail -c '
+    cd -- "$1"
+    find . -mindepth 1 -print0 | while IFS= read -r -d "" entry; do
+      dest=$2/${entry#./}
+      if [[ -d $entry && ! -L $entry ]]; then
+        mkdir -p -- "$dest"
+      elif [[ ! -e $dest && ! -L $dest ]]; then
+        cp -a -- "$entry" "$dest.omarchy-partial"
+        mv -- "$dest.omarchy-partial" "$dest"
+      fi
+    done
+  ' _ "$store" "$target"
 fi
 if id ollama >/dev/null 2>&1; then
   sudo chown -R ollama:ollama "$target"
