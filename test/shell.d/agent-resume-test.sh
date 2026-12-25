@@ -192,7 +192,7 @@ cat >"$mock_bin/omarchy-models" <<'SH'
 #!/bin/bash
 case $1 in
 status) echo '{"last":"small","models":{"big":{"unit":"active","sub_state":"running"}}}' ;;
-overlay) printf '%s\n' /overlays/pi.config omarchy-local "${3:-last}" ;;
+overlay) printf '%s\n' "/overlays/$2.config" omarchy-local "${3:-last}" ;;
 esac
 SH
 chmod +x "$mock_bin/omarchy-models"
@@ -225,6 +225,16 @@ tui_out=$(cat "$tui_log")
 [[ $tui_out == *"--provider omarchy-local --model big"* ]] ||
   fail "a local-model thread resumes on its model" "$tui_out"
 pass "a thread on a local model resumes on that model"
+
+run_resume set --agent opencode --local-model big --continue --dir "$work_dir" >/dev/null
+status_out=$(run_resume status)
+[[ $status_out == *"agent:    opencode"* && $status_out == *"model:    big (local)"* ]] ||
+  fail "status shows the explicit OpenCode local-model resume" "$status_out"
+run_resume run
+tui_out=$(cat "$tui_log")
+[[ $tui_out == *"OPENCODE_CONFIG=/overlays/opencode.config"* && $tui_out == *"opencode --auto --continue --standalone"* ]] ||
+  fail "a local-model thread resumes in OpenCode when requested" "$tui_out"
+pass "a local-model thread resumes in OpenCode when requested"
 
 # --every-login stays armed and enabled after it runs, until off
 rm -f "$tui_log"

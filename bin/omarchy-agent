@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli|--gui] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
-# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
+# omarchy:args=[--inline] [--pick] [--cli|--gui] [--agent <id>] [--account <id>] [--local-model <recipe>|--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks | omarchy agent --agent opencode --local-model inkling-2-mini-llamacpp
 
 inline=false
 pick=false
@@ -115,6 +115,11 @@ if [[ -n $session && $continue_last == "true" ]]; then
   exit 2
 fi
 
+if [[ -n $local_model && -n $provider ]]; then
+  echo "Use either --local-model or --provider, not both." >&2
+  exit 2
+fi
+
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
 # menu start in the work directory instead of re-asking on every session. An
 # explicit --dir resolves to an absolute path before changing directories so
@@ -146,10 +151,8 @@ fi
 # the panel's sign-in saves its key.
 [[ -n $provider ]] && agent=opencode
 
-# A default of "local" is the local model. It opens in pi, as --local-model
-# does whatever the default agent is: the agents panel launches a model
-# whether or not a default was chosen. An agent asked for by name is opened
-# as asked.
+# Local models open in pi unless explicitly launched with --agent opencode.
+# Having OpenCode as the default agent doesn't change the panel's launcher.
 if [[ $agent == "local" ]]; then
   use_local=true
   agent=pi
@@ -161,7 +164,7 @@ if [[ $agent == "local" ]]; then
       local_model=$pinned
     fi
   fi
-elif [[ $use_local == "true" ]]; then
+elif [[ $use_local == "true" && $agent_override != "opencode" ]]; then
   agent=pi
 fi
 
@@ -751,15 +754,21 @@ if [[ $use_local == "true" && $local_model != */* ]]; then
   fi
 fi
 
-# A local model points pi at the model `omarchy models use` runs, through a
-# launch-time overlay Omarchy owns, never by editing pi's own config.
+# Point the agent at the local model through a launch-time overlay, never
+# by editing the agent's own config.
 if [[ $use_local == "true" ]]; then
-  mapfile -t overlay < <(omarchy-models overlay pi ${local_model:+"$local_model"})
+  mapfile -t overlay < <(omarchy-models overlay "$agent" ${local_model:+"$local_model"})
   if (( ${#overlay[@]} != 3 )); then
     omarchy-notification-send -u critical "$(omarchy-i18n agents.localMissing)" "$(omarchy-i18n agents.localMissingBody)"
     exit 1
   fi
-  command+=(--extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}")
+  if [[ $agent == "opencode" ]]; then
+    # The shared background service never sees the launch-time overlay.
+    model=$(jq -nc --arg model "${overlay[1]}/${overlay[2]}" '{model: $model}')
+    command=(env "OPENCODE_CONFIG=${overlay[0]}" "OPENCODE_CONFIG_CONTENT=$model" "${command[@]}" --standalone)
+  else
+    command+=(--extension "${overlay[0]}" --provider "${overlay[1]}" --model "${overlay[2]}")
+  fi
 fi
 
 # --provider starts the session on one of the provider's models, passed at

@@ -26,7 +26,7 @@ Usage:
 
 Options for `set`:
   --agent <name>         Agent to resume (defaults to omarchy-default-agent)
-  --local-model <recipe> Resume it on this local model (pi), started if it isn't running
+  --local-model <recipe> Resume on this model in Pi unless --agent opencode is given
   --provider <id>        Resume it on this pay-as-you-go provider (OpenCode)
   --session <id>         Conversation or session ID to resume
   --continue             Continue the most recent session in the working directory
@@ -211,9 +211,8 @@ cmd_set() {
     return 2
   fi
 
-  # A local model opens in pi, and a provider in OpenCode, matching
-  # omarchy-agent so status and account lookup reflect the actual harness.
-  if [[ -n $local_model ]]; then
+  # Match omarchy-agent so status and account lookup reflect the actual harness.
+  if [[ -n $local_model && $agent != "opencode" ]]; then
     agent=pi
   elif [[ -n $provider ]]; then
     agent=opencode
