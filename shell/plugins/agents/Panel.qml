@@ -793,25 +793,6 @@ Panel {
     return 0.05 * share(seconds(startedMs), 10)
   }
 
-  // How far a CLI package install is, as one monotonic bar from connecting
-  // through downloading, verifying, and extracting/hooks. Creeps gently while
-  // waiting for the first event, so the bar never sits empty.
-  function cliInstallProgress(stage, done, total, startedMs, nowMs) {
-    var fraction = total > 0 ? clamp(done / total, 0, 1) : 0
-    if (stage === "downloading") return 0.05 + 0.70 * fraction
-    if (stage === "verifying") return 0.75 + 0.07 * fraction
-    if (stage === "installing") return 0.82 + 0.16 * fraction
-    if (total > 0) return clamp(fraction, 0, 0.98)
-    var elapsed = Math.max(0, (nowMs - (startedMs || nowMs)) / 1000)
-    return 0.03 + 0.09 * phaseProgress(elapsed, 10) / 0.98
-  }
-
-  function cliInstallTitle(stage) {
-    if (stage === "downloading") return Commons.I18n.t("agents.downloadingMeter")
-    if (stage === "verifying") return Commons.I18n.t("agents.verifyingMeter")
-    return Commons.I18n.t("agents.installingMeter")
-  }
-
   // How long a start or stop took last time, or a guess where none has run.
   function expectedLoadSeconds(model) {
     return Number(model && model.expected_load_seconds) || 60
@@ -826,16 +807,11 @@ Panel {
     var model = localModelState(line.localModel)
     return !!model && (["installing", "activating", "deactivating", "removing"].indexOf(model.unit) >= 0 || model.updating === true)
   })
-  readonly property bool cliInstalling: addStage === "running" && addPhase === "get" && !addFetched
   Timer {
     interval: 250
-    running: root.opened && (root.localBusy || (root.cliInstalling && root.addInstallStage === ""))
+    running: root.opened && root.localBusy
     repeat: true
-    onTriggered: {
-      root.nowMs = Date.now()
-      if (root.cliInstalling && root.addInstallStage === "")
-        root.addInstallFill = Math.max(root.addInstallFill, root.cliInstallProgress("", 0, 0, root.addInstallStartedMs, root.nowMs))
-    }
+    onTriggered: root.nowMs = Date.now()
   }
 
   // What a model on this machine offers on its line. One the catalog has
@@ -989,8 +965,8 @@ Panel {
     }
   }
 
-  // The CLI's download while a first sign-in installs it: its speed beside
-  // its bar, in the decimal units downloads are counted in.
+  // A model's download speed beside its bar, in the decimal units downloads
+  // are counted in.
   function downloadRate(rate) {
     return rate > 0 ? Commons.I18n.t("agents.downloadRate").arg(Commons.I18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
   }
@@ -1008,35 +984,13 @@ Panel {
   property bool addKeyEntry: false
   property bool addCheckingCode: false
   property string addResult: ""
-  // The CLI's own download, when it isn't installed yet: the first sign-in
-  // installs it before the browser opens.
-  property bool addDownloading: false
-  property real addRateBytes: 0
-  property string addInstallStage: ""
-  property double addInstallStartedMs: 0
-  property real addInstallFill: 0
-  // Where a sign-in is, as a setup flow: getting the CLI, then signing in.
-  property string addPhase: ""
-  // When the download ends its bar fills to the end before the sign-in takes
-  // its place, so one that took a second still reads as done, not skipped.
-  property bool addFetched: false
-  property string addHeldStatus: ""
-  Timer {
-    id: addFetchTimer
-    interval: Style.duration(450)
-    onTriggered: root.beginSignIn(root.addHeldStatus)
-  }
-
-  function beginSignIn(status) {
-    addFetchTimer.stop()
-    addFetched = false
-    addStatus = status
-    addDownloading = false
-    addRateBytes = 0
-    addInstallStage = ""
-    addInstallFill = 0
-    addPhase = "signin"
-  }
+  // Whether the browser has the sign-in. Before that its status shows, such as
+  // that the CLI is installing, which has a notification to follow it in.
+  property bool addSigningIn: false
+  // Whether the panel comes back after an install. Claude, Codex, and Gemini
+  // finish in the browser on their own; the others show a code to confirm or
+  // take a key.
+  property bool addReopens: false
   property bool addReauth: false
   // Signing in takes over the hero: the provider's mark and name, with what's
   // being set up below, from naming through sign-in or failure.
@@ -1048,7 +1002,7 @@ Panel {
   }
   // Claude only needs a code pasted back when its page shows one, so the
   // field waits behind a link until then.
-  readonly property bool pasteLinkShown: addProvider === "claude" && !addNeedsPaste && !addDownloading && !addCheckingCode
+  readonly property bool pasteLinkShown: addProvider === "claude" && addSigningIn && !addNeedsPaste && !addCheckingCode
   // Whether the sign-in in progress opened a private window, so reopening its
   // page does too.
   property bool addPrivate: false
@@ -1100,14 +1054,8 @@ Panel {
     addPasteHint = ""
     addKeyEntry = false
     addCheckingCode = false
-    addDownloading = false
-    addRateBytes = 0
-    addInstallStage = ""
-    addInstallStartedMs = 0
-    addInstallFill = 0
-    addPhase = ""
-    addFetched = false
-    addFetchTimer.stop()
+    addSigningIn = false
+    addReopens = false
     addReauth = isReauth
     addResult = ""
     addStage = "running"
@@ -1128,7 +1076,6 @@ Panel {
       return
     }
     if (addProcess.running) addProcess.signal(15)
-    addFetchTimer.stop()
     addCheckingCode = false
     addProvider = ""
     addReauth = false
@@ -1164,45 +1111,24 @@ Panel {
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (status|progress|paste|key|done|error) (.*)$/)
+    var tagged = text.match(/^@@omarchy (status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
       if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
         addKeyEntry = tagged[1] === "key"
         addCheckingCode = false
-      } else if (tagged[1] === "progress") {
-        var parts = tagged[2].split(" ")
-        var done = Number(parts[0]) || 0
-        var total = Number(parts[1]) || 0
-        var stage = parts[3] || ""
-        var now = Date.now()
-        if (addPhase !== "get") {
-          addInstallStartedMs = now
-          addInstallFill = 0
-          nowMs = now
-        }
-        addInstallStage = stage
-        addRateBytes = Number(parts[2]) || 0
-        addDownloading = true
-        addPhase = "get"
-        addInstallFill = Math.max(addInstallFill, cliInstallProgress(stage, done, total, addInstallStartedMs, now))
+      } else if (tagged[1] === "install") {
+        addStatus = tagged[2]
+        // Out of the way of the notification that follows it.
+        addReopens = root.opened && ["agy", "claude", "codex"].indexOf(addProvider) < 0
+        root.close()
       } else if (tagged[1] === "status") {
-        // A download's progress follows its status at once; any other
-        // status is the sign-in's, held while a finished download's bar fills.
-        if (addPhase === "get" && !addFetched) {
-          addFetched = true
-          addHeldStatus = tagged[2]
-          addFetchTimer.restart()
-        } else if (addFetched) {
-          addHeldStatus = tagged[2]
-        } else {
-          beginSignIn(tagged[2])
-        }
+        addStatus = tagged[2]
+        addSigningIn = true
+        if (addReopens) root.open()
+        addReopens = false
       } else {
-        addFetchTimer.stop()
-        addFetched = false
-        addDownloading = false
         addCheckingCode = false
         addResult = tagged[2]
         // A sign-in that finishes goes straight back to the page, where the
@@ -2865,15 +2791,15 @@ Panel {
       }
     }
 
-    // Setting up a subscription: the CLI installing, in the same row a model
-    // downloads in, then logging in through the browser.
+    // Setting up a subscription: the CLI installing, then logging in through
+    // the browser.
     Column {
       visible: root.addStage === "running"
       width: parent.width
       spacing: Style.space(12)
 
       Text {
-        visible: root.addStage === "running" && root.addPhase === ""
+        visible: root.addStage === "running" && !root.addSigningIn
         width: parent.width
         textFormat: Text.PlainText
         text: root.addStatus
@@ -2883,46 +2809,8 @@ Panel {
         wrapMode: Text.WordWrap
       }
 
-      Item {
-        visible: root.addStage === "running" && root.addPhase === "get"
-        width: parent.width
-        implicitHeight: Math.max(installTitle.implicitHeight, installRate.implicitHeight)
-
-        Text {
-          id: installTitle
-          width: parent.width * root.labelColumnRatio
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: root.cliInstallTitle(root.addInstallStage)
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          elide: Text.ElideRight
-        }
-
-        Meter {
-          anchors.left: installTitle.right
-          anchors.right: installRate.text !== "" ? installRate.left : parent.right
-          anchors.rightMargin: installRate.text !== "" ? Style.space(20) : 0
-          anchors.verticalCenter: parent.verticalCenter
-          value: root.addFetched ? 1 : root.addInstallFill
-        }
-
-        Text {
-          id: installRate
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          horizontalAlignment: Text.AlignRight
-          text: root.addFetched ? "" : root.downloadRate(root.addRateBytes)
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-      }
-
       Column {
-        visible: root.addStage === "running" && root.addPhase === "signin"
+        visible: root.addStage === "running" && root.addSigningIn
         width: parent.width
         spacing: Style.space(10)
 

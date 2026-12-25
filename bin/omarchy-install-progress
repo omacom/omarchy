@@ -23,6 +23,7 @@ import glob
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -134,6 +135,12 @@ class Toast:
             self.id = shown
             self.server = notification_server()
 
+    # The shell leaves a card up when its sender withdraws it, so it's asked to
+    # dismiss this one.
+    def close(self, title: str) -> None:
+        if self.id:
+            subprocess.run(["omarchy-notification-dismiss", title])
+
 
 def state_dir() -> str:
     base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
@@ -200,6 +207,11 @@ def main() -> int:
     foreground = args[:1] == ["--foreground"]
     if foreground:
         args = args[1:]
+    # For a caller that goes on from here and says itself when all is ready.
+    # Try again is on its own, so that one does say so.
+    quiet = args[:1] == ["--quiet"]
+    if quiet:
+        args = args[1:]
     original = list(args)
     desktop_id = ""
     if args[:1] == ["--open"]:
@@ -229,6 +241,12 @@ def main() -> int:
     title = tr("install.title", name)
     toast = Toast()
 
+    def cancel(*_) -> None:
+        toast.close(title)
+        sys.exit(130)
+
+    signal.signal(signal.SIGTERM, cancel)
+
     # Held until exit, then dropped by the kernel however this ends.
     lock = open(os.path.join(state_dir(), ".lock"), "w")
     try:
@@ -247,6 +265,9 @@ def main() -> int:
 
     if status == 0:
         os.remove(log_path)
+        if quiet:
+            toast.close(title)
+            return 0
         size = packages.size()
         body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
         icon = packages.desktop_icon(desktop_id) if desktop_id else ""

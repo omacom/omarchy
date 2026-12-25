@@ -52,7 +52,6 @@ class PacmanProgress:
     def __init__(self) -> None:
         self.stage = "starting"
         self.fraction = 0.0
-        self.rate = 0.0
         self.total = 0.0
         self.multiple = False
         self.checks = -1
@@ -71,7 +70,6 @@ class PacmanProgress:
             # part of the total.
             if not overall and self.total:
                 fraction = min(fraction, in_bytes(match[1], match[2]) / self.total)
-            self.rate = in_bytes(match[3], match[4])
             self.advance("downloading", fraction)
         elif match := STEP_RE.match(line):
             percent = int(match[4])
