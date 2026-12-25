@@ -1681,5 +1681,9 @@
   "update.hardware.ram-tuning": {
     "label": "RAM Tuning",
     "description": "Retune zram, reclaim, and GPU memory for installed RAM"
+  },
+  "update.hardware.trim": {
+    "label": "SSD TRIM",
+    "description": "Let your encrypted SSD know which space is free, so it stays fast"
   }
 }

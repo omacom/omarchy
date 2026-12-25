@@ -1,0 +1,42 @@
+#!/bin/bash
+
+# omarchy:summary=Turn on TRIM for an encrypted SSD, and trim its free space
+# omarchy:requires-sudo=true
+
+set -e
+
+# The offer may still be on screen after TRIM was turned on from the menu.
+if ! omarchy-hw-trim-blocked; then
+  echo "$(omarchy-i18n trim.nothingToDo)"
+  exit 0
+fi
+
+echo -e "\e[32m$(omarchy-i18n trim.title)\e[0m\n"
+for paragraph in "$(omarchy-i18n trim.why)" "$(omarchy-i18n trim.does)" "$(omarchy-i18n trim.password)" \
+  "$(omarchy-i18n trim.duration)" "$(omarchy-i18n trim.privacy)"; do
+  gum style --width 76 --margin "0 0 1 0" "$paragraph"
+done
+
+gum confirm --affirmative "$(omarchy-i18n trim.turnOn)" --negative "$(omarchy-i18n trim.notNow)" "$(omarchy-i18n trim.confirm)" || exit 130
+
+mapping=$(basename "$(findmnt -fnvo SOURCE /)")
+
+# Refreshing replaces the options the disk was opened with, so pass the others along.
+options=()
+for option in $(sudo cryptsetup status "$mapping" | sed -n 's/^ *flags: *//p'); do
+  case $option in
+  same_cpu_crypt | submit_from_crypt_cpus | no_read_workqueue | no_write_workqueue) options+=("--perf-$option") ;;
+  esac
+done
+
+echo
+sudo cryptsetup refresh --persistent --allow-discards "${options[@]}" "$mapping"
+
+# Btrfs decided against discarding when it was mounted. From the next boot it turns this on by itself.
+sudo mount -o remount,discard=async /
+omarchy-notification-dismiss "$(omarchy-i18n trim.offer)" >/dev/null 2>&1 || true
+
+# Small gaps are little of the free space and most of the wait: a full trim of a
+# 2 TB SSD spent 23 of its 24 minutes on 52 GB, in pieces of about 100 KB.
+echo "$(omarchy-i18n trim.trimming)"
+sudo fstrim -v -m 1M /

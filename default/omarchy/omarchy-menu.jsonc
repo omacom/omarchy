@@ -588,4 +588,5 @@
   "update.hardware.bluetooth": {"icon":"󰂯","label":"Bluetooth","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-bluetooth"},
   "update.hardware.trackpad": {"icon":"󰟸","label":"Trackpad","action":"omarchy-launch-floating-terminal-with-presentation omarchy-restart-trackpad"},
   "update.hardware.ram-tuning": {"icon":"󰍛","label":"RAM Tuning","description":"Retune zram, reclaim, and GPU memory for installed RAM","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-memory"},
+  "update.hardware.trim": {"icon":"󰋊","label":"SSD TRIM","description":"Let your encrypted SSD know which space is free, so it stays fast","when":"omarchy-hw-trim-blocked","action":"omarchy-launch-floating-terminal-with-presentation omarchy-update-trim"},
 }
