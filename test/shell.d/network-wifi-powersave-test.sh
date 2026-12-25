@@ -113,6 +113,16 @@ run_wifi_ps "$case_dir" auto
   fail "laptop with any online USB-C/Mains supply keeps Wi-Fi power save off" "$(<"$iw_log")"
 pass "laptop with any online USB-C or Mains supply keeps Wi-Fi power save off"
 
+add_power_supply "$case_dir" usbc2 USB 2 System
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save off" ]] ||
+  fail "programmable USB power should keep Wi-Fi power save off" "$(<"$iw_log")"
+add_power_supply "$case_dir" usbc2 USB 2 Device
+run_wifi_ps "$case_dir" auto
+[[ $(<"$iw_log") == "dev wlp0s20f3 set power_save on" ]] ||
+  fail "a peripheral should not disable battery power saving" "$(<"$iw_log")"
+pass "Wi-Fi power save distinguishes a USB-PD charger from a peripheral"
+
 # 3. Laptop on battery enables power save strictly on verified radios and skips
 # Intel Wi-Fi 7 (BE200/BE201/BE211), Qualcomm Wi-Fi 7 (QCC2072/WCN7850),
 # Realtek, and MediaTek.

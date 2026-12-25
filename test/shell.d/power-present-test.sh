@@ -24,6 +24,19 @@ OMARCHY_POWER_SUPPLY_PATH="$tmp_dir" "$ROOT/bin/omarchy-power-present" ||
   fail "power present detects online USB-C supply"
 pass "power present detects online USB-C supply"
 
+write_supply USBC USB 2
+OMARCHY_POWER_SUPPLY_PATH="$tmp_dir" "$ROOT/bin/omarchy-power-present" ||
+  fail "power present misses a programmable USB supply"
+write_supply USBC USB_PD 1
+OMARCHY_POWER_SUPPLY_PATH="$tmp_dir" "$ROOT/bin/omarchy-power-present" ||
+  fail "power present misses a fixed USB-PD supply"
+printf 'Device\n' >"$tmp_dir/USBC/scope"
+if OMARCHY_POWER_SUPPLY_PATH="$tmp_dir" "$ROOT/bin/omarchy-power-present"; then
+  fail "power present counts a peripheral as a charger"
+fi
+rm "$tmp_dir/USBC/scope"
+pass "power present recognizes USB-PD power for the system only"
+
 printf '0\n' >"$tmp_dir/USBC/online"
 
 if OMARCHY_POWER_SUPPLY_PATH="$tmp_dir" "$ROOT/bin/omarchy-power-present"; then

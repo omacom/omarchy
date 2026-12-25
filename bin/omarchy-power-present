@@ -6,9 +6,11 @@ power_supply_path="${OMARCHY_POWER_SUPPLY_PATH:-/sys/class/power_supply}"
 
 for supply in "$power_supply_path"/*; do
   [[ -r $supply/online && -r $supply/type ]] || continue
-  type=$(<"$supply/type")
-  [[ $type == "Mains" || $type == "USB" ]] || continue
-  [[ $(<"$supply/online") == "1" ]] && exit 0
+  [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]] && continue
+  # USB-PD supplies report 1 for fixed voltage and 2 for programmable power.
+  case "$(<"$supply/type"):$(<"$supply/online")" in
+    Mains:1 | USB:[12] | USB_*:[12]) exit 0 ;;
+  esac
 done
 
 exit 1
