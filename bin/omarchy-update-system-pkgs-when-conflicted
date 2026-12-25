@@ -43,7 +43,15 @@ restore_moved() {
   local path restorable=()
 
   for path in "${moved[@]}"; do
-    if [[ ! -e $path && ! -L $path ]] && [[ -e $replaced$path || -L $replaced$path ]]; then
+    if [[ $path == "${running_modules:-}" && -d $path && ! -L $path ]]; then
+      # A failed retry can recreate the directory before it has restored all modules.
+      echo "Putting back missing running-kernel modules:"
+      sudo rsync -rlt --ignore-existing --omit-dir-times -- "$replaced$path/" "$path/" ||
+        printf 'Some modules could not be restored from %s\n' "$replaced$path" >&2
+      # The retry may have indexed the new tree before the missing modules came back.
+      sudo depmod -m "$modules_root" "${path##*/}" ||
+        printf 'Could not rebuild module indexes for %s\n' "$path" >&2
+    elif [[ ! -e $path && ! -L $path ]] && [[ -e $replaced$path || -L $replaced$path ]]; then
       restorable+=("$path")
     fi
   done
@@ -94,15 +102,40 @@ fi
 # "pkg: /path exists in filesystem" is unowned; the same line plus "(owned by
 # x)" is not, so the end anchor takes only ours. -Qo re-checks the live database
 # before anything moves.
+filesystem_conflicts=$(grep -c ' exists in filesystem' "$errors" || true)
+((filesystem_conflicts)) || exit 1
+
 mapfile -t leftovers < <(
   grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
     while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
-((${#leftovers[@]})) || exit 1
 
-# All of them or none: moving a subset leaves the retry blocked by the rest, and
-# the moved files inactive for nothing.
-((${#leftovers[@]} == $(grep -c ' exists in filesystem' "$errors"))) || exit 1
+if ((${#leftovers[@]})); then
+  # All of them or none: moving a subset leaves the retry blocked by the rest, and
+  # the moved files inactive for nothing.
+  ((${#leftovers[@]} == filesystem_conflicts)) || exit 1
+else
+  # kernel-modules-hook copies the running kernel's modules back as unowned files
+  # after a downgrade, and cleanup skips the booted version. If every conflict
+  # sits inside that unowned tree and no file in it is owned by a package,
+  # quarantine the whole directory at once.
+  running_module_tree_unowned() {
+    local dir="$1" owned
+    owned=$(find -H "$dir" ! -type d -exec sh -c 'pacman -Qo -- "$@" 2>/dev/null || true' _ {} +) || return 1
+    [[ -z $owned ]]
+  }
+
+  modules_root=${OMARCHY_KERNEL_MODULES_PATH:-/usr/lib/modules}
+  running_modules=${modules_root%/}/$(uname -r)
+  [[ -d $running_modules && ! -L $running_modules ]] || exit 1
+  mapfile -t conflicts < <(grep -oP '^[^:]+: \K.+(?= exists in filesystem$)' "$errors")
+  ((${#conflicts[@]} == filesystem_conflicts)) || exit 1
+  for path in "${conflicts[@]}"; do
+    [[ $path == "$running_modules/"?* ]] || exit 1
+  done
+  running_module_tree_unowned "$running_modules" || exit 1
+  leftovers=("$running_modules")
+fi
 
 # A platform whose boot package owns the boot chain may also have files no
 # package owns that it can't do without (written by its image or installer).
