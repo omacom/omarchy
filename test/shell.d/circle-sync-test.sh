@@ -93,6 +93,8 @@ else
 fi
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
+echo "IPV6=yes" >"$test_dir/ufw-defaults"
+export OMARCHY_UFW_DEFAULTS="$test_dir/ufw-defaults"
 not_ours="ufw deny from 10.0.0.0/8 to any port 22737 proto tcp"
 echo "$not_ours" >"$test_dir/ufw-rules"
 # The executable comes from a provider that conflicts with the named package.
@@ -203,11 +205,11 @@ done
 grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "~/Circle opens after setup, even if that failed"
 : >"$test_dir/sudo.log"
 run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
-[[ $(grep -c "^ufw allow .*port 22737.*'omarchy-circle-sync'" "$test_dir/ufw-rules") == "3" ]] && grep -qxF "$not_ours" "$test_dir/ufw-rules" ||
+[[ $(grep -c "^ufw allow .*port 22737.*'omarchy-circle-sync'" "$test_dir/ufw-rules") == "5" ]] && grep -qxF "$not_ours" "$test_dir/ufw-rules" ||
   fail "setup opens the port for the tailnet and private networks, and leaves other rules alone" "$(<"$test_dir/ufw-rules")"
 echo "$not_ours" >"$test_dir/ufw-rules"
 run_circle sync setup >/dev/null
-[[ $(wc -l <"$test_dir/ufw-rules") == "4" ]] || fail "setup opens the port again after the firewall was reset" "$(<"$test_dir/ufw-rules")"
+[[ $(wc -l <"$test_dir/ufw-rules") == "6" ]] || fail "setup opens the port again after the firewall was reset" "$(<"$test_dir/ufw-rules")"
 pass "the first machine sets Sync up"
 
 [[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"

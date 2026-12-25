@@ -20,7 +20,9 @@ fi
 
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
-SYNC_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-syncthing"
+# Not XDG_STATE_HOME, which systemd and the machines that come in over SSH can have another
+# value for, or none.
+SYNC_HOME="$HOME/.local/state/omarchy/circle-syncthing"
 SYNC_SOCKET="$CIRCLE_RUNTIME_DIR/syncthing.sock"
 SYNC_FOLDER="$HOME/Circle"
 SYNC_SERVICE="omarchy-circle-sync.service"
@@ -66,7 +68,10 @@ sudo_is_free() {
 change_firewall() { # allow, or --force delete allow
   local rules from rule ours
   rules=$(sudo ufw show added) || return 1
-  for from in "in on tailscale0" "from 192.168.0.0/16" "from 10.0.0.0/8" "from 172.16.0.0/12"; do
+  local networks=("in on tailscale0" "from 192.168.0.0/16" "from 10.0.0.0/8" "from 172.16.0.0/12")
+  # ufw refuses these when it leaves IPv6 alone.
+  ! grep -qi '^IPV6=yes' "${OMARCHY_UFW_DEFAULTS:-/etc/default/ufw}" 2>/dev/null || networks+=("from fe80::/10" "from fc00::/7")
+  for from in "${networks[@]}"; do
     rule="$from to any port $SYNC_PORT proto tcp"
     ours="ufw allow $rule comment 'omarchy-circle-sync'"
     if grep -xF -- "$ours" <<<"$rules" >/dev/null; then
@@ -281,10 +286,7 @@ cmd_reconcile() (
   tmp=$(umask 077 && mktemp "$SYNC_HOME/config.XXXXXX")
   printf '%s\n' "$config" >"$tmp"
   mv "$tmp" "$SYNC_HOME/config.xml"
-  # systemd's own %S can be another folder than the one this session uses.
-  mkdir -p "${unit_dst%/*}"
-  local state="${SYNC_HOME%/omarchy/circle-syncthing}"
-  awk -v state="${state//%/%%}" '{ while (i = index($0, "%S")) $0 = substr($0, 1, i - 1) state substr($0, i + 2); print }' "$unit_src" >"$unit_dst"
+  install -Dm644 "$unit_src" "$unit_dst"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
   systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null
   systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1
