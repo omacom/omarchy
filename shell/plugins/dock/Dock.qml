@@ -290,6 +290,9 @@ Item {
         hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = window }))
       end
     end`)
+    // A maximized window on a floating workspace comes in front of the windows
+    // drawn over it, which focus alone misses when it has the focus already.
+    Util.execDetached("hyprctl eval " + Util.shellQuote("o.bring_forward(\"" + address + "\")"))
   }
 
   function quit(item) {
