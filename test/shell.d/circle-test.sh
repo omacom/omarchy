@@ -160,6 +160,7 @@ for (( i=1; i<=\$#; i++ )); do
     printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
     if [[ -n \${MOCK_DEFAULT_IDENTITY:-} ]]; then
       printf 'identityfile %s\n' "\$MOCK_DEFAULT_IDENTITY"
+      [[ -z \${MOCK_AGENT:-} || " \$* " == *" -F none "* ]] || printf 'identityagent %s\n' "\$MOCK_AGENT"
     elif [[ -n \${MOCK_IDENTITY:-} && " \$* " != *" -F none "* ]]; then
       printf 'identityfile %s\n' "\$MOCK_IDENTITY"
     fi
@@ -757,6 +758,8 @@ jq -e --arg pk "$self_key" 'any(.members[]; .ssh_pubkey == $pk)' <<<"$late_roste
 # The keys ssh tries everywhere are no choice for this host.
 HOME="$keyless_home" MOCK_DEFAULT_IDENTITY="$test_dir/manual" XDG_CONFIG_HOME="$test_dir/default-key" run_circle add nyc-a2 >/dev/null 2>&1
 [[ $(jq -r '.peers["nyc-a2"].identity_file // ""' "$test_dir/default-key/omarchy/circle.json") == "" ]] || fail "one of ssh's default keys isn't kept for a machine"
+HOME="$keyless_home" MOCK_AGENT="$test_dir/agent.sock" MOCK_DEFAULT_IDENTITY="$test_dir/manual" XDG_CONFIG_HOME="$test_dir/agent-key" run_circle add nyc-a2 >/dev/null 2>&1
+[[ $(jq -r '.peers["nyc-a2"].identity_agent // ""' "$test_dir/agent-key/omarchy/circle.json") == "$test_dir/agent.sock" ]] || fail "an SSH agent set up for a machine is kept"
 pass "an SSH key made later is picked up"
 
 for tag in $(grep -o 'circle:[a-z0-9.-]*$' "$real_ak"); do

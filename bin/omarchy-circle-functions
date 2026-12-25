@@ -155,8 +155,8 @@ circle_detect_self_identity() {
   if [[ -n $probe_host ]]; then
     local cfg opt val id_file="" id_agent=""
     if cfg=$(ssh -G "$probe_host" 2>/dev/null); then
-      # ssh names its default keys too. Those say nothing about this host.
-      if [[ $(grep '^identityfile ' <<<"$cfg") == "$(ssh -F none -G "$probe_host" 2>/dev/null | grep '^identityfile ')" ]]; then
+      # ssh names its default keys too. Those say nothing about this host, unless an agent has them.
+      if [[ $(grep -E '^identity(file|agent) ' <<<"$cfg") == "$(ssh -F none -G "$probe_host" 2>/dev/null | grep -E '^identity(file|agent) ')" ]]; then
         cfg=$(grep -v '^identityfile ' <<<"$cfg")
       fi
       while read -r opt val; do
