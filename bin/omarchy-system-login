@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Set who the login screen signs in, and whether boot signs them in by itself
-# omarchy:args=[--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)
-# omarchy:examples=omarchy system login alice --autologin | omarchy system login --no-autologin
+# omarchy:args=[--root <dir>] (<user> [--autologin] | --ask-user | --no-autologin | --from-sddm | --reset)
+# omarchy:examples=omarchy system login alice --autologin | omarchy system login --no-autologin | omarchy system login --ask-user
 # omarchy:requires-sudo=true
 # omarchy:hidden=true
 
@@ -14,6 +14,7 @@ set -euo pipefail
 # greetd's whole configuration, so nothing else needs to edit it.
 #
 #   <user> [--autologin]  the user the login screen signs in, and autologin
+#   --ask-user            ask for the user at the login screen, without autologin
 #   --no-autologin        keep the user, stop signing them in by itself
 #   --from-sddm           carry over the user and autologin SDDM had
 #   --reset               nobody in particular, as before setup creates a user
@@ -32,10 +33,13 @@ fi
 
 config=$root/etc/greetd/config.toml
 splash=/usr/share/omarchy/default/splash
-username_pattern='^[a-z_][a-z0-9_-]*[$]?$'
+# Any account the system resolves, local or from a directory through NSS
+# (alice, first.last@example.com), as long as greetd's command line and this
+# file can carry it unquoted.
+username_pattern='^[[:alnum:]_][[:alnum:]_.@+-]*[$]?$'
 
 usage() {
-  echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --no-autologin | --from-sddm | --reset)" >&2
+  echo "Usage: omarchy-system-login [--root <dir>] (<user> [--autologin] | --ask-user | --no-autologin | --from-sddm | --reset)" >&2
   exit 1
 }
 
@@ -93,17 +97,24 @@ configured_user() {
 
 user_exists() {
   if [[ -n $root ]]; then
-    grep -q "^$1:" "$root/etc/passwd" 2>/dev/null
+    awk -F: -v user="$1" '$1 == user { found = 1 } END { exit !found }' "$root/etc/passwd" 2>/dev/null
   else
     getent passwd "$1" >/dev/null
   fi
 }
 
-user="" autologin=false carried=false
+user="" autologin=false carried=false ask=false
 case ${1:-} in
+  --ask-user)
+    (( $# == 1 )) || usage
+    ask=true
+    ;;
   --no-autologin)
     (( $# == 1 )) || usage
     user=$(configured_user)
+    if [[ $user == "--ask-user" ]]; then
+      user="" ask=true
+    fi
     carried=true
     ;;
   --from-sddm)
@@ -146,6 +157,7 @@ if [[ -n $user ]] && { [[ ! $user =~ $username_pattern ]] || ! user_exists "$use
   if $carried; then
     # A name carried over from an older configuration whose account is gone:
     # show the login screen for nobody in particular instead.
+    echo "omarchy-system-login: no such user: $user; the login screen signs in nobody in particular" >&2
     user="" autologin=false
   else
     echo "omarchy-system-login: no such user: $user" >&2
@@ -176,6 +188,8 @@ mkdir -p "${config%/*}"
   echo "[default_session]"
   if [[ -n $user ]]; then
     echo "command = \"$splash/greeter $user\""
+  elif $ask; then
+    echo "command = \"$splash/greeter --ask-user\""
   else
     echo "command = \"$splash/greeter\""
   fi
