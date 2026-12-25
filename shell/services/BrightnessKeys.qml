@@ -49,7 +49,6 @@ Item {
 
     var now = Date.now()
     if (root.lastKeyAt > 0 && now - root.lastKeyAt < 250) return true
-    root.lastKeyAt = now
 
     var max = ensureMax()
     if (!(max > 0)) {
@@ -64,6 +63,9 @@ Item {
     }
     var current = Math.round(100 * level / max)
 
+    // Only a press that writes starts the window, so a failed read does not
+    // swallow the next one.
+    root.lastKeyAt = now
     setProc.command = ["brightnessctl", "-q", "-d", device, "set", BrightnessModel.brightnessKeyTarget(action, current) + "%"]
     setProc.running = true
     return true
