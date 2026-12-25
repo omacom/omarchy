@@ -19,6 +19,7 @@ export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_NOTIFY=1
 # Adding a machine must not set up SSH on the one running this.
 export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
+export OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$test_dir/no-plugins"
 unset XDG_CACHE_HOME
 
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin" "$test_dir/downloads"
@@ -64,8 +65,15 @@ for (( i=1; i<=\$#; i++ )); do
   fi
   if [[ \$arg == "-O" ]]; then exit 1; fi
 done
+if [[ \${MOCK_SSH_MODE:-add} == "offline" ]]; then
+  echo "Peer offline" >&2
+  exit 255
+fi
 if [[ \${MOCK_SSH_MODE:-add} == "drop" ]]; then
-  exec "$ROOT/bin/omarchy-circle-receive" drop --from dhh-laptop
+  sender=\$(jq -r .self.name "$XDG_CONFIG_HOME/omarchy/circle.json")
+  [[ \$1 == "-F" && \$2 == "$XDG_CONFIG_HOME/omarchy/circle/ssh_config" && \$3 == "-T" && \$4 == "nyc-a2" &&
+    \$5 == "omarchy-circle-receive drop --from \$sender" ]] || exit 1
+  exec "$ROOT/bin/omarchy-circle-receive" drop --from "\$sender"
 fi
 cat <<EOF
 pubkey=$peer_key
@@ -80,7 +88,7 @@ run_circle() {
 
 # Built-in drop.json is loaded by omarchy circle plugins.
 pl_json=$(run_circle plugins --json)
-jq -e 'any(.[]; .id == "drop" and (.command | length) > 0)' <<<"$pl_json" >/dev/null ||
+jq -e --arg drop "$ROOT/bin/omarchy-circle-drop" 'any(.[]; .id == "drop" and .command == [$drop, "%peer%"])' <<<"$pl_json" >/dev/null ||
   fail "circle plugins loads built-in drop.json" "$pl_json"
 pass "circle plugins loads built-in drop.json"
 
@@ -152,3 +160,33 @@ printf 'plain file\n' >"$test_dir/--"
 [[ $(<"$drop_sent/--") == "plain file" ]] || fail "Drop sends a file named --"
 [[ -z $(ls -A "$HOME/.cache/omarchy/circle-drop") ]] || fail "Drop cleans up packed folders"
 pass "Drop archives dash-prefixed folders independently and handles a file named --"
+
+truncate -s 1M "$test_dir/large"
+if error=$(MOCK_SSH_MODE=offline run_circle drop nyc-a2 "$test_dir/large" 2>&1); then
+  fail "Drop reports a failed transfer"
+fi
+[[ $error == *"Peer offline"* ]] || fail "Drop shows why SSH closed the pipe" "$error"
+pass "Drop reports the SSH failure"
+
+cat >"$test_dir/bin/omarchy-file-select" <<'STUB'
+#!/bin/bash
+[[ -z ${PICK_STATUS:-} ]] || exit "$PICK_STATUS"
+echo "$HOME/gone"
+STUB
+cat >"$test_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+echo "$@" >"$HOME/notice"
+STUB
+chmod +x "$test_dir/bin/omarchy-"{file-select,notification-send}
+unset OMARCHY_CIRCLE_NO_NOTIFY
+PICK_STATUS=1 run_circle drop nyc-a2
+[[ ! -e $HOME/notice ]] || fail "Cancelling the file chooser stays quiet"
+if PICK_STATUS=2 run_circle drop nyc-a2; then
+  fail "Drop reports a chooser that failed to open"
+fi
+[[ -s $HOME/notice ]] || fail "Drop notifies when the chooser fails"
+if run_circle drop nyc-a2 >/dev/null 2>&1; then
+  fail "Drop refuses a vanished selection"
+fi
+grep -Fq "$HOME/gone" "$HOME/notice" || fail "Drop identifies a vanished selection"
+pass "Drop reports a vanished selection"

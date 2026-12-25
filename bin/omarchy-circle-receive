@@ -50,9 +50,7 @@ FROM_PEER=$(printf '%s' "$FROM_PEER" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
 
 DEST_DIR="${OMARCHY_CIRCLE_DROP_DIR:-}"
 if [[ -z $DEST_DIR ]]; then
-  if command -v xdg-user-dir >/dev/null 2>&1; then
-    DEST_DIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
-  fi
+  DEST_DIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
   if [[ -z $DEST_DIR || $DEST_DIR == "$HOME" ]]; then
     DEST_DIR="$HOME/Downloads"
   fi
