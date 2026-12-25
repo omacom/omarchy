@@ -40,7 +40,7 @@ QtObject {
   //   normal       — idle control chrome
   //   hover-cursor — mouse hover OR panel keyboard cursor (`hasCursor`)
   //   selected     — persistent chosen/current state
-  //   focus        — actual Qt activeFocus, defaulting to hover-cursor
+  //   focus        — actual Qt activeFocus, stronger than normal and hover-cursor
   //
   // Each state has a color token plus fill/border alphas. Color tokens
   // may be palette roles (`foreground`, `accent`, `urgent`, `background`)
@@ -89,13 +89,13 @@ QtObject {
   readonly property real hoverFillAlpha:     styleAlpha("hover-cursor-fill-alpha", 0.08)
   readonly property real selectedFillAlpha:  styleAlpha("selected-fill-alpha", 0.18)
   readonly property real pressedFillAlpha:   styleAlpha("pressed-fill-alpha", 0.22)
-  readonly property real focusFillAlpha:     styleAlpha("focus-fill-alpha", hoverFillAlpha)
+  readonly property real focusFillAlpha:     styleAlpha("focus-fill-alpha", 0.12)
   readonly property real selectionFillAlpha: styleAlpha("selection-fill-alpha", 0.35)
 
   readonly property real normalBorderAlpha:   styleAlpha("normal-border-alpha", 0.4)
   readonly property real hoverBorderAlpha:    styleAlpha("hover-cursor-border-alpha", 0.25)
   readonly property real selectedBorderAlpha: styleAlpha("selected-border-alpha", 1.0)
-  readonly property real focusBorderAlpha:    styleAlpha("focus-border-alpha", hoverBorderAlpha)
+  readonly property real focusBorderAlpha:    styleAlpha("focus-border-alpha", 0.75)
 
   function colorFromHex(value, fallback) {
     var s = String(value || "").replace(/^\s+|\s+$/g, "")
