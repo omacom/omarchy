@@ -128,6 +128,8 @@
   "clipboard.sent": "Clipboard item sent",
   "clipboard.unsupportedImage": "This clipboard image format is unsupported",
   "clipboard.urlCopied": "URL copied to clipboard",
+  "clipboard.linkCleaned": "Link cleaned",
+  "clipboard.linkNotCleaned": "Link not cleaned",
   "common.disabled": "Disabled",
   "common.enabled": "Enabled",
   "common.no": "No",

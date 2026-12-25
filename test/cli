@@ -1339,3 +1339,16 @@ output=$(OMARCHY_SYSTEM_BIN_DIR="$SYS_BIN" OMARCHY_PACKAGED_BIN_DIR="$PACKAGED_B
 jq -e 'all(.commands[]; .binary != "omarchy-retired-probe" and .binary != "omarchy-boot-old-probe")' <<<"$output" >/dev/null ||
   fail "command listings omit installed runtime copies"
 pass "command listings omit installed runtime copies"
+
+cleaned=$("$ROOT/bin/omarchy-clipboard-clean-url" 'https://example.com/a?id=1&utm_source=newsletter&fbclid=abc#top')
+[[ $cleaned == 'https://example.com/a?id=1#top' ]] || fail "clean-url drops tracking params and keeps the fragment: $cleaned"
+pass "clean-url drops tracking params and keeps the fragment"
+
+cleaned=$("$ROOT/bin/omarchy-clipboard-clean-url" 'https://example.com/a?utm_medium=email')
+[[ $cleaned == 'https://example.com/a' ]] || fail "clean-url removes a query that was only tracking: $cleaned"
+pass "clean-url removes a query that was only tracking"
+
+if "$ROOT/bin/omarchy-clipboard-clean-url" 'not a url' >/dev/null 2>&1; then
+  fail "clean-url rejects a non-http value"
+fi
+pass "clean-url rejects a non-http value"
