@@ -11,6 +11,7 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
+import "services/PluginReload.js" as PluginReload
 
 ShellRoot {
   id: shell
@@ -106,12 +107,61 @@ ShellRoot {
   Timer {
     id: localPluginReloadTimer
     interval: 150
+    onTriggered: shell.flushLocalPluginReload()
+  }
+
+  function flushLocalPluginReload() {
+    if (Object.keys(shell.pluginUpdateHolds).length > 0) {
+      if (!shell.pluginUpdateFlushHeld) console.log("Plugin reload waits for omarchy plugin update")
+      shell.pluginUpdateFlushHeld = true
+      return
+    }
+    if (shell.localPluginNeedsReload) {
+      shell.localPluginNeedsReload = false
+      shell.reloadPlugins()
+    } else {
+      shell.rescanPlugins()
+    }
+  }
+
+  // `omarchy plugin update` holds every plugin reload until its process exits,
+  // so code that fails validation never runs and a rollback ends in one reload.
+  property var pluginUpdateHolds: ({})
+  property bool pluginUpdateFlushHeld: false
+
+  function holdPluginReloadsFor(pid) {
+    pid = String(pid || "")
+    if (!/^[1-9][0-9]*$/.test(pid)) return "invalid pid"
+    var next = ({})
+    for (var p in shell.pluginUpdateHolds) next[p] = shell.pluginUpdateHolds[p]
+    next[pid] = Date.now()
+    shell.pluginUpdateHolds = next
+    return "ok"
+  }
+
+  Timer {
+    interval: 500
+    repeat: true
+    running: Object.keys(shell.pluginUpdateHolds).length > 0
     onTriggered: {
-      if (shell.localPluginNeedsReload) {
-        shell.localPluginNeedsReload = false
-        shell.reloadPlugins()
-      } else {
-        shell.rescanPlugins()
+      if (pluginUpdateProbe.running) return
+      pluginUpdateProbe.probed = Object.keys(shell.pluginUpdateHolds)
+      pluginUpdateProbe.command = ["bash", "-c", "for p; do [[ -d /proc/$p ]] && echo \"$p\"; done; true", "_"]
+        .concat(pluginUpdateProbe.probed)
+      pluginUpdateProbe.running = true
+    }
+  }
+
+  Process {
+    id: pluginUpdateProbe
+    property var probed: []
+    stdout: StdioCollector {
+      onStreamFinished: {
+        shell.pluginUpdateHolds = PluginReload.liveUpdateHolds(shell.pluginUpdateHolds,
+          pluginUpdateProbe.probed, text.split("\n"), Date.now())
+        if (!shell.pluginUpdateFlushHeld || Object.keys(shell.pluginUpdateHolds).length > 0) return
+        shell.pluginUpdateFlushHeld = false
+        localPluginReloadTimer.restart()
       }
     }
   }
@@ -120,6 +170,22 @@ ShellRoot {
     if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
+    shell.reloadStaleLocalPlugins()
+  }
+
+  // Disabled local plugin directories whose source changed. Tracking the folder
+  // rather than the manifest ID survives a manifest ID rename while disabled.
+  property var staleLocalPluginDirs: ({})
+
+  function reloadStaleLocalPlugins() {
+    for (var dirName in shell.staleLocalPluginDirs) {
+      var id = shell.localPluginIdForDir(dirName)
+      if (!id || !shell.pluginRegistry.isEnabled(id)) continue
+      shell.staleLocalPluginDirs = ({})
+      shell.localPluginNeedsReload = true
+      localPluginReloadTimer.restart()
+      return
+    }
   }
 
   function applyShellConfig() {
@@ -254,6 +320,7 @@ ShellRoot {
   property var bar: null
 
   onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
+  onSelectedBarAvailableChanged: if (!selectedBarAvailable && failedBarId !== "") failedBarId = ""
 
   function barManifestFor(pluginId) {
     var plugins = shell.pluginRegistry ? shell.pluginRegistry.installedPlugins : null
@@ -318,11 +385,14 @@ ShellRoot {
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
-    onActiveChanged: if (!active) shell.bar = null
+    onActiveChanged: if (!active && !defaultBarLoader.item) shell.bar = null
     onStatusChanged: {
       if (status === Loader.Error) {
-        console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
+        var failedId = shell.activeBarId
+        console.warn("bar option " + failedId + " failed to load, falling back to " + shell.defaultBarId)
+        Qt.callLater(function() {
+          if (shell.activeBarId === failedId) shell.failedBarId = failedId
+        })
       }
     }
   }
@@ -339,6 +409,7 @@ ShellRoot {
 
   property var _services: ({})
   property var _pendingServices: ({})
+  property var _serviceSourceUrls: ({})
   property var _pluginShellApis: ({})
   property var _pluginShellApiDescriptors: ({})
   property var _pluginBarEntryShellApis: ({})
@@ -1069,11 +1140,13 @@ ShellRoot {
         // import retains their lifetime without adding a traversable property
         // or QObject parent back to the host shell.
         AuthServiceStore.put(key, inst)
+        _serviceSourceUrls[key] = url
       } else {
         var snext = ({})
         for (var sk in _services) snext[sk] = _services[sk]
         snext[key] = inst
         _services = snext
+        _serviceSourceUrls[key] = url
       }
     }
     if (comp.status === Component.Loading) {
@@ -1111,6 +1184,7 @@ ShellRoot {
           // out of the host's public service map before it is recreated.
           var published = _services[id]
           if (published && typeof published.destroy === "function") published.destroy()
+          delete _serviceSourceUrls[id]
           var withoutPublished = ({})
           for (var publishedId in _services)
             if (publishedId !== id) withoutPublished[publishedId] = _services[publishedId]
@@ -1131,6 +1205,7 @@ ShellRoot {
         // A service that loses its trusted authentication capability can move
         // back to the ordinary service map only after the isolated copy dies.
         AuthServiceStore.destroy(id)
+        delete _serviceSourceUrls[id]
       }
       ensureService(id)
     }
@@ -1145,6 +1220,7 @@ ShellRoot {
       if (stillService && stillEnabled) continue
       var inst = _services[existingId]
       if (inst && typeof inst.destroy === "function") inst.destroy()
+      delete _serviceSourceUrls[existingId]
       var next = ({})
       for (var k in _services) if (k !== existingId) next[k] = _services[k]
       _services = next
@@ -1177,6 +1253,7 @@ ShellRoot {
       if (stillAuthenticationService && pluginRegistry.isEnabled(authenticationId)
           && shell.isAuthenticationService(authenticationManifest, authenticationId)) continue
       AuthServiceStore.destroy(authenticationId)
+      delete _serviceSourceUrls[authenticationId]
       if (authenticationId === shell._sessionLockPublisherId) {
         shell._sessionLockPublisherId = ""
         shell.sessionLocked = false
@@ -1187,12 +1264,23 @@ ShellRoot {
   function serviceKeepLoaded(pluginId) {
     var plugins = pluginRegistry && pluginRegistry.installedPlugins
     var manifest = plugins ? plugins[pluginId] : null
-    return !!(manifest && manifest.keepLoaded === true)
+    if (!(manifest && manifest.keepLoaded === true)) return false
+    return !serviceLoadedFromReloadAlias(pluginId)
+  }
+
+  function serviceLoadedFromReloadAlias(pluginId) {
+    var loadedUrl = String(_serviceSourceUrls[pluginId] || "")
+    var aliasRoot = pluginRegistry ? pluginRegistry.reloadAliasRoot() : ""
+    if (!loadedUrl || !aliasRoot) return false
+    return loadedUrl.indexOf(Util.fileUrl(aliasRoot) + "/") === 0
   }
 
   // keepLoaded services (lock, idle, polkit) must survive plugin hot-reload.
   // Destroying omarchy.lock drops the ext-session-lock client while Hyprland
   // still holds the lock, which surfaces the crashed-lockscreen fallback.
+  // A service that was loaded from a reload alias before becoming keepLoaded
+  // must still be recreated once on its real plugin path before that alias
+  // directory is pruned.
   function unloadPluginServices() {
     _pendingServices = ({})
     var next = ({})
@@ -1203,6 +1291,7 @@ ShellRoot {
       }
       var inst = _services[existingId]
       if (inst && typeof inst.destroy === "function") inst.destroy()
+      delete _serviceSourceUrls[existingId]
     }
     _services = next
     var authenticationIds = AuthServiceStore.ids()
@@ -1210,6 +1299,8 @@ ShellRoot {
       var authenticationId = authenticationIds[ai]
       if (!serviceKeepLoaded(authenticationId))
         AuthServiceStore.destroy(authenticationId)
+      if (!AuthServiceStore.has(authenticationId))
+        delete _serviceSourceUrls[authenticationId]
     }
   }
 
@@ -1777,14 +1868,14 @@ ShellRoot {
 
   // The watcher names a plugin by its folder, which need not be its manifest
   // id (Superwhisper's superwhisper-panel folder holds superwhisper.panel).
-  function localPluginLoaded(dirName) {
+  function localPluginIdForDir(dirName) {
     var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
     var installed = shell.pluginRegistry.installedPlugins || ({})
     for (var id in installed) {
       var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
-      if (source === dir) return true
+      if (source === dir) return id
     }
-    return false
+    return ""
   }
 
   // Rescan without closing anything: the syncs after the scan add, update and
@@ -1805,6 +1896,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
+    shell.staleLocalPluginDirs = ({})
     shell.pluginReloading = true
     shell.unloadPanels()
     shell.unloadPluginServices()
@@ -1818,17 +1910,22 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
-    shell.pluginRegistry.rescan()
+    shell.pluginRegistry.rescanForReload()
   }
 
   Connections {
     target: shell.pluginRegistry
     function onLocalPluginChanged(pluginId) {
       // An edit to a plugin the shell already runs needs its fresh code; a
-      // plugin that just appeared only needs adding.
-      if (shell.localPluginLoaded(pluginId))
+      // plugin that just appeared only needs adding. A disabled plugin runs
+      // nothing, so its edit waits for an enable instead of closing every
+      // panel now.
+      var id = shell.localPluginIdForDir(pluginId)
+      if (id && shell.pluginRegistry.isEnabled(id)) {
         shell.localPluginNeedsReload = true
+      } else if (id) {
+        shell.staleLocalPluginDirs[pluginId] = true
+      }
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()
     }
@@ -1843,6 +1940,7 @@ ShellRoot {
       var wasReloading = shell.pluginReloading
       shell.pluginReloading = false
       if (wasReloading) {
+        if (shell.failedBarId !== "") shell.failedBarId = ""
         shell._syncServices()
         shell.syncPanelEntries()
         shell.syncPluginWidgets()
@@ -2168,7 +2266,13 @@ ShellRoot {
 
     // Rebuilds every plugin from fresh code, for an update that kept its manifest.
     function reloadPlugins(): void {
-      shell.reloadPlugins()
+      shell.localPluginNeedsReload = true
+      shell.flushLocalPluginReload()
+    }
+
+    // `omarchy plugin update` holds plugin reloads until its process exits.
+    function holdPluginReloads(pid: string): string {
+      return shell.holdPluginReloadsFor(pid)
     }
 
     function reloadConfig(): string {

@@ -62,6 +62,71 @@ Item {
 }
 QML
 
+# Editing a loaded local bar widget's QML or JS must reload fresh code without
+# restarting the shell.
+reload_widget_id="acme.reload-widget"
+reload_widget_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_widget_id"
+reload_widget_model="$reload_widget_dir/node_modules/plugin-model/Model.js"
+mkdir -p "${reload_widget_model%/*}"
+cat >"$reload_widget_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$reload_widget_id",
+  "name": "Reload Widget",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "BarWidget.qml"},
+  "barWidget": {"displayName": "Reload Widget", "defaultSection": "right"}
+}
+JSON
+cat >"$reload_widget_model" <<'JS'
+var helper = "js-v1"
+JS
+cat >"$reload_widget_dir/BarWidget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+import "node_modules/plugin-model/Model.js" as Model
+
+BarWidget {
+  id: root
+  moduleName: "acme.reload-widget"
+  implicitWidth: 20
+  implicitHeight: 20
+
+  IpcHandler {
+    target: "acme-reload-widget"
+
+    function version(): string {
+      return "qml-v1|" + Model.helper + "|" + String(Color.foreground)
+    }
+  }
+}
+QML
+
+# A custom bar plugin that fails to load must fall back to omarchy.bar and
+# recover automatically when the user saves a fix.
+reload_bar_id="acme.reload-bar"
+reload_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$reload_bar_id"
+mkdir -p "$reload_bar_dir"
+cat >"$reload_bar_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$reload_bar_id",
+  "name": "Reload Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+cat >"$reload_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+Item {
+  this is intentional syntax error
+}
+QML
+
 # A keepLoaded service must keep its instance (and in-memory state) across a
 # plugin rescan. The marker below can only survive if the object does.
 keep_service_id="acme.keep-service"
@@ -96,6 +161,10 @@ Item {
     function get(): string {
       return marker
     }
+
+    function resolvedAsset(): string {
+      return String(Qt.resolvedUrl("asset.txt"))
+    }
   }
 }
 QML
@@ -117,6 +186,7 @@ cat >"$plain_service_dir/manifest.json" <<JSON
 }
 JSON
 sed 's/"acme-keep"/"acme-plain"/' "$keep_service_dir/Service.qml" >"$plain_service_dir/Service.qml"
+printf 'ok\n' >"$plain_service_dir/asset.txt"
 
 # A replacement bar must not receive a generic factory for another plugin's
 # live service, and its barConfig must be a detached snapshot on both initial
@@ -489,6 +559,97 @@ scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
 
+[[ $(scratch_ipc shell setPluginEnabled "$reload_widget_id" true) == "ok" ]] ||
+  fail_with_log "reload fixture bar widget could not be enabled"
+reload_widget_v1=""
+for _ in {1..80}; do
+  reload_widget_v1=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v1 == qml-v1\|js-v1\|#* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while loading reload fixture widget"
+  sleep 0.1
+done
+[[ $reload_widget_v1 == qml-v1\|js-v1\|#* ]] ||
+  fail_with_log "reload fixture bar widget answered initial version with palette ($reload_widget_v1)"
+
+sed -i 's/qml-v1/qml-v2/g' "$reload_widget_dir/BarWidget.qml"
+sed -i 's/js-v1/js-v2/g' "$reload_widget_model"
+reload_widget_v2=""
+for _ in {1..80}; do
+  reload_widget_v2=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v2 == qml-v2\|js-v2\|#* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while live-reloading edited bar widget"
+  sleep 0.1
+done
+[[ $reload_widget_v2 == qml-v2\|js-v2\|#* ]] ||
+  fail_with_log "edited local bar widget live-reloads fresh QML, JS, and unqualified Color (got '$reload_widget_v2')"
+scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
+pass "edited local bar widget live-reloads fresh QML, JS, and unqualified Color"
+
+# A disabled plugin runs nothing, so its edit must not reload every plugin;
+# the widget was compiled from the current reload alias, so enabling it
+# reloads then.
+reload_alias_root="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-plugin-reload-$SCRATCH_PID"
+sleep 1
+alias_generations=$(ls "$reload_alias_root" 2>/dev/null)
+sed -i 's/qml-v2/qml-v3/g' "$reload_widget_dir/BarWidget.qml"
+# Past the watcher's quiet period and a rescan.
+sleep 2
+[[ $(ls "$reload_alias_root" 2>/dev/null) == "$alias_generations" ]] ||
+  fail_with_log "an edit to a disabled plugin reloads every plugin"
+[[ $(scratch_ipc shell setPluginEnabled "$reload_widget_id" true) == "ok" ]] ||
+  fail_with_log "the edited plugin could not be enabled again"
+reload_widget_v3=""
+for _ in {1..80}; do
+  reload_widget_v3=$(scratch_ipc acme-reload-widget version 2>/dev/null || true)
+  [[ $reload_widget_v3 == qml-v3\|* ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while enabling an edited disabled plugin"
+  sleep 0.1
+done
+[[ $reload_widget_v3 == qml-v3\|* ]] ||
+  fail_with_log "enabling an edited disabled plugin loads its fresh code (got '$reload_widget_v3')"
+scratch_ipc_quiet shell setPluginEnabled "$reload_widget_id" false >/dev/null
+pass "a disabled plugin's edit waits for it to be enabled"
+
+[[ $(scratch_ipc shell enablePlugin "$reload_bar_id" '{}') == "ok" ]] ||
+  fail_with_log "broken custom bar fixture could not be enabled"
+for _ in {1..80}; do
+  grep -q "bar option $reload_bar_id failed to load" "$SCRATCH_LOG" 2>/dev/null && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while falling back from broken bar"
+  sleep 0.1
+done
+grep -q "bar option $reload_bar_id failed to load" "$SCRATCH_LOG" ||
+  fail_with_log "broken custom bar did not record fallback failure"
+cat >"$reload_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  property string omarchyPath: ""
+  property var shell: null
+  property var manifest: null
+  property var barWidgetRegistry: null
+  property var pluginRegistry: null
+  property var barConfig: ({})
+
+  IpcHandler {
+    target: "acme-reload-bar"
+    function status(): string { return "recovered" }
+  }
+}
+QML
+reload_bar_status=""
+for _ in {1..80}; do
+  reload_bar_status=$(scratch_ipc acme-reload-bar status 2>/dev/null || true)
+  [[ $reload_bar_status == "recovered" ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while recovering fixed custom bar"
+  sleep 0.1
+done
+[[ $reload_bar_status == "recovered" ]] ||
+  fail_with_log "fixed custom bar recovers from fallback on live reload (got '$reload_bar_status')"
+[[ $(scratch_ipc shell enablePlugin omarchy.bar '{}') == "ok" ]] ||
+  fail_with_log "default bar could not be restored after custom bar recovery test"
+pass "fixed custom bar recovers from fallback on live reload"
+
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
   .version == 1 and
@@ -607,6 +768,52 @@ done
 (( keep_reloaded )) ||
   fail_with_log "kept service is dropped when its plugin stops declaring a service"
 pass "kept service is dropped when its plugin stops declaring a service"
+
+# An ordinary local service loaded from a reload alias that later becomes
+# keepLoaded via a manifest rescan must move to its real plugin path on the
+# next reload so pruning the old alias directory cannot break Qt.resolvedUrl().
+plain_alias_url=$(scratch_ipc acme-plain resolvedAsset 2>/dev/null || true)
+[[ $plain_alias_url == file://*/omarchy-plugin-reload-* ]] ||
+  fail_with_log "ordinary local service runs from reload alias before becoming keepLoaded (got '$plain_alias_url')"
+plain_alias_path=${plain_alias_url#file://}
+jq '.keepLoaded = true | .name = "Plain Service Kept"' "$plain_service_dir/manifest.json" >"$plain_service_dir/manifest.json.tmp"
+mv "$plain_service_dir/manifest.json.tmp" "$plain_service_dir/manifest.json"
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+plain_became_keep=0
+for _ in {1..80}; do
+  if jq -e --arg id "$plain_service_id" 'any(.[]; .id == $id and .name == "Plain Service Kept")' \
+      <<<"$(scratch_ipc shell listPlugins 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    plain_became_keep=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while rescanning promoted keepLoaded service"
+  sleep 0.1
+done
+(( plain_became_keep )) ||
+  fail_with_log "manifest rescan picked up keepLoaded on running plain service"
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+plain_pruned=0
+for _ in {1..80}; do
+  if [[ ! -e $plain_alias_path ]]; then
+    plain_pruned=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while pruning old alias for promoted keepLoaded service"
+  sleep 0.1
+done
+(( plain_pruned )) ||
+  fail_with_log "reload pruned previous alias directory ($plain_alias_path)"
+plain_real_url=""
+for _ in {1..80}; do
+  plain_real_url=$(scratch_ipc acme-plain resolvedAsset 2>/dev/null || true)
+  [[ -n $plain_real_url ]] && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while querying promoted keepLoaded service"
+  sleep 0.1
+done
+plain_real_path=${plain_real_url#file://}
+[[ $plain_real_url != file://*/omarchy-plugin-reload-* && -f $plain_real_path ]] ||
+  fail_with_log "service promoted to keepLoaded moves off pruned reload alias (got '$plain_real_url')"
+pass "service promoted to keepLoaded moves off pruned reload alias"
 
 default_layout=$(jq -c '.bar.layout' "$ROOT/config/omarchy/shell.json")
 
@@ -875,6 +1082,127 @@ done
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
 # the default-bar assertions above.
+
+# A keepLoaded plugin that ships both a service and a bar widget sharing a
+# .pragma library module must keep both on the same URL across plugin reloads
+# so their shared state never splits into two module instances.
+keep_shared_id="acme.keep-shared"
+keep_shared_dir="$SCRATCH_HOME/.config/omarchy/plugins/$keep_shared_id"
+mkdir -p "$keep_shared_dir"
+cat >"$keep_shared_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$keep_shared_id",
+  "name": "Keep Shared",
+  "version": "1.0.0",
+  "kinds": ["service", "bar-widget"],
+  "keepLoaded": true,
+  "entryPoints": {"service": "Service.qml", "barWidget": "Widget.qml"},
+  "barWidget": {"defaultSection": "right"}
+}
+JSON
+cat >"$keep_shared_dir/SharedState.js" <<'JS'
+.pragma library
+var count = 0
+JS
+cat >"$keep_shared_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import "SharedState.js" as SharedState
+
+Item {
+  IpcHandler {
+    target: "acme-keep-shared-svc"
+
+    function bump(): string {
+      SharedState.count += 1
+      return String(SharedState.count)
+    }
+
+    function get(): string {
+      return String(SharedState.count)
+    }
+  }
+}
+QML
+cat >"$keep_shared_dir/Widget.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+import "SharedState.js" as SharedState
+
+Item {
+  implicitWidth: 16
+  implicitHeight: 16
+
+  IpcHandler {
+    target: "acme-keep-shared-widget"
+
+    function get(): string {
+      return String(SharedState.count)
+    }
+  }
+}
+QML
+scratch_ipc_quiet shell rescanPlugins >/dev/null
+keep_shared_listed=0
+for _ in {1..80}; do
+  if jq -e --arg id "$keep_shared_id" 'any(.[]; .id == $id)' \
+      <<<"$(scratch_ipc shell listPlugins 2>/dev/null || echo '[]')" >/dev/null 2>&1; then
+    keep_shared_listed=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while scanning keepLoaded shared-state fixture"
+  sleep 0.1
+done
+(( keep_shared_listed )) || fail_with_log "rescan discovered keepLoaded shared-state fixture"
+[[ $(scratch_ipc shell enablePlugin "$keep_shared_id" '{}') == "ok" ]] ||
+  fail_with_log "keepLoaded shared-state fixture could not be enabled"
+keep_shared_ready=0
+for _ in {1..80}; do
+  if [[ $(scratch_ipc acme-keep-shared-svc get 2>/dev/null || true) == "0" ]] &&
+     [[ $(scratch_ipc acme-keep-shared-widget get 2>/dev/null || true) == "0" ]]; then
+    keep_shared_ready=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while mounting keepLoaded shared-state fixture"
+  sleep 0.1
+done
+(( keep_shared_ready )) || fail_with_log "keepLoaded shared-state service and widget mounted"
+[[ $(scratch_ipc acme-keep-shared-svc bump) == "1" ]] || fail_with_log "keepLoaded shared-state bump 1 failed"
+[[ $(scratch_ipc acme-keep-shared-svc bump) == "2" ]] || fail_with_log "keepLoaded shared-state bump 2 failed"
+[[ $(scratch_ipc acme-keep-shared-widget get) == "2" ]] ||
+  fail_with_log "keepLoaded widget initially shares pragma library state with service"
+keep_shared_alias_root="${XDG_RUNTIME_DIR:-$SCRATCH_DIR}/omarchy-plugin-reload-$SCRATCH_PID"
+keep_shared_prev_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+keep_shared_reloaded=0
+for _ in {1..80}; do
+  keep_shared_cur_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+  if [[ -n $keep_shared_cur_alias && $keep_shared_cur_alias != "$keep_shared_prev_alias" ]] &&
+     { [[ -z $keep_shared_prev_alias ]] || [[ ! -e $keep_shared_prev_alias ]]; }; then
+    keep_shared_reloaded=1
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while waiting for reload generation bump"
+  sleep 0.1
+done
+(( keep_shared_reloaded )) || fail_with_log "reloadPlugins advanced the reload alias generation"
+keep_shared_after=""
+for _ in {1..80}; do
+  svc_val=$(scratch_ipc acme-keep-shared-svc get 2>/dev/null || true)
+  wid_val=$(scratch_ipc acme-keep-shared-widget get 2>/dev/null || true)
+  if [[ -n $svc_val && -n $wid_val ]]; then
+    keep_shared_after="$svc_val:$wid_val"
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while checking keepLoaded shared state after reload"
+  sleep 0.1
+done
+[[ $keep_shared_after == "2:2" ]] ||
+  fail_with_log "keepLoaded service and bar widget keep shared pragma library state across reload (got '$keep_shared_after')"
+pass "keepLoaded service and bar widget keep shared pragma library state across reload"
+scratch_ipc_quiet shell setPluginEnabled "$keep_shared_id" false >/dev/null
+
 [[ $(scratch_ipc shell setPluginEnabled "$media_clone_id" true) == "ok" ]] ||
   fail_with_log "media clone fixture could not be enabled"
 clone_widget_probe=""

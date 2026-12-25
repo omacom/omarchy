@@ -122,6 +122,10 @@ else
   fi
 fi
 
+# A reload before validation ends would run code that may be rolled back.
+# The shell holds plugin reloads until this process exits.
+omarchy-shell -q shell holdPluginReloads "$$"
+
 rc=0
 for id in "${targets[@]}"; do
   update_one "$id" || rc=1
