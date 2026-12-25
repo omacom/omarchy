@@ -8,9 +8,9 @@ Themes have a set of background images that you can pick between using `Super + 
 
 You can find even more themes on [the extra themes page](https://omarchy.org/themes/) or even [make your own theme](43-making-your-own-theme.md).
 
-### Overhauls
+### Makeovers
 
-An overhaul goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one under _Appearance > Overhaul_:
+A makeover goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one under _Appearance > Makeover_:
 
 - _Omarchy 95_ has a taskbar, a Start button and gray slabs on teal. No reboot required.
 - _Omiga Workbench_ has four colors, and you'll like them.
@@ -19,11 +19,11 @@ An overhaul goes further than a theme and turns your whole desktop into another 
 
 They're homages rather than copies, so everything is drawn from scratch and a few things aren't quite as you remember them. Try typing your password wrong.
 
-Windows float while an overhaul is on, and have a titlebar you can drag. Your hotkeys keep working.
+Windows float while a makeover is on, and have a titlebar you can drag. Your hotkeys keep working.
 
-_Appearance > Overhaul > Off_ brings back everything as you had it. So does picking another theme, which then stays. Changes you make to the bar or dock during an overhaul aren't kept.
+_Appearance > Makeover > Off_ brings back everything as you had it. So does picking another theme, which then stays. Changes you make to the bar or dock during a makeover aren't kept.
 
-You can also run `omarchy overhaul list`, `omarchy overhaul set "Omarchy 95"` and `omarchy overhaul off`.
+You can also run `omarchy makeover list`, `omarchy makeover set "Omarchy 95"` and `omarchy makeover off`.
 
 ### Mouse cursors
 

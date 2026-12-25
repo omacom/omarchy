@@ -1,29 +1,29 @@
 #!/bin/bash
 
 # omarchy:summary=Turn the whole desktop into another computer, and back
-# omarchy:group=overhaul
-# omarchy:subcommand=list — List the overhauls there are
-# omarchy:subcommand=current — Print the overhaul in use, or nothing
-# omarchy:subcommand=set <name> — Apply an overhaul
-# omarchy:subcommand=off — Leave the overhaul and bring back what was there before it
-# omarchy:examples=omarchy overhaul list | omarchy overhaul set "Omarchy 95" | omarchy overhaul off
+# omarchy:group=makeover
+# omarchy:subcommand=list — List the makeovers there are
+# omarchy:subcommand=current — Print the makeover in use, or nothing
+# omarchy:subcommand=set <name> — Apply a makeover
+# omarchy:subcommand=off — Leave the makeover and bring back what was there before it
+# omarchy:examples=omarchy makeover list | omarchy makeover set "Omarchy 95" | omarchy makeover off
 
-# An overhaul is a folder in overhauls/ whose overhaul.json names a theme, an
+# A makeover is a folder in makeovers/ whose makeover.json names a theme, an
 # icon set, a cursor set and a screensaver, each of which can also be picked on
 # its own, and says how the bar, the dock and the desktop are laid out. Setting
-# one first keeps what it is about to replace, once: going from one overhaul to
-# another keeps the desktop from before the first. docs/overhauls.md has more.
+# one first keeps what it is about to replace, once: going from one makeover to
+# another keeps the desktop from before the first. docs/makeovers.md has more.
 
 set -uo pipefail
 
 source omarchy-shell-config
 
 CURRENT="$HOME/.local/state/omarchy/current"
-ACTIVE="$CURRENT/overhaul"
-STATE="$HOME/.local/state/omarchy/overhaul"
+ACTIVE="$CURRENT/makeover"
+STATE="$HOME/.local/state/omarchy/makeover"
 BEFORE="$STATE/before.json"
 LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
-FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-overhaul"
+FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-makeover"
 
 current() {
   local name
@@ -60,7 +60,7 @@ restore_layouts() {
   return 0
 }
 
-# Everything an overhaul replaces, as it is now.
+# Everything a makeover replaces, as it is now.
 snapshot() {
   jq -n \
     --arg theme "$(cat "$CURRENT/theme.name" 2>/dev/null)" \
@@ -74,7 +74,7 @@ snapshot() {
       shell: ($shell[0] | {bar, dock, desktop})}'
 }
 
-# The parts of shell.json an overhaul lays out, all in one write. Pinned apps
+# The parts of shell.json a makeover lays out, all in one write. Pinned apps
 # stay the user's own.
 lay_out() {
   commit "$NORMALIZE | \$parts[0] as \$p | .dock.pinned? as \$pinned
@@ -89,42 +89,42 @@ pick_screensaver() {
   printf '%s\n' "$1" | write "$CURRENT/screensaver.name"
 }
 
-# A font an overhaul letters the shell with is there only while it is in use.
+# A font a makeover letters the shell with is there only while it is in use.
 link_fonts() {
   rm -rf "$FONTS"
-  if [[ -n ${1:-} && -d $OMARCHY_PATH/overhauls/$1/fonts ]]; then
+  if [[ -n ${1:-} && -d $OMARCHY_PATH/makeovers/$1/fonts ]]; then
     mkdir -p "$FONTS"
-    ln -s "$OMARCHY_PATH/overhauls/$1/fonts"/*.ttf "$FONTS/"
+    ln -s "$OMARCHY_PATH/makeovers/$1/fonts"/*.ttf "$FONTS/"
   fi
   fc-cache "$(dirname "$FONTS")" 2>/dev/null || true
 }
 
 # The login screen is the machine's, so writing its skin takes the grant in
-# etc/sudoers.d/omarchy-overhaul-login. Without it the login screen stays as it is.
+# etc/sudoers.d/omarchy-makeover-login. Without it the login screen stays as it is.
 skin_login() {
-  if [[ -d /usr/share/omarchy/overhauls ]]; then
-    sudo -n /usr/bin/omarchy-overhaul-set-login "${1:-none}" 2>/dev/null ||
+  if [[ -d /usr/share/omarchy/makeovers ]]; then
+    sudo -n /usr/bin/omarchy-makeover-set-login "${1:-none}" 2>/dev/null ||
       echo "The login screen keeps its look: it takes an administrator to change." >&2
   fi
 }
 
 cmd_list() {
-  jq -r '.name' "$OMARCHY_PATH"/overhauls/*/overhaul.json
+  jq -r '.name' "$OMARCHY_PATH"/makeovers/*/makeover.json
 }
 
 cmd_current() {
   local name
   name=$(current)
-  [[ -z $name ]] || jq -r '.name' "$OMARCHY_PATH/overhauls/$name/overhaul.json" 2>/dev/null || echo "$name"
+  [[ -z $name ]] || jq -r '.name' "$OMARCHY_PATH/makeovers/$name/makeover.json" 2>/dev/null || echo "$name"
 }
 
 cmd_set() {
-  local name file overhaul
+  local name file makeover
   name=$(tr '[:upper:] ' '[:lower:]-' <<<"${1:-}")
-  file="$OMARCHY_PATH/overhauls/$name/overhaul.json"
+  file="$OMARCHY_PATH/makeovers/$name/makeover.json"
 
   if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! -f $file ]]; then
-    fail "no overhaul called '${1:-}'; omarchy overhaul list names them"
+    fail "no makeover called '${1:-}'; omarchy makeover list names them"
   fi
 
   # A snapshot still here is of a desktop that has yet to come back.
@@ -133,25 +133,25 @@ cmd_set() {
     [[ -s $BEFORE ]] || fail "could not keep the desktop as it is, so nothing was changed"
   fi
 
-  overhaul=$(<"$file")
+  makeover=$(<"$file")
   link_fonts "$name"
   printf '%s\n' "$name" | write "$ACTIVE"
 
   # The theme goes first, as the icons and cursors are drawn in its colors.
-  omarchy-theme-set "$(jq -r .theme <<<"$overhaul")"
-  lay_out "$overhaul"
-  omarchy-icons-set "$(jq -r .icons <<<"$overhaul")"
-  omarchy-cursors set "$(jq -r .cursors <<<"$overhaul")"
-  pick_screensaver "$(jq -r .screensaver <<<"$overhaul")"
-  omarchy-hyprland-workspace-layout-default "$(jq -r .workspaces <<<"$overhaul")" --quiet
+  omarchy-theme-set "$(jq -r .theme <<<"$makeover")"
+  lay_out "$makeover"
+  omarchy-icons-set "$(jq -r .icons <<<"$makeover")"
+  omarchy-cursors set "$(jq -r .cursors <<<"$makeover")"
+  pick_screensaver "$(jq -r .screensaver <<<"$makeover")"
+  omarchy-hyprland-workspace-layout-default "$(jq -r .workspaces <<<"$makeover")" --quiet
   skin_login "$name"
-  omarchy-notification-send -u low "$(jq -r .greeting.title <<<"$overhaul")" "$(jq -r .greeting.body <<<"$overhaul")" >/dev/null 2>&1
+  omarchy-notification-send -u low "$(jq -r .greeting.title <<<"$makeover")" "$(jq -r .greeting.body <<<"$makeover")" >/dev/null 2>&1
   return 0
 }
 
 # --keep-theme is omarchy-theme-set's: picking another theme leaves the
-# overhaul, and that theme is the one to keep. Only the snapshot is needed, not
-# the overhaul itself, and it is kept until everything in it is back. What has
+# makeover, and that theme is the one to keep. Only the snapshot is needed, not
+# the makeover itself, and it is kept until everything in it is back. What has
 # been removed since is not waited for, as it may never be.
 cmd_off() {
   local name before theme background icons cursors error lost=()
@@ -159,22 +159,22 @@ cmd_off() {
   name=$(current)
   if [[ -z $name && ! -s $BEFORE ]]; then
     rm -f "$ACTIVE"
-    echo "No overhaul is in use."
+    echo "No makeover is in use."
     return
   fi
   before=$(cat "$BEFORE" 2>/dev/null)
-  jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the overhaul is missing from $BEFORE"
+  jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the makeover is missing from $BEFORE"
 
   # The picked theme is what to come back to from here on, however many tries or
-  # other overhauls it takes.
+  # other makeovers it takes.
   if [[ ${1:-} == "--keep-theme" ]]; then
     before=$(jq --arg theme "$(cat "$CURRENT/theme.name")" --arg background "$(readlink "$CURRENT/background")" \
       '.theme = $theme | .background = $background' <<<"$before") && printf '%s\n' "$before" | write "$BEFORE" ||
-      fail "could not keep the theme that was picked, so the overhaul's other pieces are still in use"
+      fail "could not keep the theme that was picked, so the makeover's other pieces are still in use"
   fi
 
-  # Gone first, or setting the theme would leave the overhaul a second time.
-  rm -f "$ACTIVE" || fail "could not leave the overhaul, so nothing was changed"
+  # Gone first, or setting the theme would leave the makeover a second time.
+  rm -f "$ACTIVE" || fail "could not leave the makeover, so nothing was changed"
   (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
 
   theme=$(jq -r .theme <<<"$before")
@@ -215,23 +215,23 @@ cmd_off() {
 
   if (( ${#lost[@]} > 0 )); then
     [[ -z $name ]] || printf '%s\n' "$name" | write "$ACTIVE"
-    fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy overhaul off can be run again"
+    fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy makeover off can be run again"
   fi
 
   link_fonts
   skin_login none
   rm -f "$BEFORE"
-  omarchy-notification-send -u low "$(omarchy-i18n overhaul.off)" >/dev/null 2>&1
+  omarchy-notification-send -u low "$(omarchy-i18n makeover.off)" >/dev/null 2>&1
   return 0
 }
 
 # One change at a time: a set that overlapped an off would snapshot a desktop
 # half restored. flock keeps the lock to itself, so nothing started here holds it.
-if [[ ${1:-} == "set" || ${1:-} == "off" ]] && [[ -z ${OMARCHY_OVERHAUL_LOCKED:-} ]]; then
+if [[ ${1:-} == "set" || ${1:-} == "off" ]] && [[ -z ${OMARCHY_MAKEOVER_LOCKED:-} ]]; then
   mkdir -p "$STATE"
-  OMARCHY_OVERHAUL_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
+  OMARCHY_MAKEOVER_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
 fi
-unset OMARCHY_OVERHAUL_LOCKED
+unset OMARCHY_MAKEOVER_LOCKED
 
 case ${1:-} in
 list) cmd_list ;;
@@ -239,7 +239,7 @@ current) cmd_current ;;
 set) cmd_set "${2:-}" ;;
 off) cmd_off "${2:-}" ;;
 *)
-  echo "Usage: omarchy overhaul <list|current|set <name>|off>" >&2
+  echo "Usage: omarchy makeover <list|current|set <name>|off>" >&2
   exit 1
   ;;
 esac

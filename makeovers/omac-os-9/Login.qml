@@ -4,7 +4,7 @@ import QtQuick
 //
 // Drawn by the login screen (default/splash/ui/Splash.qml) and the lock screen
 // (shell/plugins/lock/LockView.qml), which take the keys and check the password
-// themselves. This is told only what to show. docs/overhauls.md has the contract.
+// themselves. This is told only what to show. docs/makeovers.md has the contract.
 Item {
   id: root
 

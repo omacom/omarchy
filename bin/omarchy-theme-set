@@ -647,11 +647,11 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   fi
   run_parallel "${visible_theme_commands[@]}"
 
-  # An overhaul is its theme and all that goes with it, so another theme leaves
+  # A makeover is its theme and all that goes with it, so another theme leaves
   # it: the bar, icons and the rest from before it come back around this one.
-  overhaul=$(cat "$HOME/.local/state/omarchy/current/overhaul" 2>/dev/null)
-  if [[ -n $overhaul && $(jq -r .theme "$OMARCHY_PATH/overhauls/$overhaul/overhaul.json" 2>/dev/null) != "$THEME_NAME" ]]; then
-    omarchy-overhaul off --keep-theme
+  makeover=$(cat "$HOME/.local/state/omarchy/current/makeover" 2>/dev/null)
+  if [[ -n $makeover && $(jq -r .theme "$OMARCHY_PATH/makeovers/$makeover/makeover.json" 2>/dev/null) != "$THEME_NAME" ]]; then
+    omarchy-makeover off --keep-theme
   fi
 
   # A switch from the theme picker, the menu or a script returns once what is

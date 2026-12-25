@@ -6,7 +6,7 @@ import QtQuick.Window
 // render thread, so no code runs per frame.
 //
 // The colors are in the sprites rather than from the theme: this one belongs to
-// the Omac OS 9 overhaul, whose folders were this lavender.
+// the Omac OS 9 makeover, whose folders were this lavender.
 Rectangle {
   id: root
 

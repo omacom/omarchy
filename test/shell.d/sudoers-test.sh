@@ -21,7 +21,7 @@ declare -A expected=(
   [omarchy-dns]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-dns Cloudflare, /usr/bin/omarchy-dns Google, /usr/bin/omarchy-dns AliDNS, /usr/bin/omarchy-dns DHCP'
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
   [omarchy-network-speedtest]='%wheel ALL=(root) NOPASSWD: /usr/bin/iw ^dev [A-Za-z0-9_][A-Za-z0-9_.-]* scan abort$'
-  [omarchy-overhaul-login]="%wheel ALL=(root) NOPASSWD: $(for name in omarchy-95 omiga-workbench omac-os-9 omac-os-x none; do printf '%s/usr/bin/omarchy-overhaul-set-login %s' "${separator:-}" "$name"; separator=', '; done)"
+  [omarchy-makeover-login]="%wheel ALL=(root) NOPASSWD: $(for name in omarchy-95 omiga-workbench omac-os-9 omac-os-x none; do printf '%s/usr/bin/omarchy-makeover-set-login %s' "${separator:-}" "$name"; separator=', '; done)"
   [omarchy-passwd-tries]='Defaults passwd_tries=10'
   [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'

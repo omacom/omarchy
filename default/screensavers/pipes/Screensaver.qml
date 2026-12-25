@@ -8,7 +8,7 @@ import QtQuick.Window
 // pipe turns next, about three times a second.
 //
 // The colors are the sixteen a VGA card had rather than the theme's: this one
-// belongs to the Omarchy 95 overhaul.
+// belongs to the Omarchy 95 makeover.
 Rectangle {
   id: root
 

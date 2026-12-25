@@ -4,7 +4,7 @@ import QtQuick
 // them, at half size since they are soft, and no code runs per frame.
 //
 // The blues are fixed rather than the theme's: this one belongs to the Omac OS X
-// overhaul, and is the color of its buttons.
+// makeover, and is the color of its buttons.
 Rectangle {
   id: root
 

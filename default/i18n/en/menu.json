@@ -82,10 +82,10 @@
   "learn.community": {
     "label": "Community"
   },
-  "appearance.overhaul": {
-    "label": "Overhaul"
+  "appearance.makeover": {
+    "label": "Makeover"
   },
-  "appearance.overhaul.off": {
+  "appearance.makeover.off": {
     "label": "Back to Omarchy"
   },
   "appearance.theme": {

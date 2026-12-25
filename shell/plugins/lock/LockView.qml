@@ -31,27 +31,27 @@ Item {
   property bool syncingPasswordText: false
   property bool viewReady: false
 
-  // The overhaul in use draws the lock as it does the login screen. The field
+  // The makeover in use draws the lock as it does the login screen. The field
   // here stays, unseen, and takes the keys. One that won't load leaves the
   // lock as it always was.
   // Read once here and then set by the handlers below, as text() still holds
   // what a file that went away said.
-  property string overhaul: overhaulNamed(overhaulFile.text())
+  property string makeover: makeoverNamed(makeoverFile.text())
   readonly property bool skinned: skin.status === Loader.Ready
 
-  function overhaulNamed(text) {
+  function makeoverNamed(text) {
     var name = String(text || "").trim()
     return /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : ""
   }
 
   FileView {
-    id: overhaulFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/overhaul"
+    id: makeoverFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/makeover"
     blockLoading: true
     watchChanges: true
     printErrors: false
-    onLoaded: root.overhaul = root.overhaulNamed(text())
-    onLoadFailed: root.overhaul = ""
+    onLoaded: root.makeover = root.makeoverNamed(text())
+    onLoadFailed: root.makeover = ""
     onFileChanged: reload()
   }
 
@@ -298,7 +298,7 @@ Item {
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
-        // An overhaul hides the field, and the icon still has to be seen.
+        // A makeover hides the field, and the icon still has to be seen.
         parent: root.skinned ? skinnedFingerprint : inputField
         textFormat: Text.PlainText
         anchors.right: parent.right
@@ -380,8 +380,8 @@ Item {
     Loader {
       id: skin
       anchors.fill: parent
-      active: root.overhaul !== ""
-      source: active ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/overhauls/" + root.overhaul + "/Login.qml") : ""
+      active: root.makeover !== ""
+      source: active ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/makeovers/" + root.makeover + "/Login.qml") : ""
 
       Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }
       Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }
@@ -399,9 +399,9 @@ Item {
         when: root.skinned
         property: "labels"
         value: ({
-          title: Commons.I18n.t("overhaulLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
-          user: Commons.I18n.t("overhaulLogin.user"), password: Commons.I18n.t("overhaulLogin.password"),
-          ok: Commons.I18n.t("overhaulLogin.ok"), request: Commons.I18n.t("overhaulLogin.request"),
+          title: Commons.I18n.t("makeoverLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
+          user: Commons.I18n.t("makeoverLogin.user"), password: Commons.I18n.t("makeoverLogin.password"),
+          ok: Commons.I18n.t("makeoverLogin.ok"), request: Commons.I18n.t("makeoverLogin.request"),
           checking: Commons.I18n.t("lock.checking")
         })
       }

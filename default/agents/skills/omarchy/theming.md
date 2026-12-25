@@ -109,13 +109,13 @@ omarchy screensaver remove <name>
 omarchy screensaver update
 ```
 
-## Overhauls
+## Makeovers
 
-An overhaul sets the theme, icons, cursors, screensaver, bar, dock, desktop icons, lock screen and login screen together, as a send-up of an old computer. Leaving one, or picking another theme, brings back what was there before, so changes made to the bar or dock during one are lost.
+A makeover sets the theme, icons, cursors, screensaver, bar, dock, desktop icons, lock screen and login screen together, as a send-up of an old computer. Leaving one, or picking another theme, brings back what was there before, so changes made to the bar or dock during one are lost.
 
 ```bash
-omarchy overhaul list
-omarchy overhaul current
-omarchy overhaul set "Omarchy 95"
-omarchy overhaul off
+omarchy makeover list
+omarchy makeover current
+omarchy makeover set "Omarchy 95"
+omarchy makeover off
 ```

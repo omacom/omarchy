@@ -43,13 +43,13 @@ ShellRoot {
 
   readonly property var colors: theme.colors
 
-  // Which overhaul's Login.qml draws the screen, as omarchy-overhaul-set-login
+  // Which makeover's Login.qml draws the screen, as omarchy-makeover-set-login
   // writes it. Only a name is read, and only the package's own are loaded.
   readonly property string skin: /^[a-z0-9][a-z0-9-]*$/.test(skinFile.text().trim()) ? skinFile.text().trim() : ""
 
   FileView {
     id: skinFile
-    path: "/var/lib/omarchy/login/overhaul"
+    path: "/var/lib/omarchy/login/makeover"
     blockLoading: true
     printErrors: false
   }

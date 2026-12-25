@@ -19,7 +19,7 @@ PanelWindow {
   readonly property var colors: shell.colors
   readonly property Password password: shell.password
   readonly property Layouts layouts: shell.layouts
-  // The overhaul the login screen is drawn as (greeter.qml), once its drawing
+  // The makeover the login screen is drawn as (greeter.qml), once its drawing
   // has loaded. One that won't load leaves the screen as it always was.
   readonly property bool skinned: skin.status === Loader.Ready
 
@@ -174,7 +174,7 @@ PanelWindow {
     id: skin
     anchors.fill: parent
     active: (window.shell.skin ?? "") !== ""
-    source: active ? "file:///usr/share/omarchy/overhauls/" + window.shell.skin + "/Login.qml" : ""
+    source: active ? "file:///usr/share/omarchy/makeovers/" + window.shell.skin + "/Login.qml" : ""
 
     Binding { target: skin.item; when: window.skinned; property: "user"; value: window.shell.user ?? "" }
     Binding { target: skin.item; when: window.skinned; property: "length"; value: [...window.password.text].length }
