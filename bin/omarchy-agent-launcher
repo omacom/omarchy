@@ -15,7 +15,7 @@ agent=${1:?Usage: omarchy-agent-launcher <agent>}
 entry="omarchy-agent-$agent.desktop"
 applications="$HOME/.local/share/applications"
 
-omarchy-agent-desktop "$agent" >/dev/null && exit 0
+omarchy-agent-app-id "$agent" >/dev/null && exit 0
 
 if [[ $agent =~ ^[a-z0-9-]+$ && -f $OMARCHY_PATH/default/applications/$entry ]]; then
   # A launcher that couldn't be written fails, so the migration adding one

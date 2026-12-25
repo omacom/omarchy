@@ -304,9 +304,9 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
-  function openApps() {
+  function openApps(search) {
     if (root.shell) root.shell.hide("omarchy.menu")
-    appGrid.open()
+    appGrid.open(search)
   }
 
   function closeApps() {
@@ -451,6 +451,8 @@ Item {
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
     function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    // Opens the grid with a search already typed in.
+    function searchApps(query: string): void { root.openApps(query) }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and

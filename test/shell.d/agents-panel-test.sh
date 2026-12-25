@@ -859,14 +859,14 @@ assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay
 assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
   'an only account is keyed as main')
 
-// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
-  'GUI launch delegates to omarchy-agent --gui')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
+  'GUI launch delegates to omarchy-agent-desktop')
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
-  'multi-account GUI launch forwards --account to omarchy-agent')
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
 // accounts and providers on gui; make prompts and CLI-only providers change nothing.

@@ -1305,6 +1305,17 @@ pass "any account can be removed, the primary handing its role on"
   kill "$desktop_holder" 2>/dev/null || true
   wait "$desktop_holder" 2>/dev/null || true
 
+  # Claude's real process joins its command line into one string.
+  (exec -a "claude-desktop --user-data-dir=$accounts/claude/.desktop/work" sleep 30) &
+  desktop_holder=$!
+  sleep 0.2
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account is refused while its desktop app has a joined command line"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
   # Renaming pins the desktop profile and migrates per-account launch mode keys.
   # Promoting Day to primary keeps its own isolated desktop profile intact and
   # never deletes or overwrites ~/.config/Claude.

@@ -125,7 +125,7 @@ install_launcher() {
 pin_desktop() {
   local id
   # An API key has no app of its own; OpenCode only runs it.
-  if [[ -z $key_provider ]] && id=$(omarchy-agent-desktop "$provider"); then
+  if [[ -z $key_provider ]] && id=$(omarchy-agent-app-id "$provider"); then
     omarchy-dock pin "$id" >/dev/null 2>&1 || true
   fi
 }
