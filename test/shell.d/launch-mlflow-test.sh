@@ -25,6 +25,10 @@ touch "$fixture/local%20runs?phase#1/0/meta.yaml"
 bash "$ROOT/bin/omarchy-launch-mlflow" "$fixture/local%20runs?phase#1" >/dev/null
 mapfile -d '' -t args <"$TRACE"
 [[ ${args[2]} == "file://$fixture/local%2520runs%3Fphase%231" ]] || fail "legacy folder names survive URI decoding"
+mkdir -p "$fixture/résultats/mlruns/0"
+touch "$fixture/résultats/mlruns/0/meta.yaml"
+LC_ALL=C bash "$ROOT/bin/omarchy-launch-mlflow" "$fixture/résultats/mlruns" >/dev/null ||
+  fail "a legacy store under a non-ASCII path is accepted in the C locale"
 pass "MLflow uses the selected local store for tracking and registry without an artifact proxy"
 
 printf 'SQLite format 3\0' >"$fixture/experiment data.db"

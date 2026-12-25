@@ -39,7 +39,8 @@ done
 [[ -n $store && -e $store ]] || { echo "Choose an existing local MLflow database or mlruns directory" >&2; exit 1; }
 if [[ -d $store ]]; then
   # MLflow creates .trash/ and models/ in whatever folder it is given.
-  if [[ ! -d $store/.trash ]] && ! compgen -G "$(printf '%q' "$store")/*/meta.yaml" >/dev/null; then
+  experiments=("$store"/*/meta.yaml)
+  if [[ ! -d $store/.trash && ! -e ${experiments[0]} ]]; then
     echo "That folder doesn't look like an mlruns store (no .trash or */meta.yaml)" >&2
     exit 1
   fi
