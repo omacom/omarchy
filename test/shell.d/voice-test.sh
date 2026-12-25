@@ -90,7 +90,7 @@ import urllib.error
 from unittest.mock import patch
 
 from omarchy_voice import destructive
-from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, parse_sink_inputs, pcm_rms, resolve_hardware_sink
+from omarchy_voice.audio import AudioDucker, normalize_utterance_pcm, pcm_rms, resolve_hardware_sink
 from omarchy_voice.brain import (
   BrainUnavailable,
   DefaultAgentBrain,
@@ -1156,35 +1156,52 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
-sample_si = """Sink Input #43
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
-\t\tmedia.name = "Laptop Speakers"
-Sink Input #999
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 52428 / 80% / -1.94 dB
-\t\tapplication.name = "PipeWire ALSA [cliamp]"
-\t\tmedia.name = "ALSA Playback"
-Sink Input #1001
-\tMute: no
-\tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omavoice"
-"""
-parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
-duck_cmds = []
-def fake_pactl(cmd):
-  duck_cmds.append(cmd)
-  if cmd[:2] == ["pactl", "list"]:
-    return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
-  return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
-assert ducker.start() == 1
-assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
-assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
-ducker.stop()
-assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
+# --- AudioDucker: caps background streams and leaves mixer volume alone ---
+streams = [
+  {"object.serial": "43", "media.name": "Laptop Speakers"},
+  {"object.serial": "999", "application.name": "PipeWire ALSA [cliamp]"},
+  {"object.serial": "1001", "application.name": "Omavoice"},
+]
+caps = {"43": 10.0, "999": 3.0, "1001": 10.0}
+cookie = 1
+
+def visit_streams(visit):
+  for props in streams:
+    serial = props["object.serial"]
+
+    def set_cap(value):
+      caps[serial] = round(value, 6)
+      return True
+
+    visit(cookie, props, caps[serial], set_cap)
+  return True
+
+listed_streams = [
+  {"index": int(props["object.serial"]), "properties": props, "volume": {"left": {"value": 65536}}}
+  for props in streams
+]
+listing = subprocess.CompletedProcess([], 0, stdout=json.dumps(listed_streams))
+with patch("omarchy_voice.audio._visit_playback_streams", visit_streams), \
+     patch("omarchy_voice.audio.subprocess.run", return_value=listing) as pactl:
+  ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, watch_new=False)
+  initial_caps = caps.copy()
+  assert ducker.start() == 1
+  assert pactl.call_args.args[0] == ["pactl", "--format=json", "list", "sink-inputs"]
+  assert abs(caps["999"] - 0.12 ** 1.5) < 1e-6
+  assert caps["43"] == initial_caps["43"] and caps["1001"] == initial_caps["1001"]
+  ducker.stop()
+  assert caps == initial_caps
+
+  assert ducker.start() == 1
+  recovery = AudioDucker(state_dir=tmp / "duck", watch_new=False)
+  recovery.restore_stale()
+  assert caps == initial_caps
+
+  assert recovery.start() == 1
+  cookie += 1  # A new PipeWire server can reuse a stream serial.
+  new_stream_cap = caps["999"]
+  AudioDucker(state_dir=tmp / "duck", watch_new=False).restore_stale()
+  assert caps["999"] == new_stream_cap
 
 # --- Voice preset persistence (woman / man) ---
 old_xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
