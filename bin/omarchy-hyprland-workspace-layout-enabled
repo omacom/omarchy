@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=List or check the enabled workspace layouts
+# omarchy:args=[dwindle|floating|scrolling]
+
+IFS=, read -r -a configured <<<"${OMARCHY_WORKSPACE_LAYOUTS:-dwindle,floating,scrolling}"
+enabled=()
+declare -A seen=()
+
+for layout in "${configured[@]}"; do
+  case $layout in
+    dwindle|floating|scrolling) ;;
+    *)
+      echo "omarchy-hyprland-workspace-layout-enabled: unknown layout: $layout" >&2
+      exit 1
+      ;;
+  esac
+
+  if [[ -z ${seen[$layout]:-} ]]; then
+    enabled+=("$layout")
+    seen[$layout]=1
+  fi
+done
+
+if (( ${#enabled[@]} == 0 )); then
+  echo "omarchy-hyprland-workspace-layout-enabled: configure at least one layout in OMARCHY_WORKSPACE_LAYOUTS" >&2
+  exit 1
+fi
+
+if (( $# == 0 )); then
+  printf '%s\n' "${enabled[@]}"
+elif (( $# == 1 )); then
+  [[ -n ${seen[$1]:-} ]]
+else
+  echo "Usage: omarchy-hyprland-workspace-layout-enabled [dwindle|floating|scrolling]" >&2
+  exit 2
+fi

@@ -19,10 +19,25 @@ MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )); then
   MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
 
-  if [[ -z $MODE && -f $MODES_DIR/default.lua ]]; then
-    MODE=$(omarchy-hyprland-workspace-layout-default)
+  if [[ -n $MODE ]] && omarchy-hyprland-workspace-layout-enabled "$MODE"; then
+    echo "$MODE"
+    exit 0
+  fi
+
+  if [[ -f $MODES_DIR/default.lua ]]; then
+    echo "$(omarchy-hyprland-workspace-layout-default)"
+    exit 0
   fi
 fi
 
-MODE=${MODE:-$TILED_LAYOUT}
+if [[ -n $MODE ]] && omarchy-hyprland-workspace-layout-enabled "$MODE"; then
+  echo "$MODE"
+  exit 0
+fi
+
+if ! omarchy-hyprland-workspace-layout-enabled "$TILED_LAYOUT"; then
+  TILED_LAYOUT=$(omarchy-hyprland-workspace-layout-default)
+fi
+
+MODE=${TILED_LAYOUT:-dwindle}
 echo "${MODE:-dwindle}"

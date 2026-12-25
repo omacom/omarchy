@@ -298,6 +298,15 @@
         "install/hardware/**",
         "migrations/**"
       ]
+    },
+    {
+      "path": "docs/workspace-layouts.md",
+      "description": "Configuring the available workspace layouts, startup behavior, and session option",
+      "scope": [
+        "bin/omarchy-hyprland-workspace-layout-*",
+        "default/hypr/workspace-layouts.lua",
+        "default/hypr/workspace-layout-options.lua"
+      ]
     }
   ]
 }

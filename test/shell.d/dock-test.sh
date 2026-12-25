@@ -14,6 +14,10 @@ trap 'rm -rf "$TMPDIR"' EXIT
 ROOT="$ROOT" run_node_test <<'JS'
 const dock = requireFromRoot('shell/plugins/dock/DockModel.js')
 
+assertDeepEqual(dock.enabledLayouts(undefined), ['dwindle', 'floating', 'scrolling'], 'dock offers all layouts by default')
+assertDeepEqual(dock.enabledLayouts(' scrolling,scrolling,invalid '), ['scrolling'], 'dock only offers configured layouts')
+assertDeepEqual(dock.enabledLayouts('invalid'), ['dwindle', 'floating', 'scrolling'], 'dock keeps its defaults for an invalid configuration')
+
 assertEqual(dock.normalizePosition('left'), 'left', 'dock accepts a valid position')
 assertEqual(dock.normalizePosition(' Top '), 'top', 'dock reads a position loosely')
 assertEqual(dock.normalizePosition('diagonal'), 'bottom', 'dock falls back to the bottom')
