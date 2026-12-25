@@ -44,6 +44,8 @@ local floating_ready = false
 local set_up_floating
 local cascade = 0
 local open_rules = 0
+-- Workspace changes that must wait for a window to leave fullscreen.
+local pending_float = {}
 
 local function set_floating(window, floating)
   hl.dispatch(hl.dsp.window.float({ action = floating and "on" or "off", window = window }))
@@ -190,13 +192,16 @@ local function float_for_mode(windows)
 
   for _, window in ipairs(windows) do
     set_on_floating_workspace(window, true)
-
-    if not window.floating and (window.fullscreen or 0) == 0 then
-      set_claimed(window, true)
-      table.insert(claiming, {
-        window = window,
-        spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
-      })
+    if not window.floating then
+      if (window.fullscreen or 0) == 0 then
+        set_claimed(window, true)
+        table.insert(claiming, {
+          window = window,
+          spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+        })
+      elseif window.address then
+        pending_float[window.address] = true
+      end
     end
   end
 
@@ -360,6 +365,10 @@ local function arrange(windows, workspace)
   local mine = claimed()
 
   for _, window in ipairs(windows) do
+    if window.address then
+      pending_float[window.address] = nil
+    end
+
     local id = tonumber(workspace and workspace.id or (window.workspace and window.workspace.id))
 
     if id and id >= 1 then
@@ -390,6 +399,12 @@ local function watch()
     arrange({ window })
   end)
 
+  hl.on("window.close", function(window)
+    if window.address then
+      pending_float[window.address] = nil
+    end
+  end)
+
   -- A move is still being committed when this fires, and changing the window's
   -- floating state underneath it loses the move. Let it land first.
   hl.on("window.move_to_workspace", function(window, workspace)
@@ -398,11 +413,13 @@ local function watch()
     end, { type = "oneshot", timeout = 1 })
   end)
 
-  -- A fullscreen window is left as it is, so it is arranged once it comes back
-  -- out: a tiled one leaving fullscreen on a floating workspace floats then.
+  -- Wait until both fullscreen and maximized modes are off before completing
+  -- a pending float. Windows tiled by hand have no pending change.
   hl.on("window.fullscreen", function(window)
     hl.timer(function()
-      arrange({ window })
+      if (window.fullscreen or 0) == 0 and (pending_float[window.address] or window.floating) then
+        arrange({ window })
+      end
     end, { type = "oneshot", timeout = 1 })
   end)
 end

@@ -478,12 +478,15 @@ fi
 pass "turning floating off gives back what it floated, but not what is on the scratchpad"
 
 # A tiled window that was fullscreen when its workspace started floating is
-# left as it is, and floats once it comes out of fullscreen.
+# left as it is, and floats once it leaves both fullscreen and maximized modes.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"
 if ! run_lua '
 local video = window("0x1", 1, { fullscreen = 2 })
 require("default.hypr.workspace-layouts")
 assert(not video.floating, "a fullscreen window was floated")
+video.fullscreen = 1
+state().subscriptions["window.fullscreen"][1](video)
+assert(not video.floating, "a maximized window was floated")
 video.fullscreen = 0
 state().subscriptions["window.fullscreen"][1](video)
 assert(video.floating and has_tag(video, "omarchy-mode-floated"), "a window leaving fullscreen on a floating workspace stayed tiled")
@@ -491,6 +494,22 @@ assert(video.floating and has_tag(video, "omarchy-mode-floated"), "a window leav
   fail "a window leaving fullscreen on a floating workspace floats"
 fi
 pass "a window leaving fullscreen on a floating workspace floats"
+
+# A window tiled by hand on a floating workspace has no workspace change behind
+# it, so fullscreen hands it back tiled.
+if ! run_lua '
+local terminal = window("0x1", 1, { floating = true })
+require("default.hypr.workspace-layouts")
+terminal.floating = false
+terminal.fullscreen = 2
+state().subscriptions["window.fullscreen"][1](terminal)
+terminal.fullscreen = 0
+state().subscriptions["window.fullscreen"][1](terminal)
+assert(not terminal.floating, "a window tiled by hand was floated again after fullscreen")
+'; then
+  fail "a window tiled by hand keeps its tiling across fullscreen"
+fi
+pass "a window tiled by hand keeps its tiling across fullscreen"
 
 # A window opening on a floating workspace floats from its first frame through
 # a window rule, which tags it the way rules do, with a trailing "*". The mode
