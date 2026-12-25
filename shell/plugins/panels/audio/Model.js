@@ -47,8 +47,9 @@ function rowSnapshot(list) {
 
 // tr is an optional translate(key, english) from the QML side (I18n.t);
 // without it the English text stands, which is what the Node tests assert.
-function outputVolumeName(volume, muted, tr) {
+function outputVolumeName(volume, muted, tr, inputUnmuted) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
+  if (muted && inputUnmuted) return t("audio.level.outputMuted", "Output muted")
   if (muted) return t("audio.level.muted", "Muted")
   var p = Math.round(volume * 100)
   if (p === 0) return t("audio.level.silenced", "Silenced")
