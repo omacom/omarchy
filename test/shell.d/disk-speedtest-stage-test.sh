@@ -133,7 +133,7 @@ pass "disk speedtest emits ordered stage rates and stops when staging finishes"
 # duration. The worker must observe the transition before doing any I/O.
 (
   eval "$(sed -n '/^run_phase() {$/,/^}$/p' "$ROOT/bin/omarchy-disk-speedtest")"
-  test_files=(synthetic)
+  test_fds=(synthetic)
   worker_pids=()
   phase_seconds=0
   parallel=0

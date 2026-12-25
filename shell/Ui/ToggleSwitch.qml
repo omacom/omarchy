@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // Bare on/off switch: a track with a sliding knob and no label. This is the
 // switch `Toggle` parks at the end of its labeled row, factored out so panel
@@ -29,6 +30,9 @@ Item {
 
   property bool checked: false
   property bool busy: false
+  // The knob is placed by x, so a mirrored (right-to-left) layout throws it
+  // toward the left when on.
+  readonly property bool mirrored: LayoutMirroring.enabled
 
   // Off when the surrounding row owns the click, as in `Toggle`.
   property bool interactive: true
@@ -40,8 +44,8 @@ Item {
   property bool cursorRing: interactive
   property int cursorPad: Style.space(6)
   property bool rounded: Style.cornerRadius > 0
-  property color foreground: Color.foreground
-  property color accent: Color.accent
+  property color foreground: Commons.Color.foreground
+  property color accent: Commons.Color.accent
 
   signal toggled()
   signal hovered(bool isHovered)
@@ -57,8 +61,14 @@ Item {
   // already above its floor, so nothing about the normal switch changes.
   property int trackHeight: Math.max(22, Math.round(Style.spacing.controlHeight * 0.55))
   property int trackWidth: Math.round(trackHeight * 1.9)
-  property int knobSize: Math.max(6, Math.round(trackHeight * 0.72))
-  property int knobInset: Math.max(1, Math.round((trackHeight - knobSize) / 2))
+  // Derive knobSize from trackHeight - 2 * knobInset so top/bottom/left/right
+  // gaps are always exact integers and the knob never touches the track border
+  // at compact header sizes (e.g. 12–14px trackHeight).
+  property int knobInset: Math.max(
+    Math.ceil(Math.max(track.borderTop, 1)) + 1,
+    Math.round((trackHeight - Math.round(trackHeight * 0.72)) / 2)
+  )
+  property int knobSize: Math.max(4, trackHeight - knobInset * 2)
 
   readonly property int _pad: cursorRing ? cursorPad : 0
 
@@ -90,8 +100,8 @@ Item {
       width: root.knobSize
       height: root.knobSize
       radius: root.rounded ? height / 2 : 0
-      x: root.checked ? track.width - width - root.knobInset : root.knobInset
-      anchors.verticalCenter: parent.verticalCenter
+      x: root.checked !== root.mirrored ? track.width - width - root.knobInset : root.knobInset
+      y: root.knobInset
       color: root.checked ? Style.selectedStateColor(root.foreground, root.accent) : Qt.darker(root.foreground, 1.25)
 
       Behavior on x { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
