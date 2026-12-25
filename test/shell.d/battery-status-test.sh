@@ -553,6 +553,18 @@ touch "$hwdb_dir/driver-rejects"
 rm "$hwdb_dir/driver-rejects"
 pass "omarchy-battery-limit trusts the kernel threshold over UPower's enabled flag"
 
+# Dell firmware ignores the thresholds, which stay in sysfs, outside the Custom charge type.
+printf '80\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+for charge_types in off:'[Trickle] Fast Standard Adaptive Custom' on:'Trickle Fast Standard Adaptive [Custom]' on:'Fast [Standard]'; do
+  want=${charge_types%%:*}
+  printf '%s\n' "${charge_types#*:}" >"$hwdb_dir/power/BAT1/charge_types"
+  [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "$want" ]] || fail "battery-limit is $want with charge types ${charge_types#*:}"
+  types_out=$(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-status" --shell)
+  grep -Fx "limit_state"$'\t'"$want" <<<"$types_out" >/dev/null || fail "battery-status limit is $want with charge types ${charge_types#*:}" "$types_out"
+done
+rm "$hwdb_dir/power/BAT1/charge_types"
+pass "the charge limit counts as off while the battery's charge type ignores it"
+
 # Firmware-only limits have no sysfs threshold, so UPower's flag stands in.
 rm "$hwdb_dir/power/BAT1/charge_control_end_threshold"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
