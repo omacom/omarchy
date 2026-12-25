@@ -20,6 +20,14 @@ Panel {
   property string activeChargeLimit: ""
   property string focusRow: "profile"
   property string chargeLimitError: ""
+  // Empty until read, and on machines without a lid or with sleep turned off.
+  property string lidAction: ""
+  property bool lidSuspendWanted: false
+  // A change went through, and logind's answer to it is still being read.
+  property bool lidSettling: false
+  property string lidError: ""
+  readonly property bool lidSupported: lidAction !== ""
+  readonly property bool lidSuspends: lidProc.running || lidSettling ? lidSuspendWanted : Model.lidActionSleeps(lidAction)
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
@@ -60,7 +68,8 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      lidSupported
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
@@ -73,6 +82,10 @@ Panel {
     }
     if (focusRow === "topup" && showTopUpButton) {
       toggleTopUpOnce()
+      return
+    }
+    if (focusRow === "lid" && lidSupported) {
+      toggleLidSuspend()
       return
     }
     if (profileIndex < 0 || profileIndex >= profiles.length) return
@@ -255,7 +268,7 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    if (next.limit_supported !== "1" && (focusRow === "limit" || focusRow === "topup")) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
@@ -305,6 +318,14 @@ Panel {
     setChargeLimit(toppingUpOnce ? "on" : "once")
   }
 
+  function toggleLidSuspend() {
+    if (lidProc.running || lidStatusProc.running || lidSettling || !lidSupported) return
+    lidError = ""
+    lidSuspendWanted = !lidSuspends
+    lidProc.command = ["omarchy-system-lid-on-ac", lidSuspendWanted ? "suspend" : "default"]
+    lidProc.running = true
+  }
+
   function togglePercentage() {
     root.settings = Object.assign({}, root.settings, { showPercentage: !root.showPercentage })
     if (root.bar && root.bar.shell) root.bar.shell.updateEntryInline(root.moduleName, root.settings)
@@ -334,6 +355,10 @@ Panel {
       if (batteryService && batteryService.activePowerProfile)
         syncActiveProfile(batteryService.activePowerProfile)
       chargeLimitError = ""
+      if (!lidProc.running) {
+        lidError = ""
+        lidStatusProc.running = true
+      }
       refresh()
       var idx = profiles.indexOf(activeProfile)
       profileIndex = idx >= 0 ? idx : 0
@@ -416,6 +441,34 @@ Panel {
     }
   }
 
+  Process {
+    id: lidStatusProc
+    command: ["bash", "-c", "omarchy-hw-laptop && ! omarchy-sleep-disabled && omarchy-system-lid-on-ac status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        root.lidAction = text.trim()
+        // Another logind setting can outrank the change, or still ask for
+        // sleep once Omarchy's own is gone.
+        if (root.lidSettling && Model.lidActionSleeps(root.lidAction) !== root.lidSuspendWanted)
+          root.lidError = Commons.I18n.t("power.lidSuspendFailed")
+        root.lidSettling = false
+        if (!root.lidSupported && root.focusRow === "lid") root.focusRow = "profile"
+      }
+    }
+  }
+
+  Process {
+    id: lidProc
+    onExited: function(exitCode) {
+      // pkexec's 126 is the password dialog dismissed: a change of mind, not a
+      // failure.
+      if (exitCode === 0) root.lidSettling = true
+      else if (exitCode !== 126) root.lidError = Commons.I18n.t("power.lidSuspendFailed")
+      lidStatusProc.running = true
+    }
+  }
+
   Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
 
   // Rotate the status phrase while the panel is open and we're in a
@@ -481,6 +534,8 @@ Panel {
     owner: root
     bar: root.bar
     open: root.opened && root.batteryPresent
+    // The password dialog needs the keyboard while a lid change waits on it.
+    yielding: lidProc.running
     focusTarget: panel.loadedContent
     contentWidth: panel.fittedContentWidth(Style.space(380))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
@@ -972,6 +1027,68 @@ Panel {
           Text {
             visible: root.chargeLimitError !== ""
             text: root.chargeLimitError
+            textFormat: Text.PlainText
+            color: Commons.Color.urgent
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            elide: Text.ElideRight
+            width: parent.width
+          }
+        }
+
+        // ---------- Laptop lid: suspend on close when plugged in ----------
+        PanelSeparator {
+          visible: root.lidSupported
+          foreground: root.bar.foreground
+        }
+
+        Column {
+          visible: root.lidSupported
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.lid")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Item {
+            width: parent.width
+            implicitHeight: lidLabel.implicitHeight
+
+            InfoLabel {
+              id: lidLabel
+              text: Commons.I18n.t("power.lidSuspendOnAc")
+              elide: Text.ElideRight
+              anchors.left: parent.left
+              anchors.right: lidSwitch.left
+              anchors.rightMargin: Style.space(8)
+            }
+
+            ToggleSwitch {
+              id: lidSwitch
+              checked: root.lidSuspends
+              busy: lidProc.running
+              trackHeight: Math.round(lidLabel.font.pixelSize * 1.2)
+              cursorPad: Style.space(3)
+              hasCursor: root.cursorActive && root.focusRow === "lid"
+              foreground: root.bar.foreground
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              onHovered: function(h) {
+                if (h) {
+                  root.cursorActive = true
+                  root.focusRow = "lid"
+                }
+              }
+              onToggled: root.toggleLidSuspend()
+            }
+          }
+
+          Text {
+            visible: root.lidError !== ""
+            text: root.lidError
             textFormat: Text.PlainText
             color: Commons.Color.urgent
             font.family: root.bar.fontFamily

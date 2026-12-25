@@ -252,6 +252,7 @@
   "layout.workspaceScrollingUnsaved": "Workspace layout set to scrolling but could not be saved",
   "layout.workspaceTiling": "Workspace layout set to tiling",
   "layout.workspaceTilingUnsaved": "Workspace layout set to tiling but could not be saved",
+  "lid.onAcReason": "Changing what closing the lid does needs your permission",
   "hibernate.wifiCancelledTitle": "Hibernation cancelled",
   "hibernate.wifiCancelledBody": "The Wi-Fi driver could not be unloaded, and waking with it loaded can hang this Mac. Try again in a moment.",
   "lock.didNotLock": "Screen did not lock before suspend",

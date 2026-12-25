@@ -174,3 +174,108 @@ run_lid_open
 [[ ${calls[0]:-} == "omarchy-hyprland-monitor-clamshell" && ${calls[*]} != *omarchy-shell* && ${calls[*]} != *omarchy-system-wake* ]] ||
   fail "replayed lid-open while closed reconciles displays without waking" "calls: ${calls[*]}"
 pass "replayed lid-open while closed reconciles displays without waking"
+
+# Exercise the public command with scratch paths and simulated sudo. A real
+# logind reload is unsafe on the machine running the test.
+setup_scenario policy 0 1
+policy="$scenario_dir/omarchy-system-lid-on-ac"
+dropin_dir="$scenario_dir/logind.conf.d"
+dropin="$dropin_dir/40-omarchy-lid-on-ac.conf"
+sed -e "s|^dropin_dir=.*|dropin_dir=$dropin_dir|" \
+  -e "s|>/run/omarchy-lid-on-ac.lock|>$scenario_dir/lid-on-ac.lock|" \
+  -e "s|elevated=(/usr/bin/omarchy-system-lid-on-ac |elevated=($policy |" \
+  -e 's/(( EUID == 0 ))/[[ ${TEST_LID_AS_ROOT:-0} == "1" ]]/' \
+  -e 's|^  export PATH=/usr/bin$|  :|' \
+  "$ROOT/bin/omarchy-system-lid-on-ac" >"$policy"
+if grep -Eq '/etc/systemd/logind\.conf\.d|/run/omarchy-lid-on-ac\.lock|PATH=|/usr/bin/' "$policy"; then
+  fail "the lid policy test redirects all system paths before executing"
+fi
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+[[ $1 == "--" && $2 == "$POLICY_COMMAND" && $# == 3 ]] || exit 2
+printf 'sudo %s\n' "$3" >>"$CALL_LOG"
+TEST_LID_AS_ROOT=1 exec "$2" "$3"
+SH
+cat >"$mock_bin/pkexec" <<'SH'
+#!/bin/bash
+[[ $1 == "$POLICY_COMMAND" && $# == 2 ]] || exit 2
+printf 'pkexec %s\n' "$2" >>"$CALL_LOG"
+(( ${PKEXEC_EXIT:-0} == 0 )) || exit "$PKEXEC_EXIT"
+TEST_LID_AS_ROOT=1 exec "$1" "$2"
+SH
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$mock_bin/systemctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$CALL_LOG"
+[[ $* == "reload systemd-logind" && ${RELOAD_FAIL:-0} != "1" ]]
+SH
+cat >"$mock_bin/busctl" <<'SH'
+#!/bin/bash
+case ${@: -1} in
+  HandleLidSwitchExternalPower) printf '{"type":"s","data":"%s"}\n' "${LOGIND_ACTION-ignore}" ;;
+  HandleLidSwitch) printf '{"type":"s","data":"hibernate"}\n' ;;
+  *) exit 2 ;;
+esac
+SH
+chmod +x "$policy" "$mock_bin"/{sudo,pkexec,omarchy-shell,systemctl,busctl}
+
+run_policy() {
+  CALL_LOG="$call_log" POLICY_COMMAND="$policy" TEST_LID_AS_ROOT=0 PATH="$mock_bin:$PATH" "$policy" "$@" </dev/null
+}
+
+[[ $(run_policy status) == "ignore" && ! -s $call_log ]] || fail "status reads logind without sudo"
+pass "status reads logind without sudo"
+[[ $(LOGIND_ACTION= run_policy status) == "hibernate" ]] || fail "status follows the ordinary lid action when the AC action is unset"
+pass "status reports the ordinary lid action when the AC action is unset"
+
+mkdir -p "$dropin_dir"
+cat >"$dropin" <<'EOF'
+[Login]
+HandleLidSwitchExternalPower=hibernate
+EOF
+cp "$dropin" "$scenario_dir/original"
+for action in suspend default; do
+  if run_policy "$action" >"$scenario_dir/output" 2>&1; then
+    fail "the $action action refuses a drop-in it does not own"
+  fi
+  cmp -s "$dropin" "$scenario_dir/original" || fail "the $action action preserves the existing drop-in"
+done
+[[ $(<"$call_log") == $'pkexec suspend\npkexec default' ]] || fail "a foreign drop-in does not trigger a reload"
+pass "a foreign drop-in is preserved and logind is left alone"
+
+rm -f "$dropin"
+: >"$call_log"
+status=0
+PKEXEC_EXIT=126 run_policy suspend >"$scenario_dir/output" 2>&1 || status=$?
+[[ $status == 126 && ! -e $dropin && $(<"$call_log") == "pkexec suspend" ]] ||
+  fail "a dismissed password dialog changes nothing and reports 126" "status: $status"
+pass "a dismissed password dialog changes nothing and reports 126"
+
+: >"$call_log"
+LOGIND_ACTION=suspend CALL_LOG="$call_log" POLICY_COMMAND="$policy" PATH="$mock_bin:$PATH" \
+  script -qec "$policy suspend" /dev/null </dev/null >"$scenario_dir/output"
+[[ -f $dropin && $(<"$call_log") == $'sudo suspend\nreload systemd-logind' ]] ||
+  fail "a terminal asks through sudo" "calls: $(<"$call_log")"
+pass "a terminal asks through sudo"
+
+: >"$call_log"
+run_policy default >"$scenario_dir/output"
+[[ ! -e $dropin && $(<"$call_log") == $'pkexec default\nreload systemd-logind' ]] ||
+  fail "default removes the override and reloads logind" "calls: $(<"$call_log")"
+pass "default removes the override and reloads logind"
+if LOGIND_ACTION=hibernate run_policy suspend >"$scenario_dir/output" 2>&1; then
+  fail "a later logind drop-in must not produce a false success"
+fi
+[[ $(<"$scenario_dir/output") == *"Active lid action on external power: hibernate"* ]] ||
+  fail "the command reports the effective action when overridden"
+pass "suspend reports a later drop-in that overrode the choice"
+
+if RELOAD_FAIL=1 run_policy default >"$scenario_dir/output" 2>&1; then
+  fail "a failed reload must not produce a false success"
+fi
+[[ ! -e $dropin && $(<"$scenario_dir/output") == *"Reboot to apply it"* ]] ||
+  fail "the persisted reset and necessary reboot are reported"
+pass "a failed reload reports the persisted change without restarting logind"

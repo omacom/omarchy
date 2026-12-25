@@ -174,10 +174,17 @@ function formatStandbyRemaining(batteryInfo, tr, fmt) {
   return t("power.durationDaysHours", "%1d %2h").replace("%1", f(days)).replace("%2", f(remHours))
 }
 
-function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount) {
+// omarchy-system-lid-on-ac status answers with logind's action, which an
+// administrator may have set to another kind of sleep.
+function lidActionSleeps(action) {
+  return ["suspend", "hibernate", "hybrid-sleep", "suspend-then-hibernate", "sleep"].indexOf(action) >= 0
+}
+
+function moveFocus(focusRow, profileIndex, dx, dy, hasLimit, hasTopUp, profileCount, hasLid) {
   var rows = []
   if (hasLimit) rows.push("limit")
   if (hasLimit && hasTopUp) rows.push("topup")
+  if (hasLid) rows.push("lid")
   rows.push("profile")
 
   var rowIdx = rows.indexOf(focusRow)
@@ -259,6 +266,7 @@ if (typeof module !== "undefined") {
     formatSleepTooltip: formatSleepTooltip,
     formatStandbyRemaining: formatStandbyRemaining,
     isLowS0ix: isLowS0ix,
+    lidActionSleeps: lidActionSleeps,
     moveFocus: moveFocus,
     usageChart: usageChart
   }

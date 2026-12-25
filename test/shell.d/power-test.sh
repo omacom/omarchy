@@ -132,6 +132,12 @@ assertDeepEqual(
   { focusRow: 'profile', profileIndex: 1 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
 )
+assertDeepEqual(
+  power.moveFocus('profile', 1, 0, -1, false, false, 3, true),
+  { focusRow: 'lid', profileIndex: 1 },
+  'power reaches the lid switch by keyboard without a charge limit'
+)
+assert(power.lidActionSleeps('suspend-then-hibernate') && !power.lidActionSleeps('ignore') && !power.lidActionSleeps('lock'), 'power shows the lid switch on only for actions that sleep')
 const hour = 3600
 const now = 500 * hour + 120
 const chart = power.usageChart({
