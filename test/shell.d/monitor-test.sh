@@ -93,6 +93,46 @@ assertDeepEqual(
   'monitor offers no rates when none is faster than 60Hz'
 )
 
+// A 4K display that defaulted to 30Hz while offering 60Hz exposes the active
+// rate and 60Hz without pulling in unrelated sub-60Hz modes, then hides the
+// row again once running at 60Hz.
+const fourK = ['3840x2160@30.00Hz', '3840x2160@60.00Hz', '3840x2160@59.94Hz', '3840x2160@50.00Hz', '3840x2160@24.00Hz']
+assertDeepEqual(
+  monitor.refreshOptions(fourK, 3840, 2160, 30),
+  [{ label: '30', rate: '30' }, { label: '60', rate: '60' }],
+  'monitor offers 60Hz alongside an active sub-60Hz rate'
+)
+assertDeepEqual(
+  monitor.refreshOptions(fourK, 3840, 2160, 60),
+  [],
+  'monitor hides rates once the 4K display is running at 60Hz'
+)
+assertDeepEqual(
+  monitor.refreshOptions(fourK, 3840, 2160, 59.94),
+  [],
+  'monitor treats 59.94Hz as 60Hz and hides rates when nothing faster is available'
+)
+assertDeepEqual(
+  monitor.refreshOptions(['3840x2160@29.97Hz', '3840x2160@59.94Hz'], 3840, 2160, 29.97003),
+  [{ label: '30', rate: '29.97' }, { label: '60', rate: '59.94' }],
+  'monitor preserves exact fractional rates for active sub-60Hz and 59.94Hz modes'
+)
+assertDeepEqual(
+  monitor.refreshOptions(['3840x2160@30.00Hz', '3840x2160@29.97Hz'], 3840, 2160, 30),
+  [],
+  'monitor hides rates on a single-rate 30Hz display'
+)
+assertDeepEqual(
+  monitor.refreshOptions(gaming, 2560, 1440, 50),
+  [{ label: '50', rate: '50' }, { label: '60', rate: '60' }, { label: '120', rate: '120' }, { label: '144', rate: '143.98' }],
+  'monitor includes an active sub-60Hz rate alongside 60Hz+ rates'
+)
+assertDeepEqual(
+  monitor.refreshOptions(['3840x2160@60.00Hz'], 3840, 2160, 30),
+  [{ label: '60', rate: '60' }],
+  'monitor still offers 60Hz when an active sub-60Hz rate is not advertised'
+)
+
 assertEqual(monitor.displayTitle({ name: 'eDP-1', make: 'LG Display', model: '0x0804' }), 'Built-in Display', 'monitor names the built-in panel by what it is')
 assertEqual(monitor.displayTitle({ name: 'DP-1', make: 'Apple Computer Inc', model: 'ProDisplayXDR' }), 'ProDisplayXDR', 'monitor names an external display by its model')
 assertEqual(monitor.displayTitle({ name: 'HDMI-A-1', make: 'Dell Inc.', model: '0x40F3' }), 'Dell Inc.', 'monitor falls back to the make when the model is a code')
@@ -244,4 +284,42 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+// Panel segments must pass the active display refresh rate into refreshOptions
+// so a 4K display running at 30Hz surfaces the 30/60 refresh pills and marks 30Hz active.
+const segmentsMatch = panelSource.match(/^  readonly property var segments:\s*\{([\s\S]*?)\n  \}/m)
+assert(segmentsMatch, 'Panel.qml defines segments')
+const refreshActiveMatch = panelSource.match(/component RefreshPill:[\s\S]*?^\s+active:\s*(.+)$/m)
+assert(refreshActiveMatch, 'RefreshPill defines an active expression')
+const panelScope = {
+  Model: monitor,
+  Commons: { I18n: { t: (k) => k, formatNumber: (v) => String(v) } },
+  scalePresets: ['1', '1.25', '1.6', '2', '3', '4'],
+  displays: [
+    {
+      name: 'DP-1',
+      model: 'Samsung',
+      enabled: true,
+      focused: true,
+      width: 3840,
+      height: 2160,
+      scale: 2,
+      refreshRate: 30.0,
+      availableModes: ['3840x2160@30.00Hz', '3840x2160@60.00Hz', '1920x1080@60.00Hz'],
+    },
+  ],
+}
+vm.createContext(panelScope)
+const builtSegments = vm.runInContext(`(function() {${segmentsMatch[1]}\n})()`, panelScope)
+assertDeepEqual(
+  builtSegments[0].refreshes,
+  [{ label: '30', rate: '30' }, { label: '60', rate: '60' }],
+  'panel segments expose 30Hz and 60Hz refresh options for a 4K display running at 30Hz'
+)
+panelScope.root = { current: builtSegments[0] }
+const activeFlags = builtSegments[0].refreshes.map((option) => {
+  panelScope.option = option
+  return vm.runInContext(refreshActiveMatch[1], panelScope)
+})
+assertDeepEqual(activeFlags, [true, false], 'RefreshPill highlights 30Hz as active and leaves 60Hz selectable')
 JS
