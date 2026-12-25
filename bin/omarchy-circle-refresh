@@ -53,6 +53,7 @@ if (( MERGE_STDIN )); then
 fi
 
 circle_change '.' || true
+circle_say_farewell >/dev/null || true
 circle_update_refresh_timer
 
 # Where the machine that added this one found it, for one that has no other address

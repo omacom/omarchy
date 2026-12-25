@@ -145,12 +145,16 @@ fi
 SSH_CFG_HOST=""
 SSH_CFG_USER=""
 SSH_CFG_PORT=""
+SSH_CFG_ALIAS=""
+SSH_CFG_KNOWN_HOSTS=("$HOME/.ssh/known_hosts")
 if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
   while read -r opt val; do
     case "$opt" in
     hostname) SSH_CFG_HOST="${val%.}" ;;
     user) SSH_CFG_USER="$val" ;;
     port) SSH_CFG_PORT="$val" ;;
+    hostkeyalias) SSH_CFG_ALIAS="$val" ;;
+    userknownhostsfile) read -ra SSH_CFG_KNOWN_HOSTS <<<"$val" ;;
     esac
   done <<<"$ssh_g"
 fi
@@ -277,13 +281,21 @@ while known_peer=$(known_peer_at_address) && [[ -n $known_peer ]]; do
     exit 1
   fi
 done
-for host in "$RAW_HOST" "$CONNECT_ADDR"; do
-  user_pin=$(circle_conflicting_user_pin "$host" "$SSH_PORT" "$SCANNED_HOST_KEY" "$CONNECT_ADDR")
-  if [[ -n $user_pin ]]; then
-    refuse_changed_key "$host" "$user_pin"
-    echo "Your ~/.ssh/known_hosts has another key for it. If you know why it changed, run 'ssh-keygen -R $host' first." >&2
-    exit 1
-  fi
+# Under an alias, ssh knows a machine by just that.
+pin_names=("$SSH_CFG_ALIAS")
+if [[ -z $SSH_CFG_ALIAS ]]; then
+  pin_names=("$RAW_HOST" "$CONNECT_ADDR")
+  [[ $SSH_PORT == "22" ]] || pin_names=("[$RAW_HOST]:$SSH_PORT" "[$CONNECT_ADDR]:$SSH_PORT")
+fi
+for pin_name in "${pin_names[@]}"; do
+  for pin_file in "${SSH_CFG_KNOWN_HOSTS[@]}"; do
+    user_pin=$(circle_conflicting_user_pin "$pin_file" "$pin_name" "$SSH_PORT" "$SCANNED_HOST_KEY" "$CONNECT_ADDR")
+    if [[ -n $user_pin ]]; then
+      refuse_changed_key "$pin_name" "$user_pin"
+      echo "Your $pin_file has another key for it. If you know why it changed, run 'ssh-keygen -R \"$pin_name\" -f \"$pin_file\"' first." >&2
+      exit 1
+    fi
+  done
 done
 
 # A machine that's already here keeps its name unless you give it another.
@@ -571,7 +583,7 @@ if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet s
   # succeeds, and hold the lock so cleanup can use the current roster.
   if ! circle_peer_authorized "$SLUG" "$PEER_PUBKEY"; then
     staged_authorization=1
-    printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG"
+    printf '%s\n' "$PEER_PUBKEY" | "$OMARCHY_PATH/bin/omarchy-security-ssh-authorize" replace-tag --tag "circle:$SLUG" --options "$(circle_key_options "$PEER_PUBKEY")"
   fi
   if ! "$OMARCHY_PATH/bin/omarchy-security-sshd" --existing-keys; then
     echo "omarchy-circle-add: failed to enable local SSH server; run 'omarchy security sshd' so $SLUG can connect back." >&2
