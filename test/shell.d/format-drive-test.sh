@@ -188,4 +188,6 @@ SH
       fail "$command writes nothing to a drive that can't be unmounted" "$(cat "$SUDO_LOG")"
   done
   pass "format-drive and iso2sd unmount a drive before writing to it, or leave it alone"
+else
+  skip "format-drive and iso2sd: no block device for the unmount checks"
 fi
