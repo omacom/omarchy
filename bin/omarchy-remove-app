@@ -1,0 +1,25 @@
+#!/bin/bash
+
+# omarchy:summary=Uninstall an app without a terminal and say when it's gone
+# omarchy:args=<display-name> <command> [args...]
+# omarchy:hidden=true
+
+if (( $# < 2 )); then
+  echo "Usage: omarchy-remove-app <display-name> <command> [args...]" >&2
+  exit 1
+fi
+
+name=$1
+shift
+
+# This is the one notification, so a web app's removal doesn't send its own.
+output=$(OMARCHY_REMOVE_NOTIFY=false "$@" 2>&1 </dev/null)
+status=$?
+
+if (( status == 0 )); then
+  omarchy-notification-send -g 󰄬 "$(omarchy-i18n remove.done "$name")"
+elif (( status != 126 )); then # 126 is a dismissed password dialog
+  omarchy-notification-send -g 󰀦 "$(omarchy-i18n remove.failed "$name")" --body-text "$(tail -n 1 <<<"$output")"
+fi
+
+exit $status

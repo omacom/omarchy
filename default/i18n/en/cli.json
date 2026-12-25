@@ -370,6 +370,8 @@
   "reminder.title": "Reminder",
   "reminder.upcoming": "Upcoming reminders",
   "reminder.willRemindAt": "You'll be reminded at %1",
+  "remove.done": "%1 was uninstalled",
+  "remove.failed": "%1 wasn't uninstalled",
   "reset.confirmPassphrase": "Confirm your disk encryption passphrase to authorize the re-key.",
   "reset.eraseAccounts": "All user accounts and everything in /home",
   "reset.eraseIdentity": "Machine identity (network connections, host keys, machine-id)",

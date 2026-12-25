@@ -1,8 +1,31 @@
 #!/bin/bash
 
 # omarchy:summary=Remove all the named packages from the system if they're installed (otherwise ignore).
-# omarchy:args=<packages...>
+# omarchy:args=[--before <root-command>] [--after <root-command>] <packages...>
 # omarchy:requires-sudo=true
+
+# --before and --after run as root around the removal, so an app that needs more
+# than its packages taken out still asks for the password once.
+before=""
+after=""
+while [[ ${1:-} == "--before" || ${1:-} == "--after" ]]; do
+  if [[ $1 == "--before" ]]; then
+    before=$2
+  else
+    after=$2
+  fi
+  shift 2
+done
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  elif [[ -t 0 ]]; then
+    sudo "$@"
+  else
+    omarchy-sudo-prompt "$@"
+  fi
+}
 
 installed=()
 declare -A installed_exact=()
@@ -26,10 +49,12 @@ for pkg in "$@"; do
   fi
 done
 
-if (( ${#installed[@]} > 0 )); then
-  if (( EUID == 0 )); then
-    pacman -Rns --noconfirm "${installed[@]}"
-  else
-    sudo pacman -Rns --noconfirm "${installed[@]}"
+if [[ -n $before || -n $after ]]; then
+  remove=""
+  if (( ${#installed[@]} > 0 )); then
+    remove="pacman -Rns --noconfirm ${installed[*]@Q}"
   fi
+  as_root bash -c "set -e"$'\n'"$before"$'\n'"$remove"$'\n'"$after"
+elif (( ${#installed[@]} > 0 )); then
+  as_root pacman -Rns --noconfirm "${installed[@]}"
 fi

@@ -7,6 +7,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# Without a desktop, a removal with no terminal asks with sudo.
+unset WAYLAND_DISPLAY
+
 mock_path="$test_tmp/pkg-drop-bin"
 mkdir -p "$mock_path"
 
@@ -27,6 +30,7 @@ exit "${TEST_REMOVE_STATUS:-0}"
 EOF
 
 chmod +x "$mock_path/pacman" "$mock_path/sudo"
+mock_path="$mock_path:$ROOT/bin"
 
 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" \
   "$ROOT/bin/omarchy-pkg-drop" exact-package virtual-package provider-package exact-package
@@ -53,6 +57,31 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
   fail "failed package transaction must fail removal"
 fi
 pass "package removal propagates transaction failures"
+
+# With a desktop and no terminal, one dialog covers the removal and its cleanup.
+mkdir "$test_tmp/dialog-bin"
+printf '#!/bin/bash\necho asked >>"$TEST_TMP/asked"\nexec "$@"\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app || echo "pacman $*" >>"$TEST_TMP/order"\n' >"$test_tmp/dialog-bin/pacman"
+chmod +x "$test_tmp/dialog-bin"/*
+if (( EUID != 0 )); then
+  WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-drop" \
+    --before 'echo before >>"$TEST_TMP/order"' --after 'echo after >>"$TEST_TMP/order"' app gone </dev/null
+  [[ $(<"$test_tmp/asked") == asked && $(<"$test_tmp/order") == $'before\npacman -Rns --noconfirm app\nafter' ]] ||
+    fail "one password covers a removal and its cleanup" "$(<"$test_tmp/order")"
+  pass "one password covers a removal and its cleanup"
+fi
+
+# The menu's removals say how they went once, and nothing when dismissed.
+printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
+chmod +x "$test_tmp/dialog-bin"/*
+remove_app() { PATH="$test_tmp/dialog-bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-remove-app" "$@"; }
+remove_app "My App" true
+! remove_app "My App" bash -c 'exit 126' || fail "a dismissed removal keeps its status"
+! remove_app "My App" bash -c 'echo no; echo why; exit 1' || fail "a failed removal keeps its status"
+[[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == *"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == *"remove.failed My App --body-text why" ]] ||
+  fail "a removal sends one notification" "$(<"$test_tmp/cards")"
+pass "a removal sends one notification, and none when dismissed"
 
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
