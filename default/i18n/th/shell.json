@@ -449,6 +449,7 @@
   "menu.powerProfileBalanced": "สมดุล",
   "menu.powerProfilePerformance": "ประสิทธิภาพสูง",
   "menu.powerProfilePowerSaver": "ประหยัดพลังงาน",
+  "menu.screensaverTerminalEffects": "เอฟเฟกต์เทอร์มินัล",
   "menu.selectPrompt": "เลือก",
   "menu.selectedCount": {
     "other": "เลือกแล้ว %1"

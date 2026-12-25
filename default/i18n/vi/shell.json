@@ -449,6 +449,7 @@
   "menu.powerProfileBalanced": "cân bằng",
   "menu.powerProfilePerformance": "hiệu năng",
   "menu.powerProfilePowerSaver": "tiết kiệm pin",
+  "menu.screensaverTerminalEffects": "Hiệu ứng Terminal",
   "menu.selectPrompt": "Chọn",
   "menu.selectedCount": {
     "other": "%1 đã chọn"

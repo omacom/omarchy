@@ -461,6 +461,7 @@
   "menu.powerProfileBalanced": "tasapainotettu",
   "menu.powerProfilePerformance": "suorituskyky",
   "menu.powerProfilePowerSaver": "virransäästö",
+  "menu.screensaverTerminalEffects": "Päätteen tehosteet",
   "menu.selectPrompt": "Valitse",
   "menu.selectedCount": {
     "one": "%1 valittu",

@@ -461,6 +461,7 @@
   "menu.powerProfileBalanced": "Ausgewogen",
   "menu.powerProfilePerformance": "Leistung",
   "menu.powerProfilePowerSaver": "Energiesparend",
+  "menu.screensaverTerminalEffects": "Terminal-Effekte",
   "menu.selectPrompt": "Auswählen",
   "menu.selectedCount": {
     "one": "%1 ausgewählt",

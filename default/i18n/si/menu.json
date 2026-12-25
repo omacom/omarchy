@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "තිර ආරක්ෂකය"
+  },
+  "appearance.screensaver.install": {
+    "label": "ස්ථාපනය කරන්න"
+  },
+  "appearance.screensaver.update": {
+    "label": "යාවත්කාලීන කරන්න"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ඉවත් කරන්න"
   }
 }

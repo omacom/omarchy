@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "شاشة التوقف"
+  },
+  "appearance.screensaver.install": {
+    "label": "تثبيت"
+  },
+  "appearance.screensaver.update": {
+    "label": "تحديث"
+  },
+  "appearance.screensaver.remove": {
+    "label": "إزالة"
   }
 }
