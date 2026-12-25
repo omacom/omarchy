@@ -13,9 +13,6 @@ if [[ -z $name || -z $package || -z $family ]]; then
   exit 1
 fi
 
-printf -v install_message '%q' "Installing ${name}..."
-printf -v package_arg '%q' "$package"
-printf -v family_arg '%q' "$family"
-
-exec omarchy-launch-floating-terminal-with-presentation \
-  "echo ${install_message}; omarchy-pkg-add ${package_arg} && sleep 2 && omarchy-font-set ${family_arg}"
+# omarchy-install-progress runs one command, so this one installs and switches.
+install_and_set='omarchy-pkg-add-curated "$1" && sleep 2 && omarchy-font-set "$2"'
+exec omarchy-install-progress -- "$name" bash -c "$install_and_set" omarchy-install-font "$package" "$family"
