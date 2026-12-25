@@ -31,7 +31,7 @@ function siteNames(source) {
 }
 
 // What to look for, in order. A site comes first and its browser last, and a
-// site's names only as exact icon-theme names: a fuzzy desktop-entry match on
+// site's names only as exact icon names: a fuzzy desktop-entry match on
 // a domain label is how mail.google.com ends up wearing Google Contacts. The
 // hint of a browser notification always names the browser, so it waits too.
 // An anonymous sender (omarchy-action, notify-send) names no app: looked up,
@@ -48,6 +48,20 @@ function candidates(row) {
     themed: unique(themed.map(function(name) { return /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,255}$/.test(name) ? name : "" })),
     entries: unique(site.length ? [appIcon, app] : own)
   }
+}
+
+// Exact case-insensitive desktop entry Name= match, for apps like Claude or
+// Codex whose app name differs from their desktop file ID and StartupWMClass
+// (which DesktopEntries.heuristicLookup does not match).
+function entryByName(entries, name) {
+  var target = String(name || "").trim().toLowerCase()
+  if (!target || !entries) return null
+  for (var i = 0; i < entries.length; i++) {
+    var entry = entries[i]
+    if (entry && entry.icon && String(entry.name || "").trim().toLowerCase() === target)
+      return entry
+  }
+  return null
 }
 
 // A one-colour icon to tint with the theme's text colour, known by the
