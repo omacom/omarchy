@@ -143,6 +143,20 @@ QtObject {
     root._sync(true, "watch")
   }
 
+  // Drops and recreates every published shortcut so Quickshell's Variants
+  // rebuilds its GlobalShortcut registrations after a compositor drop.
+  function reregister() {
+    if (!root.path) return
+    root._clearConfirm()
+    var current = root.shortcuts
+    if (current.length > 0) root.shortcuts = []
+    // Republish the last good list even if the file can't be read right now.
+    Qt.callLater(function() {
+      root.shortcuts = current
+      root._syncPath()
+    })
+  }
+
   onPathChanged: {
     root._clearConfirm()
     root._exitRecovery()

@@ -2176,6 +2176,13 @@ ShellRoot {
       return "ok"
     }
 
+    // Rebuilds GlobalShortcut registrations if the compositor dropped them
+    // (for example after an s2idle suspend/resume cycle).
+    function reregisterShortcuts(): string {
+      shortcutList.reregister()
+      return "ok"
+    }
+
     // Named for the two-state toggle it once was; it now cycles the bar
     // background from clear to glassy to opaque and around.
     function toggleBarTransparency(): string {
