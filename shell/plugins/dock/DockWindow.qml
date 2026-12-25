@@ -834,7 +834,7 @@ PanelWindow {
     }
     Component.onCompleted: current.source = appIcon.source
 
-    Image {
+    ColorManagedImage {
       id: previous
       anchors.fill: parent
       sourceSize: current.sourceSize
@@ -844,7 +844,7 @@ PanelWindow {
       mipmap: true
     }
 
-    Image {
+    ColorManagedImage {
       id: current
       anchors.fill: parent
       sourceSize: Qt.size(window.iconSize * 2, window.iconSize * 2)

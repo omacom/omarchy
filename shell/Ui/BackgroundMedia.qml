@@ -38,7 +38,7 @@ Item {
   Component {
     id: imageComponent
 
-    Image {
+    ColorManagedImage {
       readonly property bool ready: status === Image.Ready
       readonly property bool failed: status === Image.Error
       source: !root.constrainDecode || root.decodeSize.width > 0 ? root.imageUrl : ""

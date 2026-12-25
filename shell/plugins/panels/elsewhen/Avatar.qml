@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import qs.Commons
 import qs.Commons as Commons
+import qs.Ui
 import "Model.js" as Model
 
 // One person on a row: their GitHub avatar when there is one, otherwise the
@@ -50,7 +51,7 @@ Item {
     }
   }
 
-  Image {
+  ColorManagedImage {
     id: picture
     anchors.fill: parent
     visible: false
