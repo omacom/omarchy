@@ -29,6 +29,7 @@ new_key() {
 self_key=$(new_key self)
 peer_key=$(new_key peer)
 host_key=$(new_key host)
+dual_host_key=$(new_key dual_host)
 cp "$test_dir/self" "$HOME/.ssh/id_ed25519"
 cp "$test_dir/self.pub" "$HOME/.ssh/id_ed25519.pub"
 chmod 600 "$HOME/.ssh/id_ed25519"
@@ -86,7 +87,10 @@ JSON
 STUB
 cat >"$test_dir/bin/ssh-keyscan" <<STUB
 #!/bin/bash
-echo "mock $host_key"
+case "\${!#}" in
+dual-box.local | 100.64.0.77) printf '%s %s\n' "\${!#}" "$dual_host_key" ;;
+*) printf '%s %s\n' "\${!#}" "$host_key" ;;
+esac
 STUB
 cat >"$test_dir/bin/ssh" <<STUB
 #!/bin/bash
@@ -157,6 +161,11 @@ grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables 
 grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
 grep -q -- "--register-peer" "$test_dir/register.log" || fail "sync on pushes local Device ID to ready peers"
 pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
+
+run_circle rename nyc-a2 tower >/dev/null
+grep -q "<device id=\"$peer_st_id\" name=\"tower\"" "$st_cfg" || fail "a renamed machine keeps syncing under its new name" "$(<"$st_cfg")"
+run_circle rename tower nyc-a2 >/dev/null
+pass "renaming a machine keeps it syncing"
 
 # Unenrolled peers are refused; enrolled peers register cleanly.
 if run_circle sync --register-peer desk "$peer2_st_id" 100.64.0.50 22737 >/dev/null 2>&1; then
