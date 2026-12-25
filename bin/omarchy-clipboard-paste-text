@@ -70,7 +70,7 @@ fi
 sleep 0.15
 
 # Universal paste presses SUPER + V's own action: Ctrl+Shift+V in terminals,
-# Ctrl+V everywhere else.
+# Shift+Insert in embedded terminals, Ctrl+V everywhere else.
 if [[ $use_universal == "true" ]]; then
   hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
 elif [[ $use_shift_insert == "true" ]]; then

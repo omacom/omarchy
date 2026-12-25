@@ -15,27 +15,13 @@ local function send_shortcut_once(mods, key)
   end
 end
 
--- Lean on the terminal tag from default/hypr/apps/terminals.lua so there's one
--- definition of what counts as a terminal. Dynamic tags carry a trailing "*".
-local function active_window_is_terminal()
-  local window = hl.get_active_window()
-  if not window then
-    return false
-  end
-
-  for _, tag in ipairs(window.tags or {}) do
-    if tag:gsub("%*$", "") == "terminal" then
-      return true
-    end
-  end
-
-  return false
-end
-
-local function universal_clipboard_shortcut(default_mods, default_key, terminal_mods, terminal_key)
+local function universal_clipboard_shortcut(default_mods, default_key, terminal_mods, terminal_key, embedded_mods, embedded_key)
   return function()
-    if active_window_is_terminal() then
+    local window = hl.get_active_window()
+    if window and o.has_tag(window, "terminal") then
       send_shortcut_once(terminal_mods, terminal_key)()
+    elseif window and o.has_tag(window, "embedded-terminal") then
+      send_shortcut_once(embedded_mods, embedded_key)()
     else
       send_shortcut_once(default_mods, default_key)()
     end
@@ -43,9 +29,9 @@ local function universal_clipboard_shortcut(default_mods, default_key, terminal_
 end
 
 o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
-o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C"))
+o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C", "CTRL", "Insert"))
 -- Scripts paste the same way with `hyprctl dispatch 'o.universal_paste'`.
-o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V")
+o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V", "SHIFT", "Insert")
 o.bind("SUPER + V", "Universal paste", o.universal_paste)
 o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))
 o.bind("SUPER + CTRL + V", "Clipboard manager", { panel = "omarchy.clipboard" })
