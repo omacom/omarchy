@@ -542,8 +542,12 @@ keyless_home="$test_dir/keyless"
 mkdir -p "$keyless_home/.ssh"
 HOME="$keyless_home" XDG_CONFIG_HOME="$keyless_home/.config" run_circle refresh
 [[ $(jq -r '.self.ssh_pubkey' "$keyless_home/.config/omarchy/circle.json") == "" ]] || fail "a machine can start without an SSH key"
+if HOME="$keyless_home" XDG_CONFIG_HOME="$keyless_home/.config" run_circle add nyc-a2 >/dev/null 2>"$test_dir/keyless.err"; then
+  fail "add refuses without an SSH key here"
+fi
+grep -q "no SSH key" "$test_dir/keyless.err" || fail "add explains the missing SSH key" "$(<"$test_dir/keyless.err")"
+# A private key is enough; its .pub file can be missing.
 cp "$test_dir/self" "$keyless_home/.ssh/id_ed25519"
-cp "$test_dir/self.pub" "$keyless_home/.ssh/id_ed25519.pub"
 late_roster=$(HOME="$keyless_home" XDG_CONFIG_HOME="$keyless_home/.config" run_circle refresh --merge <<<'{"version":1,"members":{}}')
 jq -e --arg pk "$self_key" 'any(.members[]; .ssh_pubkey == $pk)' <<<"$late_roster" >/dev/null ||
   fail "a later SSH key is shared with the Circle" "$late_roster"
