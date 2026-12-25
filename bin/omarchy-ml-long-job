@@ -12,6 +12,8 @@ busy() {
     return
   fi
   if omarchy-cmd-present nvidia-smi; then
+    # A suspended card has no compute process, and asking would wake it.
+    ! omarchy-hw-nvidia-suspended || return 1
     local apps
     apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
     [[ -n ${apps//[[:space:]]/} ]]

@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Succeed when every NVIDIA GPU is runtime suspended
+# omarchy:hidden=true
+
+found=0
+for device in "${OMARCHY_PCI_DEVICES:-/sys/bus/pci/devices}"/*; do
+  [[ -r $device/vendor && $(<"$device/vendor") == "0x10de" && $(<"$device/class") == "0x03"* ]] || continue
+  found=1
+  [[ -r $device/power/runtime_status && $(<"$device/power/runtime_status") == "suspended" ]] || exit 1
+done
+((found))

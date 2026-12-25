@@ -7,6 +7,7 @@ Item {
   property var shell: null
   property var manifest: null
   property string label: ""
+  property bool barHidden: false
 
   readonly property string widgetId: manifest?.id ?? "omarchy.gpu"
   readonly property bool inBar: isPlaced(shell?.barConfig, widgetId)
@@ -42,7 +43,7 @@ Item {
   // nvidia-smi and rocm-smi have no change signal, so one shared service polls.
   Timer {
     interval: 5000
-    running: root.inBar
+    running: root.inBar && !root.barHidden
     repeat: true
     triggeredOnStart: true
     onTriggered: root.refresh()

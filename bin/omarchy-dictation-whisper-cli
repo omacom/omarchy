@@ -44,6 +44,18 @@ start_recording() {
   done
 }
 
+transcribe() {
+  local job=$1 text
+  trap "rm -rf -- $(printf '%q' "$job")" EXIT
+  exec 8>"$runtime/transcribe.lock"
+  flock 8
+  whisper-cli -m "$model" -f "$job/dictate.wav" -nt -np -otxt >/dev/null
+  [[ -s $job/dictate.wav.txt ]] || return 0
+  text=$(tr '\n' ' ' < "$job/dictate.wav.txt")
+  text=${text%" "}
+  [[ -z $text ]] || wtype -- "$text"
+}
+
 stop_recording() {
   prepare_runtime
   if [[ ! -f $runtime/record.pid ]]; then
@@ -82,20 +94,14 @@ stop_recording() {
   if [[ -z $job ]]; then
     exit 0
   fi
-  trap "rm -rf -- $(printf '%q' "$job")" EXIT
   if [[ ! -f $model ]]; then
+    rm -rf -- "$job"
     echo "Whisper model is missing. Install it from Setup > Defaults > Dictation." >&2
     exit 1
   fi
-  whisper-cli -m "$model" -f "$job/dictate.wav" -nt -np -otxt >/dev/null
-  if [[ ! -s $job/dictate.wav.txt ]]; then
-    exit 0
-  fi
-  local text
-  text=$(tr '\n' ' ' < "$job/dictate.wav.txt")
-  text=${text%" "}
-  [[ -n $text ]] || exit 0
-  wtype -- "$text"
+  # Transcribe in the background: the caller holds the dictation lock until this
+  # returns, and the next recording must not wait for Whisper.
+  transcribe "$job" </dev/null >/dev/null 2>&1 &
 }
 
 case "${1:-}" in

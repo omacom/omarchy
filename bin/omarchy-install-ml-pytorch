@@ -44,7 +44,7 @@ else
   echo "A CPU wheel from PyPI will not see this GPU."
 
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
-  uv venv --python 3.12 "$venv"
+  uv venv --allow-existing --python 3.12 "$venv"
   uv pip install --python "$venv/bin/python" torch --index-url "$index"
   printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
 

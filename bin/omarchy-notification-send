@@ -323,7 +323,9 @@ fi
 # in place; -p prints the returned id so a caller can reuse it.
 # Omasnap supplies the exact saved image here. Copy-only captures and cancelled
 # overlays send no image notification, and indexing never delays capture.
-if [[ $app_name == "omasnap" && -n $image && -f $image ]]; then
+# OCR is costly and keeps screen text, so it starts only after a first screenshot search.
+shot_index="${OMARCHY_ML_SHOT_INDEX:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/ml/shots.jsonl}"
+if [[ $app_name == "omasnap" && -n $image && -f $image && -f $shot_index ]]; then
   omarchy-ml-shot index --path "$image" >/dev/null 2>&1 &
 fi
 

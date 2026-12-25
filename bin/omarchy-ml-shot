@@ -30,6 +30,9 @@ import subprocess
 import sys
 import zlib
 
+# The index holds screenshot text, so only its owner may read it.
+os.umask(0o077)
+
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 STOP = {"the", "a", "an", "to", "on", "of", "my", "that", "this", "from", "and"}
 NAMED = {
@@ -173,13 +176,16 @@ def record(path, text, colors, mtime):
     "text": text or "",
   }
   with open(index_path(), "a", encoding="utf-8") as handle:
+    os.chmod(handle.name, 0o600)
     handle.write(json.dumps(row) + "\n")
   print(row["path"])
 
 def load_rows():
   path = index_path()
-  if not os.path.isfile(path):
-    return []
+  # Searching once opts in to indexing new screenshots.
+  with open(path, "a", encoding="utf-8"):
+    pass
+  os.chmod(path, 0o600)
   rows = []
   with open(path, encoding="utf-8") as handle:
     for line in handle:

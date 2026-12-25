@@ -39,6 +39,13 @@ BarWidget {
     }
   }
 
+  Binding {
+    target: root.gpuService
+    when: root.gpuService !== null && root.gpuService !== undefined
+    property: "barHidden"
+    value: root.bar?.barHidden === true
+  }
+
   TapHandler {
     onTapped: {
       if (root.bar) root.bar.run("omarchy-launch-floating-terminal-with-presentation 'nvtop || btop'")
