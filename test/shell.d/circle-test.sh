@@ -500,7 +500,7 @@ printf '%s circle:timed\n' "$quick_key" >"$test_dir/locked/authorized_keys"
 ln -s "$test_dir/locked/authorized_keys" "$HOME/.ssh/authorized_keys"
 chmod 500 "$test_dir/locked"
 timer_circle remove timed >/dev/null 2>&1 || true
-timer_circle refresh >/dev/null 2>&1 || true
+timer_circle refresh >/dev/null 2>&1 || fail "refresh works while the key can't be taken out"
 ! grep -q disable "$test_dir/systemctl.log" || fail "the timer stays while a removed machine's key is still let in"
 chmod 700 "$test_dir/locked"
 timer_circle refresh
