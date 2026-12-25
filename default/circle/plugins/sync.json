@@ -9,11 +9,7 @@
     "label": "~/Circle",
     "icon": "󰉋",
     "statusCommand": ["omarchy-circle-sync", "status", "--json"],
-    "enableCommand": ["omarchy-circle-sync", "on"],
-    "disableCommand": ["omarchy-circle-sync", "off"],
-    "openCommand": ["omarchy-circle-sync", "open"],
-    "enableTooltip": "Turn on ~/Circle file sharing",
-    "disableTooltip": "Turn off ~/Circle file sharing"
+    "openCommand": ["omarchy-circle-sync", "open"]
   },
   "hooks": {
     "reconcile": ["omarchy-circle-sync", "reconcile"]

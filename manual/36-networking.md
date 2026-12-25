@@ -133,7 +133,7 @@ Every machine has one name across the whole Circle. If the name is already taken
 
 Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. Adding or removing a machine on one computer automatically propagates the updated list to the rest of your Circle (and offline machines catch up automatically via `omarchy circle refresh` when they come back online). Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
-Flip the `~/Circle` switch in the Circle panel (or run `omarchy circle sync on`) on each computer where you want `~/Circle` kept continuously in sync. Circle runs a private peer-to-peer sync folder with no cloud account and keeps 30 days of replaced or deleted versions in `~/Circle/.stversions`.
+Every machine in your Circle keeps `~/Circle` the same: put a file there on one and it shows up on the others. It goes straight between your machines with no cloud account, and 30 days of replaced or deleted files stay in `~/Circle/.stversions`. If you delete the whole folder by accident, open it from the Circle panel (or run `omarchy circle sync open`) to get the files back.
 
 ## Other VPNs
 

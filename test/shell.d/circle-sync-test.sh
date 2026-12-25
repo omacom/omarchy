@@ -16,6 +16,8 @@ export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_PATH="$ROOT"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
+# Adding a machine must not set up SSH on the one running this.
+export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
 
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin"
 chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
@@ -58,20 +60,11 @@ STUB
 cat >"$test_dir/bin/systemctl" <<STUB
 #!/bin/bash
 echo "\$*" >>"$test_dir/systemctl.log"
-[[ \$2 != "try-restart" || ! -e "$test_dir/restart-fails" ]]
-STUB
-cat >"$test_dir/bin/ufw" <<'STUB'
-#!/bin/bash
-echo "Status: inactive"
-exit 0
-STUB
-cat >"$test_dir/bin/pkexec" <<'STUB'
-#!/bin/bash
-exec "$@"
-STUB
-cat >"$test_dir/bin/sudo" <<'STUB'
-#!/bin/bash
-exec "$@"
+case "\$2" in
+restart) [[ ! -e "$test_dir/restart-fails" ]] && touch "$test_dir/running" ;;
+stop | disable) rm -f "$test_dir/running" ;;
+is-active) [[ -e "$test_dir/running" ]] ;;
+esac
 STUB
 cat >"$test_dir/bin/tailscale" <<'STUB'
 #!/bin/bash
@@ -130,79 +123,84 @@ pass "circle plugins loads built-in sync.json"
 shares() { # name, host key, updated_at, Syncthing ID, more fields
   jq -nc --arg name "$1" --arg hk "$2" --arg pk "$peer_key" --argjson at "$3" --arg id "$4" --argjson more "${5:-{\}}" \
     '{version: 2, removed: {}, members: [{name: $name, host_key: $hk, ssh_pubkey: $pk, ssh_user: "dhh", updated_at: $at,
-      shared: (if $id == "" then {} else {sync: {id: $id, port: 22737}} end)} + $more]}' | run_circle refresh --merge
+      shared: (if $id == "" then {} else {sync: $id} end)} + $more]}' | run_circle refresh --merge
 }
 
-run_circle add nyc-a2 >/dev/null 2>&1
-shares nyc-a2 "$host_key" 5 "$peer_st_id" >/dev/null
-[[ ! -e $st_cfg ]] || fail "nothing is set up while sync is off"
-run_circle sync on >/dev/null
+run_circle sync reconcile
+[[ ! -e $st_cfg && ! -e $HOME/Circle ]] || fail "a machine on its own doesn't sync"
 
-[[ -f $st_cfg ]] || fail "sync on creates config.xml"
-[[ -d "$HOME/Circle/.stfolder" ]] || fail "sync on creates ~/Circle/.stfolder"
+run_circle add nyc-a2 >/dev/null 2>&1
+[[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"
+grep -q "enable --quiet omarchy-circle-sync.service" "$test_dir/systemctl.log" || fail "Sync starts again after a reboot"
+[[ -d $HOME/Circle/.stfolder ]] || fail "~/Circle is made"
+roster=$(jq -nc '{version: 2, members: [], removed: {}}' | run_circle refresh --merge)
+jq -e --arg id "$self_st_id" 'any(.members[]; .shared.sync == $id)' <<<"$roster" >/dev/null ||
+  fail "the Circle learns this machine's device ID" "$roster"
+pass "Sync is on as soon as there's another machine"
+
+shares nyc-a2 "$host_key" 5 "$peer_st_id" >/dev/null
+python3 -c 'import sys, xml.etree.ElementTree as t; t.parse(sys.argv[1])' "$st_cfg" || fail "config.xml is valid XML" "$(<"$st_cfg")"
 grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
-grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes sync-scoped peer" "$(<"$st_cfg")"
-grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml pins peer Tailscale address and port" "$(<"$st_cfg")"
+grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes the other machine" "$(<"$st_cfg")"
+grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml has the other machine's address" "$(<"$st_cfg")"
 higher_id="ZZZZZZZ-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
 shares nyc-a2 "$host_key" 6 "$higher_id" >/dev/null
 grep -A1 "<device id=\"$higher_id\" name=\"nyc-a2\"" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
   fail "only one machine of a pair dials the other" "$(<"$st_cfg")"
 shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
-grep -q "<globalAnnounceEnabled>false</globalAnnounceEnabled>" "$st_cfg" || fail "config.xml disables global discovery"
-grep -q "<relaysEnabled>false</relaysEnabled>" "$st_cfg" || fail "config.xml disables relays"
-grep -q "<natEnabled>false</natEnabled>" "$st_cfg" || fail "config.xml disables NAT traversal"
+for setting in globalAnnounceEnabled localAnnounceEnabled relaysEnabled natEnabled; do
+  grep -q "<$setting>false</$setting>" "$st_cfg" || fail "config.xml turns off $setting"
+done
 grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
-roster=$(jq -nc '{version: 2, members: [], removed: {}}' | run_circle refresh --merge)
-jq -e --arg id "$self_st_id" 'any(.members[]; .shared.sync == {id: $id, port: 22737})' <<<"$roster" >/dev/null ||
-  fail "sync on tells the Circle this machine's device ID" "$roster"
-pass "sync on writes locked-down Syncthing 2 config.xml and pairs ready peers"
+pass "Syncthing only talks to the Circle's machines"
 
 run_circle rename nyc-a2 tower >/dev/null
 grep -q "<device id=\"$peer_st_id\" name=\"tower\"" "$st_cfg" || fail "a renamed machine keeps syncing under its new name" "$(<"$st_cfg")"
 run_circle rename tower nyc-a2 >/dev/null
 pass "renaming a machine keeps it syncing"
 
-# Machines that turn sync on later, or reach us both ways, are picked up from the machine list.
+# Machines reach us both ways, and are picked up from the machine list.
 shares dual-box "$dual_host_key" 5 "$peer3_st_id" '{"lan_host": "dual-box.local", "tailscale_ip": "100.64.0.77"}' >/dev/null
 grep -q "<address>tcp://dual-box.local:22737</address>" "$st_cfg" || fail "Syncthing config includes LAN .local address" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.64.0.77:22737</address>" "$st_cfg" || fail "Syncthing config includes Tailscale address" "$(<"$st_cfg")"
 : >"$test_dir/systemctl.log"
 run_circle refresh >/dev/null
 run_circle sync reconcile
-! grep -q try-restart "$test_dir/systemctl.log" || fail "Syncthing keeps running when nothing changed"
-shares dual-box "$dual_host_key" 6 "" >/dev/null
-! grep -q "$peer3_st_id" "$st_cfg" || fail "a machine that turned sync off is dropped"
-shares dual-box "$dual_host_key" 7 "$peer3_st_id" '{"shared": {"sync": {"id": "'"$peer3_st_id"'", "port": "1; reboot"}}}' >/dev/null
-! grep -q "reboot" "$st_cfg" || fail "an invalid port is refused"
-pass "machines pair and leave through the machine list"
+! grep -q restart "$test_dir/systemctl.log" || fail "Syncthing keeps running when nothing changed"
+shares dual-box "$dual_host_key" 6 "" '{"shared": {"sync": "\"/><evil>"}}' >/dev/null
+! grep -q "evil\|$peer3_st_id" "$st_cfg" || fail "an invalid device ID is refused"
+pass "machines pair through the machine list"
 
 # A machine that was removed must not stay connected because a restart failed.
 shares dual-box "$dual_host_key" 8 "$peer3_st_id" >/dev/null
 touch "$test_dir/restart-fails"
-: >"$test_dir/systemctl.log"
 run_circle remove dual-box >/dev/null 2>&1
-grep -q "stop omarchy-circle-sync.service" "$test_dir/systemctl.log" || fail "Syncthing stops when it can't restart without a removed machine"
+[[ ! -e $test_dir/running ]] || fail "Syncthing stops when it can't restart without a removed machine"
+! run_circle sync reconcile 2>/dev/null || fail "reconcile reports that Syncthing won't start"
+[[ $(run_circle sync status --json | jq -c '[.error, .summary]') == '[true,"not running"]' ]] || fail "status says Syncthing isn't running"
 rm "$test_dir/restart-fails"
-: >"$test_dir/systemctl.log"
 run_circle sync reconcile
-grep -q "try-restart" "$test_dir/systemctl.log" || fail "a failed restart is tried again"
+[[ -e $test_dir/running ]] || fail "Syncthing starts again once it can"
+[[ $(run_circle sync status --json | jq -r .summary) == "starting…" ]] || fail "status doesn't say up to date before Syncthing has answered"
 pass "a removed machine can't stay connected"
 
-# A missing ~/Circle must stay an error until sync is turned on again.
-touch "$(dirname "$st_cfg")/index-v2"
-rm -r "$HOME/Circle/.stfolder"
+# A missing ~/Circle must stay an error until someone opens it.
+printf '#!/bin/bash\n' >"$test_dir/bin/xdg-open"
+chmod +x "$test_dir/bin/xdg-open"
+sync_home=$(dirname "$st_cfg")
+touch "$sync_home/index-v2"
+rm -r "$HOME/Circle"
 run_circle sync reconcile
-[[ ! -e $HOME/Circle/.stfolder && -e $(dirname "$st_cfg")/index-v2 ]] || fail "a missing folder isn't recreated behind Syncthing's back"
-run_circle sync on >/dev/null
-[[ -d $HOME/Circle/.stfolder && ! -e $(dirname "$st_cfg")/index-v2 ]] || fail "turning sync on again starts a fresh folder"
+[[ ! -e $HOME/Circle && -e $sync_home/index-v2 ]] || fail "a missing folder isn't recreated behind Syncthing's back"
+: >"$test_dir/systemctl.log"
+run_circle sync open
+[[ -d $HOME/Circle/.stfolder && ! -e $sync_home/index-v2 ]] || fail "opening it starts a fresh folder"
+[[ $(grep -oE ' (stop|restart) ' "$test_dir/systemctl.log" | tr -d ' \n') == "stoprestart" ]] || fail "Syncthing is stopped while the folder is made" "$(<"$test_dir/systemctl.log")"
 pass "a missing ~/Circle never looks like deleted files"
 
-# Removing peer drops it from config.xml and sync off preserves ~/Circle files.
-run_circle remove nyc-a2 >/dev/null 2>&1
-! grep -q "$peer_st_id" "$st_cfg" || fail "remove drops peer from Syncthing config.xml" "$(<"$st_cfg")"
 printf 'keep me\n' >"$HOME/Circle/hello.txt"
-run_circle sync off >/dev/null
-[[ -f "$HOME/Circle/hello.txt" ]] || fail "sync off must never delete ~/Circle files"
-sync_json=$(run_circle sync status --json)
-[[ $(jq -r '.enabled' <<<"$sync_json") == "false" ]] || fail "sync status --json reports enabled=false after off" "$sync_json"
-pass "remove revokes peer and sync off preserves ~/Circle files"
+run_circle remove nyc-a2 >/dev/null 2>&1
+[[ ! -e $test_dir/running ]] || fail "Sync stops with the last machine"
+[[ -f $HOME/Circle/hello.txt ]] || fail "the files stay"
+[[ $(run_circle sync status --json | jq -r .enabled) == "false" ]] || fail "status says there's nothing to sync with"
+pass "Sync stops with the last other machine and keeps the files"
