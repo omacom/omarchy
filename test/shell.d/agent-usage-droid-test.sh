@@ -290,7 +290,10 @@ expect("Droid local sessions with no keyring entry wait for auth without a reque
 sign_in()
 encrypted = home() / ".factory" / "auth.v2.keyring"
 parts = encrypted.read_text().split(":")
-parts[1] = base64.b64encode(b"bad-auth-tag-16b!").decode()
+bad_tag = bytearray(base64.b64decode(parts[1]))
+assert len(bad_tag) == 16
+bad_tag[0] ^= 0xFF
+parts[1] = base64.b64encode(bytes(bad_tag)).decode()
 encrypted.write_text(":".join(parts))
 record, http = limits_record()
 expect("Droid refuses an encrypted login whose authentication tag does not verify",
