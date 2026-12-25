@@ -7,7 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const monitor = requireFromRoot('shell/plugins/panels/monitor/Model.js')
 
-assertEqual(monitor.clampBrightness(0), 1, 'monitor clamps minimum brightness')
+const keys = requireFromRoot('shell/services/BrightnessModel.js')
+assertEqual(keys.brightnessKeyTarget('lower', 1), 0, 'last key step turns the backlight down to zero')
+assertEqual(keys.brightnessKeyTarget('lower', 0), 0, 'holding the key stops at zero')
+assertEqual(keys.brightnessKeyTarget('raise', 0), 1, 'one key press restores the backlight')
+assertEqual(monitor.clampBrightness(0), 0, 'monitor accepts manual zero brightness')
+assertEqual(monitor.clampBrightness(-5), 0, 'monitor clamps a downward wheel step at zero')
 assertEqual(monitor.clampBrightness(101), 100, 'monitor clamps maximum brightness')
 assertEqual(monitor.clampBrightness(42.4), 42, 'monitor rounds brightness')
 assertEqual(monitor.clampBrightness('nope'), 1, 'monitor rejects invalid brightness')
@@ -176,6 +181,11 @@ const extractFn = (name, required = true) => {
   }
   return m[0]
 }
+const ipc = { root: { setBrightness(value) { this.pendingBrightnessPercent = monitor.clampBrightness(value) } } }
+vm.runInNewContext(extractFn('brightnessIpc'), ipc)
+assertEqual(ipc.brightnessIpc('0'), 'got 0', 'explicit zero reaches the brightness control')
+assertEqual(ipc.brightnessIpc(' '), 'got 1', 'blank input cannot black out the display')
+
 const sliderBlock = panelSource.match(/PanelSlider\s*\{\s*id:\s*textSizeSlider[\s\S]*?\n\s*\}/)[0]
 const sliderReleaseMatch = sliderBlock.match(/onReleased:\s*(function\([^)]*\)\s*\{[\s\S]*?\})/)
 assert(sliderReleaseMatch, 'textSizeSlider defines an onReleased handler')

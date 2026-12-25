@@ -159,7 +159,7 @@ elif [[ $step =~ ^([0-9]+)%-$ ]]; then
   (( percent = (current * 100 + maximum / 2) / maximum ))
   amount="${BASH_REMATCH[1]}"
   if (( amount == 5 && percent <= 5 )); then
-    (( target = percent - 1 ))
+    (( target = current == 1 ? 0 : percent - 1 ))
   else
     (( target = percent - amount ))
   fi
@@ -167,9 +167,10 @@ else
   exit 1
 fi
 
-(( target < 1 )) && target=1
+(( target < 0 )) && target=0
 (( target > 100 )) && target=100
 (( raw_target = (target * maximum + 50) / 100 ))
+(( target > 0 && raw_target == 0 )) && raw_target=1
 
 if ! ddcutil --bus "$bus" --skip-ddc-checks --noverify setvcp 10 "$raw_target" >/dev/null 2>&1; then
   rm -f "$cache_file"
