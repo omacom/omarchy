@@ -133,6 +133,7 @@ plocate
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base

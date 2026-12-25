@@ -1,65 +1,69 @@
 # Güvenlik
 
-Omarchy güvenliği son derece ciddiye alır. Bu, _Gerçek Dünya_'da _Gerçek İş_ yapmak için kullanabileceğin, bir dizüstü bilgisayarı kaybetmenin güvenlik acil durumuna yol açamayacağı bir işletim sistemi olacak şekilde tasarlandı. Kutusundan çıktığı haliyle, senin hiçbir şey kurmana gerek kalmadan:
+Omarchy güvenliği son derece ciddiye alır. Bu, _Gerçek Dünya_'da _Gerçek İşler_ yapmak için kullanabileceğiniz, bir dizüstü bilgisayarı kaybetmenin bir güvenlik acil durumuna yol açamayacağı bir işletim sistemi olarak tasarlanmıştır. Kutudan çıkar çıkmaz, sizin hiçbir şey ayarlamanıza gerek kalmadan:
 
-- **Güncel Omarchy ISO'su sistemini ve dosyalarını şifreler.** LUKS'u, standart Linux disk şifrelemesini kullanır. Disk parolan, bilgisayarın kaybolur veya çalınırsa dosyalarını korur. Eski kurulumlar şifreleme olmadan kurulmuş olabilir.
-- **Güvenlik duvarı açık.** Gelen tüm trafik, bir ev ağının ihtiyaç duyduğu az miktardaki trafik dışında engellenir. Bkz. [güvenlik duvarı](#the-firewall).
-- **Güvenlik düzeltmeleri hızla ulaşır.** Omarchy'nin üzerine inşa edildiği dağıtım olan Arch, yuvarlanan bir dağıtım olduğu için, herhangi bir güvenlik açığına yönelik düzeltme paketlendiği anda kullanılabilir olur. `omarchy update` komutunu çalıştırırsın ve düzeltmeye sahip olursun.
-- **Yazılımın kısa bir kaynak listesinden gelir.** Bkz. [yazılımının nereden geldiği](#where-your-software-comes-from).
+- **Güncel Omarchy ISO'su sisteminizi ve dosyalarınızı şifreler.** Standart Linux disk şifrelemesi olan LUKS kullanır. Bilgisayarınız kaybolur veya çalınırsa disk parolanız dosyalarınızı korur. Daha eski kurulumlar şifreleme olmadan kurulmuş olabilir.
+- **Güvenlik duvarı açık.** Bir ev ağının ihtiyaç duyduğu az miktardaki trafik dışında gelen tüm trafik engellenir. Bkz. [güvenlik duvarı](#the-firewall).
+- **Güvenlik düzeltmeleri hızla ulaşır.** Omarchy'nin üzerine inşa edildiği dağıtım olan Arch, sürekli güncellenen bir dağıtım olduğu için herhangi bir güvenlik açığına yönelik düzeltme paketlendiği anda kullanılabilir. `omarchy update` komutunu çalıştırın ve düzeltmeye sahip olun.
+- **Yazılımınız kısa bir kaynak listesinden gelir.** Bkz. [yazılımınızın nereden geldiği](#where-your-software-comes-from).
 
-Bu bölümün geri kalanı değiştirebileceklerinle ilgili: parolaların, makinenin bunları ne zaman sorduğu, bir makineyi nasıl devredeceğin ve Secure Boot. Parmak izi ve FIDO2 ile oturum açma için bkz. [donanım kimlik doğrulaması](38-hardware-authentication.md).
+Bu bölümün geri kalanı değiştirebileceklerinizle ilgilidir: parolalarınız, makinenin bunları ne zaman soracağı, bir makineyi nasıl devredeceğiniz ve Secure Boot. Parmak izi ve FIDO2 ile oturum açma için bkz. [donanım kimlik doğrulaması](38-hardware-authentication.md).
 
-## Parolalarını değiştirme
+## Parolalarınızı değiştirme
 
-Şifrelenmiş bir kurulumda iki parola vardır: biri önyükleme sırasında sürücünün kilidini açar, diğeri oturum açma ve `sudo` içindir. Kurulum bunları aynı yapar ve Omarchy menüsündeki (`Super + Space`) _Update > Password_ ikisini birlikte değiştirir, böylece aynı kalırlar. Mevcut sürücü parolasını, ardından yenisini sorar, sürücününkini değiştirir ve ardından oturum açma parolanı ona uyacak şekilde ayarlar.
+Şifreli bir kurulumda iki parola vardır: biri önyükleme sırasında sürücünün kilidini açar, diğeri oturum açma ve `sudo` içindir. Kurulum bunları aynı yapar ve Omarchy menüsündeki (`Super + Space`) _Update > Password_ ikisini birlikte değiştirir, böylece aynı kalırlar. Önce geçerli sürücü parolasını, ardından yenisini sorar, sürücününkini değiştirir ve sonra oturum açma parolanızı ona uyacak şekilde ayarlar.
 
-- Sürücü şifrelemesi olmayan bir makinede yalnızca oturum açma parolanı değiştirir.
-- Bir değişiklik yarıda kesilirse _Update > Password_ işlemini yeniden çalıştır. Sürücünün kilidini şu anda açan parolayı sorar, değişikliği tamamlar ve oturum açma parolanı ona ayarlar.
-- Başka bir şifrelenmiş sürücünün parolasını değiştirmek için terminalde `omarchy drive password` komutunu çalıştır.
+- Sürücü şifrelemesi olmayan bir makinede yalnızca oturum açma parolanızı değiştirir.
+- Bir değişiklik yarıda kesilirse _Update > Password_ öğesini yeniden çalıştırın. Şu anda sürücünün kilidini açan parolayı sorar, değişikliği tamamlar ve oturum açma parolanızı ona ayarlar.
+- Başka bir şifreli sürücünün parolasını değiştirmek için bir terminalde `omarchy drive password` komutunu çalıştırın.
 
 ## Parolasız sudo
 
-Bazen `sudo`'nun sormayı bırakmasını istersin, en sık da bir AI agent senin için uzun bir sistem işini yaparken. _Setup > Security > Passwordless Sudo_ ne kadar süreyle erişime izin verileceğini sorar: **15 dakika**, **1 Saat**, **1 Gün** veya **Kalıcı olarak**. Erişim aktifken üst çubuktaki diğer göstergelerin yanında kırmızı bir uyarı simgesi görünür. Kapatmak için ona tıkla veya komutu yeniden çalıştır. `omarchy security passwordless sudo 30` ile kendi dakika sayını (1 ila 1440 arasında) da verebilirsin veya `omarchy security passwordless sudo permanent` kullanabilirsin.
+Bazen `sudo`'nun sormayı bırakmasını istersiniz; bu en çok bir yapay zeka ajanı sizin için uzun bir sistem işini yaparken olur. _Setup > Security > Passwordless Sudo_ bunu açar ve siz kapatana kadar, yeniden başlatmalar arasında da açık kalır. Tüm bu süre boyunca üst çubuktaki diğer göstergelerin yanında kırmızı bir uyarı simgesi durur. Parolasız sudo'yu kapatmak için ona tıklayın veya komutu yeniden çalıştırın. Terminalden komut şudur: `omarchy security passwordless sudo`.
 
-Süreli erişim, son tarihi geçen bir askıya alma işleminden devam edildikten hemen sonra da dahil olmak üzere otomatik olarak sona erer. Bilgisayarı yeniden başlatmak bunu erken bitirir. Kalıcı erişim yeniden başlatmalardan sonra da devam eder ve sen devre dışı bırakana kadar etkin kalır.
+Komut bir yetkilendirme veya temizleme hatası bildirirse tekrar denemeden önce bunu çözün: bir hata, parolasız sudo'nun kapalı olduğu anlamına gelmez.
 
-Bir Omarchy güncellemesi süreli erişimi erken bitirebilir. Ve komut bir yetkilendirme veya temizleme hatası bildirirse, tekrar denemeden önce bunu çöz: bir hata, parolasız erişimin kapalı olduğu anlamına gelmez.
+Bunu açık gözle değerlendirin: açıkken, kullanıcınız olarak çalışan her şey, sorulmadan root olarak her şeyi yapabilir. Bütün amacı budur ve bütün riski de budur.
 
-Bu konuda gözün açık ol: açıkken, kullanıcın olarak çalışan her şey, sorulmadan root olarak her şeyi yapabilir. Bütün mesele bu ve bütün risk de bu.
+## Disk kilidi
+
+TPM 2.0 güvenlik çipine sahip bir bilgisayarda _Setup > Security > Disk Lock_, şifreli diskinizi bu bilgisayara bağlar. Başlangıçta yine aynı disk parolasını yazarsınız, ancak bu yalnızca çiple birlikte çalışır; böylece diski çıkaran veya kopyalayan biri onu yalnızca parolayla açamaz. Yeni bir kurulum, bilgisayar desteklediğinde bunu normalde kendiliğinden açar, ancak kendiniz hazırladığınız şifreli bir diskte kapalı bırakır.
+
+Bunu açmak, diskte zaten yoksa size bir kurtarma anahtarı verir. Bunu parola yöneticinizde saklayın: çip sıfırlanır veya değiştirilirse diski açar. Kapatmak için Disk Lock öğesini yeniden seçin; diski başka bir bilgisayara taşımadan veya anakartı değiştirmeden önce bunu yapmalısınız. Terminalde `omarchy security tpm` aynı işi yapar.
 
 ## Parolasız oturum açma
 
-Bazı makinelerin, disk parolasını yazacak kimse olmadan başlaması gerekir: uzak bir makine, bir ev sunucusu veya bir agent'a teslim ettiğin bir makine. _Setup > Security > Passwordless Login_, diskin kilidini açan bir anahtarı önyükleme görüntüsüne koyar, böylece makine **Sonraki önyükleme**, **Sonraki 3 önyükleme** veya **Her zaman** için doğrudan masaüstüne önyüklenir. Uykudan uyanmak da parolanı sormayı bırakır. Kapatmak için yeniden çalıştır; bu, anahtarı diskten kaldırır.
+Bazı makinelerin, disk parolasını yazacak kimse orada olmadan başlaması gerekir: uzak bir makine, bir ev sunucusu veya bir ajana devrettiğiniz bir makine. _Setup > Security > Passwordless Login_, diskin kilidini açan bir anahtarı önyükleme görüntüsüne yerleştirir, böylece makine doğrudan masaüstünüze önyüklenir. Uyku modundan uyanırken de parolanızı sormayı bırakır. Siz o simgeye tıklayana veya kapatmak için yeniden çalıştırana kadar, üst çubukta kırmızı bir uyarı simgesiyle açık kalır; kapatmak anahtarı diskten kaldırır.
 
-Açıkken, şifreleme artık makineyi onu alan birine karşı korumaz: anahtar onunla birlikte seyahat eder. Yalnızca ihtiyacın olduğu süre boyunca aç. (Bu tür makinelerin gözetimsiz kurulumları için bkz. [gözetimsiz kurulumlar](06-unattended-installs.md).)
+Açıkken şifreleme artık makineyi onu ele geçiren birine karşı korumaz: anahtar onunla birlikte gider. Yalnızca ihtiyaç duyduğunuz süre boyunca açık tutun. (Bu tür makinelerin müdahalesiz kurulumları için bkz. [katılımsız kurulumlar](06-unattended-installs.md).)
 
 ## SSH anahtarları
 
-TPM'si, 2016'dan beri çoğu dizüstü bilgisayara yerleşik güvenlik çipi, olan her bilgisayarın, o çipe bağlı kendisine ait bir SSH anahtarı olabilir. Gizli hiçbir şey bilgisayarların arasında kopyalanmaz ve bir dizüstü bilgisayarı kaybetmek, bir anahtarı kaldırmak anlamına gelir. Bu bilgisayarın genel anahtarını görmek için `omarchy security ssh key` komutunu çalıştır. İlk seferde bir tane oluşturur.
+2016'dan beri çoğu dizüstü bilgisayara yerleşik olan güvenlik çipi TPM'ye sahip her bilgisayar, o çipe bağlı kendisine ait bir SSH anahtarına sahip olabilir. Gizli hiçbir şey bilgisayarlarınız arasında asla kopyalanmaz ve bir dizüstü bilgisayarı kaybetmek bir anahtarı kaldırmak anlamına gelir. Bu bilgisayarın ortak anahtarını görmek için `omarchy security ssh key` komutunu çalıştırın. İlk seferde bir tane oluşturur.
 
-Anahtar, parola veya istem olmadan çalışır ve dosyası başka herhangi bir makinede işe yaramaz, bu yüzden kopyalanıp başka yerde kullanılamaz. Bu bilgisayarda senin adına çalışan bir program, çalışırken onu yine de kullanabilir. TPM anahtarları Ed25519 değil ECDSA'dır; GitHub ve OpenSSH bunları kabul eder.
+Anahtar, bir parola öbeği veya bir istem olmadan çalışır ve dosyası başka herhangi bir makinede işe yaramaz; bu nedenle kopyalanıp başka yerde kullanılamaz. Bu bilgisayarda sizin olarak çalışan bir program, çalıştığı sürece onu hâlâ kullanabilir. TPM anahtarları Ed25519 değil ECDSA'dır ve hem GitHub hem de OpenSSH bunu kabul eder.
 
-Apple Silicon Mac gibi TPM'si olmayan bir bilgisayar Omarchy'den anahtar almaz. Parolalı kendi anahtarını getir.
+Apple Silicon Mac gibi TPM'si olmayan bir bilgisayar Omarchy'den anahtar almaz. Bir parola öbeğiyle kendi anahtarınızı getirin.
 
-Anahtarı bilgisayarların arasında kullanmak için, SSH menüsünde Publish ve Revoke seçeneklerini göstermek üzere `gh auth login` ile oturum aç.
+Anahtarı bilgisayarlarınız arasında kullanmak için, SSH menüsünde Publish ve Revoke öğelerini göstermek üzere `gh auth login` ile oturum açın.
 
-1. Her bilgisayarda _Setup > Security > SSH > Publish SSH Key to GitHub_ seçeneğini seç veya `omarchy security ssh publish` komutunu çalıştır. Henüz yoksa anahtarı oluşturur, kopyalar ve eklemen için GitHub sayfasını açar. Bilgisayarın adıyla başlıklandır, böylece ayırt edebilirsin. SSH üzerinden `git push` yapmanı sağlayan da budur.
-2. Oturum açmak istediğin bir bilgisayarda _Setup > Security > SSH > Allow SSH Logins_ seçeneğini seç ve anahtarlarını GitHub'dan almayı seç.
-3. Bir bilgisayar eklediğinde veya emekliye ayırdığında, oturum açtığın bilgisayarlarda _Setup > Security > SSH > Sync SSH Keys from GitHub_ seçeneğini seç (veya `omarchy security ssh sync` komutunu çalıştır). O zamandan beri yayımlanan anahtarları ekler ve GitHub'dan sildiklerini kaldırır. Elle eklediğin anahtarlara dokunulmaz. Her hesap, GitHub hesap ID'sine sabitlenir, bu yüzden başka biri kullanıcı adını ele geçirirse sync, onun anahtarlarını içeri almak yerine reddeder. Kendi hesabını yeniden adlandırdıktan sonra yeni adı senkronize et.
+1. Her bilgisayarda _Setup > Security > SSH > Publish Key to GitHub_ öğesini seçin veya `omarchy security ssh publish` komutunu çalıştırın. Henüz yoksa anahtarı oluşturur, kopyalar ve eklemek için GitHub'un sayfasını açar. Bilgisayarları birbirinden ayırt edebilmek için bilgisayarın adıyla başlıklandırın. SSH üzerinden `git push` yapmanızı sağlayan da budur.
+2. Oturum açmak istediğiniz bir bilgisayarda _Setup > Security > SSH > Allow Logins_ öğesini seçin ve anahtarlarınızı GitHub'dan almayı seçin.
+3. Bir bilgisayar eklediğinizde veya kullanımdan kaldırdığınızda, oturum açtığınız bilgisayarlarda _Setup > Security > SSH > Sync Keys from GitHub_ öğesini seçin (veya `omarchy security ssh sync` komutunu çalıştırın). O zamandan beri yayınlanan anahtarları ekler ve GitHub'dan sildiklerinizi kaldırır. Elle eklediğiniz anahtarlara dokunulmaz. Her hesap kendi GitHub hesap ID'sine sabitlenir; böylece başka biri kullanıcı adınızı ele geçirirse senkronizasyon, onun anahtarlarını içeri almak yerine reddeder. Kendi hesabınızı yeniden adlandırdıktan sonra yeni adı senkronize edin.
 
-Bir bilgisayarı emekliye ayırmak veya kaybettiğin birinin erişimini kesmek için _Setup > Security > SSH > Revoke SSH Key on GitHub_ seçeneğini seç (veya `omarchy security ssh revoke` komutunu çalıştır). GitHub'daki anahtarlarının sayfasını açar ve bu bilgisayarın parmak izini gösterir, böylece doğru olanı silebilirsin, ardından 3. adımdaki gibi senkronize et. GitHub hesabındaki son anahtarı silersen sync, seni dışarıda bırakmak yerine reddeder, bu yüzden `~/.ssh/authorized_keys` dosyasındaki `github:` satırını elle kaldır.
+Bir bilgisayarı kullanımdan kaldırmak veya kaybettiğiniz birinin erişimini kesmek için _Setup > Security > SSH > Revoke Key on GitHub_ öğesini seçin (veya `omarchy security ssh revoke` komutunu çalıştırın). GitHub'daki anahtarlarınızın sayfasını açar ve bu bilgisayarın parmak izini gösterir, böylece doğru olanı silebilir, ardından 3. adımdaki gibi senkronize edebilirsiniz. GitHub hesabınızdaki son anahtarı silerseniz senkronizasyon, sizi dışarıda bırakmak yerine reddeder; bu nedenle onun `github:` satırını `~/.ssh/authorized_keys` dosyasından elle kaldırın.
 
-Senkronize edilen bir hesaptaki her anahtarın zaten yerel SSH kısıtlamaları varsa sync, GitHub hesap ID'sini `~/.ssh/authorized_keys` içinde bir `# omarchy-ssh-sync` yorumuna kaydeder. Kısıtlanmış anahtarlarını korurken senkronizasyonu durdurmak için o yorumu kaldır.
+Senkronize edilmiş bir hesaptaki her anahtarın zaten yerel SSH kısıtlamaları varsa, senkronizasyon onun GitHub hesap ID'sini `~/.ssh/authorized_keys` içinde bir `# omarchy-ssh-sync` yorumuna kaydeder. Kısıtlanmış anahtarlarınızı korurken senkronizasyonu durdurmak için o yorumu kaldırın.
 
-GitHub, kendisiyle bir yıldır kullanılmayan anahtarları kaldırır. Yalnızca diğer bilgisayarlarına oturum açan bir bilgisayar bu şekilde düşer ve bir sonraki senkronizasyon onun erişimini kaldırır.
+GitHub, kendisiyle bir yıldır kullanılmayan anahtarları kaldırır. Yalnızca diğer bilgisayarlarınızda oturum açan bir bilgisayar bu şekilde düşer ve sonraki senkronizasyon onun erişimini kaldırır.
 
-## SSH agent
+## SSH ajanı
 
-TPM'li bir bilgisayarda Omarchy, kutusundan çıktığı haliyle bir SSH agent çalıştırır: bu bilgisayarın anahtarını tutan TPM agent. `ssh-add` ile eklediğin diğer anahtarlar, onun arkasındaki OpenSSH'nin kendi agent'ına gider, böylece tek bir agent ikisine de hizmet verir ve bir anahtarın parolasını oturum başına bir kez yazarsın.
+TPM'li bir bilgisayarda Omarchy kutudan çıkar çıkmaz bir SSH ajanı çalıştırır: bu bilgisayarın anahtarını tutan TPM ajanı. `ssh-add` ile eklediğiniz diğer anahtarlar onun arkasındaki OpenSSH'nin kendi ajanına gider, böylece tek bir ajan ikisine de hizmet verir ve bir anahtarın parola öbeğini oturum açma başına bir kez yazarsınız.
 
-Daha önce eski gcr agent'ını kurduysan Omarchy ona dokunmadı. Taşınmak için _Setup > Security > SSH > Switch SSH to TPM_ seçeneğini seç, ardından oturumu kapatıp yeniden aç. Bu bilgisayarın anahtarını oluşturur ve `~/.ssh/config`, ssh'yi gcr'ye gönderiyorsa o satırı TPM agent'ına yönlendirir ve eski dosyayı `~/.ssh/config.bak` olarak korur. gcr'nin anahtarlığından kilidini açtığı bir anahtarın kilidini açmak için her oturum açıştan sonra `ssh-add path/to/private-key` komutunu çalıştır.
+Daha önce eski gcr ajanını kurduysanız Omarchy ona dokunmadı. Geçiş yapmak için _Setup > Security > SSH > Switch to TPM_ öğesini seçin, ardından oturumu kapatıp yeniden açın. Bu bilgisayarın anahtarını oluşturur ve `~/.ssh/config` ssh'yi gcr'ye gönderiyorsa, o satırı TPM ajanına yönlendirir ve eski dosyayı `~/.ssh/config.bak` olarak saklar. gcr'nin anahtarlığınızdan kilidini açtığı bir anahtarın kilidini açmak için her oturum açıştan sonra `ssh-add path/to/private-key` komutunu çalıştırın.
 
-SSH için 1Password kullanıyorsan `~/.ssh/config` içindeki `IdentityAgent` satırı, ssh'yi bu bilgisayarın anahtarının ötesine gönderir ve `omarchy security ssh key` bunu söyler. TPM anahtarını kullanmak için o satırı kaldır veya ikisini de tut: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf`, TPM agent'ının 1Password anahtarlarına da nasıl ulaşacağını gösterir.
+SSH için 1Password kullanıyorsanız, `~/.ssh/config` içindeki `IdentityAgent` satırı ssh'yi bu bilgisayarın anahtarının yanından geçirir ve `omarchy security ssh key` bunu söyler. TPM anahtarını kullanmak için o satırı kaldırın veya ikisini de tutun: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf`, TPM ajanının 1Password'ün anahtarlarına da ulaşmasına nasıl izin verileceğini gösterir.
 
 ## Güvenlik duvarı
 
@@ -67,151 +71,151 @@ Güvenlik duvarı varsayılan olarak açıktır ve birkaç istisna dışında ge
 
 | İzin verilen gelen | Neden |
 | --- | --- |
-| Port 53317 | [LocalSend](https://localsend.org/) dosya paylaşımı |
-| Multicast DNS (port 5353) | Yazıcıların ve ağındaki diğer cihazların birbirini bulmasını sağlar. Bilgisayarının adını da orada duyurur. |
-| Ping, DHCP ve UPnP keşfi | Yönlendiricinden adres almak da dahil olmak üzere UFW'nin standart izinleri |
-| Docker konteynerlerinden DNS sorguları | Yalnızca Docker köprü adresinde (172.17.0.1), bilgisayarın kendi çözümleyicisinde, Docker'ın konteynerlerine verdiği özel adres aralıklarından kabul edilir |
+| 53317 numaralı bağlantı noktası | [LocalSend](https://localsend.org/) dosya paylaşımı |
+| Multicast DNS (5353 numaralı bağlantı noktası) | Yazıcıların ve ağınızdaki diğer cihazların birbirini bulmasını sağlar. Ayrıca bilgisayarınızın adını da orada duyurur. |
+| Ping, DHCP ve UPnP keşfi | Yönlendiricinizden adres alma da dahil olmak üzere UFW'nin standart izinleri |
+| Docker konteynerlerinden gelen DNS sorguları | Yalnızca Docker köprü adresinde (172.17.0.1), bilgisayarın kendi çözümleyicisinde, Docker'ın konteynerlerine verdiği özel adres aralıklarından kabul edilir |
 
-Açık olmasını bekleyebileceğin iki şey daha kilitli:
+Açık olmasını bekleyebileceğiniz iki şey daha kilitlidir:
 
-- **SSH kapalı**, sen _Setup > Security > SSH > Allow SSH Logins_ yoluyla açana kadar; bu, SSH anahtarını yetkilendirir, parolalı oturum açmaları kapatır ve ancak ondan sonra 22 numaralı portu açar (kaba kuvvete karşı hız sınırlı). Aynı menüdeki _Stop SSH Logins_, onu yeniden kapatır.
-- **Docker yanlışlıkla dünyaya port açamaz.** Omarchy, konteynerlerinin açığa çıkmasını engellemek için [ufw-docker](https://github.com/chaifeng/ufw-docker) kurulumunu kullanır.
+- **SSH kapalı**, siz onu _Setup > Security > SSH > Allow Logins_ aracılığıyla açana kadar; bu, SSH anahtarınızı yetkilendirir, parolalı oturum açmaları kapatır ve ancak ondan sonra 22 numaralı bağlantı noktasını açar (kaba kuvvete karşı hız sınırlı). Aynı menüdeki _Stop Logins_ onu yeniden kapatır.
+- **Docker yanlışlıkla dünyaya bağlantı noktaları açamaz.** Omarchy, konteynerlerinizin açığa çıkmasını engellemek için [ufw-docker](https://github.com/chaifeng/ufw-docker) kurulumunu kullanır.
 
-## Yazılımının nereden geldiği
+## Yazılımınızın nereden geldiği
 
-Varsayılan olarak Omarchy yalnızca Arch'ın kendi core/extra/multilib depolarındaki (ARM makinelerde Arch Linux ARM'ın) ve kendi Omarchy Package Repository'sindeki paketlere güvenir. AUR'dan yazılım kurabilirsin ama temel kurulum kurmaz. Üçüncü taraf tarayıcılar gibi yalnızca birkaç isteğe bağlı kurulum, AUR'dan çeker.
+Varsayılan olarak Omarchy yalnızca Arch'ın kendi core/extra/multilib depolarındaki (ARM makinelerde Arch Linux ARM'ın) paketlere ve kendi Omarchy Package Repository'sine dayanır. AUR'dan yazılım kurabilirsiniz, ancak temel kurulum bunu yapmaz. Üçüncü taraf tarayıcılar gibi yalnızca birkaç isteğe bağlı kurulum AUR'dan çeker.
 
-Omarchy'nin dağıtım altyapısı (ISO'lar, Omarchy paketleri, Arch aynası) Cloudflare'in CDN'sinde, onun DDoS korumasının arkasında barındırılır, bu da onu kullanılabilir tutar. Her şey imzalıdır, bkz. [imzalama anahtarları](#signing-keys).
+Omarchy'nin dağıtım altyapısı (ISO'lar, Omarchy paketleri, Arch yansısı) Cloudflare'in CDN'sinde, onun DDoS korumasının arkasında barındırılır ve bu da onu kullanılabilir tutar. Her şey imzalıdır, bkz. [imzalama anahtarları](#signing-keys).
 
-## Zaten kullandığın bir makineyi devretme
+## Zaten kullandığınız bir makineyi devretme
 
-Makineni başkasına devrediyorsan yeniden kurman gerekmez. Omarchy menüsünde _Remove > Factory Reset_ işlemini çalıştır, onaylamak için `reset` yaz, istenirse sürücü şifreleme parolanı gir ve yeniden başlat.
+Makinenizi başka birine devrediyorsanız onu yeniden kurmanız gerekmez. Omarchy menüsünde _Remove > Factory Reset_ öğesini çalıştırın, onaylamak için `reset` yazın, sorulursa sürücü şifreleme parolanızı girin ve yeniden başlatın.
 
-Bu, her kullanıcı hesabını ve `/home` içindeki her şeyi siler, kurulumdan beri yaptığın tüm paketleri ve sistem değişikliklerini atar ve makinenin kimliğini temizler: ağ bağlantıları, host anahtarları ve hepsi. Geri gelen, ilk önyüklemedeki kurulum sihirbazıdır; yeni sahibinin kendi adını ve sürücü şifreliyse kilidini de açan bir parolayı girmesi için hazırdır.
+Bu, her kullanıcı hesabını ve `/home` içindeki her şeyi siler, kurulumdan beri yaptığınız tüm paketleri ve sistem değişikliklerini atar ve makinenin kimliğini temizler: ağ bağlantıları, ana bilgisayar anahtarları ve hepsi. Geri gelen, ilk önyüklemedeki kurulum sihirbazıdır; yeni sahibinin kendi adını ve bir parolayı girmesine hazırdır, bu parola aynı zamanda şifreliyse sürücünün kilidini de açar.
 
-Önceden bilmen gereken üç şey:
+Önce bilinmesi gereken üç şey:
 
-- Kurulum programının aldığı temel [anlık görüntüyü](48-system-snapshots.md) geri yükleyerek çalışır, bu yüzden yalnızca Omarchy ISO'sundan kurulan makinelerde kullanılabilir.
-- Fabrika sıfırlaması güvenli bir silme değildir. Şifrelenmemiş bir sürücüde dosyalarını siler, şifrelenmiş bir sürücüde ise orada olanı yeniden şifrelemeden parolayı değiştirir. Veriler hassassa, yeniden kurup makineyi teslim etmeden önce sürücü üreticisinin güvenli silme prosedürünü kullan.
-- Secure Boot'u açtıysan sıfırlamadan önce [kapat](#turn-off-secure-boot). Secure Boot için systemd-boot'a taşınmış bir makine orijinal önyükleyicisine geri döner, bu yüzden sonraki sahibi Secure Boot'u baştan kurar.
+- Kurulum programının aldığı temel [anlık görüntüyü](48-system-snapshots.md) geri yükleyerek çalışır, bu nedenle yalnızca Omarchy ISO'sundan kurulan makinelerde kullanılabilir.
+- Fabrika ayarlarına sıfırlama güvenli bir silme değildir. Şifresiz bir sürücüde dosyalarınızı siler, şifreli bir sürücüde ise orada olanı yeniden şifrelemeden parolayı değiştirir. Veriler hassassa, yeniden kurup makineyi devretmeden önce sürücü üreticisinin güvenli silme prosedürünü kullanın.
+- Secure Boot'u açtıysanız, sıfırlamadan önce [kapatın](#turn-off-secure-boot). Secure Boot için systemd-boot'a taşınmış bir makine özgün önyükleyicisine geri döner, böylece sonraki sahibi Secure Boot'u baştan kurar.
 
 ## İmzalama Anahtarları
 
-Her Omarchy ISO'su ve paketi imzalıdır, böylece indirdiğinin Omarchy'nin yayımladığı olduğunu kontrol edebilirsin. Tüm ISO imzaları ve Omarchy depo paketleri için genel anahtar `40DFB630FF42BCFFB047046CF0134EE680CAC571` şeklindedir ([openpgp.org'da doğrula](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). `omarchy/omarchy-keyring` paketi de onu içerir ve gelecekteki bir anahtar değişikliğinin makineye ulaşma yoludur.
+Her Omarchy ISO'su ve paketi imzalıdır, böylece indirdiğiniz şeyin Omarchy'nin yayınladığı şey olduğunu kontrol edebilirsiniz. Tüm ISO imzaları ve Omarchy depo paketleri için ortak anahtar `40DFB630FF42BCFFB047046CF0134EE680CAC571` anahtarıdır ([openpgp.org'da doğrulayın](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). `omarchy/omarchy-keyring` paketi de bunu içerir ve gelecekteki herhangi bir anahtar değişikliğinin makinenize ulaşma yoludur.
 
-Herhangi bir ISO sürümünün imzasını, URL'sine `.sig` ekleyerek bulabilirsin, örneğin `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` veya `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. Çin sürümünün ISO'ları bunun yerine `omarchy-cn` ile başlar, örneğin `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
+Herhangi bir ISO sürümünün imzasını URL'sine `.sig` ekleyerek bulabilirsiniz, örneğin `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` veya `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. Çin sürümünün ISO'ları bunun yerine `omarchy-cn` ile başlar, örneğin `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
 
 ## Secure Boot
 
-Secure Boot, bilgisayarının önyükleyiciyi (Omarchy'yi başlatan küçük programı) ve kernel'i başlatmadan önce imzalı olduklarını kontrol etmesini sağlar, böylece kurcalanmış hiçbir şey önyükleme sırasında yüklenemez. Günlük kullanım için buna ihtiyacın yok ama bazı oyunların var, örneğin [Fortnite](23-gaming.md#fortnite).
+Secure Boot, bilgisayarınızın önyükleyiciyi (Omarchy'yi başlatan küçük program) ve çekirdeği başlatmadan önce imzalı olduklarını kontrol etmesini sağlar, böylece kurcalanmış hiçbir şey önyüklemede yüklenemez. Günlük kullanım için buna ihtiyacınız yok, ancak [Fortnite](23-gaming.md#fortnite) gibi bazı oyunların var.
 
-Çoğu Intel ve AMD PC'de ve TPM 2.0, ARM SMMU ve imzalı ARM64 kernel'i (`linux-omarchy-efi-signed`, desteklenen Snapdragon dizüstü bilgisayarlar gibi) olan UEFI ARM64 makinelerde çalışır. Mac'lerde, Raspberry Pi'da, Steam Deck'te, HP ZBook Ultra G3a 16'da veya TPM 2.0 ya da UEFI Secure Boot anahtar yönetimi olmayan ARM makinelerde kullanılamaz. ZBook, Secure Boot ile çakışan bir uyku geçici çözümüne ihtiyaç duyar.
+Çoğu Intel ve AMD PC'de ve TPM 2.0, ARM SMMU ve imzalı ARM64 çekirdeğine (`linux-omarchy-efi-signed`, desteklenen Snapdragon dizüstü bilgisayarlar gibi) sahip UEFI ARM64 makinelerde çalışır. Mac'lerde, Raspberry Pi'de, Steam Deck'te, HP ZBook Ultra G3a 16'da veya TPM 2.0 ya da UEFI Secure Boot anahtar yönetimi olmayan ARM makinelerde kullanılamaz. ZBook, Secure Boot ile çakışan bir uyku geçici çözümüne ihtiyaç duyar.
 
-Kurmanın en kolay yolu, Omarchy menüsündeki (`Super + Space`) _Setup > Security > Secure Boot_ seçeneğidir; kurulum boyunca sana rehberlik eder ve her yeniden başlatmadan sonra yeniden açılır. O menü öğesi orada değilse, Secure Boot bu kurulumda kullanılamaz. Aşağıdaki adımlar aynı şeyin elle yapılmasıdır. MSI kartlarda ayrıca [Secure Boot'u aç](#turn-on-secure-boot) içindeki 4. adımda firmware ön ayarını kontrol et.
+Kurmanın en kolay yolu Omarchy menüsündeki (`Super + Space`) _Setup > Security > Secure Boot_ öğesidir; kurulum boyunca size rehberlik eder ve her yeniden başlatmadan sonra yeniden açılır. O menü öğesi orada değilse, Secure Boot bu kurulumda kullanılamaz. Aşağıdaki adımlar aynı işin elle yapılmasıdır. MSI anakartlarda, [Secure Boot'u açma](#turn-on-secure-boot) bölümünün 4. adımındaki üretici yazılımı ön ayarını da kontrol edin.
 
-Birkaç adım UEFI ayarlarında, eskiden BIOS olarak adlandırılan firmware kurulum ekranında gerçekleşir. `systemctl reboot --firmware-setup` doğrudan oraya yeniden başlatır.
+Birkaç adım, eskiden BIOS olarak adlandırılan üretici yazılımı kurulum ekranı olan UEFI ayarlarınızda gerçekleşir. `systemctl reboot --firmware-setup` doğrudan oraya yeniden başlatır.
 
 ### Başlamadan önce
 
-Nelerden vazgeçtiğini bil:
+Neyden vazgeçtiğinizi bilin:
 
 - Secure Boot açıkken hazırda bekletme çalışmaz.
 - Bazı eski anlık görüntüler geri yüklenemez.
 
-Ardından bunların her birini kontrol et:
+Ardından bunların her birini kontrol edin:
 
-- **BitLocker'lı Windows mu var?** UEFI ayarlarında herhangi bir şeyi değiştirmeden önce [BitLocker'ı askıya al](#windows-and-bitlocker).
-- **Güncel misin?** `omarchy update` komutunu çalıştır ve isterse yeniden başlat.
-- **TPM 2.0 ve IOMMU açık mı?** UEFI ayarlarında, bilgisayarındaki güvenlik çipi olan **TPM 2.0**'yi (genellikle Intel PTT veya AMD fTPM olarak adlandırılır) ve cihazların bellekte neye ulaşabileceğini sınırlayan **IOMMU**'yu (Intel VT-d veya AMD-Vi) aç.
-- **Secure Boot anahtarlarını temizleyebilir misin?** UEFI ayarlarının buna izin vermesi gerekir. Birçok Razer Blade gibi bazı dizüstü bilgisayarlar izin vermez ve henüz Secure Boot kullanamaz.
-- **MBR diskle hâlâ Limine'da mısın?** Omarchy, Secure Boot için systemd-boot'a geçmeden önce, EFI sistem bölümünü tutan disk GPT kullanmalıdır. Geçiş, MBR (`dos`) bulursa değişiklik yapmadan durur.
-- **Hangi önyükleyici?** `omarchy boot backend` komutunu çalıştır. `limine` diyorsa, aşağıdaki adımlar yerine menüyü kullanman gerekir, çünkü önce bilgisayarını Secure Boot'un ihtiyaç duyduğu önyükleyici olan systemd-boot'a taşır. Bu iki yeniden başlatma alır ve geri alınamaz. Taşıma eski anlık görüntülerini siler ve Windows önyükleme menüsünden düşebilir, bu yüzden başlamadan önce bilgisayarının kendi önyükleme menüsünün Windows'u başlatabildiğinden emin ol.
+- **BitLocker'lı Windows?** UEFI ayarlarınızda herhangi bir şey değiştirmeden önce [BitLocker'ı askıya alın](#windows-and-bitlocker).
+- **Güncel mi?** `omarchy update` komutunu çalıştırın ve isterse yeniden başlatın.
+- **TPM 2.0 ve IOMMU açık mı?** UEFI ayarlarınızda bilgisayarınızdaki güvenlik çipi olan **TPM 2.0**'yi (genellikle Intel PTT veya AMD fTPM olarak adlandırılır) ve cihazların bellekte neye ulaşabileceğini sınırlayan **IOMMU**'yu (Intel VT-d veya AMD-Vi) açın.
+- **Secure Boot anahtarlarını temizleyebilir misiniz?** UEFI ayarlarınız buna izin vermelidir. Birçok Razer Blade gibi bazı dizüstü bilgisayarlar izin vermez ve henüz Secure Boot kullanamaz.
+- **Hâlâ MBR diskli Limine'de misiniz?** Omarchy, Secure Boot için systemd-boot'a geçmeden önce, EFI sistem bölümünüzü tutan diskin GPT kullanması gerekir. Geçiş, MBR (`dos`) bulursa değişiklik yapmadan durur.
+- **Hangi önyükleyici?** `omarchy boot backend` komutunu çalıştırın. `limine` diyorsa, aşağıdaki adımlar yerine menüyü kullanmanız gerekir, çünkü önce bilgisayarınızı Secure Boot'un ihtiyaç duyduğu önyükleyici olan systemd-boot'a taşır. Bu iki yeniden başlatma gerektirir ve geri alınamaz. Taşıma eski anlık görüntülerinizi siler ve Windows önyükleme menüsünden düşebilir, bu nedenle başlamadan önce bilgisayarınızın kendi önyükleme menüsünün Windows'u başlatabildiğinden emin olun.
 
-### Secure Boot'u aç
+### Secure Boot'u açma
 
-1. Bilgisayarının hazır olup olmadığını kontrol et.
+1. Bilgisayarınızın hazır olup olmadığını kontrol edin.
 
    ```bash
    sudo omarchy boot secure --check
    ```
 
-   Hiçbir şey yazdırmazsa hazırsın. Bir sorun bildirirse düzelt (bkz. [Sorun giderme](#troubleshooting)) ve kontrolü yeniden çalıştır.
+   Hiçbir şey yazdırmazsa hazırsınız. Bir sorun bildirirse düzeltin (bkz. [Sorun giderme](#troubleshooting)) ve kontrolü yeniden çalıştırın.
 
-2. Omarchy Secure Boot'u zaten kurduysan ve anahtarlarını koruduysan veya anahtarlarını `sbctl` ile yönetiyorsan 3. adıma atla. Başka özel Secure Boot anahtarlarına güveniyorsan burada dur ve o anahtarları yöneten kişiyle kontrol et. Bunları temizlemek başka bir işletim sisteminin önyüklenmesini durdurabilir. Aksi takdirde `systemctl reboot --firmware-setup` ile UEFI ayarlarına yeniden başlat, aşağıdaki tabloda gösterildiği gibi tüm Secure Boot anahtarlarını temizle, ardından kaydet ve çık.
+2. Omarchy Secure Boot'u zaten kurduysanız ve anahtarlarını koruduysanız veya anahtarlarınızı `sbctl` ile yönetiyorsanız 3. adıma atlayın. Diğer özel Secure Boot anahtarlarına güveniyorsanız burada durun ve o anahtarları yöneten kişiyle görüşün. Bunları temizlemek başka bir işletim sisteminin önyüklenmesini durdurabilir. Aksi takdirde, `systemctl reboot --firmware-setup` ile UEFI ayarlarınıza yeniden başlatın, aşağıdaki tabloda gösterildiği gibi tüm Secure Boot anahtarlarını temizleyin, ardından kaydedip çıkın.
 
-3. Omarchy'ye geri dönünce Secure Boot anahtarlarını kaydet:
+3. Omarchy'ye geri dönünce Secure Boot anahtarlarını kaydettirin:
 
    ```bash
    sudo omarchy boot secure enable
    ```
 
-   Snapdragon X2 HP OmniBook Ultra 14'te, `systemctl reboot --firmware-setup` ile doğrudan UEFI ayarlarına yeniden başlat ve Omarchy'yi önyüklemeden önce **Secure Boot**'u **Enabled** olarak ayarla. **Clear All Secure Boot Keys** işleminden hemen sonraki ilk önyüklemede, HP firmware'i yeni kaydedilen anahtarları bir kez silebilir (doğrudan UEFI'ye girerken bile); UEFI hâlâ **Platform Key: Not Enrolled** gösteriyorsa, kaydetmeden çık, bir kez daha kaydet, ardından UEFI'de **Secure Boot**'u etkinleştir. Diğer modellerde normal şekilde yeniden başlat.
+   Snapdragon X2 HP OmniBook Ultra 14'te, `systemctl reboot --firmware-setup` ile doğrudan UEFI ayarlarına yeniden başlatın ve Omarchy'yi önyüklemeden önce **Secure Boot** öğesini **Enabled** olarak ayarlayın. **Clear All Secure Boot Keys** işleminden hemen sonraki ilk önyüklemede, HP üretici yazılımı yeni kaydedilen anahtarları bir kez silebilir (doğrudan UEFI'ye girerken bile); UEFI hâlâ **Platform Key: Not Enrolled** gösteriyorsa, kaydetmeden çıkın, bir kez daha kaydettirin, ardından UEFI'de **Secure Boot** öğesini etkinleştirin. Diğer modellerde normal şekilde yeniden başlatın.
 
-4. Çoğu bilgisayar Secure Boot'u bundan sonra kendiliğinden açar. Seninki açmazsa UEFI ayarlarında aç. ASUS kartlarda ayrıca **OS Type**'ı **Windows UEFI Mode** olarak ayarla.
+4. Çoğu bilgisayar bundan sonra Secure Boot'u kendiliğinden açar. Sizinki açmazsa, UEFI ayarlarınızda açın. ASUS anakartlarda ayrıca **OS Type** öğesini **Windows UEFI Mode** olarak ayarlayın.
 
-   MSI kartlarda, UEFI ayarlarında **Secure Boot Preset** seçeneği varsa, Secure Boot otomatik olarak açılmış olsa bile **Maximum Security** olarak ayarlandığından emin ol. BitLocker'ı askıya aldıysan, devam ettirmeden önce bunu yap. **Hardware/OS Compatibility** ön ayarı, imza kontrollerinde başarısız olan önyükleme bileşenlerine izin verebilir.
+   MSI anakartlarda, UEFI ayarlarınızda bir **Secure Boot Preset** seçeneği varsa, Secure Boot otomatik olarak açılsa bile **Maximum Security** olarak ayarlandığından emin olun. BitLocker'ı askıya aldıysanız, devam ettirmeden önce bunu yapın. **Hardware/OS Compatibility** ön ayarı, imza kontrollerinde başarısız olan önyükleme bileşenlerine izin verebilir.
 
-5. Çalıştığını kontrol et. Her satır `PASS` demeli:
+5. Çalıştığını kontrol edin. Her satır `PASS` demelidir:
 
    ```bash
    sudo omarchy boot secure status
    ```
 
-6. BitLocker'ı askıya aldıysan Windows'a önyükle ve [yeniden aç](#windows-and-bitlocker).
+6. BitLocker'ı askıya aldıysanız, Windows'a önyükleyin ve [yeniden açın](#windows-and-bitlocker).
 
 ### Secure Boot anahtarlarını temizleme
 
-**Tüm** anahtarları temizleyen seçeneği seç. **Restore Factory Keys**, **Reset All Keys** veya **Reset BIOS Defaults** seçeneklerini seçme. Menü adları modeller arasında değişir, bu yüzden bulamazsan bilgisayarının kılavuzuna bak.
+**Tüm** anahtarları temizleyen seçeneği seçin. **Restore Factory Keys**, **Reset All Keys** veya **Reset BIOS Defaults** öğelerini seçmeyin. Menü adları modeller arasında değişir, bu nedenle bulamazsanız bilgisayarınızın kılavuzuna bakın.
 
 | Marka | Nerede bulunur |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode**'u etkinleştir, ardından **Delete All Keys**. Custom Mode'u açık bırak. InsydeH2O _Security_ menüsü olan modellerde (XPS 13 DX13260 gibi), **Secure Boot**'u **Enabled**, **Select Secure Mode**'u **Audit Mode** olarak ayarla, ardından _Expert Key Management_ altında **Custom Mode**'u etkinleştir ve **Delete all Keys**'i **YES** olarak ayarla; yeniden başlatmada gösterilen onay kodunu kabul et. Bkz. [Sorun giderme](#troubleshooting). Sonrasında başlangıçta ekran siyah kalırsa, grafik kartlı bir masaüstünde monitörü bunun yerine anakarta tak. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: **Custom Mode** öğesini etkinleştirin, ardından **Delete All Keys**. Custom Mode'u açık bırakın. InsydeH2O _Security_ menüsüne sahip modellerde (XPS 13 DX13260 gibi), **Secure Boot** öğesini **Enabled**, **Select Secure Mode** öğesini **Audit Mode** olarak ayarlayın, ardından _Expert Key Management_ altında **Custom Mode** öğesini etkinleştirin ve **Delete all Keys** öğesini **YES** olarak ayarlayın; yeniden başlatmada gösterilen onay kodunu kabul edin. Bkz. [Sorun giderme](#troubleshooting). Ekran kartı olan bir masaüstünde sonrasında ekran başlangıçta siyah kalırsa, monitörü bunun yerine anakarta takın. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Bazı modellerde **Reset to Setup Mode** hepsini temizlemez. |
-| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode**'u **Custom** olarak ayarla, ardından _Key Management > Clear Secure Boot Keys_. |
-| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode**'u **Custom** olarak ayarla, **Provision Factory Default Keys**'i kapat, ardından _Key Management > Delete All Secure Boot Variables_. |
-| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode**'u **Custom** olarak ayarla, ardından _Key Management > Reset to Setup Mode_. **Reset without saving** teklif ederse hayır de. |
-| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode**'u **Custom** olarak ayarla, ardından _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_ (veya OmniBook'ta _Boot Options_): **Clear All Secure Boot Keys**, ardından yeniden başlattığında onayla. |
-| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. **Enforce Secure Boot**'u açık bırak. |
+| **ASUS** | _Boot > Secure Boot_: **Secure Boot Mode** öğesini **Custom** olarak ayarlayın, ardından _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: **Secure Boot Mode** öğesini **Custom** olarak ayarlayın, **Provision Factory Default Keys** öğesini kapatın, ardından _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: **Secure Boot Mode** öğesini **Custom** olarak ayarlayın, ardından _Key Management > Reset to Setup Mode_. **Reset without saving** teklif ederse hayır yanıtını verin. |
+| **ASRock** | _Security > Secure Boot_: **Secure Boot Mode** öğesini **Custom** olarak ayarlayın, ardından _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (veya OmniBook'ta _Boot Options_): **Clear All Secure Boot Keys**, ardından yeniden başlattığınızda onaylayın. |
+| **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. **Enforce Secure Boot** öğesini açık bırakın. |
 
 ### Windows ve BitLocker
 
-BitLocker, Windows'un disk şifrelemesidir ve önyükleme kurulumu değiştiğinde kurtarma anahtarını isteyebilir. Bu yüzden Windows'u BitLocker ile de kullanıyorsan, Secure Boot'u kurarken onu askıya al. (Burada askıya almak yeterli. Omarchy'yi Windows'un yanına kurmak farklı: onun için BitLocker'ın [tamamen kapatılması](04-dual-boot-install.md#bitlocker) gerekir.)
+BitLocker, Windows'un disk şifrelemesidir ve önyükleme kurulumu değiştiğinde kurtarma anahtarını isteyebilir. Bu nedenle Windows'u BitLocker ile de kullanıyorsanız, Secure Boot'u kurarken onu askıya alın. (Burada askıya almak yeterlidir. Omarchy'yi Windows'un yanına kurmak farklıdır: bunun için BitLocker'ın [tamamen kapatılması](04-dual-boot-install.md#bitlocker) gerekir.)
 
-Önce 48 basamaklı kurtarma anahtarını bu bilgisayardan başka bir yere kaydet. Ardından, herhangi bir UEFI ayarını değiştirmeden önce, Windows'ta yönetici olarak bir terminal aç ve şunu çalıştır:
+Önce 48 basamaklı kurtarma anahtarınızı bu bilgisayar dışında bir yere kaydedin. Ardından, herhangi bir UEFI ayarını değiştirmeden önce, Windows'ta yönetici olarak bir terminal açın ve şunu çalıştırın:
 
 ```powershell
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-BitLocker'ı yeniden açmaya hazır olduğunda, Windows'u bilgisayarının kendi önyükleme menüsünden başlat ve bunu bir yönetici terminalinde çalıştır.
+BitLocker'ı yeniden açmaya hazır olduğunuzda, Windows'u bilgisayarınızın kendi önyükleme menüsünden başlatın ve bunu yönetici terminalinde çalıştırın.
 
 ```powershell
 manage-bde -protectors -enable C:
 ```
 
-### Secure Boot'u kapat
+### Secure Boot'u kapatma
 
-1. Windows'u BitLocker ile kullanıyorsan önce [askıya al](#windows-and-bitlocker).
-2. `systemctl reboot --firmware-setup` ile UEFI ayarlarına yeniden başlat ve **Secure Boot**'u **Disabled** olarak ayarla.
-3. Omarchy'ye geri dönünce şunu çalıştır:
+1. Windows'u BitLocker ile kullanıyorsanız, önce [askıya alın](#windows-and-bitlocker).
+2. `systemctl reboot --firmware-setup` ile UEFI ayarlarınıza yeniden başlatın ve **Secure Boot** öğesini **Disabled** olarak ayarlayın.
+3. Omarchy'ye geri dönünce şunu çalıştırın:
 
    ```bash
    sudo omarchy boot secure disable
    ```
 
-4. BitLocker'ı askıya aldıysan Windows'a önyükle ve [yeniden aç](#windows-and-bitlocker).
+4. BitLocker'ı askıya aldıysanız, Windows'a önyükleyin ve [yeniden açın](#windows-and-bitlocker).
 
 ### Sorun giderme
 
 | Sorun | Çözüm |
 |---|---|
-| Kontrol DKMS modüllerinden bahsediyor | DKMS modülleri bilgisayarının kendisinin derlediği sürücülerdir ve Secure Boot bunları yükleyemez. Adını verdiği `-dkms` paketini ve `/var/lib/dkms` içindeki artık klasörünü kaldır veya Omarchy'nin imzalı sürümüyle değiştir, örneğin `nvidia-open-dkms` için `linux-omarchy-nvidia-open` gibi. Xbox denetleyicileri için `omarchy install gaming xbox-controllers` komutunu çalıştır. İmzalı sürücüler, `linux-omarchy`'nin tek kernel'in olmasını ve güncellemelerden geri tutulmamasını gerektirir. |
-| TPM 2.0 eksik | UEFI ayarlarında **TPM 2.0**'yi (Intel PTT veya AMD fTPM) aç. Bir PCR bank ayarı varsa **SHA-256**'yı seç. |
-| IOMMU kullanılamıyor | UEFI ayarlarında **Intel VT-d** veya **AMD-Vi**'yi aç. |
-| `iommu.passthrough=0 missing or overridden` | `sudo omarchy boot rebuild` komutunu çalıştır ve yeniden başlat. |
-| Kaydetme sırasında `immutable` anahtar hatası | Firmware'in yalnızca bir anahtarı temizlemiş olabilir. Yeni anahtarlarla kuruyorsan, **tüm** Secure Boot anahtarlarını temizleyen seçeneği kullan. |
-| Kurulum anahtarları temizlemeni istemeye devam ediyor veya UEFI yalnızca **Audit Mode** sunuyor | Etkilenen Dell firmware'inde tüm Secure Boot anahtarlarını temizle ve UEFI'de **Audit Mode**'u seç. XPS 13 DX13260 InsydeH2O firmware'inde (_Security_ sekmesi), **Secure Boot**'u **Enabled**, **Select Secure Mode**'u **Audit Mode** olarak ayarla, ardından _Expert Key Management_ altında **Custom Mode**'u **Enabled** ve **Delete all Keys**'i **YES** olarak ayarla ve yeniden başlatmada gösterilen onay kodunu kabul et. Firmware Audit Mode'dayken Secure Boot zorlaması kapalı kalır. Omarchy'yi önyükle ve _Setup > Security > Secure Boot_ seçeneğini aç. Teklif edilirse **Re-enroll Secure Boot keys** seçeneğini seç, ardından **Enable Secure Boot now?** sorusunu onayla ve sihirbazın yeniden başlatma talimatlarını izle. |
-| Yeniden başlatmadan sonra `SecureBoot=0` | UEFI ayarlarında **Secure Boot**'u aç. ASUS kartlarda ayrıca **OS Type**'ı **Windows UEFI Mode** olarak ayarla. |
-| `extra signature` hatası | `sbctl sign` gibi başka bir araç Omarchy'nin önyükleme dosyalarını yeniden imzaladı. `sudo omarchy boot secure status` komutunu çalıştır ve `sbctl tracking` satırında listelenen her yol için `sudo sbctl remove-file <path>` kullan. Hata kernel'i adlandırıyorsa `sudo pacman -S linux-omarchy` ile yeniden kur. Yükleyiciyi adlandırıyorsa `sudo pacman -S systemd-boot-omarchy-signed` komutunu çalıştır. Ardından `sudo omarchy boot rebuild` komutunu çalıştır. Omarchy dosyalarında `sbctl sign` kullanma. |
-| Fabrika sıfırlaması veya anlık görüntü geri yükleme çalışmayı reddediyor | Önce [Secure Boot'u kapat](#turn-off-secure-boot). |
+| Kontrol DKMS modüllerinden bahsediyor | DKMS modülleri bilgisayarınızın kendisinin derlediği sürücülerdir ve Secure Boot bunları yükleyemez. Adını verdiği `-dkms` paketini ve `/var/lib/dkms` içindeki kalan klasörünü kaldırın veya onu Omarchy'nin imzalı sürümüyle değiştirin, örneğin `nvidia-open-dkms` için `linux-omarchy-nvidia-open`. Xbox kontrol cihazları için `omarchy install gaming xbox-controllers` komutunu çalıştırın. İmzalı sürücüler, `linux-omarchy`'nin tek çekirdeğiniz olmasını ve güncellemelerden geri tutulmamasını gerektirir. |
+| TPM 2.0 eksik | UEFI ayarlarınızda **TPM 2.0** (Intel PTT veya AMD fTPM) öğesini açın. Bir PCR bank ayarı varsa **SHA-256** öğesini seçin. |
+| IOMMU kullanılamıyor | UEFI ayarlarınızda **Intel VT-d** veya **AMD-Vi** öğesini açın. |
+| `iommu.passthrough=0 missing or overridden` | `sudo omarchy boot rebuild` komutunu çalıştırın ve yeniden başlatın. |
+| Kayıt sırasında bir `immutable` anahtar hatası | Üretici yazılımınız yalnızca bir anahtarı temizlemiş olabilir. Yeni anahtarlarla kuruyorsanız, **tüm** Secure Boot anahtarlarını temizleyen seçeneği kullanın. |
+| Kurulum anahtarları temizlemenizi istemeye devam ediyor veya UEFI yalnızca **Audit Mode** sunuyor | Etkilenen Dell üretici yazılımında, tüm Secure Boot anahtarlarını temizleyin ve UEFI'de **Audit Mode** öğesini seçin. XPS 13 DX13260 InsydeH2O üretici yazılımında (_Security_ sekmesi), **Secure Boot** öğesini **Enabled**, **Select Secure Mode** öğesini **Audit Mode** olarak ayarlayın, ardından _Expert Key Management_ altında **Custom Mode** öğesini **Enabled** ve **Delete all Keys** öğesini **YES** olarak ayarlayın ve yeniden başlatmada gösterilen onay kodunu kabul edin. Üretici yazılımı Audit Mode'dayken Secure Boot zorlaması kapalı kalır. Omarchy'yi önyükleyin ve _Setup > Security > Secure Boot_ öğesini açın. Sunulursa **Re-enroll Secure Boot keys** öğesini seçin, ardından **Enable Secure Boot now?** öğesini onaylayın ve sihirbazın yeniden başlatma talimatlarını izleyin. |
+| Yeniden başlatma sonrasında `SecureBoot=0` | UEFI ayarlarınızda **Secure Boot** öğesini açın. ASUS anakartlarda ayrıca **OS Type** öğesini **Windows UEFI Mode** olarak ayarlayın. |
+| Bir `extra signature` hatası | `sbctl sign` gibi başka bir araç Omarchy'nin önyükleme dosyalarını yeniden imzaladı. `sudo omarchy boot secure status` komutunu çalıştırın ve `sbctl tracking` satırında listelenen her yol için `sudo sbctl remove-file <path>` kullanın. Hata çekirdeği adlandırıyorsa, onu `sudo pacman -S linux-omarchy` ile yeniden kurun. Yükleyiciyi adlandırıyorsa `sudo pacman -S systemd-boot-omarchy-signed` komutunu çalıştırın. Ardından `sudo omarchy boot rebuild` komutunu çalıştırın. Omarchy'nin dosyalarında `sbctl sign` kullanmayın. |
+| Fabrika ayarlarına sıfırlama veya anlık görüntü geri yükleme çalışmayı reddediyor | Önce [Secure Boot'u kapatın](#turn-off-secure-boot). |
