@@ -1,0 +1,183 @@
+#!/bin/bash
+
+# omarchy:summary=Manage NVIDIA N1x asymmetric DSU IRQ affinity and AC PlatIdle-DSUOFF policy
+# omarchy:args=[monitor|apply|release]
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# NVIDIA N1x (GB10-class SoC) has an asymmetric DSU L3 topology: Cluster 0
+# (CPUs 0-9) shares 8 MiB L3 while Cluster 1 (CPUs 10-19) shares 16 MiB L3.
+# Isolate MediaTek mt7925e Wi-Fi 7 IRQs on Cluster 0 efficiency cores (1-4),
+# pin NVIDIA MSI-X IRQs to Cluster 1 efficiency cores (10-14) sharing the
+# 16 MiB L3 with Cluster 1 X925 cores (15-19), and disable PlatIdle-DSUOFF
+# states (LPI-2..6) only while plugged into AC in the performance profile.
+
+set -euo pipefail
+
+# Pin PATH and ignore caller overrides when running as root so a dev-linked
+# checkout cannot hijack system paths or binaries.
+if (( EUID == 0 )); then
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+  proc_interrupts=/proc/interrupts
+  proc_irq_dir=/proc/irq
+  cpu_root=/sys/devices/system/cpu
+  power_supply_path=/sys/class/power_supply
+else
+  proc_interrupts=${OMARCHY_N1X_PROC_INTERRUPTS:-/proc/interrupts}
+  proc_irq_dir=${OMARCHY_N1X_PROC_IRQ_DIR:-/proc/irq}
+  cpu_root=${OMARCHY_N1X_CPU_ROOT:-/sys/devices/system/cpu}
+  power_supply_path=${OMARCHY_N1X_POWER_SUPPLY_PATH:-/sys/class/power_supply}
+fi
+
+pin_irqs() {
+  local pattern=$1 affinity=$2 irq target current
+  [[ -r $proc_interrupts ]] || return 0
+
+  for irq in $(awk -v pat="$pattern" '$0 ~ pat { gsub(":", "", $1); if ($1 ~ /^[0-9]+$/) print $1 }' "$proc_interrupts"); do
+    target=$proc_irq_dir/$irq/smp_affinity_list
+    [[ -w $target ]] || continue
+    current=""
+    [[ -r $target ]] && current=$(<"$target") 2>/dev/null || true
+    if [[ $current != "$affinity" ]]; then
+      printf '%s\n' "$affinity" >"$target" 2>/dev/null || true
+    fi
+  done
+}
+
+apply_irq_affinity() {
+  pin_irqs 'mt7925e' '1-4'
+  pin_irqs 'nvidia' '10-14'
+}
+
+active_profile() {
+  local reading profile=""
+
+  if reading=$(busctl get-property org.freedesktop.UPower.PowerProfiles \
+    /org/freedesktop/UPower/PowerProfiles \
+    org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null) &&
+    [[ $reading =~ ^s\ \"([^\"]+)\"$ ]]; then
+    profile=${BASH_REMATCH[1]}
+  elif profile=$(powerprofilesctl get 2>/dev/null); then
+    :
+  else
+    profile=""
+  fi
+
+  if [[ -n $profile ]]; then
+    printf '%s\n' "$profile"
+  else
+    # Fail safe to balanced so deep idle states stay enabled if PPD is unavailable.
+    printf 'balanced\n'
+  fi
+}
+
+is_on_ac() {
+  local reading has_battery=0 ac_online=0 ps type scope online
+
+  if reading=$(busctl get-property org.freedesktop.UPower \
+    /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null); then
+    case $reading in
+      "b false") return 0 ;;
+      "b true") return 1 ;;
+    esac
+  fi
+
+  shopt -s nullglob
+  for ps in "$power_supply_path"/*; do
+    [[ -r $ps/type ]] || continue
+    type=$(<"$ps/type") 2>/dev/null || continue
+    scope=""
+    if [[ -r $ps/scope ]]; then
+      scope=$(<"$ps/scope") 2>/dev/null || true
+    fi
+    [[ $scope != "Device" ]] || continue
+
+    if [[ $type == "Battery" ]]; then
+      has_battery=1
+    elif [[ $type == "Mains" || $type == USB* ]]; then
+      online=""
+      if [[ -r $ps/online ]]; then
+        online=$(<"$ps/online") 2>/dev/null || true
+      fi
+      if [[ $online == "1" ]]; then
+        ac_online=1
+      fi
+    fi
+  done
+  shopt -u nullglob
+
+  (( ! has_battery || ac_online ))
+}
+
+set_dsuoff_disable() {
+  local val=$1 f current
+
+  shopt -s nullglob
+  for f in "$cpu_root"/cpu[0-9]*/cpuidle/state[2-9]*/disable; do
+    [[ -w $f ]] || continue
+    current=""
+    [[ -r $f ]] && current=$(<"$f") 2>/dev/null || true
+    if [[ $current != "$val" ]]; then
+      printf '%s\n' "$val" >"$f" 2>/dev/null || true
+    fi
+  done
+  shopt -u nullglob
+}
+
+apply_idle_policy() {
+  if [[ $(active_profile) == "performance" ]] && is_on_ac; then
+    set_dsuoff_disable 1
+  else
+    set_dsuoff_disable 0
+  fi
+}
+
+apply_policy() {
+  apply_irq_affinity
+  apply_idle_policy
+}
+
+release_policy() {
+  set_dsuoff_disable 0
+}
+
+monitor() {
+  local line listening=0
+
+  # dbus-monitor prints its first line once it is listening, so apply initial
+  # IRQ affinity and idle policy then to avoid missing a subsequent transition.
+  while IFS= read -r line; do
+    if (( ! listening )); then
+      listening=1
+      apply_irq_affinity
+      apply_idle_policy
+    elif [[ $line == signal* ]]; then
+      case $line in
+        *member=PrepareForSleep*)
+          apply_irq_affinity
+          apply_idle_policy
+          ;;
+        *member=PropertiesChanged*)
+          apply_idle_policy
+          ;;
+      esac
+    fi
+  done < <(exec setpriv --pdeathsig TERM dbus-monitor --system \
+    "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
+    "type='signal',sender='org.freedesktop.UPower',path='/org/freedesktop/UPower',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
+    "type='signal',sender='org.freedesktop.login1',path='/org/freedesktop/login1',interface='org.freedesktop.login1.Manager',member='PrepareForSleep'")
+
+  # The monitor only ends if it lost the bus; fail so the service restarts it.
+  echo "The D-Bus monitor stopped" >&2
+  return 1
+}
+
+case ${1:-monitor} in
+  monitor) monitor ;;
+  apply) apply_policy ;;
+  release) release_policy ;;
+  *)
+    echo "Usage: omarchy-n1x-hw-tune [monitor|apply|release]" >&2
+    exit 1
+    ;;
+esac
