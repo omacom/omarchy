@@ -201,6 +201,15 @@ ln -s /sys/bus/usb/drivers/btusb "$fake/sys/class/bluetooth/hci0/device/driver"
 expect "a powered Bluetooth controller passes, with no address in the report" "pass: powered (btusb)" "$(outcome bluetooth)"
 expect "an unblocked controller that never powered up fails" "fail: a controller is not blocked but did not power up (btusb)" "$(BT_POWERED=no outcome bluetooth)"
 
+# Active ACL/SCO/LE link subdevices like hci0:12 have no driver of their own.
+mkdir -p "$fake/sys/class/bluetooth/hci0:12/device"
+expect "active Bluetooth link entries are ignored" "pass: powered (btusb)" "$(outcome bluetooth)"
+
+# Multiple controllers join their drivers cleanly with a comma.
+mkdir -p "$fake/sys/class/bluetooth/hci1/device"
+ln -s /sys/bus/serial/drivers/hci_uart "$fake/sys/class/bluetooth/hci1/device/driver"
+expect "multiple Bluetooth controllers list comma-separated drivers" "pass: powered (btusb,hci_uart)" "$(outcome bluetooth)"
+
 mkdir -p "$fake/sys/class/rfkill/rfkill1"
 printf 'bluetooth\n' >"$fake/sys/class/rfkill/rfkill1/type"
 printf '1\n' >"$fake/sys/class/rfkill/rfkill1/soft"

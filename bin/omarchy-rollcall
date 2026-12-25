@@ -238,11 +238,13 @@ orphaned_bluetooth() {
 
 check_bluetooth() {
   local hci controller driver block orphan
-  local -a controllers=()
+  local -a controllers=() hcis=() drivers=()
 
-  shopt -s nullglob
-  local -a hcis=("$sys"/class/bluetooth/hci*)
-  shopt -u nullglob
+  # /sys/class/bluetooth also lists active ACL/SCO/LE links such as hci0:12.
+  for hci in "$sys"/class/bluetooth/hci[0-9]*; do
+    [[ -e $hci && ${hci##*/} =~ ^hci[0-9]+$ ]] || continue
+    hcis+=("$hci")
+  done
 
   # Omarchy turns Bluetooth off with an rfkill block (omarchy-bluetooth-power).
   block=$(rfkill_block bluetooth)
@@ -266,7 +268,11 @@ check_bluetooth() {
     fi
   fi
 
-  driver=$(for hci in "${hcis[@]}"; do driver_of "$hci/device" || echo unknown; done | sort -u | paste -sd, -)
+  for hci in "${hcis[@]}"; do
+    driver=$(driver_of "$hci/device") || driver=unknown
+    drivers+=("$driver")
+  done
+  driver=$(printf '%s\n' "${drivers[@]}" | LC_ALL=C sort -u | paste -sd, -)
 
   if ! systemctl is-active --quiet bluetooth.service 2>/dev/null; then
     echo "bluetooth.service is not running ($driver)"
