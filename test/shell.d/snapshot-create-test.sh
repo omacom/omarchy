@@ -143,12 +143,14 @@ pre_upgrade_snapshot() (
   set -euo pipefail
   configs_csv=$1
   create_status=${2:-0}
+  list_status=${3:-0}
   warn() { echo "$*" >&2; }
   as_root() { "$@"; }
   stat() { echo btrfs; }
   snapper() {
     if [[ $* == "--csvout list-configs" ]]; then
       printf 'config,subvolume\n%b' "$configs_csv"
+      return "$list_status"
     else
       echo "snapper $*"
       return "$create_status"
@@ -171,3 +173,8 @@ output=$(pre_upgrade_snapshot '' 1 2>&1)
 [[ $output == *"without a snapshot of /"* && $output != *"omarchy-snapshot create"* ]] ||
   fail "failed root setup with no configs skips the misleading snapshot banner" "$output"
 pass "the upgrade preserves other snapshots when root setup fails"
+
+output=$(pre_upgrade_snapshot '' 0 1 2>&1)
+[[ $output == *"Could not check Snapper configs"* && $output != *"create-config"* && $output == *"omarchy-snapshot create" ]] ||
+  fail "a failed query still tries the snapshot without changing configs" "$output"
+pass "a failed Snapper query does not trigger a repair"
