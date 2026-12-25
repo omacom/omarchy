@@ -37,6 +37,7 @@ if [[ $1 == "-g" && $2 == "GENERAL.CON-UUID" && $3 == "dev" && $4 == "show" ]]; 
   if [[ -f "$TEST_NM_DIR/uuid-$iface" ]]; then
     cat "$TEST_NM_DIR/uuid-$iface"
   fi
+  [[ ! -f "$TEST_NM_DIR/fail-$iface" ]] || exit 1
   exit 0
 fi
 if [[ $1 == "-g" && $2 == "802-11-wireless.powersave" && $3 == "con" && $4 == "show" && $5 == "uuid" ]]; then
@@ -184,6 +185,11 @@ add_wifi_iface "$case_dir" wlp_disabled iwlwifi 0x8086 0x7e40 phy1
 add_wifi_iface "$case_dir" wlp_ignored iwlwifi 0x8086 0x7e40 phy2
 add_wifi_iface "$case_dir" wlp_enabled iwlwifi 0x8086 0x7e40 phy3
 add_wifi_iface "$case_dir" wlp_err iwlwifi 0x8086 0x7e40 phy4
+add_wifi_iface "$case_dir" wlp_missing ath12k_wifi7_pci 0x17cb 0x1107 phy5
+add_wifi_iface "$case_dir" wlp_partial iwlwifi 0x8086 0x7e40 phy6
+: >"$case_dir/nm/fail-wlp_missing"
+printf 'uuid-def\n' >"$case_dir/nm/uuid-wlp_partial"
+: >"$case_dir/nm/fail-wlp_partial"
 printf 'uuid-def\n' >"$case_dir/nm/uuid-wlp_default"
 printf 'default\n' >"$case_dir/nm/ps-uuid-def"
 printf 'uuid-dis\n' >"$case_dir/nm/uuid-wlp_disabled"
