@@ -75,6 +75,13 @@ done
 printf '{"items":{"system.about":{"action":"wrapped-about"}}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 [[ $(intent "about system") == "wrapped-about" ]] || fail "overrides wrapped in items apply"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+for pair in "lock screen=omarchy-system-lock" "lock the screen=omarchy-system-lock" "restore workspace=omarchy-ml-workspace restore"; do
+  [[ $(intent "${pair%%=*}") == "${pair#*=}" ]] || fail "the named row wins: ${pair%%=*}" "$(intent "${pair%%=*}")"
+done
+[[ $(intent "notes folder") == *"omarchy-ml-intent notes"* ]] || fail "the notes folder setting opens"
+if [[ $(intent "install nonesuch" 2>/dev/null) == *install* ]]; then
+  fail "an unknown name does not fall through to another installer"
+fi
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -573,6 +580,11 @@ pass "intent phrases and the notes folder are yours to set"
     grep -q "No matching action" "$test_tmp/clock.err" || fail "an unrelated sentence declines cleanly" "$(<"$test_tmp/clock.err")"
   fi
   [[ $result != "printf locked" ]] || fail "lock must not match inside clock"
+  if "$ROOT/bin/omarchy-ml-intent" --print 'do not lock' >/dev/null 2>&1; then
+    fail "a negated taught phrase does not run"
+  fi
+  "$ROOT/bin/omarchy-ml-intent" teach 'read input' -- cat >/dev/null
+  [[ $(printf 'read input\nstill here\n' | "$ROOT/bin/omarchy-ml-intent") == "still here" ]] || fail "the action keeps the caller's input"
   pass "taught phrases preserve argv and match whole words"
 )
 

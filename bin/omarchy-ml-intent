@@ -129,7 +129,7 @@ if ((print_only)); then
   set -- --print "$@"
 fi
 
-exec python3 - "$@" <<'PY'
+exec python3 /dev/fd/3 "$@" 3<<'PY'
 import datetime
 import json
 import os
@@ -195,7 +195,8 @@ def menu_actions():
   actions = []
   for key in order:
     value = merged[key]
-    actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or ""))
+    actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or "",
+      " ".join((value.get("searchTerms") or []) + (value.get("aliases") or []))))
   return actions
 
 def tokens(text):
@@ -230,6 +231,9 @@ def user_phrase(query):
     match = str(row.get("match") or "").strip()
     run = str(row.get("run") or "").strip()
     if not match or not run:
+      continue
+    # "do not run evening mode" is not a request for evening mode.
+    if negated(query) and not negated(match):
       continue
     if re.search(r"(?<!\w)" + re.escape(match.lower()) + r"(?!\w)", lowered) and len(match) > best_len:
       best = run
@@ -275,7 +279,7 @@ def phrase_command(query):
     return "omarchy-brightness-display +20%"
   if re.search(r"\b(shot|screenshot|capture)\b", text):
     return "omarchy-capture-screenshot"
-  if re.search(r"\bnotes?\b", text):
+  if re.search(r"\bnotes?\b", text) and not re.search(r"\bfolder\b", text):
     path = yesterdays_note()
     if not path:
       print("No note from yesterday.", file=sys.stderr)
@@ -285,6 +289,8 @@ def phrase_command(query):
 
 VERBS = {"remove", "uninstall", "delete"}
 FILLER = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
+
+GENERIC = {"install", "setup", "open", "show", "update", "toggle", "run", "start"}
 
 def negated(query):
   return bool(re.search(r"\b(not|never|don'?t)\b", query.lower()))
@@ -299,8 +305,8 @@ def best_action(query):
   refusing = negated(query)
   names = app_name(wanted)
   ranked = []
-  for key, label, action, when, disabled in menu_actions():
-    hay = tokens(label + " " + key.replace(".", " "))
+  for key, label, action, when, disabled, terms in menu_actions():
+    hay = tokens(label + " " + key.replace(".", " ") + " " + terms)
     score = sum(1 for word in wanted if word in hay)
     if removing:
       # Removal is destructive, so the whole app name or package name has to match.
@@ -316,10 +322,16 @@ def best_action(query):
       continue
     if refusing and not {"not"} | (set(wanted) - {"don"}) <= set(hay):
       continue
+    # "install jupyter" must not settle for any installer: share a word beyond the verb.
+    specific = set(wanted) - GENERIC - FILLER
+    if not removing and specific and not specific & set(hay):
+      continue
     if score > 0:
-      ranked.append((score, len(ranked), action, when, disabled))
-  ranked.sort(key=lambda row: (-row[0], row[1]))
-  for score, _, action, when, disabled in ranked:
+      # An exact label wins a tie, then the row with the fewest unasked words.
+      exact = set(tokens(label)) == set(wanted)
+      ranked.append(((not exact, -score, len(set(tokens(label)) - set(wanted)), len(ranked)), action, when, disabled))
+  ranked.sort()
+  for _, action, when, disabled in ranked:
     if when and not shell_ok(when):
       continue
     if disabled and shell_ok(disabled):

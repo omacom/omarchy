@@ -45,8 +45,9 @@ else
 
   venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
   uv venv --allow-existing --python 3.12 "$venv"
-  uv pip install --python "$venv/bin/python" torch --index-url "$index"
-  printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
+  # A wheel from another index satisfies "torch" too, so replace it outright.
+  rm -f "$venv/WHEEL_INDEX"
+  uv pip install --python "$venv/bin/python" --reinstall-package torch torch --index-url "$index"
 
   want=cpu
   if [[ $index == *cu1* || $index == *rocm* ]]; then
@@ -65,4 +66,6 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 tensor = torch.ones(2, device=device)
 print(f"ok {torch.__version__} {tensor.device} index {index}")
 PY
+  # Written only after torch answered: the menu and Jupyter read it as ready.
+  printf '%s\n' "$index" > "$venv/WHEEL_INDEX"
 fi
