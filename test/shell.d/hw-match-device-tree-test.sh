@@ -94,3 +94,22 @@ printf '%s\0' anduril,bluechip qcom,glymur >"$bluechip/proc/device-tree/compatib
 [[ $(theme_command "$surface" list) == *"Tokyo Night"* ]] || fail "omarchy-theme-list still offers the themes for every machine"
 [[ $(theme_command "$surface" default) != anduril-bluechip ]] || fail "omarchy-theme-default falls back to the region's theme on other hardware"
 pass "a theme made for one machine is offered and seeded only there"
+
+# The Pi 5 D0 device tree replaces the original SoC compatible string.
+pi5="$test_tmp/pi5-d0"
+mkdir -p "$pi5/proc/device-tree"
+printf '%s\0' raspberrypi,5-model-b-d0 brcm,bcm2712-d0 >"$pi5/proc/device-tree/compatible"
+(
+  export OMARCHY_PROC_ROOT="$pi5/proc" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH"
+  unset OMARCHY_IMAGE_DEFERRED_HARDWARE
+  sudo() {
+    [[ $1 == "install" && $4 == "/etc/udev/rules.d/70-raspberry-pi-5-ddc.rules" ]] ||
+      fail "Pi 5 setup installs its DDC rule in the udev rules directory"
+    install "$2" "$3" "$pi5/70-raspberry-pi-5-ddc.rules"
+  }
+
+  source "$ROOT/install/hardware/raspberrypi/raspberry-pi-5.sh"
+  cmp -s "$ROOT/default/udev/raspberry-pi-5-ddc.rules" "$pi5/70-raspberry-pi-5-ddc.rules" ||
+    fail "Pi 5 D0 setup installs the HDMI DDC rule"
+)
+pass "Pi 5 D0 setup installs the HDMI DDC rule"
