@@ -6,7 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 repair="$ROOT/bin/omarchy-keyring-repair"
 tmpdir=$(mktemp -d)
-trap 'rm -rf "$tmpdir"' EXIT
+trap 'rm -rf "$tmpdir" "${unit_test:-}"' EXIT
 
 export OMARCHY_KEYRING_DIR="$tmpdir/keyrings"
 autologin_conf="$tmpdir/autologin.conf"
