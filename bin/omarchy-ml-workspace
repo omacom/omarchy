@@ -172,11 +172,10 @@ def open_row(row, print_only, dialog=False):
   if not run([["hyprctl", "dispatch", "workspace", workspace]], print_only):
     sys.exit(1)
   failed = False
-  available = clients() if not print_only else []
-  # The menu's own name prompt is not one of the saved windows.
-  if dialog:
-    available = [client for client in available if not (client.get("focusHistoryID") == 0
-      and client.get("floating") and client.get("class") == "org.omarchy.terminal")]
+  # The menu's own name prompt is not one of the saved windows, at any point.
+  prompts = {client.get("address") for client in clients() if dialog and client.get("focusHistoryID") == 0
+    and client.get("floating") and client.get("class") == "org.omarchy.terminal"} if not print_only else set()
+  available = [client for client in clients() if client.get("address") not in prompts] if not print_only else []
   used = set()
   for app in row.get("apps") or []:
     if not isinstance(app, str):
@@ -203,7 +202,7 @@ def open_row(row, print_only, dialog=False):
       continue
     # A bounded one-shot wait places D-Bus-activated windows as well as child processes.
     for attempt in range(100):
-      available = clients()
+      available = [client for client in clients() if client.get("address") not in prompts]
       new = [client for client in available if client.get("address") not in before
         and (client.get("class") or client.get("initialClass")) == app
         and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or ""))]

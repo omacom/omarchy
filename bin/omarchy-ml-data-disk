@@ -77,4 +77,8 @@ else
   omarchy-ml-ollama-models "$root/models/ollama"
 fi
 
-echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
+if [[ -n ${OMARCHY_OLLAMA_DROPIN:-} ]] || id ollama >/dev/null 2>&1; then
+  echo "Caches will use $root. Ollama reads $root/models/ollama after its service restarts."
+else
+  echo "Caches will use $root. Ollama's models are not moved yet: install Ollama, then run this again."
+fi

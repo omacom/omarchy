@@ -51,11 +51,7 @@ else
       echo "NVIDIA is answering."
     elif [[ ! -d /sys/module/nvidia ]]; then
       # A new driver needs its early modules in the boot image, then a reboot.
-      if omarchy-cmd-present limine-mkinitcpio; then
-        sudo limine-mkinitcpio
-      else
-        sudo mkinitcpio -P
-      fi
+      sudo omarchy-boot-rebuild
       echo "Reboot to load the NVIDIA driver, then check it with nvidia-smi."
     else
       echo "nvidia-smi did not answer. The driver is not ready." >&2
