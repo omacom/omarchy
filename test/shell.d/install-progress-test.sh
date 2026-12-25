@@ -59,12 +59,12 @@ chmod +x "$tmp/bin"/*
 export PATH="$tmp/bin:$ROOT/bin:$PATH"
 
 "$ROOT/bin/omarchy-install-progress" --foreground --open blender Blender fake-pacman
-grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSize 340 MiB|' "$TEST_LOG" ||
+grep -Fq -- '--progress|40|install.title Blender|--body-text|install.downloadingSpeed 357 MB 10|' "$TEST_LOG" ||
   fail "the download shows its size, from the total and not one package" "$(<"$TEST_LOG")"
 grep -Fq -- '-r|7|--sticky|--transient|-g|' "$TEST_LOG" || fail "progress stays in one card" "$(<"$TEST_LOG")"
 grep -Fq -- '--progress|92|install.title Blender|--body-text|install.unpacking|' "$TEST_LOG" ||
   fail "installing carries on from the checks" "$(<"$TEST_LOG")"
-[[ $(tail -n 1 "$TEST_LOG") == *'|--image|'"$tmp"'/root/usr/share/icons/hicolor/256x256/apps/blender-icon.png|-i|blender-icon|install.ready Blender|--body-text|install.diskSize 1000 MiB|--exec|omarchy-launch-app|--|gtk-launch|blender|' ]] ||
+[[ $(tail -n 1 "$TEST_LOG") == *'|--image|'"$tmp"'/root/usr/share/icons/hicolor/256x256/apps/blender-icon.png|-i|blender-icon|install.ready Blender|--body-text|install.diskSize 1.0 GB|--exec|omarchy-launch-app|--|gtk-launch|blender|' ]] ||
   fail "a finished install shows its app, size on disk, and opens it" "$(tail -n 1 "$TEST_LOG")"
 pass "an install is followed in one notification, whatever pacman's language"
 

@@ -39,11 +39,17 @@ REDRAW_RE = re.compile(r"\]\s+(\d+)%\s*$")
 # is the download. 100 is for when the command has finished.
 SCALE = {"starting": (0, 0), "downloading": (0, 80), "verifying": (80, 5), "installing": (85, 14), "finishing": (99, 0)}
 UPDATE_INTERVAL = 0.25
+# Any quicker and the speed only flickers.
+SPEED_INTERVAL = 1
 
 
 def shown_size(size: float) -> tuple[str, str]:
-    value, unit = (size / 1024**3, "GiB") if size >= 1024**3 else (size / 1024**2, "MiB")
+    value, unit = (size / 1e9, "GB") if size >= 1e9 else (size / 1e6, "MB")
     return (f"{value:.0f}" if value >= 10 else f"{max(value, 0.1):.1f}"), unit
+
+
+def shown_speed(rate: float) -> str:
+    return f"{rate / 1e6:.0f}" if rate >= 1e6 else f"0.{max(int(rate / 1e5), 1)}"
 
 
 class Packages:
@@ -164,7 +170,7 @@ def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tu
     }
     progress = PacmanProgress()
     shown: tuple[int, str] | None = None
-    updated = 0.0
+    updated = timed = rate = 0.0
     error = last = ""
 
     def on_line(line: str) -> None:
@@ -180,11 +186,14 @@ def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tu
                 error = line
 
     def update() -> float | None:
-        nonlocal shown, updated
-        # The bar says how far; the text says how much.
+        nonlocal shown, updated, timed, rate
+        # The bar says how far; the text says how much, and how fast.
         body = texts[progress.stage]
         if progress.stage == "downloading" and progress.total:
-            body = tr("install.downloadingSize", *shown_size(progress.total))
+            if not rate or time.monotonic() - timed >= SPEED_INTERVAL:
+                rate, timed = progress.rate, time.monotonic()
+            size = shown_size(progress.total)
+            body = tr("install.downloadingSpeed", *size, shown_speed(rate)) if rate else tr("install.downloadingSize", *size)
         state = (progress.percent(SCALE), body)
         if state == shown:
             return None

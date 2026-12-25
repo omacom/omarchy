@@ -53,6 +53,7 @@ class PacmanProgress:
         self.stage = "starting"
         self.fraction = 0.0
         self.total = 0.0
+        self.rate = 0.0
         self.multiple = False
         self.checks = -1
         self.check: str | None = None
@@ -65,6 +66,7 @@ class PacmanProgress:
             # With several packages only their sum counts, not each one's line.
             if name.endswith(".sig") or (self.multiple and not overall):
                 return
+            self.rate = in_bytes(match[3], match[4])
             fraction = int(match[5]) / 100
             # One package's line may come before the sum's, so it counts for its
             # part of the total.
