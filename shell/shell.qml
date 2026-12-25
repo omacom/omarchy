@@ -1133,6 +1133,7 @@ ShellRoot {
         // back to the ordinary service map only after the isolated copy dies.
         AuthServiceStore.destroy(id)
       }
+      if (lockedCounterpartRetained(id)) continue
       ensureService(id)
     }
     // Drop services for plugins that have been disabled or removed, or that
@@ -1215,6 +1216,24 @@ ShellRoot {
       inst.lockedChanged.connect(afterUnlock)
     }
     return true
+  }
+
+  // A clone and its original share one lock. Starting either while the disabled
+  // one still holds it would take the lock over, so wait for the unlock sync.
+  function lockedCounterpartRetained(pluginId) {
+    var plugins = pluginRegistry.installedPlugins
+    function source(id) {
+      var meta = plugins[id] && plugins[id].omarchy
+      return String((meta && meta.clonedFrom) || id)
+    }
+    var loaded = Object.keys(_services).concat(AuthServiceStore.ids())
+    for (var i = 0; i < loaded.length; i++) {
+      var otherId = loaded[i]
+      if (otherId === pluginId || source(otherId) !== source(pluginId)) continue
+      if (pluginRegistry.isEnabled(otherId)) continue
+      if (shouldRetainDisabledKeepLoaded(otherId, _services[otherId] || AuthServiceStore.get(otherId))) return true
+    }
+    return false
   }
 
   // keepLoaded services (lock, idle, polkit) must survive plugin hot-reload.

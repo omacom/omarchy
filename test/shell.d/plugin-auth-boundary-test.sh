@@ -83,9 +83,11 @@ function harness(enabled) {
     publicPluginManifest(manifest) { return manifest }
   }
   ctx.shell = ctx
+  ctx.started = []
+  ctx.ensureService = (id) => ctx.started.push(id)
   vm.createContext(ctx)
   vm.runInContext(
-    grab('_syncServices') + '\n' + grab('serviceKeepLoaded') + '\n' + grab('shouldRetainDisabledKeepLoaded') + '\n',
+    ['_syncServices', 'serviceKeepLoaded', 'shouldRetainDisabledKeepLoaded', 'lockedCounterpartRetained'].map(grab).join('\n'),
     ctx
   )
   return { ctx, service, destroyed }
@@ -99,6 +101,18 @@ held.service.lockedChanged.fire()
 assert(typeof held.ctx.later === 'function', 'unlock schedules another service sync')
 held.ctx.later()
 assert(!store.has('lock') && held.destroyed.length === 1, 'unlocking a disabled keepLoaded service destroys it')
+
+// Disabling a locked clone re-enables its original, which must not start yet.
+const clone = harness(false)
+clone.ctx.pluginRegistry.installedPlugins.lock.omarchy = { clonedFrom: 'builtin' }
+clone.ctx.pluginRegistry.installedPlugins.builtin =
+  { enabled: true, kinds: ['service'], entryPoints: { service: 'Lock.qml' } }
+clone.ctx._syncServices()
+assert(clone.ctx.started.indexOf('builtin') === -1, 'the original waits while its disabled clone holds the lock')
+clone.service.locked = false
+clone.service.lockedChanged.fire()
+clone.ctx.later()
+assert(clone.ctx.started.indexOf('builtin') !== -1, 'the original starts once the clone unlocks')
 
 const open = harness(false)
 open.service.locked = false
