@@ -483,9 +483,20 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
-  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
+  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'windowsForSource', 'windowForSource', 'mostRecent', 'brandsOf', 'wordIn', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
+// Load the browser matching properties from the same QML as the functions.
+function qmlProperty(name) {
+  const m = source.match(new RegExp('^  readonly property var ' + name + ':([^]*?)(?=\\n\\n)', 'm'))
+  if (!m) throw new Error('Service.qml has no property ' + name)
+  return vm.runInNewContext('(' + m[1].trim() + ')')
+}
+const sourceMatching = {
+  browserClasses: qmlProperty('browserClasses'),
+  browserSuffix: qmlProperty('browserSuffix'),
+  genericLabels: qmlProperty('genericLabels'),
+}
 // The service's own display times, so the tests hold what the shell uses.
 const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
   [name, Number(source.match(new RegExp('property int ' + name + ': (\\d+)'))[1])]))
@@ -514,6 +525,7 @@ function newCapacityScope() {
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     ...durations,
+    ...sourceMatching,
     Security: S, Delivery, Store, Markup: M,
     NotificationUrgency: { Critical: 2, Normal: 1, Low: 0 },
     Qt: { callLater: f => later.push(f),
@@ -1462,6 +1474,23 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
   s.loadLive('[]')
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+}
+
+{ // Edge and Chrome windows: Edge's classes are microsoft-edge and msedge-<appid>-<profile>,
+  // and its title suffix has a zero-width space in "Microsoft Edge".
+  const s = newCapacityScope()
+  const windows = [
+    { wmClass: 'msedge-cifhbcnohmdccbgoicgdjpfamggdegmo-Default', title: 'Microsoft Teams (PWA) - Chat | Microsoft Teams', address: '0x1', focusOrder: 1 },
+    { wmClass: 'microsoft-edge', title: 'Inbox - Outlook - Microsoft\u200b Edge', address: '0x2', focusOrder: 2 },
+    { wmClass: 'microsoft-edge', title: 'Weather - Microsoft\u200b Edge', address: '0x3', focusOrder: 3 },
+    { wmClass: 'code', title: 'Microsoft Teams notes', address: '0x5', focusOrder: 0 }]
+  s.openWindows = () => windows
+  assert.equal(s.windowForSource('teams.cloud.microsoft').address, '0x1')
+  assert.equal(s.windowForSource('outlook.office.com').address, '0x2')
+  s.openWindows = () => [windows[2]]
+  assert.equal(s.windowForSource('news.microsoft.com'), null, 'the browser name is not part of the title')
+  s.openWindows = () => [{ wmClass: 'google-chrome', title: '(2) Chat | Microsoft Teams - Google Chrome', address: '0x4', focusOrder: 4 }]
+  assert.equal(s.windowForSource('teams.cloud.microsoft').address, '0x4', "Google Chrome's class is google-chrome")
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an
