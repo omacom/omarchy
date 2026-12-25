@@ -114,10 +114,16 @@ dropped:  ${dropped[*]}"
 pass "Install and Remove Preinstalls cover the same packages"
 
 for package in "${restored[@]}"; do
+  case $package in
+    fantasi | flowtunes)
+      grep -qxF "$package" "$ROOT/install/omarchy-other.packages" || fail "$package ships in the offline mirror"
+      continue
+      ;;
+  esac
   grep -qxF "$package" <<<"$(printf '%s\n' "${shipped[@]}")" ||
-    fail "every preinstall is shipped in omarchy-base.packages" "$package is not shipped"
+    fail "every preinstall ships in the base image or offline mirror" "$package is not shipped"
 done
-pass "every preinstall is shipped in omarchy-base.packages"
+pass "every preinstall ships in the base image or offline mirror"
 
 for package in omacut monologue omacalc omawrite hype signed; do
   grep -qxF "$package" <<<"$(printf '%s\n' "${restored[@]}")" ||
