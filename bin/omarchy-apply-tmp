@@ -1,0 +1,55 @@
+#!/bin/bash
+
+# omarchy:summary=Keep /tmp on disk in its own btrfs subvolume, from the next boot
+# omarchy:group=apply
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# systemd mounts /tmp as a tmpfs capped at half the RAM, which builds and
+# agents fill. An fstab entry replaces that mount. The subvolume keeps temp
+# files out of the root's snapshots. Skips a machine whose /tmp was already
+# customized, or whose root isn't the btrfs @ subvolume Omarchy installs.
+
+set -euo pipefail
+
+if (( EUID != 0 )); then
+  exec sudo "$0" "$@"
+fi
+
+TOP=/run/omarchy-apply-tmp
+
+if awk '$1 !~ /^#/ && $2 == "/tmp" { found = 1 } END { exit !found }' /etc/fstab ||
+  [[ -L /tmp || -L /etc/systemd/system/tmp.mount || -e /etc/systemd/system/tmp.mount || -d /etc/systemd/system/tmp.mount.d ]]; then
+  exit 0
+fi
+
+# The root's own entry, moved to @tmp. Its subvolid= would select the root
+# whatever subvol= says, so it goes.
+entry=$(awk 'BEGIN { OFS = "\t" }
+  $1 !~ /^#/ && $2 == "/" && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?@(,|$)/ {
+    count = split($4, options, ",")
+    kept = "nosuid,nodev,subvol=/@tmp"
+    for (i = count; i > 0; i--) if (options[i] !~ /^subvol(id)?=/) kept = options[i] "," kept
+    print $1, "/tmp", "btrfs", kept, 0, 0
+    exit
+  }' /etc/fstab)
+[[ -n $entry ]] || exit 0
+
+device=$(findmnt -n -o SOURCE --mountpoint /)
+mkdir -p "$TOP"
+mount -t btrfs -o subvolid=5 "${device%%\[*}" "$TOP"
+trap 'umount "$TOP"; rmdir "$TOP"' EXIT
+[[ -d $TOP/@tmp ]] || btrfs -q subvolume create "$TOP/@tmp"
+chmod 1777 "$TOP/@tmp"
+
+# Overrides systemd's tmp.conf: D also empties /tmp at boot, as a tmpfs would.
+if [[ ! -e /etc/tmpfiles.d/tmp.conf ]]; then
+  cat >/etc/tmpfiles.d/tmp.conf <<'CONF'
+# Empty /tmp at boot, and clean out old files while running (omarchy-apply-tmp)
+D /tmp 1777 root root 10d
+q /var/tmp 1777 root root 30d
+CONF
+fi
+
+printf '\n# Temporary files on disk (omarchy-apply-tmp)\n%s\n' "$entry" >>/etc/fstab
+echo "/tmp moves to disk at the next boot"

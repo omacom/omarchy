@@ -227,11 +227,15 @@ pass "x86: dispatch is a no-op and the generic Limine UKI path resets the machin
 # A factory root installed with systemd-boot is built by its own install, into
 # a boot store of its own that replaces this system's once it is at @.
 fixture
-mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot"
+mkdir -p "$tmp/top/@factory/usr/lib/snapper/plugins" "$tmp/top/@omarchy-boot" "$tmp/top/@tmp"
+touch "$tmp/top/@tmp/old-temp-file"
 touch "$tmp/top/@factory/usr/lib/snapper/plugins/20-omarchy-boot"
 touch "$tmp/top/@omarchy-boot/old-owner-image"
 run reset x86 || fail "x86 systemd-boot: an encrypted reset stages" "$(cat "$tmp/out" "$tmp/reset.log")"
 activated || fail "x86 systemd-boot: the factory root is activated"
+[[ -d $tmp/top/@tmp && ! -e $tmp/top/@tmp/old-temp-file && $(stat -c %a "$tmp/top/@tmp") == 1777 ]] &&
+  compgen -G "$tmp/top/@omarchy-old-tmp-*/old-temp-file" >/dev/null ||
+  fail "x86 systemd-boot: the old temp files leave with the old root" "$(ls "$tmp/top")"
 grep -qx 'chroot env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 /usr/bin/omarchy-boot-switch install --no-efi-register' "$tmp/calls" ||
   fail "x86 systemd-boot: the factory root's own install builds its boot images" "$(cat "$tmp/calls")"
 ! grep -q 'limine' "$tmp/calls" || fail "x86 systemd-boot: nothing of Limine runs" "$(cat "$tmp/calls")"

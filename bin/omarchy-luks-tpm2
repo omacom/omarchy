@@ -493,7 +493,7 @@ enroll_core_locked() (
   trap 'exit 130' INT
   trap 'exit 143' TERM
 
-  cred_dir=$(mktemp -d)
+  cred_dir=$(mktemp -d -p /dev/shm)
   chmod 0700 "$cred_dir"
   if [[ $unlock_mode == "tpm2" ]]; then
     ( umask 077; printf '%s' "$unlock_secret" >"$cred_dir/cryptenroll.tpm2-pin" )
@@ -668,7 +668,7 @@ disable_core_locked() (
     sync "$STATE_DIR" || return 1
 
     local cred_dir
-    cred_dir=$(mktemp -d) || return 1
+    cred_dir=$(mktemp -d -p /dev/shm) || return 1
     trap 'rm -rf -- "$cred_dir"' EXIT
     trap 'exit 129' HUP
     trap 'exit 130' INT
@@ -961,7 +961,7 @@ add_passphrase_locked() (
   local dev cred_dir=""
   dev=$(root_luks_device) || return 1
   [[ -n $dev ]] || return 1
-  cred_dir=$(mktemp -d)
+  cred_dir=$(mktemp -d -p /dev/shm)
   chmod 0700 "$cred_dir"
   trap 'rm -rf -- "$cred_dir"' EXIT
   ( umask 077; printf '%s' "$pin" >"$cred_dir/cryptenroll.tpm2-pin" )
