@@ -85,7 +85,10 @@ run_batched cp -t "$scratch/set" -- "${selected[@]}" || exit 1
 
 static_svgs=("$scratch/set"/*.svg)
 run_batched mv -t "$scratch/out" -- "${static_svgs[@]}" || exit 1
-omarchy-theme-set-templates --icons "$THEME" "$scratch/out" "$scratch/set"
+if ! omarchy-theme-set-templates --icons "$THEME" "$scratch/out" "$scratch/set"; then
+  echo "omarchy-theme-set-icons: icon rendering failed; keeping the current icons." >&2
+  exit 1
+fi
 
 mkdir -p "$ICONS" "$LINKS"
 declare -A drawn=()

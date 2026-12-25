@@ -89,6 +89,14 @@ run omarchy-hyprland-window-transparency transparent
 [[ $(od -An -c "$gtk_css" | tr -d ' \n') == 'label{color:red;}' ]] || fail "leaving glassy restores GTK CSS without a final newline"
 
 # A GTK config that cannot be written fails the change.
+rm -f "$gtk_css"
+run omarchy-hyprland-window-transparency glassy
+[[ -f $gtk_css ]] || fail "glassy creates a missing GTK stylesheet"
+grep -qF "@import url(\"file://$ROOT/default/gtk/glass.css\");" "$gtk_css" || fail "glassy imports the backdrop into a newly created GTK stylesheet"
+run omarchy-hyprland-window-transparency transparent
+[[ ! -s $gtk_css ]] || fail "leaving glassy removes the import from a newly created stylesheet"
+pass "glassy creates a missing GTK stylesheet and removes its import"
+
 printf 'label { color: red; }\n' >"$gtk_css"
 chmod a-w "$gtk_css"
 : >"$tmpdir/commands.log"
