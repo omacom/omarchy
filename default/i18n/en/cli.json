@@ -704,7 +704,6 @@
     "one": "%1 file",
     "other": "%1 files"
   },
-  "circle.dropReceivedTitle": "Circle Drop",
   "circle.dropReceivedFromTitle": "Circle Drop from %1",
   "circle.dropSavedFile": "Saved %1 to %2",
   "circle.dropSavedFiles": {

@@ -12,41 +12,14 @@ fi
 
 export LC_ALL=C
 
-usage() {
-  echo "Usage: omarchy-circle-receive drop [--from <peer>]"
-}
-
-VERB="${1:-}"
-if [[ $VERB == "-h" || $VERB == "--help" ]]; then
-  usage
-  exit 0
-fi
-if [[ $VERB != "drop" ]]; then
-  echo "omarchy-circle-receive: unsupported verb '$VERB'." >&2
+if (( $# != 1 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-circle-receive <sender>"
+  [[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exit 0
   exit 2
 fi
-shift
-
-FROM_PEER=""
-while (( $# > 0 )); do
-  case "$1" in
-  --from)
-    shift
-    FROM_PEER="${1:-}"
-    ;;
-  --from=*)
-    FROM_PEER="${1#--from=}"
-    ;;
-  *)
-    echo "omarchy-circle-receive: unknown option '$1'." >&2
-    exit 2
-    ;;
-  esac
-  shift
-done
 
 # Sanitize sender display name strictly before showing in notifications.
-FROM_PEER=$(printf '%s' "$FROM_PEER" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
+FROM_PEER=$(printf '%s' "$1" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
 
 DEST_DIR="${OMARCHY_CIRCLE_DROP_DIR:-}"
 if [[ -z $DEST_DIR ]]; then
@@ -60,9 +33,6 @@ fi
 
 mkdir -p "$DEST_DIR"
 
-MAX_BYTES="${OMARCHY_CIRCLE_DROP_MAX_BYTES:-4294967296}"
-MAX_FILES="${OMARCHY_CIRCLE_DROP_MAX_FILES:-1000}"
-
 RECEIVER_PY=$(cat <<'PY'
 import atexit
 import os
@@ -73,8 +43,6 @@ import sys
 import tempfile
 
 dest_dir = os.path.realpath(sys.argv[1])
-max_bytes = int(sys.argv[2])
-max_files = int(sys.argv[3])
 
 stdin = sys.stdin.buffer
 
@@ -83,8 +51,8 @@ def fail(msg):
     sys.exit(1)
 
 def sanitize_name(raw_name):
-    # Strip any directory components (both POSIX and Windows separators).
-    name = raw_name.replace("\\", "/").split("/")[-1]
+    # Strip any directory components.
+    name = raw_name.split("/")[-1]
     # Remove NUL and ASCII control characters.
     name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
     if name in ("", ".", ".."):
@@ -101,6 +69,8 @@ def sanitize_name(raw_name):
 
 def split_name(name):
     stem, ext = os.path.splitext(name)
+    if stem.endswith(".tar"):
+        stem, ext = stem[:-4], ".tar" + ext
     return (stem, ext) if len(ext.encode("utf-8")) <= 32 else (name, "")
 
 def place_unique(tmp_path, target_dir, name):
@@ -127,7 +97,6 @@ for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
 stage_dir = tempfile.mkdtemp(prefix=".circle-drop-", dir=dest_dir)
 atexit.register(shutil.rmtree, stage_dir, ignore_errors=True)
 
-total_bytes = 0
 received = []
 
 while True:
@@ -145,10 +114,8 @@ while True:
         size = int(parts[1].decode("ascii"))
     except ValueError:
         fail("invalid file size")
-    if size < 0 or total_bytes + size > max_bytes:
-        fail(f"transfer exceeds limit ({max_bytes} bytes)")
-    if len(received) >= max_files:
-        fail(f"transfer exceeds file limit ({max_files} files)")
+    if size < 0:
+        fail("invalid file size")
 
     raw_name = parts[2].decode("utf-8", errors="replace")
     safe_name = sanitize_name(raw_name)
@@ -162,8 +129,6 @@ while True:
                 fail(f"truncated stream while receiving {safe_name}")
             out.write(chunk)
             remaining -= len(chunk)
-    os.chmod(tmp_path, 0o644)
-    total_bytes += size
     received.append((tmp_path, safe_name))
 
 if not received:
@@ -175,7 +140,7 @@ for path in saved:
 PY
 )
 
-SAVED_OUT=$(python3 -c "$RECEIVER_PY" "$DEST_DIR" "$MAX_BYTES" "$MAX_FILES")
+SAVED_OUT=$(python3 -c "$RECEIVER_PY" "$DEST_DIR")
 
 printf '%s\n' "$SAVED_OUT"
 
@@ -186,11 +151,7 @@ count=${#saved_files[@]}
 notify_received() {
   local title body folder="$DEST_DIR"
   [[ $folder != "$HOME"/* ]] || folder="~${folder#"$HOME"}"
-  if [[ -n $FROM_PEER ]]; then
-    title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
-  else
-    title=$(omarchy-i18n circle.dropReceivedTitle)
-  fi
+  title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
   if (( count == 1 )); then
     body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$folder")
   else
