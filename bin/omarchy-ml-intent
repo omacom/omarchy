@@ -154,7 +154,7 @@ def phrase_command(query):
     return "omarchy-brightness-display +20%"
   if re.search(r"\b(shot|screenshot|capture)\b", text):
     return "omarchy-capture-screenshot"
-  if re.search(r"\bnotes?\b", text) and not re.fullmatch(r"(?:(?:set|change|open|choose) )?(?:the |my )?notes folder", text):
+  if re.search(r"\bnotes?\b", text) and words(text) - {"set", "change", "open", "choose", "show"} != {"notes", "folder"}:
     path = yesterdays_note()
     if not path:
       print("No note from yesterday.", file=sys.stderr)
@@ -190,7 +190,11 @@ def best_action(query):
       # These run at once, so the request has to say the row's whole label and
       # nothing the row does not know. A loose match is worse than none.
       named = words(label)
-      extra = set(wanted) - hay - {"open", "show", "run", "start"}
+      # Looking at a power row must not run it, so only "run" may lead into one.
+      verbs = {"run"}
+      if not key.startswith("system.") or key in ("system.lock", "system.screensaver"):
+        verbs |= {"open", "show", "start", "set", "change", "choose"}
+      extra = set(wanted) - hay - verbs - FILLER
       if key.startswith("remove.") or not named or not named <= said or extra:
         continue
       if key.startswith("trigger.share.") and "share" not in said:
