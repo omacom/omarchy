@@ -36,6 +36,19 @@ freeze_screen() {
   hide_cursor
   hyprpicker -r -z >/dev/null 2>&1 &
   FREEZE_PID=$!
-  sleep .1
-  restore_cursor
+  # Each output maps its picker layer only after that output's frame is ready.
+  for _ in {1..60}; do
+    kill -0 "$FREEZE_PID" 2>/dev/null || break
+    if hyprctl layers -j | jq -e --argjson pid "$FREEZE_PID" '
+      length > 0 and all(.[]; any(.levels[][]; .namespace == "hyprpicker" and .pid == $pid and .w > 0 and .h > 0))
+    ' >/dev/null; then
+      restore_cursor
+      return
+    fi
+    sleep .02
+  done
+
+  # Never let a late picker freeze slurp itself.
+  KEEP_FREEZE=false
+  exit 1
 }

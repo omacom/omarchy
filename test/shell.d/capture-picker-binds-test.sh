@@ -113,6 +113,19 @@ export XDG_RUNTIME_DIR="$stub_bin"
 cat >"$stub_bin/hyprctl" <<'STUB'
 #!/bin/bash
 case $1 in
+layers)
+  [[ -s $CALLS.pid ]] || { echo '{}'; exit 0; }
+  if [[ -e $CALLS.first ]]; then
+    echo ready >>"$CALLS"
+    second=$(<"$CALLS.pid")
+  else
+    touch "$CALLS.first"
+    second=0
+  fi
+  jq -n --argjson first "$(<"$CALLS.pid")" --argjson second "$second" '
+    def output($pid): {levels: {"3": [{namespace:"hyprpicker", pid:$pid, w:800, h:500}]}};
+    {A: output($first), B: output($second)}'
+  ;;
 getoption) printf '{"bool": %s}\n' "${INVISIBLE:-false}" ;;
 eval) echo "$2" >>"$CALLS" ;;
 monitors)
@@ -135,17 +148,24 @@ echo slurp >>"$CALLS"
 [[ -z $SLURP_RECTS ]] || cat >"$SLURP_RECTS"
 echo "${SLURP_OUT:-1,1 10x10}"
 STUB
-printf '#!/bin/bash\necho hyprpicker >>"$CALLS"\n' >"$stub_bin/hyprpicker"
+cat >"$stub_bin/hyprpicker" <<'STUB'
+#!/bin/bash
+echo hyprpicker >>"$CALLS"
+echo "$$" >"$CALLS.pid"
+exec /bin/sleep 10
+STUB
 printf '#!/bin/bash\necho grim >>"$CALLS"\n' >"$stub_bin/grim"
 for cmd in tesseract zbarimg wl-copy omarchy-notification-send omarchy-i18n; do
   printf '#!/bin/bash\necho ok\n' >"$stub_bin/$cmd"
 done
 chmod +x "$stub_bin"/*
 
-# Join the background picker stub at the settle point so its log entry is ordered.
 sleep() {
-  [[ -z $! ]] || wait "$!" 2>/dev/null
-  echo "sleep $1" >>"$CALLS"
+  if [[ $1 == ".02" ]]; then
+    /bin/sleep "$1"
+  else
+    echo "sleep $1" >>"$CALLS"
+  fi
 }
 export -f sleep
 
@@ -161,16 +181,18 @@ hidden='hl.config({ cursor = { invisible = true } })'
 shown='hl.config({ cursor = { invisible = false } })'
 for mode in text qr region; do
   script="$ROOT/bin/omarchy-capture-$mode"
-  expected=("$hidden" "sleep 0.55" hyprpicker "sleep .1" "$shown" slurp)
+  expected=("$hidden" "sleep 0.55" hyprpicker ready "$shown" slurp)
   if [[ $mode != "region" ]]; then
     expected+=("$hidden" "sleep 0.55" grim "$shown")
   fi
 
+  rm -f "$CALLS.pid" "$CALLS.first"
   : >"$CALLS"
   "$script" region >/dev/null
   diff -u <(printf '%s\n' "${expected[@]}") "$CALLS" || fail "$mode hides the pointer only for each grab"
 
   for state in true null; do
+    rm -f "$CALLS.pid" "$CALLS.first"
     : >"$CALLS"
     INVISIBLE=$state "$script" region >/dev/null
     [[ $(<"$CALLS") != *hl.config* ]] || fail "$mode changed a hidden or unknown pointer" "$(<"$CALLS")"
