@@ -43,7 +43,7 @@ hl.on("hyprland.start", function()
   -- before the user opens affected apps; with nothing queued this returns
   -- immediately. Defer background daemons and browser prewarm so omarchy-shell
   -- brings up the desktop without competing for CPU and I/O, and prewarm still
-  -- starts after next-boot.
+  -- starts after next-boot (skipping itself on <14G RAM via ConditionMemory).
   hl.exec_cmd("sleep 1.5 && omarchy-powerprofiles-init")
   hl.exec_cmd("omarchy-provision-next-boot; sleep 2 && systemctl --user start omarchy-browser-prewarm.service")
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
