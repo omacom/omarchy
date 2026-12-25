@@ -1935,18 +1935,27 @@ Item {
             }
           }
 
-          Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
-            opacity: resultList.contentHeight > resultList.height
-              ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
-              : 0
-            gradient: Gradient {
-              GradientStop { position: 0; color: Util.alpha(root.background, 0) }
-              GradientStop { position: 1; color: root.background }
+          // Reaches past a clip the size of the list's, so both end on the same
+          // pixel. At a fractional scale the fade alone can round one short and
+          // leave the last line of a row showing under it.
+          Item {
+            anchors.fill: parent
+            clip: true
+
+            Rectangle {
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: -1
+              height: Math.min(Style.space(28), parent.height / 2)
+              visible: opacity > 0
+              opacity: resultList.contentHeight > resultList.height
+                ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
+                : 0
+              gradient: Gradient {
+                GradientStop { position: 0; color: Util.alpha(root.background, 0) }
+                GradientStop { position: 1; color: root.background }
+              }
             }
           }
 
