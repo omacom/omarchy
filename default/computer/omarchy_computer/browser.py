@@ -1372,6 +1372,8 @@ def _run(verb: str, a, url: str | None):
   if verb == "open":
     if not a.new_tab:
       tab = Tab(conn, navigating=True)
+      if conn.started:
+        tab.frame()  # sent on before it has answered once, the page Chrome starts with now and then never answers again
       dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
       if dialog:
         raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
