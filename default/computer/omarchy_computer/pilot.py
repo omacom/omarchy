@@ -332,6 +332,10 @@ class Pilot:
 
   _parse = staticmethod(parse)
 
+  def _instead(self, step: dict) -> dict:
+    """The step to take where the model would stop."""
+    return step
+
   def _another_way(self) -> str | None:
     """What it may not have thought of, told once before it gives up."""
 
@@ -750,6 +754,8 @@ class Pilot:
           remarked = True  # some say what they are about to do first
           continue
         thought = round(1000 * (time.monotonic() - asked))
+        if step["verb"] in ("done", "ask") and not ran and (instead := self._instead(step)) is not step:
+          step, line = instead, instead["verb"]
         if step["verb"] == "done":
           if ran and (doubt or self.unread):
             break  # it has not seen what its steps did, and that was not simply what a step does

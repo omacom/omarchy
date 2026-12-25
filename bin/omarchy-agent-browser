@@ -21,6 +21,7 @@
 # omarchy:subcommand=screenshot [--full] [--jpeg] [--out file] — Capture the page as it is now, even while hidden
 # omarchy:subcommand=dialog accept|dismiss [--text text] [--confirm] — Answer a dialog the page opened
 # omarchy:subcommand=card [--use link|shop|saved] [--forget] — Choose how purchases you approve are paid: a one-time card from Link or Shop, or a card you type here once, kept in your keyring; --forget removes it
+# omarchy:subcommand=confirm-email [--timeout seconds] — Finish a sign-up by the code or link the site mailed, if you chose your mail with omarchy agent email
 # omarchy:subcommand=quit — Close the agent's browser
 # omarchy:examples=omarchy agent browser open example.com | omarchy agent browser press 'More information' | omarchy agent browser press Search --text 'night light' --enter | omarchy agent browser controls --find price | omarchy agent browser read | omarchy agent browser screenshot --full | omarchy agent browser do "How many copies of Rework are on the shelf?" --start library.example
 

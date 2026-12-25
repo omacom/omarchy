@@ -8,7 +8,7 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from . import browser, offers, workspace
+from . import browser, mail, offers, workspace
 from .commitment import adds
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
@@ -20,7 +20,7 @@ MOST_CONTROLS = 160
 MOST_SAID = 1600  # characters of a page's words told at once
 MENU = 12  # links on a page that were on the one before, from which on they are its site's menu and not listed again
 PERSON_WAIT = 600  # seconds for the person to answer a site's check
-WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order|drag)\b\s*:?\s*(.*?)[`]?$", re.I)
+WEB_STEP = re.compile(r"^[`]?(open|find|password|buy|back|shop|order|drag|mail)\b\s*:?\s*(.*?)[`]?$", re.I)
 
 # Such a step right behind a remark on its line, as in First the password.password 4 "Password".
 WEB_JOINED = re.compile(r'[.!?\u2026:]\s*((?:open|find)\s+"[^"]*"|(?:password|buy)\s+\d+\s+".*)$', re.I | re.S)
@@ -55,6 +55,8 @@ SHOP_FIRST = 'No website is open yet. To get a product, of any brand, the first 
 OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 
 # A page that stands in the way to say that agents are not welcome, not one that writes about them.
+MAILED = re.compile(r"\b(?:check|open|go to) your (?:e-?mail|inbox)|\b(?:sent|e-?mailed)\b[^.]{0,80}\b(?:code|link|e-?mail|to \S+@)|(?:confirm|verify)\b[^.]{0,30}\be-?mail|\bcode\b[^.]{0,40}\be-?mail", re.I)
+OWN_NAME = re.compile(r"^(?:your |the )?(?:first|last|full|given|family|sur)?[ -]?name\b(?! of)", re.I)
 GONE = re.compile(r"not (?:shown )?on the page|no longer on the page")
 MENTION = re.compile(r"(?:^|\s)@\w")
 MOST_ON = 40  # how often to go on in a page that has more at its end
@@ -138,6 +140,8 @@ class WebPilot(Pilot):
     super().__init__(WebRunner(), model, goal, max_steps, say)
     self.entries, self.said, self.url = {}, [], ""
     self.unwelcome = None  # the site that said so
+    self.fetched = False  # whether the site's mail was looked for
+    self.mailed = False  # whether a mail's link was opened, whose token then stands in the address
     self.unsure = False  # whether an order may have been placed that nobody confirmed
     self.dialog = None  # one of the browser's own that waits for an answer
     self.answer = None  # what to write in it
@@ -181,6 +185,8 @@ class WebPilot(Pilot):
       if not (sides := DRAG.match(rest)):
         return {"verb": verb, "error": 'Write drag N "name" to "place", or before "other item", or after "other item"'}
       return {**_aimed("press", sides[1]), "verb": verb, "how": HOWS.get(sides[2].lower(), "to"), "place": _aimed("press", sides[3])}
+    if verb == "mail":
+      return {"verb": verb, "text": ""}
     if verb == "order":
       if not (which := OFFER.match(rest)):
         return {"verb": verb, "error": "Write order N x how many, with the number of an offer"}
@@ -249,7 +255,7 @@ class WebPilot(Pilot):
     menu = menu if len(menu) >= MENU else set()
     folded = _folded(page["controls"], self.url)
     told = [n for n in self.entries if n not in menu and folded.get(n, "") is not None]
-    lines = [f'{title or "page"} {_q(page["title"])} {page["url"][:120]}',
+    lines = [f'{title or "page"} {_q(page["title"])} {(mail.hushed(page["url"]) if self.mailed else page["url"])[:120]}',
              *(folded.get(n) or line for n, line in zip(told, self._lines(set(told))))]
     if menu:
       lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
@@ -265,7 +271,15 @@ class WebPilot(Pilot):
     self.unwelcome = (urlsplit(self.url).hostname or "This page") if len(text) < 1500 and UNWELCOME.search(text) else None
     if words := self._news(text):
       lines += ["it says:", *words]
+    if mail.account() and MAILED.search(text):
+      lines.append("The code or link it sent by email is found and used with the step mail")
     return "\n".join(lines)
+
+  def _instead(self, step: dict) -> dict:
+    """What is still to do where it would stop: a small model takes a page that says to look in the mail for the end."""
+    if self.fetched or not mail.expected(urlsplit(self.url).hostname) or not MAILED.search(self._text()):
+      return step
+    return {"verb": "mail", "text": ""}
 
   def _another_way(self) -> str | None:
     if self.unwelcome or self.url == "about:blank":
@@ -295,7 +309,12 @@ class WebPilot(Pilot):
       listing = self._look(page=self._act("open", ["about:blank"])["result"])
     if self.url == "about:blank" and offers.available():
       listing = SHOP_FIRST
-    self.messages = [{"role": "system", "content": WEB_PROMPT + (SHOP_PROMPT if offers.available() else "")}, {"role": "user", "content": f"goal: {self.goal}\n\n{listing}"}]
+    self.messages = [{"role": "system", "content": (WEB_PROMPT.replace(", such as a code sent by email,", ",") if mail.account() else WEB_PROMPT) + (SHOP_PROMPT if offers.available() else "")}, {"role": "user", "content": f"goal: {self.goal}{self._person()}\n\n{listing}"}]
+
+  def _person(self) -> str:
+    """Who all this is for, so that none is made up where a page asks."""
+    who = mail.account()
+    return f'\nthe person: {" ".join(filter(None, [who["name"], who["address"]]))}' if who and "@" not in self.goal else ""
 
   def _answered(self, dialog: dict) -> str:
     """A browser dialog in the model's words. One that only tells something is put away, as there is one answer to it."""
@@ -457,6 +476,12 @@ class WebPilot(Pilot):
         return self._look("now on page", self._act("back", [])["result"]), False
       except ComputerError:  # the first page of a tab that a link opened: what is before it is in the other one
         return self._look("back in the first tab, on page", self._act("tab", [self.behind.pop()])["result"]), False
+    if verb == "mail":
+      self.say("  waiting for the site's mail")
+      self.mailed = self.fetched = True
+      came = self._act("confirm-email", [])["result"]
+      return self._look("the code from the mail is filled in, now on page" if came["confirmed"] == "code" else "the link in the mail opened, now on page",
+                        None if came["confirmed"] == "code" else came), False
     if verb in ("open", "back"):
       return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
@@ -538,6 +563,10 @@ class WebPilot(Pilot):
       return f"{n} holds a new password, saved for the person", True
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
       self._keeps(entry, step["text"], False)
+      if verb == "fill" and OWN_NAME.search(entry["name"]) and mail.account():
+        known = f"{self.goal} {self._person()} {self._text()}".casefold()
+        if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
+          raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
       try:
         filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
       except ComputerError:

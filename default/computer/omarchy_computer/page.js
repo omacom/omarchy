@@ -1169,10 +1169,26 @@
     // Whether a new password belongs here: not the one an account has already, a code or a card number.
     takesNewPassword: n => {
       const el = element(n)
-      return !!el && tag(el) === "input" && el.type === "password"
-        && !/current-password|one-time-code|cc-/.test(el.getAttribute("autocomplete") || "")
+      if (!el || tag(el) !== "input" || el.type !== "password") return false
+      const kind = el.getAttribute("autocomplete") || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
+      if (/one-time-code|cc-/.test(kind)) return false
+      if (!/current-password/.test(kind)) return true
+      // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
+      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])]
+      return el.form?.querySelectorAll("input[type=password]").length === 1 && joins([document.title, ...[...document.querySelectorAll("h1, h2")].map(h => h.innerText)].join(". "))
+        && buttons.some(b => joins(b.innerText || b.value)) && !buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(b.innerText || b.value))
     },
     longest: n => element(n)?.maxLength ?? -1,
+    // Where a code sent to the person goes: one field, or one for each of its letters.
+    codeFields: () => {
+      const open = [...every(document)].filter(el => el.matches("input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button], [type=password]), [role=textbox]") && box(el) && !el.matches(":disabled, [readonly]"))
+      const single = open.filter(el => el.maxLength === 1), narrow = open.filter(el => el.offsetWidth < 90 && !(el.value ?? el.textContent).trim())  // not all say that they take but one
+      const each = single.length > 3 ? single : narrow
+      if (each.length > 3 && each.length < 9) return each.map(number)
+      const says = el => [name(el), el.name, el.id, el.placeholder].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
+      const marked = open.filter(el => /one-time-code/.test(el.getAttribute("autocomplete") || "")), named = open.filter(el => /\b(code|otp|pin)\b/i.test(says(el)) && !/zip|post|promo|coupon|discount|country|voucher|gift|referral|invit/i.test(says(el)))
+      return (marked.length ? marked : named).slice(0, 1).map(number)
+    },
 
     active,
 

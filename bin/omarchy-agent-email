@@ -1,0 +1,9 @@
+#!/bin/bash
+
+# omarchy:summary=Let the agent finish a sign-up that is confirmed by email: it looks in your HEY, Gmail, Proton or other IMAP mail, only for what a site sends right after its browser filled in your address there
+# omarchy:subcommand=status — Which mail it looks in, and the address it signs up with
+# omarchy:subcommand=use hey|gmail|proton|imap|none --address you@example.com [--name "Your Name"] [--host server] [--port n] — Choose the mail, or none to take it away; a password is typed here and kept in your keyring
+# omarchy:subcommand=wait <site> [--timeout seconds] — Wait for the code or link by which a site just signed up for confirms the address
+# omarchy:examples=omarchy agent email use hey --address you@hey.com | omarchy agent email use gmail --address you@gmail.com | omarchy agent email wait notion.so
+
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer.mail "$@"
