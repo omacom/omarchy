@@ -72,6 +72,16 @@ def shell_ok(script):
     return False
   return result.returncode == 0
 
+def word_list(value):
+  # The menu accepts one string as well as a list here.
+  if isinstance(value, str):
+    return [value]
+  return [str(item) for item in value or []]
+
+def words(text):
+  # Unlike tokens(), keeps "on" and "off": they are whole menu labels.
+  return set(re.findall(r"[a-z0-9]+", text.lower())) - {"the", "a", "an", "my", "me", "please"} - FILLER
+
 def menu_actions():
   root = os.environ.get("OMARCHY_PATH", "")
   menus = []
@@ -97,7 +107,7 @@ def menu_actions():
   for key in order:
     value = merged[key]
     actions.append((key, value.get("label") or key, value["action"], value.get("when") or "", value.get("disabled") or "",
-      " ".join((value.get("searchTerms") or []) + (value.get("aliases") or []))))
+      " ".join(word_list(value.get("searchTerms")) + word_list(value.get("aliases")))))
   return actions
 
 def tokens(text):
@@ -144,7 +154,7 @@ def phrase_command(query):
     return "omarchy-brightness-display +20%"
   if re.search(r"\b(shot|screenshot|capture)\b", text):
     return "omarchy-capture-screenshot"
-  if re.search(r"\bnotes?\b", text) and not re.search(r"\bfolder\b", text):
+  if re.search(r"\bnotes?\b", text) and not re.fullmatch(r"(?:(?:set|change|open|choose) )?(?:the |my )?notes folder", text):
     path = yesterdays_note()
     if not path:
       print("No note from yesterday.", file=sys.stderr)
@@ -155,8 +165,6 @@ def phrase_command(query):
 VERBS = {"remove", "uninstall", "delete"}
 FILLER = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
 
-GENERIC = {"install", "setup", "open", "show", "update", "toggle", "run", "start"}
-
 def negated(query):
   return bool(re.search(r"\b(not|never|don'?t)\b", query.lower()))
 
@@ -166,35 +174,32 @@ def app_name(words):
 def best_action(query):
   wanted = tokens(query)
   removing = bool(VERBS & set(wanted))
-  # "don't suspend" must not suspend: every word has to belong to the row.
   refusing = negated(query)
   names = app_name(wanted)
+  said = words(query)
   ranked = []
   for key, label, action, when, disabled, terms in menu_actions():
-    hay = tokens(label + " " + key.replace(".", " ") + " " + terms)
-    score = sum(1 for word in wanted if word in hay)
+    hay = set(tokens(label + " " + key.replace(".", " ") + " " + terms))
     if removing:
       # Removal is destructive, so the whole app name or package name has to match.
       packages = re.findall(r"omarchy-(?:pkg|cmd)-present\s+([A-Za-z0-9._+-]+)", when)
       spellings = [app_name(tokens(label))] + [app_name(tokens(package)) for package in packages]
-      if not VERBS & set(hay) or not names or names not in spellings:
+      if not VERBS & hay or not names or names not in spellings:
         continue
-      score += 1
-    elif key.startswith("remove."):
-      continue
-    # Power actions need the whole sentence: "check reboot status" must not reboot.
-    elif key.startswith("system.") and not set(wanted) - FILLER <= set(hay):
-      continue
-    if refusing and not {"not"} | (set(wanted) - {"don"}) <= set(hay):
-      continue
-    # "install jupyter" must not settle for any installer: share a word beyond the verb.
-    specific = set(wanted) - GENERIC - FILLER
-    if not removing and specific and not specific & set(hay):
-      continue
-    if score > 0:
-      # An exact label wins a tie, then the row with the fewest unasked words.
-      exact = set(tokens(label)) == set(wanted)
-      ranked.append(((not exact, -score, len(set(tokens(label)) - set(wanted)), len(ranked)), action, when, disabled))
+    else:
+      # These run at once, so the request has to say the row's whole label and
+      # nothing the row does not know. A loose match is worse than none.
+      named = words(label)
+      extra = set(wanted) - hay - {"open", "show", "run", "start"}
+      if key.startswith("remove.") or not named or not named <= said or extra:
+        continue
+      if key.startswith("trigger.share.") and "share" not in said:
+        continue
+      # "do not silence notifications" must not silence them.
+      if refusing and "not" not in named:
+        continue
+    # The fuller label wins, then the row closest to the top of the menu.
+    ranked.append(((-len(words(label)), key.count("."), len(ranked)), action, when, disabled))
   ranked.sort()
   for _, action, when, disabled in ranked:
     if when and not shell_ok(when):
