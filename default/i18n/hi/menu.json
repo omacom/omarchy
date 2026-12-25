@@ -26,11 +26,11 @@
   "update": {
     "label": "अपडेट करें"
   },
-  "about": {
-    "label": "बारे में"
-  },
   "system": {
     "label": "सिस्टम"
+  },
+  "system.about": {
+    "label": "बारे में"
   },
   "system.screensaver": {
     "label": "स्क्रीनसेवर"
@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "थीम"
   },
+  "appearance.theme.choose": {
+    "label": "चुनें"
+  },
+  "appearance.theme.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.theme.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.theme.remove": {
+    "label": "हटाएं"
+  },
   "appearance.background": {
     "label": "पृष्ठभूमि"
   },
   "appearance.font": {
     "label": "फ़ॉन्ट"
   },
+  "appearance.font.install": {
+    "label": "इंस्टॉल करें",
+    "title": "फ़ॉन्ट इंस्टॉल करें"
+  },
   "appearance.top-bar": {
     "label": "मेनू बार"
   },
-  "appearance.top-bar.hide": {
-    "label": "बार छिपाएं"
-  },
-  "appearance.top-bar.show": {
-    "label": "बार दिखाएं"
-  },
   "appearance.top-bar.position": {
-    "label": "बार स्थिति"
+    "title": "बार स्थिति",
+    "label": "स्थिति"
   },
   "appearance.top-bar.background": {
-    "label": "बार पृष्ठभूमि"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "अपारदर्शी बार"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "ग्लासी बार"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "साफ़ बार"
+    "title": "बार पृष्ठभूमि",
+    "label": "पृष्ठभूमि"
   },
   "appearance.top-bar.indicators": {
-    "label": "बार संकेतक"
+    "title": "बार संकेतक",
+    "label": "संकेतक"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "घड़ी"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "ऊपरी बार"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "निचला बार"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "बायां बार"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "दायां बार"
-  },
   "appearance.windows.corners": {
-    "label": "विंडो कोने"
+    "title": "विंडो कोने",
+    "label": "कोने"
   },
   "appearance.windows.corners.theme": {
-    "label": "थीम कोने"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "तेज़ कोने"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "गोल कोने"
+    "label": "थीम"
   },
   "appearance.windows.transparency": {
-    "label": "विंडो अपारदर्शिता"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "अपारदर्शी विंडो"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "पारदर्शी विंडो"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "ग्लासी विंडो"
+    "title": "विंडो अपारदर्शिता",
+    "label": "अपारदर्शिता"
   },
   "appearance.branding.screensaver": {
     "label": "स्क्रीनसेवर"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "डॉक"
   },
-  "appearance.dock.autohide": {
-    "label": "ऑटो-छिपा डॉक"
-  },
-  "appearance.dock.always-on": {
-    "label": "हमेशा दृश्य डॉक"
-  },
   "appearance.dock.position": {
-    "label": "डॉक स्थिति"
-  },
-  "appearance.dock.position.top": {
-    "label": "ऊपरी डॉक"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "निचला डॉक"
-  },
-  "appearance.dock.position.left": {
-    "label": "बायां डॉक"
-  },
-  "appearance.dock.position.right": {
-    "label": "दायां डॉक"
+    "title": "डॉक स्थिति",
+    "label": "स्थिति"
   },
   "appearance.workspace-layout": {
     "label": "वर्कस्पेस लेआउट",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "फ़्लोटिंग"
-  },
-  "appearance.unlock": {
-    "label": "अनलॉक करें"
   },
   "trigger.toggle": {
     "label": "टॉगल"
@@ -352,31 +299,16 @@
     "label": "प्राप्त करें"
   },
   "trigger.tests.network-speedtest": {
-    "label": "नेटवर्क गति परीक्षण"
+    "label": "नेटवर्क"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "डिस्क गति परीक्षण"
-  },
-  "setup.monitors": {
-    "label": "मॉनिटर"
-  },
-  "setup.keybindings": {
-    "label": "कीबोर्ड शॉर्टकट"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "इनपुट"
   },
-  "setup.typing": {
-    "label": "टाइपिंग"
-  },
-  "setup.typing.keyboard": {
-    "label": "कीबोर्ड लेआउट"
-  },
-  "setup.typing.input": {
-    "label": "इनपुट पद्धतियाँ"
-  },
-  "setup.language": {
+  "setup.region.language": {
     "label": "भाषा"
+  },
+  "setup.region.timezone": {
+    "label": "समय क्षेत्र"
   },
   "setup.network": {
     "label": "नेटवर्क"
@@ -401,55 +333,6 @@
   },
   "setup.default": {
     "label": "डिफ़ॉल्ट"
-  },
-  "setup.default.agent": {
-    "label": "एजेंट",
-    "title": "डिफ़ॉल्ट एजेंट"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "ब्राउज़र",
@@ -513,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -533,20 +416,8 @@
   "setup.plugin": {
     "label": "प्लगइन्स"
   },
-  "setup.plugin.enable": {
-    "label": "प्लगइन सक्षम करें"
-  },
-  "setup.plugin.disable": {
-    "label": "प्लगइन अक्षम करें"
-  },
-  "setup.plugin.add": {
-    "label": "प्लगइन जोड़ें"
-  },
-  "setup.plugin.clone": {
-    "label": "प्लगइन क्लोन करें"
-  },
   "setup.plugin.remove": {
-    "label": "प्लगइन हटाएं"
+    "label": "हटाएं"
   },
   "setup.security": {
     "label": "सुरक्षा"
@@ -558,13 +429,8 @@
     "label": "फ़िंगरप्रिंट"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "सुरक्षा कुंजी",
+    "description": "sudo और प्रशासनिक संकेतों के लिए YubiKey या कोई अन्य FIDO2 कुंजी उपयोग करें"
   },
   "setup.security.sudoless-docker": {
     "label": "बिना sudo Docker"
@@ -581,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "सीधा बूट"
-  },
-  "setup.reset": {
-    "label": "कंप्यूटर रीसेट करें"
+  "remove.factory-reset": {
+    "label": "फ़ैक्टरी रीसेट"
   },
   "install.package": {
     "label": "पैकेज"
@@ -602,34 +465,22 @@
   "install.editor": {
     "label": "संपादक"
   },
-  "install.style": {
-    "label": "स्टाइल"
-  },
-  "install.style.theme": {
-    "label": "थीम"
-  },
-  "install.style.background": {
-    "label": "पृष्ठभूमि"
-  },
-  "install.style.font": {
-    "label": "फ़ॉन्ट"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -680,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -704,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Chromium खाता"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -740,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -792,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch गेम लॉन्चर"
@@ -874,15 +692,12 @@
     "label": "डिक्टेशन"
   },
   "remove.service": {
-    "label": "सेवाएं",
+    "label": "सेवा",
     "title": "हटाएं"
   },
   "remove.development": {
     "label": "विकास",
     "title": "हटाएं"
-  },
-  "remove.theme": {
-    "label": "थीम"
   },
   "remove.gaming": {
     "label": "गेमिंग",
@@ -912,16 +727,10 @@
     "label": "फ़िंगरप्रिंट"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "सुरक्षा कुंजी"
   },
   "remove.security.sudoless-docker": {
     "label": "बिना sudo Docker"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -950,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -999,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox नियंत्रक (󰂯)"
+    "label": "Xbox नियंत्रक"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1008,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1086,25 +868,18 @@
     "label": "कॉन्फ़िग",
     "title": "डिफ़ॉल्ट पर रीसेट करें"
   },
-  "update.themes": {
-    "label": "अतिरिक्त थीम"
-  },
   "update.process": {
     "label": "प्रक्रिया",
     "title": "पुनः आरंभ करें"
   },
   "update.hardware": {
-    "label": "हार्डवेयर",
-    "title": "पुनः आरंभ करें"
+    "label": "हार्डवेयर"
   },
   "update.firmware": {
     "label": "फ़र्मवेयर"
   },
   "update.password": {
     "label": "पासवर्ड"
-  },
-  "update.timezone": {
-    "label": "समय क्षेत्र"
   },
   "update.time": {
     "label": "समय"
@@ -1133,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1153,18 +925,6 @@
   },
   "update.hardware.trackpad": {
     "label": "ट्रैकपैड"
-  },
-  "update.password.drive": {
-    "label": "ड्राइव एन्क्रिप्शन"
-  },
-  "update.password.user": {
-    "label": "उपयोगकर्ता"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "विंडो गैप चालू"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "विंडो गैप बंद"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-विंडो अनुपात चालू"
@@ -1218,7 +978,7 @@
     "label": "लैपटॉप डिस्प्ले बंद"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "डिस्प्ले मिररिंग चालू"
+    "label": "मिरर डिस्प्ले चालू"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "बैटरी % दिखाएँ"
@@ -1230,13 +990,15 @@
     "label": "विंडो"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "डिस्प्ले मिररिंग बंद करें"
+    "label": "मिरर डिस्प्ले बंद"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Hybrid GPU पर स्विच करें"
+    "label": "dGPU पर स्विच करें",
+    "description": "हाइब्रिड डेडिकेटेड GPU सक्षम करें"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Integrated GPU पर स्विच करें"
+    "label": "iGPU पर स्विच करें",
+    "description": "केवल इंटीग्रेटेड GPU उपयोग करें"
   },
   "trigger.hardware.touchpad-on": {
     "label": "टचपैड चालू करें"
@@ -1250,34 +1012,7 @@
   "trigger.hardware.touchscreen-off": {
     "label": "टचस्क्रीन बंद करें"
   },
-  "setup.default.agent.amp": {
-    "label": "Amp"
-  },
-  "setup.default.agent.commandcode": {
-    "label": "Command Code"
-  },
-  "setup.default.agent.devin": {
-    "label": "Devin CLI"
-  },
-  "setup.default.agent.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "setup.default.agent.freebuff": {
-    "label": "Freebuff"
-  },
-  "setup.default.agent.kilo": {
-    "label": "Kilo"
-  },
-  "setup.default.agent.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "setup.default.agent.mcode": {
-    "label": "MiniMax Code"
-  },
-  "setup.default.agent.qwen": {
-    "label": "Qwen Code"
-  },
-  "setup.config.git": {
+  "setup.git": {
     "label": "Git"
   },
   "remove.service.1password": {
@@ -1285,5 +1020,666 @@
   },
   "update.kernel": {
     "label": "कर्नेल"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "कीबोर्ड"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "कीबाइंडिंग्स"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "इनपुट विधियाँ"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "सादा"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "आइकन"
+  },
+  "appearance.cursors.choose": {
+    "label": "चुनें"
+  },
+  "appearance.cursors.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.cursors.remove": {
+    "label": "हटाएं"
+  },
+  "appearance.icons.choose": {
+    "label": "चुनें"
+  },
+  "appearance.icons.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.icons.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.icons.remove": {
+    "label": "हटाएं"
+  },
+  "system.firmware": {
+    "label": "BIOS में रीबूट",
+    "description": "UEFI फ़र्मवेयर सेटअप में रीस्टार्ट करें"
+  },
+  "setup.region": {
+    "label": "क्षेत्र"
+  },
+  "setup.region.formats": {
+    "label": "प्रारूप",
+    "description": "तारीख, समय, संख्याएँ और इकाइयाँ कैसे लिखी जाती हैं"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Game Vibes गेम्स"
+  },
+  "setup.network.hostname": {
+    "label": "होस्टनेम"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "डेस्कटॉप"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "हटाएँ"
+  },
+  "remove.ai.desktop": {
+    "label": "डेस्कटॉप",
+    "title": "हटाएँ"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "हटाएँ"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "स्नैपशॉट"
+  },
+  "system.snapshots.restore": {
+    "label": "यह स्नैपशॉट पुनर्स्थापित करें"
+  },
+  "setup.security.passwordless-login": {
+    "label": "पासवर्ड-रहित लॉगिन"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Dock दृश्यता",
+    "label": "दृश्यता"
+  },
+  "update.config.dock": {
+    "label": "डॉक"
+  },
+  "update.process.browser": {
+    "label": "ब्राउज़र"
+  },
+  "setup.region.edition": {
+    "label": "संस्करण",
+    "description": "चीन या वैश्विक ऐप्स, हॉटकीज़ और मिरर"
+  },
+  "setup.region.edition.global": {
+    "label": "वैश्विक"
+  },
+  "setup.region.edition.cn": {
+    "label": "चीन"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Dock पृष्ठभूमि",
+    "label": "पृष्ठभूमि"
+  },
+  "system.tiny": {
+    "label": "Tiny में रीबूट करें",
+    "description": "केवल Hyprland, कम मेमोरी के लिए या वापसी के रास्ते के रूप में। स्लीप पर कुछ भी लॉक नहीं होता। omarchy system tiny off चलाने तक"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "इस कंप्यूटर की SSH कुंजी बनाएँ और GitHub में जोड़ें",
+    "label": "GitHub पर कुंजी प्रकाशित करें"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "इस या खोए हुए कंप्यूटर की SSH कुंजी GitHub से हटाएँ",
+    "label": "GitHub पर कुंजी रद्द करें"
+  },
+  "setup.security.ssh.sync": {
+    "description": "GitHub की SSH कुंजियों को यहाँ लॉग इन करने दें, और वहाँ हटाई गई कुंजियाँ हटा दें",
+    "label": "GitHub से कुंजियाँ सिंक करें"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "अन्य कंप्यूटरों को अधिकृत कुंजी से SSH द्वारा यहाँ लॉग इन करने दें",
+    "label": "लॉगिन की अनुमति दें"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "SSH सर्वर बंद करें और उसका पोर्ट बंद करें",
+    "label": "लॉगिन बंद करें"
+  },
+  "setup.security.ssh.switch": {
+    "description": "gcr के SSH एजेंट को इस कंप्यूटर की कुंजी रखने वाले TPM एजेंट से बदलें",
+    "label": "TPM पर स्विच करें"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "gcr का SSH एजेंट बंद करें, ताकि SSH आपके अपने एजेंट का उपयोग करे",
+    "label": "gcr एजेंट बंद करें"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice प्रभाव"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "हार्मोनिक रिबन"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "ग्रहण प्रभामंडल"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "डिफ़ॉल्ट आवाज़"
+  },
+  "setup.default.voice.woman": {
+    "label": "महिला"
+  },
+  "setup.default.voice.man": {
+    "label": "पुरुष"
+  },
+  "setup.security.tpm": {
+    "label": "डिस्क लॉक",
+    "description": "TPM सुरक्षा चिप का उपयोग करके डिस्क को केवल इसी कंप्यूटर पर खुलने योग्य बनाएं"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ब्रेन"
+  },
+  "setup.default.voice.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM ट्यूनिंग",
+    "description": "इंस्टॉल RAM के लिए zram, रीक्लेम और GPU मेमोरी फिर से ट्यून करें"
+  },
+  "appearance.background.choose": {
+    "label": "चुनें"
+  },
+  "appearance.background.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.background.loops": {
+    "label": "लूप",
+    "title": "बैकग्राउंड लूप"
+  },
+  "appearance.background.loops.on": {
+    "label": "चालू"
+  },
+  "appearance.background.loops.off": {
+    "label": "बंद"
+  },
+  "appearance.background.loops.auto": {
+    "label": "ऑटो"
+  },
+  "appearance.background.intros": {
+    "label": "इंट्रो",
+    "title": "बैकग्राउंड इंट्रो"
+  },
+  "appearance.background.intros.on": {
+    "label": "चालू"
+  },
+  "appearance.background.intros.off": {
+    "label": "बंद"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "मीडिया"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "मीडिया",
+    "title": "हटाएँ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "कर्सर"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "पारदर्शी"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.dock.background.auto": {
+    "label": "स्वतः"
+  },
+  "appearance.dock.background.clear": {
+    "label": "साफ़"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.dock.position.top": {
+    "label": "ऊपर"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "नीचे"
+  },
+  "appearance.dock.position.left": {
+    "label": "बाएँ"
+  },
+  "appearance.dock.position.right": {
+    "label": "दाएँ"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "दिखाएँ"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "ऐप पर छिपाएँ"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "छिपाएँ"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "अक्षम करें"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "डिस्क"
+  },
+  "setup.keyboard.inputs": {
+    "label": "लेआउट"
+  },
+  "setup.plugin.enable": {
+    "label": "सक्षम करें"
+  },
+  "setup.plugin.disable": {
+    "label": "अक्षम करें"
+  },
+  "appearance.top-bar.hide": {
+    "label": "छिपाएं"
+  },
+  "appearance.top-bar.show": {
+    "label": "दिखाएं"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "अपारदर्शी"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "काँच जैसा"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "पारदर्शी"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "ऊपर"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "नीचे"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "बाएँ"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "दाएँ"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "अंतर चालू"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "अंतर बंद"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "नुकीले"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "गोल"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "अपारदर्शी"
+  },
+  "setup.plugin.add": {
+    "label": "जोड़ें"
+  },
+  "setup.plugin.clone": {
+    "label": "क्लोन करें"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "हार्डवेयर"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "ऑडियो"
+  },
+  "setup.hardware.display": {
+    "label": "डिस्प्ले"
+  },
+  "setup.hardware.power": {
+    "label": "पावर"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "स्क्रीनसेवर"
+  },
+  "appearance.screensaver.install": {
+    "label": "इंस्टॉल करें"
+  },
+  "appearance.screensaver.update": {
+    "label": "अपडेट करें"
+  },
+  "appearance.screensaver.remove": {
+    "label": "हटाएँ"
   }
 }

@@ -30,7 +30,7 @@ capture() {
   [[ -z $TEXT ]] && exit 1
 
   printf "%s" "$TEXT" | wl-copy
-  omarchy-notification-send -g 󰴑 "$(omarchy-i18n capture.textCopied)"
+  omarchy-notification-send -u low -g 󰴑 "$(omarchy-i18n capture.textCopied)"
 }
 
 # A capture already under way owns the frozen screen; another one would stack a

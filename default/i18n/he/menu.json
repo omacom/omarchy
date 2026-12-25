@@ -26,11 +26,11 @@
   "update": {
     "label": "עדכון"
   },
-  "about": {
-    "label": "אודות"
-  },
   "system": {
     "label": "מערכת"
+  },
+  "system.about": {
+    "label": "אודות"
   },
   "system.screensaver": {
     "label": "שומר מסך"
@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "ערכת נושא"
   },
+  "appearance.theme.choose": {
+    "label": "בחר"
+  },
+  "appearance.theme.install": {
+    "label": "התקנה"
+  },
+  "appearance.theme.update": {
+    "label": "עדכון"
+  },
+  "appearance.theme.remove": {
+    "label": "הסרה"
+  },
   "appearance.background": {
     "label": "רקע"
   },
   "appearance.font": {
     "label": "גופן"
   },
+  "appearance.font.install": {
+    "label": "התקנה",
+    "title": "התקנת גופן"
+  },
   "appearance.top-bar": {
     "label": "שורת תפריט"
   },
-  "appearance.top-bar.hide": {
-    "label": "הסתרת שורה"
-  },
-  "appearance.top-bar.show": {
-    "label": "הצגת שורה"
-  },
   "appearance.top-bar.position": {
-    "label": "מיקום שורה"
+    "title": "מיקום שורה",
+    "label": "מיקום"
   },
   "appearance.top-bar.background": {
-    "label": "רקע שורה"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "שורה אטומה"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "שורה זכוכיתית"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "שורה שקופה"
+    "title": "רקע שורה",
+    "label": "רקע"
   },
   "appearance.top-bar.indicators": {
-    "label": "מחווני שורה"
+    "title": "מחווני שורה",
+    "label": "מחוונים"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "שעון"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "שורה עליונה"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "שורה תחתונה"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "שורה שמאלית"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "שורה ימנית"
-  },
   "appearance.windows.corners": {
-    "label": "פינות חלון"
+    "title": "פינות חלון",
+    "label": "פינות"
   },
   "appearance.windows.corners.theme": {
-    "label": "פינות לפי ערכה"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "פינות חדות"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "פינות מעוגלות"
+    "label": "ערכת נושא"
   },
   "appearance.windows.transparency": {
-    "label": "אטימות חלון"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "חלונות אטומים"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "חלונות שקופים"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "חלונות זכוכיתיים"
+    "title": "אטימות חלון",
+    "label": "אטימות"
   },
   "appearance.branding.screensaver": {
     "label": "שומר מסך"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "הסתרת Dock אוטומטית"
-  },
-  "appearance.dock.always-on": {
-    "label": "Dock תמיד מוצג"
-  },
   "appearance.dock.position": {
-    "label": "מיקום Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock עליון"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock תחתון"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock שמאלי"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock ימני"
+    "title": "מיקום Dock",
+    "label": "מיקום"
   },
   "appearance.workspace-layout": {
     "label": "פריסת סביבת עבודה",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "צף"
-  },
-  "appearance.unlock": {
-    "label": "ביטול נעילה"
   },
   "trigger.toggle": {
     "label": "החלפה"
@@ -352,31 +299,16 @@
     "label": "קבלה"
   },
   "trigger.tests.network-speedtest": {
-    "label": "בדיקת מהירות רשת"
+    "label": "רשת"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "בדיקת מהירות דיסק"
-  },
-  "setup.monitors": {
-    "label": "מסכים"
-  },
-  "setup.keybindings": {
-    "label": "קיצורי מקלדת"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "קלט"
   },
-  "setup.typing": {
-    "label": "הקלדה"
-  },
-  "setup.typing.keyboard": {
-    "label": "פריסות מקלדת"
-  },
-  "setup.typing.input": {
-    "label": "שיטות קלט"
-  },
-  "setup.language": {
+  "setup.region.language": {
     "label": "שפה"
+  },
+  "setup.region.timezone": {
+    "label": "אזור זמן"
   },
   "setup.network": {
     "label": "רשת"
@@ -401,55 +333,6 @@
   },
   "setup.default": {
     "label": "ברירות מחדל"
-  },
-  "setup.default.agent": {
-    "label": "סוכן",
-    "title": "סוכן ברירת מחדל"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "דפדפן",
@@ -513,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -533,20 +416,8 @@
   "setup.plugin": {
     "label": "תוספים"
   },
-  "setup.plugin.enable": {
-    "label": "הפעלת תוסף"
-  },
-  "setup.plugin.disable": {
-    "label": "כיבוי תוסף"
-  },
-  "setup.plugin.add": {
-    "label": "הוספת תוסף"
-  },
-  "setup.plugin.clone": {
-    "label": "שיבוט תוסף"
-  },
   "setup.plugin.remove": {
-    "label": "הסרת תוסף"
+    "label": "הסרה"
   },
   "setup.security": {
     "label": "אבטחה"
@@ -558,13 +429,8 @@
     "label": "טביעת אצבע"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "סוכן SSH"
+    "label": "מפתח אבטחה",
+    "description": "שימוש ב־YubiKey או במפתח FIDO2 אחר עבור sudo והנחיות מנהל"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ללא sudo"
@@ -581,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "אתחול ישיר"
-  },
-  "setup.reset": {
-    "label": "איפוס מחשב"
+  "remove.factory-reset": {
+    "label": "איפוס להגדרות היצרן"
   },
   "install.package": {
     "label": "חבילה"
@@ -602,34 +465,22 @@
   "install.editor": {
     "label": "עורך"
   },
-  "install.style": {
-    "label": "סגנון"
-  },
-  "install.style.theme": {
-    "label": "ערכת נושא"
-  },
-  "install.style.background": {
-    "label": "רקע"
-  },
-  "install.style.font": {
-    "label": "גופן"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -680,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -704,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "חשבון Chromium"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -740,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -792,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "משגר משחקי RetroArch"
@@ -874,15 +692,12 @@
     "label": "הכתבה"
   },
   "remove.service": {
-    "label": "שירותים",
+    "label": "שירות",
     "title": "הסרה"
   },
   "remove.development": {
     "label": "פיתוח",
     "title": "הסרה"
-  },
-  "remove.theme": {
-    "label": "ערכת נושא"
   },
   "remove.gaming": {
     "label": "משחקים",
@@ -912,16 +727,10 @@
     "label": "טביעת אצבע"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "מפתח אבטחה"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ללא sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -950,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -999,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "בקרי Xbox (󰂯)"
+    "label": "בקרי Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1008,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1086,25 +868,18 @@
     "label": "תצורה",
     "title": "איפוס לברירת מחדל"
   },
-  "update.themes": {
-    "label": "ערכות נוספות"
-  },
   "update.process": {
     "label": "תהליך",
     "title": "הפעלה מחדש"
   },
   "update.hardware": {
-    "label": "חומרה",
-    "title": "הפעלה מחדש"
+    "label": "חומרה"
   },
   "update.firmware": {
     "label": "קושחה"
   },
   "update.password": {
     "label": "סיסמה"
-  },
-  "update.timezone": {
-    "label": "אזור זמן"
   },
   "update.time": {
     "label": "שעה"
@@ -1133,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1153,18 +925,6 @@
   },
   "update.hardware.trackpad": {
     "label": "משטח מגע"
-  },
-  "update.password.drive": {
-    "label": "הצפנת כונן"
-  },
-  "update.password.user": {
-    "label": "משתמש"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "מרווחי חלונות פעילים"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "מרווחי חלונות כבויים"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "יחס חלון יחיד פעיל"
@@ -1218,7 +978,7 @@
     "label": "מסך מחשב נייד כבוי"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "שיקוף מסך פעיל"
+    "label": "הפעלת שיקוף מסך"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "הצג אחוזי סוללה"
@@ -1233,10 +993,12 @@
     "label": "כיבוי שיקוף מסך"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "מעבר ל-GPU היברידי"
+    "label": "מעבר ל-dGPU",
+    "description": "הפעלת GPU ייעודי היברידי"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "מעבר ל-GPU משולב"
+    "label": "מעבר ל-iGPU",
+    "description": "שימוש ב-GPU משולב בלבד"
   },
   "trigger.hardware.touchpad-on": {
     "label": "הפעלת משטח מגע"
@@ -1250,34 +1012,7 @@
   "trigger.hardware.touchscreen-off": {
     "label": "השבתת מסך מגע"
   },
-  "setup.default.agent.amp": {
-    "label": "Amp"
-  },
-  "setup.default.agent.commandcode": {
-    "label": "Command Code"
-  },
-  "setup.default.agent.devin": {
-    "label": "Devin CLI"
-  },
-  "setup.default.agent.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "setup.default.agent.freebuff": {
-    "label": "Freebuff"
-  },
-  "setup.default.agent.kilo": {
-    "label": "Kilo"
-  },
-  "setup.default.agent.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "setup.default.agent.mcode": {
-    "label": "MiniMax Code"
-  },
-  "setup.default.agent.qwen": {
-    "label": "Qwen Code"
-  },
-  "setup.config.git": {
+  "setup.git": {
     "label": "Git"
   },
   "remove.service.1password": {
@@ -1285,5 +1020,666 @@
   },
   "update.kernel": {
     "label": "ליבה"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "מקלדת"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "קיצורי מקלדת"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "שיטות קלט"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "רגיל"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "אייקונים"
+  },
+  "appearance.cursors.choose": {
+    "label": "בחר"
+  },
+  "appearance.cursors.install": {
+    "label": "התקנה"
+  },
+  "appearance.cursors.remove": {
+    "label": "הסרה"
+  },
+  "appearance.icons.choose": {
+    "label": "בחר"
+  },
+  "appearance.icons.install": {
+    "label": "התקנה"
+  },
+  "appearance.icons.update": {
+    "label": "עדכון"
+  },
+  "appearance.icons.remove": {
+    "label": "הסרה"
+  },
+  "system.firmware": {
+    "label": "הפעלה מחדש ל-BIOS",
+    "description": "הפעלה מחדש להגדרות קושחת UEFI"
+  },
+  "setup.region": {
+    "label": "אזור"
+  },
+  "setup.region.formats": {
+    "label": "תבניות",
+    "description": "איך נכתבים תאריכים, שעות, מספרים ויחידות"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "משחקי Game Vibes"
+  },
+  "setup.network.hostname": {
+    "label": "שם מארח"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "שולחן עבודה"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "הסרה"
+  },
+  "remove.ai.desktop": {
+    "label": "שולחן עבודה",
+    "title": "הסרה"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "הסרה"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "תמונות מצב"
+  },
+  "system.snapshots.restore": {
+    "label": "שחזר תמונת מצב זו"
+  },
+  "setup.security.passwordless-login": {
+    "label": "כניסה ללא סיסמה"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "נראות Dock",
+    "label": "נראות"
+  },
+  "update.config.dock": {
+    "label": "מעגן"
+  },
+  "update.process.browser": {
+    "label": "דפדפן"
+  },
+  "setup.region.edition": {
+    "label": "מהדורה",
+    "description": "אפליקציות, מקשי קיצור ומראות מסין או גלובליות"
+  },
+  "setup.region.edition.global": {
+    "label": "גלובלי"
+  },
+  "setup.region.edition.cn": {
+    "label": "סין"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "רקע ה-Dock",
+    "label": "רקע"
+  },
+  "system.tiny": {
+    "label": "הפעלה מחדש ל-Tiny",
+    "description": "Hyprland בלבד, לזיכרון מועט או כדרך חזרה. שום דבר לא ננעל במצב שינה. עד omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "אתחול מאובטח"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "יצירת מפתח SSH של מחשב זה והוספתו ל־GitHub",
+    "label": "פרסום מפתח ל־GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "מחיקת מפתח SSH של מחשב זה או של מחשב אבוד מ־GitHub",
+    "label": "ביטול מפתח ב־GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "אפשר למפתחות SSH שב־GitHub להתחבר לכאן, והסר את אלה שהוסרו משם",
+    "label": "סנכרון מפתחות מ־GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "אפשר למחשבים אחרים להתחבר למחשב זה דרך SSH עם מפתח מורשה",
+    "label": "אישור התחברות"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "כיבוי שרת SSH וסגירת הפורט שלו",
+    "label": "עצירת התחברות"
+  },
+  "setup.security.ssh.switch": {
+    "description": "החלפת סוכן SSH של gcr בסוכן TPM המחזיק את מפתח מחשב זה",
+    "label": "מעבר ל־TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "עצירת סוכן SSH של gcr, כדי ש־SSH ישתמש בסוכן שהגדרת בעצמך",
+    "label": "כיבוי סוכן gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "אפקט Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "סרטים הרמוניים"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "הילת ליקוי"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "קול ברירת מחדל"
+  },
+  "setup.default.voice.woman": {
+    "label": "אישה"
+  },
+  "setup.default.voice.man": {
+    "label": "גבר"
+  },
+  "setup.security.tpm": {
+    "label": "נעילת דיסק",
+    "description": "פתיחת הדיסק רק במחשב הזה, באמצעות שבב האבטחה TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "מוח Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "התקנה"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "כוונון RAM",
+    "description": "כוונון מחדש של zram, שחזור זיכרון וזיכרון GPU בהתאם ל-RAM המותקן"
+  },
+  "appearance.background.choose": {
+    "label": "בחר"
+  },
+  "appearance.background.install": {
+    "label": "התקנה"
+  },
+  "appearance.background.loops": {
+    "label": "לולאות",
+    "title": "לולאות רקע"
+  },
+  "appearance.background.loops.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.loops.off": {
+    "label": "כבוי"
+  },
+  "appearance.background.loops.auto": {
+    "label": "אוטומטי"
+  },
+  "appearance.background.intros": {
+    "label": "פתיחים",
+    "title": "פתיחי רקע"
+  },
+  "appearance.background.intros.on": {
+    "label": "מופעל"
+  },
+  "appearance.background.intros.off": {
+    "label": "כבוי"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "מדיה"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "מדיה",
+    "title": "הסרה"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "סמנים"
+  },
+  "appearance.top-bar.hide": {
+    "label": "הסתר"
+  },
+  "appearance.top-bar.show": {
+    "label": "הצג"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "אטום"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "שקוף"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "למעלה"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "למטה"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "שמאלה"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "ימינה"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "מרווחים מופעלים"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "מרווחים כבויים"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "חדות"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "מעוגלות"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "אטום"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "שקוף"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.dock.background.auto": {
+    "label": "אוטומטי"
+  },
+  "appearance.dock.background.clear": {
+    "label": "שקוף"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "זכוכיתי"
+  },
+  "appearance.dock.position.top": {
+    "label": "למעלה"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "למטה"
+  },
+  "appearance.dock.position.left": {
+    "label": "שמאל"
+  },
+  "appearance.dock.position.right": {
+    "label": "ימין"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "הצג"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "הסתר באפליקציה"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "הסתר"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "השבת"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "דיסק"
+  },
+  "setup.keyboard.inputs": {
+    "label": "פריסות"
+  },
+  "setup.plugin.enable": {
+    "label": "הפעל"
+  },
+  "setup.plugin.disable": {
+    "label": "השבת"
+  },
+  "setup.plugin.add": {
+    "label": "הוספה"
+  },
+  "setup.plugin.clone": {
+    "label": "שכפול"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "חומרה"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "שמע"
+  },
+  "setup.hardware.display": {
+    "label": "תצוגה"
+  },
+  "setup.hardware.power": {
+    "label": "חשמל"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "שומר מסך"
+  },
+  "appearance.screensaver.install": {
+    "label": "התקנה"
+  },
+  "appearance.screensaver.update": {
+    "label": "עדכון"
+  },
+  "appearance.screensaver.remove": {
+    "label": "הסרה"
   }
 }
