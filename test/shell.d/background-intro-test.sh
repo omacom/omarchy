@@ -241,6 +241,23 @@ PATH="$command_bin:$PATH" HOME="$intro_home" OMARCHY_PATH="$prepare_root" COMMAN
 [[ ! -s $command_log ]] || fail "disabled intros do not warm the renderer"
 pass "picker preparation respects the remembered background, login startup, and intro toggle"
 
+prepare_background() {
+  : >"$command_log"
+  PATH="$command_bin:$PATH" HOME="$intro_home" COMMAND_LOG="$command_log" "$ROOT/bin/omarchy-theme-bg-boot-intro" --prepare-background "$1"
+}
+prepare_background "$prepare_backgrounds/2-remembered.webp"
+[[ ! -s $command_log ]] || fail "disabled intros do not warm the renderer for a background"
+rm -f "$toggle"
+prepare_background "$prepare_backgrounds/2-remembered.webp"
+grep -Fxq "owe: intro-prepare $prepare_backgrounds/intros/2-remembered.mp4" "$command_log" || fail "a highlighted background's intro is prepared" "$(<"$command_log")"
+! grep -q '^owe: intro ' "$command_log" || fail "preparing a background does not play its intro"
+[[ $(<"$marker") == "$marker_before" ]] || fail "preparing a background leaves login startup alone"
+prepare_background "$prepare_backgrounds/1-first.webp"
+[[ $(<"$command_log") == "owe: warm" ]] || fail "a background without an intro only warms the renderer" "$(<"$command_log")"
+prepare_background "$(readlink -f "$intro_state/background")"
+[[ $(<"$command_log") == "owe: warm" ]] || fail "the background already shown is not prepared" "$(<"$command_log")"
+pass "background picker preparation covers only a different background with an intro"
+
 require_quickshell "BackgroundIntro framePoll failure cutoff test"
 
 qml_fixture_scratch
