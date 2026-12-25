@@ -428,9 +428,9 @@ Panel {
   // subscriptions, then the model providers whose key or plan runs in
   // OpenCode. Copilot, Cursor, and Muse are added with `omarchy agent account
   // add`. Muse and OpenCode print their sign-in page rather than opening it,
-  // so the panel opens it for them. Copilot's limits are asked with gh's
-  // sign-in, which its own login doesn't renew, so trouble there keeps its
-  // help text instead of a Sign-in required link.
+  // so the panel opens it for them. Copilot's limits can use a token that
+  // its own login doesn't renew, so trouble there keeps its help text
+  // instead of a Sign-in required link.
   readonly property var signInProviders: [
     { providerId: "claude", providerName: "Claude", group: "subscription" },
     { providerId: "codex", providerName: "Codex", group: "subscription" },
