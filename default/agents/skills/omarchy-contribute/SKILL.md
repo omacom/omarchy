@@ -59,7 +59,11 @@ A duplicate issue costs a maintainer more time than no report at all.
 ```bash
 gh search issues --repo omacom/omarchy "<program> <symptom>"
 gh issue list --repo omacom/omarchy --state all --search "<distinctive words>"
+gh pr list --repo omacom/omarchy --state all --search "<distinctive words>"
 ```
+
+Search pull requests too. An open PR means you point the user at it. A merged
+PR means the fix is on the default branch and ships in a coming release.
 
 Search on the program, the symptom, and distinctive details (an error message, a symbol from a backtrace) — not on the wording of the title you were about to write.
 
