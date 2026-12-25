@@ -22,7 +22,7 @@ Only `name` is required, and its slug names the folder. Without a `preview.png` 
 
 ## Setting one, and leaving it
 
-`omarchy makeover set <name>` first writes everything it is about to replace to `~/.local/state/omarchy/makeover/before.json`, and stops if it can't. Going from one makeover to another keeps the first snapshot, so `omarchy makeover off` always returns to the desktop from before any of them. The snapshot is all `off` needs, and it is kept until everything in it is back, so an `off` that fails halfway can be run again. A theme, icon set, cursor set or wallpaper that has been removed since is done without. `~/.local/state/omarchy/current/makeover` holds the folder of the one in use.
+`omarchy makeover set <name>` first writes everything it is about to replace to `~/.local/state/omarchy/makeover/before.json`, and stops if it can't. Going from one makeover to another keeps the first snapshot, so `omarchy makeover set Omarchy` (or `off`, the same thing) always returns to the desktop from before any of them. The snapshot is all `off` needs, and it is kept until everything in it is back, so an `off` that fails halfway can be run again. A theme, icon set, cursor set or wallpaper that has been removed since is done without. `~/.local/state/omarchy/current/makeover` holds the folder of the one in use.
 
 Picking another of the makeover's own themes, icons, cursors or screensavers doesn't leave it. Changes made to the bar, dock or desktop icons while a makeover is on go with it. Pinned apps stay.
 

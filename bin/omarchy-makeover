@@ -2,14 +2,14 @@
 
 # omarchy:summary=Turn the whole desktop into another computer, and back
 # omarchy:group=makeover
-# omarchy:subcommand=list — List the makeovers there are
-# omarchy:subcommand=current — Print the makeover in use, or nothing
-# omarchy:subcommand=set <name> — Apply a makeover
-# omarchy:subcommand=off — Leave the makeover and bring back what was there before it
+# omarchy:subcommand=list — List the makeovers there are, and Omarchy itself
+# omarchy:subcommand=current — Print the makeover in use, or Omarchy
+# omarchy:subcommand=set <name> — Apply a makeover, or go back to Omarchy
+# omarchy:subcommand=off — The same as setting Omarchy: bring back what was there before the makeover
 # omarchy:subcommand=install [git-repo-url] [--yes] — Install a makeover from a git repository
 # omarchy:subcommand=update — Update the makeovers installed from git repositories
 # omarchy:subcommand=remove [name] — Remove an installed makeover and everything it brought
-# omarchy:examples=omarchy makeover list | omarchy makeover set "Omarchy 95" | omarchy makeover off | omarchy makeover install https://github.com/example/omarchy-example-makeover.git
+# omarchy:examples=omarchy makeover list | omarchy makeover set "Omarchy 95" | omarchy makeover set Omarchy | omarchy makeover install https://github.com/example/omarchy-example-makeover.git
 
 # A makeover is a folder that holds everything it needs: themes, icon sets,
 # cursor sets and screensavers of its own, the lock and login screen's look, and
@@ -162,9 +162,23 @@ skin_login() {
 
 cmd_list() {
   local file
+  echo Omarchy
   jq -r '.name' "$OMARCHY_PATH"/makeovers/*/makeover.json
   for file in "$INSTALLED"/*/makeover.json; do
     [[ ! -f $file || -d $OMARCHY_PATH/makeovers/$(basename "${file%/*}") ]] || label "${file%/*}"
+  done
+}
+
+# Omarchy is pictured in the theme it has, or will have again.
+omarchy_preview() {
+  local theme root
+  theme=$(jq -r '.theme // empty' "$BEFORE" 2>/dev/null)
+  [[ -n $theme ]] || theme=$(cat "$CURRENT/theme.name" 2>/dev/null)
+  for root in "$HOME/.config/omarchy/themes/$theme" "$OMARCHY_PATH/themes/$theme" "$OMARCHY_PATH/themes/tokyo-night"; do
+    if [[ -f $root/preview.png ]]; then
+      echo "$root/preview.png"
+      return
+    fi
   done
 }
 
@@ -186,27 +200,42 @@ preview() {
 
 # The picker themes are chosen in, which prints the makeover that was picked.
 cmd_switcher() {
-  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/makeover-selector" name dir image selected=""
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/makeover-selector" name dir image link selected=""
   rm -rf "$cache"
-  mkdir -p "$cache/previews"
+  # The picker sorts by path, so a folder of its own puts Omarchy first.
+  mkdir -p "$cache/1" "$cache/2"
   while read -r name; do
-    dir=$(folder "$(slug "$name")") && image=$(preview "$dir" "$cache/drawn/${dir##*/}") && [[ -n $image ]] || continue
-    name=${name//\//-}
-    ln -s "$image" "$cache/previews/$name.${image##*.}"
-    [[ $dir != "$(current)" ]] || selected="$cache/previews/$name.${image##*.}"
+    image=""
+    if [[ $name == "Omarchy" ]]; then
+      dir=""
+      link="$cache/1"
+      image=$(omarchy_preview)
+    else
+      link="$cache/2"
+      dir=$(folder "$(slug "$name")") && image=$(preview "$dir" "$cache/drawn/${dir##*/}")
+    fi
+    [[ -n $image ]] || continue
+    link+="/${name//\//-}.${image##*.}"
+    ln -s "$image" "$link"
+    [[ $dir != "$(current)" ]] || selected=$link
   done < <(cmd_list)
-  exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$cache/previews"
+  exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$cache/1" "$cache/2"
 }
 
 cmd_current() {
   local dir
   dir=$(current)
-  [[ -z $dir ]] || label "$dir"
+  if [[ -n $dir ]]; then label "$dir"; else echo Omarchy; fi
 }
 
 cmd_set() {
   local name dir makeover workspaces title
   name=$(slug "${1:-}")
+
+  if [[ $name == "omarchy" ]]; then
+    cmd_off
+    return
+  fi
 
   if ! dir=$(folder "$name") || ! jq -e 'type == "object"' "$dir/makeover.json" &>/dev/null; then
     fail "no makeover called '${1:-}'; omarchy makeover list names them"
@@ -333,8 +362,8 @@ cmd_install() {
   git clone --depth 1 -- "$url" "$fresh/makeover" || fail "could not clone $url"
 
   name=$(slug "$(jq -r '.name // empty' "$fresh/makeover/makeover.json" 2>/dev/null)")
-  # "none" is the login screen without a makeover.
-  if [[ -z $name || $name == "none" ]]; then
+  # "none" is the login screen without a makeover, and "omarchy" is no makeover.
+  if [[ -z $name || $name == "none" || $name == "omarchy" ]]; then
     fail "$url has no makeover.json with a usable name at its root, so it isn't an Omarchy makeover"
   elif [[ -e $OMARCHY_PATH/makeovers/$name ]]; then
     fail "Omarchy already comes with a makeover called '$name'"

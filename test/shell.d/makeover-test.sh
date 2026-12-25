@@ -75,10 +75,10 @@ start=$(desktop)
 omarchy-makeover set "Omarchy 95" 2>/dev/null
 [[ $(omarchy-makeover current) == "Omarchy 95" && $(<"$HOME/icons") == "omarchy-95" && $(omarchy-screensaver-current) == "pipes" ]] || fail "a makeover sets its pieces"
 [[ $(jq -r '.bar.position, .dock.pinned[0], .idle.lock' "$HOME/.config/omarchy/shell.json" | xargs) == "bottom foot 600" ]] || fail "a makeover lays out the bar and leaves pinned apps and the rest of shell.json alone"
-omarchy-makeover set omiga-workbench 2>/dev/null
+omarchy-makeover set "omiga workbench" 2>/dev/null
 [[ $(jq -S '.shell' "$HOME/.local/state/omarchy/makeover/before.json") == "$before" ]] || fail "a second makeover keeps the desktop from before the first"
-omarchy-makeover off 2>/dev/null
-[[ $(desktop) == "$start" && $(<"$state/theme.name") == "gruvbox" && -z $(omarchy-makeover current) ]] || fail "leaving brings back what was there"
+omarchy-makeover set Omarchy 2>/dev/null
+[[ $(desktop) == "$start" && $(<"$state/theme.name") == "gruvbox" && $(omarchy-makeover current) == "Omarchy" ]] || fail "leaving brings back what was there"
 [[ ! -e $HOME/.local/share/fonts/omarchy-makeover ]] || fail "leaving takes the makeover's fonts away"
 pass "leaving a makeover brings back the desktop from before the first one"
 
@@ -92,7 +92,7 @@ mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
 [[ $(omarchy-makeover current) == "Omarchy 95" ]] || fail "a makeover that could not be left is still in use"
 echo "$tmp/a-makeover-since-removed" >"$state/makeover"
 omarchy-makeover off 2>/dev/null
-[[ $(desktop) == "$start" && -z $(omarchy-makeover current) ]] || fail "leaving can be tried again, and needs nothing of the makeover itself"
+[[ $(desktop) == "$start" && $(omarchy-makeover current) == "Omarchy" ]] || fail "leaving can be tried again, and needs nothing of the makeover itself"
 
 pass "leaving a makeover keeps what was there until all of it is back"
 
@@ -102,7 +102,7 @@ jq '.dock.pinned += ["omacalc"]' "$tmp/shell.json" >"$HOME/.config/omarchy/shell
 jq '.theme = "long-gone" | .icons = "long-gone"' "$HOME/.local/state/omarchy/makeover/before.json" >"$tmp/before.json"
 cp "$tmp/before.json" "$HOME/.local/state/omarchy/makeover/before.json"
 omarchy-makeover off 2>/dev/null || fail "a theme and icons removed since do not keep a makeover in use"
-[[ -z $(omarchy-makeover current) && $(<"$HOME/icons") == "original" ]] || fail "the original icons stand in for ones removed since"
+[[ $(omarchy-makeover current) == "Omarchy" && $(<"$HOME/icons") == "original" ]] || fail "the original icons stand in for ones removed since"
 [[ $(jq -r '.dock | "\(.visibility) \(.pinned | join(","))"' "$HOME/.config/omarchy/shell.json") == "always foot,omacalc" ]] || fail "apps pinned while a makeover is on stay pinned"
 echo arcade >"$HOME/icons"
 jq '.dock.pinned = ["foot"]' "$HOME/.config/omarchy/shell.json" >"$tmp/shell.json"
