@@ -154,6 +154,52 @@ assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
+assertDeepEqual(
+  dock.workspaceIndicator([], 1),
+  { state: 'none', total: 0, here: 0, minimized: 0, elsewhere: 0, count: 0, marks: 0 },
+  'a closed app shows no dock indicator'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([{ workspaceId: 2, minimized: false, activated: true }], 2),
+  { state: 'focused', total: 1, here: 1, minimized: 0, elsewhere: 0, count: 1, marks: 1 },
+  'a focused window on this workspace marks the app focused'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 2, minimized: false, activated: true },
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 2, minimized: false, activated: false }
+  ], 2),
+  { state: 'focused', total: 4, here: 4, minimized: 0, elsewhere: 0, count: 4, marks: 3 },
+  'multi-window indicators cap visible marks at three while reporting the full count'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 2, minimized: false, activated: false },
+    { workspaceId: 5, minimized: false, activated: true }
+  ], 2),
+  { state: 'here', total: 2, here: 1, minimized: 0, elsewhere: 1, count: 1, marks: 1 },
+  'a window focused on another workspace does not mark this workspace focused'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: -99, minimized: true, activated: false },
+    { workspaceId: -99, minimized: true, activated: false },
+    { workspaceId: 4, minimized: false, activated: false }
+  ], 1),
+  { state: 'minimized', total: 3, here: 0, minimized: 2, elsewhere: 1, count: 2, marks: 2 },
+  'minimized windows take priority over windows on other workspaces'
+)
+assertDeepEqual(
+  dock.workspaceIndicator([
+    { workspaceId: 3, minimized: false, activated: false },
+    { workspaceId: 4, minimized: false, activated: false }
+  ], 1),
+  { state: 'elsewhere', total: 2, here: 0, minimized: 0, elsewhere: 2, count: 2, marks: 2 },
+  'windows only on other workspaces show the muted elsewhere indicator'
+)
+
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')

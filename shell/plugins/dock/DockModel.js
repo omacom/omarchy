@@ -281,6 +281,50 @@ function pickClickWindow(mode, windows, workspaceId) {
   return picked < 0 ? -1 : candidates[picked]
 }
 
+// Per-workspace summary for an app's dock indicator on the screen's active
+// workspace: whether a window here holds focus, how many windows live on this
+// workspace, how many are minimized to the dock, and how many live on other
+// workspaces. Priority follows pickWindow: focused here > open here >
+// minimized > open elsewhere > none. Windows are
+// { workspaceId, minimized, activated }.
+function workspaceIndicator(windows, workspaceId) {
+  var list = windows || []
+  var here = 0
+  var minimized = 0
+  var elsewhere = 0
+  var focused = false
+
+  for (var i = 0; i < list.length; i++) {
+    var win = list[i]
+    if (win.minimized) {
+      minimized++
+    } else if (win.workspaceId === workspaceId) {
+      here++
+      if (win.activated) focused = true
+    } else {
+      elsewhere++
+    }
+  }
+
+  var total = here + minimized + elsewhere
+  var state = total === 0 ? "none"
+    : focused ? "focused"
+    : here > 0 ? "here"
+    : minimized > 0 ? "minimized"
+    : "elsewhere"
+  var count = here > 0 ? here : minimized > 0 ? minimized : elsewhere
+
+  return {
+    state: state,
+    total: total,
+    here: here,
+    minimized: minimized,
+    elsewhere: elsewhere,
+    count: count,
+    marks: Math.min(3, count)
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizePosition: normalizePosition,
@@ -302,6 +346,7 @@ if (typeof module !== "undefined") {
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,
     pickWindow: pickWindow,
-    pickClickWindow: pickClickWindow
+    pickClickWindow: pickClickWindow,
+    workspaceIndicator: workspaceIndicator
   }
 }

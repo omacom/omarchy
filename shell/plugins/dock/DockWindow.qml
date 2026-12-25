@@ -79,12 +79,18 @@ PanelWindow {
 
   readonly property int gap: Style.spacing.xs
   readonly property int iconSize: Math.round(36 * Style.fontScale)
-  // Each slot includes the gap at the screen edge. These offsets keep the
-  // icons and shelf inset when the extra space comes before them.
+  // Each slot includes the gap and indicator band at the screen edge. These
+  // offsets keep the icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
+  readonly property int dotSize: Math.max(3, Math.round(iconSize * 0.11))
+  readonly property int dotGap: Math.max(2, Math.round(dotSize * 0.65))
+  readonly property int indicatorBand: dotSize + Style.spacing.xs
   readonly property int slotSize: iconSize + iconInset * 2
-  readonly property int leftInset: position === "left" ? gap : 0
-  readonly property int topInset: position === "top" ? gap : 0
+  readonly property int slotDepth: slotSize + indicatorBand
+  readonly property int leftInset: position === "left" ? gap + indicatorBand : 0
+  readonly property int topInset: position === "top" ? gap + indicatorBand : 0
+  readonly property int shelfLeftInset: position === "left" ? gap : 0
+  readonly property int shelfTopInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
   // Room inward of the dock for its menus: the tallest, the apps button's,
@@ -161,7 +167,7 @@ PanelWindow {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
     window.dock.moveLength = window.vertical ? body.height : body.width
-    window.dock.moveThickness = window.slotSize
+    window.dock.moveThickness = window.slotDepth
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -344,8 +350,8 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
-  implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
+  implicitWidth: window.vertical ? window.gap + window.slotDepth + window.popupRoom + window.submenuRoom : 0
+  implicitHeight: window.vertical ? 0 : window.gap + window.slotDepth + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -374,8 +380,8 @@ PanelWindow {
   Item {
     id: edgeTrigger
 
-    readonly property int margin: Math.round((window.slotSize + window.gap) / 2)
-    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotSize + margin
+    readonly property int margin: Math.round((window.slotDepth + window.gap) / 2)
+    readonly property int depth: window.tucked ? (window.gap + Style.spacing.xxs) * 2 : window.gap + window.slotDepth + margin
     readonly property int length: (window.vertical ? body.height : body.width) + margin * 2
 
     x: window.position === "left" ? 0 : window.position === "right" ? window.width - depth : body.x - margin
@@ -436,14 +442,14 @@ PanelWindow {
       function onGlassyChanged() { Qt.callLater(shelf.place) }
     }
 
-    visible: on && window.present && body.tuck < window.slotSize + window.gap
+    visible: on && window.present && body.tuck < window.slotDepth + window.gap
     opacity: body.opacity
     color: Util.alpha(Commons.Color.background, 0.35)
     radius: Math.round(window.slotSize * 0.2)
-    x: window.vertical ? body.x + window.leftInset : body.x - past
-    y: window.vertical ? body.y - past : body.y + window.topInset + inset
-    width: window.vertical ? window.slotSize : body.width + past * 2
-    height: window.vertical ? body.height + past * 2 : window.slotSize - inset * 2
+    x: window.vertical ? body.x + window.shelfLeftInset : body.x - past
+    y: window.vertical ? body.y - past : body.y + window.shelfTopInset + inset
+    width: window.vertical ? window.slotDepth : body.width + past * 2
+    height: window.vertical ? body.height + past * 2 : window.slotDepth - inset * 2
   }
 
   Item {
@@ -465,7 +471,7 @@ PanelWindow {
     // one arriving with a switch of workspace, is where it belongs at once.
     // Switching happens all day, and a dock sliding off as the windows come
     // in says nothing about where either went.
-    readonly property real tuckTarget: window.tucked ? window.slotSize + window.gap : 0
+    readonly property real tuckTarget: window.tucked ? window.slotDepth + window.gap : 0
     property real tuck: 0
     // The workspace the dock has been placed on. It follows a switch only
     // once everything the switch changes has settled, so whatever comes of
@@ -564,8 +570,8 @@ PanelWindow {
     property bool pressed: mouse.pressed
     property alias mouse: mouse
 
-    width: window.slotSize + (window.vertical ? window.gap : 0)
-    height: window.slotSize + (window.vertical ? 0 : window.gap)
+    width: window.vertical ? window.slotDepth + window.gap : window.slotSize
+    height: window.vertical ? window.slotSize : window.slotDepth + window.gap
 
     MouseArea {
       id: mouse
@@ -698,6 +704,19 @@ PanelWindow {
     required property string key
     readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
     readonly property bool launching: !!window.dock && window.dock.isLaunching(key)
+    readonly property var indicator: DockModel.workspaceIndicator(
+      modelData ? modelData.windows.map(function(win) {
+        return {
+          workspaceId: win.workspaceId,
+          minimized: win.minimized,
+          activated: !!(win.toplevel && win.toplevel.activated)
+        }
+      }) : [],
+      window.workspaceId
+    )
+    // Indicator marks sit centered inside the screen-edge band between the
+    // icon and the shelf border, keeping them clear of both edges at any scale.
+    readonly property int dotInset: Math.max(1, Math.round(((window.vertical ? window.iconInset : Style.spacing.sm) + window.indicatorBand - window.dotSize) / 2))
     readonly property bool lifted: window.dragIndex === index
     property point pressPoint
     property bool dragged: false
@@ -783,6 +802,8 @@ PanelWindow {
 
     // Apps are drawn in full, running or not, and one that is starting pulses.
     AppIcon {
+      id: icon
+
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
       width: window.iconSize
@@ -797,6 +818,71 @@ PanelWindow {
       transformOrigin: window.popOrigin
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+    }
+
+    // Per-workspace running marks sit on the screen-edge side of the icon and
+    // ride along during drags: an accent pill for the focused window here,
+    // solid accent dots for windows open on this workspace, hollow accent rings
+    // for minimized windows, and muted dots for windows open on other
+    // workspaces (up to three marks for multi-window apps).
+    Item {
+      id: indicatorMarks
+
+      readonly property string state: appSlot.indicator.state
+      readonly property bool active: state !== "none"
+      readonly property bool isMinimized: state === "minimized"
+      readonly property bool isElsewhere: state === "elsewhere"
+
+      visible: opacity > 0
+      opacity: active ? (isElsewhere ? 0.45 : 1) : 0
+      width: marksGrid.width
+      height: marksGrid.height
+      x: window.position === "left" ? icon.x - appSlot.dotInset - width
+        : window.position === "right" ? icon.x + icon.width + appSlot.dotInset
+        : icon.x + (icon.width - width) / 2
+      y: window.position === "top" ? icon.y - appSlot.dotInset - height
+        : window.position === "bottom" ? icon.y + icon.height + appSlot.dotInset
+        : icon.y + (icon.height - height) / 2
+      transform: Translate {
+        x: window.vertical ? 0 : appSlot.displayedShift
+        y: window.vertical ? appSlot.displayedShift : 0
+      }
+
+      Behavior on opacity { NumberAnimation { duration: Style.duration(150); easing.type: Easing.OutCubic } }
+
+      Grid {
+        id: marksGrid
+
+        columns: window.vertical ? 1 : Math.max(1, appSlot.indicator.marks)
+        spacing: window.dotGap
+        horizontalItemAlignment: Grid.AlignHCenter
+        verticalItemAlignment: Grid.AlignVCenter
+
+        Repeater {
+          model: appSlot.indicator.marks
+
+          delegate: Rectangle {
+            required property int index
+
+            readonly property bool pill: indicatorMarks.state === "focused" && index === 0
+            readonly property int span: pill ? Math.round(window.dotSize * 2.5) : window.dotSize
+
+            width: window.vertical ? window.dotSize : span
+            height: window.vertical ? span : window.dotSize
+            radius: window.dotSize / 2
+            color: indicatorMarks.isMinimized ? "transparent"
+              : indicatorMarks.isElsewhere ? Commons.Color.bar.text
+              : Commons.Color.accent
+            border.width: indicatorMarks.isMinimized ? Math.max(1, Math.round(window.dotSize * 0.3)) : 0
+            border.color: indicatorMarks.isMinimized ? Commons.Color.accent : "transparent"
+
+            Behavior on width { NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+            Behavior on height { NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut } }
+            Behavior on color { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: Style.duration(250); easing.type: Easing.OutCubic } }
+          }
+        }
+      }
     }
 
     // With animations off it holds still rather than spinning through
