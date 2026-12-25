@@ -75,7 +75,7 @@ echo "\$*" >>"$test_dir/sudo.log"
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
 # Notifications, terminals and services must not reach the desktop running this.
-for command in systemd-run busctl setsid; do
+for command in systemd-run busctl setsid xdg-open; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
 done
 cat >"$test_dir/bin/tailscale" <<'STUB'
@@ -151,6 +151,11 @@ run_circle refresh >/dev/null
 [[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "status says it needs setup"
 run_circle sync open
 grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle sets it up first"
+for attempt in {1..50}; do
+  grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" && break
+  sleep 0.1
+done
+[[ -d $HOME/Circle ]] && grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "open shows local files while setup is pending"
 run_circle sync setup >/dev/null
 [[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
 pass "the first machine sets Sync up"

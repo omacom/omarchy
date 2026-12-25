@@ -207,6 +207,9 @@ cmd_reconcile() (
     return 0
   fi
   if ! is_set_up; then
+    if [[ ${1:-} == "open" ]]; then
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" 9>&-
+    fi
     start_setup
     return 0
   fi
@@ -233,9 +236,6 @@ cmd_reconcile() (
 )
 
 cmd_open() {
-  if has_peers && ! is_set_up; then
-    exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
-  fi
   mkdir -p "$SYNC_FOLDER"
   # Local files stay accessible even if restoring sync fails.
   trap 'xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &' EXIT
