@@ -800,6 +800,12 @@ assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
 PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
 
+: >"$NET_STATE_DIR/nmcli.log"
+wifi_cli connect OpenNet
+[[ $(grep -c 'connection show$' "$NET_STATE_DIR/nmcli.log") == 1 ]] ||
+  fail "connecting to an open network should list saved profiles once" "$(<"$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI checks saved profiles once when joining an open network"
+
 # 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/nmcli_stdin.log"

@@ -505,14 +505,14 @@ def print_wifi_status(st: dict, as_json: bool) -> None:
         print(f"DNS:         {', '.join(st['dns'])}")
 
 
-def list_nearby_networks(rescan: bool, preferred_iface: str | None = None) -> list[dict]:
+def list_nearby_networks(rescan: bool, preferred_iface: str | None = None, *, mark_known: bool = True) -> list[dict]:
     if not radio_enabled():
         return []
     dev = pick_wifi_device(preferred_iface)
     if dev is None:
         return []
     iface = dev["device"]
-    known_ssids = {p["ssid"] for p in saved_wifi_profiles()}
+    known_ssids = {p["ssid"] for p in saved_wifi_profiles()} if mark_known else set()
 
     cmd = [
         "nmcli",
@@ -912,7 +912,7 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
                 raise
         else:
             # Check if the scanned network requires credentials so a TTY user gets a prompt.
-            nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface)}
+            nearby = {r["ssid"]: r for r in list_nearby_networks(False, target_iface, mark_known=False)}
             sec = nearby.get(ssid, {}).get("security", "open").upper()
             needs_pw = sec not in ("OPEN", "OWE", "")
             if needs_pw and sys.stdin.isatty():
