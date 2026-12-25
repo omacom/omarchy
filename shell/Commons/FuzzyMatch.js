@@ -13,6 +13,9 @@ var BONUS_FIRST_CHAR_MULTIPLIER = 2
 var BONUS_BOUNDARY_WHITE = 10
 var BONUS_BOUNDARY_DELIMITER = 9
 
+// Above this many cells (about 10 ms in QML) one alignment is scored, not all.
+var MAX_CELLS = 8000
+
 var CHAR_WHITE = 0
 var CHAR_NON_WORD = 1
 var CHAR_DELIMITER = 2
@@ -97,7 +100,30 @@ function bonusFor(prevClass, currClass) {
   return 0
 }
 
-function fuzzyMatch(text, pattern) {
+function bonusAt(text, pos) {
+  var before = pos === 0 ? CHAR_WHITE : charClassOf(text.charAt(pos - 1))
+  return bonusFor(before, charClassOf(text.charAt(pos)))
+}
+
+// Score one alignment in linear time: the first exact substring when there is
+// one, else the leftmost subsequence. Never above the optimal score.
+function greedyScore(text, pattern, classText, firstIdx) {
+  var pos = Math.max(firstIdx, text.indexOf(pattern))
+  var here = bonusAt(classText, pos)
+  var run = Math.max(BONUS_CONSECUTIVE, here)
+  var score = SCORE_MATCH + here * BONUS_FIRST_CHAR_MULTIPLIER
+  for (var i = 1; i < pattern.length; i++) {
+    var next = text.indexOf(pattern.charAt(i), pos + 1)
+    var gap = next - pos - 1
+    here = bonusAt(classText, next)
+    run = Math.max(gap ? BONUS_CONSECUTIVE : run, here)
+    score += SCORE_MATCH + (gap ? here + SCORE_GAP_START + (gap - 1) * SCORE_GAP_EXTENSION : run)
+    pos = next
+  }
+  return Math.max(score, 1)
+}
+
+function fuzzyMatch(text, pattern, maxCells) {
   var rawText = foldDiacritics(text)
   var rawPattern = foldDiacritics(pattern)
   var n = rawPattern.length
@@ -114,25 +140,16 @@ function fuzzyMatch(text, pattern) {
   if (n > m) return -1
 
   // Fast O(M) forward subsequence pre-scan: zero DP allocation on non-matches.
-  var firstIdx = -1
-  var pi = 0
-  var pChar = pLower.charCodeAt(0)
-  for (var j = 0; j < m; j++) {
-    if (tLower.charCodeAt(j) === pChar) {
-      if (pi === 0) firstIdx = j
-      pi += 1
-      if (pi === n) break
-      pChar = pLower.charCodeAt(pi)
-    }
-  }
-  if (pi < n) return -1
+  var firstIdx = tLower.indexOf(pLower.charAt(0))
+  var end = firstIdx
+  for (var pi = 1; pi < n && end >= 0; pi++) end = tLower.indexOf(pLower.charAt(pi), end + 1)
+  if (end < 0) return -1
 
   // A single character has no run or gap to track.
   if (n === 1) {
     var bestBonus = 0
     for (var pos = firstIdx; pos >= 0; pos = tLower.indexOf(pLower, pos + 1)) {
-      var before = pos === 0 ? CHAR_WHITE : charClassOf(classText.charAt(pos - 1))
-      bestBonus = Math.max(bestBonus, bonusFor(before, charClassOf(classText.charAt(pos))))
+      bestBonus = Math.max(bestBonus, bonusAt(classText, pos))
       if (bestBonus === BONUS_BOUNDARY_WHITE) break
     }
     return SCORE_MATCH + bestBonus * BONUS_FIRST_CHAR_MULTIPLIER
@@ -140,6 +157,8 @@ function fuzzyMatch(text, pattern) {
 
   var lastIdx = tLower.lastIndexOf(pLower.charAt(n - 1))
   var width = lastIdx - firstIdx + 1
+  var diagonals = width - n + 1
+  if (diagonals * n > (maxCells || MAX_CELLS)) return greedyScore(tLower, pLower, classText, firstIdx)
 
   var bonus = new Array(width)
   var prevClass = firstIdx === 0 ? CHAR_WHITE : charClassOf(classText.charAt(firstIdx - 1))
@@ -151,7 +170,6 @@ function fuzzyMatch(text, pattern) {
 
   // Consecutive matches stay on the same diagonal (text index minus
   // pattern index). Only diagonals with room for the whole pattern matter.
-  var diagonals = width - n + 1
   var best = new Array(diagonals).fill(-Infinity)
   var runs = []
   for (var b = BONUS_CONSECUTIVE; b <= BONUS_BOUNDARY_WHITE; b++)
@@ -209,11 +227,24 @@ function fuzzyMatchTerms(text, query) {
   if (terms.length === 0) return 0
   var total = 0
   for (var i = 0; i < terms.length; i++) {
-    var score = fuzzyMatch(text, terms[i])
+    var score = fuzzyMatch(text, terms[i], MAX_CELLS / terms.length)
     if (score < 0) return -1
     total += score
   }
   return total
+}
+
+// True when one insertion, deletion, substitution or adjacent swap turns one
+// whole word into the other. Expects folded, lowercase words; short ones never match.
+function oneEdit(term, word) {
+  var extra = term.length - word.length
+  if (term === word || Math.min(term.length, word.length) < 4 || Math.abs(extra) > 1) return false
+  var i = 0
+  while (term.charAt(i) === word.charAt(i)) i++
+  if (extra) return term.slice(extra > 0 ? i + 1 : i) === word.slice(extra > 0 ? i : i + 1)
+  if (term.slice(i + 1) === word.slice(i + 1)) return true
+  return term.charAt(i) === word.charAt(i + 1) && term.charAt(i + 1) === word.charAt(i) &&
+    term.slice(i + 2) === word.slice(i + 2)
 }
 
 if (typeof module !== "undefined") {
@@ -239,6 +270,7 @@ if (typeof module !== "undefined") {
     charClassOf: charClassOf,
     bonusFor: bonusFor,
     fuzzyMatch: fuzzyMatch,
-    fuzzyMatchTerms: fuzzyMatchTerms
+    fuzzyMatchTerms: fuzzyMatchTerms,
+    oneEdit: oneEdit
   }
 }

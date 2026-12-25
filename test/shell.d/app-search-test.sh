@@ -80,6 +80,15 @@ const frecency = requireFromRoot('shell/Commons/Frecency.js')
 
 // --- FuzzyMatch.js ---
 {
+  const long = 'a'.repeat(2500)
+  assertEqual(fm.fuzzyMatch(long + long, long), fm.fuzzyMatch(long, long), 'a long pasted prefix keeps its best score')
+  assert(fm.fuzzyMatch(long + 'x' + long, long + 'b') < 0, 'a long paste still requires every character')
+  assert(fm.fuzzyMatch(long + 'x' + long, long + 'aaa') > 0, 'a long paste can match beyond a gap')
+  for (const typo of ['firfeox', 'firefoxx', 'firefx', 'firefex'])
+    assert(fm.oneEdit(typo, 'firefox'), 'recognizes one edit in ' + typo)
+  for (const [a, b] of [['firefox', 'firefox'], ['firefzz', 'firefox'], ['app', 'apps'], ['fire', 'firefox']])
+    assert(!fm.oneEdit(a, b), 'rejects a short, identical or distant word ' + a)
+
   const ladder = ['Firefox', 'Open Files', 'open-files', 'myFile', 'abfixyz', 'axfxxxi'].map(s => fm.fuzzyMatch(s, 'fi'))
   assert(
     ladder[0] >= ladder[1] && ladder[1] > ladder[2] && ladder[2] > ladder[3] && ladder[3] > ladder[4] && ladder[4] > ladder[5] && ladder[5] > 0,
