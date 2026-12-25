@@ -90,10 +90,9 @@ and then aborts inside QGuiApplication — a core dump per launch where a skip
 belonged. So `compositor_reachable` checks the socket actually exists, then
 asks Hyprland itself (`hyprctl -j monitors`, retried, and only when
 `HYPRLAND_INSTANCE_SIGNATURE` makes it askable), since a compositor that died
-mid-session leaves its socket behind. When the compositor is reachable,
-`require_compositor` also sets `ulimit -c 0`: Quickshell leaves through
-`qFatal()` if its connection drops mid-run, and the test should fail without
-writing a core dump as debris.
+mid-session leaves its socket behind.
+
+When the compositor is reachable, `require_compositor` uses `prlimit --core=1:1` to keep a Quickshell abort from triggering a desktop crash notification. The test still fails. With a piped core handler, Linux skips the handler at exactly one byte. An inherited hard limit of zero cannot be raised by an unprivileged test, so those crashes can still be announced.
 
 Gate only what needs gating — put `require_compositor` in files whose runtime
 half needs a live session, and keep static analysis of the same area in code

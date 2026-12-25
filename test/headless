@@ -117,7 +117,9 @@ export HYPRLAND_NO_CRASHREPORTER=1
 export HYPRLAND_NO_SD_NOTIFY=1
 export HYPRLAND_NO_SD_VARS=1
 export HYPRLAND_NO_RT=1
-ulimit -c 0
+# A piped core_pattern ignores a limit of 0; exactly 1 byte skips the handler,
+# so a crash here never reaches the developer's crash notifications.
+prlimit --pid \$\$ --core=1:1
 exec setsid /bin/bash -c 'echo \$\$ >"\$1"; exec Hyprland -c "\$2"' _ \
   $(printf '%q' "$HEADLESS_DIR/hypr.pid") \
   $(printf '%q' "$HEADLESS_DIR/cfg/hyprland.lua") \
