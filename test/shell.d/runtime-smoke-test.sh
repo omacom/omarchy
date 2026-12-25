@@ -62,6 +62,60 @@ Item {
 }
 QML
 
+# Kept overlays reuse their loader across hide and re-summon.
+payload_queue_id="acme.payload-queue"
+payload_queue_dir="$SCRATCH_HOME/.config/omarchy/plugins/$payload_queue_id"
+mkdir -p "$payload_queue_dir"
+cat >"$payload_queue_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$payload_queue_id",
+  "name": "Payload Queue",
+  "version": "1.0.0",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {"overlay": "Overlay.qml"}
+}
+JSON
+cat >"$payload_queue_dir/Overlay.qml" <<'QML'
+import QtQuick
+
+Item {
+  id: root
+  property var shell: null
+  property var deliveries: []
+
+  function summonNext(request) {
+    root.shell.summon("acme.payload-queue", JSON.stringify({request: request}))
+  }
+
+  function open(payloadJson) {
+    var request = JSON.parse(payloadJson || "{}").request
+    if (!request) return
+    var firstDelivery = deliveries.indexOf(request) === -1
+    deliveries.push(request)
+    if (!firstDelivery) return
+    if (request === "start-ordering") {
+      summonNext("first")
+      summonNext("older")
+    } else if (request === "first") {
+      summonNext("follow-up")
+      deliveries.push("first-complete")
+    } else if (request === "start-cancellation") {
+      summonNext("hide-and-reopen")
+      summonNext("discard-from-batch")
+    } else if (request === "hide-and-reopen") {
+      summonNext("discard-from-queue")
+      root.shell.hide("acme.payload-queue")
+      summonNext("reopened")
+    }
+  }
+
+  function received(): string { return JSON.stringify(deliveries) }
+  function close() {}
+}
+QML
+
 # A keepLoaded service must keep its instance (and in-memory state) across a
 # plugin rescan. The marker below can only survive if the object does.
 keep_service_id="acme.keep-service"
@@ -488,6 +542,39 @@ pass "hiding a loading panel cancels its queued open"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
+
+[[ $(scratch_ipc shell setPluginEnabled "$payload_queue_id" true) == "ok" ]] ||
+  fail_with_log "kept overlay could not be enabled"
+[[ $(scratch_ipc shell summon "$payload_queue_id" "{}") == "ok" ]] ||
+  fail_with_log "kept overlay could not be opened"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == '[]' ]] && break
+  sleep 0.1
+done
+[[ $received == '[]' ]] || fail_with_log "the kept overlay can receive requests"
+[[ $(scratch_ipc shell summon "$payload_queue_id" '{"request":"start-ordering"}') == "ok" ]] ||
+  fail_with_log "the kept overlay accepts the first request"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"follow-up"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["start-ordering","first","first-complete","older","follow-up"]' ]] ||
+  fail "a nested summon delivers each request once and in order" "Received: $received"
+pass "a nested summon delivers each request once and in order"
+[[ $(scratch_ipc shell summon "$payload_queue_id" '{"request":"start-cancellation"}') == "ok" ]] ||
+  fail_with_log "the kept overlay accepts the request it will cancel"
+for _ in {1..80}; do
+  received=$(scratch_ipc shell call "$payload_queue_id" received "{}" 2>/dev/null || true)
+  [[ $received == *'"reopened"'* ]] && break
+  sleep 0.1
+done
+[[ $received == '["start-ordering","first","first-complete","older","follow-up","start-cancellation","hide-and-reopen","reopened"]' ]] ||
+  fail "reopening a kept overlay discards requests from before hiding" "Received: $received"
+pass "reopening a kept overlay discards requests from before hiding"
+scratch_ipc_quiet shell hide "$payload_queue_id" >/dev/null
+scratch_ipc_quiet shell setPluginEnabled "$payload_queue_id" false >/dev/null
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
