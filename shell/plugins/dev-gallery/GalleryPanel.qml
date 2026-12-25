@@ -1231,7 +1231,7 @@ Item {
               font.bold: true
             }
             Text {
-              text: "Volume / progress slider. Drag, click anywhere on the track, or scroll the wheel."
+              text: "Volume / progress slider. Drag the knob or click anywhere on the track."
               color: Qt.darker(root.foreground, 1.5)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
