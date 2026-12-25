@@ -445,6 +445,12 @@
   "trigger.toggle.crash-capture-off": {
     "label": "Crash Capture Off"
   },
+  "trigger.toggle.theme-music-on": {
+    "label": "Theme Music On"
+  },
+  "trigger.toggle.theme-music-off": {
+    "label": "Theme Music Off"
+  },
   "trigger.emoji": {
     "label": "Emoji"
   },

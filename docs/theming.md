@@ -6,7 +6,7 @@ Omarchy themes live under `themes/<name>/` in the source tree (installed at
 `colors.toml`; Omarchy generates the active theme files from
 `default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
 
-Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
+Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `music/` and an optional `music.toml` for background audio (users overlay their own via `~/.config/omarchy/music/<name>/`), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
 
 The boot splash, with its drive-unlock prompt, the login screen, and the shutdown icon take the theme's `background`, `foreground`, `accent` and `red` (or optional `splash_background`, `splash_foreground`, `splash_accent` and `splash_error` overrides in `colors.toml`), not images it ships ([boot-splash.md](boot-splash.md#colors)). Apple Silicon keeps Plymouth, in Omarchy's default look, for its drive unlock.
 
@@ -481,6 +481,14 @@ The icons don't use palette keys directly, because a key means different things 
 | `icon_red`, `icon_orange` | `red` and `orange`, whatever their hue; drawn from the accent's strength when the theme has none |
 
 A theme picks any role itself by setting it in `colors.toml` (for example `icon_mark = "#bb9af7"`); that is all a theme says about icons. Any theme gets a best guess, a custom one that only sets its accent, background and foreground included: colors written as `rgb()`, `rgba()`, `0xAARRGGBB` or `#rrggbbaa` are read as `#rrggbb`; a neutral the palette leaves out, or sets to the same color as its neighbor, is mixed from the background and foreground; and a palette that names no hues of its own gets its accent turned 40 degrees for the highlight. Under a theme whose background, foreground or accent can't be read as a color, templates are not drawn and those apps show their packaged icons; a set's finished `.svg` icons still show.
+
+## Theme music
+
+A theme may ship optional background audio in `music/` (`.ogg`, `.opus`, `.mp3`, `.flac`, `.wav`, `.m4a`, `.aac`, `.webm`) alongside a data-only `music.toml` declaring sensible defaults for that theme (`enabled`, `duration`, `volume`, `fade_in`, `fade_out`, `shuffle`). Because `music.toml` is parsed strictly as data and `omarchy-theme-set` strips symlinks from git-cloned themes, community themes installed with `omarchy theme install` may safely bundle music as well.
+
+Users can override any theme's music by placing tracks in `~/.config/omarchy/music/<theme-slug>/` (or a single `~/.config/omarchy/music/<theme-slug>.<ext>` file). A user overlay replaces the theme's bundled tracks; `omarchy theme music reset [theme]` removes the user overlay and per-theme overrides in `~/.config/omarchy/theme-music.toml` to restore the theme's bundled defaults.
+
+`omarchy-theme-set-music` runs as part of `omarchy-theme-set` (and on session start with `--boot`), returning immediately in bash when no daemon is running and no music exists for the theme. Playback is managed by `omarchy-theme-music` via headless `mpv` with smooth fades, optional timed duration, a global toggle (`~/.local/state/omarchy/toggles/theme-music-off`, bound to `Super+Ctrl+M` and exposed under _Trigger > Toggle_), and automatic pause/resume via `pactl` when another application plays audio.
 
 ## Adding or overriding theme files
 
