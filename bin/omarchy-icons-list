@@ -5,7 +5,7 @@
 
 # Original is the set with nothing in it: every app shows its own icon.
 sets=$({
-  find ~/.config/omarchy/icons/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
+  find ~/.config/omarchy/icons/ -mindepth 1 -maxdepth 1 -xtype d -printf '%f\n' 2>/dev/null
   find "$OMARCHY_PATH/icons/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
   echo original
 } | sort -u)
