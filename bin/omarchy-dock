@@ -57,15 +57,33 @@ cmd_position() {
   commit "$NORMALIZE | .dock.position = \$position" --arg position "$position"
 }
 
+# toggle_special acts on the focused monitor only, so go to the one showing it.
+close_minimized_special() {
+  local monitors shown focused
+  monitors=$(hyprctl monitors -j 2>/dev/null) || return 0
+  shown=$(jq -r 'first(.[] | select((.specialWorkspace.name // "") == "special:minimized") | .name) // empty' <<<"$monitors" 2>/dev/null) || return 0
+  [[ -n $shown ]] || return 0
+  focused=$(jq -r 'first(.[] | select(.focused == true) | .name) // empty' <<<"$monitors")
+  hyprctl dispatch "hl.dsp.focus({ monitor = \"$shown\" })" >/dev/null
+  hyprctl dispatch "hl.dsp.workspace.toggle_special(\"minimized\")" >/dev/null
+  if [[ -n $focused && $focused != "$shown" ]]; then
+    hyprctl dispatch "hl.dsp.focus({ monitor = \"$focused\" })" >/dev/null
+  fi
+}
+
 # Minimized windows wait for the dock to bring them back, so with it turned off
 # they return to the workspaces they left.
 restore_minimized() {
-  local address workspace
+  local address workspace fallback monitors
+  monitors=$(hyprctl monitors -j 2>/dev/null) || monitors='[]'
+  fallback=$(jq -r 'first(.[] | select(.focused == true) | .activeWorkspace.id | select(. >= 1)) // first(.[] | .activeWorkspace.id | select(. >= 1)) // 1' <<<"$monitors")
   while read -r address workspace; do
+    [[ $workspace =~ ^[0-9]+$ ]] || workspace=$fallback
     hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
   done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
     | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")) // "")"')
+  close_minimized_special
 }
 
 # A shell.json from before this setting said autohide, which hid the dock
