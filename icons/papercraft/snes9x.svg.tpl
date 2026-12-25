@@ -1,0 +1,1 @@
+com.snes9x.Snes9x.svg.tpl

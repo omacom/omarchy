@@ -1,0 +1,1 @@
+org.gnumeric.Gnumeric.svg.tpl

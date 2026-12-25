@@ -1,0 +1,1 @@
+com.rawtherapee.RawTherapee.svg.tpl
