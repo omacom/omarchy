@@ -1284,11 +1284,11 @@ cmd_prefer() {
 cmd_verify() {
   check_store
   check_esp
-  local ns pkgbase kver image file status=0 vroot=/
+  local ns pkgbase kver image file src_dir status=0 vroot=/
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
   ns=$(namespace)
   if [[ $(effective_secure_boot) == "enabled" ]]; then
-    local preferred live installed_kver conf_name conf_path sw src_dir key rest token line_tokens=() kernel_opts=()
+    local preferred live installed_kver conf_name conf_path sw key rest token line_tokens=() kernel_opts=()
     preferred=$(preferred_kernel "$vroot")
     live=$(current_image "$preferred")
     if [[ -z $live ]]; then
@@ -1350,8 +1350,15 @@ cmd_verify() {
       echo "The boot image for $pkgbase is $(image_get "$image" KVER), but $kver is installed" >&2
       status=1
     else
-      file=$BOOT/EFI/Linux/omarchy-$ns-$image.efi
-      [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
+      # Adding a snapshot profile rebuilds the UKI from the stored image.
+      src_dir=$(image_dir "$image")
+      for file in "$src_dir/vmlinuz" "$src_dir/initramfs.img" "$BOOT/EFI/Linux/omarchy-$ns-$image.efi"; do
+        [[ -f $file && -s $file ]] || { echo "$file is missing or empty" >&2; status=1; }
+      done
+      if [[ $(image_get "$image" CMDLINE) != *root=* ]]; then
+        echo "The boot image for $pkgbase has no root= in its stored command line" >&2
+        status=1
+      fi
     fi
   done < <(root_kernels "$vroot")
   return "$status"
