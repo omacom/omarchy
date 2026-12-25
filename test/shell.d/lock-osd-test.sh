@@ -92,36 +92,35 @@ JS
 
 # omarchy-audio-output-switch passes an explicit volume-muted icon when no
 # audio outputs exist so the lock screen filter shows icon-only feedback.
-(
-  no_dev_dir=$(mktemp -d)
-  trap 'rm -rf "$no_dev_dir"' EXIT
-  mkdir -p "$no_dev_dir/bin"
-  cat >"$no_dev_dir/bin/pactl" <<'SH'
+no_dev_dir=$(mktemp -d)
+trap 'rm -rf "$no_dev_dir"' EXIT
+mkdir -p "$no_dev_dir/bin"
+cat >"$no_dev_dir/bin/pactl" <<'SH'
 #!/bin/bash
 if [[ $* == *"-f json list sinks"* ]]; then
   echo '[]'
 fi
 SH
-  cat >"$no_dev_dir/bin/omarchy-osd" <<'SH'
+cat >"$no_dev_dir/bin/omarchy-osd" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$OSD_CALL_FILE"
 SH
-  cat >"$no_dev_dir/bin/omarchy-i18n" <<'SH'
+cat >"$no_dev_dir/bin/omarchy-i18n" <<'SH'
 #!/bin/bash
-echo "No audio devices found"
+printf '%s\n' "$1"
 SH
-  cat >"$no_dev_dir/bin/omarchy-audio-tuning" <<'SH'
+cat >"$no_dev_dir/bin/omarchy-audio-tuning" <<'SH'
 #!/bin/bash
 exit 0
 SH
-  chmod +x "$no_dev_dir/bin/"*
-  rc=0
-  OSD_CALL_FILE="$no_dev_dir/osd.call" PATH="$no_dev_dir/bin:$ROOT/bin:$PATH" \
-    "$ROOT/bin/omarchy-audio-output-switch" 2>/dev/null || rc=$?
-  (( rc == 1 )) || exit 1
-  grep -Fq -- "-i volume-muted -m No audio devices found" "$no_dev_dir/osd.call"
-) || fail "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
-pass "omarchy-audio-output-switch sends -i volume-muted when no outputs exist"
+chmod +x "$no_dev_dir/bin/"*
+rc=0
+OSD_CALL_FILE="$no_dev_dir/osd.call" PATH="$no_dev_dir/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-audio-output-switch" 2>/dev/null || rc=$?
+if (( rc != 1 )) || ! grep -Fq -- "-i volume-muted -m audio.noDevices" "$no_dev_dir/osd.call"; then
+  fail "omarchy-audio-output-switch sends -i volume-muted and exits 1 when no outputs exist (rc=$rc)"
+fi
+pass "omarchy-audio-output-switch sends -i volume-muted and exits 1 when no outputs exist"
 
 require_quickshell "lock OSD test"
 
