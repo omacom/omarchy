@@ -453,6 +453,27 @@ ShellRoot {
     return shell.serviceFor(shell.pluginRegistry.resolveEnabledId(requestedId))
   }
 
+  // A cloned bell needs the same display rows and controls as the built-in
+  // widget. Recheck ownership on use, even for callbacks kept after removal.
+  function historyForClone(pluginId) {
+    function current() {
+      if (!shell.barEntryConfigured(pluginId) ||
+          !shell.pluginOwnsTarget(pluginId, "omarchy.notification-history")) return null
+      var source = shell.firstPartyServiceFor("omarchy.notifications")
+      return typeof source?.appHistory === "function" ? source : null
+    }
+    if (!current()) return null
+    return {
+      get doNotDisturb() { return current()?.doNotDisturb ?? false },
+      unreadAppCount: function() { return current()?.unreadAppCount() ?? 0 },
+      appHistory: function() { return current()?.appHistory() ?? [] },
+      markAppHistoryRead: function() { current()?.markAppHistoryRead() },
+      dismissAppHistoryEntry: function(key, closedAt) { current()?.dismissAppHistoryEntry(key, closedAt) },
+      clearAppHistory: function() { current()?.clearAppHistory() },
+      setDoNotDisturb: function(on) { current()?.setDoNotDisturb(!!on) }
+    }
+  }
+
   function barEntryConfigured(pluginId) {
     var location = shell.pluginRegistry.findEntryLocation(shell.shellConfig, pluginId)
     return location && location.kind === "bar"
@@ -699,6 +720,8 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
+        if (allowOwnService && !barCapabilities && requestedId === "omarchy.notifications")
+          return shell.historyForClone(key)
         return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
       },
       _barEntryShellLookup: function(ownerId, moduleName) {

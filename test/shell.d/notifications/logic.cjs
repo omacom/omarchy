@@ -484,7 +484,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
   'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
-  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
+  'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive', 'currentHistory', 'markAppHistoryRead', 'dismissAppHistoryEntry', 'clearAppHistory']
 
 // The service's own display times, so the tests hold what the shell uses.
 const durations = Object.fromEntries(['lowDuration', 'normalDuration', 'maxDuration'].map(name =>
@@ -1349,6 +1349,205 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(s.historyEntries.map(e => e.summary + ':' + e.closed_reason), ['Silenced:silenced', 'Shown:expired'])
   assert.equal(s.liveEntries.length, 0)
   assert.ok(s.unsaved.live && s.unsaved.history)
+}
+
+{ // Browser sites share one app. Folding a section must not change the
+  // archive or merge a different app with an identical message title.
+  const groups = load('../panels/history/Groups')
+  const entries = [
+    { app: 'Browser', source: 'mail.example', appIcon: 'file:///tmp/photo', key: 'a', closed_reason: 'expired' },
+    { app: 'Chat', appIcon: 'https://example.org/image', key: 'b' },
+    { app: 'Browser', source: 'news.example', appIcon: 'brave-origin', key: 'c', closed_reason: 'expired' },
+    { app: '__proto__', key: 'd' }
+  ]
+  const labels = rows => rows.map(row => row.entry ? row.entry.key : [row.name, row.count])
+  eq(labels(groups.rows(entries, [])), [['Browser', 2], 'a', 'c', ['Chat', 1], 'b', ['__proto__', 1], 'd'])
+  eq(labels(groups.rows(entries, ['Browser'])), [['Browser', 2], ['Chat', 1], 'b', ['__proto__', 1], 'd'])
+  eq(entries.filter(Delivery.unread).map(row => row.key), ['a', 'c'])
+  eq(labels(groups.rows(entries.slice(1), [])), [['Chat', 1], 'b', ['Browser', 1], 'c', ['__proto__', 1], 'd'])
+  // Use the newest safe icon hint, even if the latest message lacks one.
+  // Never use a preview path, site or URL as a group icon.
+  assert.equal(groups.rows(entries, ['Browser'])[0].icon, 'brave-origin')
+  assert.equal(groups.rows(entries, ['Browser'])[1].icon, '')
+  eq(groups.rows([], []), [])
+
+  // Keep the expansion across a group reset, but not a replacement with
+  // the same notification key.
+  const first = { ...entries[0], closed_ts: 12 }
+  const expanded = groups.toggle([], groups.messageId(first))
+  const rebuilt = groups.rows([{ ...first }, entries[1]], ['Chat'])
+  assert.ok(expanded.includes(groups.messageId(rebuilt[1].entry)))
+  assert.ok(!expanded.includes(groups.messageId({ ...first, closed_ts: 13 })))
+  eq(groups.toggle(expanded, groups.messageId(first)), [])
+}
+
+{ // Waking early changes no rows, so there is no history change signal to
+  // schedule the next check. A replacement can also reorder close times.
+  let now = Store.RETENTION_HOURS * 3600000, next = null
+  const timer = { stop() { next = null }, start() { next = this.interval } }
+  const s = runIn({ Store, Date: { now: () => now }, historyExpiry: timer, saveSoon() {},
+    historyEntries: [{ closed_ts: 1 }, { closed_ts: 3 }] },
+    'scheduleHistoryExpiry', 'expireHistory', 'currentHistory')
+  s.scheduleHistoryExpiry()
+  assert.equal(next, 1000)
+  now += 950
+  timer.stop()
+  s.expireHistory()
+  assert.equal(next, 50)
+  now += next
+  s.expireHistory()
+  eq(s.historyEntries, [{ closed_ts: 3 }])
+  s.scheduleHistoryExpiry()
+  assert.equal(next, 2000)
+  now += next
+  s.expireHistory()
+  s.scheduleHistoryExpiry()
+  assert.equal(next, null)
+}
+
+{ // Only a browser's own leading site label may supply a destination.
+  const notice = (app, body) => Store.closedEntry(snap({ appName: app, body }), 'expired', 100)
+  const web = body => M.historyMessage(notice('Brave Origin', body))
+  const site = '<a href="https://news.example/reports/42">news.example</a>'
+  const text = 'Read https://other.example/'
+  assert.equal(web(site + text).url, 'https://news.example/reports/42')
+  assert.equal(web(site + text).body, text)
+  assert.equal(web('<a href="https://news.example?report=42">news.example</a>').source, 'news.example')
+  const port = web('<a href="http://alerts.localhost:8081/">alerts.localhost:8081</a>\n\nReady')
+  eq([port.source, port.body, port.url], ['alerts.localhost:8081', 'Ready', 'http://alerts.localhost:8081/'])
+  assert.equal(M.historyMessage(notice('Telegram Desktop', site + text)).url, '')
+  assert.equal(M.historyMessage({ app: 'Brave', body: site, plainBody: true }).url, '')
+  for (const body of [text, 'See ' + site, '<a href="https://bad.example/">news.example</a>',
+    '<a href="file:///tmp/test">news.example</a>', '<a href="https://news.example@other.example/">news.example</a>'])
+    assert.equal(web(body).url, '')
+  assert.equal(M.historyMessage({ app: 'Brave', source: 'other.example', rawBody: site }).url, '')
+}
+
+{ // A stale PID, an icon, or text mentioning a command cannot select an app.
+  const open = load('../panels/history/Open')
+  const telegram = { id: 'org.telegram.desktop', name: 'Telegram', startupClass: 'TelegramDesktop' }
+  const row = { app: 'Telegram Desktop', appIcon: 'unrelated', senderPid: 12, execArgv: '["wrong"]' }
+  const windows = [{ class: 'unrelated', pid: 12, address: '0x1' },
+    { class: 'org.telegram.desktop', address: '0x2', focusHistoryID: 3 },
+    { class: 'TelegramDesktop', address: '0x3', focusHistoryID: 1 }]
+  assert.equal(open.target(row.app, [telegram], windows).address, '0x3')
+  assert.equal(open.target(row.app, [telegram], []).desktopId, 'org.telegram.desktop')
+  const browser = { id: 'brave-origin', execString: 'brave-origin %U' }
+  const window = { class: 'brave-origin', address: '0xc' }
+  eq(open.target('Brave Origin', [browser], [window]), { address: '0xc', desktopId: 'brave-origin', acceptsUrl: true })
+  assert.equal(open.target('Brave Origin', [], [window]).address, '0xc')
+  assert.equal(open.target('Brave Origin', [{ ...browser, execString: 'brave-origin' }], []).acceptsUrl, false)
+  assert.equal(open.target('Unknown', [telegram], windows), null)
+  assert.equal(open.target('Telegram', [], [{ class: 'Telegram', address: '0x1);bad()' }]), null)
+}
+
+{ // Opening a message dismisses just that occurrence. Keep unresolved
+  // messages in the panel so their text and the manual dismiss button remain.
+  const panel = fs.readFileSync(load.dir + '/../panels/history/Panel.qml', 'utf8')
+  const calls = []
+  const open = vm.runInNewContext('(' + fn('openMessage', panel) + ')', {
+    Open: load('../panels/history/Open'),
+    DesktopEntries: { applications: { values: [{ id: 'mail' }] } },
+    Hyprland: { toplevels: { values: [{ lastIpcObject: { class: 'Chat', address: '0x1' } }] },
+      dispatch() { calls.push('focus') } },
+    Util: { execArgv() { calls.push('launch') } },
+    Qt: { openUrlExternally(url) { return url === 'https://news.example/' } },
+    root: { close() { calls.push('close') }, notifications: {
+      dismissAppHistoryEntry(key, timestamp) { calls.push([key, timestamp]) }
+    } }
+  })
+  const message = { key: 'post', closed_ts: 12, app: 'Unknown' }
+  assert.equal(open(message), false)
+  assert.equal(open({ ...message, url: 'https://unavailable.example/' }), false)
+  assert.deepEqual(calls, [])
+  for (const [entry, action] of [[{ app: 'Chat' }, 'focus'], [{ app: 'Mail' }, 'launch'],
+    [{ url: 'https://news.example/' }, null]]) {
+    assert.equal(open({ ...message, ...entry }), true)
+    if (action) assert.ok(calls.includes(action))
+    assert.ok(calls.includes('close'))
+    assert.deepEqual(calls.filter(Array.isArray), [['post', 12]])
+    calls.length = 0
+  }
+}
+
+{ // Only the active bell clone can use the history view. Even a retained
+  // handle loses access when another widget takes its place.
+  const shellSource = fs.readFileSync(load.dir + '/../../shell.qml', 'utf8')
+  const service = runIn({ Store, Delivery, Markup: M, historyEntries: [
+    { app: 'Chat', body: '<b>Hi</b>', execArgv: 'private', closed_reason: 'expired' },
+    { app: 'Mail', body: '<b>literal</b>', plainBody: true },
+    { app: 'omasnap', body: 'hidden' }
+  ], doNotDisturb: false, saveSoon() {} }, 'appHistory', 'unreadAppCount', 'clearAppHistory',
+    'setDoNotDisturb', 'saveQuiet')
+  let active = 'tester.notification-history'
+  const shell = { barEntryConfigured: () => true, pluginOwnsTarget: id => id === active,
+    firstPartyServiceFor: () => service }
+  const lookup = vm.runInNewContext('(' + fn('historyForClone', shellSource) + ')', { shell })
+  assert.equal(lookup('other.widget'), null)
+  const bell = lookup(active)
+  // Two clicks on the same clone must invert the live value each time.
+  bell.setDoNotDisturb(!bell.doNotDisturb)
+  assert.equal(service.doNotDisturb, true)
+  bell.setDoNotDisturb(!bell.doNotDisturb)
+  assert.equal(service.doNotDisturb, false)
+  service.setDoNotDisturb(true)
+  assert.equal(bell.doNotDisturb, true)
+  const rows = bell.appHistory()
+  eq(rows.map(row => row.body), ['Hi', '<b>literal</b>'])
+  assert.equal(bell.unreadAppCount(), 1)
+  assert.equal(rows[0].execArgv, undefined)
+  rows[0].body = 'changed'
+  assert.equal(bell.appHistory()[0].body, 'Hi')
+  active = 'omarchy.notification-history'
+  assert.equal(bell.doNotDisturb, false)
+  bell.setDoNotDisturb(false)
+  assert.equal(service.doNotDisturb, true)
+  bell.clearAppHistory()
+  eq(bell.appHistory(), [])
+  assert.equal(service.historyEntries.length, 3)
+}
+
+{ // Only named apps go in the bell. The sender decides, never the text:
+  // a browser message about a screenshot still counts.
+  const s = newCapacityScope()
+  const record = (key, app, reason, summary) =>
+    s.storeRecord({ key, app, summary, ts: Date.now() / 1000 }, reason)
+  record('copy', 'omarchy-action', 'expired', 'Text copied')
+  record('capture', 'omasnap', 'expired', 'Screenshot saved')
+  record('generic', 'notify-send', 'expired', 'Copied')
+  record('anonymous', '', 'expired', 'No sender')
+  for (const reason of ['expired', 'silenced', 'fullscreen', 'activated', 'dismissed', 'closed'])
+    record(reason, 'Browser', reason, 'Screenshot saved')
+  eq(s.historyEntries.filter(Delivery.unread).map(e => e.key), ['fullscreen', 'silenced', 'expired'])
+  assert.equal(s.historyEntries.filter(Delivery.isAppNotification).length, 6)
+  s.markAppHistoryRead()
+  const restored = Store.parseHistory(Store.serialise(s.historyEntries))
+  assert.equal(restored.length, 10)
+  assert.equal(restored.some(Delivery.unread), false)
+  assert.equal(restored.filter(e => e.seen).length, 3)
+  s.admit(s.fakeNotification(1, 'Still live'))
+  record('next', 'Chat', 'expired', 'New arrival')
+  assert.equal(s.historyEntries.filter(Delivery.unread).length, 1)
+  // Target a single instance, even among identical titles. A stale click
+  // must not remove a replacement or a hidden system notification.
+  const selected = s.historyEntries.find(row => row.key === 'expired')
+  const capture = s.historyEntries.find(row => row.key === 'capture')
+  s.unsaved = {}
+  s.dismissAppHistoryEntry(capture.key, capture.closed_ts)
+  s.dismissAppHistoryEntry(selected.key, selected.closed_ts - 1)
+  assert.equal(s.historyEntries.length, 11)
+  assert.equal(s.unsaved.history, undefined)
+  s.dismissAppHistoryEntry(selected.key, selected.closed_ts)
+  const kept = Store.parseHistory(Store.serialise(s.historyEntries))
+  assert.equal(kept.length, 10)
+  assert.ok(!kept.some(row => row.key === selected.key))
+  eq(kept.filter(Delivery.unread).map(row => row.key), ['next'])
+  assert.ok(s.unsaved.history)
+  s.unsaved = {}
+  s.clearAppHistory()
+  eq(s.historyEntries.map(e => e.key), ['anonymous', 'generic', 'capture', 'copy'])
+  eq(s.liveEntries.map(e => e.summary), ['Still live'])
+  assert.ok(s.unsaved.history)
 }
 
 { // The shell's own notification has no sender: it is shown and closed like

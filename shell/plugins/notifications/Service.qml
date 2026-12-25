@@ -1336,6 +1336,30 @@ Item {
   property var unsaved: ({})
   property var storeReloads: ({})
 
+  onHistoryEntriesChanged: scheduleHistoryExpiry()
+
+  // One deadline for the archive, shared by every display. A replacement
+  // can move an older close time to the front of the list.
+  Timer {
+    id: historyExpiry
+    onTriggered: service.expireHistory()
+  }
+
+  function scheduleHistoryExpiry() {
+    historyExpiry.stop()
+    if (!historyEntries.length) return
+    var oldest = Math.min(...historyEntries.map(function(row) { return row.closed_ts }))
+    var remaining = (oldest + Store.RETENTION_HOURS * 3600) * 1000 - Date.now()
+    historyExpiry.interval = Math.min(2147483647, Math.max(1, Math.ceil(remaining)))
+    historyExpiry.start()
+  }
+
+  function expireHistory() {
+    // An early wake leaves the list unchanged, so rearm it ourselves.
+    var before = historyEntries.length
+    if (currentHistory().length === before) scheduleHistoryExpiry()
+  }
+
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
     // restored after a restart or kept in history, and its sender sends it
@@ -1378,6 +1402,50 @@ Item {
       saveSoon("history")
     }
     return kept
+  }
+
+  // Only touch the rows shown in the bell. Live cards and hidden system
+  // feedback still belong to the notification service.
+  function unreadAppCount() {
+    return historyEntries.filter(Delivery.unread).length
+  }
+
+  // Give the panel and its editable clone detached display data. Leave
+  // sender actions, raw markup and the archive itself inside the service.
+  function appHistory() {
+    return historyEntries.filter(Delivery.isAppNotification).map(function(row) {
+      var message = Markup.historyMessage(row)
+      return {
+        key: row.key, closed_ts: row.closed_ts, ts: row.ts,
+        app: row.app, appIcon: row.appIcon, source: message.source,
+        redacted: Store.redacted(row), summary: row.summary,
+        body: message.body, url: message.url
+      }
+    })
+  }
+
+  function markAppHistoryRead() {
+    var rows = currentHistory()
+    if (!rows.some(Delivery.unread)) return
+    historyEntries = rows.map(function(row) {
+      return Delivery.unread(row) ? Object.assign({}, row, { seen: true }) : row
+    })
+    saveSoon("history")
+  }
+
+  function dismissAppHistoryEntry(key, closedAt) {
+    // A replacement may have reused the same key since the row was drawn.
+    var index = historyEntries.findIndex(function(row) {
+      return row.key === key && row.closed_ts === closedAt && Delivery.isAppNotification(row)
+    })
+    if (index < 0) return
+    historyEntries = historyEntries.slice(0, index).concat(historyEntries.slice(index + 1))
+    saveSoon("history")
+  }
+
+  function clearAppHistory() {
+    historyEntries = historyEntries.filter(function(row) { return !Delivery.isAppNotification(row) })
+    saveSoon("history")
   }
 
   function saveSoon(file) {
