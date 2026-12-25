@@ -4,10 +4,11 @@ source "$(dirname "$0")/base-test.sh"
 
 test_bin=$(mktemp -d)
 monitors_file=$(mktemp)
+brightness_log=$(mktemp)
 
 cleanup() {
   rm -rf "$test_bin"
-  rm -f "$monitors_file"
+  rm -f "$monitors_file" "$brightness_log"
 }
 trap cleanup EXIT
 
@@ -19,6 +20,7 @@ EOF
 
 cat >"$test_bin/omarchy-brightness-display" <<'EOF'
 #!/bin/bash
+printf '%s\n' "$2" >>"$BRIGHTNESS_LOG"
 echo 42
 EOF
 
@@ -37,7 +39,7 @@ monitor_state() {
   printf '%s\n' "$1" >"$monitors_file"
 
   mapfile -t state_lines < <(
-    FAKE_MONITORS="$monitors_file" PATH="$test_bin:$PATH" \
+    FAKE_MONITORS="$monitors_file" BRIGHTNESS_LOG="$brightness_log" PATH="$test_bin:$PATH" \
       bash "$ROOT/bin/omarchy-monitor-state" 2>/dev/null
   )
 }
@@ -134,3 +136,42 @@ monitor_state "$clamshell"
 jq -e 'map(.brightness) == [null, 42]' <<<"${state_lines[7]-}" >/dev/null ||
   fail "monitor state reads each enabled display's brightness" "actual: ${state_lines[7]-<missing>}"
 pass "monitor state reads each enabled display's brightness"
+
+# A headless output can be named with a newline in it. It must still answer one
+# line per field, or the panel reads every later field one slot early.
+newline_name='[
+  { "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
+  { "name": "DP-1\nphantom", "mirrorOf": "none", "disabled": false, "focused": true, "width": 2560, "height": 1440 }
+]'
+
+monitor_state "$newline_name"
+assert_line_count "a name with a newline still answers one line per field"
+assert_line 2 "DP-1 phantom" "a newline in a monitor name is folded into its own line"
+assert_line 5 "DP-1 phantom" "the focused monitor is folded the same way"
+pass "monitor state folds a newline instead of adding a phantom line"
+
+# Every enabled display is probed once, by its whole name. Read one name per
+# line, `DP-1\nphantom` would also probe `DP-1` and `phantom`, outputs that do
+# not exist, and pay a DDC read for each.
+: >"$brightness_log"
+monitor_state "$newline_name"
+probed=$(sort "$brightness_log" | tr '\n' ' ')
+[[ $probed == "eDP-1 " ]] ||
+  fail "a name with a newline probes no phantom monitor" "probed: $probed"
+pass "monitor state probes each enabled display once, under its whole name"
+
+# The focused brightness line must not be read through a name that only looks
+# like a real connector once a trailing newline is stripped: that would show the
+# brightness of `DP-1` for an output that is not `DP-1`.
+trailing_newline='[
+  { "name": "eDP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 1920, "height": 1080 },
+  { "name": "DP-1", "mirrorOf": "none", "disabled": false, "focused": false, "width": 2560, "height": 1440 },
+  { "name": "DP-1\n", "mirrorOf": "none", "disabled": false, "focused": true, "width": 1280, "height": 720 }
+]'
+
+monitor_state "$trailing_newline"
+assert_line_count "a focused name ending in a newline still answers every line"
+assert_line 0 "" "a focused name ending in a newline reads no brightness"
+jq -e 'map(.brightness) == [42, 42, null]' <<<"${state_lines[7]-}" >/dev/null ||
+  fail "a name ending in a newline gets no brightness" "actual: ${state_lines[7]-<missing>}"
+pass "monitor state never lends one connector's brightness to another"
