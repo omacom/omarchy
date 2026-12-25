@@ -435,7 +435,11 @@ cat >"$mtp_bin/gdbus" <<'STUB'
 #!/bin/bash
 printf 'Monitoring signals\n'
 for ((i = 0; i < 500; i++)); do
-  grep -qx "gio mount $TEST_EXPECT" "$TEST_LOG" && exit 0
+  if grep -qx "gio mount $TEST_EXPECT" "$TEST_LOG"; then
+    # Each mount is its own background job, so let any others get logged.
+    sleep 0.5
+    exit 0
+  fi
   sleep 0.02
 done
 STUB
@@ -515,6 +519,8 @@ Volume(1): Locked Phone
 $pixel_volume
 EOF
 run_mtp_automount
+grep -qx 'gio mount mtp://Google_Pixel_8_12345/' "$test_tmp/mtp-calls.log" ||
+  fail "automount still mounts the eligible phone beside skipped volumes" "$(cat "$test_tmp/mtp-calls.log")"
 ! grep -qE 'Mounted_Tablet|Locked_Phone' "$test_tmp/mtp-calls.log" ||
   fail "automount skips already-mounted and should_automount=0 MTP volumes" "$(cat "$test_tmp/mtp-calls.log")"
 pass "automount skips already-mounted and should_automount=0 MTP volumes"
