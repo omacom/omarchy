@@ -3009,6 +3009,8 @@ Item {
     }
 
     onDoubleClicked: function(mouse) {
+      // A double-click propagated by a widget did not press this area.
+      if (!gestureArea.pressed) return
       if (suppressClick) {
         suppressClick = false
         return
