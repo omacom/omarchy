@@ -1,4 +1,5 @@
 import QtQuick
+import "../Commons/ImageProviders.js" as ImageProviders
 
 // An image fitted inside this item, or with `crop` covering it, preserving
 // its aspect ratio, and decoded at about the size it is drawn, in physical
@@ -120,7 +121,7 @@ Item {
       : Image.Stretch
     horizontalAlignment: root.horizontalAlignment
     verticalAlignment: root.verticalAlignment
-    asynchronous: root.asynchronous
+    asynchronous: root.asynchronous && ImageProviders.loadsOffThread(source)
     cache: root.cache
     smooth: root.smooth
   }
