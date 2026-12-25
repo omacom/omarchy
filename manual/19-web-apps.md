@@ -35,7 +35,7 @@ Two things to know:
 
 ## Google apps
 
-Select _Install > Service > Google_ to add Contacts, Maps, Meet, Messages, and Photos as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_.
+Select _Install > Service > Google_ to add Gmail, Calendar, Contacts, Docs, Drive, Maps, Meet, Messages, Photos, Sheets, and Slides as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_.
 
 Three of them have hotkeys, which open the site whether or not you've installed the bundle: `Super + Shift + Ctrl + G` for Messages, `Super + Shift + P` for Photos, and `Super + Shift + S` for Maps.
 
