@@ -22,10 +22,18 @@ ShellRoot {
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); preload: false }
 
+  Process {
+    id: clearHistory
+    command: ["rm", "--", library.frecencyPath]
+    onExited: function(code) {
+      if (code) root.finish(false, "could not clear launcher history")
+    }
+  }
+
   // Fail the actual save, after the private file is ready and loaded.
   Process {
     id: blockSave
-    command: ["bash", "-c", "mv -- \"$1\" \"$1.saved\" && mkdir -- \"$1\"", "block-save", library.frecencyPath]
+    command: ["bash", "-c", "mkdir -- \"$1.saved\" && mv -T --exchange -- \"$1\" \"$1.saved\"", "block-save", library.frecencyPath]
     onExited: function(code) {
       if (code) root.finish(false, "could not block the save")
       else library.recordUsage("app:firefox")
@@ -44,11 +52,18 @@ ShellRoot {
     shell: root.mode === "retry" ? null : fakeShell
     deferStartupScans: true
     onHistoryAvailableChanged: {
-      if (root.mode === "link" && !historyAvailable)
-        root.finish(!frecencyReady && !root.hasFrecencyPath(), "opened a linked history file")
+      if (root.mode === "blocked" && !historyAvailable)
+        root.finish(!frecencyReady && !root.hasFrecencyPath(), "opened an unavailable history file")
     }
 
     onFrecencyStoreChanged: {
+      if (root.mode === "clear" && frecencyStore.loaded && !frecencyStore.dirty && !root.done) {
+        if (frecencyStore.state.entries["app:firefox"]) clearHistory.running = true
+        else {
+          recordUsage("app:after")
+          root.finish(true, "")
+        }
+      }
       if (root.mode === "retry" && frecencyStore.loaded && !frecencyStore.dirty && !root.done) blockSave.running = true
       if (root.mode !== "enable" || !root.enableTriggered || !frecencyStore.loaded) return
       const opts = menuSearchOptions()
@@ -68,7 +83,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
-    if (root.mode === "retry" || root.mode === "link") return
+    if (root.mode !== "opt-out" && root.mode !== "enable") return
     if (root.mode === "opt-out") fakeShell.shellConfig = { launcher: { frecency: false } }
     library.recordUsage("app:ignored.desktop")
     settleTimer.start()

@@ -543,10 +543,21 @@ jq -e '.entries["app:firefox"].score == 1' "$history" >/dev/null ||
   fail "shutdown retries the failed save without another launch" "$(cat "$QML_FIXTURE_LOG")"
 pass "shutdown retries the failed save without another launch"
 
+run_app_search_qml clear "remove the history during a session and choose another app"
+stop_app_search_qml
+[[ $(stat -c %a "$history") == 600 ]] && jq -e '(.entries | keys) == ["app:after"]' "$history" >/dev/null ||
+  fail "a cleared history starts fresh and private" "$(stat -c %a "$history") $(cat "$history")"
+pass "a cleared history starts fresh and private"
+
 mv "$history" "$history.target"
 chmod 644 "$history.target"
 ln -s "$history.target" "$history"
-run_app_search_qml link "a symlink cannot redirect launch history"
+run_app_search_qml blocked "a symlink cannot redirect launch history"
 stop_app_search_qml
 [[ -L $history && $(stat -c %a "$history.target") == 644 ]] || fail "history startup leaves the link and its target alone"
 pass "history startup leaves the link and its target alone"
+
+mv "$state_dir" "$state_dir.saved"
+touch "$state_dir"
+run_app_search_qml blocked "an unavailable state directory does not start a history read"
+stop_app_search_qml

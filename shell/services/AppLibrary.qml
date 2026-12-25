@@ -495,9 +495,19 @@ Item {
     preload: root.frecencyReady
     path: root.frecencyReady ? root.frecencyPath : ""
     atomicWrites: true
+    watchChanges: true
     printErrors: false
+    onFileChanged: if (!saving) reload()
     onLoaded: root.finishFrecencyLoad(text())
-    onLoadFailed: root.finishFrecencyLoad(null)
+    onLoadFailed: function(error) {
+      // Removing the file clears history. Prepare a new private file before
+      // the next save so it cannot inherit the shell's default permissions.
+      if (error === FileViewError.FileNotFound && root.frecencyStore.loaded && !saving) {
+        frecencySaveTimer.stop()
+        root.frecencyStore = Frecency.emptyStore()
+        root.ensureFrecencyStarted()
+      } else root.finishFrecencyLoad(null)
+    }
     // FileView caches failed writes and can emit saved on a failed atomic
     // commit. Read back after the writer exits to verify and refresh the cache.
     onSaved: Qt.callLater(frecencyFile.reload)
