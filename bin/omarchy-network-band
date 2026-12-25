@@ -63,6 +63,37 @@ wifi_profile() {
   nm_get GENERAL.CONNECTION device show "$1"
 }
 
+# iwd ignores band pins, but NetworkManager still filters its synthetic APs
+# by the saved band. A pin can prevent autoconnect after disconnecting.
+# Return 2 if the live backend cannot be read so the caller leaves the link alone.
+wifi_backend_is_iwd() {
+  local device=$1 owner connected
+  local -a bus=(busctl --system --auto-start=no --timeout=2)
+
+  owner=$("${bus[@]}" call org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus NameHasOwner s net.connman.iwd 2>/dev/null) || return 2
+  case "$owner" in
+    "b false") return 1 ;;
+    "b true") ;;
+    *) return 2 ;;
+  esac
+
+  # iwd can list an idle interface even while wpa_supplicant is using it.
+  connected=$("${bus[@]}" --json=short call net.connman.iwd / \
+    org.freedesktop.DBus.ObjectManager GetManagedObjects 2>/dev/null |
+    jq -r --arg device "$device" '
+      select(.type == "a{oa{sa{sv}}}" and (.data[0] | type) == "object")
+      | any(.data[0][];
+          .["net.connman.iwd.Device"].Name.data == $device
+          and (.["net.connman.iwd.Station"].ConnectedNetwork.data // "/") != "/")
+    ' 2>/dev/null) || return 2
+  case "$connected" in
+    true) return 0 ;;
+    false) return 1 ;;
+    *) return 2 ;;
+  esac
+}
+
 selected_band() {
   band_from_nm "$(nm_get 802-11-wireless.band connection show "$1")"
 }
@@ -143,6 +174,13 @@ set_band() {
   if [[ $target == "auto" ]]; then
     desired=""
   else
+    if wifi_backend_is_iwd "$device"; then
+      echo "Error: Wi-Fi band pinning is not supported with NetworkManager's iwd backend." >&2
+      exit 1
+    elif (($? != 1)); then
+      echo "Error: could not determine the active Wi-Fi backend." >&2
+      exit 1
+    fi
     read_link "$device"
     if [[ " $(available_bands "$device" "$ssid" "$(band_for_freq "$freq" || true)") " != *" $target "* ]]; then
       echo "Error: ${target}GHz is not available on this network." >&2

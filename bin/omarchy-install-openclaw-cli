@@ -344,7 +344,7 @@ fi
 
 if ! omarchy-pkg-present openclaw; then
   echo "Installing OpenClaw..."
-  omarchy-pkg-add openclaw
+  omarchy-pkg-add-curated openclaw
 fi
 if package_is_openclaw; then
   if moved_before; then
