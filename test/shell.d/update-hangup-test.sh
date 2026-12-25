@@ -147,7 +147,7 @@ for shell_mode in exported unset; do
       export EXPECTED_SHELL=unset
     fi
     status=0
-    "$SUDO_TEST_ROOT/bin/omarchy-update" >"$boundary_tmp/shell-$shell_mode.log" 2>&1 || status=$?
+    "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$boundary_tmp/shell-$shell_mode.log" 2>&1 || status=$?
     (( status == 37 )) || fail "logger preserves $shell_mode SHELL and exit status" "$(<"$boundary_tmp/shell-$shell_mode.log")"
   )
   pass "logger preserves $shell_mode SHELL and exit status"
