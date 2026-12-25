@@ -125,15 +125,25 @@ Panel {
   // such sink to the physical one, which is the same definition the volume keys
   // and the output switcher use. Resolving the default (rather than "whatever a
   // tuning fronts") is what keeps this correct when headphones or HDMI are
-  // selected while a tuning still exists.
+  // selected while a tuning still exists. Only the resolving script writes
+  // the name, and only for a DSP default: a hardware output is its own
+  // volume sink.
   property string volumeSinkName: ""
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
 
   readonly property var volumeSink: {
-    if (volumeSinkName === "" || !sink) return sink
-    if (volumeSinkName === String(sink.name)) return sink
+    if (!sink) return sink
+    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
+    // omarchy-audio-output-sink reports without looking further, so the
+    // binding settles it from `sink` alone: volumeSinkName is the script's
+    // answer for the last DSP default, which may be stale or missing here.
+    var name = String(sink.name)
+    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
+      return sink
+    }
+    if (volumeSinkName === "" || volumeSinkName === name) return sink
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i]
       if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName && n.audio)
@@ -163,10 +173,11 @@ Panel {
     volumeSinkGeneration++
     // A hardware output (ALSA or Bluetooth) is its own volume sink, as
     // omarchy-audio-output-sink reports without looking further, so only a DSP
-    // sink needs the script.
+    // sink needs the script. The binding answers hardware from `sink` itself;
+    // writing volumeSinkName here would fire from onSinkChanged while the
+    // volumeSink binding is still evaluating, which Qt reports as a loop.
     var name = sink ? String(sink.name) : ""
     if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
-      volumeSinkName = name
       return
     }
     if (volumeSinkProc.running) {

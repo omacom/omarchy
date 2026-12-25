@@ -169,10 +169,13 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   const finished = new Function('root', 'text', panel.match(/onStreamFinished: \{\s*(if \(root\.volumeSinkRequest[^\n]*)/)[1])
   const proc = { running: false }
   const state = { volumeSinkName: '', volumeSinkStale: false, volumeSinkGeneration: 0, volumeSinkRequest: -1 }
+  // A hardware output is its own volume sink, so resolving one runs no script
+  // and writes no name: a write from onSinkChanged lands while the volumeSink
+  // binding is still evaluating, which is the loop Qt warns about (#24495).
   resolve({ name: 'alsa_output.pci-0000_00_1f.3.analog-stereo' }, proc, state)
-  assert(!proc.running && state.volumeSinkName === 'alsa_output.pci-0000_00_1f.3.analog-stereo', 'a hardware output resolves to itself without the script')
+  assert(!proc.running && state.volumeSinkName === '', 'a hardware output resolves without the script or a volumeSinkName write')
   resolve({ name: 'bluez_output.AA_BB_CC_DD_EE_FF.1' }, proc, state)
-  assert(!proc.running && state.volumeSinkName === 'bluez_output.AA_BB_CC_DD_EE_FF.1', 'a bluetooth output resolves to itself without the script')
+  assert(!proc.running && state.volumeSinkName === '', 'a bluetooth output resolves without the script or a volumeSinkName write')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
   assert(proc.running, 'a DSP output resolves through the script')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
@@ -190,9 +193,79 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
     deferred.shift()()
     assert(proc.running && state.volumeSinkRequest > requestBefore, 'a change during a resolve runs it again afterwards')
   }
-  resolve({ name: 'alsa_output.usb-headset' }, proc, state)
+  proc.running = false
   finished(state, 'alsa_output.speakers\n')
-  assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
+  assertEqual(state.volumeSinkName, 'alsa_output.speakers', 'a script answer names the sink the tuning plays into')
+  resolve({ name: 'alsa_output.usb-headset' }, proc, state)
+  finished(state, 'alsa_output.headphones\n')
+  assertEqual(state.volumeSinkName, 'alsa_output.speakers', 'a script read that predates a switch to hardware cannot overwrite it')
+}
+{
+  // Qt evaluates the volumeSink binding against a lazily evaluated `sink`:
+  // the binding's first read of sink settles the sink binding, whose value
+  // change fires onSinkChanged -> resolveVolumeSink() while volumeSink is
+  // still being evaluated. resolveVolumeSink writing volumeSinkName at that
+  // moment is the cycle Qt reports as "Binding loop detected for property
+  // 'volumeSink'" (#24495), so the binding settles a hardware sink from
+  // `sink` alone, reading it before the name the script resolved.
+  const resolveBody = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
+  const resolve = new Function('sink', 'volumeSinkProc', 'state', resolveBody.replace(/\b(volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1'))
+  const bindingBody = panel.match(/readonly property var volumeSink: \{([\s\S]*?)\n  \}/)[1]
+  const binding = new Function('state', bindingBody.replace(/\b(volumeSinkName|sink|nodes)\b/g, 'state.$1'))
+  const proc = { running: false }
+
+  // Pipewire.nodes.values is an indexed QML list, not a JS array.
+  const speaker = { id: 11, name: 'alsa_output.speakers', isSink: true, isStream: false, audio: { volume: 0.4 } }
+  const tuning = { id: 12, name: 'omarchy_speaker_tuning', isSink: true, isStream: false, audio: { volume: 1 } }
+  const speakerStream = { id: 13, name: 'alsa_output.speakers', isSink: true, isStream: true, audio: { volume: 0.1 } }
+  const nodes = { 0: tuning, 1: speakerStream, 2: speaker, 3: {}, length: 4 }
+  const hardware = { id: 10, name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', isSink: true, isStream: false, audio: { volume: 0.55 } }
+  const bluetooth = { id: 14, name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, isStream: false, audio: { volume: 0.6 } }
+
+  // Evaluates the binding the way Qt first does: reading `sink` settles the
+  // sink binding and fires onSinkChanged while the binding is still running.
+  // A write to a property the evaluating binding has already read is the
+  // reported cycle.
+  const evaluate = (sink, volumeSinkName, nodeList) => {
+    const report = { loop: false, evaluating: true, readVolumeSinkName: false }
+    const target = { sink, nodes: nodeList, volumeSinkName, sinkBindingRan: false }
+    const state = new Proxy(target, {
+      get: (t, prop) => {
+        if (prop === 'sink' && !t.sinkBindingRan) {
+          t.sinkBindingRan = true
+          resolve(t.sink, proc, state)
+        }
+        if (prop === 'volumeSinkName') report.readVolumeSinkName = true
+        return t[prop]
+      },
+      set: (t, prop, value) => {
+        if (prop === 'volumeSinkName' && report.evaluating && report.readVolumeSinkName) report.loop = true
+        t[prop] = value
+        return true
+      }
+    })
+    report.result = binding(state)
+    report.evaluating = false
+    return report
+  }
+
+  const fresh = evaluate(hardware, '', nodes)
+  assert(!fresh.loop && !proc.running && fresh.result === hardware, 'evaluating volumeSink for a hardware default runs no binding loop and no script')
+
+  const answered = evaluate(tuning, 'alsa_output.speakers', nodes)
+  assert(!answered.loop && answered.result === speaker, 'a script answer routes the slider to the sink behind the DSP default, past a stream of the same name')
+
+  const pending = evaluate(tuning, '', nodes)
+  assert(pending.result === tuning, 'a DSP default the script has not answered yet falls back to itself')
+
+  const switched = evaluate(bluetooth, 'alsa_output.speakers', nodes)
+  assert(!switched.loop && switched.result === bluetooth, 'a hardware default switched onto a stale resolved name stays its own volume sink')
+
+  const missing = evaluate(null, 'alsa_output.speakers', nodes)
+  assert(missing.result === null, 'a missing default sink resolves to no volume sink')
+
+  const vanished = evaluate(tuning, 'alsa_output.headphones', nodes)
+  assert(vanished.result === tuning, 'a resolved name that left the graph falls back to the default sink')
 }
 JS
 
