@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Link Omarchy's agent skills into every agent harness
+# omarchy:summary=Link Omarchy's agent skills into every agent harness, and its plugin into Claude
 # omarchy:args=[omarchy-root]
 # omarchy:hidden=true
 
@@ -9,7 +9,8 @@
 # package, or the checkout `omarchy dev link` points at, so agents read the
 # skills of the code they run. A link into another Omarchy tree is moved to
 # this one, or removed when this tree has no such skill. Links to skills from
-# anywhere else are the user's, and stay.
+# anywhere else are the user's, and stay. Claude also loads Omarchy's plugin
+# from a folder in its skills directory, linked by the same rules.
 
 set -euo pipefail
 
@@ -48,3 +49,11 @@ for dir in "${dirs[@]}"; do
     ln -sfn -t "$dir" -- "${pending[@]}"
   fi
 done
+
+link=~/.claude/skills/omarchy-theme
+if [[ -L $link && $(readlink "$link") == */default/agents/claude ]]; then
+  rm "$link"
+fi
+if [[ -d $root/default/agents/claude && ! -e $link && ! -L $link ]]; then
+  ln -s "$root/default/agents/claude" "$link"
+fi

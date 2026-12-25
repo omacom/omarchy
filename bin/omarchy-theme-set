@@ -508,7 +508,7 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
-# Swap next theme in as current
+# Swap next theme in as current. Claude's Omarchy plugin watches for this move.
 rm -rf "$CURRENT_THEME_PATH"
 mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
 # Name this switch, so its deferred retints can tell when a later one replaced

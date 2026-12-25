@@ -58,6 +58,12 @@ A theme switch only replaces that file: it never contacts Herdr, touches its `se
 
 The helper holds the theme-switch staging lock while it reads and publishes, so a queued run can't publish an older palette. A palette with unresolved or invalid colors keeps the last good theme and skips without failing the switch.
 
+## Claude desktop app
+
+`claude-desktop.json.tpl` renders the theme's mode and its background, foreground, role and git colors for Claude Code sessions in the Claude desktop app. The app reads no theme file of its own, so Omarchy's Claude plugin in `default/agents/claude/` builds the app's palette from them, a gray ramp between the background and the foreground and a ramp for each role, and applies it, then again each time a theme switch moves a new theme into `~/.local/state/omarchy/current/`. `omarchy-agent-skills-link` links the plugin into `~/.claude/skills/omarchy-theme`, where Claude loads it for every session.
+
+The app keeps its own look for a palette with text under 3:1. Where a theme's foreground falls short of that on a comment highlight, the plugin moves it toward white, or black in a light theme, just far enough. A Claude theme names the whole look, so this one replaces any backdrop, sound or style another Claude theme plugin set; `claude plugin disable omarchy-theme@skills-dir` turns it off.
+
 ## What an installed theme may not ship
 
 `themes/<name>/` in this repo is Omarchy's own code and is trusted. So is a theme the user wrote by hand in `~/.config/omarchy/themes/<name>/`: it is their machine and their file, and both stage in full.
