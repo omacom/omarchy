@@ -299,6 +299,7 @@ Item {
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
+      afterSleep = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
     var wake = afterSleep ? resumeWakeProcess : wakeProcess
