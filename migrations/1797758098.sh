@@ -6,6 +6,7 @@ extensions_json="$chrome_policy_dir/omarchy-extensions.json"
 
 # The 4.6 extension repair created Chrome's managed directory and then wrote a
 # machine-wide BrowserThemeColor. That locks Customize Chrome for every profile.
+(( EUID == 0 )) || [[ " $(id -nG) " == *" wheel "* ]] || exit 0
 [[ -f $color_json && -f $extensions_json ]] || exit 0
 
 if ! sudo -n true 2>/dev/null; then
