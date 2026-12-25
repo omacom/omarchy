@@ -57,6 +57,7 @@ omarchy_leaf_platform() {
       hardware/framework/qmk-hid.sh | \
       hardware/surface.sh | \
       hardware/asus/fix-asus-ptl-display-backlight.sh | \
+      hardware/razer/fix-razer-blade16-ptl-display-backlight.sh | \
       hardware/asus/fix-asus-ptl-b9406-display.sh | \
       hardware/asus/fix-asus-ptl-b9406-touchpad.sh | \
       hardware/asus/fix-z13-touchpad.sh | \
