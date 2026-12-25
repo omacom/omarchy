@@ -198,6 +198,11 @@ TEST_OLD_SHELL=true set_background "$sky"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
 
+touch "$test_tmp/-sky.png"
+(cd "$test_tmp" && set_background -sky.png)
+grep -Fxq "shell: shell switchBackground $test_tmp/-sky.png " "$log" || fail "the shell receives the resolved path of a dash-prefixed background" "$(cat "$log")"
+pass "background set accepts a filename starting with a dash"
+
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.
 release="$test_tmp/theme-lock-release"
