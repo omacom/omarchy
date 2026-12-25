@@ -55,14 +55,18 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
-# A removal from the menu asks in one dialog, which covers its cleanup.
+# A removal from the menu asks in one dialog, which covers its cleanup. The
+# stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
+# it asks again where root wouldn't, and pacman itself is never run.
 mkdir "$test_tmp/dialog-bin"
-printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\n[[ $1 != */bash ]] || exec "$@"\nexit ${PACMAN_EXIT:-0}\n' >"$test_tmp/dialog-bin/pkexec"
 printf '#!/bin/bash\necho "sudo $*" >>"$TEST_TMP/asked"\n' >"$test_tmp/dialog-bin/sudo"
-printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app\n' >"$test_tmp/dialog-bin/pacman"
+printf '#!/bin/bash\n[[ $1 == -Qq ]] && printf "app\\n1password\\n" \n' >"$test_tmp/dialog-bin/pacman"
 printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
 printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
 printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
+# The browser extension's files are the system's own, so only the test's go.
+printf '#!/bin/bash\necho "rm $*" >>"$TEST_TMP/asked"\n[[ $* != *"$TEST_TMP"* ]] || exec /usr/bin/rm "$@"\n' >"$test_tmp/dialog-bin/rm"
 chmod +x "$test_tmp/dialog-bin"/*
 export TEST_TMP="$test_tmp"
 remove_app() {
@@ -73,9 +77,15 @@ if (( EUID == 0 )); then
   skip "running as root, where a removal asks for no password"
 else
   remove_app App omarchy-pkg-drop app gone
-  [[ $(<"$test_tmp/asked") == "pacman -Rns --noconfirm app" && $(<"$test_tmp/expected") == "$test_tmp/dialog-bin/pacman -Rns --noconfirm app"$'\nremove.reason App' ]] ||
+  [[ $(<"$test_tmp/asked") == "/usr/bin/pacman -Rns --noconfirm app" && $(<"$test_tmp/expected") == "/usr/bin/pacman -Rns --noconfirm app"$'\nremove.reason App' ]] ||
     fail "a removal says in the password dialog what it's for" "$(cat "$test_tmp"/{asked,expected})"
   pass "a removal says in the password dialog what it's for"
+  pass "a program ahead of the system's in PATH never runs as root"
+
+  rc=0
+  PATH="$test_tmp/dialog-bin:$PATH" WAYLAND_DISPLAY=test "$ROOT/bin/omarchy-sudo-prompt" omarchy-i18n-lookalike 2>/dev/null || rc=$?
+  [[ $rc == 127 ]] || fail "only a system command is run as root by name" "exit $rc"
+  pass "only a system command is run as root by name"
 
   mkdir -p "$test_tmp/home/.config/1Password"
   rc=0
@@ -83,8 +93,15 @@ else
   [[ $rc == 126 && -d $test_tmp/home/.config/1Password ]] || fail "a dismissed removal keeps the app's files" "exit $rc"
   pass "a dismissed removal keeps the app's files"
 
+  rc=0
+  PACMAN_EXIT=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc != 0 && $(<"$test_tmp/asked") != *"rm -f"* && -d $test_tmp/home/.config/1Password ]] ||
+    fail "a removal that fails cleans nothing up" "exit $rc: $(<"$test_tmp/asked")"
+  pass "a removal that fails cleans nothing up"
+
   remove_app 1Password omarchy-remove-service-1password
-  [[ $(grep -c '^bash -ec ' "$test_tmp/asked") == 1 && $(<"$test_tmp/asked") == *"omarchy-pkg-drop 1password "*$'\n'"rm -f "* && ! -d $test_tmp/home/.config/1Password ]] ||
+  [[ $(grep -c '^/usr/bin/bash -ec ' "$test_tmp/asked") == 1 && ! -d $test_tmp/home/.config/1Password ]] &&
+    grep -A1 '^/usr/bin/pacman -Rns --noconfirm 1password$' "$test_tmp/asked" | grep -q '^rm -f /usr/share/google-chrome/extensions/' ||
     fail "one password covers a removal and its cleanup" "$(<"$test_tmp/asked")"
   pass "one password covers a removal and its cleanup"
 
