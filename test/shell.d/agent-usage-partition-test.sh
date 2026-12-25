@@ -169,6 +169,7 @@ PROVIDERS = [
   ("google-vertex", "antigravity-pt", "", "-", "agy"),
   ("devin", "devin-pt", "", "devin", "devin"),
   ("synthetic", "synthetic-pt", "", "synthetic", "synthetic"),
+  ("stencil", "stencil-pt", "", "stencil", "stencil"),
   ("mistral", "devstral-pt", "", "vibe", "vibe"),
   ("meta", "muse-spark-pt", "", "muse", "muse"),
   ("alibaba-coding-plan", "qwen-pt", "", "qwen", "qwen"),

@@ -1456,7 +1456,8 @@ Panel {
     kimi: "kimi",
     muse: "muse",
     opencode: "opencode",
-    qwen: "qwen"
+    qwen: "qwen",
+    stencil: "omp"
   })
 
   function harnessFor(provider) {
