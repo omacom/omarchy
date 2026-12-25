@@ -79,6 +79,12 @@ Every monitor has workspaces 1 through 10 of its own, so `Super + 1` always mean
 
 You only need the rest of this if you write Hyprland [workspace rules](https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/) or window rules for a specific monitor. Behind the scenes, Hyprland still numbers workspaces across all monitors: your laptop screen (or first monitor) gets 1–10, the next monitor 11–20, and so on, and each monitor keeps its block every time you plug it in. Use those numbers in your rules, so workspace 12 is the second workspace of your second monitor. `~/.local/state/omarchy/monitors/workspaces` lists which block each monitor has.
 
+### External GPUs
+
+If your screens are plugged into an NVIDIA eGPU over Thunderbolt, Omarchy draws the desktop on the eGPU itself, rather than on the laptop's integrated graphics with every frame copied over the cable. This is decided when you log in, so plug the eGPU in before you log in, and log out before you unplug it. Pulling it out from under a running session will take the session down with it.
+
+If you'd rather choose the GPUs yourself, set `AQ_DRM_DEVICES` in a file under `~/.config/uwsm/env.d/`, and Omarchy will leave it alone.
+
 ### Apple displays
 
 If you're using an Apple display, the regular keyboard brightness keys also work automatically when you're focused on it. This is done through the kernel backlight when the display exposes one, and through the `asdcontrol` command otherwise.

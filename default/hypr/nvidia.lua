@@ -16,10 +16,18 @@ if o.shell_succeeds(o.shell_quote(nvidia)) then
   -- GSK_RENDERER with hl.env in your Hyprland config, which loads after this.
   hl.env("GSK_RENDERER", "gl")
 
+  -- The session environment (default/uwsm/default) puts an NVIDIA eGPU that
+  -- drives a monitor first in AQ_DRM_DEVICES, before Hyprland starts, and
+  -- records the devices it chose. Hyprland then renders on the eGPU. If the user
+  -- chose their own AQ_DRM_DEVICES since, that choice is theirs to describe.
+  local egpu_devices = os.getenv("OMARCHY_NVIDIA_EGPU_DRM_DEVICES")
+  local egpu_renders = egpu_devices ~= nil and egpu_devices ~= "" and os.getenv("AQ_DRM_DEVICES") == egpu_devices
+
   -- On hybrid laptops the display is wired to the iGPU, so forcing NVIDIA's
   -- VA-API/GLX drivers globally breaks Chromium-based browsers (black video).
-  -- Only apply those when NVIDIA actually drives the display.
-  local nvidia_is_display = o.shell_succeeds(o.shell_quote(nvidia_display))
+  -- Only apply those when NVIDIA actually drives the display, which an eGPU
+  -- rendering the desktop does even though the iGPU was the boot display.
+  local nvidia_is_display = egpu_renders or o.shell_succeeds(o.shell_quote(nvidia_display))
   if o.shell_succeeds(o.shell_quote(nvidia_gsp)) then
     hl.env("NVD_BACKEND", "direct")
     if nvidia_is_display then

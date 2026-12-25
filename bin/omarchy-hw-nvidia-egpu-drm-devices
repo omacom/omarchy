@@ -1,0 +1,51 @@
+#!/bin/bash
+
+# omarchy:summary=Print AQ_DRM_DEVICES that render on an NVIDIA eGPU driving a monitor.
+
+# Monitors plugged into an eGPU are scanned out by it, but Aquamarine picks the
+# integrated GPU as primary, so Hyprland renders every frame on the iGPU and
+# copies it over Thunderbolt. When an NVIDIA eGPU has a connected monitor,
+# print it first, followed by every other GPU so their outputs keep working.
+#
+# The kernel marks every PCI device behind an external-facing port as
+# removable, which on a laptop is Thunderbolt/USB4. Internal GPUs report fixed
+# or have no removable attribute at all.
+# Print colon-free /dev/dri/cardN paths: Aquamarine splits AQ_DRM_DEVICES on
+# colons, so by-path names break it, and cardN numbering can change between
+# boots, so resolve it at every login. Cards whose device isn't a PCI display
+# controller, like simpledrm's firmware framebuffer, are left out.
+#
+# Read cached sysfs attributes only, which don't wake a runtime-suspended GPU.
+drm_class_path="${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm}"
+
+shopt -s nullglob
+
+egpu=""
+others=()
+
+for card in "$drm_class_path"/card*; do
+  name=${card##*/}
+  [[ $name =~ ^card[0-9]+$ ]] || continue
+  device="$card/device"
+  [[ -r $device/vendor && -r $device/class ]] || continue
+  [[ $(< "$device/class") == 0x03* ]] || continue
+
+  if [[ -z $egpu && $(< "$device/vendor") == "0x10de" && -r $device/removable && $(< "$device/removable") == "removable" ]]; then
+    for status in "$drm_class_path/$name"-*/status; do
+      if [[ $(< "$status") == "connected" ]]; then
+        egpu="/dev/dri/$name"
+        break
+      fi
+    done
+    [[ $egpu == "/dev/dri/$name" ]] && continue
+  fi
+
+  others+=("/dev/dri/$name")
+done
+
+if [[ -n $egpu ]]; then
+  devices=("$egpu" "${others[@]}")
+  (IFS=:; printf '%s\n' "${devices[*]}")
+else
+  exit 1
+fi
