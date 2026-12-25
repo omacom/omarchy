@@ -59,6 +59,8 @@ omarchy plugin remove acme.weather
 
 Removal disables the plugin first, then deletes it if it came from git (the repo is still online), or unlinks it if it's a symlink. A hand-made plugin folder with no git repo is moved to a timestamped backup inside the plugins directory instead of being deleted outright.
 
+Removing the selected full bar returns to the previous bar if it is still installed. Otherwise, the shell falls back to the clone's source or the built-in bar.
+
 ## Cloning a built-in to modify it
 
 This is my favorite part. If you want to change how a built-in widget behaves, don't edit the files under `$OMARCHY_PATH`. Those belong to the package and the next update will overwrite them. Clone it instead:
@@ -106,7 +108,7 @@ For plugin development, see the [shell reference](https://github.com/omacom/omar
 
 ### How enabled state is stored
 
-Enabled state lives in `~/.config/omarchy/shell.json`. A third-party plugin is enabled exactly when its id appears somewhere in that file: as a bar layout entry, as an entry in `plugins[]`, or as `bar.id`. Built-in plugins that aren't bar widgets are the other way around: they're on by default and only turn off by being listed in `disabledPlugins[]`.
+Enabled state lives in `~/.config/omarchy/shell.json`. A third-party plugin is enabled when its id appears as a bar layout entry, as an entry in `plugins[]`, or as `bar.id`. The `bar.previousId` field remembers the previous bar for the next restore. Built-in plugins that aren't bar widgets are the other way around: they're on by default and only turn off by being listed in `disabledPlugins[]`.
 
 ## Sharing yours with the world
 

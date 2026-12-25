@@ -168,11 +168,11 @@ cmd_use() {
   fi
   bar_option_exists "$plugin" || fail "$plugin is not a known bar option; run 'omarchy plugin list'"
 
-  if [[ $plugin == "omarchy.bar" ]]; then
-    commit "$NORMALIZE | del(.bar.id)"
-  else
-    commit "$NORMALIZE | .bar.id = \$plugin" --arg plugin "$plugin"
-  fi
+  commit "$NORMALIZE"'
+    | ((.bar.id | strings | select(length > 0)) // "omarchy.bar") as $current
+    | if $current != $plugin then .bar.previousId = $current else . end
+    | if $plugin == "omarchy.bar" then del(.bar.id) else .bar.id = $plugin end
+  ' --arg plugin "$plugin"
 }
 
 cmd_defaults() {

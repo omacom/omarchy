@@ -262,8 +262,13 @@ jq -e '.bar.id == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/
 pass "shell config selects a bar option"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset
-jq -e '.bar.id == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
+jq -e '.bar.id == null and .bar.previousId == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config resets to built-in bar option"
+
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
+jq -e '.bar.id == "local.demo-bar" and .bar.previousId == "omarchy.bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
+pass "selecting from the built-in bar replaces stale history and reselecting keeps it"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar move omarchy.active-window right
 grep -Fqx 'shell moveBarWidget omarchy.active-window {"section":"right"}' \
