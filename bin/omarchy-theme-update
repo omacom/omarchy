@@ -2,9 +2,37 @@
 
 # omarchy:summary=Update user-installed git themes
 
+CURRENT_THEME_NAME_PATH="$HOME/.local/state/omarchy/current/theme.name"
+current_theme=""
+if [[ -f $CURRENT_THEME_NAME_PATH ]]; then
+  current_theme=$(<"$CURRENT_THEME_NAME_PATH")
+fi
+
 mapfile -t themes < <(omarchy-theme-extras)
+reapply_current=false
+status=0
 
 for theme in "${themes[@]}"; do
-  echo "Updating: $(basename "$theme")"
-  git -C "$theme" pull
+  theme_name=$(basename "$theme")
+  echo "Updating: $theme_name"
+  if [[ -n $current_theme && $theme_name == "$current_theme" ]]; then
+    before=$(git -C "$theme" rev-parse HEAD 2>/dev/null || true)
+    if git -C "$theme" pull; then
+      after=$(git -C "$theme" rev-parse HEAD 2>/dev/null || true)
+      if [[ -n $after && $before != "$after" ]]; then
+        reapply_current=true
+      fi
+    else
+      status=1
+    fi
+  else
+    git -C "$theme" pull || status=1
+  fi
 done
+
+if [[ $reapply_current == "true" && -f $CURRENT_THEME_NAME_PATH && $(<"$CURRENT_THEME_NAME_PATH") == "$current_theme" ]]; then
+  echo "Reapplying active theme: $current_theme"
+  OMARCHY_THEME_KEEP_BACKGROUND=1 OMARCHY_THEME_ONLY_IF_CURRENT=1 omarchy-theme-set "$current_theme" || status=1
+fi
+
+exit "$status"
