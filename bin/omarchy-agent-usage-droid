@@ -121,8 +121,9 @@ WINDOWS = (("fiveHour", "Session (5-hour)", "Session"), ("weekly", "Weekly (7-da
            ("monthly", "Monthly", "Monthly"))
 
 
-def pool_windows(pool, prefix=""):
+def pool_windows(pool, group=""):
   limits = []
+  prefix = f"{group} " if group else ""
   for key, label, title in WINDOWS:
     window = pool.get(key)
     if window is None:
@@ -145,10 +146,14 @@ def pool_windows(pool, prefix=""):
         percent, reset = 0.0, ""
     if isinstance(percent, bool) or not isinstance(percent, (int, float)) or not math.isfinite(percent):
       raise HttpError()
-    entry = {"label": prefix + label, "percent": max(0.0, min(1.0, percent / 100)), "resetsAt": reset}
-    if prefix:
-      # "Core Session" attaches to the Standard Session row as a scoped window.
-      entry["title"] = prefix + title
+    entry = {
+      "label": f"{prefix}{title}" if group else label,
+      "percent": max(0.0, min(1.0, percent / 100)),
+      "resetsAt": reset,
+    }
+    if group:
+      entry["title"] = f"{prefix}{title}"
+      entry["group"] = group
     limits.append(entry)
   return limits
 
@@ -159,18 +164,19 @@ def extract_limits(data):
   if not data["hasActiveSubscription"]:
     return [], None
   pools = obj(data.get("limits"))
-  limits = []
-  for name, prefix in (("standard", ""), ("core", "Core ")):
+  active_pools = []
+  for name, group in (("standard", "Standard"), ("core", "Core")):
     pool = pools.get(name)
     if pool is None:
       continue
     if not isinstance(pool, dict):
       raise HttpError()
-    windows = pool_windows(pool, prefix)
-    # An unused Core pool answers all zeros with no reset; drawn, it would only
-    # repeat each Standard row as an empty tick.
-    if not prefix or any(window["percent"] or window["resetsAt"] for window in windows):
-      limits += windows
+    if pool_windows(pool):
+      active_pools.append((group, pool))
+  grouped = len(active_pools) > 1
+  limits = []
+  for group, pool in active_pools:
+    limits += pool_windows(pool, group if grouped else "")
   cents = data.get("extraUsageBalanceCents")
   balance = None
   if (data.get("extraUsageAllowed") is True and not isinstance(cents, bool)

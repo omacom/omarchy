@@ -237,10 +237,12 @@ def limits_record(mode="up", routes=ANSWER, args=("--force",)):
 
 machine()
 fresh = check_limits_contract(Adapter("droid", plant=sign_in, answer=ANSWER, requests_per_probe=2))
-expect("Droid reads Standard windows, attaches active Core windows to them, and names its Factory plan",
-       [fresh["tierLabel"], [(w["label"], w["percent"], w.get("title")) for w in fresh["limits"]]],
-       ["Pro", [("Session (5-hour)", 0.18, None), ("Weekly (7-day)", 0.06, None), ("Monthly", 0.03, None),
-                ("Core Session (5-hour)", 0.9, "Core Session")]], fresh)
+expect("Droid reads Standard and Core windows as grouped pools and names its Factory plan",
+       [fresh["tierLabel"], [(w["label"], w["percent"], w.get("title"), w.get("group")) for w in fresh["limits"]]],
+       ["Pro", [("Standard Session", 0.18, "Standard Session", "Standard"),
+                ("Standard Weekly", 0.06, "Standard Weekly", "Standard"),
+                ("Standard Monthly", 0.03, "Standard Monthly", "Standard"),
+                ("Core Session", 0.9, "Core Session", "Core")]], fresh)
 
 token = sign_in()
 record, http = limits_record()
@@ -362,8 +364,19 @@ idle_core = {"fiveHour": {"usedPercent": 0, "windowEnd": None, "secondsRemaining
              "weekly": {"usedPercent": 0, "windowEnd": None, "secondsRemaining": None}}
 record, _ = limits_record(routes={ENDPOINT: {"hasActiveSubscription": True, "limits": {
   "standard": ANSWER[ENDPOINT]["limits"]["standard"], "core": idle_core}}})
-expect("an unused Core pool adds no windows", [w["label"] for w in record["limits"]],
-       ["Session (5-hour)", "Weekly (7-day)", "Monthly"], record)
+expect("an idle Core pool still renders under its own grouped section",
+       [(w["title"], w.get("group"), w["percent"], w["resetsAt"]) for w in record["limits"]],
+       [("Standard Session", "Standard", 0.18, ANSWER[ENDPOINT]["limits"]["standard"]["fiveHour"]["windowEnd"].replace("Z", "+00:00")),
+        ("Standard Weekly", "Standard", 0.06, ANSWER[ENDPOINT]["limits"]["standard"]["weekly"]["windowEnd"].replace("Z", "+00:00")),
+        ("Standard Monthly", "Standard", 0.03, ANSWER[ENDPOINT]["limits"]["standard"]["monthly"]["windowEnd"].replace("Z", "+00:00")),
+        ("Core Session", "Core", 0.0, ""),
+        ("Core Weekly", "Core", 0.0, "")], record)
+
+record, _ = limits_record(routes={ENDPOINT: {"hasActiveSubscription": True, "limits": {
+  "standard": ANSWER[ENDPOINT]["limits"]["standard"], "core": {}}}})
+expect("a Standard-only response with an empty Core pool stays ungrouped",
+       [(w["label"], "group" in w) for w in record["limits"]],
+       [("Session (5-hour)", False), ("Weekly (7-day)", False), ("Monthly", False)], record)
 
 def billed(**fields):
   return {ENDPOINT: {**ANSWER[ENDPOINT], **fields}}
