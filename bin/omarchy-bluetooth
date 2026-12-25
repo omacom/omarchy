@@ -13,8 +13,8 @@
 # omarchy:subcommand=disconnect <device> [--json] — Disconnect a Bluetooth device (name or MAC)
 # omarchy:subcommand=forget <device> [--json] — Disconnect and remove a paired Bluetooth device (name or MAC)
 # omarchy:subcommand=trust|untrust <device> [--json] — Mark or unmark a Bluetooth device as trusted
-# omarchy:subcommand=rename <device> <name> [--json] — Rename a Bluetooth device (name or MAC)
-# omarchy:examples=omarchy bluetooth status | omarchy bluetooth scan | omarchy bluetooth connect "AirPods Pro" | omarchy bluetooth rename "AirPods Pro" "My Earbuds" | omarchy bluetooth off
+# omarchy:subcommand=rename <device> [<name>|--reset] [--json] — Rename a Bluetooth device or restore its hardware name
+# omarchy:examples=omarchy bluetooth status | omarchy bluetooth scan | omarchy bluetooth connect "AirPods Pro" | omarchy bluetooth rename "AirPods Pro" "My Earbuds" | omarchy bluetooth rename "AirPods Pro" --reset | omarchy bluetooth off
 
 """Human- and agent-friendly CLI for Bluetooth management via BlueZ."""
 
@@ -41,6 +41,7 @@ Usage: omarchy bluetooth [--json] <command> [args...]
   forget <device> [--json]                Disconnect and remove a paired device
   trust | untrust <device> [--json]       Trust or untrust a device
   rename <device> <name> [--json]         Rename a device (name or MAC address)
+  rename <device> --reset [--json]        Restore a device's hardware name
 """
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -587,7 +588,7 @@ def set_device_alias(address: str, alias: str) -> None:
         raise RuntimeError(f"Bluetooth device '{address}' is known to multiple adapters ({adapters}); cannot choose one to rename")
     path = matches[0][1]
     run_cmd(
-        ["busctl", "set-property", "org.bluez", path, "org.bluez.Device1", "Alias", "s", alias],
+        ["busctl", "set-property", "--", "org.bluez", path, "org.bluez.Device1", "Alias", "s", alias],
         timeout=10,
         check=True,
     )
@@ -595,22 +596,30 @@ def set_device_alias(address: str, alias: str) -> None:
 
 def cmd_rename(args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
-    if len(pos) != 2:
-        raise UsageError("Usage: omarchy bluetooth rename <device> <name>")
-    name = pos[1].strip()
-    if not name:
-        raise UsageError("new device name must not be empty")
-    if len(name.encode("utf-8")) > 248:
-        raise UsageError("new device name must be at most 248 bytes")
+    reset = "--reset" in pos
+    if reset:
+        pos = [arg for arg in pos if arg != "--reset"]
+    if (reset and len(pos) != 1) or (not reset and len(pos) != 2):
+        raise UsageError("Usage: omarchy bluetooth rename <device> <name> | --reset")
+
+    name = ""
+    if not reset:
+        name = pos[1].strip()
+        if not name:
+            raise UsageError("new device name must not be empty")
+        if len(name.encode("utf-8")) > 248:
+            raise UsageError("new device name must be at most 248 bytes")
 
     dev, known_in_bluez = resolve_device(pos[0])
     addr = dev["address"]
     if not known_in_bluez:
         raise RuntimeError(f"Bluetooth device '{addr}' not available")
     set_device_alias(addr, name)
-    updated = read_device_info(addr) or {**dev, "alias": name}
+    updated = read_device_info(addr) or {**dev, "alias": name, "label": name or dev["name"]}
     if as_json:
         print(json.dumps(updated))
+    elif reset:
+        print(f"Reset {dev['label']} ({addr}) to hardware name")
     else:
         print(f"Renamed {dev['label']} ({addr}) to {name}")
     return 0

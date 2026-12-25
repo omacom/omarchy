@@ -489,10 +489,11 @@ if args[:2] == ["tree", "--list"] and args[2:] == ["org.bluez"]:
     print("/org/bluez/hci0/dev_AA_BB_CC_DD_EE_04")
     raise SystemExit(0)
 
-if args[:1] == ["set-property"] and len(args) >= 7:
-    mac = args[2].rsplit("/dev_", 1)[-1]
+if args[:1] == ["set-property"] and "--" in args:
+    path = next(arg for arg in args if arg.startswith("/org/bluez/"))
+    mac = path.rsplit("/dev_", 1)[-1]
     with open(os.path.join(state, f"alias_{mac}"), "w", encoding="utf-8") as fh:
-        fh.write(args[6] + "\n")
+        fh.write(args[-1] + "\n")
     raise SystemExit(0)
 
 raise SystemExit(1)
@@ -594,7 +595,7 @@ import json, sys
 d = json.loads(sys.argv[1])
 assert d["name"] == "AirPods Pro" and d["alias"] == "My Earbuds", d
 PY
-grep -q "busctl set-property org.bluez /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 org.bluez.Device1 Alias s My Earbuds" "$BT_STATE_DIR/bt.log" ||
+grep -q "busctl set-property -- org.bluez /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 org.bluez.Device1 Alias s My Earbuds" "$BT_STATE_DIR/bt.log" ||
   fail "bluetooth rename sets the device Alias through BlueZ" "$(cat "$BT_STATE_DIR/bt.log")"
 out=$(bt_cli rename "JBL Go 3" "Living Room")
 [[ $out == "Renamed JBL Go 3 (AA:BB:CC:DD:EE:03) to Living Room" ]] ||
@@ -604,6 +605,29 @@ python3 - "$out" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 assert d["label"] == "Living Room" and d["alias"] == "Living Room", d
+PY
+out=$(bt_cli rename "JBL Go 3" --reset)
+[[ $out == "Reset Living Room (AA:BB:CC:DD:EE:03) to hardware name" ]] ||
+  fail "bluetooth rename --reset reports the reset" "$out"
+out=$(bt_cli info "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["label"] == "JBL Go 3" and d["alias"] == "JBL Go 3", d
+PY
+out=$(bt_cli rename "AirPods Pro" "-quiet-" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["alias"] == "-quiet-", d
+PY
+grep -q "busctl set-property -- org.bluez /org/bluez/hci0/dev_AA_BB_CC_DD_EE_01 org.bluez.Device1 Alias s -quiet-" "$BT_STATE_DIR/bt.log" ||
+  fail "bluetooth rename guards dash-prefixed names from busctl options" "$(cat "$BT_STATE_DIR/bt.log")"
+out=$(bt_cli rename "AirPods Pro" --reset --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["label"] == "AirPods Pro" and d["alias"] == "AirPods Pro", d
 PY
 for blank in "" "   "; do
   status=0
@@ -616,7 +640,7 @@ out=$(TEST_MULTI_ADAPTER=1 bt_cli rename "AirPods Pro" "Duplicated" 2>&1) || sta
 (( status == 1 )) || fail "ambiguous adapter rename should exit 1" "got $status"
 [[ $out == *"multiple adapters"* ]] || fail "ambiguous adapter rename explains the conflict" "$out"
 ! grep -q "set-property" "$BT_STATE_DIR/bt.log" || fail "ambiguous adapter rename does not write an alias" "$(cat "$BT_STATE_DIR/bt.log")"
-pass "bluetooth CLI rename sets the alias, shows it, and rejects blank names and ambiguous adapters"
+pass "bluetooth CLI rename sets the alias, supports reset and dash names, and rejects blank names and ambiguous adapters"
 
 for blank in "" "   "; do
   status=0
