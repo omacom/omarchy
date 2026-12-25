@@ -174,5 +174,5 @@ out=$(MEMINFO=$meminfo_uma96 MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unif
 : >"$amd_small_sysfs/mem_info_vram_used"
 printf '%d\n' $((8 * 1024 * 1024 * 1024)) >"$amd_small_sysfs/mem_info_gtt_used"
 out=$(MOCK_PROFILE="{\"gpus\":[{\"vendor\":\"amd\",\"unified\":true,\"memory_gib\":34.0,\"sysfs\":\"$amd_small_sysfs\"}]}" run_mem)
-[[ $out == *"Available for models   26.0 GiB   (GPU cap 34.0 GiB - 8.0 GiB active; 28.0 GiB RAM available)"* ]] || fail "amd empty vram used: $out"
+[[ $out == *"Available for models   22.0 GiB   (GPU cap 34.0 GiB - 12.0 GiB active; 28.0 GiB RAM available)"* ]] || fail "amd empty vram used: $out"
 pass "unified AMD APU validates VRAM and GTT sysfs counters independently"

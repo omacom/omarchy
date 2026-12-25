@@ -58,8 +58,13 @@ if [[ -n $gpu_sysfs && ( -r $gpu_sysfs/mem_info_vram_used || ( $gpu_unified == "
       vram_total=$(<"$gpu_sysfs/mem_info_vram_total")
       if [[ $vram_total =~ ^[0-9]+$ ]]; then
         uma_total_kib=$(( vram_total / 1024 ))
-        if [[ $vram_used =~ ^[0-9]+$ ]] && (( vram_total > vram_used )); then
-          uma_free_kib=$(( (vram_total - vram_used) / 1024 ))
+        if [[ $vram_used =~ ^[0-9]+$ ]]; then
+          if (( vram_total > vram_used )); then
+            uma_free_kib=$(( (vram_total - vram_used) / 1024 ))
+          fi
+        else
+          # Treat unreadable or empty VRAM usage as a full carveout so unknown VRAM is not credited in gpu_free.
+          vram_used=$vram_total
         fi
       fi
     fi
