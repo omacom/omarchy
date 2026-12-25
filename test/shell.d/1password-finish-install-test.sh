@@ -164,10 +164,56 @@ grep -Fq 'leaving' "$tmpdir/preserve.out" ||
   fail "finish-install should report when it leaves a local MCP command alone"
 pass "finish-install preserves a locally managed MCP command"
 
-# Install helper must call the finish step after packaging.
-grep -Eq 'omarchy-1password-finish-install' "$ROOT/bin/omarchy-apply-app-setup" ||
-  fail "1password install does not run the finish helper"
-pass "1password install runs the finish helper after pkg add"
+# chgrp is only recorded above, so report the group it was asked for.
+cat >"$tmpdir/bin/stat" <<'SH'
+#!/bin/bash
+awk -v file="${@: -1}" '$2 == file { group = $1 } END { print group }' "$OMARCHY_TEST_CHGRP"
+SH
+cat >"$tmpdir/bin/getent" <<'SH'
+#!/bin/bash
+grep -Fxq -- "${@: -1}" "$OMARCHY_TEST_GROUPS"
+SH
+chmod +x "$tmpdir/bin/stat"
+chmod g+s "$root/opt/1Password/1Password-BrowserSupport" "$root/opt/1Password/1password-mcp"
+printf 'onepassword\nonepassword-mcp\n' >"$groups_log"
+printf 'onepassword %s\nonepassword-mcp %s\n' \
+  "$root/opt/1Password/1Password-BrowserSupport" "$root/opt/1Password/1password-mcp" >"$chgrp_log"
+
+run_helper() {
+  PATH="$tmpdir/bin:$PATH" \
+    OMARCHY_SUDO="$tmpdir/bin/sudo" \
+    OMARCHY_TEST_SUDO_LOG="$sudo_log" \
+    OMARCHY_TEST_GROUPS="$groups_log" \
+    OMARCHY_TEST_CHGRP="$chgrp_log" \
+    OMARCHY_TEST_CHMOD="$chmod_log" \
+    bash "$helper" "$@" >/dev/null 2>&1
+}
+
+: >"$sudo_log"
+run_helper --check || fail "a repaired install passes the check"
+run_helper || fail "a repaired install can be finished again"
+[[ ! -s $sudo_log ]] || fail "a repaired install needs no sudo" "$(<"$sudo_log")"
+pass "a repaired install needs no sudo"
+
+rm "$root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook"
+run_helper --check && fail "a missing repair hook fails the check"
+[[ ! -s $sudo_log && ! -e $root/etc/pacman.d/hooks/90-omarchy-1password-finish.hook ]] ||
+  fail "the check changes nothing"
+pass "the check reports a needed repair without making it"
+
+printf 'root:x:0:0::/root:/bin/bash\nnobody:x:65534:65534::/:/usr/bin/nologin\n' >"$root/etc/passwd"
+run_helper || fail "no four-digit UID users does not fail the repair"
+pass "no four-digit UID users does not fail the repair"
+
+# The install action's 1password case runs the finish step, already as root.
+mkdir -p "$tmpdir/apply/bin"
+printf '#!/bin/bash\necho "$OMARCHY_SUDO" >"%s"\n' "$tmpdir/apply.log" >"$tmpdir/apply/bin/omarchy-1password-finish-install"
+chmod +x "$tmpdir/apply/bin/omarchy-1password-finish-install"
+dispatch=$(sed -n '/^case $1 in/,/^esac/p' "$ROOT/bin/omarchy-apply-app-setup")
+OMARCHY_PATH="$tmpdir/apply" bash -euo pipefail -c "add_1password_extension() { :; }
+$dispatch" _ 1password
+[[ $(cat "$tmpdir/apply.log" 2>/dev/null) == "env" ]] || fail "1password install runs the finish helper"
+pass "1password install runs the finish helper"
 
 [[ -f $ROOT/default/libalpm/hooks/90-omarchy-1password-finish.hook ]] ||
   fail "missing packaged hook source for 1password repair"
