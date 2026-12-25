@@ -259,15 +259,11 @@ PanelWindow {
   readonly property real surfaceH: insetOverlay ? height : screenH
   readonly property var anchorMonitor: screen ? Hyprland.monitorFor(screen) : null
 
-  // The anchor's widget position in this surface's coordinates. The bar
-  // spans the output from the origin along its axis, while this surface
-  // starts after the reserved bands, so translate by the surface origin.
-  // Along the bar axis both surfaces start at the output edge; on the
-  // perpendicular axis cardOrigin uses barInset instead of this position
-  // and growOrigin clamps to the bar-facing edge, so the bar strip itself
-  // landing outside the surface (a negative coordinate) is harmless.
+  // Monitor margins inset both surfaces. A later layer can inset only the panel,
+  // so translate the bar-local anchor only where the bar extends past it.
   readonly property point anchorSurfacePos: {
-    return Qt.point(anchorScreenPos.x - originX, anchorScreenPos.y - originY)
+    return Qt.point(anchorScreenPos.x - (barW > surfaceW ? originX : 0),
+                    anchorScreenPos.y - (barH > surfaceH ? originY : 0))
   }
 
   function refreshAnchorOrigin() {
@@ -328,8 +324,6 @@ PanelWindow {
   // centering the card under the icon.
   readonly property real barThickness: !bar ? 0
     : (typeof bar.barSizeFor === "function" && screen ? bar.barSizeFor(screen.name) : bar.barSize)
-  // Bar window dimensions, only for mapping overlay coordinates into
-  // bar-window content coordinates in barPoint() below.
   readonly property real barW: anchorWindow ? anchorWindow.width : screenW
   readonly property real barH: anchorWindow ? anchorWindow.height : 0
   // Place the card in the panel surface's coordinates.

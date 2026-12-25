@@ -35,7 +35,7 @@ function panel(props) {
     anchorItem: {}, bar: {barHidden: false}, centerOnBar: false, barPos: 'top',
     screenW: 1920, screenH: 1080, width: 1920, height: 1080, insetOverlay: false,
     contentWidth: 300, contentHeight: 200, drawnHeight: 200, barThickness: 34, gap: 12, margin: 4,
-    anchorMonitor: null, anchorScreenPos: {x: 800, y: 400}, anchorW: 34, anchorH: 34,
+    barW: 1920, barH: 1080, anchorMonitor: null, anchorScreenPos: {x: 800, y: 400}, anchorW: 34, anchorH: 34,
     sectionAlign: '',
   }, props)
   root.root = root
@@ -90,6 +90,10 @@ assert(panel({...top, bar: {barHidden: true}}).cardOrigin.x === 467,
   'hidden top bar translates its widget by the left reservation')
 assert(panel({...top, bar: {barHidden: true}}).growOrigin.x === 150,
   'hidden top bar grows toward the translated widget')
+assert(panel({...top, barW: top.width}).cardOrigin.x === 667,
+  'a top bar inset with the panel already shares its horizontal origin')
+assert(panel({...top, barPos: 'left', barH: top.height}).cardOrigin.y === 317,
+  'a left bar inset with the panel already shares its vertical origin')
 assert(panel(top).cardOrigin.x === 467, 'visible top bar translates its widget by the left reservation')
 assert(panel(top).growOrigin.x === 150, 'visible top bar grows toward the translated widget')
 assert(panel(top).originX === 200 && panel(top).originY === 120,
