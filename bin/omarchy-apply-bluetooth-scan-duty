@@ -1,0 +1,88 @@
+#!/bin/bash
+
+# omarchy:summary=Lower BlueZ's LE discovery scan duty so a scan left running cannot starve Bluetooth audio
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+set -e
+
+# During discovery the kernel scans for LE devices in an 11.25 ms window every
+# 11.25 ms (0x0012/0x0012), a 100% duty cycle, for as long as any client keeps
+# a discovery session open. Chromium keeps a filtered LE discovery running for
+# the phone (hybrid) passkey option while a passkey request is pending, so a
+# sign-in page left open keeps the radio scanning, and on controllers that
+# share it between Wi-Fi and Bluetooth (seen on an Intel AX211 with BlueZ 5.88
+# and kernel 7.3) Bluetooth audio breaks up until the page is closed. A 15 ms
+# window every 60 ms (0x0018/0x0060) still finds devices and leaves the radio
+# free three quarters of the time. bluetoothd loads these keys into the
+# kernel's default system configuration when it starts.
+#
+# An explicit value for either key is someone's choice, and both are then left
+# alone: adding only the other could pair a window with a shorter interval,
+# which the controller refuses. Migrations run once per user, so replacing a
+# value would undo that choice for the whole machine every time another account
+# updates.
+
+conf=/etc/bluetooth/main.conf
+
+# --no-restart leaves the change for bluetoothd's next start instead of dropping live connections now.
+restart=true
+[[ ${1:-} == --no-restart ]] && restart=false
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+if [[ ! -f $conf ]]; then
+  [[ ${1:-} == "--check" ]] && exit 1
+  echo "No $conf to configure; skipping the Bluetooth scan duty."
+  exit 0
+fi
+
+# A header is [LE] only as written; BlueZ reads "[ LE ]" as another group.
+current=$(awk '
+  /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
+  section == "[LE]" && /^[[:space:]]*Scan(Interval|Window)Discovery[[:space:]]*=/ { print; exit }
+' "$conf")
+
+if [[ ${1:-} == "--check" ]]; then
+  [[ -n $current ]]
+elif [[ -n $current ]]; then
+  echo "The Bluetooth LE discovery scan is already set ($current); leaving it."
+else
+  echo "Lowering the Bluetooth LE discovery scan duty to a quarter."
+
+  updated=$(awk '
+    /^[[:space:]]*\[/ { section = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", section) }
+    { print }
+    section == "[LE]" && !added && /^[[:space:]]*\[/ {
+      print "ScanIntervalDiscovery=0x0060"
+      print "ScanWindowDiscovery=0x0018"
+      added = 1
+    }
+    END { if (!added) printf "\n[LE]\nScanIntervalDiscovery=0x0060\nScanWindowDiscovery=0x0018\n" }
+  ' "$conf")
+
+  # Write beside the real file and rename, so an interrupted write never
+  # truncates main.conf and a symlinked one stays a symlink.
+  target=$(readlink -f "$conf")
+  staged=$(as_root mktemp "$target.XXXXXX")
+  trap 'as_root rm -f -- "$staged"' EXIT
+  as_root tee "$staged" >/dev/null <<<"$updated"
+  as_root chmod --reference="$target" "$staged"
+  as_root chown --reference="$target" "$staged"
+  as_root mv -f "$staged" "$target"
+  trap - EXIT
+
+  # Only a running daemon needs the restart; an inactive one reads the file
+  # when it starts.
+  if $restart; then
+    as_root systemctl try-restart bluetooth.service
+  else
+    echo "It takes effect the next time Bluetooth starts, after a reboot at the latest."
+  fi
+fi
