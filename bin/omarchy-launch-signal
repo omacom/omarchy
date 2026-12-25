@@ -4,10 +4,16 @@
 
 set -e
 
-WINDOW_ADDRESS=$(hyprctl clients -j | jq -r '.[]|select((.class|test("\\bsignal\\b";"i")) or (.title|test("\\bsignal\\b";"i")))|.address' | head -n1)
+WINDOW=$(hyprctl clients -j | jq -r '.[]|select((.class|test("\\bsignal\\b";"i")) or (.title|test("\\bsignal\\b";"i")))|"\(.address) \(.floating // false)"' | head -n1)
+read -r WINDOW_ADDRESS WINDOW_FLOATING <<<"$WINDOW"
 
 if [[ -n $WINDOW_ADDRESS ]]; then
+  # Focusing doesn't raise; bring a floating window to the top so it isn't left behind on a floating
+  # workspace. Raising a tiled window would also change the order Alt + Tab walks.
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"
+  if [[ $WINDOW_FLOATING == "true" ]]; then
+    hyprctl dispatch "hl.dsp.window.alter_zorder({ mode = \"top\", window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch alterzorder "top,address:$WINDOW_ADDRESS"
+  fi
 elif [[ -x /usr/bin/signal-desktop ]]; then
   exec setsid omarchy-launch-app -- /usr/bin/signal-desktop
 else
