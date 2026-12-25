@@ -3172,8 +3172,6 @@ Item {
     // Whether a slot has held it yet. The widget is loaded only then, so it
     // knows the edge its section grows from before it has a bar.
     property bool placed: false
-    // True once teardown begins so loaders and deferred callbacks stay idle.
-    property bool destroying: false
     readonly property bool dragSource: !!owner && owner.dragSource
     // The edge it grows from, as the slot that last held it says.
     property string fixedEdge: "center"
@@ -3218,45 +3216,8 @@ Item {
       root.registerWidgetHost(host)
     }
     Component.onDestruction: {
-      unplaced.stop()
-      // Before the flag: it deactivates the loaders, which drops activeItem.
-      detachReparentedItems(activeItem)
-      destroying = true
       if (pool) pool.removeHost(host)
       root.unregisterWidgetHost(host)
-    }
-
-    function isDescendantOf(item, ancestor) {
-      var cur = item
-      var depth = 0
-      while (cur && depth < 64) {
-        if (cur === ancestor) return true
-        cur = cur.parent
-        depth++
-      }
-      return false
-    }
-
-    function detachReparentedItems(item) {
-      if (!item || !item.data) return
-      var visited = []
-      var stack = [item]
-      while (stack.length > 0) {
-        var cur = stack.pop()
-        if (!cur || visited.indexOf(cur) !== -1) continue
-        visited.push(cur)
-        if (cur !== item && cur.parent && !isDescendantOf(cur.parent, host)) {
-          cur.parent = null
-        }
-        var dataList = cur.data
-        if (!dataList) continue
-        for (var i = 0; i < dataList.length; i++) {
-          var child = dataList[i]
-          if (child && typeof child === "object" && "parent" in child) {
-            stack.push(child)
-          }
-        }
-      }
     }
 
     // Waiting in the pool, it keeps the edge it had, so a widget handed from
@@ -3278,7 +3239,7 @@ Item {
     Timer {
       id: unplaced
       interval: 0
-      onTriggered: if (!host.destroying && !host.owner) host.placed = false
+      onTriggered: if (!host.owner) host.placed = false
     }
     Connections {
       target: host.owner
@@ -3287,7 +3248,7 @@ Item {
 
     Loader {
       id: componentLoader
-      active: !host.destroying && host.placed && !host.qmlCustom && !host.registered
+      active: host.placed && !host.qmlCustom && !host.registered
       sourceComponent: host.commandCustom ? customCommandModuleComponent : emptyModuleComponent
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3300,7 +3261,7 @@ Item {
 
     Loader {
       id: registryLoader
-      active: !host.destroying && host.placed && host.registered
+      active: host.placed && host.registered
       sourceComponent: host.registered ? host.registryComponent : null
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3313,7 +3274,7 @@ Item {
 
     Loader {
       id: qmlLoader
-      active: !host.destroying && host.placed && host.qmlCustom
+      active: host.placed && host.qmlCustom
       source: host.qmlCustom ? root.customModuleSource(host.entry) : ""
       width: host.widgetWidth
       height: host.widgetHeight
@@ -3324,14 +3285,13 @@ Item {
       }
     }
 
-    onActiveItemChanged: if (!destroying) Qt.callLater(injectProps)
+    onActiveItemChanged: Qt.callLater(injectProps)
     onModuleSettingsChanged: injectProps()
     onFixedEdgeChanged: injectProps()
     onInTraySectionChanged: injectProps()
     onUnderFullscreenChanged: injectProps()
 
     function injectProps() {
-      if (destroying) return
       var target = activeItem
       if (!target) return
       // Ahead of bar: a widget can start laying itself out the moment it has
