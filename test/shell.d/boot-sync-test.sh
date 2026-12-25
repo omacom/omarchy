@@ -396,7 +396,9 @@ mark_signed snap_signed
 add_image snap_unsigned linux-omarchy 7.0
 add_snapshot "$test_tmp/top/@" 12 snap_signed
 add_snapshot "$test_tmp/top/@" 13 snap_unsigned
-run_sb_sync sync >/dev/null
+(umask 077; run_sb_sync sync) >/dev/null
+[[ $(stat -c %a "$test_tmp/store/entries") == 644 ]] ||
+  fail "Type 1 sync writes entries world-readable regardless of umask" "$(stat -c %a "$test_tmp/store/entries")"
 [[ -s $test_tmp/esp/loader/entries/omarchy-$ns-snap_signed-snapshot-12.conf ]] || fail "signed snapshot Type 1 entry published"
 [[ ! -e $test_tmp/esp/loader/entries/omarchy-$ns-snap_unsigned-snapshot-13.conf ]] || fail "unsigned snapshot omitted"
 pass "signed snapshots publish as Type 1 entries and unsigned snapshots are omitted"
@@ -984,3 +986,11 @@ sync_tight_esp >/dev/null || fail "sync runs once switch is active"
 ! grep -q '^snapshot-1	' "$test_tmp/store/entries" ||
   fail "once active, snapshot publishing returns to MAX_SNAPSHOTS" "$(cat "$test_tmp/store/entries")"
 pass "unfinished switch keeps recovery_snapshot published past MAX_SNAPSHOTS until active"
+
+# A hardened umask must not make the boot store's entries unreadable to the
+# user-run snapshot commands that parse it.
+new_machine
+(umask 077; sync_boot)
+[[ $(stat -c %a "$test_tmp/store/entries") == 644 ]] ||
+  fail "sync writes entries world-readable regardless of umask" "$(stat -c %a "$test_tmp/store/entries")"
+pass "sync publishes entries readable by the user-run snapshot commands"
