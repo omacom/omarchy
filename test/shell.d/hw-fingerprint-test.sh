@@ -7,6 +7,10 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 
+# The host's platform readers (Touch ID on a Mac) must not answer for the
+# USB fixtures.
+platform_root_copy "$ROOT/bin/omarchy-hw-fingerprint" "$tmp_dir/omarchy-hw-fingerprint" "$tmp_dir/platform"
+
 write_usb_devices() {
   rm -rf "$tmp_dir/devices"
   mkdir -p "$tmp_dir/devices"
@@ -35,7 +39,7 @@ write_usb_devices() {
 }
 
 hw_fingerprint() {
-  OMARCHY_USB_DEVICES_PATH="$tmp_dir/devices" "$ROOT/bin/omarchy-hw-fingerprint"
+  OMARCHY_USB_DEVICES_PATH="$tmp_dir/devices" "$tmp_dir/omarchy-hw-fingerprint"
 }
 
 assert_detects() {
@@ -71,7 +75,7 @@ assert_rejects "an FPC token mid-string is not detected"
 write_usb_devices '1234:5678:Goodix Fingerprint USB Device'
 assert_detects "a reader is detected by an existing product-name match"
 
-write_usb_devices '2541:fa03:Realtek USB2.0 Finger Print Bridge'
+write_usb_devices '1234:fa03:Realtek USB2.0 Finger Print Bridge'
 assert_detects "a Realtek reader is detected by its spaced Finger Print product string"
 
 write_usb_devices '2541:fa03'
