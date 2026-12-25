@@ -544,6 +544,9 @@ local function titlebars()
   hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = "csd" })
   hl.window_rule({ match = { tag = "pip" }, ["hyprbars:no_bar"] = true })
+  -- A game or launcher draws its own frame, and the game tag already names
+  -- them, so Omarchy's titlebar stays out of the way of the one they have.
+  hl.window_rule({ match = { tag = "game" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
 
