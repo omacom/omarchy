@@ -129,7 +129,10 @@ const geomChangedBody = /onGeometryReadyChanged: \{([\s\S]*?)\n  \}/.exec(overla
 const strictChangedBody = /onStrictReadyChanged: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const syncFallback = new Function('window', `with (window) { ${syncFallbackBody} }`)
 const runGeomChanged = new Function('window', `with (window) { ${geomChangedBody} }`)
-const runStrictChanged = new Function('window', `with (window) { ${strictChangedBody} }`)
+const latchQueue = []
+const latchQt = { callLater(callback) { latchQueue.push(callback) } }
+const flushLatch = () => latchQueue.splice(0).forEach((callback) => callback())
+const runStrictChanged = new Function('window', 'Qt', `with (window) { ${strictChangedBody} }`)
 let timerStarts = 0
 let timerStops = 0
 const fallbackState = {
@@ -152,7 +155,8 @@ syncFallback(fallbackState)
 assertEqual(timerStarts, 1, 'reveal fallback timer starts once surface is configured without full readiness')
 // Before geometryReady is true, strictReady stays false so focusConfirmed never
 // latches on an unconfigured surface, and readiness wobbles do not extend the deadline.
-runStrictChanged(fallbackState)
+runStrictChanged(fallbackState, latchQt)
+flushLatch()
 assert(!fallbackState.focusConfirmed, 'focusConfirmed does not latch before fullscreen geometry and scale match')
 assertEqual(timerStarts, 1, 'readiness changes do not restart an already-running fallback timer')
 fallbackState.geometryReady = true
@@ -165,8 +169,17 @@ assertEqual(fallbackState.revealFallbackReady, false, 'losing fullscreen geometr
 assertEqual(timerStarts, 2, 'losing fullscreen geometry starts a fresh reveal fallback wait')
 fallbackState.geometryReady = true
 fallbackState.strictReady = true
-runStrictChanged(fallbackState)
-assert(fallbackState.focusConfirmed, 'reaching strictReady latches focusConfirmed for this mapping')
+runStrictChanged(fallbackState, latchQt)
+assert(!fallbackState.focusConfirmed,
+  'focusConfirmed is not written inside the strictReady notification: scaleReady reads it, and Qt reports a binding loop')
+flushLatch()
+assert(fallbackState.focusConfirmed, 'reaching strictReady latches focusConfirmed for this mapping on the next turn')
+fallbackState.focusConfirmed = false
+runStrictChanged(fallbackState, latchQt)
+fallbackState.strictReady = false
+flushLatch()
+assert(!fallbackState.focusConfirmed, 'a latch queued before strictReady dropped does not confirm the mapping')
+fallbackState.strictReady = true
 assert(timerStops > stopsBeforeGeometryLoss, 'matching geometry and scale stops the reveal fallback timer')
 assertEqual(timerStarts, 2, 'matching geometry and scale does not start the reveal fallback timer')
 const stopsBeforeHide = timerStops
