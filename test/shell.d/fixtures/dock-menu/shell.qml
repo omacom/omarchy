@@ -41,7 +41,9 @@ ShellRoot {
       .map(function(id) { return { id: id, name: id, icon: "" } })
     function refreshIcons() {}
     function refreshVersions() {}
-    function sortedEntries() { return entries.map(function(e) { return { entry: e } }) }
+    function sortedEntries(query) {
+      return entries.filter(function(e) { return e.id.includes(query) }).map(function(e) { return { entry: e } })
+    }
     function iconSource() { return "" }
     function entryName(e) { return e ? e.name : "" }
     function version() { return "" }
@@ -98,6 +100,9 @@ ShellRoot {
         tc.mouseClick(menu, 2, 2, Qt.LeftButton)
         root.check(root.appGrid.menuEntry && root.appGrid.menuEntry.id === "delta" && root.launched.length === 0, "menu padding click is swallowed")
 
+        root.appGrid.select(-1)
+        root.check(!menu.visible && root.appGrid.selectedIndex === 2, "moving the selection dismisses the menu")
+        tc.mouseClick(cell3, 10, 10, Qt.RightButton)
         tc.mouseClick(cell0, 10, 10, Qt.LeftButton)
         tc.mouseClick(cell3, cell3.width / 2, cell3.height / 2, Qt.LeftButton)
         root.check(JSON.stringify(root.launched) === '["delta"]', "normal click after dismiss launches delta: " + JSON.stringify(root.launched))
@@ -115,6 +120,8 @@ ShellRoot {
 
         root.appGrid.open()
         tc.wait(300)
+        tc.mouseClick(grid.itemAtIndex(0), 10, 10, Qt.RightButton)
+        root.check(menu.visible, "app menu is open before scrolling")
         var start = grid.contentY
         var swipe = tc.touchEvent(grid)
         swipe.press(0, grid, 30, 280).commit()
@@ -123,8 +130,17 @@ ShellRoot {
           swipe.move(0, grid, 30, y).commit()
         }
         root.check(!root.appGrid.dragging && grid.contentY > start, "touch swipe over an app scrolls the grid without picking up an icon")
+        root.check(!menu.visible, "scrolling the grid dismisses the app menu")
         swipe.release(0, grid, 30, 80).commit()
         root.check(root.appGrid.opened && root.launched.length === 1, "touch swipe leaves the launcher open without launching an app")
+
+        grid.cancelFlick()
+        grid.positionViewAtBeginning()
+        grid.forceLayout()
+        tc.mouseClick(grid.itemAtIndex(0), 10, 10, Qt.RightButton)
+        root.check(menu.visible && menu.entry.id === "alpha", "reopened alpha menu")
+        root.appGrid.setFilter("b")
+        root.check(!menu.visible && grid.count === 1 && root.appGrid.apps[0].id === "beta", "search dismisses the old app's menu")
       } catch (e) {
         root.check(false, "threw: " + e)
       }

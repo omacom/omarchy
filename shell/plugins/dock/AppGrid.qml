@@ -126,6 +126,8 @@ Item {
   }
 
   function rebuild() {
+    // The menu belongs to a cell in the old grid, even if its index survives.
+    root.menuEntry = null
     root.appsStale = false
     var rows = root.appLibrary ? root.appLibrary.sortedEntries(root.filterText) : []
     root.apps = rows.map(function(row) { return row.entry })
@@ -148,6 +150,7 @@ Item {
   }
 
   function select(delta) {
+    root.menuEntry = null
     if (root.apps.length === 0) return
     root.selectedIndex = Math.max(0, Math.min(root.apps.length - 1, root.selectedIndex + delta))
     grid.positionViewAtIndex(root.selectedIndex, GridView.Contain)
@@ -336,6 +339,7 @@ Item {
             cellWidth: root.cellWidth
             cellHeight: root.cellHeight
             boundsBehavior: Flickable.StopAtBounds
+            onContentYChanged: root.menuEntry = null
 
             // Mouse wheels keep the grid's own scrolling.
             WheelHandler {
