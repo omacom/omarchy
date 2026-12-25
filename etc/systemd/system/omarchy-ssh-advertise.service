@@ -6,7 +6,11 @@ After=sshd.service avahi-daemon.service
 ConditionPathExists=/usr/bin/avahi-publish-service
 
 [Service]
-ExecStart=/usr/bin/avahi-publish-service --no-fail %H _ssh._tcp 22
+RuntimeDirectory=omarchy-ssh-advertise
+# Reading sshd's settings needs root.
+ExecStartPre=+/bin/sh -c 'port=$$(/usr/bin/sshd -T 2>/dev/null | sed -n "s/^port //Ip" | head -n1); echo "PORT=$${port:-22}" >/run/omarchy-ssh-advertise/env'
+EnvironmentFile=-/run/omarchy-ssh-advertise/env
+ExecStart=/usr/bin/avahi-publish-service --no-fail %H _ssh._tcp $PORT
 User=avahi
 Restart=on-failure
 RestartSec=5

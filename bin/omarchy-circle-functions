@@ -274,11 +274,12 @@ circle_ensure_config() {
 }
 
 # A Circle can be set up before this machine has an SSH key. Record the key once
-# there is one, so the other machines learn to accept it.
+# there is one, so the other machines learn to accept it. A host finds the key
+# that's set up for that host in ~/.ssh/config.
 circle_fill_self_key() {
   circle_ensure_config
   [[ -z $(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG") ]] || return 0
-  circle_detect_self_identity
+  circle_detect_self_identity "${1:-}"
   [[ -n $CIRCLE_SELF_PUBKEY ]] || return 0
 
   circle_jq_update \
@@ -893,6 +894,17 @@ circle_merge_roster() {
     [[ -n $ssh_host || -n $lan_host || -n $ts_ip || -n $ts_dns ]] || continue
     local route
     route=$(circle_pick_route "$via" "${ts_ip:-$ts_dns}" "$lan_host" "$ssh_host" "$ts_json")
+    # Tailscale SSH can answer with a host key of its own, which the pin refuses.
+    # Leave the local network only for a route that shows the right key.
+    if [[ $route == "tailscale" && -n $lan_host && -n $canon_hk ]] &&
+      [[ $(jq -r --arg s "$slug" '.peers[$s].via // ""' "$CIRCLE_CONFIG") != "tailscale" ]]; then
+      local scanned scan_port=$ssh_port
+      [[ $scan_port != "null" ]] || scan_port=$(jq -r --arg s "$slug" '.peers[$s].ssh_port // 22' "$CIRCLE_CONFIG")
+      scanned=$(circle_scan_host_key "${ts_ip:-$ts_dns}" "$scan_port")
+      if [[ -n $scanned && $scanned != "$canon_hk" ]] || { [[ -z $scanned ]] && circle_peer_exists "$slug"; }; then
+        route=lan
+      fi
+    fi
     # Only a tailnet we aren't on: an SSH address that works here beats it.
     local no_route=false
     if [[ $route == "tailscale" && -n $ts_json ]] && ! circle_tailscale_lookup "${ts_ip:-$ts_dns}" "$ts_json" >/dev/null; then
