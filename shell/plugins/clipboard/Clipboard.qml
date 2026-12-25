@@ -13,7 +13,6 @@ Item {
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property bool opened: false
   property string filterText: ""
-  // Resets of filterText reach the search line; its edits come back through setFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
@@ -333,10 +332,6 @@ Item {
     root.cursorActive = true
     root.selectedIndex = Math.max(0, Math.min(index, displayModel.count - 1))
     resultList.positionViewAtIndex(root.selectedIndex, ListView.Contain)
-  }
-
-  function setFilter(nextFilter) {
-    root.filterText = nextFilter
   }
 
   function disarmPointer() {
@@ -670,7 +665,7 @@ Item {
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
-            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+            onTextChanged: if (text !== root.filterText) root.filterText = text
           }
 
           Text {

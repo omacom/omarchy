@@ -25,7 +25,6 @@ Item {
   property var menuEntry: null
   property point menuPoint
   property string filterText: ""
-  // Resets of filterText reach the search line; its edits come back through setFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
@@ -151,10 +150,6 @@ Item {
     root.rebuild()
     grid.forceLayout()
     grid.contentY = Math.max(0, Math.min(position, grid.contentHeight - grid.height))
-  }
-
-  function setFilter(text) {
-    root.filterText = text
   }
 
   function select(delta) {
@@ -336,7 +331,7 @@ Item {
             color: Commons.Color.menu.text
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.heading
-            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+            onTextChanged: if (text !== root.filterText) root.filterText = text
           }
 
           Text {

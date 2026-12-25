@@ -16,7 +16,6 @@ Item {
 
   property bool opened: false
   property string filterText: ""
-  // Resets of filterText reach the search line; its edits come back through setFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
@@ -147,10 +146,6 @@ Item {
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
-  function setFilter(nextFilter) {
-    root.filterText = nextFilter
-  }
-
   function activateIndex(index) {
     if (index < 0 || index >= root.filteredEmojis.length) return
     root.applySelected(root.filteredEmojis[index].e)
@@ -263,7 +258,7 @@ Item {
             color: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
-            onTextChanged: if (text !== root.filterText) root.setFilter(text)
+            onTextChanged: if (text !== root.filterText) root.filterText = text
           }
 
           Text {

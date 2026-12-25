@@ -34,7 +34,6 @@ Item {
   property int applySerial: 0
   property string doneFile: ""
   property string filterText: ""
-  // Resets of filterText reach the search line; its edits come back through updateFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
@@ -224,10 +223,6 @@ Item {
         return
       }
     }
-  }
-
-  function updateFilter(nextFilterText) {
-    filterText = nextFilterText
   }
 
   function releaseNextDoneFile() {
@@ -1071,7 +1066,7 @@ Item {
           opacity: 0
           font.pixelSize: Style.font.title
           horizontalAlignment: TextInput.AlignHCenter
-          onTextChanged: if (text !== root.filterText) root.updateFilter(text)
+          onTextChanged: if (text !== root.filterText) root.filterText = text
         }
 
         Text {
