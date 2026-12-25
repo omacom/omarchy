@@ -114,11 +114,24 @@ done_file="$work_dir/done"
 : >"$selection_file"
 trap 'rm -rf "$work_dir"' EXIT
 
+options_json=$(jq -nc '$ARGS.positional' --args -- "${options[@]}")
+
+# Bound the exact encoded options JSON before building the shell/IPC payload.
+# Lister path-byte budgets cannot see escapes / invalid-UTF-8 expansion here.
+# ${#var} is characters under UTF-8 LC_CTYPE; count bytes in C locale.
+MAX_MENU_OPTIONS_JSON_BYTES=120000
+options_json_bytes=$(LC_ALL=C; printf '%s' "${#options_json}")
+if (( options_json_bytes > MAX_MENU_OPTIONS_JSON_BYTES )); then
+  echo "omarchy-menu-select: options payload too large (${options_json_bytes} bytes; max ${MAX_MENU_OPTIONS_JSON_BYTES})" >&2
+  exit 1
+fi
+
 payload=$(
   if (( ${#selected[@]} > 0 )); then
     printf '%s\0' "${selected[@]}"
   fi | jq -Rsc \
     --arg prompt "$prompt" \
+    --argjson options "$options_json" \
     --arg selectionFile "$selection_file" \
     --arg doneFile "$done_file" \
     --arg width "$menu_width" \
@@ -130,7 +143,7 @@ payload=$(
       {
         mode: "select",
         prompt: $prompt,
-        options: $ARGS.positional,
+        options: $options,
         multiple: $multiple,
         selected: (if length == 0 then [] else split("\u0000")[:-1] end),
         onChange: $onChange,
@@ -140,7 +153,7 @@ payload=$(
       }
       + (if ($width | length) > 0 then { width: ($width | tonumber? // 0 | trunc) } else {} end)
       + (if ($maxHeight | length) > 0 then { maxHeight: ($maxHeight | tonumber? // 0 | trunc) } else {} end)
-    ' --args -- "${options[@]}"
+    '
 )
 
 omarchy-shell shell summon omarchy.menu "$payload" >/dev/null || exit 2

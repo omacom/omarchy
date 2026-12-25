@@ -811,6 +811,52 @@ for unknown_case in \
 done
 pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
 
+# 80 options x ~1400 invalid bytes: ~112k characters after U+FFFD encode but
+# ~337k bytes. A character-length cap would reject this; byte counting must.
+cat >"$select_tmp/bin/omarchy-shell" <<'STUB'
+#!/bin/bash
+echo "omarchy-shell should not be reached for oversized options" >&2
+exit 99
+STUB
+chmod +x "$select_tmp/bin/omarchy-shell"
+
+opts=()
+i=1
+while (( i <= 80 )); do
+  name=$(python3 -c 'import sys; sys.stdout.buffer.write(b"n%03d-"%int(sys.argv[1])+b"\xff"*1400)' "$i")
+  opts+=("$name")
+  (( i += 1 ))
+done
+
+set +e
+err=$(
+  LC_ALL=C.UTF-8 PATH="$select_tmp/bin:$PATH" \
+    "$ROOT/bin/omarchy-menu-select" "Pick" "${opts[@]}" 2>&1
+)
+rc=$?
+set -e
+
+(( rc == 1 )) || fail "menu-select rejects oversized options under UTF-8 (exit $rc)" "$err"
+[[ $err == *"options payload too large"* ]] || fail "menu-select oversized error message" "$err"
+pass "menu-select rejects oversized encoded options by byte length under UTF-8"
+
+cat >"$select_tmp/bin/omarchy-shell" <<'STUB'
+#!/bin/bash
+payload="$4"
+done=$(printf '%s' "$payload" | perl -MJSON::PP=decode_json -e 'print decode_json(do { local $/; <STDIN> })->{doneFile}')
+: >"$done"
+exit 0
+STUB
+chmod +x "$select_tmp/bin/omarchy-shell"
+
+set +e
+out=$(LC_ALL=C.UTF-8 PATH="$select_tmp/bin:$PATH" "$ROOT/bin/omarchy-menu-select" "Pick" "a" "b" 2>&1)
+rc=$?
+set -e
+[[ $out != *"options payload too large"* ]] || fail "small menu should not hit byte budget" "$out"
+(( rc == 1 )) || fail "small menu empty selection exits 1" "status=$rc out=$out"
+pass "menu-select small options pass byte budget under UTF-8"
+
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo
 # for snapper's table, with no terminal to ask in.
