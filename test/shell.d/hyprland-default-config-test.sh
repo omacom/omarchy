@@ -41,6 +41,43 @@ LUA
 done
 pass "look and feel applies optional startup settings only when the running compositor supports them"
 
+env -u OMARCHY_CURSOR_ZOOM lua - <<'LUA' || fail "the zoom binding survives reloads until reset"
+package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
+local getenv = os.getenv
+local env, binds, events = {}, {}, {}
+local zoom
+
+os.getenv = function(key) return env[key] or getenv(key) end
+hl = {
+  get_config = function() return zoom end,
+  config = function(config) zoom = config.cursor.zoom_factor end,
+  env = function(key, value) env[key] = value end,
+  on = function(event, callback) events[event] = callback end,
+}
+o = {
+  bind = function(keys, _, callback) binds[keys] = callback end,
+  bind_toggle = function() end,
+}
+
+local function reload(configured_zoom)
+  zoom, binds, events = configured_zoom, {}, {}
+  dofile(os.getenv("ROOT") .. "/default/hypr/bindings/utilities.lua")
+  if events["config.reloaded"] then events["config.reloaded"]() end
+end
+
+reload(1.5)
+assert(zoom == 1.5, "configured zoom applies before the shortcut is used")
+binds["SUPER + CTRL + Z"]()
+assert(zoom == 2.5)
+reload(1.5)
+assert(zoom == 2.5, "the reload lost the active zoom")
+binds["SUPER + CTRL + ALT + Z"]()
+assert(zoom == 1)
+reload(1.5)
+assert(zoom == 1.5, "the reset left an active zoom override")
+LUA
+pass "the zoom binding survives reloads until reset"
+
 run_application_bindings() {
   local home="$1"
   local prelude="${2:-}"
