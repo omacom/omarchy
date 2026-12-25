@@ -126,6 +126,35 @@ assertEqual(
 )
 JS
 
+# Copilot allowance names are stored in English but translated when displayed;
+# provider model names that happen to end with a window stay unchanged.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const functions = ['scopedPart', 'windowModelDisplayName', 'windowDisplayTitle'].map(name => {
+  const match = source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
+  assert(match, name + ' is defined')
+  return match[0]
+}).join('\n')
+const windowDisplayTitle = new Function('Commons', functions + '\nreturn windowDisplayTitle')({
+  I18n: {
+    t(key) {
+      const translations = {
+        'agents.quotaChat': 'Localized chat',
+        'agents.quotaCompletions': 'Localized completions',
+        'agents.modelMonthly': value => `${value} per month`,
+        'agents.modelWeekly': value => `${value} per week`
+      }
+      const value = translations[key]
+      return typeof value === 'function' ? {arg: value} : value
+    }
+  }
+})
+assertEqual(windowDisplayTitle('Chat Monthly'), 'Localized chat per month', 'Chat is translated before its monthly title is assembled')
+assertEqual(windowDisplayTitle('Completions Monthly'), 'Localized completions per month', 'Completions is translated before its monthly title is assembled')
+assertEqual(windowDisplayTitle('Claude/GPT Weekly'), 'Claude/GPT per week', 'other model names are preserved')
+JS
+
 # The saved order keeps agents where they were put, including ones hidden now.
 run_node_test <<'JS'
 const fs = require('fs')

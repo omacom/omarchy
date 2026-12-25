@@ -1587,6 +1587,12 @@ Panel {
     return match ? { model: match[1], window: match[2] } : null
   }
 
+  function windowModelDisplayName(model) {
+    if (model === "Chat") return Commons.I18n.t("agents.quotaChat")
+    if (model === "Completions") return Commons.I18n.t("agents.quotaCompletions")
+    return model
+  }
+
   function displayWindows(p) {
     var windows = limitWindows(p)
     var out = []
@@ -1649,9 +1655,12 @@ Panel {
     if (value === "Spend limit") return Commons.I18n.t("agents.windowSpendLimit")
     if (value === "Limit") return Commons.I18n.t("agents.windowLimit")
     var part = scopedPart(value)
-    if (part && part.window === "Session") return Commons.I18n.t("agents.modelSession").arg(part.model)
-    if (part && part.window === "Weekly") return Commons.I18n.t("agents.modelWeekly").arg(part.model)
-    if (part && part.window === "Monthly") return Commons.I18n.t("agents.modelMonthly").arg(part.model)
+    if (part) {
+      var model = windowModelDisplayName(part.model)
+      if (part.window === "Session") return Commons.I18n.t("agents.modelSession").arg(model)
+      if (part.window === "Weekly") return Commons.I18n.t("agents.modelWeekly").arg(model)
+      if (part.window === "Monthly") return Commons.I18n.t("agents.modelMonthly").arg(model)
+    }
     return value
   }
 
