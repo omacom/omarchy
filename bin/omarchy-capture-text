@@ -6,20 +6,20 @@
 
 # Keep hyprpicker alive until after grim captures so the screenshot sees the
 # frozen overlay rather than live content shifting during teardown.
-CURSOR_WAS_INVISIBLE=""
+CURSOR_INVISIBLE_BEFORE=""
 cleanup_freeze() {
-  [[ $CURSOR_WAS_INVISIBLE == 1 ]] || hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+  [[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
   [[ -n $PID ]] && kill $PID 2>/dev/null
 }
 trap cleanup_freeze EXIT
 
-CURSOR_WAS_INVISIBLE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r 'if .int == 1 or .custom == "true" then "1" else "0" end')
-hyprctl keyword cursor:invisible true >/dev/null 2>&1 || true
+CURSOR_INVISIBLE_BEFORE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool')
+hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1 || true
 sleep 0.3
 hyprpicker -r -z >/dev/null 2>&1 &
 PID=$!
 sleep .1
-[[ $CURSOR_WAS_INVISIBLE == 1 ]] || hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+[[ $CURSOR_INVISIBLE_BEFORE != "false" ]] || hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
 SELECTION=$(slurp 2>/dev/null)
 
 [[ -z $SELECTION ]] && exit 0

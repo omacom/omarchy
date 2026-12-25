@@ -308,19 +308,20 @@ pick() {
 }
 
 FREEZE_PID=""
-CURSOR_WAS_INVISIBLE=""
+CURSOR_INVISIBLE_BEFORE=""
 
 hide_cursor_for_freeze() {
-  CURSOR_WAS_INVISIBLE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r 'if .int == 1 or .custom == "true" then "1" else "0" end')
-  hyprctl keyword cursor:invisible true >/dev/null 2>&1 || true
+  CURSOR_INVISIBLE_BEFORE=$(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool')
+  hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1 || true
   # hyprpicker's screencopy grab includes a visible software cursor. Wait for
   # the hide to present before the freeze starts.
   sleep 0.3
 }
 
 restore_cursor_after_freeze() {
-  [[ $CURSOR_WAS_INVISIBLE == 1 ]] && return
-  hyprctl keyword cursor:invisible false >/dev/null 2>&1 || true
+  # Unset when this run never froze the screen, as in fullscreen mode.
+  [[ $CURSOR_INVISIBLE_BEFORE == "false" ]] || return 0
+  hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
 }
 
 freeze_screen() {
