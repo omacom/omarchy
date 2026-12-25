@@ -678,7 +678,12 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
   var folded = index.folded
   var needle = padded(fuzzyMatch ? fuzzyMatch.foldDiacritics(query) : query).trim()
   var terms = searchTerms(needle)
+  // Rank one spelling for the whole search. Repeated words matter only if
+  // they start an actual name, as in "Duck Duck Go".
   var unrepeated = terms.join(" ")
+  if (unrepeated !== needle && !itemOrder.some(function(id) {
+    return folded[id] && searchText(folded, folded[id]).label.indexOf(needle) === 0
+  })) needle = unrepeated
   var spell = fuzzyMatch && options.fuzzy !== false ? looseSpeller(fuzzyMatch, index.words) : null
   var found = []
   var literal = false
@@ -716,7 +721,6 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = (LOOSE_TIER + spelled.gap) * SEARCH_TIER + searchScore(folded, entry, searchTerms(meant).join(" "))
     } else {
       score = searchScore(folded, entry, needle)
-      if (unrepeated !== needle) score = Math.min(score, searchScore(folded, entry, unrepeated))
     }
     // Full initials rank like a label prefix for apps and an alias for menu
     // entries. They are still abbreviations, so keep spelling alternatives.

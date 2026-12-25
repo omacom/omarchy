@@ -415,6 +415,8 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   assertDeepEqual(ids(code, 'cursor  cursor'), ids(code, 'cursor'), 'a repeated term or space changes nothing')
   assertDeepEqual([ids(code, 'steam'), ids(code, 'staek')].map(found => found.includes('apps.steak')), [false, true], 'a slip counts only when nothing matches literally')
   assertEqual(ids(code, 'duck duck go')[0], 'apps.duck', 'a name that repeats a word is still found by it')
+  const repeated = withApps(app('go', 'Duck Go'), app('duck', 'Duck Duck Go'))
+  assertEqual(ids(repeated, 'duck duck go')[0], 'apps.duck', 'an exact repeated name beats a shorter name listed first')
 
   // Usage picks between neighbours in one submenu, never between submenus.
   const remover = { 'menu:remove.gaming.steam': 1, 'menu:remove.browser.chrome': 1 }
