@@ -345,6 +345,21 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
 
 // --------------------------------------------------- Service.qml functions
 const source = fs.readFileSync(load.dir + '/Service.qml', 'utf8')
+
+{
+  let starts = 0
+  const method = source.match(/function onRawEvent\(event\) \{[^]*?\n    \}/)[0]
+  const onEvent = new Function('service', 'hyprRefresh', method + '\nreturn onRawEvent')({}, { restart() { starts++ } })
+  for (let i = 0; i < 100; i++) {
+    onEvent({name: 'windowtitlev2', data: 'a,' + i})
+    onEvent({name: 'activewindowv2', data: 'a'})
+  }
+  assert.equal(starts, 1, 'title changes do not postpone a fullscreen check')
+  onEvent({name: 'workspacev2'})
+  onEvent({name: 'activewindowv2', data: 'a'})
+  onEvent({name: 'activewindowv2', data: 'b'})
+  assert.equal(starts, 4)
+}
 // One QML function by name: its own line when that balances,
 // else up to the closing brace at its indent. QML return types are dropped.
 function fn(name, code = source) {

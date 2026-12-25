@@ -131,9 +131,20 @@ Item {
     return false
   }
 
+  // A focused window changing its title also emits activewindowv2. Keep
+  // focus changes immediate, but don't refresh fullscreen geometry for each
+  // spinner frame. Any unrelated event ends the run, including a close.
+  property string lastFocusAddress: ""
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      if (event && event.name === "activewindowv2") {
+        var address = String(event.data || "")
+        if (address && address === service.lastFocusAddress) return
+        service.lastFocusAddress = address
+      } else if (!event || (event.name !== "activewindow" && event.name !== "windowtitle" && event.name !== "windowtitlev2")) {
+        service.lastFocusAddress = ""
+      }
       switch (event.name) {
       case "urgent":
         service.raiseUrgent(String(event.data || ""))
