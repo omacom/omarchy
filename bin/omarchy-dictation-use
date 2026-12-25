@@ -30,4 +30,4 @@ fi
 temporary=$(mktemp "$config.XXXXXX")
 trap 'rm -f "$temporary"' EXIT
 printf '%s\n' "$1" > "$temporary"
-mv -f "$temporary" "$config"
+mv -fT "$temporary" "$config"
