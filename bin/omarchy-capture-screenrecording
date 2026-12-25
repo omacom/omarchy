@@ -47,6 +47,9 @@ RECORDING_FILE="$RUNTIME_DIR/omarchy-screenrecord-filename"
 REGION_FILE="$RUNTIME_DIR/omarchy-screenrecord-region"
 # The recorder's pid, so stop and status act on that process alone.
 REC_PID_FILE="$RUNTIME_DIR/omarchy-screenrecord-pid"
+# gpu-screen-recorder's control socket. gsr-cli stop saves and exits.
+# wf-recorder has no socket and still stops on SIGINT.
+GSR_SOCKET="$RUNTIME_DIR/omarchy-gsr.sock"
 # The PulseAudio module ids of a combined-audio null sink, for cleanup.
 PA_MODULES_FILE="$RUNTIME_DIR/omarchy-screenrecord-pa-modules"
 # Present while a start holds the lock; another toggle or stop then leaves
@@ -427,7 +430,9 @@ start_screenrecording() {
 
       [[ -n $audio_devices ]] && audio_args+=(-a "$audio_devices" -ac aac)
 
-      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
+      # A stale socket from a recorder that died would make this one fail to bind.
+      rm -f "$GSR_SOCKET"
+      gpu-screen-recorder "${capture_args[@]}" "${encoder_args[@]}" -k auto -f 60 -fm cfr -fallback-cpu-encoding yes -ipc "$GSR_SOCKET" -o "$filename" "${audio_args[@]}" 9>&- 2>>"$LOG_FILE" &
       pid=$!
     fi
 
@@ -483,6 +488,13 @@ select_recorder() {
 
 # Stops the recorder screenrecording_active selected.
 stop_screenrecording() {
+  # gpu-screen-recorder saves and exits when asked on its socket, and that
+  # call waits until it has. wf-recorder has no socket. A recorder that is
+  # still running gets SIGINT, then KILL.
+  if [[ -S $GSR_SOCKET ]]; then
+    gsr-cli -ipc "$GSR_SOCKET" stop >/dev/null 2>&1 || true
+  fi
+
   omarchy-capture-screenrecording-process "${RECORDER[@]}" --signal INT # SIGINT required to save video properly
 
   # Wait a maximum of 5 seconds to finish before hard killing
