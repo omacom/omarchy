@@ -48,33 +48,21 @@ if [[ -z $CIRCLE_SELF_PUBKEY ]]; then
   exit 1
 fi
 
-circle_ssh_close_all
+# The others only let the new key in once they have it, so tell them while this
+# machine still connects with the old one.
+circle_jq_update --arg pubkey "$CIRCLE_SELF_PUBKEY" --argjson now "$(date +%s)" '
+  if .self.ssh_pubkey == $pubkey then . else
+    .self.ssh_pubkey = $pubkey | .self.updated_at = ([$now, (.self.updated_at // 0) + 1] | max)
+  end
+'
+"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
 
-now=$(date +%s)
-cur_self_ts=$(jq -r '.self.updated_at // 0' "$CIRCLE_CONFIG")
-if (( now <= cur_self_ts )); then
-  now=$(( cur_self_ts + 1 ))
-fi
-
-circle_jq_update \
-  --arg pubkey "$CIRCLE_SELF_PUBKEY" \
-  --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" \
-  --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" \
-  --argjson ts "$now" \
-  '
-  .self.ssh_pubkey = $pubkey |
+circle_change --arg id_file "$CIRCLE_SELF_IDENTITY_FILE" --arg id_agent "$CIRCLE_SELF_IDENTITY_AGENT" '
   .self.identity_file = $id_file |
   .self.identity_agent = $id_agent |
-  .self.updated_at = $ts |
-  .peers |= with_entries(
-    .value.identity_file = "" |
-    .value.identity_agent = ""
-  )
-  '
-
-circle_render_ssh_config
-"$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
-circle_notify_shell
+  .peers |= map_values(.identity_file = "" | .identity_agent = "")
+'
+circle_ssh_close_all
 
 fp=$(circle_pubkey_fingerprint "$CIRCLE_SELF_PUBKEY")
 echo "Updated Circle identity for $(jq -r '.self.name' "$CIRCLE_CONFIG"):"

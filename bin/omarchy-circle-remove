@@ -38,31 +38,22 @@ if ! circle_peer_exists "$SLUG"; then
   exit 1
 fi
 
-PEER_KEY_FP=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_key_fp // ""' "$CIRCLE_CONFIG")
+circle_lock_acquire
+HOST_KEY=$(jq -r --arg s "$SLUG" '.peers[$s].host_key // ""' "$CIRCLE_CONFIG")
+PEER_KEY=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
+PEER_KEY_FP=""
+[[ -z $PEER_KEY ]] || PEER_KEY_FP=$(circle_pubkey_fingerprint "$PEER_KEY")
 AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
 
-circle_ssh_close "$SLUG"
-
-circle_lock_acquire
-"$AUTH_BIN" remove-tag --tag "circle:$SLUG"
-
-circle_known_hosts_remove "$SLUG"
-
-now=$(date +%s)
-cur_ts=$(jq -r --arg s "$SLUG" '.peers[$s].updated_at // 0' "$CIRCLE_CONFIG")
-if (( now <= cur_ts )); then
-  now=$(( cur_ts + 1 ))
-fi
-
-circle_jq_update --arg s "$SLUG" --argjson ts "$now" '
-  .peers[$s] = {removed: true, updated_at: $ts, host_key: (.peers[$s].host_key // "")}
+circle_change --arg s "$SLUG" --arg hk "$HOST_KEY" --argjson now "$(date +%s)" '
+  .removed[$hk] = ([$now, (.peers[$s].added_at | num)] | max)
 '
-
-circle_render_ssh_config
-circle_lock_release
+if grep -q " circle:${SLUG//./\\.}\$" "$HOME/.ssh/authorized_keys" 2>/dev/null; then
+  echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key is still in ~/.ssh/authorized_keys." >&2
+  echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
+  exit 1
+fi
 "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet >/dev/null 2>&1 || true
-circle_run_plugin_hooks reconcile "$SLUG"
-circle_notify_shell
 
 echo "Removed $SLUG from Circle."
 
