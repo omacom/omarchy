@@ -563,20 +563,8 @@ Item {
     }
   }
 
-  function depthFor(id) {
-    return MenuModel.depthFor(root.items, id)
-  }
-
-  function pathFor(id) {
-    return MenuModel.pathFor(root.items, id)
-  }
-
   function isDescendantOf(id, ancestorId) {
     return MenuModel.isDescendantOf(root.items, id, ancestorId)
-  }
-
-  function childCount(id) {
-    return MenuModel.childCount(root.items, root.itemOrder, id)
   }
 
   // Guarded items are hidden when their `when:` evaluates false. Static
@@ -590,26 +578,6 @@ Item {
   // truthy.
   function labelFor(entry) {
     return MenuModel.labelFor(entry, root.checkedResults, root.disabledResults)
-  }
-
-  function searchableToken(value) {
-    return MenuModel.searchableToken(value)
-  }
-
-  function leafIdFor(id) {
-    return MenuModel.leafIdFor(id)
-  }
-
-  function nameSearchText(entry) {
-    return MenuModel.nameSearchText(entry)
-  }
-
-  function termInSearchWords(term, text) {
-    return MenuModel.termInSearchWords(term, text)
-  }
-
-  function descriptionTextMatches(query, text) {
-    return MenuModel.descriptionTextMatches(query, text)
   }
 
   function searchOptions() {
