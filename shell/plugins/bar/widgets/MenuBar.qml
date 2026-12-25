@@ -31,6 +31,7 @@ BarWidget {
   // The menu that is down, by its place in the bar, or -1. With one down the
   // pointer opens the next by moving to it.
   property int openMenu: -1
+  readonly property bool marksOwnPanel: true
 
   // PopupCard's, when a click lands elsewhere or another popup opens.
   function close() {

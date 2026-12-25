@@ -50,7 +50,7 @@ saved_layouts() {
 restore_layouts() {
   local name
   mkdir -p "$LAYOUTS" || return 1
-  rm -f "$LAYOUTS"/{default,[0-9]*}.lua
+  rm -f "$LAYOUTS"/{default,[0-9]*}.lua || return 1
   while read -r name; do
     jq -j --arg name "$name" '.layouts[$name]' <<<"$1" | write "$LAYOUTS/$name.lua" || return 1
   done < <(jq -r '.layouts | keys[] | select(test("^(default|[0-9]+)$"))' <<<"$1")
@@ -164,14 +164,14 @@ cmd_off() {
   jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the overhaul is missing from $BEFORE"
 
   # Gone first, or setting the theme would leave the overhaul a second time.
-  rm -f "$ACTIVE"
+  rm -f "$ACTIVE" || fail "could not leave the overhaul, so nothing was changed"
   (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
 
   theme=$(jq -r .theme <<<"$before")
   if [[ ${1:-} != "--keep-theme" && -n $theme ]]; then
     if omarchy-theme-set "$theme"; then
       background=$(jq -r .background <<<"$before")
-      [[ ! -f $background ]] || omarchy-theme-bg-set "$background"
+      [[ ! -f $background ]] || omarchy-theme-bg-set "$background" || lost+=("wallpaper")
     else
       lost+=("theme")
     fi
@@ -184,6 +184,8 @@ cmd_off() {
 
   if (( ${#lost[@]} > 0 )); then
     [[ -z $name ]] || printf '%s\n' "$name" | write "$ACTIVE"
+    # Trying again keeps the theme that was picked, too.
+    [[ ${1:-} != "--keep-theme" ]] || jq '.theme = ""' <<<"$before" | write "$BEFORE"
     fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy overhaul off can be run again"
   fi
 

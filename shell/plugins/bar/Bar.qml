@@ -3498,7 +3498,8 @@ Item {
         readonly property int inset: Style.space(2)
 
         visible: opacity > 0
-        opacity: slot.panelOpen && !slot.dragSource ? 0.9 : 0
+        // A module that lights up what its panel hangs from needs no mark.
+        opacity: slot.panelOpen && !slot.dragSource && !(slot.activeItem && slot.activeItem.marksOwnPanel === true) ? 0.9 : 0
         color: Commons.Color.accent
         radius: Math.min(width, height) / 2
         width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent

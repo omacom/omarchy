@@ -92,6 +92,17 @@ mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
 echo an-overhaul-since-removed >"$state/overhaul"
 omarchy-overhaul off 2>/dev/null
 [[ $(desktop) == "$start" && -z $(omarchy-overhaul current) ]] || fail "leaving can be tried again, and needs nothing of the overhaul itself"
+
+omarchy-overhaul set "Omarchy 95" 2>/dev/null
+echo nord >"$state/theme.name"
+mv "$tmp/bin/omarchy-icons-set" "$tmp/icons-set"
+cp "$tmp/bin/omarchy-restart-hyprctl" "$tmp/bin/omarchy-icons-set"
+echo 'exit 1' >"$tmp/bin/omarchy-icons-set"
+! omarchy-overhaul off --keep-theme 2>/dev/null || fail "leaving for another theme says when something did not come back"
+mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
+omarchy-overhaul off 2>/dev/null
+[[ $(desktop) == "$start" && $(<"$state/theme.name") == "nord" ]] || fail "trying again keeps the theme that was picked"
+echo gruvbox >"$state/theme.name"
 pass "leaving an overhaul keeps what was there until all of it is back"
 
 omarchy-overhaul set omac-os-x 2>/dev/null

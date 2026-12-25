@@ -34,21 +34,22 @@ Item {
 
       required property int index
       required property var modelData
-      readonly property real topLine: line(root._widths.top)
-      readonly property real rightLine: line(root._widths.right)
-      readonly property real bottomLine: line(root._widths.bottom)
-      readonly property real leftLine: line(root._widths.left)
+      readonly property real topLine: edge(root._widths.top, index + 1) - edge(root._widths.top, index)
+      readonly property real rightLine: edge(root._widths.right, index + 1) - edge(root._widths.right, index)
+      readonly property real bottomLine: edge(root._widths.bottom, index + 1) - edge(root._widths.bottom, index)
+      readonly property real leftLine: edge(root._widths.left, index + 1) - edge(root._widths.left, index)
 
-      // Each ring takes its share of a side's width, and none of a side without.
-      function line(width) {
-        return width > 0 ? Math.max(1, Math.round(width / root._bevel.length)) : 0
+      // Where a ring starts on a side: the rings share its width out, so they
+      // never reach past it.
+      function edge(width, ring) {
+        return Math.round(width * ring / root._bevel.length)
       }
 
       anchors.fill: parent
-      anchors.topMargin: index * topLine
-      anchors.rightMargin: index * rightLine
-      anchors.bottomMargin: index * bottomLine
-      anchors.leftMargin: index * leftLine
+      anchors.topMargin: edge(root._widths.top, index)
+      anchors.rightMargin: edge(root._widths.right, index)
+      anchors.bottomMargin: edge(root._widths.bottom, index)
+      anchors.leftMargin: edge(root._widths.left, index)
 
       Rectangle { width: parent.width; height: ring.topLine; color: ring.modelData.light }
       Rectangle { width: ring.leftLine; height: parent.height; color: ring.modelData.light }
