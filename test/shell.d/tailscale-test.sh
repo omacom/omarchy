@@ -492,14 +492,19 @@ assert(sshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh accepts an
 assert(!sshCtx.canSsh({}), 'canSsh rejects a peer without any address')
 sshCtx.sshTo({ DNSName: 'alpha.tail32f559.ts.net.' })
 sshCtx.sshTo({ DNSName: 'ops.example.com.local', Bridge: 'example.com' })
-assertDeepEqual(
-  sshCtx.launched,
-  [
-    ['omarchy-launch-terminal', '--', 'ssh', '--', 'alpha.tail32f559.ts.net'],
-    ['omarchy-launch-terminal', '--', 'ssh', '--', 'ops.example.com.local']
-  ],
-  'sshTo launches the default terminal with ssh -- <target> for tailnet and bridged peers'
-)
+// Runs what the terminal would, with stand-ins that log their arguments.
+function runSsh(argv, status) {
+  const [launcher, separator, ...command] = argv
+  assertDeepEqual([launcher, separator], ['omarchy-launch-terminal', '--'], 'sshTo opens the default terminal')
+  const env = Object.assign({}, process.env, {
+    SSH_STATUS: String(status),
+    'BASH_FUNC_ssh%%': '() { echo "ssh $*"; return $SSH_STATUS; }',
+    'BASH_FUNC_omarchy-show-done%%': '() { echo "wait $*"; }'
+  })
+  return require('child_process').execFileSync(command[0], command.slice(1), { env, encoding: 'utf8' })
+}
+assertEqual(runSsh(sshCtx.launched[0], 0), 'ssh -- alpha.tail32f559.ts.net\n', 'an SSH session that ends closes its terminal')
+assertEqual(runSsh(sshCtx.launched[1], 255), 'ssh -- ops.example.com.local\nwait 255\n', 'a failed SSH connection keeps its terminal open')
 
 const stoppedSshCtx = makeSshCtx({ running: false })
 assert(!stoppedSshCtx.canSsh({ DNSName: 'alpha.tail32f559.ts.net' }), 'canSsh refuses primary tailnet peers while Tailscale is stopped')
