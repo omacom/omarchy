@@ -1,0 +1,10 @@
+[Unit]
+Description=Set a missing Galaxy Book4 Edge 15 Bluetooth address on %i
+BindsTo=sys-subsystem-bluetooth-devices-%i.device
+After=sys-subsystem-bluetooth-devices-%i.device
+Before=bluetooth.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-hw-galaxy-book4-edge-15-bluetooth %i
+TimeoutStartSec=20s
