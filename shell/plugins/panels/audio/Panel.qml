@@ -14,7 +14,9 @@ Panel {
   moduleName: "omarchy.audio"
   ipcTarget: "omarchy.audio"
 
-  readonly property var sink: PulseAudio.defaultSink
+  // Display state only — the last output a fresh read resolved, kept across
+  // refresh windows. The volume keys read the strict PulseAudio.defaultSink.
+  readonly property var sink: PulseAudio.displaySink
   readonly property var source: Pipewire.defaultAudioSource
   readonly property var nodes: Pipewire.nodes ? Pipewire.nodes.values : []
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []

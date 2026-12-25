@@ -440,6 +440,9 @@ Item {
   PwObjectTracker { objects: root.playbackStreams }
 
   // ------------------------------------------------------------- volume keys
+  // Strict volume target (#24541): null while a fresh read is in flight, or
+  // when the fresh default names no tracked node, so the press falls back to
+  // the script that resolves the server default at call time.
   readonly property var defaultSink: PulseAudio.defaultSink
   property double lastMuteToggle: 0
 

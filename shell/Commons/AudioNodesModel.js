@@ -128,14 +128,18 @@ function parseDefaultSinkName(text) {
 // match must not send a volume change back to the previous output.
 function defaultSinkFor(nodes, name, cachedSink) {
   if (!name) return cachedSink
-  for (var i = 0; i < nodes.length; i++) {
-    var node = nodes[i]
+  var list = nodes || []
+  for (var i = 0; i < list.length; i++) {
+    var node = list[i]
     if (node && node.isSink && !node.isStream && node.name === name) return node
   }
   return null
 }
 
-// The script resolves DSP sinks through to their physical output.
+// The script resolves DSP sinks through to their physical output. Keep these
+// prefixes in step with bin/omarchy-audio-output-sink, which reports an
+// alsa_output.* or bluez_output.* sink as its own physical output and resolves
+// anything else through the stream it feeds.
 function pickVolumeTarget(sink) {
   if (!sink || !sink.audio) return null
   var name = String(sink.name)

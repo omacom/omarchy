@@ -222,6 +222,175 @@ for (const isPlaying of [true, false]) {
 }
 JS
 
+run_node_test <<'JS'
+// The QML wiring of Commons/PulseAudio.qml (#24541): the strict target, the
+// display sink and the read state machine are extracted from the file and
+// driven with mocks, because that is where the original bug and the regression
+// risk live — not in the pure helpers above.
+const fs = require('fs')
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
+const pulse = read('shell/Commons/PulseAudio.qml')
+const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
+
+const builtIn = { name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', isSink: true, audio: {} }
+const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, audio: {} }
+const dsp = { name: 'omarchy_speaker_tuning', isSink: true, audio: {} }
+// Pipewire.nodes.values is an indexed QML list, not a JS array.
+const devices = { 0: builtIn, 1: earbuds, length: 2 }
+const pipe = (cached) => ({ nodes: { values: devices }, defaultAudioSink: cached })
+
+const sinkExpr = new Function('defaultSnapshot', 'Pipewire', 'defaultSinkName', 'Model',
+  'return (' + pulse.match(/readonly property var defaultSink: ([\s\S]*?)\n  readonly property var defaultPort/)[1] + ')')
+const resolveSink = (running, stale, name, pipewire) => sinkExpr({ running, stale }, pipewire, name, nodes)
+
+assertEqual(resolveSink(true, false, earbuds.name, pipe(builtIn)), null, 'a read in flight hands the press to the script')
+assertEqual(resolveSink(false, true, earbuds.name, pipe(builtIn)), null, 'a stale read hands the press to the script')
+assertEqual(resolveSink(false, false, earbuds.name, pipe(builtIn)), earbuds, 'the fresh default resolves to its tracked node')
+assertEqual(resolveSink(false, false, 'bluez_output.GONE.1', pipe(builtIn)), null, 'an untracked default has no target')
+assertEqual(resolveSink(false, false, '', pipe(builtIn)), builtIn, 'without a fresh read the cached sink is the target')
+assertEqual(resolveSink(false, false, '', { nodes: null, defaultAudioSink: builtIn }), builtIn, 'a missing node list keeps the cached sink')
+assertEqual(resolveSink(false, false, earbuds.name, { nodes: null, defaultAudioSink: builtIn }), null, 'a missing node list yields no target')
+assertEqual(nodes.defaultSinkFor(undefined, earbuds.name, builtIn), null, 'defaultSinkFor tolerates a missing node list')
+assertEqual(nodes.defaultSinkFor(undefined, '', builtIn), builtIn, 'defaultSinkFor keeps the cache without a node list')
+
+// The panel's display sink keeps the last resolved output across refresh
+// windows and untracked defaults; the keys stay strict on defaultSink.
+const displayExpr = new Function('defaultSink', 'resolvedSink', 'Pipewire',
+  'return (' + pulse.match(/readonly property var displaySink: (.*)/)[1] + ')')
+const remember = new Function('defaultSink', 'state',
+  pulse.match(/onDefaultSinkChanged: (.*)/)[1].replace(/\bresolvedSink\b/g, 'state.resolvedSink'))
+const displayState = { resolvedSink: null }
+const displayPipe = { defaultAudioSink: builtIn }
+remember(earbuds, displayState)
+assertEqual(displayExpr(earbuds, displayState.resolvedSink, displayPipe), earbuds, 'the display sink shows the resolved output')
+remember(null, displayState)
+assertEqual(displayExpr(null, displayState.resolvedSink, displayPipe), earbuds, 'the display sink keeps the last output while a read is in flight')
+remember(dsp, displayState)
+assertEqual(displayExpr(dsp, displayState.resolvedSink, displayPipe), dsp, 'the display sink follows a new target')
+remember(null, displayState)
+assertEqual(displayExpr(null, displayState.resolvedSink, displayPipe), dsp, 'the display sink keeps the last output for an untracked default')
+const coldState = { resolvedSink: null }
+assertEqual(displayExpr(null, coldState.resolvedSink, displayPipe), builtIn, 'with nothing resolved the display sink falls back to the cached default')
+
+// The read state machine: event triggers, coalescing and exit handling.
+const events = { running: true }
+let starts = 0
+let defaultReads = 0
+const snap = { stale: false, inFlight: false, running: false }
+const deferred = []
+const qt = { callLater: (callback) => deferred.push(callback) }
+const refreshMock = { restarts: 0, stops: 0, restart() { this.restarts++ }, stop() { this.stops++ } }
+const snapshotMock = { running: true }
+const reconnectMock = { interval: 0, starts: 0, start() { this.starts++ } }
+const host = {
+  defaultSinkName: 'old',
+  ports: null,
+  subscribedAt: 0,
+  quickExits: 0,
+  sourceChanged() {},
+  connected() {},
+  refreshDefault() { defaultReads++; refreshDefaultCounted(events, snap) }
+}
+const refreshDefaultFn = new Function('events', 'defaultSnapshot',
+  pulse.match(/function refreshDefault\(\) \{([\s\S]*?)\n  \}/)[1])
+// Counts the calls that take the start branch, not the coalescing branch, so
+// a restart over a process that still reports running is counted too.
+const refreshDefaultCounted = (ev, sn) => {
+  const wasInFlight = sn.inFlight
+  refreshDefaultFn(ev, sn)
+  if (!wasInFlight) starts++
+}
+const snapshotExited = new Function('exitCode', 'defaultSnapshot', 'root', 'events', 'Model', 'defaultSnapshotOutput', 'Qt',
+  pulse.match(/id: defaultSnapshot[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1])
+const readLine = new Function('line', 'root', 'refresh', 'defaultSink',
+  pulse.match(/onRead: function\(line\) \{([\s\S]*?)\n      \}/)[1])
+const started = new Function('root', 'refresh',
+  pulse.match(/id: events[\s\S]*?onStarted: \{([\s\S]*?)\n    \}/)[1])
+const eventsExited = new Function('root', 'refresh', 'snapshot', 'defaultSnapshot', 'reconnect',
+  pulse.match(/id: events[\s\S]*?onExited: \{([\s\S]*?)\n    \}/)[1])
+const resetState = () => {
+  snap.inFlight = false
+  snap.stale = false
+  snap.running = false
+  deferred.length = 0
+  starts = 0
+  defaultReads = 0
+  host.defaultSinkName = 'old'
+}
+
+// A server event starts the read; balousen's VM showed that
+// set-default-sink emits only that event.
+resetState()
+readLine("Event 'change' on server #1", host, refreshMock, builtIn)
+assert(snap.inFlight && snap.running && !snap.stale, 'a server event starts a fresh default read')
+assertEqual(starts, 1, 'the server event starts exactly one read')
+assertEqual(refreshMock.restarts, 0, 'a server event does not restart the ports snapshot')
+
+// An event during the read coalesces into one retry, and the retry does not
+// depend on Process.running, which still reads true while it signals exit.
+readLine("Event 'change' on server #1", host, refreshMock, builtIn)
+assert(snap.stale && snap.inFlight, 'an event during the read marks it stale without a second spawn')
+assertEqual(starts, 1, 'the coalesced event does not start a second read')
+snapshotExited(0, snap, host, events, nodes, { text: '{"default_sink_name": "earbuds"}' }, qt)
+assert(!snap.inFlight && deferred.length === 1, 'the stale read exits and schedules one retry')
+assertEqual(host.defaultSinkName, 'old', 'a stale exit does not publish its name')
+deferred.shift()()
+assert(snap.inFlight && snap.running && !snap.stale, 'the retry starts a fresh read even when the process still reports running')
+assertEqual(starts, 2, 'the coalesced event produced exactly one extra read')
+snap.running = false
+snapshotExited(0, snap, host, events, nodes, { text: '{"default_sink_name": "earbuds"}' }, qt)
+assertEqual(host.defaultSinkName, 'earbuds', 'the fresh read publishes the server default')
+assert(!snap.inFlight && !snap.stale, 'the read exits clean')
+
+// A failed read clears the fresh name, so the caller falls back to the cache.
+resetState()
+snap.inFlight = true
+snap.running = true
+snapshotExited(1, snap, host, events, nodes, { text: 'not json' }, qt)
+assertEqual(host.defaultSinkName, '', 'a failed read clears the fresh name')
+assert(!snap.inFlight && deferred.length === 0, 'the failed read exits without a retry')
+
+// A sink event retries only while no target is verified; a verified target
+// keeps ordinary volume presses free of extra spawns.
+resetState()
+const readsBefore = defaultReads
+const restartsBefore = refreshMock.restarts
+readLine("Event 'change' on sink #42", host, refreshMock, null)
+assert(snap.inFlight && defaultReads === readsBefore + 1, 'a sink event retries while no target is verified')
+snap.inFlight = false
+snap.running = false
+readLine("Event 'change' on sink #42", host, refreshMock, builtIn)
+assert(!snap.inFlight && defaultReads === readsBefore + 1, 'a sink event does not respawn while a target is verified')
+assertEqual(refreshMock.restarts, restartsBefore + 2, 'the ports snapshot still folds sink events')
+readLine("Event 'change' on card #7", host, refreshMock, null)
+assert(snap.inFlight, 'a card event retries while no target is verified')
+snap.inFlight = false
+snap.running = false
+const sourceCalls = []
+host.sourceChanged = () => sourceCalls.push(1)
+readLine("Event 'change' on source #3", host, refreshMock, null)
+assert(!snap.inFlight && sourceCalls.length === 1, 'a source event signals only the source change')
+
+// The subscription restart resets the read and reads again.
+resetState()
+snap.inFlight = true
+snap.stale = true
+snap.running = true
+host.defaultSinkName = 'earbuds'
+eventsExited(host, refreshMock, snapshotMock, snap, reconnectMock)
+assert(!snap.running && !snap.stale && !snap.inFlight, 'the subscription exit resets the read state')
+assertEqual(host.defaultSinkName, '', 'the subscription exit clears the fresh name')
+assert(refreshMock.stops > 0 && reconnectMock.starts > 0, 'the subscription exit stops the ports read and schedules the reconnect')
+started(host, refreshMock)
+assert(snap.inFlight && snap.running, 'the subscription restart reads the default again')
+
+// The strict target and the display sink stay separate at their consumers.
+const panelSrc = read('shell/plugins/panels/audio/Panel.qml')
+assert(/readonly property var sink: PulseAudio\.displaySink/.test(panelSrc), 'the panel shows the display sink')
+const serviceSrc = read('shell/plugins/services/media/Service.qml')
+assert(/readonly property var defaultSink: PulseAudio\.defaultSink/.test(serviceSrc), 'the volume keys read the strict target')
+JS
+
 require_quickshell "live audio port test"
 qml_fixture_scratch
 mkfifo "$QML_FIXTURE_TMP/home/events"
@@ -241,6 +410,10 @@ case "$*" in
     echo earbuds >"$HOME/default"
     printf "Event 'change' on server #4294967295\n" >"$HOME/events"
     ;;
+  test-default-sink)
+    echo sinkswitch >"$HOME/default"
+    printf "Event 'change' on sink #43\n" >"$HOME/events"
+    ;;
   "--format=json list sinks")
     jq -cn --arg port "$(<"$HOME/port")" '[
       {name:"analog", active_port:$port, ports:[
@@ -256,4 +429,4 @@ case "$*" in
 esac
 PACTLSCRIPT
 chmod +x "$QML_FIXTURE_TMP/bin/pactl"
-run_qml_fixture audio-ports "sink events refresh the port and server events refresh the default output" Commons
+run_qml_fixture audio-ports "sink events refresh the port, server events refresh the default, and a sink event retries while no target is verified" Commons
