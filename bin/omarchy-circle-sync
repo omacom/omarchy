@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Keep ~/Circle the same on every Circle machine
-# omarchy:subcommand=status [--json] — Show whether ~/Circle is up to date and which machines are connected
+# omarchy:subcommand=[status [--json]] — Show whether ~/Circle is up to date and which machines are connected
 # omarchy:subcommand=open — Open ~/Circle in your file manager, and get its files back if it's gone
 # omarchy:examples=omarchy circle sync | omarchy circle sync open
 
@@ -39,10 +39,6 @@ Subcommands:
   status [--json]  Show whether ~/Circle is up to date and which machines are connected
   open             Open ~/Circle in your file manager, and get its files back if it's gone
 EOT
-}
-
-has_peers() {
-  jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null
 }
 
 # Create this machine's Syncthing identity and tell the others its device ID.
@@ -105,7 +101,7 @@ sync_config() {
 
 # Make Syncthing match circle.json: running while there are other machines, and
 # with just those. Circle runs this whenever its machines change.
-cmd_reconcile() {
+cmd_reconcile() (
   local unit_src="$OMARCHY_PATH/default/systemd/user/$SYNC_SERVICE"
   local unit_dst="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$SYNC_SERVICE"
   local applied="$SYNC_HOME/applied.sha256" config checksum tmp
@@ -115,8 +111,10 @@ cmd_reconcile() {
   exec 9>"$SYNC_HOME/.lock"
   flock -x 9
 
-  if ! has_peers; then
-    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" >/dev/null 2>&1 || true
+  if ! jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null; then
+    # The unit requires config.xml, even if disabling it failed at the last removal.
+    rm -f -- "$SYNC_HOME/config.xml" "$applied"
+    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE"
     return 0
   fi
 
@@ -124,8 +122,14 @@ cmd_reconcile() {
     echo "omarchy-circle-sync: couldn't set up Syncthing, so ~/Circle isn't syncing." >&2
     return 1
   fi
-  # Only a machine that has never synced gets the folder by itself. See restore_folder.
-  compgen -G "$SYNC_HOME/index-v*" >/dev/null || install -d -m 755 "$SYNC_FOLDER" "$SYNC_FOLDER/.stfolder"
+  # Only an explicit open may restore a missing folder. Stop before dropping the
+  # index so Syncthing never sees an empty folder with its old index.
+  if [[ ${1:-} == "open" && ! -d $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
+    [[ ! -e $SYNC_FOLDER/.stfolder ]] || return 1
+    systemctl --user stop "$SYNC_SERVICE"
+    rm -rf -- "$SYNC_HOME"/index-v*
+  fi
+  compgen -G "$SYNC_HOME/index-v*" >/dev/null || mkdir -p "$SYNC_FOLDER/.stfolder"
 
   config=$(sync_config)
   checksum=$(cat "$unit_src" - <<<"$config" | sha256sum)
@@ -149,25 +153,13 @@ cmd_reconcile() {
   fi
   printf '%s\n' "$checksum" >"$applied"
   circle_notify_shell
-}
-
-# Syncthing stops when .stfolder is gone, so a ~/Circle that got deleted or isn't
-# mounted doesn't count as deleting every file on the other machines. Making it
-# again without the old index gets the files back. Syncthing has to be stopped
-# first, or it would see an empty folder.
-restore_folder() {
-  systemctl --user stop "$SYNC_SERVICE"
-  rm -rf -- "$SYNC_HOME"/index-v*
-}
+)
 
 cmd_open() {
-  circle_ensure_config
-  if has_peers && [[ ! -d $SYNC_FOLDER/.stfolder ]]; then
-    ! compgen -G "$SYNC_HOME/index-v*" >/dev/null || restore_folder
-    cmd_reconcile
-  fi
-  install -d -m 755 "$SYNC_FOLDER"
-  xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &
+  mkdir -p "$SYNC_FOLDER"
+  # Local files stay accessible even if restoring sync fails.
+  trap 'xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &' EXIT
+  [[ -d $SYNC_FOLDER/.stfolder ]] || cmd_reconcile open
 }
 
 api_get() {
@@ -176,8 +168,8 @@ api_get() {
 }
 
 cmd_status() {
-  local running=false db="{}" connections="{}" status
-  circle_ensure_config
+  local running=false db="{}" connections="{}" status config='{"peers":{}}'
+  [[ ! -s $CIRCLE_CONFIG ]] || config=$(<"$CIRCLE_CONFIG")
   if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
     running=true
     db=$(api_get "/rest/db/status?folder=circle")
@@ -198,21 +190,21 @@ cmd_status() {
         elif $state == "error" then "can\u0027t read ~/Circle"
         elif $state == "starting" then "starting…"
         elif $state == "scanning" then "scanning…"
-        elif $need == 1 then "syncing 1 file"
-        elif $need > 0 then "syncing \($need) files"
+        elif $need > 0 then "\($need) pending"
         elif $state == "idle" then "up to date"
         else "syncing…" end
       ),
       peers: [.peers | to_entries[] |
-        ($conn.connections[.value.shared.sync // ""].connected == true) as $connected |
-        {name: .key, connected: $connected, status: (if $connected then (if $state == "idle" then "synced" elif $state == "error" then "not syncing" else "syncing" end) else "connecting" end)}]
+        (.value.shared.sync | strings // "") as $id |
+        ($conn.connections[$id].connected == true) as $connected |
+        {name: .key, connected: $connected, status: (if $connected then "connected" else "not connected" end)}]
     }
-  ' "$CIRCLE_CONFIG")
+  ' <<<"$config")
 
   if [[ ${1:-} == "--json" ]]; then
     printf '%s\n' "$status"
   else
-    jq -r '"~/Circle: \(.summary)", (.peers[] | "  \(.name): \(if .connected then .status else "not connected" end)")' <<<"$status"
+    jq -r '"~/Circle: \(.summary)", (.peers[] | "  \(.name): \(.status)")' <<<"$status"
   fi
 }
 

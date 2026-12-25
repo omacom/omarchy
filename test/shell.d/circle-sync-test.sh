@@ -184,6 +184,18 @@ run_circle sync reconcile
 [[ $(run_circle sync status --json | jq -r .summary) == "starting…" ]] || fail "status doesn't say up to date before Syncthing has answered"
 pass "a removed machine can't stay connected"
 
+cat >"$test_dir/bin/curl" <<STUB
+#!/bin/bash
+case "\${!#}" in
+*/rest/db/status*) echo '{"state":"idle","needTotalItems":2}' ;;
+*/rest/system/connections) echo '{"connections":{"$peer_st_id":{"connected":true}}}' ;;
+esac
+STUB
+chmod +x "$test_dir/bin/curl"
+run_circle sync status --json | jq -e '.summary == "2 pending" and .peers[0].status == "connected"' >/dev/null ||
+  fail "a connection doesn't mean both folders are up to date"
+pass "peer status reports the connection separately from pending files"
+
 # A missing ~/Circle must stay an error until someone opens it.
 printf '#!/bin/bash\n' >"$test_dir/bin/xdg-open"
 chmod +x "$test_dir/bin/xdg-open"
@@ -201,6 +213,7 @@ pass "a missing ~/Circle never looks like deleted files"
 printf 'keep me\n' >"$HOME/Circle/hello.txt"
 run_circle remove nyc-a2 >/dev/null 2>&1
 [[ ! -e $test_dir/running ]] || fail "Sync stops with the last machine"
+[[ ! -e $st_cfg && ! -e $sync_home/applied.sha256 ]] || fail "the service can't restart with the removed machine"
 [[ -f $HOME/Circle/hello.txt ]] || fail "the files stay"
 [[ $(run_circle sync status --json | jq -r .enabled) == "false" ]] || fail "status says there's nothing to sync with"
 pass "Sync stops with the last other machine and keeps the files"
