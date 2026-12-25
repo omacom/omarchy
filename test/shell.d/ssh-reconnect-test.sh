@@ -76,15 +76,28 @@ cat >"$fake_dir/ssh" <<'EOF'
 #!/bin/bash
 [[ $1 == "-G" ]] && { echo "remotecommand none"; exit 0; }
 dir=${0%/*}
-n=$(( $(cat "$dir/count" 2>/dev/null || echo 0) + 1 ))
+n=0
+if [[ -f "$dir/count" ]]; then
+  mapfile -t _attempts <"$dir/count"
+  n=${#_attempts[@]}
+fi
+(( n += 1 ))
 read -r duration code <<<"$(sed -n "${n}p" "$dir/plan")"
 [[ -n $duration && -n $code ]] || exit 99
-printf '%s\n' "$n" >"$dir/count.tmp"
-mv -f "$dir/count.tmp" "$dir/count"
+# Append one line per attempt instead of truncating or running mv, so a
+# concurrent reader never sees a blank file and Ctrl-C never stops only mv.
+printf '1\n' >>"$dir/count"
 sleep "$duration"
 exit "$code"
 EOF
 chmod +x "$fake_dir/ssh"
+
+attempt_count() {
+  local file="$1" lines=()
+  [[ -f "$file" ]] || { echo 0; return; }
+  mapfile -t lines <"$file"
+  echo "${#lines[@]}"
+}
 
 cat >"$fake_dir/driver" <<EOF
 PATH="$fake_dir:\$PATH"
@@ -157,8 +170,8 @@ rm -f "$fake_dir/count" "$fake_dir/prompt-ready" "$fake_dir/done"
 out_ctrlc=$({
   printf 'ssh host\n'
   for _ in {1..200}; do
-    count=$(cat "$fake_dir/count" 2>/dev/null || true)
-    (( ${count:-0} >= 2 )) && break
+    count=$(attempt_count "$fake_dir/count")
+    (( count >= 2 )) && break
     command sleep 0.05
   done
   printf '\003'
@@ -183,31 +196,31 @@ out=$(cat "$fake_dir/c1/out")
 [[ $out == *"$disarm"* ]] || fail "stray terminal modes are reset after ssh exits" "$out"
 pass "stray terminal modes are reset after ssh exits"
 
-[[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c1/count") == 1 )) ||
+[[ $out == *"rc=255"* ]] && (( $(attempt_count "$fake_dir/c1/count") == 1 )) ||
   fail "fast connection failure does not reconnect" "$out"
 pass "fast connection failure does not reconnect"
 
 out=$(cat "$fake_dir/c2/out")
-[[ $out == *"Connection lost"* ]] && [[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c2/count") == 2 )) ||
+[[ $out == *"Connection lost"* ]] && [[ $out == *"rc=0"* ]] && (( $(attempt_count "$fake_dir/c2/count") == 2 )) ||
   fail "dropped session reconnects" "$out"
 pass "dropped session reconnects"
 
 out=$(cat "$fake_dir/c3/out")
-[[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c3/count") == 3 )) ||
+[[ $out == *"rc=0"* ]] && (( $(attempt_count "$fake_dir/c3/count") == 3 )) ||
   fail "reconnecting keeps retrying while the server is still down" "$out"
 pass "reconnecting keeps retrying while the server is still down"
 
 out=$(cat "$fake_dir/c4/out")
-[[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c4/count") == 1 )) ||
+[[ $out == *"rc=255"* ]] && (( $(attempt_count "$fake_dir/c4/count") == 1 )) ||
   fail "remote command exiting 255 is not replayed" "$out"
 pass "remote command exiting 255 is not replayed"
 
 out=$(cat "$fake_dir/c5/out")
-[[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c5/count") == 1 )) ||
+[[ $out == *"rc=255"* ]] && (( $(attempt_count "$fake_dir/c5/count") == 1 )) ||
   fail "redirected stdin does not reconnect" "$out"
 pass "redirected stdin does not reconnect"
 
 after_lost=${out_ctrlc##*"Connection lost"}
-[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && [[ $after_lost == *"$disarm"* ]] && (( $(cat "$fake_dir/count") == 2 )) ||
+[[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && [[ $after_lost == *"$disarm"* ]] && (( $(attempt_count "$fake_dir/count") == 2 )) ||
   fail "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes" "$out_ctrlc"
 pass "Ctrl-C during a retry attempt stops the reconnect loop and disarms terminal modes"
