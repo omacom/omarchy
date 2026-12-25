@@ -584,6 +584,7 @@ function newCapacityScope() {
       replace(properties) {
         const changed = Object.keys(properties).filter(field => n[field] !== properties[field])
         Object.assign(n, properties)
+        if (properties.hints) n.desktopEntry = properties.hints['desktop-entry'] || ''
         for (const field of changed) n[field + 'Changed'].emit()
       },
     }
@@ -595,6 +596,28 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // When two windows share a desktop entry, focus the one that responds to the click.
+  const desktop = newNotificationDesktop()
+  desktop.openWindow('org.omarchy.agent')
+  const sender = desktop.openWindow('org.omarchy.agent')
+
+  // Some apps (e.g. Ghostty) omit appName but provide desktopEntry.
+  desktop.clickNotification({ appName: '', desktopEntry: 'org.omarchy.agent' })
+  desktop.markUrgent(sender)
+  desktop.expectFocusOn(sender)
+}
+
+{ // When no window matches the sender PID, fall back to the desktop entry.
+  const desktop = newNotificationDesktop()
+  const obsidian = desktop.openWindow('md.obsidian.Obsidian', 41)
+  const notifySendPid = 42
+
+  // A script sends a reminder via notify-send and asks Obsidian to raise its window on click.
+  desktop.clickNotification({ appName: 'Daily reminder', desktopEntry: 'md.obsidian.Obsidian', senderPid: notifySendPid })
+  desktop.markUrgent(obsidian)
+  desktop.expectFocusOn(obsidian)
+}
 
 { // The sender PID identifies the right Firefox profile even when another matches the app name.
   const desktop = newNotificationDesktop()
@@ -1147,7 +1170,7 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(lasts('omarchy-action', 0, 0, true), 0)
 }
 
-{ // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.
+{ // Non-text updates refresh the snapshot too, including urgency and sender identity.
   const s = newCapacityScope()
   const n = s.fakeNotification(1, 'Unchanged text')
   s.admit(n)
@@ -1155,9 +1178,10 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   s.drainCallLater()
   assert.equal(s.toasts.get(0).urgency, 2)
   assert.equal(s.toasts.get(0).duration, 0)
-  n.replace({ hints: { 'sender-pid': 1234 } })
+  n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
+  assert.equal(s.toasts.get(0).desktopEntry, 'org.gnome.Fractal')
   assert.equal(s.toasts.count, 1)
 }
 

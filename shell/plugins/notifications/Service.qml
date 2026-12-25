@@ -1055,7 +1055,12 @@ Item {
         // Copied: the row goes with its card, before the sender answers.
         var at = rowIndexFor(key)
         var row = at >= 0 ? toasts.get(at) : {}
-        raiseFor = { pid: Number(row.senderPid || 0), source: String(row.source || ""), app: String(row.app || "") }
+        raiseFor = {
+          pid: Number(row.senderPid || 0),
+          source: String(row.source || ""),
+          app: String(row.app || ""),
+          desktopEntry: row.desktopEntry || ""
+        }
         raiseUntil = Date.now() + 3000
         return true
       }
@@ -1078,6 +1083,8 @@ Item {
     var own = pid ? openWindows().filter(function(w) { return w.pid === pid }) : []
     if (!own.length) {
       own = windowsForSource(raiseFor.source).concat(windowsForSource(raiseFor.app))
+      if (raiseFor.desktopEntry)
+        own = own.concat(openWindows().filter(function(w) { return w.wmClass === raiseFor.desktopEntry }))
     }
     for (var i = 0; i < own.length; i++) {
       if (own[i].address !== want) continue
