@@ -92,6 +92,15 @@ QtObject {
     return "'" + String(value || "").replace(/'/g, "'\\''") + "'"
   }
 
+  // Quote a string for a Lua double-quoted literal. Backslashes and quotes
+  // are escaped, and line breaks and tabs become their \n-style escapes, so
+  // a value interpolated into Lua source stays a string. Use this wherever a
+  // runtime value lands inside "..." in a Hyprland Lua expression: the
+  // surrounding shellQuote only guards the shell layer, not the Lua layer.
+  function luaQuote(value) {
+    return "\"" + String(value || "").replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t") + "\""
+  }
+
   function childEnvPrefix() {
     var prefix = [
       "env",
