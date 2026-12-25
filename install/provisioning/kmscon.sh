@@ -38,7 +38,7 @@ fi
 # (default/splash/layouts), and so does the desktop, so a password typed as
 # kmscon starts types at each of them.
 omarchy_keymap_xkb() {
-  local keymap=${1:-us} layout="" model=- variant=- options=-
+  local keymap=${1:-us} layout="" model=- variant=- options=- mac_variant
   local i moved=0 us_variant="" others="" other_variants=""
   local -a layouts variants
 
@@ -46,6 +46,9 @@ omarchy_keymap_xkb() {
     read -r layout model variant options < <(awk -v k="$keymap" '$1 == k { print $2, $3, $4, $5; exit }' /usr/share/systemd/kbd-model-map 2>/dev/null) || true
   fi
   layout=${layout:-us}
+  if mac_variant=$(omarchy_keymap_mac_variant "$keymap"); then
+    variant=$mac_variant
+  fi
 
   # omarchy_hooks.conf's list. Serbian Latin (rs with a latin variant) types
   # Latin letters, so kmscon keeps it native.
