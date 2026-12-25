@@ -8,7 +8,17 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   exit 64
 fi
 
+CIRCLE_USER_LC_ALL="${LC_ALL:-}"
 export LC_ALL=C
+
+# For apps started from here, which speak the user's own language.
+circle_restore_locale() {
+  if [[ -n $CIRCLE_USER_LC_ALL ]]; then
+    export LC_ALL="$CIRCLE_USER_LC_ALL"
+  else
+    unset LC_ALL
+  fi
+}
 
 # Always here, whatever XDG_CONFIG_HOME says. The other machines come in over SSH, which
 # doesn't know a desktop session's variables, and it's one machine either way.
@@ -19,6 +29,7 @@ CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
 CIRCLE_KNOWN_HOSTS="$CIRCLE_DIR/known_hosts"
 CIRCLE_SSH_NAMES="$CIRCLE_CONFIG_ROOT/ssh/circle.conf"
 CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
+CIRCLE_DRIVES="${XDG_RUNTIME_DIR:-/run/user/$UID}/gvfs" # where gio mount puts them
 CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-runtime}/omarchy-circle"
 
 CIRCLE_SLUG_PATTERN='^[a-z0-9][a-z0-9._-]{0,62}$'
@@ -348,7 +359,7 @@ circle_jq_update() {
 CIRCLE_JQ_DEFS='
   def num: if type == "number" and . > 0 then [floor, 99999999999] | min else 0 end;
   def shared_fields: ["host_key", "name", "named_at", "added_at", "updated_at", "ssh_pubkey", "ssh_user", "ssh_port",
-    "lan_host", "tailscale_ip", "tailscale_dns", "found_at", "shared"];
+    "lan_host", "tailscale_ip", "tailscale_dns", "found_at", "found_port", "shared"];
   def shared: with_entries(select(.key as $k | shared_fields | index($k)));
   def filled: with_entries(select(.value != null and .value != ""));
   def newer_name($a; $b): [($a.named_at | num), $a.name] > [($b.named_at | num), $b.name];
@@ -528,17 +539,24 @@ circle_choose_routes() {
     [$slug, $via, $ip, (.ssh_port // 22 | tostring), .host_key, $other, (.via | s)] | join("\u001f")
   ' "$CIRCLE_CONFIG") || return 1
 
-  local chosen="{}"
-  while IFS=$'\x1f' read -r slug via ts_host port key fallback was; do
-    [[ -n $slug ]] || continue
-    # Tailscale SSH can answer with a host key of its own, which the pin refuses.
-    # Switch to it only when it shows the right key.
-    if [[ $via == "tailscale" && $was != "tailscale" && -n $fallback ]]; then
-      scanned=$(circle_scan_host_key "$ts_host" "$port")
-      [[ $scanned == "$key" ]] || via=$fallback
-    fi
-    [[ $via == "$was" ]] || chosen=$(jq -c --arg s "$slug" --arg via "$via" '.[$s] = $via' <<<"$chosen")
-  done <<<"$routes"
+  # All at once, since the lock is held and a machine that doesn't answer takes seconds.
+  local chosen
+  chosen=$(
+    while IFS=$'\x1f' read -r slug via ts_host port key fallback was; do
+      [[ -n $slug ]] || continue
+      (
+        # Tailscale SSH can answer with a host key of its own, which the pin refuses.
+        # Switch to it only when it shows the right key.
+        if [[ $via == "tailscale" && $was != "tailscale" && -n $fallback ]]; then
+          scanned=$(circle_scan_host_key "$ts_host" "$port")
+          [[ $scanned == "$key" ]] || via=$fallback
+        fi
+        [[ $via == "$was" ]] || jq -nc --arg s "$slug" --arg via "$via" '{($s): $via}'
+      ) &
+    done <<<"$routes"
+    wait
+  )
+  chosen=$(jq -cs 'add // {}' <<<"$chosen") || return 1
 
   [[ $chosen != "{}" ]] || return 0
   circle_jq_update --argjson chosen "$chosen" '
@@ -626,11 +644,12 @@ circle_render_ssh_config() {
 
     # A connection belongs to one machine at one address, and to the key it was made
     # with. Keep them distinct within OpenSSH's Unix socket path limit.
-    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" "$id_file" "$id_agent" "$self_pubkey" | sha256sum)
-    control_path="$CIRCLE_RUNTIME_DIR/cm-${socket_id:0:40}"
+    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" "$id_file" "$id_agent" "$self_pubkey" | sha256sum | cut -c1-40)
+    control_path="$CIRCLE_RUNTIME_DIR/cm-$socket_id"
 
     {
       printf 'Host %s\n' "$slug"
+      printf '  # Connection %s\n' "$socket_id"
       printf '  HostName %s\n' "$addr"
       printf '  User %s\n' "$user"
       printf '  Port %s\n' "$port"
@@ -678,8 +697,6 @@ circle_render_ssh_config() {
     ] | join("\u001f")
   ' "$CIRCLE_CONFIG")
 
-  circle_render_ssh_names "$tmp" || { rm -f -- "$tmp"; return 1; }
-
   # A name without an entry above must not fall back to any other machine or key.
   {
     printf 'Host *\n'
@@ -688,11 +705,13 @@ circle_render_ssh_config() {
     printf '  StrictHostKeyChecking yes\n'
   } >>"$tmp" || { rm -f -- "$tmp"; return 1; }
 
+  circle_render_ssh_names "$tmp" || { rm -f -- "$tmp"; return 1; }
+
   chmod 600 "$tmp"
   if [[ -r $CIRCLE_SSH_CONFIG ]]; then
     closing=$(awk '
       $1 == "Host" { host = $2 }
-      $1 == "ControlPath" { if (NR == FNR) kept[$2] = 1; else if (!($2 in kept)) print host }
+      $2 == "Connection" { if (NR == FNR) kept[$3] = 1; else if (!($3 in kept)) print host }
     ' "$tmp" "$CIRCLE_SSH_CONFIG")
     for host in $closing; do
       circle_ssh_close "$host"
@@ -716,6 +735,10 @@ circle_ssh_close() {
   local slug="$1"
   [[ -r $CIRCLE_SSH_CONFIG ]] || return 0
   ssh -F "$CIRCLE_SSH_CONFIG" -O exit "$slug" >/dev/null 2>&1 || true
+  # Its files are mounted by name, which another machine can have from now on.
+  if ls "$CIRCLE_DRIVES" 2>/dev/null | grep -xF -- "sftp:host=$slug.circle" >/dev/null; then
+    timeout 10 gio mount --unmount --force "sftp://$slug.circle/" >/dev/null 2>&1 </dev/null || true
+  fi
 }
 
 circle_render_known_hosts() {
@@ -730,8 +753,11 @@ circle_render_known_hosts() {
 }
 
 # The circle: lines in authorized_keys as tag, key and options, separated by tabs.
-# The tag is the last word, whatever spacing or options the line has.
+# The tag is the last word, whatever spacing or options the line has. Fails when the
+# file is there but can't be read, like a symlink to a drive that isn't mounted.
 circle_authorized_entries() {
+  local file="$HOME/.ssh/authorized_keys"
+  [[ -e $file || -L $file ]] || return 0
   awk '
     /^[ \t]*#/ || NF < 3 || $NF !~ /^circle:/ || $(NF - 2) !~ /^(ssh|ecdsa|sk)-/ { next }
     {
@@ -740,6 +766,20 @@ circle_authorized_entries() {
       gsub(/^[ \t]+|[ \t]+$/, "", options)
       print $NF "\t" $(NF - 2) " " $(NF - 1) "\t" options
     }
+  ' "$file" 2>/dev/null
+}
+
+# The options every line with this key has, if none of them lets it in without any.
+circle_key_options() {
+  key="$1" awk '
+    /^[ \t]*#/ || !(at = index($0, ENVIRON["key"])) { next }
+    {
+      options = substr($0, 1, at - 1)
+      gsub(/^[ \t]+|[ \t]+$/, "", options)
+      if (options == "") { found = ""; exit }
+      if (found == "") found = options
+    }
+    END { print found }
   ' "$HOME/.ssh/authorized_keys" 2>/dev/null || true
 }
 
@@ -749,7 +789,8 @@ circle_peer_authorized() {
 }
 
 # Let in exactly the SSH keys of the current peers under circle: tags. Options
-# someone put on a line, like from= or command=, stay with the machine.
+# someone put on a line, like from= or command=, stay with the machine. Lines that
+# were deleted come back on purpose: only leaving or being removed ends a membership.
 circle_sync_authorized_keys() {
   local auth_bin="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
   local wanted have tag key options rc=0
@@ -759,12 +800,8 @@ circle_sync_authorized_keys() {
     .peers | to_entries[] | select((.value.ssh_pubkey // "") != "") |
     "circle:\(.key)\t\(.value.ssh_pubkey)\tcircle:\($had[.value.host_key // ""] // .key)"
   ' "$CIRCLE_CONFIG") || return 1
-  have=$(circle_authorized_entries)
+  have=$(circle_authorized_entries) || rc=1
 
-  while IFS= read -r tag; do
-    [[ -n $tag ]] || continue
-    cut -f1 <<<"$wanted" | grep -xF -- "$tag" >/dev/null || "$auth_bin" remove-tag --tag "$tag" >/dev/null || rc=1
-  done < <(cut -f1 <<<"$have" | sort -u)
   while IFS=$'\t' read -r tag key was; do
     [[ -n $tag ]] || continue
     [[ $(awk -F'\t' -v tag="$tag" '$1 == tag { print $2 }' <<<"$have") != "$key" ]] || continue
@@ -774,8 +811,14 @@ circle_sync_authorized_keys() {
       $1 == ENVIRON["tag"] && old == "" { old = $3 }
       END { print (known ? same : old) }
     ' <<<"$have")
+    [[ -n $options ]] || options=$(circle_key_options "$key")
     printf '%s\n' "$key" | "$auth_bin" replace-tag --tag "$tag" --options "$options" >/dev/null || rc=1
   done <<<"$wanted"
+  # Old names go last. Until then theirs can be the only line with the options.
+  while IFS= read -r tag; do
+    [[ -n $tag ]] || continue
+    cut -f1 <<<"$wanted" | grep -xF -- "$tag" >/dev/null || "$auth_bin" remove-tag --tag "$tag" >/dev/null || rc=1
+  done < <(cut -f1 <<<"$have" | sort -u)
   return "$rc"
 }
 
@@ -839,7 +882,7 @@ circle_merge_roster() {
           (.ssh_user | matches($user)) and (.ssh_pubkey // "" | . == "" or matches($key))) |
         shared |
         .named_at |= num | .added_at |= num | .updated_at |= num |
-        .ssh_port |= port |
+        .ssh_port |= port | .found_port |= port |
         reduce ("lan_host", "tailscale_ip", "tailscale_dns", "found_at") as $k (.; .[$k] |= if matches($host) then . else "" end) |
         .shared |= if type == "object" and (tojson | length) < 4096 then . else {} end],
       removed: (.removed | if type == "object" then with_entries(select((.key | matches($key)) and (.value | type) == "number") | .value |= num) else {} end)
@@ -868,13 +911,13 @@ circle_merge_roster() {
   # we use for it are ours.
   circle_change --argjson in "$raw" --argjson bad "$bad" '
     .self.host_key as $me |
+    # A machine that is out, and may not know it, has nobody to add or remove. It can still
+    # reach this one with a key it got elsewhere. Being added again comes with a newer added_at.
+    ([$in.members[], peers_by_key[$in.from] | select(.host_key? == $in.from) | .added_at | num] | max) as $from_added |
+    (if .removed[$in.from] != null and ($from_added // 0) <= .removed[$in.from] then {members: [], removed: {}} else $in end) as $in |
     .removed = (reduce ($in.removed | to_entries[]) as $r (.removed // {};
       .[$r.key] = ([.[$r.key] // 0, $r.value] | max))) |
-    # A machine that is out, and may not know it, has nobody to add. It can still reach
-    # this one with a key it got elsewhere. Being added again comes with a newer added_at.
-    ([$in.members[], peers_by_key[$in.from] | select(.host_key? == $in.from) | .added_at | num] | max) as $from_added |
-    (if ($in.from // "") != "" and .removed[$in.from] != null and ($from_added // 0) <= .removed[$in.from] then [] else $in.members end) as $members |
-    reduce ($members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
+    reduce ($in.members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
       if $m.host_key == $me then
         .self |= (take_name($m) | take_added($m))
       else
@@ -891,13 +934,27 @@ circle_merge_roster() {
   '
 }
 
+# Send a peer a roster and print the one it answers with. While Tailscale is off, a
+# machine on the same network still answers to its local name.
+circle_exchange() {
+  local slug="$1" roster="$2" lan_host port answer
+  # ssh notices a dead connection by itself, but not a command that's stuck there.
+  # A reused SSH connection cannot check the current host pin.
+  local command=(timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none)
+  if ! answer=$("${command[@]}" "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null); then
+    IFS=$'\t' read -r lan_host port < <(jq -r --arg s "$slug" '
+      .peers[$s] | select(.via == "tailscale" and .route != "tailscale" and (.lan_host // "") != "") | [.lan_host, .ssh_port // 22] | @tsv
+    ' "$CIRCLE_CONFIG") || return 1
+    answer=$("${command[@]}" -o HostName="$lan_host" -o Port="$port" "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null) || return 1
+  fi
+  printf '%s\n' "$answer"
+}
+
 # Tell a machine that one is out of the Circle, whether that's itself or another.
-# Extra arguments go to ssh.
 circle_send_removal() {
-  local slug="$1" host_key="$2" at="$3"
-  jq -nc --arg hk "$host_key" --argjson at "$at" '{version: 2, members: [], removed: {($hk): $at}}' |
-    timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none "${@:4}" \
-      "$slug" 'omarchy-circle-refresh --merge' >/dev/null 2>&1
+  local slug="$1" host_key="$2" at="$3" notice
+  notice=$(jq -c --arg hk "$host_key" --argjson at "$at" '{version: 2, from: .self.host_key, members: [], removed: {($hk): $at}}' "$CIRCLE_CONFIG") &&
+    circle_exchange "$slug" "$notice" >/dev/null
 }
 
 # Refresh every few minutes while there are other machines, or keys of removed ones
@@ -908,8 +965,10 @@ circle_update_refresh_timer() {
   fi
   local unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   if ! jq -e '(.peers // {}) != {}' "$CIRCLE_CONFIG" >/dev/null; then
-    [[ ! -e $unit_dir/omarchy-circle-refresh.timer || -n $(circle_authorized_entries) ]] ||
+    local left
+    if [[ -e $unit_dir/omarchy-circle-refresh.timer ]] && left=$(circle_authorized_entries) && [[ -z $left ]]; then
       systemctl --user disable --now omarchy-circle-refresh.timer >/dev/null 2>&1 || true
+    fi
     return 0
   fi
   local svc_src="$OMARCHY_PATH/default/systemd/user/omarchy-circle-refresh.service"

@@ -8,7 +8,7 @@ test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 
 export HOME="$test_dir/home"
-unset XDG_CONFIG_HOME XDG_STATE_HOME
+unset XDG_CONFIG_HOME XDG_STATE_HOME "${!OMARCHY_CIRCLE_@}"
 export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
@@ -429,7 +429,7 @@ jq -e '.peers["nyc-a2"].added_at == 91' "$removed_home/omarchy/circle.json" >/de
 # One that knows it's out can still start over with another machine.
 edit_circle "$removed_home/omarchy/circle.json" '.removed[.self.host_key] = .self.added_at | .peers = {}'
 MOCK_CIRCLE='{"out": 120}' OMARCHY_CIRCLE_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
-jq -e '.peers["nyc-a2"].added_at == 121' "$removed_home/omarchy/circle.json" >/dev/null ||
+jq -e '.peers["nyc-a2"].added_at == 121 and .self.added_at == 72' "$removed_home/omarchy/circle.json" >/dev/null ||
   fail "a machine that left can be in a Circle again" "$(jq -c . "$removed_home/omarchy/circle.json")"
 "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
 pass "a removed machine can't add itself back"
@@ -451,6 +451,13 @@ grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_again circle:gated" 
 sed -i 's|^\(.*\) circle:gated$|\1\tcircle:gated  |' "$real_ak"
 removal "$host_key_b" 200 | merge >/dev/null
 ! grep -q circle:gated "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
+edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
+walled_key=$(new_key walled)
+printf 'from="10.0.0.0/8" %s by-hand\n' "$walled_key" >>"$real_ak"
+roster "$(member walled "$host_key_b" 100 "{\"ssh_pubkey\": \"$walled_key\"}")" | merge >/dev/null
+grep -qxF "from=\"10.0.0.0/8\" $walled_key circle:walled" "$real_ak" || fail "a key keeps the options it had before Circle" "$(<"$real_ak")"
+removal "$host_key_b" 200 | merge >/dev/null
+sed -i '/by-hand$/{/^from=/d}' "$real_ak"
 edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
 pass "options on a key are kept, and odd spacing doesn't hide it"
 
@@ -518,6 +525,10 @@ chmod 500 "$test_dir/locked"
 timer_circle refresh >/dev/null 2>&1 || fail "refresh works while the key can't be taken out"
 ! grep -q disable "$test_dir/systemctl.log" || fail "the timer stays while a removed machine's key is still let in"
 chmod 700 "$test_dir/locked"
+mv "$test_dir/locked/authorized_keys" "$test_dir/locked/away"
+timer_circle refresh >/dev/null 2>&1
+! grep -q disable "$test_dir/systemctl.log" || fail "the timer stays while authorized_keys can't be read"
+mv "$test_dir/locked/away" "$test_dir/locked/authorized_keys"
 timer_circle refresh
 roster "$(member timed "$quick_key" 5 '{"added_at": 99999999999}')" | timer_circle refresh --merge >/dev/null
 chmod 500 "$test_dir/locked"
@@ -734,12 +745,18 @@ printf 'Host other\n  User someone\n' >"$test_dir/ring/ada/.ssh/config"
 route=$(PATH=/usr/bin ssh -F "$test_dir/ring/ada/.config/omarchy/ssh/circle.conf" -G bob.circle)
 [[ $route == *$'\nhostkeyalias circle-bob\n'* && $route == *$'\nstricthostkeychecking true\n'* && $route == *"/ring/ada/.ssh/id_ed25519"* ]] ||
   fail "ssh knows the machine by its Circle name" "$route"
+route=$(PATH=/usr/bin ssh -F "$test_dir/ring/ada/.config/omarchy/ssh/circle.conf" -G nobody.circle)
+[[ $route == *$'\nstricthostkeychecking true\n'* && $route == *$'\nuserknownhostsfile '"$test_dir/ring/ada/"* ]] ||
+  fail "a Circle name that leads nowhere is held to the Circle's own pins" "$route"
 pass "a machine's terminal, screen and files open under its Circle name"
 
 # Without Tailscale, machines on one network keep each other up to date.
 edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "tailscale", tailscale_ip: "100.64.0.9", lan_host: "bob.local"}'
 touch "$test_dir/ring/bob/lan-only"
+mkdir -p "$test_dir/ring/ada/run/gvfs/sftp:host=bob.circle"
+printf '#!/bin/bash\necho "$*" >>"%s"\n' "$test_dir/gio.log" >"$test_dir/ring-bin/gio"
 out=$(on ada refresh 2>&1)
+grep -q "unmount.*sftp://bob.circle/" "$test_dir/gio.log" || fail "files mounted from where the machine was before are let go"
 [[ $out == *"bob: synced"* ]] || fail "a machine is reached by its local name while Tailscale is off" "$out"
 [[ $(jq -r '.peers.bob.via' "$(ring_cfg ada)") == "tailscale" ]] || fail "the Tailscale route is kept for later"
 rm "$test_dir/ring/bob/lan-only"
@@ -763,6 +780,8 @@ ada_cfg=$(ring_cfg ada)
 edit_circle "$ada_cfg" --arg gone "$gone_key" '.removed[$gone] = 50'
 jq --arg gone "$gone_key" '.from = $gone' < <(roster "$(member extra "$extra_key" 5)" "$(member gone "$gone_key" 5)") | on ada refresh --merge >/dev/null
 [[ $(ring_peers ada) != *extra* ]] || fail "a removed machine can't add others" "$(ring_peers ada)"
+removal "$(jq -r .self.host_key "$(ring_cfg cleo)")" 99 | jq --arg gone "$gone_key" '.from = $gone' | on ada refresh --merge >/dev/null
+[[ $(ring_peers ada) == *cleo* ]] || fail "a removed machine can't remove others" "$(ring_peers ada)"
 jq --arg gone "$gone_key" '.from = $gone' < <(roster "$(member extra "$extra_key" 5)" "$(member gone "$gone_key" 5 '{"added_at": 51}')") | on ada refresh --merge >/dev/null
 [[ $(ring_peers ada) == *extra*gone* ]] || fail "one that was added again can" "$(ring_peers ada)"
 edit_circle "$ada_cfg" --arg gone "$gone_key" --arg extra "$extra_key" '.removed[$gone] = 60 | .removed[$extra] = 60'
@@ -770,19 +789,22 @@ on ada refresh >/dev/null 2>&1
 
 # One without an address of its own is tried where the machine that added it found it.
 cp "$test_dir/ring-bin/ssh-keyscan" "$test_dir/ring-bin/ssh-keyscan.away" 2>/dev/null || true
-printf '#!/bin/bash\n[[ ${!#} != "192.168.1.90" ]] || echo "${!#} %s"\n' "$(jq -r .self.host_key "$(ring_cfg cleo)")" >"$test_dir/ring-bin/ssh-keyscan"
+printf '#!/bin/bash\n[[ "$*" != *"-p 2222 "*" 192.168.1.90" ]] || echo "${!#} %s"\n' "$(jq -r .self.host_key "$(ring_cfg cleo)")" >"$test_dir/ring-bin/ssh-keyscan"
 chmod +x "$test_dir/ring-bin/ssh-keyscan"
-edit_circle "$(ring_cfg ada)" '.peers.cleo |= (del(.lan_host, .tailscale_ip, .ssh_host) | .found_at = "192.168.1.90")'
+edit_circle "$(ring_cfg ada)" '.peers.cleo |= (del(.lan_host, .tailscale_ip, .ssh_host) | .found_at = "192.168.1.90" | .found_port = 2222)'
 touch "$test_dir/ring/cleo/moved"
 out=$(on ada refresh 2>&1)
-[[ $out == *"cleo: synced"* && $(jq -r '.peers.cleo | [.via, .ssh_host] | join(" ")' "$(ring_cfg ada)") == "ssh 192.168.1.90" ]] ||
+[[ $out == *"cleo: synced"* && $(jq -r '.peers.cleo | [.via, .ssh_host, .ssh_host_port] | join(" ")' "$(ring_cfg ada)") == "ssh 192.168.1.90 2222" ]] ||
   fail "a machine is found where another one added it" "$out $(jq -c .peers.cleo "$(ring_cfg ada)")"
 rm "$test_dir/ring/cleo/moved" "$test_dir/ring-bin/ssh-keyscan"
 [[ ! -e $test_dir/ring-bin/ssh-keyscan.away ]] || mv "$test_dir/ring-bin/ssh-keyscan.away" "$test_dir/ring-bin/ssh-keyscan"
 pass "machines that left add nobody, and ones without an address are found"
 
 # A machine that's removed lets go as well, unless it's off.
+edit_circle "$(ring_cfg ada)" '.peers.cleo |= del(.ssh_host, .found_at) + {via: "tailscale", tailscale_ip: "100.64.0.10", lan_host: "cleo.local"}'
+touch "$test_dir/ring/cleo/lan-only"
 on ada remove cleo >/dev/null 2>&1
+rm "$test_dir/ring/cleo/lan-only"
 [[ $(ring_peers cleo) == "[]" && -z $(ring_keys cleo) ]] || fail "a removed machine lets nobody in" "$(ring_keys cleo)"
 roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg ada)")" "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg cleo)")" | on cleo refresh --merge >/dev/null
 [[ $(ring_peers cleo) == '["ada"]' ]] || fail "adding it again brings it back" "$(ring_peers cleo)"

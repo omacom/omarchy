@@ -46,9 +46,9 @@ done
 
 circle_change --arg hk "$HOST_KEY" --argjson at "$LEFT_AT" '.removed[$hk] = $at'
 circle_update_refresh_timer
-if [[ -n $(circle_authorized_entries) ]]; then
-  echo "omarchy-circle-leave: this machine is out of the Circle, but the others' SSH keys are still in ~/.ssh/authorized_keys." >&2
-  echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
+if ! entries=$(circle_authorized_entries) || [[ -n $entries ]]; then
+  echo "omarchy-circle-leave: this machine is out of the Circle, but the others' SSH keys could still be in ~/.ssh/authorized_keys." >&2
+  echo "Check that the file can be read and written, then run 'omarchy circle refresh'." >&2
   exit 1
 fi
 
