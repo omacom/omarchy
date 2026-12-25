@@ -42,6 +42,17 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+const panelEligibleFor = new Function('defaultAgent', 'presentDefaultCommand', 'defaultHarnessFor',
+  ['providerHasSubscription', 'isDefaultHarness', 'panelEligible']
+    .map(name => mainSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n') + '\nreturn panelEligible')
+const hermesLocal = { providerId: 'hermes', ready: false, limits: [], accounts: [], tierLabel: '' }
+const directHarness = p => ({ hermes: 'hermes', cursor: 'cursor-agent', claude: 'claude' })[p.providerId] || ''
+assertEqual(panelEligibleFor('hermes', 'hermes', directHarness)(hermesLocal), true, 'the launchable default appears even without billed usage')
+assertEqual(panelEligibleFor('hermes', '', directHarness)(hermesLocal), false, 'an unavailable default gets no empty row')
+assertEqual(panelEligibleFor('claude', 'claude', directHarness)(hermesLocal), false, 'an unmetered non-default stays off the panel')
+assertEqual(panelEligibleFor('local', 'local', directHarness)({ ...hermesLocal, providerId: 'local', totalPrompts: 1 }), false, 'only the individual local models get rows')
+assertEqual(panelEligibleFor('cursor-agent', 'cursor-agent', directHarness)({ ...hermesLocal, providerId: 'cursor' }), true, 'the default uses the provider’s launcher command')
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {

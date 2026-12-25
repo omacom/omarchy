@@ -12,6 +12,7 @@ Item {
   visible: false
 
   property var settings: ({})
+  required property var defaultHarnessFor
 
   readonly property string home: Quickshell.env("HOME") || ""
   readonly property string usageDir: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/usage"
@@ -216,10 +217,7 @@ Item {
 
   // ------------------------------------------------------------- providers
 
-  // An agent earns a place in the bar and the panel by being switched on in
-  // settings and having actually produced numbers — locally or on a synced
-  // device. With nothing to show, the whole module collapses out of the bar
-  // rather than sitting there dimmed.
+  // Keep enabled providers with usage or a meter, plus the launchable default.
   property var enabledProviders: {
     var rev = dataRevision
     var syncRev = syncRevision
@@ -232,7 +230,7 @@ Item {
       localIds[id] = true
       if (!providerEnabled(id)) continue
       var display = displayProvider(record)
-      if (providerHasData(display)) result.push(display)
+      if (providerHasData(display) || isDefaultHarness(display)) result.push(display)
     }
     // An agent that only ever ran on another machine has no local record, but
     // its synced numbers still deserve a tab. Rate limits stay blank — they
@@ -247,14 +245,18 @@ Item {
     return orderedProviders(result)
   }
 
-  // The panel gives a section only to an agent with a subscription to show:
-  // limits, a balance, spend, a plan, or accounts. Local history alone still counts
-  // toward the summary, but would leave an empty section.
-  readonly property var subscribedProviders: enabledProviders.filter(providerHasSubscription)
-
   function providerHasSubscription(p) {
     return (p.limits && p.limits.length > 0) || (p.accounts && p.accounts.length > 0)
       || !!p.balance || !!p.spend || p.tierLabel !== ""
+  }
+
+  function panelEligible(p) {
+    return providerHasSubscription(p) || isDefaultHarness(p)
+  }
+
+  function isDefaultHarness(p) {
+    var harness = defaultHarnessFor(p)
+    return harness !== "" && harness === defaultAgent && harness === presentDefaultCommand
   }
 
   // ----------------------------------------------------------------- order
@@ -265,7 +267,8 @@ Item {
   readonly property string orderPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/order.json"
   property var providerOrder: []
 
-  readonly property var panelProviders: orderedProviders(accountLines(subscribedProviders).concat(localModelLines.filter(localModelAdded)))
+  readonly property var panelProviders: orderedProviders(
+    accountLines(enabledProviders.filter(panelEligible)).concat(localModelLines.filter(localModelAdded)))
 
   // A line for each coding model set up here or running on a paired
   // machine, built by the panel from the local models service.
@@ -400,6 +403,24 @@ Item {
   // The default agent, as `omarchy default agent` keeps it: a harness id, or
   // "local" for the local model. Empty until one is chosen.
   property string defaultAgent: ""
+  property string presentDefaultCommand: ""
+
+  function checkDefaultCommand() {
+    if (defaultCommandCheck.running || defaultAgent === "" || defaultAgent === "local") return
+    defaultCommandCheck.agent = defaultAgent
+    defaultCommandCheck.running = true
+  }
+
+  Process {
+    id: defaultCommandCheck
+    property string agent: ""
+    // Collector readiness describes metering, so check whether the launcher can find the command.
+    command: ["omarchy-cmd-present", agent]
+    onExited: function(exitCode) {
+      if (agent === root.defaultAgent) root.presentDefaultCommand = exitCode === 0 ? agent : ""
+      else Qt.callLater(root.checkDefaultCommand)
+    }
+  }
 
   // The default and the local model pin, read again after they're written.
   function reloadDefaults() {
@@ -412,7 +433,10 @@ Item {
     path: root.home + "/.config/omarchy/defaults/agent"
     watchChanges: true
     printErrors: false
-    onLoaded: root.defaultAgent = text().trim()
+    onLoaded: {
+      root.defaultAgent = text().trim()
+      root.checkDefaultCommand()
+    }
     onLoadFailed: root.defaultAgent = ""
     onFileChanged: reload()
   }
