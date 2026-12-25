@@ -229,14 +229,39 @@ def listed(data, key):
   return data.get(key) is None or isinstance(data[key], list)
 
 
-# The Gemini group's 5-hour and weekly buckets are the plan's own limits; the
-# other groups (Claude and GPT models) are scoped allowances, shown once
-# they have been touched. An answer that lists its buckets without groups
-# lists the Gemini ones. One without a Gemini group never lets those other
-# groups stand in for Gemini. An answer of
-# another shape (not an object, an error, groups or the Gemini buckets that
-# aren't a list) is None, a failed check rather than a plan without quotas;
-# another group's buckets of the wrong shape skip that group.
+def bucket_window(bucket):
+  window = str(bucket.get("window") or "").lower()
+  bucket_id = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
+  name = str(bucket.get("displayName") or bucket.get("name") or "").lower()
+  if window == "5h" or "5h" in bucket_id or "five" in name or "session" in name:
+    return "Session"
+  if window == "weekly" or "weekly" in bucket_id or "week" in name:
+    return "Weekly"
+  if window == "monthly" or "monthly" in bucket_id or "month" in name:
+    return "Monthly"
+  return ""
+
+
+def short_group_name(group):
+  group_name = str(group.get("displayName") or group.get("name") or "").strip()
+  if "claude" in group_name.lower():
+    return "Claude & GPT"
+  cleaned = re.sub(r"\s+models?$", "", group_name, flags=re.IGNORECASE).strip()
+  cleaned = re.sub(r"[\x00-\x1f\x7f<>]+", "", cleaned)[:40].strip()
+  return cleaned or "3rd party"
+
+
+# The Gemini group's 5-hour and weekly buckets and any 3rd-party groups
+# (Claude and GPT models) are independent quota pools with their own reset
+# clocks. When 3rd-party buckets are present alongside Gemini's, tag each pool
+# with its `group` so the panel renders them in aligned sections with a subtle
+# subheader instead of hiding untouched pools or collapsing them into ticks on
+# Gemini's bars. An answer that lists its buckets without groups lists the
+# Gemini ones. One without a Gemini group never lets those other groups stand
+# in for Gemini. An answer of another shape (not an object, an error, groups
+# or the Gemini buckets that aren't a list) is None, a failed check rather
+# than a plan without quotas; another group's buckets of the wrong shape skip
+# that group.
 def extract_limits(data):
   if not isinstance(data, dict) or "error" in data or not listed(data, "groups") or not listed(data, "buckets"):
     return None
@@ -249,33 +274,61 @@ def extract_limits(data):
   if gemini and not listed(gemini, "buckets"):
     return None
 
-  limits = []
-  session = weekly = None
+  gemini_session = gemini_weekly = None
   for bucket in (gemini or {}).get("buckets") or []:
     if not isinstance(bucket, dict) or used(bucket) is None:
       continue
-    window = str(bucket.get("window") or "").lower()
-    bucket_id = str(bucket.get("bucketId") or bucket.get("id") or "").lower()
-    name = str(bucket.get("displayName") or bucket.get("name") or "").lower()
-    if window == "5h" or "5h" in bucket_id or "five" in name:
-      session = bucket
-    elif window == "weekly" or "weekly" in bucket_id or "week" in name:
-      weekly = bucket
-  if session:
-    limits.append({"label": "Session (5-hour)", "title": "Session", "percent": used(session), "resetsAt": reset_of(session)})
-  if weekly:
-    limits.append({"label": "Weekly (7-day)", "title": "Weekly", "percent": used(weekly), "resetsAt": reset_of(weekly)})
+    kind = bucket_window(bucket)
+    if kind == "Session":
+      gemini_session = bucket
+    elif kind == "Weekly":
+      gemini_weekly = bucket
 
+  other_limits = []
   for group in groups:
     if group is gemini:
       continue
-    group_name = str(group.get("displayName") or group.get("name") or "").strip()
-    short = "Claude/GPT" if "claude" in group_name.lower() else (group_name or "3P")
+    short = short_group_name(group)
     buckets = group.get("buckets")
-    for bucket in buckets if isinstance(buckets, list) else []:
-      if isinstance(bucket, dict) and (used(bucket) or 0) > 0:
-        title = f"{short} {'Weekly' if 'week' in str(bucket.get('window') or '').lower() else 'Session'}"
-        limits.append({"label": title, "title": title, "percent": used(bucket), "resetsAt": reset_of(bucket)})
+    if not isinstance(buckets, list):
+      continue
+    group_session = group_weekly = None
+    extras = []
+    for bucket in buckets:
+      if not isinstance(bucket, dict) or used(bucket) is None:
+        continue
+      kind = bucket_window(bucket)
+      if kind == "Session":
+        group_session = bucket
+      elif kind == "Weekly":
+        group_weekly = bucket
+      else:
+        extras.append((kind or "Session", bucket))
+    for kind, bucket in [("Session", group_session), ("Weekly", group_weekly), *extras]:
+      if bucket is None:
+        continue
+      title = f"{short} {kind}"
+      other_limits.append({
+        "label": title,
+        "title": title,
+        "group": short,
+        "secondary": True,
+        "percent": used(bucket),
+        "resetsAt": reset_of(bucket),
+      })
+
+  limits = []
+  if gemini_session:
+    if other_limits:
+      limits.append({"label": "Gemini Session", "title": "Gemini Session", "group": "Gemini", "percent": used(gemini_session), "resetsAt": reset_of(gemini_session)})
+    else:
+      limits.append({"label": "Session (5-hour)", "title": "Session", "percent": used(gemini_session), "resetsAt": reset_of(gemini_session)})
+  if gemini_weekly:
+    if other_limits:
+      limits.append({"label": "Gemini Weekly", "title": "Gemini Weekly", "group": "Gemini", "percent": used(gemini_weekly), "resetsAt": reset_of(gemini_weekly)})
+    else:
+      limits.append({"label": "Weekly (7-day)", "title": "Weekly", "percent": used(gemini_weekly), "resetsAt": reset_of(gemini_weekly)})
+  limits.extend(other_limits)
   return limits
 
 

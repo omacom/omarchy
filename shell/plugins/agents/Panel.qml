@@ -1555,15 +1555,26 @@ Panel {
   // A collector that already knows which window a limit belongs to says so,
   // and that beats reading it back out of the label: a model-scoped limit is
   // titled after its model, and a name like "Opus 5 (1M context)" would parse
-  // as a one-minute window.
-  function limitWindow(label, percent, resetAt, title) {
+  // as a one-minute window. Independent quota pools (such as Antigravity's
+  // Gemini vs Claude & GPT pools) carry a `group` so each pool keeps its own
+  // rows under a compact subheader instead of crowding the label column.
+  function limitWindow(label, percent, resetAt, title, group, secondary) {
     var reset = new Date(String(resetAt || "")).getTime()
     var expired = isFinite(reset) && reset <= root.nowMs
-    return {
-      title: String(title || "") !== "" ? String(title) : windowTitle(label),
+    var resolvedTitle = String(title || "") !== "" ? String(title) : windowTitle(label)
+    var entry = {
+      title: resolvedTitle,
       percent: expired ? 0 : Number(percent),
       resetAt: expired ? "" : String(resetAt || "")
     }
+    var resolvedGroup = String(group || "").trim()
+    if (resolvedGroup !== "") {
+      entry.group = resolvedGroup
+      var part = scopedPart(resolvedTitle)
+      entry.rowTitle = part ? part.window : resolvedTitle
+    }
+    if (secondary === true) entry.secondary = true
+    return entry
   }
 
   function limitWindows(p) {
@@ -1573,7 +1584,7 @@ Panel {
     for (var i = 0; i < list.length; i++) {
       var entry = list[i] || {}
       var percent = Number(entry.percent)
-      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title))
+      if (percent >= 0) out.push(limitWindow(entry.label, percent, entry.resetsAt, entry.title, entry.group, entry.secondary))
     }
     return out
   }
@@ -1581,7 +1592,7 @@ Panel {
   // A model-scoped window ("Fable Weekly") is its own allowance, but it runs
   // on the same clock as the window it's named for, so it's shown attached to
   // that row rather than as a row of its own. One with nothing to attach to
-  // still gets its own row.
+  // still gets its own row. Grouped pools stay standalone in their own order.
   function scopedPart(title) {
     var match = String(title || "").match(/^(.+) (Session|Weekly|Monthly)$/)
     return match ? { model: match[1], window: match[2] } : null
@@ -1592,12 +1603,14 @@ Panel {
     var out = []
     var byTitle = {}
     for (var i = 0; i < windows.length; i++) {
-      if (scopedPart(windows[i].title)) continue
-      windows[i].scoped = []
-      out.push(windows[i])
-      byTitle[windows[i].title] = windows[i]
+      if (windows[i].group || !scopedPart(windows[i].title)) {
+        windows[i].scoped = []
+        out.push(windows[i])
+        if (!windows[i].group) byTitle[windows[i].title] = windows[i]
+      }
     }
     for (var j = 0; j < windows.length; j++) {
+      if (windows[j].group) continue
       var part = scopedPart(windows[j].title)
       if (!part) continue
       var base = byTitle[part.window]
@@ -1611,16 +1624,21 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left: the fullest of the rows,
-  // since that stops the next prompt. A model-scoped allowance only stops that
-  // model, so it rides its row without deciding.
+  // The window that decides how much room is left: the fullest of the primary
+  // rows, since that stops the next prompt. A model-scoped allowance or a
+  // secondary quota pool (such as Antigravity's Claude & GPT) only stops those
+  // models, so it never lights the bar alarm while primary quota remains. If a
+  // provider only reports secondary rows, those decide.
   function bindingWindow(p) {
     var windows = displayWindows(p)
-    var best = null
+    var primary = null
+    var fallback = null
     for (var i = 0; i < windows.length; i++) {
-      if (!best || windows[i].percent > best.percent) best = windows[i]
+      if (!fallback || windows[i].percent > fallback.percent) fallback = windows[i]
+      if (windows[i].secondary === true) continue
+      if (!primary || windows[i].percent > primary.percent) primary = windows[i]
     }
-    return best
+    return primary || fallback
   }
 
   function resetMsFor(w) {
@@ -3513,14 +3531,44 @@ Panel {
       Repeater {
         model: section.windows
 
-        CompactLimit {
+        Column {
           required property var modelData
           required property int index
+          readonly property string groupName: String(modelData.group || "")
+          readonly property string prevGroup: index > 0 ? String(section.windows[index - 1].group || "") : ""
+          readonly property bool groupStarts: groupName !== "" && groupName !== prevGroup
+          readonly property bool showGroupLabel: groupStarts
+            && (index > 0 || !section.provider || groupName.toLowerCase() !== String(section.provider.providerName || "").toLowerCase())
           width: section.width
-          window: modelData
-          note: index === 0 && section.noteInRow ? section.provider : null
-          stale: !!section.provider && section.provider.limitsStale === true
-          fetchedAt: section.provider ? Number(section.provider.limitsFetchedAt || 0) : 0
+          spacing: Style.space(8)
+
+          Item {
+            visible: showGroupLabel
+            width: parent.width
+            implicitHeight: groupLabel.implicitHeight + (index > 0 ? Style.space(4) : 0)
+
+            Text {
+              id: groupLabel
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.bottom: parent.bottom
+              horizontalAlignment: Text.AlignLeft
+              textFormat: Text.PlainText
+              text: groupName
+              color: root.dim
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+            }
+          }
+
+          CompactLimit {
+            width: section.width
+            window: modelData
+            note: index === 0 && section.noteInRow ? section.provider : null
+            stale: !!section.provider && section.provider.limitsStale === true
+            fetchedAt: section.provider ? Number(section.provider.limitsFetchedAt || 0) : 0
+          }
         }
       }
 
@@ -3915,9 +3963,11 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
-      width: parent.width * root.labelColumnRatio
+      anchors.left: parent.left
+      width: Math.max(0, parent.width * root.labelColumnRatio - Style.space(12))
       anchors.verticalCenter: parent.verticalCenter
-      text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
+      horizontalAlignment: Text.AlignLeft
+      text: compact.window ? root.windowDisplayTitle(compact.window.rowTitle || compact.window.title) : ""
       color: root.foreground
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
@@ -3926,6 +3976,7 @@ Panel {
 
     Meter {
       anchors.left: compactTitle.right
+      anchors.leftMargin: Style.space(12)
       anchors.right: compactValue.left
       anchors.rightMargin: Style.space(20)
       anchors.verticalCenter: parent.verticalCenter

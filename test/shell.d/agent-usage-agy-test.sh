@@ -61,9 +61,14 @@ agy_payload = json.dumps({
 })
 machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{agy_payload}'\n", expiry=iso_in(-3600))
 record, http = agy({})
-expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
-       ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
-       ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
+expect("agy CLI supplies grouped Gemini and Claude & GPT windows (including untouched 0% buckets) with zero direct HTTP calls",
+       ([(w["title"], w.get("group"), bool(w.get("secondary")), round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
+       ([
+         ("Gemini Session", "Gemini", False, 0.06, reset_early),
+         ("Gemini Weekly", "Gemini", False, 0.52, reset_week),
+         ("Claude & GPT Session", "Claude & GPT", True, 0.0, ""),
+         ("Claude & GPT Weekly", "Claude & GPT", True, 0.815, reset_3p),
+       ], []), record)
 
 # agy 1.6 keeps a second entry for the same account, with its own tokens and
 # the plan: the one that lasts longer is read, as switching reads it.
@@ -112,7 +117,7 @@ agy_bin.chmod(0o755)
 record, http = agy({})
 expect("agy CLI auth failure reports Sign-in expired, keeps cached limits stale, and skips direct HTTP",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), http.requests),
-       ("Sign-in expired", True, 3, []), record)
+       ("Sign-in expired", True, 4, []), record)
 
 # The real CLI can print a manual sign-in prompt and wait past the probe's
 # deadline. This is an auth failure even though there is no JSON response.
@@ -137,7 +142,7 @@ check("the background agy probe does not hand the sign-in URL to the browser",
       not (home() / "browser-opened").exists())
 expect("an agy sign-in prompt at the deadline keeps stale limits without scheduling a retry",
        (record["usageStatusText"], record["limitsStale"], len(record["limits"]), record["retryAdvised"]),
-       ("Sign-in expired", True, 3, False), record)
+       ("Sign-in expired", True, 4, False), record)
 
 def silent_timeout(cmd, **kwargs):
   if cmd[0] != str(agy_bin):
@@ -155,7 +160,50 @@ agy_bin.write_text("#!/bin/bash\nprintf '\\377'\n")
 record, http = agy({})
 expect("invalid UTF-8 in agy output keeps cached limits stale",
        (record["limitsStale"], len(record["limits"]), record["retryAdvised"], http.requests),
-       (True, 3, False, []), record)
+       (True, 4, False, []), record)
+
+# Without any active 3rd-party buckets (either omitted or disabled), Gemini
+# keeps its plain ungrouped Session / Weekly windows; markup-shaped group names
+# from other 3rd-party pools are sanitized.
+gemini_only_payload = json.dumps({
+  "status": "SUCCESS",
+  "command": {"name": "usage", "data": {"groups": [
+    {"name": "Gemini Models", "buckets": [
+      {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.9, "reset_time": reset_early},
+      {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.8, "reset_time": reset_week},
+    ]},
+    {"name": "Claude and GPT models", "buckets": [
+      {"id": "3p-5h", "window": "5h", "disabled": True},
+    ]},
+  ]}},
+})
+agy_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{gemini_only_payload}'\n")
+record, http = agy({})
+expect("disabled 3rd-party buckets leave Gemini with plain ungrouped windows",
+       [(w["title"], "group" in w, "secondary" in w, round(w["percent"], 2)) for w in record["limits"]],
+       [("Session", False, False, 0.1), ("Weekly", False, False, 0.2)], record)
+
+markup_group_payload = json.dumps({
+  "status": "SUCCESS",
+  "command": {"name": "usage", "data": {"groups": [
+    {"name": "Gemini Models", "buckets": [
+      {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.9, "reset_time": reset_early},
+    ]},
+    {"name": "<img src=x>Partner Models", "buckets": [
+      {"id": "p-weekly", "window": "weekly", "remaining_fraction": 1},
+      {"id": "p-5h", "window": "5h", "remaining_fraction": 1},
+    ]},
+  ]}},
+})
+agy_bin.write_text(f"#!/bin/bash\nprintf '%s\\n' '{markup_group_payload}'\n")
+record, http = agy({})
+expect("3rd-party group names strip markup and order Session before Weekly",
+       [(w["title"], w.get("group"), w["percent"]) for w in record["limits"]],
+       [
+         ("Gemini Session", "Gemini", 0.1),
+         ("img src=xPartner Session", "img src=xPartner", 0.0),
+         ("img src=xPartner Weekly", "img src=xPartner", 0.0),
+       ], record)
 
 # Another harness's Antigravity sign-in is never read or used: with agy
 # absent there are no limits, and no request goes out.
