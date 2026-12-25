@@ -836,24 +836,6 @@ sorted_keys() {
   done | sort -u | cut -f2-
 }
 
-fallback_group_for_key() {
-  local key="$1"
-  local fallback="${COMMAND_FALLBACK_ROUTE[$key]#omarchy }"
-
-  printf '%s' "${fallback%% *}"
-}
-
-command_route_for_group() {
-  local key="$1"
-  local group="$2"
-
-  if [[ $(fallback_group_for_key "$key") == "$group" && ${COMMAND_GROUP[$key]} != "$group" ]]; then
-    printf '%s' "${COMMAND_FALLBACK_ROUTE[$key]}"
-  else
-    printf '%s' "${COMMAND_ROUTE[$key]}"
-  fi
-}
-
 # Appends a command's table rows under the given route to the named variable:
 # one per declared subcommand, each with its own summary, or a single row with
 # the full usage. Appending in place keeps full listings free of a subshell per
@@ -874,11 +856,11 @@ append_command_rows() {
   fi
 }
 
-sorted_group_keys() {
+sorted_group_routes() {
   local group="$1"
   local include_all="$2"
   local key=""
-  local fallback_group=""
+  local fallback=""
   local route=""
 
   for key in "${COMMAND_KEYS[@]}"; do
@@ -886,14 +868,17 @@ sorted_group_keys() {
       continue
     fi
 
-    fallback_group=$(fallback_group_for_key "$key")
-    if [[ ${COMMAND_GROUP[$key]} != "$group" && $fallback_group != "$group" ]]; then
+    fallback="${COMMAND_FALLBACK_ROUTE[$key]#omarchy }"
+    if [[ ${COMMAND_GROUP[$key]} == "$group" ]]; then
+      route="${COMMAND_ROUTE[$key]}"
+    elif [[ ${fallback%% *} == "$group" ]]; then
+      route="${COMMAND_FALLBACK_ROUTE[$key]}"
+    else
       continue
     fi
 
-    route=$(command_route_for_group "$key" "$group")
     printf '%s\t%s\n' "$route" "$key"
-  done | sort -u | cut -f2-
+  done | sort -u
 }
 
 pipe_values_as_lines() {
@@ -1222,6 +1207,7 @@ show_group_help() {
   local include_all="${2:-false}"
   local key=""
   local rows=""
+  local route=""
   local title="${GROUP_DESCRIPTIONS[$group]}"
 
   if [[ -n $title ]]; then
@@ -1230,10 +1216,10 @@ show_group_help() {
     echo "${group^} commands:"
   fi
 
-  while IFS= read -r key; do
+  while IFS=$'\t' read -r route key; do
     [[ -n $key ]] || continue
-    append_command_rows rows "$key" "$(command_route_for_group "$key" "$group")"
-  done < <(sorted_group_keys "$group" "$include_all")
+    append_command_rows rows "$key" "$route"
+  done < <(sorted_group_routes "$group" "$include_all")
 
   if [[ -n $rows ]]; then
     print_command_table "$rows"
@@ -1266,13 +1252,14 @@ show_related_commands() {
   local group="${COMMAND_GROUP[$key]}"
   local child_key=""
   local rows=""
+  local route=""
 
   [[ -z ${COMMAND_NAME[$key]} ]] || return
 
-  while IFS= read -r child_key; do
+  while IFS=$'\t' read -r route child_key; do
     [[ -n $child_key && $child_key != "$key" ]] || continue
-    append_command_rows rows "$child_key" "$(command_route_for_group "$child_key" "$group")"
-  done < <(sorted_group_keys "$group" false)
+    append_command_rows rows "$child_key" "$route"
+  done < <(sorted_group_routes "$group" false)
 
   if [[ -n $rows ]]; then
     echo ""
