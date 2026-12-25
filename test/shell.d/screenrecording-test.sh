@@ -684,10 +684,17 @@ pass "wf-recorder takes over when the KMS helper has no capability"
 
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
+# A wf-recorder installed on this machine must stay out of the portal case.
+cat >"$stub_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+[[ $1 != "wf-recorder" ]] && command -v "$1" >/dev/null
+SH
+chmod +x "$stub_bin/omarchy-cmd-present"
 record_without_caps caps-portal
 [[ $(<"$tmp_dir/caps-portal/gsr-args") == *$'-w\nportal\n'* ]] ||
   fail "without the capability or wf-recorder, recording goes through the portal" "$(<"$tmp_dir/caps-portal/gsr-args")"
 pass "recording goes through the portal when the KMS helper has no capability"
+rm "$stub_bin/omarchy-cmd-present"
 rm "$stub_bin/getcap"
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
