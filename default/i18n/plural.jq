@@ -7,7 +7,7 @@ def plural_category($code; $count):
   | ($n % 10) as $n10
   | ($n % 100) as $n100
   | ($n != 0 and $n % 1000000 == 0) as $millions
-  | if ["ja", "ko", "zh-CN", "zh-TW", "th", "vi", "id", "ms"] | index([$code]) then "other"
+  | if ["ja", "ko", "zh-CN", "zh-TW", "th", "vi", "id", "ms", "my"] | index([$code]) then "other"
     elif ["hi", "bn", "fa", "si"] | index([$code]) then (if $n <= 1 then "one" else "other" end)
     elif ["fr", "pt-BR"] | index([$code]) then (if $n <= 1 then "one" elif $millions then "many" else "other" end)
     elif ["ca", "es-MX", "it", "pt"] | index([$code]) then (if $n == 1 then "one" elif $millions then "many" else "other" end)

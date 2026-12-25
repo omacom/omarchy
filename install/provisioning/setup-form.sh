@@ -68,6 +68,7 @@ English (US, Colemak)|colemak
 Belarusian|by
 Belgian|be-latin1
 Bulgarian|bg-cp1251
+Burmese|us||mm
 Chinese (Simplified, Pinyin)|us|pinyin
 Croatian|croat
 Czech|cz
@@ -279,7 +280,7 @@ omarchy_prompt_keyboard() {
 omarchy_persist_input_selection() {
   local target_root=${1:-} method=${keyboard_input_method:-none} layout=${keyboard_xkb_layout:-}
   case "$method" in none | mozc | hangul | pinyin | chewing | cangjie5) ;; *) return 1 ;; esac
-  case "$layout" in "" | kr | kr:kr104 | la) ;; *) return 1 ;; esac
+  case "$layout" in "" | kr | kr:kr104 | la | mm) ;; *) return 1 ;; esac
   mkdir -p "$target_root/etc/omarchy"
   printf 'INPUT_METHOD=%s\nXKB_LAYOUT=%s\n' "$method" "$layout" > "$target_root/etc/omarchy/input-method"
 }

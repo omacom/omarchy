@@ -1,0 +1,1551 @@
+{
+  "root": {
+    "label": "သွားရန်"
+  },
+  "apps": {
+    "label": "အက်ပ်များ"
+  },
+  "learn": {
+    "label": "လေ့လာရန်"
+  },
+  "appearance": {
+    "label": "အသွင်အပြင်"
+  },
+  "trigger": {
+    "label": "လုပ်ဆောင်ရန်"
+  },
+  "setup": {
+    "label": "သတ်မှတ်ရန်"
+  },
+  "install": {
+    "label": "ထည့်သွင်းရန်"
+  },
+  "remove": {
+    "label": "ဖယ်ရှားရန်"
+  },
+  "update": {
+    "label": "အပ်ဒိတ်"
+  },
+  "system": {
+    "label": "စနစ်"
+  },
+  "system.about": {
+    "label": "အကြောင်း"
+  },
+  "system.screensaver": {
+    "label": "မျက်နှာပြင် ထိန်း"
+  },
+  "system.lock": {
+    "label": "သော့ခတ်ရန်"
+  },
+  "system.suspend": {
+    "label": "ဆိုင်းငံ့ရန်"
+  },
+  "system.hibernate": {
+    "label": "ဟိုက်ဘာနိတ်"
+  },
+  "system.logout": {
+    "label": "ထွက်ရန်"
+  },
+  "system.reboot": {
+    "label": "ပြန်စတင်ရန်"
+  },
+  "system.firmware": {
+    "label": "BIOS သို့ ပြန်စတင်ရန်",
+    "description": "UEFI ဖမ်းဝဲ ဆက်တင်သို့ ပြန်စရန်"
+  },
+  "system.tiny": {
+    "label": "Tiny ဖြင့် ပြန်စတင်ရန်",
+    "description": "Hyprland တစ်ခုတည်း၊ မမ်မိုရီနည်းသောစက်အတွက် သို့မဟုတ် ပြန်ဝင်ရန်လမ်းအဖြစ်။ စက်အိပ်ချိန်တွင် ဘာမျှ သော့မခတ်ပါ။ omarchy system tiny off အထိ"
+  },
+  "system.shutdown": {
+    "label": "စက်ပိတ်ရန်"
+  },
+  "system.snapshots": {
+    "label": "Snapshot များ"
+  },
+  "system.snapshots.restore": {
+    "label": "ဤ Snapshot ကို ပြန်ယူရန်"
+  },
+  "learn.keybindings": {
+    "label": "ကီးဘုတ် ဖြတ်လမ်းများ"
+  },
+  "learn.omarchy": {
+    "label": "Omarchy"
+  },
+  "learn.hyprland": {
+    "label": "Hyprland"
+  },
+  "learn.herdr-keybindings": {
+    "label": "Herdr"
+  },
+  "learn.community": {
+    "label": "Community"
+  },
+  "appearance.theme": {
+    "label": "အသွင်အပြင်"
+  },
+  "appearance.background": {
+    "label": "နောက်ခံ"
+  },
+  "appearance.font": {
+    "label": "ဖောင့်"
+  },
+  "appearance.icons": {
+    "label": "အိုင်ကွန်များ"
+  },
+  "appearance.top-bar": {
+    "label": "မီနူး ဘား"
+  },
+  "appearance.top-bar.hide": {
+    "label": "ဘား ဖျောက်ရန်"
+  },
+  "appearance.top-bar.show": {
+    "label": "ဘား ပြရန်"
+  },
+  "appearance.top-bar.position": {
+    "label": "ဘား နေရာ"
+  },
+  "appearance.top-bar.background": {
+    "label": "ဘား နောက်ခံ"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opaque ဘား"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "မှန်အသွင်ပြင် ဘား"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "ကြည်လင် ဘား"
+  },
+  "appearance.top-bar.indicators": {
+    "label": "ဘား ညွှန်ပြချက်များ"
+  },
+  "appearance.top-bar.indicators.battery-percentage-on": {
+    "label": "ဘက်ထရီ % ပြရန်"
+  },
+  "appearance.top-bar.indicators.battery-percentage-off": {
+    "label": "ဘက်ထရီ % ဖျောက်ရန်"
+  },
+  "appearance.top-bar.indicators.clock": {
+    "label": "နာရီ"
+  },
+  "appearance.top-bar.indicators.clock.sunday-24h": {
+    "label": "တနင်္ဂနွေ 14:30"
+  },
+  "appearance.top-bar.indicators.clock.sunday-12h": {
+    "label": "တနင်္ဂနွေ 2:30 PM"
+  },
+  "appearance.top-bar.indicators.clock.sunday-seconds-24h": {
+    "label": "တနင်္ဂနွေ 14:30:05"
+  },
+  "appearance.top-bar.indicators.clock.sunday-seconds-12h": {
+    "label": "တနင်္ဂနွေ 2:30:05 PM"
+  },
+  "appearance.top-bar.indicators.clock.time-24h": {
+    "label": "14:30"
+  },
+  "appearance.top-bar.indicators.clock.time-12h": {
+    "label": "2:30 PM"
+  },
+  "appearance.top-bar.indicators.clock.date-24h": {
+    "label": "တနင်္ဂနွေ 3 မေ 14:30"
+  },
+  "appearance.top-bar.indicators.clock.date-12h": {
+    "label": "တနင်္ဂနွေ 3 မေ 2:30 PM"
+  },
+  "appearance.top-bar.indicators.clock.week": {
+    "label": "3 မေ W18 2026"
+  },
+  "appearance.top-bar.indicators.clock.iso": {
+    "label": "2026-05-03 14:30"
+  },
+  "appearance.top-bar.indicators.clock.stacked-24h": {
+    "label": "14 — 30"
+  },
+  "appearance.top-bar.indicators.clock.stacked-12h": {
+    "label": "2 — 30 PM"
+  },
+  "appearance.top-bar.indicators.clock.stacked-date": {
+    "label": "03 မေ W18 '26"
+  },
+  "appearance.top-bar.indicators.clock.stacked-time": {
+    "label": "14 30"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "အပေါ် ဘား"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "အောက်ခြေ ဘား"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "ဘယ်ဘက် ဘား"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "ညာဘက် ဘား"
+  },
+  "appearance.windows": {
+    "label": "ဝင်းဒိုးများ"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "ဝင်းဒိုး gap ဖွင့်"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "ဝင်းဒိုး gap ပိတ်"
+  },
+  "appearance.windows.corners": {
+    "label": "ဝင်းဒိုး ထောင့်များ"
+  },
+  "appearance.windows.corners.theme": {
+    "label": "အသွင်အပြင် ထောင့်များ"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "ထောင့်ချွန်"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "ထောင့်ဝိုင်း"
+  },
+  "appearance.windows.transparency": {
+    "label": "ဝင်းဒိုး အလင်းပိတ်မှု"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opaque ဝင်းဒိုးများ"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "ဖောက်ထွင်းမြင် ဝင်းဒိုးများ"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "မှန်သား ဝင်းဒိုးများ"
+  },
+  "appearance.windows.one-window-ratio-on": {
+    "label": "ဝင်းဒိုးတစ်ခုတည်း အချိုး ဖွင့်"
+  },
+  "appearance.windows.one-window-ratio-off": {
+    "label": "ဝင်းဒိုးတစ်ခုတည်း အချိုး ပိတ်"
+  },
+  "appearance.voice-effect": {
+    "label": "အသံ အဖက်"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonic Ribbons"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Eclipse Halo"
+  },
+  "appearance.branding": {
+    "label": "အမှတ်တံဆိပ်"
+  },
+  "appearance.branding.screensaver": {
+    "label": "မျက်နှာပြင် ထိန်း"
+  },
+  "appearance.branding.about": {
+    "label": "အကြောင်း"
+  },
+  "appearance.branding.about.text": {
+    "label": "စာသား ပြင်ရန်"
+  },
+  "appearance.branding.about.image": {
+    "label": "ပုံမှ သတ်မှတ်ရန်"
+  },
+  "appearance.branding.about.default": {
+    "label": "မူလအတိုင်း ပြန်ထားရန်"
+  },
+  "appearance.branding.screensaver.text": {
+    "label": "စာသား ပြင်ရန်"
+  },
+  "appearance.branding.screensaver.image": {
+    "label": "ပုံမှ သတ်မှတ်ရန်"
+  },
+  "appearance.branding.screensaver.default": {
+    "label": "မူလအတိုင်း ပြန်ထားရန်"
+  },
+  "appearance.dock": {
+    "label": "Dock"
+  },
+  "appearance.dock.background": {
+    "label": "Dock နောက်ခံ"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Dock အလိုအလျောက်"
+  },
+  "appearance.dock.background.clear": {
+    "label": "ကြည်လင် Dock"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "မှန်သား Dock"
+  },
+  "appearance.dock.position": {
+    "label": "Dock နေရာ"
+  },
+  "appearance.dock.position.top": {
+    "label": "အပေါ် Dock"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "အောက်ခြေ Dock"
+  },
+  "appearance.dock.position.left": {
+    "label": "ဘယ်ဘက် Dock"
+  },
+  "appearance.dock.position.right": {
+    "label": "ညာဘက် Dock"
+  },
+  "appearance.dock.visibility": {
+    "label": "Dock မြင်ရမှု"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Dock ပြရန်"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "အက်ပ်ပေါ်တွင် Dock ဖျောက်ရန်"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Dock ဖျောက်ရန်"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dock ပိတ်ရန်"
+  },
+  "appearance.workspace-layout": {
+    "label": "အလုပ်ခွင် အပြင်အဆင်",
+    "title": "မူလ အလုပ်ခွင် အပြင်အဆင်"
+  },
+  "appearance.workspace-layout.dwindle": {
+    "label": "အကွက်စီ"
+  },
+  "appearance.workspace-layout.floating": {
+    "label": "လွင့်မျော"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "လှိမ့်ကြည့်"
+  },
+  "appearance.animations-on": {
+    "label": "အန်နီမေးရှင်း ဖွင့်"
+  },
+  "appearance.animations-off": {
+    "label": "အန်နီမေးရှင်း ပိတ်"
+  },
+  "trigger.toggle": {
+    "label": "ဖွင့်/ပိတ်"
+  },
+  "trigger.toggle.idle-lock-on": {
+    "label": "နိုးနေရန်"
+  },
+  "trigger.toggle.idle-lock-off": {
+    "label": "စက်အိပ်ခွင့် ပြုရန်"
+  },
+  "trigger.toggle.notifications-on": {
+    "label": "အသိပေးချက်များ ဖွင့်"
+  },
+  "trigger.toggle.notifications-off": {
+    "label": "အသိပေးချက်များ တိတ်ရန်"
+  },
+  "trigger.toggle.nightlight-on": {
+    "label": "ညအလင်း ဖွင့်"
+  },
+  "trigger.toggle.nightlight-off": {
+    "label": "ညအလင်း ပိတ်"
+  },
+  "trigger.toggle.screensaver-on": {
+    "label": "မျက်နှာပြင် ထိန်း ဖွင့်"
+  },
+  "trigger.toggle.screensaver-off": {
+    "label": "မျက်နှာပြင် ထိန်း ပိတ်"
+  },
+  "trigger.toggle.crash-capture-on": {
+    "label": "ပျက်ကျမှု မှတ်တမ်း ဖွင့်"
+  },
+  "trigger.toggle.crash-capture-off": {
+    "label": "ပျက်ကျမှု မှတ်တမ်း ပိတ်"
+  },
+  "trigger.emoji": {
+    "label": "အီမိုဂျီ"
+  },
+  "trigger.clipboard-history": {
+    "label": "ကလစ်ဘုတ် မှတ်တမ်း"
+  },
+  "trigger.reminder": {
+    "label": "သတိပေးချက်"
+  },
+  "trigger.capture": {
+    "label": "ဖမ်းယူရန်"
+  },
+  "trigger.capture.screenshot": {
+    "label": "မျက်နှာပြင် ဓာတ်ပုံ"
+  },
+  "trigger.capture.screenrecord.stop": {
+    "label": "မျက်နှာပြင် ဗီဒီယိုရိုက်ခြင်း ရပ်ရန်"
+  },
+  "trigger.capture.screenrecord": {
+    "label": "မျက်နှာပြင် ဗီဒီယိုရိုက်ရန်"
+  },
+  "trigger.capture.text": {
+    "label": "စာသား"
+  },
+  "trigger.capture.qr": {
+    "label": "QR ကုဒ်"
+  },
+  "trigger.capture.color": {
+    "label": "အရောင်"
+  },
+  "trigger.capture.screenrecord.no-audio": {
+    "label": "အသံမပါဘဲ"
+  },
+  "trigger.capture.screenrecord.desktop-audio": {
+    "label": "ဒက်စ်တော့ အသံဖြင့်"
+  },
+  "trigger.capture.screenrecord.microphone": {
+    "label": "ဒက်စ်တော့ + မိုက်ခရိုဖုန်း အသံဖြင့်"
+  },
+  "trigger.capture.screenrecord.webcam": {
+    "label": "ဒက်စ်တော့ + မိုက်ခရိုဖုန်း အသံ + ဝဘ်ကင်မရာဖြင့်"
+  },
+  "trigger.transcode": {
+    "label": "ဖိုင်ပုံစံ ပြောင်းရန်"
+  },
+  "trigger.share": {
+    "label": "မျှဝေရန်"
+  },
+  "trigger.hardware": {
+    "label": "ဟာ့ဒ်ဝဲ"
+  },
+  "trigger.tests": {
+    "label": "အမြန်နှုန်း စမ်းသပ်ရန်"
+  },
+  "trigger.hardware.laptop-display-on": {
+    "label": "လက်ပ်တော့ မျက်နှာပြင် ဖွင့်"
+  },
+  "trigger.hardware.laptop-display-off": {
+    "label": "လက်ပ်တော့ မျက်နှာပြင် ပိတ်"
+  },
+  "trigger.hardware.mirror-display-on": {
+    "label": "မျက်နှာပြင် Mirror ဖွင့်"
+  },
+  "trigger.hardware.mirror-display-off": {
+    "label": "မျက်နှာပြင် Mirror ပိတ်"
+  },
+  "trigger.hardware.hybrid-gpu-on": {
+    "label": "dGPU သို့ ပြောင်းရန်",
+    "description": "Hybrid သီးသန့် GPU ဖွင့်ရန်"
+  },
+  "trigger.hardware.hybrid-gpu-off": {
+    "label": "iGPU သို့ ပြောင်းရန်",
+    "description": "ပေါင်းစပ် GPU သာ သုံးရန်"
+  },
+  "trigger.hardware.touchpad-on": {
+    "label": "တာ့ချ်ပက် ဖွင့်ရန်"
+  },
+  "trigger.hardware.touchpad-off": {
+    "label": "တာ့ချ်ပက် ပိတ်ရန်"
+  },
+  "trigger.hardware.touchpad-haptics": {
+    "label": "တာ့ချ်ပက် တုန်ခါမှု"
+  },
+  "trigger.hardware.touchpad-haptics.low": {
+    "label": "နိမ့်"
+  },
+  "trigger.hardware.touchpad-haptics.mid": {
+    "label": "အလယ်အလတ်"
+  },
+  "trigger.hardware.touchpad-haptics.high": {
+    "label": "မြင့်"
+  },
+  "trigger.hardware.touchscreen-on": {
+    "label": "တာ့ချ်စခရင် ဖွင့်ရန်"
+  },
+  "trigger.hardware.touchscreen-off": {
+    "label": "တာ့ချ်စခရင် ပိတ်ရန်"
+  },
+  "trigger.reminder.set": {
+    "label": "တစ်ခု သတ်မှတ်ရန်"
+  },
+  "trigger.reminder.show": {
+    "label": "အားလုံး ပြရန်"
+  },
+  "trigger.reminder.clear": {
+    "label": "အားလုံး ရှင်းရန်"
+  },
+  "trigger.share.clipboard": {
+    "label": "ကလစ်ဘုတ်"
+  },
+  "trigger.share.file": {
+    "label": "ဖိုင်"
+  },
+  "trigger.share.folder": {
+    "label": "ဖိုဒါ"
+  },
+  "trigger.share.receive": {
+    "label": "လက်ခံရန်"
+  },
+  "trigger.tests.network-speedtest": {
+    "label": "ကွန်ရက် အမြန်နှုန်း စမ်းသပ်ရန်"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ဒစ်ခ် အမြန်နှုန်း စမ်းသပ်ရန်"
+  },
+  "setup.keyboard": {
+    "label": "ကီးဘုတ်"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "ကီးဘုတ် ဖြတ်လမ်းများ"
+  },
+  "setup.keyboard.inputs": {
+    "label": "ကီးဘုတ် ထည့်သွင်းမှုများ"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "စာရိုက်စနစ်များ"
+  },
+  "setup.input": {
+    "label": "ထည့်သွင်းကိရိယာ"
+  },
+  "setup.region": {
+    "label": "ဒေသ"
+  },
+  "setup.region.language": {
+    "label": "ဘာသာစကား"
+  },
+  "setup.region.formats": {
+    "label": "ပုံစံများ",
+    "description": "ရက်စွဲ၊ အချိန်၊ ဂဏန်းနှင့် ယူနစ်များကို ရေးပုံ"
+  },
+  "setup.region.timezone": {
+    "label": "အချိန်ဇုန်"
+  },
+  "setup.region.edition": {
+    "label": "ထုတ်ဝေမှု",
+    "description": "တရုတ် သို့မဟုတ် ကမ္ဘာလုံးဆိုင်ရာ အက်ပ်များ၊ ဟော့ကီးများနှင့် mirror များ"
+  },
+  "setup.region.edition.global": {
+    "label": "ကမ္ဘာလုံးဆိုင်ရာ"
+  },
+  "setup.region.edition.cn": {
+    "label": "တရုတ်"
+  },
+  "setup.network": {
+    "label": "ကွန်ရက်"
+  },
+  "setup.network.dns": {
+    "label": "DNS"
+  },
+  "setup.network.dns.dhcp": {
+    "label": "DHCP"
+  },
+  "setup.network.dns.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "setup.network.dns.google": {
+    "label": "Google"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "setup.network.dns.custom": {
+    "label": "စိတ်ကြိုက်"
+  },
+  "setup.network.hostname": {
+    "label": "စက်အမည်"
+  },
+  "setup.network.qr": {
+    "label": "QR ကုဒ်"
+  },
+  "setup.default": {
+    "label": "မူလ ရွေးချယ်မှုများ"
+  },
+  "setup.default.browser": {
+    "label": "ဘရောက်ဇာ",
+    "title": "မူလ ဘရောက်ဇာ"
+  },
+  "setup.default.browser.chromium": {
+    "label": "Chromium"
+  },
+  "setup.default.browser.chrome": {
+    "label": "Chrome"
+  },
+  "setup.default.browser.brave": {
+    "label": "Brave"
+  },
+  "setup.default.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "setup.default.browser.edge": {
+    "label": "Edge"
+  },
+  "setup.default.browser.firefox": {
+    "label": "Firefox"
+  },
+  "setup.default.browser.zen": {
+    "label": "Zen"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "setup.default.dictation": {
+    "label": "အသံဖြင့် စာရိုက်ခြင်း",
+    "title": "မူလ အသံဖြင့် စာရိုက်ခြင်း"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.default.dictation.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.default.dictation.voxtype": {
+    "label": "Voxtype"
+  },
+  "setup.default.voice": {
+    "label": "အသံ",
+    "title": "မူလ အသံ"
+  },
+  "setup.default.voice.woman": {
+    "label": "အမျိုးသမီး"
+  },
+  "setup.default.voice.man": {
+    "label": "အမျိုးသား"
+  },
+  "setup.default.terminal": {
+    "label": "တာမီနယ်",
+    "title": "မူလ တာမီနယ်"
+  },
+  "setup.default.terminal.alacritty": {
+    "label": "Alacritty"
+  },
+  "setup.default.terminal.foot": {
+    "label": "Foot"
+  },
+  "setup.default.terminal.ghostty": {
+    "label": "Ghostty"
+  },
+  "setup.default.terminal.kitty": {
+    "label": "Kitty"
+  },
+  "setup.default.editor": {
+    "label": "အယ်ဒီတာ",
+    "title": "မူလ အယ်ဒီတာ"
+  },
+  "setup.default.editor.plain": {
+    "label": "ရိုးရိုး"
+  },
+  "setup.default.editor.neovim": {
+    "label": "Neovim"
+  },
+  "setup.default.editor.vscode": {
+    "label": "VSCode"
+  },
+  "setup.default.editor.cursor": {
+    "label": "Grok Build"
+  },
+  "setup.default.editor.zed": {
+    "label": "Zed"
+  },
+  "setup.default.editor.sublime": {
+    "label": "Sublime Text"
+  },
+  "setup.default.editor.helix": {
+    "label": "Helix"
+  },
+  "setup.default.editor.vim": {
+    "label": "Vim"
+  },
+  "setup.default.editor.emacs": {
+    "label": "Emacs"
+  },
+  "setup.plugin": {
+    "label": "ပလပ်ဂင်များ"
+  },
+  "setup.plugin.enable": {
+    "label": "ပလပ်ဂင် ဖွင့်ရန်"
+  },
+  "setup.plugin.disable": {
+    "label": "ပလပ်ဂင် ပိတ်ရန်"
+  },
+  "setup.plugin.add": {
+    "label": "ပလပ်ဂင် ထည့်ရန်"
+  },
+  "setup.plugin.clone": {
+    "label": "ပလပ်ဂင် ကူးယူရန်"
+  },
+  "setup.plugin.remove": {
+    "label": "ပလပ်ဂင် ဖယ်ရှားရန်"
+  },
+  "setup.security": {
+    "label": "လုံခြုံရေး"
+  },
+  "setup.config": {
+    "label": "ဆက်တင်ဖိုင်"
+  },
+  "setup.security.fingerprint": {
+    "label": "လက်ဗွေ"
+  },
+  "setup.security.fido2": {
+    "label": "လုံခြုံရေး Key",
+    "description": "sudo နှင့် admin တောင်းဆိုချက်များအတွက် YubiKey သို့မဟုတ် အခြား FIDO2 key ကို သုံးရန်"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "label": "SSH Key ကို GitHub သို့ တင်ရန်",
+    "description": "ဤကွန်ပျူတာ၏ SSH key ကို ဖန်တီးပြီး GitHub သို့ ထည့်ရန်"
+  },
+  "setup.security.ssh.revoke": {
+    "label": "GitHub ပေါ်ရှိ SSH Key ကို ရုပ်သိမ်းရန်",
+    "description": "ဤကွန်ပျူတာ သို့မဟုတ် ပျောက်သွားသော ကွန်ပျူတာ၏ SSH key ကို GitHub မှ ဖျက်ရန်"
+  },
+  "setup.security.ssh.sync": {
+    "label": "GitHub မှ SSH Key များ ချိန်ကိုက်ရန်",
+    "description": "GitHub ပေါ်ရှိ SSH key များကို ဤနေရာသို့ ဝင်ခွင့်ပေးပြီး ထိုနေရာမှ ဖယ်ရှားထားသည်များကို ပယ်ရန်"
+  },
+  "setup.security.ssh.sshd": {
+    "label": "SSH ဝင်ရောက်ခွင့် ပြုရန်",
+    "description": "ခွင့်ပြုထားသော key ဖြင့် အခြားကွန်ပျူတာများကို SSH မှတစ်ဆင့် ဤစက်သို့ ဝင်ခွင့်ပေးရန်"
+  },
+  "setup.security.ssh.stop-logins": {
+    "label": "SSH ဝင်ရောက်ခြင်း ရပ်ရန်",
+    "description": "SSH ဆာဗာကို ပိတ်ပြီး ၎င်း၏ port ကို ပိတ်ရန်"
+  },
+  "setup.security.ssh.switch": {
+    "label": "SSH ကို TPM သို့ ပြောင်းရန်",
+    "description": "gcr ၏ SSH agent ကို ဤကွန်ပျူတာ၏ key ကိုင်ထားသော TPM agent ဖြင့် အစားထိုးရန်"
+  },
+  "setup.security.ssh.gcr-off": {
+    "label": "gcr SSH Agent ပိတ်ရန်",
+    "description": "gcr ၏ SSH agent ကို ရပ်ပြီး SSH က သင်ကိုယ်တိုင် သတ်မှတ်ထားသည့် agent ကို သုံးစေရန်"
+  },
+  "setup.security.sudoless-docker": {
+    "label": "Sudo မလို Docker"
+  },
+  "setup.security.passwordless-sudo": {
+    "label": "စကားဝှက်မလို Sudo"
+  },
+  "setup.security.passwordless-login": {
+    "label": "စကားဝှက်မလို ဝင်ရောက်ခြင်း"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.git": {
+    "label": "Git"
+  },
+  "setup.config.hyprland": {
+    "label": "Hyprland"
+  },
+  "setup.config.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "setup.config.xcompose": {
+    "label": "XCompose"
+  },
+  "remove.factory-reset": {
+    "label": "စက်ရုံထုတ် အခြေအနေသို့ ပြန်ထားရန်"
+  },
+  "install.package": {
+    "label": "ပက်ကေ့ချ်"
+  },
+  "install.ai": {
+    "label": "AI"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "ဒက်စ်တော့"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.service": {
+    "label": "ဝန်ဆောင်မှု"
+  },
+  "install.development": {
+    "label": "ဆော့ဖ်ဝဲ ရေးသားခြင်း"
+  },
+  "install.editor": {
+    "label": "အယ်ဒီတာ"
+  },
+  "install.style": {
+    "label": "ပုံစံ"
+  },
+  "install.style.theme": {
+    "label": "သီမ်"
+  },
+  "install.style.background": {
+    "label": "နောက်ခံ"
+  },
+  "install.style.icons": {
+    "label": "အိုင်ကွန်များ"
+  },
+  "install.style.font": {
+    "label": "ဖောင့်"
+  },
+  "install.style.font.cascadia": {
+    "label": "Cascadia Mono"
+  },
+  "install.style.font.meslo": {
+    "label": "Meslo LG Mono"
+  },
+  "install.style.font.fira": {
+    "label": "Fira Code"
+  },
+  "install.style.font.victor": {
+    "label": "Victor Code"
+  },
+  "install.style.font.bitstream": {
+    "label": "Bitstream Vera Mono"
+  },
+  "install.style.font.iosevka": {
+    "label": "Iosevka"
+  },
+  "install.style.font.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming": {
+    "label": "ဂိမ်းကစားခြင်း"
+  },
+  "install.browser": {
+    "label": "ဘရောက်ဇာ"
+  },
+  "install.webapp": {
+    "label": "ဝဘ် အက်ပ်"
+  },
+  "install.terminal": {
+    "label": "တာမီနယ်"
+  },
+  "install.tui": {
+    "label": "TUI"
+  },
+  "install.windows": {
+    "label": "Windows"
+  },
+  "install.aur": {
+    "label": "AUR"
+  },
+  "install.preinstalls": {
+    "label": "ကြိုတင်ထည့်ထားသည်များ"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "install.browser.chrome": {
+    "label": "Chrome"
+  },
+  "install.browser.edge": {
+    "label": "Edge"
+  },
+  "install.browser.brave": {
+    "label": "Brave"
+  },
+  "install.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "install.browser.firefox": {
+    "label": "Firefox"
+  },
+  "install.browser.zen": {
+    "label": "Zen"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.service.1password": {
+    "label": "1Password"
+  },
+  "install.service.dropbox": {
+    "label": "Dropbox"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.service.signal": {
+    "label": "Signal"
+  },
+  "install.service.slack": {
+    "label": "Slack"
+  },
+  "install.service.tailscale": {
+    "label": "Tailscale"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "install.service.nordvpn": {
+    "label": "NordVPN"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.service.once": {
+    "label": "ONCE"
+  },
+  "install.service.bitwarden": {
+    "label": "Bitwarden"
+  },
+  "install.service.microsoft": {
+    "label": "Microsoft"
+  },
+  "install.editor.vscode": {
+    "label": "VSCode"
+  },
+  "install.editor.cursor": {
+    "label": "Grok Build"
+  },
+  "install.editor.zed": {
+    "label": "Zed"
+  },
+  "install.editor.sublime": {
+    "label": "Sublime Text"
+  },
+  "install.editor.helix": {
+    "label": "Helix"
+  },
+  "install.editor.vim": {
+    "label": "Vim"
+  },
+  "install.editor.emacs": {
+    "label": "Emacs"
+  },
+  "install.terminal.alacritty": {
+    "label": "Alacritty"
+  },
+  "install.terminal.foot": {
+    "label": "Foot"
+  },
+  "install.terminal.ghostty": {
+    "label": "Ghostty"
+  },
+  "install.terminal.kitty": {
+    "label": "Kitty"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr Desktop"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.gaming.steam": {
+    "label": "Steam"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "install.gaming.retroarch": {
+    "label": "RetroArch"
+  },
+  "install.gaming.minecraft": {
+    "label": "Minecraft"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "install.gaming.geforce-now": {
+    "label": "NVIDIA GeForce NOW"
+  },
+  "install.gaming.xbox-cloud": {
+    "label": "Xbox Cloud Gaming"
+  },
+  "install.gaming.xbox-controllers": {
+    "label": "Xbox ထိန်းချုပ်ကိရိယာများ"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "install.gaming.battlenet": {
+    "label": "Battle.net"
+  },
+  "install.gaming.lutris": {
+    "label": "Lutris"
+  },
+  "install.gaming.heroic": {
+    "label": "Heroic Launcher"
+  },
+  "install.gaming.retro-launcher": {
+    "label": "RetroArch ဂိမ်း ဖွင့်စနစ်"
+  },
+  "install.gaming.tools": {
+    "label": "ဂိမ်း ကိရိယာများ",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "install.development.rails": {
+    "label": "Ruby on Rails"
+  },
+  "install.development.docker-dbs": {
+    "label": "Docker DB"
+  },
+  "install.development.javascript": {
+    "label": "JavaScript"
+  },
+  "install.development.go": {
+    "label": "Go"
+  },
+  "install.development.php": {
+    "label": "PHP"
+  },
+  "install.development.python": {
+    "label": "Python"
+  },
+  "install.development.elixir": {
+    "label": "Elixir"
+  },
+  "install.development.zig": {
+    "label": "Zig"
+  },
+  "install.development.rust": {
+    "label": "Rust"
+  },
+  "install.development.java": {
+    "label": "Java"
+  },
+  "install.development.dotnet": {
+    "label": ".NET"
+  },
+  "install.development.ocaml": {
+    "label": "OCaml"
+  },
+  "install.development.clojure": {
+    "label": "Clojure"
+  },
+  "install.development.scala": {
+    "label": "Scala"
+  },
+  "install.development.javascript.node": {
+    "label": "Node.js"
+  },
+  "install.development.javascript.bun": {
+    "label": "Bun"
+  },
+  "install.development.javascript.deno": {
+    "label": "Deno"
+  },
+  "install.development.php.php": {
+    "label": "PHP"
+  },
+  "install.development.php.laravel": {
+    "label": "Laravel"
+  },
+  "install.development.php.symfony": {
+    "label": "Symfony"
+  },
+  "install.development.elixir.elixir": {
+    "label": "Elixir"
+  },
+  "install.development.elixir.phoenix": {
+    "label": "Phoenix"
+  },
+  "remove.package": {
+    "label": "ပက်ကေ့ချ်"
+  },
+  "remove.ai": {
+    "label": "AI",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.ai.desktop": {
+    "label": "ဒက်စ်တော့",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.dictation": {
+    "label": "အသံဖြင့် စာရိုက်ခြင်း"
+  },
+  "remove.service": {
+    "label": "ဝန်ဆောင်မှုများ",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.development": {
+    "label": "ဆော့ဖ်ဝဲ ရေးသားခြင်း",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.theme": {
+    "label": "သီမ်"
+  },
+  "remove.icons": {
+    "label": "အိုင်ကွန်များ"
+  },
+  "remove.gaming": {
+    "label": "ဂိမ်းကစားခြင်း",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.browser": {
+    "label": "ဘရောက်ဇာ",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.webapp": {
+    "label": "ဝဘ် အက်ပ်"
+  },
+  "remove.tui": {
+    "label": "TUI"
+  },
+  "remove.windows": {
+    "label": "Windows"
+  },
+  "remove.preinstalls": {
+    "label": "ကြိုတင်ထည့်ထားသည်များ"
+  },
+  "remove.security": {
+    "label": "လုံခြုံရေး",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.security.fingerprint": {
+    "label": "လက်ဗွေ"
+  },
+  "remove.security.fido2": {
+    "label": "လုံခြုံရေး Key"
+  },
+  "remove.security.sudoless-docker": {
+    "label": "Sudo မလို Docker"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes Desktop"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chrome": {
+    "label": "Chrome"
+  },
+  "remove.browser.edge": {
+    "label": "Edge"
+  },
+  "remove.browser.brave": {
+    "label": "Brave"
+  },
+  "remove.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "remove.browser.firefox": {
+    "label": "Firefox"
+  },
+  "remove.browser.zen": {
+    "label": "Zen"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.service.1password": {
+    "label": "1Password"
+  },
+  "remove.service.dropbox": {
+    "label": "Dropbox"
+  },
+  "remove.service.tailscale": {
+    "label": "Tailscale"
+  },
+  "remove.service.microsoft": {
+    "label": "Microsoft"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp Desktop"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity Desktop"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT Desktop"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude Desktop"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "remove.dictation.voxtype": {
+    "label": "Voxtype"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor CLI"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode Desktop"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "remove.gaming.steam": {
+    "label": "Steam"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.retroarch": {
+    "label": "RetroArch"
+  },
+  "remove.gaming.minecraft": {
+    "label": "Minecraft"
+  },
+  "remove.gaming.geforce-now": {
+    "label": "NVIDIA GeForce NOW"
+  },
+  "remove.gaming.xbox-cloud": {
+    "label": "Xbox Cloud Gaming"
+  },
+  "remove.gaming.xbox-controllers": {
+    "label": "Xbox ထိန်းချုပ်ကိရိယာများ (󰂯)"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.battlenet": {
+    "label": "Battle.net"
+  },
+  "remove.gaming.lutris": {
+    "label": "Lutris"
+  },
+  "remove.gaming.heroic": {
+    "label": "Heroic Launcher"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes ဂိမ်း"
+  },
+  "remove.gaming.tools": {
+    "label": "ဂိမ်း ကိရိယာများ",
+    "description": "MangoHud, Gamescope, GameMode"
+  },
+  "remove.development.rails": {
+    "label": "Ruby on Rails"
+  },
+  "remove.development.javascript": {
+    "label": "JavaScript",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.development.go": {
+    "label": "Go"
+  },
+  "remove.development.php": {
+    "label": "PHP",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.development.python": {
+    "label": "Python"
+  },
+  "remove.development.elixir": {
+    "label": "Elixir",
+    "title": "ဖယ်ရှားရန်"
+  },
+  "remove.development.zig": {
+    "label": "Zig"
+  },
+  "remove.development.rust": {
+    "label": "Rust"
+  },
+  "remove.development.java": {
+    "label": "Java"
+  },
+  "remove.development.dotnet": {
+    "label": ".NET"
+  },
+  "remove.development.ocaml": {
+    "label": "OCaml"
+  },
+  "remove.development.clojure": {
+    "label": "Clojure"
+  },
+  "remove.development.scala": {
+    "label": "Scala"
+  },
+  "remove.development.javascript.node": {
+    "label": "Node.js"
+  },
+  "remove.development.javascript.bun": {
+    "label": "Bun"
+  },
+  "remove.development.javascript.deno": {
+    "label": "Deno"
+  },
+  "remove.development.php.php": {
+    "label": "PHP"
+  },
+  "remove.development.php.laravel": {
+    "label": "Laravel"
+  },
+  "remove.development.php.symfony": {
+    "label": "Symfony"
+  },
+  "remove.development.elixir.elixir": {
+    "label": "Elixir"
+  },
+  "remove.development.elixir.phoenix": {
+    "label": "Phoenix"
+  },
+  "update.omarchy": {
+    "label": "Omarchy"
+  },
+  "update.channel": {
+    "label": "ချန်နယ်"
+  },
+  "update.kernel": {
+    "label": "ကာနယ်"
+  },
+  "update.config": {
+    "label": "ဆက်တင်ဖိုင်",
+    "title": "မူလအတိုင်း ပြန်ထားရန်"
+  },
+  "update.themes": {
+    "label": "နောက်ထပ် သီမ်များ"
+  },
+  "update.icons": {
+    "label": "နောက်ထပ် အိုင်ကွန်များ"
+  },
+  "update.games": {
+    "label": "Game Vibes ဂိမ်းများ"
+  },
+  "update.process": {
+    "label": "လုပ်ငန်းစဉ်",
+    "title": "ပြန်စရန်"
+  },
+  "update.hardware": {
+    "label": "ဟာ့ဒ်ဝဲ",
+    "title": "ပြန်စရန်"
+  },
+  "update.firmware": {
+    "label": "ဖမ်းဝဲ"
+  },
+  "update.password": {
+    "label": "စကားဝှက်"
+  },
+  "update.time": {
+    "label": "အချိန်"
+  },
+  "update.channel.stable": {
+    "label": "တည်ငြိမ်"
+  },
+  "update.channel.rc": {
+    "label": "RC"
+  },
+  "update.channel.edge": {
+    "label": "Edge"
+  },
+  "update.channel.dev": {
+    "label": "Dev"
+  },
+  "update.process.browser": {
+    "label": "ဘရောက်ဇာ"
+  },
+  "update.process.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "update.process.shell": {
+    "label": "Shell"
+  },
+  "update.config.hyprland": {
+    "label": "Hyprland"
+  },
+  "update.config.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "update.config.tmux": {
+    "label": "Tmux"
+  },
+  "update.config.shell": {
+    "label": "Shell"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "update.hardware.audio": {
+    "label": "အသံ"
+  },
+  "update.hardware.wifi": {
+    "label": "Wi-Fi"
+  },
+  "update.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "update.hardware.trackpad": {
+    "label": "ထရက်ပက်"
+  }
+}
