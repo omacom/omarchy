@@ -1,18 +1,16 @@
 ---
 name: omarchy
 description: >
-  REQUIRED for end-user customization of Linux desktop, window manager, or system config.
-  Use when editing ANY file in ~/.config/, ~/.config/hypr/, ~/.config/omarchy/,
-  ~/.config/alacritty/, ~/.config/foot/, ~/.config/kitty/, or ~/.config/ghostty/.
-  Triggers: Hyprland, window rules, window behavior, animations, keybindings, monitors, gaps, borders,
-  blur, opacity, omarchy-shell, bar, widgets, terminal config, themes, fonts, background,
-  night light, idle, lock screen, screenshots, screen recording, reminders, layer rules, workspace
-  settings, display config, appearance changes, default apps (browser, terminal, editor), web apps,
-  installing software, environment variables, keyboard layouts, language, power profiles, dock,
-  and user-facing omarchy commands. Excludes Omarchy
-  source development through `omarchy dev link` workflows. Making a new theme, shell plugin, app,
-  or game follows the omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, or
-  omarchy-make-game skill instead, and reporting a bug or contributing upstream follows omarchy-contribute.
+  REQUIRED for end-user customization of an Omarchy desktop, and when editing ANY file in ~/.config/
+  (hypr, omarchy, alacritty, foot, kitty, ghostty). Triggers: Hyprland, keybindings, monitors, window
+  rules, gaps, borders, blur, opacity, animations, workspaces, the bar, dock and widgets, themes, fonts,
+  backgrounds, terminal config, default apps (browser, terminal, editor), web apps, installing software,
+  environment variables, keyboard layouts, language, power profiles, night light, idle, lock screen,
+  screenshots, screen recording, reminders, and user-facing omarchy commands. Not for Omarchy source
+  development (`omarchy dev link`). Making a new theme, shell plugin, app, game, or screensaver follows
+  omarchy-make-theme, omarchy-make-plugin, omarchy-make-app, omarchy-make-game, or
+  omarchy-make-screensaver instead, and reporting a bug or contributing upstream follows
+  omarchy-contribute.
 ---
 
 # Omarchy Skill
@@ -35,11 +33,13 @@ matching guide before starting:
 - [`hooks.md`](hooks.md) - automation hooks that run on system events
 - [`capture.md`](capture.md) - screenshots, screen recordings, OCR and QR capture, and file sharing
 
-Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, and `omarchy-make-game`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
+Making something new has a skill of its own: `omarchy-make-theme`, `omarchy-make-plugin`, `omarchy-make-app`, `omarchy-make-game`, and `omarchy-make-screensaver`. Reporting a bug or contributing a fix upstream follows `omarchy-contribute`.
 
 ## Critical Safety Rules
 
-For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` when it is not. Do not wrap commands that already manage privilege elevation themselves.
+Before any action that interrupts the session, including sleep, locking in Tiny (which signs out and closes apps), restarting the shell, or audio recovery, tell the user what will happen and wait for their go-ahead.
+
+For privileged commands, follow the Privilege Escalation rules below: `sudo` when a terminal is available for the password prompt, `pkexec` with a reason for its dialog when it is not. Do not wrap commands that already manage privilege elevation themselves.
 
 **For end-user customization tasks, NEVER modify anything in `/usr/share/omarchy/`** - but READING is safe and encouraged.
 
@@ -81,6 +81,24 @@ Use `pkexec` only when the caller cannot interact with a terminal or cannot
 enter a password there, such as a command launched by an agent or a graphical
 background process. Do not replace `sudo` with `pkexec` merely because a
 command changes system state.
+
+The one exception is installing an app Omarchy curates (what the _Install_ menu
+offers by name and needs only packages for): use `omarchy-pkg-add-curated`,
+from a terminal or not. Its polkit action is what lets the machine's own
+session install without a password while SSH still asks, which `sudo` can't
+tell apart. What the _Install_ menu runs that does need the password asks for it in the
+dialog, through `omarchy-sudo-prompt`: _Package_ and _AUR_, which install
+anything, Tailscale's sign-in, and ONCE.
+
+When you run `pkexec` yourself, give the password dialog a reason. Without one, the dialog shows who is asking (when it can tell) and the command, shortened once the command gets long. That tells the person what will run, but not why. Set the reason directly before `pkexec`, in the same shell command, using one array for both:
+
+```bash
+cmd=(install -d -m 0755 /etc/myapp)
+omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Claude needs a system configuration directory for MyApp"
+pkexec "${cmd[@]}"
+```
+
+The reason appears only on a prompt whose command line matches the one you gave it. That is the command after `pkexec`, with each argument joined by single spaces. A bare program name also matches the full path pkexec finds for it. Keep `pkexec`'s own options out of the array (`pkexec --user postgres "${cmd[@]}"`), because they are not part of the command line. The array keeps the two in step. Typing the command twice may not match, because globs, `$` and quoting expand differently inside a string. If they don't match, nothing fails: the dialog just has no reason. The reason replaces the line that names who is asking, and it is shown on a single line, so name yourself and keep it short. Your command still appears on its own line beneath the reason, so don't repeat it. A reason is used once, by the next matching prompt within a minute, and only the latest one is kept. Give each `pkexec` its own reason, and run them one at a time.
 
 ## System Architecture
 
@@ -145,7 +163,8 @@ Run `omarchy --help` for the full list. The most common groups:
 | `omarchy capture` | Screenshots, recordings, OCR, QR | `omarchy capture screenshot` |
 | `omarchy language` / `region` | Display language, date and number formats | `omarchy language da` |
 | `omarchy powerprofiles` | Power profile per power source | `omarchy powerprofiles set battery power-saver` |
-| `omarchy setup` | Interactive setup wizards | `omarchy setup security fingerprint` |
+| `omarchy setup` | Interactive setup wizards | `omarchy setup hostname` |
+| `omarchy security` | Passwords, login, sudo, remote access, and Secure Boot | `omarchy security fingerprint` |
 | `omarchy agent` | Coding agents, accounts, local models | `omarchy agent account list` |
 | `omarchy reminder` | Desktop notification reminders | `omarchy reminder 15 "Pickup Jack"` |
 | `omarchy update` / `snapshot` | System updates and snapshots | `omarchy update` |
@@ -185,22 +204,37 @@ The Omarchy shell (bar, notifications, plugins, idle) is configured in
 
 ### Edit User Config Directly
 
-For simple changes, edit files in `~/.config/`:
+For simple changes, edit the live path in `~/.config/`. If the config is a symlink to a regular file, write through the link and keep it in place. Before editing an existing config, record its device and inode and make a copy in a private, timestamped directory under `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups/`. If the backup fails, stop before editing.
 
 ```bash
-# 1. Read current config
-cat ~/.config/hypr/bindings.lua
+# 1. Read and back up the current config
+config="$HOME/.config/hypr/bindings.lua"
+backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-backups"
+[[ -f $config ]] &&
+  original_id=$(stat -Lc '%d:%i' -- "$config") &&
+  mkdir -p -- "$backup_root" &&
+  backup_dir=$(mktemp -d -- "$backup_root/$(date +%Y%m%d-%H%M%S).XXXXXX") &&
+  backup="$backup_dir/bindings.lua" &&
+  cp -- "$config" "$backup" &&
+  cat -- "$backup"
 
-# 2. Backup before changes
-cp ~/.config/hypr/bindings.lua ~/.config/hypr/bindings.lua.bak.$(date +%s)
+# 2. Edit the live config path only if its identity and contents still match
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$original_id" ]] &&
+  cmp -s -- "$config" "$backup"
 
-# 3. Make changes with Edit tool
-
-# 4. Apply changes
+# 3. Apply changes
 # - Hyprland: auto-reloads on save, but MUST validate with `hyprctl reload` and `hyprctl configerrors`
 # - Omarchy shell: shell.json and user plugin code under ~/.config/omarchy/plugins/ hot-reload on save
 # - Menus/launcher: ~/.config/omarchy/extensions/omarchy-menu.jsonc hot-reloads on save
 # - Terminals: apply with `omarchy restart terminal` (reloads running terminals; foot picks changes up in new windows)
+```
+
+After applying the edit, record the output of `stat -Lc '%d:%i' -- "$config"` as `edited_id` and the full output of `sha256sum < "$config"`, including the trailing `  -`, as `edited_checksum`. When giving the user the command below, include assignments for both recorded values and the two absolute paths, quoting each value so the command works in a new shell. Restore only when requested. If the guard fails, show what the restore would replace and ask before proceeding.
+
+```bash
+[[ -f $config && $(stat -Lc '%d:%i' -- "$config") == "$edited_id" &&
+  $(sha256sum < "$config") == "$edited_checksum" ]] &&
+  cp -- "$backup" "$config"
 ```
 
 ### Reset to Defaults -- ALWAYS SEEK USER CONFIRMATION BEFORE RUNNING
@@ -218,6 +252,12 @@ omarchy refresh hyprland
 # 3. Restarts the component where the refresh needs it (e.g. `refresh shell`)
 ```
 
+## Verify Desktop Changes
+
+- Read the running value or observe the requested behavior in the desktop.
+- Read the saved setting and check that it matches the running state and the user's request.
+- Report any mismatch or check you could not make.
+
 ## System Commands
 
 ```bash
@@ -229,6 +269,7 @@ omarchy system shutdown         # Shutdown
 omarchy system reboot           # Reboot
 omarchy system logout           # Log out
 omarchy system firmware         # Reboot into the BIOS/UEFI setup
+omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny off)
 ```
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.
