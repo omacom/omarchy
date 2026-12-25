@@ -653,6 +653,7 @@
   "voice.agentNotReady": "Níl do ghníomhaire réamhshocraithe %1 ar fáil le haghaidh freagraí gutha fós.",
   "voice.agentUnavailable": "Tá brón orm, níorbh fhéidir le %1 é sin a fhreagairt faoi láthair.",
   "voice.agentUnsupported": "Ní thacaíonn do ghníomhaire réamhshocraithe %1 le freagraí gutha fós.",
+  "voice.brainDownloading": "Ag íoslódáil %1 chun freagra a thabhairt duit ar an meaisín seo.",
   "voice.brainUnavailable": "Níl aon inchinn gutha ar fáil faoi láthair.",
   "voice.brainWarming": "Tá an inchinn gutha áitiúil fós ag ullmhú.",
   "voice.cleanupDeferred": "Tá an guth roimhe fós suiteáilte. Is féidir an glanadh a thriail arís tar éis dó stopadh nó nuair nach bhfuil sé in úsáid a thuilleadh.",

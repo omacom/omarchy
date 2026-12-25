@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Din standardagent %1 er endnu ikke klar til stemmesvar.",
   "voice.agentUnavailable": "Beklager, %1 kunne ikke svare på det lige nu.",
   "voice.agentUnsupported": "Din standardagent %1 understøtter endnu ikke stemmesvar.",
+  "voice.brainDownloading": "Downloader %1 for at svare dig på denne maskine.",
   "voice.brainUnavailable": "Ingen stemmehjerne er tilgængelig lige nu.",
   "voice.brainWarming": "Den lokale stemmehjerne bliver stadig klar.",
   "voice.cleanupDeferred": "Den forrige stemme er stadig installeret. Oprydning kan forsøges igen, når den er stoppet eller ikke længere er i brug.",

@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Votre agent par défaut %1 n'est pas encore disponible pour les réponses vocales.",
   "voice.agentUnavailable": "Désolé, %1 ne peut pas répondre pour le moment.",
   "voice.agentUnsupported": "Votre agent par défaut %1 ne prend pas encore en charge les réponses vocales.",
+  "voice.brainDownloading": "Téléchargement de %1 pour vous répondre sur cette machine.",
   "voice.brainUnavailable": "Aucun cerveau vocal n'est disponible pour le moment.",
   "voice.brainWarming": "Le cerveau vocal local est encore en préparation.",
   "voice.cleanupDeferred": "La voix précédente est encore installée. Le nettoyage pourra être réessayé une fois arrêtée ou lorsqu'elle ne sera plus utilisée.",

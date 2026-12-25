@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Az alapértelmezett ügynöke, %1, még nem áll készen a hangos válaszokra.",
   "voice.agentUnavailable": "Elnézést, %1 most nem tudott válaszolni.",
   "voice.agentUnsupported": "Az alapértelmezett ügynöke, %1, még nem támogatja a hangos válaszokat.",
+  "voice.brainDownloading": "%1 letöltése folyamatban, hogy ezen a gépen válaszolhasson Önnek.",
   "voice.brainUnavailable": "Most nem érhető el hangagy.",
   "voice.brainWarming": "A helyi hangagy még készül.",
   "voice.cleanupDeferred": "Az előző hang még telepítve van. A tisztítás újra megpróbálható, miután leállt vagy már nincs használatban.",

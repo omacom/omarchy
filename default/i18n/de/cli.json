@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Dein Standard-Agent %1 ist für Sprachantworten noch nicht verfügbar.",
   "voice.agentUnavailable": "Tut mir leid, %1 kann das gerade nicht beantworten.",
   "voice.agentUnsupported": "Dein Standard-Agent %1 unterstützt noch keine Sprachantworten.",
+  "voice.brainDownloading": "Ich lade %1 herunter, um dir auf diesem Computer zu antworten.",
   "voice.brainUnavailable": "Gerade ist kein Sprachgehirn verfügbar.",
   "voice.brainWarming": "Das lokale Sprachgehirn wird noch vorbereitet.",
   "voice.cleanupDeferred": "Die vorherige Stimme ist noch installiert. Das Bereinigen kann erneut versucht werden, sobald sie gestoppt ist oder nicht mehr verwendet wird.",

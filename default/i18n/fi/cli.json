@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Oletusagenttisi %1 ei ole vielä käytettävissä äänivastauksiin.",
   "voice.agentUnavailable": "Valitettavasti %1 ei voinut vastata juuri nyt.",
   "voice.agentUnsupported": "Oletusagenttisi %1 ei vielä tue äänivastauksia.",
+  "voice.brainDownloading": "Ladataan %1, jotta se voi vastata sinulle tällä tietokoneella.",
   "voice.brainUnavailable": "Ääniaivo ei ole juuri nyt käytettävissä.",
   "voice.brainWarming": "Paikallinen ääniaivo valmistautuu vielä.",
   "voice.cleanupDeferred": "Edellinen ääni on vielä asennettuna. Siivousta voi yrittää uudelleen, kun se on pysähtynyt eikä ole enää käytössä.",

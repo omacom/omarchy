@@ -617,6 +617,7 @@
   "voice.agentNotReady": "你的預設代理程式 %1 暫時還不能用於語音回覆。",
   "voice.agentUnavailable": "抱歉，%1 現在無法回答這個問題。",
   "voice.agentUnsupported": "你的預設代理程式 %1 還不支援語音回覆。",
+  "voice.brainDownloading": "正在下載 %1，讓它能在此電腦上回答你。",
   "voice.brainUnavailable": "目前沒有可用的語音大腦。",
   "voice.brainWarming": "本機語音大腦還在準備中。",
   "voice.cleanupDeferred": "先前的語音仍已安裝。停止或不再使用後，可重試清理。",

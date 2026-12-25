@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Agentul dvs. implicit %1 nu este încă disponibil pentru răspunsuri vocale.",
   "voice.agentUnavailable": "Scuze, %1 nu a putut răspunde la asta acum.",
   "voice.agentUnsupported": "Agentul dvs. implicit %1 nu acceptă încă răspunsuri vocale.",
+  "voice.brainDownloading": "Se descarcă %1 pentru a vă răspunde pe acest calculator.",
   "voice.brainUnavailable": "Niciun creier vocal nu este disponibil acum.",
   "voice.brainWarming": "Creierul vocal local încă se pregătește.",
   "voice.cleanupDeferred": "Vocea anterioară este încă instalată. Curățarea poate fi reîncercată după ce se oprește sau nu mai este folosită.",

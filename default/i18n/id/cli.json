@@ -617,6 +617,7 @@
   "voice.agentNotReady": "Agen default %1 Anda belum tersedia untuk balasan suara.",
   "voice.agentUnavailable": "Maaf, %1 tidak bisa menjawab saat ini.",
   "voice.agentUnsupported": "Agen default %1 Anda belum mendukung balasan suara.",
+  "voice.brainDownloading": "Mengunduh %1 untuk menjawab Anda di komputer ini.",
   "voice.brainUnavailable": "Tidak ada otak suara yang tersedia saat ini.",
   "voice.brainWarming": "Otak suara lokal masih bersiap.",
   "voice.cleanupDeferred": "Suara sebelumnya masih terinstal. Pembersihan dapat dicoba lagi setelah berhenti atau tidak lagi digunakan.",

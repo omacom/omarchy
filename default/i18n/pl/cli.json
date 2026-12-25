@@ -644,6 +644,7 @@
   "voice.agentNotReady": "Twój domyślny agent %1 nie jest jeszcze dostępny dla odpowiedzi głosowych.",
   "voice.agentUnavailable": "Niestety %1 nie może teraz odpowiedzieć.",
   "voice.agentUnsupported": "Twój domyślny agent %1 nie obsługuje jeszcze odpowiedzi głosowych.",
+  "voice.brainDownloading": "Pobieram %1, aby móc odpowiadać Ci na tym komputerze.",
   "voice.brainUnavailable": "Żaden mózg głosowy nie jest teraz dostępny.",
   "voice.brainWarming": "Lokalny mózg głosowy jeszcze się przygotowuje.",
   "voice.cleanupDeferred": "Poprzedni głos jest nadal zainstalowany. Czyszczenie można ponowić, gdy przestanie działać lub nie będzie już używany.",

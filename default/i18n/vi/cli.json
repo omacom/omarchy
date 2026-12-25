@@ -617,6 +617,7 @@
   "voice.agentNotReady": "Agent mặc định %1 chưa sẵn sàng để trả lời bằng giọng nói.",
   "voice.agentUnavailable": "Xin lỗi, %1 hiện không thể trả lời được.",
   "voice.agentUnsupported": "Agent mặc định %1 chưa hỗ trợ trả lời bằng giọng nói.",
+  "voice.brainDownloading": "Đang tải %1 để trả lời bạn trên máy này.",
   "voice.brainUnavailable": "Hiện không có bộ não giọng nói nào khả dụng.",
   "voice.brainWarming": "Bộ não giọng nói cục bộ vẫn đang chuẩn bị.",
   "voice.cleanupDeferred": "Giọng nói trước vẫn còn được cài đặt. Có thể thử dọn dẹp lại sau khi nó dừng hoặc không còn được dùng.",
