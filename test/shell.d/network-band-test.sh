@@ -52,6 +52,13 @@ FREQ,SSID)
 esac
 SH
 
+# No iwd on the bus, so a band pin reaches the SSID check.
+cat >"$stub_bin/busctl" <<'SH'
+#!/bin/bash
+
+printf '%s\n' "b false"
+SH
+
 chmod +x "$stub_bin"/*
 export PATH="$stub_bin:$ROOT/bin:$PATH"
 
@@ -78,7 +85,9 @@ expected_other=$'band\t5\navailable\t5\nselected\tauto'
   fail "network band offers nothing a different SSID answers on" "$(printf 'expected:\n%s\nactual:\n%s' "$expected_other" "$other")"
 pass "network band offers nothing a different SSID answers on"
 
-if OMARCHY_TEST_NM_SSID="Cafe" "$ROOT/bin/omarchy-network-band" 2.4 2>/dev/null; then
+if refusal=$(OMARCHY_TEST_NM_SSID="Cafe" "$ROOT/bin/omarchy-network-band" 2.4 2>&1); then
   fail "network band refuses a band the network does not answer on"
 fi
+[[ $refusal == *"not available on this network"* ]] ||
+  fail "network band refuses the band because the network does not answer on it" "$refusal"
 pass "network band refuses a band the network does not answer on"

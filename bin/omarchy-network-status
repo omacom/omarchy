@@ -30,14 +30,15 @@ is_tunnel_iface() {
   local iface_type
 
   [[ -n $device ]] || return 1
-  [[ -e $net_sysfs/$device/tun ]] && return 0
+  # TAP reports type 1 like Ethernet; only tun_flags gives it away.
+  [[ -e $net_sysfs/$device/tun_flags ]] && return 0
   [[ -r $type_file ]] || return 1
   iface_type=$(< "$type_file")
   [[ $iface_type == 65534 || $iface_type == 512 ]]
 }
 
 wifi_connected_device() {
-  nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
+  LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
     awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }'
 }
 
@@ -140,7 +141,7 @@ print_portal_iface() {
 }
 
 print_verbose() {
-  local route_json iface gw src prefix link v6_iface
+  local route_json iface route_iface gw src prefix link v6_iface addr_json
 
   route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
   iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
@@ -151,9 +152,17 @@ print_verbose() {
   gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
   src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
 
+  route_iface=$iface
   iface=$(prefer_wifi_over_tunnel "$iface")
+  addr_json=$(ip -j addr show "$iface" 2>/dev/null)
 
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+  # The address and gateway must belong to the device being shown, not the tunnel.
+  if [[ $iface != "$route_iface" ]]; then
+    src=$(jq -r '[.[0].addr_info[]? | select(.family == "inet") | .local][0] // ""' <<<"$addr_json" 2>/dev/null)
+    gw=$(ip -j route show default dev "$iface" 2>/dev/null | jq -r '.[0].gateway // ""' 2>/dev/null)
+  fi
+
+  prefix=$(jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' <<<"$addr_json" 2>/dev/null | head -n 1)
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
