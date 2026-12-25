@@ -485,10 +485,14 @@ if [[ $PROBE_ID_AGENT != "${SELF_ID_AGENT:-SSH_AUTH_SOCK}" ]]; then
   PEER_ID_AGENT="$PROBE_ID_AGENT"
 fi
 
-# An address says nothing, so name a new machine after its hostname there.
-if [[ -z $EXISTING_SLUG && -z $DEFAULT_SLUG && ( $RAW_HOST == *:* || $RAW_HOST =~ ^[0-9.]+$ ) ]] && (( ! NAME_GIVEN )); then
+# An address says nothing, and Avahi numbers hostname twins in its own way, so name
+# a new machine after its hostname there.
+if [[ -z $EXISTING_SLUG && -z $DEFAULT_SLUG ]] && (( ! NAME_GIVEN )); then
   host_slug=$(circle_sanitize_slug "$PROBED_HOSTNAME")
-  ! circle_valid_slug "$host_slug" || SLUG="$host_slug"
+  if circle_valid_slug "$host_slug" && [[ $RAW_HOST == *:* || $RAW_HOST =~ ^[0-9.]+$ ||
+    ( $RAW_HOST == *.local && ${SLUG%-*} == "$host_slug" && ${SLUG##*-} =~ ^[0-9]+$ ) ]]; then
+    SLUG="$host_slug"
+  fi
 fi
 
 circle_ensure_refresh_timer
@@ -503,7 +507,16 @@ if [[ -n $EXISTING_SLUG ]]; then
   fi
 fi
 
-[[ -n $EXISTING_SLUG ]] || SLUG=$(circle_free_name "$SLUG" "$SCANNED_HOST_KEY")
+# A machine that's in a Circle already keeps the name it has there, unless it's taken here.
+KEEP_NAMED_AT=0
+if [[ -z $EXISTING_SLUG ]]; then
+  their_name=$(jq -r 'if .joined == true then .name | strings else empty end' <<<"$PROBED_CIRCLE")
+  if (( ! NAME_GIVEN )) && circle_valid_slug "$their_name"; then
+    SLUG="$their_name"
+    circle_name_taken "$SLUG" "$SCANNED_HOST_KEY" || KEEP_NAMED_AT=1
+  fi
+  SLUG=$(circle_free_name "$SLUG" "$SCANNED_HOST_KEY")
+fi
 
 if [[ -z ${OMARCHY_CIRCLE_NO_SSHD_CHECK:-} ]] && ! systemctl is-active --quiet sshd.service 2>/dev/null; then
   # SSH setup requires an authorized key. Keep the roster unchanged until setup
@@ -538,15 +551,14 @@ circle_change \
   --arg id_agent "$PEER_ID_AGENT" \
   --arg name "$SLUG" \
   --argjson name_given "$NAME_GIVEN" \
-  --arg slug_pattern "$CIRCLE_SLUG_PATTERN" \
+  --argjson keep_named_at "$KEEP_NAMED_AT" \
   --argjson theirs "$PROBED_CIRCLE" \
   --argjson now "$(date +%s)" \
   '
   peers_by_key[$host_key] as $cur |
   ([$now, ($theirs.named_at | num) + 1, ($cur.named_at | num) + 1] | max) as $newest |
   (if $cur != null and ($name_given == 0 or $cur.name == $name) then {name: $cur.name, named_at: ($cur.named_at | num)}
-   elif $name_given == 0 and $theirs.joined == true and ($theirs.name | type == "string" and test($slug_pattern)) then
-     {name: $theirs.name, named_at: ($theirs.named_at | num)}
+   elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
    else {name: $name, named_at: $newest} end) as $named |
   (if $cur == null then .self.added_at = ([$now, (.self.added_at | num)] | max) else . end) |
   ([$now, (.removed[$host_key] | num) + 1] | max) as $added_at |
