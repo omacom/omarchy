@@ -128,6 +128,19 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
+# omarchy-transcode writes MP4s that phones and browsers can play, whatever the source's color format.
+if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
+  ffmpeg -loglevel error -f lavfi -i testsrc=s=64x36:d=0.2 -c:v libx264 -pix_fmt yuv420p10le "$tmp/hdr.mp4"
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-transcode" "$tmp/hdr.mp4" mp4 720p >/dev/null 2>&1
+  pix_fmt=$(ffprobe -v error -select_streams v -show_entries stream=pix_fmt -of csv=p=0 "$tmp/hdr-720p.mp4")
+  [[ $pix_fmt == "yuv420p" ]] ||
+    fail "omarchy-transcode turns 10-bit video into 8-bit H.264" "$pix_fmt"
+  pass "omarchy-transcode turns 10-bit video into 8-bit H.264"
+else
+  skip "ffmpeg not installed; skipping the MP4 color format"
+fi
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
