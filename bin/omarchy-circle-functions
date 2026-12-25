@@ -126,13 +126,27 @@ circle_ensure_dirs() {
   chmod 600 "$CIRCLE_KNOWN_HOSTS"
 }
 
+# The public key for an identity file. A private key works without its .pub file,
+# so read it from the private key when that's all there is.
+circle_identity_pubkey() {
+  local file="$1"
+  if [[ $file != *.pub && -r $file.pub ]]; then
+    file="$file.pub"
+  fi
+  [[ -r $file ]] || return 1
+  if [[ $file == *.pub ]]; then
+    circle_canonical_pubkey "$(<"$file")"
+  else
+    circle_canonical_pubkey "$(ssh-keygen -y -P "" -f "$file" 2>/dev/null </dev/null)"
+  fi
+}
+
 # Detect this machine's preferred SSH identity for Circle connections.
 # Sets: CIRCLE_SELF_PUBKEY, CIRCLE_SELF_IDENTITY_FILE, CIRCLE_SELF_IDENTITY_AGENT.
 circle_detect_self_identity() {
   local probe_host="${1:-}"
   local tpm_pub="$HOME/.ssh/id_tpm.pub"
   local tpm_sock="${XDG_RUNTIME_DIR:-}/ssh-tpm-agent.sock"
-  local ed_pub="$HOME/.ssh/id_ed25519.pub"
 
   CIRCLE_SELF_PUBKEY=""
   CIRCLE_SELF_IDENTITY_FILE=""
@@ -165,7 +179,7 @@ circle_detect_self_identity() {
           if [[ -z $id_file ]]; then
             if [[ -r "$expanded.pub" ]]; then
               id_file="$expanded.pub"
-            elif [[ $expanded == *.pub && -r $expanded ]]; then
+            elif [[ -r $expanded ]] && circle_identity_pubkey "$expanded" >/dev/null; then
               id_file="$expanded"
             fi
           fi
@@ -173,7 +187,7 @@ circle_detect_self_identity() {
         esac
       done <<<"$cfg"
     fi
-    if [[ -n $id_file ]] && CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$id_file")"); then
+    if [[ -n $id_file ]] && CIRCLE_SELF_PUBKEY=$(circle_identity_pubkey "$id_file"); then
       local priv="${id_file%.pub}"
       if [[ $id_file != "$tpm_pub" && -r $priv ]]; then
         CIRCLE_SELF_IDENTITY_FILE="$priv"
@@ -185,22 +199,10 @@ circle_detect_self_identity() {
     fi
   fi
 
-  # 3. Fallback to standard ~/.ssh/id_ed25519.pub if present.
-  if [[ -r $ed_pub ]]; then
-    if CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$ed_pub")"); then
-      if [[ -r "${ed_pub%.pub}" ]]; then
-        CIRCLE_SELF_IDENTITY_FILE="${ed_pub%.pub}"
-      else
-        CIRCLE_SELF_IDENTITY_FILE="$ed_pub"
-      fi
-      return 0
-    fi
-  fi
-
-  # 4. Last resort: any single readable *.pub key under ~/.ssh.
+  # 3. Fallback to the standard ~/.ssh/id_ed25519, then to any key under ~/.ssh.
   local candidate
-  for candidate in "$HOME"/.ssh/id_*.pub; do
-    if [[ -r $candidate ]] && CIRCLE_SELF_PUBKEY=$(circle_canonical_pubkey "$(<"$candidate")"); then
+  for candidate in "$HOME"/.ssh/id_ed25519{.pub,} "$HOME"/.ssh/id_*; do
+    if CIRCLE_SELF_PUBKEY=$(circle_identity_pubkey "$candidate"); then
       if [[ -r "${candidate%.pub}" ]]; then
         CIRCLE_SELF_IDENTITY_FILE="${candidate%.pub}"
       else
