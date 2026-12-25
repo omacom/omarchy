@@ -1886,7 +1886,8 @@ Item {
     target: Hyprland
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
-      if (name === "fullscreen" || name === "activewindowv2" || name === "moveworkspacev2") {
+      if (name === "fullscreen" || name === "activewindowv2" || name === "moveworkspacev2"
+          || name === "changefloatingmode" || name === "movewindowv2" || name === "closewindow" || name === "workspacev2") {
         Hyprland.refreshToplevels()
         Hyprland.refreshWorkspaces()
       } else if (name === "activespecial") {
@@ -2197,12 +2198,14 @@ Item {
 
     // Only drop input while fullscreen covers the screen. A special workspace
     // exposes the bar above the normal workspace beneath it.
-    readonly property bool underFullscreen: {
+    readonly property bool underFullscreen: fullscreenState === "covering"
+    readonly property string fullscreenState: {
       var monitor = Hyprland.monitorFor(screen)
       var workspace = monitor ? monitor.activeWorkspace : null
       var ipc = monitor ? monitor.lastIpcObject : null
       var special = ipc ? ipc.specialWorkspace : null
-      return !!workspace && !!ipc && BarModel.fullscreenOn(Hyprland.toplevels.values,
+      if (!workspace || !ipc) return "none"
+      return BarModel.fullscreenState(Hyprland.toplevels.values,
         workspace.id, workspace.hasFullscreen, special ? special.name : null,
         { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
@@ -2221,15 +2224,40 @@ Item {
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
     // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    mask: (underFullscreen || raisedBar.visible) && !dragActive ? noInputRegion : null
 
     Region {
       id: noInputRegion
     }
 
+    // Hyprland stops sending frames to a faded top layer, so a layer change
+    // can stall. Keep its reservation and move the same widgets to an overlay
+    // while a floating window is in front of the fullscreen window.
+    PanelWindow {
+      id: raisedBar
+      screen: barWindow.screen
+      visible: barWindow.visible && !root.barHidden && barWindow.fullscreenState === "background"
+      color: "transparent"
+      surfaceFormat.opaque: false
+      WlrLayershell.namespace: "omarchy-bar"
+      WlrLayershell.layer: WlrLayer.Overlay
+      exclusionMode: ExclusionMode.Ignore
+      anchors {
+        top: barWindow.anchors.top
+        bottom: barWindow.anchors.bottom
+        left: barWindow.anchors.left
+        right: barWindow.anchors.right
+      }
+      implicitWidth: barWindow.implicitWidth
+      implicitHeight: barWindow.implicitHeight
+    }
+
+    readonly property var stripWindow: raisedBar.visible ? raisedBar : barWindow
+
     // The bar itself, along its screen edge.
     Item {
       id: barStrip
+      parent: barWindow.stripWindow.contentItem
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
@@ -2261,7 +2289,7 @@ Item {
     PopupWindow {
       id: tooltipWindow
 
-      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
+      visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow.stripWindow)
       color: "transparent"
       implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
       implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
@@ -2278,7 +2306,7 @@ Item {
       })
 
       anchor {
-        window: barWindow
+        window: barWindow.stripWindow
         adjustment: PopupAdjustment.Slide
         edges: Edges.Top | Edges.Left
         gravity: Edges.Bottom | Edges.Right
@@ -2287,7 +2315,7 @@ Item {
 
         onAnchoring: {
           var target = root.tooltipTarget
-          if (!root.targetBelongsToWindow(target, barWindow)) return
+          if (!root.targetBelongsToWindow(target, barWindow.stripWindow)) return
 
           var popupWidth = tooltipWindow.implicitWidth
           var popupHeight = tooltipWindow.implicitHeight
@@ -2304,7 +2332,7 @@ Item {
             localY = target.height / 2 - popupHeight / 2
           }
 
-          var point = barWindow.contentItem.mapFromItem(target, localX, localY)
+          var point = barWindow.stripWindow.contentItem.mapFromItem(target, localX, localY)
           // qmllint disable unresolved-type
           tooltipWindow.anchor.rect.x = Math.round(point.x)
           tooltipWindow.anchor.rect.y = Math.round(point.y)

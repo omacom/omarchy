@@ -70,21 +70,40 @@ assertEqual(
 // the window gets the clicks along the edge; a maximized one keeps the bar.
 const output = { x: 0, y: 0, width: 1280, height: 800 }
 const toplevel = (id, fullscreen, name = String(id), x = 0) => ({ workspace: { id, name }, lastIpcObject: { fullscreen, at: [x, 0], size: [1280, 800] } })
-const fullscreenOn = (windows, hasFullscreen = true, special = '') => bar.fullscreenOn(windows, 4, hasFullscreen, special, output)
-assertEqual(fullscreenOn([toplevel(4, 0), toplevel(4, 2)]), true, 'a fullscreen window takes the bar edge')
-assertEqual(fullscreenOn([toplevel(4, 1)]), false, 'a maximized window leaves the bar clickable')
-assertEqual(fullscreenOn([toplevel(9, 2)]), false, 'fullscreen on another workspace leaves the bar clickable')
-assertEqual(fullscreenOn([{ workspace: null, lastIpcObject: null }]), false, 'a toplevel without a workspace is ignored')
-assertEqual(fullscreenOn([toplevel(4, 2)], false), false, 'a fullscreen column out of view leaves the bar clickable')
-assertEqual(fullscreenOn([toplevel(4, 2), toplevel(4, 1)], true, 'special:qconsole'), false, 'a nonfullscreen special workspace over fullscreen leaves the bar clickable')
-assertEqual(fullscreenOn([toplevel(4, 2), toplevel(-1, 2, 'special:qconsole')], false, 'special:qconsole'), true, 'fullscreen in the visible special workspace takes the bar edge')
-assertEqual(fullscreenOn([toplevel(-1, 2, 'special:other')], true, 'special:qconsole'), false, 'another special workspace with the same synthetic id is ignored')
-assertEqual(fullscreenOn([toplevel(4, 2, '4', -1887), toplevel(4, 1)]), false, 'a maximized column does not revive an offscreen fullscreen column')
-assertEqual(fullscreenOn([toplevel(4, 2)]), true, 'closing the special workspace restores fullscreen click-through')
-assertEqual(bar.fullscreenOn([toplevel(4, 2, '4', -1280)], 4, true, '', { x: -1280, y: 0, width: 1280, height: 800 }), true, 'fullscreen on a monitor left of the origin takes its own bar edge')
+const fullscreenState = (windows, hasFullscreen = true, special = '') => bar.fullscreenState(windows, 4, hasFullscreen, special, output)
+assertEqual(fullscreenState([toplevel(4, 0), toplevel(4, 2)]), 'covering', 'a fullscreen window takes the bar edge')
+assertEqual(fullscreenState([toplevel(4, 1)]), 'none', 'a maximized window leaves the bar clickable')
+assertEqual(fullscreenState([toplevel(9, 2)]), 'none', 'fullscreen on another workspace leaves the bar clickable')
+assertEqual(fullscreenState([{ workspace: null, lastIpcObject: null }]), 'none', 'a toplevel without a workspace is ignored')
+assertEqual(fullscreenState([toplevel(4, 2)], false), 'none', 'a fullscreen column out of view leaves the bar clickable')
+assertEqual(fullscreenState([toplevel(4, 2), toplevel(4, 1)], true, 'special:qconsole'), 'none', 'a nonfullscreen special workspace over fullscreen leaves the bar clickable')
+assertEqual(fullscreenState([toplevel(4, 2), toplevel(-1, 2, 'special:qconsole')], false, 'special:qconsole'), 'covering', 'fullscreen in the visible special workspace takes the bar edge')
+assertEqual(fullscreenState([toplevel(-1, 2, 'special:other')], true, 'special:qconsole'), 'none', 'another special workspace with the same synthetic id is ignored')
+assertEqual(fullscreenState([toplevel(4, 2, '4', -1887), toplevel(4, 1)]), 'none', 'a maximized column does not revive an offscreen fullscreen column')
+assertEqual(fullscreenState([toplevel(4, 2)]), 'covering', 'closing the special workspace restores fullscreen click-through')
+assertEqual(bar.fullscreenState([toplevel(4, 2, '4', -1280)], 4, true, '', { x: -1280, y: 0, width: 1280, height: 800 }), 'covering', 'fullscreen on a monitor left of the origin takes its own bar edge')
 const roundedFullscreen = toplevel(4, 2)
 roundedFullscreen.lastIpcObject.size = [1279, 799]
-assertEqual(fullscreenOn([roundedFullscreen]), true, 'rounded fullscreen geometry still covers the output')
+assertEqual(fullscreenState([roundedFullscreen]), 'covering', 'rounded fullscreen geometry still covers the output')
+
+const game = toplevel(4, 2)
+game.lastIpcObject.focusHistoryID = 1
+const floating = toplevel(4, 0)
+Object.assign(floating.lastIpcObject, { floating: true, focusHistoryID: 2 })
+floating.activated = true
+assertEqual(fullscreenState([game, floating]), 'background', 'switching to a floating app restores the bar before focus history catches up')
+floating.activated = false
+assertEqual(fullscreenState([floating, game]), 'covering', 'the last focused game keeps its edge when another monitor takes focus')
+floating.lastIpcObject.focusHistoryID = 0
+assertEqual(fullscreenState([game, floating]), 'background', 'a panel or another monitor taking focus keeps the bar over the background game')
+game.activated = true
+assertEqual(fullscreenState([floating, game]), 'covering', 'returning to the game immediately restores click-through')
+game.activated = false
+for (const change of [{ hidden: true }, { mapped: false }, { visible: false }, { floating: false }, { focusHistoryID: -1 }]) {
+  const other = { ...floating, lastIpcObject: { ...floating.lastIpcObject, ...change } }
+  assertEqual(fullscreenState([game, other]), 'covering', 'a window outside the floating focus order leaves the game in front')
+}
+assertEqual(fullscreenState([game, { ...floating, workspace: { id: 9 } }]), 'covering', 'a floating app on another workspace cannot raise this bar')
 
 // A bar surface is built per monitor, so a panel hotkey has one live copy of
 // the widget per screen to choose between.
