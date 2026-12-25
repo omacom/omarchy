@@ -107,7 +107,7 @@
   "agents.signingInAgain": "නැවත පිවිසෙමින්",
   "agents.spendDay": "%1: %2",
   "agents.spendDayTokens": {
-    "one": "%1: ටෝකන් එකක් සඳහා %2",
+    "one": "%1: ටෝකන් %3ක් සඳහා %2",
     "other": "%1: ටෝකන් %3ක් සඳහා %2"
   },
   "agents.spendEstimated": "≈ %1",
@@ -773,7 +773,7 @@
   "voice.listening": "සවන් දෙමින්",
   "voice.speaking": "කතා කරමින්",
   "voice.tasks": {
-    "one": "එක් කාර්යයක්",
+    "one": "කාර්ය %1ක්",
     "other": "%1 කාර්යයන්"
   },
   "voice.thinking": "සිතමින්",

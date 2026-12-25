@@ -107,7 +107,7 @@
   "agents.signingInAgain": "আবার সাইন ইন করা হচ্ছে",
   "agents.spendDay": "%1: %2",
   "agents.spendDayTokens": {
-    "one": "%1: একটি টোকেনের জন্য %2",
+    "one": "%1: %3 টোকেনের জন্য %2",
     "other": "%1: %3 টোকেনের জন্য %2"
   },
   "agents.spendEstimated": "≈ %1",
@@ -773,7 +773,7 @@
   "voice.listening": "শুনছে",
   "voice.speaking": "বলছে",
   "voice.tasks": {
-    "one": "একটি কাজ",
+    "one": "%1টি কাজ",
     "other": "%1টি কাজ"
   },
   "voice.thinking": "ভাবছে",

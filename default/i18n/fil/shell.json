@@ -107,7 +107,7 @@
   "agents.signingInAgain": "Nag-sign in ulit",
   "agents.spendDay": "%1: %2",
   "agents.spendDayTokens": {
-    "one": "%1: %2 para sa isang token",
+    "one": "%1: %2 para sa %3 token",
     "other": "%1: %2 para sa %3 token"
   },
   "agents.spendEstimated": "≈ %1",
@@ -773,7 +773,7 @@
   "voice.listening": "Nakikinig",
   "voice.speaking": "Nagsasalita",
   "voice.tasks": {
-    "one": "Isang gawain",
+    "one": "%1 gawain",
     "other": "%1 mga gawain"
   },
   "voice.thinking": "Nag-iisip",
