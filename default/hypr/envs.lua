@@ -4,6 +4,7 @@ local paths = require("default.hypr.paths")
 require("default.hypr.gum")
 
 -- Cursor size.
+hl.env("XCURSOR_THEME", "capitaine-cursors")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
