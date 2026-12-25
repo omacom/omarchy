@@ -1620,12 +1620,16 @@ exec {real_rg} "$@"
       first, got, complete = [], repr(exc), False
     check("a damaged cost costs only its row", complete and len(first) == 2 and got == [(0, 1), (0, 1), (200, 1)], json.dumps(got))
 
-    failed = idx_work / "failed"
-    write(failed / "failed.jsonl", damaged("failed", failed=True))
+    damaged_root = idx_work / "damaged"
+    write(damaged_root / "failed.jsonl", damaged("failed", failed=True))
+    write(damaged_root / "spent.jsonl", damaged("spent"))
+    reads()
     for scan in ("first", "cached"):
-      rows, complete = index_scan("demo", failed)
-      check(f"a failed reply with a damaged cost still books its prompt on the {scan} scan",
-            complete and [(row.input_tokens, row.prompts) for row in rows] == [(0, 1)])
+      rows, complete = index_scan("demo", damaged_root)
+      names, fed = reads()
+      check(f"replies with a damaged cost still book their prompts on the {scan} scan",
+            complete and [(row.input_tokens, row.prompts) for row in rows] == [(0, 1), (0, 1)]
+            and (scan == "first" or not (names or fed)))
 
     reads()
     os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time())

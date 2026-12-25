@@ -893,16 +893,14 @@ def _pi_key(spec: list, provider: str, path: str) -> tuple:
 
 def _pi_row(spec: list, timestamp: Any, path: str, provider: str, model: str, tokens: list[int] | None, cost: float | None, prompts: int) -> tuple[tuple, UsageRow] | None:
   """(dedup key, row) for usage one session line spent, or None."""
-  if tokens is None:
+  # Even when the usage can't be counted, the reply still identifies whose prompt it was.
+  if tokens is None or cost is None:
     return None
   # The first time present decides: none at all is today's, and an untrusted
   # one, zero included, skips only this line.
   day = local_day(timestamp)
   if day is None:
     return None
-  # Only a billable row needs a cost. A failed reply still identifies whose prompt it was.
-  if cost is None:
-    raise OverflowError
   return _pi_key(spec, provider, path), UsageRow(day, path, provider, model, *tokens, prompts, cost)
 
 
