@@ -22,19 +22,30 @@ if [[ ${OMARCHY_POWERPROFILES_LOCKED:-0} != "1" ]]; then
 fi
 
 # Read UPower.onBattery after waiting for the lock in case the source changed.
+active_source=
+if [[ $action == "autodetect" || -n $requested_profile ]]; then
+  case $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) in
+    "b true") active_source=battery ;;
+    "b false") active_source=ac ;;
+  esac
+fi
+
+apply_profile=1
 if [[ $action == "autodetect" ]]; then
-  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
-    action=battery
-  else
-    action=ac
-  fi
+  action=${active_source:-ac}
+elif [[ -n $requested_profile && $action != "$active_source" ]]; then
+  apply_profile=0
 fi
 state_file="$state_dir/$action"
 
 mapfile -t profiles < <(omarchy-powerprofiles-list)
 
 profile_available() {
-  [[ " ${profiles[*]} " == *" $1 "* ]]
+  local available_profile
+  for available_profile in "${profiles[@]}"; do
+    [[ $available_profile == "$1" ]] && return 0
+  done
+  return 1
 }
 
 if [[ -n $requested_profile ]]; then
@@ -56,10 +67,14 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
   fi
 fi
 
-powerprofilesctl set "$profile" || exit
+if (( apply_profile )); then
+  powerprofilesctl set "$profile" || exit
+fi
 
 if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit
 fi
 
-OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
+if (( apply_profile )); then
+  OMARCHY_POWERPROFILES_LOCKED=0 omarchy-shell -q battery refreshPowerProfile >/dev/null 2>&1 || true
+fi

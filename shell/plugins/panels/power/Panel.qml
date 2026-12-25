@@ -284,7 +284,7 @@ Panel {
     activeProfile = profile
     var idx = profiles.indexOf(profile)
     if (idx >= 0) profileIndex = idx
-    actionProc.command = ["omarchy-powerprofiles-set", root.discharging ? "battery" : "ac", profile]
+    actionProc.command = ["omarchy-powerprofiles-set", "autodetect", profile]
     actionProc.running = true
   }
 
