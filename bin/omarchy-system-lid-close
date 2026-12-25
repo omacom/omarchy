@@ -19,4 +19,12 @@ if omarchy-hw-laptop-closed && ! omarchy-hw-external-monitors && ! omarchy-secur
   omarchy-system-lock >/dev/null 2>&1 || true
 fi
 
+# Blank Apple T2 Touch Bar OLED and internal keyboard LEDs through the shared
+# keyboard/touchbar lock on lid close (both undocked AC and docked clamshell);
+# --if-lid-closed re-checks the lid switch after taking the lock so an older
+# close request cannot re-blank after a quick reopen restores brightness.
+if omarchy-hw-laptop-closed && [[ -e ${OMARCHY_BACKLIGHT_PATH:-/sys/class/backlight}/appletb_backlight ]]; then
+  omarchy-brightness-keyboard --if-lid-closed off >/dev/null 2>&1 || true
+fi
+
 omarchy-hyprland-monitor-clamshell

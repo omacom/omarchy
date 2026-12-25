@@ -13,8 +13,9 @@ trap 'rm -rf "$tmpdir"' EXIT
 setup_scenario() {
   scenario_dir="$tmpdir/$1"
   mock_bin="$scenario_dir/bin"
+  backlight_dir="$scenario_dir/backlight"
   call_log="$scenario_dir/calls"
-  mkdir -p "$mock_bin"
+  mkdir -p "$mock_bin" "$backlight_dir"
   : >"$call_log"
 
   local closed="$2" docked="$3" passwordless="${4:-1}"
@@ -37,11 +38,15 @@ SH
 echo $command >>"\$CALL_LOG"
 SH
   done
+  cat >"$mock_bin/omarchy-brightness-keyboard" <<'SH'
+#!/bin/bash
+printf 'omarchy-brightness-keyboard %s\n' "$*" >>"$CALL_LOG"
+SH
   chmod +x "$mock_bin"/*
 }
 
 run_lid_close() {
-  CALL_LOG="$call_log" PATH="$mock_bin:$PATH" "$lid_close"
+  CALL_LOG="$call_log" OMARCHY_BACKLIGHT_PATH="$backlight_dir" PATH="$mock_bin:$PATH" "$lid_close"
   mapfile -t calls <"$call_log"
 }
 
@@ -108,6 +113,34 @@ pass "undocked lid close does not lock when passwordless login is active"
 [[ ${calls[0]} == "omarchy-hyprland-monitor-clamshell" ]] ||
   fail "undocked lid close with passwordless login still reconciles displays" "calls: ${calls[*]}"
 pass "undocked lid close with passwordless login still reconciles displays"
+
+# On Apple T2 Macs with a Touch Bar, lid close blanks appletb_backlight and
+# internal keyboard LEDs through the shared omarchy-brightness-keyboard lock
+# path with --if-lid-closed (both undocked and docked), while a replayed
+# open-lid event never invokes it.
+setup_scenario touchbar_undocked 0 1
+mkdir -p "$backlight_dir/appletb_backlight"
+run_lid_close
+
+[[ ${calls[0]} == "omarchy-system-lock" && ${calls[1]} == "omarchy-brightness-keyboard --if-lid-closed off" && ${calls[2]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+  fail "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard --if-lid-closed off" "calls: ${calls[*]}"
+pass "undocked lid close blanks Touch Bar through omarchy-brightness-keyboard --if-lid-closed off"
+
+setup_scenario touchbar_docked 0 0
+mkdir -p "$backlight_dir/appletb_backlight"
+run_lid_close
+
+[[ ${calls[*]} != *omarchy-system-lock* && ${calls[0]} == "omarchy-brightness-keyboard --if-lid-closed off" && ${calls[1]} == "omarchy-hyprland-monitor-clamshell" ]] ||
+  fail "docked lid close blanks Touch Bar without locking the session" "calls: ${calls[*]}"
+pass "docked lid close blanks Touch Bar without locking the session"
+
+setup_scenario touchbar_open 1 1
+mkdir -p "$backlight_dir/appletb_backlight"
+run_lid_close
+
+[[ ${calls[*]} != *omarchy-brightness-keyboard* ]] ||
+  fail "open lid replay does not blank Touch Bar" "calls: ${calls[*]}"
+pass "open lid replay does not blank Touch Bar"
 
 # Lid open: wakes via the lock service when locked, falls back to
 # omarchy-system-wake when unlocked or unreachable, retries a briefly stale

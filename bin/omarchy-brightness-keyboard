@@ -4,55 +4,111 @@
 # omarchy:args=[--no-osd] <up|down|cycle|off|restore>
 
 no_osd=0
-if [[ ${1:-} == "--no-osd" ]]; then
-  no_osd=1
-  shift
-fi
+require_lid_closed=0
+while [[ ${1:-} == --* ]]; do
+  case "$1" in
+    --no-osd)
+      no_osd=1
+      shift
+      ;;
+    --if-lid-closed)
+      require_lid_closed=1
+      shift
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
 
 direction="${1:-up}"
+backlight_path="${OMARCHY_BACKLIGHT_PATH:-/sys/class/backlight}"
+leds_path="${OMARCHY_LEDS_PATH:-/sys/class/leds}"
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+
+# Apple T2 Macs expose the Touch Bar OLED under backlight/appletb_backlight
+# (skipped by omarchy-hw-display so brightness keys control the panel).
+has_touchbar=0
+[[ -e $backlight_path/appletb_backlight ]] && has_touchbar=1
 
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
-for candidate in /sys/class/leds/*kbd_backlight*; do
+for candidate in "$leds_path"/*kbd_backlight*; do
   if [[ -e $candidate ]]; then
     device="$(basename "$candidate")"
     break
   fi
 done
 
+if [[ $direction == "off" || $direction == "restore" ]]; then
+  if [[ -z $device ]] && (( ! has_touchbar )); then
+    echo "No keyboard backlight device found" >&2
+    exit 1
+  fi
+
+  # Cover Touch Bar and keyboard LEDs with one lock so overlapping blank, wake,
+  # and lid transitions keep both devices in sync.
+  lock_file="$runtime_dir/omarchy-brightness-keyboard.lock"
+  exec {lock_fd}>"$lock_file" || exit 1
+  flock "$lock_fd" || { exec {lock_fd}>&-; exit 1; }
+
+  if [[ $direction == "off" ]]; then
+    if (( ! require_lid_closed )) || omarchy-hw-laptop-closed; then
+      if (( has_touchbar )); then
+        tb_saved="$runtime_dir/omarchy-brightness-touchbar"
+        if [[ ! -s $tb_saved ]]; then
+          tb_level="$(brightnessctl -d appletb_backlight get 2>/dev/null || true)"
+          if [[ $tb_level =~ ^[0-9]+$ ]] && ! printf '%s\n' "$tb_level" >"$tb_saved"; then
+            rm -f "$tb_saved"
+          fi
+        fi
+        # Never blank a level there is no record of to restore.
+        [[ -s $tb_saved ]] && brightnessctl -d appletb_backlight set 0 >/dev/null 2>&1
+      fi
+
+      if [[ -n $device ]]; then
+        # The level from before the first "off" since the last "restore", so the
+        # lock blanking again after a resume cannot save its own 0 over it.
+        saved="$runtime_dir/omarchy-brightness-keyboard-$device"
+        if [[ ! -s $saved ]]; then
+          level="$(brightnessctl -d "$device" get)"
+          if [[ $level =~ ^[0-9]+$ ]] && ! printf '%s\n' "$level" >"$saved"; then
+            rm -f "$saved"
+          fi
+        fi
+        # Never blank a level there is no record of to restore.
+        [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
+      fi
+    fi
+  elif (( ! has_touchbar )) || ! omarchy-hw-laptop-closed; then
+    if (( has_touchbar )); then
+      tb_saved="$runtime_dir/omarchy-brightness-touchbar"
+      if [[ -f $tb_saved ]]; then
+        tb_level="$(<"$tb_saved")"
+        if [[ ! $tb_level =~ ^[0-9]+$ ]] || brightnessctl -d appletb_backlight set "$tb_level" >/dev/null 2>&1; then
+          rm -f "$tb_saved"
+        fi
+      fi
+    fi
+
+    if [[ -n $device ]]; then
+      saved="$runtime_dir/omarchy-brightness-keyboard-$device"
+      if [[ -f $saved ]]; then
+        level="$(<"$saved")"
+        if [[ ! $level =~ ^[0-9]+$ ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
+          rm -f "$saved"
+        fi
+      fi
+    fi
+  fi
+
+  exec {lock_fd}>&-
+  exit 0
+fi
+
 if [[ -z $device ]]; then
   echo "No keyboard backlight device found" >&2
   exit 1
-fi
-
-# The level from before the first "off" since the last "restore", so the lock
-# blanking again after a resume cannot save its own 0 over it.
-saved="${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-keyboard-$device"
-
-if [[ $direction == "off" || $direction == "restore" ]]; then
-  # The lock runs blank and wake as separate processes that can overlap.
-  exec {lock_fd}>"$saved.lock" || exit 1
-  flock "$lock_fd" || exit 1
-fi
-
-if [[ $direction == "off" ]]; then
-  if [[ ! -s $saved ]]; then
-    level="$(brightnessctl -d "$device" get)"
-    if [[ $level =~ ^[0-9]+$ ]] && ! echo "$level" >"$saved"; then
-      rm -f "$saved"
-    fi
-  fi
-  # Never blank a level there is no record of to restore.
-  [[ -s $saved ]] && brightnessctl -d "$device" set 0 >/dev/null
-  exit 0
-elif [[ $direction == "restore" ]]; then
-  if [[ -f $saved ]]; then
-    level="$(<"$saved")"
-    if [[ ! $level =~ ^[0-9]+$ ]] || brightnessctl -d "$device" set "$level" >/dev/null; then
-      rm -f "$saved"
-    fi
-  fi
-  exit 0
 fi
 
 # Get current and max brightness to determine step size.
