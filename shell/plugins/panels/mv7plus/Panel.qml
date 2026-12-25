@@ -16,6 +16,8 @@ Panel {
   readonly property Item panelFlick: panel.loadedContent ? panel.loadedContent.panelFlick : null
   readonly property Item panelColumn: panel.loadedContent ? panel.loadedContent.panelColumn : null
   readonly property Item hpfDropdown: panel.loadedContent ? panel.loadedContent.hpfDropdown : null
+  readonly property Item ledPaletteDropdown: panel.loadedContent ? panel.loadedContent.ledPaletteDropdown : null
+  readonly property bool anyDropdownOpen: Boolean((hpfDropdown && hpfDropdown.popupOpen) || (ledPaletteDropdown && ledPaletteDropdown.popupOpen))
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
   readonly property color background: bar ? bar.background : Commons.Color.background
@@ -56,6 +58,52 @@ Panel {
   property bool reverbMonitorOn: false
   property int micLevel: 100
   property int playbackLevel: 100
+  property string ledMode: "live"
+  property int ledBrightness: 4
+  property int ledLiveTheme: 0
+  property int ledSolidTheme: 0
+  property string ledSolidColor: "#b2ff33"
+  property string ledPulsingColor: "#b2ff33"
+  property bool ledSolidFollowTheme: false
+  property bool ledPulsingFollowTheme: false
+
+  function colorToHex(c) {
+    function hex2(v) {
+      var s = Math.max(0, Math.min(255, Math.round(v * 255))).toString(16)
+      return s.length < 2 ? "0" + s : s
+    }
+    return "#" + hex2(c.r) + hex2(c.g) + hex2(c.b)
+  }
+
+  readonly property string themeAccentHex: colorToHex(root.accent)
+  onThemeAccentHexChanged: {
+    if (!Store.isLeader(root) || !root.deviceConnected) return
+    if (root.ledMode === "solid" && root.ledSolidFollowTheme) {
+      if (root.ledSolidColor.toLowerCase() !== themeAccentHex || root.ledSolidTheme !== 1) {
+        root.setLedColor("omarchy")
+      }
+    } else if (root.ledMode === "pulsing" && root.ledPulsingFollowTheme) {
+      if (root.ledPulsingColor.toLowerCase() !== themeAccentHex) {
+        root.setLedColor("omarchy")
+      }
+    }
+  }
+
+  readonly property string ledColorChoice: {
+    if (ledMode === "solid") {
+      if (ledSolidTheme === 0) return "shure"
+      if (ledSolidFollowTheme || ledSolidColor.toLowerCase() === themeAccentHex) return "omarchy"
+      return ""
+    }
+    if (ledMode === "pulsing") {
+      if (ledPulsingFollowTheme) return "omarchy"
+      var p = ledPulsingColor.toLowerCase()
+      if (p === "#b2ff33") return "shure"
+      if (p === themeAccentHex) return "omarchy"
+      return ""
+    }
+    return ""
+  }
 
   // Gate visibility strictly on confirmed MV7+ (14ed:1019) HID presence so
   // original MV7/MV7X microphones do not show a broken button.
@@ -100,6 +148,30 @@ Panel {
     root.reverbMonitorOn = st.reverbMonitorOn
     root.micLevel = st.micLevel
     root.playbackLevel = st.playbackLevel
+    root.ledMode = st.ledMode
+    root.ledBrightness = st.ledBrightness
+    root.ledLiveTheme = st.ledLiveTheme
+    root.ledSolidTheme = st.ledSolidTheme
+    root.ledSolidColor = st.ledSolidColor
+    root.ledPulsingColor = st.ledPulsingColor
+    // Infer theme-follow once actual LED fields arrive when hardware already holds the active accent.
+    if (st.ledStateLoaded && !st.ledFollowInferred) {
+      st.ledFollowInferred = true
+      if (st.ledSolidTheme === 1 && st.ledSolidColor.toLowerCase() === root.themeAccentHex) {
+        st.ledSolidFollowTheme = true
+      }
+      if (st.ledPulsingColor.toLowerCase() === root.themeAccentHex && root.themeAccentHex !== "#b2ff33") {
+        st.ledPulsingFollowTheme = true
+      }
+    }
+    if (st.ledSolidTheme === 0 || st.ledSolidColor.toLowerCase() === "#000000") {
+      st.ledSolidFollowTheme = false
+    }
+    if (st.ledPulsingColor.toLowerCase() === "#b2ff33" && root.themeAccentHex !== "#b2ff33") {
+      st.ledPulsingFollowTheme = false
+    }
+    root.ledSolidFollowTheme = st.ledSolidFollowTheme
+    root.ledPulsingFollowTheme = st.ledPulsingFollowTheme
   }
 
   function execCli(args) {
@@ -135,10 +207,67 @@ Panel {
     case "reverb_monitor": runCtl(["reverb", "monitor", num !== 0 ? "on" : "off"]); break
     case "mic_level": runCtl(["monitor", "mic", String(Math.max(0, Math.min(100, rounded)))]); break
     case "playback_level": runCtl(["monitor", "playback", String(Math.max(0, Math.min(100, rounded)))]); break
+    case "led_brightness": runCtl(["led", "brightness", ({ 3: "low", 4: "med", 5: "high", 6: "max" })[rounded] || "med"]); break
+    case "led_live_theme": runCtl(["led", "palette", ["default", "seaside", "space", "fruity"][rounded] || "default"]); break
+    }
+  }
+
+  function setLedMode(mode) {
+    if (root.ledMode === mode) return
+    var wasOff = root.ledMode === "off"
+    if (mode === "off") {
+      Store.setOptimisticBatch({
+        ledMode: "off",
+        ledBrightness: 3,
+        ledSolidTheme: 1,
+        ledSolidColor: "#000000",
+        ledSolidFollowTheme: false
+      })
+      runCtl(["led", "mode", "off"])
+      return
+    }
+    if (mode === "solid" && wasOff) {
+      Store.setOptimisticBatch({
+        ledMode: "solid",
+        ledSolidTheme: 0,
+        ledSolidFollowTheme: false
+      })
+    } else {
+      Store.setOptimistic("ledMode", mode)
+    }
+    runCtl(["led", "mode", mode])
+    // If this mode follows the Omarchy theme and the theme changed while in another mode, resync.
+    if (mode === "solid" && !wasOff && root.ledSolidFollowTheme && root.ledSolidColor.toLowerCase() !== root.themeAccentHex) {
+      setLedColor("omarchy")
+    } else if (mode === "pulsing" && root.ledPulsingFollowTheme && root.ledPulsingColor.toLowerCase() !== root.themeAccentHex) {
+      setLedColor("omarchy")
+    }
+  }
+
+  function setLedColor(choice) {
+    var target = root.ledMode === "pulsing" ? "pulsing" : "solid"
+    if (choice === "shure") {
+      if (target === "pulsing") {
+        Store.setOptimisticBatch({ ledPulsingFollowTheme: false, ledPulsingColor: "#b2ff33" })
+      } else {
+        Store.setOptimisticBatch({ ledSolidFollowTheme: false, ledSolidTheme: 0 })
+      }
+      runCtl(["led", "color", target, "shure"])
+    } else if (choice === "omarchy") {
+      var hex = root.themeAccentHex
+      if (target === "pulsing") {
+        Store.setOptimisticBatch({ ledPulsingFollowTheme: true, ledPulsingColor: hex })
+      } else {
+        Store.setOptimisticBatch({ ledSolidFollowTheme: true, ledSolidTheme: 1, ledSolidColor: hex })
+      }
+      runCtl(["led", "color", target, hex])
     }
   }
 
   function applyPreset(name) {
+    if (String(name) === "factory") {
+      Store.setOptimisticBatch({ ledSolidFollowTheme: false, ledPulsingFollowTheme: false })
+    }
     runCtl(["preset", String(name)])
   }
 
@@ -174,6 +303,7 @@ Panel {
   property string cursorRow: "mode"
   property int presetIndex: 0
   readonly property var presetNames: ["neutral", "factory"]
+  readonly property var ledModes: ["off", "live", "solid", "pulsing"]
 
   readonly property var cursorRows: {
     var rows = ["mute", "mode"]
@@ -182,13 +312,17 @@ Panel {
     if (!autoLevel) rows.push("limiter", "compressor")
     rows.push("reverb")
     if (reverbOutputOn) rows.push("reverbType", "reverbIntensity", "reverbMonitor")
-    rows.push("micLevel", "playbackLevel", "presets")
+    rows.push("micLevel", "playbackLevel", "ledMode")
+    if (ledMode !== "off") rows.push("ledBrightness")
+    if (ledMode === "live") rows.push("ledPalette")
+    if (ledMode === "solid" || ledMode === "pulsing") rows.push("ledColor")
+    rows.push("presets")
     return rows
   }
   onCursorRowsChanged: if (cursorRows.indexOf(cursorRow) < 0) cursorRow = "mode"
 
   function setCursor(key) {
-    if (hpfDropdown && hpfDropdown.popupOpen) return
+    if (anyDropdownOpen) return
     cursorActive = true
     cursorRow = key
   }
@@ -218,6 +352,14 @@ Panel {
     case "reverbMonitor": setBool("reverbMonitorOn", "reverb_monitor", on); break
     case "micLevel": stepNumber("micLevel", "mic_level", dx * 5, 0, 100); break
     case "playbackLevel": stepNumber("playbackLevel", "playback_level", dx * 5, 0, 100); break
+    case "ledMode": {
+      var mi = Math.max(0, ledModes.indexOf(ledMode))
+      setLedMode(ledModes[Math.max(0, Math.min(ledModes.length - 1, mi + dx))])
+      break
+    }
+    case "ledBrightness": stepNumber("ledBrightness", "led_brightness", dx, 3, 6); break
+    case "ledPalette": stepNumber("ledLiveTheme", "led_live_theme", dx, 0, 3); break
+    case "ledColor": setLedColor(on ? "omarchy" : "shure"); break
     case "presets": presetIndex = Math.max(0, Math.min(presetNames.length - 1, presetIndex + dx)); break
     }
   }
@@ -234,6 +376,14 @@ Panel {
     case "reverb": setBool("reverbOutputOn", "reverb_output", !reverbOutputOn); break
     case "reverbType": setNumber("reverbType", "reverb_type", (reverbType + 1) % 3); break
     case "reverbMonitor": setBool("reverbMonitorOn", "reverb_monitor", !reverbMonitorOn); break
+    case "ledMode": {
+      var mi = Math.max(0, ledModes.indexOf(ledMode))
+      setLedMode(ledModes[(mi + 1) % ledModes.length])
+      break
+    }
+    case "ledBrightness": setNumber("ledBrightness", "led_brightness", ledBrightness >= 6 ? 3 : ledBrightness + 1); break
+    case "ledPalette": if (ledPaletteDropdown) ledPaletteDropdown.toggle(); break
+    case "ledColor": setLedColor(ledColorChoice === "omarchy" ? "shure" : "omarchy"); break
     case "presets": applyPreset(presetNames[presetIndex]); break
     }
   }
@@ -296,8 +446,9 @@ Panel {
       cursorRow = "mode"
       if (panelFlick) panelFlick.contentY = 0
       refresh()
-    } else if (hpfDropdown) {
-      hpfDropdown.close()
+    } else {
+      if (hpfDropdown) hpfDropdown.close()
+      if (ledPaletteDropdown) ledPaletteDropdown.close()
     }
   }
 
@@ -334,6 +485,7 @@ Panel {
   // a shared trailing column, so switches, segments and sliders line up.
   readonly property int rowInset: Style.space(6)
   readonly property int rowHeight: Style.space(30)
+  readonly property int innerRowHeight: root.rowHeight - Style.space(2) * 2
   readonly property int panelWidth: panel.fittedContentWidth(Style.space(380))
   readonly property int controlColumn: Math.round((panelWidth - rowInset * 2) * 0.6)
 
@@ -347,22 +499,79 @@ Panel {
     elide: Text.ElideRight
   }
 
-  // Equal-width segmented control built from the kit's Button, so selected,
-  // hover and press states all come from the theme's shared tokens.
+  // Segmented control built from the kit's Button, so selected, hover and press
+  // states all come from the theme's shared tokens. Supports equal-width chips
+  // (default) or content-weighted chips so longer labels keep generous padding
+  // while staying flush with the shared control column.
   component Segmented: Row {
     id: seg
 
     property var options: []
     property string value: ""
     property bool hasCursor: false
+    property bool proportional: false
+    property int hoveredIndex: -1
     property real fontSize: Style.font.body
     property real padY: Style.space(4)
+    property real chipHeight: 0
     readonly property int chipWidth: options.length > 0
       ? Math.floor((width - spacing * (options.length - 1)) / options.length)
       : 0
 
+    FontMetrics {
+      id: segMetrics
+      font.family: root.fontFamily
+      font.pixelSize: seg.fontSize
+    }
+
+    readonly property var chipWidths: {
+      // Touch font properties so live UI text-scale changes recompute widths.
+      var _fs = seg.fontSize
+      var _ff = root.fontFamily
+      var _mh = segMetrics.height
+      var n = options.length
+      if (n === 0) return []
+      var avail = Math.max(0, width - spacing * (n - 1))
+      if (!proportional) {
+        var eq = []
+        var base = Math.floor(avail / n)
+        for (var i = 0; i < n; i++) {
+          eq.push(i === n - 1 ? avail - base * (n - 1) : base)
+        }
+        return eq
+      }
+      var padX = Style.spacing.sm * 2 + Style.space(4)
+      var mins = []
+      var sumMin = 0
+      for (var j = 0; j < n; j++) {
+        var lbl = String(options[j].label || "")
+        var w = Math.ceil(Math.max(segMetrics.advanceWidth(lbl), segMetrics.boundingRect(lbl).width)) + padX
+        mins.push(w)
+        sumMin += w
+      }
+      var res = []
+      var used = 0
+      if (sumMin <= avail) {
+        var extra = Math.floor((avail - sumMin) / n)
+        for (var k = 0; k < n; k++) {
+          var cw = (k === n - 1) ? (avail - used) : (mins[k] + extra)
+          res.push(cw)
+          used += cw
+        }
+      } else {
+        for (var m = 0; m < n; m++) {
+          var sw = (m === n - 1) ? (avail - used) : Math.floor(avail * mins[m] / sumMin)
+          res.push(sw)
+          used += sw
+        }
+      }
+      return res
+    }
+
     signal picked(string value)
     signal chipHovered(int index)
+
+    onVisibleChanged: if (!visible) hoveredIndex = -1
 
     spacing: Style.spacing.sm
 
@@ -372,10 +581,8 @@ Panel {
       delegate: Button {
         required property var modelData
         required property int index
-        // The last chip absorbs the rounding remainder so the group ends flush.
-        width: index === seg.options.length - 1
-          ? seg.width - (seg.chipWidth + seg.spacing) * index
-          : seg.chipWidth
+        width: index < seg.chipWidths.length ? seg.chipWidths[index] : seg.chipWidth
+        height: seg.chipHeight > 0 ? seg.chipHeight : implicitHeight
         text: modelData.label
         selected: modelData.value === seg.value
         hasCursor: seg.hasCursor && selected
@@ -388,7 +595,14 @@ Panel {
         fontFamily: root.fontFamily
         fontSize: seg.fontSize
         onClicked: seg.picked(modelData.value)
-        onHovered: function(isHovered) { if (isHovered) seg.chipHovered(index) }
+        onHovered: function(isHovered) {
+          if (isHovered) {
+            seg.hoveredIndex = index
+            seg.chipHovered(index)
+          } else if (seg.hoveredIndex === index) {
+            seg.hoveredIndex = -1
+          }
+        }
       }
     }
   }
@@ -475,6 +689,14 @@ Panel {
 
     property alias options: rowSeg.options
     property alias value: rowSeg.value
+    property alias proportional: rowSeg.proportional
+    property string rowHint: ""
+    readonly property string hoveredOptionHint: (
+      rowSeg.hoveredIndex >= 0
+      && rowSeg.hoveredIndex < rowSeg.options.length
+      && rowSeg.options[rowSeg.hoveredIndex].hint
+    ) ? String(rowSeg.options[rowSeg.hoveredIndex].hint) : ""
+    hint: hoveredOptionHint !== "" ? hoveredOptionHint : rowHint
 
     signal picked(string value)
 
@@ -484,6 +706,7 @@ Panel {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       fontSize: Style.font.bodySmall
+      chipHeight: root.innerRowHeight
       onPicked: function(v) { segRow.picked(v) }
     }
   }
@@ -507,22 +730,34 @@ Panel {
     }
 
     readonly property int widestOptionWidth: {
+      // Touch font properties so live UI text-scale changes recompute widths.
+      var _fs = Style.font.body
+      var _ff = root.fontFamily
+      var _mh = dropMetrics.height
       var widest = 0
       for (var i = 0; i < options.length; i++) {
         var o = options[i]
         var lbl = (o && typeof o === "object") ? String(o.label) : String(o)
-        widest = Math.max(widest, Math.ceil(dropMetrics.advanceWidth(lbl)))
+        widest = Math.max(widest, Math.ceil(Math.max(dropMetrics.advanceWidth(lbl), dropMetrics.boundingRect(lbl).width)))
       }
       return widest
+    }
+
+    readonly property int chevronWidth: {
+      var _fs = Style.font.body
+      var _ff = root.fontFamily
+      var _mh = dropMetrics.height
+      return Math.ceil(Math.max(dropMetrics.advanceWidth("󰅀"), dropMetrics.boundingRect("󰅀").width))
     }
 
     controlWidth: Math.min(
       root.controlColumn,
       widestOptionWidth
-        + Math.ceil(dropMetrics.advanceWidth("󰅀"))
-        + Style.spacing.controlPaddingX * 2
+        + chevronWidth
+        + Style.spacing.controlPaddingX
+        + Style.spacing.controlGap
         + Style.spacing.md
-        + Style.space(4)
+        + Style.space(10)
     )
 
     Dropdown {
@@ -531,8 +766,8 @@ Panel {
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       showLabel: false
-      rowHeight: Style.space(26)
-      popupRowHeight: Style.space(26)
+      rowHeight: root.innerRowHeight
+      popupRowHeight: root.innerRowHeight
       foreground: root.foreground
       background: root.background
       accent: root.accent
@@ -685,7 +920,8 @@ Panel {
       property alias panelFlick: panelFlick
       property alias panelColumn: column
       property alias hpfDropdown: hpfRow
-      blocked: hpfRow.popupOpen
+      property alias ledPaletteDropdown: ledPaletteRow
+      blocked: hpfRow.popupOpen || ledPaletteRow.popupOpen
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       onMoveRequested: function(dx, dy) {
@@ -709,7 +945,7 @@ Panel {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.VerticalFlick
-        interactive: contentHeight > height && !hpfRow.popupOpen
+        interactive: contentHeight > height && !hpfRow.popupOpen && !ledPaletteRow.popupOpen
         ScrollBar.vertical: ScrollBar { policy: panelFlick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
 
         Column {
@@ -873,7 +1109,7 @@ Panel {
               visible: !root.autoLevel
               rowKey: "compressor"
               label: Commons.I18n.t("mv7plus.compressorLabel")
-              hint: Commons.I18n.t("mv7plus.compressorDesc")
+              rowHint: Commons.I18n.t("mv7plus.compressorDesc")
               value: String(root.compressorMode)
               options: [
                 { value: "0", label: Commons.I18n.t("mv7plus.compressorOff") },
@@ -946,6 +1182,77 @@ Panel {
               hint: Commons.I18n.t("mv7plus.monitorPlaybackDesc")
               value: root.playbackLevel
               onCommitted: function(v) { root.setNumber("playbackLevel", "playback_level", v) }
+            }
+          }
+
+          PanelSeparator { foreground: root.foreground }
+
+          // ---- LED touch bar -----------------------------------------------------
+          Column {
+            width: parent.width
+            spacing: Style.space(2)
+
+            SectionTitle { text: Commons.I18n.t("mv7plus.sectionLed") }
+
+            SegmentedRow {
+              rowKey: "ledMode"
+              label: Commons.I18n.t("mv7plus.ledModeLabel")
+              rowHint: Commons.I18n.t("mv7plus.ledModeDesc")
+              proportional: true
+              value: root.ledMode
+              options: [
+                { value: "off", label: Commons.I18n.t("mv7plus.ledModeOff"), hint: Commons.I18n.t("mv7plus.ledModeOffDesc") },
+                { value: "live", label: Commons.I18n.t("mv7plus.ledModeLive"), hint: Commons.I18n.t("mv7plus.ledModeLiveDesc") },
+                { value: "solid", label: Commons.I18n.t("mv7plus.ledModeSolid"), hint: Commons.I18n.t("mv7plus.ledModeSolidDesc") },
+                { value: "pulsing", label: Commons.I18n.t("mv7plus.ledModePulsing"), hint: Commons.I18n.t("mv7plus.ledModePulsingDesc") }
+              ]
+              onPicked: function(v) { root.setLedMode(v) }
+            }
+
+            SegmentedRow {
+              visible: root.ledMode !== "off"
+              rowKey: "ledBrightness"
+              label: Commons.I18n.t("mv7plus.ledBrightnessLabel")
+              rowHint: Commons.I18n.t("mv7plus.ledBrightnessDesc")
+              value: String(root.ledBrightness)
+              options: [
+                { value: "3", label: Commons.I18n.t("mv7plus.ledBrightnessLow") },
+                { value: "4", label: Commons.I18n.t("mv7plus.ledBrightnessMed") },
+                { value: "5", label: Commons.I18n.t("mv7plus.ledBrightnessHigh") },
+                { value: "6", label: Commons.I18n.t("mv7plus.ledBrightnessMax") }
+              ]
+              onPicked: function(v) { root.setNumber("ledBrightness", "led_brightness", Number(v)) }
+            }
+
+            DropdownRow {
+              id: ledPaletteRow
+              visible: root.ledMode === "live"
+              rowKey: "ledPalette"
+              label: Commons.I18n.t("mv7plus.ledPaletteLabel")
+              hint: ledPaletteRow.popupOpen ? "" : Commons.I18n.t("mv7plus.ledPaletteDesc")
+              value: root.ledLiveTheme === 4
+                ? Commons.I18n.t("mv7plus.ledPaletteCustom")
+                : String(Math.min(3, Math.max(0, root.ledLiveTheme)))
+              options: [
+                { value: "0", label: Commons.I18n.t("mv7plus.ledPaletteDefault") },
+                { value: "1", label: Commons.I18n.t("mv7plus.ledPaletteSeaside") },
+                { value: "2", label: Commons.I18n.t("mv7plus.ledPaletteSpace") },
+                { value: "3", label: Commons.I18n.t("mv7plus.ledPaletteFruity") }
+              ]
+              onPicked: function(v) { root.setNumber("ledLiveTheme", "led_live_theme", Number(v)) }
+            }
+
+            SegmentedRow {
+              visible: root.ledMode === "solid" || root.ledMode === "pulsing"
+              rowKey: "ledColor"
+              label: Commons.I18n.t("mv7plus.ledColorLabel")
+              rowHint: Commons.I18n.t("mv7plus.ledColorDesc")
+              value: root.ledColorChoice
+              options: [
+                { value: "shure", label: Commons.I18n.t("mv7plus.ledColorShure"), hint: Commons.I18n.t("mv7plus.ledColorShureDesc") },
+                { value: "omarchy", label: Commons.I18n.t("mv7plus.ledColorOmarchy"), hint: Commons.I18n.t("mv7plus.ledColorOmarchyDesc") }
+              ]
+              onPicked: function(v) { root.setLedColor(v) }
             }
           }
 

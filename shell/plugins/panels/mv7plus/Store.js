@@ -26,7 +26,17 @@ var state = {
   reverbIntensity: 0,
   reverbMonitorOn: false,
   micLevel: 100,
-  playbackLevel: 100
+  playbackLevel: 100,
+  ledMode: "live",
+  ledBrightness: 4,
+  ledLiveTheme: 0,
+  ledSolidTheme: 0,
+  ledSolidColor: "#b2ff33",
+  ledPulsingColor: "#b2ff33",
+  ledSolidFollowTheme: false,
+  ledPulsingFollowTheme: false,
+  ledStateLoaded: false,
+  ledFollowInferred: false
 }
 
 var FIELD_MAP = [
@@ -44,7 +54,13 @@ var FIELD_MAP = [
   ["reverb_intensity", "reverbIntensity", "num"],
   ["reverb_monitor", "reverbMonitorOn", "bool"],
   ["mic_level", "micLevel", "num"],
-  ["playback_level", "playbackLevel", "num"]
+  ["playback_level", "playbackLevel", "num"],
+  ["led_mode", "ledMode", "str"],
+  ["led_brightness", "ledBrightness", "num"],
+  ["led_live_theme", "ledLiveTheme", "num"],
+  ["led_solid_theme", "ledSolidTheme", "num"],
+  ["led_solid_color", "ledSolidColor", "str"],
+  ["led_pulsing_color", "ledPulsingColor", "str"]
 ]
 
 var CLI_KEY_MAP = {
@@ -62,12 +78,22 @@ var CLI_KEY_MAP = {
   "reverb intensity": "reverb_intensity",
   "reverb monitor": "reverb_monitor",
   "monitor mic": "mic_level",
-  "monitor playback": "playback_level"
+  "monitor playback": "playback_level",
+  "led off": "led_mode",
+  "led mode": "led_mode",
+  "led brightness": "led_brightness",
+  "led palette": "led_live_theme",
+  "led theme": "led_live_theme",
+  "led color": "led_color"
 }
 
 function cmdKey(args) {
   if (!args || args.length === 0) return ""
   if (args[0] === "status" || args[0] === "preset") return args[0]
+  if (args[0] === "led" && args[1] === "color" && args.length >= 3
+      && (args[2] === "solid" || args[2] === "pulsing")) {
+    return "led_color_" + args[2]
+  }
   if (args.length >= 2) {
     var two = args[0] + " " + args[1]
     if (CLI_KEY_MAP[two]) return CLI_KEY_MAP[two]
@@ -112,10 +138,26 @@ function setOptimistic(prop, value) {
   broadcast()
 }
 
+function setOptimisticBatch(patch) {
+  for (var k in patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, k)) {
+      state[k] = patch[k]
+    }
+  }
+  broadcast()
+}
+
+function isLedKey(key) {
+  return key.indexOf("led_") === 0
+}
+
 function hasPendingWrite(key) {
   for (var i = 0; i < pendingCmds.length; i++) {
     var k = cmdKey(pendingCmds[i])
     if (k === "preset" || k === key) return true
+    if (isLedKey(key) && (k === "led_mode" || k === "led_color")) return true
+    if (k === "led_color_solid" && (key === "led_mode" || key === "led_solid_theme" || key === "led_solid_color")) return true
+    if (k === "led_color_pulsing" && key === "led_pulsing_color") return true
   }
   return false
 }
@@ -163,8 +205,11 @@ function applySnapshot(raw) {
       var prop = FIELD_MAP[i][1]
       var kind = FIELD_MAP[i][2]
       if (st[key] === null || st[key] === undefined) continue
+      if (isLedKey(key)) state.ledStateLoaded = true
       if (hasPendingWrite(key)) continue
-      state[prop] = kind === "bool" ? Number(st[key]) !== 0 : Number(st[key])
+      if (kind === "bool") state[prop] = Number(st[key]) !== 0
+      else if (kind === "str") state[prop] = String(st[key])
+      else state[prop] = Number(st[key])
     }
   }
   broadcast()
@@ -179,6 +224,8 @@ function finishExec(raw) {
 function markDisconnected() {
   state.deviceConnected = false
   state.deviceError = ""
+  state.ledStateLoaded = false
+  state.ledFollowInferred = false
   pendingCmds = []
   broadcast()
 }
