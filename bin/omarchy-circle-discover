@@ -75,7 +75,7 @@ for node in (ts.get("Peer") or {}).values():
 lan = {}
 for line in avahi_raw.splitlines():
     parts = line.split(";")
-    if parts[0] != "=" or len(parts) < 9:
+    if parts[0] != "=" or len(parts) < 9 or parts[1] == "lo":
         continue
     host, ip = clean(parts[6]), parts[7].strip()
     # Anyone on the network can announce anything, so take only what a host can be.

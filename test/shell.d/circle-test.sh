@@ -434,6 +434,7 @@ added "Added omarchy-2 to Circle" omarchy.local
 added "Added 192 to Circle" 192.168.1.71
 MOCK_HOSTNAME=omarchy added "Added omarchy-3 to Circle" 192.168.1.72
 added "Added omarchy-2 to Circle" omarchy.local
+MOCK_HOSTNAME=omarchy added "Added omarchy-4 to Circle" omarchy-2.local
 if names_circle add 192.168.1.73 --name omarchy-2 >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses a given name that's taken"
 fi
@@ -509,7 +510,7 @@ pass "names and removals follow each machine around the Circle"
 
 # Joining a machine that's already in a Circle keeps the name it has there.
 MOCK_CIRCLE='{"name": "attic", "named_at": 7, "joined": true}' added "Added attic to Circle" 192.168.1.80
-MOCK_CIRCLE='{"name": "attic", "named_at": 1e30, "joined": true}' added "Added attic-2 to Circle" 192.168.1.81
+MOCK_CIRCLE='{"name": "attic", "named_at": 3, "joined": true}' added "Added attic-2 to Circle" 192.168.1.81
 MOCK_CIRCLE='{"name": "omarchy", "named_at": 0, "joined": false}' added "Added cellar to Circle" cellar.local
 pass "joining another Circle keeps its names"
 
