@@ -58,7 +58,7 @@ def command_line(argv: list, own_profile: bool) -> list:
 
 def desktop_command(desktop_id: str, own_profile: bool) -> list:
   if not own_profile:
-    return ["gtk-launch", "--", desktop_id]
+    return ["gtk-launch", desktop_id]
   from gi.repository import Gio, GLib
   app = Gio.DesktopAppInfo.new(desktop_id)
   if app is None or not app.get_commandline():
