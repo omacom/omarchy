@@ -21,12 +21,6 @@ LOCK_FILE="${OMARCHY_KERNEL_LOCK:-/run/lock/omarchy-kernel.lock}"
 
 usage() { echo "Usage: omarchy-kernel [get|list|set <kernel>]"; }
 
-# systemd-boot starts the kernel omarchy-boot-sync prefers; Limine the first one
-# BOOT_ORDER names.
-systemd_boot() {
-  [[ $(omarchy-boot-backend) == systemd-boot ]]
-}
-
 # Every kernel package records its pkgbase in its module tree, and that is the
 # name Limine's boot entries and BOOT_ORDER patterns refer to, and the name
 # omarchy-boot-sync keeps each kernel's boot image under.
@@ -151,14 +145,24 @@ set_kernel() {
   # While a switch to systemd-boot is under way both loaders can start the
   # machine, so the choice goes to each.
   if (( EUID == 0 )); then
-    local backend
-    for backend in $(omarchy-boot-backend --managed); do
-      if [[ $backend == systemd-boot ]]; then
-        omarchy-boot-sync prefer "$kernel"
-      else
+    local managed
+    managed=$(omarchy-boot-backend --managed) || managed=""
+    case $managed in
+      limine) apply_kernel "$kernel" ;;
+      systemd-boot) omarchy-boot-sync prefer "$kernel" ;;
+      $'limine\nsystemd-boot')
         apply_kernel "$kernel"
-      fi
-    done
+        omarchy-boot-sync prefer "$kernel"
+        ;;
+      none)
+        echo "Error: no managed boot loader can set the default kernel." >&2
+        exit 1
+        ;;
+      *)
+        echo "Error: could not determine the managed boot loaders." >&2
+        exit 1
+        ;;
+    esac
     return
   fi
 
@@ -186,11 +190,16 @@ set_kernel() {
 
 case "${1:-get}" in
   get)
-    if systemd_boot; then
-      omarchy-boot-sync preferred
-    else
-      default_kernel
-    fi
+    backend=$(omarchy-boot-backend) || backend=""
+    case $backend in
+      limine) default_kernel ;;
+      systemd-boot) omarchy-boot-sync preferred ;;
+      none) exit 0 ;;
+      *)
+        echo "Error: could not determine the boot loader." >&2
+        exit 1
+        ;;
+    esac
     ;;
   list) installed_kernels ;;
   set) set_kernel "${2:-}" ;;
