@@ -600,6 +600,32 @@ assertEqual(
   '/home/dhh/.config/omarchy/bar/modules/local.weather.qml',
   'bar builds default custom module paths'
 )
+
+// Evaluate the widget's bindings with two bar screens and one globally focused window.
+const activeWindowSource = fs.readFileSync(root + '/shell/plugins/bar/widgets/ActiveWindow.qml', 'utf8')
+const activeWindowGetters = [...activeWindowSource.matchAll(/^  readonly property \S+ (\w+): ([^\n]+)/gm)]
+  .map(([, name, expr]) => `get ${name}() { with (this) { return (${expr}) } }`)
+const makeActiveWindow = new Function('ToplevelManager', 'QsWindow', `
+  const root = { ToplevelManager, QsWindow, ${activeWindowGetters.join(',\n')} }
+  return root
+`)
+
+const focusedWindow = { title: 'nvim', HyprlandToplevel: { handle: { monitor: { name: 'DP-1' } } } }
+const toplevelManager = { activeToplevel: focusedWindow }
+const missingScreen = makeActiveWindow(toplevelManager, { window: null })
+const dp1Bar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'DP-1' } } })
+const hdmiBar = makeActiveWindow(toplevelManager, { window: { screen: { name: 'HDMI-A-1' } } })
+assertEqual(dp1Bar.title, 'nvim', 'active-window shows the title on its monitor')
+assertEqual(hdmiBar.title, '', 'active-window hides the title on other monitors')
+assertEqual(missingScreen.toplevel, null, 'active-window hides when the bar has no screen')
+
+focusedWindow.HyprlandToplevel.handle.monitor = { name: 'HDMI-A-1' }
+assertEqual(dp1Bar.toplevel, null, 'moving the focused window clears its old bar')
+assertEqual(hdmiBar.toplevel, focusedWindow, 'moving the focused window updates its new bar')
+focusedWindow.HyprlandToplevel.handle.monitor = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when the focused window has no monitor')
+toplevelManager.activeToplevel = null
+assertEqual(dp1Bar.toplevel, null, 'active-window hides when no window is focused')
 JS
 
 put_tmp=$(mktemp -d)
