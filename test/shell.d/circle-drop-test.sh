@@ -207,3 +207,12 @@ pass "Drop sends a selection containing a newline"
 )
 [[ $(stat -c %a "$drop_dir/private.txt") == "600" ]] || fail "Drop respects the receiver's umask"
 pass "Drop respects the receiver's umask"
+
+# Tells the sender what's wrong, and doesn't let a filename format the notification.
+chmod 500 "$drop_dir"
+receive_err=$(printf 'CIRCLE-DROP 1\nFILE 1 a.txt\nxEND\n' | "$ROOT/bin/omarchy-circle-receive" nyc-a2 2>&1 >/dev/null) || true
+chmod 700 "$drop_dir"
+[[ $receive_err == "omarchy-circle-receive: Permission denied" ]] || fail "circle-receive explains a folder it can't write" "$receive_err"
+printf 'CIRCLE-DROP 1\nFILE 1 <b>a<&#47;b>\nxEND\n' | PATH="$test_dir/bin:$PATH" "$ROOT/bin/omarchy-circle-receive" nyc-a2 >/dev/null
+grep -Fq -- "--body-text" "$HOME/notice" || fail "circle-receive announces a filename as plain text" "$(<"$HOME/notice")"
+pass "circle-receive explains failures and announces plain filenames"

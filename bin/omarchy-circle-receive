@@ -48,6 +48,12 @@ def fail(msg):
     sys.stderr.write(f"omarchy-circle-receive: {msg}\n")
     sys.exit(1)
 
+# The sender shows this, so say what's wrong, like a full disk, rather than where.
+def report(kind, error, trace):
+    sys.stderr.write(f"omarchy-circle-receive: {getattr(error, 'strerror', None) or error}\n")
+
+sys.excepthook = report
+
 def sanitize_name(raw_name):
     # Strip any directory components.
     name = raw_name.split("/")[-1]
@@ -155,7 +161,7 @@ notify_received() {
   else
     body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$folder")
   fi
-  omarchy-notification-send -g "󰒊" "$title" "$body" >/dev/null 2>&1 || true
+  omarchy-notification-send -g "󰒊" "$title" --body-text "$body" >/dev/null 2>&1 || true
 }
 
 if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]]; then

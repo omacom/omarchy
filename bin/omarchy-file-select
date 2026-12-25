@@ -127,7 +127,8 @@ def main():
     loop.run()
 
     for uri in uris:
-        print(GLib.filename_from_uri(uri)[0], end="\0" if args.null else "\n")
+        # A filename can hold any bytes, not just UTF-8.
+        sys.stdout.buffer.write(os.fsencode(GLib.filename_from_uri(uri)[0]) + (b"\0" if args.null else b"\n"))
 
     return 0 if uris else EXIT_NOTHING_PICKED
 
