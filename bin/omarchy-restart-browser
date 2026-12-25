@@ -18,9 +18,18 @@ if omarchy-runs-browser; then
   esac
 fi
 
+browsers='chrome|chromium|brave|msedge|firefox'
+
+# Without an active prewarm, a running browser belongs to another launcher.
+# A Wayland proxy can hide its windows from the PID check above. Leave it
+# alone on a quiet restart and let callers ask for a manual restart.
+if [[ ${1:-} == "--quiet" ]] && ! systemctl --user is-active --quiet omarchy-browser-prewarm.service &&
+  pgrep -u "$USER" -x "$browsers" >/dev/null; then
+  exit 1
+fi
+
 # A browser running without the prewarm would keep the next window to itself,
 # so every one is closed, with SIGTERM, its own clean shutdown.
-browsers='chrome|chromium|brave|msedge|firefox'
 if pkill -u "$USER" -x "$browsers"; then
   for _ in {1..50}; do
     pgrep -u "$USER" -x "$browsers" >/dev/null || break
