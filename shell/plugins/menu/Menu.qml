@@ -150,8 +150,8 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
-  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 600, "appearance.font": 600, "update.kernel": 600, "setup.security.ssh": 560, "system.snapshots": 600 })
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 340)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
