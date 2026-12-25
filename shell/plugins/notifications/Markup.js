@@ -87,12 +87,30 @@ function liftSource(body) {
 
 function linkify(escaped) {
   return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(raw) {
+    var openParens = 0, closeParens = 0
+    for (var i = 0; i < raw.length; i++) {
+      var c = raw.charCodeAt(i)
+      if (c === 40) openParens++
+      else if (c === 41) closeParens++
+    }
     var cut = raw.length
     while (cut > 0) {
-      var tail = raw.slice(0, cut)
-      var ent = tail.match(/&(?:lt|gt|quot);$/i)
-      if (ent) { cut -= ent[0].length; continue }
-      if (/[.,;:!?)\]}'"]$/.test(tail)) { cut -= 1; continue }
+      var ch = raw.charAt(cut - 1)
+      if (ch === ";") {
+        var tail6 = raw.slice(Math.max(0, cut - 6), cut).toLowerCase()
+        if (tail6.slice(-4) === "&lt;" || tail6.slice(-4) === "&gt;") { cut -= 4; continue }
+        if (tail6 === "&quot;") { cut -= 6; continue }
+        if (tail6.slice(-5) === "&amp;") break
+        cut -= 1
+        continue
+      }
+      if (ch === ")") {
+        if (closeParens <= openParens) break
+        closeParens--
+        cut -= 1
+        continue
+      }
+      if (".,:!?]}'\"".indexOf(ch) >= 0) { cut -= 1; continue }
       break
     }
     var url = raw.slice(0, cut)

@@ -62,6 +62,18 @@ assert.equal(
   M.render('Link <https://example.com/a?x=1&y=2>'),
   'Link &lt;<a href="https://example.com/a?x=1&amp;y=2">https://example.com/a?x=1&amp;y=2</a>&gt;'
 )
+assert.equal(
+  M.render('https://en.wikipedia.org/wiki/Mercury_(planet)'),
+  '<a href="https://en.wikipedia.org/wiki/Mercury_(planet)">https://en.wikipedia.org/wiki/Mercury_(planet)</a>'
+)
+assert.equal(
+  M.render('See (https://en.wikipedia.org/wiki/Mercury_(planet)).'),
+  'See (<a href="https://en.wikipedia.org/wiki/Mercury_(planet)">https://en.wikipedia.org/wiki/Mercury_(planet)</a>).'
+)
+assert.equal(
+  M.render('Go to https://example.com/p?q=1& now'),
+  'Go to <a href="https://example.com/p?q=1&amp;">https://example.com/p?q=1&amp;</a> now'
+)
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'
