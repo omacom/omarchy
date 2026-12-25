@@ -10,6 +10,7 @@ test_tmp=$(mktemp -d)
 server_pid=""
 session_server_pid=""
 cleanup() {
+  [[ -z $SCRATCH_PID ]] || stop_scratch_shell
   [[ -n $server_pid ]] && kill "$server_pid" 2>/dev/null || true
   [[ -n $session_server_pid ]] && kill "$session_server_pid" 2>/dev/null || true
   rm -rf "$test_tmp"
@@ -486,3 +487,68 @@ if compositor_reachable && command -v quickshell >/dev/null; then
 else
   skip "a second ShellIpc for a target takes over when the first goes (no compositor)"
 fi
+
+# A shell predating the Omarchy socket leaves every call to the real qs client.
+if ! command -v qs >/dev/null; then
+  skip "quickshell unavailable for IPC locale checks"
+  exit 0
+fi
+
+export OMARCHY_PATH="$root_dir" OMARCHY_CONF_FILE="$test_tmp/no-omarchy.conf"
+export XDG_RUNTIME_DIR="$display_run" WAYLAND_DISPLAY=wayland-1
+export HOME="$test_tmp/home" PATH="$ROOT/bin:$PATH"
+export QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=
+export QT_QUICK_BACKEND=software QS_DISABLE_FILE_WATCHER=1
+mkdir -p "$HOME"
+chmod 700 "$XDG_RUNTIME_DIR"
+ulimit -c 0 2>/dev/null || true
+
+cat >"$root_dir/shell/shell.qml" <<'QML'
+import Quickshell
+import Quickshell.Io
+
+ShellRoot {
+  IpcHandler {
+    target: "shell"
+    function ping(): string { return "ok" }
+    function reply(value: string): string { return value }
+    function putBarWidget(id: string, placement: string): string { return "ok" }
+  }
+}
+QML
+
+SCRATCH_ROOT="$root_dir"
+SCRATCH_LOG="$test_tmp/server.log"
+LC_ALL=C.UTF-8 qs -n -p "$root_dir/shell" >"$SCRATCH_LOG" 2>&1 &
+SCRATCH_PID=$!
+LC_ALL=C.UTF-8 wait_scratch_shell
+
+for setting in LC_ALL=C LC_ALL=POSIX LANG=omarchy_MISSING.UTF-8 LC_{CTYPE,NUMERIC,TIME,COLLATE,MONETARY,MESSAGES,PAPER,NAME,ADDRESS,TELEPHONE,MEASUREMENT,IDENTIFICATION}=omarchy_MISSING.UTF-8; do
+  output=$(env -u LC_ALL LANG=C.UTF-8 "$setting" omarchy-shell shell ping 2>"$test_tmp/errors") ||
+    fail "IPC call succeeds with $setting" "$(<"$test_tmp/errors")"
+  [[ $output == "ok" ]] || fail "IPC reply is clean with $setting" "$output"
+  pass "IPC reply is clean with $setting"
+done
+
+# Bar placement captures stderr too, including any Bash startup warning from omarchy-shell.
+output=$(env LC_ALL=omarchy_MISSING.UTF-8 omarchy-bar put omarchy.elsewhen --after omarchy.clock 2>"$test_tmp/errors") ||
+  fail "bar put succeeds with an unavailable LC_ALL" "$(<"$test_tmp/errors")"
+[[ $output == "omarchy.elsewhen is on the bar" ]] || fail "bar put survives an unavailable LC_ALL" "$output"
+pass "bar put survives an unavailable LC_ALL"
+
+payload="Lisboa — São Paulo — 東京"
+output=$(LC_ALL=C "$ROOT/bin/omarchy-shell" shell reply "$payload")
+[[ $output == $payload ]] || fail "IPC preserves Unicode arguments and replies" "$output"
+pass "IPC preserves Unicode arguments and replies"
+
+for target in shell missing; do
+  output=$(LC_ALL=C "$ROOT/bin/omarchy-shell" "$target" missing 2>&1) &&
+    fail "invalid IPC request still fails under C"
+  [[ $output == "Function not found." || $output == "Target not found." ]] ||
+    fail "invalid IPC request reports its exact error under C" "$output"
+done
+pass "invalid IPC requests still fail with their exact errors under C"
+
+output=$(LC_ALL=C "$ROOT/bin/omarchy-shell" -q missing missing 2>&1)
+[[ -z $output ]] || fail "quiet IPC errors stay silent under C" "$output"
+pass "quiet IPC errors stay silent under C"
