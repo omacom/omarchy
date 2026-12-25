@@ -62,7 +62,10 @@ pass "ga and gd create and cleanly remove worktrees for branches containing /"
   cd "$work/repo"
   git branch "feat-sub"
   ga "feat/sub" >/dev/null 2>&1
-  git switch --detach -q
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git switch --detach -q || exit 1
   gd >/dev/null 2>&1
   [[ $PWD == "$work/repo" ]] || exit 1
   [[ ! -d "$work/repo--feat-sub" ]] || exit 1
@@ -110,6 +113,22 @@ done
   ! git show-ref --verify --quiet refs/heads/plain
 ) || fail "gd removes nested worktrees only when the branch is unambiguous"
 pass "gd removes nested worktrees only when the branch is unambiguous"
+
+(
+  cd "$work/repo"
+  git branch fix || exit 1
+  ga feature--fix >/dev/null 2>&1 || exit 1
+  git switch -q fix || exit 1
+  git branch -m feature--fix renamed || exit 1
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git switch -q renamed || exit 1
+  git branch -m feature--fix || exit 1
+  gd >/dev/null 2>&1 || exit 1
+  git show-ref --verify --quiet refs/heads/fix
+) || fail "gd distinguishes a double dash in a branch name from nested worktrees"
+pass "gd distinguishes a double dash in a branch name from nested worktrees"
 
 (
   cd "$work/repo"
