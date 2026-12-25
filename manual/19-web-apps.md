@@ -25,10 +25,6 @@ Two things to know:
 | [ChatGPT](https://chatgpt.com) | `Super + Shift + A` | The most popular AI chat bot in the world |
 | [Grok](https://grok.com) | `Super + Shift + Alt + A` | xAI's chat bot |
 | [WhatsApp](https://www.whatsapp.com/) | `Super + Shift + Alt + G` | One of the most popular messaging services in the world. It opens with Omarchy's WhatsApp Slim extension, which makes it follow your theme and collapses the chat list when the window is narrow |
-| Google Messages | `Super + Shift + Ctrl + G` | |
-| Google Photos | `Super + Shift + P` | |
-| Google Maps | `Super + Shift + S` | |
-| Google Contacts | Omarchy menu | |
 | X | `Super + Shift + X` (`Super + Shift + Alt + X` for a new post) | Where news breaks |
 | [YouTube](https://youtube.com/) | `Super + Shift + Y` | The most popular video platform in the world |
 | [Netflix](https://www.netflix.com/) | Omarchy menu | Included on new installs |
@@ -36,6 +32,12 @@ Two things to know:
 | [Discord](https://discord.com/) | Omarchy menu | Where most gaming and open source communities hang out, including [Omarchy's own](https://discord.gg/tXFUdasqhY) |
 
 [Spotify](22-commercial-apps-services.md#spotify) is a web app too, on `Super + Shift + M`. The China edition swaps the services that don't work in mainland China for local ones; see [launching apps](10-hotkeys.md#launching-apps).
+
+## Google apps
+
+Select _Install > Service > Google_ to add Contacts, Maps, Meet, Messages, and Photos as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_.
+
+Three of them have hotkeys, which open the site whether or not you've installed the bundle: `Super + Shift + Ctrl + G` for Messages, `Super + Shift + P` for Photos, and `Super + Shift + S` for Maps.
 
 ## Microsoft apps
 

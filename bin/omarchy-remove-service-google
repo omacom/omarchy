@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# omarchy:summary=Remove the Google Contacts, Maps, Meet, Messages, and Photos web apps.
+
+set -e
+
+for app in "Google Contacts" "Google Maps" "Google Meet" "Google Messages" "Google Photos"; do
+  if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
+    omarchy-webapp-remove "$app"
+  fi
+done
+
+echo ""
+echo "Google Contacts, Maps, Meet, Messages, and Photos have been removed."

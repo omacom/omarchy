@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Install Google Contacts, Maps, Meet, Messages, and Photos as web apps.
+
+set -e
+
+# Omarchy ships the icons named without a URL.
+echo "Installing Google Contacts..."
+omarchy-webapp-install "Google Contacts" "https://contacts.google.com/" google-contacts
+
+echo "Installing Google Maps..."
+omarchy-webapp-install "Google Maps" "https://maps.google.com/" google-maps
+
+echo "Installing Google Meet..."
+omarchy-webapp-install "Google Meet" "https://meet.google.com/" "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/google-meet.png"
+
+echo "Installing Google Messages..."
+omarchy-webapp-install "Google Messages" "https://messages.google.com/web/conversations" google-messages
+
+echo "Installing Google Photos..."
+omarchy-webapp-install "Google Photos" "https://photos.google.com/" google-photos
+
+echo ""
+echo "You can now find Google Contacts, Maps, Meet, Messages, and Photos using the app launcher (SUPER + SPACE)"
