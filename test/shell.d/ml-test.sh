@@ -90,6 +90,12 @@ done
 printf '{"custom.row":{"label":"Zebra","action":"zebra","aliases":"stripes"}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 [[ $(intent "zebra") == "zebra" ]] || fail "a string alias in an extension is accepted"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+for sentence in "show reboot" "show shutdown" "open reboot"; do
+  if looked=$(intent "$sentence" 2>/dev/null) && [[ $looked == *omarchy-system* ]]; then
+    fail "looking at a power row does not run it: $sentence" "$looked"
+  fi
+done
+[[ $(intent "could you restore workspace") == "omarchy-ml-workspace restore" ]] || fail "a polite request still matches"
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
