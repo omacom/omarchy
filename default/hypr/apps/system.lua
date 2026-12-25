@@ -48,6 +48,11 @@ o.window("omaview", { float = true })
 o.window("omaview", { center = true })
 o.window("omaview", { no_anim = true })
 
+-- Qt Multimedia's BT.2020 HDR (HLG/PQ) shaders corrupt the framebuffer alpha
+-- channel on Wayland, making 10-bit HDR video translucent over whatever sits
+-- behind the window. Composite Omarchy's video players as opaque.
+o.window("(omaview|omacut)", { force_rgbx = true })
+
 -- Popped window rounding.
 o.window({ tag = "pop" }, { rounding = 8 })
 
