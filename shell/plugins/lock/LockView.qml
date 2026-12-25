@@ -31,27 +31,27 @@ Item {
   property bool syncingPasswordText: false
   property bool viewReady: false
 
-  // The makeover in use, by its folder, draws the lock as it does the login screen. The field
-  // here stays, unseen, and takes the keys. One that won't load leaves the
-  // lock as it always was.
+  // The skin in use, by its folder, draws the lock as it does the login screen.
+  // The field here stays, unseen, and takes the keys. One that won't load leaves
+  // the lock as it always was.
   // Read once here and then set by the handlers below, as text() still holds
   // what a file that went away said.
-  property string makeover: makeoverNamed(makeoverFile.text())
+  property string skinFolder: skinNamed(skinFile.text())
   readonly property bool skinned: skin.status === Loader.Ready
 
-  function makeoverNamed(text) {
+  function skinNamed(text) {
     var folder = String(text || "").trim()
     return folder.charAt(0) === "/" ? folder : ""
   }
 
   FileView {
-    id: makeoverFile
-    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/makeover"
+    id: skinFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/skin"
     blockLoading: true
     watchChanges: true
     printErrors: false
-    onLoaded: root.makeover = root.makeoverNamed(text())
-    onLoadFailed: root.makeover = ""
+    onLoaded: root.skinFolder = root.skinNamed(text())
+    onLoadFailed: root.skinFolder = ""
     onFileChanged: reload()
   }
 
@@ -298,7 +298,7 @@ Item {
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
-        // A makeover hides the field, and the icon still has to be seen.
+        // A skin hides the field, and the icon still has to be seen.
         parent: root.skinned ? skinnedFingerprint : inputField
         textFormat: Text.PlainText
         anchors.right: parent.right
@@ -380,8 +380,8 @@ Item {
     Loader {
       id: skin
       anchors.fill: parent
-      active: root.makeover !== ""
-      source: active ? Util.fileUrl(root.makeover + "/Login.qml") : ""
+      active: root.skinFolder !== ""
+      source: active ? Util.fileUrl(root.skinFolder + "/Login.qml") : ""
 
       Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }
       Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }
@@ -399,9 +399,9 @@ Item {
         when: root.skinned
         property: "labels"
         value: ({
-          title: Commons.I18n.t("makeoverLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
-          user: Commons.I18n.t("makeoverLogin.user"), password: Commons.I18n.t("makeoverLogin.password"),
-          ok: Commons.I18n.t("makeoverLogin.ok"), request: Commons.I18n.t("makeoverLogin.request"),
+          title: Commons.I18n.t("skinLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
+          user: Commons.I18n.t("skinLogin.user"), password: Commons.I18n.t("skinLogin.password"),
+          ok: Commons.I18n.t("skinLogin.ok"), request: Commons.I18n.t("skinLogin.request"),
           checking: Commons.I18n.t("lock.checking")
         })
       }

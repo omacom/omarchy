@@ -82,19 +82,19 @@
   "learn.community": {
     "label": "Community"
   },
-  "appearance.makeover": {
-    "label": "Makeover"
+  "appearance.skin": {
+    "label": "Skin"
   },
-  "appearance.makeover.choose": {
+  "appearance.skin.choose": {
     "label": "Choose"
   },
-  "appearance.makeover.install": {
+  "appearance.skin.install": {
     "label": "Install"
   },
-  "appearance.makeover.update": {
+  "appearance.skin.update": {
     "label": "Update"
   },
-  "appearance.makeover.remove": {
+  "appearance.skin.remove": {
     "label": "Remove"
   },
   "appearance.theme": {

@@ -41,7 +41,7 @@ resolve_intro() {
 prepare_theme_intro() {
   local theme="$1" background remembered name source intro
   # A dev-linked $OMARCHY_PATH has no stills; omarchy-themes-backgrounds installs them here.
-  source "${BASH_SOURCE[0]%/*}/omarchy-makeover-pieces"
+  source "${BASH_SOURCE[0]%/*}/omarchy-skin-pieces"
   pieces_from themes
   local packaged_themes=${OMARCHY_PACKAGED_THEMES_PATH:-${OMARCHY_PIECES/#"$OMARCHY_PATH"//usr/share/omarchy}}
   local -a names=()

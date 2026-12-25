@@ -1,0 +1,444 @@
+#!/bin/bash
+
+# omarchy:summary=Turn the whole desktop into another computer, and back
+# omarchy:group=skin
+# omarchy:subcommand=list — List the skins there are, and Omarchy itself
+# omarchy:subcommand=current — Print the skin in use, or Omarchy
+# omarchy:subcommand=set <name> — Apply a skin, or go back to Omarchy
+# omarchy:subcommand=off — The same as setting Omarchy: bring back what was there before the skin
+# omarchy:subcommand=install [git-repo-url] [--yes] — Install a skin from a git repository
+# omarchy:subcommand=update — Update the skins installed from git repositories
+# omarchy:subcommand=remove [name] — Remove an installed skin and everything it brought
+# omarchy:examples=omarchy skin list | omarchy skin set "Omarchy 95" | omarchy skin set Omarchy | omarchy skin install https://github.com/example/omarchy-example-skin.git
+
+# A skin is a folder that holds everything it needs: themes, icon sets,
+# cursor sets and screensavers of its own, the lock and login screen's look, and
+# a skin.json saying which of them to start with and how the bar, the dock
+# and the desktop are laid out. While one is on, its pieces are the only ones to
+# pick from (omarchy-skin-pieces). Setting one first keeps what it is about
+# to replace, once: going from one skin to another keeps the desktop from
+# before the first. docs/skins.md has more.
+
+# The menu also uses `switcher`.
+
+set -uo pipefail
+
+source omarchy-shell-config
+
+CURRENT="$HOME/.local/state/omarchy/current"
+ACTIVE="$CURRENT/skin"
+STATE="$HOME/.local/state/omarchy/skin"
+BEFORE="$STATE/before.json"
+LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-skin"
+INSTALLED="$HOME/.config/omarchy/skins"
+
+# The folder of the skin in use.
+current() {
+  local dir
+  dir=$(cat "$ACTIVE" 2>/dev/null)
+  [[ $dir != /* || ! -f $dir/skin.json ]] || echo "$dir"
+}
+
+# The folder a skin's name gives.
+slug() {
+  LC_ALL=C tr '[:upper:]' '[:lower:]' <<<"$1" | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g'
+}
+
+# Where a skin is. One Omarchy ships goes ahead.
+folder() {
+  local root
+  [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 1
+  for root in "$OMARCHY_PATH/skins" "$INSTALLED"; do
+    if [[ -f $root/$1/skin.json ]]; then
+      echo "$root/$1"
+      return
+    fi
+  done
+  return 1
+}
+
+# What a skin is called, or its folder's name when that no longer leads to it.
+label() {
+  local name
+  name=$(jq -r '.name // empty' "$1/skin.json" 2>/dev/null)
+  if [[ $(slug "$name") == "${1##*/}" ]]; then echo "$name"; else echo "${1##*/}"; fi
+}
+
+# The piece of a kind a skin starts with: the one it names, or its first.
+# One that holds none of a kind gets the one from before, so nothing is left
+# over from another skin.
+piece() {
+  local dir="$1" kind="$2" folder="$3" name
+  name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$dir/skin.json")
+  [[ -d $dir/$folder ]] || name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$BEFORE")
+  [[ -n $name ]] || name=$(find "$dir/$folder" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)
+  echo "$name"
+}
+
+# Through a file of this run's own, so nothing reads it half written.
+write() {
+  local next
+  mkdir -p "$(dirname "$1")"
+  next=$(mktemp "$1.XXXXXX") && cat >"$next" && mv -f "$next" "$1"
+}
+
+# The default layout and those of single workspaces, as the files they are kept
+# in: a new default drops the ones of empty workspaces.
+saved_layouts() {
+  local file
+  for file in "$LAYOUTS"/{default,[0-9]*}.lua; do
+    [[ ! -f $file ]] || jq -Rs --arg name "$(basename "$file" .lua)" '{($name): .}' "$file"
+  done | jq -s 'add // {}'
+}
+
+restore_layouts() {
+  local name
+  mkdir -p "$LAYOUTS" || return 1
+  rm -f "$LAYOUTS"/{default,[0-9]*}.lua || return 1
+  while read -r name; do
+    jq -j --arg name "$name" '.layouts[$name]' <<<"$1" | write "$LAYOUTS/$name.lua" || return 1
+  done < <(jq -r '.layouts | keys[] | select(test("^(default|[0-9]+)$"))' <<<"$1")
+  omarchy-restart-hyprctl
+  omarchy-shell -q omarchy.workspaces refresh
+  omarchy-shell -q omarchy.dock refresh
+  return 0
+}
+
+# Everything a skin replaces, as it is now.
+snapshot() {
+  jq -n \
+    --arg theme "$(cat "$CURRENT/theme.name" 2>/dev/null)" \
+    --arg background "$(readlink "$CURRENT/background" 2>/dev/null)" \
+    --arg icons "$(omarchy-icons-current --id)" \
+    --arg cursors "$(omarchy-cursors current --id)" \
+    --arg screensaver "$(omarchy-screensaver-current)" \
+    --argjson layouts "$(saved_layouts)" \
+    --slurpfile shell "$(source_file)" \
+    '{theme: $theme, background: $background, icons: $icons, cursors: $cursors, screensaver: $screensaver, layouts: $layouts,
+      shell: ($shell[0] | {bar, dock, desktop})}'
+}
+
+# The parts of shell.json a skin lays out, all in one write. Pinned apps
+# stay the user's own.
+lay_out() {
+  commit "$NORMALIZE | \$parts[0] as \$p | .dock.pinned? as \$pinned
+    | if \$p.bar then .bar = \$p.bar else del(.bar) end
+    | if \$p.dock then .dock = \$p.dock else del(.dock) end
+    | if \$pinned then .dock.pinned = \$pinned else del(.dock.pinned?) end
+    | if \$p.desktop then .desktop = \$p.desktop else del(.desktop) end" --slurpfile parts <(printf '%s' "$1")
+  omarchy-hyprland-window-minimize --return-stranded
+}
+
+# Named before the theme is set, which draws the cursors too: those of the
+# desktop being left are out of sight by then.
+name_cursors() {
+  printf '%s\n' "$1" | write "$CURRENT/cursors.name"
+}
+
+pick_screensaver() {
+  printf '%s\n' "$1" | write "$CURRENT/screensaver.name"
+}
+
+# A font a skin letters the shell with is there only while it is in use.
+link_fonts() {
+  rm -rf "$FONTS"
+  if [[ -n ${1:-} && -d $1/fonts ]]; then
+    mkdir -p "$FONTS"
+    find "$1/fonts" -maxdepth 1 -type f \( -name '*.ttf' -o -name '*.otf' \) -exec ln -s -t "$FONTS" {} +
+  fi
+  fc-cache "$(dirname "$FONTS")" 2>/dev/null || true
+}
+
+# The login screen is the machine's, so writing its skin takes the grant in
+# etc/sudoers.d/omarchy-skin-login. Without it the login screen stays as it is.
+# It only draws what Omarchy ships, so an installed skin leaves it plain.
+skin_login() {
+  if [[ -d /usr/share/omarchy/skins ]]; then
+    sudo -n /usr/bin/omarchy-skin-set-login "${1:-none}" 2>/dev/null ||
+      echo "The login screen keeps its look: it takes an administrator to change." >&2
+  fi
+}
+
+cmd_list() {
+  local file
+  echo Omarchy
+  jq -r '.name' "$OMARCHY_PATH"/skins/*/skin.json
+  for file in "$INSTALLED"/*/skin.json; do
+    [[ ! -f $file || -d $OMARCHY_PATH/skins/$(basename "${file%/*}") ]] || label "${file%/*}"
+  done
+}
+
+# Omarchy is pictured in the theme it has, or will have again.
+omarchy_preview() {
+  local theme root
+  theme=$(jq -r '.theme // empty' "$BEFORE" 2>/dev/null)
+  [[ -n $theme ]] || theme=$(cat "$CURRENT/theme.name" 2>/dev/null)
+  for root in "$HOME/.config/omarchy/themes/$theme" "$OMARCHY_PATH/themes/$theme" "$OMARCHY_PATH/themes/tokyo-night"; do
+    if [[ -f $root/preview.png ]]; then
+      echo "$root/preview.png"
+      return
+    fi
+  done
+}
+
+# The picture a skin is picked by: its own, its first theme's, or else that
+# theme's background, drawn from its colors when it has none.
+preview() {
+  local dir="$1" drawn="$2" theme image
+  theme="$dir/themes/$(piece "$dir" theme themes)"
+  for image in "$dir"/preview.{png,jpg,jpeg,webp} "$theme"/preview.{png,jpg,jpeg,webp} "$theme"/backgrounds/*.{png,jpg,jpeg,webp}; do
+    if [[ -f $image ]]; then
+      echo "$image"
+      return
+    fi
+  done
+  if [[ -f $theme/colors.toml ]]; then
+    mkdir -p "$drawn" && cp "$theme/colors.toml" "$drawn/" && omarchy-theme-bg-generate "$drawn" && echo "$drawn/backgrounds/omarchy.png"
+  fi
+}
+
+# The picker themes are chosen in, which prints the skin that was picked.
+cmd_switcher() {
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/skin-selector" name dir image link selected=""
+  rm -rf "$cache"
+  # The picker sorts by path, so a folder of its own puts Omarchy first.
+  mkdir -p "$cache/1" "$cache/2"
+  while read -r name; do
+    image=""
+    if [[ $name == "Omarchy" ]]; then
+      dir=""
+      link="$cache/1"
+      image=$(omarchy_preview)
+    else
+      link="$cache/2"
+      dir=$(folder "$(slug "$name")") && image=$(preview "$dir" "$cache/drawn/${dir##*/}")
+    fi
+    [[ -n $image ]] || continue
+    link+="/${name//\//-}.${image##*.}"
+    ln -s "$image" "$link"
+    [[ $dir != "$(current)" ]] || selected=$link
+  done < <(cmd_list)
+  exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$cache/1" "$cache/2"
+}
+
+cmd_current() {
+  local dir
+  dir=$(current)
+  if [[ -n $dir ]]; then label "$dir"; else echo Omarchy; fi
+}
+
+cmd_set() {
+  local name dir skin workspaces title
+  name=$(slug "${1:-}")
+
+  if [[ $name == "omarchy" ]]; then
+    cmd_off
+    return
+  fi
+
+  if ! dir=$(folder "$name") || ! jq -e 'type == "object"' "$dir/skin.json" &>/dev/null; then
+    fail "no skin called '${1:-}'; omarchy skin list names them"
+  fi
+
+  # A snapshot still here is of a desktop that has yet to come back.
+  if [[ ! -s $BEFORE ]]; then
+    snapshot | write "$BEFORE"
+    [[ -s $BEFORE ]] || fail "could not keep the desktop as it is, so nothing was changed"
+  fi
+
+  skin=$(<"$dir/skin.json")
+  link_fonts "$dir"
+  printf '%s\n' "$dir" | write "$ACTIVE"
+
+  name_cursors "$(piece "$dir" cursors cursors)"
+
+  # The theme goes first, as the icons and cursors are drawn in its colors.
+  omarchy-theme-set "$(piece "$dir" theme themes)"
+  # What it doesn't lay out stays as it was before.
+  lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
+  omarchy-icons-set "$(piece "$dir" icons icons)"
+  omarchy-cursors set "$(piece "$dir" cursors cursors)"
+  pick_screensaver "$(piece "$dir" screensaver screensavers)"
+  workspaces=$(jq -r '.workspaces // "floating"' <<<"$skin")
+  omarchy-hyprland-workspace-layout-default "$workspaces" --quiet
+  if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
+  title=$(jq -r '.greeting.title? // empty' <<<"$skin")
+  [[ -z $title ]] || omarchy-notification-send -u low "$title" "$(jq -r '.greeting.body? // empty' <<<"$skin")" >/dev/null 2>&1
+  return 0
+}
+
+# Only the snapshot is needed, not the skin itself, and it is kept until
+# everything in it is back. What has been removed since is not waited for, as it
+# may never be.
+cmd_off() {
+  local active before theme background icons cursors error lost=()
+
+  active=$(cat "$ACTIVE" 2>/dev/null)
+  if [[ ! -s $BEFORE && -z $(current) ]]; then
+    rm -f "$ACTIVE"
+    echo "No skin is in use."
+    return
+  fi
+  before=$(cat "$BEFORE" 2>/dev/null)
+  jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the skin is missing from $BEFORE"
+
+  # Gone first, as the pieces to bring back are out of sight until it is.
+  rm -f "$ACTIVE" || fail "could not leave the skin, so nothing was changed"
+  (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
+
+  cursors=$(jq -r .cursors <<<"$before")
+  name_cursors "$cursors"
+  theme=$(jq -r .theme <<<"$before")
+  if [[ -n $theme && ! -d $HOME/.config/omarchy/themes/$theme && ! -d $OMARCHY_PATH/themes/$theme ]]; then
+    echo "The theme from before, $theme, has since been removed, so this one is kept." >&2
+  elif [[ -n $theme ]]; then
+    if omarchy-theme-set "$theme"; then
+      background=$(jq -r .background <<<"$before")
+      if [[ -f $background ]]; then
+        omarchy-theme-bg-set "$background" || lost+=("wallpaper")
+      elif [[ -n $background ]]; then
+        echo "The wallpaper from before is no longer at $background, so the theme's own is used." >&2
+      fi
+    else
+      lost+=("theme")
+    fi
+  fi
+
+  icons=$(jq -r .icons <<<"$before")
+  if [[ $icons != "original" && ! -d $HOME/.config/omarchy/icons/$icons && ! -d $OMARCHY_PATH/icons/$icons ]]; then
+    echo "The icons from before, $icons, have since been removed, so the original ones are used." >&2
+    icons=original
+  fi
+  omarchy-icons-set "$icons" || lost+=("icons")
+
+  if ! error=$(omarchy-cursors set "$cursors" 2>&1); then
+    if [[ $error == *"Unknown cursor set"* ]]; then
+      echo "The cursors from before, $cursors, have since been removed, so the standard ones are used." >&2
+      omarchy-cursors set adwaita || lost+=("cursors")
+    else
+      echo "$error" >&2
+      lost+=("cursors")
+    fi
+  fi
+  pick_screensaver "$(jq -r .screensaver <<<"$before")" || lost+=("screensaver")
+  restore_layouts "$before" || lost+=("workspace layouts")
+
+  if (( ${#lost[@]} > 0 )); then
+    [[ -z $active ]] || printf '%s\n' "$active" | write "$ACTIVE"
+    fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy skin set Omarchy can be run again"
+  fi
+
+  link_fonts
+  skin_login none
+  rm -f "$BEFORE"
+  omarchy-notification-send -u low "$(omarchy-i18n skin.off)" >/dev/null 2>&1
+  return 0
+}
+
+# A skin someone shares is a git repository with its skin.json at the
+# root and everything it needs beside it. It is cloned into
+# ~/.config/omarchy/skins, named after what it calls itself, and set.
+cmd_install() {
+  local url="" yes=false arg name
+  for arg in "$@"; do
+    if [[ $arg == "--yes" ]]; then yes=true; else url="$arg"; fi
+  done
+  [[ -n $url ]] || url=$(gum input --placeholder="$(omarchy-i18n skin.repoPlaceholder)" --header="")
+  [[ -n $url ]] || exit 1
+  omarchy-git-url-check "$url" || exit 1
+
+  # It draws the lock screen and brings Lua and a screensaver, so it is as much
+  # code as a plugin is.
+  if [[ $yes == "false" ]]; then
+    [[ -t 0 && -t 1 ]] || fail "a skin runs code from its repository; pass --yes to install it"
+    echo "$(omarchy-i18n skin.installWarning)"
+    gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n skin.confirmInstall)" || exit 1
+  fi
+
+  mkdir -p "$INSTALLED"
+  fresh=$(mktemp -d "$INSTALLED/.install.XXXXXX") || exit 1
+  trap 'rm -rf "$fresh"' EXIT
+  git clone --depth 1 -- "$url" "$fresh/skin" || fail "could not clone $url"
+
+  name=$(slug "$(jq -r '.name // empty' "$fresh/skin/skin.json" 2>/dev/null)")
+  # "none" is the login screen without a skin, and "omarchy" is no skin.
+  if [[ -z $name || $name == "none" || $name == "omarchy" ]]; then
+    fail "$url has no skin.json with a usable name at its root, so it isn't an Omarchy skin"
+  elif [[ -e $OMARCHY_PATH/skins/$name ]]; then
+    fail "Omarchy already comes with a skin called '$name'"
+  elif [[ -e $INSTALLED/$name ]]; then
+    fail "'$name' is already installed; run omarchy skin update, or remove it first"
+  fi
+
+  mv "$fresh/skin" "$INSTALLED/$name"
+  "$0" set "$name"
+}
+
+# As omarchy-screensaver-update: only clones with somewhere to pull from, and
+# only a pull that fast forwards. The one in use is set again to show what is new.
+cmd_update() {
+  local dir name before status=0
+  for dir in "$INSTALLED"/*; do
+    [[ ! -L $dir && -d $dir/.git ]] || continue
+    git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
+    name=${dir##*/}
+    echo "Updating: $name"
+    before=$(git -C "$dir" rev-parse HEAD)
+    git -C "$dir" pull --ff-only || { status=1; continue; }
+    if [[ $(git -C "$dir" rev-parse HEAD) != "$before" && $(current) == "$dir" ]]; then
+      "$0" set "$name" || status=1
+    fi
+  done
+  return $status
+}
+
+pick_installed() {
+  local dir names=()
+  for dir in "$INSTALLED"/*/; do
+    [[ ! -d $dir ]] || names+=("$(label "${dir%/}")")
+  done
+  (( ${#names[@]} > 0 )) || fail "no skins have been installed"
+  omarchy-menu-select "$(omarchy-i18n skin.removeTitle)" "${names[@]}" -- --width 520 --maxheight 520
+}
+
+cmd_remove() {
+  local name
+  name=$(slug "$1")
+  if [[ -z $name || ! -d $INSTALLED/$name ]]; then
+    [[ -z $name || ! -d $OMARCHY_PATH/skins/$name ]] || fail "'$name' comes with Omarchy and cannot be removed"
+    fail "no installed skin called '$1'"
+  fi
+
+  if [[ $(current) == "$INSTALLED/$name" ]]; then cmd_off; fi
+  rm -rf "${INSTALLED:?}/$name"
+  echo "Removed $name"
+}
+
+if [[ ${1:-} == "remove" && -z ${2:-} ]]; then
+  picked=$(pick_installed) && [[ -n $picked ]] || exit 1
+  set -- remove "$picked"
+fi
+
+# One change at a time: a set that overlapped an off would snapshot a desktop
+# half restored. flock keeps the lock to itself, so nothing started here holds it.
+if [[ ${1:-} =~ ^(set|off|remove)$ ]] && [[ -z ${OMARCHY_SKIN_LOCKED:-} ]]; then
+  mkdir -p "$STATE"
+  OMARCHY_SKIN_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
+fi
+unset OMARCHY_SKIN_LOCKED
+
+case ${1:-} in
+list) cmd_list ;;
+switcher) cmd_switcher ;;
+current) cmd_current ;;
+set) cmd_set "${2:-}" ;;
+off) cmd_off ;;
+install) cmd_install "${@:2}" ;;
+update) cmd_update ;;
+remove) cmd_remove "$2" ;;
+*)
+  echo "Usage: omarchy skin <list|current|set <name>|off|install [git-repo-url]|update|remove [name]>" >&2
+  exit 1
+  ;;
+esac

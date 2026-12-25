@@ -16,7 +16,7 @@ if [[ $theme == .* || $theme == */* ]]; then
   exit 1
 fi
 
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from themes
 
 # A folder of exactly the given name wins, so a hand-made "My Theme" or "Gruvbox" is reachable;

@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# omarchy:summary=Where themes, icon sets, cursor sets and screensavers are looked for (source this, don't run it).
+# omarchy:hidden=true
+
+# A skin is a computer of its own, so while one is on, the pieces it holds
+# are the only ones there are. `pieces_from <kind>` leaves the folder of the
+# user's own in USER_PIECES and of Omarchy's in OMARCHY_PIECES, which are then
+# both the skin's. A kind it holds none of is Omarchy's as ever. The kinds
+# are themes, icons, cursors and screensavers.
+pieces_from() {
+  local skin=""
+
+  USER_PIECES="$HOME/.config/omarchy/$1"
+  case $1 in
+  screensavers) OMARCHY_PIECES="$OMARCHY_PATH/default/screensavers" ;;
+  cursors) OMARCHY_PIECES="$OMARCHY_PATH/default/cursors/sets" ;;
+  *) OMARCHY_PIECES="$OMARCHY_PATH/$1" ;;
+  esac
+
+  if [[ -f $HOME/.local/state/omarchy/current/skin ]]; then
+    read -r skin <"$HOME/.local/state/omarchy/current/skin" || true
+  fi
+  if [[ $skin == /* && -d $skin/$1 ]]; then
+    USER_PIECES="$skin/$1"
+    OMARCHY_PIECES="$USER_PIECES"
+  fi
+}
+
+# For the commands that add to the user's own, which a skin would hide.
+refuse_in_skin() {
+  if [[ -s $HOME/.local/state/omarchy/current/skin ]]; then
+    echo "A skin is on, and has its own. Leave it first with: omarchy skin set Omarchy" >&2
+    exit 1
+  fi
+}

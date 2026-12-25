@@ -1,0 +1,5 @@
+# A skin is picked from a menu with no terminal to carry a password prompt,
+# and dresses the login screen too. Each name is spelled out: the grant covers
+# choosing among the looks Omarchy ships and nothing else, and the writer
+# checks the name again.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-skin-set-login omarchy-95, /usr/bin/omarchy-skin-set-login omiga-workbench, /usr/bin/omarchy-skin-set-login omac-os-9, /usr/bin/omarchy-skin-set-login omac-os-x, /usr/bin/omarchy-skin-set-login none

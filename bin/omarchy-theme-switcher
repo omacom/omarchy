@@ -11,7 +11,7 @@ if [[ $1 == "--print-rows" ]]; then
   shift
 fi
 
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from themes
 USER_THEMES_PATH="$USER_PIECES"
 OMARCHY_THEMES_PATH="$OMARCHY_PIECES"

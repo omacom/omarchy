@@ -8,9 +8,9 @@ Themes have a set of background images that you can pick between using `Super + 
 
 You can find even more themes on [the extra themes page](https://omarchy.org/themes/) or even [make your own theme](43-making-your-own-theme.md).
 
-### Makeovers
+### Skins
 
-A makeover goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one from the pictures under _Appearance > Makeover > Choose_:
+A skin goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one from the pictures under _Appearance > Skin > Choose_:
 
 - _Omarchy 95_ has a taskbar, a Start button and gray slabs on teal. No reboot required.
 - _Omiga Workbench_ has four colors, and you'll like them.
@@ -19,13 +19,13 @@ A makeover goes further than a theme and turns your whole desktop into another c
 
 They're homages rather than copies, so everything is drawn from scratch and a few things aren't quite as you remember them. Try typing your password wrong.
 
-Windows float while a makeover is on, and have a titlebar you can drag. Your hotkeys keep working.
+Windows float while a skin is on, and have a titlebar you can drag. Your hotkeys keep working.
 
-A makeover has its own themes, icons, cursors and screensavers, and while it's on those are the only ones you can pick from. Pick _Omarchy_, the first of the pictures, to bring back everything as you had it. Changes you make to the bar or dock during a makeover aren't kept.
+A skin has its own themes, icons, cursors and screensavers, and while it's on those are the only ones you can pick from. Pick _Omarchy_, the first of the pictures, to bring back everything as you had it. Changes you make to the bar or dock while a skin is on aren't kept.
 
-_Appearance > Makeover > Install_ adds a makeover from a git repository (`omarchy makeover install <url>`), and _Update_ and _Remove_ look after the ones you've installed. A makeover runs code and draws your lock screen, so only install one from someone you trust. Installed ones leave the login screen as it was.
+_Appearance > Skin > Install_ adds a skin from a git repository (`omarchy skin install <url>`), and _Update_ and _Remove_ look after the ones you've installed. A skin runs code and draws your lock screen, so only install one from someone you trust. Installed ones leave the login screen as it was.
 
-You can also run `omarchy makeover list`, `omarchy makeover set "Omarchy 95"` and `omarchy makeover set Omarchy`.
+You can also run `omarchy skin list`, `omarchy skin set "Omarchy 95"` and `omarchy skin set Omarchy`.
 
 ### Mouse cursors
 

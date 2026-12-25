@@ -21,7 +21,7 @@ if ! (LC_ALL=C; [[ $SET_NAME =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]); then
   exit 1
 fi
 
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from icons
 if [[ $SET_NAME != "original" && ! -d $USER_PIECES/$SET_NAME && ! -d $OMARCHY_PIECES/$SET_NAME ]]; then
   echo "Icon set '$SET_NAME' does not exist"

@@ -13,7 +13,7 @@ name=${1:-}
 seconds=${4:-8}
 
 # One made here goes ahead of the shipped screensaver of its name.
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from screensavers
 for folder in "$USER_PIECES" "$OMARCHY_PIECES"; do
   if [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $folder/$name/Screensaver.qml ]]; then

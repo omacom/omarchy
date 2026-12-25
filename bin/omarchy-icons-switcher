@@ -8,7 +8,7 @@
 # sheet of its icons drawn in the current theme, kept until an icon of the set
 # or a color of the theme changes.
 
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from icons
 USER_SETS_PATH="$USER_PIECES"
 OMARCHY_SETS_PATH="$OMARCHY_PIECES"

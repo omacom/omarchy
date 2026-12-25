@@ -25,13 +25,13 @@ sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "cursors"
 
 from render import CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette, preview, render, require
 
-# While a makeover with cursors of its own is on, they are the only ones, as
-# omarchy-makeover-pieces has it for the other kinds.
+# While a skin with cursors of its own is on, they are the only ones, as
+# omarchy-skin-pieces has it for the other kinds.
 try:
-  MAKEOVER = Path((CURRENT/"makeover").read_text().strip()) / "cursors"
-  MAKEOVER = MAKEOVER if MAKEOVER.is_absolute() and MAKEOVER.is_dir() else None
+  SKIN = Path((CURRENT/"skin").read_text().strip()) / "cursors"
+  SKIN = SKIN if SKIN.is_absolute() and SKIN.is_dir() else None
 except OSError:
-  MAKEOVER = None
+  SKIN = None
 
 CHOICE = CURRENT / "cursors.name"
 ACTIVE = CURRENT / "cursors.theme"
@@ -57,12 +57,12 @@ def sets(root):
         yield path.name
 
 def own():
-  return {*sets(MAKEOVER)} if MAKEOVER else {"adwaita", *sets(STOCK), *sets(USER)}
+  return {*sets(SKIN)} if SKIN else {"adwaita", *sets(STOCK), *sets(USER)}
 
 # Cursor themes from packages or the person's own icons folders. They are used
 # as they are: only Omarchy's sets are drawn in the theme's colors.
 def installed():
-  if MAKEOVER:
+  if SKIN:
     return {}
   found, taken = {}, {key(name) for name in own()}
   for root in ROOTS:
@@ -97,8 +97,8 @@ def write(path, value):
   os.replace(f.name, path)
 
 def folder(name):
-  if MAKEOVER:
-    return MAKEOVER / name
+  if SKIN:
+    return SKIN / name
   if name != "adwaita":
     return (STOCK if (STOCK/name).is_dir() else USER) / name
 
@@ -251,7 +251,7 @@ def ask_remove():
 
 def main(action, arg=""):
   require(action in ("list", "current", "set", "install", "remove", "switcher", "refresh"), f"Unknown command: {action}")
-  require(not MAKEOVER or action not in ("install", "remove"), "A makeover is on, and has its own. Leave it first with: omarchy makeover off")
+  require(not SKIN or action not in ("install", "remove"), "A skin is on, and has its own. Leave it first with: omarchy skin set Omarchy")
   if not arg and action in ("install", "remove"):
     arg = ask_url() if action == "install" else ask_remove()
     if not arg:

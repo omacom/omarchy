@@ -20,7 +20,7 @@ THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
 THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
-source omarchy-makeover-pieces
+source omarchy-skin-pieces
 pieces_from themes
 USER_THEMES_PATH="$USER_PIECES"
 OMARCHY_THEMES_PATH="$OMARCHY_PIECES"
@@ -398,7 +398,7 @@ fi
 
 if [[ ! -d $OMARCHY_THEMES_PATH/$THEME_NAME ]] && [[ ! -d $USER_THEMES_PATH/$THEME_NAME ]]; then
   echo "Theme '$THEME_NAME' does not exist"
-  [[ $OMARCHY_THEMES_PATH == "$OMARCHY_PATH/themes" ]] || echo "A makeover is on, and has only its own themes. Leave it with: omarchy makeover off"
+  [[ $OMARCHY_THEMES_PATH == "$OMARCHY_PATH/themes" ]] || echo "A skin is on, and has only its own themes. Leave it with: omarchy skin set Omarchy"
   exit 1
 fi
 

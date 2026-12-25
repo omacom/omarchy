@@ -257,11 +257,6 @@
   "lock.didNotLock": "Screen did not lock before suspend",
   "lock.unlockedNoLockScreen": "The session was left unlocked (no lock screen is configured).",
   "lock.unlockedTimeout": "The session was left unlocked (the shell did not secure the session within %1ms).",
-  "makeover.confirmInstall": "Install this makeover?",
-  "makeover.installWarning": "A makeover runs code from its repository, and its lock screen can see the password you type. Only install one from someone you trust.",
-  "makeover.off": "It is now safe to turn off your nostalgia.",
-  "makeover.removeTitle": "Remove a makeover",
-  "makeover.repoPlaceholder": "Git repo URL of a makeover (https or git@host:org/repo.git)",
   "migrate.clickToRun": {
     "one": "Click to run %1 pending migration.",
     "other": "Click to run %1 pending migrations."
@@ -437,6 +432,11 @@
   "share.filesTitle": "Share files",
   "share.folderTitle": "Share folder",
   "share.pathMissing": "Path does not exist: %1",
+  "skin.confirmInstall": "Install this skin?",
+  "skin.installWarning": "A skin runs code from its repository, and its lock screen can see the password you type. Only install one from someone you trust.",
+  "skin.off": "It is now safe to turn off your nostalgia.",
+  "skin.removeTitle": "Remove a skin",
+  "skin.repoPlaceholder": "Git repo URL of a skin (https or git@host:org/repo.git)",
   "sshd.githubUserPrompt": "GitHub username> ",
   "sshd.howToAddKey": "How would you like to add your SSH key?",
   "sshd.keyFromGithub": "Grab key from GitHub",

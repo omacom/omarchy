@@ -8,7 +8,7 @@ import qs.Commons as Commons
 // Icons standing on the desktop, under every window: shell.json's
 // desktop.icons names which, in order, down the side desktop.side says. With
 // none named, as Omarchy comes, there is nothing here at all. The pictures are
-// the icon set's own (makeover-<name>), so an icon a set doesn't draw is left out.
+// the icon set's own (skin-<name>), so an icon a set doesn't draw is left out.
 Item {
   id: root
 
@@ -103,7 +103,7 @@ Item {
               width: Style.space(44)
               height: width
               sourceSize: Qt.size(width * 2, height * 2)
-              source: Util.fileUrl(root.iconFolder + "/makeover-" + icon.modelData.id + ".svg") + "?r=" + root.revision
+              source: Util.fileUrl(root.iconFolder + "/skin-" + icon.modelData.id + ".svg") + "?r=" + root.revision
               opacity: icon.lit ? 0.6 : 1
             }
 
