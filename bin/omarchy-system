@@ -104,6 +104,10 @@ exit_session() {
     osd_pid=$!
   fi
 
+  # Remember open windows so the next login reopens them. Bounded, so a slow
+  # save can never keep the power request below from running.
+  timeout 10s omarchy-session-save
+
   # Proceed as soon as apps exit, with a bound for unresponsive windows. The
   # hidden browser outlives its windows, so it is stopped alongside them.
   systemctl --user stop --no-block omarchy-browser-prewarm.service 2>/dev/null

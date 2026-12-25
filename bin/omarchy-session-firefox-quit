@@ -1,0 +1,37 @@
+#!/bin/bash
+
+# omarchy:summary=Quit Firefox with Ctrl+Q so it saves every window for the next start
+
+# Closing Firefox windows one at a time files all but the last under Recently
+# Closed Windows, so a reboot brings back one window. Ctrl+Q quits the whole
+# browser and saves them all. Firefox asks to confirm Ctrl+Q unless
+# browser.warnOnQuitShortcut is off, and a dialog would stall the exit, so
+# this does nothing until that is off. omarchy-session-save runs it.
+
+# The profile's prefs.js or user.js has to turn the confirmation off.
+confirmation_off() {
+  local root dir
+  for root in "$HOME/.mozilla/firefox" "$HOME/.config/mozilla/firefox"; do
+    [[ -f $root/profiles.ini ]] || continue
+    while read -r dir; do
+      if grep -qs '^user_pref("browser.warnOnQuitShortcut", false);' "$root/$dir/prefs.js" "$root/$dir/user.js"; then
+        return 0
+      fi
+    done < <(sed -n 's/^Path=//p' "$root/profiles.ini")
+  done
+  return 1
+}
+
+address=$(hyprctl clients -j | jq -r '[.[] | select(.class == "firefox" and .pid > 0)] | first | .address // empty') || exit 1
+[[ -n $address ]] || exit 0
+confirmation_off || exit 0
+
+pids=$(pgrep -u "$UID" -x firefox | paste -sd,)
+
+hyprctl dispatch "hl.dsp.send_key_state({ mods = \"CTRL\", key = \"q\", state = \"down\", window = \"address:$address\" })" >/dev/null
+sleep 0.05
+hyprctl dispatch "hl.dsp.send_key_state({ mods = \"CTRL\", key = \"q\", state = \"up\", window = \"address:$address\" })" >/dev/null
+
+# Firefox writes its session as it exits, so let it finish.
+[[ -n $pids ]] && timeout 5s pidwait --euid "$UID" --pid "$pids"
+exit 0

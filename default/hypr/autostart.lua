@@ -49,6 +49,9 @@ hl.on("hyprland.start", function()
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
+  -- Reopen the windows saved at the last logout, reboot or shutdown.
+  hl.exec_cmd("sleep 2 && omarchy-session-restore")
+
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)
