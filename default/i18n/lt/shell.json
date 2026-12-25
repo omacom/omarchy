@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Kitas teikėjas OpenCode…",
   "agents.mostlyModel": "Daugiausia %1",
   "agents.nameAccount": "Pavadinkite šią paskyrą. Ji prisijungia per privatų langą, todėl naršyklės dabartinė paskyra nepasirenkama.",
-  "agents.noFittingLocalModel": "Šiam kompiuteriui netinka joks vietinis teksto modelis. Paleiskite omarchy models list, kad sužinotumėte daugiau.",
+  "agents.noFittingLocalModel": "Nė vienas vietinis teksto modelis netinka šiam kompiuteriui.",
   "agents.openDesktopApp": "Atidaryti %1",
   "agents.outOfCredits": "Baigėsi kreditai",
   "agents.pasteCode": "Jei puslapis vietoj užbaigimo rodo kodą, įklijuokite jį čia.",

@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Још један провајдер у OpenCode…",
   "agents.mostlyModel": "Углавном %1",
   "agents.nameAccount": "Именујте овај налог. Пријављује се кроз приватни прозор, па се тренутни налог прегледача не преузима.",
-  "agents.noFittingLocalModel": "Ниједан локални текстуални модел не одговара овом рачунару. Покрените omarchy models list за детаље.",
+  "agents.noFittingLocalModel": "Ниједан локални текстуални модел не одговара овом рачунару.",
   "agents.openDesktopApp": "Отвори %1",
   "agents.outOfCredits": "Нема кредита",
   "agents.pasteCode": "Ако страница прикаже код уместо да заврши, налепите га овде.",

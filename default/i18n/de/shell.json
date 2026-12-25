@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Weiterer Anbieter in OpenCode…",
   "agents.mostlyModel": "Meist %1",
   "agents.nameAccount": "Benenne dieses Konto. Es meldet sich über ein privates Fenster an, sodass das aktuelle Konto deines Browsers nicht übernommen wird.",
-  "agents.noFittingLocalModel": "Kein lokales Textmodell passt zu diesem Rechner. Führe omarchy models list für Details aus.",
+  "agents.noFittingLocalModel": "Kein lokales Textmodell passt auf diesen Rechner.",
   "agents.openDesktopApp": "%1 öffnen",
   "agents.outOfCredits": "Keine Credits mehr",
   "agents.pasteCode": "Falls die Seite einen Code zeigt statt abzuschließen, füge ihn hier ein.",

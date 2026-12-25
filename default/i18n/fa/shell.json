@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "ارائه‌دهندهٔ دیگری در OpenCode…",
   "agents.mostlyModel": "بیشتر %1",
   "agents.nameAccount": "برای این حساب نام بگذارید. ورود از طریق پنجرهٔ خصوصی انجام می‌شود، پس حساب فعلی مرورگرتان انتخاب نمی‌شود.",
-  "agents.noFittingLocalModel": "هیچ مدل متنی محلی برای این دستگاه مناسب نیست. برای جزئیات، omarchy models list را اجرا کنید.",
+  "agents.noFittingLocalModel": "هیچ مدل متنی محلی برای این دستگاه مناسب نیست.",
   "agents.openDesktopApp": "باز کردن %1",
   "agents.outOfCredits": "اعتبار تمام شد",
   "agents.pasteCode": "اگر صفحه به‌جای اتمام کد نشان می‌دهد، آن را اینجا بچسبانید.",

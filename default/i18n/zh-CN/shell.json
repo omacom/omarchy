@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "OpenCode 中的其他提供商…",
   "agents.mostlyModel": "主要使用 %1",
   "agents.nameAccount": "为此账户命名。它通过隐私窗口登录，因此不会使用浏览器当前的账户。",
-  "agents.noFittingLocalModel": "没有适合此机器的本地文本模型。运行 omarchy models list 查看详情。",
+  "agents.noFittingLocalModel": "没有适合这台机器的本地文本模型。",
   "agents.openDesktopApp": "打开 %1",
   "agents.outOfCredits": "额度已用完",
   "agents.pasteCode": "如果页面显示代码而未完成，请将其粘贴到此处。",

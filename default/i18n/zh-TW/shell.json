@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "OpenCode 的其他供應商…",
   "agents.mostlyModel": "主要使用 %1",
   "agents.nameAccount": "為這個帳號命名。它透過私密視窗登入，不會使用瀏覽器目前的帳號。",
-  "agents.noFittingLocalModel": "沒有適合這台電腦的本機文字模型。執行 omarchy models list 查看詳細資訊。",
+  "agents.noFittingLocalModel": "沒有適合這台機器的本機文字模型",
   "agents.openDesktopApp": "開啟 %1",
   "agents.outOfCredits": "額度已用完",
   "agents.pasteCode": "如果頁面顯示代碼而未完成，請貼在這裡。",

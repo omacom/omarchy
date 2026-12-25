@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Ibang provider sa OpenCode…",
   "agents.mostlyModel": "Kadalasan %1",
   "agents.nameAccount": "Pangalanan ang account na ito. Mag-a-sign in ito sa pamamagitan ng pribadong window, kaya hindi makukuha ang kasalukuyang account ng iyong browser.",
-  "agents.noFittingLocalModel": "Walang lokal na text model ang kasya sa machine na ito. Patakbuhin ang omarchy models list para sa mga detalye.",
+  "agents.noFittingLocalModel": "Walang lokal na text model ang kasya sa makinang ito.",
   "agents.openDesktopApp": "Buksan ang %1",
   "agents.outOfCredits": "Wala nang credits",
   "agents.pasteCode": "Kung may ipapakitang code ang page sa halip na matapos, i-paste ito rito.",

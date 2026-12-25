@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "OpenCode의 다른 제공업체…",
   "agents.mostlyModel": "주로 %1",
   "agents.nameAccount": "이 계정의 이름을 지으세요. 비공개 창으로 로그인하므로 브라우저의 현재 계정이 선택되지 않습니다.",
-  "agents.noFittingLocalModel": "이 컴퓨터에 맞는 로컬 텍스트 모델이 없습니다. 자세한 내용은 omarchy models list를 실행하세요.",
+  "agents.noFittingLocalModel": "이 컴퓨터에 맞는 로컬 텍스트 모델이 없습니다.",
   "agents.openDesktopApp": "%1 열기",
   "agents.outOfCredits": "크레딧 소진",
   "agents.pasteCode": "페이지가 완료되지 않고 코드를 표시하면 여기에 붙여넣으세요.",
