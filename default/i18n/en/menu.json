@@ -958,6 +958,9 @@
   "install.service.dingtalk": {
     "label": "DingTalk"
   },
+  "install.service.omacloud": {
+    "label": "Omacloud"
+  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -1354,6 +1357,9 @@
   },
   "remove.service.dropbox": {
     "label": "Dropbox"
+  },
+  "remove.service.omacloud": {
+    "label": "Omacloud"
   },
   "remove.service.tailscale": {
     "label": "Tailscale"
