@@ -948,9 +948,9 @@ sanitize_factory_baseline() {
   local factory="$1"
   btrfs property set -ts "$factory" ro false
 
-  if ! scrub_factory_accounts "$factory"; then
+  if ! scrub_factory_accounts "$factory" || ! echo omarchy >"$factory/etc/hostname"; then
     btrfs property set -ts "$factory" ro true
-    fail "could not remove account credentials from the factory baseline (see $LOG_FILE)"
+    fail "could not remove account credentials or hostname from the factory baseline (see $LOG_FILE)"
   fi
   rm -f "$factory"/etc/ssh/ssh_host_*
   rm -f "$factory"/etc/NetworkManager/system-connections/*
@@ -974,6 +974,9 @@ stage_full_reset() {
 
   log "Scrubbing machine identity from the factory system"
   systemd-id128 new >"$next/etc/machine-id"
+  # The seller's hostname usually has their username in it. New SSH host keys are named
+  # after the hostname on the first boot, before the owner's setup sets one.
+  echo omarchy >"$next/etc/hostname"
   rm -f "$next"/etc/ssh/ssh_host_*
   rm -f "$next"/etc/NetworkManager/system-connections/*
   rm -rf "$next"/var/lib/NetworkManager/* "$next/var/lib/tailscale" "$next/var/lib/iwd"
