@@ -1,0 +1,52 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Nextcloud with a platform theme that reports a dark colour scheme
+# omarchy:hidden=true
+
+# Nextcloud picks its tray icon from QStyleHints::colorScheme(). Under
+# QT_QPA_PLATFORMTHEME=qtengine that hint stays Unknown, so a dark bar gets
+# the light-panel cloud. GTK3 reports Dark on the same theme.
+
+set -euo pipefail
+
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+src=""
+for name in com.nextcloud.desktopclient.nextcloud.desktop Nextcloud.desktop nextcloud.desktop; do
+  for dir in /usr/local/share/applications /usr/share/applications; do
+    if [[ -f $dir/$name ]]; then
+      src="$dir/$name"
+      break 2
+    fi
+  done
+done
+
+[[ -n $src ]] || exit 0
+
+mkdir -p "$apps"
+[[ -w $apps ]] || exit 0
+
+dest="$apps/${src##*/}"
+# A launcher the user already has keeps its arguments and settings; only the
+# platform theme is added to it.
+if [[ -e $dest || -L $dest ]]; then
+  [[ -f $dest && ! -L $dest && -r $dest && -w $dest ]] || exit 0
+  src="$dest"
+fi
+
+rewritten=$(mktemp "$apps/.nextcloud.XXXXXX")
+trap 'rm -f "$rewritten"' EXIT
+awk '
+  /^Exec=/ {
+    if ($0 !~ /QT_QPA_PLATFORMTHEME=/) {
+      sub(/^Exec=/, "Exec=env QT_QPA_PLATFORMTHEME=gtk3 ")
+    }
+    seen = 1
+  }
+  { print }
+  END {
+    if (!seen) print "Exec=env QT_QPA_PLATFORMTHEME=gtk3 nextcloud"
+  }
+' "$src" >"$rewritten"
+chmod --reference="$src" "$rewritten"
+mv -T "$rewritten" "$dest"
