@@ -3,8 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 
-// Drives AppGrid's context menu with QtTest pointer events to guard dismiss,
-// hover suppression, menu switching, padding clicks, and normal launch.
+// Exercises the app grid's context menu, dock dragging, and touch scrolling.
 ShellRoot {
   id: root
 
@@ -37,7 +36,9 @@ ShellRoot {
     id: fakeLibrary
     signal appsChanged()
     signal removalNeedsTerminal()
-    readonly property var entries: ["alpha", "beta", "gamma", "delta"].map(function(id) { return { id: id, name: id, icon: "" } })
+    readonly property var entries: ["alpha", "beta", "gamma", "delta"]
+      .concat(Array.from({ length: 56 }, function(_, i) { return "app-" + i }))
+      .map(function(id) { return { id: id, name: id, icon: "" } })
     function refreshIcons() {}
     function refreshVersions() {}
     function sortedEntries() { return entries.map(function(e) { return { entry: e } }) }
@@ -46,6 +47,14 @@ ShellRoot {
     function version() { return "" }
     function launch(id) { root.launched.push(String(id)) }
     function remove() {}
+  }
+
+  QtObject {
+    id: fakeDock
+    property string droppedApp: ""
+    function moveExternalDrag() {}
+    function dropExternalDrag(screen, x, y, app) { droppedApp = app }
+    function endExternalDrag() {}
   }
 
   TestCase { id: tc; name: "dock-menu"; when: false }
@@ -72,6 +81,7 @@ ShellRoot {
         if (++root.tries >= 30) { root.check(false, "AppGrid cells and menu ready"); root.finish() }
         return
       }
+      poll.stop()
       try {
         tc.mouseClick(cell0, 10, 10, Qt.RightButton)
         root.check(root.appGrid.menuEntry && root.appGrid.menuEntry.id === "alpha" && root.appGrid.selectedIndex === 0 && menu.visible, "right-click opens alpha menu")
@@ -91,6 +101,30 @@ ShellRoot {
         tc.mouseClick(cell0, 10, 10, Qt.LeftButton)
         tc.mouseClick(cell3, cell3.width / 2, cell3.height / 2, Qt.LeftButton)
         root.check(JSON.stringify(root.launched) === '["delta"]', "normal click after dismiss launches delta: " + JSON.stringify(root.launched))
+
+        root.appGrid.dock = fakeDock
+        root.appGrid.open()
+        tc.wait(300)
+        tc.mousePress(grid, 30, 30)
+        tc.mouseMove(grid, 30, 70, -1, Qt.LeftButton)
+        tc.mouseMove(grid, 30, 120, -1, Qt.LeftButton)
+        root.check(root.appGrid.dragging && root.appGrid.dragEntry.id === "alpha", "mouse drag picks up the app")
+        tc.mouseRelease(grid, 30, 120)
+        root.check(!root.appGrid.opened && fakeDock.droppedApp === "alpha", "mouse release drops the app to the dock")
+        root.appGrid.dock = null
+
+        root.appGrid.open()
+        tc.wait(300)
+        var start = grid.contentY
+        var swipe = tc.touchEvent(grid)
+        swipe.press(0, grid, 30, 280).commit()
+        for (var y = 260; y >= 80; y -= 20) {
+          tc.wait(20)
+          swipe.move(0, grid, 30, y).commit()
+        }
+        root.check(!root.appGrid.dragging && grid.contentY > start, "touch swipe over an app scrolls the grid without picking up an icon")
+        swipe.release(0, grid, 30, 80).commit()
+        root.check(root.appGrid.opened && root.launched.length === 1, "touch swipe leaves the launcher open without launching an app")
       } catch (e) {
         root.check(false, "threw: " + e)
       }

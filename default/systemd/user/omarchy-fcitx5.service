@@ -3,8 +3,8 @@ Description=Fcitx5 input methods and XCompose sequences
 # fcitx5 turns the Shift + CapsLock compose sequences in ~/.XCompose into text for
 # Wayland clients.
 #
-# Wait for the compositor: fcitx5 needs WAYLAND_DISPLAY and DISPLAY, which uwsm
-# imports into the user manager before it reaches graphical-session.target.
+# Wait for the compositor to publish WAYLAND_DISPLAY and DISPLAY before
+# starting the input method.
 After=graphical-session.target
 # The wayland connection dies with the compositor, so follow the session rather
 # than linger against a socket that is gone.

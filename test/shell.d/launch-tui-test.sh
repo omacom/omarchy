@@ -111,16 +111,16 @@ mapfile -d '' -t tui_args <"$test_tmp/tui-argv"
   fail "launch-or-focus-tui preserves legacy single-string commands" "${tui_args[*]}"
 pass "launch-or-focus-tui preserves multi-arg spaces without eval and keeps legacy single-string commands"
 
-cat >"$test_tmp/bin/uwsm-app" <<STUB
+cat >"$test_tmp/bin/omarchy-launch-app" <<STUB
 #!/bin/bash
-printf '%s\0' "\$@" >"$test_tmp/uwsm-argv"
+printf '%s\0' "\$@" >"$test_tmp/launch-app-argv"
 STUB
-chmod +x "$test_tmp/bin/uwsm-app"
+chmod +x "$test_tmp/bin/omarchy-launch-app"
 
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-launch-or-focus" "app;touch $marker"
 [[ ! -e $marker ]] || fail "single-arg launch-or-focus does not eval the window pattern"
-mapfile -d '' -t uwsm_args <"$test_tmp/uwsm-argv"
-[[ ${#uwsm_args[@]} == 2 && ${uwsm_args[0]} == "--" && ${uwsm_args[1]} == "app;touch $marker" ]] ||
-  fail "single-arg launch-or-focus passes the pattern as one argument" "${uwsm_args[*]}"
+mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
+[[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
+  fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
