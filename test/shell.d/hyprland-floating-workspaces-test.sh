@@ -32,7 +32,14 @@ case "$1" in
   monitors) cat "$FAKE/monitors.json" ;;
   workspaces) cat "$FAKE/workspaces.json" ;;
   plugin) printf '[]\n' ;;
-  getoption) printf '{"option": "%s", "str": "%s"}\n' "$2" "${HYPRCTL_LAYOUT:-dwindle}" ;;
+  getoption)
+    # As the real hyprctl does with no session to ask: the reason on stdout.
+    if [[ -n ${HYPRCTL_NO_SESSION:-} ]]; then
+      echo "HYPRLAND_INSTANCE_SIGNATURE not set! (is hyprland running?)"
+      exit 1
+    fi
+    printf '{"option": "%s", "str": "%s"}\n' "$2" "${HYPRCTL_LAYOUT:-dwindle}"
+    ;;
   *) printf '%s\n' "$*" >>"$FAKE/hyprctl.log" ;;
 esac
 EOF
@@ -84,6 +91,9 @@ pass "the layout of a workspace comes from its saved mode before Hyprland's"
 [[ $(run omarchy-hyprland-workspace-layout-default) == "dwindle" ]] || fail "the default layout starts as tiling"
 [[ $(HYPRCTL_LAYOUT=scrolling run omarchy-hyprland-workspace-layout-default) == "scrolling" ]] ||
   fail "without a saved default, Hyprland's own layout is the default"
+no_session=$(HYPRCTL_NO_SESSION=1 run omarchy-hyprland-workspace-layout-default 2>&1)
+[[ $no_session == "dwindle" ]] ||
+  fail "without a session to ask, the default layout is tiling and nothing else is printed" "$no_session"
 run omarchy-hyprland-workspace-layout-default scrolling
 grep -qxF 'o.workspace_mode({ default = "scrolling" })' "$modes_dir/default.lua" ||
   fail "the default layout is saved" "$(cat "$modes_dir/default.lua" 2>&1)"
