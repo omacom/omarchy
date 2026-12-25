@@ -237,3 +237,14 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
 done
 
 pass "every file Omarchy generates is classified as code or colour"
+
+(
+  export HOME="$test_tmp/list-home" OMARCHY_PATH="$test_tmp/list-root"
+  dir="$HOME/.config/omarchy/themes"
+  mkdir -p "$dir" "$HOME/real" "$OMARCHY_PATH/themes/bundled"
+  ln -s "$HOME/real" "$dir/linked"
+  ln -s "$HOME/missing" "$dir/broken"
+  ln -s /dev/null "$dir/device"
+  [[ $(bash "$ROOT/bin/omarchy-theme-list" --folders) == $'bundled\nlinked' ]]
+) || fail "theme list only offers links to directories"
+pass "theme list only offers links to directories"
