@@ -1,7 +1,7 @@
 echo "Install Reach, for one keyboard and mouse across your Circle machines"
 
 # Reach runs idle until it's given a row of machines (from its panel, or from
-# another machine), and only machines on Circle can reach its port.
+# another machine), and other machines only get to it through Circle's SSH.
 if omarchy-pkg-missing reach; then
   # Until the package lands, stay pending without stopping the update.
   if ! pacman -Si reach >/dev/null 2>&1; then
@@ -9,11 +9,6 @@ if omarchy-pkg-missing reach; then
     exit 75
   fi
   omarchy-pkg-add reach
-fi
-
-# ufw skips a rule it already has, so this is safe to run for every user.
-if omarchy-cmd-present ufw; then
-  sudo ufw allow in on circle0 to any port 24850 proto tcp comment 'reach' >/dev/null
 fi
 
 systemctl --user enable --now reach.service
