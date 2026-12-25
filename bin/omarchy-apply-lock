@@ -33,12 +33,24 @@ as_root tee /etc/pam.d/omarchy-lock-password >/dev/null <<'EOF'
 auth       required                    pam_faillock.so preauth silent deny=10 unlock_time=120
 -auth      [success=2 default=ignore]  pam_systemd_home.so
 auth       [success=1 default=bad]     pam_unix.so try_first_pass nullok
+-auth      optional                    pam_aurora_touchid.so
 auth       [default=die]               pam_faillock.so authfail deny=10 unlock_time=120
 auth       optional                    pam_permit.so
 auth       required                    pam_env.so
 auth       required                    pam_faillock.so authsucc
 account    include                     system-local-login
 EOF
+
+# Apple Silicon re-arms Touch ID from a root-only socket. The lock screen
+# runs as the session user, so it asks this helper through sudo after a
+# correct password.
+touchid_socket="${OMARCHY_TOUCHID_REARM_SOCKET:-/run/aurora-touchid-rearm.sock}"
+touchid_sudoers="${OMARCHY_TOUCHID_SUDOERS:-/etc/sudoers.d/omarchy-touchid-rearm}"
+if [[ -S $touchid_socket || -f /usr/lib/security/pam_aurora_touchid.so || -f /usr/lib64/security/pam_aurora_touchid.so ]]; then
+  printf '%s ALL=(root) NOPASSWD: /usr/bin/omarchy-touchid-rearm\n' "$target_user" |
+    as_root tee "$touchid_sudoers" >/dev/null
+  as_root chmod 440 "$touchid_sudoers"
+fi
 
 # Install resume recovery alongside fingerprint PAM, so setup and upgrades
 # cannot leave one configured without the other.

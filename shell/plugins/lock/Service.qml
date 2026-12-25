@@ -266,6 +266,13 @@ Item {
     return true
   }
 
+  function rearmTouchId(password) {
+    var secret = String(password || "")
+    if (secret.length === 0) return
+    touchidRearmProc.password = secret
+    if (!touchidRearmProc.running) touchidRearmProc.running = true
+  }
+
   function finishUnlock() {
     if (!root.currentlyLocked()) return
 
@@ -711,6 +718,7 @@ Item {
         return
       }
       if (result === PamResult.Success) {
+        root.rearmTouchId(root.pendingPassword)
         root.authenticatingPassword = false
         root.pendingPassword = ""
         root.finishUnlock()
@@ -909,6 +917,14 @@ Item {
   }
 
   // Keep fprintd errors distinguishable from an explicit empty enrollment.
+  Process {
+    id: touchidRearmProc
+    property string password: ""
+    command: ["bash", "-c", "printf '%s' \"$TOUCHID_REARM_PASSWORD\" | sudo -n /usr/bin/omarchy-touchid-rearm"]
+    environment: ({ TOUCHID_REARM_PASSWORD: password })
+    onExited: password = ""
+  }
+
   Process {
     id: fingerprintCheckProc
     command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
