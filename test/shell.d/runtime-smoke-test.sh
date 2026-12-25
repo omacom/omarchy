@@ -320,6 +320,79 @@ Item {
 }
 QML
 
+# A clone of the built-in nightlight service receives the shell.json
+# nightlight.temperature through its scoped facade, stays current when the
+# setting changes, and gets a detached copy it cannot use to alter the host.
+nightlight_clone_id="acme.nightlight-clone"
+nightlight_clone_dir="$SCRATCH_HOME/.config/omarchy/plugins/$nightlight_clone_id"
+mkdir -p "$nightlight_clone_dir"
+cat >"$nightlight_clone_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$nightlight_clone_id",
+  "name": "Nightlight Clone",
+  "version": "1.0.0",
+  "kinds": ["service"],
+  "entryPoints": {"service": "Service.qml"},
+  "omarchy": {"clonedFrom": "omarchy.nightlight"}
+}
+JSON
+cp "$ROOT/shell/plugins/services/nightlight/NightlightModel.js" "$nightlight_clone_dir/"
+sed '$d' "$ROOT/shell/plugins/services/nightlight/Service.qml" >"$nightlight_clone_dir/Service.qml"
+cat >>"$nightlight_clone_dir/Service.qml" <<'QML'
+
+  IpcHandler {
+    target: "acme-nightlight"
+
+    function probe(): string {
+      return JSON.stringify({
+        nightTemperature: root.nightTemperature,
+        configured: root.shell && root.shell.nightlightConfig
+          ? root.shell.nightlightConfig.temperature : null
+      })
+    }
+
+    function tamper(): string {
+      if (root.shell && root.shell.nightlightConfig)
+        root.shell.nightlightConfig.temperature = 1
+      return probe()
+    }
+  }
+}
+QML
+
+config_probe_id="acme.config-probe"
+config_probe_dir="$SCRATCH_HOME/.config/omarchy/plugins/$config_probe_id"
+mkdir -p "$config_probe_dir"
+cat >"$config_probe_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$config_probe_id",
+  "name": "Config Probe",
+  "version": "1.0.0",
+  "kinds": ["service"],
+  "entryPoints": {"service": "Service.qml"}
+}
+JSON
+cat >"$config_probe_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  id: root
+  property var shell: null
+
+  IpcHandler {
+    target: "acme-config-probe"
+
+    function nightlightConfig(): string {
+      return JSON.stringify(root.shell && root.shell.nightlightConfig
+        ? root.shell.nightlightConfig : null)
+    }
+  }
+}
+QML
+
 cat >"$SCRATCH_BIN/omarchy-update-available" <<'SH'
 #!/bin/bash
 echo "Omarchy update available (test)"
@@ -352,6 +425,36 @@ echo "\$*" >>"$text_color_calls"
 echo "#ffffff"
 SH
 chmod +x "$SCRATCH_BIN/omarchy-bar-text-color"
+
+# The nightlight service calls hyprctl; keep it off the real screen and record
+# the temperatures it asks for.
+hyprsunset_calls="$SCRATCH_DIR/hyprsunset.calls"
+hyprsunset_state="$SCRATCH_DIR/hyprsunset.temp"
+printf '6500\n' >"$hyprsunset_state"
+real_hyprctl=$(type -P hyprctl)
+cat >"$SCRATCH_BIN/hyprctl" <<SH
+#!/bin/bash
+
+if [[ \${1:-} == "hyprsunset" && \${2:-} == "temperature" ]]; then
+  if [[ -n \${3:-} ]]; then
+    printf '%s\n' "\$3" >>"$hyprsunset_calls"
+    printf '%s\n' "\$3" >"$hyprsunset_state"
+  else
+    cat "$hyprsunset_state" 2>/dev/null || exit 1
+  fi
+  exit 0
+fi
+
+if [[ \${1:-} == "hyprsunset" && \${2:-} == "identity" ]]; then
+  printf 'identity\n' >>"$hyprsunset_calls"
+  exit 0
+fi
+
+exec "$real_hyprctl" "\$@"
+SH
+chmod +x "$SCRATCH_BIN/hyprctl"
+printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/omarchy-runs-hyprsunset"
+chmod +x "$SCRATCH_BIN/omarchy-runs-hyprsunset"
 
 state_dir="$SCRATCH_HOME/.local/state/omarchy"
 mkdir -p "$state_dir/current/theme"
@@ -535,6 +638,95 @@ done
 [[ $(scratch_ipc osd show '{"message":"Runtime smoke","duration":0}') == "ok" ]] || fail_with_log "OSD IPC opens"
 [[ $(scratch_ipc osd close) == "ok" ]] || fail_with_log "OSD IPC closes"
 pass "plugin IPC contracts respond"
+
+[[ $(scratch_ipc shell setPluginEnabled "$nightlight_clone_id" true) == "ok" ]] ||
+  fail_with_log "nightlight clone could not be enabled"
+[[ $(scratch_ipc shell setPluginEnabled "$config_probe_id" true) == "ok" ]] ||
+  fail_with_log "config probe could not be enabled"
+config_file="$SCRATCH_HOME/.config/omarchy/shell.json"
+jq '.nightlight = {temperature: 4500}' "$config_file" >"$config_file.tmp" &&
+  mv "$config_file.tmp" "$config_file"
+clone_probe() {
+  scratch_ipc acme-nightlight probe 2>/dev/null || true
+}
+probe=""
+for _ in {1..80}; do
+  probe=$(clone_probe)
+  jq -e '.nightTemperature == 4500 and .configured == 4500' <<<"$probe" >/dev/null 2>&1 && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited before the nightlight clone read shell.json"
+  sleep 0.1
+done
+jq -e '.nightTemperature == 4500 and .configured == 4500' <<<"$probe" >/dev/null || {
+  printf 'Nightlight clone probe:\n%s\n' "$probe" >&2
+  fail_with_log "cloned nightlight service receives the configured temperature"
+}
+non_clone=""
+for _ in {1..80}; do
+  non_clone=$(scratch_ipc acme-config-probe nightlightConfig 2>/dev/null || true)
+  jq -e '. == {}' <<<"$non_clone" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+jq -e '. == {}' <<<"$non_clone" >/dev/null || {
+  printf 'Non-clone config probe:\n%s\n' "$non_clone" >&2
+  fail_with_log "non-clone services do not receive the nightlight config"
+}
+pass "cloned nightlight service receives its scoped temperature"
+
+: >"$hyprsunset_calls"
+[[ $(scratch_ipc nightlight enable) == "enabled" ]] ||
+  fail_with_log "cloned nightlight service IPC enables the filter"
+for _ in {1..80}; do
+  grep -Fqx 4500 "$hyprsunset_calls" && break
+  sleep 0.1
+done
+grep -Fqx 4500 "$hyprsunset_calls" ||
+  fail_with_log "cloned nightlight service applies the configured temperature ($(cat "$hyprsunset_calls" 2>/dev/null))"
+pass "cloned nightlight service applies the configured temperature"
+
+jq '.nightlight.temperature = 5500' "$config_file" >"$config_file.tmp" &&
+  mv "$config_file.tmp" "$config_file"
+probe=""
+for _ in {1..80}; do
+  probe=$(clone_probe)
+  jq -e '.nightTemperature == 5500 and .configured == 5500' <<<"$probe" >/dev/null 2>&1 && break
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while reloading nightlight temperature"
+  sleep 0.1
+done
+jq -e '.nightTemperature == 5500 and .configured == 5500' <<<"$probe" >/dev/null || {
+  printf 'Nightlight clone probe after reload:\n%s\n' "$probe" >&2
+  fail_with_log "cloned nightlight service follows shell.json changes"
+}
+: >"$hyprsunset_calls"
+[[ $(scratch_ipc nightlight disable) == "disabled" ]] ||
+  fail_with_log "cloned nightlight service IPC disables the filter"
+[[ $(scratch_ipc nightlight enable) == "enabled" ]] ||
+  fail_with_log "cloned nightlight service IPC re-enables the filter"
+for _ in {1..80}; do
+  grep -Fqx 5500 "$hyprsunset_calls" && break
+  sleep 0.1
+done
+grep -Fqx 5500 "$hyprsunset_calls" ||
+  fail_with_log "cloned nightlight service applies a changed temperature ($(cat "$hyprsunset_calls" 2>/dev/null))"
+pass "cloned nightlight service follows shell.json changes"
+
+scratch_ipc acme-nightlight tamper >/dev/null
+host_config=$(scratch_ipc shell listShellConfig)
+jq -e '.nightlight.temperature == 5500' <<<"$host_config" >/dev/null || {
+  printf 'Host config after clone tamper:\n%s\n' "$host_config" >&2
+  fail_with_log "mutating a clone's config copy leaves the host shell.json unchanged"
+}
+scratch_ipc_quiet shell reloadConfig >/dev/null
+probe=""
+for _ in {1..80}; do
+  probe=$(clone_probe)
+  jq -e '.configured == 5500' <<<"$probe" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+jq -e '.configured == 5500' <<<"$probe" >/dev/null || {
+  printf 'Nightlight clone probe after reload:\n%s\n' "$probe" >&2
+  fail_with_log "a clone's mutated config copy is replaced on refresh"
+}
+pass "mutating a clone's config copy leaves the host unchanged"
 
 late_plugin_id="acme.late-plugin"
 mkdir -p "$SCRATCH_HOME/.config/omarchy/plugins/$late_plugin_id"

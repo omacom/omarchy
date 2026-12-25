@@ -46,7 +46,20 @@ When a mode is on, you get a small glyph in the middle of the top bar next to th
 
 ### Night light
 
-Night light warms the screen to 4000K, and toggling it again puts it back to 6500K. Flip it from the toggle menu (`Super + Ctrl + O`) or with `omarchy toggle nightlight`. It's driven by a program called hyprsunset, which the toggle starts for you if it isn't already running.
+Night light warms the screen to 4000K by default, and toggling it again puts it back to 6500K. Flip it from the toggle menu (`Super + Ctrl + O`) or with `omarchy toggle nightlight`. It's driven by a program called hyprsunset, which the toggle starts for you if it isn't already running.
+
+To warm the screen to a different temperature, such as the one your time profile uses, set it in a top-level `nightlight` block in `~/.config/omarchy/shell.json`:
+
+```json
+{
+  "version": 1,
+  "nightlight": {
+    "temperature": 4500
+  }
+}
+```
+
+The toggle menu, `omarchy toggle nightlight` and the bar indicator all use it, read when the toggle warms the screen. It must be a whole number from 1000 up to 5999; anything else falls back to 4000K. Toggling off always goes back to 6500K.
 
 By default, the screen stays untouched until you ask for warmth. If you'd rather have it switch by the clock, open _Setup > Config > Hyprsunset_ and replace the profile with a time profile:
 
@@ -57,7 +70,7 @@ profile {
 }
 ```
 
-Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`. The 4000K/6500K pair used by the toggle is fixed, so _Setup > Config > Hyprsunset_ is also where you go if you want a different temperature.
+Then start hyprsunset at login by adding `o.launch_on_start("hyprsunset")` to `~/.config/hypr/autostart.lua`.
 
 ### Do not disturb
 

@@ -429,6 +429,14 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function publicNightlightConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.nightlight") return ({})
+    var nightlight = shell.shellConfig && Util.isPlainObject(shell.shellConfig.nightlight)
+      ? shell.shellConfig.nightlight : ({})
+    return JSON.parse(JSON.stringify(nightlight))
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -693,6 +701,7 @@ ShellRoot {
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
+      nightlightConfig: shell.publicNightlightConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -962,6 +971,7 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.nightlightConfig = shell.publicNightlightConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
