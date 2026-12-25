@@ -309,95 +309,48 @@ assertDeepEqual(
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
 
-assertEqual(
-  network.parseWifiRollcallMissing(JSON.stringify({
-    checks: [{ id: 'wifi', result: 'fail', detail: 'Wi-Fi card 8086:2725 (no driver) has no wireless interface' }]
-  })),
-  true,
-  'network treats a driverless Wi-Fi card in rollcall as missing adapter'
-)
-assertEqual(
-  network.parseWifiRollcallMissing(JSON.stringify({
-    checks: [{ id: 'wifi', result: 'fail', detail: 'the laptop reports no Wi-Fi adapter' }]
-  })),
-  true,
-  'network treats a laptop with no Wi-Fi adapter in rollcall as missing adapter'
-)
-assertEqual(
-  network.parseWifiRollcallMissing(JSON.stringify({
-    checks: [{ id: 'wifi', result: 'skip', detail: 'no Wi-Fi hardware found' }]
-  })),
-  false,
-  'network does not treat a desktop with no Wi-Fi hardware as a missing adapter'
-)
-assertEqual(
-  network.parseWifiRollcallMissing(JSON.stringify({
-    checks: [{ id: 'wifi', result: 'skip', detail: 'turned off' }]
-  })),
-  false,
-  'network does not treat an rfkill-disabled Wi-Fi radio as a missing adapter'
-)
-assertEqual(
-  network.parseWifiRollcallMissing(JSON.stringify({
-    checks: [{ id: 'wifi', result: 'pass', detail: 'on, not connected (iwlwifi)' }]
-  })),
-  false,
-  'network does not treat a passing Wi-Fi check as a missing adapter'
-)
+const missingCard = JSON.stringify({ checks: [{ id: 'wifi', result: 'fail', reason: 'no-interface' }] })
+assertEqual(network.parseWifiRollcallMissing(missingCard), true, 'network recognizes a missing Wi-Fi interface')
+for (const [result, detail] of [
+  ['fail', 'NetworkManager did not answer (iwlwifi)'],
+  ['fail', 'NetworkManager does not see the Wi-Fi adapter (iwlwifi)'],
+  ['skip', 'no Wi-Fi hardware found'],
+  ['skip', 'turned off'],
+  ['pass', 'on, not connected (iwlwifi)']
+]) {
+  const report = JSON.stringify({ checks: [{ id: 'wifi', result, detail }] })
+  assertEqual(network.parseWifiRollcallMissing(report), false, 'network keeps disconnected state for ' + detail)
+}
 assertEqual(network.parseWifiRollcallMissing(''), false, 'network treats empty rollcall output as not missing')
 assertEqual(network.parseWifiRollcallMissing('{not json'), false, 'network tolerates malformed rollcall JSON')
 
 const checkHardwareHelper = panelSource.match(/function checkWifiHardware\(\) \{[\s\S]*?\n {2}\}/)
 const finishHardwareHelper = panelSource.match(/function finishWifiHardwareCheck\(raw\) \{[\s\S]*?\n {2}\}/)
 assert(checkHardwareHelper && finishHardwareHelper, 'network has Wi-Fi hardware check helpers')
-const hwCheckResult = new Function(
-  'network',
-  'checkHardwareHelper',
-  'finishHardwareHelper',
-  `
-  var Model = network
-  var needsWifiHardwareCheck = false
-  var wifiHardwareMissing = false
-  var wifiHardwareGeneration = 0
-  var wifiHardwareRequest = -1
-  var starts = 0
-  var wifiHardwareProc = {
-    get running() { return this._running },
-    set running(v) { this._running = v; if (v) starts++ },
-    _running: false
-  }
-  eval(checkHardwareHelper + '\\n' + finishHardwareHelper)
+const Model = network
+let needsWifiHardwareCheck = false
+let wifiHardwareMissing = false
+let wifiHardwareGeneration = 0
+let wifiHardwareRequest = -1
+const wifiHardwareProc = { running: false }
+eval(checkHardwareHelper[0] + '\n' + finishHardwareHelper[0])
 
-  checkWifiHardware()
-  const skippedWhenNotNeeded = starts === 0
+checkWifiHardware()
+assert(!wifiHardwareProc.running, 'network skips rollcall when a Wi-Fi device or wired link is present')
+needsWifiHardwareCheck = true
+checkWifiHardware()
+assert(wifiHardwareProc.running && wifiHardwareRequest === 0, 'network starts rollcall when disconnected without a Wi-Fi device')
 
-  needsWifiHardwareCheck = true
-  checkWifiHardware()
-  const startedWhenNeeded = starts === 1 && wifiHardwareRequest === 0
-
-  // Simulate stale response arriving after link came back (generation bumped).
-  wifiHardwareGeneration++
-  needsWifiHardwareCheck = false
-  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'fail' }] }))
-  const ignoredStale = wifiHardwareMissing === false
-
-  needsWifiHardwareCheck = true
-  wifiHardwareProc._running = false
-  checkWifiHardware()
-  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'skip', detail: 'no Wi-Fi hardware found' }] }))
-  const desktopSkip = wifiHardwareMissing === false
-
-  finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'fail', detail: 'Wi-Fi card 8086:2725 (no driver) has no wireless interface' }] }))
-  const cardFail = wifiHardwareMissing === true
-
-  return { skippedWhenNotNeeded, startedWhenNeeded, ignoredStale, desktopSkip, cardFail }
-  `
-)(network, checkHardwareHelper[0], finishHardwareHelper[0])
-assert(hwCheckResult.skippedWhenNotNeeded, 'network skips rollcall when a Wi-Fi device or wired link is present')
-assert(hwCheckResult.startedWhenNeeded, 'network launches rollcall when disconnected without a Wi-Fi device')
-assert(hwCheckResult.ignoredStale, 'network discards stale rollcall responses after state changes')
-assert(hwCheckResult.desktopSkip, 'network keeps NOT CONNECTED when rollcall skips on a wired-only desktop')
-assert(hwCheckResult.cardFail, 'network marks adapter missing when rollcall fails on a driverless Wi-Fi card')
+// A link came up and went down again while the first check was in flight.
+wifiHardwareGeneration++
+finishWifiHardwareCheck(missingCard)
+assert(!wifiHardwareMissing, 'network discards stale rollcall responses after state changes')
+wifiHardwareProc.running = false
+checkWifiHardware()
+finishWifiHardwareCheck(missingCard)
+assert(wifiHardwareMissing, 'network marks a missing card after a fresh check')
+finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'skip' }] }))
+assert(!wifiHardwareMissing, 'network clears a missing card when rollcall skips')
 JS
 
 tmpdir=$(mktemp -d)

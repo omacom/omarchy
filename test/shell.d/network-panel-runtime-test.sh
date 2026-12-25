@@ -38,7 +38,7 @@ source = source.replace('      id: keyCatcher\n', `      id: keyCatcher
       property alias testTitle: heroSsid
       property alias testBandRow: bandRow
       property alias testNetworkList: networkList
-${source.includes('heroNoAdapterHint') ? '      property alias testNoAdapterHint: heroNoAdapterHint\n' : ''}
+      property alias testNoAdapterHint: heroNoAdapterHint
 `)
 source = source.replace('  id: root', `  id: root
   function testEnsureContent() { return panel.ensureContent() }
@@ -48,7 +48,9 @@ source = source.replace('  id: root', `  id: root
   readonly property Item testNetworkList: panel.loadedContent ? panel.loadedContent.testNetworkList : null
   readonly property Item testKeys: panel.loadedContent
   readonly property Item testMeta: panel.loadedContent ? panel.loadedContent.heroMeta : null
-${source.includes('heroNoAdapterHint') ? '  readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null\n' : ''}  readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
+  property alias testWifiHardware: wifiHardwareProc
+  readonly property Item testNoAdapterHint: panel.loadedContent ? panel.loadedContent.testNoAdapterHint : null
+  readonly property Item testTitle: panel.loadedContent ? panel.loadedContent.testTitle : null
   property alias testPoll: connectivityPoll
   property alias testLimitedSettle: limitedSettle
   property alias testApPoll: activeApSignalPoll
@@ -63,8 +65,8 @@ JS
   cat >"$stage/bin/omarchy-rollcall" <<'SH'
 #!/bin/bash
 result=${NETWORK_TEST_WIFI_ROLLCALL:-skip}
-detail=${NETWORK_TEST_WIFI_ROLLCALL_DETAIL:-no Wi-Fi hardware found}
-printf '{"version":1,"checks":[{"id":"wifi","result":"%s","detail":"%s"}]}\n' "$result" "$detail"
+reason=${NETWORK_TEST_WIFI_REASON:-}
+printf '{"version":1,"checks":[{"id":"wifi","result":"%s","reason":"%s"}]}\n' "$result" "$reason"
 [[ $result != "fail" ]]
 SH
   chmod +x "$stage/bin/omarchy-rollcall"
@@ -135,7 +137,7 @@ stage_panel no-adapter
 printf '#!/bin/bash\nexit 0\n' >"$stage/bin/nmcli"
 chmod +x "$stage/bin/nmcli"
 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
-  NETWORK_TEST_WIFI_ROLLCALL_DETAIL="Wi-Fi card 8086:2725 (no driver) has no wireless interface" \
+  NETWORK_TEST_WIFI_REASON=no-interface \
   run_panel "network no adapter"
 # Wired desktop with no Wi-Fi hardware and unplugged cable: rollcall skips,
 # so the panel keeps NOT CONNECTED without the Wi-Fi diagnostic hint.
@@ -144,6 +146,6 @@ NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_RO
 # Laptop with an unplugged Ethernet port and a failed Wi-Fi card: rollcall
 # fails, so the panel still reports NO WI-FI ADAPTER DETECTED.
 NETWORK_TEST_NO_ADAPTER=1 NETWORK_TEST_WIRED_DISCONNECTED=1 NETWORK_TEST_WIFI_ROLLCALL=fail \
-  NETWORK_TEST_WIFI_ROLLCALL_DETAIL="Wi-Fi card 8086:2725 (no driver) has no wireless interface" \
+  NETWORK_TEST_WIFI_REASON=no-interface \
   run_panel "network laptop wired unplugged and missing wifi"
 pass "network popover distinguishes a missing Wi-Fi adapter from an unplugged wired desktop and points at omarchy rollcall wifi"

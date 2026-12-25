@@ -43,24 +43,25 @@ ShellRoot {
     }
   }
 
-  Timer {
-    interval: 250
-    running: true
-    onTriggered: {
-      test.check(panel.testEnsureContent() !== null && panel.testContent !== null, "panel content builds without a Wi-Fi device")
-      test.check(panel.kind === "disconnected", "no adapter reads as disconnected")
-      test.check(!panel.wifiStationAvailable, "no Wi-Fi list without a bound device")
-      test.check(!panel.testNetworkList.visible, "network rows stay hidden")
-      if (test.expectNotConnected) {
-        test.check(panel.testMeta.visible && panel.testMeta.text === "NOT CONNECTED", "wired desktop without Wi-Fi keeps NOT CONNECTED when cable is unplugged")
-        test.check(!panel.testNoAdapterHint.visible, "wired desktop hides missing-Wi-Fi hint")
-      } else {
-        test.check(panel.testMeta.visible && panel.testMeta.text === "NO WI-FI ADAPTER DETECTED", "hero names the missing adapter instead of NOT CONNECTED")
-        test.check(panel.testNoAdapterHint.visible && panel.testNoAdapterHint.text === "Run omarchy rollcall wifi to diagnose the card", "hint points at omarchy rollcall wifi")
-      }
-      if (failed) { Qt.quit(); return }
-      console.log("RESULT pass")
-      Qt.quit()
+  Connections {
+    target: panel.testWifiHardware.stdout
+    function onStreamFinished() { Qt.callLater(test.verify) }
+  }
+
+  function verify() {
+    test.check(panel.testEnsureContent() !== null && panel.testContent !== null, "panel content builds without a Wi-Fi device")
+    test.check(panel.kind === "disconnected", "no adapter reads as disconnected")
+    test.check(!panel.wifiStationAvailable, "no Wi-Fi list without a bound device")
+    test.check(!panel.testNetworkList.visible, "network rows stay hidden")
+    if (test.expectNotConnected) {
+      test.check(panel.testMeta.visible && panel.testMeta.text === Commons.I18n.t("network.notConnected"), "wired desktop without Wi-Fi keeps NOT CONNECTED when cable is unplugged")
+      test.check(!panel.testNoAdapterHint.visible, "wired desktop hides missing-Wi-Fi hint")
+    } else {
+      test.check(panel.testMeta.visible && panel.testMeta.text === Commons.I18n.t("network.noWifiAdapter"), "hero names the missing adapter instead of NOT CONNECTED")
+      test.check(panel.testNoAdapterHint.visible && panel.testNoAdapterHint.text === Commons.I18n.t("network.noWifiAdapterHint"), "hint points at omarchy rollcall wifi")
     }
+    if (failed) { Qt.quit(); return }
+    console.log("RESULT pass")
+    Qt.quit()
   }
 }

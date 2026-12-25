@@ -444,20 +444,16 @@ function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
   return reason === r.NoSecrets || reason === r.WifiAuthTimeout
 }
 
-// `omarchy-rollcall --json wifi` reports `fail` when a Wi-Fi card is present
-// without a wireless interface (or a laptop has no adapter) and `skip` on a
-// desktop with no Wi-Fi hardware or an rfkill-disabled radio.
+// NetworkManager failures also fail rollcall, even with a working driver.
 function parseWifiRollcallMissing(raw) {
-  if (!raw) return false
   try {
     var report = JSON.parse(raw)
-    var checks = report && Array.isArray(report.checks) ? report.checks : []
-    for (var i = 0; i < checks.length; i++) {
-      var check = checks[i]
-      if (check && check.id === "wifi") return check.result === "fail"
-    }
-  } catch (e) {}
-  return false
+    return Array.isArray(report.checks) && report.checks.some(function(check) {
+      return check && check.id === "wifi" && check.result === "fail" && check.reason === "no-interface"
+    })
+  } catch (e) {
+    return false
+  }
 }
 
 if (typeof module !== "undefined") {
