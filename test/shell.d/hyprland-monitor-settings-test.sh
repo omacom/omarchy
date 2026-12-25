@@ -432,3 +432,447 @@ hl.monitor({ output = "DP-2", scale = 2 })
 check(#applied == 2 and applied[1].cm == nil and applied[2].cm == nil, "changes no rule off Apple Silicon")
 ' || fail "monitors keep sRGB off Apple Silicon"
 pass "monitors keep sRGB off Apple Silicon"
+
+# A built-in panel its platform package names in displays.conf with a panel
+# line gets those settings in every rule for it, and nothing else changes.
+# Runs default/hypr/panel-defaults.lua, rewritten to read a fixture in place of
+# /usr/share/omarchy-platform/displays.conf, against a fake hl of its own.
+panel_tmp="$tmpdir/panel"
+
+mkdir -p "$panel_tmp/default/hypr"
+displays_conf="$panel_tmp/displays.conf"
+sed "s|/usr/share/omarchy-platform/displays.conf|$displays_conf|" \
+  "$ROOT/default/hypr/panel-defaults.lua" >"$panel_tmp/default/hypr/panel-defaults.lua"
+grep -Fq "$displays_conf" "$panel_tmp/default/hypr/panel-defaults.lua" || fail "the module reads the platform's displays.conf"
+
+cat >"$panel_tmp/fake.lua" <<'LUA'
+package.path = os.getenv("TMPROOT") .. "/?.lua;" .. os.getenv("ROOT") .. "/?.lua;" .. package.path
+
+applied, handlers, monitors = {}, {}, {}
+
+hl = {
+  get_monitors = function() return monitors end,
+  monitor = function(spec) applied[#applied + 1] = spec end,
+  on = function(name, handler)
+    handlers[name] = handlers[name] or {}
+    handlers[name][#handlers[name] + 1] = handler
+  end,
+}
+
+function fire(name, arg)
+  for _, handler in ipairs(handlers[name] or {}) do
+    handler(arg)
+  end
+end
+
+function plug(name, fields)
+  fields.name = name
+  monitors[#monitors + 1] = fields
+end
+
+function load_module()
+  package.loaded["default.hypr.panel-defaults"] = nil
+  require("default.hypr.panel-defaults")
+end
+
+-- The rules given for an exact output name, in order.
+function for_output(name)
+  local found = {}
+  for _, spec in ipairs(applied) do
+    if spec.output == name then found[#found + 1] = spec end
+  end
+  return found
+end
+
+function last_for(name)
+  local found = for_output(name)
+  return found[#found]
+end
+
+-- The effective rule Hyprland picks for a monitor: calls with the same output
+-- merge and move to the end, and the latest matching port or trimmed desc:
+-- rule wins over the catch-all.
+function rule_for(name, description)
+  description = description or ""
+  local rules = {}
+  for _, call in ipairs(applied) do
+    if type(call) == "table" and type(call.output) == "string" then
+      local output, merged = call.output, {}
+      for i, rule in ipairs(rules) do
+        if rule.output == output then merged = table.remove(rules, i) break end
+      end
+      for key, value in pairs(call) do merged[key] = value end
+      merged.output = output
+      rules[#rules + 1] = merged
+    end
+  end
+  for i = #rules, 1, -1 do
+    local desc = rules[i].output:match("^desc:%s*(.-)%s*$")
+    if rules[i].output == name or (desc and desc ~= "" and description:sub(1, #desc) == desc) then
+      return rules[i]
+    end
+  end
+  for i = #rules, 1, -1 do
+    if rules[i].output == "" then return rules[i] end
+  end
+end
+
+function check(condition, message)
+  if not condition then error(message, 2) end
+end
+LUA
+
+run_panel_lua() {
+  ROOT="$ROOT" TMPROOT="$panel_tmp" lua -e "dofile('$panel_tmp/fake.lua')" - <<<"$1"
+}
+
+panel='
+panel_desc = "Apple Computer Inc J604"
+dell_desc = "Dell Inc. DELL U2723QE"
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+plug("DP-1", { width = 3840, height = 2160, description = dell_desc })
+'
+
+cat >"$displays_conf" <<'CONF'
+# The Retina panel; Apple Silicon has no GPU backlight
+backlight-prefer apple-panel-bl
+# The 14-inch MacBook Pro panel: 10 bits per channel, Display P3
+panel eDP 3024x1964 bitdepth=10 cm=dp3
+CONF
+
+# Omarchy's catch-all reaches the panel as a rule of its own with the settings,
+# and the catch-all itself, which also covers external monitors, has none.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+check(applied[1].output == "" and applied[1].bitdepth == nil and applied[1].cm == nil, "leaves the catch-all without the settings")
+local own = rule_for("eDP-1", panel_desc)
+check(own and own.bitdepth == 10 and own.cm == "dp3", "gives the panel 10 bits and Display P3")
+check(own.mode == "preferred" and own.position == "auto" and own.scale == "auto", "keeps the catch-all'"'"'s mode, position and scale")
+local ext = rule_for("DP-1", dell_desc)
+check(ext and ext.bitdepth == nil and ext.cm == nil and #for_output("DP-1") == 0, "gives an external monitor no rule")
+' || fail "the catch-all gives the named panel its settings"
+pass "the catch-all gives the named panel its settings"
+
+# A rule naming the panel, from monitors.lua, the display panel or a command's
+# hyprctl eval, keeps the settings; one naming an external monitor gets none.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+hl.monitor({ output = "eDP-1", mode = "3024x1964@120", position = "auto", scale = 2 })
+hl.monitor({ output = "DP-1", scale = 1.5 })
+local own = rule_for("eDP-1", panel_desc)
+check(own.bitdepth == 10 and own.cm == "dp3" and own.scale == 2 and own.mode == "3024x1964@120", "a scale change keeps 10 bits and Display P3")
+check(rule_for("DP-1", dell_desc).bitdepth == nil and rule_for("DP-1", dell_desc).cm == nil, "an external monitor gets neither")
+' || fail "rules naming the panel keep its settings"
+pass "rules naming the panel keep its settings"
+
+# A setting chosen in monitors.lua wins: for the port, for the monitor's
+# description or for every monitor, later rules without one keep it, and the
+# other setting still comes from the platform.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "eDP-1", scale = 2, bitdepth = 8 })
+hl.monitor({ output = "eDP-1", scale = 1.6 })
+check(rule_for("eDP-1", panel_desc).bitdepth == 8, "keeps 8 chosen for the port, got " .. tostring(rule_for("eDP-1", panel_desc).bitdepth))
+check(rule_for("eDP-1", panel_desc).cm == "dp3", "still gives Display P3")
+' || fail "a depth chosen for the port wins"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc J604", cm = "srgb" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(rule_for("eDP-1", panel_desc).cm == "srgb", "keeps srgb chosen for the description, got " .. tostring(rule_for("eDP-1", panel_desc).cm))
+check(rule_for("eDP-1", panel_desc).bitdepth == 10, "still gives 10 bits")
+' || fail "a color preset chosen for the description wins"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "", scale = "auto", bitdepth = 8, cm = "srgb" })
+check(rule_for("eDP-1", panel_desc).bitdepth == 8 and rule_for("eDP-1", panel_desc).cm == "srgb", "follows the settings chosen for every monitor")
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(rule_for("eDP-1", panel_desc).bitdepth == 8 and rule_for("eDP-1", panel_desc).cm == "srgb", "keeps the settings chosen for every monitor")
+' || fail "settings chosen for every monitor win"
+pass "settings chosen in monitors.lua win, each on its own"
+
+# A rule naming the panel by its description goes on unchanged, and the panel
+# gets its own rule after it with the settings: an external display the same
+# description matches is left alone, and a preset chosen in the rule still wins.
+run_panel_lua "$panel"'
+load_module()
+studio_desc = "Apple Computer Inc StudioDisplay"
+plug("DP-2", { width = 5120, height = 2880, description = studio_desc })
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 2 })
+local shared = rule_for("DP-2", studio_desc)
+check(shared.bitdepth == nil and shared.cm == nil and shared.scale == 2, "leaves the shared description rule without the settings, got " .. tostring(shared.bitdepth) .. " " .. tostring(shared.cm))
+local own = rule_for("eDP-1", panel_desc)
+check(own and own.bitdepth == 10 and own.cm == "dp3" and own.scale == 2, "gives the panel its own rule with 10 bits, Display P3 and the scale")
+check(#for_output("DP-2") == 0 and #for_output("DP-1") == 0, "gives the external displays no rule of their own")
+hl.monitor({ output = "desc:Apple Computer Inc J604", scale = 2, cm = "srgb" })
+check(rule_for("DP-2", studio_desc).cm == nil, "keeps the panel-specific description off the external display")
+check(rule_for("eDP-1", panel_desc).cm == "srgb" and rule_for("eDP-1", panel_desc).bitdepth == 10, "keeps srgb chosen in the description rule and still gives 10 bits")
+' || fail "a description rule for the panel keeps its settings and leaves external displays alone"
+pass "a description rule for the panel keeps its settings and leaves external displays alone"
+
+# Generated panel copies never share an output name with user rules or with
+# one another: a disabled catch-all or a transformed description rule does not
+# bleed into a later explicit port or description rule during reload.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })
+local own = rule_for("eDP-1", panel_desc)
+check(not own.disabled and own.mode == "preferred" and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "keeps the panel enabled with its explicit port rule after a disabled catch-all, got disabled=" .. tostring(own.disabled))
+' || fail "a disabled catch-all does not keep an explicit panel port rule disabled"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "desc:Apple Computer Inc", mode = "preferred", scale = 2 })
+local own = rule_for("eDP-1", panel_desc)
+check(not own.disabled and own.mode == "preferred" and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "keeps the panel enabled with a later description rule after a disabled catch-all, got disabled=" .. tostring(own.disabled))
+' || fail "a disabled catch-all does not keep a later description rule disabled"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "desc:Apple Computer Inc", transform = 1 })
+hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })
+local own = rule_for("eDP-1", panel_desc)
+check(own.transform == nil and own.mode == "preferred" and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "keeps an earlier description transform off a later explicit port rule, got transform=" .. tostring(own.transform))
+' || fail "a description copy does not leak fields into a later explicit port rule"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "desc:Apple Computer Inc J604", scale = 2 })
+hl.monitor({ output = "", transform = 1 })
+local own = rule_for("eDP-1", panel_desc)
+check(not own.disabled and own.transform == nil and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "keeps a user description rule matching the full panel description separate from generated copies")
+' || fail "a user description rule matching the panel description stands alone"
+pass "generated panel copies stay separate from user rules and from each other"
+
+# Repeated calls for the same description, catch-all or port merge their
+# fields before a panel arrives at cold startup, as Hyprland merges them.
+run_panel_lua '
+load_module()
+panel_desc = "Apple Computer Inc J604"
+hl.monitor({ output = "desc:Apple Computer Inc J604", scale = 2 })
+hl.monitor({ output = "desc:Apple Computer Inc J604", transform = 1 })
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+fire("monitor.added", { name = "eDP-1" })
+local own = rule_for("eDP-1", panel_desc)
+check(own.scale == 2 and own.transform == 1 and own.bitdepth == 10 and own.cm == "dp3",
+  "merges repeated description calls before the panel arrives, got scale=" .. tostring(own.scale) .. " transform=" .. tostring(own.transform))
+' || fail "repeated description calls retain earlier fields when the panel arrives"
+run_panel_lua '
+load_module()
+panel_desc = "Apple Computer Inc J604"
+hl.monitor({ output = "", mode = "preferred", scale = 1.5 })
+hl.monitor({ output = "", transform = 1 })
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+fire("monitor.added", { name = "eDP-1" })
+local own = rule_for("eDP-1", panel_desc)
+check(own.mode == "preferred" and own.scale == 1.5 and own.transform == 1 and own.bitdepth == 10 and own.cm == "dp3",
+  "merges repeated catch-all calls before the panel arrives, got mode=" .. tostring(own.mode) .. " scale=" .. tostring(own.scale))
+' || fail "repeated catch-all calls retain earlier fields when the panel arrives"
+run_panel_lua '
+load_module()
+panel_desc = "Apple Computer Inc J604"
+hl.monitor({ output = "eDP-1", mode = "3024x1964@120" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+fire("monitor.added", { name = "eDP-1" })
+local own = rule_for("eDP-1", panel_desc)
+check(own.mode == "3024x1964@120" and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "merges repeated port calls before the panel arrives, got mode=" .. tostring(own.mode) .. " scale=" .. tostring(own.scale))
+' || fail "repeated port calls retain earlier fields when the panel arrives"
+pass "repeated calls merge their fields before the panel arrives"
+
+# Hyprland takes the latest rule naming a monitor, by port or by description,
+# with the prefix trimmed. A description rule after the panel's port rule takes
+# over, and the panel's own rule then follows it, also when the panel turns up
+# later.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 1.5 })
+local own = rule_for("eDP-1", panel_desc)
+check(own and own.bitdepth == 10 and own.cm == "dp3" and own.scale == 1.5, "gives the panel its own rule after the description rule, got " .. tostring(own and own.scale))
+' || fail "a description rule after the panel's port rule takes over"
+run_panel_lua '
+load_module()
+panel_desc = "Apple Computer Inc J604"
+hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor({ output = "desc:Apple Computer Inc", scale = 1.5 })
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+fire("monitor.added", { name = "eDP-1" })
+local own = rule_for("eDP-1", panel_desc)
+check(own.scale == 1.5 and own.bitdepth == 10 and own.cm == "dp3", "follows the later description rule, got scale " .. tostring(own.scale))
+' || fail "a panel arriving later follows the latest rule naming it"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "desc: Apple Computer Inc ", scale = 2 })
+local own = rule_for("eDP-1", panel_desc)
+check(own and own.bitdepth == 10 and own.scale == 2, "matches the trimmed prefix")
+' || fail "a description prefix is trimmed as Hyprland trims it"
+run_panel_lua "$panel"'
+load_module()
+local presets = { "srgb", "dp3", "dcip3", "adobe", "wide", "edid" }
+for i, cm in ipairs(presets) do
+  hl.monitor({ output = "desc:" .. ("Apple Computer Inc J604"):sub(1, 17 + i), cm = cm })
+end
+hl.monitor({ output = "desc:Apple Computer Inc J604", scale = 2 })
+hl.monitor({ output = "", scale = "auto" })
+check(rule_for("eDP-1", panel_desc).cm == "edid", "keeps the preset chosen last, got " .. tostring(rule_for("eDP-1", panel_desc).cm))
+' || fail "of several description rules choosing a preset, the latest wins"
+pass "the latest rule naming the panel, by port or description, is the one it follows"
+
+# The panel's own rule from monitors.lua isn't replaced by a later catch-all.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "eDP-1", scale = 2 })
+local before = #applied
+hl.monitor({ output = "", scale = "auto" })
+check(#applied == before + 1, "adds no panel copy over the panel'"'"'s own rule")
+local own = rule_for("eDP-1", panel_desc)
+check(own.bitdepth == 10 and own.cm == "dp3" and own.scale == 2, "the panel'"'"'s own rule has the settings")
+' || fail "the panel's own rule stays in charge"
+pass "the panel's own rule stays in charge"
+
+# A rule with no output passes through untouched so Hyprland can reject it.
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ ouptut = "DP-2", disabled = true })
+check(#applied == 1 and applied[1].output == nil and applied[1].ouptut == "DP-2",
+  "passes a malformed rule without output through unchanged")
+' || fail "malformed rules without an output pass through unchanged"
+pass "malformed rules without an output pass through unchanged"
+
+# A panel at another mode, or one the file doesn't name, gets nothing: both
+# the width and the height have to match.
+for size in 'width = 2880, height = 1864' 'width = 2560, height = 1964' 'width = 3024, height = 1890'; do
+  run_panel_lua '
+plug("eDP-1", { '"$size"' })
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(last_for("eDP-1").bitdepth == nil and last_for("eDP-1").cm == nil and #for_output("eDP-1") == 1, "leaves another panel alone")
+' || fail "an unnamed panel gets nothing ($size)"
+done
+run_panel_lua '
+plug("HDMI-A-1", { width = 3024, height = 1964 })
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "HDMI-A-1", scale = 2 })
+check(last_for("HDMI-A-1").bitdepth == nil and last_for("HDMI-A-1").cm == nil, "matches the connector too")
+' || fail "a monitor on another connector gets nothing"
+pass "only the named panel at its mode gets the settings"
+
+# A panel that turns up after the config has loaded gets its rule then, once.
+run_panel_lua '
+load_module()
+hl.monitor({ output = "", mode = "preferred", scale = "auto" })
+check(#applied == 1, "no panel yet")
+plug("eDP-1", { width = 3024, height = 1964, description = "Apple Computer Inc J604" })
+fire("hyprland.start")
+fire("monitor.added", { name = "eDP-1" })
+check(#applied == 2, "one generated rule for the panel, got " .. #applied)
+local own = rule_for("eDP-1", "Apple Computer Inc J604")
+check(own.bitdepth == 10 and own.cm == "dp3" and own.scale == "auto", "the catch-all'"'"'s rule with the settings")
+' || fail "a panel arriving later gets its settings"
+run_panel_lua '
+load_module()
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(last_for("eDP-1").bitdepth == nil, "unknown until the panel is there")
+plug("eDP-1", { width = 3024, height = 1964, description = "Apple Computer Inc J604" })
+fire("monitor.added", { name = "eDP-1" })
+local own = rule_for("eDP-1", "Apple Computer Inc J604")
+check(own.bitdepth == 10 and own.cm == "dp3" and own.scale == 2, "its own rule again, with the settings")
+' || fail "a named panel arriving later gets its settings"
+pass "a panel arriving later gets its settings"
+
+# A key this Omarchy doesn't know is skipped, and the ones it knows still apply.
+printf 'panel eDP 3024x1964 bitdepth=10 sharpness=3\n' >"$displays_conf"
+run_panel_lua "$panel"'
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+local own = rule_for("eDP-1", panel_desc)
+check(own.bitdepth == 10 and own.sharpness == nil and own.cm == nil, "applies the known key only")
+' || fail "an unknown key is skipped"
+pass "an unknown key is skipped"
+
+# Without a well-formed panel line, or without the file, hl.monitor isn't wrapped.
+for content in missing 'backlight-prefer apple-panel-bl' 'panel eDP 3024x1964' 'panel eDP 3024x1964 sharpness=3' \
+  'panel eDP 3024x1964 bitdepth=12' 'panel eDP 3024x1964 cm=hdr' 'panel eDP 3024x1964 cm=bogus bitdepth=10' \
+  'panel eDP 3024x1964 bitdepth' 'panel eDP 3024-1964 bitdepth=10' 'panel ../eDP 3024x1964 bitdepth=10' \
+  'panel-bitdepth eDP 3024x1964 10'; do
+  if [[ $content == missing ]]; then
+    rm -f "$displays_conf"
+  else
+    printf '%s\n' "$content" >"$displays_conf"
+  fi
+  run_panel_lua "$panel"'
+local original = hl.monitor
+load_module()
+check(hl.monitor == original, "leaves hl.monitor alone")
+' || fail "no well-formed panel line changes nothing ($content)"
+done
+pass "without a well-formed panel line nothing changes"
+
+# With wide-gamut.lua in front on Apple Silicon, the panel takes the platform's
+# preset over wide-gamut's EDID one, Apple external displays keep wide-gamut's
+# EDID preset while non-Apple external monitors keep sRGB, and a preset chosen
+# for the panel still wins.
+if [[ -f $ROOT/default/hypr/wide-gamut.lua ]]; then
+  printf 'panel eDP 3024x1964 bitdepth=10 cm=dp3\r\n' >"$displays_conf"
+  run_panel_lua "$panel"'
+studio_desc = "Apple Computer Inc StudioDisplay"
+plug("DP-2", { width = 5120, height = 2880, description = studio_desc })
+o = { shell_quote = function(value) return value end, shell_succeeds = function() return true end }
+require("default.hypr.wide-gamut")
+load_module()
+hl.monitor({ output = "", scale = "auto" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+hl.monitor({ output = "DP-1", scale = 1.5 })
+hl.monitor({ output = "DP-2", scale = 2 })
+check(rule_for("eDP-1", panel_desc).bitdepth == 10 and rule_for("eDP-1", panel_desc).cm == "dp3", "the panel gets 10 bits and Display P3, got " .. tostring(rule_for("eDP-1", panel_desc).cm))
+check(rule_for("DP-1", dell_desc).cm == "srgb" and rule_for("DP-1", dell_desc).bitdepth == nil, "a non-Apple external monitor keeps sRGB, got " .. tostring(rule_for("DP-1", dell_desc).cm))
+check(rule_for("DP-2", studio_desc).cm == "edid" and rule_for("DP-2", studio_desc).bitdepth == nil, "an Apple external display keeps EDID color, got " .. tostring(rule_for("DP-2", studio_desc).cm))
+hl.monitor({ output = "eDP-1", cm = "srgb" })
+hl.monitor({ output = "eDP-1", scale = 2 })
+check(rule_for("eDP-1", panel_desc).cm == "srgb", "a preset chosen for the panel wins")
+' || fail "panel settings compose with wide-gamut"
+  run_panel_lua "$panel"'
+studio_desc = "Apple Computer Inc StudioDisplay"
+plug("DP-2", { width = 5120, height = 2880, description = studio_desc })
+o = { shell_quote = function(value) return value end, shell_succeeds = function() return true end }
+require("default.hypr.wide-gamut")
+load_module()
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "eDP-1", mode = "preferred", scale = 2 })
+local own = rule_for("eDP-1", panel_desc)
+check(not own.disabled and own.mode == "preferred" and own.scale == 2 and own.bitdepth == 10 and own.cm == "dp3",
+  "keeps the panel enabled with wide-gamut after a disabled catch-all")
+check(rule_for("DP-2", studio_desc).disabled and rule_for("DP-2", studio_desc).cm == "edid",
+  "still disables unmatched Apple displays via the catch-all")
+' || fail "panel settings stay enabled after a disabled catch-all with wide-gamut"
+  run_panel_lua '
+panel_desc = "Apple Computer Inc J604"
+o = { shell_quote = function(value) return value end, shell_succeeds = function() return true end }
+require("default.hypr.wide-gamut")
+load_module()
+hl.monitor({ output = "", disabled = true })
+hl.monitor({ output = "desc:Apple Computer Inc J604", scale = 2 })
+hl.monitor({ output = "desc:Apple Computer Inc J604", transform = 1 })
+plug("eDP-1", { width = 3024, height = 1964, description = panel_desc })
+fire("monitor.added", monitors[#monitors])
+local own = rule_for("eDP-1", panel_desc)
+check(not own.disabled and own.scale == 2 and own.transform == 1 and own.bitdepth == 10 and own.cm == "dp3",
+  "preserves merged description fields and stays enabled on cold startup with wide-gamut")
+' || fail "cold startup merged description rules compose with wide-gamut"
+  pass "panel settings compose with wide-gamut"
+fi
