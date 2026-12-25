@@ -185,6 +185,21 @@ set_theme() {
     sed -i --follow-symlinks -E \
       "s|(\"workbench.colorTheme\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")|\1$escaped\2|" \
       "$settings_path"
+
+    # With auto-detect on, VS Code ignores workbench.colorTheme and reads
+    # workbench.preferredDarkColorTheme / preferredLightColorTheme instead.
+    if grep -Eq '"window\.autoDetectColorScheme"[[:space:]]*:[[:space:]]*true([[:space:]]*(,|//|\})|[[:space:]]*$)' "$settings_path"; then
+      local key key_pattern
+      for key in workbench.preferredDarkColorTheme workbench.preferredLightColorTheme; do
+        key_pattern=${key//./\\.}
+        if ! grep -Fq "\"$key\"" "$settings_path"; then
+          sed -i --follow-symlinks -E "0,/\{/s/\{/{\\n    \"$key\": \"\",/" "$settings_path"
+        fi
+        sed -i --follow-symlinks -E \
+          "s|(\"$key_pattern\"[[:space:]]*:[[:space:]]*\")[^\"]*(\")|\1$escaped\2|" \
+          "$settings_path"
+      done
+    fi
   elif [[ -f $settings_path ]]; then
     sed -i --follow-symlinks -E 's/\"workbench\.colorTheme\"[[:space:]]*:[^,}]*,?//' "$settings_path"
   fi
