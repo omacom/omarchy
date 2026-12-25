@@ -179,13 +179,13 @@ run_circle remove dual-box >/dev/null 2>&1
 ! run_circle sync reconcile 2>/dev/null || fail "reconcile reports that Syncthing won't start"
 [[ $(run_circle sync status --json | jq -c '[.error, .summary]') == '[true,"not running"]' ]] || fail "status says Syncthing isn't running"
 rm "$test_dir/restart-fails"
-run_circle sync reconcile
-[[ -e $test_dir/running ]] || fail "Syncthing starts again once it can"
+run_circle refresh >/dev/null
+[[ -e $test_dir/running ]] || fail "the next refresh starts Syncthing again"
 [[ $(run_circle sync status --json | jq -r .summary) == "starting…" ]] || fail "status doesn't say up to date before Syncthing has answered"
 pass "a removed machine can't stay connected"
 
 # A missing ~/Circle must stay an error until someone opens it.
-printf '#!/bin/bash\n' >"$test_dir/bin/xdg-open"
+printf '#!/bin/bash\nexec sleep 3\n' >"$test_dir/bin/xdg-open"
 chmod +x "$test_dir/bin/xdg-open"
 sync_home=$(dirname "$st_cfg")
 touch "$sync_home/index-v2"
@@ -196,6 +196,7 @@ run_circle sync reconcile
 run_circle sync open
 [[ -d $HOME/Circle/.stfolder && ! -e $sync_home/index-v2 ]] || fail "opening it starts a fresh folder"
 [[ $(grep -oE ' (stop|restart) ' "$test_dir/systemctl.log" | tr -d ' \n') == "stoprestart" ]] || fail "Syncthing is stopped while the folder is made" "$(<"$test_dir/systemctl.log")"
+flock -n "$sync_home/.lock" true || fail "an open file manager doesn't hold up Sync"
 pass "a missing ~/Circle never looks like deleted files"
 
 printf 'keep me\n' >"$HOME/Circle/hello.txt"
