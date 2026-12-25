@@ -69,6 +69,7 @@ SH
 cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$OMARCHY_TEST_BROWSER_LAUNCH"
+printf '%s\n' "$@" >"$OMARCHY_TEST_BROWSER_LAUNCH.args"
 SH
 cp "$mock_bin/systemd-run" "$mock_bin/omarchy-launch-app"
 cat >"$mock_bin/omarchy-hyprland-focus-app" <<'SH'
@@ -156,6 +157,28 @@ launch "https://example.test/a--private-b"
 [[ ! -e $help_log ]] || fail "an ordinary launch doesn't probe the browser's flags"
 grep -F 'https://example.test/a--private-b' "$launch_log" >/dev/null || fail "an ordinary launch leaves its arguments alone"
 pass "an ordinary launch doesn't probe the browser's flags"
+
+mkdir "$test_tmp/pages" "$test_tmp/gone"
+(
+  cd "$test_tmp/pages"
+  launch "page #1.html"
+)
+grep -Fxq -- "page #1.html" "$launch_log.args" &&
+  grep -Fxq -- "--same-dir" "$launch_log.args" ||
+  fail "a relative file is passed intact and launched in the caller's directory" "$(cat "$launch_log")"
+pass "a relative file is passed intact and launched in the caller's directory"
+
+rm -f "$launch_log.args"
+(
+  cd "$test_tmp/gone"
+  rmdir "$test_tmp/gone"
+  launch "https://example.test/deleted-cwd" 2>/dev/null
+)
+# The user service defaults to home when no working directory is requested.
+grep -Fxq -- "https://example.test/deleted-cwd" "$launch_log.args" &&
+  ! grep -Fxq -- "--same-dir" "$launch_log.args" ||
+  fail "a launch from a deleted directory falls back to home" "$(cat "$launch_log")"
+pass "a launch from a deleted directory falls back to home"
 
 launch --private
 [[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
