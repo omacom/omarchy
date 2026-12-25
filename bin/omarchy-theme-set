@@ -37,6 +37,42 @@ OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy
 INSTALLED_THEME_DENIED=(alacritty.toml foot.ini ghostty.conf kitty.conf vscode.json)
 IGNORED_THEME_FILES=()
 
+# A theme copied from a read-only place keeps its modes. Make its directories
+# writable for removal while leaving symlink targets and file modes alone.
+remove_theme_tree() {
+  [[ -e $1 || -L $1 ]] || return 0
+  find "$1" -type d ! -perm -u=w -exec chmod u+w -- {} + 2>/dev/null
+  rm -rf -- "$1"
+}
+
+# Staging runs before anything active changes, so a failure there only has to
+# drop the staged copy: the current theme, its name and background stay put.
+fail() {
+  echo "omarchy-theme-set: $*" >&2
+  remove_theme_tree "$NEXT_THEME_PATH"
+  exit 1
+}
+
+# A missing overlay is optional; a failed copy of an existing one is not.
+# Keep the same non-hidden file selection as before, including user symlinks.
+copy_theme_files() (
+  local source="$1" entry dest
+
+  [[ -d $source ]] || return 0
+  [[ -r $source && -x $source ]] || return 1
+  shopt -s nullglob
+  for entry in "$source/"*; do
+    dest="$NEXT_THEME_PATH/${entry##*/}"
+    # cp can't put a link where a directory is already staged, such as a
+    # symlinked backgrounds folder over the packaged one, so add its files.
+    if [[ -L $entry && -d $entry && -d $dest && ! -L $dest ]]; then
+      cp -r -- "$entry/." "$dest/" || return 1
+    else
+      cp -r -- "$entry" "$NEXT_THEME_PATH/" || return 1
+    fi
+  done
+)
+
 FAILED_THEME_COMMANDS=()
 
 # Each command is an Omarchy command on the PATH this one already has, so it
@@ -295,22 +331,26 @@ stage_installed_colors_from_alacritty() {
   local scratch
 
   if [[ -f $NEXT_THEME_PATH/colors.toml ]]; then
-    return
+    return 0
   fi
 
   if [[ ! -f $source/alacritty.toml || -L $source/alacritty.toml ]]; then
-    return
+    return 0
   fi
 
-  scratch=$(mktemp -d)
-  cp "$source/alacritty.toml" "$scratch/alacritty.toml"
-  omarchy-theme-colors-from-alacritty "$scratch"
-
-  if [[ -f $scratch/colors.toml ]]; then
-    cp "$scratch/colors.toml" "$NEXT_THEME_PATH/colors.toml"
+  scratch=$(mktemp -d) || return 1
+  local status=0
+  if cp "$source/alacritty.toml" "$scratch/alacritty.toml" &&
+    omarchy-theme-colors-from-alacritty "$scratch"; then
+    if [[ -f $scratch/colors.toml ]]; then
+      cp "$scratch/colors.toml" "$NEXT_THEME_PATH/colors.toml" || status=1
+    fi
+  else
+    status=1
   fi
 
   rm -rf "$scratch"
+  return "$status"
 }
 
 # Copies a directory without ever following a symlink: in an installed theme one
@@ -321,16 +361,17 @@ stage_installed_dir() {
   local dest="$2"
   local entry name
 
-  mkdir -p "$dest"
+  [[ -r $source && -x $source ]] || return 1
+  mkdir -p "$dest" || return 1
 
   for entry in "$source"/*; do
     [[ -e $entry && ! -L $entry ]] || continue
     name=${entry##*/}
 
     if [[ -d $entry ]]; then
-      stage_installed_dir "$entry" "$dest/$name"
+      stage_installed_dir "$entry" "$dest/$name" || return 1
     else
-      cp "$entry" "$dest/$name"
+      cp "$entry" "$dest/$name" || return 1
     fi
   done
 }
@@ -351,6 +392,7 @@ stage_installed_theme() {
   local entry name
 
   [[ -d $source ]] || return 0
+  [[ -r $source && -x $source ]] || return 1
 
   for entry in "$source"/*; do
     [[ -e $entry ]] || continue
@@ -362,9 +404,9 @@ stage_installed_theme() {
         *) IGNORED_THEME_FILES+=("$name") ;;
       esac
     elif [[ -d $entry ]]; then
-      stage_installed_dir "$entry" "$NEXT_THEME_PATH/$name"
+      stage_installed_dir "$entry" "$NEXT_THEME_PATH/$name" || return 1
     else
-      cp "$entry" "$NEXT_THEME_PATH/$name"
+      cp "$entry" "$NEXT_THEME_PATH/$name" || return 1
     fi
   done
 
@@ -414,31 +456,33 @@ fi
 PREVIOUS_THEME_NAME=$(cat "$CURRENT_THEME_NAME_PATH" 2>/dev/null || true)
 remember_current_theme_background
 
-# Setup clean next theme directory (for atomic theme config swapping)
-rm -rf "$NEXT_THEME_PATH"
-mkdir -p "$NEXT_THEME_PATH"
+# Stage the whole theme before changing any active files, so a failure on the
+# way leaves the current theme, its name and its files as they were.
+remove_theme_tree "$NEXT_THEME_PATH" || fail "could not clear theme staging"
+mkdir -p "$NEXT_THEME_PATH" || fail "could not create theme staging"
 
 # Copy official theme first, then overlay the user's theme on top
-cp -r "$OMARCHY_THEMES_PATH/$THEME_NAME/"* "$NEXT_THEME_PATH/" 2>/dev/null
+copy_theme_files "$OMARCHY_THEMES_PATH/$THEME_NAME" || fail "could not stage the built-in theme"
 # The stills, intros and loops ship from omarchy-themes-backgrounds,
 # omarchy-themes-intros and omarchy-themes-loops into the installed tree, never
 # the git checkout, so a dev-linked $OMARCHY_PATH takes them from there.
 packaged_backgrounds="$OMARCHY_PACKAGED_THEMES_PATH/$THEME_NAME/backgrounds"
 if [[ -d $packaged_backgrounds ]]; then
-  mkdir -p "$NEXT_THEME_PATH/backgrounds"
-  cp -r --update=none "$packaged_backgrounds/." "$NEXT_THEME_PATH/backgrounds/"
+  if ! mkdir -p "$NEXT_THEME_PATH/backgrounds" || ! cp -r --update=none "$packaged_backgrounds/." "$NEXT_THEME_PATH/backgrounds/"; then
+    fail "could not stage the packaged theme backgrounds"
+  fi
 fi
 
 if theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME"; then
-  stage_installed_theme "$USER_THEMES_PATH/$THEME_NAME"
+  stage_installed_theme "$USER_THEMES_PATH/$THEME_NAME" || fail "could not stage the installed theme"
   report_ignored_theme_files
 else
-  cp -r "$USER_THEMES_PATH/$THEME_NAME/"* "$NEXT_THEME_PATH/" 2>/dev/null
+  copy_theme_files "$USER_THEMES_PATH/$THEME_NAME" || fail "could not stage the user theme"
 fi
 
 # Generate colors.toml from alacritty.toml if theme is missing colors.toml
 if [[ ! -f $NEXT_THEME_PATH/colors.toml && -f $NEXT_THEME_PATH/alacritty.toml ]]; then
-  omarchy-theme-colors-from-alacritty "$NEXT_THEME_PATH"
+  omarchy-theme-colors-from-alacritty "$NEXT_THEME_PATH" || fail "could not generate the theme palette"
 fi
 
 # A theme with no backgrounds, its own or the user's, gets one drawn from its colors.
@@ -508,9 +552,20 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
-# Swap next theme in as current
-rm -rf "$CURRENT_THEME_PATH"
-mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
+# Swap next theme in as current. The old theme moves aside first: removed in
+# place, a file it can't delete would leave the directory behind, and mv would
+# then put the new theme inside the old one instead of replacing it.
+OLD_THEME_PATH=""
+if [[ -e $CURRENT_THEME_PATH || -L $CURRENT_THEME_PATH ]]; then
+  OLD_THEME_PATH="$CURRENT_THEME_PATH.old.$$"
+  remove_theme_tree "$OLD_THEME_PATH"
+  mv -T "$CURRENT_THEME_PATH" "$OLD_THEME_PATH" || fail "could not replace the current theme"
+fi
+if ! mv -T "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"; then
+  [[ -z $OLD_THEME_PATH ]] || mv -T "$OLD_THEME_PATH" "$CURRENT_THEME_PATH"
+  fail "could not replace the current theme"
+fi
+[[ -z $OLD_THEME_PATH ]] || remove_theme_tree "$OLD_THEME_PATH" || true
 # Name this switch, so its deferred retints can tell when a later one replaced
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the
