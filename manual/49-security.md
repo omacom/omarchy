@@ -19,17 +19,21 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 
 ## Passwordless sudo
 
-Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ asks how long to allow access: **15 minutes**, **1 Hour**, **1 Day**, or **Permanently**. A red warning icon appears beside the other indicators in the top bar while access is active. Click it or run the command again to turn access off. You can also pass your own number of minutes (from 1 to 1440) with `omarchy security passwordless sudo 30`, or use `omarchy security passwordless sudo permanent`.
+Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ turns that on, and it stays on, across reboots too, until you turn it off. A red warning icon sits beside the other indicators in the top bar the whole time. Click it, or run the command again, to turn passwordless sudo off. From a terminal, it's `omarchy security passwordless sudo`.
 
-Timed access expires automatically, including immediately after resuming from a suspend that crossed the deadline. Restarting the computer ends it early. Permanent access survives reboots and stays enabled until you disable it.
-
-An Omarchy update can end timed access early. And if the command reports an authorization or cleanup error, resolve it before trying again: an error does not mean passwordless access is off.
+If the command reports an authorization or cleanup error, resolve it before trying again: an error does not mean passwordless sudo is off.
 
 Be clear-eyed about this one: while it's on, anything running as your user can do anything as root without being asked. That's the whole point, and it's also the whole risk.
 
+## Disk lock
+
+On a computer with a TPM 2.0 security chip, _Setup > Security > Disk Lock_ ties your encrypted disk to this computer. You still type the same disk password at startup, but it only works together with the chip, so someone who takes the disk out, or copies it, can't open it with the password alone. A new install normally turns this on by itself when the computer supports it, but leaves it off on an encrypted disk you prepared yourself.
+
+Turning it on gives you a recovery key, unless the disk already has one. Save it in your password manager: it opens the disk if the chip is ever reset or replaced. Pick Disk Lock again to turn it off, which you should do before moving the disk to another computer or replacing the motherboard. In a terminal, `omarchy security tpm` does the same.
+
 ## Passwordless login
 
-Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop, for the **Next boot**, the **Next 3 boots**, or **Always**. Waking from sleep stops asking for your password too. Run it again to turn it off, which removes the key from the disk.
+Some machines have to start with nobody there to type the disk password: a remote machine, a home server, or one you've handed to an agent. _Setup > Security > Passwordless Login_ puts a key that unlocks the disk into the boot image, so the machine boots straight to your desktop. Waking from sleep stops asking for your password too. It stays on, with a red warning icon in the top bar, until you click that icon or run it again to turn it off, which removes the key from the disk.
 
 While it's on, the encryption no longer protects the machine against someone who takes it: the key travels with it. Turn it on only for as long as you need it. (For hands-off installs of such machines, see [unattended installs](06-unattended-installs.md).)
 
@@ -57,11 +61,11 @@ A computer without a TPM, such as an Apple Silicon Mac, gets no key from Omarchy
 
 To use the key between your computers, sign in with `gh auth login` to show Publish and Revoke in the SSH menu.
 
-1. Pick _Setup > Security > SSH > Publish SSH Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
-2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow SSH Logins_ and choose to grab your keys from GitHub.
-3. When you add or retire a computer, pick _Setup > Security > SSH > Sync SSH Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone. Each account is pinned to its GitHub account ID, so if someone else ever takes over your username, sync refuses rather than let their keys in. After renaming your own account, sync the new name.
+1. Pick _Setup > Security > SSH > Publish Key to GitHub_ on each computer, or run `omarchy security ssh publish`. It creates the key if there isn't one yet, copies it, and opens GitHub's page for adding it. Title it with the computer's name, so you can tell them apart. That's also what lets you `git push` over SSH.
+2. On a computer you want to log in to, pick _Setup > Security > SSH > Allow Logins_ and choose to grab your keys from GitHub.
+3. When you add or retire a computer, pick _Setup > Security > SSH > Sync Keys from GitHub_ (or run `omarchy security ssh sync`) on the ones you log in to. It adds the keys published since and removes the ones you've deleted from GitHub. Keys you added by hand are left alone. Each account is pinned to its GitHub account ID, so if someone else ever takes over your username, sync refuses rather than let their keys in. After renaming your own account, sync the new name.
 
-To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke SSH Key on GitHub_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
+To retire a computer, or cut off one you've lost, pick _Setup > Security > SSH > Revoke Key on GitHub_ (or run `omarchy security ssh revoke`). It opens GitHub's page of your keys and shows this computer's fingerprint, so you can delete the right one, then sync as in step 3. If you delete the last key on your GitHub account, sync refuses rather than lock you out, so remove its `github:` line from `~/.ssh/authorized_keys` by hand.
 
 If every key on a synced account already has local SSH restrictions, sync records its GitHub account ID in a `# omarchy-ssh-sync` comment in `~/.ssh/authorized_keys`. Remove that comment to stop syncing while keeping your restricted keys.
 
@@ -71,7 +75,7 @@ GitHub removes keys that haven't been used with it for a year. A computer that o
 
 On a computer with a TPM, Omarchy runs an SSH agent out of the box: the TPM agent, which holds this computer's key. Other keys you add with `ssh-add` go on to OpenSSH's own agent behind it, so one agent serves both, and you type a key's passphrase once per login.
 
-If you set up the older gcr agent before, Omarchy left it alone. Pick _Setup > Security > SSH > Switch SSH to TPM_ to move over, then log out and back in. It creates this computer's key, and if `~/.ssh/config` sends ssh to gcr, it points that line at the TPM agent and keeps the old file as `~/.ssh/config.bak`. Run `ssh-add path/to/private-key` after each login to unlock a key that gcr used to unlock from your keyring.
+If you set up the older gcr agent before, Omarchy left it alone. Pick _Setup > Security > SSH > Switch to TPM_ to move over, then log out and back in. It creates this computer's key, and if `~/.ssh/config` sends ssh to gcr, it points that line at the TPM agent and keeps the old file as `~/.ssh/config.bak`. Run `ssh-add path/to/private-key` after each login to unlock a key that gcr used to unlock from your keyring.
 
 If you use 1Password for SSH, its `IdentityAgent` line in `~/.ssh/config` sends ssh past this computer's key, and `omarchy security ssh key` says so. Remove that line to use the TPM key, or keep both: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` shows how to let the TPM agent reach 1Password's keys too.
 
@@ -88,7 +92,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 Two more things are locked down that you might expect to be open:
 
-- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow SSH Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop SSH Logins_ in the same menu turns it off again.
+- **SSH is off** until you turn it on via _Setup > Security > SSH > Allow Logins_, which authorizes your SSH key, turns off password logins, and only then opens port 22 (rate limited against brute force). _Stop Logins_ in the same menu turns it off again.
 - **Docker can't open ports to the world by accident.** Omarchy uses the [ufw-docker](https://github.com/chaifeng/ufw-docker) setup to keep your containers from being exposed.
 
 ## Where your software comes from

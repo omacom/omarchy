@@ -311,6 +311,12 @@ pass "safe dispatch works for theme list"
 "$CLI" theme current >/dev/null
 pass "safe dispatch works for theme current"
 
+make_tmpdir EMPTY_THEME_HOME
+status=0
+HOME="$EMPTY_THEME_HOME" XDG_CACHE_HOME="$EMPTY_THEME_HOME/cache" OMARCHY_PATH="$EMPTY_THEME_HOME" "$CLI" theme switcher || status=$?
+(( status == 3 )) || fail "theme switcher reports an empty picker"
+pass "theme switcher reports an empty picker"
+
 "$CLI" font list >/dev/null
 pass "safe dispatch works for font list"
 
