@@ -346,7 +346,7 @@ for key in "$HOME"/.ssh/id_tpm "$HOME"/.ssh/id_ed25519 "$HOME"/.ssh/id_*; do
 done
 printf 'pubkey=%s\n' "$pubkey"
 lan_name=""
-if command -v avahi-daemon >/dev/null 2>&1 || [ -e /var/run/avahi-daemon/socket ]; then
+if [ -S /run/avahi-daemon/socket ]; then
   lan_name=$(timeout 3 busctl --system --auto-start=no call org.freedesktop.Avahi / \
     org.freedesktop.Avahi.Server GetHostNameFqdn 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p')
   [ -n "$lan_name" ] || lan_name="$(uname -n).local"
