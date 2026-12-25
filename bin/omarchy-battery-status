@@ -103,39 +103,31 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
-# Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
-# prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
-# is false and sysfs is at 100%. Only fall back to UPower's thresholds when no
-# sysfs file exists (e.g. firmware-only conservation mode or test stubs).
-threshold_start=""
-threshold_end=""
-if [[ -n $sysfs_threshold_end ]]; then
-  if (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
-    threshold_end=$sysfs_threshold_end
-    if [[ -n $sysfs_threshold_start ]] && (( sysfs_threshold_start > 0 && sysfs_threshold_start < threshold_end )); then
-      threshold_start=$sysfs_threshold_start
-    fi
-  fi
-elif [[ $upower_threshold_enabled != "no" ]]; then
-  if [[ -n $upower_threshold_end ]] && (( upower_threshold_end > 0 && upower_threshold_end < 100 )); then
-    threshold_end=$upower_threshold_end
+# Use only the selected battery. UPower can show a 75-80% preset even when
+# disabled, and a BAT* scan can pick up another battery's limit.
+threshold_start=$sysfs_threshold_start
+threshold_end=$sysfs_threshold_end
+if [[ -z $threshold_end ]]; then
+  if [[ $upower_threshold_enabled == "yes" ]]; then
     threshold_start=$upower_threshold_start
+    threshold_end=$upower_threshold_end
+  fi
+elif [[ -r $battery_path/charge_types ]]; then
+  # Dell keeps the Custom thresholds in sysfs while other modes ignore them.
+  { charge_types=$(<"$battery_path/charge_types"); } 2>/dev/null || charge_types=""
+  if [[ $charge_types == *"Custom"* && $charge_types != *"[Custom]"* ]]; then
+    threshold_end=""
   fi
 fi
 
-# The time to full counts to this battery's own limit, never another one's.
-charge_limit=${threshold_end:-100}
-if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
-  if [[ -z $threshold_end ]]; then
-    fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
-    if [[ $fallback_end =~ ^[0-9]+$ ]] && (( fallback_end > 0 && fallback_end < 100 )); then
-      threshold_end=$fallback_end
-    fi
-  fi
-  if [[ -z $threshold_start && -n $threshold_end ]]; then
-    threshold_start=$(cat "$power_supply_path"/BAT*/charge_control_start_threshold 2>/dev/null | head -1)
-  fi
+# A start of zero means charging can resume at any level.
+if [[ -z $threshold_end ]] || (( threshold_end <= 0 || threshold_end >= 100 )); then
+  threshold_end=""
+  threshold_start=""
+elif [[ -z $threshold_start ]] || (( threshold_start <= 0 || threshold_start >= threshold_end )); then
+  threshold_start=""
 fi
+charge_limit=${threshold_end:-100}
 
 # Time left is the energy left over the draw shown beside it, so the two always
 # agree; charging counts up to the charge limit. UPower's own estimate averages
@@ -280,8 +272,14 @@ if [[ $shell_output == "true" ]]; then
       limit_state="once"
     fi
 
-    limit_end=$upower_threshold_end
-    [[ -n $limit_end ]] || limit_end=$threshold_end
+    # Show the active limit, keeping the UPower preset for the off button.
+    if [[ -n $threshold_end ]]; then
+      limit_start=$threshold_start
+      limit_end=$threshold_end
+    else
+      limit_start=$upower_threshold_start
+      limit_end=$upower_threshold_end
+    fi
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
       limit_end=80
     fi
@@ -289,7 +287,7 @@ if [[ $shell_output == "true" ]]; then
     printf 'limit_state\t%s\n' "$limit_state"
     printf 'limit_mode\t%s\n' "$limit_mode"
     [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
-    [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+    [[ -n $limit_start ]] && printf 'limit_start\t%s\n' "$limit_start"
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.
