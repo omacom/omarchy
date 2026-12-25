@@ -263,3 +263,22 @@ assert_output_contains "partial metadata command dispatches" "$output" "partial-
 
 output=$("$TMPDIR/omarchy" body metadata test)
 assert_output_contains "body metadata command dispatches by filename" "$output" "body-metadata-ok"
+
+cat >"$TMPDIR/curl" <<'STUB'
+#!/bin/bash
+while (( $# )) && [[ $1 != "-o" ]]; do shift; done
+(( $# >= 2 )) || exit 1
+printf '%s' "$response" >"$2"
+STUB
+chmod +x "$TMPDIR/curl"
+
+for response in "" $'echo started\nif true; then'; do
+  if output=$(PATH="$TMPDIR:$PATH" response="$response" omarchy-upgrade-to-quattro --help 2>/dev/null); then
+    fail "the upgrade rejects an empty or malformed download"
+  fi
+  [[ -z $output ]] || fail "the upgrade checks the whole script before running it"
+done
+pass "the upgrade rejects empty and malformed downloads before running anything"
+
+output=$(PATH="$TMPDIR:$PATH" response='echo "$1"' omarchy-upgrade-to-quattro --help)
+assert_output_contains "the upgrade forwards arguments to a valid download" "$output" "--help"
