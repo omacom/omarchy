@@ -153,6 +153,16 @@ printf 'plain file\n' >"$test_dir/--"
 [[ -z $(ls -A "$HOME/.cache/omarchy/circle-drop") ]] || fail "Drop cleans up packed folders"
 pass "Drop archives dash-prefixed folders independently and handles a file named --"
 
+folder="$test_dir/"$'reports\n'
+mkdir -p "$folder/part" "$test_dir/reports/part"
+echo selected >"$folder/part/note"
+echo sibling >"$test_dir/reports/part/note"
+MOCK_SSH_MODE=drop run_circle drop nyc-a2 "$folder" "$folder/part" >/dev/null
+for archive in reports_.tar.gz part.tar.gz; do
+  [[ $(tar -xOzf "$drop_dir/$archive") == "selected" ]] || fail "Drop packed the wrong folder in $archive"
+done
+pass "Drop preserves trailing newlines in folder and parent names"
+
 # The reason has to come through, also when the other side stops halfway a big file.
 truncate -s 5M "$test_dir/large"
 ! error=$(MOCK_SSH_MODE=refuse run_circle drop nyc-a2 "$test_dir/large" 2>&1) || fail "Drop reports a failed transfer"
