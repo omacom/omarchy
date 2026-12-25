@@ -26,7 +26,7 @@ var pkexecPrompt = /^Authentication is (?:needed|required) to run [`']([\s\S]+)[
 function promptMessage(message, actionId) {
   var text = String(message || "")
   if (actionId !== "org.freedesktop.policykit.exec" || pkexecPrompt.test(text)) return text
-  var match = text.match(/[`'"\u201c\u201d\u201e\u00ab\u00bb\u300c]\s?(\/[\s\S]*?)\s?[`'"\u201c\u201d\u00ab\u00bb\u300d][^`'"\u201c\u201d\u00ab\u00bb\u300d]*$/)
+  var match = text.match(/[`'"\u201c\u201d\u201e\u00ab\u00bb\u300c][ \u00a0\u202f]?(\/[\s\S]*?)[ \u00a0\u202f]?[`'"\u201c\u201d\u00ab\u00bb\u300d][^`'"\u201c\u201d\u00ab\u00bb\u300d]*$/)
   return match ? "Authentication is needed to run `" + match[1] + "' as the super user" : text
 }
 

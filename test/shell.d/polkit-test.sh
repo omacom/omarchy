@@ -88,6 +88,14 @@ for (const translated of [
   assertEqual(polkit.promptMessage(translated, 'org.example.other'), translated, 'only pkexec prompts are read as commands')
 }
 
+// A script handed to bash can end in a newline, which is part of the command.
+const script = '/usr/bin/bash -c set -e\ntrue\n'
+assertEqual(
+  polkit.expectedLabel(polkit.promptMessage(`Legitimierung ist erforderlich, um »${script}« als Superuser auszuführen`, exec), { program: script, label: 'Uninstall Hex', until: 1000 }, 500),
+  'Uninstall Hex',
+  'a translated prompt for a script ending in a newline keeps its reason'
+)
+
 // A command that knows what its pkexec is for labels the prompt for that
 // program once, within its minute; any other prompt keeps its own.
 const pacman = "Authentication is needed to run `/usr/bin/pacman' as the super user"
