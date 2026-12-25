@@ -3,7 +3,7 @@
 # omarchy:summary=Configure the bar and its widget layout
 # omarchy:group=bar
 # omarchy:subcommand=use <id> — Use a bar option as the active bar
-# omarchy:subcommand=reset — Return to the built-in Omarchy bar
+# omarchy:subcommand=reset — Return to the built-in Omarchy bar and show it if hidden
 # omarchy:subcommand=defaults — Restore the default bar and service widgets
 # omarchy:subcommand=position [top|bottom|left|right] — Set the bar position, or print it when given none
 # omarchy:subcommand=background [opaque|glassy|none|cycle] — Set the bar background, or print it when given none
@@ -22,7 +22,7 @@ usage() {
 Usage: omarchy bar <command> [args...]
 
   use <id>                             Use a bar option as the active bar
-  reset                                Return to the built-in Omarchy bar
+  reset                                Return to the built-in Omarchy bar and show it if hidden
   defaults                             Restore the default bar and service widgets
   position [top|bottom|left|right]     Bar position; prints the current one
                                        when given none
@@ -484,6 +484,9 @@ case "$command" in
   reset)
     (( $# == 0 )) || fail "reset does not take arguments"
     cmd_use omarchy.bar
+    if omarchy-toggle-enabled bar-off; then
+      omarchy-toggle-bar off
+    fi
     ;;
   defaults)
     cmd_defaults "$@"

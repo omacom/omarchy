@@ -261,9 +261,25 @@ HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar use local.demo-bar
 jq -e '.bar.id == "local.demo-bar"' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config selects a bar option"
 
+HOME="$TMPDIR/home" omarchy-toggle bar-off on
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset extra 2>/dev/null; then
+  fail "bar reset accepted an extra argument"
+fi
+pass "bar reset rejects extra arguments"
+
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset
 jq -e '.bar.id == null' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 pass "shell config resets to built-in bar option"
+[[ ! -f $TMPDIR/home/.local/state/omarchy/toggles/bar-off ]] || fail "bar reset left the bar hidden"
+pass "bar reset shows the bar when hidden"
+
+ipc_calls="$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"
+: >"$ipc_calls"
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar reset
+if grep -Fqx -- '-q omarchy.bar syncHidden' "$ipc_calls"; then
+  fail "bar reset refreshed visibility when the bar was already shown"
+fi
+pass "bar reset leaves visibility alone when the bar is already shown"
 
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar move omarchy.active-window right
 grep -Fqx 'shell moveBarWidget omarchy.active-window {"section":"right"}' \
