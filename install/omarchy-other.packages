@@ -11,6 +11,7 @@ libvpl
 vpl-gpu-rt
 vulkan-intel
 vulkan-radeon
+vulkan-virtio
 amdsmi
 rocminfo
 rocm-smi-lib
