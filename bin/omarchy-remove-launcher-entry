@@ -92,13 +92,7 @@ fi
 
 # Omarchy's own override of a packaged launcher: deleting it means uninstalling.
 if is_user_desktop_file && [[ $exec_line == "omarchy-launch-steam-scaled"* ]]; then
-  uninstall_in_terminal "sudo pacman -Rns steam && rm -f $(printf '%q' "$desktop_file")"
-  exit 0
-fi
-
-# Omarchy's own override of a packaged launcher: deleting it means uninstalling.
-if is_user_desktop_file && [[ $exec_line == "omarchy-launch-steam-scaled"* ]]; then
-  uninstall_in_terminal "sudo pacman -Rns steam && rm -f $(printf '%q' "$desktop_file")"
+  uninstall_in_terminal "omarchy-pkg-drop steam && rm -f $(printf '%q' "$desktop_file")"
   exit 0
 fi
 
