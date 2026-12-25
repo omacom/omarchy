@@ -321,6 +321,35 @@ for connector in DVI-A-1 Composite-1 Unknown-6; do
 done
 pass "every external connector type logind misses takes the inhibitor"
 
+# A firmware framebuffer (simpledrm, efidrm, vesadrm) exposes the built-in panel
+# as card0-Unknown-1 when no native KMS driver is bound. It is not an external
+# display, so it must neither hold the lid inhibitor nor report external monitors.
+external_monitors="$ROOT/bin/omarchy-hw-external-monitors"
+for firmware in simple-framebuffer efi-framebuffer vesa-framebuffer; do
+  reset_unit
+  write_connectors card0-Unknown-1 connected
+  mkdir -p "$drm_path/card0/device" "$test_tmp/drivers/$firmware"
+  ln -s "$test_tmp/drivers/$firmware" "$drm_path/card0/device/driver"
+  write_monitors '[{"name":"Unknown-1","disabled":false}]'
+  sync_inhibit
+  [[ ! -s $call_log ]] || fail "$firmware Unknown-1 takes no lid inhibitor" "$(<"$call_log")"
+  ! "$external_monitors" || fail "$firmware Unknown-1 is not reported as an external monitor"
+done
+pass "firmware framebuffer Unknown-1 connectors are ignored by lid-inhibit and external-monitors"
+
+# An Unknown connector on a real GPU driver beside a firmware framebuffer card
+# still counts as external.
+reset_unit
+write_connectors card0-Unknown-1 connected card1-Unknown-6 connected
+mkdir -p "$drm_path/card0/device" "$drm_path/card1/device" "$test_tmp/drivers/simple-framebuffer" "$test_tmp/drivers/nvidia"
+ln -s "$test_tmp/drivers/simple-framebuffer" "$drm_path/card0/device/driver"
+ln -s "$test_tmp/drivers/nvidia" "$drm_path/card1/device/driver"
+write_monitors '[{"name":"Unknown-1","disabled":false},{"name":"Unknown-6","disabled":false}]'
+sync_inhibit
+held || fail "a native GPU Unknown connector still takes the inhibitor beside simple-framebuffer"
+"$external_monitors" || fail "a native GPU Unknown connector is still reported as an external monitor"
+pass "native GPU Unknown connectors still count beside a firmware framebuffer"
+
 # Held alongside a counted display too, or unplugging that one would let logind
 # suspend before the watcher could take over.
 reset_unit
