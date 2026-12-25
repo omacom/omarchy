@@ -98,6 +98,7 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 - Broadcom Wi-Fi drivers and firmware.
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
 - The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for those same models.
+- Fan floor control on the 2017 15-inch MacBook Pro (`MacBookPro14,3`): it raises the fan minimum as the CPU heats up while the SMC stays in automatic mode. Pick a profile in `/etc/macbook-fand.conf` (`quiet`, `balanced` or `cool`) and run `sudo systemctl restart macbook-fand` to apply it.
 
 ### Which Intel Macs work, and how well
 
