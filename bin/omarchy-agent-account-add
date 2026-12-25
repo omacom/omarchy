@@ -72,7 +72,9 @@ claude) provider="claude"; name="Claude"; app="Claude Code"; site="claude.ai"; h
 codex) provider="codex"; name="Codex"; app="Codex"; site="chatgpt.com"; home_env="CODEX_HOME"; accounts=true ;;
 grok) provider="grok"; name="Grok"; app="Grok Build"; site="x.ai"; home_env="GROK_HOME"; accounts=true ;;
 # A Gemini subscription is signed in to through Antigravity, its harness.
-agy | gemini) provider="agy"; name="Gemini"; app="Antigravity"; login_command=(agy acp --login) ;;
+# agy 1.6 signs in through `agy login`; older releases only have
+# `agy acp --login`, chosen below once the CLI is installed.
+agy | gemini) provider="agy"; name="Gemini"; app="Antigravity" ;;
 muse) provider="muse"; name="Muse"; app="Muse Code"; login_command=(muse login) ;;
 # One OpenCode Console sign-in covers Zen and Go.
 opencode) provider="opencode"; name="OpenCode"; app="OpenCode"; login_command=(opencode auth login opencode --method device) ;;
@@ -399,10 +401,17 @@ key_login() {
 # adding it and signing in again are the same login. The CLI's whole output
 # goes to the panel, which shows the code it prints to confirm in the browser.
 if [[ $accounts == "false" ]]; then
-  # Gemini's page ends on a code to paste back, and a key is all there is to
-  # a key's sign-in; the panel shows a field for either, under what it's for.
-  if [[ $events == "true" && $provider == "agy" ]]; then
-    printf '@@omarchy paste %s\n' "$(omarchy-i18n agents.pasteSignInCode)"
+  # Gemini's older page ends on a code to paste back; current agy finishes
+  # the sign-in in the browser and needs no pasted code.
+  if [[ $provider == "agy" ]]; then
+    if agy_login_help=$(agy help login 2>&1) && [[ $agy_login_help == *"Usage: agy login"* ]]; then
+      login_command=(agy login)
+    else
+      login_command=(agy acp --login)
+      if [[ $events == "true" ]]; then
+        printf '@@omarchy paste %s\n' "$(omarchy-i18n agents.pasteSignInCode)"
+      fi
+    fi
   fi
   if [[ -z $key_provider ]]; then
     say "$(omarchy-i18n agents.signInBrowser "$name")"
