@@ -363,7 +363,7 @@ add_image live2 linux-omarchy 7.3
 mark_signed live2
 ln -sfn ../images/live2 "$test_tmp/store/current/linux-omarchy"
 install_kernel "$test_tmp/top/@" linux-omarchy 7.3
-rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+rm "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
 run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live2.conf ]] || fail "new kernel Type 1 entry written"
 [[ -f $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] || fail "previous kernel Type 1 entry kept"
@@ -387,6 +387,29 @@ printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
 printf 'not-a-valid-ca\n' >"$test_tmp/bad-ca.pem"
 ! TEST_CA_PEM="$test_tmp/bad-ca.pem" run_sb_sync sync >/dev/null 2>&1 || fail "tampered CA PEM refused at runtime"
 pass "omarchy-boot-sync refuses a tampered CA certificate at runtime"
+
+# The previous entry boots the live root, so an upgrade past a kernel whose
+# modules are gone keeps the older one that still has them, and offers none
+# once those are gone too.
+new_sb_machine
+printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
+run_sb_sync sync >/dev/null
+for kver in 7.3 7.4; do
+  add_image "live$kver" linux-omarchy "$kver"
+  mark_signed "live$kver"
+  ln -sfn "../images/live$kver" "$test_tmp/store/current/linux-omarchy"
+  install_kernel "$test_tmp/top/@" linux-omarchy "$kver"
+  rm -f "$test_tmp/top/@/usr/lib/modules/7.2/.owned"
+  [[ $kver == "7.3" ]] || rm -rf "$test_tmp/top/@/usr/lib/modules/7.3"
+  run_sb_sync sync >/dev/null
+  [[ $(run_sb_sync previous-kernel) == "7.2" ]] ||
+    fail "the previous entry is the last kernel with modules" "$(cat "$test_tmp/store/entries")"
+done
+rm -rf "$test_tmp/top/@/usr/lib/modules/7.2"
+run_sb_sync sync >/dev/null
+[[ -z $(run_sb_sync previous-kernel) && ! -e $test_tmp/esp/loader/entries/omarchy-$ns-live-previous.conf ]] ||
+  fail "no previous entry without its modules" "$(cat "$test_tmp/store/entries")"
+pass "the previous entry only offers a kernel that still has its modules"
 
 # Snapshots: signed snapshot publishes as Type 1; unsigned snapshot is omitted.
 new_sb_machine

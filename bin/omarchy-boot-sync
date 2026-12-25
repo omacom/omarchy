@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Build and publish the boot images systemd-boot starts, with a menu entry per snapshot
-# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | windows | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
+# omarchy:args=sync | import PKGBASE KVER VMLINUZ INITRAMFS | pin NUMBER | prefer PKGBASE | preferred | previous-kernel | windows | cmdline | verify | status | restore-stage SNAPSHOT|backup | restore-commit | restore-cancel
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -39,7 +39,7 @@ elif partitions=$(omarchy-boot-partitions); then
   IFS=$'\t' read -r ESP BOOT <<<"$partitions"
 else
   case ${1:-} in
-  cmdline | preferred) ESP="" BOOT="" ;;
+  cmdline | preferred | previous-kernel) ESP="" BOOT="" ;;
   *) exit 1 ;;
   esac
 fi
@@ -290,6 +290,22 @@ previous_image() {
   local link=$STORE/previous/$1
   [[ -L $link ]] && basename "$(readlink "$link")"
   return 0
+}
+
+# The previous image boots the live root, so it needs its kernel's modules there.
+image_has_modules() {
+  [[ -d $(live_root)/usr/lib/modules/$(image_get "$1" KVER) ]]
+}
+
+# The kernel version the menu offers as "Omarchy (previous)", if any. The
+# module cleanup at boot keeps its modules.
+previous_kernel() {
+  local conf image
+  [[ -f $STORE/entries ]] || return 0
+  conf=$(entry_id omarchy-previous)
+  [[ -n $conf ]] || return 0
+  image=${conf#omarchy-"$(namespace)"-}
+  image_get "${image%-previous.conf}" KVER
 }
 
 # Installed kernels of a root: those whose modules.builtin the root's database says a package
@@ -811,10 +827,10 @@ render_secure_boot_entries() {
   # image or existing previous link) and publish it BEFORE rotating state.
   last_pub=$(state_get "last_signed_$preferred")
   next_prev=$(previous_image "$preferred")
-  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && verify_signed_efi "$(image_signed_vmlinuz "$last_pub")"; then
+  if [[ -n $last_pub && $last_pub != "$live" && -d $(image_dir "$last_pub") ]] && image_has_modules "$last_pub" && verify_signed_efi "$(image_signed_vmlinuz "$last_pub")"; then
     next_prev=$last_pub
   fi
-  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && verify_signed_efi "$(image_signed_vmlinuz "$next_prev")"; then
+  if [[ -n $next_prev && $next_prev != "$live" && -d $(image_dir "$next_prev") ]] && image_has_modules "$next_prev" && verify_signed_efi "$(image_signed_vmlinuz "$next_prev")"; then
     publish_type1_image "$ns" "$next_prev"
     wanted_img[$next_prev]=1
     kver=$(image_get "$next_prev" KVER)
@@ -1706,6 +1722,7 @@ import) shift; with_lock; check_store; cmd_import "$@" ;;
 pin) shift; with_lock; check_store; mount_top; cmd_pin "$@" ;;
 cmdline) assemble_cmdline "${OMARCHY_BOOT_CMDLINE_ROOT:-/}" ; echo ;;
 prefer) shift; with_lock; check_store; cmd_prefer "$@" ;;
+previous-kernel) previous_kernel ;;
 windows) with_lock; cmd_windows ;;
 preferred) preferred_kernel "$([[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && live_root || echo /)" ;;
 secure-check) with_lock; cmd_secure_check ;;
