@@ -602,6 +602,7 @@ var GUARD_READERS = [
   "omarchy-channel-current",
   "omarchy-default-agent",
   "omarchy-default-browser",
+  "omarchy-default-webapp-browser",
   "omarchy-default-editor",
   "omarchy-default-terminal",
   "omarchy-default-dictation",
@@ -618,7 +619,8 @@ var GUARD_READERS = [
   "omarchy-theme-bg-loops",
   "omarchy-toggle-nightlight --status",
   "omarchy-voice voice --current",
-  "omarchy-voice effect --current"
+  "omarchy-voice effect --current",
+  "omarchy-webapp-profile list"
 ]
 
 // Package and command presence account for most of what the guards ask, and

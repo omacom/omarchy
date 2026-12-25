@@ -1,0 +1,64 @@
+#!/bin/bash
+
+# omarchy:summary=Set the default Chromium-based browser used for web apps
+# omarchy:args=[default|chromium|chrome|brave|brave-origin|edge]
+# omarchy:examples=omarchy default webapp browser | omarchy default webapp browser brave-origin | omarchy default webapp browser default
+
+installing=false
+if [[ ${1:-} == "--install" ]]; then
+  installing=true
+  shift
+fi
+
+config_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/webapp-browser"
+
+if (($# == 0)); then
+  current=""
+  if [[ -r $config_file ]]; then
+    read -r current <"$config_file" || true
+  fi
+
+  case $current in
+  chromium | chrome | brave | brave-origin | edge) echo "$current" ;;
+  *) echo "default" ;;
+  esac
+  exit 0
+fi
+
+if [[ $1 == "default" ]]; then
+  rm -f "$config_file"
+  omarchy-notification-send -g 󰖟 "$(omarchy-i18n default.webappBrowserFollow)"
+  exit 0
+fi
+
+case $1 in
+chromium) browser="chromium"; command="chromium"; name="Chromium"; glyph= ;;
+chrome) browser="chrome"; command="google-chrome-stable"; name="Chrome"; glyph=󰊯 ;;
+brave) browser="brave"; command="brave"; name="Brave"; glyph=󰖟 ;;
+brave-origin) browser="brave-origin"; command="brave-origin"; name="Brave Origin"; glyph=󰖟 ;;
+edge) browser="edge"; command="microsoft-edge-stable"; name="Edge"; glyph=󰇩 ;;
+*)
+  echo "Usage: omarchy-default-webapp-browser [default|chromium|chrome|brave|brave-origin|edge]" >&2
+  exit 1
+  ;;
+esac
+
+if omarchy-cmd-missing "$command"; then
+  if [[ $installing == "false" ]]; then
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-default-webapp-browser --install "$browser"
+  else
+    omarchy-install-browser "$browser" || exit 1
+  fi
+elif ! omarchy-install-browser-extensions --check "$browser"; then
+  if [[ $installing == "false" && $browser == "chrome" ]]; then
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-default-webapp-browser --install "$browser"
+  else
+    [[ $installing == "true" ]] && echo "Updating $name browser extensions..."
+    omarchy-install-browser-extensions "$browser" || exit 1
+  fi
+fi
+
+mkdir -p "${config_file%/*}"
+printf '%s\n' "$browser" >"$config_file"
+
+omarchy-notification-send -g $glyph "$(omarchy-i18n default.webappBrowserSet "$name")"

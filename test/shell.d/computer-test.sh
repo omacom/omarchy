@@ -1715,6 +1715,18 @@ Type=Application
 Name=Web app with custom flags
 Exec=omarchy-launch-webapp https://example.com --incognito
 DESKTOP
+cat >"$TMP_ROOT/data/applications/ProfileWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Profiled web app
+Exec=omarchy-launch-webapp "https://example.com" --profile=work --browser=brave-origin
+DESKTOP
+cat >"$TMP_ROOT/data/applications/DashWeb.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Dash web app
+Exec=omarchy-launch-webapp --profile work -- https://example.com
+DESKTOP
 cat >"$TMP_ROOT/data/applications/Editor.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -1729,6 +1741,8 @@ from omarchy_computer.errors import ComputerError
 
 with patch("omarchy_computer.browserd.binary", return_value="chromium"):
   assert workspace.desktop_command("Encoded.desktop", True) == ["chromium", "--app=https://example.com/s?q=a%20b%2520"]
+  assert workspace.desktop_command("ProfileWeb.desktop", True) == ["chromium", "--app=https://example.com"]
+  assert workspace.desktop_command("DashWeb.desktop", True) == ["chromium", "--app=https://example.com"]
   try:
     workspace.desktop_command("CustomWeb.desktop", True)
     raise AssertionError("an unsupported desktop command must not silently drop its flags")

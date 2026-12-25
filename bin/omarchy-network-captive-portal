@@ -165,9 +165,10 @@ open_portal_window() {
   launcher=$!
 }
 
-# Because --user-data-dir bypasses omarchy-cmd-browser-handoff, $launcher runs
-# for the lifetime of the isolated browser process. Track whether it is still
-# alive (0), exited cleanly because the user closed it (1), or failed (2).
+# Each captive portal run creates a fresh temporary --user-data-dir with no
+# SingletonSocket, so omarchy-cmd-browser-handoff always fails and $launcher
+# runs for the lifetime of the isolated browser process. Track whether it is
+# still alive (0), exited cleanly because the user closed it (1), or failed (2).
 portal_window_state() {
   if (( launcher )) && ! kill -0 "$launcher" 2>/dev/null; then
     local status=0

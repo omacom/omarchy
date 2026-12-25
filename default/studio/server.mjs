@@ -28,7 +28,7 @@ let slugRe = SLUG_RE;
 let studio = null;
 let newField = '';
 let runtimeFile = '';
-let windowClass = '';
+let windowClassRe = null;
 
 // Parse CLI flags: --open <slug> --new --agent <id> --model <id> --ready-file <path> --no-idle-exit
 let initialItem = '';
@@ -584,7 +584,7 @@ function findWindowAddress(cb) {
     if (err || !stdout) return cb(null);
     try {
       const list = JSON.parse(stdout);
-      const win = list.find(c => c.class === windowClass);
+      const win = list.find(c => windowClassRe?.test(c.class || ''));
       cb(win?.address || null);
     } catch {
       cb(null);
@@ -603,7 +603,7 @@ function toggleFullscreen(cb) {
   hyprctl(['activewindow', '-j'], (err, stdout) => {
     if (err || !stdout) return cb?.(null);
     try {
-      if (JSON.parse(stdout)?.class !== windowClass) return cb?.(null);
+      if (!windowClassRe?.test(JSON.parse(stdout)?.class || '')) return cb?.(null);
     } catch {
       return cb?.(null);
     }
@@ -932,7 +932,8 @@ export async function startStudio(given) {
   if (!slugRe.test(initialItem)) initialItem = '';
   newField = `new${studio.kind[0].toUpperCase()}${studio.kind.slice(1)}`;
   runtimeFile = path.join(RUNTIME_DIR, `omarchy-${studio.id}.json`);
-  windowClass = `chrome-127.0.0.1__${studio.id}-Default`;
+  const escapedId = studio.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  windowClassRe = new RegExp(`^chrome-127\\.0\\.0\\.1__${escapedId}-(Default|[a-z0-9][a-z0-9-]*)$`);
   fs.mkdirSync(studio.root, { recursive: true });
 
   await new Promise(resolve => shellServer.listen(0, '127.0.0.1', resolve));

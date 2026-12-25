@@ -58,33 +58,50 @@ policy_pid=$!
 
 # While the policy writes, find the running browsers with one process table
 # read. A pgrep per browser rescans /proc each time, ~40ms apiece.
-declare -A running_names=()
-running_args=""
+webapps_root="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy/webapps"
+declare -A running_default=()
+declare -A running_webapp=()
 while read -r name args; do
-  running_names[$name]=1
-  running_args+="$args"$'\n'
+  case $name in
+  chromium | chrome | msedge | brave) ;;
+  *) continue ;;
+  esac
+  [[ $args == *" --type="* ]] && continue
+  if [[ $args == *"--user-data-dir=$webapps_root/"* ]]; then
+    suffix=${args#*"--user-data-dir=$webapps_root/"}
+    key=${suffix%%[ /]*}
+    [[ -n $key ]] && running_webapp[$key]=1
+  elif [[ $args == *"--user-data-dir $webapps_root/"* ]]; then
+    suffix=${args#*"--user-data-dir $webapps_root/"}
+    key=${suffix%%[ /]*}
+    [[ -n $key ]] && running_webapp[$key]=1
+  elif [[ $args != *"--user-data-dir="* && $args != *"--user-data-dir "* ]]; then
+    running_default[$name]=1
+    [[ $args == *"/opt/brave-origin-bin/"* ]] && running_default[brave-origin]=1
+  fi
 done < <(ps -eo comm=,args=)
 
 # Chrome installs as either binary name, so take whichever exists.
 chrome=google-chrome-stable
 omarchy-cmd-present "$chrome" || chrome=google-chrome
 
-browsers_to_refresh=()
-for browser in chromium:chromium "chrome:$chrome" msedge:microsoft-edge-stable brave:brave; do
-  [[ -n ${running_names[${browser%%:*}]:-} ]] && omarchy-cmd-present "${browser#*:}" && browsers_to_refresh+=("${browser#*:}")
-done
-# Match on the binary path: the running process is named plain "brave", and a
-# bare brave-origin pattern would also match the installer's own terminal.
-[[ $running_args == *"/opt/brave-origin-bin/"* ]] && omarchy-cmd-present brave-origin && browsers_to_refresh+=(brave-origin)
-
 wait "$policy_pid" || failed=1
 
-# Refresh each running browser in parallel, so one slow launch doesn't
-# serialize the rest.
 refresh_pids=()
-for command in "${browsers_to_refresh[@]}"; do
-  "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
-  refresh_pids+=("$!")
+for browser in chromium:chromium:chromium "chrome:$chrome:chrome" msedge:microsoft-edge-stable:edge brave:brave:brave brave-origin:brave-origin:brave-origin; do
+  IFS=: read -r comm command webapp_key <<<"$browser"
+  omarchy-cmd-present "$command" || continue
+
+  if [[ -n ${running_default[$comm]:-} ]]; then
+    "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
+    refresh_pids+=("$!")
+  fi
+
+  webapp_dir="$webapps_root/$webapp_key"
+  if [[ -n ${running_webapp[$webapp_key]:-} && -S $webapp_dir/SingletonSocket && -O $webapp_dir/SingletonSocket ]]; then
+    "$command" --user-data-dir="$webapp_dir" --refresh-platform-policy --no-startup-window &>/dev/null &
+    refresh_pids+=("$!")
+  fi
 done
 
 for pid in "${refresh_pids[@]}"; do

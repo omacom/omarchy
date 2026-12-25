@@ -17,4 +17,6 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
+omarchy-webapp-profile sync-wmclasses >/dev/null 2>&1 || true
+
 update-desktop-database ~/.local/share/applications
