@@ -79,29 +79,34 @@ elif [[ $action =~ ^([+-])([0-9]+)$ ]]; then
     exit 1
   fi
 
-  if [[ $direction == "+" ]]; then
-    next=$((percent + step))
-    ((next <= 100)) || next=100
-  else
-    next=$((percent - step))
-    ((next >= 0)) || next=0
-  fi
+  # PA_VOLUME_NORM is 65536. At the cap, leave the raw channel levels alone
+  # so a raise cannot round down a louder level set elsewhere.
+  volume_norm=65536
+  if [[ $direction == "-" ]] || ((peak < volume_norm)); then
+    if [[ $direction == "+" ]]; then
+      next=$((percent + step))
+      ((next <= 100)) || next=100
+    else
+      next=$((percent - step))
+      ((next >= 0)) || next=0
+    fi
 
-  if ((peak == 0 || ${#channel_volumes[@]} > 31)); then
-    # A silent sink has no channel ratio to scale, and pactl takes at most 31 separate values.
-    volumes=("${next}%")
-  else
-    # pactl accepts one raw volume per channel in channel-map order.
-    target=$((next * 65536 / 100)) # PA_VOLUME_NORM is 65536.
-    volumes=()
-    for raw in "${channel_volumes[@]}"; do
-      volumes+=("$(((raw * target + peak / 2) / peak))")
-    done
-  fi
+    if ((peak == 0 || ${#channel_volumes[@]} > 31)); then
+      # A silent sink has no channel ratio to scale, and pactl takes at most 31 separate values.
+      volumes=("${next}%")
+    else
+      # pactl accepts one raw volume per channel in channel-map order.
+      target=$((next * volume_norm / 100))
+      volumes=()
+      for raw in "${channel_volumes[@]}"; do
+        volumes+=("$(((raw * target + peak / 2) / peak))")
+      done
+    fi
 
-  pactl set-sink-volume "$sink" "${volumes[@]}" || exit 1
+    pactl set-sink-volume "$sink" "${volumes[@]}" || exit 1
+    percent=$next
+  fi
   pactl set-sink-mute "$sink" 0 || exit 1
-  percent=$next
   if ((percent == 0)); then
     icon="volume-muted"
   else
