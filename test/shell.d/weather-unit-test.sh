@@ -116,3 +116,22 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
   fail "weather location rejects an empty name even when coordinates follow"
 fi
 pass "weather location rejects an empty name even when coordinates follow"
+
+# A pinned city's daylight follows its clock, even across the date line.
+weather_location --set "Amsterdam"
+cat > "$test_tmp/curl" <<'STUB'
+#!/bin/bash
+case "${!#}" in
+  'https://wttr.in/Amsterdam?format=j1')
+    echo '{"current_condition":[{"weatherCode":"113"}],"weather":[{"astronomy":[{"sunrise":"07:00 AM","sunset":"06:00 PM"}]}]}' ;;
+  'https://wttr.in/Amsterdam?format=%25T') echo "$CITY_TIME" ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$test_tmp/curl"
+weather_icon() {
+  HOME="$test_tmp" PATH="$test_tmp:$ROOT/bin:$PATH" TZ=UTC CITY_TIME="$1" "$ROOT/bin/omarchy-weather-icon"
+}
+[[ $(weather_icon 07:00:00+0100) == "" && $(weather_icon 18:00:00+0100) == "" ]] ||
+  fail "weather icon changes at the pinned city's sunrise and sunset"
+pass "weather icon changes at the pinned city's sunrise and sunset"
