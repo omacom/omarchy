@@ -1265,6 +1265,8 @@ check("a MiniMax Code reply goes to its route's owner",
 # --------------------------------------------------------------- sign-ins
 
 import base64  # noqa: E402
+import shlex  # noqa: E402
+import shutil  # noqa: E402
 
 
 def jwt(claims):
@@ -1289,6 +1291,24 @@ config = work / "config"
 os.environ["XDG_CONFIG_HOME"] = str(config)
 for name in ("CURSOR_API_KEY", "CURSOR_AUTH_PATH", "CURSOR_AUTH_TOKEN"):
   os.environ.pop(name, None)
+# Keep the search and lookup inside this fixture so the real keyring is never read.
+keyring_bin = work / "keyring-bin"
+keyring_bin.mkdir()
+keyring = work / "keyring.json"
+(keyring_bin / "secret-tool").write_text(f"""#!/bin/bash
+[ "$*" = "lookup service cursor-credentials account cursor-user" ] && exec {shlex.quote(shutil.which("cat"))} {shlex.quote(str(keyring))}
+exit 1
+""")
+(keyring_bin / "secret-tool").chmod(0o755)
+keyring_search = work / "keyring-search.json"
+(keyring_bin / "busctl").write_text(f"""#!/bin/bash
+exec {shlex.quote(shutil.which("cat"))} {shlex.quote(str(keyring_search))}
+""")
+(keyring_bin / "busctl").chmod(0o755)
+unlocked_item = {"type": "aoao", "data": [["/fixture/item"], []]}
+keyring_search.write_text(json.dumps(unlocked_item))
+real_path = os.environ["PATH"]
+os.environ["PATH"] = str(keyring_bin)
 check("no Cursor sign-in anywhere is no token", collectors.cursor_token() == "")
 state_db = collectors.cursor_state_db()
 state_db.parent.mkdir(parents=True)
@@ -1299,12 +1319,35 @@ conn.commit()
 conn.close()
 state_db_bytes = state_db.read_bytes()
 check("the editor's sign-in stands when the CLI has none", collectors.account_key(collectors.cursor_token()) == "ide")
+check(
+  "the editor's database is read without touching it",
+  state_db.read_bytes() == state_db_bytes and sorted(path.name for path in state_db.parent.iterdir()) == ["state.vscdb"],
+  json.dumps(sorted(path.name for path in state_db.parent.iterdir())),
+)
 cli = config / "cursor" / "auth.json"
 cli.parent.mkdir(parents=True)
 cli.write_text(json.dumps({"accessToken": jwt({"sub": "cli", "exp": time.time() - 5})}))
 check("a lapsed CLI sign-in gives way to the editor's", collectors.account_key(collectors.cursor_token()) == "ide")
 cli.write_text(json.dumps({"accessToken": jwt({"sub": "cli", "exp": later})}))
 check("the CLI's sign-in comes before the editor's", collectors.account_key(collectors.cursor_token()) == "cli")
+cli.write_text(json.dumps({"storedIn": "os-secret-store"}))
+keyring.write_text(json.dumps({"accessToken": jwt({"sub": "keyring", "exp": later}), "refreshToken": "r"}))
+check("the CLI's sign-in in the keyring stands when auth.json points there", collectors.account_key(collectors.cursor_token()) == "keyring")
+keyring_search.write_text(json.dumps({"type": "aoao", "data": [[], ["/fixture/item"]]}))
+check("a locked keyring item is skipped", collectors.account_key(collectors.cursor_token()) == "ide")
+keyring_search.unlink()
+check("a failed keyring search falls back without attempting a lookup", collectors.account_key(collectors.cursor_token()) == "ide")
+keyring_search.write_text(json.dumps(unlocked_item))
+keyring.write_text(json.dumps({"accessToken": jwt({"sub": "keyring", "exp": time.time() - 5}), "refreshToken": "r"}))
+check("a lapsed keyring sign-in gives way to the editor's", collectors.account_key(collectors.cursor_token()) == "ide")
+keyring.unlink()
+check("a keyring pointer with no keyring item falls through to the editor", collectors.account_key(collectors.cursor_token()) == "ide")
+conn = sqlite3.connect(state_db)
+conn.execute("UPDATE ItemTable SET value = ? WHERE key = 'cursorAuth/accessToken'", ("cursor-safe-storage:v1:blob",))
+conn.commit()
+conn.close()
+check("an encrypted editor token is ignored when there is no CLI sign-in", collectors.cursor_token() == "")
+cli.write_text(json.dumps({"accessToken": jwt({"sub": "cli", "exp": later})}))
 moved_auth = work / "moved-auth.json"
 moved_auth.write_text(json.dumps({"accessToken": "moved-key"}))
 os.environ["CURSOR_AUTH_PATH"] = str(moved_auth)
@@ -1317,16 +1360,18 @@ moved_auth.write_text(json.dumps({"accessToken": "traded-token", "apiKey": "expo
 check("an exported API key stands for the token the CLI traded it for", collectors.cursor_token() == "traded-token")
 moved_auth.write_text(json.dumps({"accessToken": "traded-token", "apiKey": "another-key"}))
 check("a token traded for another key never stands for this one", collectors.cursor_token() == "")
+moved_auth.write_text(json.dumps({"storedIn": "os-secret-store"}))
+keyring.write_text(json.dumps({"accessToken": "keyring-traded", "apiKey": "exported"}))
+check("an exported API key stands for the token the CLI traded for it in the keyring",
+      collectors.cursor_token() == "keyring-traded")
+keyring.write_text(json.dumps({"accessToken": "keyring-traded", "apiKey": "another-key"}))
+check("a keyring token traded for another key never stands for this one", collectors.cursor_token() == "")
 os.environ["CURSOR_AUTH_TOKEN"] = " direct "
 check("CURSOR_AUTH_TOKEN is a bearer as it stands, ahead of everything", collectors.cursor_token() == "direct")
 os.environ.pop("CURSOR_AUTH_TOKEN")
-check(
-  "the editor's database is read without touching it",
-  state_db.read_bytes() == state_db_bytes and sorted(path.name for path in state_db.parent.iterdir()) == ["state.vscdb"],
-  json.dumps(sorted(path.name for path in state_db.parent.iterdir())),
-)
 for name in ("CURSOR_API_KEY", "CURSOR_AUTH_PATH"):
   os.environ.pop(name)
+os.environ["PATH"] = real_path
 
 deep_header = work / "deep-header.jsonl"
 deep_header.write_text("[" * 200_000 + "\n")
