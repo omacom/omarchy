@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+# omarchy:summary=Bridge Lenovo IdeaPad 83BF ELAN touchpad on COMP0001 BIOS fallback
+# omarchy:hidden=true
+r"""
+Interrupt-driven HID-over-I2C to /dev/uhid fallback bridge for Lenovo IdeaPad
+Slim 5 14IAH8 (83BF) when the BIOS/EC falls back to ACPI COMP0001:00 (0x2c)
+instead of ELAN06FA:00 (0x15).
+
+Only activates when:
+  1. No touchpad input device (ID_INPUT_TOUCHPAD=1) is already present.
+  2. ACPI device COMP0001:00 (\_SB_.PC00.I2C0.TPAD, status 15) is present and
+     unbound on i2c_designware.0.
+  3. Both the exact /dev/i2c-N device for i2c_designware.0 and the /dev/gpiochipN
+     device for \_SB_.GPI0 exist, and 0x15 responds with an ELAN (0x04f3) HID
+     descriptor.
+
+Uses the touchpad's ACPI GpioInt line (0x0087 / line 135 on \_SB_.GPI0) via the
+Linux GPIO v2 character device API so the process sleeps indefinitely in poll()
+with zero idle CPU usage and zero idle I2C traffic.
+"""
+
+import ctypes
+import fcntl
+import glob
+import os
+import re
+import select
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+ELAN_ADDR = 0x15
+ELAN_HID_DESC_REG = 0x0001
+ELAN_VENDOR_ID = 0x04F3
+
+ACPI_COMP_NAME = "COMP0001:00"
+ACPI_COMP_HID = "COMP0001"
+ACPI_COMP_PATH = r"\_SB_.PC00.I2C0.TPAD"
+EXPECTED_ADAPTER = "i2c_designware.0"
+
+ACPI_GPIO_PATH = r"\_SB_.GPI0"
+ELAN_GPIO_LINE = 0x87  # 135 from DSDT SBFG GpioInt PinTable
+
+I2C_RDWR = 0x0707
+I2C_M_RD = 0x0001
+
+GPIO_V2_GET_LINE_IOCTL = 0xC250B407
+GPIO_V2_LINE_GET_VALUES_IOCTL = 0xC010B40E
+GPIO_V2_LINE_FLAG_INPUT = 0x4
+GPIO_V2_LINE_FLAG_EDGE_FALLING = 0x20
+GPIO_V2_LINE_REQUEST_SIZE = 592
+GPIO_V2_LINE_EVENT_SIZE = 48
+
+UHID_EVENT_SIZE = 4380
+UHID_DATA_MAX = 4096
+UHID_DESTROY = 1
+UHID_START = 2
+UHID_GET_REPORT = 9
+UHID_GET_REPORT_REPLY = 10
+UHID_CREATE2 = 11
+UHID_INPUT2 = 12
+UHID_SET_REPORT = 13
+UHID_SET_REPORT_REPLY = 14
+
+UHID_FEATURE_REPORT = 0
+UHID_OUTPUT_REPORT = 1
+UHID_INPUT_REPORT = 2
+BUS_I2C = 0x18
+
+CMD_RESET = 0x01
+CMD_GET_REPORT = 0x02
+CMD_SET_REPORT = 0x03
+CMD_SET_POWER = 0x08
+PWR_ON = 0x00
+
+
+class I2cMsg(ctypes.Structure):
+    _fields_ = [
+        ("addr", ctypes.c_uint16),
+        ("flags", ctypes.c_uint16),
+        ("len", ctypes.c_uint16),
+        ("buf", ctypes.POINTER(ctypes.c_uint8)),
+    ]
+
+
+class I2cRdwrData(ctypes.Structure):
+    _fields_ = [
+        ("msgs", ctypes.POINTER(I2cMsg)),
+        ("nmsgs", ctypes.c_uint32),
+    ]
+
+
+def _read_text(path):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def sd_notify(state):
+    sock_path = os.environ.get("NOTIFY_SOCKET")
+    if not sock_path:
+        return
+    addr = "\0" + sock_path[1:] if sock_path.startswith("@") else sock_path
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(state.encode("utf-8"), addr)
+    except OSError:
+        pass
+
+
+def i2c_xfer(fd, msgs_spec):
+    n = len(msgs_spec)
+    msgs = (I2cMsg * n)()
+    bufs = []
+    for i, (addr, flags, data_or_len) in enumerate(msgs_spec):
+        if flags & I2C_M_RD:
+            buf = (ctypes.c_uint8 * data_or_len)()
+            length = data_or_len
+        else:
+            raw = bytes(data_or_len)
+            buf = (ctypes.c_uint8 * len(raw))(*raw)
+            length = len(raw)
+        bufs.append(buf)
+        msgs[i].addr = addr
+        msgs[i].flags = flags
+        msgs[i].len = length
+        msgs[i].buf = buf
+    rdwr = I2cRdwrData(msgs=msgs, nmsgs=n)
+    fcntl.ioctl(fd, I2C_RDWR, rdwr)
+    return [bytes(bufs[i]) for i, (_, flags, _) in enumerate(msgs_spec) if flags & I2C_M_RD]
+
+
+def i2c_write(fd, addr, data):
+    i2c_xfer(fd, [(addr, 0, data)])
+
+
+def i2c_read(fd, addr, length):
+    return i2c_xfer(fd, [(addr, I2C_M_RD, length)])[0]
+
+
+def i2c_write_read(fd, addr, wdata, rlen):
+    return i2c_xfer(fd, [(addr, 0, wdata), (addr, I2C_M_RD, rlen)])[0]
+
+
+def has_touchpad(input_class_path):
+    for dev in sorted(glob.glob(os.path.join(input_class_path, "event*"))):
+        res = subprocess.run(
+            ["udevadm", "info", "--query=property", dev],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        if "ID_INPUT_TOUCHPAD=1" in res.stdout.splitlines():
+            return True
+    return False
+
+
+def resolve_comp0001_bus(sysfs_root="/sys"):
+    """Return the matched DesignWare bus name (e.g. 'i2c-1') if COMP0001:00
+    is confirmed present and unbound on i2c_designware.0, else None."""
+    acpi_dir = os.path.join(sysfs_root, "bus", "acpi", "devices", ACPI_COMP_NAME)
+    if not os.path.isdir(acpi_dir):
+        return None
+    if _read_text(os.path.join(acpi_dir, "hid")) != ACPI_COMP_HID:
+        return None
+    if _read_text(os.path.join(acpi_dir, "status")) != "15":
+        return None
+    if _read_text(os.path.join(acpi_dir, "path")) != ACPI_COMP_PATH:
+        return None
+
+    client_link = os.path.join(sysfs_root, "bus", "i2c", "devices", f"i2c-{ACPI_COMP_NAME}")
+    if not os.path.exists(client_link):
+        return None
+    if os.path.exists(os.path.join(client_link, "driver")):
+        return None
+
+    real_client = os.path.realpath(client_link)
+    bus_dir = os.path.dirname(real_client)
+    bus_name = os.path.basename(bus_dir)
+    adapter_name = os.path.basename(os.path.dirname(bus_dir))
+
+    if adapter_name != EXPECTED_ADAPTER:
+        return None
+    if not re.fullmatch(r"i2c-\d+", bus_name):
+        return None
+
+    return bus_name
+
+
+def resolve_comp0001_i2c_dev(sysfs_root="/sys", dev_root="/dev"):
+    bus_name = resolve_comp0001_bus(sysfs_root)
+    if bus_name is None:
+        return None
+    dev_path = os.path.join(dev_root, bus_name)
+    try:
+        st = os.stat(dev_path)
+    except OSError:
+        return None
+    if dev_root == "/dev" and not stat.S_ISCHR(st.st_mode):
+        return None
+    return dev_path
+
+
+def resolve_gpio_chip_dev(sysfs_root="/sys", dev_root="/dev"):
+    r"""Return /dev/gpiochipN matching ACPI \_SB_.GPI0, else None."""
+    gpio_dir = os.path.join(sysfs_root, "bus", "gpio", "devices")
+    for chip_path in sorted(glob.glob(os.path.join(gpio_dir, "gpiochip*"))):
+        chip_name = os.path.basename(chip_path)
+        if not re.fullmatch(r"gpiochip\d+", chip_name):
+            continue
+        if _read_text(os.path.join(chip_path, "firmware_node", "path")) != ACPI_GPIO_PATH:
+            continue
+        dev_path = os.path.join(dev_root, chip_name)
+        try:
+            st = os.stat(dev_path)
+        except OSError:
+            continue
+        if dev_root == "/dev" and not stat.S_ISCHR(st.st_mode):
+            continue
+        return dev_path
+    return None
+
+
+def open_gpio_irq(chip_dev_path, line_offset):
+    chip_fd = os.open(chip_dev_path, os.O_RDONLY)
+    try:
+        req = bytearray(GPIO_V2_LINE_REQUEST_SIZE)
+        struct.pack_into("<I", req, 0, line_offset)
+        consumer = b"omarchy-comp0001-touchpad"
+        req[256:256 + len(consumer)] = consumer
+        flags = GPIO_V2_LINE_FLAG_INPUT | GPIO_V2_LINE_FLAG_EDGE_FALLING
+        struct.pack_into("<Q", req, 288, flags)
+        struct.pack_into("<I", req, 560, 1)  # num_lines = 1
+        fcntl.ioctl(chip_fd, GPIO_V2_GET_LINE_IOCTL, req, True)
+        line_fd = struct.unpack_from("<i", req, 588)[0]
+    finally:
+        os.close(chip_fd)
+    if line_fd < 0:
+        raise OSError("GPIO_V2_GET_LINE_IOCTL returned invalid fd")
+    fl = fcntl.fcntl(line_fd, fcntl.F_GETFL)
+    fcntl.fcntl(line_fd, fcntl.F_SETFL, fl | os.O_NONBLOCK)
+    return line_fd
+
+
+def gpio_line_is_low(line_fd):
+    vals = bytearray(struct.pack("<QQ", 0, 1))
+    fcntl.ioctl(line_fd, GPIO_V2_LINE_GET_VALUES_IOCTL, vals, True)
+    bits = struct.unpack_from("<Q", vals, 0)[0]
+    return (bits & 1) == 0
+
+
+def wait_for_dev(resolver, timeout_seconds=3.0):
+    deadline = time.monotonic() + max(0.0, timeout_seconds)
+    while True:
+        path = resolver()
+        if path is not None:
+            return path
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.25)
+
+
+def build_report_cmd(cmd_reg, opcode, rtype, rnum):
+    i2c_rtype = {UHID_INPUT_REPORT: 1, UHID_OUTPUT_REPORT: 2, UHID_FEATURE_REPORT: 3}.get(rtype, 3)
+    buf = bytearray(struct.pack("<H", cmd_reg))
+    if rnum < 15:
+        buf.append((i2c_rtype << 4) | rnum)
+        buf.append(opcode)
+    else:
+        buf.append((i2c_rtype << 4) | 0x0F)
+        buf.append(opcode)
+        buf.append(rnum)
+    return buf
+
+
+def pad_event(ev_bytes):
+    return ev_bytes + b"\x00" * (UHID_EVENT_SIZE - len(ev_bytes))
+
+
+def main():
+    if len(sys.argv) > 1:
+        print(f"Usage: {os.path.basename(sys.argv[0])}", file=sys.stderr)
+        return 2
+
+    sysfs_root = os.environ.get("OMARCHY_SYSFS_ROOT", "/sys")
+    dev_root = os.environ.get("OMARCHY_DEV_ROOT", "/dev")
+    input_class_path = os.environ.get(
+        "OMARCHY_INPUT_CLASS_PATH",
+        os.path.join(sysfs_root, "class", "input"),
+    )
+    wait_seconds = float(os.environ.get("OMARCHY_COMP0001_WAIT_SECONDS", "3.0"))
+
+    if has_touchpad(input_class_path):
+        sd_notify("READY=1")
+        return 0
+
+    bus_name = resolve_comp0001_bus(sysfs_root)
+    if bus_name is None:
+        sd_notify("READY=1")
+        return 0
+
+    i2c_path = wait_for_dev(lambda: resolve_comp0001_i2c_dev(sysfs_root, dev_root), wait_seconds)
+    if i2c_path is None:
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: {os.path.join(dev_root, bus_name)} is not ready",
+            file=sys.stderr,
+        )
+        return 1
+
+    gpio_chip_path = wait_for_dev(lambda: resolve_gpio_chip_dev(sysfs_root, dev_root), wait_seconds)
+    if gpio_chip_path is None:
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: GPIO controller {ACPI_GPIO_PATH} is not ready",
+            file=sys.stderr,
+        )
+        return 1
+
+    try:
+        i2c_fd = os.open(i2c_path, os.O_RDWR)
+    except OSError as exc:
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: cannot open {i2c_path}: {exc}", file=sys.stderr)
+        return 1
+
+    try:
+        raw_desc = i2c_write_read(i2c_fd, ELAN_ADDR, struct.pack("<H", ELAN_HID_DESC_REG), 30)
+    except OSError as exc:
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: HID descriptor read failed on {i2c_path}: {exc}", file=sys.stderr)
+        os.close(i2c_fd)
+        return 1
+
+    (
+        w_len, bcd, w_rdesc_len, w_rdesc_reg, _w_in_reg, w_max_in,
+        _w_out_reg, _w_max_out, w_cmd_reg, w_data_reg, vid, pid, ver, _res
+    ) = struct.unpack("<HHHHHHHHHHHHHI", raw_desc)
+
+    if w_len != 30 or bcd != 0x0100 or vid != ELAN_VENDOR_ID or not (0 < w_rdesc_len <= UHID_DATA_MAX) or not (2 < w_max_in <= UHID_DATA_MAX):
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: unexpected HID descriptor on {i2c_path} 0x{ELAN_ADDR:02x}",
+            file=sys.stderr,
+        )
+        os.close(i2c_fd)
+        return 1
+
+    try:
+        gpio_fd = open_gpio_irq(gpio_chip_path, ELAN_GPIO_LINE)
+    except OSError as exc:
+        print(
+            f"omarchy-apply-ideapad-comp0001-touchpad: cannot watch {gpio_chip_path} line {ELAN_GPIO_LINE}: {exc}",
+            file=sys.stderr,
+        )
+        os.close(i2c_fd)
+        return 1
+
+    try:
+        i2c_write(i2c_fd, ELAN_ADDR, struct.pack("<HBB", w_cmd_reg, PWR_ON, CMD_SET_POWER))
+        time.sleep(0.02)
+        i2c_write(i2c_fd, ELAN_ADDR, struct.pack("<HBB", w_cmd_reg, 0x00, CMD_RESET))
+        time.sleep(0.05)
+        try:
+            i2c_read(i2c_fd, ELAN_ADDR, w_max_in)
+        except OSError:
+            pass
+        rdesc = i2c_write_read(i2c_fd, ELAN_ADDR, struct.pack("<H", w_rdesc_reg), w_rdesc_len)
+    except OSError as exc:
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: init failed on {i2c_path}: {exc}", file=sys.stderr)
+        os.close(gpio_fd)
+        os.close(i2c_fd)
+        return 1
+
+    uhid_path = os.path.join(dev_root, "uhid")
+    try:
+        uhid_fd = os.open(uhid_path, os.O_RDWR | os.O_NONBLOCK)
+    except OSError as exc:
+        print(f"omarchy-apply-ideapad-comp0001-touchpad: cannot open {uhid_path}: {exc}", file=sys.stderr)
+        os.close(gpio_fd)
+        os.close(i2c_fd)
+        return 1
+
+    name = f"ELAN06FA:00 {vid:04X}:{pid:04X} Touchpad".encode()[:127]
+    phys = f"{i2c_path}/0x{ELAN_ADDR:02x}".encode()[:63]
+    create_hdr = struct.pack(
+        "<I128s64s64sHHIIII",
+        UHID_CREATE2, name, phys, b"", w_rdesc_len, BUS_I2C, vid, pid, ver, 0
+    )
+    os.write(uhid_fd, pad_event(create_hdr + rdesc))
+
+    running = True
+    wake_r, wake_w = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+    prev_wakeup_fd = signal.set_wakeup_fd(wake_w, warn_on_full_buffer=False)
+
+    def stop(_sig, _frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+
+    poller = select.poll()
+    poller.register(uhid_fd, select.POLLIN)
+    poller.register(gpio_fd, select.POLLIN)
+    poller.register(wake_r, select.POLLIN)
+
+    # Cache SET_FEATURE commands from hid-multitouch so precision-touchpad mode
+    # is restored automatically if the controller power-resets during suspend.
+    cached_features = {}
+
+    def recover_controller():
+        try:
+            i2c_write(i2c_fd, ELAN_ADDR, struct.pack("<HBB", w_cmd_reg, PWR_ON, CMD_SET_POWER))
+            time.sleep(0.02)
+            for cmd in cached_features.values():
+                i2c_write(i2c_fd, ELAN_ADDR, cmd)
+        except OSError:
+            pass
+
+    def drain_i2c_reports():
+        for _ in range(32):
+            try:
+                inbuf = i2c_read(i2c_fd, ELAN_ADDR, w_max_in)
+            except OSError:
+                recover_controller()
+                return
+            plen = struct.unpack_from("<H", inbuf, 0)[0]
+            if plen == 0:
+                recover_controller()
+                return
+            if 2 < plen <= w_max_in:
+                payload = inbuf[2:plen]
+                os.write(uhid_fd, pad_event(struct.pack("<IH", UHID_INPUT2, len(payload)) + payload))
+            if not gpio_line_is_low(gpio_fd):
+                return
+
+    try:
+        while running:
+            # Sleep indefinitely when INT is high (idle); only use a short
+            # timeout if INT is still asserted low after a capped drain burst.
+            timeout_ms = 4 if gpio_line_is_low(gpio_fd) else -1
+            events = poller.poll(timeout_ms)
+
+            irq_ready = False
+            for fd, _ev in events:
+                if fd == wake_r:
+                    while True:
+                        try:
+                            os.read(wake_r, 64)
+                        except BlockingIOError:
+                            break
+                elif fd == uhid_fd:
+                    while True:
+                        try:
+                            ev = os.read(uhid_fd, UHID_EVENT_SIZE)
+                        except BlockingIOError:
+                            break
+                        if len(ev) < 4:
+                            break
+                        ev_type = struct.unpack_from("<I", ev, 0)[0]
+                        if ev_type == UHID_START:
+                            sd_notify("READY=1")
+                            irq_ready = True
+                        elif ev_type == UHID_GET_REPORT:
+                            req_id, rnum, rtype = struct.unpack_from("<IBB", ev, 4)
+                            cmd = build_report_cmd(w_cmd_reg, CMD_GET_REPORT, rtype, rnum)
+                            cmd += struct.pack("<H", w_data_reg)
+                            try:
+                                rbuf = i2c_write_read(i2c_fd, ELAN_ADDR, cmd, 512)
+                                plen = struct.unpack_from("<H", rbuf, 0)[0]
+                                data = rbuf[2:plen] if 2 <= plen <= len(rbuf) else b""
+                                err = 0 if data or plen == 2 else 5
+                            except OSError as exc:
+                                data = b""
+                                err = exc.errno or 5
+                            reply = struct.pack("<IIHH", UHID_GET_REPORT_REPLY, req_id, err, len(data)) + data
+                            os.write(uhid_fd, pad_event(reply))
+                        elif ev_type == UHID_SET_REPORT:
+                            req_id, rnum, rtype, dsize = struct.unpack_from("<IBBH", ev, 4)
+                            dsize = min(dsize, UHID_DATA_MAX)
+                            data = ev[12:12 + dsize]
+                            cmd = build_report_cmd(w_cmd_reg, CMD_SET_REPORT, rtype, rnum)
+                            cmd += struct.pack("<HH", w_data_reg, 2 + dsize) + data
+                            try:
+                                i2c_write(i2c_fd, ELAN_ADDR, cmd)
+                                if rtype == UHID_FEATURE_REPORT:
+                                    cached_features[rnum] = bytes(cmd)
+                                err = 0
+                            except OSError as exc:
+                                err = exc.errno or 5
+                            reply = struct.pack("<IIH", UHID_SET_REPORT_REPLY, req_id, err)
+                            os.write(uhid_fd, pad_event(reply))
+                elif fd == gpio_fd:
+                    while True:
+                        try:
+                            os.read(gpio_fd, GPIO_V2_LINE_EVENT_SIZE * 16)
+                        except BlockingIOError:
+                            break
+                    irq_ready = True
+
+            if not running:
+                break
+            if irq_ready or gpio_line_is_low(gpio_fd):
+                drain_i2c_reports()
+    finally:
+        signal.set_wakeup_fd(prev_wakeup_fd)
+        os.close(wake_r)
+        os.close(wake_w)
+        try:
+            os.write(uhid_fd, pad_event(struct.pack("<I", UHID_DESTROY)))
+        except OSError:
+            pass
+        os.close(uhid_fd)
+        os.close(gpio_fd)
+        os.close(i2c_fd)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
