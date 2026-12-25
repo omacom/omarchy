@@ -1,0 +1,2321 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Inspect batteries and control connected peripherals
+# omarchy:group=device
+# omarchy:subcommand=scan — Fast overview of connected and paired devices as JSON
+# omarchy:subcommand=detail <device-id> — Read full live controls for one device as JSON
+# omarchy:subcommand=set <device-id> <control-id> <value-json> — Apply one validated device setting
+# omarchy:subcommand=action <device-id> <action-id> — Run a device action (connect, disconnect, forget, scq_pair)
+# omarchy:examples=omarchy device hub scan | omarchy device hub detail <id>
+
+"""Generic peripheral & battery backend for the omarchy.devices panel.
+
+Commands:
+  omarchy-device-hub scan
+  omarchy-device-hub detail <device_id>
+  omarchy-device-hub set <device_id> <control_id> <value_json>
+  omarchy-device-hub action <device_id> <action_id>
+
+stdout is always exactly one JSON line. Exit codes: 0 ok, 1 runtime error,
+2 usage / validation error. Non-fatal diagnostics go to stderr.
+
+Gracefully degrades when optional tools (solaar, openscq30-cli, bosectl,
+based-connect) or udev permissions are absent.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures
+import contextlib
+import fcntl
+import json
+import os
+import re
+import select
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, Callable, Iterator
+
+_OMARCHY_PATH = os.environ.get("OMARCHY_PATH", "")
+UDEV_RULE_PATH = Path(_OMARCHY_PATH) / "default" / "udev" / "atk-hidraw.rules" if _OMARCHY_PATH else Path("/usr/share/omarchy/default/udev/atk-hidraw.rules")
+SYS_CLASS = Path("/sys/class")
+SOLAAR_CONFIG_PATH = Path.home() / ".config" / "solaar" / "config.yaml"
+BOSE_UUID = "00000000-deca-fade-deca-deafdecacaff"
+ATK_VENDOR_HEX = "0000373B"
+
+USAGE = (
+    "Usage: devices.py scan | detail <id> | set <id> <control> <value_json> | action <id> <action>"
+)
+
+
+class UsageError(ValueError):
+    """Invalid arguments or values (exit code 2)."""
+
+
+# ---------------------------------------------------------------------------
+# UI metadata
+# ---------------------------------------------------------------------------
+
+# Logitech HID++ setting key -> UI control metadata (only emitted if supported)
+LOGI_BOOL_CONTROLS = {
+    "fn-swap": (
+        "Keyboard",
+        "Swap Fn keys",
+        "Use F1–F12 directly instead of media keys",
+        "On = F1–F12 work normally (hold Fn for volume/media). Off = media keys work without Fn.",
+    ),
+    "hires-scroll-mode": (
+        "Scroll",
+        "Hi-res scroll",
+        "High-resolution wheel reporting",
+        "Makes scrolling smoother pixel-by-pixel. Turn off if any app scrolls too fast.",
+    ),
+    "hires-smooth-invert": (
+        "Scroll",
+        "Invert scroll",
+        "Reverse vertical scroll direction",
+        "Flips wheel direction (natural vs traditional scrolling). Pick whichever feels right.",
+    ),
+    "hires-smooth-resolution": (
+        "Scroll",
+        "Smooth scroll",
+        "Enable high-resolution wheel multiplier",
+        "Finer wheel steps for smooth scrolling. Leave on unless an app jumps unexpectedly.",
+    ),
+}
+LOGI_DPI_OPTIONS = (400, 600, 800, 1000, 1200, 1600, 2000, 2400, 3200, 4000)
+# Every solaar setting this backend is allowed to write. Anything else is rejected.
+LOGI_ALLOWED_SETTINGS = frozenset(LOGI_BOOL_CONTROLS) | {
+    "dpi",
+    "scroll-ratchet",
+    "smart-shift",
+    "change-host",
+}
+
+# Concise plain-English hover hints for novice users (what it is + what to pick).
+ATK_HINTS = {
+    "polling": "How often the mouse reports position to your PC per second. 1000 Hz feels smoothest; 250–500 Hz saves battery.",
+    "dpi": "Pointer speed/sensitivity (dots per inch). Lower (400–800) = more precision; higher (1200–1600+) = faster cursor across large screens.",
+    "lod": "How high you can lift the mouse before the sensor stops tracking. 0.7–1 mm stops drift when repositioning; 2 mm is safer on thick cloth pads.",
+    "debounce": "Wait time to ignore electrical chatter on clicks. 0–2 ms = fastest clicks; 4–8 ms avoids accidental double-clicks.",
+    "motion_sync": "Syncs sensor snapshots with USB polling for smoother tracking. Leave On for desktop/general use; turn Off only if chasing minimal latency.",
+    "angle_snap": "Pulls nearly straight lines perfectly flat. Usually leave Off (feels unnatural for gaming/general use); On helps in CAD/drawing.",
+    "ripple": "Filters tiny jitter at very high DPI (usually 10,000+). Leave Off at normal DPI (400–3200) for rawer feel.",
+    "sleep": "Idle time before the mouse sleeps to save battery. 30s–1m saves the most battery; 3–5m wakes less often.",
+}
+
+LOGI_HINTS = {
+    "dpi": "Pointer speed/sensitivity. Lower (800–1000) = finer control; higher (1600+) = faster across big or multi-monitor setups.",
+    "scroll-ratchet": "Free-spin glides through long pages; Ratchet clicks step-by-step for precision.",
+    "smart-shift": "Threshold for auto-switching from Ratchet to Free-spin on a hard flick. Higher = needs a harder flick; 0 = manual only.",
+    "change-host": "Switches which paired computer (1, 2, or 3) this device controls.",
+    "disable-keyboard-keys": "Blocks accidental presses of this key while enabled (handy for Caps Lock or Win key).",
+}
+
+SCQ_HINTS = {
+    "ambientSoundMode": "Noise Canceling blocks outside sound; Transparency lets voices in; Normal turns both off to save battery.",
+    "transparencyMode": "Fully Transparent lets all ambient sound in; Vocal Mode focuses on nearby voices.",
+    "noiseCancelingMode": "Adaptive adjusts ANC automatically; Manual lets you pick 1–5 strength; Transportation tunes for planes/trains/cars.",
+    "transportationMode": "Tunes noise cancellation frequencies to the vehicle you're in.",
+    "manualNoiseCanceling": "ANC strength from 1 (light) to 5 (strongest). Higher blocks more noise but may add slight cabin pressure.",
+    "windNoiseSuppression": "Reduces wind rumble in the mics outdoors. Leave Off indoors for strongest ANC.",
+    "environmentDetection": "Automatically adapts ANC to how loud your surroundings are.",
+    "presetEqualizerProfile": "Quick sound tuning preset. Soundcore Signature is balanced; Bass Booster adds punch; Spoken Word clarifies podcasts.",
+    "gamingMode": "Lowers audio lag for games/video, at a small cost to range and battery.",
+    "soundLeakCompensation": "Adjusts low frequencies if ear tips aren't fully sealed.",
+    "surroundSound": "Adds a wider 3D-style soundstage. Turn Off for most natural music/podcasts.",
+    "autoPlayPause": "Pauses audio when you take an earbud out and resumes when you put it back in.",
+    "touchTone": "Plays a short beep when you tap the earbuds.",
+    "wearingTone": "Plays a chime when the earbuds detect you putting them on.",
+    "touchLock": "Disables touch gestures so adjusting the earbuds won't skip tracks or pause.",
+    "lowBatteryPrompt": "Spoken/beep warning when earbud battery gets low.",
+    "autoPowerOff": "Turns earbuds off after staying idle/disconnected to save battery.",
+    "limitHighVolume": "Caps maximum volume to help protect your hearing.",
+    "touchControls": "Customize what tapping or holding each earbud does.",
+}
+
+BT_PROFILE_HINT = "A2DP gives the best music/video quality (no mic). HSP/HFP enables the headset mic at lower audio quality."
+
+# solaar key label -> UI label. Keys are also the write allowlist for disable-keyboard-keys.
+LOGI_DISABLE_KEY_LABELS = {
+    "Caps Lock": "Caps Lock",
+    "Win": "Super / Win",
+    "Insert": "Insert",
+    "Scroll Lock": "Scroll Lock",
+}
+LOGI_DISABLE_KEY_BITS = {1: "Caps Lock", 4: "Scroll Lock", 8: "Insert", 16: "Win"}
+
+BOSE_ANC_LEVELS = ("off", "low", "high")
+ACTION_IDS = frozenset({"bt_connect", "bt_disconnect", "bt_forget", "scq_pair"})
+
+
+# ---------------------------------------------------------------------------
+# Generic helpers & strict validation
+# ---------------------------------------------------------------------------
+
+MAC_RE = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
+MAC_SEARCH_RE = re.compile(r"(?<![0-9A-Fa-f])([0-9A-Fa-f]{2}(?:[:_][0-9A-Fa-f]{2}){5})(?![0-9A-Fa-f])")
+HEX4_RE = re.compile(r"[0-9A-Fa-f]{4}")
+SAFE_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,96}")
+SCQ_SETTING_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
+SCQ_VALUE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.,()+/'&-]{0,79}")
+PROFILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,95}")
+
+_TRUE_WORDS = frozenset({"true", "1", "yes", "on", "enabled"})
+_FALSE_WORDS = frozenset({"false", "0", "no", "off", "disabled"})
+
+
+def log(msg: str) -> None:
+    print(f"devices.py: {msg}", file=sys.stderr)
+
+
+def one_line(text: Any, limit: int = 300) -> str:
+    s = str(text).strip().splitlines()
+    out = s[0].strip() if s else ""
+    return out[:limit]
+
+
+def validate_mac(mac: Any) -> str:
+    if not isinstance(mac, str):
+        raise UsageError("Invalid Bluetooth address")
+    m = mac.strip().upper()
+    if not MAC_RE.fullmatch(m):
+        raise UsageError("Invalid Bluetooth address")
+    return m
+
+
+def validate_pid_hex(pid_hex: Any) -> str:
+    if not isinstance(pid_hex, str) or not HEX4_RE.fullmatch(pid_hex):
+        raise UsageError("Invalid USB product id")
+    return pid_hex.upper()
+
+
+def parse_strict_bool(value: Any) -> bool:
+    """Only real booleans, 0/1 and well-known words. The string "false" is False."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        v = value.strip().lower()
+        if v in _TRUE_WORDS:
+            return True
+        if v in _FALSE_WORDS:
+            return False
+    raise UsageError(f"Expected a boolean, got {value!r}"[:120])
+
+
+def parse_strict_int(value: Any) -> int:
+    if isinstance(value, bool):
+        raise UsageError("Expected an integer")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"[+-]?\d{1,9}", value.strip()):
+        return int(value.strip())
+    raise UsageError(f"Expected an integer, got {value!r}"[:120])
+
+
+def reject_option_like(value: Any, what: str = "value") -> str:
+    """Values passed as argv positionals must never look like options."""
+    s = str(value)
+    if not s or s.startswith("-") or any(ord(c) < 0x20 or ord(c) == 0x7F for c in s):
+        raise UsageError(f"Invalid {what}")
+    return s
+
+
+def safe_int(value: Any, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"[+-]?\d{1,9}", value.strip()):
+        return int(value.strip())
+    return default
+
+
+def run_cmd(args: list[str], timeout: float = 4.0) -> tuple[int, str, str]:
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"  # stable, parseable CLI output (pactl/upower/bluetoothctl)
+    try:
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            env=env,
+            stdin=subprocess.DEVNULL,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+    except FileNotFoundError:
+        return 127, "", "not found"
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout"
+    except Exception as exc:  # noqa: BLE001 - never let a CLI crash the backend
+        return 1, "", str(exc)
+
+
+def normalize_name(name: str) -> str:
+    s = name.lower().strip()
+    for prefix in ("wireless touch keyboard ", "wireless mouse ", "wireless keyboard ", "logitech "):
+        if s.startswith(prefix):
+            s = s[len(prefix) :]
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def infer_short_name(name: str) -> str:
+    for prefix in ("Wireless Touch Keyboard ", "Wireless Mouse ", "Wireless Keyboard ", "Logitech "):
+        if name.startswith(prefix):
+            return name[len(prefix) :].strip()
+    return name.strip()
+
+
+def infer_kind(name: str, icon: str = "", default: str = "device") -> str:
+    hay = f"{name} {icon}".lower()
+    if any(w in hay for w in ("liberty", "earbud", "buds", "airpod", "earphone")):
+        return "earbuds"
+    if any(w in hay for w in ("headphone", "headset", "qc35", "qc45", "nc700", "wh-1000", "quietcomfort", "audio-head")):
+        return "headphones"
+    if any(w in hay for w in ("speaker", "soundcore 2", "soundcore boost", "boom", "audio-card")):
+        return "speaker"
+    if any(w in hay for w in ("keyboard", "k400", "mx keys", "keychron")):
+        return "keyboard"
+    if any(w in hay for w in ("mouse", "mx master", "mx anywhere", "atk ", "vxe ", "vgn ", "g pro")):
+        return "mouse"
+    if any(w in hay for w in ("gamepad", "controller", "xbox", "dualsense", "joy-con")):
+        return "gamepad"
+    if any(w in hay for w in ("phone", "iphone", "pixel", "galaxy")):
+        return "phone"
+    return default
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore").strip()
+    except OSError:
+        return ""
+
+
+def parse_uevent(text: str) -> dict[str, str]:
+    kv: dict[str, str] = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+    return kv
+
+
+def find_mac(text: str) -> str | None:
+    m = MAC_SEARCH_RE.search(text or "")
+    return m.group(1).replace("_", ":").upper() if m else None
+
+
+def battery_dict(
+    percent: int | None = None,
+    status: str = "unknown",
+    voltage_mv: int | None = None,
+    parts: list[dict[str, Any]] | None = None,
+    level: str = "",
+) -> dict[str, Any]:
+    if percent is not None:
+        percent = max(0, min(100, int(percent)))
+    return {
+        "percent": percent,
+        "status": status or "unknown",
+        "voltageMv": voltage_mv,
+        "level": level.title() if level else "",
+        "parts": parts or [],
+    }
+
+
+def make_meta(dev: dict[str, Any]) -> str:
+    bits: list[str] = [dev["transport"]]
+    st = dev.get("state", "offline")
+    if st == "asleep":
+        bits.append("Asleep")
+    elif st == "offline":
+        bits.append("Offline")
+    bat = dev.get("battery") or {}
+    if bat.get("status") == "charging":
+        bits.append("Charging")
+    elif bat.get("percent") is None and bat.get("level") and bat["level"].lower() != "unknown":
+        bits.append(bat["level"].title())
+    if bat.get("voltageMv"):
+        bits.append(f"{bat['voltageMv'] / 1000:.2f} V")
+    return " · ".join(bits)
+
+
+def finalize(dev: dict[str, Any], detail: bool) -> dict[str, Any]:
+    dev["detailLoaded"] = detail
+    dev["meta"] = make_meta(dev)
+    return dev
+
+
+def public(dev: dict[str, Any]) -> dict[str, Any]:
+    """Drop private merge keys (prefixed with _) before JSON output."""
+    return {k: v for k, v in dev.items() if not k.startswith("_")}
+
+
+# ---------------------------------------------------------------------------
+# Logitech HID++ adapter (solaar config.yaml + kernel power_supply; live
+# `solaar config` only in `detail`)
+# ---------------------------------------------------------------------------
+
+def load_solaar_saved_devices() -> list[dict[str, Any]]:
+    cfg_path = SOLAAR_CONFIG_PATH
+    if not cfg_path.is_file():
+        return []
+    try:
+        import yaml  # type: ignore
+
+        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8", errors="ignore"))
+    except Exception as exc:  # noqa: BLE001
+        log(f"solaar config.yaml unreadable: {one_line(exc)}")
+        return []
+    if not isinstance(data, list):
+        return []
+    return [item for item in data if isinstance(item, dict) and "_NAME" in item]
+
+
+def read_hidpp_power_supply() -> dict[str, dict[str, Any]]:
+    """Map normalized model_name -> battery info from kernel power_supply."""
+    out: dict[str, dict[str, Any]] = {}
+    base = SYS_CLASS / "power_supply"
+    if not base.is_dir():
+        return out
+    for p in sorted(base.iterdir()):
+        if not p.name.startswith("hidpp_battery"):
+            continue
+        model = read_text(p / "model_name")
+        if not model:
+            continue
+        online = read_text(p / "online") == "1"
+        cap_raw = read_text(p / "capacity")
+        pct = int(cap_raw) if cap_raw.isdigit() else None
+        level = read_text(p / "capacity_level").lower()
+        status = read_text(p / "status").lower()
+        if status not in ("charging", "discharging", "full", "not charging"):
+            status = "unknown"
+        out[normalize_name(model)] = {
+            "online": online,
+            "percent": pct,
+            "level": level,
+            "status": "discharging" if status == "not charging" else status,
+        }
+    return out
+
+
+def solaar_read_all(match: str) -> dict[str, str]:
+    """One `solaar config <device>` call lists every setting as `key = value`."""
+    if not shutil.which("solaar"):
+        return {}
+    rc, out, _ = run_cmd(["solaar", "config", reject_option_like(match, "device")], timeout=8.0)
+    if rc != 0:
+        return {}
+    values: dict[str, str] = {}
+    for line in out.splitlines():
+        m = re.match(r"^([a-z0-9][a-z0-9-]*)\s*=\s*(.*)$", line.strip())
+        if m:
+            values[m.group(1)] = m.group(2).strip()
+    return values
+
+
+def parse_solaar_bool(raw: str | None) -> bool | None:
+    if raw is None:
+        return None
+    v = raw.strip().lower()
+    if v in _TRUE_WORDS:
+        return True
+    if v in _FALSE_WORDS:
+        return False
+    return None
+
+
+def parse_solaar_map(raw: str | None) -> dict[str, str]:
+    if not raw or not raw.startswith("{"):
+        return {}
+    inner = raw.strip().strip("{}")
+    out: dict[str, str] = {}
+    for pair in inner.split(","):
+        if ":" not in pair:
+            continue
+        k, v = pair.split(":", 1)
+        out[k.strip()] = v.strip()
+    return out
+
+
+def logitech_device_id(item: dict[str, Any]) -> str:
+    name = str(item.get("_NAME", "")).strip()
+    raw = str(item.get("_serial") or item.get("_unitId") or normalize_name(name))
+    serial = re.sub(r"[^A-Za-z0-9_.-]", "", raw)[:64] or normalize_name(name) or "unknown"
+    return f"logitech:{serial}"
+
+
+def logitech_match_arg(item: dict[str, Any]) -> str:
+    """Prefer the exact serial (unique) over a name substring for solaar targeting."""
+    serial = str(item.get("_serial") or "")
+    if re.fullmatch(r"[0-9A-Fa-f]{8}", serial):
+        return serial.upper()
+    return infer_short_name(str(item.get("_NAME", "")))
+
+
+def build_logitech_device(
+    item: dict[str, Any],
+    ps_map: dict[str, dict[str, Any]],
+    has_solaar: bool,
+    live: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
+    name = str(item.get("_NAME", "")).strip()
+    if not name:
+        return None
+    short = infer_short_name(name)
+    norm = normalize_name(name)
+    dev_id = logitech_device_id(item)
+    serial = dev_id.split(":", 1)[1]
+    wpid = str(item.get("_wpid") or "")
+    absent_raw = item.get("_absent")
+    absent = {str(x) for x in absent_raw} if isinstance(absent_raw, (list, tuple, set)) else set()
+    live = live or {}
+
+    ps = ps_map.get(norm)
+    online = bool(ps and ps["online"])
+    pct = ps["percent"] if ps else None
+    level = ps["level"] if ps and ps.get("level") else ""
+    status = ps["status"] if ps else "unknown"
+    state = "connected" if online else ("asleep" if ps is not None else "offline")
+    editable = has_solaar and online
+
+    info: list[dict[str, str]] = [{"label": "Vendor", "value": "Logitech (HID++)"}]
+    if wpid:
+        info.append({"label": "Model / WPID", "value": wpid})
+    if serial and serial != norm:
+        info.append({"label": "Serial", "value": serial})
+    if level and level != "unknown":
+        info.append({"label": "Battery Level", "value": level.title()})
+
+    controls: list[dict[str, Any]] = []
+
+    for key, (section, label, desc, hint) in LOGI_BOOL_CONTROLS.items():
+        if key in absent or key not in item:
+            continue
+        val = parse_solaar_bool(str(item.get(key))) is True
+        live_val = parse_solaar_bool(live.get(key))
+        if live_val is not None:
+            val = live_val
+        controls.append({
+            "id": f"solaar:{key}",
+            "section": section,
+            "type": "toggle",
+            "label": label,
+            "description": desc if online else f"{desc} (applies when awake)",
+            "hint": hint,
+            "value": val,
+            "enabled": editable,
+        })
+
+    saved_dpi = item.get("dpi")
+    if "dpi" not in absent and isinstance(saved_dpi, (int, float)) and not isinstance(saved_dpi, bool):
+        dpi_val = int(saved_dpi)
+        raw = live.get("dpi", "")
+        if raw.isdigit():
+            dpi_val = int(raw)
+        controls.append({
+            "id": "solaar:dpi",
+            "section": "Pointer",
+            "type": "select",
+            "label": "DPI",
+            "hint": LOGI_HINTS["dpi"],
+            "value": str(dpi_val),
+            "enabled": editable,
+            "options": [{"value": str(v), "label": f"{v} DPI"} for v in sorted({dpi_val, *LOGI_DPI_OPTIONS})],
+        })
+
+    if "scroll-ratchet" not in absent and "scroll-ratchet" in item:
+        rv = str(item.get("scroll-ratchet", 1))
+        raw = live.get("scroll-ratchet", "").lower()
+        if raw:
+            rv = "1" if "free" in raw else ("2" if "ratchet" in raw else rv)
+        controls.append({
+            "id": "solaar:scroll-ratchet",
+            "section": "Scroll",
+            "type": "segmented",
+            "label": "Wheel mode",
+            "hint": LOGI_HINTS["scroll-ratchet"],
+            "value": rv if rv in ("1", "2") else "1",
+            "enabled": editable,
+            "options": [
+                {"value": "1", "label": "Free-spin"},
+                {"value": "2", "label": "Ratchet"},
+            ],
+        })
+
+    if "smart-shift" not in absent and "smart-shift" in item:
+        sv_int = safe_int(item.get("smart-shift"), 0)
+        sv_int = safe_int(live.get("smart-shift"), sv_int)
+        controls.append({
+            "id": "solaar:smart-shift",
+            "section": "Scroll",
+            "type": "slider",
+            "label": "SmartShift",
+            "hint": LOGI_HINTS["smart-shift"],
+            "min": 0,
+            "max": 50,
+            "step": 1,
+            "unit": "",
+            "value": max(0, min(50, sv_int)),
+            "enabled": editable,
+        })
+
+    if "change-host" not in absent and "change-host" in item:
+        controls.append({
+            "id": "solaar:change-host",
+            "section": "Connection",
+            "type": "segmented",
+            "label": "Switch host",
+            "hint": LOGI_HINTS["change-host"],
+            "value": "1",
+            "enabled": editable,
+            "options": [{"value": str(n), "label": str(n)} for n in (1, 2, 3)],
+        })
+
+    saved_map = item.get("disable-keyboard-keys")
+    if "disable-keyboard-keys" not in absent and isinstance(saved_map, dict):
+        live_map = parse_solaar_map(live.get("disable-keyboard-keys"))
+        for bit, kname in LOGI_DISABLE_KEY_BITS.items():
+            if bit not in saved_map and str(bit) not in saved_map:
+                continue
+            val = parse_solaar_bool(str(saved_map.get(bit, saved_map.get(str(bit), False)))) is True
+            if kname in live_map:
+                val = parse_solaar_bool(live_map[kname]) is True
+            controls.append({
+                "id": f"solaar-map:disable-keyboard-keys:{kname}",
+                "section": "Disable Keys",
+                "type": "toggle",
+                "label": f"Disable {LOGI_DISABLE_KEY_LABELS.get(kname, kname)}",
+                "hint": LOGI_HINTS["disable-keyboard-keys"],
+                "value": val,
+                "enabled": editable,
+            })
+
+    if not online:
+        controls.append({
+            "id": "notice:wake",
+            "section": "Status",
+            "type": "notice",
+            "label": "Device is asleep or offline",
+            "description": "Press any key or move the mouse to read live battery and edit settings.",
+        })
+    elif not has_solaar:
+        controls.append({
+            "id": "notice:solaar",
+            "section": "Controls",
+            "type": "notice",
+            "label": "Install solaar for full Logitech controls",
+            "description": "sudo pacman -S solaar",
+        })
+
+    return {
+        "id": dev_id,
+        "matchName": short,
+        "name": name,
+        "shortName": short,
+        "kind": infer_kind(name, default="device"),
+        "transport": "Unifying",
+        "provider": "logitech_hidpp",
+        "connected": online,
+        "state": state,
+        "battery": battery_dict(percent=pct, status=status, level=level),
+        "info": info,
+        "controls": controls,
+    }
+
+
+def discover_logitech_devices(only_id: str | None = None, live: bool = False) -> list[dict[str, Any]]:
+    """Scan mode reads only config.yaml + sysfs. `live=True` (detail) adds one solaar call."""
+    devices: list[dict[str, Any]] = []
+    ps_map = read_hidpp_power_supply()
+    has_solaar = shutil.which("solaar") is not None
+    for item in load_solaar_saved_devices():
+        if only_id is not None and logitech_device_id(item) != only_id:
+            continue
+        try:
+            live_vals: dict[str, str] | None = None
+            norm = normalize_name(str(item.get("_NAME", "")))
+            ps = ps_map.get(norm)
+            if live and has_solaar and ps and ps["online"]:
+                live_vals = solaar_read_all(logitech_match_arg(item))
+            dev = build_logitech_device(item, ps_map, has_solaar, live_vals)
+        except Exception as exc:  # noqa: BLE001 - one bad config entry must not hide the rest
+            log(f"logitech entry skipped: {one_line(exc)}")
+            continue
+        if dev is not None:
+            devices.append(finalize(dev, live))
+    return devices
+
+
+# ---------------------------------------------------------------------------
+# ATK / VXE / VGN (USB vendor 0x373B) native V2 (0xFF05) & Compx V1 adapter
+# ---------------------------------------------------------------------------
+
+ATK_V2_RATE_TO_CODE = {1000: 0, 500: 1, 250: 2, 125: 3, 8000: 4, 4000: 5, 2000: 6}
+ATK_V2_CODE_TO_RATE = {c: hz for hz, c in ATK_V2_RATE_TO_CODE.items()}
+ATK_V2_SLEEP_OPTIONS = (
+    (30, "30s"),
+    (60, "1m"),
+    (120, "2m"),
+    (180, "3m"),
+    (300, "5m"),
+    (600, "10m"),
+    (1200, "20m"),
+    (1800, "30m"),
+)
+ATK_V2_DEBOUNCE_OPTIONS = (0, 1, 2, 4, 8, 15, 20)
+ATK_RECEIVER_CEILING = {
+    0x1216: 1000,  # ATK NK mouse NANO dongle (NearLink 1K)
+    0x10C9: 1000,
+    0x101A: 1000,
+    0x104D: 1000,
+    0x1085: 1000,
+    0x11A9: 4000,
+    0xF505: 4000,
+    0xF58D: 4000,
+}
+ATK_SETTINGS = frozenset({"polling", "lod", "motion_sync", "angle_snap", "ripple", "sleep", "debounce", "dpi"})
+ATK_DPI_MIN, ATK_DPI_MAX = 100, 26000
+
+# V2 wire format (64-byte output report on the 0xFF05 vendor interface):
+#   TX: [0]=0x08 report id, [1]=checksum, [2]=0x72 marker, [3]=plen, [4]=0,
+#       [5]=target (1 mouse, 0 dongle), [6]=cmd, [7]=clen, [8..]=data
+#       checksum = sum(wire bytes 2..63) & 0xFF
+#   RX: [0]=0x08, [1]=0x72, [2]=status (0 ok, 0x73 busy/ack -> keep waiting,
+#       anything else = error), [3..4]=echo, [5]=cmd, [6]=payload length,
+#       [7..7+len]=payload. Replies carry no checksum byte before the marker,
+#       so RX is validated by marker/status/cmd/length (+ address echo for
+#       memory reads) rather than a checksum.
+ATK_REPORT_ID = 0x08
+ATK_MARKER = 0x72
+ATK_STATUS_BUSY = 0x73
+ATK_FRAME_LEN = 63
+ATK_MAX_DATA = ATK_FRAME_LEN - 7
+
+
+def hid_lock_path() -> Path:
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+    if runtime and os.path.isdir(runtime):
+        return Path(runtime) / "omarchy-devices-hid.lock"
+    return Path(f"/tmp/omarchy-devices-hid-{os.getuid()}.lock")
+
+
+@contextlib.contextmanager
+def hid_lock(timeout: float = 6.0) -> Iterator[None]:
+    """Serialize hidraw transactions across processes (scan vs set, multiple monitors)."""
+    lock_fd = os.open(hid_lock_path(), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    try:
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("hidraw device busy") from None
+                time.sleep(0.05)
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+        os.close(lock_fd)
+
+
+# Thin I/O wrappers so tests can substitute a fake device.
+def _hid_open(devpath: str) -> int:
+    return os.open(devpath, os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+
+
+def _hid_close(fd: int) -> None:
+    os.close(fd)
+
+
+def _hid_write(fd: int, data: bytes) -> int:
+    return os.write(fd, data)
+
+
+def _hid_read(fd: int) -> bytes:
+    return os.read(fd, 64)
+
+
+def _hid_wait(fd: int, timeout: float) -> bool:
+    r, _, _ = select.select([fd], [], [], max(0.0, timeout))
+    return bool(r)
+
+
+def atk_drain(fd: int, max_reports: int = 64) -> int:
+    """Discard stale unread reports (late replies, input events) before a request."""
+    drained = 0
+    while drained < max_reports and _hid_wait(fd, 0):
+        try:
+            data = _hid_read(fd)
+        except BlockingIOError:
+            break
+        if not data:
+            break
+        drained += 1
+    return drained
+
+
+def descriptor_has_ff05(hidraw_name: str) -> bool:
+    desc_path = SYS_CLASS / "hidraw" / hidraw_name / "device" / "report_descriptor"
+    try:
+        data = desc_path.read_bytes()
+    except OSError:
+        return False
+    # HID Usage Page (2-byte little-endian): 0x06, 0x05, 0xFF
+    return b"\x06\x05\xff" in data
+
+
+def atk_v2_build(cmd: int, plen: int, clen: int, data: bytes = b"", target: int = 1) -> bytes:
+    for v in (cmd, plen, clen, target):
+        if not 0 <= v <= 0xFF:
+            raise ValueError("ATK frame field out of range")
+    if len(data) > ATK_MAX_DATA:
+        raise ValueError("ATK frame payload too long")
+    frame = bytearray(ATK_FRAME_LEN)
+    frame[1] = ATK_MARKER
+    frame[2] = plen
+    frame[4] = target
+    frame[5] = cmd
+    frame[6] = clen
+    frame[7 : 7 + len(data)] = data
+    frame[0] = sum(frame[1:]) & 0xFF
+    return bytes((ATK_REPORT_ID,)) + bytes(frame)
+
+
+def atk_v2_decode(raw: bytes, cmd: int) -> tuple[str, bytes | None]:
+    """Classify an RX report: ("ok", payload) | ("error", None) | ("skip", None)."""
+    if len(raw) < 7 or raw[0] != ATK_REPORT_ID or raw[1] != ATK_MARKER or raw[5] != cmd:
+        return "skip", None  # input event, other command, or garbage
+    status = raw[2]
+    if status == ATK_STATUS_BUSY:
+        return "skip", None
+    if status != 0:
+        return "error", None
+    length = raw[6]
+    if length > ATK_MAX_DATA or 7 + length > len(raw):
+        return "skip", None  # truncated / malformed
+    return "ok", bytes(raw[7 : 7 + length])
+
+
+def atk_v2_xfer(
+    fd: int,
+    cmd: int,
+    plen: int,
+    clen: int,
+    data: bytes = b"",
+    target: int = 1,
+    timeout: float = 0.5,
+    accept: Callable[[bytes], bool] | None = None,
+) -> tuple[bytes | None, bytes | None]:
+    """Send one V2 frame; return (payload, raw_report) or (None, raw|None)."""
+    atk_drain(fd)
+    _hid_write(fd, atk_v2_build(cmd, plen, clen, data, target))
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not _hid_wait(fd, remaining):
+            break
+        try:
+            raw = _hid_read(fd)
+        except BlockingIOError:
+            continue
+        kind, payload = atk_v2_decode(raw, cmd)
+        if kind == "skip":
+            continue
+        if kind == "error" or payload is None:
+            return None, bytes(raw)
+        if accept is not None and not accept(payload):
+            continue  # stale reply to an earlier request
+        return payload, bytes(raw)
+    return None, None
+
+
+def atk_v2_read_mem(fd: int, addr: int, length: int) -> bytes | None:
+    if addr < 0 or length < 0 or addr + length > 0xFFFF:
+        raise ValueError("ATK memory range out of bounds")
+    out = bytearray()
+    while len(out) < length:
+        chunk = min(10, length - len(out))
+        addr_le = (addr + len(out)).to_bytes(2, "little")
+
+        def echo_ok(pl: bytes, addr_le: bytes = addr_le, chunk: int = chunk) -> bool:
+            return len(pl) >= 3 + chunk and pl[0:2] == addr_le and pl[2] == chunk
+
+        pl, _ = atk_v2_xfer(fd, 0x17, chunk + 5, chunk + 3, addr_le + bytes((chunk,)), accept=echo_ok)
+        if pl is None or not echo_ok(pl):
+            return None
+        out.extend(pl[3 : 3 + chunk])
+    return bytes(out)
+
+
+def atk_parse_dpi_table(dpi_raw: bytes | None) -> dict[str, Any] | None:
+    """Table: [0]=active stage, [1]=count, then 8-byte stages: X(2) Y(2) B G R flag."""
+    if not dpi_raw or len(dpi_raw) < 10 or not 0 <= dpi_raw[0] < dpi_raw[1] <= 8:
+        return None
+    stages: list[dict[str, Any]] = []
+    for idx in range(dpi_raw[1]):
+        off = 2 + idx * 8
+        if off + 8 > len(dpi_raw):
+            break
+        stages.append({
+            "index": idx,
+            "x": int.from_bytes(dpi_raw[off : off + 2], "little"),
+            "y": int.from_bytes(dpi_raw[off + 2 : off + 4], "little"),
+        })
+    if not stages:
+        return None
+    active = min(dpi_raw[0], len(stages) - 1)
+    while len(stages) > active + 1 and stages[-1]["x"] == 0 and stages[-1]["y"] == 0:
+        stages.pop()
+    if stages[active]["x"] <= 0:
+        return None
+    return {"stages": stages, "active": active, "x": stages[active]["x"], "y": stages[active]["y"]}
+
+
+def atk_build_dpi_payload(dpi_raw: bytes, new_dpi: int) -> bytes:
+    """SET DPI (0x02) payload for the active stage, preserving Y ratio, colour and flag byte."""
+    if not dpi_raw or len(dpi_raw) < 10:
+        raise ValueError("Failed to read current DPI table")
+    active, count = dpi_raw[0], dpi_raw[1]
+    if not 0 <= active < count <= 8:
+        raise ValueError("Unexpected DPI table format")
+    off = 2 + active * 8
+    if off + 8 > len(dpi_raw):
+        raise ValueError("DPI stage offset out of range")
+    old_x = int.from_bytes(dpi_raw[off : off + 2], "little")
+    old_y = int.from_bytes(dpi_raw[off + 2 : off + 4], "little")
+    if old_x <= 0 or old_y <= 0 or old_x == old_y:
+        new_y = new_dpi  # uniform X=Y stays uniform
+    else:
+        new_y = int(round(new_dpi * old_y / old_x / 50.0)) * 50
+        new_y = max(ATK_DPI_MIN, min(ATK_DPI_MAX, new_y))
+    bgr = bytes(dpi_raw[off + 4 : off + 7])
+    flag = dpi_raw[off + 7]
+    # Final 0x01 is constant in vendor-app captures (apply/commit).
+    return (
+        bytes((active,))
+        + new_dpi.to_bytes(2, "little")
+        + new_y.to_bytes(2, "little")
+        + bgr
+        + bytes((flag, 1))
+    )
+
+
+def _atk_probe_v2(fd: int, pid_int: int, full: bool) -> dict[str, Any] | None:
+    bat_pl, bat_raw = atk_v2_xfer(fd, 0x07, 2, 1, timeout=0.55)
+    if bat_pl is None or bat_raw is None or len(bat_pl) < 1:
+        return None
+    pct = int(bat_pl[0])
+    mv = (
+        int.from_bytes(bat_pl[1:3], "little")
+        if len(bat_pl) >= 3
+        else (int.from_bytes(bat_raw[8:10], "little") if len(bat_raw) >= 10 else None)
+    )
+    if mv is not None and not 2500 <= mv <= 5000:
+        mv = None
+    chg_pl, _ = atk_v2_xfer(fd, 0x0F, 2, 1, timeout=0.35)
+    state: dict[str, Any] = {
+        "percent": pct if 0 <= pct <= 100 else None,
+        "voltage_mv": mv,
+        "charging": bool(chg_pl and chg_pl[0] != 0),
+        "protocol": "v2",
+        "ceiling": ATK_RECEIVER_CEILING.get(pid_int, 1000),
+    }
+    if not full:
+        return state
+
+    cfg, _ = atk_v2_xfer(fd, 0x09, 20, 18, timeout=0.4)
+    fw_pl, _ = atk_v2_xfer(fd, 0x1C, 6, 4, timeout=0.35)
+    dfw_pl, _ = atk_v2_xfer(fd, 0x88, 6, 4, target=0, timeout=0.35)
+    id_pl, _ = atk_v2_xfer(fd, 0x4A, 7, 5, timeout=0.35)
+    dpi = atk_parse_dpi_table(atk_v2_read_mem(fd, 1, 66))
+
+    if fw_pl and len(fw_pl) >= 3:
+        state["fw"] = f"{fw_pl[0]}.{fw_pl[1]}.{fw_pl[2]}"
+    if dfw_pl and len(dfw_pl) >= 3:
+        state["dongle_fw"] = f"{dfw_pl[0]}.{dfw_pl[1]}.{dfw_pl[2]}"
+    if id_pl and len(id_pl) >= 5:
+        state["cid"] = int(id_pl[1])
+        state["mid"] = int.from_bytes(id_pl[2:6], "little") if len(id_pl) >= 6 else int(id_pl[2])
+    if cfg and len(cfg) >= 12:
+        state["polling_rate"] = ATK_V2_CODE_TO_RATE.get(cfg[2])
+        state["lod_level"] = int(cfg[5]) + 1
+        state["motion_sync"] = bool(cfg[6]) if cfg[6] in (0, 1) else None
+        state["angle_snap"] = bool(cfg[7]) if cfg[7] in (0, 1) else None
+        state["ripple_control"] = bool(cfg[8]) if cfg[8] in (0, 1) else None
+        state["sleep_seconds"] = int.from_bytes(cfg[9:11], "little")
+        state["debounce_ms"] = int(cfg[11])
+    if dpi:
+        state["dpi_x"] = dpi["x"]
+        state["dpi_active"] = dpi["active"]
+    return state
+
+
+def _atk_probe_v1(fd: int) -> dict[str, Any] | None:
+    """Compx V1 battery query (0x08 0x04 ... 0x49)."""
+    for pkt in (
+        bytes([0x08, 0x04] + [0] * 14 + [0x49]),
+        bytes([0x08, 0x04] + [0] * 14 + [0x49] + [0] * 47),
+    ):
+        atk_drain(fd)
+        try:
+            _hid_write(fd, pkt)
+        except OSError:
+            continue
+        deadline = time.monotonic() + 0.4
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not _hid_wait(fd, remaining):
+                break
+            try:
+                resp = _hid_read(fd)
+            except BlockingIOError:
+                continue
+            if len(resp) >= 10 and resp[0] == 0x08 and resp[1] == 0x04:
+                pct = int(resp[6])
+                mv = int.from_bytes(resp[8:10], "big")
+                if 0 <= pct <= 100:
+                    return {
+                        "percent": pct,
+                        "voltage_mv": mv if 2500 <= mv <= 5000 else None,
+                        "charging": bool(resp[7]),
+                        "protocol": "v1",
+                    }
+    return None
+
+
+def atk_read_state(devpath: str, pid_int: int, full: bool = True, allow_v1: bool = True) -> tuple[dict[str, Any] | None, str | None]:
+    """Read live ATK telemetry (and config when full). Returns (state, err)."""
+    if not re.fullmatch(r"/dev/hidraw\d{1,3}", devpath):
+        return None, "io"
+    try:
+        fd = _hid_open(devpath)
+    except PermissionError:
+        return None, "permission"
+    except OSError:
+        return None, "io"
+    try:
+        with hid_lock():
+            state = _atk_probe_v2(fd, pid_int, full)
+            if state is None and allow_v1:
+                state = _atk_probe_v1(fd)
+        return (state, None) if state is not None else (None, "timeout")
+    except TimeoutError:
+        return None, "busy"
+    except OSError:
+        return None, "io"
+    finally:
+        _hid_close(fd)
+
+
+def atk_hidraw_nodes() -> dict[str, dict[str, Any]]:
+    """Group ATK hidraw nodes by product id: pid -> {name, nodes}."""
+    base = SYS_CLASS / "hidraw"
+    grouped: dict[str, dict[str, Any]] = {}
+    if not base.is_dir():
+        return grouped
+    for p in sorted(base.iterdir()):
+        if not re.fullmatch(r"hidraw\d{1,3}", p.name):
+            continue
+        kv = parse_uevent(read_text(p / "device" / "uevent"))
+        parts = kv.get("HID_ID", "").upper().split(":")
+        if len(parts) != 3 or parts[1] != ATK_VENDOR_HEX or not re.fullmatch(r"[0-9A-F]{8}", parts[2]):
+            continue
+        pid = parts[2][-4:]
+        entry = grouped.setdefault(pid, {"name": kv.get("HID_NAME") or "ATK Wireless Mouse", "nodes": []})
+        entry["nodes"].append(p.name)
+    return grouped
+
+
+def atk_v2_find_node(pid_hex: str) -> str | None:
+    """Writes only ever go to the 0xFF05 vendor interface; no fallback to other nodes."""
+    pid = validate_pid_hex(pid_hex)
+    entry = atk_hidraw_nodes().get(pid)
+    if not entry:
+        return None
+    for node in entry["nodes"]:
+        if descriptor_has_ff05(node):
+            return f"/dev/{node}"
+    return None
+
+
+def validate_atk_value(pid_int: int, setting: str, value: Any) -> Any:
+    if setting not in ATK_SETTINGS:
+        raise UsageError(f"Unknown ATK setting: {setting}"[:120])
+    if setting == "polling":
+        hz = parse_strict_int(value)
+        ceiling = ATK_RECEIVER_CEILING.get(pid_int, 1000)
+        if hz not in ATK_V2_RATE_TO_CODE or hz > ceiling:
+            raise UsageError(f"Unsupported polling rate for this receiver: {hz}")
+        return hz
+    if setting == "lod":
+        level = parse_strict_int(value)
+        if level not in (1, 2, 3):
+            raise UsageError(f"Unsupported LOD level: {level}")
+        return level
+    if setting in ("motion_sync", "angle_snap", "ripple"):
+        return parse_strict_bool(value)
+    if setting == "sleep":
+        secs = parse_strict_int(value)
+        if not 10 <= secs <= 3600:
+            raise UsageError(f"Unsupported sleep timeout: {secs}")
+        return secs
+    if setting == "debounce":
+        ms = parse_strict_int(value)
+        if ms not in ATK_V2_DEBOUNCE_OPTIONS:
+            raise UsageError(f"Unsupported debounce: {ms}")
+        return ms
+    # dpi
+    dpi = parse_strict_int(value)
+    if not ATK_DPI_MIN <= dpi <= ATK_DPI_MAX:
+        raise UsageError(f"Unsupported DPI: {dpi}")
+    return max(ATK_DPI_MIN, min(ATK_DPI_MAX, int(round(dpi / 50.0)) * 50))
+
+
+def atk_v2_write(pid_hex: str, setting: str, value: Any) -> tuple[bool, str]:
+    pid = validate_pid_hex(pid_hex)
+    value = validate_atk_value(int(pid, 16), setting, value)
+    devpath = atk_v2_find_node(pid)
+    if not devpath:
+        return False, "ATK vendor interface (0xFF05) not found"
+    try:
+        fd = _hid_open(devpath)
+    except PermissionError:
+        return False, "Missing udev permission for ATK hidraw"
+    except OSError as exc:
+        return False, one_line(exc)
+
+    toggles = {"motion_sync": (0x0D, "Motion Sync"), "angle_snap": (0x0B, "Angle Snap"), "ripple": (0x0C, "Ripple Control")}
+    try:
+        with hid_lock():
+            if setting == "polling":
+                pl, _ = atk_v2_xfer(fd, 0x01, 3, 1, bytes((ATK_V2_RATE_TO_CODE[value],)))
+                return (pl is not None), ("" if pl is not None else "Mouse rejected polling rate change")
+            if setting == "lod":
+                pl, _ = atk_v2_xfer(fd, 0x03, 4, 2, bytes((0, value - 1)))
+                return (pl is not None), ("" if pl is not None else "Mouse rejected LOD change")
+            if setting in toggles:
+                cmd, label = toggles[setting]
+                pl, _ = atk_v2_xfer(fd, cmd, 3, 1, bytes((1 if value else 0,)))
+                return (pl is not None), ("" if pl is not None else f"Mouse rejected {label} change")
+            if setting == "sleep":
+                # plen=5 / clen=2 matches atk-control set_sleep(5, 2, secs.to_bytes(2, "little")).
+                pl, _ = atk_v2_xfer(fd, 0x15, 5, 2, value.to_bytes(2, "little"))
+                return (pl is not None), ("" if pl is not None else "Mouse rejected sleep timer change")
+            if setting == "debounce":
+                pl, _ = atk_v2_xfer(fd, 0x16, 3, 1, bytes((value,)))
+                return (pl is not None), ("" if pl is not None else "Mouse rejected debounce change")
+            # dpi: read-modify-write of the active stage
+            try:
+                data = atk_build_dpi_payload(atk_v2_read_mem(fd, 1, 66) or b"", value)
+            except ValueError as exc:
+                return False, str(exc)
+            pl, _ = atk_v2_xfer(fd, 0x02, 12, 10, data)
+            return (pl is not None), ("" if pl is not None else "Mouse rejected DPI change")
+    except TimeoutError:
+        return False, "Mouse is busy, try again"
+    except OSError as exc:
+        return False, one_line(exc)
+    finally:
+        _hid_close(fd)
+
+
+def _atk_controls(pid: str, state: dict[str, Any]) -> list[dict[str, Any]]:
+    controls: list[dict[str, Any]] = []
+    ceiling = int(state.get("ceiling", 1000))
+    rate_opts = [{"value": str(hz), "label": f"{hz} Hz"} for hz in (125, 250, 500, 1000, 2000, 4000, 8000) if hz <= ceiling]
+    if state.get("polling_rate") is not None:
+        controls.append({
+            "id": f"atk:{pid}:polling",
+            "section": "Performance",
+            "type": "segmented" if len(rate_opts) <= 4 else "select",
+            "label": "Polling rate",
+            "hint": ATK_HINTS["polling"],
+            "value": str(state["polling_rate"]),
+            "enabled": True,
+            "options": rate_opts,
+        })
+    if state.get("dpi_x") is not None:
+        dpi_val = int(state["dpi_x"])
+        controls.append({
+            "id": f"atk:{pid}:dpi",
+            "section": "Performance",
+            "type": "select",
+            "label": f"DPI (Stage {int(state.get('dpi_active', 0)) + 1})",
+            "hint": ATK_HINTS["dpi"],
+            "value": str(dpi_val),
+            "enabled": True,
+            "options": [
+                {"value": str(v), "label": f"{v} DPI"}
+                for v in sorted({dpi_val, 400, 600, 800, 1000, 1200, 1600, 2000, 2400, 3200, 4800, 6400})
+            ],
+        })
+    if state.get("lod_level") in (1, 2, 3):
+        controls.append({
+            "id": f"atk:{pid}:lod",
+            "section": "Sensor",
+            "type": "segmented",
+            "label": "Lift-off distance",
+            "hint": ATK_HINTS["lod"],
+            "value": str(state["lod_level"]),
+            "enabled": True,
+            "options": [
+                {"value": "3", "label": "0.7 mm"},
+                {"value": "1", "label": "1 mm"},
+                {"value": "2", "label": "2 mm"},
+            ],
+        })
+    if state.get("debounce_ms") is not None:
+        db = int(state["debounce_ms"])
+        controls.append({
+            "id": f"atk:{pid}:debounce",
+            "section": "Sensor",
+            "type": "select",
+            "label": "Debounce",
+            "hint": ATK_HINTS["debounce"],
+            "value": str(db),
+            "enabled": True,
+            "options": [{"value": str(v), "label": f"{v} ms"} for v in ATK_V2_DEBOUNCE_OPTIONS],
+        })
+    for key, sid, label, desc in (
+        ("motion_sync", "motion_sync", "Motion Sync", "Align sensor reports with USB polling"),
+        ("angle_snap", "angle_snap", "Angle Snap", "Straighten nearly horizontal/vertical lines"),
+        ("ripple_control", "ripple", "Ripple Control", "Smooth jitter at high DPI"),
+    ):
+        if state.get(key) is not None:
+            controls.append({
+                "id": f"atk:{pid}:{sid}",
+                "section": "Sensor",
+                "type": "toggle",
+                "label": label,
+                "description": desc,
+                "hint": ATK_HINTS[sid],
+                "value": bool(state[key]),
+                "enabled": True,
+            })
+    if state.get("sleep_seconds") is not None:
+        sl = int(state["sleep_seconds"])
+        sleep_opts = [{"value": str(s), "label": lbl} for s, lbl in ATK_V2_SLEEP_OPTIONS]
+        if sl not in {s for s, _ in ATK_V2_SLEEP_OPTIONS} and 10 <= sl <= 3600:
+            sleep_opts.append({"value": str(sl), "label": f"{sl}s"})
+            sleep_opts.sort(key=lambda o: int(o["value"]))
+        controls.append({
+            "id": f"atk:{pid}:sleep",
+            "section": "Power",
+            "type": "select",
+            "label": "Sleep timeout",
+            "hint": ATK_HINTS["sleep"],
+            "value": str(sl),
+            "enabled": True,
+            "options": sleep_opts,
+        })
+    return controls
+
+
+def udev_install_command() -> str:
+    rule = shlex.quote(str(UDEV_RULE_PATH))
+    return (
+        f"sudo install -m644 {rule} /etc/udev/rules.d/ && "
+        "sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw"
+    )
+
+
+def discover_atk_devices(only_pid: str | None = None, full: bool = False) -> list[dict[str, Any]]:
+    """Scan mode reads battery only; detail (`full=True`) also reads config & DPI."""
+    devices: list[dict[str, Any]] = []
+    for pid, entry in atk_hidraw_nodes().items():
+        if only_pid is not None and pid != only_pid:
+            continue
+        name = str(entry["name"])
+        pid_int = int(pid, 16)
+        nodes: list[str] = entry["nodes"]
+        vendor_nodes = [n for n in nodes if descriptor_has_ff05(n)]
+
+        state: dict[str, Any] | None = None
+        last_err: str | None = None
+        # V2 only on the 0xFF05 vendor interface; V1 battery fallback on others.
+        probe = [(n, True) for n in vendor_nodes] or [(n, False) for n in nodes]
+        for node, is_vendor in probe:
+            st, err = atk_read_state(f"/dev/{node}", pid_int, full=full and is_vendor)
+            if err is None and st is not None:
+                state, last_err = st, None
+                break
+            if err == "permission" or last_err == "permission":
+                last_err = "permission"
+            else:
+                last_err = err
+
+        info = [
+            {"label": "Vendor / PID", "value": f"ATK · 373B:{pid}"},
+            {"label": "Receiver", "value": "2.4 GHz Nano dongle"},
+        ]
+        pct: int | None = None
+        mv: int | None = None
+        bat_status = "unknown"
+        controls: list[dict[str, Any]] = []
+
+        if state is not None:
+            pct = state.get("percent")
+            mv = state.get("voltage_mv")
+            bat_status = "charging" if state.get("charging") else ("discharging" if pct is not None else "unknown")
+            if mv is not None:
+                info.append({"label": "Battery Voltage", "value": f"{mv / 1000:.3f} V ({mv} mV)"})
+            if state.get("fw"):
+                info.append({"label": "Mouse Firmware", "value": str(state["fw"])})
+            if state.get("dongle_fw"):
+                info.append({"label": "Dongle Firmware", "value": str(state["dongle_fw"])})
+            if state.get("cid") is not None and state.get("mid") is not None:
+                info.append({"label": "Model ID", "value": f"CID {state['cid']} / MID {state['mid']}"})
+            if state.get("protocol") == "v2" and full:
+                controls.extend(_atk_controls(pid, state))
+
+        if last_err == "permission":
+            controls.append({
+                "id": "notice:atk-udev",
+                "section": "Setup Required",
+                "type": "notice",
+                "label": "udev rule needed for battery & settings",
+                "description": udev_install_command(),
+            })
+        elif last_err == "timeout":
+            controls.append({
+                "id": "notice:atk-sleep",
+                "section": "Status",
+                "type": "notice",
+                "label": "Mouse asleep or not responding",
+                "description": "Move the mouse to wake it, then press Refresh.",
+            })
+        elif last_err == "busy":
+            controls.append({
+                "id": "notice:atk-busy",
+                "section": "Status",
+                "type": "notice",
+                "label": "Mouse is busy",
+                "description": "Another request is talking to the dongle. Press Refresh in a moment.",
+            })
+        elif last_err == "io":
+            controls.append({
+                "id": "notice:atk-io",
+                "section": "Status",
+                "type": "notice",
+                "label": "Dongle not reachable",
+                "description": "The receiver stopped responding. Re-plug the dongle, then press Refresh.",
+            })
+
+        state_name = {"timeout": "asleep", "io": "offline"}.get(last_err or "", "connected")
+        dev: dict[str, Any] = {
+            "id": f"atk:{pid}",
+            "name": name,
+            "shortName": name.replace(" NANO dongle", "").replace(" dongle", "").strip(),
+            "kind": "mouse",
+            "transport": "USB Dongle",
+            "provider": "atk_hid",
+            "connected": state_name != "offline",
+            "state": state_name,
+            "battery": battery_dict(percent=pct, status=bat_status, voltage_mv=mv),
+            "info": info,
+            "controls": controls,
+        }
+        devices.append(finalize(dev, full))
+    return devices
+
+
+# ---------------------------------------------------------------------------
+# Generic Linux power_supply + UPower adapters (any other device batteries)
+# ---------------------------------------------------------------------------
+
+def discover_power_supply_devices(only_id: str | None = None) -> list[dict[str, Any]]:
+    base = SYS_CLASS / "power_supply"
+    if not base.is_dir():
+        return []
+    devices: list[dict[str, Any]] = []
+    for p in sorted(base.iterdir()):
+        dev_id = f"ps:{p.name}"
+        if only_id is not None and dev_id != only_id:
+            continue
+        scope = read_text(p / "scope").lower()
+        ptype = read_text(p / "type").lower()
+        if ptype != "battery" and scope != "device":
+            continue
+        name = read_text(p / "model_name") or p.name
+        cap_raw = read_text(p / "capacity")
+        pct = int(cap_raw) if cap_raw.isdigit() else None
+        status = read_text(p / "status").lower()
+        if status == "not charging":
+            status = "discharging"
+        if status not in ("charging", "discharging", "full"):
+            status = "unknown"
+        volt_raw = read_text(p / "voltage_now")
+        mv = int(volt_raw) // 1000 if volt_raw.isdigit() else None
+        is_system = scope != "device"
+        online_raw = read_text(p / "online")
+        online = online_raw != "0"
+        dev: dict[str, Any] = {
+            "id": dev_id,
+            "name": name,
+            "shortName": infer_short_name(name),
+            "kind": "battery" if is_system else infer_kind(name, default="device"),
+            "transport": "System" if is_system else "Wireless",
+            "provider": "power_supply",
+            "connected": online,
+            "state": "connected" if online else "asleep",
+            "battery": battery_dict(percent=pct, status=status, voltage_mv=mv, level=read_text(p / "capacity_level").lower()),
+            "info": [
+                {"label": "Source", "value": p.name},
+                {"label": "Manufacturer", "value": read_text(p / "manufacturer") or "Unknown"},
+            ],
+            "controls": [],
+            "_native": p.name,
+            "_btMac": find_mac(p.name),
+        }
+        devices.append(finalize(dev, only_id is not None))
+    return devices
+
+
+def parse_upower_dump(text: str) -> list[dict[str, Any]]:
+    """Parse `upower -d` into [{path, kind, kv}] blocks (DisplayDevice/daemon skipped)."""
+    blocks: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if raw.startswith("Device:"):
+            cur = {"path": raw.split(":", 1)[1].strip(), "kind": "", "kv": {}}
+            blocks.append(cur)
+            continue
+        if raw.startswith("Daemon:") or (raw and not raw[0].isspace()):
+            cur = None
+            continue
+        if cur is None or not line:
+            continue
+        if ":" in line:
+            k, v = line.split(":", 1)
+            cur["kv"][k.strip().lower()] = v.strip()
+        elif re.fullmatch(r"[a-z][a-z-]*", line):
+            cur["kind"] = line
+    return [b for b in blocks if b["path"] and not b["path"].endswith("DisplayDevice")]
+
+
+def discover_upower_devices(only_id: str | None = None) -> list[dict[str, Any]]:
+    if not shutil.which("upower"):
+        return []
+    rc, out, _ = run_cmd(["upower", "-d"], timeout=3.0)
+    if rc != 0:
+        return []
+    devices: list[dict[str, Any]] = []
+    for block in parse_upower_dump(out):
+        path = block["path"]
+        kv: dict[str, str] = block["kv"]
+        dev_id = f"upower:{Path(path).name}"
+        if only_id is not None and dev_id != only_id:
+            continue
+        if kv.get("power supply", "").lower() == "yes" or block["kind"] == "line-power":
+            continue  # AC adapters & system batteries are covered by power_supply
+        pct_raw = kv.get("percentage", "")
+        m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*%", pct_raw)
+        pct = int(round(float(m.group(1)))) if m and "ignored" not in pct_raw else None
+        level = kv.get("battery-level", "")
+        if level in ("none", "unknown"):
+            level = ""
+        if pct is None and not level:
+            continue  # nothing battery-related to show
+        name = kv.get("model") or Path(path).name
+        state_str = kv.get("state", "unknown").lower()
+        status = "full" if state_str == "fully-charged" else state_str
+        if status not in ("charging", "discharging", "full"):
+            status = "unknown"
+        dev: dict[str, Any] = {
+            "id": dev_id,
+            "name": name,
+            "shortName": infer_short_name(name),
+            "kind": infer_kind(f"{name} {block['kind']}", kv.get("icon-name", "")),
+            "transport": "UPower",
+            "provider": "upower",
+            "connected": True,
+            "state": "connected",
+            "battery": battery_dict(percent=pct, status=status, level=level),
+            "info": [
+                {"label": "Path", "value": Path(path).name},
+                {"label": "State", "value": kv.get("state", "unknown").title()},
+            ],
+            "controls": [],
+            "_native": kv.get("native-path", ""),
+            "_btMac": find_mac(kv.get("native-path", "")) or find_mac(Path(path).name),
+        }
+        devices.append(finalize(dev, only_id is not None))
+    return devices
+
+
+# ---------------------------------------------------------------------------
+# Bluetooth (BlueZ) + optional Bose / Soundcore adapters
+# ---------------------------------------------------------------------------
+
+def _dbus_val(props: dict[str, Any], key: str, default: Any = None) -> Any:
+    v = props.get(key)
+    if isinstance(v, dict) and "data" in v:
+        return v["data"]
+    return default
+
+
+def bluez_objects() -> list[dict[str, Any]]:
+    """All BlueZ devices on every adapter (hci*) + Battery1 in ONE D-Bus call."""
+    entries: dict[str, dict[str, Any]] = {}
+    parsed: Any = None
+    if shutil.which("busctl"):
+        rc, out, _ = run_cmd(
+            ["busctl", "--json=short", "call", "org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"],
+            timeout=3.0,
+        )
+        if rc == 0:
+            try:
+                parsed = json.loads(out)
+            except json.JSONDecodeError:
+                parsed = None
+    if isinstance(parsed, dict) and isinstance(parsed.get("data"), list) and parsed["data"]:
+        objs = parsed["data"][0]
+        if isinstance(objs, dict):
+            for path, ifaces in objs.items():
+                if not isinstance(ifaces, dict) or not re.match(r"^/org/bluez/hci\d+/dev_", str(path)):
+                    continue
+                dev = ifaces.get("org.bluez.Device1")
+                if not isinstance(dev, dict):
+                    continue
+                try:
+                    mac = validate_mac(_dbus_val(dev, "Address", ""))
+                except UsageError:
+                    continue
+                paired = bool(_dbus_val(dev, "Paired", False) or _dbus_val(dev, "Bonded", False))
+                connected = bool(_dbus_val(dev, "Connected", False))
+                if not (paired or connected):
+                    continue  # discovered-but-unpaired noise
+                bat = ifaces.get("org.bluez.Battery1")
+                pct = _dbus_val(bat, "Percentage") if isinstance(bat, dict) else None
+                uuids = _dbus_val(dev, "UUIDs", [])
+                entry = {
+                    "mac": mac,
+                    "name": str(_dbus_val(dev, "Alias", "") or _dbus_val(dev, "Name", "") or mac),
+                    "icon": str(_dbus_val(dev, "Icon", "") or ""),
+                    "connected": connected,
+                    "uuids": {str(u).lower() for u in uuids} if isinstance(uuids, list) else set(),
+                    "battery": pct if isinstance(pct, int) and not isinstance(pct, bool) and 0 <= pct <= 100 else None,
+                }
+                prev = entries.get(mac)
+                if prev is None or (connected and not prev["connected"]):
+                    entries[mac] = entry
+        return list(entries.values())
+
+    # Fallback: bluetoothctl (no battery info)
+    if not shutil.which("bluetoothctl"):
+        return []
+    rc, out, _ = run_cmd(["bluetoothctl", "devices", "Paired"], timeout=3.0)
+    if rc != 0:
+        return []
+    for line in out.splitlines():
+        m = re.match(r"Device\s+([0-9A-Fa-f:]{17})\s+(.+)$", line.strip())
+        if not m:
+            continue
+        try:
+            mac = validate_mac(m.group(1))
+        except UsageError:
+            continue
+        rc_i, info_out, _ = run_cmd(["bluetoothctl", "info", mac], timeout=2.0)
+        connected, icon, uuids = False, "", set()
+        if rc_i == 0:
+            for iline in info_out.splitlines():
+                s = iline.strip()
+                if s.startswith("Connected:"):
+                    connected = s.split(":", 1)[1].strip().lower() == "yes"
+                elif s.startswith("Icon:"):
+                    icon = s.split(":", 1)[1].strip()
+                elif s.startswith("UUID:"):
+                    um = re.search(r"\(([0-9a-fA-F-]+)\)", s)
+                    if um:
+                        uuids.add(um.group(1).lower())
+        entries[mac] = {"mac": mac, "name": m.group(2).strip(), "icon": icon, "connected": connected, "uuids": uuids, "battery": None}
+    return list(entries.values())
+
+
+def pipewire_bt_profiles() -> dict[str, tuple[str, list[dict[str, str]]]]:
+    """Map MAC (uppercase with colons) -> (active_profile, [{value,label}]) of AVAILABLE profiles."""
+    if not shutil.which("pactl"):
+        return {}
+    rc, out, _ = run_cmd(["pactl", "list", "cards"], timeout=2.5)
+    if rc != 0:
+        return {}
+    result: dict[str, tuple[str, list[dict[str, str]]]] = {}
+    cur_mac: str | None = None
+    in_profiles = False
+    active = ""
+    profiles: list[dict[str, str]] = []
+
+    def flush() -> None:
+        if cur_mac and profiles:
+            result[cur_mac] = (active, profiles[:])
+
+    for raw in out.splitlines():
+        line = raw.strip()
+        if line.startswith("Card #"):
+            flush()
+            cur_mac, in_profiles, active, profiles = None, False, "", []
+        elif line.startswith("Name: bluez_card."):
+            m = re.search(r"bluez_card\.([0-9A-Fa-f_]{17})", line)
+            if m:
+                cur_mac = m.group(1).replace("_", ":").upper()
+        elif line == "Profiles:":
+            in_profiles = True
+        elif line.startswith("Active Profile:"):
+            in_profiles = False
+            active = line.split(":", 1)[1].strip()
+        elif in_profiles and cur_mac and ":" in line:
+            pid, rest = line.split(":", 1)
+            pid = pid.strip()
+            if pid == "off" or not PROFILE_RE.fullmatch(pid):
+                continue
+            if re.search(r"\bavailable:\s*no\b", rest):
+                continue
+            profiles.append({"value": pid, "label": rest.split("(", 1)[0].strip() or pid})
+    flush()
+    return result
+
+
+ANC_RE = re.compile(r"noise[\s_-]*cancel\w*\s*[:=]\s*\b(high|low|off)\b", re.IGNORECASE)
+
+
+def bose_controls(mac: str, connected: bool) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    controls: list[dict[str, Any]] = []
+    info: list[dict[str, str]] = []
+    has_bosectl = shutil.which("bosectl") is not None
+    has_based = shutil.which("based-connect") is not None
+    options = [{"value": v, "label": v.title()} for v in BOSE_ANC_LEVELS]
+
+    if not connected:
+        controls.append({
+            "id": "notice:bose-offline",
+            "section": "Bose Controls",
+            "type": "notice",
+            "label": "Connect to manage ANC & paired devices",
+            "description": "Supports ANC Off/Low/High and paired device management via bosectl or based-connect.",
+        })
+        return controls, info
+
+    if has_based:
+        rc, out, _ = run_cmd(["based-connect", "--device-status", "--", mac], timeout=3.0)
+        m = ANC_RE.search(out) if rc == 0 else None
+        if m:
+            controls.append({
+                "id": "bose:anc",
+                "section": "Bose Controls",
+                "type": "segmented",
+                "label": "Noise Cancelling",
+                "value": m.group(1).lower(),
+                "enabled": True,
+                "options": options,
+            })
+        rc_p, out_p, _ = run_cmd(["based-connect", "--paired-devices", "--", mac], timeout=3.0)
+        if rc_p == 0:
+            for pline in out_p.splitlines():
+                pline = pline.strip()
+                if pline:
+                    info.append({"label": "Paired", "value": pline[:120]})
+    elif has_bosectl:
+        # bosectl cannot report the current level, so no value is pre-selected.
+        controls.append({
+            "id": "bose:anc",
+            "section": "Bose Controls",
+            "type": "segmented",
+            "label": "Noise Cancelling",
+            "description": "Current level unknown (bosectl is write-only)",
+            "value": "",
+            "enabled": True,
+            "options": options,
+        })
+    else:
+        controls.append({
+            "id": "notice:bose-cli",
+            "section": "Bose Controls",
+            "type": "notice",
+            "label": "Install based-connect or bosectl",
+            "description": "Unlocks ANC Off/Low/High, firmware info, and paired-device management.",
+        })
+    return controls, info
+
+
+def _humanize_id(raw: str) -> str:
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", raw)
+    return s.replace("_", " ").strip().title()
+
+
+def openscq30_cli() -> str | None:
+    return shutil.which("openscq30-cli") or shutil.which("openscq30")
+
+
+def _find_openscq30_model(cli: str, dev_name: str) -> str | None:
+    rc, out, _ = run_cmd([cli, "list-models"], timeout=3.0)
+    if rc != 0:
+        return None
+    target = normalize_name(dev_name)
+    for line in out.splitlines():
+        if "\t" not in line:
+            continue
+        model_id, display = [part.strip() for part in line.split("\t", 1)]
+        if normalize_name(display) == target and re.fullmatch(r"[A-Za-z0-9_]{1,32}", model_id):
+            return model_id
+    return None
+
+
+def openscq30_is_paired(cli: str, mac: str) -> bool:
+    """Read-only check; registering is an explicit user action (scq_pair)."""
+    rc, out, _ = run_cmd([cli, "paired-devices", "list"], timeout=3.0)
+    return rc == 0 and mac.upper() in out.upper()
+
+
+def openscq30_pair(cli: str, mac: str, dev_name: str) -> tuple[bool, str]:
+    if openscq30_is_paired(cli, mac):
+        return True, ""
+    model_id = _find_openscq30_model(cli, dev_name)
+    if not model_id:
+        return False, "OpenSCQ30 does not recognise this model"
+    rc, out, err = run_cmd([cli, "paired-devices", "add", "-m", model_id, "-a", mac], timeout=3.0)
+    return rc == 0, ("" if rc == 0 else one_line(err or out) or "OpenSCQ30 registration failed")
+
+
+def soundcore_controls(mac: str, connected: bool) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
+    controls: list[dict[str, Any]] = []
+    info: list[dict[str, str]] = []
+    bat_parts: list[dict[str, Any]] = []
+    cli = openscq30_cli()
+
+    if not connected:
+        controls.append({
+            "id": "notice:scq-offline",
+            "section": "Soundcore Controls",
+            "type": "notice",
+            "label": "Connect to manage ANC, EQ & LDAC",
+            "description": "Powered by OpenSCQ30 CLI." if cli else "Install OpenSCQ30 CLI to unlock controls.",
+        })
+        return controls, info, bat_parts
+    if not cli:
+        controls.append({
+            "id": "notice:scq-cli",
+            "section": "Soundcore Controls",
+            "type": "notice",
+            "label": "Install OpenSCQ30 for full controls",
+            "description": "Download openscq30-cli from github.com/Oppzippy/OpenSCQ30/releases",
+        })
+        return controls, info, bat_parts
+    if not openscq30_is_paired(cli, mac):
+        controls.append({
+            "id": f"scq:pair:{mac}",
+            "section": "Soundcore Controls",
+            "type": "action",
+            "label": "Register in OpenSCQ30",
+            "description": "Lets OpenSCQ30 read and change this device's settings.",
+            "actionId": "scq_pair",
+            "style": "normal",
+        })
+        return controls, info, bat_parts
+
+    rc, out, _ = run_cmd([cli, "device", "-a", mac, "list-settings", "-j"], timeout=5.0)
+    if rc != 0:
+        return controls, info, bat_parts
+    try:
+        categories = json.loads(out)
+    except json.JSONDecodeError:
+        return controls, info, bat_parts
+    if not isinstance(categories, list):
+        return controls, info, bat_parts
+
+    def iter_settings() -> Iterator[tuple[str, dict[str, Any]]]:
+        for cat in categories:
+            if not isinstance(cat, dict):
+                continue
+            sec = _humanize_id(str(cat.get("categoryId", "Soundcore")))
+            settings = cat.get("settings")
+            if not isinstance(settings, list):
+                continue
+            for st in settings:
+                if isinstance(st, dict) and SCQ_SETTING_RE.fullmatch(str(st.get("settingId", ""))):
+                    yield sec, st
+
+    setting_ids = [
+        str(st["settingId"])
+        for _, st in iter_settings()
+        if st.get("type") in ("select", "optionalSelect", "toggle", "range", "i32Range", "information")
+    ]
+    values: dict[str, Any] = {}
+    if setting_ids:
+        args = [cli, "device", "-a", mac, "setting", "-j"]
+        for sid in setting_ids:
+            args.extend(["-g", sid])
+        rc_v, out_v, _ = run_cmd(args, timeout=6.0)
+        if rc_v == 0:
+            try:
+                parsed = json.loads(out_v)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, list):
+                for entry in parsed:
+                    if isinstance(entry, dict) and "settingId" in entry:
+                        raw_v = entry.get("value")
+                        values[str(entry["settingId"])] = raw_v["value"] if isinstance(raw_v, dict) and "value" in raw_v else raw_v
+            elif isinstance(parsed, dict):
+                values = parsed
+
+    for sec_title, st in iter_settings():
+        sid = str(st["settingId"])
+        stype = str(st.get("type", ""))
+        meta = st.get("setting") if isinstance(st.get("setting"), dict) else {}
+        cur = values.get(sid)
+        label = _humanize_id(sid)
+
+        if stype == "information":
+            val_s = "" if cur is None else str(cur)[:120]
+            if val_s:
+                info.append({"label": label, "value": val_s})
+            if "battery" in sid.lower():
+                m_pct = re.search(r"(\d{1,3})\s*%", val_s)
+                m_frac = re.match(r"^\s*(\d+)\s*/\s*(\d+)\s*$", val_s)
+                pct_part: int | None = None
+                if m_pct:
+                    pct_part = int(m_pct.group(1))
+                elif m_frac and int(m_frac.group(2)) > 0:
+                    pct_part = int(round(100 * int(m_frac.group(1)) / int(m_frac.group(2))))
+                if pct_part is not None:
+                    short_lbl = (
+                        label.replace("Battery Level ", "").replace(" Battery Level", "").replace(" Battery", "").strip()
+                    ) or label
+                    bat_parts.append({"label": short_lbl, "percent": max(0, min(100, pct_part))})
+            continue
+
+        if stype == "toggle":
+            controls.append({
+                "id": f"scq:{mac}:{sid}",
+                "section": sec_title,
+                "type": "toggle",
+                "label": label,
+                "hint": SCQ_HINTS.get(sid, ""),
+                "value": cur if isinstance(cur, bool) else str(cur).lower() == "true",
+                "enabled": True,
+            })
+        elif stype in ("select", "optionalSelect"):
+            raw_opts = meta.get("options") if isinstance(meta.get("options"), list) else []
+            loc_opts = meta.get("localizedOptions") if isinstance(meta.get("localizedOptions"), list) else raw_opts
+            opts = [{"value": str(o), "label": str(lbl)} for o, lbl in zip(raw_opts, loc_opts)]
+            if not opts:
+                continue
+            controls.append({
+                "id": f"scq:{mac}:{sid}",
+                "section": sec_title,
+                "type": "segmented" if len(opts) <= 3 else "select",
+                "label": label,
+                "hint": SCQ_HINTS.get(sid, SCQ_HINTS["touchControls"] if "Press" in sid else ""),
+                "value": "" if cur is None else str(cur),
+                "enabled": True,
+                "options": opts,
+            })
+        elif stype in ("range", "i32Range"):
+            lo = safe_int(meta.get("start", meta.get("min", 0)), 0)
+            hi = safe_int(meta.get("end", meta.get("max", 100)), 100)
+            if hi < lo:
+                lo, hi = hi, lo
+            step = max(1, safe_int(meta.get("step", 1), 1))
+            cur_num = safe_int(cur, lo)
+            controls.append({
+                "id": f"scq:{mac}:{sid}",
+                "section": sec_title,
+                "type": "slider",
+                "label": label,
+                "hint": SCQ_HINTS.get(sid, ""),
+                "min": lo,
+                "max": hi,
+                "step": step,
+                "unit": "",
+                "value": max(lo, min(hi, cur_num)),
+                "enabled": True,
+            })
+    return controls, info, bat_parts
+
+
+def _is_bose(entry: dict[str, Any]) -> bool:
+    n = entry["name"].lower()
+    return BOSE_UUID in entry["uuids"] or "bose" in n or "quietcomfort" in n
+
+
+def _is_soundcore(entry: dict[str, Any]) -> bool:
+    n = entry["name"].lower()
+    return "soundcore" in n and any(
+        w in n for w in ("liberty", "life", "space", "q20", "q30", "q35", "q45", "a30", "a40", "vr p10", "sport")
+    )
+
+
+def ps_bt_batteries() -> dict[str, int]:
+    """Kernel power_supply batteries of BT HID devices, keyed by MAC."""
+    out: dict[str, int] = {}
+    base = SYS_CLASS / "power_supply"
+    if not base.is_dir():
+        return out
+    for p in base.iterdir():
+        mac = find_mac(p.name)
+        cap = read_text(p / "capacity")
+        if mac and cap.isdigit():
+            out[mac] = int(cap)
+    return out
+
+
+def build_bt_device(
+    entry: dict[str, Any],
+    profiles: dict[str, tuple[str, list[dict[str, str]]]],
+    live: bool = False,
+    kernel_bat: dict[str, int] | None = None,
+) -> dict[str, Any]:
+    mac, name, connected = entry["mac"], entry["name"], entry["connected"]
+    pct = entry.get("battery") if connected else None
+    if pct is None and connected and kernel_bat:
+        pct = kernel_bat.get(mac)
+    info: list[dict[str, str]] = [
+        {"label": "Address", "value": mac},
+        {"label": "Status", "value": "Connected" if connected else "Paired (offline)"},
+    ]
+    controls: list[dict[str, Any]] = [{
+        "id": f"bt:toggle:{mac}",
+        "section": "Bluetooth",
+        "type": "action",
+        "label": "Disconnect" if connected else "Connect",
+        "actionId": "bt_disconnect" if connected else "bt_connect",
+        "style": "normal",
+    }]
+    if connected and mac in profiles:
+        active_prof, prof_opts = profiles[mac]
+        if len(prof_opts) > 1:
+            controls.append({
+                "id": f"bt:profile:{mac}",
+                "section": "Audio",
+                "type": "select",
+                "label": "Audio profile",
+                "hint": BT_PROFILE_HINT,
+                "value": active_prof,
+                "enabled": True,
+                "options": prof_opts,
+            })
+
+    parts: list[dict[str, Any]] = []
+    if live:  # vendor CLIs only in detail, never in the overview scan
+        if _is_bose(entry):
+            bc, bi = bose_controls(mac, connected)
+            controls.extend(bc)
+            info.extend(bi)
+        elif _is_soundcore(entry):
+            sc, si, parts = soundcore_controls(mac, connected)
+            controls.extend(sc)
+            info.extend(si)
+
+    controls.append({
+        "id": f"bt:forget:{mac}",
+        "section": "Bluetooth",
+        "type": "action",
+        "label": "Forget device",
+        "actionId": "bt_forget",
+        "style": "danger",
+    })
+    dev: dict[str, Any] = {
+        "id": f"bt:{mac}",
+        "mac": mac,
+        "name": name,
+        "shortName": name,
+        "kind": infer_kind(name, entry.get("icon", "")),
+        "transport": "Bluetooth",
+        "provider": "bluez",
+        "connected": connected,
+        "state": "connected" if connected else "offline",
+        "battery": battery_dict(percent=pct, status="discharging" if pct is not None else "unknown", parts=parts),
+        "info": info,
+        "controls": controls,
+    }
+    return finalize(dev, live)
+
+
+def discover_bluetooth_devices(only_mac: str | None = None, live: bool = False) -> list[dict[str, Any]]:
+    entries = [e for e in bluez_objects() if only_mac is None or e["mac"] == only_mac]
+    if not entries:
+        return []
+    profiles = pipewire_bt_profiles() if any(e["connected"] for e in entries) else {}
+    kernel_bat = ps_bt_batteries()
+    devices: list[dict[str, Any]] = []
+    for entry in entries:
+        try:
+            devices.append(build_bt_device(entry, profiles, live=live, kernel_bat=kernel_bat))
+        except Exception as exc:  # noqa: BLE001
+            log(f"bluetooth device skipped: {one_line(exc)}")
+    return devices
+
+
+# ---------------------------------------------------------------------------
+# Scan / Detail / Set / Action entry points
+# ---------------------------------------------------------------------------
+
+ADAPTERS: dict[str, Callable[[], list[dict[str, Any]]]] = {
+    "logitech": lambda: discover_logitech_devices(),
+    "atk": lambda: discover_atk_devices(),
+    "power_supply": lambda: discover_power_supply_devices(),
+    "bluetooth": lambda: discover_bluetooth_devices(),
+    "upower": lambda: discover_upower_devices(),
+}
+
+
+def run_adapters(adapters: dict[str, Callable[[], list[dict[str, Any]]]] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Run independent discovery backends in parallel; one failing adapter never breaks the scan."""
+    adapters = adapters if adapters is not None else ADAPTERS
+    results: dict[str, list[dict[str, Any]]] = {name: [] for name in adapters}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+        futures = {pool.submit(fn): name for name, fn in adapters.items()}
+        for fut in concurrent.futures.as_completed(futures):
+            name = futures[fut]
+            try:
+                res = fut.result()
+                results[name] = [d for d in res if isinstance(d, dict)] if isinstance(res, list) else []
+            except Exception as exc:  # noqa: BLE001
+                log(f"{name} adapter failed: {type(exc).__name__}: {one_line(exc)}")
+    return results
+
+
+def _fill_battery(target: dict[str, Any], source: dict[str, Any]) -> None:
+    src = source.get("battery") or {}
+    bat = target.get("battery") or {}
+    if bat.get("percent") is None and src.get("percent") is not None:
+        bat["percent"] = src["percent"]
+        if bat.get("status") in (None, "", "unknown"):
+            bat["status"] = src.get("status") or "unknown"
+        target["battery"] = bat
+        target["meta"] = make_meta(target)
+
+
+def merge_devices(groups: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Priority merge + dedupe: Logitech/ATK > BlueZ > power_supply > UPower."""
+    out: list[dict[str, Any]] = []
+    seen_norm: set[str] = set()
+    seen_native: set[str] = set()
+
+    for d in groups.get("logitech", []) + groups.get("atk", []):
+        out.append(d)
+        seen_norm.add(normalize_name(d["name"]))
+
+    bt_all = {d["mac"]: d for d in groups.get("bluetooth", []) if d.get("mac")}
+    bt_shown: dict[str, dict[str, Any]] = {}
+    for d in groups.get("bluetooth", []):
+        norm = normalize_name(d["name"])
+        if not d["connected"] and norm in seen_norm:
+            continue  # same device already shown via Unifying/USB
+        out.append(d)
+        bt_shown[d["mac"]] = d
+        seen_norm.add(norm)
+    bt_by_norm = {normalize_name(d["name"]): d for d in bt_shown.values() if d["connected"]}
+
+    for key in ("power_supply", "upower"):
+        for d in groups.get(key, []):
+            norm = normalize_name(d["name"])
+            native = d.get("_native") or ""
+            mac = d.get("_btMac")
+            if mac and mac in bt_all:
+                if mac in bt_shown:
+                    _fill_battery(bt_shown[mac], d)
+                if native:
+                    seen_native.add(native)
+                continue
+            if norm in bt_by_norm:
+                _fill_battery(bt_by_norm[norm], d)
+                continue
+            if norm in seen_norm or (native and native in seen_native):
+                if native:
+                    seen_native.add(native)
+                continue
+            out.append(d)
+            seen_norm.add(norm)
+            if native:
+                seen_native.add(native)
+    return [public(d) for d in out]
+
+
+def do_scan() -> dict[str, Any]:
+    devices = merge_devices(run_adapters())
+    order = {"connected": 0, "asleep": 1, "offline": 2}
+    devices.sort(key=lambda d: (order.get(d.get("state"), 9), str(d.get("name", "")).lower()))
+    connected_count = sum(1 for d in devices if d.get("state") in ("connected", "asleep") and d.get("connected"))
+    batteries = [d["battery"]["percent"] for d in devices if (d.get("battery") or {}).get("percent") is not None]
+    return {
+        "schemaVersion": 1,
+        "timestamp": int(time.time()),
+        "summary": {
+            "connected": connected_count,
+            "paired": len(devices),
+            "lowBatteryCount": sum(1 for b in batteries if b <= 20),
+            "lowestBattery": min(batteries) if batteries else None,
+        },
+        "devices": devices,
+    }
+
+
+def parse_device_id(device_id: Any) -> tuple[str, str]:
+    """Validate a device id and return (provider_prefix, key)."""
+    if not isinstance(device_id, str) or not SAFE_ID_RE.fullmatch(device_id) or ":" not in device_id:
+        raise UsageError("Invalid device id")
+    prefix, key = device_id.split(":", 1)
+    if prefix == "bt":
+        return prefix, validate_mac(key)
+    if prefix == "atk":
+        return prefix, validate_pid_hex(key)
+    if prefix in ("logitech", "ps", "upower"):
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", key):
+            raise UsageError("Invalid device id")
+        return prefix, key
+    raise UsageError("Unknown device provider")
+
+
+def do_detail(device_id: str) -> dict[str, Any] | None:
+    prefix, key = parse_device_id(device_id)
+    if prefix == "logitech":
+        found = discover_logitech_devices(only_id=f"logitech:{key}", live=True)
+    elif prefix == "atk":
+        found = discover_atk_devices(only_pid=key, full=True)
+    elif prefix == "bt":
+        found = discover_bluetooth_devices(only_mac=key, live=True)
+    elif prefix == "ps":
+        found = discover_power_supply_devices(only_id=f"ps:{key}")
+    else:
+        found = discover_upower_devices(only_id=f"upower:{key}")
+    return public(found[0]) if found else None
+
+
+def _device_result(device_id: str) -> dict[str, Any]:
+    return {"ok": True, "device": do_detail(device_id)}
+
+
+def _solaar_target(key: str) -> str:
+    for item in load_solaar_saved_devices():
+        if logitech_device_id(item) == f"logitech:{key}":
+            return reject_option_like(logitech_match_arg(item), "device")
+    raise UsageError("Logitech device not found")
+
+
+def _solaar_value(setting: str, value: Any) -> str:
+    if setting in LOGI_BOOL_CONTROLS:
+        return "true" if parse_strict_bool(value) else "false"
+    if setting == "dpi":
+        dpi = parse_strict_int(value)
+        if not 100 <= dpi <= 25600:
+            raise UsageError(f"Unsupported DPI: {dpi}")
+        return str(dpi)
+    if setting == "scroll-ratchet":
+        v = str(value)
+        if v not in ("1", "2"):
+            raise UsageError("Wheel mode must be 1 (free-spin) or 2 (ratchet)")
+        return "Free" if v == "1" else "Ratchet"
+    if setting == "smart-shift":
+        n = parse_strict_int(value)
+        if not 0 <= n <= 50:
+            raise UsageError(f"SmartShift out of range: {n}")
+        return str(n)
+    # change-host
+    n = parse_strict_int(value)
+    if n not in (1, 2, 3):
+        raise UsageError(f"Host must be 1, 2 or 3: {n}")
+    return str(n)
+
+
+def _mac_from_control(control_id: str, prefix: str, device_mac: str) -> str:
+    mac = validate_mac(control_id[len(prefix):])
+    if mac != device_mac:
+        raise UsageError("Control does not belong to this device")
+    return mac
+
+
+def do_set(device_id: str, control_id: str, raw_value: str) -> dict[str, Any]:
+    prefix, key = parse_device_id(device_id)
+    if not isinstance(control_id, str) or not control_id or len(control_id) > 160:
+        raise UsageError("Invalid control id")
+    try:
+        value: Any = json.loads(raw_value)
+    except (json.JSONDecodeError, TypeError):
+        value = raw_value
+    if isinstance(value, (dict, list)) or value is None:
+        raise UsageError("Value must be a JSON scalar")
+
+    if control_id.startswith("atk:"):
+        parts = control_id.split(":")
+        if len(parts) != 3 or prefix != "atk":
+            raise UsageError(f"Invalid ATK control: {control_id}"[:120])
+        _, pid_hex, setting = parts
+        pid = validate_pid_hex(pid_hex)
+        if pid != key:
+            raise UsageError("Control does not belong to this device")
+        ok, err = atk_v2_write(pid, setting, value)
+        if not ok:
+            return {"ok": False, "error": err or "ATK command failed"}
+        return _device_result(device_id)
+
+    if control_id.startswith(("solaar:", "solaar-map:")):
+        if prefix != "logitech":
+            raise UsageError("Control does not belong to this device")
+        if not shutil.which("solaar"):
+            return {"ok": False, "error": "solaar is not installed"}
+        target = _solaar_target(key)
+        if control_id.startswith("solaar-map:"):
+            parts = control_id.split(":")
+            if len(parts) != 3 or parts[1] != "disable-keyboard-keys" or parts[2] not in LOGI_DISABLE_KEY_LABELS:
+                raise UsageError(f"Unsupported solaar key: {control_id}"[:120])
+            vstr = "true" if parse_strict_bool(value) else "false"
+            args = ["solaar", "config", target, parts[1], parts[2], vstr]
+        else:
+            setting = control_id.split(":", 1)[1]
+            if setting not in LOGI_ALLOWED_SETTINGS:
+                raise UsageError(f"Unsupported solaar setting: {setting}"[:120])
+            args = ["solaar", "config", target, setting, _solaar_value(setting, value)]
+        rc, out, err = run_cmd(args, timeout=8.0)
+        if rc != 0:
+            return {"ok": False, "error": one_line(err or out) or "solaar command failed"}
+        return _device_result(device_id)
+
+    if control_id.startswith("bt:profile:"):
+        if prefix != "bt":
+            raise UsageError("Control does not belong to this device")
+        mac = _mac_from_control(control_id, "bt:profile:", key)
+        profile = reject_option_like(value, "profile")
+        if not PROFILE_RE.fullmatch(profile):
+            raise UsageError("Invalid profile")
+        available = {o["value"] for o in pipewire_bt_profiles().get(mac, ("", []))[1]}
+        if profile not in available:
+            raise UsageError(f"Profile not available: {profile}"[:120])
+        card = f"bluez_card.{mac.replace(':', '_')}"
+        rc, out, err = run_cmd(["pactl", "--", "set-card-profile", card, profile], timeout=3.0)
+        if rc != 0:
+            return {"ok": False, "error": one_line(err or out) or "failed to switch profile"}
+        return _device_result(device_id)
+
+    if control_id == "bose:anc":
+        if prefix != "bt":
+            raise UsageError("Control does not belong to this device")
+        level = reject_option_like(value, "ANC level").lower()
+        if level not in BOSE_ANC_LEVELS:
+            raise UsageError("ANC level must be off, low or high")
+        if shutil.which("based-connect"):
+            rc, out, err = run_cmd(["based-connect", f"--noise-cancelling={level}", "--", key], timeout=4.0)
+        elif shutil.which("bosectl"):
+            rc, out, err = run_cmd(["bosectl", "anr", level], timeout=4.0)
+        else:
+            return {"ok": False, "error": "Install based-connect or bosectl"}
+        if rc != 0:
+            return {"ok": False, "error": one_line(err or out) or "Bose command failed"}
+        return _device_result(device_id)
+
+    if control_id.startswith("scq:"):
+        if prefix != "bt":
+            raise UsageError("Control does not belong to this device")
+        parts = control_id.split(":", 1)[1]
+        mac_part, _, setting_id = parts.rpartition(":")
+        mac = validate_mac(mac_part)
+        if mac != key:
+            raise UsageError("Control does not belong to this device")
+        if not SCQ_SETTING_RE.fullmatch(setting_id):
+            raise UsageError("Invalid Soundcore setting")
+        if isinstance(value, bool):
+            vstr = "true" if value else "false"
+        elif isinstance(value, int) and not isinstance(value, bool):
+            vstr = str(value)
+        else:
+            vstr = reject_option_like(value, "Soundcore value")
+        if not SCQ_VALUE_RE.fullmatch(vstr):
+            raise UsageError("Invalid Soundcore value")
+        cli = openscq30_cli()
+        if not cli:
+            return {"ok": False, "error": "OpenSCQ30 not installed"}
+        rc, out, err = run_cmd([cli, "device", "-a", mac, "setting", "-s", f"{setting_id}={vstr}"], timeout=5.0)
+        if rc != 0:
+            return {"ok": False, "error": one_line(err or out) or "OpenSCQ30 command failed"}
+        return _device_result(device_id)
+
+    raise UsageError(f"Unsupported control: {control_id}"[:120])
+
+
+def do_action(device_id: str, action_id: str) -> dict[str, Any]:
+    if action_id not in ACTION_IDS:
+        raise UsageError(f"Unsupported action: {action_id}"[:120])
+    prefix, mac = parse_device_id(device_id)
+    if prefix != "bt":
+        raise UsageError("Not a Bluetooth device")
+
+    if action_id == "scq_pair":
+        cli = openscq30_cli()
+        if not cli:
+            return {"ok": False, "error": "OpenSCQ30 not installed"}
+        entry = next((e for e in bluez_objects() if e["mac"] == mac), None)
+        if entry is None:
+            return {"ok": False, "error": "Device not found"}
+        ok, err = openscq30_pair(cli, mac, entry["name"])
+        if not ok:
+            return {"ok": False, "error": err}
+        return _device_result(device_id)
+
+    cmd = {"bt_connect": "connect", "bt_disconnect": "disconnect", "bt_forget": "remove"}[action_id]
+    rc, out, err = run_cmd(["bluetoothctl", cmd, mac], timeout=10.0)
+    if rc != 0:
+        return {"ok": False, "error": one_line(err or out) or f"bluetoothctl {cmd} failed"}
+    if action_id == "bt_forget":
+        return {"ok": True, "removedId": device_id}
+    return _device_result(device_id)
+
+
+def _dispatch(argv: list[str]) -> tuple[dict[str, Any], int]:
+    cmd = argv[0] if argv else "scan"
+    args = argv[1:]
+    if cmd in ("-h", "--help", "help"):
+        return {"ok": True, "usage": USAGE}, 0
+    if cmd == "scan" and not args:
+        return do_scan(), 0
+    if cmd == "detail" and len(args) == 1:
+        dev = do_detail(args[0])
+        if dev is None:
+            return {"ok": False, "error": "Device not found"}, 1
+        return {"ok": True, "device": dev}, 0
+    if cmd == "set" and len(args) == 3:
+        res = do_set(*args)
+        return res, 0 if res.get("ok") else 1
+    if cmd == "action" and len(args) in (2, 3):  # optional trailing arg is ignored
+        res = do_action(args[0], args[1])
+        return res, 0 if res.get("ok") else 1
+    raise UsageError(USAGE)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        payload, code = _dispatch(argv)
+    except UsageError as exc:
+        payload, code = {"ok": False, "error": one_line(exc) or "Invalid arguments"}, 2
+    except Exception as exc:  # noqa: BLE001 - always emit clean JSON
+        log(f"unhandled {type(exc).__name__}: {one_line(exc)}")
+        payload, code = {"ok": False, "error": one_line(f"{type(exc).__name__}: {exc}")}, 1
+    try:
+        out = json.dumps(payload, separators=(",", ":"), default=str)
+    except (TypeError, ValueError) as exc:
+        out, code = json.dumps({"ok": False, "error": one_line(f"encode error: {exc}")}), 1
+    sys.stdout.write(out + "\n")
+    sys.stdout.flush()
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
