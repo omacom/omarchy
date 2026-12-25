@@ -7,7 +7,7 @@
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
-    "[contenteditable=true]", "[tabindex]:not([tabindex='-1'])",
+    "[contenteditable=true]", "[tabindex]:not([tabindex='-1'])", ".pac-item",  // an address that Google Places offers
     ...["button", "link", "checkbox", "radio", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option",
         "switch", "combobox", "textbox", "searchbox", "slider", "spinbutton", "treeitem"].map(r => `[role=${r}]`),
   ].join(",")
@@ -18,7 +18,23 @@
   // As omarchy computer tells a secret field by its label: the page's markup alone often does not say.
   const SECRET_WORDS = /pass(word|wd|phrase|code|key)|\bpin\b|secret|\botp\b|one.time|verification code|auth\w* code|card number|security code|\bcvc\b|\bcvv\b/i
 
-  const clean = text => (text || "").replace(/\s+/g, " ").trim()
+  // The page in a frame of the same site, which is worked in as part of the one around it. Another site's is out of reach.
+  const inside = el => {
+    if (!/^i?frame$/i.test(el.tagName)) return null
+    try { return el.contentDocument?.body ? el.contentDocument : null } catch { return null }
+  }
+  // Where a frame's own corner stands on the page.
+  const corner = doc => {
+    let x = 0, y = 0
+    for (let frame = doc.defaultView?.frameElement; frame; frame = frame.ownerDocument.defaultView?.frameElement) {
+      const r = frame.getBoundingClientRect()
+      x += r.left + frame.clientLeft
+      y += r.top + frame.clientTop
+    }
+    return { x, y }
+  }
+
+  const clean = text => (text || "").replace(/[\s\u200b\ufeff]+/g, " ").trim()
   const cut = (text, n = 80) => text.length > n ? text.slice(0, n - 1) + "…" : text
   const tag = el => el.tagName.toLowerCase()
 
@@ -34,6 +50,9 @@
     if (el.isContentEditable) return "textbox"
     return "control"
   }
+
+  // How a field with a picker of the browser's own is written, whatever it looks like on the page.
+  const WRITTEN = { date: "yyyy-mm-dd", time: "hh:mm", month: "yyyy-mm", week: "yyyy-Www", "datetime-local": "yyyy-mm-ddThh:mm" }
 
   // Takes typed text: not a checkbox, a slider, a file or a button, however it is styled.
   const NOT_TYPED = ["checkbox", "radio", "range", "color", "file", "submit", "button", "reset", "image", "hidden"]
@@ -59,6 +78,24 @@
   const labelText = label => [...label.childNodes].map(n => n.nodeType !== 1 ? n.textContent
     : n.matches("input, select, textarea, button") ? "" : n.innerText).join(" ")
 
+  // The label drawn beside a field that its page has not tied to it, where there is no other field it could be for.
+  const beside = el => {
+    if (!el.matches("input, select, textarea, [contenteditable], [role=combobox], [role=textbox]") || el.labels?.length) return ""
+    for (let up = el.parentElement, n = 0; up && n < 5; up = up.parentElement, n++) {
+      if (up.querySelectorAll("input:not([type=hidden]), select, textarea, [contenteditable=true]").length > 1) return ""
+      const labels = [...up.querySelectorAll("label")]
+      if (labels.length) return labels.length === 1 && !labels[0].htmlFor ? labelText(labels[0]) : ""
+    }
+    return ""
+  }
+
+  // The words a page puts into a component's own button or box, which stand in the page and not in the component.
+  const slotted = el => {
+    if (!(el.getRootNode() instanceof ShadowRoot)) return ""
+    const slots = [el, ...(el.labels || [])].flatMap(e => [...e.querySelectorAll("slot")])
+    return slots.flatMap(slot => slot.assignedNodes({ flatten: true })).map(n => n.nodeType === 3 ? n.textContent : n.innerText || "").join(" ")
+  }
+
   const name = el => {
     const tried = [
       () => el.getAttribute("aria-label"),
@@ -66,14 +103,21 @@
       () => el.labels && [...el.labels].map(labelText).join(" "),
       () => tag(el) === "input" && ["submit", "button", "reset"].includes(el.type) ? el.value : "",
       () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText,
+      () => slotted(el),
       () => el.querySelector?.("img[alt]")?.alt,
-      () => el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("alt") || el.getAttribute("name"),
+      () => beside(el),
+      () => el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("alt"),
+      () => el.matches("input[type=checkbox], input[type=radio]") && el.nextSibling?.nodeType === 3 ? el.nextSibling.textContent : "",
+      () => el.matches("input, select, textarea") && el.closest("td, [role=gridcell], [role=cell]")?.querySelectorAll("input:not([type=hidden]), select, textarea").length === 1 ? cell(el).join(", ") : "",
+      () => el.getAttribute("name"),
     ]
+    let sign = ""
     for (const get of tried) {
       const text = clean(get())
-      if (text) return cut(text)
+      if (/[\p{L}\p{N}]/u.test(text)) return cut(text)
+      sign = sign || text  // a mere ✎, where nothing says it in words
     }
-    return cut(clean(unlabelled(el)))
+    return cut(clean(unlabelled(el)) || sign)
   }
 
   // What a control is called that its page gives no name to: an icon's own title, a field's id, and of a box to tick,
@@ -91,15 +135,28 @@
     return ""
   }
 
+  // Where a cell of a table stands: its row's first words and its column's.
+  const cell = el => {
+    const at = el.closest("td, [role=gridcell], [role=cell]"), line = at?.closest("tr, [role=row]"), table = line?.closest("table, [role=grid], [role=table]")
+    if (!table) return []
+    const index = [...line.children].indexOf(at), top = table.querySelector("tr, [role=row]")
+    return [index > 0 && line.children[0].innerText, top !== line && top.children.length === line.children.length && top.children[index]?.innerText]
+      .map(text => clean(text || "")).filter(text => text && text.length <= 40)
+  }
+
   // Which row a control is of, where others have its name: the most of the page around it that holds none of them, by its
   // heading, its link or its first words. The twins before and after it in the page are the nearest.
-  const row = (el, twins) => {
+  const row = (el, twins, common, more = 1) => {
+    if (twins.some(twin => twin.closest("tr, [role=row]") === el.closest("tr, [role=row]"))) {
+      const stands = cell(el)
+      if (stands.length) return cut(stands.join(", "), 60).replace(/\|/g, "/")
+    }
     let around = null
-    for (let up = el.parentElement; up && up !== document.body && !twins.some(twin => up.contains(twin)); up = up.parentElement) around = up
+    for (let up = el.parentElement; up && up !== el.ownerDocument.body && !twins.some(twin => up.contains(twin)); up = up.parentElement) around = up
     if (!around) return ""
     const own = name(el), first = [...around.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], th, a[href]")].map(e => clean(e.innerText))
-    const said = [...first, ...(around.innerText || "").split("\n").map(clean)].find(text => text && text !== own && /[\p{L}\p{N}]/u.test(text))
-    return said ? cut(said, 60).replace(/\|/g, "/") : ""
+    const said = [...first, ...(around.innerText || "").split(/[\n\t]/).map(clean)].filter(text => text && text !== own && !(own.endsWith("…") && text.startsWith(own.slice(0, -1))) && !common.has(text) && /[\p{L}\p{N}]/u.test(text))
+    return cut([...new Set(said)].slice(0, more).join(", "), 60 * more).replace(/\|/g, "/")
   }
 
   const value = el => {
@@ -114,7 +171,7 @@
 
   const active = () => {
     let a = document.activeElement
-    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement
+    for (let next = a; next; next = a?.shadowRoot?.activeElement || a && inside(a)?.activeElement) a = next
     return a
   }
 
@@ -141,6 +198,7 @@
     if (expanded === "false") s.push("collapsed")
     if (el.getAttribute("aria-selected") === "true") s.push("selected")
     if (typed(el) && !el.readOnly && !disabled) s.push("editable")
+    if (tag(el) === "input" && WRITTEN[el.type]) s.push(WRITTEN[el.type])
     if (secret(el)) s.push("secret")
     if (newsletter(el)) s.push("newsletter")
     return s
@@ -151,9 +209,13 @@
     if (r.width < 1 || r.height < 1) return null
     const style = getComputedStyle(el)
     if (style.visibility === "hidden" || style.display === "none") return null
+    // In a part that is faded out until its turn comes, and is said to be hidden.
+    if (el.closest("[aria-hidden=true]") && !el.parentElement?.checkVisibility({ opacityProperty: true })) return null
     // A box to tick is often drawn by something else under it, and is itself see-through but there to press.
-    if (Number(style.opacity) === 0 && !(r.width > 7 && r.height > 7 && el.matches("input[type=checkbox], input[type=radio]") && !el.labels.length)) return null
-    return r
+    if (Number(style.opacity) === 0 && !el.matches("input[role=combobox]") && !(r.width > 7 && r.height > 7 && el.matches("input[type=checkbox], input[type=radio]") && !el.labels.length)) return null
+    if (el.ownerDocument === document) return r
+    const { x, y } = corner(el.ownerDocument)
+    return new DOMRect(r.x + x, r.y + y, r.width, r.height)
   }
 
   // What stands on the page for a control: itself, or the label drawn in place of a check box or radio button that is
@@ -166,9 +228,21 @@
 
   function* controls(root) {
     for (const el of root.querySelectorAll("*")) {
-      if (el.matches(CONTROLS)) yield el
+      if (el.matches(CONTROLS) || pressable(el)) yield el
       if (el.shadowRoot) yield* controls(el.shadowRoot)
+      else if (inside(el) && box(el)) yield* controls(inside(el))
     }
+  }
+
+  // Something its page made to be pressed without saying so, as many a ✕ is: it takes the press by itself, or turns the
+  // pointer into a hand where what is around it does not. Not what only holds controls, or is held by one.
+  const pressable = el => {
+    if (/^(html|body|main|form|label|svg|script|style|option|iframe)$/i.test(el.tagName) || el.ownerSVGElement || el.childElementCount > 8) return false
+    if (el.getAttribute("role") === "gridcell") return !el.querySelector(CONTROLS) && !!clean(el.innerText)
+    const own = el.hasAttribute("onclick")
+    if (!own && (getComputedStyle(el).cursor !== "pointer" || el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer")) return false
+    const said = clean(el.innerText)
+    return said.length > 0 && said.length <= 120 && !el.closest(`${CONTROLS}, label`) && !el.querySelector(CONTROLS)
   }
 
   const number = el => {
@@ -187,6 +261,7 @@
     if (v !== undefined) e.value = v
     const s = states(el)
     if (s.length) e.states = s
+    if (s.includes("editable") && (el.hasAttribute("aria-autocomplete") || el.getAttribute("autocomplete") === "off")) e.suggests = true
     return e
   }
 
@@ -195,18 +270,53 @@
     return el && el.isConnected ? el : null
   }
 
-  const at = (x, y) => {
-    let hit = document.elementFromPoint(x, y)
+  const at = (x, y, doc = document) => {
+    let hit = doc.elementFromPoint(x, y)
     while (hit && hit.shadowRoot) {
       const inner = hit.shadowRoot.elementFromPoint(x, y)
       if (!inner || inner === hit) break
       hit = inner
     }
-    return hit
+    if (!hit || !inside(hit)) return hit
+    const r = hit.getBoundingClientRect()
+    return at(x - r.left - hit.clientLeft, y - r.top - hit.clientTop, inside(hit)) || hit
+  }
+
+  // Where the page is empty, to press as a person does to put away a calendar or a menu that floats over it. Not for a
+  // dialog or a banner, which wants an answer.
+  const aside = hit => {
+    let float = hit
+    while (float && getComputedStyle(float).position !== "absolute") float = float.parentElement
+    if (!float || hit.closest(DIALOG) || hit.ownerDocument !== document) return null
+    for (let y = 4; y < innerHeight; y += 24)
+      for (const x of [4, innerWidth - 24, innerWidth / 2]) {
+        const under = document.elementFromPoint(x, y)
+        if (under === document.body || under === document.documentElement) return { x, y }
+      }
+    return null
+  }
+
+  // Scroll to a control, but not what the page keeps from scrolling, unless that is the only way: in one that shows its
+  // parts one at a time, another would come to stand over it.
+  const bring = el => {
+    const kept = []
+    for (let up = el.parentElement; up && up !== up.ownerDocument.body; up = up.parentElement)
+      if (up.scrollHeight > up.clientHeight && getComputedStyle(up).overflowY === "hidden") kept.push([up, up.scrollTop])
+    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+    // What stands still in a frame is not brought along by the page around the frame.
+    const r = el.ownerDocument !== document && box(el), y = r && r.top + r.height / 2
+    if (r && (y < 0 || y >= innerHeight)) scrollBy({ top: y - innerHeight / 2, behavior: "instant" })
+    for (const [up, was] of kept) {
+      const now = up.scrollTop
+      if (now === was) continue
+      up.scrollTop = was
+      const r = el.getBoundingClientRect(), around = up.getBoundingClientRect(), y = r.top + r.height / 2
+      if (y < around.top || y > around.bottom) up.scrollTop = now
+    }
   }
 
   const within = (node, el) => {
-    for (let n = node; n; n = n.parentElement || n.getRootNode()?.host) if (n === el) return true
+    for (let n = node; n; n = n.parentElement || n.getRootNode()?.host || (n.ownerDocument !== document && n.ownerDocument.defaultView?.frameElement)) if (n === el) return true
     return false
   }
 
@@ -321,6 +431,8 @@
         // Off the page's start, where no scrolling reaches, and hidden from screen readers too: a field nobody is meant
         // to fill in, which has a form thrown away when it is.
         if ((r.right + scrollX <= 0 || r.bottom + scrollY <= 0) && el.closest("[aria-hidden=true]")) continue
+        // The field that a drawn list or box keeps its choice in, kept from screen readers and the keyboard alike.
+        if (el.tabIndex < 0 && el.getAttribute("aria-hidden") === "true" && el.matches("input, select")) continue
         const e = { role: role(el), name: name(el) }
         if (!e.name && e.role === "control") continue
         // A control inside one with the same name, such as a button inside a link, is listed once.
@@ -346,8 +458,21 @@
       if (whole) {
         const alike = new Map()
         for (const e of every) alike.set(`${e.role}\n${e.name}`, [...(alike.get(`${e.role}\n${e.name}`) || []), e.el])
+        const common = new Set([...alike].filter(([, twins]) => twins.length > 1).map(([said]) => said.split("\n")[1]))  // in every row
         for (const twins of alike.values())
-          if (twins.length > 1) twins.forEach((el, n) => rows.set(el, row(el, [twins[n - 1], twins[n + 1]].filter(Boolean))))
+          // Links to one place, as in a menu and again at the foot of the page, need no telling apart.
+          if (twins.length > 1 && !twins.every(el => el.href && el.href === twins[0].href && el.href.split("#")[0] !== location.href.split("#")[0])) {
+            // The lines of a table to fill in have nothing to tell them apart by but which they are.
+            const lines = twins.map(el => typed(el) && el.closest("tr, [role=row]"))
+            if (lines.every(line => line && line.children[0]?.querySelector("input, textarea")) && new Set(lines).size === twins.length) {
+              twins.forEach((el, n) => rows.set(el, `line ${n + 1}`))
+              continue
+            }
+            const beside = n => [twins[n - 1], twins[n + 1]].filter(Boolean), at = twins.map((el, n) => row(el, beside(n), common))
+            // Two people of one name are told apart by what else their rows say.
+            const again = said => at.indexOf(said) !== at.lastIndexOf(said)
+            twins.forEach((el, n) => { if (at[n] && again(at[n])) rows.set(el, row(el, beside(n), common, 3)); else rows.set(el, at[n]) })
+          }
         // Found by the row it is in too, as the Delete beside what is looked for.
         if (wanted) out.push(...rest.filter(([el]) => rows.get(el)?.toLowerCase().includes(wanted)))
       }
@@ -391,13 +516,14 @@
         return { changed: { was: { role, name }, now } }
       }
       const spot = stand(el)
-      if (scroll) spot.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+      if (scroll) bring(spot)
       const whole = box(spot)
       if (!whole) return { hidden: true, control: describe(el) }
       // A link wrapped over two lines has a box whose middle is between them: aim at its first line.
       const lines = [...spot.getClientRects()].filter(q => q.width >= 1 && q.height >= 1)
       const r = lines.length > 1 ? lines[0] : whole
-      const x = r.left + r.width / 2, y = r.top + r.height / 2
+      const off = lines.length > 1 ? corner(spot.ownerDocument) : { x: 0, y: 0 }
+      const x = off.x + r.left + r.width / 2, y = off.y + r.top + r.height / 2
       if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return { offscreen: true, control: describe(el) }
       const hit = at(x, y)
       if (!hit) return { offscreen: true, control: describe(el) }
@@ -406,17 +532,27 @@
       if (within(hit, el) && inner && inner !== el && within(inner, el) && name(inner) !== name(el))
         return { covered: describe(inner), control: describe(el) }
       const drawn = el.matches("input[type=checkbox], input[type=radio]") && [...el.labels].some(label => within(hit, label)) && (!inner || inner === el)
-      if (!within(hit, el) && !drawn) {
+      // The words of a component's button stand in the page, so they are around it and not in it.
+      const worded = within(hit, el.getRootNode().host) && !!el.querySelector("slot")
+      if (!within(hit, el) && !drawn && !worded) {
         // Something around it takes the press, as when it ignores the pointer or is clipped: never pressed.
         if (within(el, hit)) return { unpressable: true, control: describe(el) }
-        const over = hit.closest(CONTROLS)
+        let over = hit
+        while (over && !over.matches(CONTROLS) && !pressable(over)) over = over.parentElement
         // A picture and its caption that are one link twice, the one laid over the other.
         if (over?.matches("a[href]") && over.href === el.href && name(over) === name(el)) return { x, y, control: describe(el) }
         // Or a form's button drawn twice.
         if (over?.form && over.form === el.form && over.type === "submit" && el.type === "submit" && name(over) === name(el)) return { x, y, control: describe(el) }
-        return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, control: describe(el) }
+        return { covered: over ? describe(over) : { role: role(hit), name: cut(clean(hit.innerText)) || tag(hit) }, aside: aside(hit), control: describe(el) }
       }
       return { x, y, control: describe(el) }
+    },
+
+    // Once a control has come to where the page is moving it.
+    still: n => {
+      const moving = []
+      for (let up = element(n); up; up = up.parentElement || up.getRootNode().host) moving.push(...up.getAnimations().filter(a => a.playState === "running" && a.effect?.getComputedTiming().endTime < 1000))
+      return Promise.race([Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 1000))]).then(() => moving.length)
     },
 
     // Where a link goes, on this site and in this tab.
@@ -472,6 +608,23 @@
       return true
     },
 
+    // Such a field, or a slider, is set at once: what is typed there goes to its parts. Says what it takes when it is not that.
+    set: (n, text) => {
+      const el = element(n)
+      if (!el || tag(el) !== "input" || !(WRITTEN[el.type] || el.type === "range") || el.readOnly || el.matches(":disabled")) return null
+      const was = el.value, put = value => Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLInputElement.prototype, "value").set.call(el, value)
+      put(text)
+      if (el.type === "range" ? Number(text) !== Number(el.value) || !clean(text) : text && !el.value) {
+        const takes = el.type === "range" ? `a number from ${el.min || 0} to ${el.max || 100}${el.step > 1 ? ` in steps of ${el.step}` : ""}` : WRITTEN[el.type]
+        put(was)
+        return { takes }
+      }
+      el.focus({ preventScroll: true })
+      el.dispatchEvent(new Event("input", { bubbles: true }))
+      el.dispatchEvent(new Event("change", { bubbles: true }))
+      return true
+    },
+
     value: n => {
       const el = element(n)
       return el ? (secret(el) ? null : (["input", "textarea", "select"].includes(tag(el)) ? el.value : el.innerText)) : null
@@ -489,6 +642,40 @@
       return !!el && tag(el) === "input" && el.type === "password"
         && !/current-password|one-time-code|cc-/.test(el.getAttribute("autocomplete") || "")
     },
+    longest: n => element(n)?.maxLength ?? -1,
+
+    active,
+
+    // Where a slider that the page draws itself stands, and between what.
+    slider: n => {
+      const el = element(n)
+      if (!el || el.getAttribute("role") !== "slider" || !el.hasAttribute("aria-valuenow")) return null
+      return { now: Number(el.getAttribute("aria-valuenow")), least: Number(el.getAttribute("aria-valuemin") || 0), most: Number(el.getAttribute("aria-valuemax") || 100) }
+    },
+
+    // On to the end of the page, where some load more. How far that is, or that a list on it which is scrolled by itself
+    // went on by what it shows at once, as some hold no more than that.
+    onward: () => {
+      const lists = [...document.querySelectorAll("*")].filter(el => el.scrollHeight > el.clientHeight + 50 && el.clientHeight > 100 && el !== document.documentElement && el !== document.body
+        && /auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollTop + el.clientHeight < el.scrollHeight - 2 && el.querySelectorAll(CONTROLS).length > 2)
+      const list = lists.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]
+      if (list) {
+        list.scrollTop += list.clientHeight * 0.9
+        return new Promise(r => setTimeout(() => r(true), 80))
+      }
+      const end = document.documentElement.scrollHeight
+      scrollTo({ top: end, behavior: "instant" })
+      const last = [...controls(document)].filter(box).at(-1)
+      last?.scrollIntoView({ block: "end", behavior: "instant" })
+      return end
+    },
+
+    // The field that kept a form from being sent, and why, which the browser tells only in a bubble of its own.
+    refused: () => {
+      const el = active()
+      if (!el?.form || el.form.noValidate || el.validity?.valid !== false || secret(el)) return null
+      return { name: name(el), why: clean([el.validationMessage, el.validity.patternMismatch && el.title].filter(Boolean).join(" ")) }
+    },
 
     focused: n => {
       const el = element(n)
@@ -500,13 +687,15 @@
       // innerText leaves out shadow roots, so only the document's own editable text needs masking.
       const said = el => {
         let text = squash(el?.innerText || "")
-        for (const field of document.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
+        for (const field of (el?.ownerDocument || document).querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
           const held = squash(field.innerText || "")
           if (held && secret(field)) text = text.split(held).join("••••")
         }
         return text
       }
       let text = said(document.body)
+      const framed = doc => [...doc.querySelectorAll("iframe, frame")].filter(el => inside(el) && box(el)).flatMap(el => [said(inside(el).body), ...framed(inside(el))])
+      for (const more of framed(document)) if (more) text += `\n\n${more}`
       const total = text.length
       // Of a page too long to tell, what it is about comes first, not the menus above it.
       const about = total > limit ? said(document.querySelector("main, [role=main]")) : ""

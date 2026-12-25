@@ -362,7 +362,7 @@ html = """<title>Shop</title><form action="about:blank"><label>Search <input id=
 <label>Dialog field <input id=df oninput="confirm('Typed?')"></label>
 <button onclick="document.getElementById('t').textContent='Confirm purchase'">Rename</button><button id=t>Cancel</button>
 <div style="position:fixed;top:0;right:0;width:260px"><label>Photo <input type=file id=photo></label>
-<button onclick="document.getElementById('photo').click()">Upload</button><iframe srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
+<button onclick="document.getElementById('photo').click()">Upload</button><iframe sandbox srcdoc="<input type=password autofocus>" style="height:30px"></iframe>
 <button onclick="document.querySelector('iframe').focus()">Into frame</button>
 <button onclick="setTimeout(() => document.getElementById('photo').click(), 400)">Upload later</button>
 <span id=closed></span><button onclick="window.hiddenPassword.focus()">Into component</button></div>
@@ -1399,6 +1399,93 @@ pilot, _ = told("<button onclick=\"document.title = confirm('Leave the list?') ?
 assert 'press "Cancel"' in pilot._do(pilot._parse('press "Leave"'))[0]
 pilot._do(pilot._parse('press "Cancel"'))
 assert run("read")["title"] == "stayed" and not pilot.dialog
+
+# A frame of the same site is worked in as the page around it is, and a password in it is as safe.
+html("""<div style="height:1500px"></div><iframe srcdoc="<div style='height:300px'></div><button onclick='parent.document.title=&quot;In&quot;'>Inside</button><input type=password aria-label=Code>" style="height:400px"></iframe>""")
+run("press", "Inside")
+assert run("read")["title"] == "In"
+try:
+  run("press", "Code", "--text", "1234")
+  raise AssertionError("a password in a frame must not be filled in")
+except ComputerError as error:
+  assert "password" in str(error), error
+
+# A field with a picker of the browser's own is written in its own form, and says which when it is not.
+html("""<label>Day <input type=date id=d onchange="document.title = this.value"></label>""")
+run("press", "Day", "--text", "2027-03-14")
+assert run("read")["title"] == "2027-03-14"
+try:
+  run("press", "Day", "--text", "14 March")
+  raise AssertionError("a date the field does not take must not pass")
+except ComputerError as error:
+  assert "yyyy-mm-dd" in str(error) and run("controls")["controls"][0]["value"] == "2027-03-14", error
+
+# What only looks like a button is one. What holds buttons, or is a word in one, is not.
+html("""<div style="cursor:pointer"><button>Real <span onclick="1">word</span></button></div><span style="cursor:pointer" onclick="document.title='Shut'">x</span><p>Plain</p>""")
+assert [c["name"] for c in run("controls")["controls"]] == ["Real word", "x"], run("controls")["controls"]
+run("press", "x")
+assert run("read")["title"] == "Shut"
+
+# A calendar left open over a button is put away as a person does, by pressing beside it. A dialog is not.
+FLOAT = """<body style="height:600px"><button style="margin:80px" onclick="document.title='Saved'">Save</button>
+<div id=f %s style="position:absolute;top:60px;left:60px;width:300px;height:90px;background:#ddd">March</div><script>onmousedown = e => f.contains(e.target) || f.remove()</script>"""
+html(FLOAT % "")
+run("press", "Save")
+assert run("read")["title"] == "Saved"
+html(FLOAT % "role=dialog")
+try:
+  run("press", "Save")
+  raise AssertionError("a dialog must be answered, not pressed past")
+except ComputerError as error:
+  assert "covered" in str(error), error
+
+# A list the page draws itself is chosen from in one step.
+pilot, _ = told("""<div role=combobox tabindex=0 aria-label=Currency aria-expanded=false onclick="this.setAttribute('aria-expanded', 'true'); setTimeout(() => l.hidden = false, 100)">DKK</div>
+<ul role=listbox id=l hidden>""" + "".join(f"<li role=option onclick=\"document.title='{o}'\">{o}</li>" for o in ("DKK", "EUR", "GBP")) + "</ul>")
+pilot._do(pilot._parse('choose "Currency" = "EUR"'))
+assert run("read")["title"] == "EUR"
+
+# A slider drawn by the page is brought to a number, a cell is written in, and a field that empties itself is told of.
+pilot, _ = told("""<div role=slider tabindex=0 aria-label=Months aria-valuenow=24 aria-valuemin=6 aria-valuemax=60 onkeydown="this.setAttribute('aria-valuenow', +this.getAttribute('aria-valuenow') + (event.key == 'ArrowRight' ? 6 : -6))">o</div>
+<div role=grid><div role=row><div role=gridcell tabindex=-1 onclick="this.focus()" onkeydown="if (event.key == 'Enter' && !this.querySelector('input')) { this.innerHTML = '<input onkeydown=&quot;if (event.key == \\'Enter\\') { event.stopPropagation(); document.title = this.value }&quot;>'; this.firstChild.focus() }">11</div></div></div>
+<input aria-label=Town onblur="this.value = ''"><input aria-label=Zip>""")
+pilot._do(pilot._parse('fill "Months" = "48"'))
+pilot._do(pilot._parse('fill "11" = "14"'))
+assert run("read")["title"] == "14"
+try:
+  pilot._do(pilot._parse('fill "Months" = "50"'))
+  raise AssertionError("a slider that has no such place must say so")
+except ComputerError as error:
+  assert "stands at" in str(error), error
+pilot._do(pilot._parse('fill "Town" = "Dundee"'))
+assert "is empty again" in pilot._do(pilot._parse('fill "Zip" = "DD1"'))[0]
+# What a list loads only as it is scrolled is found too.
+pilot, _ = told("""<div id=l></div><script>let n = 0; const more = () => { for (let i = 0; i < 40; i++) l.insertAdjacentHTML('beforeend', `<p><a href=/j${++n}>Job ${n}</a></p>`) }; more()
+onscroll = () => { if (n < 200 && scrollY + innerHeight > document.documentElement.scrollHeight - 50) setTimeout(more, 200) }</script>""")
+assert '"Job 150"' in pilot._do(pilot._parse('find "Job 150"'))[0]
+
+# So is what a list holds that is scrolled by itself and draws only what it shows.
+pilot, _ = told("""<div id=v style="height:200px;overflow:auto"><div id=s style="height:8000px;position:relative"></div></div><script>
+const draw = () => { const a = Math.floor(v.scrollTop / 40); s.innerHTML = [...Array(6)].map((_, i) => `<a style="position:absolute;top:${(a + i) * 40}px" href=/r${a + i}>Row ${a + i}</a>`).join('') }; v.onscroll = draw; draw()</script>""")
+assert '"Row 60"' in pilot._do(pilot._parse('find "Row 60"'))[0]
+# A box that the page draws anew when it is ticked is still that box.
+pilot, _ = told("""<div id=b></div><script>let on = false; const draw = () => { b.innerHTML = `<label><input type=checkbox ${on ? 'checked' : ''}>In stock</label>`; b.querySelector('input').onchange = () => { on = !on; draw() } }; draw()</script>""")
+assert "is on" in pilot._do(pilot._parse('check "In stock" on'))[0]
+
+# Why a form was not sent is said, though the browser shows it in a bubble of its own.
+pilot, _ = told("<form><label>Plate <input required pattern='[A-Z0-9]+' title='No spaces'></label><button>Save</button></form>")
+pilot._do(pilot._parse('fill "Plate" = "ab 12"'))
+assert 'not sent: "Plate" says' in (said := pilot._do(pilot._parse('press "Save"'))[0]) and "No spaces" in said, said
+# What a page asks for by a box of the browser's is written there.
+pilot, _ = told("<button onclick=\"document.title = prompt('Name?')\">New</button>")
+pilot._do(pilot._parse('press "New"'))
+pilot._do(pilot._parse('fill "Answer" = "Receipts"'))
+pilot._do(pilot._parse('press "OK"'))
+assert run("read")["title"] == "Receipts"
+
+# A number set out by its field is what was typed, and another number is not.
+for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "DK50 0040 0440 1162 43", True), ("1500", "150", False), ("-5", "5", False), ("1.5", "15", False), ("1.000", "1", False)):
+  assert (browser._bare(typed) == browser._bare(reads)) == same, (typed, reads)
 
 # A hidden page draws while a command waits on it, or what slides in never gets there.
 html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>

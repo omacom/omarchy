@@ -414,6 +414,8 @@ class Pilot:
     entries = self._entries()
     if step["n"] is None:
       named = [e for e in entries.values() if _same(e["name"], step["name"])]
+      if step["verb"] in ("fill", "enter", "choose"):  # a menu's Teams is not the field of that name
+        named = [e for e in named if e["role"] not in ("link", "button", "push button")] or named
       if len(named) != 1 and not step["row"]:
         raise ComputerError(f'{len(named)} controls are named {_q(step["name"])}: give the number too')
       if step["row"]:
@@ -438,7 +440,7 @@ class Pilot:
       raise ComputerError(f'{step["n"]} is {entry["role"]} {_q(entry["name"])}, not {_q(step["name"])}{hint}')
     twins = [e for e in entries.values() if e["role"] == entry["role"] and _same(e["name"], entry["name"])]
     row = self._row(entry)
-    if step["row"] is not None and not row and len(twins) > 1:
+    if step["row"] is not None and not row and len(twins) > 1 and not (entry.get("to") and all(e.get("to") == entry["to"] for e in twins)):
       raise ComputerError(f'{step["n"]} does not say which row it is in, so it may not be the one in {_q(step["row"])}')
     if step["row"] is not None and row and not _same(row, step["row"]) and not (
         begins(row.casefold(), step["row"].casefold()) and sum(begins(self._row(e).casefold(), step["row"].casefold()) for e in twins) == 1):

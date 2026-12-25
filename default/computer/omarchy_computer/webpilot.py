@@ -43,7 +43,10 @@ SHOP_FIRST = 'No website is open yet. To get a product, of any brand, the first 
 OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 
 # A page that stands in the way to say that agents are not welcome, not one that writes about them.
-UNWELCOME = re.compile(r"\b(?:unauthori[sz]ed|no|automated) (?:AI )?(?:agents?|bots?)\b|\b(?:AI|automated) (?:agents?|bots?|access)\b[^.]{0,60}\b(?:not (?:allowed|permitted|authori[sz]ed)|prohibited|forbidden|violates?)\b", re.I)
+GONE = re.compile(r"not (?:shown )?on the page|no longer on the page")
+MOST_ON = 40  # how often to go on in a page that has more at its end
+OFFERED = ("option", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "link", "button", "control")  # what a list to choose from is made of
+UNWELCOME = re.compile(r"\b(?:unauthori[sz]ed|no) (?:AI )?(?:agents?|bots?)\b|\b(?:AI|automated) (?:agents?|bots?|access)\b[^.]{0,60}\b(?:not (?:allowed|permitted|authori[sz]ed)|prohibited|forbidden|violates?)\b", re.I)
 
 
 ALIKE = 4  # controls in a row that differ in a number at most, from which on only the first two are told
@@ -124,6 +127,10 @@ class WebPilot(Pilot):
     self.unwelcome = None  # the site that said so
     self.unsure = False  # whether an order may have been placed that nobody confirmed
     self.dialog = None  # one of the browser's own that waits for an answer
+    self.answer = None  # what to write in it
+    self.filled = None  # the field filled in last
+    self.ends = {}  # how often a page came with more at its end
+    self.behind = []  # the tabs that links have opened others from
     self.read = ""  # the page's text when last read
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
@@ -243,11 +250,15 @@ class WebPilot(Pilot):
     said = _q(dialog.get("message", ""))
     if dialog.get("type") != "alert":
       self.dialog = dialog
-      return f'the browser asks: {said}\nwrite press "OK" or press "Cancel"'
+      return f"the browser asks: {said}\n{self._ways()}"
     self.dialog = None
     answer = self.runner.run("dialog", ["dismiss"])
     more = ((answer.get("result") or {}).get("page") or {}).get("dialog")
     return "\n".join([f"the page said: {said}", *([self._answered(more)] if more else [])])
+
+  def _ways(self) -> str:
+    asks = self.dialog.get("type") == "prompt"
+    return ('Write fill "Answer" = "..." and then press "OK", or press "Cancel"' if asks else 'Write press "OK" or press "Cancel"')
 
   def _act(self, verb: str, args: list) -> dict:
     try:
@@ -267,7 +278,16 @@ class WebPilot(Pilot):
     if self.unwelcome and step["verb"] not in ("open", "back", "shop", "read"):
       raise Declined(f"{self.unwelcome} says it does not allow AI agents, so nothing more was done there. The person can go on there themselves")
     try:
-      told, sure = self._step(step)
+      try:
+        told, sure = self._step(step)
+        if lost := self._emptied(step.get("n")):
+          told, sure = told + lost, False
+        if step["verb"] == "fill" and step.get("text"):
+          self.filled = next((n for n, e in self.entries.items() if n == step.get("n") or step.get("n") is None and _same(e["name"], step.get("name") or "")), None)
+      except ComputerError as error:  # the one it knows by that name is put away, and another may be in its place
+        if step.get("n") is not None or not GONE.search(str(error)) or not self._caught_up(True, step.get("name")):
+          raise
+        told, sure = self._step(step)
       if self.runner.alerts:
         told, self.runner.alerts = "\n".join([*(f"the page said: {_q(said)}" for said in self.runner.alerts), told]), []
       return told, sure
@@ -316,8 +336,13 @@ class WebPilot(Pilot):
       raise ComputerError("This is a web page: work on it, or write open with an address")
     if self.dialog:
       if verb != "press" or (step.get("name") or "").casefold() not in ("ok", "cancel"):
-        raise ComputerError(f'the browser asks first: {_q(self.dialog.get("message", ""))}. Write press "OK" or press "Cancel"')
-      answered = self._act("dialog", ["accept" if step["name"].casefold() == "ok" else "dismiss"])["result"].get("page") or {}
+        if self.dialog.get("type") == "prompt" and verb == "fill":
+          self.answer = step["text"]
+          return "", False
+        raise ComputerError(f'the browser asks first: {_q(self.dialog.get("message", ""))}. {self._ways()}')
+      said = ["--text", self.answer] if self.answer is not None and step["name"].casefold() == "ok" else []
+      self.answer = None
+      answered = self._act("dialog", ["accept" if step["name"].casefold() == "ok" else "dismiss", *said])["result"].get("page") or {}
       self.dialog = None
       return self._answered(answered["dialog"]) if "dialog" in answered else self._look("answered, now on page", answered), False
     if verb == "read":
@@ -325,12 +350,19 @@ class WebPilot(Pilot):
       self._fresh(0)
       came = self._lines(set(self._take(self.unlisted)))[:60]  # what the page has drawn since it was listed
       return "\n".join(["text:", self.read, *(["and these controls are new:", *came] if came else [])]), False
+    if verb == "back" and self.behind:
+      try:
+        return self._look("now on page", self._act("back", [])["result"]), False
+      except ComputerError:  # the first page of a tab that a link opened: what is before it is in the other one
+        return self._look("back in the first tab, on page", self._act("tab", [self.behind.pop()])["result"]), False
     if verb in ("open", "back"):
       return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
       found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
       if found:
         return "\n".join(self._lines(set(self._take(found)))), False
+      if self._further():
+        return self._step(step)
       wanted = step["text"].casefold()
       said = [line for raw in self._text().splitlines() if wanted in (line := " ".join(raw.split())).casefold()]
       return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:5])]), False
@@ -363,7 +395,11 @@ class WebPilot(Pilot):
       if ("checked" in states) == step["on"]:
         return f'{n} is already {"on" if step["on"] else "off"}', True
       self._act("press", [str(n), "--no-changes"])
-      if ("checked" in (self._fresh(n) or {}).get("states", [])) != step["on"]:
+      now = self._fresh(n)
+      if ("checked" in (now or {}).get("states", [])) != step["on"] and self._caught_up(True) and n not in self.entries:  # the page drew it anew
+        now = next((e for e in self.entries.values() if (e["role"], e["name"], self._row(e)) == (entry["role"], entry["name"], self._row(entry))), None)
+        n = now["n"] if now else n
+      if ("checked" in (now or {}).get("states", [])) != step["on"]:
         return f'{n} is still {"off" if step["on"] else "on"}', False
       told = f'{n} is {"on" if step["on"] else "off"}'
       # Choosing one often swaps what stands beside it, such as the button of the plan chosen.
@@ -375,12 +411,19 @@ class WebPilot(Pilot):
       return f"{n} holds a new password, saved for the person", True
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
       self._keeps(entry, step["text"], False)
-      filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
+      try:
+        filled = self._act("press", [str(n), f'--text={step["text"]}', "--no-changes"])
+      except ComputerError:
+        if entry["role"] in ("gridcell", "control") and step["text"]:
+          return self._edit(n, entry, step["text"]), False
+        if entry["role"] != "combo box" or "editable" in states:
+          raise
+        return self._pick(n, step["text"]), True
       if note := filled["result"].get("note"):
         raise ComputerError(note)
-      came = self._came(n, wait=entry["role"] == "combo box" and "editable" in states)
+      came = self._came(n, 0.8 if entry["role"] == "combo box" and "editable" in states or verb == "choose" else 0.4 if entry.get("suggests") else 0)
       # A field that offers what fits what is typed there takes only one of those.
-      offered = [e for e in came if e["role"] in ("option", "menuitem", "link", "button") and begins(e["name"].casefold(), step["text"].casefold())]
+      offered = [e for e in came if e["role"] in OFFERED and begins(e["name"].casefold(), step["text"].casefold())]
       if verb == "choose" and "editable" in states and (picked := [e for e in offered if _same(e["name"], step["text"])] or offered)[1:] == [] and picked:
         self._act("press", [str(picked[0]["n"]), "--no-changes"])
         self._fresh(n)
@@ -395,18 +438,73 @@ class WebPilot(Pilot):
     args = [str(n)] + ([f'--text={step["text"]}', "--enter"] if verb == "enter" else [])
     return self._told(self._act("press", args), entry, key)
 
+  def _edit(self, n: int, entry: dict, text: str) -> str:
+    """Write in what is only words until it is pressed, such as a cell of a table or a title."""
+    for verb, args in (("press", [str(n), "--no-changes"]), ("key", ["Return"])):
+      if verb == "key" and entry["role"] != "gridcell":
+        break
+      self._act(verb, args)
+      self._came(n)
+      now = self.runner.run("controls", ["--all", "--limit", "5000"])["result"]["controls"]
+      if field := next((c for c in now if {"focused", "editable"} <= set(c.get("states", []))), None):
+        self._take([field])
+        self._act("press", [str(field["n"]), f"--text={text}", "--enter"])
+        self._caught_up(True)
+        return f'{_q(entry["name"])} is now {_q(text)}'
+    raise ComputerError(f'{n} {_q(entry["name"])} did not open to write in: press it and look at what it opens')
+
+  def _pick(self, n: int, text: str) -> str:
+    """Choose from a list that the page draws itself, which is there only once its box is pressed."""
+    options = [e for e in self.entries.values() if e["role"] == "option"]
+    if "expanded" not in (self._fresh(n) or {}).get("states", []) or not options:
+      self._act("press", [str(n), "--no-changes"])
+      options = [e for e in self._came(n, 0.8) if e["role"] in OFFERED]
+    named = [e for e in options if _same(e["name"], text)] or [e for e in options if begins(e["name"].casefold(), text.casefold())]
+    if len(named) != 1:
+      raise ComputerError(f"{n} is open, and offers " + ", ".join(self._line(e, True) for e in options[:30]) + ". Press one of them" if options
+                          else f"{n} has no list to choose from: look at what it opened")
+    self._act("press", [str(named[0]["n"]), "--no-changes"])
+    self._fresh(n)
+    return f'{n} = {_q(named[0]["name"])}'
+
   def _find(self, step: dict) -> dict:
     try:
       return super()._find(step)
     except ComputerError:
-      self._fresh(0)
-      if not self._take(self.unlisted):  # what the page has drawn since it was listed
+      if not self._caught_up(step["n"] is None, step["name"]) and not step["row"]:
         raise
       return super()._find(step)
 
-  def _came(self, n: int, wait: bool = False) -> list:
+  def _further(self) -> bool:
+    """Whether the page came with more at its end. Not asked again of one that did not, or that goes on for long."""
+    went = self.ends.get(self.url, 0)
+    # What a page loads takes a second or so each time, and may go on without end.
+    self.ends[self.url] = went + {"list": 1, "load": 8, None: MOST_ON}[browser.onward()] if went < MOST_ON else went
+    return self.ends[self.url] < MOST_ON
+
+  def _emptied(self, n: int | None) -> str:
+    """A field filled in before that lost what it was given once it was left, as one does that wants a choice made."""
+    was, self.filled = self.filled, None
+    if was and was != n and (now := self._fresh(was)) and now.get("value") == "" and "editable" in now.get("states", []):
+      return f'\n{was} {_q(now["name"])} is empty again: fill it and press what it offers, or write enter in place of fill'
+    return ""
+
+  def _caught_up(self, forget: bool, name: str | None = None) -> bool:
+    """Take the page as it is now, which may have drawn more since it was listed, or the same anew. Whether it had. A
+    number stays known when it is gone, so that a step which gives it is told so."""
+    now = self.runner.run("controls", ["--all", "--limit", "5000"])
+    there = {c["n"] for c in now["result"]["controls"]} if now["ok"] else set(self.entries)
+    gone = [n for n in self.entries if n not in there] if forget else []
+    for n in gone:
+      del self.entries[n]
+    self._fresh(0)
+    # Of a page too long to be told whole, only what is looked for.
+    named = [c for c in now["result"].get("controls", []) if name and _same(c["name"], name)] if now["ok"] and self.partial else []
+    return bool(self._take(self.unlisted) or self._take(named) or gone)
+
+  def _came(self, n: int, wait: float = 0) -> list:
     """The controls that came with what was put in a field, such as what it offers for it. Those take a moment."""
-    until = time.monotonic() + (0.8 if wait else 0)
+    until = time.monotonic() + wait
     while True:
       self._fresh(n)
       if self.unlisted or time.monotonic() >= until:
@@ -437,6 +535,7 @@ class WebPilot(Pilot):
     changes = result.get("changes") or {}
     # Not one the browser opened on its own, as an extension does to greet the person.
     if opened := [tab for tab in result.get("opened", []) if tab.get("from_page")]:
+      self.behind.append(next((str(tab["n"]) for tab in self.runner.run("tabs", [])["result"]["tabs"] if tab.get("current")), "1"))
       self._act("tab", [str(opened[-1]["n"])])
       return self._look("a new tab opened, now on page"), False
     if result.get("asked"):
@@ -455,6 +554,8 @@ class WebPilot(Pilot):
     if left:
       lines.append("gone: " + ", ".join(_q(e["name"]) for e in left[:12]))
     lines += [f"now says: {_q(text)}" for text in self._news()[:15]]
+    if (refused := changes.get("refused")) and (acted.get("role") in ("button", "push button") or key[2:3] == ("enter",)):
+      lines.insert(0, f'not sent: {_q(refused["name"])} says {_q(refused["why"])}')
     self.tried[key] = not lines
     self.unread = self.unread or bool(lines)
     return ("\n".join(lines), False) if lines else ("it went through, and nothing visible changed", None)

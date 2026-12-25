@@ -496,6 +496,8 @@ class Watch:
               "same": len(now_ids) - len(changed)}
     if after["url"] != self.before["url"]:
       result["moved"] = True
+    elif refused := tab.js("window.__omarchy.refused()"):
+      result["refused"] = refused
     return result
 
 
@@ -522,8 +524,7 @@ def _secret_focused(tab: Tab) -> bool:
   if tab.js("window.__omarchy.secretFocused()"):
     return True
   # A closed shadow root hides where keys go: the page shows only its host as focused, so one is not typed into.
-  found = tab.call("Runtime.evaluate", {"contextId": tab.context, "expression": "(() => { let e = document.activeElement; "
-                   "while (e && e.shadowRoot && e.shadowRoot.activeElement) e = e.shadowRoot.activeElement; return e })()"})
+  found = tab.call("Runtime.evaluate", {"contextId": tab.context, "expression": "window.__omarchy.active()"})
   handle = found.get("result", {}).get("objectId")
   if not handle:
     return False
@@ -645,13 +646,22 @@ def _ready(tab: Tab, n: int) -> tuple:
     tab.js("window.__omarchy.written(true)", timeout=5)
   aim = _aim(tab, n, scroll=False)
   if aim.get("offscreen") or aim.get("covered") or aim.get("unpressable"):
+    with contextlib.suppress(ComputerError):
+      tab.js(f"window.__omarchy.still({n})", timeout=3)
     _aim(tab, n)
     # A scroll can bring in a banner that covers the control. Hidden windows cannot wait for a frame.
     try:
       tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
     except ComputerError:
       pass
-  return _checked_aim(_aim(tab, n, scroll=False))
+  aim = _aim(tab, n, scroll=False)
+  if aside := aim.get("covered") and aim.get("aside"):
+    with contextlib.suppress(ComputerError):
+      for kind in ("mousePressed", "mouseReleased"):
+        tab.input("Input.dispatchMouseEvent", {"type": kind, **aside, "button": "left", "clickCount": 1})
+      tab.js("new Promise(r => setTimeout(r, 50))", timeout=3)
+    aim = _aim(tab, n, scroll=False)
+  return _checked_aim(aim)
 
 
 def _checked_aim(aim: dict) -> tuple:
@@ -830,7 +840,7 @@ def _download(tab: Tab, n: int, folder: str | None, timeout: int, confirmation: 
   raise ComputerError(f"No download started from {_q(what['name'])} within {timeout}s")
 
 
-def _new_password(host: str) -> str:
+def _new_password(host: str, longest: int = -1) -> str:
   """The password made for this site before, or a new one, which is in the person's keyring before it is used."""
   import secrets
   import string
@@ -842,7 +852,10 @@ def _new_password(host: str) -> str:
     if kept.stderr.strip():  # not merely missing: a new one could replace the password of an account that exists
       raise ComputerError("The person's keyring could not be read, so no password was made")
     kinds = (string.ascii_lowercase, string.ascii_uppercase, string.digits)
-    letters = [secrets.choice(kind) for kind in kinds] + [secrets.choice("".join(kinds)) for _ in range(16)] + ["-"]
+    more = min(16, longest - 4) if longest > 0 else 16
+    if more < 4:
+      raise ComputerError(f"The site takes a password of {longest} characters at most, which is too short to be safe")
+    letters = [secrets.choice(kind) for kind in kinds] + [secrets.choice("".join(kinds)) for _ in range(more)] + ["-"]
     secrets.SystemRandom().shuffle(letters)
     made = "".join(letters)
     subprocess.run(["secret-tool", "store", f"--label=Password for {host}, made by your agent", *names], input=made,
@@ -864,7 +877,7 @@ def fill_new_password(tab: Tab, n: int) -> dict:
     raise ComputerError("A new password is only made for a page over https")
   if aim.get("hidden") or not tab.js(f"window.__omarchy.takesNewPassword({n})"):
     raise ComputerError(f"{label} does not ask for a new password: the person has to fill it in")
-  made = _new_password(where.netloc.rpartition("@")[2])
+  made = _new_password(where.netloc.rpartition("@")[2], tab.js(f"window.__omarchy.longest({n})"))
   if not tab.js(f"window.__omarchy.focus({n})", acts=True):
     raise ComputerError(f"{label} did not take focus, so nothing was typed")
   _send_keys(tab, ["ctrl+a"])
@@ -876,6 +889,38 @@ def fill_new_password(tab: Tab, n: int) -> dict:
   if not tab.js(f"window.__omarchy.holds({n}, {json.dumps(made)})"):
     raise ComputerError(f"{label} did not take the password as it is saved: ask the person to choose one")
   return {"filled": _shown(tab, n), "note": f"A new password, saved in the person's keyring for {where.hostname}"}
+
+
+def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
+  """Bring a slider the page draws itself to a number by its keys, which is how one is set without a mouse."""
+  at = tab.js(f"window.__omarchy.slider({n})")
+  if at is None:
+    return False
+  try:
+    goal = float(text)
+  except ValueError:
+    goal = None
+  if goal is None or not at["least"] <= goal <= at["most"]:
+    raise ComputerError(f'{label} takes a number from {at["least"]:g} to {at["most"]:g}')
+  if not tab.js(f"window.__omarchy.focus({n})", acts=True):
+    raise ComputerError(f"{label} did not take focus, so it was not set")
+  for _ in range(200):
+    now = tab.js(f"window.__omarchy.slider({n})")["now"]
+    if now == goal:
+      return True
+    _send_keys(tab, ["Right" if now < goal else "Left"])
+    after = tab.js(f"window.__omarchy.slider({n})")["now"]
+    if after == now or (after - goal) * (now - goal) < 0:
+      break
+  raise ComputerError(f"{label} stands at {after:g}: it does not come to {goal:g} by its keys")
+
+
+def _bare(text: str) -> str:
+  """What was typed without the spaces and marks a field sets out its numbers with, as in 12 34 56 78."""
+  if any(c.isdigit() for c in text) and not re.search(r"[^\W\d_]{3}", text):
+    text = re.sub(r"[.,]0{1,2}$", "", re.sub(r"[^\w.,+-]", "", text))
+    return re.sub(r"(?<=\d)[,-](?=\d{3}(\D|$))", "", text).casefold()
+  return re.sub(r"\s+", " ", text).strip()
 
 
 def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
@@ -912,6 +957,20 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
                           candidates=[{"option": o} for o in chosen["options"]])
     if isinstance(chosen, dict):
       raise NotFound(f"{label} has no one option {_q(text)}: name it as listed", candidates=[{"option": o} for o in chosen["options"]])
+    return {"filled": _shown(tab, n) or what}  # a page may draw the menu anew once it is set
+  try:
+    put = tab.js(f"window.__omarchy.set({n}, {json.dumps(text)})", acts=True)
+  except Interrupted:
+    return {"filled": what, "note": "The page opened a dialog when the field was set"}
+  if isinstance(put, dict):
+    raise ComputerError(f'{label} is written as {put["takes"]}, which {_q(text)} is not')
+  if put:
+    result = {"filled": _shown(tab, n)}
+    if enter:
+      _send_keys(tab, ["Return"], confirmation=confirmation)
+      result["entered"] = True
+    return result
+  if _slide(tab, n, text, label):
     return {"filled": _shown(tab, n)}
   if "editable" not in what.get("states", []):
     raise ComputerError(f"{label} is not a field that takes text: press it instead")
@@ -941,7 +1000,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]:
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
   reads = tab.js(f"window.__omarchy.value({n})")
-  if reads is not None and reads.rstrip() != text.rstrip():
+  if reads is not None and _bare(reads) != _bare(text):
     shown = reads if len(reads) <= 200 else reads[:200] + "…"
     raise ComputerError(f'{label} reads "{shown}" after filling it, not the text given')
   result = {"filled": _shown(tab, n)}
@@ -1023,6 +1082,26 @@ def _parser(verb: str) -> Parser:
 def current() -> str | None:
   """The tab commands work in."""
   return _state(browserd.home()).get("current")
+
+
+def onward() -> str | None:
+  """Go to the end of the page, where it may "load" more, or on in a "list" that is scrolled by itself."""
+  conn = Connection(start=False)
+  try:
+    tab = Tab(conn)
+    before = tab.js("window.__omarchy.onward()")
+    if before is True:
+      return "list"
+    until = time.monotonic() + 1.2
+    while time.monotonic() < until:
+      time.sleep(0.1)
+      if tab.js("document.documentElement.scrollHeight") > before:
+        return "load"
+    return None
+  except ComputerError:
+    return None
+  finally:
+    conn.sock.close()
 
 
 def run(verb: str, argv: list, tab: str | None = None):
