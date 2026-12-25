@@ -36,6 +36,60 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
       fail "Windows VM on x86_64 keeps RTC drift correction"
   )
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
+
+  (
+    launcher_tmp=$(mktemp -d)
+    trap 'rm -rf "$launcher_tmp"' EXIT
+    export HOME="$launcher_tmp" PATH="$ROOT/bin:$PATH"
+    source "$ROOT/bin/omarchy-windows-vm" help >/dev/null
+    entry="$HOME/.local/share/applications/windows-vm.desktop"
+
+    check_prerequisites() { :; }
+    available_storage_gb() { echo 100; }
+    omarchy-pkg-add() { :; }
+    sleep() { :; }
+    xdg-open() { :; }
+    gum() {
+      case $1 in
+        choose) cat >/dev/null; echo "${2#--selected=}" ;;
+        input) echo 1 ;;
+        confirm) touch "$HOME/prompted"; [[ $outcome != "cancel" ]] ;;
+      esac
+    }
+    priv() {
+      case $1 in
+        write_compose) cat >/dev/null ;;
+        up)
+          [[ ! -e $entry ]] || return 1
+          touch "$HOME/starting"
+          [[ $outcome == "start" ]]
+          ;;
+        *) return 1 ;;
+      esac
+    }
+
+    outcome=cancel
+    (install_windows) >/dev/null && fail "cancelled installation succeeded"
+    [[ -f $HOME/prompted && ! -e $HOME/starting && ! -e $entry ]] || fail "declining setup should leave Windows available to install"
+    outcome=fail
+    (install_windows) >/dev/null && fail "failed VM start reported success"
+    [[ -f $HOME/starting && ! -e $entry ]] || fail "failed startup left a Windows launcher"
+    rm "$HOME/starting"
+    outcome=start
+    (install_windows) >/dev/null
+    [[ -f $HOME/starting ]] || fail "published the launcher without starting Windows"
+    grep -Fxq 'Name=Windows' "$entry" || fail "Windows launcher has no name"
+    grep -Fxq 'Exec=omarchy-launch-app -- omarchy-windows-vm launch' "$entry" || fail "Windows launcher cannot launch the VM"
+
+    echo "previous launcher" >"$entry"
+    (mv() { return 1; }; create_launcher_entry) && fail "failed launcher rename reported success"
+    [[ $(cat "$entry") == "previous launcher" ]] || fail "failed rename replaced the old launcher"
+    rm "$entry"
+    (cat() { return 1; }; create_launcher_entry) && fail "failed launcher write reported success"
+    [[ ! -e $entry ]] || fail "failed write published a partial launcher"
+    ! compgen -G "${entry%/*}/.windows-vm.*" >/dev/null || fail "failed publication left a staging file"
+  )
+  pass "Windows installation publishes a complete launcher only after startup succeeds"
 fi
 
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the
