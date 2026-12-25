@@ -256,6 +256,9 @@ pass "battery status reads in the Omarchy language"
 sed -i 's/native-path:          BAT0/native-path:          BAT2/; s/energy-rate:          0.1 W/energy-rate:          27.8 W/' "$hold_dir/bin/upower"
 missing_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1h 30m' <<<"$missing_output" >/dev/null || fail "an unresolved battery ignores another battery's limit" "$missing_output"
+if grep -q '^threshold' <<<"$missing_output"; then
+  fail "an unresolved battery doesn't report another battery's limit" "$missing_output"
+fi
 
 # A full battery says so, with no time to count and no 0W draw.
 cat >"$hold_dir/bin/upower" <<'STUB'
