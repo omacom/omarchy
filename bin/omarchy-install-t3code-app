@@ -6,6 +6,11 @@
 
 set -euo pipefail
 
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user, without sudo." >&2
+  exit 1
+fi
+
 channel=${1:-}
 if [[ $channel != "stable" && $channel != "nightly" ]]; then
   echo "Usage: omarchy-install-t3code-app <stable|nightly>" >&2
