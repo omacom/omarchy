@@ -26,7 +26,9 @@ function resolveShellConfig(raw, defaults, previousConfig, hadValidUserConfig) {
     }
   }
 
-  if (hadValidUserConfig && isPlainObject(previousConfig)) {
+  // Only an empty read keeps the last good config. Text that is there but
+  // unusable falls back to the defaults, so a hand edit is seen to have failed.
+  if (parsed.status === "empty" && hadValidUserConfig && isPlainObject(previousConfig)) {
     return {
       config: previousConfig,
       unreadable: true,
@@ -37,7 +39,7 @@ function resolveShellConfig(raw, defaults, previousConfig, hadValidUserConfig) {
   return {
     config: defaults,
     unreadable: parsed.status === "invalid",
-    hadValidUserConfig: false
+    hadValidUserConfig: hadValidUserConfig
   }
 }
 

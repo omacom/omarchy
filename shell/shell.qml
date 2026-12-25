@@ -131,7 +131,7 @@ ShellRoot {
     var userText = userConfigFile.text() || ""
     var result = ShellConfigModel.resolveShellConfig(userText, defaults, shellConfig, userConfigLoaded)
     if (result.unreadable && userText.trim())
-      console.warn("shell.json unreadable or missing version: 1, preserving active config")
+      console.warn("shell.json unreadable or missing version: 1, using defaults")
     else if (result.unreadable)
       console.warn("shell.json read empty after a valid load, preserving active config")
     userConfigLoaded = result.hadValidUserConfig

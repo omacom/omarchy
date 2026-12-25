@@ -32,11 +32,11 @@ assertDeepEqual(
   'empty reload after valid user config preserves previous config and marks unreadable'
 )
 
-// Invalid JSON after a valid load also preserves previous config and blocks writes.
+// Invalid JSON after a valid load falls back to defaults and blocks writes.
 assertDeepEqual(
   model.resolveShellConfig('{broken', defaults, user, true),
-  { config: user, unreadable: true, hadValidUserConfig: true },
-  'invalid reload after valid user config preserves previous config and marks unreadable'
+  { config: defaults, unreadable: true, hadValidUserConfig: true },
+  'invalid reload after valid user config falls back to defaults and marks unreadable'
 )
 
 // Invalid JSON on startup falls back to defaults and blocks writes.
