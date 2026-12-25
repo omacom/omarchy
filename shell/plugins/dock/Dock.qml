@@ -298,13 +298,22 @@ Item {
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
   }
 
+  property bool appGridRequested: false
+  property bool pendingAppGridOpen: false
+
   function openApps() {
     if (root.shell) root.shell.hide("omarchy.menu")
-    appGrid.open()
+    if (appGridLoader.item) {
+      appGridLoader.item.open()
+    } else {
+      root.pendingAppGridOpen = true
+      root.appGridRequested = true
+    }
   }
 
   function closeApps() {
-    if (appGrid.opened) appGrid.close()
+    root.pendingAppGridOpen = false
+    if (appGridLoader.item && appGridLoader.item.opened) appGridLoader.item.close()
   }
 
   readonly property var pinnedKeys: root.pendingPins || DockModel.pinnedIds(root.dockConfig, root.defaultDockConfig)
@@ -444,7 +453,10 @@ Item {
 
     // The layout commands call this after changing a workspace's mode.
     function refresh(): void { root.refresh() }
-    function apps(): void { appGrid.opened ? appGrid.close() : root.openApps() }
+    function apps(): void {
+      if ((appGridLoader.item && appGridLoader.item.opened) || root.pendingAppGridOpen) root.closeApps()
+      else root.openApps()
+    }
   }
 
   // An app dragged out of the app grid: the grid holds the pointer and
@@ -504,9 +516,19 @@ Item {
     }
   }
 
-  AppGrid {
-    id: appGrid
-    appLibrary: root.appLibrary
-    dock: root
+  Loader {
+    id: appGridLoader
+    active: root.appGridRequested
+    sourceComponent: Component {
+      AppGrid {
+        appLibrary: root.appLibrary
+        dock: root
+      }
+    }
+    onLoaded: {
+      if (!root.pendingAppGridOpen) return
+      root.pendingAppGridOpen = false
+      item.open()
+    }
   }
 }

@@ -258,12 +258,36 @@ assertEqual(
 
 // The root menu and the app grid never stack: opening one closes the other.
 const appGrid = { opened: false, open() { this.opened = true }, close() { this.opened = false } }
+const appGridLoader = { item: null }
 const hidden = []
-const appsCtx = { appGrid, root: { shell: { hide(id) { hidden.push(id) } } } }
+const appsCtx = {
+  appGridLoader,
+  root: {
+    appGridRequested: false,
+    pendingAppGridOpen: false,
+    shell: { hide(id) { hidden.push(id) } }
+  }
+}
 vm.runInNewContext(['openApps', 'closeApps'].map(name =>
   dockQml.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
+appsCtx.closeApps()
+assert(
+  !appsCtx.root.appGridRequested && !appsCtx.root.pendingAppGridOpen,
+  'closing the app grid before first open keeps it unloaded'
+)
 appsCtx.openApps()
-assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hides the root menu')
+assert(
+  appsCtx.root.appGridRequested && appsCtx.root.pendingAppGridOpen && hidden[0] === 'omarchy.menu',
+  'first open requests the lazy app grid and hides the root menu'
+)
+appsCtx.closeApps()
+assert(
+  !appsCtx.root.pendingAppGridOpen,
+  'closing the app grid while it is still loading cancels its queued open'
+)
+appGridLoader.item = appGrid
+appsCtx.openApps()
+assert(appGrid.opened && hidden[1] === 'omarchy.menu', 'opening the loaded app grid hides the root menu')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
