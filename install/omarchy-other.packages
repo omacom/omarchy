@@ -60,6 +60,9 @@ dell-xps-touchpad-haptics
 # Framework 16
 qmk-hid
 
+# MSI
+linux-omarchy-msi-ec
+
 # Razer
 linux-omarchy-openrazer
 openrazer-driver
