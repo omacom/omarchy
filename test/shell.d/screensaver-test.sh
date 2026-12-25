@@ -121,3 +121,14 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
+
+# What the lock and the idle service stop by its command line.
+pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
+for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \
+  "quickshell -p /run/user/1000/omarchy-screensaver-run.a1B2c3/shell.qml --no-color"; do
+  grep -qE -- "$pattern" <<<"$running" || fail "a stop reaches '$running'"
+done
+if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-run"; then
+  fail "a stop leaves an editor with the runner open alone"
+fi
+pass "a stop reaches the screensaver and nothing that only names it"

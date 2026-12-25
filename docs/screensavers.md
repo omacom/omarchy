@@ -8,7 +8,7 @@ Omarchy has two kinds of screensaver behind one launcher. Terminal Effects is th
 
 `omarchy-screensaver-run` copies the folder to `$XDG_RUNTIME_DIR` for as long as the screensaver is up and compiles each `*.frag` and `*.vert` beside itself with `qsb`. It then runs `default/screensavers.qml`, a Quickshell configuration of its own, which puts one overlay layer on each display under the namespace the native screensaver uses, `org.omarchy.screensaver`, loads the screensaver into each at the display's size once that has settled, and quits on the first key, click, scroll or pointer movement. Quickshell has no exit status to give, so the host logs `SCREENSAVER_FAILED` for a screensaver that cannot be loaded, and the runner exits 1.
 
-Whatever stops a screensaver finds both kinds by one `pkill -f` pattern: the native binary's path, or `omarchy-screensaver-run`, which is on the command line of the runner and of the host it starts. `omarchy-system-lock`, the idle service and `omarchy-debug-idle` each carry it.
+Whatever stops a screensaver finds both kinds by one `pkill -f` pattern: the native binary's path, or a command line that starts as the runner's or its host's does, so an editor with `omarchy-screensaver-run` open is not taken for one. `omarchy-system-lock`, the idle service and `omarchy-debug-idle` each carry it.
 
 A screensaver is code that runs as the user, as a plugin is, but in a process of its own, so one that crashes leaves the shell alone.
 
