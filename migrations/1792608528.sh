@@ -18,7 +18,7 @@ as_root() {
 # Missing paths are fine — a fresh package install owns them correctly.
 reclaim_theme_directory() {
   local path=$1
-  local uid mode file replacement
+  local uid mode file replacement file_mode
   local -a files
 
   if [[ -L $path ]]; then
@@ -34,7 +34,8 @@ reclaim_theme_directory() {
   mode=$(stat -c %a -- "$path") || return 1
 
   # Checked apart from the files, so a run interrupted after the chown still finishes on the next one.
-  if (( uid != 0 )) || [[ $mode != "755" ]]; then
+  # A root-owned directory with any other mode is an administrator's choice.
+  if (( uid != 0 )) || [[ $mode == "700" ]]; then
     echo "  Repairing $path (was uid=$uid mode=$mode)"
     as_root chown root:root -- "$path"
     as_root chmod 755 -- "$path"
@@ -46,8 +47,16 @@ reclaim_theme_directory() {
   # The files cp -a copied in are still the user's. Replace rather than chown them, so a descriptor the user holds open for writing reaches nothing.
   for file in "${files[@]}"; do
     echo "  Replacing $file with a root-owned copy"
+    # 0600 is what mktemp staging left behind; anything else is kept, minus
+    # group and other write.
+    file_mode=$(stat -c %a -- "$file") || return 1
+    if [[ $file_mode == "600" ]]; then
+      file_mode=644
+    else
+      printf -v file_mode '%o' $(( 8#$file_mode & ~8#022 ))
+    fi
     replacement=$(as_root mktemp -- "$path/.${file##*/}.omarchy-new.XXXXXX")
-    as_root install -o root -g root -m 0644 -T -- "$file" "$replacement"
+    as_root install -o root -g root -m "$file_mode" -T -- "$file" "$replacement"
     as_root mv -fT -- "$replacement" "$file"
   done
 }
