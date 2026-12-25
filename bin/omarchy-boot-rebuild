@@ -213,8 +213,19 @@ case ${1:-} in
     esac
     shift
   done
+  # A selector can fail after printing one loader. Check its complete
+  # reply before rebuilding either loader or recording the inputs.
+  managed=$(omarchy-boot-backend --managed) || managed=""
+  case $managed in
+  none) exit 0 ;;
+  limine | systemd-boot | $'limine\nsystemd-boot') mapfile -t backends <<<"$managed" ;;
+  *)
+    echo "Cannot determine which boot images to rebuild" >&2
+    exit 1
+    ;;
+  esac
   status=0
-  for backend in $(omarchy-boot-backend --managed); do
+  for backend in "${backends[@]}"; do
     case $backend in
     limine) rebuild_limine "${kernels[@]}" || status=1 ;;
     systemd-boot) rebuild_systemd_boot "${kernels[@]}" || status=1 ;;

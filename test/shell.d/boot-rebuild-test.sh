@@ -38,7 +38,18 @@ fi
 SH
 cat >"$test_tmp/bin/omarchy-boot-backend" <<'SH'
 #!/bin/bash
-echo systemd-boot
+printf '%s\n' "${TEST_BACKENDS-systemd-boot}"
+exit "${TEST_BACKEND_STATUS:-0}"
+SH
+cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
+#!/bin/bash
+# A hook may read stdin. It must not consume the next loader.
+cat >/dev/null
+echo limine >>"$CALLS"
+SH
+cat >"$test_tmp/bin/omarchy-boot-sync-initcpio" <<'SH'
+#!/bin/bash
+echo "$*" >>"$CALLS.record"
 SH
 cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
@@ -56,12 +67,36 @@ printf 'from the image\n' >"$test_tmp/prebuilt.img"
 
 rebuild() {
   : >"$test_tmp/calls"
+  : >"$test_tmp/calls.record"
   env PATH="$test_tmp/bin:$PATH" CALLS="$test_tmp/calls" OMARCHY_BOOT_MODULES="$test_tmp/modules" \
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
+
+# A failed selector can still print the first loader. Wait for its
+# status before building anything or recording the inputs as current.
+reject_backends() {
+  if TEST_BACKEND_STATUS="$1" TEST_BACKENDS="$2" rebuild </dev/null; then
+    fail "rebuild accepted backend output '$2' with status $1"
+  fi
+  [[ ! -s $test_tmp/calls && ! -s $test_tmp/calls.record ]] || fail "an invalid lookup ran boot tools"
+}
+reject_backends 1 ""
+reject_backends 1 limine
+reject_backends 0 ""
+reject_backends 0 $'limine\nunknown'
+reject_backends 0 $'systemd-boot\nnone'
+
+TEST_BACKENDS=none rebuild || fail "an unmanaged machine needs no rebuild"
+[[ ! -s $test_tmp/calls && ! -s $test_tmp/calls.record ]] || fail "none runs no boot tools"
+TEST_BACKENDS=limine rebuild </dev/null || fail "Limine rebuilds on its own" "$(cat "$test_tmp/out")"
+[[ $(<"$test_tmp/calls") == "limine" ]] || fail "only Limine runs"
+TEST_BACKENDS=$'limine\nsystemd-boot' rebuild </dev/null || fail "both managed loaders rebuild" "$(cat "$test_tmp/out")"
+grep -qx limine "$test_tmp/calls" && grep -qx sync "$test_tmp/calls" &&
+  [[ $(<"$test_tmp/calls.record") == "--record" ]] || fail "both loaders rebuild and record once"
+pass "rebuild requires a complete backend list and accepts an explicit none"
 
 rebuild || fail "a rebuild runs" "$(cat "$test_tmp/out")"
 [[ $(sort "$test_tmp/calls") == $(printf '%s\n' "import linux-lts 6.12.9 built for 6.12.9" "import linux-omarchy 7.2.1 built for 7.2.1" \
