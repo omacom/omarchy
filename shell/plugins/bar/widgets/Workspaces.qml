@@ -135,12 +135,6 @@ BarWidget {
   property string activeMode: "dwindle"
   property bool modeStale: false
 
-  function modeGlyph(mode) {
-    if (mode === "scrolling") return "󰝥"
-    if (mode === "floating") return "󰔶"
-    return "󱓻"
-  }
-
   // A layout only changes through the layout commands, which ask for a refresh,
   // or a config reload, so each workspace's mode is read once and cached rather
   // than running the script on every workspace switch.
@@ -270,11 +264,95 @@ BarWidget {
         Layout.topMargin: firstGuest && root.vertical ? Style.space(6) : 0
 
         bar: root.bar
-        text: shown ? root.modeGlyph(root.activeMode) : (slot === root.slots ? "0" : String(slot))
+        text: slot === root.slots ? "0" : String(slot)
+        active: shown
+        useActiveColor: false
+        labelVisible: !(shown && root.activeMode === "floating")
+
+        // A triangle narrows above its center, so lower its number slightly.
+        Text {
+          anchors.centerIn: parent
+          anchors.verticalCenterOffset: Style.font.body * 0.15
+          visible: shown && root.activeMode === "floating"
+          text: slot === root.slots ? "0" : String(slot)
+          textFormat: Text.PlainText
+          color: parent.foreground
+          font.family: parent.fontFamily
+          font.pixelSize: parent.fontSize
+          renderType: Text.NativeRendering
+          scale: parent.pressScale
+        }
+
+        // Keep the active workspace number visible inside its layout outline.
+        // Circle = scrolling, triangle = floating, square = tiling.
+        Canvas {
+          id: modeOutline
+
+          anchors.centerIn: parent
+          width: Math.min(parent.width, parent.height)
+          height: Math.min(parent.height, Style.font.body * 2.5)
+          visible: shown
+          z: -1
+
+          onPaint: {
+            var ctx = getContext("2d")
+            ctx.reset()
+
+            ctx.strokeStyle = foreground.toString()
+            ctx.lineWidth = Math.min(2, Math.max(1, Style.spaceReal(1.8)))
+            ctx.lineJoin = "round"
+
+            var cx = width / 2
+            var cy = height / 2
+            var available = Math.max(0, Math.min(width, height) / 2 - ctx.lineWidth / 2 - 1)
+            var circleRadius = Math.min(available, Math.max(Style.spaceReal(9), Style.font.body * 0.75))
+            var squareHalf = Math.min(available, Math.max(Style.spaceReal(10), Style.font.body * 0.8))
+            var compact = root.barSize <= Style.font.body * 2.3
+            var triangleHeight = Math.min(height / 2 - ctx.lineWidth / 2 - 1, Style.spaceReal(12))
+            var triangleWidthHalf = Math.min(width / 2 - ctx.lineWidth / 2 - 0.2,
+                                             Style.spaceReal(11) + (compact ? Style.font.body * 0.1 : 0))
+
+            ctx.beginPath()
+            if (root.activeMode === "scrolling") {
+              ctx.arc(cx, cy, circleRadius, 0, 2 * Math.PI)
+            } else if (root.activeMode === "floating") {
+              ctx.moveTo(cx, cy - triangleHeight)
+              ctx.lineTo(cx + triangleWidthHalf, cy + triangleHeight * (compact ? 0.9 : 0.55))
+              ctx.lineTo(cx - triangleWidthHalf, cy + triangleHeight * (compact ? 0.9 : 0.55))
+              ctx.closePath()
+            } else {
+              ctx.roundedRect(cx - squareHalf, cy - squareHalf, squareHalf * 2, squareHalf * 2,
+                              Math.min(Style.spaceReal(2), squareHalf * 0.25),
+                              Math.min(Style.spaceReal(2), squareHalf * 0.25))
+            }
+
+            ctx.stroke()
+          }
+
+          onWidthChanged: requestPaint()
+          onHeightChanged: requestPaint()
+
+          Connections {
+            target: root
+            function onActiveModeChanged() {
+              modeOutline.requestPaint()
+            }
+          }
+
+          Connections {
+            target: modeOutline.parent
+            function onForegroundChanged() {
+              modeOutline.requestPaint()
+            }
+          }
+        }
+
         opacity: occupied || shown ? 1 : 0.5
         horizontalMargin: 6
         verticalPadding: 6
-        fixedWidth: root.vertical ? root.barSize : Style.space(20)
+        fixedWidth: root.vertical ? root.barSize
+          : Math.max(Style.space(24), Style.font.body * 2,
+                     root.barSize <= Style.font.body * 2.3 ? root.barSize : 0)
         fixedHeight: root.barSize
         onPressed: function() {
           if (shown) root.cycleLayout()
