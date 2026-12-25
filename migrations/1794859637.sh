@@ -108,18 +108,97 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+trim_line() {
+  local s=$1
+  s=${s#"${s%%[![:space:]]*}"}
+  s=${s%"${s##*[![:space:]]}"}
+  REPLY=$s
+}
+
+# Walk an Include pattern the way pacman parses ini files (CWD-relative globs,
+# sorted matches, recursion capped at 10) to find its ending section and whether
+# it enters any section other than $drop.
+walk_include() {
+  local pattern=$1 drop=$2 depth=$3
+  (( depth < 10 )) || return 0
+  local -a matches=()
+  mapfile -t matches < <({ compgen -G "$pattern" </dev/null || true; } | sort)
+  # pacman falls back to the literal path if its glob has no matches.
+  if (( ${#matches[@]} == 0 )); then
+    matches=("$pattern")
+  fi
+  local match line sub
+  for match in "${matches[@]}"; do
+    [[ -f $match && -r $match ]] || continue
+    while IFS= read -r line || [[ -n $line ]]; do
+      trim_line "$line"
+      if [[ -z $REPLY || $REPLY == \#* ]]; then
+        continue
+      elif [[ $REPLY =~ ^\[.*\]$ ]]; then
+        inc_section=$REPLY
+        if [[ $REPLY != "$drop" ]]; then
+          inc_kept_other=1
+        fi
+      elif [[ $REPLY =~ ^Include[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+        sub=${BASH_REMATCH[1]}
+        if [[ -n $sub ]]; then
+          walk_include "$sub" "$drop" $(( depth + 1 ))
+        fi
+      fi
+    done <"$match"
+  done
+}
+
+strip_section() {
+  local src=$1 drop=$2
+  local section="" line sub inc_section inc_kept_other
+  while IFS= read -r line || [[ -n $line ]]; do
+    trim_line "$line"
+    if [[ $REPLY =~ ^\[.*\]$ ]]; then
+      section=$REPLY
+      if [[ $section != "$drop" ]]; then
+        printf '%s\n' "$line"
+      fi
+    elif [[ $REPLY =~ ^Include[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+      sub=${BASH_REMATCH[1]}
+      inc_section=$section
+      inc_kept_other=0
+      if [[ -n $sub ]]; then
+        walk_include "$sub" "$drop" 0
+      fi
+      if [[ $section != "$drop" ]] || (( inc_kept_other )); then
+        printf '%s\n' "$line"
+      fi
+      section=$inc_section
+    elif [[ $section != "$drop" ]]; then
+      printf '%s\n' "$line"
+    fi
+  done <"$src"
+}
+
 pacman-conf | awk -v drop="[$old_repo]" '/^\[.*\]$/ { skip = ($0 == drop) } !skip' >"$saved/expected"
 
-for file in "$@"; do
-  i=${#targets[@]}
-  cp -p -- "$file" "$saved/$i"
-  targets+=("$file")
-  awk -v drop="[$old_repo]" '{ h=$0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", h) } h ~ /^\[.*\]$/ { skip = (h == drop) } !skip' "$saved/$i" >"$saved/$i.new"
-  put_file "$saved/$i.new" "$file" "$saved/$i"
+origs=("$@")
+for i in "${!origs[@]}"; do
+  cp -p -- "${origs[i]}" "$saved/$i"
+  strip_section "$saved/$i" "[$old_repo]" >"$saved/$i.new"
+done
+
+for i in "${!origs[@]}"; do
+  targets+=("${origs[i]}")
+  put_file "$saved/$i.new" "${origs[i]}" "$saved/$i"
 done
 
 if ! pacman-conf >"$saved/actual" || ! cmp -s -- "$saved/expected" "$saved/actual"; then
   echo "Could not remove [$old_repo] from ${targets[*]} by itself; remove it by hand and rerun omarchy-migrate" >&2
+  if [[ -s $saved/actual ]]; then
+    lost=$(comm -23 \
+      <(awk '/^\[.*\]$/ { print }' "$saved/expected" | sort -u) \
+      <(awk '/^\[.*\]$/ { print }' "$saved/actual" | sort -u))
+    if [[ -n $lost ]]; then
+      echo "Would also drop sections: ${lost//$'\n'/ }" >&2
+    fi
+  fi
   exit 1
 fi
 
