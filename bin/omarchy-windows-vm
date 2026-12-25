@@ -1099,6 +1099,50 @@ windows_usb_install_system() {
   systemctl enable --now omarchy-windows-usb-prepare.service || true
 }
 
+# Tests point this at a scratch directory. A real removal ignores it and only
+# touches the host copies when the VM runtime itself is the installed one.
+windows_usb_scratch_root() {
+  local root resolved
+  root=${OMARCHY_WINDOWS_USB_SYSTEM_ROOT:-}
+  [[ -n $root && -d $root && ! -L $root ]] || return 1
+  resolved=$(readlink -f -- "$root") || return 1
+  [[ $resolved == / || $resolved == /etc || $resolved == /etc/* ]] && return 1
+  [[ $resolved == /usr || $resolved == /usr/* ]] && return 1
+  [[ $resolved == /var/lib/omarchy || $resolved == /var/lib/omarchy/* ]] && return 1
+  printf '%s\n' "$resolved"
+}
+
+# Drop the udev rules and systemd units install_system wrote. The packaged
+# hotplug command stays; it is not generated for this VM. Stopping the VM
+# without removing it leaves the units in place, and the hotplug script
+# refuses to unbind usblp while the container is down.
+windows_usb_remove_system() {
+  local rules unit_dir root host=0
+  if windows_usb_persistent_runtime; then
+    host=1
+    rules="/etc/udev/rules.d/99-omarchy-windows-usb.rules"
+    unit_dir="/etc/systemd/system"
+  elif root=$(windows_usb_scratch_root); then
+    rules="$root/udev/rules.d/99-omarchy-windows-usb.rules"
+    unit_dir="$root/systemd/system"
+  else
+    return 0
+  fi
+  if ((host)); then
+    systemctl disable --now omarchy-windows-usb-prepare.service || true
+  fi
+  rm -f -- "$rules" \
+    "$unit_dir/omarchy-windows-usb@.service" \
+    "$unit_dir/omarchy-windows-usb-prepare.service"
+  if ((host)); then
+    if [[ -d /run/udev ]]; then
+      udevadm control --reload-rules || true
+    fi
+    systemctl daemon-reload || true
+    rm -rf -- /run/omarchy-windows-usb
+  fi
+}
+
 windows_usb_hotplug_bin() {
   local beside
   beside=$(dirname -- "$(readlink -f -- "$0")")/omarchy-windows-usb-hotplug
@@ -1129,9 +1173,44 @@ windows_usb_record_fields() {
   printf '%s %s %s %s\n' "$vid" "$pid" "$mode" "$ident"
 }
 
+# Info usb separates the id with a comma or the end of the line. A word
+# boundary treats "-" as a break, so "brother" matches "brother-printer"
+# and "p-" matches nothing. Idents are letters, digits, "_", and "-".
 windows_usb_qemu_attached() {
   local ident="$1" info="$2"
-  grep -qE "ID: ${ident}\\b" <<<"$info"
+  grep -qE "(^|[[:space:],])ID: ${ident}([[:space:],]|$)" <<<"$info"
+}
+
+# Parent USB bus from info qtree (ehci.0, usb.0, …). Empty when this monitor
+# text has the id but not the device tree.
+windows_usb_qemu_bus() {
+  local ident="$1" info="$2" line bus=""
+  while IFS= read -r line; do
+    if [[ $line =~ ^[[:space:]]*bus:[[:space:]]+([^[:space:]]+) ]]; then
+      bus=${BASH_REMATCH[1]}
+    elif [[ $line =~ ^[[:space:]]*dev:[[:space:]].*,[[:space:]]id[[:space:]]\"${ident}\"[[:space:]]*$ ]]; then
+      [[ -n $bus ]] || return 1
+      printf '%s\n' "$bus"
+      return 0
+    fi
+  done <<<"$info"
+  return 1
+}
+
+# 0 when the id is present on the controller this mode uses. On x86, ehci
+# means bus ehci.0 and xhci means any other bus. aarch64 has no ICH9 bus, so
+# both modes share the default controller. Missing qtree detail is not a
+# reason to device_del a device the guest is already using.
+windows_usb_qemu_on_mode() {
+  local ident="$1" mode="$2" info="$3" bus
+  windows_usb_qemu_attached "$ident" "$info" || return 1
+  bus=$(windows_usb_qemu_bus "$ident" "$info") || return 0
+  omarchy-hw-x86 || return 0
+  if [[ $mode == ehci ]]; then
+    [[ $bus == ehci.0 ]]
+  else
+    [[ $bus != ehci.0 ]]
+  fi
 }
 
 windows_usb_find_plugged() {
@@ -1214,7 +1293,9 @@ windows_usb_reconcile_running() {
       fi
       if ((unchanged)); then
         # Unknown monitor state is not a reason to drop a live device and add it again.
-        if ((saw_monitor == 0)) || windows_usb_qemu_attached "$ident" "$info"; then
+        # The same id on the other controller still has to move. Sync does not
+        # edit the config, so the saved mode and the live bus are the only signal.
+        if ((saw_monitor == 0)) || windows_usb_qemu_on_mode "$ident" "$mode" "$info"; then
           continue
         fi
       fi
@@ -1687,6 +1768,9 @@ __priv_remove() {
   docker rmi "$IMAGE" 2>/dev/null || true
   rm -f "$COMPOSE_FILE"
   rmdir -- "$EXPECTED_STORAGE" "$EXPECTED_SHARED" "$CALLER_DATA_ROOT" 2>/dev/null || true
+  # The container and its compose file are gone. Drop the USB rules and units
+  # that would otherwise unbind a printer the host still owns.
+  windows_usb_remove_system
 }
 
 # --- config helpers ----------------------------------------------------------

@@ -350,8 +350,12 @@ cmd_add() {
 
     local mfg="" prod="" default_id
     if [[ -n $sysfs ]]; then
-      mfg=$(<"$sysfs/manufacturer" 2>/dev/null || true)
-      prod=$(<"$sysfs/product" 2>/dev/null || true)
+      # $(<file) only captures the file when the redirect stands alone.
+      # Folding it into "|| true" leaves the id built from the lsusb string.
+      mfg=""
+      [[ -r $sysfs/manufacturer ]] && mfg=$(<"$sysfs/manufacturer")
+      prod=""
+      [[ -r $sysfs/product ]] && prod=$(<"$sysfs/product")
     fi
     default_id=$(slug "${mfg:+$mfg }${prod:-$description}")
     if have_gum && [[ -t 0 && -t 1 ]]; then
