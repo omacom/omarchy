@@ -11,7 +11,18 @@ for game in ~/Games/vibes/*; do
   branch=$(git -C "$game" symbolic-ref --quiet --short HEAD) || continue
   git -C "$game" config --get "branch.$branch.merge" >/dev/null || continue
   echo "Updating: $(basename "$game")"
-  git -C "$game" pull || status=1
+  if ! git -C "$game" pull; then
+    # The installer strips tracked links. Rebase refuses those unstaged
+    # deletions even for a fast-forward. Retry only when they are the
+    # entire tracked diff, leaving local edits and conflicts alone.
+    if changes=$(git -C "$game" status --porcelain=v2 --untracked-files=no) &&
+      [[ -n $changes ]] && ! grep -qv '^1 \.D N\.\.\. 120000 120000 000000 ' <<<"$changes"; then
+      echo "Retrying without rebase for stripped links..."
+      git -C "$game" pull --no-rebase --ff-only || status=1
+    else
+      status=1
+    fi
+  fi
   # Even a pull that fails can bring in the repository's symlinks.
   find "$game" -type l -delete
 done
