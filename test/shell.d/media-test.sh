@@ -19,4 +19,10 @@ assert(!media.skipLanded(skip, { trackArtUrl: '', isPlaying: true }), 'media wai
 const otherTab = { trackTitle: 'Some video', trackArtist: 'Channel', isPlaying: false }
 assert(!media.skipLanded(skip, otherTab), 'media waits through another tab\'s paused media mid-skip')
 assert(media.skipLanded({ ...skip, wasPlaying: false }, otherTab), 'media shows a paused track when the skip was made paused')
+
+// Bluetooth headsets resend Pause until playback stops: a repeat on a paused player is a silent no-op.
+assert(media.actionAlreadyDone({ isPlaying: false, canPause: true }, 'pause'), 'media skips Pause on a paused player')
+assert(!media.actionAlreadyDone({ isPlaying: true, canPause: true }, 'pause'), 'media still pauses a playing player')
+assert(media.actionAlreadyDone({ isPlaying: true, canPlay: true }, 'play'), 'media skips Play on a playing player')
+assert(!media.actionAlreadyDone({ isPlaying: false, canPlay: true }, 'playPause'), 'media leaves the toggle alone')
 JS
