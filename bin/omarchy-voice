@@ -7,8 +7,8 @@
 # omarchy:subcommand=stop — Stop an active voice session
 # omarchy:subcommand=once [--voice <name>] — Listen for one turn, speak the reply, and exit
 # omarchy:subcommand=voice [woman|man|<name>|--list] — Show or set the preferred voice (built-in, server, or ~/.config/omarchy/voice/voices/<name>)
-# omarchy:subcommand=brain [local|agent <cli> [model]|api <provider> <model>|key <provider>|--list] — Choose the model that answers Voice
-# omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Voice HUD visual effect
+# omarchy:subcommand=brain [local|agent <cli> [model]|api <provider> <model>|key <provider>|--list] — Choose the model that answers Omavoice
+# omarchy:subcommand=effect [halo|ribbons|<name>|--list] — Show or set the Omavoice HUD visual effect
 # omarchy:subcommand=language [auto|<code>] — Show or set the spoken language
 # omarchy:subcommand=confirm-destructive-actions [on|off] — Show or change voice command confirmation
 # omarchy:subcommand=say [--voice <name>] [--language <code>] <text...> — Speak text aloud using the active local voice model
@@ -111,7 +111,7 @@ start_session() {
   done
 
   if running_pid >/dev/null; then
-    echo "Voice mode is already running." >&2
+    echo "Omavoice is already running." >&2
     return 0
   fi
 
@@ -163,9 +163,9 @@ show_status() {
       jq -r '[.phase // "idle", .mode // "live", .brain // "", (.aec // false | tostring)] | @tsv' <<<"$state_json"
     )
     if [[ $active == "true" ]]; then
-      echo "Omarchy Voice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
+      echo "Omavoice: active ($phase, mode=$mode, brain=${brain:-auto}, aec=$aec, pid=$pid)"
     else
-      echo "Omarchy Voice: idle"
+      echo "Omavoice: idle"
     fi
   fi
 }

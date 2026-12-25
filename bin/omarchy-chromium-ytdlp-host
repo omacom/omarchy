@@ -8,8 +8,8 @@ set -euo pipefail
 SCRIPT_PATH="${BASH_SOURCE[0]}"
 
 # The browser launches us without Omarchy's environment, so locate the repo from
-# our own path when OMARCHY_PATH isn't already set. Export it — omarchy-shell (used
-# by omarchy-osd) needs it to find the running shell, and silently no-ops without it.
+# our own path when OMARCHY_PATH isn't already set. Export it — the
+# commands below need it to find Omarchy's own files.
 export OMARCHY_PATH="${OMARCHY_PATH:-$(cd -- "$(dirname -- "$SCRIPT_PATH")/.." && pwd)}"
 
 # Make sure the Omarchy bin and yt-dlp are reachable when launched by the browser.
@@ -88,10 +88,58 @@ title_from_file() {
   fi
 }
 
-# Drive the Quickshell OSD — a single overlay that updates in place (like the
-# volume/brightness bar), so download progress never stacks like notifications.
-osd_progress() {
-  omarchy-osd -i 󰇚 -p "$1" -d 8000 >/dev/null 2>&1 || true
+card_id=""
+card_server=""
+
+# Shows a notification in the download's one card. Best-effort: a card that can't
+# be shown must not stop the download.
+show_card() {
+  local server shown replace=()
+
+  # A restarted shell counts its ids from 1 again, so the old one may be another
+  # card's by now.
+  server=$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus \
+    GetNameOwner s org.freedesktop.Notifications 2>/dev/null) || server=""
+  [[ $server == "$card_server" ]] || card_id=""
+  [[ -z $card_id ]] || replace=(-r "$card_id")
+
+  shown=$(omarchy-notification-send -p "${replace[@]}" "$@") || return 0
+  # An update to a card that was closed is dropped under an id of its own. The first
+  # id stays, so the result is a new card and updates stay dropped.
+  if [[ -z $card_id ]]; then
+    card_id=$shown
+    card_server=$server
+  fi
+}
+
+show_progress() { # show_progress <percent> <title> <text>
+  show_card --sticky --transient -g 󰇚 --progress "$1" "$2" --body-text "$3"
+}
+
+# The same sizes and speeds an install shows: one decimal for a size below 10, or a
+# speed below 1.
+downloading_text() { # downloading_text <bytes> [bytes per second]
+  local tenths unit=MB size speed
+
+  if (($1 <= 0)); then
+    omarchy-i18n install.downloading
+    return
+  fi
+  tenths=$(($1 / 100000))
+  if (($1 >= 1000000000)); then
+    tenths=$(($1 / 100000000))
+    unit=GB
+  fi
+  ((tenths > 0)) || tenths=1
+  size=$((tenths / 10))
+  ((tenths >= 100)) || size+=.$((tenths % 10))
+  if ((${2:-0} <= 0)); then
+    omarchy-i18n install.downloadingSize "$size" "$unit"
+    return
+  fi
+  speed=$((($2 + 500000) / 1000000))
+  (($2 >= 1000000)) || speed=0.$(($2 < 100000 ? 1 : $2 / 100000))
+  omarchy-i18n install.downloadingSpeed "$size" "$unit" "$speed"
 }
 
 # yt-dlp downloads video and audio as separate streams, each running 0-100%, then
@@ -108,36 +156,45 @@ overall_percent() { # overall_percent <part> <parts> <percent>
   fi
 }
 
-osd_close() {
-  omarchy-shell -q osd close >/dev/null 2>&1 || true
-}
-
 download_url() {
-  local url="$1" err=""
+  local url="$1" err="" bytes=0 name="" text
 
   mkdir -p "$DOWNLOAD_DIR"
 
   # Don't show anything until yt-dlp confirms there's actually a video to grab,
-  # and keep what it printed so the toast can say why it refused.
-  if ! err=$(yt-dlp --no-playlist --simulate --quiet --no-warnings --no-exec --no-exec-before-download -- "$url" 2>&1); then
+  # and keep what it printed so the toast can say why it refused. It also gives the
+  # size and the title up front, the title encoded as it is for the finished file.
+  if ! err=$(yt-dlp --no-playlist --simulate --quiet --no-warnings --no-exec --no-exec-before-download \
+    --print $'OMARCHY_VIDEO\t%(filesize,filesize_approx|0)d\t%(title)j' -- "$url" 2>&1); then
     err=$(last_error "$err")
     ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
-    omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"
+    omarchy-notification-send --transient -u critical -g 󰅖 "$(omarchy-i18n download.none)" "${err:-$url}"
     exit 0
   fi
 
-  osd_progress 0
+  local record
+  while IFS= read -r record; do
+    [[ $record == OMARCHY_VIDEO$'\t'* ]] || continue
+    IFS=$'\t' read -r _ bytes name <<<"$record"
+  done <<<"$err"
+  err=""
+  [[ $bytes =~ ^[0-9]{1,15}$ ]] || bytes=0
+  name=$(decode_title "$name") || name=$url
+  ((${#name} > 50)) && name="${name:0:50}…" # keep the toast compact
+  text=$(downloading_text "$((10#$bytes))")
+
+  show_progress 0 "$name" "$text"
   local er=$EPOCHREALTIME
   local lastms=$((${er%[.,]*} * 1000 + 10#${er##*[.,]} / 1000))
 
   # Stream the download: OMARCHY_PARTS names the formats yt-dlp picked (616+251 is a
   # video and an audio stream), OMARCHY_PROG carries each stream's status and percent
-  # (drives the OSD), and OMARCHY_FILE and OMARCHY_TITLE (printed only after a
+  # (drives the bar) and speed, and OMARCHY_FILE and OMARCHY_TITLE (printed only after a
   # successful move) carry the path and the title. The title is JSON-encoded so
   # metadata cannot forge a record, and the file is named after it: yt-dlp strips
   # control characters from a filename with or without --restrict-filenames, so a
   # record is still only ever one line.
-  local line status format pct intpct parts=1 part=0 current="" plus last=0 nowms title="" filepath="" resolved
+  local line status format pct speed timedms=0 intpct parts=1 part=0 current="" plus last=0 nowms title="" filepath="" resolved
   while IFS= read -r line; do
     case $line in
     OMARCHY_PARTS*)
@@ -145,7 +202,7 @@ download_url() {
       parts=$((${#plus} + 1))
       ;;
     OMARCHY_PROG*)
-      IFS=$'\t' read -r _ status format pct <<<"$line"
+      IFS=$'\t' read -r _ status format pct speed <<<"$line"
       if [[ $format != "$current" ]]; then
         current=$format
         ((++part))
@@ -161,15 +218,16 @@ download_url() {
       nowms=$((${er%[.,]*} * 1000 + 10#${er##*[.,]} / 1000))
       ((nowms - lastms >= 250)) || continue
       intpct=$(overall_percent "$part" "$parts" "$intpct")
-      # Never run the bar backwards. A stretch that doesn't move it still redraws
-      # every few seconds, before the OSD's 8s timeout hides a slow download.
-      if ((intpct > last)); then
-        last=$intpct
-      elif ((nowms - lastms < 4000)); then
-        continue
-      fi
+      # Never run the bar backwards.
+      ((intpct > last)) || continue
+      last=$intpct
       lastms=$nowms
-      osd_progress "$last"
+      # Any quicker than each second and the speed only flickers.
+      if [[ $speed =~ ^[1-9][0-9]{0,14}$ ]] && ((nowms - timedms >= 1000)); then
+        timedms=$nowms
+        text=$(downloading_text "$((10#$bytes))" "$speed")
+      fi
+      show_progress "$last" "$name" "$text"
       ;;
     OMARCHY_FILE*)
       resolved=$(resolve_download_file "${line#OMARCHY_FILE$'\t'}") || continue
@@ -185,14 +243,12 @@ download_url() {
     esac
   done < <(PYTHONUNBUFFERED=1 yt-dlp --no-playlist --no-simulate \
     --quiet --no-warnings --no-exec --no-exec-before-download --progress --newline \
-    --progress-template $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s' \
+    --progress-template $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s\t%(progress.speed|0)d' \
     --paths "$DOWNLOAD_DIR" -o '%(title)s.%(ext)s' \
     --print $'video:OMARCHY_PARTS\t%(format_id)s' \
     --print $'after_move:OMARCHY_FILE\t%(filepath)s' \
     --print $'after_move:OMARCHY_TITLE\t%(title)j' \
     -- "$url" 2>&1)
-
-  osd_close
 
   # after_move only prints on a successful download+move, so a captured path == success.
   if [[ -n $filepath ]]; then
@@ -200,23 +256,23 @@ download_url() {
     ((${#title} > 50)) && title="${title:0:50}…" # keep the toast compact
 
     # Square, center-cropped thumbnail so the notification preview isn't stretched.
-    local preview
+    # From a tenth into the video, since many fade in from black.
+    local preview tenth
     preview="$(mktemp --suffix=.jpg)"
-    ffmpeg -y -i "$filepath" -ss 00:00:00.1 -vframes 1 \
+    tenth=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
+    ffmpeg -y -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
       -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
       "$preview" -loglevel quiet 2>/dev/null || true
 
-    # Best-effort: the download already succeeded, and under `set -e` a failed
-    # toast would exit before the thumbnail cleanup below is ever scheduled.
     # Open plays it, Cut takes it into Omacut; clicking the card plays it too.
     # Omaview has no `--`, so the path it gets is always the absolute one
     # resolve_download_file returned, which can't pass for an option; it is one
     # discrete --with argument, so it never reaches a shell.
-    omarchy-notification-send -g 󰄬 "$(omarchy-i18n download.complete)" "$title" \
-      -t 10000 --image "${preview:-$filepath}" \
+    show_card -g 󰄬 "$(omarchy-i18n download.complete)" "$title" \
+      --image "${preview:-$filepath}" \
       --action "$(omarchy-i18n download.open)" omaview open \
       --action "$(omarchy-i18n download.cut)" omacut \
-      --with "$filepath" || true
+      --with "$filepath"
 
     # The shell loads the thumbnail into memory when the toast appears and never
     # re-reads the file, so the preview only has to outlive that load, not the
@@ -228,7 +284,10 @@ download_url() {
   else
     err=$(last_error "$err")
     ((${#err} > 200)) && err="${err:0:200}…" # keep the toast readable
-    omarchy-notification-send -u critical -g 󰅖 "$(omarchy-i18n download.failed)" "${err:-$url}"
+    # The retry action carries the full URL, which may be signed. Keep it out of history.
+    show_card --transient -u critical -g 󰅖 "$(omarchy-i18n download.failed)" "${err:-$url}" \
+      --action "$(omarchy-i18n install.retry)" "$OMARCHY_PATH/bin/omarchy-chromium-ytdlp-host" --download \
+      --with "$url"
   fi
 
   exit 0
