@@ -1,8 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/bash
+
 set -euo pipefail
 
-repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-script="$repo_root/bin/omarchy-dns"
+source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+
+script="$ROOT/bin/omarchy-dns"
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
@@ -19,30 +21,25 @@ NM_DNS_CONF="$tmpdir/20-omarchy-dns.conf"
 # Test write_networkmanager_dns with search domains.
 write_networkmanager_dns "1.1.1.1,1.0.0.1" "home.arpa,example.com"
 if ! grep -Fxq 'searches=home.arpa,example.com' "$NM_DNS_CONF"; then
-  echo "FAIL: expected searches=home.arpa,example.com in $NM_DNS_CONF" >&2
-  cat "$NM_DNS_CONF" >&2
-  exit 1
+  fail "searches= is written to the drop-in" "$(<"$NM_DNS_CONF")"
 fi
 if ! grep -Fxq 'servers=1.1.1.1,1.0.0.1' "$NM_DNS_CONF"; then
-  echo "FAIL: expected servers=1.1.1.1,1.0.0.1 in $NM_DNS_CONF" >&2
-  exit 1
+  fail "servers= is written to the drop-in" "$(<"$NM_DNS_CONF")"
 fi
 
 # Test write_networkmanager_dns without search domains omits searches=.
 write_networkmanager_dns "8.8.8.8" ""
 if grep -q '^searches=' "$NM_DNS_CONF"; then
-  echo "FAIL: did not expect searches= when no search domains are configured" >&2
-  cat "$NM_DNS_CONF" >&2
-  exit 1
+  fail "searches= is omitted without search domains" "$(<"$NM_DNS_CONF")"
 fi
 
-echo "PASS: dns-search-domain write_networkmanager_dns"
+pass "search domains are written to the drop-in only when present"
 
 # Test collect_connection_dns_searches deduplication and type filtering.
 stub_bin="$tmpdir/bin"
 mkdir -p "$stub_bin"
 cat >"$stub_bin/nmcli" <<'STUB'
-#!/usr/bin/env bash
+#!/bin/bash
 if [[ "$*" == "-t -f UUID,TYPE connection show" ]]; then
   printf '%s\n' \
     "uuid-eth:802-3-ethernet" \
@@ -61,8 +58,7 @@ chmod +x "$stub_bin/nmcli"
 got=$(PATH="$stub_bin:$PATH" collect_connection_dns_searches)
 expected="home.arpa,corp.local,example.com,lab.local"
 if [[ $got != "$expected" ]]; then
-  echo "FAIL: expected '$expected', got '$got'" >&2
-  exit 1
+  fail "search domains are deduplicated and filtered by type" "expected '$expected', got '$got'"
 fi
 
-echo "PASS: dns-search-domain collect_connection_dns_searches"
+pass "search domains are deduplicated and filtered by type"
