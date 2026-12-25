@@ -17,9 +17,9 @@ echo "${REVIEW_AGENT:-claude}"
 MOCK
 cat > "$tmp/bin/omarchy-launch-tui" <<'MOCK'
 #!/bin/bash
-# Stand in for the new window: run its command and leave the key press unanswered.
+# Stand in for the new window: type two keys and record what is left once it closes.
 while [[ $1 == --* ]]; do shift; done
-exec "$@" </dev/null
+printf 'ab' | { "$@"; cat >"$CAPTURE.unread"; }
 MOCK
 cat > "$tmp/bin/external-diff" <<'MOCK'
 #!/bin/bash
@@ -72,7 +72,8 @@ pass 'default review selects unstaged changes without executing a text converter
 cd ..
 for agent in kimi crush; do
   rm -f "$CAPTURE"
-  REVIEW_AGENT=$agent run >/dev/null 2>&1 || true
+  REVIEW_AGENT=$agent run >/dev/null 2>&1 || fail "$agent review window closes cleanly"
+  [[ $(cat "$CAPTURE.unread") == "b" ]] || fail "$agent review window waits for a key press"
   [[ $(tr '\0' '\n' <"$CAPTURE" | head -n 1) == "--inline" ]] || fail "$agent review runs inside a window that waits"
 done
 pass 'agents that exit after answering keep their review window open'
