@@ -234,6 +234,8 @@ grep -q "Added Work (work@example.com)" "$test_tmp/add-output" || fail "adding a
 grep -q "private window that opens" "$test_tmp/add-output" || fail "adding an account says to sign in within the private window"
 [[ $(head -1 "$OMARCHY_TEST_BROWSER_LOG") == "--private https://claude.com/oauth/authorize" ]] ||
   fail "a Claude login opens in a private window" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
+grep -q "^wrapper $XDG_STATE_HOME/omarchy/omarchy-account-browser\." "$OMARCHY_TEST_BROWSER_LOG" ||
+  fail "the browser wrapper stays out of /tmp" "$(cat "$OMARCHY_TEST_BROWSER_LOG")"
 [[ $(cat "$OMARCHY_TEST_EXTENSION_LOG") == "omarchy-install-chromium-claude " ]] ||
   fail "signing in to Claude installs the Claude browser extension" "$(cat "$OMARCHY_TEST_EXTENSION_LOG" 2>/dev/null)"
 pass "adding an account signs in through the CLI's own login"
