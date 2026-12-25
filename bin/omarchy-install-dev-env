@@ -2,11 +2,11 @@
 
 # omarchy:summary=Install a supported development environment
 # omarchy:name=dev-env
-# omarchy:args=<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>
+# omarchy:args=<ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala|blood>
 # omarchy:examples=omarchy install dev-env ruby | omarchy install dev-env node
 
 if [[ -z $1 ]]; then
-  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>" >&2
+  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala|blood>" >&2
   exit 1
 fi
 
@@ -20,6 +20,28 @@ install_php() {
 install_node() {
   echo -e "Installing Node.js...\n"
   mise use --global node
+}
+
+install_blood() {
+  local dir
+
+  # Blood links native programs with clang.
+  omarchy-pkg-add-curated clang || return 1
+
+  # Blood is pre-alpha and fixes land in the newest release, so don't let mise's
+  # release cooldown pick an older one; omarchy-update-mise skips it too.
+  mise tool-alias set blood github:anomalyco/blood
+  MISE_MINIMUM_RELEASE_AGE=0 mise use --global blood@latest || return 1
+
+  # The agent skill ships with each release, so linking through latest keeps it
+  # matching the compiler. A skill of the user's own by the same name stays.
+  for dir in ~/.agents ~/.claude ~/.codex ~/.pi/agent ~/.gemini/config ~/.hermes ~/.hermes/profiles/*; do
+    if [[ -d $dir/skills && ! -e $dir/skills/blood && ! -L $dir/skills/blood ]]; then
+      ln -s ~/.local/share/mise/installs/blood/latest/share/skill "$dir/skills/blood"
+    fi
+  done
+
+  echo -e "\nYou can now run: blood new myproject"
 }
 
 case "$1" in
@@ -126,5 +148,9 @@ scala)
   mise use --global java@latest
   mise use --global scala@latest
   mise use --global scala-cli@latest
+  ;;
+blood)
+  echo -e "Installing Blood...\n"
+  install_blood
   ;;
 esac
