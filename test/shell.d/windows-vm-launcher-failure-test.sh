@@ -8,7 +8,7 @@ export HOME="$test_tmp/home"
 source <(sed -n '/^create_launcher_entry() (/ , /^)/p' "$ROOT/bin/omarchy-windows-vm")
 create_launcher_entry
 entry="$HOME/.local/share/applications/windows-vm.desktop"
-grep -Fx 'Exec=uwsm app -- omarchy-windows-vm launch' "$entry" >/dev/null || fail "launcher must be complete"
+grep -Fx 'Exec=omarchy-launch-app -- omarchy-windows-vm launch' "$entry" >/dev/null || fail "launcher must be complete"
 cp "$entry" "$test_tmp/original"
 # A failed publication must retain an existing complete launcher.
 mv() { return 1; }

@@ -26,7 +26,7 @@ writes=$(grep -c 'windows-vm\.desktop' "$script" || true)
 
 create_fn=$(line_of 'create_launcher_entry() (')
 create_call=$(grep -n '^  if ! create_launcher_entry; then$' "$script" 2>/dev/null | head -1 | cut -d: -f1 || true)
-confirm=$(line_of 'gum confirm "Proceed with this configuration?"')
+confirm=$(line_of 'windowsVm.proceed')
 compose_up=$(line_of 'if ! priv up; then')
 
 [[ -n $create_fn && -n $create_call && -n $confirm && -n $compose_up ]] ||
@@ -54,6 +54,6 @@ HOME="$tmp_dir" create_launcher_entry
 entry="$tmp_dir/.local/share/applications/windows-vm.desktop"
 [[ -f $entry ]] || fail "create_launcher_entry writes the desktop entry"
 grep -Fx 'Name=Windows' "$entry" >/dev/null || fail "the launcher entry names the app"
-grep -Fx 'Exec=uwsm app -- omarchy-windows-vm launch' "$entry" >/dev/null ||
+grep -Fx 'Exec=omarchy-launch-app -- omarchy-windows-vm launch' "$entry" >/dev/null ||
   fail "the launcher entry launches the VM"
 pass "create_launcher_entry writes a usable desktop entry"

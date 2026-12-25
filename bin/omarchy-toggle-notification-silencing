@@ -2,5 +2,15 @@
 
 # omarchy:summary=Toggle notification do-not-disturb mode
 
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-notification-silencing"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-notification-silencing" >&2
+  exit 1
+fi
+
 state=$(omarchy-shell notifications toggleDnd 2>/dev/null || echo "")
 omarchy-shell -q omarchy.indicators refresh
