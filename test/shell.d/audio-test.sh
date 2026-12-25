@@ -154,6 +154,15 @@ for (const file of sources)
 
 const panel = read('shell/plugins/panels/audio/Panel.qml')
 {
+  const body = panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1]
+  const set = new Function('v', 'volumeSink', 'outputVolume', body)
+  const sink = { audio: { volume: 1.3 } }
+  set(1.35, sink, 1.3)
+  assertEqual(sink.audio.volume, 1.3, 'raising a boosted panel output leaves it alone')
+  assertEqual(set(1.25, sink, 1.3), 1.25, 'lowering a boosted panel output takes one step')
+  assertEqual(set(1.03, sink, 0.98), 1, 'ordinary panel raises still stop at 100%')
+}
+{
   const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }

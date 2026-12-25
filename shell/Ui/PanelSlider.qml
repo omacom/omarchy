@@ -155,7 +155,9 @@ Item {
     onWheel: function(wheel) {
       if (wheel.angleDelta.y === 0) return
       var delta = wheel.angleDelta.y > 0 ? root.step : -root.step
-      var next = Math.max(root.minimum, Math.min(root.maximum, root.liveValue + delta))
+      // An external control can set a higher value, such as boosted audio.
+      var ceiling = Math.max(root.maximum, root.liveValue)
+      var next = Math.max(root.minimum, Math.min(ceiling, root.liveValue + delta))
       if (root.integer) next = Math.round(next)
       root.liveValue = next
       root.moved(next)

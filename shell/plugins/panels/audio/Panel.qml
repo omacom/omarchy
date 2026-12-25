@@ -487,8 +487,9 @@ Panel {
 
   function setOutputVolume(v) {
     if (!volumeSink || !volumeSink.audio) return outputVolume
-    var volume = Math.max(0, Math.min(1, v))
-    volumeSink.audio.volume = volume
+    // Keep a boost set elsewhere, but never raise it further.
+    var volume = Math.max(0, Math.min(Math.max(1, outputVolume), v))
+    if (volume !== outputVolume) volumeSink.audio.volume = volume
     return volume
   }
 
