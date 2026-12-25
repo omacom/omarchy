@@ -138,6 +138,12 @@ Item {
     checkTopUpOnceRearm()
   }
 
+  property int chargeLimitRestoreAttempts: 3
+  readonly property string chargeLimitBatteries: UPower.devices.values
+    .filter(device => device.isLaptopBattery && device.isPresent)
+    .map(device => device.nativePath).join("\n")
+  onChargeLimitBatteriesChanged: chargeLimitRestoreAttempts = 3
+
   function rearmChargeLimit() {
     if (chargeLimitProcess.running) return
     chargeLimitProcess.command = ["omarchy-battery-limit", "on"]
@@ -163,6 +169,16 @@ Item {
   // No exit handler: a successful omarchy-battery-limit refreshes the shell
   // itself, and re-checking after a failed one would retry it in a tight loop.
   Process { id: chargeLimitProcess }
+
+  Process {
+    id: chargeLimitRestoreProcess
+    property string batteriesAtStart: ""
+    command: ["omarchy-battery-limit", "restore"]
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0 && batteriesAtStart === root.chargeLimitBatteries)
+        root.chargeLimitRestoreAttempts = 0
+    }
+  }
 
   // Wait briefly on unplug before re-arming a one-time top-up so USB-C PD
   // power-role renegotiation glitches don't cancel a charge early.
@@ -224,6 +240,12 @@ Item {
     onTriggered: {
       root.checkBattery()
       root.recordUsage(false)
+      // UPower may not have reported the battery when the shell starts.
+      if (root.chargeLimitRestoreAttempts > 0 && !chargeLimitRestoreProcess.running) {
+        root.chargeLimitRestoreAttempts--
+        chargeLimitRestoreProcess.batteriesAtStart = root.chargeLimitBatteries
+        chargeLimitRestoreProcess.running = true
+      }
     }
   }
 

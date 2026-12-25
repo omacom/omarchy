@@ -504,7 +504,11 @@ printf 'false\n' >"$hwdb_dir/upower-enabled"
 cat >"$hwdb_dir/bin/busctl" <<STUB
 #!/bin/bash
 if [[ \$* == *"tree --list org.freedesktop.UPower"* ]]; then
+  [[ ! -f "$hwdb_dir/battery-unavailable" ]] || exit 1
   echo "/org/freedesktop/UPower/devices/battery_BAT1"
+  if [[ -d "$hwdb_dir/power/BAT2" ]]; then
+    echo "/org/freedesktop/UPower/devices/battery_BAT2"
+  fi
   exit 0
 fi
 if [[ \$1 == "get-property" ]]; then
@@ -514,17 +518,18 @@ if [[ \$1 == "get-property" ]]; then
     ChargeThresholdSettingsSupported) echo "u 3" ;;
     ChargeEndThreshold) echo "u 80" ;;
     ChargeStartThreshold) echo "u 75" ;;
-    NativePath) echo 's "BAT1"' ;;
+    NativePath) printf 's "%s"\n' "\${3##*battery_}" ;;
   esac
   exit 0
 fi
 if [[ \$1 == "call" && \$5 == "EnableChargeThreshold" ]]; then
   printf '%s\n' "\$7" >"$hwdb_dir/upower-enabled"
-  [[ -f "$hwdb_dir/power/BAT1/charge_control_end_threshold" ]] || exit 0
+  end_file="$hwdb_dir/power/\${3##*battery_}/charge_control_end_threshold"
+  [[ -f \$end_file ]] || exit 0
   if [[ \$7 == "true" && ! -f "$hwdb_dir/driver-rejects" ]]; then
-    printf '80\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+    printf '80\n' >"\$end_file"
   else
-    printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+    printf '100\n' >"\$end_file"
   fi
   exit 0
 fi
@@ -545,6 +550,30 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
+
+# Simulate a reboot that clears only one battery's hardware threshold.
+mkdir "$hwdb_dir/power/BAT2"
+bat2_end="$hwdb_dir/power/BAT2/charge_control_end_threshold"
+printf '100\n' >"$bat2_end"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
+printf '0\n' >"$bat2_end"
+touch "$hwdb_dir/battery-unavailable"
+if env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" restore; then
+  fail "battery-limit restore must signal that it needs a retry when UPower is unavailable"
+fi
+rm "$hwdb_dir/battery-unavailable"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" restore || fail "battery-limit restores the saved charge limit"
+[[ $(<"$bat2_end") == "80" ]] || fail "battery-limit restores the battery whose threshold reset"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once
+printf '80\n' >"$bat2_end"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" restore
+[[ $(<"$hwdb_dir/power/BAT1/charge_control_end_threshold") == "100" ]] || fail "battery-limit restore preserves a one-time top-up"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" restore
+[[ $(<"$bat2_end") == "100" ]] || fail "battery-limit restore keeps a disabled limit off"
+rm "$bat2_end"
+rmdir "$hwdb_dir/power/BAT2"
+pass "battery-limit retries restoration, restores partial resets and respects top-up and off"
 
 # UPower reports the threshold enabled even when the driver refused its values.
 touch "$hwdb_dir/driver-rejects"
