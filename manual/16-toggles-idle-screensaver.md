@@ -23,10 +23,13 @@ From the terminal, the same switches are `omarchy toggle <thing>`. Run `omarchy 
 | Animations, blur and shadows | — | `omarchy toggle animations` |
 | Touchpad | `Touchpad Toggle` key | `omarchy device touchpad` |
 | Touchscreen | — | `omarchy device touchscreen` |
+| Touch keyboard | — | `omarchy toggle touch-keyboard` |
 | Suspend | — | `omarchy toggle suspend` |
 | Hybrid GPU | — | `omarchy device gpu hybrid` |
 
-The touchpad, touchscreen, and hybrid GPU switches live under _Trigger > Hardware_ (`Super + Ctrl + H`) rather than under Toggle, since they only show up when you actually have that hardware. A touchpad or touchscreen you turn off stays off after a restart.
+The touchpad, touchscreen, touch keyboard, and hybrid GPU switches live under _Trigger > Hardware_ (`Super + Ctrl + H`) rather than under Toggle, since they only show up when you actually have that hardware. A touchpad or touchscreen you turn off stays off after a restart.
+
+On a convertible or detachable, the touch keyboard also comes up on its own when you fold the screen back into tablet mode (or take the keyboard off), and goes away when you fold it back. It floats over the bottom of the screen without resizing your windows.
 
 _Appearance_ holds the top bar (under _Menu Bar_) and animations, plus a few things that aren't `omarchy toggle` commands but behave the same: battery percentage in the top bar, the default workspace layout, and under _Windows_, window gaps (`Super + Shift + Backspace`) and the 1-window square aspect (`Super + Ctrl + Backspace`).
 
