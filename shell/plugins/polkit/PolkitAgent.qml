@@ -99,7 +99,7 @@ Item {
   }
 
   // The command a pkexec prompt runs, shown on the second line under the heading.
-  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.visibleText(PolkitModel.promptProgram(currentMessage)))
 
   ShellIpc {
     target: "omarchy.polkit"

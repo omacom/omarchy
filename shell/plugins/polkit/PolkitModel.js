@@ -76,6 +76,15 @@ function singleLine(text) {
   return String(text || "").replace(/\s+/g, " ").trim()
 }
 
+// Display escapes only in the prompt. Matching and requester lookup need the original text.
+// Leave tab, CR and LF to singleLine().
+function visibleText(text) {
+  return String(text || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f-\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]/gu, function(c) {
+    var hex = c.codePointAt(0).toString(16)
+    return hex.length > 4 ? "\\u{" + hex + "}" : "\\u" + hex.padStart(4, "0")
+  })
+}
+
 // A pkexec prompt names the agent it comes from, when that's known, while
 // the command itself sits on the second line under it. The parts go in
 // through functions, so a $ in a name stays as it is.
@@ -106,6 +115,7 @@ if (typeof module !== "undefined") {
     promptLooksFingerprint: promptLooksFingerprint,
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
+    visibleText: visibleText,
     authorizationLabel: authorizationLabel,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,

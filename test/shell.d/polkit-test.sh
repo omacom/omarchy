@@ -102,6 +102,15 @@ assertEqual(
   '',
   'a bare program name cut inside the executable still rejects a different program prefix'
 )
+for (const c of ['\u200e', '\u200f', '\u061c', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u0085', '\u00ad', '\u034f', '\u115f', '\u1160', '\u3164', '\ufe0f', '\uffa0', '\u17b4', '\u17b5', '\ufe00', '\ufff9', '\ufffb', '\u180b', '\u180e', '\u180f', '\u0000', '\u000b', '\u000c', '\u001b']) {
+  const hex = c.charCodeAt(0).toString(16).padStart(4, '0')
+  assertEqual(polkit.visibleText('a' + c + 'b'), 'a\\u' + hex + 'b', 'polkit escapes U+' + hex)
+}
+assertEqual(polkit.visibleText('a\u{e0020}\u{e0100}b'), 'a\\u{e0020}\\u{e0100}b', 'polkit escapes each supplementary character as one code point')
+assertEqual(polkit.visibleText('a\u{1f642}b'), 'a\u{1f642}b', 'polkit preserves visible supplementary characters')
+assertEqual(polkit.visibleText('/usr/bin/true -x "a b" \u00e9\u4e2d'), '/usr/bin/true -x "a b" \u00e9\u4e2d', 'polkit leaves ordinary and non-ASCII text alone')
+assertEqual(polkit.visibleText('a\nb\tc'), 'a\nb\tc', 'polkit leaves line breaks and tabs to singleLine')
+assertEqual(polkit.singleLine(polkit.visibleText('a\ufeffb\u2028c\nd')), 'a\\ufeffb\\u2028c d', 'polkit escapes zero-width and line-separator characters before whitespace is collapsed')
 assertEqual(polkit.promptProgram(pacman), '/usr/bin/pacman', 'a pkexec prompt names the program it runs, which a label never hides')
 assertEqual(polkit.promptProgram("Authentication is needed to run `/usr/bin/sh -c echo it's' as the super user"), "/usr/bin/sh -c echo it's", 'a command line holding a quote is read up to the quote that closes it')
 assertEqual(JSON.stringify(polkit.parseRequester('claude\tClaude\t0\n')), JSON.stringify({ mark: 'claude', name: 'Claude', light: false }), 'parseRequester reads mark, display name, and light flag')
@@ -171,6 +180,8 @@ const makeScope = () => {
     currentLabel: 'label',
     currentAgent: { mark: 'claude', name: 'Claude', light: false },
     requesterPending: false,
+    requesterProc: { running: false },
+    Quickshell: { env: () => root },
     requestSerial: 0,
     expected: null,
     PolkitModel: polkit,
@@ -202,6 +213,7 @@ const makeScope = () => {
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
+    extractFn('lookUpRequester'),
     extractFn('cancelRequest'),
     succeededBody,
     cancelledBody,
@@ -258,6 +270,17 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock Backup', 'delayed polkit teardown preserves the drive label')
   s.driveChecked('/dev/sdb1', 0, '')
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
+}
+{
+  const s = makeScope()
+  const command = '/usr/bin/true a\u202eb\u200bc\u0007'
+  s.polkitAgent.flow.message = "Authentication is needed to run `" + command + "' as the super user"
+  s.expected = { program: command, label: 'Run sample command', until: Date.now() + 60000 }
+  s.beginFlow()
+  assertEqual(s.currentLabel, 'Run sample command', 'expected labels match the original command')
+  assertEqual(s.getLabelProgram(), '/usr/bin/true a\\u202eb\\u200bc\\u0007', 'agent displays control characters as escapes')
+  s.lookUpRequester()
+  assertEqual(s.requesterProc.command[2], command, 'agent passes the original command to requester.py')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,
