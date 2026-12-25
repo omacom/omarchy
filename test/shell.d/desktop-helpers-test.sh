@@ -44,6 +44,18 @@ grep -Fq '<string>B&amp;H &lt;Mono&gt; &quot;Pro&quot; / 1&apos;s</string>' "$tm
   fail "omarchy-font-set XML-escapes fontconfig family names" "$(<"$tmp/home/.config/fontconfig/fonts.conf")"
 pass "omarchy-font-set escapes special characters and preserves symlinked configs"
 
+current="$tmp/home/.local/state/omarchy/current"
+mkdir -p "$current"
+[[ $(HOME="$tmp/home" "$ROOT/bin/omarchy-theme-bg-current") == Unknown ]] ||
+  fail "a missing background should not be named Background"
+ln -s "$tmp/01-old-photo.jpg" "$current/background"
+[[ $(HOME="$tmp/home" "$ROOT/bin/omarchy-theme-bg-current") == Unknown ]] ||
+  fail "a broken background link should not name a missing image"
+touch "$tmp/01-old-photo.jpg"
+[[ $(HOME="$tmp/home" "$ROOT/bin/omarchy-theme-bg-current") == "Old Photo" ]] ||
+  fail "a valid background should still show its name"
+pass "current background requires an existing image"
+
 # Headless, as install sets a language's font, it writes the configs and signals,
 # restarts and notifies nothing.
 mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
