@@ -1,0 +1,129 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Save and restore window arrangements on numbered workspaces
+# omarchy:subcommand=save <name> — Save the current arrangement
+# omarchy:subcommand=restore <name> — Arrange matching open windows
+# omarchy:subcommand=list — List saved arrangements
+# omarchy:subcommand=delete <name> — Delete a saved arrangement
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+
+def query(kind):
+  return json.loads(subprocess.check_output(["hyprctl", "-j", kind]))
+
+
+def windows(monitors):
+  outputs = {m["id"]: m for m in monitors}
+  for w in query("clients"):
+    m = outputs.get(w["monitor"])
+    if not m or not w["mapped"] or w["pinned"] or w["workspace"]["id"] < 1:
+      continue
+    yield dict(app=w["initialClass"] or w["class"], address=w["address"], pid=w["pid"],
+               workspace=w["workspace"]["id"], output=m["name"], floating=w["floating"],
+               x=w["at"][0] - m["x"], y=w["at"][1] - m["y"], width=w["size"][0], height=w["size"][1])
+
+
+def matches(saved, live):
+  # Reserve exact matches first. Never guess between multiple instances
+  # of the same application, or save private window titles to disk.
+  remaining = list(live)
+  unmatched = []
+  for entry in saved:
+    exact = next((w for w in remaining if all(w[k] == entry[k] for k in ("address", "pid", "app"))), None)
+    if exact:
+      remaining.remove(exact)
+      yield entry, exact
+    else:
+      unmatched.append(entry)
+  for entry in unmatched:
+    app = entry["app"]
+    candidates = [w for w in remaining if w["app"] == app]
+    if app and len(candidates) == 1 and sum(w["app"] == app for w in unmatched) == 1:
+      yield entry, candidates[0]
+
+
+def restore(saved):
+  monitors = query("monitors")
+  outputs = {m["name"]: m for m in monitors}
+  restored = 0
+  for entry, window in matches(saved, windows(monitors)):
+    monitor = outputs.get(entry["output"])
+    ws = int(entry["workspace"])
+    owners = {w["id"]: w["monitor"] for w in query("workspaces")}
+    if not monitor or ws < 1 or owners.get(ws, entry["output"]) != entry["output"]:
+      continue
+    address = window["address"]
+    if not re.fullmatch(r"0x[0-9a-fA-F]+", address):
+      continue
+
+    def dispatch(action, args):
+      message = f'hl.dsp.window.{action}({{ window = "address:{address}", {args} }})'
+      result = subprocess.check_output(["hyprctl", "dispatch", message], text=True).strip()
+      if result != "ok":
+        raise RuntimeError(result)
+
+    if ws not in owners:
+      # Hyprland creates new workspaces on the focused output. Select
+      # by live numeric id, never by interpolating a name from the file.
+      for target in (f'monitor = "{int(monitor["id"])}"', f'workspace = "{ws}"'):
+        subprocess.run(["hyprctl", "dispatch", f"hl.dsp.focus({{ {target} }})"],
+                       check=True, stdout=subprocess.DEVNULL)
+      if not any(w["id"] == ws and w["monitor"] == monitor["name"] for w in query("workspaces")):
+        continue
+    if ws != window["workspace"]:
+      dispatch("move", f'workspace = "{ws}", follow = false')
+      # workspace-modes.lua defers the destination's floating policy by 1 ms.
+      # Let the compositor run that callback before reading the window back.
+      time.sleep(0.01)
+      window = next((w for w in windows(monitors) if w["address"] == address), None)
+      if not window or window["workspace"] != ws or window["output"] != monitor["name"]:
+        continue
+    if entry["floating"] != window["floating"]:
+      dispatch("float", 'action = "on"' if entry["floating"] else 'action = "off"')
+    if entry["floating"]:
+      width, height = int(entry["width"]), int(entry["height"])
+      x, y = int(entry["x"]) + monitor["x"], int(entry["y"]) + monitor["y"]
+      dispatch("resize", f"x = {width}, y = {height}")
+      dispatch("move", f"x = {x}, y = {y}")
+    restored += 1
+  print(f"Restored {restored} of {len(saved)} windows")
+
+
+def main():
+  parser = argparse.ArgumentParser()
+  parser.add_argument("action", choices=["save", "restore", "list", "delete"])
+  parser.add_argument("name", nargs="?")
+  args = parser.parse_args()
+  root = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/layouts"
+  if args.action == "list":
+    for path in sorted(root.glob("*.json")):
+      print(path.stem)
+    return
+  if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name or ""):
+    parser.error("Use a name starting with a letter or digit, followed by letters, digits, - or _")
+  path = root / (args.name + ".json")
+  if args.action == "save":
+    data = list(windows(query("monitors")))
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=root, mode="w", delete=False) as f:
+      json.dump(data, f, indent=2)
+    os.replace(f.name, path)
+  elif args.action == "delete":
+    path.unlink()
+  else:
+    restore(json.loads(path.read_text()))
+
+
+if __name__ == "__main__":
+  try:
+    main()
+  except (OSError, KeyError, ValueError, TypeError, RuntimeError, subprocess.CalledProcessError) as error:
+    raise SystemExit(f"omarchy-layout: {error}")
