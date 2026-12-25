@@ -8,12 +8,27 @@ addr=$(hyprctl activewindow -j | jq -r '.address // empty')
 [[ -n $addr ]] || exit 0
 
 window="address:$addr"
-opacity=$(hyprctl getprop "$window" opacity)
-inactive_opacity=$(hyprctl getprop "$window" opacity_inactive)
 
-if [[ $opacity == "1" && $inactive_opacity == "1" ]]; then
+get_prop() {
+  local value
+  value=$(hyprctl getprop "$window" "$1")
+  # Trim leading/trailing whitespace from hyprctl output
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  printf '%s' "$value"
+}
+
+is_full_opacity() {
+  [[ $1 =~ ^1(\.0+)?$ ]]
+}
+
+opacity=$(get_prop opacity)
+inactive_opacity=$(get_prop opacity_inactive)
+
+if is_full_opacity "$opacity" && is_full_opacity "$inactive_opacity"; then
   hyprctl dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+transparent\" })" >/dev/null
   hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"false\" })" >/dev/null
 else
+  # Let the compositor flip it, so overlapping presses can't both read the same state.
   hyprctl dispatch "hl.dsp.window.set_prop({ window = \"$window\", prop = \"opaque\", value = \"toggle\" })" >/dev/null
 fi
