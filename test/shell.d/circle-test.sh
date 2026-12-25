@@ -132,6 +132,7 @@ STUB
 # Every machine has a key of its own, whichever of its addresses you ask.
 cat >"$test_dir/bin/ssh-keyscan" <<STUB
 #!/bin/bash
+[[ "\$*" != *" -p 2222 "*" 100.90.162.80" ]] || exit 1
 while [[ \${1:-} == -* ]]; do shift 2; done
 for address; do
   machine="\$address" key=""
@@ -1074,6 +1075,7 @@ cat <<EOF
 pubkey=$peer_key
 lan_host=dual-box.local
 ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
+ssh_port=22
 back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 refresh=1
 EOF
@@ -1099,6 +1101,10 @@ MOCK_BACK_ADDR="" run_circle add tailnet-box --name tailnet-box --via ssh >/dev/
   fail "add accepts an SSH host that shares our tailnet"
 run_circle remove tailnet-box >/dev/null
 pass "a shared tailnet counts as the route back"
+
+MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.90.162.80 run_circle add 192.168.1.50:2222 --name forwarded --via ssh >/dev/null ||
+  fail "the tailnet uses the machine's SSH port behind a forwarded port"
+run_circle remove forwarded >/dev/null
 
 if MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.121.105.104 run_circle add foreign-box --name foreign-box --via ssh >/dev/null 2>&1; then
   fail "the same address on another tailnet isn't a route back"

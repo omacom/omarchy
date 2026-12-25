@@ -369,6 +369,8 @@ if command -v tailscale >/dev/null 2>&1; then
   ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
 fi
 printf 'ts_ip=%s\n' "$ts_ip"
+# A router can forward a different port to the one sshd accepted here.
+printf 'ssh_port=%s\n' "${SSH_CONNECTION##* }"
 if [ -n "${1:-}" ]; then
   timeout 5 getent ahosts "$1" 2>/dev/null | awk '!seen[$1]++ { print "back_addr=" $1 }'
 fi
@@ -411,6 +413,7 @@ fi
 PROBED_PUBKEY=""
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
+PROBED_SSH_PORT="$SSH_PORT"
 PROBED_HOSTNAME=""
 PROBED_CIRCLE="{}"
 PROBED_REFRESH=""
@@ -430,6 +433,7 @@ while IFS= read -r line; do
   host_key) PROBED_HOST_KEY=$(circle_canonical_pubkey "$v" || true) ;;
   removed) [[ ! $v =~ ^[1-9][0-9]{0,10}$ ]] || PROBED_REMOVED="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
+  ssh_port) circle_valid_port "$v" && PROBED_SSH_PORT="$v" ;;
   back_addr) PROBED_BACK_ADDRS+=("${v%%%*}") ;;
   esac
 done <<<"$PROBE_OUT"
@@ -475,7 +479,7 @@ has_route_back() {
   # A machine on some other tailnet can have the same address as one on ours. Tailscale
   # SSH answers with a host key of its own, so there the address has to do.
   [[ -n $TAILSCALE_IP ]] &&
-    { [[ $TAILSCALE_SSH == "true" ]] || [[ $(circle_scan_host_key "$TAILSCALE_IP" "$SSH_PORT") == "$SCANNED_HOST_KEY" ]]; }
+    { [[ $TAILSCALE_SSH == "true" ]] || [[ $(circle_scan_host_key "$TAILSCALE_IP" "$PROBED_SSH_PORT") == "$SCANNED_HOST_KEY" ]]; }
 }
 
 if ! has_route_back; then
