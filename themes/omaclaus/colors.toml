@@ -1,0 +1,44 @@
+# Omaclaus — Classic Christmas Theme for Omarchy (Dark)
+# Strictly locked to classic holiday tones:
+# coal black, snow white, Santa red, evergreen pine, tinsel gold, and cabin brown.
+
+mode                     = "dark"
+
+# Signal, selection and muted surfaces
+accent                   = "#d93829"
+selection                = "#232d22"
+muted                    = "#5c584f"
+
+# Grounds — coal & deep pine-black
+background               = "#0d0f0d"
+dark_background          = "#070807"
+darker_background        = "#050505"
+lighter_background       = "#191e19"
+
+# Foregrounds — warm snow white & parchment
+foreground               = "#f5f2eb"
+dark_foreground          = "#968f80"
+light_foreground         = "#dbd4c6"
+bright_foreground        = "#ffffff"
+
+# Window borders — Santa red into tinsel gold
+hyprland_active_border   = "rgba(d93829ff) rgba(e5b84bff) 45deg"
+hyprland_inactive_border = "rgba(232d22cc)"
+
+# ANSI / semantic palette — strictly Red, Green, Gold, Brown, White, Black
+red                      = "#d93829"  # classic Santa red
+orange                   = "#c98a32"  # antique brass & hearth gold
+yellow                   = "#e5b84b"  # tinsel gold & fairy lights
+green                    = "#2e8b57"  # classic Christmas pine green
+cyan                     = "#3d6e52"  # deep balsam fir
+blue                     = "#a67c52"  # warm oak & gingerbread
+magenta                  = "#9e2a2b"  # deep holly berry
+brown                    = "#8c5a32"  # cabin timber brown
+
+# Bright variants
+bright_red               = "#f25444"  # bright ornament red
+bright_yellow            = "#f7d57c"  # star-topper gold
+bright_green             = "#46a86d"  # lit evergreen needle
+bright_cyan              = "#5c9472"  # frosted pine needle
+bright_blue              = "#cca36e"  # warm champagne oak
+bright_magenta           = "#c44536"  # warm brick crimson
