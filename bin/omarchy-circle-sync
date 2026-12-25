@@ -100,17 +100,22 @@ cmd_setup() {
       echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
       exit 1
     fi
-    # The last machine can have been removed while this waited for a password.
+    # Serialize firewall changes with last-peer cleanup, including its roster check.
+    exec 9>"$SYNC_HOME/.lock"
+    flock -x 9
     if ! has_peers; then
       echo "omarchy-circle-sync: there's no other machine in your Circle any more." >&2
       exit 1
     fi
+    # An interrupted setup can leave rules to remove without being ready to sync.
+    touch "$SYNC_HOME/port-opening"
     if ! change_firewall allow; then
-      change_firewall --force delete allow || true
+      change_firewall --force delete allow && rm -f -- "$SYNC_HOME/port-opening"
       echo "omarchy-circle-sync: couldn't open port $SYNC_PORT." >&2
       exit 1
     fi
-    touch "$SYNC_HOME/port-open"
+    mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
+    exec 9>&-
   fi
   cmd_reconcile
   # Tell the others this machine is ready, rather than on their next refresh.
@@ -214,12 +219,13 @@ cmd_reconcile() (
   if ! has_peers; then
     # The unit needs config.xml, so it can't start again even if disabling it fails.
     rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
-    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE"
+    local disable_status=0
+    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
     # Without free sudo the port stays open, with nothing listening on it.
-    if [[ -e $SYNC_HOME/port-open ]] && sudo_is_free && change_firewall --force delete allow; then
-      rm -f -- "$SYNC_HOME/port-open"
+    if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free && change_firewall --force delete allow; then
+      rm -f -- "$SYNC_HOME/port-open" "$SYNC_HOME/port-opening"
     fi
-    return 0
+    return "$disable_status"
   fi
   if ! is_set_up; then
     if [[ ${1:-} == "open" ]]; then

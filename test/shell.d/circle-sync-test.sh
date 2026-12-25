@@ -63,7 +63,8 @@ cat >"$test_dir/bin/systemctl" <<STUB
 echo "\$*" >>"$test_dir/systemctl.log"
 case "\$2" in
 restart) [[ ! -e "$test_dir/restart-fails" ]] && touch "$test_dir/running" ;;
-stop | disable) rm -f "$test_dir/running" ;;
+disable) [[ ! -e "$test_dir/disable-fails" ]] && rm -f "$test_dir/running" ;;
+stop) rm -f "$test_dir/running" ;;
 is-active)
   if [[ \$* == *graphical-session.target ]]; then
     [[ ! -e "$test_dir/logged-out" ]]
@@ -78,6 +79,7 @@ cat >"$test_dir/bin/sudo" <<STUB
 #!/bin/bash
 [[ \$1 != "-k" ]] || { [[ -e "$test_dir/sudo-free" ]]; exit; }
 echo "\$*" >>"$test_dir/sudo.log"
+[[ ! -e "$test_dir/ufw-fails" || \$* == "ufw allow in on tailscale0 "* ]]
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
 # The executable comes from a provider that conflicts with the named package.
@@ -280,7 +282,9 @@ run_circle remove nyc-a2 >/dev/null 2>&1
 [[ $(run_circle sync status --json | jq -r .enabled) == "false" ]] || fail "status says there's nothing to sync with"
 [[ -e $sync_home/port-open ]] || fail "the port that couldn't be closed is remembered"
 touch "$test_dir/sudo-free"
-run_circle sync reconcile
+touch "$test_dir/disable-fails"
+! run_circle sync reconcile 2>/dev/null || fail "a failed disable is reported"
+rm "$test_dir/disable-fails"
 [[ ! -e $sync_home/port-open && $(grep -c "^ufw --force delete allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "the port closes with the last machine" "$(<"$test_dir/sudo.log")"
 touch "$sync_home/index-v2"
 mv "$HOME/Circle" "$HOME/old"
@@ -288,6 +292,14 @@ run_circle sync open
 [[ ! -e $sync_home/index-v2 ]] || fail "opening a missing folder while alone resets its index before the next join"
 run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
+touch "$test_dir/ufw-fails"
+! run_circle sync setup >/dev/null 2>&1 || fail "setup reports a partial firewall change"
+[[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "partial setup must be retried"
+rm "$test_dir/ufw-fails"
+: >"$test_dir/sudo.log"
+run_circle remove nyc-a2 >/dev/null 2>&1
+grep -q "^ufw --force delete allow in on tailscale0" "$test_dir/sudo.log" || fail "last removal cleans up a failed firewall rollback"
+run_circle add nyc-a2 >/dev/null 2>&1
 ln -s /usr/bin/false "$test_dir/bin/omarchy-cmd-present"
 rm "$test_dir/asked.log"
 run_circle sync setup --notify >/dev/null 2>&1
