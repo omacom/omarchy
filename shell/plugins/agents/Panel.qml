@@ -1115,7 +1115,8 @@ Panel {
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (status|install|paste|key|done|error) (.*)$/)
+    // SplitParser can leave a blank line from the CLI at the start of the next record.
+    var tagged = text.match(/^\n*@@omarchy (status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
       if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]

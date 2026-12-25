@@ -467,6 +467,10 @@ handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
 
+pasteState.addProvider = 'opencode'
+handleAddLine('\n@@omarchy done Signed in to OpenCode.')
+assertEqual(pasteState.addStage, '', 'the panel completes sign-in when the parser retains a blank line before the marker')
+
 // The panel gets out of the way of an install's notification, and comes back
 // for a sign-in that shows a code, unless it was closed all along.
 for (const [provider, opened, reopens] of [['claude', true, false], ['codex', true, false], ['agy', true, false], ['grok', true, true], ['grok', false, false]]) {
