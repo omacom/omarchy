@@ -32,12 +32,12 @@ device="$("omarchy-hw-$KIND")"
 require_device() {
   if [[ -z $device ]]; then
     echo "No $KIND device found" >&2
-    exit 1
+    return 1
   fi
 
   if [[ $device == *[[:cntrl:]]* ]]; then
     echo "Invalid $KIND device name" >&2
-    exit 1
+    return 1
   fi
 }
 
@@ -48,12 +48,29 @@ apply_device() {
   hyprctl eval "hl.device({ name = \"$quoted\", enabled = $enabled })" >/dev/null
 }
 
-enable() {
-  # Clear the persisted state before requiring a usable device, so a device
-  # that stops reporting a valid name can never wedge the disable in place.
-  rm -f "$NAME_FILE"
+device_to_enable() {
+  # Hyprland retains the rule even while the device is unplugged.
+  # Undo it by its saved name, even if detection returns no device.
+  if [[ -f $NAME_FILE ]]; then
+    if [[ -n $device ]]; then
+      require_device || return 1
+    fi
+    local saved
+    IFS= read -r saved <"$NAME_FILE"
+    device=$saved
+  fi
   require_device
-  apply_device true
+}
+
+enable() {
+  if ! device_to_enable; then
+    # A missing or invalid device name must not wedge a stale disable in place.
+    rm -f "$NAME_FILE"
+    return 1
+  fi
+
+  apply_device true || return 1
+  rm -f "$NAME_FILE" || return 1
   if [[ $KIND == "touchpad" ]]; then
     omarchy-osd -i "$ICON" -m "$(omarchy-i18n input.touchpadEnabled)"
   else
@@ -62,10 +79,10 @@ enable() {
 }
 
 disable() {
-  require_device
-  apply_device false
-  mkdir -p "$(dirname "$NAME_FILE")"
-  printf '%s\n' "$device" >"$NAME_FILE"
+  require_device || return 1
+  mkdir -p "$(dirname "$NAME_FILE")" || return 1
+  apply_device false || return 1
+  printf '%s\n' "$device" >"$NAME_FILE" || return 1
   if [[ $KIND == "touchpad" ]]; then
     omarchy-osd -i "$ICON" -m "$(omarchy-i18n input.touchpadDisabled)"
   else
@@ -77,9 +94,12 @@ disable() {
 # still holds, like a drag stuck down. A device the user disabled stays off.
 cycle() {
   if [[ ! -f $NAME_FILE ]]; then
-    require_device
-    apply_device false
-    apply_device true
+    require_device || return 1
+    # A failed request may still have reached Hyprland. Always try to restore input.
+    local status=0
+    apply_device false || status=1
+    apply_device true || status=1
+    return "$status"
   fi
 }
 
