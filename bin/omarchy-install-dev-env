@@ -26,7 +26,7 @@ install_blood() {
   local dir
 
   # Blood links native programs with clang.
-  omarchy-pkg-add clang || return 1
+  omarchy-pkg-add-curated clang || return 1
 
   # Blood is pre-alpha and fixes land in the newest release, so don't let mise's
   # release cooldown pick an older one; omarchy-update-mise skips it too.

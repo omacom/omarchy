@@ -32,8 +32,8 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
 
-printf '#!/bin/bash\n' >"$mock_bin/omarchy-pkg-add"
-chmod +x "$mock_bin/omarchy-pkg-add"
+printf '#!/bin/bash\n' >"$mock_bin/omarchy-pkg-add-curated"
+chmod +x "$mock_bin/omarchy-pkg-add-curated"
 profile_skills="$test_home/.hermes/profiles/work/skills"
 mkdir -p "$test_home/.claude/skills" "$test_home/.agents/skills" "$profile_skills"
 ln -s /custom/skill "$test_home/.agents/skills/blood"
