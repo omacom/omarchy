@@ -135,7 +135,7 @@ class CaptiveDnsTests(unittest.TestCase):
       return mock.Mock(returncode=0, stdout="IP4.GATEWAY:192.168.77.1\nDHCP4.OPTION[1]:domain_name_servers = 192.168.77.1\n")
 
     for status, pinned_answers, expected in (
-      ("wlan0:wifi:connected:none:none\neth0:ethernet:connected:none:none\n", False, ["wlan0"]),
+      ("wlan0:wifi:connected:none:none\neth0:ethernet:connected:limited:none\n", False, ["wlan0"]),
       ("wlan0:wifi:connected:none:none\n", True, []),
       ("wlan0:wifi:connected:full:full\n", False, []),
     ):

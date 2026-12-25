@@ -191,9 +191,9 @@ def link_unchecked(ip4_conn: str, ip6_conn: str) -> bool:
 def connected_links_with_dhcp_dns(joined: str = "") -> list[tuple[str, list[str], list[str]]]:
   links: list[tuple[str, list[str], list[str]]] = []
   for dev, (_kind, state, ip4_conn, ip6_conn) in device_connectivities().items():
-    if state != "connected":
+    if state != "connected" or (joined and dev != joined):
       continue
-    if not link_needs_fallback(ip4_conn, ip6_conn) and not (dev == joined and link_unchecked(ip4_conn, ip6_conn)):
+    if not link_needs_fallback(ip4_conn, ip6_conn) and not (joined and link_unchecked(ip4_conn, ip6_conn)):
       continue
     info = run_cmd([
       "nmcli",
