@@ -94,6 +94,7 @@ run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a14-ux3407na-boot.sh
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a14-ux3407na-camera.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/fix-asus-zenbook-a16-camera.sh"
 run_logged "$OMARCHY_INSTALL/hardware/asus/vivobook-s14.sh"
+run_logged "$OMARCHY_INSTALL/hardware/asus/vivobook-s16-s3607na.sh"
 run_logged "$OMARCHY_INSTALL/hardware/anduril/fix-anduril-bluechip-boot.sh"
 run_logged "$OMARCHY_INSTALL/hardware/anduril/fix-anduril-bluechip-camera.sh"
 run_logged "$OMARCHY_INSTALL/hardware/qualcomm/reboot-watchdog.sh"
