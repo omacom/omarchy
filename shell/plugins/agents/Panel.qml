@@ -3067,8 +3067,9 @@ Panel {
     Item {
       id: sectionHead
       width: parent.width
-      // Where the line's text has to stop: before its buttons.
-      readonly property real textEnd: sectionActions.x - Style.space(8)
+      // Where the line's text has to stop: before its buttons. Counted from
+      // the line's start, which is its right edge when the panel is mirrored.
+      readonly property real textEnd: width - sectionActions.width - Style.space(8)
       implicitHeight: Math.max(sectionMark.height, sectionName.implicitHeight)
       // Lit for the keyboard, and as the drop spot while an agent is dragged.
       readonly property bool lit: root.dragProviderId !== "" ? root.dragTarget === section.providerIndex : root.hasKey("provider", section.providerIndex)
@@ -3115,7 +3116,8 @@ Panel {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: section.provider ? section.provider.providerName : ""
-        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - x))
+        readonly property real start: sectionMark.width + anchors.leftMargin
+        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - start))
         elide: Text.ElideRight
         color: root.foreground
         opacity: section.resting ? 0.45 : 1
@@ -3131,7 +3133,8 @@ Panel {
         anchors.leftMargin: Style.space(8)
         anchors.baseline: sectionName.baseline
         visible: !!section.account && !section.editingName
-        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - x))
+        readonly property real start: sectionName.start + sectionName.width + anchors.leftMargin
+        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - start))
         elide: Text.ElideRight
         textFormat: Text.PlainText
         text: section.accountLabel
@@ -3195,7 +3198,8 @@ Panel {
         anchors.leftMargin: Style.space(8)
         anchors.baseline: sectionName.baseline
         visible: !section.editingName && text !== ""
-        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - x))
+        readonly property real start: (sectionAccount.visible ? sectionAccount.start + sectionAccount.width : sectionName.start + sectionName.width) + anchors.leftMargin
+        width: Math.max(0, Math.min(implicitWidth, sectionHead.textEnd - start))
         elide: Text.ElideRight
         textFormat: Text.PlainText
         text: {
