@@ -8,6 +8,10 @@ Change it under _Appearance > Font_ in the Omarchy menu (`Super + Space`).
 
 Install other popular programming fonts via _Appearance > Font > Install_: Cascadia Mono, Meslo LG Mono, Fira Code, Victor Code, Bitstream Vera Mono, Iosevka, and Maple Mono CN are all one click away. They come in their Nerd Font versions, which add the icon glyphs the top bar and terminal rely on. Installing one also switches the whole system to it, and you can switch back any time under _Appearance > Font_.
 
+## Persian
+
+Persian text uses [Vazirmatn](https://github.com/rastikerdar/vazirmatn), a free and open source Persian typeface. Omarchy uses its Non-Latin version, so English letters and Western digits stay in your own fonts. It also covers Arabic-script text when an app doesn't say which language it is. Text marked as Arabic or Urdu keeps its existing fonts.
+
 ## Chinese, Japanese, and Korean
 
 Chinese, Japanese, and Korean share many characters but draw some of them differently, so the same character looks right to one reader and foreign to another. Picking one of these languages under _Setup > Region > Language_, or its input method, sets the matching forms for you.
