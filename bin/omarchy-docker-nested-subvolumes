@@ -1,0 +1,138 @@
+#!/bin/bash
+
+# omarchy:summary=Keep Docker data out of root update snapshots
+# omarchy:requires-sudo=true
+# omarchy:hidden=true
+
+# Snapper snapshots @, so ordinary directories under /var/lib/docker and
+# /var/lib/containerd are captured on every update. Nested subvolumes are
+# left out of those snapshots, the same way var/lib/machines already is.
+
+set -euo pipefail
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+is_subvol() {
+  as_root btrfs subvolume show "$1" >/dev/null 2>&1
+}
+
+is_mounted() {
+  findmnt -rno TARGET | awk -v path="$1" '$0 == path || index($0, path "/") == 1 { found = 1 } END { exit !found }'
+}
+
+# Copy first and swap afterwards, so one complete copy of the data exists at
+# every point, including after a failed or interrupted run.
+nest_dir() {
+  local path=$1
+  local parent tmp old
+
+  parent=$(dirname "$path")
+  tmp="$parent/.omarchy-nest-$(basename "$path")"
+  old="$parent/.omarchy-old-$(basename "$path")"
+
+  # A run stopped between the two renames leaves only the old directory.
+  if [[ ! -e $path && -d $old ]]; then
+    as_root mv "$old" "$path"
+  fi
+
+  # Only what sits on the root filesystem itself is captured by its snapshots.
+  [[ -d $parent ]] || return 0
+  [[ $(stat -c %d "$parent") == $(stat -c %d "$root_fs") ]] || return 0
+
+  # Docker has not run yet, so give it a subvolume to start in.
+  if [[ ! -e $path ]]; then
+    if command -v docker >/dev/null 2>&1; then
+      as_root btrfs subvolume create "$path" >/dev/null
+    fi
+    return 0
+  fi
+  [[ -d $path ]] || return 0
+  # A link points the data somewhere the user chose; leave it as it is.
+  [[ ! -L $path ]] || return 0
+
+  # Both leftovers next to a plain directory mean power was lost between the
+  # renames and the daemon made a new one. Put the data back and keep the rest.
+  if [[ -d $old && -d $tmp ]] && ! is_subvol "$path"; then
+    local aside="$path.omarchy-recreated-$(date +%s)"
+    as_root mv "$path" "$aside"
+    as_root mv "$old" "$path"
+    echo "Restored $path from an interrupted run; what was made there since is in $aside"
+  fi
+
+  if is_subvol "$path"; then
+    as_root rm -rf --one-file-system "$old"
+    return 0
+  fi
+
+  if [[ -e $old ]]; then
+    echo "$old holds data from an interrupted run; move it back to $path by hand" >&2
+    return 1
+  fi
+
+  # A plain copy would cross mounts and flatten subvolumes (Docker's btrfs
+  # storage driver), so leave those directories as they are.
+  if is_mounted "$path" || [[ -n $(as_root find "$path" -xdev -mindepth 1 -type d -inum 256 -print -quit) ]]; then
+    echo "Leaving $path alone: it has mounts or subvolumes inside"
+    return 0
+  fi
+
+  as_root rm -rf "$tmp"
+  as_root btrfs subvolume create "$tmp" >/dev/null
+
+  if ! as_root cp -a --reflink=auto "$path/." "$tmp/"; then
+    as_root rm -rf "$tmp"
+    echo "Could not copy $path; it is unchanged" >&2
+    return 1
+  fi
+
+  as_root mv "$path" "$old"
+  as_root mv "$tmp" "$path"
+  as_root rm -rf --one-file-system "$old"
+}
+
+root_fs="${OMARCHY_DOCKER_ROOT:-/}"
+if ! as_root btrfs filesystem show "$root_fs" >/dev/null 2>&1; then
+  exit 0
+fi
+
+docker_data="${OMARCHY_DOCKER_DATA:-/var/lib/docker}"
+containerd_data="${OMARCHY_CONTAINERD_DATA:-/var/lib/containerd}"
+
+is_nested() {
+  [[ ! -e $(dirname "$1")/.omarchy-old-$(basename "$1") ]] && is_subvol "$1"
+}
+
+# Each account runs the migration, so leave Docker running when the first one
+# already did the work.
+if is_nested "$docker_data" && is_nested "$containerd_data"; then
+  exit 0
+fi
+
+# Start again only what was running: an idle install has just the socket up.
+active_units=()
+restart_units() {
+  if (( ${#active_units[@]} )); then
+    as_root systemctl start "${active_units[@]}" >/dev/null 2>&1 || true
+  fi
+}
+trap restart_units EXIT
+
+if command -v systemctl >/dev/null 2>&1; then
+  for unit in containerd.service docker.socket docker.service; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      active_units+=("$unit")
+    fi
+  done
+  if (( ${#active_units[@]} )); then
+    as_root systemctl stop docker.socket docker.service containerd.service >/dev/null
+  fi
+fi
+
+nest_dir "$docker_data"
+nest_dir "$containerd_data"

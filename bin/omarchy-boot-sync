@@ -1468,6 +1468,11 @@ cmd_restore_stage() {
   # initramfs moves the real ones in and refuses anything else.
   IFS=: read -ra child_list <<<"$children"
   for child in "${child_list[@]}"; do
+    # A snapshot from before Docker had its own subvolume holds that data
+    # itself; the initramfs keeps that copy.
+    if [[ $child == "var/lib/docker" || $child == "var/lib/containerd" ]]; then
+      continue
+    fi
     if [[ -e $TOP/$staged/$child ]] && [[ -n $(ls -A "$TOP/$staged/$child" 2>/dev/null) ]]; then
       btrfs -q subvolume delete "$TOP/$staged" >/dev/null
       die "$child in $source is not empty; it cannot take the live $child subvolume"

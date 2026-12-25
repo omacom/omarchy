@@ -199,7 +199,11 @@ omarchy_restore_apply() {
     fi
     omarchy_restore_is_subvol "$top/$backup/$child" || omarchy_restore_fail "$child is missing from the old root" || return 1
     if [ -d "$top/@/$child" ]; then
-      rmdir "$top/@/$child" || omarchy_restore_fail "$child in the snapshot is not empty" || return 1
+      # Snapshots taken before Docker lived in its own subvolume still hold
+      # that data as ordinary files. Keep the snapshot's copy.
+      if ! rmdir "$top/@/$child" 2>/dev/null; then
+        continue
+      fi
     fi
     mkdir -p "$(dirname "$top/@/$child")"
     mv "$top/$backup/$child" "$top/@/$child" || omarchy_restore_fail "could not move $child" || return 1
