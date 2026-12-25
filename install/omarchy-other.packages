@@ -57,6 +57,10 @@ asusctl
 # Dell XPS
 dell-xps-touchpad-haptics
 
+# HP EliteBook X G2i and X Flip G2i
+hp-elitebook-x-g2i-audio
+hp-elitebook-x-g2i-camera
+
 # Framework 16
 qmk-hid
 
