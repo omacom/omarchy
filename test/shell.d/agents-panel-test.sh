@@ -124,6 +124,25 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+
+// Independent quota pools carry a group: each pool stays standalone in order
+// with a short row title ("Session", "Weekly") instead of collapsing into
+// ticks on the first pool's bars.
+assertDeepEqual(
+  displayWindows({ limits: [
+    { label: 'Gemini Session', title: 'Gemini Session', group: 'Gemini', percent: 0.04, resetsAt: 's' },
+    { label: 'Gemini Weekly', title: 'Gemini Weekly', group: 'Gemini', percent: 0.02, resetsAt: 'w' },
+    { label: 'Claude & GPT Session', title: 'Claude & GPT Session', group: 'Claude & GPT', percent: 0, resetsAt: '' },
+    { label: 'Claude & GPT Weekly', title: 'Claude & GPT Weekly', group: 'Claude & GPT', percent: 0.3, resetsAt: 'w2' }
+  ] }),
+  [
+    { title: 'Gemini Session', percent: 0.04, resetAt: 's', group: 'Gemini', rowTitle: 'Session', scoped: [] },
+    { title: 'Gemini Weekly', percent: 0.02, resetAt: 'w', group: 'Gemini', rowTitle: 'Weekly', scoped: [] },
+    { title: 'Claude & GPT Session', percent: 0, resetAt: '', group: 'Claude & GPT', rowTitle: 'Session', scoped: [] },
+    { title: 'Claude & GPT Weekly', percent: 0.3, resetAt: 'w2', group: 'Claude & GPT', rowTitle: 'Weekly', scoped: [] }
+  ],
+  'agents panel keeps grouped quota pools as standalone rows with short row titles'
+)
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
