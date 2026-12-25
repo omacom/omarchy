@@ -38,7 +38,7 @@ home.mkdir()
 os.environ["HOME"] = str(home)
 os.environ["XDG_CACHE_HOME"] = str(work / "cache")
 os.environ["XDG_DATA_HOME"] = str(home / ".local" / "share")
-for name in ("PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "OPENCODE_DB"):
+for name in ("PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "OPENCODE_DB", "OMARCHY_AGENT_USAGE_REFRESH_AT"):
   os.environ.pop(name, None)
 
 
@@ -1626,6 +1626,20 @@ exec {real_rg} "$@"
       rows, complete = index_scan("demo", failed)
       check(f"a failed reply with a damaged cost still books its prompt on the {scan} scan",
             complete and [(row.input_tokens, row.prompts) for row in rows] == [(0, 1)])
+
+    reads()
+    os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time())
+    try:
+      index_scan("demo", indexed)
+      other, complete = index_scan("other", indexed)
+      walks = log.read_text().count("--files\x1f")
+      check("collectors in one refresh share a directory walk across patterns", complete and len(other) == 1 and walks == 1, str(walks))
+      write(indexed / "next.jsonl", exchange("next", "other"))
+      os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"] = str(time.time())
+      other, complete = index_scan("other", indexed)
+      check("the next refresh discovers new sessions", complete and len(other) == 2)
+    finally:
+      del os.environ["OMARCHY_AGENT_USAGE_REFRESH_AT"]
   finally:
     os.environ["PATH"] = saved_path
     os.environ["XDG_CACHE_HOME"] = saved_cache

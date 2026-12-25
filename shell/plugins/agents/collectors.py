@@ -1213,6 +1213,51 @@ class _PiIndexStale(Exception):
   the index's lock."""
 
 
+def _refresh_started() -> float | None:
+  """The update command's start time, ignoring stale inherited stamps."""
+  try:
+    started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
+  except ValueError:
+    return None
+  now = time.time()
+  return started if now - 300 <= started <= now else None
+
+
+def _pi_files(rg: str, root: Path) -> tuple[list[str], bool]:
+  """Share a complete directory listing across collectors for one refresh."""
+  complete = True
+
+  def unlisted(_: list[bytes]) -> None:
+    nonlocal complete
+    complete = False
+
+  def walk() -> list[str]:
+    names = _pi_rg(rg, ["--files", "--null", "--glob", "*.jsonl"], [os.fsencode(root)], unlisted)
+    return [os.path.realpath(os.fsdecode(name)) for name in b"".join(names).split(b"\0") if name]
+
+  started = _refresh_started()
+  if started is None:
+    return walk(), complete
+  try:
+    digest = hashlib.sha1(os.fsencode(root)).hexdigest()[:16]
+    listing = cache_root() / f"pi-files-{digest}.json"
+  except OSError:
+    return walk(), complete
+  with exclusive_lock(listing.with_suffix(".lock")):
+    saved = read_json(listing)
+    paths = saved.get("paths")
+    if saved.get("started") == started and isinstance(paths, list) and all(
+      isinstance(path, str) and path.endswith(".jsonl") and "\0" not in path
+      and Path(path).is_relative_to(root) and os.path.realpath(path) == path for path in paths
+    ):
+      return paths, True
+    paths = walk()
+    if complete:
+      with contextlib.suppress(OSError):
+        write_json(listing, {"started": started, "paths": paths})
+    return paths, complete
+
+
 def scan_pi_sessions(pattern: str, accept: Accept, roots: Iterable[Path] | None = None) -> tuple[list[UsageRow], bool]:
   """Every pi/omp reply `accept` takes, each counted once, and whether every
   root was read in full.
@@ -1309,14 +1354,11 @@ def _pi_scan(
   listed: list[tuple[int, str]] = []
   listing_complete = True
 
-  def unlisted(_: list[bytes]) -> None:
-    nonlocal complete, listing_complete
-    complete = listing_complete = False
-
   for index, root in enumerate(roots):
-    for name in b"".join(_pi_rg(rg, ["--files", "--null", "--glob", "*.jsonl"], [os.fsencode(root)], unlisted)).split(b"\0"):
-      if name:
-        listed.append((index, os.path.realpath(os.fsdecode(name))))
+    names, ok = _pi_files(rg, root)
+    if not ok:
+      complete = listing_complete = False
+    listed.extend((index, path) for path in names)
   listed = list(dict.fromkeys(listed))
   paths = {path for _, path in listed}
 
@@ -1342,6 +1384,8 @@ def _pi_scan(
   for _, path in listed:
     try:
       info = os.stat(path)
+      if not stat.S_ISREG(info.st_mode):
+        continue
     except OSError:
       # Gone since rg listed it.
       continue
@@ -3120,21 +3164,6 @@ def read_codex_rollout(path: Path, stat_result: os.stat_result, previous: dict[s
   return record
 
 
-# How long a refresh's start, as omarchy-agent-usage-update hands it to the
-# collectors it runs, speaks for a forced read: longer than any refresh takes,
-# so a stamp inherited from elsewhere soon stops standing in for --force.
-CODEX_REFRESH_SECONDS = 300
-
-
-def _codex_refresh_started(now: float) -> float:
-  """When the refresh this collector runs in began, or `now` outside one."""
-  try:
-    started = float(os.environ.get("OMARCHY_AGENT_USAGE_REFRESH_AT", ""))
-  except ValueError:
-    return now
-  return started if now - CODEX_REFRESH_SECONDS <= started <= now else now
-
-
 def codex_rollout_cache(agent_id: str | None = None) -> Path | None:
   """Where the Codex rollout records of this Codex home are kept, or None
   when the cache root is unusable: that costs the reuse, never the scan.
@@ -3187,7 +3216,7 @@ def codex_rollouts(cache_file: Path | None, reuse: bool = True, native: bool = F
           found.append((str(path), path, stat_result))
     return found
 
-  started = _codex_refresh_started(time.time())
+  started = _refresh_started() or time.time()
   # When a forced read last wrote the cache: every record in it was read
   # afresh since, replayed from that read or read since.
   forced_at: list[float | None] = [None]
