@@ -49,10 +49,10 @@ exit "${INSTALLER_STATUS:-0}"'
 if [[ -n $output ]]; then printf '%s\n' "$script" >"$output"; else printf '%s\n' "$script"; fi
 exit "${DOWNLOAD_STATUS:-0}"
 SH
-for command in omarchy-pkg-add opam; do
+for command in omarchy-pkg-add-curated opam; do
   printf '#!/bin/bash\nprintf "%s:%%s\\n" "$*" >>"$OMARCHY_TEST_INSTALL_LOG"\n' "$command" >"$mock_bin/$command"
 done
-chmod +x "$mock_bin/curl" "$mock_bin/omarchy-pkg-add" "$mock_bin/opam"
+chmod +x "$mock_bin/curl" "$mock_bin/omarchy-pkg-add-curated" "$mock_bin/opam"
 
 for environment in rust ocaml; do
   : >"$OMARCHY_TEST_INSTALL_LOG"
@@ -66,6 +66,7 @@ pass "neither partial installer is executed, and OCaml setup stops on download f
 
 : >"$OMARCHY_TEST_INSTALL_LOG"
 bash "$ROOT/bin/omarchy-install-dev-env" rust >"$test_tmp/out" 2>&1 || fail "the complete Rust installer runs" "$(<"$test_tmp/out")"
+grep -qx 'omarchy-pkg-add-curated:clang' "$OMARCHY_TEST_INSTALL_LOG" || fail "Rust installs clang through the test stub"
 grep -qx 'installer:-y' "$OMARCHY_TEST_INSTALL_LOG" || fail "Rust keeps its install argument"
 [[ -z $(ls -A "$TMPDIR") ]] || fail "a successful download leaves no installer"
 pass "a complete Rust installer receives its arguments and is removed afterwards"
