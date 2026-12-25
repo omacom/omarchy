@@ -576,6 +576,9 @@ if stripped[:2] == ["connection", "show"]:
             print("wpa-psk")
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
             raise SystemExit(0)
+        if field == "802-1x.identity,802-1x.password":
+            print("saved-user\nsaved-secret")
+            raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
             print("wpa-eap" if uid.startswith("aaaaaaaa") else "wpa-psk")
             raise SystemExit(0)
@@ -887,6 +890,8 @@ status=0
 printf 'eap-secret\n' | TEST_SAVED_EAP=1 TEST_FAIL_UP=1 wifi_cli connect eduroam --identity alice --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "failed saved enterprise reconnect should exit 1" "got $status"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" && fail "a failed reconnect must keep the institutional profile"
+[[ $(grep "set 802-1x.password" "$NET_STATE_DIR/nmcli_stdin.log" | tail -1) == "set 802-1x.password saved-secret" ]] ||
+  fail "a failed reconnect restores the saved enterprise password"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \

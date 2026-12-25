@@ -676,6 +676,13 @@ def connect_enterprise(
             break
 
     con_uuid = saved_uuid or str(uuid_mod.uuid4())
+    # Remember the working credentials so a mistyped retry can be undone.
+    previous: list[str] = []
+    if saved_uuid:
+        previous = run_cmd(
+            ["nmcli", "--show-secrets", "-e", "no", "-g", "802-1x.identity,802-1x.password", "connection", "show", "uuid", saved_uuid],
+            check=True,
+        ).stdout.splitlines()
     add_cmd = [
         "nmcli",
         "connection",
@@ -713,6 +720,11 @@ def connect_enterprise(
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
         cleanup_cancelled_connection(con_uuid, delete_profile=not saved_uuid)
+        if len(previous) == 2 and all(previous):
+            try:
+                nm_set_secret_via_edit(con_uuid, "802-1x.password", previous[1], identity=previous[0])
+            except Exception:
+                pass
         raise
 
 
