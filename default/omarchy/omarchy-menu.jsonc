@@ -205,7 +205,7 @@
   "trigger.ml.fold": {"icon":"󰂛","label":"Fold notifications","action":"omarchy-ml-notify-fold --notify"},
   "trigger.ml.fold-rule": {"icon":"󰂛","label":"Change fold groups","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-notify-fold rule'"},
   "trigger.ml.search": {"icon":"","label":"Search screenshots","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-shot search'"},
-  "trigger.ml.record": {"icon":"󰝥","label":"Record workspace for restore","action":"omarchy-ml-workspace record"},
+  "trigger.ml.record": {"icon":"󰝥","label":"Remember workspace for restore","action":"omarchy-ml-workspace record"},
   "trigger.ml.restore": {"icon":"󰝥","label":"Restore workspace","action":"omarchy-ml-workspace restore"},
   "trigger.ml.train": {"icon":"","label":"Training workspace","action":"omarchy-ml-workspace train"},
   "trigger.ml.park": {"icon":"󰅶","label":"Park training workspace","action":"omarchy-ml-workspace park"},
