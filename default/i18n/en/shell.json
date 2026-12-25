@@ -229,6 +229,7 @@
   "audio.output": "OUTPUT",
   "audio.sources": "SOURCES",
   "audio.stream": "Stream",
+  "audio.systemSounds": "System sounds",
   "audio.title": "Audio",
   "audio.unknownDevice": "Unknown",
   "audio.unmute": "Unmute",
