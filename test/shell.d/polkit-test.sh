@@ -182,6 +182,7 @@ const makeScope = () => {
     failed: false,
     errorFlash: false,
     passwordInput: { text: 'secret' },
+    driveUnlock: { device: '', running: false },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
     triggerFailureFeedback: () => {},
@@ -197,7 +198,9 @@ const makeScope = () => {
     extractFn('clearRequester'),
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
+    extractFn('queueDrive'),
     extractFn('nextDrive'),
+    extractFn('forgetDrive'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
@@ -258,6 +261,31 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock Backup', 'delayed polkit teardown preserves the drive label')
   s.driveChecked('/dev/sdb1', 0, '')
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
+}
+{
+  // An unplugged drive leaves both the prompt and the queue.
+  const s = makeScope()
+  s.driveQueue = ['a', 'b', 'c'].map(name => ({ device: `/dev/sd${name}`, label: name }))
+  s.cancelRequest()
+  s.forgetDrive('/dev/sdb')
+  assertEqual(s.driveDevice, '/dev/sda', 'unplugging a waiting drive keeps the current prompt')
+  s.forgetDrive('/dev/sda')
+  assertEqual(s.currentLabel, 'Unlock c', 'unplugging the drive being asked for moves on to the next one')
+  s.forgetDrive('/dev/sdc')
+  assert(!s.isDialogVisible(), 'unplugging the last drive closes the prompt')
+}
+{
+  const s = makeScope()
+  s.cancelRequest()
+  s.queueDrive('/dev/sda', 'First')
+  s.driveUnlock = { device: '/dev/sda', running: true }
+  s.forgetDrive('/dev/sda')
+  s.queueDrive('/dev/sda', 'Second')
+  assert(!s.isDialogVisible(), 'a replacement waits for the old unlock command to exit')
+  s.driveUnlock.running = false
+  s.Qt.callLater = fn => fn()
+  s.driveChecked(s.driveUnlock.device, 0, '')
+  assertEqual(s.currentLabel, 'Unlock Second', 'the old result cannot dismiss a replacement using the same device name')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,
