@@ -233,6 +233,7 @@
   "install.diskSize": "Занимает %1 %2 на диске",
   "install.downloading": "Загрузка",
   "install.downloadingSize": "Загрузка %1 %2",
+  "install.downloadingSpeed": "Загрузка %1 %2 со скоростью %3 МБ/с",
   "install.failed": "Установка %1 не удалась",
   "install.log": "Показать журнал",
   "install.ready": "%1 готово",

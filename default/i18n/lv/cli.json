@@ -232,6 +232,7 @@
   "install.diskSize": "Aizņem %1 %2 diskā",
   "install.downloading": "Lejupielādē",
   "install.downloadingSize": "Lejupielādē %1 %2",
+  "install.downloadingSpeed": "Lejupielādē %1 %2 ar %3 MB/s",
   "install.failed": "%1 neizdevās instalēt",
   "install.log": "Skatīt žurnālu",
   "install.ready": "%1 ir gatavs",

@@ -230,6 +230,7 @@
   "install.diskSize": "드라이브에 %1 %2 사용",
   "install.downloading": "다운로드 중",
   "install.downloadingSize": "%1 %2 다운로드 중",
+  "install.downloadingSpeed": "%1 %2 %3 MB/s로 다운로드 중",
   "install.failed": "%1 설치 실패",
   "install.log": "로그 보기",
   "install.ready": "%1 준비 완료",

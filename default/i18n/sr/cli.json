@@ -232,6 +232,7 @@
   "install.diskSize": "Заузима %1 %2 на диску",
   "install.downloading": "Преузимање",
   "install.downloadingSize": "Преузимање %1 %2",
+  "install.downloadingSpeed": "Преузимање %1 %2 при %3 MB/s",
   "install.failed": "%1 није инсталиран",
   "install.log": "Прикажи дневник",
   "install.ready": "%1 је спреман",

@@ -231,6 +231,7 @@
   "install.diskSize": "%1 %2 از فضای دیسک را اشغال می‌کند",
   "install.downloading": "در حال دانلود",
   "install.downloadingSize": "در حال دانلود %1 %2",
+  "install.downloadingSpeed": "در حال دانلود %1 %2 با سرعت %3 MB/s",
   "install.failed": "%1 نصب نشد",
   "install.log": "مشاهده گزارش",
   "install.ready": "%1 آماده است",

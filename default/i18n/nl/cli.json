@@ -231,6 +231,7 @@
   "install.diskSize": "Neemt %1 %2 in beslag op je schijf",
   "install.downloading": "Downloaden",
   "install.downloadingSize": "Downloaden: %1 %2",
+  "install.downloadingSpeed": "Downloaden: %1 %2 met %3 MB/s",
   "install.failed": "%1 is niet geïnstalleerd",
   "install.log": "Log bekijken",
   "install.ready": "%1 is klaar",

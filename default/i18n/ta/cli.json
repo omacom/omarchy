@@ -231,6 +231,7 @@
   "install.diskSize": "உங்கள் டிரைவில் %1 %2 இடம் எடுக்கும்",
   "install.downloading": "பதிவிறக்குகிறது",
   "install.downloadingSize": "பதிவிறக்குகிறது %1 %2",
+  "install.downloadingSpeed": "பதிவிறக்குகிறது %1 %2 %3 MB/s வேகத்தில்",
   "install.failed": "%1 நிறுவப்படவில்லை",
   "install.log": "பதிவைக் காண்",
   "install.ready": "%1 தயார்",

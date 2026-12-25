@@ -231,6 +231,7 @@
   "install.diskSize": "%1 %2 helyet foglal a meghajtón",
   "install.downloading": "Letöltés",
   "install.downloadingSize": "%1 %2 letöltése",
+  "install.downloadingSpeed": "%1 %2 letöltése %3 MB/s sebességgel",
   "install.failed": "%1 telepítése sikertelen",
   "install.log": "Napló megtekintése",
   "install.ready": "%1 kész",
