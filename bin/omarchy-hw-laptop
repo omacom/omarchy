@@ -5,6 +5,7 @@
 acpi_lid="${OMARCHY_ACPI_LID_PATH:-/proc/acpi/button/lid}"
 input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
 dmi_chassis="${OMARCHY_DMI_CHASSIS_TYPE_PATH:-/sys/class/dmi/id/chassis_type}"
+dmi_product="${OMARCHY_DMI_PRODUCT_NAME_PATH:-${dmi_chassis%/*}/product_name}"
 
 shopt -s nullglob
 acpi_states=("$acpi_lid"/*/state)
@@ -35,8 +36,10 @@ done
 chassis_type=""
 read -r chassis_type <"$dmi_chassis" 2>/dev/null || true
 # The 2018 Mac mini reports a laptop chassis despite being a desktop.
-if [[ $chassis_type == "9" ]] && omarchy-hw-match '^Macmini8,1$'; then
-  exit 1
+if [[ $chassis_type == "9" ]]; then
+  product_name=""
+  read -r product_name <"$dmi_product" 2>/dev/null || true
+  [[ $product_name == "Macmini8,1" ]] && exit 1
 fi
 
 case $chassis_type in

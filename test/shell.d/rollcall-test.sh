@@ -104,11 +104,6 @@ cat >"$stub_bin/omarchy-hw-vm" <<'SH'
 [[ -n ${VM:-} ]]
 SH
 
-cat >"$stub_bin/omarchy-hw-match" <<'SH'
-#!/bin/bash
-grep -qi -- "$1" "$OMARCHY_ROLLCALL_ROOT/sys/class/dmi/id/product_name"
-SH
-
 for name in omarchy-version omarchy-version-channel omarchy-hw-platform lscpu; do
   printf '#!/bin/bash\necho stub\n' >"$stub_bin/$name"
 done
