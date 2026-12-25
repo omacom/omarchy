@@ -49,7 +49,7 @@ fi
 shopt -s nullglob
 all_tests=()
 for test in "$TEST_DIR"/*-test.sh; do
-  [[ $(basename "$test") == "base-test.sh" ]] && continue
+  [[ ${test##*/} == "base-test.sh" ]] && continue
   all_tests+=("$test")
 done
 shopt -u nullglob
@@ -102,7 +102,7 @@ uses_compositor() {
 # an `# omarchy:exclusive` marker near its top.
 is_exclusive() {
   local name
-  name=$(basename "$1")
+  name=${1##*/}
   [[ $name == *budget* || $name == "sleep-lock-test.sh" || $name == "sleep-monitor-test.sh" || $name == "hyprland-window-close-all-test.sh" || $name == "remote-session-service-test.sh" || -n ${excl_marker_map["$1"]:-} ]]
 }
 
@@ -111,7 +111,7 @@ is_exclusive() {
 # nor stretch the timing-budget exclusive shard.
 is_comp_exclusive() {
   local name
-  name=$(basename "$1")
+  name=${1##*/}
   [[ $name == "runtime-smoke-test.sh" || $name == "shell-idle-spawn-test.sh" ]]
 }
 
@@ -236,7 +236,7 @@ run_one() {
   local test="$1"
   local use_comp="${2:-0}"
   local name start end elapsed_ms
-  name=$(basename "$test")
+  name=${test##*/}
   local status=0
   read -r start _ </proc/uptime
   if [[ $use_comp == "1" && -n $HEADLESS_RT ]]; then
@@ -298,10 +298,10 @@ done
 failed=()
 skipped=()
 for test in "${tests[@]}"; do
-  name=$(basename "$test")
+  name=${test##*/}
   printf '==> %s\n' "${test#$ROOT/}"
   cat "$workdir/$name.out"
-  if (( $(cat "$workdir/$name.code") != 0 )); then
+  if (( $(<"$workdir/$name.code") != 0 )); then
     failed+=("${test#$ROOT/}")
   fi
   if grep -q '^ok - .* # SKIP$' "$workdir/$name.out"; then
@@ -317,7 +317,7 @@ fi
 print_slowest() {
   local rows=() sorted=() name ms row rel
   for test in "${tests[@]}"; do
-    name=$(basename "$test")
+    name=${test##*/}
     [[ -f $workdir/$name.time ]] || continue
     ms=$(<"$workdir/$name.time")
     rows+=("$(printf '%09d %s' "$ms" "${test#$ROOT/}")")
@@ -337,7 +337,7 @@ print_slowest() {
 if (( ${#failed[@]} > 0 )); then
   printf '\n%d of %d test files failed:\n' "${#failed[@]}" "${#tests[@]}" >&2
   for test in "${failed[@]}"; do
-    printf '  %s (log: %s/%s.out)\n' "$test" "$workdir" "$(basename "$test")" >&2
+    printf '  %s (log: %s/%s.out)\n' "$test" "$workdir" "${test##*/}" >&2
   done
   print_slowest >&2
   printf 'Logs for every file: %s\n' "$workdir" >&2
