@@ -298,10 +298,85 @@ function sameLayout(a, b) {
   return true
 }
 
-// What to call a display: the built-in panel by what it is, since laptops
-// report a panel code as its model, and any other by its model, else its make,
-// else its connector.
-function displayTitle(display, builtInLabel) {
+function nicknameKey(display) {
+  var description = String(display.description || "").trim()
+  var serial = String(display.serial || "").trim()
+  if (/^(eDP|LVDS|DSI)-/.test(display.name) && description)
+    return JSON.stringify(["built-in", description])
+  if (description && serial && !/^0+$/.test(serial))
+    return JSON.stringify(["display", description, serial])
+  // With no serial, two identical external displays can share a description.
+  return JSON.stringify(["connector", display.name, description])
+}
+
+var NICKNAME_LIMIT = 48
+
+function cleanNickname(value) {
+  if (typeof value !== "string") return ""
+  var singleLine = value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").trim()
+  // Match surrogate pairs explicitly because QML's Array.from can split them.
+  var characters = singleLine.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g) || []
+  return characters.slice(0, NICKNAME_LIMIT).join("").trim()
+}
+
+function displayNickname(saved, connector, shared) {
+  if (!saved) return ""
+  if (saved.byConnector) return cleanNickname(saved.byConnector[connector])
+  return !shared || saved.connector === connector ? cleanNickname(saved.nickname) : ""
+}
+
+function pinSharedNicknames(nicknames, previousDisplays, displays) {
+  var next = nicknames
+  for (var key of Object.keys(nicknames)) {
+    var saved = nicknames[key]
+    if (!saved || saved.byConnector || !saved.connector || !saved.nickname) continue
+    var sameIdentity = function(display) {
+      return display && display.name && nicknameKey(display) === key
+    }
+    var matching = displays.filter(sameIdentity)
+    if (matching.length < 2) continue
+
+    var connector = saved.connector
+    // If the saved port is absent, keep a name that already followed a lone display to a new port.
+    if (!matching.some(function(display) { return display.name === connector })) {
+      var previous = previousDisplays.filter(sameIdentity)
+      if (previous.length === 1 && matching.some(function(display) { return display.name === previous[0].name }))
+        connector = previous[0].name
+    }
+
+    if (next === nicknames) next = Object.assign({}, nicknames)
+    var byConnector = Object.create(null)
+    byConnector[connector] = saved.nickname
+    next[key] = { byConnector: byConnector }
+  }
+  return next
+}
+
+function updateNicknames(nicknames, key, connector, shared, nickname) {
+  var next = Object.assign({}, nicknames)
+  var saved = next[key] || {}
+
+  if (shared || saved.byConnector) {
+    // Once a hardware identity is shared, keep names separate by port even
+    // when only one of those displays is connected.
+    var byConnector = Object.assign(Object.create(null), saved.byConnector)
+    if (saved.nickname && saved.connector) byConnector[saved.connector] = saved.nickname
+    if (nickname) byConnector[connector] = nickname
+    else delete byConnector[connector]
+    if (Object.keys(byConnector).length > 0) next[key] = { byConnector: byConnector }
+    else delete next[key]
+  } else if (nickname) {
+    next[key] = { connector: connector, nickname: nickname }
+  } else {
+    delete next[key]
+  }
+
+  return next
+}
+
+// A nickname takes precedence over the built-in label or external model.
+function displayTitle(display, builtInLabel, nickname) {
+  if (nickname) return nickname
   var name = String((display && display.name) || "")
   if (/^(eDP|LVDS|DSI)-/.test(name)) return builtInLabel || "Built-in Display"
   var model = String(display.model || "").trim()
@@ -374,6 +449,11 @@ if (typeof module !== "undefined") {
     resolutionOptions: resolutionOptions,
     resolutionLabel: resolutionLabel,
     refreshOptions: refreshOptions,
+    nicknameKey: nicknameKey,
+    cleanNickname: cleanNickname,
+    displayNickname: displayNickname,
+    pinSharedNicknames: pinSharedNicknames,
+    updateNicknames: updateNicknames,
     displayTitle: displayTitle,
     logicalRect: logicalRect,
     copyRects: copyRects,

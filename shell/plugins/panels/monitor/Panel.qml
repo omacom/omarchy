@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -36,6 +37,11 @@ Panel {
 
   // The display the panel is showing. Each open starts on the focused one.
   property string selectedName: ""
+  property var editingDisplay: null
+  readonly property var nicknames: {
+    var value = setting("nicknames", null)
+    return Util.isPlainObject(value) ? value : ({})
+  }
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
@@ -75,9 +81,17 @@ Panel {
       // property they're no longer ones Array.isArray accepts.
       var scales = Model.availableScales(scalePresets, display.width, display.height)
       var resolutions = Model.resolutionOptions(display.availableModes, display.width, display.height)
+      var nicknameKey = Model.nicknameKey(display)
+      var sharedIdentity = displays.some(function(other) {
+        return other && other.name !== display.name && Model.nicknameKey(other) === nicknameKey
+      })
+      var nickname = Model.displayNickname(nicknames[nicknameKey], display.name, sharedIdentity)
       list.push({
         name: display.name,
-        title: Model.displayTitle(display, Commons.I18n.t("monitor.builtInDisplay")),
+        nicknameKey: nicknameKey,
+        sharedIdentity: sharedIdentity,
+        nickname: nickname,
+        title: Model.displayTitle(display, Commons.I18n.t("monitor.builtInDisplay"), nickname),
         builtIn: /^(eDP|LVDS|DSI)-/.test(display.name),
         focused: !!display.focused,
         width: display.width,
@@ -207,6 +221,40 @@ Panel {
 
   function selectDisplay(name) {
     root.selectedName = name
+  }
+
+  function layoutLabel(name) {
+    var entry = segments.find(function(display) { return display.name === name })
+    return entry && entry.nickname ? entry.nickname : name
+  }
+
+  function startNickname() {
+    var content = panel.loadedContent
+    if (!root.current || !content || root.editingDisplay) return
+    root.editingDisplay = root.current
+    content.nicknameField.text = root.current.nickname
+    content.nicknameField.forceActiveFocus()
+    content.nicknameField.selectAll()
+  }
+
+  function finishNickname() {
+    root.editingDisplay = null
+    if (panel.loadedContent) panel.loadedContent.forceActiveFocus()
+  }
+
+  function saveNickname(value) {
+    if (!root.editingDisplay) return
+    var entry = root.current
+    var nickname = Model.cleanNickname(value)
+    root.finishNickname()
+    if (!entry || nickname === entry.nickname) return
+
+    var next = Model.updateNicknames(root.nicknames, entry.nicknameKey, entry.name, entry.sharedIdentity, nickname)
+    root.persistNicknames(next)
+  }
+
+  function persistNicknames(next) {
+    root.bar.shell.updateEntryInline(root.moduleName, Object.assign({}, root.settings, { nicknames: next }))
   }
 
   property string focusSection: ""
@@ -456,6 +504,9 @@ Panel {
 
     var shape = JSON.stringify(parsed.displays, function(key, value) { return key === "brightness" ? undefined : value })
     if (shape === root.displaysJson) return
+    var saved = root.nicknames
+    var next = Model.pinSharedNicknames(saved, root.displays, parsed.displays)
+    if (next !== saved) root.persistNicknames(next)
     root.displaysJson = shape
     root.displays = parsed.displays
   }
@@ -668,6 +719,7 @@ Panel {
   // the cursor until hover or the first navigation key.
   onOpenedChanged: {
     closeRotateMenu()
+    editingDisplay = null
     if (opened) {
       refresh()
       selectedName = ""
@@ -680,7 +732,20 @@ Panel {
   }
 
   onDisplaysChanged: clampCursor()
+  onCurrentChanged: {
+    if (editingDisplay && (!current || current.name !== editingDisplay.name || current.nicknameKey !== editingDisplay.nicknameKey))
+      finishNickname()
+  }
   onVisibleSectionsChanged: clampCursor()
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!event || (event.name !== "monitoradded" && event.name !== "monitorremoved")) return
+      if (stateProc.running) root.rereadState = true
+      else root.refresh()
+    }
+  }
 
   // Only poll while the panel is open; the bar glyph tracks monitor count via
   // Quickshell.screens, and open-time refresh + Component.onCompleted cover the
@@ -858,12 +923,16 @@ Panel {
       id: keyCatcher
       property alias scrollArea: scrollArea
       property alias layoutMap: layoutMap
+      property alias nicknameField: nicknameField
+      blocked: root.editingDisplay !== null
       reorderable: root.rotateMenuName === "" && root.cursorActive && root.focusSection === "layout"
       reorderableSideways: reorderable
       onReorderRequested: function(dy) { root.placeShown(dy < 0 ? "above" : "below") }
       onReorderSidewaysRequested: function(dx) { root.placeShown(dx < 0 ? "left" : "right") }
       onTextKey: function(t) {
-        if ((t === "r" || t === "R") && root.rotateMenuName === "") root.openRotateMenuForShown()
+        if (root.rotateMenuName !== "") return
+        if (t.toLowerCase() === "r") root.openRotateMenuForShown()
+        else if (t.toLowerCase() === "n") root.startNickname()
       }
       implicitHeight: panelColumn.implicitHeight
       anchors.fill: parent
@@ -914,7 +983,7 @@ Panel {
           // ---------- Hero: the shown display, and the picker ----------
           Item {
             width: parent.width
-            implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight, picker.implicitHeight)
+            implicitHeight: Math.max(heroIcon.implicitHeight, heroLabels.implicitHeight, renameButton.implicitHeight, picker.implicitHeight)
 
             Text {
               id: heroIcon
@@ -931,7 +1000,7 @@ Panel {
               id: heroLabels
               anchors.left: heroIcon.right
               anchors.leftMargin: Style.heroTitleInset(heroIcon.width)
-              anchors.right: picker.visible ? picker.left : parent.right
+              anchors.right: renameButton.left
               anchors.rightMargin: Style.space(8)
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
@@ -961,6 +1030,21 @@ Panel {
                 elide: Text.ElideRight
                 width: parent.width
               }
+            }
+
+            Button {
+              id: renameButton
+              visible: root.current !== null
+              anchors.right: picker.visible ? picker.left : parent.right
+              anchors.rightMargin: picker.visible ? Style.space(10) : 0
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰏫"
+              tooltipText: Commons.I18n.t("monitor.renameDisplay")
+              Accessible.name: tooltipText
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              horizontalPadding: Style.space(5)
+              onClicked: root.startNickname()
             }
 
             // One icon per display, named in its tooltip. Plain glyphs like
@@ -1008,6 +1092,50 @@ Panel {
                     text: pick.modelData.title + " · " + pick.modelData.name
                   }
                 }
+              }
+            }
+          }
+
+          Item {
+            visible: root.editingDisplay !== null
+            width: parent.width
+            implicitHeight: Math.max(nicknameField.implicitHeight, nicknameActions.implicitHeight)
+            Keys.onEscapePressed: root.finishNickname()
+
+            TextField {
+              id: nicknameField
+              anchors.left: parent.left
+              anchors.right: nicknameActions.left
+              anchors.rightMargin: Style.space(6)
+              anchors.verticalCenter: parent.verticalCenter
+              foreground: root.bar.foreground
+              font.family: root.bar.fontFamily
+              placeholderText: Commons.I18n.t("monitor.displayNickname")
+              Accessible.name: placeholderText
+              selectByMouse: true
+              onAccepted: root.saveNickname(text)
+            }
+
+            Row {
+              id: nicknameActions
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(4)
+
+              Button {
+                text: Commons.I18n.t("common.apply")
+                focusable: true
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                onClicked: root.saveNickname(nicknameField.text)
+              }
+
+              Button {
+                text: Commons.I18n.t("common.cancel")
+                focusable: true
+                foreground: root.bar.foreground
+                fontFamily: root.bar.fontFamily
+                onClicked: root.finishNickname()
               }
             }
           }
@@ -1664,7 +1792,7 @@ Panel {
           width: parent.width - Style.space(6)
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
-          text: [screenRect.modelData.name].concat(root.mirroredBy[screenRect.modelData.name] || []).join(" + ")
+          text: [screenRect.modelData.name].concat(root.mirroredBy[screenRect.modelData.name] || []).map(root.layoutLabel).join(" + ")
           color: root.bar.foreground
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.caption
