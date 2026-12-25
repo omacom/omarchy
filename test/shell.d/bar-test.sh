@@ -770,6 +770,11 @@ pass "put places a widget through a ready shell"
 if command -v magick >/dev/null 2>&1; then
   color_tmp=$(mktemp -d)
   trap 'rm -rf "$put_tmp" "$color_tmp"' EXIT
+  color_cache="$color_tmp/cache"
+  mkdir -p "$color_cache"
+  saved_xdg_cache_home=${XDG_CACHE_HOME-}
+  had_xdg_cache_home=${XDG_CACHE_HOME+set}
+  export XDG_CACHE_HOME="$color_cache"
 
   magick -size 192x108 xc:'#101315' "$color_tmp/dark.png"
   magick -size 192x108 xc:'#e8e2d5' "$color_tmp/light.png"
@@ -836,6 +841,50 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # Repeated span or color checks for the same wallpaper reuse the cached
+  # sampled strip without invoking ImageMagick again, while wallpaper updates
+  # or a corrupt cache file refresh it cleanly.
+  mkdir -p "$color_tmp/bin" "$color_tmp/cache-test"
+  real_magick=$(command -v magick)
+  cat >"$color_tmp/bin/magick" <<MAGICK
+#!/bin/bash
+printf x >>"$color_tmp/magick-calls"
+exec "$real_magick" "\$@"
+MAGICK
+  chmod +x "$color_tmp/bin/magick"
+  cp -f "$color_tmp/specks.png" "$color_tmp/live-bg.png"
+
+  got=$(XDG_CACHE_HOME="$color_tmp/cache-test" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/live-bg.png" --screen 1920x1080 --spans 0.450-0.550)
+  [[ $got == "mist" ]] || fail "uncached span check picks mist on speckle" "$got"
+  got=$(XDG_CACHE_HOME="$color_tmp/cache-test" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/live-bg.png" --screen 1920x1080 --spans 0.000-0.100,0.850-1.000)
+  [[ $got == "#cacccc" ]] || fail "cached span shift evaluates the new spans" "$got"
+  got=$(XDG_CACHE_HOME="$color_tmp/cache-test" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#f0f0f0' '#080808' --background "$color_tmp/live-bg.png" --screen 1920x1080 --spans 0.000-0.100,0.850-1.000)
+  [[ $got == "#f0f0f0" ]] || fail "cached strip re-evaluates new theme colors" "$got"
+  calls=$(wc -c <"$color_tmp/magick-calls")
+  [[ $calls == 1 ]] || fail "repeated span and color checks should invoke magick once" "$calls"
+  pass "bar-text-color reuses its cached strip across widget span and color changes"
+
+  cp -f "$color_tmp/light.png" "$color_tmp/live-bg.png"
+  got=$(XDG_CACHE_HOME="$color_tmp/cache-test" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/live-bg.png" --screen 1920x1080 --spans 0.000-0.100)
+  calls=$(wc -c <"$color_tmp/magick-calls")
+  [[ $got == "#101315" && $calls == 2 ]] || fail "updated wallpaper should refresh the cached strip" "$got (calls=$calls)"
+  pass "bar-text-color refreshes the cached strip when the wallpaper changes"
+
+  head -n 1 "$color_tmp/cache-test/omarchy/bar-text-color/sample-top.ppm" >"$color_tmp/cache-test/omarchy/bar-text-color/sample-top.ppm.corrupt"
+  printf 'P3
+broken
+' >>"$color_tmp/cache-test/omarchy/bar-text-color/sample-top.ppm.corrupt"
+  mv -f "$color_tmp/cache-test/omarchy/bar-text-color/sample-top.ppm.corrupt" "$color_tmp/cache-test/omarchy/bar-text-color/sample-top.ppm"
+  got=$(XDG_CACHE_HOME="$color_tmp/cache-test" PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/live-bg.png" --screen 1920x1080 --spans 0.000-0.100)
+  calls=$(wc -c <"$color_tmp/magick-calls")
+  [[ $got == "#101315" && $calls == 3 ]] || fail "corrupt cache should fall back to magick and rebuild" "$got (calls=$calls)"
+  pass "bar-text-color recovers from a corrupt cached strip"
+  if [[ -n $had_xdg_cache_home ]]; then
+    export XDG_CACHE_HOME="$saved_xdg_cache_home"
+  else
+    unset XDG_CACHE_HOME
+  fi
 fi
 
 require_quickshell "fallback bar widgets"

@@ -154,23 +154,12 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
-samples=$(MAGICK_MEMORY_LIMIT=512MiB \
-  MAGICK_MAP_LIMIT=0 \
-  MAGICK_DISK_LIMIT=0 \
-  MAGICK_TIME_LIMIT=5 \
-  MAGICK_THREAD_LIMIT=2 \
-  timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
-  -scale "${screen_width}x${screen_height}^" \
-  -gravity center -extent "${screen_width}x${screen_height}" \
-  -gravity NorthWest -crop "$crop" +repage \
-  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
-[[ -n $samples ]] || fallback
-
 [[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
 major_axis=x
 [[ $position == left || $position == right ]] && major_axis=y
 
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+evaluate_samples() {
+  awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -294,7 +283,66 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       print best_color
     }
   }
-' <<<"$samples" 2>/dev/null || true)
+' 2>/dev/null
+}
+
+# The sampled strip depends only on the wallpaper file, screen geometry, edge
+# and bar thickness, never on widget spans or theme colors. Cache the tiny P3
+# grid per edge so dynamic widget width shifts re-run awk without re-decoding a
+# multi-megapixel wallpaper through ImageMagick.
+cache_base=${XDG_CACHE_HOME:-}
+[[ -z $cache_base && -n ${HOME:-} ]] && cache_base="$HOME/.cache"
+cache_dir=""
+cache_file=""
+cache_key=""
+if [[ -n $cache_base ]] && command -v sha256sum >/dev/null 2>&1; then
+  background_real=$(readlink -f -- "$background_path" 2>/dev/null || printf '%s' "$background_path")
+  bg_stat=$(stat -L -c '%d:%i:%s:%.Y:%.Z' -- "$background_path" 2>/dev/null || true)
+  if [[ -n $bg_stat ]]; then
+    cache_key=$(printf 'v1\0%s\0%s\0%s\0%s\0%s\0%s\0%s\0%s' \
+      "$background_real" "$bg_stat" "$screen_width" "$screen_height" \
+      "$position" "$bar_size" "$crop" "$sample_geometry" | sha256sum | cut -d' ' -f1)
+    cache_dir="$cache_base/omarchy/bar-text-color"
+    cache_file="$cache_dir/sample-${position}.ppm"
+  fi
+fi
+
+result=""
+if [[ -n $cache_file && ! -L $cache_file && -f $cache_file ]]; then
+  cached_header=""
+  IFS= read -r cached_header <"$cache_file" || true
+  if [[ $cached_header == "# key $cache_key" ]]; then
+    result=$(evaluate_samples <"$cache_file" || true)
+  fi
+fi
+
+if [[ $result != "mist" ]] && ! valid_hex "$result"; then
+  samples=$(MAGICK_MEMORY_LIMIT=512MiB \
+    MAGICK_MAP_LIMIT=0 \
+    MAGICK_DISK_LIMIT=0 \
+    MAGICK_TIME_LIMIT=5 \
+    MAGICK_THREAD_LIMIT=2 \
+    timeout --kill-after=1s 5s magick -define jpeg:size="${screen_width}x${screen_height}" "$background_path[0]" -auto-orient \
+    -scale "${screen_width}x${screen_height}^" \
+    -gravity center -extent "${screen_width}x${screen_height}" \
+    -gravity NorthWest -crop "$crop" +repage \
+    -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
+  [[ -n $samples ]] || fallback
+
+  result=$(evaluate_samples <<<"$samples" || true)
+  if [[ $result == "mist" ]] || valid_hex "$result"; then
+    if [[ -n $cache_file ]] && mkdir -p "$cache_dir" 2>/dev/null; then
+      tmp_cache=$(mktemp "$cache_dir/.sample-${position}.XXXXXX" 2>/dev/null || true)
+      if [[ -n $tmp_cache ]]; then
+        if printf '# key %s\n%s\n' "$cache_key" "$samples" >"$tmp_cache" 2>/dev/null; then
+          mv -f -- "$tmp_cache" "$cache_file" 2>/dev/null || rm -f -- "$tmp_cache" 2>/dev/null || true
+        else
+          rm -f -- "$tmp_cache" 2>/dev/null || true
+        fi
+      fi
+    fi
+  fi
+fi
 
 if [[ $result == "mist" ]] || valid_hex "$result"; then
   printf '%s\n' "$result"
