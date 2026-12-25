@@ -28,7 +28,6 @@ docker
 docker-buildx
 docker-compose
 dosfstools
-dotnet-runtime
 exfatprogs
 expac
 eza
@@ -127,7 +126,6 @@ pacman-contrib
 pamixer
 papers
 pi-coding-agent
-pinta
 plain
 playwright-cli
 plocate
@@ -136,11 +134,13 @@ plocate
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
 qt6-declarative
 qt6-multimedia
+qt6-shadertools
 qt6-svg
 qt6-wayland
 qtengine
@@ -156,6 +156,7 @@ seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
 superwhisper-bin
 sway
@@ -175,7 +176,6 @@ ufw-docker
 unzip
 usage
 uv
-uwsm
 vi
 whois
 wireless-regdb

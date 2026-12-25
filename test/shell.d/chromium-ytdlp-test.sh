@@ -206,7 +206,7 @@ for arg in "$@"; do
         'downloading 616  40.0%' 'finished 616 100.0%' 'downloading 251   0.0%' \
         'downloading 251  50.0%' 'finished 251 100.0%'; do
         read -r status format pct <<<"$record"
-        printf 'OMARCHY_PROG\t%s\t%s\t%s\n' "$status" "$format" "$pct"
+        printf 'OMARCHY_PROG\t%s\t%s\t%s\t7340032\n' "$status" "$format" "$pct"
         sleep 0.3
       done
     fi
@@ -215,6 +215,7 @@ for arg in "$@"; do
     exit 0
   fi
 done
+printf 'OMARCHY_VIDEO\t213909504\t"My Great Clip\\nforged"\n'
 exit 0
 EOF
 
@@ -225,30 +226,32 @@ if [[ -n ${PREVIEW_ARGV_LOG:-} ]]; then
   printf '%s\0' "$@" >"$PREVIEW_ARGV_LOG"
   while (($#)); do
     if [[ $1 == "--image" ]]; then
-      ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 "$2" >"$PREVIEW_PROBE_LOG"
+      /usr/bin/ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 "$2" >"$PREVIEW_PROBE_LOG"
       break
     fi
     shift
   done
 fi
+echo 7
 EOF
 
-cat >"$fake_root/bin/omarchy-osd" <<'EOF'
-#!/bin/bash
-while (($#)); do
-  [[ $1 == -p ]] && printf '%s\n' "$2" >>"${OSD_LOG:-/dev/null}"
-  shift
-done
-EOF
-
-printf '#!/bin/bash\nexit 0\n' >"$fake_root/bin/omarchy-shell"
 cat >"$fake_root/bin/ffmpeg" <<'EOF'
 #!/bin/bash
-if [[ -n ${UNRESTRICTED_FFMPEG_LOG:-} ]]; then
-  printf 'called\n' >>"$UNRESTRICTED_FFMPEG_LOG"
+if [[ -n ${UNRESTRICTED_DECODER_LOG:-} ]]; then
+  printf 'ffmpeg\n' >>"$UNRESTRICTED_DECODER_LOG"
 fi
 exit 0
 EOF
+
+cat >"$fake_root/bin/ffprobe" <<'EOF'
+#!/bin/bash
+if [[ -n ${UNRESTRICTED_DECODER_LOG:-} ]]; then
+  printf 'ffprobe\n' >>"$UNRESTRICTED_DECODER_LOG"
+fi
+exit 0
+EOF
+
+printf '#!/bin/bash\necho server\n' >"$fake_root/bin/busctl"
 chmod +x "$fake_root/bin/"*
 
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
@@ -303,26 +306,37 @@ grep -qF -- "Download complete Real_Clip [id]" "$notify_argv" ||
 pass "yt-dlp native host falls back to the filename when no title record arrives"
 
 # Video and audio download as separate streams, each 0-100%, and an HLS stream opens
-# with a bogus 100%. The OSD shows them as one bar that only moves forward.
-osd_log="$TMPDIR/osd-log"
+# with a bogus 100%. One card shows them as one bar that only moves forward, and
+# becomes the finished download.
+: >"$notify_argv"
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
-  YTDLP_PROGRESS=1 OSD_LOG="$osd_log" OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  YTDLP_PROGRESS=1 OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash -c '
     source "$1"
     download_url "$2"
   ' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "https://example.test/watch" >/dev/null 2>&1
 
-shown=$(paste -sd' ' "$osd_log")
+shown=$(sed -n 's/.*--progress \([0-9]*\) .*/\1/p' "$notify_argv" | paste -sd' ')
 [[ $shown == "0 45 90 95 100" ]] ||
   fail "yt-dlp native host shows video and audio as one bar that only moves forward" "$shown"
 pass "yt-dlp native host shows video and audio as one bar that only moves forward"
+
+downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSize 213 MB)
+[[ $(head -n 1 "$notify_argv") == *"--progress 0 My Great Clip --body-text $downloading" ]] ||
+  fail "yt-dlp native host names the video and its size while it downloads" "$(cat "$notify_argv")"
+downloading=$(OMARCHY_PATH="$ROOT" omarchy-i18n install.downloadingSpeed 213 MB 7)
+grep -qF -- "--progress 45 My Great Clip --body-text $downloading" "$notify_argv" ||
+  fail "yt-dlp native host says how fast the video downloads" "$(cat "$notify_argv")"
+[[ $(grep -c -- '^-p -r 7 ' "$notify_argv") == "$(($(wc -l <"$notify_argv") - 1))" ]] ||
+  fail "yt-dlp native host keeps a download in one card" "$(cat "$notify_argv")"
+pass "yt-dlp native host follows a download in one card, by name and size"
 
 # The stub replays progress records whatever it is asked for, so assert the requests.
 grep -qF -- $'video:OMARCHY_PARTS\t%(format_id)s' "$ytdlp_argv" ||
   fail "yt-dlp native host asks which streams make up the download" "$(cat "$ytdlp_argv")"
 pass "yt-dlp native host asks which streams make up the download"
 
-grep -qF -- $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s' "$ytdlp_argv" ||
+grep -qF -- $'download:OMARCHY_PROG\t%(progress.status)s\t%(info.format_id)s\t%(progress._percent_str)s\t%(progress.speed|0)d' "$ytdlp_argv" ||
   fail "yt-dlp native host tags each progress report with its status and stream" "$(cat "$ytdlp_argv")"
 pass "yt-dlp native host tags each progress report with its status and stream"
 
@@ -337,6 +351,10 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAIL_DOWNLOAD=
 
 grep -qF -- "Download failed HTTP Error 403: Forbidden" "$notify_argv" ||
   fail "yt-dlp native host toasts why a failed download failed" "$(cat "$notify_argv")"
+grep -qF -- "--download --with https://example.test/watch" "$notify_argv" ||
+  fail "yt-dlp native host offers to try a failed download again" "$(cat "$notify_argv")"
+[[ $(tail -n 1 "$notify_argv") == *"--transient"* ]] ||
+  fail "yt-dlp native host keeps the retry URL out of notification history" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why a failed download failed"
 
 # So must a page yt-dlp refuses before any download starts.
@@ -350,6 +368,8 @@ YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAIL_SIMULATE=
 
 grep -qF -- "No video found for download [youtube] abc: Video unavailable" "$notify_argv" ||
   fail "yt-dlp native host toasts why yt-dlp found no video" "$(cat "$notify_argv")"
+grep -qF -- "--transient" "$notify_argv" ||
+  fail "yt-dlp native host keeps rejected URLs out of notification history" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why yt-dlp found no video"
 
 # Decode actual downloaded-media shapes, not a fake FFmpeg response. A disabled
@@ -376,21 +396,26 @@ if bwrap --unshare-all --unshare-user --ro-bind /usr /usr \
   real_file="$fake_dir/Real Clip.mkv"
   preview_argv="$TMPDIR/preview-argv"
   preview_probe="$TMPDIR/preview-probe"
+  unrestricted_log="$TMPDIR/unrestricted-decoder"
+  : >"$preview_probe"
+  rm -f "$unrestricted_log"
   export TMPDIR
   YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$real_file" \
     PREVIEW_ARGV_LOG="$preview_argv" PREVIEW_PROBE_LOG="$preview_probe" \
+    UNRESTRICTED_DECODER_LOG="$unrestricted_log" \
     OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
     bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
   mapfile -d '' -t preview_args <"$preview_argv"
-  [[ ${preview_args[0]} == "-g" && ${preview_args[2]} == "Download complete" && ${preview_args[3]} == "My Great Clip" &&
-    ${preview_args[6]} == "--image" && ${preview_args[8]} == "--action" && ${preview_args[9]} == "Open" &&
-    ${preview_args[10]} == "omaview" && ${preview_args[11]} == "open" &&
-    ${preview_args[12]} == "--action" && ${preview_args[13]} == "Cut" && ${preview_args[14]} == "omacut" &&
-    ${preview_args[15]} == "--with" && ${preview_args[16]} == "$real_file" && ${#preview_args[@]} == 17 &&
-    $(<"$preview_probe") == "mjpeg,256,256" ]] ||
+  [[ ${preview_args[0]} == "-p" && ${preview_args[1]} == "-r" && ${preview_args[2]} == "7" &&
+    ${preview_args[3]} == "-g" && ${preview_args[5]} == "Download complete" && ${preview_args[6]} == "My Great Clip" &&
+    ${preview_args[7]} == "--image" && ${preview_args[9]} == "--action" && ${preview_args[10]} == "Open" &&
+    ${preview_args[11]} == "omaview" && ${preview_args[12]} == "open" &&
+    ${preview_args[13]} == "--action" && ${preview_args[14]} == "Cut" && ${preview_args[15]} == "omacut" &&
+    ${preview_args[16]} == "--with" && ${preview_args[17]} == "$real_file" && ${#preview_args[@]} == 18 &&
+    $(<"$preview_probe") == "mjpeg,256,256" && ! -e $unrestricted_log ]] ||
     fail "a real thumbnail accompanies the completed download and literal actions"
   pass "a real thumbnail accompanies the completed download and literal actions"
-  preview=${preview_args[7]}
+  preview=${preview_args[8]}
   for _ in {1..50}; do
     [[ ! -e $preview ]] && break
     sleep 0.1
@@ -407,11 +432,12 @@ printf 'called\n' >>"$SANDBOX_CALL_LOG"
 exit 1
 EOF
 chmod +x "$fake_root/bin/bwrap"
-unrestricted_log="$TMPDIR/unrestricted-ffmpeg"
+unrestricted_log="$TMPDIR/unrestricted-decoder"
 sandbox_log="$TMPDIR/sandbox-calls"
 : >"$notify_argv"
+rm -f "$unrestricted_log"
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
-  UNRESTRICTED_FFMPEG_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
+  UNRESTRICTED_DECODER_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
   OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
 grep -qF -- "Download complete My Great Clip" "$notify_argv" ||
@@ -421,15 +447,16 @@ grep -qF -- "--action Open omaview open --action Cut omacut --with $fake_file" "
 grep -qF -- "--image" "$notify_argv" &&
   fail "a blocked thumbnail sandbox does not delegate decoding to the notification"
 [[ -s $sandbox_log && ! -e $unrestricted_log ]] ||
-  fail "a blocked thumbnail sandbox never falls back to unrestricted FFmpeg"
+  fail "a blocked thumbnail sandbox never falls back to unrestricted FFmpeg or FFprobe"
 pass "a blocked thumbnail sandbox keeps the download without an image fallback"
 
 printf '#!/bin/bash\nexit 1\n' >"$fake_root/bin/mktemp"
 chmod +x "$fake_root/bin/mktemp"
 : >"$notify_argv"
 : >"$sandbox_log"
+rm -f "$unrestricted_log"
 YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
-  UNRESTRICTED_FFMPEG_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
+  UNRESTRICTED_DECODER_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
   OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
   bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1 ||
   fail "unavailable temporary storage does not fail the completed download"
