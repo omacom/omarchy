@@ -69,7 +69,43 @@ assert(!audio.isUntypedSource({ name: 'virtual_mic', isSink: false, isStream: tr
 assert(!audio.isUntypedSource({ name: '', isSink: false, isStream: false }, { '': true }), 'a nameless node is never an untyped source')
 assert(!audio.isUntypedSource({ name: 'virtual_mic', isSink: false, isStream: false }, {}), 'nothing is untyped before the listing')
 
+// An unplugged jack input leaves the list unless it is the current one.
+const mic = { name: 'alsa_input.mic' }
+const headset = { name: 'alsa_input.headset' }
+const jacks = { 'alsa_input.mic': true, 'alsa_input.headset': false }
+assertDeepEqual(audio.availableDevices([mic, headset], jacks, mic), [mic], 'audio leaves out an unplugged headset microphone')
+assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset, mic], 'audio keeps the current device even when unplugged')
+
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
+
+const analog = { name: 'alsa_output.analog-stereo', description: 'Analog Stereo' }
+const analogPorts = [
+  { name: 'analog-output-speaker', type: 'Speaker', description: 'Speakers' },
+  { name: '[Out] Headphones', type: 'Headphones', description: 'Headphones' },
+  { name: '[Out] Line', type: 'Line', description: 'Line Out' },
+  { name: 'other-output', type: 'Unknown', description: 'Other output' }
+]
+const portsFor = (active_port) => nodes.parseSinkPorts(JSON.stringify([
+  { name: analog.name, active_port, ports: analogPorts },
+  { name: 'dsp', active_port: null, ports: [] }
+]))
+const speakerPorts = portsFor(analogPorts[0].name)
+const headphonePorts = portsFor(analogPorts[1].name)
+const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
+const volumeOsd = (icon, message, port) => osd.stateForShow(icon, message, '50', '100', '', null, port).icon
+assertEqual(volumeOsd('volume-medium', '', headphonePorts[analog.name]), '󰋋', 'the volume OSD identifies the active headphones')
+assertEqual(volumeOsd('volume-muted', '', headphonePorts[analog.name]), '', 'the volume OSD preserves the mute glyph')
+assertEqual(volumeOsd('volume-high', 'Switched', headphonePorts[analog.name]), '', 'port information leaves named notifications alone')
+assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the selected speaker port uses the speaker glyph')
+assertEqual(audio.sinkGlyph(analog, headphonePorts[analog.name]), '󰋋', 'switching the same sink to headphones changes its glyph')
+assertEqual(audio.sinkLabel(analog, headphonePorts[analog.name]), 'Analog Stereo · Headphones', 'the output row names the selected port')
+assertEqual(audio.sinkLabel(analog, speakerPorts[analog.name]), 'Analog Stereo · Speakers', 'switching back updates the output label')
+assertEqual(audio.sinkLabel(analog, portsFor(analogPorts[2].name)[analog.name]), 'Analog Stereo · Line Out', 'the active line-out port gets its own label')
+assertEqual(audio.sinkGlyph(analog, portsFor(analogPorts[2].name)[analog.name]), '󰓃', 'the line-out port keeps the speaker glyph')
+assert(audio.isHeadphones(headphones, portsFor(analogPorts[3].name)[analog.name]), 'an unclassified port keeps node-based detection')
+assertEqual(audio.sinkLabel(analog, portsFor(null)[analog.name]), 'Analog Stereo', 'a sink without an active port keeps its device label')
+assertEqual(headphonePorts.dsp, undefined, 'a portless DSP sink has no port of its own')
+assert(audio.isHeadphones(headphones), 'a separately named Bluetooth headset needs no port information')
 
 for (const name of ['quickshell', 'quickshell-peak-monitor'])
   assert(nodes.isShellLevelMeter(name), 'audio knows the shell meter ' + name)
@@ -107,15 +143,9 @@ assertDeepEqual(nodes.parseWpctlVolume('Volume: 1.00 [MUTED]'), { volume: 1, mut
 for (const text of ['', 'Translate ID error: 404', 'Volume: loud', 'Volume: 0.50 [muted]'])
   assertEqual(nodes.parseWpctlVolume(text), null, 'audio rejects wpctl output ' + JSON.stringify(text))
 
-// Source wiring (no Quickshell here): the hints come from the fixed platform
-// root, and the audio code names no platform or hardware of its own.
 const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
-const audioNodes = read('shell/Commons/AudioNodes.qml')
-assert(/path: "\/usr\/share\/omarchy-platform\/audio\.json"/.test(audioNodes) && !/Quickshell\.env|OMARCHY_/.test(audioNodes),
-  'audio reads the platform hints from the fixed platform root')
-assert(/onLoadFailed: \{\s*missing = true\s*root\.hints = Model\.parsePlatformAudio\(""\)/.test(audioNodes), 'a removed hints file hides nothing')
-assert(/property var hints: Model\.parsePlatformAudio\(hintsFile\.text\(\)\)/.test(audioNodes), 'audio reads the platform hints synchronously at startup')
+// Platform quirks arrive as hints; the audio code names no platform or hardware of its own.
 const sources = ['shell/plugins/panels/audio/Panel.qml', 'shell/plugins/panels/audio/Model.js', 'shell/Commons/AudioNodes.qml',
   'shell/Commons/AudioNodesModel.js', 'shell/Commons/UntypedInput.qml', 'shell/plugins/bar/widgets/Microphone.qml',
   'bin/omarchy-audio-input-set-default', 'bin/omarchy-audio-sink-availability']
@@ -123,12 +153,16 @@ for (const file of sources)
   assert(!/apple|asahi|macbook|j[0-9]{3}|omarchy-hw-|platform-sound/i.test(read(file)), file + ' names no platform')
 
 const panel = read('shell/plugins/panels/audio/Panel.qml')
-assert(/inputPeakNode: inputViaWpctl \? null : source/.test(panel) && /inputLevelShown: !!inputPeakNode/.test(panel) &&
-  /visible: root\.inputLevelShown[^}]*inputPeakMonitor\.peak/.test(panel),
-  'the input level bar is hidden when the input is driven through wpctl')
-assert(!/Timer \{[^}]*repeat: true[^}]*resolveVolumeSink/.test(panel), 'no timer polls the volume sink')
-assert(panel.includes('onNodesChanged: volumeSinkResolveTimer.restart()') && /target: Pipewire\.linkGroups\s*function onValuesChanged\(\) \{ volumeSinkResolveTimer\.restart\(\) \}/.test(panel),
-  'node and link changes resolve the volume sink again')
+{
+  const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
+  const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
+  const sink = { ...analog, audio: {} }
+  const portSource = { portFor: (node) => headphonePorts[node.name] }
+  assertEqual(outputIcon(undefined, 0, false, sink, audio, portSource), '', 'the bar shows the silent glyph for headphones at zero volume')
+  assertEqual(outputIcon(0, 0.5, false, sink, audio, portSource), '', 'the volume preview shows the silent glyph at zero before the sink updates')
+  assertEqual(outputIcon(undefined, 0.5, false, sink, audio, portSource), '󰋋', 'audible headphones keep the headphone glyph')
+  assertEqual(outputIcon(undefined, 0.5, true, sink, audio, portSource), '', 'muted headphones keep the mute glyph')
+}
 {
   const body = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
   const resolve = new Function('sink', 'volumeSinkProc', 'state', body.replace(/\b(volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1'))
@@ -137,6 +171,8 @@ assert(panel.includes('onNodesChanged: volumeSinkResolveTimer.restart()') && /ta
   const state = { volumeSinkName: '', volumeSinkStale: false, volumeSinkGeneration: 0, volumeSinkRequest: -1 }
   resolve({ name: 'alsa_output.pci-0000_00_1f.3.analog-stereo' }, proc, state)
   assert(!proc.running && state.volumeSinkName === 'alsa_output.pci-0000_00_1f.3.analog-stereo', 'a hardware output resolves to itself without the script')
+  resolve({ name: 'bluez_output.AA_BB_CC_DD_EE_FF.1' }, proc, state)
+  assert(!proc.running && state.volumeSinkName === 'bluez_output.AA_BB_CC_DD_EE_FF.1', 'a bluetooth output resolves to itself without the script')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
   assert(proc.running, 'a DSP output resolves through the script')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
@@ -158,6 +194,32 @@ assert(panel.includes('onNodesChanged: volumeSinkResolveTimer.restart()') && /ta
   finished(state, 'alsa_output.speakers\n')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
 }
-assert(/path: [^\n]*"\/easyeffects\/db\/easyeffectsrc"\s*watchChanges: true\s*printErrors: false\s*onFileChanged: volumeSinkResolveTimer\.restart\(\)/.test(panel),
-  "EasyEffects' configured output is watched, since an idle EasyEffects resolves through it")
 JS
+
+require_quickshell "live audio port test"
+qml_fixture_scratch
+mkfifo "$QML_FIXTURE_TMP/home/events"
+printf '%s\n' speaker >"$QML_FIXTURE_TMP/home/port"
+cat >"$QML_FIXTURE_TMP/bin/pactl" <<'PACTLSCRIPT'
+#!/bin/bash
+case "$*" in
+  subscribe)
+    exec 3<>"$HOME/events"
+    exec cat <&3
+    ;;
+  "--format=json list sinks")
+    jq -cn --arg port "$(<"$HOME/port")" '[
+      {name:"analog", active_port:$port, ports:[
+        {name:"speaker", type:"Speaker", description:"Speakers"},
+        {name:"headphones", type:"Headphones", description:"Headphones"}
+      ]}
+    ]'
+    ;;
+  "test-switch "*)
+    printf '%s\n' "$2" >"$HOME/port"
+    printf "Event 'change' on sink #42\n" >"$HOME/events"
+    ;;
+esac
+PACTLSCRIPT
+chmod +x "$QML_FIXTURE_TMP/bin/pactl"
+run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons

@@ -1,45 +1,69 @@
 # Crear el teu propi tema
 
-Pots afegir els teus propis temes a `~/.config/omarchy/themes`. Només cal que copiïs un dels existents com a base (mira a `/usr/share/omarchy/themes`) i després l'ajustis fins a deixar-lo al teu gust. Mentre el teu tema sigui dins d'aquesta carpeta, quedarà inclòs al menú de selecció de temes.
+Un tema és una carpeta a `~/.config/omarchy/themes`. El seu cor és un fitxer de colors, `colors.toml`, que Omarchy converteix en configuracions a joc per a cada aplicació a la qual aplica un tema. Sempre que el teu tema estigui dins d'aquesta carpeta, s'inclou al menú de selecció de temes.
 
-El fitxer principal que has d'ajustar és `colors.toml`. Aquest defineix el conjunt de colors que després es fa servir per generar configuracions per al terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian i tota la shell d'Omarchy (barra superior, menú, notificacions, OSD i pantalla de bloqueig).
+Hi ha tres maneres de crear-ne un:
 
-També pots fer servir l'aplicació Aether inclosa per crear un tema nou fent servir una interfície gràfica preciosa per jugar amb els colors i cercar fons. Només cal que l'engeguis des de la graella d'aplicacions amb `Super + Alt + Space`.
+- **Amb un agent.** Tria _Fes alguna cosa xula > Tema_ al panell d'agents, obre Theme Studio des del llançador d'aplicacions o executa `omarchy studio theme`, i descriu un aspecte, un ambient o un lloc. Theme Studio dibuixa el tema com un escriptori mentre el teu agent hi treballa. Fes clic a l'escriptori per veure el fons de pantalla sense finestres, canvia tu mateix qualsevol color o fons de pantalla i prem _Aplica el tema_ quan t'agradi.
+- **A mà.** Copia un dels temes existents com a base (mira a `/usr/share/omarchy/themes`) i després retoca'l tant com vulguis.
+- **Amb Aether.** L'aplicació Aether inclosa et permet crear un tema nou amb una GUI preciosa per jugar amb els colors i cercar fons. Inicia-la des de la graella d'aplicacions amb `Super + Alt + Space`.
 
-### Què pot contenir un tema instal·lat
+### A què aplica el tema colors.toml
 
-Un tema que escrivis tu mateix a `~/.config/omarchy/themes` pot contenir el que vulguis: és la teva màquina i el teu fitxer, i Omarchy ho aplica tot.
+El fitxer principal que has de retocar és `colors.toml`. Defineix el conjunt de colors que s'utilitza per generar configuracions per a:
 
-Un tema que instal·les des del dipòsit d'algú altre amb `omarchy theme install` conserva tot el que és color i perd el grapat de fitxers que executarien codi a la teva màquina: qualsevol fitxer `.lua`, les configuracions de terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) i `vscode.json`. L'`hyprland.lua` d'un tema és Lua que el teu compositor executa en iniciar sessió, una configuració de terminal anomena el programa que el teu terminal engega, i `vscode.json` anomena una extensió de VSCode per instal·lar. Instal·lar el tema d'algú hauria de canviar l'aspecte del teu escriptori, mai el que executa.
-
-La resta continua funcionant exactament com l'autor del tema ho va escriure: `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, els fons i les previsualitzacions es conserven tots. Només el que s'ha descartat es regenera a partir de `colors.toml` a la teva màquina.
-
-Omarchy distingeix l'un de l'altre segons si el tema té el seu propi dipòsit git a dins, que és el que `omarchy theme install` deixa enrere quan clona. D'aquesta manera, un tema que has escrit continua sent teu, i un que has tret d'internet continua sent colors.
+- Tota la shell d'Omarchy (barra superior, menú, notificacions, OSD i pantalla de bloqueig) i Hyprland
+- El terminal (Foot/Alacritty/Ghostty/Kitty) i btop
+- Chrome i altres navegadors Chromium
+- Neovim, Helix, VSCode i Obsidian
+- Les aplicacions Qt, les icones de les aplicacions, el mètode d'entrada i el selector de compartició de pantalla
+- La retroil·luminació del teclat
+- Diverses eines d'IA (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Mode clar
 
-Si estàs creant un tema en mode clar, posa `mode = "light"` a la part superior del teu `colors.toml`. Aleshores es vincularà automàticament amb el mode clar per a totes les aplicacions. (La manera antiga de deixar caure un fitxer buit anomenat `light.mode` a l'arrel del teu tema també continua funcionant.)
+Si fas un tema en mode clar, defineix `mode = "light"` a la part superior del teu `colors.toml`. Aleshores es combinarà automàticament amb el mode clar per a totes les aplicacions. (Deixar un fitxer buit anomenat `light.mode` a l'arrel del teu tema també funciona.)
 
-### Colors de les icones
+### Pantalles d'arrencada i d'inici de sessió
 
-Si vols fer coincidir el color de les icones del gestor de fitxers amb el teu tema, afegeix un fitxer anomenat `icons.theme` amb el nom del conjunt d'icones que vols fer servir. Per defecte, les opcions són: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
+La pantalla que demana la contrasenya de la unitat en arrencar i la pantalla d'inici de sessió dibuixen el logotip d'Omarchy amb el color `accent` del teu tema sobre el seu `background`, amb el camp de contrasenya en el seu `foreground` i `red` per a una contrasenya incorrecta. No cal incloure res més per a elles, i l'`unlock.png` o el `preview-unlock.png` d'un tema no s'utilitza. Als Macs amb Apple Silicon, la pantalla de contrasenya de la unitat conserva l'aspecte per defecte d'Omarchy sigui quin sigui el tema.
 
-### Imatge de desbloqueig
+### Aplicar temes a aplicacions que Omarchy no cobreix
 
-Els temes subministrats amb les imatges `unlock.png` i `preview-unlock.png` apareixeran a _Estil > Desbloqueja_. El teu `unlock.png` hauria de ser preferiblement un png transparent. I pots crear la imatge de previsualització fent servir `omarchy plymouth preview`.
+Si utilitzes una aplicació que no és a la llista anterior, pots ensenyar a Omarchy a aplicar-li un tema tu mateix amb una plantilla. Deixa un fitxer a `~/.config/omarchy/themed/` amb el nom de la configuració que genera més una extensió `.tpl`, i escriu la configuració amb `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` fins a `{{ color15 }}`, i la resta de la paleta com a marcadors de posició. Cada vegada que canvies de tema, el fitxer es regenera amb els colors d'aquest tema.
 
-### Tematitzar aplicacions que Omarchy no cobreix
-
-Si fas servir una aplicació que no és en aquesta llista, pots ensenyar tu mateix a Omarchy a tematitzar-la amb una plantilla. Deixa un fitxer a `~/.config/omarchy/themed/` amb el nom de la configuració que genera més una extensió `.tpl`, i escriu la configuració amb `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, des de `{{ color0 }}` fins a `{{ color15 }}`, i la resta de la paleta com a marcadors de posició. Cada vegada que canvies de tema, el fitxer es regenera amb els colors d'aquell tema.
-
-En aquesta carpeta hi ha un `alacritty.toml.tpl.sample` completament comentat del qual pots copiar: hi apareixen totes les variables que pots fer servir, més els modificadors `_strip` i `_rgb` per a les aplicacions que volen els seus colors sense el `#` o com a RGB decimals. Les teves plantilles tenen prioritat sobre les del mateix Omarchy, de manera que també pots fer servir això per substituir la manera com es tematitza una aplicació integrada.
+Hi ha un `alacritty.toml.tpl.sample` completament comentat en aquesta carpeta per copiar-lo. Enumera totes les variables que pots utilitzar, a més dels modificadors `_strip` i `_rgb` per a les aplicacions que volen els seus colors sense el `#` o com a RGB decimal. Les teves plantilles tenen prioritat sobre les d'Omarchy, de manera que també pots utilitzar això per substituir com s'aplica el tema a una aplicació integrada.
 
 ### Distribuir el teu tema
 
-Si vols distribuir el teu tema perquè altres el puguin fer servir, l'has de posar en un servidor git públic, com GitHub. Aleshores la gent el pot instal·lar fent servir _Instal·la > Estil > Tema_ al menú d'Omarchy fent servir aquesta URL. Es recomana que segueixis la convenció de noms d'`omarchy-[themename]-theme`, perquè el tema es mostrarà correctament només com a `[themename]` al menú de selecció de temes després de la instal·lació.
+Per compartir el teu tema, posa'l en un servidor git públic, com GitHub. Aleshores la gent el podrà instal·lar mitjançant _Aparença > Tema > Instal·la_ al menú d'Omarchy (`Super + Space`) amb aquesta URL.
 
-Aquest `[themename]` restant es converteix en el nom de directori del tema, de manera que ha de ser un nom que Omarchy pugui passar-se d'una banda a l'altra amb seguretat: ha de començar per una lletra, un dígit o un guió baix, i la resta pot contenir lletres, dígits, `.`, `_`, `+` i `-`. Les majúscules es passen a minúscula per tu, però qualsevol altra cosa —un espai, una cometa, un caràcter no anglès— es rebutja en el moment de la instal·lació en comptes de convertir-se en un nom de directori. D'aquesta manera, `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` i `omarchy-c++-theme` s'instal·len tots sense problemes.
+Anomena el repositori `omarchy-[themename]-theme`, i el tema es mostrarà correctament només com a `[themename]` al menú de selecció de temes després de la instal·lació. Aquest `[themename]` es converteix en el nom del directori del tema, així que hi ha regles per a ell:
 
-Recorda que, un cop instal·lat des d'un dipòsit, qualsevol `.lua`, configuració de terminal o `vscode.json` que inclogui es descarta, de manera que no construeixis el tema al seu voltant.
+- Ha de començar amb una lletra, un dígit o un guió baix.
+- La resta pot contenir lletres, dígits, `.`, `_`, `+` i `-`.
+- Les majúscules se't converteixen en minúscules.
+- Qualsevol altra cosa, com un espai, una cometa o un caràcter no anglès, es rebutja en el moment de la instal·lació.
 
-Pots fer que el teu tema s'afegeixi a [la pàgina de temes extra](https://omarchy.org/themes/) enviant una sol·licitud d'extracció al [dipòsit omarchy-site](https://github.com/omacom-io/omarchy-site).
+Així, `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` i `omarchy-c++-theme` s'instal·len tots sense problemes.
+
+Pots fer que el teu tema s'afegeixi a [la pàgina de temes addicionals](https://omarchy.org/themes/) enviant una pull request al [repositori omarchy-site](https://github.com/omacom-io/omarchy-site).
+
+### Què pot contenir un tema instal·lat
+
+Instal·lar el tema d'una altra persona hauria de canviar l'aspecte del teu escriptori, mai el que executa. Per això Omarchy tracta els dos tipus de tema de manera diferent:
+
+- **Un tema que escrius tu mateix** a `~/.config/omarchy/themes` pot contenir el que vulguis. És la teva màquina i el teu fitxer, i Omarchy ho aplica tot.
+- **Un tema instal·lat des del repositori d'una altra persona** amb `omarchy theme install` conserva tot el que és color i perd el grapat de fitxers que executarien codi a la teva màquina.
+
+Què s'elimina d'un tema instal·lat i per què:
+
+| Fitxer | Per què s'elimina |
+| --- | --- |
+| Qualsevol fitxer `.lua` | L'`hyprland.lua` d'un tema és Lua que el teu compositor executa en iniciar sessió |
+| Les configuracions del terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Una configuració del terminal anomena el programa que inicia el teu terminal |
+| `vscode.json` | Anomena una extensió de VSCode per instal·lar |
+
+Tot la resta continua funcionant exactament com l'autor del tema ho va escriure: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, els fons i les previsualitzacions es conserven tots. Només el que s'ha eliminat es regenera des de `colors.toml` a la teva màquina. Així que, si distribueixes un tema, no el construeixis al voltant d'aquests fitxers.
+
+Omarchy distingeix els dos tipus segons si el tema té el seu propi repositori git a dins, que és el que `omarchy theme install` deixa enrere quan clona.
