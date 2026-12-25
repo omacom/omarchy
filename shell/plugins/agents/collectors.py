@@ -3098,31 +3098,33 @@ def dsh_session_logs(root: Path) -> tuple[list[Path], bool]:
 
 
 def dsh_decompress(data: bytes) -> bytes | None:
-  """Every complete Zstandard frame of a log, or None past DSH_MAX_LOG_BYTES.
-
-  Decompressed a bounded piece at a time, so a corrupt or hostile frame that
-  inflates without end stops at the cap instead of filling memory.
-  """
+  """Decode concatenated Zstandard frames, or return None past DSH_MAX_LOG_BYTES."""
   chunks: list[bytes] = []
   total = 0
-  while data:
-    decompressor = zstd.ZstdDecompressor()
-    pending = data
-    try:
-      while True:
+  frame_start = 0
+  decompressor = zstd.ZstdDecompressor()
+  source = memoryview(data)
+  block_size = 8 * 1024
+  for offset in range(0, len(source), block_size):
+    # At a frame boundary unused_data copies the remaining input. Keep that
+    # copy to the rest of one block, even if the file has thousands of frames.
+    pending = source[offset:offset + block_size]
+    while pending or not decompressor.needs_input:
+      try:
         chunk = decompressor.decompress(pending, max_length=DSH_MAX_LOG_BYTES - total + 1)
-        pending = b""
+      except zstd.ZstdError:
+        return b"".join(chunks[:frame_start])
+      if chunk:
         total += len(chunk)
         if total > DSH_MAX_LOG_BYTES:
           return None
         chunks.append(chunk)
-        if decompressor.eof or decompressor.needs_input:
-          break
-    except zstd.ZstdError:
-      break
-    if not decompressor.eof:
-      break
-    data = decompressor.unused_data
+      if decompressor.eof:
+        pending = decompressor.unused_data
+        decompressor = zstd.ZstdDecompressor()
+        frame_start = len(chunks)
+      else:
+        pending = b""
   return b"".join(chunks)
 
 
