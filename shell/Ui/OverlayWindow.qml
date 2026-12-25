@@ -68,7 +68,15 @@ PanelWindow {
     && Math.round(devicePixelRatio * 120) === Math.round(targetMonitor.scale * 120)
   readonly property bool strictReady: geometryReady && scaleReady
   property bool revealFallbackReady: false
-  readonly property bool contentReady: strictReady || (surfaceReady && revealFallbackReady)
+  // Once content has revealed on this mapping, keep it ready while the
+  // surface holds: the scale/geometry notifications that revealed the overlay
+  // can re-fire a few milliseconds later with a stale devicePixelRatio
+  // (observed as 2 -> 1 -> 2 on a scale-2 display), and dropping readiness
+  // for that gap blanks a showing overlay in a visible flicker. hasRevealed
+  // latches for the mapping exactly as focusConfirmed latches the focus
+  // clause of scaleReady; remap() and onShownChanged clear it, so closing,
+  // hiding, and remapping still hide content until the next reveal.
+  readonly property bool contentReady: strictReady || (surfaceReady && (revealFallbackReady || hasRevealed))
   property bool contentRevealed: false
 
   // Bounded fallback once configured so a stale monitor record or missed
