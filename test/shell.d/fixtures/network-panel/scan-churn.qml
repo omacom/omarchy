@@ -211,11 +211,14 @@ ShellRoot {
     },
     function() {
       scan([])
+    },
+    function() {
+      check(panel.wifiIndexForSsid("Net30") >= 0, "an empty scan keeps the prompt while Wi-Fi is on")
       NetworkMock.wifiEnabled = false
     },
     function() {
       check(panel.wifiNetworks.length === 0, "turning Wi-Fi off drops the row kept for a prompt")
-      panel.cancelPasswordPrompt()
+      check(!panel.testKeys.blocked, "turning Wi-Fi off releases the keyboard")
       NetworkMock.wifiEnabled = true
       guest.connected = true
       scan([guest])

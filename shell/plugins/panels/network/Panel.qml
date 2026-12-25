@@ -69,6 +69,7 @@ Panel {
   readonly property bool networkManagerAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property var networkDevices: Networking.devices ? Networking.devices.values : []
   readonly property var wifiDevice: findDevice(DeviceType.Wifi)
+  readonly property bool wifiRadioOn: !!wifiDevice && Networking.wifiEnabled
   readonly property var wifiNetworkObjects: wifiDevice && wifiDevice.networks ? wifiDevice.networks.values : []
   // Bound here rather than in a row, so it also sees networks with no delegate:
   // scrolled out of view, or the panel closed.
@@ -439,6 +440,9 @@ Panel {
       wifiActionFocused = false
     }
   }
+
+  // A retained prompt can outlive the last scan and block keyboard navigation.
+  onWifiRadioOnChanged: if (!wifiRadioOn && passwordSsid !== "") cancelPasswordPrompt()
 
   onWifiDeviceChanged: {
     setScannerEnabled(true)
@@ -833,7 +837,7 @@ Panel {
     }
     // A weak network can miss a scan. Keep its row while its passphrase is
     // being typed, or the prompt would vanish mid-word.
-    var promptIndex = passwordSsid !== "" && wifiDevice && Networking.wifiEnabled ? wifiIndexForSsid(passwordSsid) : -1
+    var promptIndex = passwordSsid !== "" && wifiRadioOn ? wifiIndexForSsid(passwordSsid) : -1
     if (promptIndex >= 0 && !networkForSsid(passwordSsid)) nets.push(wifiNetworks[promptIndex])
     nets = Model.sortWifiRows(nets, wifiOrderHeld ? wifiNetworks : null)
     if (JSON.stringify(nets) === JSON.stringify(wifiNetworks)) return
