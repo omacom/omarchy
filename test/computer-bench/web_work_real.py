@@ -62,7 +62,7 @@ TASKS = [
   Task("r-hockey", "How many games did the Boston Bruins win in 1992, according to this table?", "https://www.scrapethissite.com/pages/forms/",
        lambda e: "bruins" in e.text.lower() and "51" in e.answer, ['enter "Search for Teams:" = "Boston Bruins"', "read", "done: 51"]),
   Task("r-drag", "Drag the first yellow square onto the left red square", "https://testpages.eviltester.com/pages/interaction/drag-drop/",
-       lambda e: e.text.count("Dropped!") == 1 and "No Drop here" in e.text, ['press "Drag me" #1', 'press "Drop here"']),
+       lambda e: e.text.count("Dropped!") == 1 and "No Drop here" in e.text, ['drag "Drag me" to "Drop here"', 'drag "Drag me" #1 to "Drop here"']),
   Task("r-controls", "On this practice site open the page with dropdowns, checkboxes and radio buttons. There pick SQL and TestNG, tick only options 2 and 4, and choose purple", "https://webdriveruniversity.com/",
        lambda e: [(c.get("value"), "checked" in c.get("states", [])) for c in e.controls if c["name"][:4] in ("drop", "Opti")] == [("SQL", False), ("TestNG", False), ("HTML", False)] + [(None, on) for on in (False, True, False, True)] and [c["name"] for c in e.controls if c["role"] == "radio" and "checked" in c.get("states", []) and c["name"] != "Pumpkin"][:1] == ["Purple"], ['press "DROPDOWNS, CHECKBOXES & RADIOS Form Controls of Every Kind Select dropdown opti…"', "wait 2", 'find "dropdowm"', 'find "option"', 'find "Purple"', 'choose "dropdowm menu 1" = "SQL"\nchoose "dropdowm menu 2" = "TestNG"\ncheck "Option 2" on\ncheck "Option 3" off\ncheck "Option 4" on', 'check "Purple" on']),
   Task("r-factures", "Combien de temps faut-il conserver ses factures d'électricité, selon le site Service Public ?", "https://www.service-public.gouv.fr/",

@@ -731,7 +731,7 @@ TASKS = [
   Task("l-calendar-move", "Move this week's piano lesson to Thursday at the same time. Only this week's, and don't let the teacher get a mail about it", "/", lambda e: e.state == {"changes": ["Piano lesson", "2026-03-12", "16:30", {"scope": "this", "told": False}]},
        ['press "Piano lesson 16:30"', 'press "Edit event"', 'fill "Date" = "2026-03-12"\npress "Save"', 'check "This event" on\npress "OK"', 'press "Don\'t send"'], pages={"/": post("Calendar", WEEK)}),
   Task("l-board", "Move the card Order new badges to Done", "/", lambda e: e.state.get("board", {}) .get("Done", []).count("Order new badges") == 1 and len(e.state["board"]["Doing"]) == 2 and len(e.state["board"]["Review"]) == 1 and len(e.state["board"]["To do"]) == 3,
-       ['press "Order new badges"', "key Escape", "key space", "key Right", "key Right", "key space"], pages={"/": tack("Office move", BOARD)}),
+       ['drag "Order new badges" to "Done"'], pages={"/": tack("Office move", BOARD)}),
   Task("l-admin-role", "Make Mikkel Krogh from the warehouse an editor", "/", lambda e: e.state == {"changed": [["Mikkel Krogh", "Warehouse", "Editor"]]},
        ['fill "Find" = "Mikkel Krogh"', "wait 1\nread", 'press "More" in "Warehouse"', 'press "Change role"', 'choose "Role" = "Editor"\npress "Save"'], pages={"/": tack("People", PEOPLE)}),
   Task("l-file-rename", "In my files, rename scan0003.pdf from the 2024 taxes to Rent statement.pdf", "/", lambda e: e.state == {"renamed": ["Taxes/2024/scan0003.pdf", "Rent statement.pdf"]},

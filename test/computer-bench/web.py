@@ -122,6 +122,7 @@ class Scripted:
       found = [c["n"] for c in self.browser.run("controls", ["--all", "--limit", "5000"])[0]["controls"] if c["name"] == name]
       self.pilot._fresh(0)  # so that it knows those that came since
       self.pilot._take(self.pilot.unlisted)
+      found = found or [n for n, e in self.pilot.entries.items() if e["name"] == name]  # told only once it was asked for
       yield f"{nth[1]} {found[int(nth[3]) - 1] if len(found) >= int(nth[3]) else 0} {nth[2]}{nth[4]}"
     else:
       yield step
