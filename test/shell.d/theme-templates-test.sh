@@ -381,10 +381,14 @@ HOME="$empty_home" XDG_STATE_HOME="$empty_home/.local/state" OMARCHY_PATH="$ROOT
 [[ $(<"$empty_next/empty-alias.txt") == "accent" ]] || fail "an empty fallback alias keeps its literal name"
 pass "an empty fallback alias keeps its literal name"
 
-if timeout 2s "$ROOT/bin/omarchy-theme-color" --file >/dev/null 2>&1; then
-  fail "omarchy-theme-color rejects --file without a value"
-else
-  status=$?
-  (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
-fi
-pass "omarchy-theme-color fails cleanly when --file lacks a value"
+check_missing_color_file() {
+  local status=0
+  timeout 2s "$ROOT/bin/omarchy-theme-color" "$@" >"$test_tmp/color.out" 2>"$test_tmp/color.err" || status=$?
+  (( status == 1 )) || fail "omarchy-theme-color rejects $*" "exit $status"
+  [[ ! -s $test_tmp/color.out ]] || fail "omarchy-theme-color keeps usage off stdout for $*"
+  [[ $(<"$test_tmp/color.err") == "Usage: omarchy-theme-color "* ]] || fail "omarchy-theme-color prints usage for $*"
+  pass "omarchy-theme-color rejects $* without a file"
+}
+
+check_missing_color_file --file
+check_missing_color_file --raw --file
