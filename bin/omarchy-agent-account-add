@@ -389,7 +389,7 @@ login() {
 # Renew the primary and Gemini accounts in the normal browser. Other added
 # accounts use a private window.
 if [[ -n $reauth ]]; then
-  found=$(omarchy-agent-account-state homes "$provider" | awk -F'\t' -v id="$reauth" '$1 == id || (id == ":primary" && $4 == "1")' | head -1)
+  found=$(omarchy-agent-account-state homes "$provider" "$reauth" 2>&1) || fail "$found"
   account_home=$(cut -f2 <<<"$found")
   [[ -n $account_home ]] || fail "$(omarchy-i18n agents.noAccountNamed "$name" "$reauth")"
 
