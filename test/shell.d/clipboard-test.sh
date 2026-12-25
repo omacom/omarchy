@@ -115,6 +115,12 @@ assertDeepEqual(
   'clipboard display rows summarize multiple file uri entries'
 )
 
+assertEqual(
+  clipboard.displayRows([{ type: 'text', text: 'Build failed, see\nfile:///tmp/report.html\nThen rerun it' }], '', 50)[0].fullText,
+  'Build failed, see\nfile:///tmp/report.html\nThen rerun it',
+  'clipboard shows all of a text that mentions a file URL'
+)
+
 assertDeepEqual(
   clipboard.displayRows([{ type: 'text', text: 'file:///home/dhh/Videos/demo.mp4\n' }], '', 50)[0].previewImage,
   '',
