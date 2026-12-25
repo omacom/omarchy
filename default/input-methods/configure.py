@@ -18,6 +18,10 @@ NON_LATIN = set("af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn
 CONTROLLER = ["busctl", "--user", "call", "org.fcitx.Fcitx5", "/controller", "org.fcitx.Fcitx.Controller1"]
 
 
+def is_non_latin(layout, variant=""):
+  return layout in NON_LATIN and not (layout == "rs" and variant.startswith("latin") and not variant.startswith("latinunicode"))
+
+
 def run(args, **kwargs):
   return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout.strip()
 
@@ -173,7 +177,7 @@ def selection():
   method = preference.get("INPUT_METHOD", "mozc" if layout == "jp" else "none")
   if method not in PRESETS:
     raise ValueError(f"Unknown installed input method: {method}")
-  if layout in NON_LATIN:
+  if is_non_latin(layout, variant):
     layout, variant = "us", ""
   group_layout = layout + (f"-{variant}" if variant else "")
   if not re.fullmatch(r"[A-Za-z0-9_-]+", group_layout):

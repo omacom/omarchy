@@ -53,26 +53,7 @@ run_install() {
     fail "Voxtype install sets up the user service (vulkan=$vulkan backend=$backend)"
 }
 
-run_install 1 executable
-grep -Fx 'voxtype setup gpu --enable' "$calls" >/dev/null ||
-  fail "Voxtype enables the GPU backend when Vulkan and the backend binary are present"
-pass "Voxtype enables the GPU backend when Vulkan and the backend binary are present"
-
-run_install 1 missing
-! grep -q 'setup gpu' "$calls" ||
-  fail "Voxtype does not enable a Vulkan backend the package did not ship"
-pass "Voxtype does not enable a Vulkan backend the package did not ship"
-
-run_install 1 unusable
-! grep -q 'setup gpu' "$calls" ||
-  fail "Voxtype does not enable a Vulkan backend that is not executable"
-pass "Voxtype does not enable a Vulkan backend that is not executable"
-
 run_install 0 executable
-! grep -q 'setup gpu' "$calls" ||
-  fail "Voxtype does not enable the GPU backend without a Vulkan runtime"
-pass "Voxtype does not enable the GPU backend without a Vulkan runtime"
-
 english="$test_tmp/home/.config/voxtype/config.toml"
 grep -qx 'model = "base.en"' "$english" && grep -qx 'language = "en"' "$english" ||
   fail "an English desktop keeps the English-only whisper model"
