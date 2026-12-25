@@ -4,4 +4,4 @@
 
 set -e
 
-omarchy-webapp-remove "Xbox Cloud Gaming"
+OMARCHY_REMOVE_MISSING_OK=true omarchy-webapp-remove "Xbox Cloud Gaming"
