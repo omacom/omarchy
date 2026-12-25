@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
@@ -15,11 +16,10 @@ Panel {
 
   // manageIpc: false so this panel can own the single IpcHandler the target
   // permits — needed for the brightness + state methods below.
-  // brightnessPercent and brightnessAvailable are the focused display's, which
-  // the bar icon's wheel follows; each display's own level lives in
-  // brightnessLevels.
-  property int brightnessPercent: 0
-  property bool brightnessAvailable: false
+  // Each display's own level lives in brightnessLevels. The bar icon's wheel
+  // and the brightness IPC move brightnessTarget's: while mirrored the display
+  // last changed here, as the panel opens on, unless it can't be dimmed (a
+  // projector, a TV), else the focused one.
   property var brightnessLevels: ({})
   property string pendingBrightnessMonitor: ""
   property int pendingBrightnessPercent: 0
@@ -34,8 +34,20 @@ Panel {
   property string displaysJson: ""
   property var displays: []
 
-  // The display the panel is showing. Each open starts on the focused one.
+  // The display the panel is showing. Each open starts on the focused one, or
+  // while mirrored on the one last changed here.
   property string selectedName: ""
+
+  // The display last changed here while it was in a mirror, as { name, role },
+  // kept in a state file so every bar's panel and a restarted shell agree.
+  property var mirrorDisplay: null
+  // focusedMonitor is only read with the rest of the state, which runs while
+  // the panel is open, so the wheel follows Hyprland's own focus instead.
+  readonly property string liveFocusedMonitor: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : focusedMonitor
+  readonly property string mirrorPreferredName: Model.mirrorPreferred(displays, mirrorDisplay, liveFocusedMonitor)
+  readonly property string brightnessTarget: brightnessOf(mirrorPreferredName) >= 0 ? mirrorPreferredName : liveFocusedMonitor
+  readonly property int brightnessPercent: Math.max(0, brightnessOf(brightnessTarget))
+  readonly property bool brightnessAvailable: brightnessOf(brightnessTarget) >= 0
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
@@ -94,14 +106,17 @@ Panel {
     return list
   }
 
-  // The shown display: the one picked, else the focused one, else the first.
+  // The shown display: the one picked, else while mirrored the one last
+  // changed, else the focused one, else the first.
   readonly property var current: {
+    var preferred = null
     var fallback = null
     for (var i = 0; i < segments.length; i++) {
       if (segments[i].name === selectedName) return segments[i]
+      if (segments[i].name === mirrorPreferredName) preferred = segments[i]
       if (segments[i].focused && !fallback) fallback = segments[i]
     }
-    return fallback || (segments.length > 0 ? segments[0] : null)
+    return preferred || fallback || (segments.length > 0 ? segments[0] : null)
   }
   readonly property int currentIndex: segments.indexOf(current)
   readonly property int currentBrightness: current ? brightnessOf(current.name) : -1
@@ -207,6 +222,15 @@ Panel {
 
   function selectDisplay(name) {
     root.selectedName = name
+  }
+
+  // Called for every change made to a display from the panel. The bar icon's
+  // wheel moves the display this already points it at, so it stays out.
+  function rememberMirrorDisplay(name) {
+    var role = Model.mirrorRole(displays, name)
+    if (role === "" || (mirrorDisplay && mirrorDisplay.name === name && mirrorDisplay.role === role)) return
+    mirrorDisplay = { name: name, role: role }
+    mirrorDisplayFile.setText(JSON.stringify(mirrorDisplay) + "\n")
   }
 
   property string focusSection: ""
@@ -358,6 +382,7 @@ Panel {
     return JSON.stringify({
       brightness: root.brightnessPercent,
       brightnessAvailable: root.brightnessAvailable,
+      brightnessMonitor: root.brightnessTarget,
       focusedMonitor: root.focusedMonitor,
       scale: root.monitorScale,
       displays: root.displays
@@ -380,9 +405,9 @@ Panel {
     if (!stateProc.running) stateProc.running = true
   }
 
-  // The focused display's brightness, for the bar icon's wheel and IPC.
+  // brightnessTarget's brightness, for the bar icon's wheel and IPC.
   function setBrightness(value) {
-    setDisplayBrightness(root.focusedMonitor, value)
+    setDisplayBrightness(root.brightnessTarget, value)
   }
 
   // Show a level right away, before the set behind it lands.
@@ -391,7 +416,6 @@ Panel {
     for (var key in brightnessLevels) levels[key] = brightnessLevels[key]
     levels[name] = percent
     root.brightnessLevels = levels
-    if (name === root.focusedMonitor) root.brightnessPercent = percent
   }
 
   function setDisplayBrightness(name, value) {
@@ -411,6 +435,7 @@ Panel {
   }
 
   function previewBrightness(name, value) {
+    rememberMirrorDisplay(name)
     var percent = Model.clampBrightness(value)
     showBrightness(name, percent)
     root.pendingBrightnessMonitor = name
@@ -421,6 +446,7 @@ Panel {
   function adjustBrightness(name, delta) {
     var level = brightnessOf(name)
     if (level < 0) return
+    rememberMirrorDisplay(name)
     setDisplayBrightness(name, level + delta)
   }
 
@@ -521,10 +547,12 @@ Panel {
   }
 
   function setScale(name, scale) {
+    rememberMirrorDisplay(name)
     runAction(["omarchy-hyprland-monitor-scaling", "--monitor", name, scale])
   }
 
   function setResolution(name, resolution) {
+    rememberMirrorDisplay(name)
     runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
   }
 
@@ -536,6 +564,7 @@ Panel {
   }
 
   function setRotation(name, degrees) {
+    rememberMirrorDisplay(name)
     runAction(["omarchy-hyprland-monitor-rotate", "--monitor", name, String(degrees)])
   }
 
@@ -706,10 +735,9 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
+        // Line 0, the focused display's brightness, comes again in the
+        // display list, which brightnessLevels is taken from.
         var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
-        root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
-        root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
         root.internalMonitor = String(lines[1] || "").trim()
         root.externalMonitor = String(lines[2] || "").trim()
         root.internalEnabled = String(lines[3] || "").trim() !== ""
@@ -758,6 +786,36 @@ Panel {
         root.setDisplayBrightness(root.pendingBrightnessMonitor, root.pendingBrightnessPercent)
       }
     }
+  }
+
+  // Reads only run while the panel is open, so with it closed the wheel would
+  // keep aiming at a remembered mirror display after it's unplugged or the
+  // mirror is switched off (a config reload). Once a display is remembered,
+  // read again when the displays change.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!root.mirrorDisplay) return
+      var name = event ? String(event.name) : ""
+      if (name !== "configreloaded" && name !== "monitoradded" && name !== "monitorremoved") return
+      if (stateProc.running) root.rereadState = true
+      else root.refresh()
+    }
+  }
+
+  FileView {
+    id: mirrorDisplayFile
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/monitors/last-changed-mirror-display.json"
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      var saved = null
+      try { saved = JSON.parse(text()) } catch (e) { saved = null }
+      root.mirrorDisplay = saved && typeof saved.name === "string" && (saved.role === "mirror" || saved.role === "source") ? saved : null
+    }
+    onLoadFailed: root.mirrorDisplay = null
   }
 
   Timer {

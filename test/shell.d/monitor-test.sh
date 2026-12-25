@@ -162,6 +162,66 @@ assertDeepEqual(
 
 assertDeepEqual(monitor.parseDisplays('{'), { displays: [], enabledDisplayCount: 0 }, 'monitor handles invalid display JSON')
 
+// Omarchy's mirror: the built-in display's picture on every external one.
+const mirrored = [
+  { name: 'eDP-1', enabled: true, focused: true, mirrorOf: 'none' },
+  { name: 'HDMI-A-1', enabled: true, focused: false, mirrorOf: 'eDP-1' },
+  { name: 'DP-2', enabled: true, focused: false, mirrorOf: 'eDP-1' },
+]
+const extended = [
+  { name: 'eDP-1', enabled: true, focused: true, mirrorOf: 'none' },
+  { name: 'HDMI-A-1', enabled: true, focused: false, mirrorOf: 'none' },
+]
+assertEqual(monitor.mirrorRole(mirrored, 'HDMI-A-1'), 'mirror', 'monitor names a display showing another picture a mirror')
+assertEqual(monitor.mirrorRole(mirrored, 'eDP-1'), 'source', 'monitor names the mirrored display the source')
+assertEqual(monitor.mirrorRole(extended, 'HDMI-A-1'), '', 'monitor gives an extended display no mirror role')
+assertEqual(
+  monitor.mirrorPreferred(mirrored, { name: 'DP-2', role: 'mirror' }, 'eDP-1'),
+  'DP-2',
+  'monitor opens a mirror on the display last changed'
+)
+assertEqual(
+  monitor.mirrorPreferred(mirrored, { name: 'eDP-1', role: 'source' }, 'eDP-1'),
+  'eDP-1',
+  'monitor opens a mirror on its source when that was changed last'
+)
+assertEqual(
+  monitor.mirrorPreferred(mirrored, { name: 'DP-5', role: 'mirror' }, 'eDP-1'),
+  'HDMI-A-1',
+  'monitor opens a mirror on another connector on a mirroring display'
+)
+assertEqual(
+  monitor.mirrorPreferred(extended, { name: 'HDMI-A-1', role: 'mirror' }, 'eDP-1'),
+  '',
+  'monitor ignores the saved display without a mirror'
+)
+assertEqual(
+  monitor.mirrorPreferred([
+    { name: 'eDP-1', enabled: true, mirrorOf: 'none' },
+    { name: 'HDMI-A-1', enabled: false, mirrorOf: 'eDP-1' },
+  ], { name: 'HDMI-A-1', role: 'mirror' }, 'eDP-1'),
+  '',
+  'monitor ignores a mirror whose display is off'
+)
+assertEqual(monitor.mirrorPreferred(mirrored, null, 'eDP-1'), '', 'monitor keeps the focused display without a saved one')
+// A mirror of the user's own beside an extended display: focus there is
+// unambiguous, so it wins over the saved display.
+const partial = [
+  { name: 'eDP-1', enabled: true, focused: false, mirrorOf: 'none' },
+  { name: 'HDMI-A-1', enabled: true, focused: false, mirrorOf: 'eDP-1' },
+  { name: 'DP-2', enabled: true, focused: true, mirrorOf: 'none' },
+]
+assertEqual(
+  monitor.mirrorPreferred(partial, { name: 'HDMI-A-1', role: 'mirror' }, 'DP-2'),
+  '',
+  'monitor keeps a focused display outside the mirror'
+)
+assertEqual(
+  monitor.mirrorPreferred(partial, { name: 'HDMI-A-1', role: 'mirror' }, 'eDP-1'),
+  'HDMI-A-1',
+  'monitor opens a partial mirror on the saved display while its source is focused'
+)
+
 // Rapid text-size steps must queue the latest value while textScaleProc is
 // running instead of dropping it and leaving textSizePreviewIndex stuck, and
 // mouse slider release must keep the preview stop until Style catches up.

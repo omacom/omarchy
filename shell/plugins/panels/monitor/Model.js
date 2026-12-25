@@ -344,6 +344,43 @@ function pixelDensity(width, height, physicalWidth, physicalHeight) {
   return ppi >= 50 && ppi <= 600 ? ppi : 0
 }
 
+// ---- Mirroring ----
+
+// A display's part in a mirror: "mirror" when it shows another display's
+// picture, "source" when another shows its picture, else "".
+function mirrorRole(displays, name) {
+  var role = ""
+  for (var i = 0; i < displays.length; i++) {
+    var display = displays[i]
+    if (!display || !display.enabled || !display.mirrorOf || display.mirrorOf === "none") continue
+    if (display.name === name) return "mirror"
+    if (display.mirrorOf === name) role = "source"
+  }
+  return role
+}
+
+// The display a mirror opens the panel on. Hyprland only focuses a mirror's
+// source, so while the focused display is in a mirror it can't tell which one
+// is being looked at; the one last changed in the panel can. A focused display
+// outside the mirror, beside a mirror of the user's own, is where they are.
+// `saved` is that display, as { name, role } from mirrorRole: the same display
+// while it's still in a mirror, else one in the same part, so a mirror on
+// another connector (another dock port, another monitor) still opens on a
+// mirroring display. "" when focus isn't in a mirror or nothing was saved.
+function mirrorPreferred(displays, saved, focused) {
+  if (!saved || !saved.name || !saved.role || mirrorRole(displays, focused) === "") return ""
+  var standIn = ""
+  for (var i = 0; i < displays.length; i++) {
+    var display = displays[i]
+    if (!display || !display.name) continue
+    var role = mirrorRole(displays, display.name)
+    if (role === "") continue
+    if (display.name === saved.name) return display.name
+    if (!standIn && role === saved.role) standIn = display.name
+  }
+  return standIn
+}
+
 function parseDisplays(raw) {
   var displays = []
   try {
@@ -382,6 +419,8 @@ if (typeof module !== "undefined") {
     placeDisplay: placeDisplay,
     sameLayout: sameLayout,
     displaySpecs: displaySpecs,
+    mirrorRole: mirrorRole,
+    mirrorPreferred: mirrorPreferred,
     parseDisplays: parseDisplays
   }
 }
