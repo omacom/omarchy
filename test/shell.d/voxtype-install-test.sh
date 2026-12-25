@@ -133,3 +133,18 @@ run_stock_update 0
 [[ -L $test_tmp/home/.config/voxtype/config.toml ]] || fail "stock update retains the dotfiles symlink"
 grep -q 'model = "base"' "$test_tmp/linked-config.toml" || fail "stock update writes the symlink target"
 pass "stock updates preserve config symlinks and update their targets"
+
+# A link into a read-only tree belongs to whatever manages it.
+printf '[whisper]\nmodel = "base.en"\nlanguage = "en"\n' >"$test_tmp/linked-config.toml"
+mkdir "$test_tmp/store"
+mv "$test_tmp/linked-config.toml" "$test_tmp/store/config.toml"
+ln -sfn "$test_tmp/store/config.toml" "$test_tmp/home/.config/voxtype/config.toml"
+chmod 500 "$test_tmp/store"
+: >"$calls"
+if (( EUID != 0 )); then
+  run_stock_update 0 || fail "a read-only managed config does not fail the update"
+  [[ ! -s $calls ]] || fail "a read-only managed config downloads nothing"
+  grep -q 'model = "base.en"' "$test_tmp/store/config.toml" || fail "a read-only managed config is left alone"
+  pass "a config managed from a read-only tree does not block updates"
+fi
+chmod 700 "$test_tmp/store"

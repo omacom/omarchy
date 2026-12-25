@@ -73,6 +73,11 @@ if [[ $1 == "apply-stock" ]]; then
     whisper && $0 == "language = \"en\"" { language = 1 }
     END { exit !(model && language) }
   ' "$config" || exit 0
+
+  # A config linked into a read-only tree is managed elsewhere. Failing on it
+  # would hold up every later migration.
+  managed=$(readlink -f "$config")
+  [[ -w ${managed%/*} ]] || exit 0
 fi
 
 # A failed download must leave the working English config in place. When the
