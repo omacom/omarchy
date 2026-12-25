@@ -47,13 +47,9 @@ output_path() {
   local input="$1"
   local format="$2"
   local resolution="$3"
-  local dir base stem
+  local base=${input##*/}
 
-  IFS= read -r -d '' dir < <(dirname -z -- "$input") || return 1
-  base=${input##*/}
-  stem="${base%.*}"
-
-  printf '%s/%s-%s.%s' "$dir" "$stem" "$resolution" "$format"
+  printf '%s/%s-%s.%s' "${input%/*}" "${base%.*}" "$resolution" "$format"
 }
 
 transcode_picture() {
@@ -207,7 +203,7 @@ main() {
     fi
   fi
 
-  output=$(output_path "$input" "$format" "$resolution") || return 1
+  output=$(output_path "$input" "$format" "$resolution")
 
   local resolution_label=$resolution
   case $resolution in

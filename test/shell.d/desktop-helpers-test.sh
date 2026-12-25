@@ -128,24 +128,49 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
-# omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
-cat >"$tmp/bin/file" <<'SH'
-#!/bin/bash
-echo "image/png"
-SH
-cat >"$tmp/bin/magick" <<'SH'
-#!/bin/bash
-printf 'out' >"${@: -1}"
-SH
-chmod +x "$tmp/bin/file" "$tmp/bin/magick"
+# Run the real MIME probe and converters, with notifications and the clipboard redirected.
+(
+  cd "$tmp"
+  export HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH"
+  require_command ffmpeg
 
-mkdir -p "$tmp/pics"
-printf 'in' >"$tmp/pics/My Photo 100% #1.png"
-HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-transcode" "$tmp/pics/My Photo 100% #1.png" jpg low >/dev/null
-[[ $(<"$tmp/wl-copy-out") == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
-  fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
-pass "omarchy-transcode percent-encodes clipboard file URIs"
+  mkdir pics
+  magick -size 1x1 xc:blue original.png
+  ln -s ../original.png "pics/My Photo 100% #1.png"
+  omarchy-transcode "$tmp/pics/My Photo 100% #1.png" jpg low
+  [[ -s "pics/My Photo 100% #1-low.jpg" && $(<wl-copy-out) == "file://$tmp/pics/My%20Photo%20100%25%20%231-low.jpg" ]] ||
+    fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<wl-copy-out)"
+  pass "omarchy-transcode saves beside a linked picture and percent-encodes its clipboard URI"
+
+  ffmpeg -loglevel error -f lavfi -i color=size=16x16:rate=1 -t 1 -c:v mpeg4 local.mp4
+  transcode_video() {
+    omarchy-transcode -- "$1" "$2" 720p >convert.log 2>&1 || fail "convert $1 to $2" "$(<convert.log)"
+    [[ -s $3 ]] || fail "expected output at $3"
+  }
+
+  transcode_video local.mp4 mp4 local-720p.mp4
+  transcode_video local.mp4 gif local-720p.gif
+  pass "local MP4 and GIF conversions still work"
+
+  # The filesystem ignores the repeated slash, but FFmpeg reads the same path as a URL.
+  mkdir -p http:/127.0.0.1:9
+  cp local.mp4 http:/127.0.0.1:9/clip.mp4
+  cp local.mp4 ./-clip.ts
+  transcode_video http://127.0.0.1:9/clip.mp4 mp4 http:/127.0.0.1:9/clip-720p.mp4
+  transcode_video -clip.ts mp4 ./-clip-720p.mp4
+  pass "URL-like and leading-dash names convert as local files"
+
+  cp local.mp4 $'newline.mp4\n'
+  transcode_video $'newline.mp4\n' mp4 newline-720p.mp4
+  pass "conversion preserves a trailing newline in the decoder input"
+
+  mkdir $'selected\n'
+  ln -s ../local.mp4 $'selected\n/link.mp4'
+  rm local-720p.mp4
+  transcode_video $'selected\n/link.mp4' mp4 $'selected\n/link-720p.mp4'
+  [[ ! -e local-720p.mp4 ]] || fail "conversion wrote beside the symlink target"
+  pass "a linked video produces output beside the selected file"
+)
 
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
