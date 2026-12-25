@@ -6,10 +6,15 @@ lock_pam="${OMARCHY_LOCK_FINGERPRINT_PAM:-/etc/pam.d/omarchy-lock-fingerprint}"
 # Direct fprintd enrollment saves a print without running Omarchy's wizard, so
 # the lock screen never gets its PAM file. Apply the lock helper when a finger
 # is already enrolled.
-if [[ -x /usr/bin/fprintd-list ]]; then
-  fingerprint_status=$(/usr/bin/fprintd-list "${USER:-$(id -un)}" 2>&1 || true)
-else
-  exit 0
+fprintd_list="${OMARCHY_FPRINTD_LIST:-/usr/bin/fprintd-list}"
+[[ -x $fprintd_list ]] || exit 0
+
+if ! fingerprint_status=$("$fprintd_list" "${USER:-$(id -un)}" 2>&1); then
+  # Without a reader there is nothing to repair. Any other failure says nothing
+  # about enrollment, so leave the migration pending.
+  [[ $fingerprint_status == *"No devices available"* ]] && exit 0
+  echo "Could not check for enrolled fingerprints. Run omarchy update to try again."
+  exit 75
 fi
 
 grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<< "$fingerprint_status" || exit 0
