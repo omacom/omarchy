@@ -7,31 +7,46 @@
 #   dock-click<TAB><mode><TAB><id>
 #     its X-Omarchy-Dock-Click: how a dock click on the running app answers,
 #     with a new window (new) or one on this workspace if any (workspace)
+#   override<TAB><id>
+#     the user's own entry replaces a packaged one with the same id, so a
+#     launcher.hides line meant for the packaged entry doesn't apply to it
 
 desktop_names=${1:-}
 
-declare -A seen_ids=()
+declare -A seen_ids=() user_ids=()
 files=()
 ids=()
+overrides=()
 
 collect_dir() {
   local dir=$1
+  local owner=${2:-}
   local file id
 
   [[ -d $dir ]] || return 0
 
+  # find -L counts entries linked in from a dotfiles checkout; a dangling link
+  # isn't a file, so it stays out, as it does in the launcher.
   while IFS= read -r -d '' file; do
     id=${file#"$dir"/}
     id=${id%.desktop}
     id=${id//\//-}
-    [[ -n ${seen_ids[$id]+set} ]] && continue
+    if [[ -n ${seen_ids[$id]+set} ]]; then
+      # Several system dirs can ship the same id; report the override once.
+      if [[ $owner != "user" && ${user_ids[$id]:-} == "1" ]]; then
+        overrides+=("$id")
+        user_ids[$id]=reported
+      fi
+      continue
+    fi
     seen_ids[$id]=1
+    [[ $owner == "user" ]] && user_ids[$id]=1
     files+=("$file")
     ids+=("$id")
-  done < <(find "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
+  done < <(find -L "$dir" -type f -name '*.desktop' -print0 2>/dev/null | sort -z)
 }
 
-collect_dir "$HOME/.local/share/applications"
+collect_dir "${XDG_DATA_HOME:-$HOME/.local/share}/applications" user
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do
@@ -41,6 +56,8 @@ done
 collect_dir "$HOME/.nix-profile/share/applications"
 
 (( ${#files[@]} > 0 )) || exit 0
+
+(( ${#overrides[@]} == 0 )) || printf 'override\t%s\n' "${overrides[@]}"
 
 awk -v desktop_names="$desktop_names" '
   BEGIN {
