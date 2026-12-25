@@ -71,6 +71,7 @@ printf '%s\n' \
   '--enable-gpu-rasterization' \
   '--enable-zero-copy' \
   '--enable-wayland-ime' \
+  '--skia-graphite-backend=dawn-vulkan' \
   '--disable-features=UseChromeOSDirectVideoDecoder' >>"$flags_file"
 (cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" "$browser" https://example.test) ||
   fail "process-wide GPU/Wayland flags still use the singleton handoff"

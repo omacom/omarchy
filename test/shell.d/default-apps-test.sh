@@ -141,14 +141,16 @@ sed -e 's|^if (( EUID != 0 )); then|if false; then|' -e '/^export PATH=/d' \
   -e '/source .*browser-policy\.sh/a\  browser_policy_firefox_policy_file_ok() { return 1; }' \
   "$ROOT/bin/omarchy-apply-app-setup" >"$mock_bin/omarchy-apply-app-setup"
 chmod +x "$mock_bin/omarchy-apply-app-setup"
-# omarchy-install-video-decode and omarchy-install-camera add flags on
-# Snapdragon hardware, so the real ones would make the copied flags file
-# depend on the machine running the test.
+# omarchy-install-video-decode, omarchy-install-camera, and
+# omarchy-install-apple-chromium-gpu add flags on specific hardware, so the
+# real ones would make the copied flags file depend on the machine running
+# the test.
 for setup_command in \
   omarchy-install-chromium-copy-url \
   omarchy-install-chromium-ytdlp \
   omarchy-install-video-decode \
   omarchy-install-camera \
+  omarchy-install-apple-chromium-gpu \
   omarchy-theme-set-browser; do
   ln -s omarchy-test-setup-call "$mock_bin/$setup_command"
 done

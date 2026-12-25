@@ -1,0 +1,110 @@
+#!/bin/bash
+
+# omarchy:summary=Configure Skia Graphite (Dawn Vulkan) and ANGLE Vulkan for Chromium on Apple Silicon
+
+set -euo pipefail
+
+# Omarchy's packaged Chromium carries Wayland Skia Graphite (Dawn Vulkan) and
+# Apple Silicon Honeykrisp/Borealis Vulkan patches. Enabling GraphiteDawnVulkan
+# alongside ANGLE Vulkan cuts CPU/GPU frame overhead dramatically on Apple
+# Silicon Macs.
+#
+# Only chromium-flags.conf is updated: upstream Google Chrome
+# (chrome-flags.conf) lacks Omarchy's Wayland Dawn output device patches and
+# hits NOTREACHED() in InitializeForDawn() if SkiaGraphite is forced on
+# Wayland.
+
+omarchy-hw-aarch64-apple || exit 0
+
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}
+conf=$config_dir/chromium-flags.conf
+chrome_conf=$config_dir/chrome-flags.conf
+[[ -f $conf ]] || exit 0
+
+# Never edit a file shared with Google Chrome (symlink or hardlink).
+if [[ -e $chrome_conf && $conf -ef $chrome_conf ]]; then
+  exit 0
+fi
+
+# Parse switches identically to /usr/bin/chromium (chromium.sh): skip blank and
+# full-line comment lines, strip CR, and split shell-style quotes via xargs
+# without performing any expansion.
+flags=()
+if ! mapfile -d '' flags < <(grep -vE '^[[:space:]]*(#|$)' "$conf" | tr -d '\r' | xargs -r printf '%s\0' 2>/dev/null); then
+  # Unbalanced quotes in a user-edited file: leave it untouched.
+  exit 0
+fi
+
+# Add a line, starting a new one first if the file doesn't end in a newline.
+append_line() {
+  if [[ -s $1 && -n $(tail -c1 "$1") ]]; then
+    echo >>"$1" || return
+  fi
+  printf '%s\n' "$2" >>"$1"
+}
+
+feature_list_has() {
+  local list=$1 target=$2 item name
+  local IFS=,
+  for item in $list; do
+    name=${item%%[:<]*}
+    [[ $name == "$target" ]] && return 0
+  done
+  return 1
+}
+
+has_angle=0
+has_graphite_backend=0
+has_enable_features=0
+last_enable_features=""
+graphite_enabled=0
+graphite_disabled=0
+
+for flag in "${flags[@]}"; do
+  case $flag in
+  --use-angle=*)
+    has_angle=1
+    ;;
+  --skia-graphite-backend=*)
+    has_graphite_backend=1
+    ;;
+  --enable-features=*)
+    has_enable_features=1
+    last_enable_features=${flag#--enable-features=}
+    if feature_list_has "$last_enable_features" SkiaGraphite; then
+      graphite_enabled=1
+    else
+      graphite_enabled=0
+    fi
+    ;;
+  --disable-features=*)
+    if feature_list_has "${flag#--disable-features=}" SkiaGraphite; then
+      graphite_disabled=1
+    fi
+    ;;
+  esac
+done
+
+if (( ! has_angle )); then
+  append_line "$conf" '--use-angle=vulkan'
+fi
+
+# Respect an explicit user opt-out via --disable-features=...SkiaGraphite.
+if (( ! graphite_disabled )); then
+  if (( ! has_graphite_backend )); then
+    append_line "$conf" '--skia-graphite-backend=dawn-vulkan'
+  fi
+  if (( ! graphite_enabled )); then
+    if (( ! has_enable_features )); then
+      append_line "$conf" '--enable-features=SkiaGraphite'
+    elif grep -Eq '^[[:space:]]*--enable-features=[^[:space:]"'\''#]*([[:space:]]|$)' "$conf"; then
+      sed -i --follow-symlinks -E \
+        -e 's/^([[:space:]]*--enable-features=[^[:space:]"'\''#]*)/\1,SkiaGraphite/' \
+        -e 's/--enable-features=,SkiaGraphite/--enable-features=SkiaGraphite/' "$conf"
+    elif [[ -n $last_enable_features ]]; then
+      append_line "$conf" "--enable-features=${last_enable_features},SkiaGraphite"
+    else
+      append_line "$conf" '--enable-features=SkiaGraphite'
+    fi
+  fi
+fi
