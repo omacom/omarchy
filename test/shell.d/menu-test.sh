@@ -1,4 +1,5 @@
 #!/bin/bash
+# omarchy:exclusive
 
 set -euo pipefail
 
@@ -460,17 +461,6 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
       fail('seeded searches keep literal matches first and menu rows in place', JSON.stringify({ run, uses, cold: cold.map(r => r.path), warm: warm.map(r => r.path) }))
   }
   pass('1200 seeded searches keep literal matches first and menu rows in place')
-
-  const crowd = withApps(...Array.from({ length: 300 }, (_, i) => app(`bench${i}`, `Application Number ${i} Workspace Editor`, { aliases: ['editor', 'workspace'], description: 'Open source productivity utility' })))
-  for (const query of ['a'.repeat(256), 'e '.repeat(2048) + 'zzzz', 'e '.repeat(2048), Array.from({ length: 2000 }, (_, i) => `e${i}`).join(' '), 'aeiou '.repeat(400), 'apnmwkedr']) {
-    let elapsed = Infinity
-    for (let attempt = 0; attempt < 3 && elapsed >= 100; attempt++) {
-      const start = performance.now()
-      search(crowd, query)
-      elapsed = Math.min(elapsed, performance.now() - start)
-    }
-    assert(elapsed < 100, `a pasted "${query.slice(0, 12)}" searches in under 100ms (${elapsed.toFixed(1)}ms)`)
-  }
 }
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
@@ -978,3 +968,32 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Only the paste budget depends on machine speed. Run the functional checks even
+# on machines where require_comparable_speed skips timing.
+require_comparable_speed "menu search budget"
+SEARCH_BUDGET_MS=$(( ${OMARCHY_MENU_SEARCH_BUDGET_MS:-100} * SPEED_PERCENT / 100 )) run_node_test <<'JS'
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const fuzzyMatch = requireFromRoot('shell/Commons/FuzzyMatch.js')
+const source = require('fs').readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
+const base = menu.mergeMenuSources(menu.parseMenuJsonc(source), [])
+const apps = Array.from({ length: 300 }, (_, i) => ({
+  id: `apps.bench${i}`, parent: 'apps', kind: 'app', label: `Application Number ${i} Workspace Editor`,
+  aliases: ['editor', 'workspace'], description: 'Open source productivity utility'
+}))
+const { items, itemOrder } = menu.mergeAppRows(base.items, base.itemOrder, apps)
+const budget = Number(process.env.SEARCH_BUDGET_MS)
+const pastes = [
+  'a'.repeat(256), 'e '.repeat(2048) + 'zzzz', 'e '.repeat(2048),
+  Array.from({ length: 2000 }, (_, i) => `e${i}`).join(' '), 'aeiou '.repeat(400), 'apnmwkedr'
+]
+for (const query of pastes) {
+  let elapsed = Infinity
+  for (let attempt = 0; attempt < 3 && elapsed >= budget; attempt++) {
+    const start = performance.now()
+    menu.searchRows(items, itemOrder, {}, {}, {}, 'root', query, { fuzzyMatch })
+    elapsed = Math.min(elapsed, performance.now() - start)
+  }
+  assert(elapsed < budget, `a pasted "${query.slice(0, 12)}" searches in under ${budget}ms (${elapsed.toFixed(1)}ms)`)
+}
+JS
