@@ -819,13 +819,13 @@ const fn = name => new Function(...args, body(new RegExp(`\\n  function ${name}\
 const streamFinished = new Function(...args, 'text', body(/onStreamFinished: \{([\s\S]*?)\n      \}/))
 const exited = new Function(...args, body(/onExited: \{([\s\S]*?)\n    \}/))
 
-const hyprland = {}
+const hyprland = { refreshMonitors() {}, refreshWorkspaces() {}, refreshToplevels() {} }
 const proc = { running: false, command: null, runs: [] }
 const deferred = []
 const qt = { callLater: callback => deferred.push(callback) }
 // Each bar follows the workspace its own monitor shows.
 const widget = { monitor: { activeWorkspace: { id: 1 } }, activeMode: 'dwindle', modeStale: false, modeCache: {}, modeGeneration: 0, modeProcWorkspace: -1, modeProcGeneration: 0 }
-for (const name of ['activeWorkspaceId', 'showActiveMode', 'readMode', 'refresh']) {
+for (const name of ['activeWorkspaceId', 'showActiveMode', 'readMode', 'syncHyprland', 'refresh']) {
   const call = fn(name)
   widget[name] = () => call(widget, hyprland, proc, qt, widget.readMode)
 }
