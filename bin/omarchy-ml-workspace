@@ -130,14 +130,24 @@ def launch_for(name):
     return ["uwsm-app", "--", name]
   return None
 
+# Omarchy runs Hyprland's Lua config, where dispatch takes a Lua expression.
+def lua(value):
+  return json.dumps(value, ensure_ascii=False)
+
+def focus_workspace(workspace):
+  return ["hyprctl", "dispatch", "hl.dsp.focus({ workspace = " + lua(workspace) + " })"]
+
+def move_window(workspace, window):
+  return ["hyprctl", "dispatch", "hl.dsp.window.move({ workspace = " + lua(workspace) + ", follow = false, window = " + lua(window) + " })"]
+
+def exec_on(workspace, command):
+  return ["hyprctl", "dispatch", "hl.dsp.exec_cmd(" + lua(command) + ", { workspace = " + lua(workspace + " silent") + " })"]
+
 def run(commands, print_only):
   if print_only:
     print("\n".join(shlex.join(command) for command in commands))
     return
-  pending = list(commands)
-  if pending and pending[0][:3] == ["hyprctl", "dispatch", "workspace"]:
-    subprocess.run(pending.pop(0), check=False)
-  for command in pending:
+  for command in commands:
     if command[:2] == ["hyprctl", "dispatch"]:
       subprocess.run(command, check=False)
     else:
@@ -154,7 +164,7 @@ def open_row(row, print_only):
   workspace = str(row.get("workspace") or 1)
   if not re.fullmatch(r"[1-9][0-9]*", workspace):
     raise ValueError("The saved workspace must be a positive number")
-  run([["hyprctl", "dispatch", "workspace", workspace]], print_only)
+  run([focus_workspace(workspace)], print_only)
   available = clients() if not print_only else []
   used = set()
   for app in row.get("apps") or []:
@@ -163,16 +173,17 @@ def open_row(row, print_only):
     matches = [client for client in available if (client.get("class") or client.get("initialClass")) == app
       and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or "")) and client["address"] not in used]
     if matches:
-      client = matches[0]
+      # A window already on this workspace stays; only then borrow another.
+      client = min(matches, key=lambda match: str(workspace_id(match)) != workspace)
       used.add(client["address"])
-      run([["hyprctl", "dispatch", "movetoworkspacesilent", workspace + ",address:" + client["address"]]], print_only)
+      run([move_window(workspace, "address:" + client["address"])], print_only)
       continue
     launch = launch_for(app)
     if not launch:
       print("No desktop launcher for " + repr(app), file=sys.stderr)
       continue
     before = {client.get("address") for client in available}
-    run([["hyprctl", "dispatch", "exec", "[workspace " + workspace + " silent] " + shlex.join(launch)]], print_only)
+    run([exec_on(workspace, shlex.join(launch))], print_only)
     if print_only:
       continue
     # A bounded one-shot wait places D-Bus-activated windows as well as child processes.
@@ -183,7 +194,7 @@ def open_row(row, print_only):
         and re.fullmatch(r"0x[0-9a-fA-F]+", str(client.get("address") or ""))]
       if new:
         used.add(new[0]["address"])
-        run([["hyprctl", "dispatch", "movetoworkspacesilent", workspace + ",address:" + new[0]["address"]]], False)
+        run([move_window(workspace, "address:" + new[0]["address"])], False)
         break
       time.sleep(0.05)
     else:
@@ -202,7 +213,7 @@ def on_training_workspace(client):
 
 def train(print_only):
   commands = [
-    ["hyprctl", "dispatch", "workspace", TRAIN_WORKSPACE],
+    focus_workspace(TRAIN_WORKSPACE),
     ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"],
     ["xdg-terminal-exec", f"--app-id=org.omarchy.ml-gpu", monitor()],
     ["xdg-open", "http://127.0.0.1:8888"],
@@ -224,11 +235,11 @@ def park(print_only):
       continue
     address = str(client.get("address") or "")
     if re.fullmatch(r"0x[0-9a-fA-F]+", address):
-      lines.append(["hyprctl", "dispatch", "movetoworkspacesilent", f"{destination},address:{address}"])
+      lines.append(move_window(destination, "address:" + address))
       continue
     name = str(client.get("class") or "")
     if re.fullmatch(r"[A-Za-z0-9._:+-]+", name):
-      lines.append(["hyprctl", "dispatch", "movetoworkspacesilent", f"{destination},class:{name}"])
+      lines.append(move_window(destination, "class:" + name))
   if not lines:
     print("Nothing on the training workspace.", file=sys.stderr)
     sys.exit(1)

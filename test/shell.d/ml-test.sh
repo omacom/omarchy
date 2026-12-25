@@ -60,7 +60,8 @@ done
 write_note reminder Omarchy "stand up" ""
 
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest == "3 failed builds, 12 messages from #ops" ]] ||
+tr_count() { OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" --count "$2" "$1" "$2" "${@:3}"; }
+[[ $digest == "$(tr_count ml.failedBuilds 3), $(tr_count ml.messagesFrom 12 "#ops")" ]] ||
   fail "notifications fold into one line" "$digest"
 
 history="$HOME/.local/state/omarchy/notifications/history.json"
@@ -71,7 +72,7 @@ jq -s '. + [null, false]' "$notify_dir"/*.json > "$history"
 write_note ci-2 GitHub "build succeeded" "api"
 write_note chat-ci Slack "new build workflow" "#ci"
 mixed=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $mixed == "2 failed builds, 1 build, 13 messages from #ops, #ci" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
+[[ $mixed == "$(tr_count ml.failedBuilds 2), $(tr_count ml.builds 1), $(tr_count ml.messagesFrom 13 "#ops, #ci")" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
 pass "notification fold reads both current history and explicit legacy exports"
 
 shot_dir="$test_tmp/shots"
@@ -118,7 +119,7 @@ restore=$("$ROOT/bin/omarchy-ml-workspace" restore --print)
 grep -Fq "gio launch" <<<"$restore" ||
   fail "restore prints a launch for each app" "$restore"
 train=$("$ROOT/bin/omarchy-ml-workspace" train --print)
-grep -Fq "workspace 9" <<<"$train" ||
+grep -Fq 'hl.dsp.focus({ workspace = "9" })' <<<"$train" ||
   fail "training workspace opens the notebook on workspace 9" "$train"
 grep -Fq "http://127.0.0.1:8888" <<<"$train" ||
   fail "training workspace opens the notebook" "$train"
@@ -128,7 +129,7 @@ cat > "$clients" <<'EOF'
 [{"class": "Alacritty", "workspace": {"id": 9}, "address": "0xabc"}]
 EOF
 park=$(OMARCHY_ML_CLIENTS="$clients" "$ROOT/bin/omarchy-ml-workspace" park --print)
-[[ $park == *"special:mltrain,address:0xabc"* ]] ||
+[[ $park == *'workspace = "special:mltrain", follow = false, window = "address:0xabc"'* ]] ||
   fail "parking moves the training windows off the current workspace" "$park"
 pass "workspace restore learns the sets you reopen"
 
@@ -318,7 +319,7 @@ def run(command, **kwargs):
     return subprocess.CompletedProcess(command, 0, json.dumps({"id": 3}))
   if command[:2] == ["hyprctl", "clients"]:
     return subprocess.CompletedProcess(command, 0, json.dumps(rows))
-  if command[:3] == ["hyprctl", "dispatch", "exec"]:
+  if command[:2] == ["hyprctl", "dispatch"] and command[2].startswith("hl.dsp.exec_cmd("):
     rows.append({"class": "firefox", "address": "0x2", "workspace": {"id": 7}})
   return subprocess.CompletedProcess(command, 0, "")
 namespace["subprocess"].run = run
@@ -326,10 +327,17 @@ busy = [{"class": "other", "workspace": {"id": 1}}] * 3 + [{"class": "firefox", 
 assert namespace["grouped"](busy) == (3, ["firefox"])
 assert namespace["launch_for"]("org.gnome.Nautilus")[-1].endswith("org.gnome.Nautilus.desktop")
 namespace["open_row"]({"workspace": 3, "apps": ["firefox", "firefox", "app; touch /tmp/injected #"]}, False)
-assert [c for c in calls if c[:3] == ["hyprctl", "dispatch", "workspace"]] == [["hyprctl", "dispatch", "workspace", "3"]]
-assert len([c for c in calls if c[:3] == ["hyprctl", "dispatch", "exec"]]) == 1
-moves = [c[3] for c in calls if c[:3] == ["hyprctl", "dispatch", "movetoworkspacesilent"]]
-assert moves == ["3,address:0x1", "3,address:0x2"], moves
+dispatched = [c[2] for c in calls if c[:2] == ["hyprctl", "dispatch"]]
+assert dispatched[0] == 'hl.dsp.focus({ workspace = "3" })', dispatched
+assert len([c for c in dispatched if c.startswith("hl.dsp.exec_cmd(")]) == 1
+moves = [c for c in dispatched if c.startswith("hl.dsp.window.move(")]
+assert moves == ['hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x1" })',
+  'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0x2" })'], moves
+rows[:] = [{"class": "firefox", "address": "0x1", "workspace": {"id": 1}},
+  {"class": "firefox", "address": "0x3", "workspace": {"id": 3}}]
+del calls[:]
+namespace["open_row"]({"workspace": 3, "apps": ["firefox"]}, False)
+assert any("address:0x3" in str(c) for c in calls) and not any("address:0x1" in str(c) for c in calls), calls
 assert all("touch /tmp" not in str(c) for c in calls)
 assert namespace["launch_for"]("org.omarchy.ml-train") == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-train"]
 assert namespace["launch_for"]("org.omarchy.ml-gpu")[:2] == ["xdg-terminal-exec", "--app-id=org.omarchy.ml-gpu"]
@@ -391,13 +399,15 @@ SHINDEX
 case "$*" in
   '-m jupyter server list --json')
     if [[ -e $JUPYTER_TEST_STARTED ]]; then
-      printf '{"url":"http://127.0.0.1:8888/","token":"saved-server-token"}\n'
+      printf '{"url":"http://127.0.0.1:8888/","token":"%s"}\n' "$(<"$JUPYTER_TEST_STARTED")"
     fi
     ;;
   '-m jupyter lab '*)
     printf 'start\n' >>"$JUPYTER_TEST_STARTS"
-    touch "$JUPYTER_TEST_STARTED"
-    printf 'http://127.0.0.1:8888/lab?token=saved-server-token\n'
+    for arg in "$@"; do
+      [[ $arg != --ServerApp.token=* ]] || printf '%s' "${arg#*=}" >"$JUPYTER_TEST_STARTED"
+    done
+    printf 'http://127.0.0.1:8888/lab?token=...\n'
     ;;
 esac
 SHJUP
@@ -407,7 +417,8 @@ SHJUP
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
   [[ $(cat "$JUPYTER_TEST_STARTS") == "start" ]] || fail "reopening Jupyter reuses its running server"
-  expected=$'http://127.0.0.1:8888/lab?token=saved-server-token\nhttp://127.0.0.1:8888/lab?token=saved-server-token'
+  opened="http://127.0.0.1:8888/lab?token=$(<"$JUPYTER_TEST_STARTED")"
+  expected="$opened"$'\n'"$opened"
   [[ $(cat "$JUPYTER_TEST_OPENS") == "$expected" ]] || fail "the actual server URL is opened both times" "$(cat "$JUPYTER_TEST_OPENS")"
   [[ $(stat -c %a "$XDG_STATE_HOME/omarchy/ml/jupyter.url") == "600" ]] || fail "the saved server URL is private"
   pass "Jupyter opens the actual server URL and reuses its credential"

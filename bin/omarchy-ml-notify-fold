@@ -36,10 +36,13 @@ def classify(text, app=""):
   lowered = text.lower()
   if re.search(r"\b(mail|email|inbox|gmail|thunderbird)\b", lowered):
     return "mail"
-  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) or re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
+  if re.search(r"\b(slack|discord|signal|matrix|telegram)\b", lowered) :
     return "chat"
   if re.search(r"\b(failed|failure|build|pipeline|workflow)\b", lowered) or "github actions" in lowered or re.search(r"\bci\b", lowered):
     return "ci"
+  # A bare "#123" also names a pull request, so this comes after the CI terms.
+  if re.search(r"#[a-z0-9][a-z0-9_-]*", lowered):
+    return "chat"
   return "other"
 
 def channels(text):

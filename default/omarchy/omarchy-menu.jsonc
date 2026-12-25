@@ -385,7 +385,7 @@
   "install.terminal.ghostty": {"icon":"","label":"Ghostty","disabled":"omarchy-pkg-present ghostty","action":"omarchy-install-progress --open com.mitchellh.ghostty Ghostty omarchy-install-terminal ghostty"},
   "install.terminal.kitty": {"icon":"","label":"Kitty","disabled":"omarchy-pkg-present kitty","action":"omarchy-install-progress --open kitty Kitty omarchy-install-terminal kitty"},
   "install.ml": {"icon":"󱚤","label":"Machine Learning"},
-  "install.ml.gpu": {"icon":"","label":"NVIDIA or ROCm","disabled":"if omarchy-cmd-present nvidia-smi || omarchy-hw-nvidia; then omarchy-pkg-present cuda nvidia-container-toolkit; elif omarchy-cmd-present rocminfo || omarchy-cmd-present rocm-smi || omarchy-hw-amd-gpu; then omarchy-pkg-present hip-runtime-amd rocm-smi-lib; else false; fi","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-gpu"},
+  "install.ml.gpu": {"icon":"","label":"NVIDIA or ROCm","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-gpu"},
   "install.ml.pytorch": {"icon":"","label":"PyTorch","disabled":"[[ -s ${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}/WHEEL_INDEX ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-pytorch"},
   "install.ml.jupyter": {"icon":"","label":"Jupyter","disabled":"[[ -x $HOME/.local/share/omarchy/ml/pytorch/bin/jupyter ]]","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-jupyter"},
   "install.ml.llamacpp": {"icon":"󱚤","label":"llama.cpp","disabled":"omarchy-pkg-present llama-cpp","action":"omarchy-launch-floating-terminal-with-presentation omarchy-install-ml-llamacpp"},

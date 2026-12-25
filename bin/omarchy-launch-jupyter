@@ -50,8 +50,10 @@ server_pid=$!
 
 url=""
 for (( attempt = 0; attempt < 60; attempt++ )); do
-  url=$(grep -oE 'http://127\.0\.0\.1:[0-9]+/lab\?token=[A-Za-z0-9._~%+/-]+' "$state/jupyter.log" | head -n 1 || true)
-  if [[ -n $url ]]; then
+  # Jupyter masks a configured token in its log, so only wait for the address
+  # there and add the token we chose.
+  if grep -q 'http://127\.0\.0\.1:8888/lab' "$state/jupyter.log"; then
+    url="http://127.0.0.1:8888/lab?token=$token"
     break
   fi
   sleep 0.25
