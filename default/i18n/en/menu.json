@@ -85,11 +85,26 @@
   "appearance.theme": {
     "label": "Theme"
   },
+  "appearance.theme.choose": {
+    "label": "Choose"
+  },
+  "appearance.theme.install": {
+    "label": "Install"
+  },
+  "appearance.theme.update": {
+    "label": "Update"
+  },
+  "appearance.theme.remove": {
+    "label": "Remove"
+  },
   "appearance.background": {
     "label": "Background"
   },
   "appearance.background.choose": {
     "label": "Choose"
+  },
+  "appearance.background.install": {
+    "label": "Install"
   },
   "appearance.background.screensaver": {
     "label": "Screensaver"
@@ -126,38 +141,66 @@
   "appearance.font": {
     "label": "Font"
   },
+  "appearance.font.install": {
+    "label": "Install",
+    "title": "Install Font"
+  },
   "appearance.cursors": {
     "label": "Cursors"
   },
   "appearance.icons": {
     "label": "Icons"
   },
+  "appearance.cursors.choose": {
+    "label": "Choose"
+  },
+  "appearance.cursors.install": {
+    "label": "Install"
+  },
+  "appearance.cursors.remove": {
+    "label": "Remove"
+  },
+  "appearance.icons.choose": {
+    "label": "Choose"
+  },
+  "appearance.icons.install": {
+    "label": "Install"
+  },
+  "appearance.icons.update": {
+    "label": "Update"
+  },
+  "appearance.icons.remove": {
+    "label": "Remove"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },
   "appearance.top-bar.hide": {
-    "label": "Hide Bar"
+    "label": "Hide"
   },
   "appearance.top-bar.show": {
-    "label": "Show Bar"
+    "label": "Show"
   },
   "appearance.top-bar.position": {
-    "label": "Position Bar"
+    "label": "Position",
+    "title": "Position Bar"
   },
   "appearance.top-bar.background": {
-    "label": "Bar Background"
+    "label": "Background",
+    "title": "Bar Background"
   },
   "appearance.top-bar.background.opaque": {
-    "label": "Opaque Bar"
+    "label": "Opaque"
   },
   "appearance.top-bar.background.glassy": {
-    "label": "Glassy Bar"
+    "label": "Glassy"
   },
   "appearance.top-bar.background.clear": {
-    "label": "Clear Bar"
+    "label": "Clear"
   },
   "appearance.top-bar.indicators": {
-    "label": "Bar Indicators"
+    "label": "Indicators",
+    "title": "Bar Indicators"
   },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "Show Battery %"
@@ -211,49 +254,51 @@
     "label": "14 30"
   },
   "appearance.top-bar.position.top": {
-    "label": "Top Bar"
+    "label": "Top"
   },
   "appearance.top-bar.position.bottom": {
-    "label": "Bottom Bar"
+    "label": "Bottom"
   },
   "appearance.top-bar.position.left": {
-    "label": "Left Bar"
+    "label": "Left"
   },
   "appearance.top-bar.position.right": {
-    "label": "Right Bar"
+    "label": "Right"
   },
   "appearance.windows": {
     "label": "Windows"
   },
   "appearance.windows.gaps-on": {
-    "label": "Window Gaps On"
+    "label": "Gaps On"
   },
   "appearance.windows.gaps-off": {
-    "label": "Window Gaps Off"
+    "label": "Gaps Off"
   },
   "appearance.windows.corners": {
-    "label": "Window Corners"
+    "label": "Corners",
+    "title": "Window Corners"
   },
   "appearance.windows.corners.theme": {
-    "label": "Theme Corners"
+    "label": "Theme"
   },
   "appearance.windows.corners.sharp": {
-    "label": "Sharp Corners"
+    "label": "Sharp"
   },
   "appearance.windows.corners.rounded": {
-    "label": "Rounded Corners"
+    "label": "Rounded"
   },
   "appearance.windows.transparency": {
-    "label": "Window Opacity"
+    "label": "Opacity",
+    "title": "Window Opacity"
   },
   "appearance.windows.transparency.opaque": {
-    "label": "Opaque Windows"
+    "label": "Opaque"
   },
   "appearance.windows.transparency.transparent": {
-    "label": "Transparent Windows"
+    "label": "Transparent"
   },
   "appearance.windows.transparency.glassy": {
-    "label": "Glassy Windows"
+    "label": "Glassy"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-Window Ratio On"
@@ -310,46 +355,49 @@
     "label": "Dock"
   },
   "appearance.dock.background": {
-    "label": "Dock Background"
+    "label": "Background",
+    "title": "Dock Background"
   },
   "appearance.dock.background.auto": {
-    "label": "Auto Dock"
+    "label": "Auto"
   },
   "appearance.dock.background.clear": {
-    "label": "Clear Dock"
+    "label": "Clear"
   },
   "appearance.dock.background.glassy": {
-    "label": "Glassy Dock"
+    "label": "Glassy"
   },
   "appearance.dock.position": {
-    "label": "Dock Position"
+    "label": "Position",
+    "title": "Dock Position"
   },
   "appearance.dock.position.top": {
-    "label": "Top Dock"
+    "label": "Top"
   },
   "appearance.dock.position.bottom": {
-    "label": "Bottom Dock"
+    "label": "Bottom"
   },
   "appearance.dock.position.left": {
-    "label": "Left Dock"
+    "label": "Left"
   },
   "appearance.dock.position.right": {
-    "label": "Right Dock"
+    "label": "Right"
   },
   "appearance.dock.visibility": {
-    "label": "Dock Visibility"
+    "label": "Visibility",
+    "title": "Dock Visibility"
   },
   "appearance.dock.visibility.always": {
-    "label": "Show Dock"
+    "label": "Show"
   },
   "appearance.dock.visibility.first-app": {
-    "label": "Hide Dock on App"
+    "label": "Hide on App"
   },
   "appearance.dock.visibility.hidden": {
-    "label": "Hide Dock"
+    "label": "Hide"
   },
   "appearance.dock.visibility.off": {
-    "label": "Disable Dock"
+    "label": "Disable"
   },
   "appearance.workspace-layout": {
     "label": "Workspace Layout",
@@ -523,10 +571,10 @@
     "label": "Receive"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Network Speed Test"
+    "label": "Network"
   },
   "trigger.tests.disk-speedtest": {
-    "label": "Disk Speed Test"
+    "label": "Disk"
   },
   "setup.keyboard": {
     "label": "Keyboard"
@@ -535,12 +583,27 @@
     "label": "Keybindings"
   },
   "setup.keyboard.inputs": {
-    "label": "Keyboard Inputs"
+    "label": "Layouts"
   },
   "setup.keyboard.input-methods": {
     "label": "Input Methods"
   },
-  "setup.input": {
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Display"
+  },
+  "setup.hardware.power": {
+    "label": "Power"
+  },
+  "setup.hardware.input": {
     "label": "Input"
   },
   "setup.region": {
@@ -568,6 +631,9 @@
   },
   "setup.network": {
     "label": "Network"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   },
   "setup.network.dns": {
     "label": "DNS"
@@ -651,7 +717,7 @@
     "label": "Man"
   },
   "setup.default.voice.install": {
-    "label": "Install Omavoice"
+    "label": "Install"
   },
   "setup.default.terminal": {
     "label": "Terminal",
@@ -704,19 +770,19 @@
     "label": "Plugins"
   },
   "setup.plugin.enable": {
-    "label": "Enable Plugin"
+    "label": "Enable"
   },
   "setup.plugin.disable": {
-    "label": "Disable Plugin"
+    "label": "Disable"
   },
   "setup.plugin.add": {
-    "label": "Add Plugin"
+    "label": "Add"
   },
   "setup.plugin.clone": {
-    "label": "Clone Plugin"
+    "label": "Clone"
   },
   "setup.plugin.remove": {
-    "label": "Remove Plugin"
+    "label": "Remove"
   },
   "setup.security": {
     "label": "Security"
@@ -735,31 +801,31 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publish SSH Key to GitHub",
+    "label": "Publish Key to GitHub",
     "description": "Create this computer's SSH key and add it to GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Revoke SSH Key on GitHub",
+    "label": "Revoke Key on GitHub",
     "description": "Delete this or a lost computer's SSH key from GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Sync SSH Keys from GitHub",
+    "label": "Sync Keys from GitHub",
     "description": "Let the SSH keys on GitHub log in here, and drop the ones removed there"
   },
   "setup.security.ssh.sshd": {
-    "label": "Allow SSH Logins",
+    "label": "Allow Logins",
     "description": "Let other computers log in to this one over SSH with an authorized key"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stop SSH Logins",
+    "label": "Stop Logins",
     "description": "Turn off the SSH server and close its port"
   },
   "setup.security.ssh.switch": {
-    "label": "Switch SSH to TPM",
+    "label": "Switch to TPM",
     "description": "Replace gcr's SSH agent with the TPM agent that holds this computer's key"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Turn Off gcr SSH Agent",
+    "label": "Turn Off gcr Agent",
     "description": "Stop gcr's SSH agent, so SSH uses one you set up yourself"
   },
   "setup.security.sudoless-docker": {
@@ -775,7 +841,8 @@
     "label": "Secure Boot"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disk Lock",
+    "description": "Make the disk open only in this computer, using its TPM security chip"
   },
   "setup.git": {
     "label": "Git"
@@ -816,47 +883,29 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.media": {
-    "label": "Media"
-  },
-  "install.style": {
-    "label": "Style"
-  },
-  "install.style.theme": {
-    "label": "Theme"
-  },
-  "install.style.background": {
-    "label": "Background"
-  },
-  "install.style.cursors": {
-    "label": "Cursors"
-  },
-  "install.style.icons": {
-    "label": "Icons"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
+  },
+  "install.media": {
+    "label": "Media"
   },
   "install.gaming": {
     "label": "Gaming"
@@ -875,9 +924,6 @@
   },
   "install.windows": {
     "label": "Windows"
-  },
-  "install.phone": {
-    "label": "Phone"
   },
   "install.aur": {
     "label": "AUR"
@@ -1063,7 +1109,7 @@
     "label": "Crush"
   },
   "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Cursor"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1238,7 +1284,7 @@
     "label": "Dictation"
   },
   "remove.service": {
-    "label": "Services",
+    "label": "Service",
     "title": "Remove"
   },
   "remove.development": {
@@ -1248,15 +1294,6 @@
   "remove.media": {
     "label": "Media",
     "title": "Remove"
-  },
-  "remove.theme": {
-    "label": "Theme"
-  },
-  "remove.cursors": {
-    "label": "Cursors"
-  },
-  "remove.icons": {
-    "label": "Icons"
   },
   "remove.gaming": {
     "label": "Gaming",
@@ -1274,9 +1311,6 @@
   },
   "remove.windows": {
     "label": "Windows"
-  },
-  "remove.phone": {
-    "label": "Phone"
   },
   "remove.preinstalls": {
     "label": "Preinstalls"
@@ -1403,7 +1437,7 @@
     "label": "Crush"
   },
   "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
+    "label": "Cursor"
   },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1469,7 +1503,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox Controllers (󰂯)"
+    "label": "Xbox Controllers"
   },
   "remove.gaming.moonlight": {
     "label": "Moonlight"
@@ -1484,7 +1518,7 @@
     "label": "Heroic Launcher"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "remove.media.audacity": {
     "label": "Audacity"
@@ -1582,12 +1616,6 @@
   "update.config": {
     "label": "Config",
     "title": "Reset to default"
-  },
-  "update.themes": {
-    "label": "Extra Themes"
-  },
-  "update.icons": {
-    "label": "Extra Icons"
   },
   "update.games": {
     "label": "Game Vibes Games"

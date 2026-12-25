@@ -1,56 +1,56 @@
-# Webアプリ
+# Web アプリ
 
-Webアプリとは、独自のフレームレスウィンドウで開くWebサイトで、Omarchyメニューとアプリグリッドに独自のエントリがあり、必要なら独自のホットキーも割り当てられます。見た目や使い勝手はアプリそのものですが、下で動いているのはブラウザです。Omarchyにはあらかじめ一式が入っていて、任意のサイトを追加できます。
+Web アプリとは、独自のフレームレスウィンドウで開くウェブサイトであり、Omarchy メニューとアプリグリッドに独自の項目を持ち、必要なら独自のホットキーも持てる。その見た目はアプリそのものだが、その裏ではブラウザが動いている。Omarchy には一式が同梱されており、任意のサイトを追加することもできる。
 
-## 独自のWebアプリを追加する
+## 独自の Web アプリを追加する
 
-Webアプリは、Omarchyメニュー（`Super + Space`）の_Install > Web App_から追加します。アプリ名、アプリのURL、そしてサイト自体からアイコンを取得できない場合はアイコンのURLを聞かれます。人気のWebアプリ向けの優れたPNGアイコンは、[Dashboard Icons](https://dashboardicons.com)でたくさん手に入ります。
+Web アプリの追加は、Omarchy メニュー（`Super + Space`）の _Install > Web App_ から行う。アプリ名とアプリの URL、それにサイト自体からアイコンを取得できない場合はアイコンの URL を聞かれる。多くの人気 Web アプリ向けの優れた PNG アイコンは [Dashboard Icons](https://dashboardicons.com) で入手できる。
 
-追加したWebアプリには、Omarchyメニュー（`Super + Space`）からアクセスできます。ホットキーを割り当てたり、既存のものを変更したりするには、_Setup > Keyboard > Keybindings_へ進んでください。
+追加した Web アプリには Omarchy メニュー（`Super + Space`）からアクセスできるようになる。ホットキーを割り当てたり、既存のものを変更したりするには、_Setup > Keyboard > Keybindings_ へ進む。
 
-Webアプリを削除したい場合は、Omarchyメニューの_Remove > Web App_へ進むだけです。
+Web アプリを削除したい場合は、Omarchy メニューの _Remove > Web App_ へ進むだけだ。
 
-知っておくべきことが2つあります：
+知っておくべきことが 2 つある。
 
-- Webアプリを使う前に、通常のブラウザですべてのアカウントにログインしておくのが一番です。フレームレスウィンドウは1Passwordとうまく連携しないので、あらかじめログインしておくほうが楽です。
-- Webアプリを使っているときは、`Alt + Shift + L`で現在のURLをクリップボードにコピーできます。
+- Web アプリを使う前に、通常のブラウザですべてのアカウントにログインしておくのが最善だ。フレームレスウィンドウは 1Password との相性が良くないため、あらかじめログインしておいた方が楽になる。
+- Web アプリの中では、`Alt + Shift + L` を使って現在の URL をクリップボードにコピーできる。
 
-## 最初から入っているWebアプリ
+## 最初からインストールされている Web アプリ
 
-| Webアプリ | ホットキー | 内容 |
+| Web アプリ | ホットキー | どんなものか |
 | --- | --- | --- |
-| [HEY](https://www.hey.com/) Email | `Super + Shift + E`（新しいメールは`Super + Shift + Alt + E`） | Gmail、Outlook、Apple Mailにうんざりした人にとって、優れた代替手段になるメールサービス。Omarchy発祥の地である[37signals](https://37signals.com/)製 |
-| HEY Calendar | `Super + Shift + C` | HEYに付属するカレンダー |
-| [Basecamp](https://basecamp.com/) | Omarchyメニュー | 小さなチームがより速く前進できるよう支援するプロジェクト管理サービス。Trello、Slack、Asana、Notionなどが雑然と混ざる代わりに、すべてが1か所にまとまります。これも37signals製 |
-| [ChatGPT](https://chatgpt.com) | `Super + Shift + A` | 世界で最も人気のあるAIチャットボット |
-| [Grok](https://grok.com) | `Super + Shift + Alt + A` | xAIのチャットボット |
-| [WhatsApp](https://www.whatsapp.com/) | `Super + Shift + Alt + G` | 世界で最も人気のあるメッセージングサービスの1つ。OmarchyのWhatsApp Slim拡張機能付きで開き、あなたのテーマに沿った見た目になり、ウィンドウが狭いときはチャットリストが折りたたまれます |
+| [HEY](https://www.hey.com/) Email | `Super + Shift + E`（新しいメールは `Super + Shift + Alt + E`） | Gmail、Outlook、Apple Mail にうんざりした人にとって優れた代替となるメールサービス。Omarchy が生まれた [37signals](https://37signals.com/) 製 |
+| HEY Calendar | `Super + Shift + C` | HEY に付属するカレンダー |
+| [Basecamp](https://basecamp.com/) | Omarchy メニュー | 小規模チームがより速く動けるよう助けてくれるプロジェクト管理サービス。Trello、Slack、Asana、Notion、その他もろもろの寄せ集めではなく、すべてが 1 か所に収まっている。これも 37signals 製 |
+| [ChatGPT](https://chatgpt.com) | `Super + Shift + A` | 世界で最も人気のある AI チャットボット |
+| [Grok](https://grok.com) | `Super + Shift + Alt + A` | xAI のチャットボット |
+| [WhatsApp](https://www.whatsapp.com/) | `Super + Shift + Alt + G` | 世界で最も人気のあるメッセージングサービスの 1 つ。Omarchy の WhatsApp Slim 拡張機能とともに開き、テーマに従うようになり、ウィンドウが狭いときはチャットリストを折りたたむ |
 | Google Messages | `Super + Shift + Ctrl + G` | |
 | Google Photos | `Super + Shift + P` | |
 | Google Maps | `Super + Shift + S` | |
-| Google Contacts | Omarchyメニュー | |
-| X | `Super + Shift + X`（新しい投稿は`Super + Shift + Alt + X`） | ニュース速報が流れるところ |
+| Google Contacts | Omarchy メニュー | |
+| X | `Super + Shift + X`（新しい投稿は `Super + Shift + Alt + X`） | ニュースが速報される場所 |
 | [YouTube](https://youtube.com/) | `Super + Shift + Y` | 世界で最も人気のある動画プラットフォーム |
-| [Netflix](https://www.netflix.com/) | Omarchyメニュー | 新規インストールに含まれる |
-| [Zoom](https://zoom.us/) | Omarchyメニュー | 米国で最も使われているビデオチャットシステム。OmarchyはZoomのWebクライアントをラップしており、Zoom会議リンクがそのまま開きます。有料アカウントがなくても40分間の会議が可能 |
-| [Discord](https://discord.com/) | Omarchyメニュー | ゲームやオープンソースのコミュニティのほとんどが集まるところ。[Omarchy自身](https://discord.gg/tXFUdasqhY)のコミュニティも含む |
+| [Netflix](https://www.netflix.com/) | Omarchy メニュー | 新規インストールに含まれる |
+| [Zoom](https://zoom.us/) | Omarchy メニュー | 米国で使われている最も人気のあるビデオチャットシステム。Omarchy は Zoom の Web クライアントをラップしており、Zoom の会議リンクはそのままこのアプリで開く。有料アカウントがなくても 40 分の会議を開ける |
+| [Discord](https://discord.com/) | Omarchy メニュー | ほとんどのゲーミングコミュニティとオープンソースコミュニティが集まる場所。[Omarchy 自身のコミュニティ](https://discord.gg/tXFUdasqhY) も含む |
 
-[Spotify](22-commercial-apps-services.md#spotify)もWebアプリで、`Super + Shift + M`で開きます。中国版では、中国本土で使えないサービスが現地のサービスに置き換えられています。[アプリの起動](10-hotkeys.md#launching-apps)を参照してください。
+[Spotify](22-commercial-apps-services.md#spotify) も Web アプリであり、`Super + Shift + M` で開く。中国版では、中国本土で動作しないサービスを現地のサービスに置き換えている。[アプリの起動](10-hotkeys.md#launching-apps) を参照のこと。
 
-## Microsoftアプリ
+## Microsoft アプリ
 
-_Install > Service > Microsoft_を選択すると、Outlook、Word、Excel、PowerPoint、Teams、OneDriveがWebアプリとして追加されます。各アプリには独自のランチャーがあり、商用Microsoft 365のURLと既存のブラウザプロファイルを使って直接開きます。Omarchyの他のWebアプリと同じフレームレスウィンドウで開きます。別途Teams for Linuxクライアントがインストールされることはありません。
+_Install > Service > Microsoft_ を選択すると、Outlook、Word、Excel、PowerPoint、Teams、OneDrive が Web アプリとして追加される。各アプリには独自のランチャーがあり、商用 Microsoft 365 の URL と既存のブラウザプロファイルを使って直接開く。これらは Omarchy の他の Web アプリと同じフレームレスウィンドウで開く。別の Teams for Linux クライアントをインストールするものではない。
 
-バンドルは_Remove > Services > Microsoft_で削除でき、個別のアプリは_Remove > Web App_で削除できます。欲しいアプリだけを_Install > Web App_からインストールすることもできます。
+バンドルの削除は _Remove > Service > Microsoft_ から行い、個別のアプリの削除は _Remove > Web App_ から行う。_Install > Web App_ から、欲しいアプリだけをインストールすることもできる。
 
-### その他のMicrosoftクラウドと仕事用プロファイル
+### その他の Microsoft クラウドと仕事用プロファイル
 
-政府機関向けクラウドやソブリンクラウド向けには、`~/.local/share/applications/`配下の該当するランチャー（`Microsoft Teams.desktop`など）で、`Exec=`行のURLを、組織から提供されたURLに編集してください。その行にリテラルの`%`を書く場合は、`%%`として記述します。変更は次回起動時に適用されます。バンドルインストーラーを再実行すると、そのランチャーはデフォルトのURLに置き換えられます。
+政府向けクラウドやソブリンクラウド向けには、`~/.local/share/applications/` 配下の該当するランチャー、たとえば `Microsoft Teams.desktop` の `Exec=` 行にある URL を、組織から提供された URL を使って編集する。その行にリテラルの `%` を書く場合は `%%` と書くこと。変更は次回起動時に適用される。バンドルのインストーラーを再度実行すると、そのランチャーはデフォルトの URL に置き換わる。
 
-仕事用サインインを分けておくには、各ランチャーの`Exec=`行にブラウザデータディレクトリを追加します：
+仕事用のサインインを分けておくには、各ランチャーの `Exec=` 行にブラウザのデータディレクトリを追記する。
 
 ```ini
 Exec=omarchy-launch-webapp "https://teams.cloud.microsoft/" --user-data-dir=/absolute/path/to/work-browser-profile
 ```
 
-例のディレクトリを、任意の絶対パスに置き換え、6つのランチャーすべてで同じパスを使って仕事用サインインを共有します。WebアプリはOmarchyで選択された対応ブラウザを使い、デフォルトブラウザが対応していない場合はChrome、それからChromiumへとフォールバックします。
+例示のディレクトリを、任意の絶対パスに置き換え、6 つのランチャーすべてで同じパスを使えば、仕事用のサインインをそれらの間で共有できる。Web アプリは Omarchy で選択された対応ブラウザを使い、デフォルトのブラウザが対応していない場合は Chrome、次に Chromium へとフォールバックする。

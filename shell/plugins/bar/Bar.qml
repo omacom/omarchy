@@ -1051,6 +1051,13 @@ Item {
     return true
   }
 
+  // Whether summonBarWidget would open something worth seeing. A panel whose
+  // hardware can be missing says so with panelAvailable.
+  function canSummonBarWidget(pluginId) {
+    var item = findPanelWidget(pluginId)
+    return !!item && item.panelAvailable !== false
+  }
+
   function hideBarWidget(pluginId) {
     var item = findPanelWidget(pluginId)
     if (!item || typeof item.close !== "function") return false
