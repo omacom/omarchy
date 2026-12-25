@@ -59,6 +59,13 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
+  // Hyprland has no Caps Lock signal, so read it when the card opens and after
+  // each Caps Lock release. Hyprland keeps the lock per keyboard: track which
+  // one changed so an idle keyboard left locked cannot keep the warning on.
+  property bool capsLockOn: false
+  property var capsLockSeen: ({})
+  property string capsLockKeyboard: ""
+  property bool capsLockRefreshPending: false
   // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
   // the card unlocks it with the password itself, so a wrong one is asked again.
   property string driveDevice: ""
@@ -69,6 +76,7 @@ Item {
   readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
 
   onSubmittedChanged: if (submitted) hideCancel()
+  onDialogVisibleChanged: if (dialogVisible) refreshCapsLock()
 
   PointerMoveGate {
     id: pointerGate
@@ -84,6 +92,8 @@ Item {
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
+  readonly property bool showCapsLock: capsLockOn && dialogVisible && !fingerprintMode && !submitted
+  readonly property real capsLockReserve: showCapsLock ? Math.round(capsLockIcon.implicitWidth + Style.space(12)) : 0
   readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
   // Password mode is a wide field; fingerprint mode collapses to a square that
   // just frames the centered sensor icon.
@@ -179,6 +189,55 @@ Item {
     currentLabel = I18n.t("polkit.unlockDrive").replace("%1", label)
     responseRequired = true
     Qt.callLater(refocus)
+  }
+
+  function refreshCapsLock() {
+    if (capsLockProcess.running) capsLockRefreshPending = true
+    else capsLockProcess.running = true
+  }
+
+  function applyCapsLock(text) {
+    var devices
+    try {
+      devices = JSON.parse(String(text || ""))
+    } catch (error) {
+      return
+    }
+    // Hyprland lists power buttons and input-method virtual keyboards as
+    // keyboards too; their stale lock is not the one the user is typing on.
+    var keyboards = (devices && Array.isArray(devices.keyboards) ? devices.keyboards : [])
+      .filter(function(keyboard) {
+        return !!keyboard && !/^(hl-virtual-keyboard|power-button|sleep-button|lid-switch|video-bus)|(-wmi-hotkeys|-wireless-radio-control)(-\d+)?$/.test(String(keyboard.name || ""))
+      })
+
+    // Hyprland keeps Caps Lock per keyboard, and a keyboard nobody types on
+    // can keep an old state forever. A Caps Lock press moves only the keyboard
+    // it was pressed on, so remember that one. Without a change, keep it if
+    // present; otherwise show any locked keyboard until a press picks the
+    // active one, so a lock already on cannot stay hidden.
+    var seen = capsLockSeen
+    var changed = keyboards.filter(function(keyboard) {
+      // A keyboard first seen already locked counts too, so plugging one in
+      // with Caps Lock on does not hide behind the remembered keyboard.
+      return (seen[keyboard.name] === undefined && !!keyboard.capsLock) ||
+        (seen[keyboard.name] !== undefined && seen[keyboard.name] !== !!keyboard.capsLock)
+    })
+    var keyboard = changed.find(function(keyboard) { return !!keyboard.capsLock }) || changed[0]
+    if (keyboard) {
+      capsLockKeyboard = keyboard.name
+    } else {
+      keyboard = keyboards.find(function(keyboard) { return keyboard.name === capsLockKeyboard }) ||
+        keyboards.find(function(keyboard) { return !!keyboard.main }) ||
+        keyboards.find(function(keyboard) { return !!keyboard.capsLock }) ||
+        keyboards[0]
+      capsLockKeyboard = keyboard ? keyboard.name : ""
+    }
+
+    var next = {}
+    keyboards.forEach(function(keyboard) { next[keyboard.name] = !!keyboard.capsLock })
+    capsLockSeen = next
+
+    capsLockOn = !!keyboard && !!keyboard.capsLock
   }
 
   function driveChecked(device, exitCode, error) {
@@ -350,6 +409,20 @@ Item {
     onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
   }
 
+  Process {
+    id: capsLockProcess
+    command: ["hyprctl", "devices", "-j"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyCapsLock(text)
+    }
+    onExited: {
+      if (!root.capsLockRefreshPending) return
+      root.capsLockRefreshPending = false
+      root.refreshCapsLock()
+    }
+  }
+
   // The password goes over stdin, never argv, and closing stdin ends it.
   Process {
     id: driveUnlock
@@ -476,6 +549,10 @@ Item {
             event.accepted = true
           }
         }
+        // XKB toggles Caps Lock on release, so read the state once it is up.
+        Keys.onReleased: function(event) {
+          if (event.key === Qt.Key_CapsLock) root.refreshCapsLock()
+        }
       }
 
       // Fingerprint mode shows just the sensor icon, centered and alone \u2014 no
@@ -536,6 +613,7 @@ Item {
           TextInput {
             id: passwordInput
             anchors.fill: parent
+            anchors.rightMargin: root.capsLockReserve
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
             selectByMouse: true
@@ -558,6 +636,10 @@ Item {
                 event.accepted = true
               }
             }
+            // XKB toggles Caps Lock on release, so read the state once it is up.
+            Keys.onReleased: function(event) {
+              if (event.key === Qt.Key_CapsLock) root.refreshCapsLock()
+            }
 
             HoverHandler {
               enabled: !passwordInput.readOnly
@@ -569,6 +651,7 @@ Item {
             textFormat: Text.PlainText
             anchors.left: parent.left
             anchors.right: parent.right
+            anchors.rightMargin: root.capsLockReserve
             anchors.verticalCenter: parent.verticalCenter
             text: root.errorFlash ? I18n.t("polkit.wrong") : (root.submitted ? I18n.t("polkit.checking") : I18n.t("polkit.enterPassword"))
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
@@ -577,6 +660,24 @@ Item {
             font.pixelSize: Style.font.iconLarge
             elide: Text.ElideRight
             visible: passwordInput.text.length === 0
+          }
+
+          // Same Caps Lock icon as the lock screen, pinned inside the field's
+          // right edge so it stays visible while typing. Text and placeholder
+          // reserve its width so they never run under it.
+          Text {
+            id: capsLockIcon
+            objectName: "capsLockIndicator"
+            textFormat: Text.PlainText
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.showCapsLock
+            text: "󰘲"
+            color: Commons.Color.polkit.textError
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.iconLarge
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
           }
 
           Rectangle {
