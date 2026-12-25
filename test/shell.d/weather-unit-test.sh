@@ -116,3 +116,13 @@ if weather_location --set "" "34.02577,-118.7804" 2>/dev/null; then
   fail "weather location rejects an empty name even when coordinates follow"
 fi
 pass "weather location rejects an empty name even when coordinates follow"
+
+tmp="$test_tmp/bin"
+mkdir "$tmp"
+printf '#!/bin/bash\necho London\n' >"$tmp/omarchy-weather-location"
+printf '#!/bin/bash\necho "+14|NW"\nexit 28\n' >"$tmp/curl"
+chmod +x "$tmp/"*
+if PATH="$tmp:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-weather-status"; then
+  fail "a timed-out weather request cannot supply a reading"
+fi
+pass "weather status rejects partial transfers"
