@@ -80,6 +80,7 @@ drop_in() {
 # $test_tmp (only cases that need a keyboard layout write $vconsole).
 vconsole="$test_tmp/vconsole.conf"
 mount_events="$test_tmp/20-mount-events.conf"
+plymouth_images="$test_tmp/plymouth-images"
 cp "$ROOT/etc/systemd/system.conf.d/20-mount-events.conf" "$mount_events"
 compose() {
   local fixture="$test_tmp/platforms/$1" config="$test_tmp/buildconfig" conf
@@ -92,7 +93,8 @@ compose() {
   done
   sed -i -e "s|/etc/vconsole.conf|$vconsole|g" \
     -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" \
-    -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" "$config"
+    -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" \
+    -e "s|/var/lib/omarchy/login/plymouth|$plymouth_images|g" "$config"
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
@@ -274,6 +276,23 @@ KERNEL_MODULES="" assert_composed "a plain aarch64 kernel without thunderbolt le
 new_etc
 KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thunderbolt built in leaves it out" x86 \
   "$omarchy_hooks" "" ""
+
+# Where Plymouth draws the unlock prompt, its theme's images in the theme's
+# colors come along, as the plymouth hook copies only the theme's directory.
+# The boot splash reads its colors from the ESP, so its image leaves them out.
+mkdir -p "$plymouth_images"
+touch "$plymouth_images/logo.png" "$plymouth_images/background.png"
+new_etc
+assert_composed "Apple Silicon's image carries the theme's Plymouth images" aarch64-apple \
+  "$apple_hooks" "thunderbolt" "$plymouth_images/background.png $plymouth_images/logo.png $mount_events"
+assert_composed "the boot splash's image leaves the Plymouth images out" x86 \
+  "$omarchy_hooks" "thunderbolt" ""
+rm "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
+assert_composed "an x86 image that falls back to Plymouth carries them" x86 \
+  "${omarchy_hooks/omarchy-splash/plymouth}" "thunderbolt" "$plymouth_images/background.png $plymouth_images/logo.png"
+printf '#!/bin/sh\n' >"$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
+chmod +x "$test_tmp/platforms/x86/lib/omarchy-splash/omarchy-splashd"
+rm -rf "$plymouth_images"
 
 # Apple Silicon's boot package ships mkinitcpio drop-ins 90- to 94- that sort
 # after the HOOKS baseline and add the Asahi firmware and systemd unlock hooks

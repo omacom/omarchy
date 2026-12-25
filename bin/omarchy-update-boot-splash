@@ -1,20 +1,77 @@
 #!/bin/bash
 
 # omarchy:summary=Rebuild the boot images with the boot splash's current files
+# omarchy:args=[--theme]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
 # The boot splash copies programs and libraries from other packages into the
 # image (etc/initcpio/install/omarchy-splash), which no other rebuild watches.
 # Nothing to rebuild where the HOOKS baseline doesn't name omarchy-splash.
+#
+# --theme follows a theme change. Where the HOOKS baseline names plymouth
+# instead (a systemd initramfs, as on Apple Silicon), the image carries the
+# Plymouth images omarchy-theme-set-splash-colors renders in the theme's
+# colors (omarchy_hooks.conf), so this rebuilds it when they differ from the
+# ones its last rebuild took, and again when they changed while it ran. The
+# boot splash reads its colors from the ESP, so nothing to do elsewhere.
 
 set -euo pipefail
 
-hooks=$(bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "')
-[[ $hooks == *" omarchy-splash "* ]] || exit 0
+ROOT=${OMARCHY_BOOT_SPLASH_ROOT:-}
+IMAGES=$ROOT/var/lib/omarchy/login/plymouth
+STAMP=$ROOT/var/lib/omarchy/boot-splash-plymouth.sha256
 
-if [[ $(omarchy-boot-backend) == none ]]; then
-  mkinitcpio -P
+hooks=$(bash -c 'source <(cat -- "$1"/etc/mkinitcpio.conf "$1"/etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "' _ "$ROOT")
+
+# $@ prefixes the rebuild, as systemd-inhibit does.
+rebuild() {
+  if [[ $(omarchy-boot-backend) == none ]]; then
+    "$@" mkinitcpio -P
+  else
+    "$@" omarchy-boot-rebuild
+  fi
+}
+
+# The images by name and content. The writer swaps the directory for the next
+# set and deletes the last, which can take the files from under a hash already
+# in it; the next try reads the set that replaced them.
+images_sum() {
+  local -a images
+  local attempt sums
+  for attempt in 1 2 3; do
+    images=()
+    if [[ -d $IMAGES ]]; then
+      mapfile -t images < <(cd "$IMAGES" && find . -maxdepth 1 -type f -name '*.png' | LC_ALL=C sort)
+    fi
+    if (( ! ${#images[@]} )); then
+      echo none
+      return
+    fi
+    if sums=$(cd "$IMAGES" && sha256sum -- "${images[@]}" 2>/dev/null); then
+      sha256sum <<<"$sums" | cut -d ' ' -f 1
+      return
+    fi
+  done
+  echo "omarchy-update-boot-splash: cannot read the images in $IMAGES" >&2
+  return 1
+}
+
+if [[ ${1:-} == "--theme" ]]; then
+  [[ $hooks == *" plymouth "* ]] || exit 0
+  # A theme picker clicked through quickly changes them again mid-build; three
+  # rounds settle on the last, and the next theme change or kernel update
+  # takes any later one.
+  for _ in 1 2 3; do
+    sum=$(images_sum)
+    [[ $sum != "$(cat "$STAMP" 2>/dev/null)" ]] || exit 0
+    # mkinitcpio writes the image where it boots from, so a shutdown waits for
+    # it rather than leave half an image to boot.
+    rebuild systemd-inhibit --what=shutdown --mode=block --who=Omarchy --why="Rebuilding the boot images for the theme's colors"
+    install -d -m 0755 "${STAMP%/*}"
+    printf '%s\n' "$sum" >"$STAMP"
+  done
 else
-  omarchy-boot-rebuild
+  [[ $hooks == *" omarchy-splash "* ]] || exit 0
+  rebuild
 fi
