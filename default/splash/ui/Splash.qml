@@ -261,6 +261,11 @@ PanelWindow {
     opacity: 0
     focus: true
     echoMode: TextInput.Password
+    // Qt turns cursorVisible back on whenever a focused TextInput gains active
+    // focus, keeping its 500 ms blink timer repainting the window even at
+    // opacity 0.
+    cursorVisible: false
+    onCursorVisibleChanged: if (cursorVisible) cursorVisible = false
 
     onTextChanged: {
       if (text === "") return
