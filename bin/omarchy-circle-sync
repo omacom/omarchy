@@ -258,9 +258,9 @@ cmd_reconcile() (
   circle_notify_shell
 )
 
-# Without the setup lock, which the file manager would hold for as long as it's open.
+# Without the locks, which the file manager would hold for as long as it's open.
 open_folder() {
-  setsid xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 8>&- &
+  setsid xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 8>&- 9>&- &
 }
 
 cmd_open() {
