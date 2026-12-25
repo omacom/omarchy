@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Alt furnizor în OpenCode…",
   "agents.mostlyModel": "Mai ales %1",
   "agents.nameAccount": "Denumește acest cont. Se autentifică printr-o fereastră privată, așa că contul curent din browser nu este folosit.",
-  "agents.noFittingLocalModel": "Niciun model de text local nu este potrivit pentru acest computer. Rulează omarchy models list pentru detalii.",
+  "agents.noFittingLocalModel": "Niciun model de text local nu se potrivește acestui computer.",
   "agents.openDesktopApp": "Deschide %1",
   "agents.outOfCredits": "Credite epuizate",
   "agents.pasteCode": "Dacă pagina arată un cod în loc să finalizeze, lipește-l aici.",

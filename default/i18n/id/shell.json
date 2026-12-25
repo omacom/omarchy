@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "Penyedia lain di OpenCode…",
   "agents.mostlyModel": "Umumnya %1",
   "agents.nameAccount": "Beri nama akun ini. Akun masuk melalui jendela pribadi, jadi akun peramban Anda saat ini tidak ikut terpakai.",
-  "agents.noFittingLocalModel": "Tidak ada model teks lokal yang cocok untuk mesin ini. Jalankan omarchy models list untuk detailnya.",
+  "agents.noFittingLocalModel": "Tidak ada model teks lokal yang cocok untuk mesin ini.",
   "agents.openDesktopApp": "Buka %1",
   "agents.outOfCredits": "Kredit habis",
   "agents.pasteCode": "Jika halaman menampilkan kode alih-alih selesai, tempelkan di sini.",

@@ -68,7 +68,7 @@
   "agents.moreInOpenCode": "Penyedia lain dalam OpenCode…",
   "agents.mostlyModel": "Kebanyakannya %1",
   "agents.nameAccount": "Namakan akaun ini. Ia log masuk melalui tetingkap peribadi, jadi akaun semasa pelayar anda tidak dipilih.",
-  "agents.noFittingLocalModel": "Tiada model teks tempatan yang sesuai untuk mesin ini. Jalankan omarchy models list untuk butiran.",
+  "agents.noFittingLocalModel": "Tiada model teks tempatan sesuai untuk mesin ini.",
   "agents.openDesktopApp": "Buka %1",
   "agents.outOfCredits": "Kehabisan kredit",
   "agents.pasteCode": "Jika halaman menunjukkan kod dan bukannya selesai, tampalkannya di sini.",

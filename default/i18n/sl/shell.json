@@ -77,7 +77,7 @@
   "agents.moreInOpenCode": "Drug ponudnik v OpenCode…",
   "agents.mostlyModel": "Večinoma %1",
   "agents.nameAccount": "Poimenujte ta račun. Prijavi se prek zasebnega okna, zato trenutni račun v brskalniku ne bo prevzet.",
-  "agents.noFittingLocalModel": "Noben lokalni besedilni model ni primeren za ta računalnik. Za podrobnosti zaženite omarchy models list.",
+  "agents.noFittingLocalModel": "Noben lokalni besedilni model ne ustreza tej napravi.",
   "agents.openDesktopApp": "Odpri %1",
   "agents.outOfCredits": "Zmanjkalo kreditov",
   "agents.pasteCode": "Če stran pokaže kodo, namesto da bi končala, jo prilepite tukaj.",

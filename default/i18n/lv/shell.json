@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "Cits pakalpojumu sniedzējs OpenCode…",
   "agents.mostlyModel": "Galvenokārt %1",
   "agents.nameAccount": "Nosauc šo kontu. Tas pierakstās privātā logā, tāpēc tava pārlūka pašreizējais konts netiek pārņemts.",
-  "agents.noFittingLocalModel": "Neviens lokālais teksta modelis neatbilst šai ierīcei. Palaid omarchy models list, lai skatītu detalizētu informāciju.",
+  "agents.noFittingLocalModel": "Neviens lokāls teksta modelis neatbilst šim datoram.",
   "agents.openDesktopApp": "Atvērt %1",
   "agents.outOfCredits": "Nav kredītu",
   "agents.pasteCode": "Ja lapa pabeigšanas vietā parāda kodu, ielīmē to šeit.",

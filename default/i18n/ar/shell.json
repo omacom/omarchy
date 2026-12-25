@@ -83,7 +83,7 @@
   "agents.moreInOpenCode": "مزود آخر في OpenCode…",
   "agents.mostlyModel": "غالبًا %1",
   "agents.nameAccount": "سمِّ هذا الحساب. يسجّل الدخول عبر نافذة خاصة، لذا لا يُلتقط حساب متصفحك الحالي.",
-  "agents.noFittingLocalModel": "لا يوجد نموذج نصي محلي يناسب هذا الجهاز. شغّل omarchy models list لمزيد من التفاصيل.",
+  "agents.noFittingLocalModel": "لا يوجد نموذج نصي محلي يناسب هذا الجهاز.",
   "agents.openDesktopApp": "فتح %1",
   "agents.outOfCredits": "نفد الرصيد",
   "agents.pasteCode": "إذا أظهرت الصفحة رمزًا بدلًا من الإنهاء، الصقه هنا.",

@@ -71,7 +71,7 @@
   "agents.moreInOpenCode": "Teine pakkuja OpenCode'is…",
   "agents.mostlyModel": "Peamiselt %1",
   "agents.nameAccount": "Pane sellele kontole nimi. See logib sisse privaatses aknas, et brauseri praegust kontot ei kasutataks.",
-  "agents.noFittingLocalModel": "Ükski kohalik tekstimudel ei sobi sellele masinale. Lisateabe saamiseks käivita omarchy models list.",
+  "agents.noFittingLocalModel": "Ükski kohalik tekstimudel ei sobi sellele masinale.",
   "agents.openDesktopApp": "Ava %1",
   "agents.outOfCredits": "Krediit otsas",
   "agents.pasteCode": "Kui leht näitab lõpetamise asemel koodi, kleebi see siia.",

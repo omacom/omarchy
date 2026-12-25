@@ -74,7 +74,7 @@
   "agents.moreInOpenCode": "ספק נוסף ב-OpenCode…",
   "agents.mostlyModel": "בעיקר %1",
   "agents.nameAccount": "תנו שם לחשבון זה. ההתחברות מתבצעת בחלון פרטי, כך שהחשבון הנוכחי בדפדפן לא ייבחר.",
-  "agents.noFittingLocalModel": "אין מודל טקסט מקומי מתאים למחשב זה. הריצו את omarchy models list לפרטים.",
+  "agents.noFittingLocalModel": "אין מודל טקסט מקומי שמתאים למכונה זו",
   "agents.openDesktopApp": "פתיחת %1",
   "agents.outOfCredits": "אזלו הקרדיטים",
   "agents.pasteCode": "אם הדף מציג קוד במקום לסיים, הדביקו אותו כאן.",
