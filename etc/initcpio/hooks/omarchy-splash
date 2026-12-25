@@ -50,6 +50,13 @@ run_hook() {
     head -c 4096 /.extra/global_credentials/omarchy-splash.cred >"$run/colors"
   fi
 
+  # Disable echo while the splash takes over tty1.
+  if [ -c /dev/tty1 ] && stty -g 2>/dev/null </dev/tty1 >"$run/tty1.stty"; then
+    stty -echo 2>/dev/null </dev/tty1 || true
+  else
+    rm -f "$run/tty1.stty"
+  fi
+
   /usr/lib/omarchy-splash/session </dev/null >"$run/session.log" 2>&1 &
   echo $! >"$run/session.pid"
 }
@@ -128,5 +135,10 @@ UNIT
 }
 
 run_emergencyhook() {
+  local clear_tty=
+  [ -e /run/omarchy-splash/session.pid ] && clear_tty=y
   /usr/lib/omarchy-splash/stop
+  if [ "$clear_tty" = y ] && [ -c /dev/tty1 ]; then
+    printf '\033[2J\033[H' >/dev/tty1 2>/dev/null || true
+  fi
 }
