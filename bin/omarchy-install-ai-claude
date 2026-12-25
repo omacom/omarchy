@@ -7,6 +7,15 @@ set -euo pipefail
 echo "Installing Claude..."
 omarchy-pkg-add-curated claude-desktop
 
+# Electron's os_crypt backend detection skips GNOME Keyring on Hyprland,
+# leaving safeStorage unavailable unless the password store is pinned.
+flags_file="${XDG_CONFIG_HOME:-$HOME/.config}/claude-desktop-flags.conf"
+if ! grep -qE '^([^#]*[[:blank:]])?--password-store=' "$flags_file" 2>/dev/null; then
+  mkdir -p "${flags_file%/*}"
+  [[ -s $flags_file && -n $(tail -c1 "$flags_file") ]] && echo >>"$flags_file"
+  echo '--password-store=gnome-libsecret' >>"$flags_file"
+fi
+
 echo "Opening Claude..."
 setsid omarchy-launch-app -- /usr/bin/claude-desktop >/dev/null 2>&1 &
 
