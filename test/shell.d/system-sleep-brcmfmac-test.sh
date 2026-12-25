@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-mkdir -p "$test_tmp/bin" "$test_tmp/run"
+mkdir -p "$test_tmp/bin" "$test_tmp/run" "$test_tmp/home/.config/omarchy"
 cat >"$test_tmp/bin/modprobe" <<'SH'
 #!/bin/bash
 echo "$*" >>"$MODPROBE_LOG"
@@ -16,6 +16,12 @@ SH
 cat >"$test_tmp/bin/loginctl" <<'SH'
 #!/bin/bash
 [[ -z ${SEAT_USER:-} ]] || echo "1 $(id -u) $SEAT_USER seat0 tty2"
+SH
+# The hook deliberately reads the seat user's home, so give the test a
+# private home instead of inheriting the real account's language.
+cat >"$test_tmp/bin/getent" <<'SH'
+#!/bin/bash
+printf '%s:x:1000:1000::%s:/bin/bash\n' "$2" "$TEST_SEAT_HOME"
 SH
 # runuser needs root; the test runs the command as itself.
 cat >"$test_tmp/bin/runuser" <<'SH'
@@ -27,11 +33,11 @@ cat >"$test_tmp/bin/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s|%s|%s\n' "$2" "$3" "$OMARCHY_PATH" >>"$NOTIFY_LOG"
 SH
-chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
+chmod +x "$test_tmp/bin/modprobe" "$test_tmp/bin/loginctl" "$test_tmp/bin/getent" "$test_tmp/bin/runuser" "$test_tmp/bin/omarchy-notification-send"
 
 sleep_hook() {
   PATH="$test_tmp/bin:$ROOT/bin:$PATH" MODPROBE_LOG="$test_tmp/modprobe.log" NOTIFY_LOG="$test_tmp/notify.log" \
-    OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="$test_tmp/run" \
+    TEST_SEAT_HOME="$test_tmp/home" OMARCHY_BRCMFMAC_MODULE="$test_tmp/module" OMARCHY_BRCMFMAC_RUN="$test_tmp/run" \
     "$ROOT/bin/omarchy-system-sleep-brcmfmac" "$@"
 }
 
@@ -73,6 +79,16 @@ title=$(jq -r '."hibernate.wifiCancelledTitle"' "$ROOT/default/i18n/en/cli.json"
 grep -q "^critical|$title|" "$test_tmp/notify.log" ||
   fail "the person at the seat is told, from the catalog" "$(cat "$test_tmp/notify.log")"
 pass "the person at the seat is told why, from the catalog"
+
+printf 'de\n' >"$test_tmp/home/.config/omarchy/language"
+: >"$test_tmp/notify.log"
+if SEAT_USER=$(id -un) MODPROBE_FAIL=1 sleep_hook pre 2>/dev/null; then
+  fail "a driver that cannot be unloaded cancels the sleep"
+fi
+title=$(jq -r '."hibernate.wifiCancelledTitle"' "$ROOT/default/i18n/de/cli.json")
+grep -q "^critical|$title|" "$test_tmp/notify.log" ||
+  fail "the person at the seat is told in their chosen language" "$(cat "$test_tmp/notify.log")"
+pass "the person at the seat is told in their chosen language"
 
 : >"$test_tmp/notify.log"
 SEAT_USER=$(id -un) MODPROBE_FAIL=1 env -u OMARCHY_PATH bash -c "$(declare -f sleep_hook); test_tmp='$test_tmp' ROOT='$ROOT' sleep_hook pre" 2>/dev/null || true
