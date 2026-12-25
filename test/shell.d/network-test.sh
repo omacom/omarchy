@@ -40,6 +40,81 @@ assert(
   'network releases the previous scanner device before enabling its replacement'
 )
 
+// Redundant writes to scannerEnabled must be skipped so opening when already
+// false (or reopening while still true) does not hit NetworkManager's D-Bus.
+var scannerWrites = 0
+var trackedState = false
+var trackedDevice = {
+  get scannerEnabled() { return trackedState },
+  set scannerEnabled(v) { scannerWrites++; trackedState = v }
+}
+opened = true
+scannerDevice = null
+wifiDevice = trackedDevice
+setScannerEnabled(false)
+assertEqual(scannerWrites, 0, 'network skips redundant scannerEnabled=false write')
+setScannerEnabled(true)
+setScannerEnabled(true)
+assertEqual(scannerWrites, 1, 'network skips redundant scannerEnabled=true write')
+
+// A deferred release on a closed panel must not disable the shared scanner
+// while another monitor's network panel is open; when no peer is open, it
+// releases the scanner.
+const peerHelper = panelSource.match(/function otherPanelOpen\(\) \{[\s\S]*?\n {2}\}/)
+const releaseHelper = panelSource.match(/function releaseScanner\(\) \{[\s\S]*?\n {2}\}/)
+assert(peerHelper && releaseHelper, 'network has peer-aware scanner release helpers')
+const peerTest = new Function(
+  'trackedDevice',
+  'scannerHelper',
+  'peerHelper',
+  'releaseHelper',
+  `
+  var moduleName = 'omarchy.network'
+  var opened = false
+  var wifiDevice = trackedDevice
+  var scannerDevice = trackedDevice
+  var root = {}
+  var peerPanel = { opened: true }
+  var bar = { moduleWidgets: () => [root, peerPanel] }
+  eval(scannerHelper + '\\n' + peerHelper + '\\n' + releaseHelper)
+  releaseScanner()
+  const peerKept = trackedDevice.scannerEnabled === true && scannerDevice === null
+  peerPanel.opened = false
+  scannerDevice = trackedDevice
+  releaseScanner()
+  const soloReleased = trackedDevice.scannerEnabled === false && scannerDevice === null
+  return { peerKept, soloReleased }
+  `
+)(trackedDevice, scannerHelper[0], peerHelper[0], releaseHelper[0])
+assert(peerTest.peerKept, 'deferred release on a closed panel does not stop a peer panel scan')
+assert(peerTest.soloReleased, 'deferred release stops the scanner when no peer panel is open')
+
+// Launching the speed test from the network panel must release the periodic
+// scanner before summoning omarchy.speedtest so Quickshell cannot start a new
+// sweep during the close fade after the launcher aborts the in-flight scan.
+const speedTestHelper = panelSource.match(/function summonSpeedTest\(\) \{[\s\S]*?\n {2}\}/)
+assert(speedTestHelper, 'network has a summonSpeedTest helper')
+const orderLog = []
+new Function(
+  'speedTestHelper',
+  'orderLog',
+  `
+  var controller = { hide: () => orderLog.push('hide') }
+  var cancelPasswordPrompt = () => orderLog.push('cancelPassword')
+  var releaseScanner = () => orderLog.push('releaseScanner')
+  var info = { type: 'wifi', ssid: 'Cafe' }
+  var Commons = { I18n: { t: (k) => k } }
+  var bar = { shell: { summon: (id) => orderLog.push('summon:' + id) } }
+  eval(speedTestHelper)
+  summonSpeedTest()
+  `
+)(speedTestHelper[0], orderLog)
+assert(
+  orderLog.indexOf('releaseScanner') !== -1 &&
+    orderLog.indexOf('releaseScanner') < orderLog.indexOf('summon:omarchy.speedtest'),
+  'summonSpeedTest releases the scanner before summoning omarchy.speedtest'
+)
+
 assertDeepEqual(
   network.parseNetworkStatus('wifi\tCafe WiFi\t78\t5200\n'),
   { kind: 'wifi', label: 'Cafe WiFi', signalStrength: 78, frequency: '5200' },
@@ -226,6 +301,7 @@ assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, true, reasons,
 assertEqual(network.networkFailureReason(reasons.NoSecrets, false, reasons), 'Failed to connect', 'network gives passwordless missing-secret failures generic copy')
 assertEqual(network.networkFailureReason(reasons.WifiAuthTimeout, false, reasons), 'Failed to connect', 'network gives passwordless auth timeouts generic copy')
 assertEqual(network.networkFailureReason(99, true, reasons), 'Failed to connect', 'network maps unknown failures')
+
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Owe }), true, 'network can forget known disconnected OWE networks')
 assertEqual(network.canForgetNetwork({ known: true, connected: false, security: security.Open }), true, 'network can forget known disconnected open networks')
 assertEqual(network.canForgetNetwork({ known: false, connected: false, security: security.Owe }), false, 'network cannot forget unknown networks')
@@ -281,227 +357,716 @@ PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=$'unblocked\nblocked' "$ROOT/bin/omarchy-re
   fail "Wi-Fi restart reports a remaining hardware block" "status=$status: $(cat "$tmpdir/output")"
 pass "Wi-Fi restart distinguishes unblocked and hardware-blocked radios"
 
-rm -rf "$tmpdir"
+# CLI tests for `omarchy-network-wifi` and `omarchy-network-ethernet`.
+cli_tmp=$(mktemp -d)
+trap 'rm -rf "$tmpdir" "$cli_tmp"' EXIT
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/state"
-export NMCLI_STATE=$tmp/state
+mkdir -p "$cli_tmp/bin" "$cli_tmp/sys/eth0" "$cli_tmp/sys/eth1"
+printf '1\n' >"$cli_tmp/sys/eth0/carrier"
+printf '2500\n' >"$cli_tmp/sys/eth0/speed"
+printf 'full\n' >"$cli_tmp/sys/eth0/duplex"
+printf '0\n' >"$cli_tmp/sys/eth1/carrier"
+printf '%s\n' '-1' >"$cli_tmp/sys/eth1/speed"
+printf 'unknown\n' >"$cli_tmp/sys/eth1/duplex"
 
-cat >"$tmp/bin/nmcli" <<'EOF'
+NET_STATE_DIR="$cli_tmp/state"
+mkdir -p "$NET_STATE_DIR"
+printf 'enabled\n' >"$NET_STATE_DIR/radio"
+printf 'connected\n' >"$NET_STATE_DIR/wifi_state"
+printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+printf 'auto\n' >"$NET_STATE_DIR/eth0_method"
+printf '10.0.0.10/24\n' >"$NET_STATE_DIR/eth0_ip"
+printf '10.0.0.1\n' >"$NET_STATE_DIR/eth0_gw"
+printf '1.1.1.1\n' >"$NET_STATE_DIR/eth0_dns"
+printf 'connected\n' >"$NET_STATE_DIR/eth0_state"
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+
+cat >"$cli_tmp/bin/nmcli" <<'PY'
+#!/usr/bin/python3
+import os
+import sys
+
+state = os.environ["TEST_STATE_DIR"]
+args = sys.argv[1:]
+
+with open(os.path.join(state, "nmcli.log"), "a", encoding="utf-8") as log:
+    log.write(" ".join(args) + "\n")
+
+if os.environ.get("TEST_NM_DOWN") == "1":
+    sys.stderr.write("Error: NetworkManager is not running.\n")
+    raise SystemExit(8)
+
+def read_s(name, default=""):
+    try:
+        return open(os.path.join(state, name), encoding="utf-8").read().strip()
+    except OSError:
+        return default
+
+def write_s(name, value):
+    with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
+        fh.write(value + "\n")
+
+escape_off = False
+stripped = []
+i = 0
+while i < len(args):
+    a = args[i]
+    if a in ("-t", "--terse", "--show-secrets"):
+        i += 1
+    elif a in ("-e", "--escape"):
+        if i + 1 < len(args) and args[i + 1] == "no":
+            escape_off = True
+        i += 2
+    elif a in ("-f", "-g", "--get-values", "--wait"):
+        i += 2
+    else:
+        stripped.append(a)
+        i += 1
+
+if stripped[:2] == ["radio", "wifi"]:
+    if len(stripped) == 2:
+        print(read_s("radio", "enabled"))
+        raise SystemExit(0)
+    if stripped[2] in ("on", "off"):
+        write_s("radio", "enabled" if stripped[2] == "on" else "disabled")
+        if stripped[2] == "off":
+            write_s("wifi_state", "unavailable")
+            write_s("wifi_conn", "--")
+        else:
+            write_s("wifi_state", "disconnected")
+        raise SystemExit(0)
+
+if stripped[:2] == ["device", "status"]:
+    wifi_state = read_s("wifi_state", "connected")
+    wifi_conn = read_s("wifi_conn", "Quattro")
+    eth0_state = read_s("eth0_state", "connected")
+    eth0_conn = "Wired Office" if eth0_state == "connected" else "--"
+    if os.environ.get("TEST_NO_WIFI") != "1":
+        if "-g" in args:
+            print(f"wlan0:wifi:{wifi_state}")
+            if os.environ.get("TEST_DUAL_WIFI") == "1":
+                print("wlan1:wifi:connected:LabNet")
+        else:
+            print(f"wlan0:wifi:{wifi_state}:{wifi_conn}")
+            if os.environ.get("TEST_DUAL_WIFI") == "1":
+                print("wlan1:wifi:connected:LabNet")
+    if os.environ.get("TEST_NO_ETH") != "1":
+        if "-g" not in args:
+            print(f"eth0:ethernet:{eth0_state}:{eth0_conn}")
+            print("eth1:ethernet:disconnected:--")
+            print("veth1234:ethernet:unmanaged:--")
+    raise SystemExit(0)
+
+if stripped[:2] == ["device", "show"] and len(stripped) >= 3:
+    dev = stripped[2]
+    if "--get-values" in args or "-g" in args:
+        idx = args.index("--get-values") if "--get-values" in args else args.index("-g")
+        field = args[idx + 1]
+        if field == "GENERAL.CON-UUID":
+            print("11111111-1111-1111-1111-111111111111" if dev == "wlan0" else "22222222-2222-2222-2222-222222222222")
+            raise SystemExit(0)
+        if field == "GENERAL.CONNECTION":
+            print(read_s("wifi_conn", "Quattro"))
+            raise SystemExit(0)
+    def fmt_mac(m):
+        return m if escape_off else m.replace(":", r"\:")
+    if dev == "wlan0":
+        print(f"GENERAL.HWADDR:{fmt_mac('AA:BB:CC:DD:EE:FF')}")
+        print("GENERAL.CON-UUID:11111111-1111-1111-1111-111111111111")
+        print("IP4.ADDRESS[1]:192.168.1.45/24")
+        print("IP4.GATEWAY:192.168.1.1")
+        print("IP4.DNS[1]:192.168.1.1")
+    elif dev == "wlan1":
+        print(f"GENERAL.HWADDR:{fmt_mac('AA:BB:CC:DD:EE:01')}")
+        print("GENERAL.CON-UUID:55555555-5555-5555-5555-555555555555")
+        print("IP4.ADDRESS[1]:192.168.2.20/24")
+        print("IP4.GATEWAY:192.168.2.1")
+        print("IP4.DNS[1]:192.168.2.1")
+    elif dev == "eth0":
+        print(f"GENERAL.HWADDR:{fmt_mac('10:20:30:40:50:60')}")
+        print("GENERAL.CON-UUID:22222222-2222-2222-2222-222222222222")
+        print(f"IP4.ADDRESS[1]:{read_s('eth0_ip', '10.0.0.10/24')}")
+        print(f"IP4.GATEWAY:{read_s('eth0_gw', '10.0.0.1')}")
+        for n, dns in enumerate(read_s("eth0_dns", "1.1.1.1").split(), 1):
+            print(f"IP4.DNS[{n}]:{dns}")
+        print("WIRED-PROPERTIES.CARRIER:on")
+    elif dev == "eth1":
+        print(f"GENERAL.HWADDR:{fmt_mac('10:20:30:40:50:61')}")
+        print("GENERAL.CON-UUID:--")
+        print("WIRED-PROPERTIES.CARRIER:off")
+    raise SystemExit(0)
+
+if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
+    if "-f" in args:
+        fields = args[args.index("-f") + 1]
+    elif "-g" in args:
+        fields = args[args.index("-g") + 1]
+    else:
+        fields = ""
+    ifname = args[args.index("ifname") + 1] if "ifname" in args else "wlan0"
+    if fields == "IN-USE,SIGNAL":
+        print("*:74" if ifname == "wlan0" else "*:61")
+        print(" :90")
+    elif fields == "FREQ,SSID":
+        if ifname == "wlan1":
+            print("2437 MHz:LabNet")
+        elif os.environ.get("TEST_IWD_SCAN") == "1":
+            print("6135 MHz:Quattro")
+            print("2417 MHz:Neighbor")
+        else:
+            print("5200 MHz:Quattro")
+            print("6135 MHz:Quattro")
+    elif fields == "SSID,SECURITY,FREQ":
+        print("Quattro:WPA2 WPA3:6135 MHz")
+        print("Quattro:WPA2 WPA3:5200 MHz")
+        print(r"Cafe\:2\\4:WPA2:2437 MHz")
+        print("OpenNet:--:2412 MHz")
+        print("SixOnly:WPA3:6455 MHz")
+        print("MixedPin:WPA3:6135 MHz")
+        print("MixedPin:WPA2:5200 MHz")
+        print("-dash-net:WPA2:5180 MHz")
+    else:
+        print("*:Quattro:74:WPA2 WPA3:6135 MHz")
+        print(" :Quattro:95:WPA2 WPA3:5200 MHz")
+        print(r" :Cafe\:2\\4:65:WPA2:2437 MHz")
+        print(" :OpenNet:80:--:2412 MHz")
+        print(" :SixOnly:55:WPA3:6455 MHz")
+        print(" :-dash-net:40:WPA2:5180 MHz")
+    raise SystemExit(0)
+
+if stripped[:2] == ["device", "disconnect"] and len(stripped) >= 3:
+    if stripped[2] == "wlan0":
+        write_s("wifi_state", "disconnected")
+        write_s("wifi_conn", "--")
+    elif stripped[2] == "eth0":
+        write_s("eth0_state", "disconnected")
+    raise SystemExit(0)
+
+if stripped[:2] == ["device", "connect"] and len(stripped) >= 3:
+    if stripped[2] == "eth0":
+        write_s("eth0_state", "connected")
+    raise SystemExit(0)
+
+if stripped[:3] == ["device", "wifi", "connect"]:
+    write_s("wifi_state", "connected")
+    write_s("wifi_conn", stripped[3])
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "show"]:
+    if "--get-values" in args or "-g" in args:
+        idx = args.index("--get-values") if "--get-values" in args else args.index("-g")
+        field = args[idx + 1]
+        uid = stripped[-1]
+        if field == "802-11-wireless.ssid,connection.interface-name":
+            mapping = {
+                "11111111-1111-1111-1111-111111111111": ("Quattro", "wlan0"),
+                "33333333-3333-3333-3333-333333333333": ("Cafe:2\\4", ""),
+                "66666666-6666-6666-6666-666666666666": ("SixOnly", ""),
+                "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
+                "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
+                "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": ("eduroam", ""),
+            }
+            ssid_val, iface_val = mapping.get(uid, ("", ""))
+            print(ssid_val)
+            print(iface_val)
+            raise SystemExit(0)
+        if field == "802-11-wireless-security.key-mgmt,802-11-wireless.band":
+            print("wpa-psk")
+            print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
+            raise SystemExit(0)
+        if field == "802-11-wireless-security.key-mgmt":
+            print("wpa-eap" if uid.startswith("aaaaaaaa") else "wpa-psk")
+            raise SystemExit(0)
+        if field == "802-11-wireless.band":
+            if uid == "55555555-5555-5555-5555-555555555555":
+                print("bg")
+            else:
+                print(read_s("band_pin", ""))
+            raise SystemExit(0)
+        if field == "ipv4.method,connection.interface-name":
+            if uid == "22222222-2222-2222-2222-222222222222":
+                print(read_s("eth0_method", "auto"))
+                print("eth0")
+            else:
+                print("auto")
+                print("")
+            raise SystemExit(0)
+        if "802-11-wireless-security.psk" in field:
+            print("wpa-psk")
+            print("super-secret-pass")
+            print("")
+            raise SystemExit(0)
+    print("Quattro:11111111-1111-1111-1111-111111111111:802-11-wireless:wlan0:yes")
+    print(r"Cafe\:2\\4:33333333-3333-3333-3333-333333333333:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SAVED_SIXONLY") == "1":
+        print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:no")
+    if os.environ.get("TEST_SAVED_EAP") == "1":
+        print("eduroam:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:no")
+    if os.environ.get("TEST_SAVED_MIXEDPIN") == "1":
+        print("MixedPin:77777777-7777-7777-7777-777777777777:802-11-wireless:--:yes")
+    if os.environ.get("TEST_DUAL_WIFI") == "1":
+        print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:no")
+    if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
+        print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
+    print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "edit"]:
+    data = sys.stdin.read()
+    with open(os.path.join(state, "nmcli_stdin.log"), "a", encoding="utf-8") as fh:
+        fh.write(data)
+    # Real nmcli asks for interactive confirmation ("Do you still want to save?
+    # (yes/no) [yes]") when saving after `set connection.autoconnect yes`, so a
+    # non-interactive script ending in `save\nquit` fails with exit 1.
+    lines = [ln.strip() for ln in data.splitlines() if ln.strip()]
+    if "set connection.autoconnect yes" in lines and "save" in lines:
+        save_idx = lines.index("save")
+        answer = lines[save_idx + 1] if save_idx + 1 < len(lines) else ""
+        if answer.lower() not in ("yes", "y"):
+            sys.stderr.write("Saving the connection with 'autoconnect=yes' requires confirmation\n")
+            raise SystemExit(1)
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "add"]:
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "modify"]:
+    if "ipv4.method" in args:
+        write_s("eth0_method", args[args.index("ipv4.method") + 1])
+    if "ipv4.addresses" in args:
+        addr = args[args.index("ipv4.addresses") + 1]
+        if addr:
+            write_s("eth0_ip", addr)
+    if "ipv4.gateway" in args:
+        gw = args[args.index("ipv4.gateway") + 1]
+        if gw:
+            write_s("eth0_gw", gw)
+    if "ipv4.dns" in args:
+        write_s("eth0_dns", args[args.index("ipv4.dns") + 1])
+    if "802-11-wireless.band" in args:
+        write_s("band_pin", args[args.index("802-11-wireless.band") + 1])
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "up"]:
+    if os.environ.get("TEST_SLEEP_UP"):
+        import time
+        time.sleep(float(os.environ["TEST_SLEEP_UP"]))
+    if os.environ.get("TEST_FAIL_UP") == "1":
+        sys.stderr.write("Error: Connection activation failed: Secrets were required\n")
+        raise SystemExit(4)
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "down"]:
+    raise SystemExit(0)
+
+if stripped[:2] == ["connection", "delete"]:
+    raise SystemExit(0)
+
+raise SystemExit(0)
+PY
+
+cat >"$cli_tmp/bin/iw" <<'SH'
 #!/bin/bash
-set -euo pipefail
-state=${NMCLI_STATE:?}
-echo "$*" >>"$state/log"
-
-profile_get() {
-  local uuid=$1
-  local key=$2
-  local file=$state/profile.$uuid
-  [[ -f $file ]] || return 0
-  awk -F= -v k="$key" '$1 == k { print substr($0, index($0, "=") + 1); exit }' "$file"
-}
-
-profile_set() {
-  local uuid=$1
-  local key=$2
-  local value=$3
-  local file=$state/profile.$uuid
-  local tmpf=$state/profile.$uuid.tmp
-  if [[ -f $file ]]; then
-    awk -F= -v k="$key" '$1 != k { print }' "$file" >"$tmpf"
-  else
-    : >"$tmpf"
-  fi
-  printf '%s=%s\n' "$key" "$value" >>"$tmpf"
-  mv "$tmpf" "$file"
-}
-
-if [[ $1 == "-t" && $2 == "-f" && $3 == "UUID,TYPE" ]]; then
-  while IFS= read -r uuid; do
-    [[ -n $uuid ]] || continue
-    printf '%s:802-11-wireless\n' "$uuid"
-  done <"$state/wifi-uuids"
-  exit 0
-fi
-
-# nmcli -g escapes : and \ by default; -e no returns the raw SSID.
-escape_nmcli_value() {
-  local value=$1
-  value=${value//\\/\\\\}
-  value=${value//:/\\:}
-  printf '%s\n' "$value"
-}
-
-if [[ $1 == "-e" && $2 == "no" && $3 == "-g" && $5 == "connection" && $6 == "show" && $7 == "uuid" ]]; then
-  case "$4" in
-    802-11-wireless.ssid) profile_get "$8" ssid ;;
-    802-11-wireless-security.key-mgmt) profile_get "$8" key-mgmt ;;
-  esac
-  exit 0
-fi
-
-if [[ $1 == "-g" && $3 == "connection" && $4 == "show" && $5 == "uuid" ]]; then
-  case "$2" in
-    802-11-wireless.ssid) escape_nmcli_value "$(profile_get "$6" ssid)" ;;
-    802-11-wireless-security.key-mgmt) profile_get "$6" key-mgmt ;;
-  esac
-  exit 0
-fi
-
-if [[ $1 == "connection" && $2 == "add" ]]; then
-  uuid=""
-  ssid=""
-  identity=""
-  i=1
-  while (( i <= $# )); do
-    arg=${!i}
-    if [[ $arg == connection.uuid ]]; then
-      (( i++ ))
-      uuid=${!i}
-    elif [[ $arg == ssid ]]; then
-      (( i++ ))
-      ssid=${!i}
-    elif [[ $arg == 802-1x.identity ]]; then
-      (( i++ ))
-      identity=${!i}
-    fi
-    (( i++ )) || true
-  done
-  [[ -n $uuid && -n $ssid ]] || exit 1
-  printf '%s\n' "$uuid" >>"$state/wifi-uuids"
-  cat >"$state/profile.$uuid" <<PROF
-ssid=$ssid
-key-mgmt=wpa-eap
-identity=$identity
-created=1
-PROF
-  echo "$uuid" >"$state/last-created"
-  exit 0
-fi
-
-if [[ $1 == "connection" && $2 == "edit" && $3 == "uuid" ]]; then
-  uuid=$4
-  while IFS= read -r line; do
-    case "$line" in
-      "set 802-1x.identity "*) profile_set "$uuid" identity "${line#set 802-1x.identity }" ;;
-      "set 802-1x.password "*) profile_set "$uuid" password "${line#set 802-1x.password }" ;;
-      save|quit) ;;
-      *) ;;
-    esac
-  done
-  exit 0
-fi
-
-if [[ $1 == "connection" && $2 == "up" && $3 == "uuid" ]]; then
-  uuid=$4
-  if [[ -f $state/fail-up ]]; then
-    exit 1
-  fi
-  echo "$uuid" >"$state/last-up"
-  exit 0
-fi
-
-if [[ $1 == "connection" && $2 == "delete" && $3 == "uuid" ]]; then
-  uuid=$4
-  echo "$uuid" >>"$state/deleted"
-  rm -f "$state/profile.$uuid"
-  if [[ -f $state/wifi-uuids ]]; then
-    grep -vxF "$uuid" "$state/wifi-uuids" >"$state/wifi-uuids.tmp" || true
-    mv "$state/wifi-uuids.tmp" "$state/wifi-uuids"
-  fi
-  exit 0
-fi
-
-echo "unexpected nmcli: $*" >&2
-exit 99
+if [[ $1 == "dev" && $3 == "link" ]]; then
+  if [[ $2 == "wlan1" ]]; then
+    cat <<'EOF'
+Connected to aa:bb:cc:dd:ee:01 (on wlan1)
+	SSID: LabNet
+	freq: 2437
+	signal: -62 dBm
+	tx bitrate: 144.4 MBit/s
 EOF
-chmod +x "$tmp/bin/nmcli"
+  else
+    cat <<EOF
+Connected to aa:bb:cc:dd:ee:ff (on wlan0)
+	SSID: ${TEST_IW_SSID:-Caf\\xc3\\xa9}
+	freq: 6135
+	signal: -46 dBm
+	tx bitrate: 1441.3 MBit/s
+EOF
+  fi
+fi
+SH
 
-seed() {
-  printf '%s\n' "$1" >>"$tmp/state/wifi-uuids"
-  cat >"$tmp/state/profile.$1" <<PROF
-ssid=$2
-key-mgmt=$3
-identity=${4:-}
-PROF
+cat >"$cli_tmp/bin/ip" <<'SH'
+#!/bin/bash
+if [[ $1 == "-j" && $2 == "route" && $3 == "get" ]]; then
+  printf '[{"dst":"1.1.1.1","gateway":"10.0.0.1","dev":"eth0"}]\n'
+fi
+SH
+
+cat >"$cli_tmp/bin/NetworkManager" <<'SH'
+#!/bin/bash
+if [[ $1 == "--print-config" ]]; then
+  if [[ -n ${TEST_NM_CONFIG:-} ]]; then
+    printf '%s\n' "$TEST_NM_CONFIG"
+  else
+    printf '[device]\n# wifi.backend=wpa_supplicant\n'
+  fi
+fi
+SH
+
+cat >"$cli_tmp/bin/busctl" <<'SH'
+#!/bin/bash
+while [[ $1 == --* ]]; do shift; done
+
+case "$*" in
+  'call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s net.connman.iwd')
+    if [[ -z ${TEST_IWD_BACKEND:-} ]]; then echo 'b false'; else echo 'b true'; fi
+    ;;
+  'call net.connman.iwd / org.freedesktop.DBus.ObjectManager GetManagedObjects')
+    case "${TEST_IWD_BACKEND:-}" in
+      connected) connected=wlan0; idle=wlan1 ;;
+      other) connected=wlan1; idle=wlan0 ;;
+      *) exit 1 ;;
+    esac
+    printf '{"type":"a{oa{sa{sv}}}","data":[{
+      "/net/connman/iwd/0/1":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"ConnectedNetwork":{"type":"o","data":"/net/connman/iwd/0/1/quattro_psk"}}
+      },
+      "/net/connman/iwd/1/2":{
+        "net.connman.iwd.Device":{"Name":{"type":"s","data":"%s"}},
+        "net.connman.iwd.Station":{"State":{"type":"s","data":"disconnected"}}
+      }
+    }]}\n' "$connected" "$idle"
+    ;;
+  *) exit 2 ;;
+esac
+SH
+
+chmod +x "$cli_tmp/bin/nmcli" "$cli_tmp/bin/iw" "$cli_tmp/bin/ip" "$cli_tmp/bin/NetworkManager" "$cli_tmp/bin/busctl"
+
+band_cli() {
+  PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-band" "$@"
 }
 
-profile_field() {
-  awk -F= -v k="$2" '$1 == k { print substr($0, index($0, "=") + 1); exit }' "$tmp/state/profile.$1"
+wifi_cli() {
+  PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" "$ROOT/bin/omarchy-network-wifi" "$@"
 }
 
-script=$(node -e "const m=require('$ROOT/shell/plugins/panels/network/Model.js'); process.stdout.write(m.enterpriseConnectScript)")
-
-run_script() {
-  local ssid=$1 identity=$2 password=$3
-  PATH="$tmp/bin:$PATH" bash -c "$script" nmcli-eap "$ssid" "$identity" <<<"$password"
+eth_cli() {
+  PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" OMARCHY_NET_CLASS_PATH="$cli_tmp/sys" \
+    "$ROOT/bin/omarchy-network-ethernet" "$@"
 }
 
-: >"$tmp/state/wifi-uuids"
-: >"$tmp/state/log"
-rm -f "$tmp/state/deleted" "$tmp/state/last-up" "$tmp/state/last-created" "$tmp/state/fail-up"
-seed cat-eduroam eduroam wpa-eap user@school.edu
-seed home-psk HomeNet wpa-psk
+# 1. Wi-Fi status (unescaped MAC, decoded UTF-8 SSID, UUID, band, IPv4)
+out=$(wifi_cli status --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["radio"] == "on" and d["connected"] is True and d["device"] == "wlan0", d
+assert d["ssid"] == "Café" and d["uuid"] == "11111111-1111-1111-1111-111111111111", d
+assert d["mac"] == "AA:BB:CC:DD:EE:FF", d
+assert d["signal"] == 74 and d["signal_dbm"] == -46 and d["band"] == "6", d
+assert d["ip"] == "192.168.1.45" and d["prefix"] == 24 and d["gateway"] == "192.168.1.1", d
+PY
+pass "wifi CLI status --json reports unescaped MAC, decoded UTF-8 SSID, UUID, band, and IPv4"
 
-run_script eduroam user@school.edu 's3cret'
-[[ $(<"$tmp/state/last-up") == cat-eduroam ]] || fail "reuses the existing wpa-eap profile UUID" "up=$(cat "$tmp/state/last-up" 2>/dev/null || true)"
-[[ ! -e $tmp/state/last-created ]] || fail "does not create a second profile when one exists"
-[[ $(profile_field cat-eduroam password) == s3cret ]] || fail "updates the password on the existing profile"
-[[ $(profile_field cat-eduroam identity) == user@school.edu ]] || fail "updates the identity on the existing profile"
-[[ ! -e $tmp/state/deleted ]] || fail "never deletes a pre-existing enterprise profile"
-pass "reuses an existing wpa-eap profile"
+# 2. Multi-adapter Wi-Fi status reads band details from the requested interface
+out=$(TEST_DUAL_WIFI=1 wifi_cli status wlan1 --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["device"] == "wlan1" and d["ssid"] == "LabNet", d
+assert d["band"] == "2.4" and d["band_selected"] == "2.4" and d["band_available"] == ["2.4"], d
+assert d["mac"] == "AA:BB:CC:DD:EE:01", d
+PY
+pass "wifi CLI status <interface> reads band info from the requested adapter"
 
-: >"$tmp/state/log"
-rm -f "$tmp/state/last-up" "$tmp/state/last-created" "$tmp/state/deleted"
-run_script campus campus-user 'newpass'
-created=$(cat "$tmp/state/last-created")
-[[ -n $created ]] || fail "creates a profile when none exists for the SSID"
-[[ $(<"$tmp/state/last-up") == "$created" ]] || fail "activates the newly created profile"
-[[ $(profile_field "$created" password) == newpass ]] || fail "stores the password on the new profile"
-pass "creates a minimal profile when none exists"
-
-: >"$tmp/state/log"
-rm -f "$tmp/state/last-up" "$tmp/state/last-created" "$tmp/state/deleted"
-touch "$tmp/state/fail-up"
-seed keep-me keepme wpa-eap keep@school.edu
+# 3. NetworkManager read failure exits non-zero instead of returning empty state
 status=0
-run_script keepme keep@school.edu 'bad' || status=$?
-(( status != 0 )) || fail "failed activation exits non-zero"
-[[ ! -e $tmp/state/deleted ]] || fail "failed activation does not delete a pre-existing profile" "$(cat "$tmp/state/deleted" 2>/dev/null || true)"
-[[ -f $tmp/state/profile.keep-me ]] || fail "pre-existing profile survives a failed reconnect"
-pass "failed reconnect keeps the institutional profile"
-
-rm -f "$tmp/state/fail-up"
-: >"$tmp/state/wifi-uuids"
-: >"$tmp/state/log"
-rm -f "$tmp/state"/profile.* "$tmp/state/deleted" "$tmp/state/last-up" "$tmp/state/last-created"
-touch "$tmp/state/fail-up"
+TEST_NM_DOWN=1 wifi_cli status --json >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "wifi status should fail when NetworkManager is down" "got $status"
 status=0
-run_script brand-new brand-user 'pw' || status=$?
-(( status != 0 )) || fail "failed activation of a new profile exits non-zero"
-created=$(cat "$tmp/state/last-created" 2>/dev/null || true)
-[[ -n $created ]] || fail "records the UUID it created before activation failed"
-grep -qxF "$created" "$tmp/state/deleted" || fail "failed activation deletes only the profile this attempt created" "deleted=$(cat "$tmp/state/deleted" 2>/dev/null || true)"
-[[ ! -f $tmp/state/profile.$created ]] || fail "created profile file is gone after cleanup"
-pass "failed brand-new connect cleans up its own UUID"
+TEST_NM_DOWN=1 eth_cli status --json >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "ethernet status should fail when NetworkManager is down" "got $status"
+pass "wifi and ethernet CLIs surface NetworkManager read failures"
 
-# Default nmcli -g escaping would turn these into Campus\:Secure / Campus\\Secure
-# and miss the existing profile. The helper must query with -e no.
-: >"$tmp/state/wifi-uuids"
-: >"$tmp/state/log"
-rm -f "$tmp/state"/profile.* "$tmp/state/deleted" "$tmp/state/last-up" "$tmp/state/last-created" "$tmp/state/fail-up"
-seed cat-colon 'Campus:Secure' wpa-eap user@campus.edu
-run_script 'Campus:Secure' user@campus.edu 's3cret'
-[[ $(<"$tmp/state/last-up") == cat-colon ]] || fail "reuses a profile whose SSID contains a colon" "up=$(cat "$tmp/state/last-up" 2>/dev/null || true)"
-[[ ! -e $tmp/state/last-created ]] || fail "does not synthesize a second profile for a colon SSID"
-pass "reuses an existing profile when the SSID contains a colon"
+# 4. Wi-Fi list deduplication, colon/backslash unescaping, sorting, scan, --known
+out=$(wifi_cli list --json)
+python3 - "$out" <<'PY'
+import json, sys
+rows = json.loads(sys.argv[1])
+assert [r["ssid"] for r in rows[:3]] == ["Quattro", "Cafe:2\\4", "OpenNet"], rows
+assert rows[0]["connected"] is True and rows[0]["signal"] == 95 and rows[0]["bands"] == ["5", "6"], rows[0]
+assert rows[1]["known"] is True and rows[2]["security"] == "open", rows
+PY
+wifi_cli scan --json >/dev/null
+grep -q -- "--rescan yes" "$NET_STATE_DIR/nmcli.log" || fail "wifi scan triggers a rescan"
+out=$(wifi_cli list --known --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
+PY
+pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
 
-: >"$tmp/state/wifi-uuids"
-: >"$tmp/state/log"
-rm -f "$tmp/state"/profile.* "$tmp/state/deleted" "$tmp/state/last-up" "$tmp/state/last-created"
-seed cat-backslash 'Campus\Secure' wpa-eap user@campus.edu
-run_script 'Campus\Secure' user@campus.edu 's3cret'
-[[ $(<"$tmp/state/last-up") == cat-backslash ]] || fail "reuses a profile whose SSID contains a backslash" "up=$(cat "$tmp/state/last-up" 2>/dev/null || true)"
-[[ ! -e $tmp/state/last-created ]] || fail "does not synthesize a second profile for a backslash SSID"
-pass "reuses an existing profile when the SSID contains a backslash"
+# 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+printf 'top-secret-psk\n' | wifi_cli connect SixOnly --password-stdin --json >/dev/null
+grep -q "top-secret-psk" "$NET_STATE_DIR/nmcli.log" && fail "wifi PSK secret leaked into nmcli argv"
+grep -q "connection.autoconnect no" "$NET_STATE_DIR/nmcli.log" || fail "new PSK profile must disable autoconnect until secret is saved"
+grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" || fail "WPA3-only SSID should use sae"
+grep -q "set wifi-sec.psk top-secret-psk" "$NET_STATE_DIR/nmcli_stdin.log" || fail "PSK written via stdin"
+grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "autoconnect must not be set inside nmcli connection edit (triggers interactive save prompt)"
+grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "autoconnect must be enabled via connection modify after connection up"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'short\n' | wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "PSK shorter than 8 chars should fail with exit 2" "got $status"
+grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "invalid PSK must fail before adding a profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_DUAL_WIFI=1 wifi_cli connect Quattro --interface wlan1 --json >/dev/null
+grep -q "connection up uuid 88888888-8888-8888-8888-888888888888 ifname wlan1" "$NET_STATE_DIR/nmcli.log" ||
+  fail "connect --interface wlan1 must select wlan1's compatible profile, not wlan0's" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -Fxq "connection modify uuid 88888888-8888-8888-8888-888888888888 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
+  fail "connecting with saved credentials must enable autoconnect on the selected profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'upgraded-psk\n' | TEST_SAVED_SIXONLY=1 wifi_cli connect SixOnly --password-stdin --json >/dev/null
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
+  fail "saved WPA2 profile should upgrade key-mgmt to sae for WPA3-only AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -Fxq "connection modify uuid 66666666-6666-6666-6666-666666666666 connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" ||
+  fail "connecting with an updated PSK must enable autoconnect on the reused profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'pinned-psk\n' | TEST_SAVED_MIXEDPIN=1 wifi_cli connect MixedPin --password-stdin --json >/dev/null
+grep -q "wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" &&
+  fail "5 GHz-pinned WPA2 profile must not switch to sae due to 6 GHz WPA3 AP" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
+grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
+  fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed saved-profile activation must keep autoconnect disabled"
+pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
+grep -q "ssid -dash-net" "$NET_STATE_DIR/nmcli.log" || fail "wifi connect handles leading-dash SSID after --"
+pass "wifi CLI connect supports SSIDs starting with a dash after --"
+
+# 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --password-stdin --json >/dev/null
+grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
+grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "enterprise autoconnect must not be set inside nmcli connection edit"
+grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "enterprise autoconnect must be enabled via connection modify after connection up"
+
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+status=0
+printf 'corp-secret\n' | TEST_FAIL_UP=1 wifi_cli connect CorpWiFi --identity alice --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "enterprise connect failure should exit 1" "got $status"
+grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
+grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
+grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
+
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/nmcli_stdin.log"
+printf 'eap-secret\n' | TEST_SAVED_EAP=1 wifi_cli connect eduroam --identity alice --password-stdin --json >/dev/null
+grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "a saved enterprise profile must be reused"
+grep -q "connection up uuid aaaaaaaa-" "$NET_STATE_DIR/nmcli.log" || fail "the saved enterprise profile is activated"
+grep -q "set 802-1x.identity alice" "$NET_STATE_DIR/nmcli_stdin.log" || fail "identity updated on the saved profile"
+grep -q "set 802-1x.password eap-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "secret updated on the saved profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+printf 'eap-secret\n' | TEST_SAVED_EAP=1 TEST_FAIL_UP=1 wifi_cli connect eduroam --identity alice --password-stdin >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "failed saved enterprise reconnect should exit 1" "got $status"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" && fail "a failed reconnect must keep the institutional profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \
+  "$ROOT/bin/omarchy-network-wifi" connect SixOnly --password-stdin <<<"top-secret-psk" >/dev/null 2>&1 &
+wifi_pid=$!
+for _ in $(seq 1 40); do
+  grep -q "connection up uuid" "$NET_STATE_DIR/nmcli.log" && break
+  sleep 0.05
+done
+kill -TERM "$wifi_pid" 2>/dev/null || true
+wait "$wifi_pid" 2>/dev/null || true
+grep -q "connection down uuid" "$NET_STATE_DIR/nmcli.log" || fail "SIGTERM must cancel in-progress NM activation" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "SIGTERM must delete newly created profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI enterprise connect and SIGTERM cancellation cancel activation and roll back profiles"
+
+# 7. Disconnect stops in-progress connecting attempts on both Wi-Fi and Ethernet
+printf 'connecting (need authentication)\n' >"$NET_STATE_DIR/wifi_state"
+: >"$NET_STATE_DIR/nmcli.log"
+wifi_cli disconnect wlan0 --json >/dev/null
+grep -q "device disconnect wlan0" "$NET_STATE_DIR/nmcli.log" || fail "wifi disconnect should stop in-progress connection attempts"
+printf 'connected\n' >"$NET_STATE_DIR/wifi_state"
+
+printf 'connecting (getting IP configuration)\n' >"$NET_STATE_DIR/eth0_state"
+: >"$NET_STATE_DIR/nmcli.log"
+eth_cli disconnect eth0 --json >/dev/null
+grep -q "device disconnect eth0" "$NET_STATE_DIR/nmcli.log" || fail "ethernet disconnect should stop in-progress connection attempts"
+printf 'connected\n' >"$NET_STATE_DIR/eth0_state"
+pass "wifi and ethernet disconnect stop in-progress connection attempts"
+
+# 8. Wi-Fi forget, password, band, radio toggle
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+TEST_OFFICE_CONFLICT=1 wifi_cli forget --ssid Office >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "forget --ssid Office must not match a profile named Office with SSID Office-5G" "got $status"
+grep -q "connection delete" "$NET_STATE_DIR/nmcli.log" && fail "forget --ssid must not delete unrelated profile"
+
+status=0
+wifi_cli band invalid >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "invalid wifi band should fail with exit 2" "got $status"
+
+: >"$NET_STATE_DIR/nmcli.log"
+out=$(wifi_cli forget Quattro --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "11111111-1111-1111-1111-111111111111", d
+PY
+grep -q "44444444-4444-4444-4444-444444444444" "$NET_STATE_DIR/nmcli.log" && fail "wifi forget touched an Ethernet profile"
+
+out=$(wifi_cli password --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["password"] == "super-secret-pass"
+PY
+out=$(wifi_cli band --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["current"] == "6"
+PY
+
+# Band pinning under wpa_supplicant vs iwd backend
+printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+: >"$NET_STATE_DIR/nmcli.log"
+: >"$NET_STATE_DIR/band_pin"
+TEST_IW_SSID=Quattro band_cli 5
+grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
+  fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
+status=0
+err=$(TEST_IW_SSID=Quattro band_cli 2.4 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"2.4GHz is not available on this network"* ]] ||
+  fail "wpa_supplicant backend rejects unavailable band" "status=$status err=$err"
+TEST_IW_SSID=Quattro band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
+
+iwd_cfg=$'[device]\nwifi.backend=iwd'
+stale_cfg=$'[device]\nwifi.backend=wpa_supplicant'
+out=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected band_cli)
+[[ $out == *$'band\t6'* && $out == *$'available\t6'* && $out != *'5'* && $out != *'2.4'* ]] ||
+  fail "iwd status reports only the active band without fabricating others" "$out"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$stale_cfg" band_cli 6 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "live iwd refuses pinning even when the config on disk says wpa_supplicant" "status=$status err=$err"
+grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
+  fail "iwd backend must not write 802-11-wireless.band when pinning is refused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "iwd backend reports unsupported backend instead of unavailable band" "status=$status err=$err"
+
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=connected TEST_NM_CONFIG="$iwd_cfg" wifi_cli band 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"not supported with NetworkManager's iwd backend"* ]] ||
+  fail "wifi CLI band propagates iwd backend error" "status=$status err=$err"
+
+printf 'a\n' >"$NET_STATE_DIR/band_pin"
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_IW_SSID=Quattro TEST_IWD_SCAN=1 TEST_IWD_BACKEND=denied TEST_NM_CONFIG="$iwd_cfg" band_cli auto
+[[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "iwd backend still allows band auto to clear a stale pin"
+
+# A running iwd owns the other adapter; the driver override uses wpa_supplicant here.
+per_dev_wpa=$'[device]\nwifi.backend=iwd\n\n[device-usb]\nmatch-device=driver:mt7921e\nwifi.backend=wpa_supplicant'
+TEST_IW_SSID=Quattro TEST_IWD_BACKEND=other TEST_NM_CONFIG="$per_dev_wpa" band_cli 5 ||
+  fail "wpa_supplicant can pin when iwd connects only on another interface"
+[[ $(<"$NET_STATE_DIR/band_pin") == "a" ]] || fail "wpa_supplicant saves the pin"
+TEST_IW_SSID=Quattro band_cli auto
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+err=$(TEST_IW_SSID=Quattro TEST_IWD_BACKEND=denied band_cli 5 2>&1) || status=$?
+(( status == 1 )) && [[ $err == *"could not determine the active Wi-Fi backend"* ]] ||
+  fail "unreadable iwd D-Bus state refuses to guess the backend" "status=$status err=$err"
+grep -q -E "connection (modify|up)" "$NET_STATE_DIR/nmcli.log" &&
+  fail "an unknown backend leaves the profile and connection alone"
+pass "band pinning uses live iwd state and preserves Auto"
+
+out=$(wifi_cli toggle --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["radio"] == "off"
+PY
+out=$(wifi_cli on --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["radio"] == "on"
+PY
+pass "wifi CLI forget, password, band, and radio toggle work cleanly"
+
+# 9. Ethernet status, static/dhcp, validation, profile isolation across adapters, forget
+out=$(eth_cli status --json)
+python3 - "$out" <<'PY'
+import json, sys
+e0, e1 = json.loads(sys.argv[1])["interfaces"]
+assert e0["device"] == "eth0" and e0["mac"] == "10:20:30:40:50:60" and e0["speed_mbps"] == 2500 and e0["default_route"] is True, e0
+assert e1["device"] == "eth1" and e1["carrier"] is False, e1
+PY
+pass "ethernet CLI status --json reports unescaped MAC, carrier, link speed, and default route"
+
+: >"$NET_STATE_DIR/nmcli.log"
+status=0
+eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 eth1 >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "ethernet static on eth1 without its own profile should fail" "got $status"
+grep -q "connection modify" "$NET_STATE_DIR/nmcli.log" &&
+  fail "ethernet static on eth1 must not modify eth0's saved profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "ethernet CLI refuses to overwrite another adapter's profile"
+
+: >"$NET_STATE_DIR/nmcli.log"
+out=$(eth_cli static 192.168.50.10/24 --gateway 192.168.50.1 --dns 1.1.1.1,9.9.9.9 eth0 --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["method"] == "manual" and d["address"] == "192.168.50.10/24" and d["dns"] == ["1.1.1.1", "9.9.9.9"], d
+PY
+for bad in \
+  "192.168.50.10 --gateway 192.168.50.1" \
+  "192.168.50.0/24 --gateway 192.168.50.1" \
+  "192.168.50.255/24 --gateway 192.168.50.1" \
+  "999.1.1.1/24 --gateway 192.168.50.1" \
+  "192.168.50.10/24 --gateway not-an-ip" \
+  "192.168.50.10/24 --gateway 192.168.50.1 --dns bad-dns"; do
+  status=0
+  # shellcheck disable=SC2086
+  eth_cli static $bad >/dev/null 2>&1 || status=$?
+  (( status == 2 )) || fail "ethernet static should reject invalid input ($bad) with exit 2" "got $status"
+done
+: >"$NET_STATE_DIR/nmcli.log"
+out=$(eth_cli dhcp eth0 --json)
+python3 - "$out" <<'PY'
+import json, sys
+assert json.loads(sys.argv[1])["method"] == "auto"
+PY
+grep -q "ipv4.dns" "$NET_STATE_DIR/nmcli.log" && fail "ethernet dhcp must preserve DNS provider settings"
+: >"$NET_STATE_DIR/nmcli.log"
+out=$(eth_cli forget Quattro --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-4444-4444-444444444444", d
+PY
+grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
+pass "ethernet CLI static, validation, dhcp, and forget work cleanly"

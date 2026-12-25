@@ -53,11 +53,15 @@ function parseActiveApSignal(raw) {
 // login page. Never execute or automatically open an untrusted Location header.
 var captivePortalUrl = "http://ping.omacom.io/nm-check.txt"
 
-function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled) {
+function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled, portalIface) {
   if (kind === "disconnected") return "none"
   // Ignore stale cached results when the operator has disabled probing.
   if (!checksEnabled) return "unknown"
   if (connectivity === states.Portal) return "portal"
+  // NetworkManager ranks Limited (3) above Portal (2), so on a multi-NIC host
+  // with another Limited link global connectivity stays Limited even while one
+  // link reports portal. Promote non-Full states when a link reports portal.
+  if (connectivity !== states.Full && portalIface) return "portal"
   // NetworkManager reports Limited for every fresh link until its first probe
   // answers, so it is only an outage once it has held.
   if (connectivity === states.Limited) return limitedSettled ? "limited" : "unknown"
@@ -421,35 +425,6 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
-// The password arrives on stdin and reaches nmcli through the scriptable
-// `connection edit` editor -- argv is world-readable in /proc, so the secret
-// must never be an argument (printf is a bash builtin, so no process spawns
-// with it either).
-//
-// Prefer an existing wpa-eap profile for the SSID so institutional CAT
-// installers (CA cert, anonymous identity, domain match) stay intact. Only
-// synthesize a minimal PEAP/MSCHAPv2 profile when none exists, and delete that
-// new UUID on failure — never delete a pre-existing profile.
-var enterpriseConnectScript =
-  "IFS= read -r pw; created=0; u=;" +
-  " while IFS=: read -r cand _type; do" +
-  "   [[ $_type == 802-11-wireless ]] || continue;" +
-  "   ssid=$(nmcli -e no -g 802-11-wireless.ssid connection show uuid \"$cand\" 2>/dev/null);" +
-  "   [[ $ssid == \"$1\" ]] || continue;" +
-  "   km=$(nmcli -g 802-11-wireless-security.key-mgmt connection show uuid \"$cand\" 2>/dev/null);" +
-  "   [[ $km == wpa-eap ]] || continue;" +
-  "   u=$cand; break;" +
-  " done < <(nmcli -t -f UUID,TYPE connection show 2>/dev/null);" +
-  " if [[ -z $u ]]; then" +
-  "   u=$(uuidgen); created=1;" +
-  "   nmcli connection add type wifi con-name \"$1\" ssid \"$1\" connection.uuid \"$u\"" +
-  "     wifi-sec.key-mgmt wpa-eap 802-1x.eap peap 802-1x.phase2-auth mschapv2" +
-  "     802-1x.identity \"$2\" 802-1x.auth-timeout 0 >/dev/null || exit 1;" +
-  " fi;" +
-  " printf 'set 802-1x.identity %s\\nset 802-1x.password %s\\nsave\\nquit\\n' \"$2\" \"$pw\" | nmcli connection edit uuid \"$u\" >/dev/null" +
-  " && nmcli connection up uuid \"$u\"" +
-  " || { (( created )) && nmcli connection delete uuid \"$u\" >/dev/null 2>&1; false; }"
-
 function networkFailureReason(reason, needsCredentials, reasons, tr, isEnterprise) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
@@ -509,7 +484,6 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
-    enterpriseConnectScript: enterpriseConnectScript,
     networkFailureReason: networkFailureReason,
     shouldRepromptPassphrase: shouldRepromptPassphrase
   }
