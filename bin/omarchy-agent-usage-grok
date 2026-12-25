@@ -30,6 +30,7 @@ from collectors import (  # noqa: E402
   HttpError,
   LimitsCache,
   account_entry,
+  account_key,
   base_record,
   cached_scan,
   emit,
@@ -173,12 +174,33 @@ def cached_local_stats(home, max_age):
   return cached_scan(AGENT_ID, [home], max_age, lambda: (local_stats(home), True))
 
 
-# One login per issuer in auth.json; the first is the CLI's own.
+XAI_ISSUER = "https://auth.x.ai"
+RESERVED_SCOPES = {"xai::api_key", "https://accounts.x.ai/sign-in"}
+
+
+def is_xai_login(scope, entry):
+  if entry.get("auth_mode") == "external":
+    return False
+  issuer = entry.get("oidc_issuer")
+  return issuer == XAI_ISSUER if issuer else scope.startswith(XAI_ISSUER + "::")
+
+
+# File order carries no meaning for xAI billing. Only usable xAI OIDC
+# entries can furnish its token; keep another provider's login for display.
 def login(home):
   auth = read_json(Path(home) / "auth.json")
   if not isinstance(auth, dict):
-    return {}
-  return next((v for v in auth.values() if isinstance(v, dict)), {})
+    return "", {}
+  candidates = [(scope, entry) for scope, entry in auth.items()
+                if isinstance(entry, dict) and isinstance(entry.get("key"), str) and entry["key"]
+                and scope not in RESERVED_SCOPES and entry.get("auth_mode") not in ("web_login", "api_key")]
+  xai = [item for item in candidates if is_xai_login(*item)]
+  if xai:
+    def freshest(item):
+      entry = item[1]
+      return parse_time(entry.get("expires_at")) or parse_time(entry.get("create_time")) or datetime.min.replace(tzinfo=timezone.utc)
+    return max(xai, key=freshest)
+  return candidates[0] if candidates else ("", {})
 
 
 def plan(home):
@@ -244,9 +266,8 @@ def monthly_limit(data):
   }
 
 
-def collect_limits(home, key, force):
+def collect_limits(scope, entry, force):
   result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
-  entry = login(home)
   token = str(entry.get("key") or "")
   if not token:
     result["usageStatusText"] = "Waiting for auth"
@@ -254,8 +275,15 @@ def collect_limits(home, key, force):
 
   # A kept window whose reset has passed starts over empty. Its next reset is
   # xAI's to say, so it stays unknown until a probe answers.
-  cache = LimitsCache(AGENT_ID, key)
+  user = re.sub(r"[^A-Za-z0-9_-]", "", str(entry.get("user_id") or ""))
+  cache = LimitsCache(AGENT_ID, user or f"{scope}:{account_key(token)}")
   fallback, result["fetchedAtMs"] = cache.kept()
+
+  if not is_xai_login(scope, entry):
+    result["limits"] = fallback
+    result["usageStatusText"] = "Grok limits unavailable"
+    result["authHelpText"] = "Grok is signed in through another provider, so xAI limits can't be asked with this sign-in. Local Grok stats are still shown."
+    return result
 
   expires = parse_time(entry.get("expires_at"))
   if expires and expires.timestamp() <= time.time():
@@ -338,19 +366,15 @@ def home_of(account):
   return Path(account.get("home") or (Path.home() / ".grok"))
 
 
-# Keyed by who the home is signed in as, so a home signed in to someone else
-# never shows the last one's numbers.
-def cache_key(home, fallback):
-  user = str(login(home).get("user_id") or "")
-  return re.sub(r"[^A-Za-z0-9_-]", "", user) or fallback
-
-
 def account_limits(account, force):
   home = home_of(account)
-  limits = collect_limits(home, cache_key(home, account["id"]), force)
-  email = str(login(home).get("email") or "")
-  extra = {"email": email} if email else {}
-  return account_entry(account, limits, plan(home), **extra)
+  scope, entry = login(home)
+  limits = collect_limits(scope, entry, force)
+  email = str(entry.get("email") or "")
+  user = str(entry.get("user_id") or "")
+  if not email and user and user == account.get("accountId"):
+    email = str(account.get("email") or "")
+  return account_entry(account, limits, plan(home), email=email)
 
 
 def main():
@@ -362,6 +386,7 @@ def main():
   registered = registered_accounts(AGENT_ID)
   accounts = [account_limits(account, args.force) for account in registered]
   current = next((a for a in accounts if a["active"]), None)
+  default_login = {}
   if current:
     tier = current["plan"]
     account_name = str(current.get("email") or "")
@@ -370,16 +395,16 @@ def main():
   else:
     home = default_home()
     tier = plan(home)
-    account_name = str(login(home).get("email") or "")
-    limits = collect_limits(home, cache_key(home, "main"), args.force)
+    scope, default_login = login(home)
+    account_name = str(default_login.get("email") or "")
+    limits = collect_limits(scope, default_login, args.force)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
 
   # With accounts registered, the primary is ~/.grok by definition.
   stats_home = Path.home() / ".grok" if accounts else default_home()
   stats = cached_local_stats(stats_home, scan_max_age(args.force, args.limits_only))
-  # In use here once someone signed in or ran a session; otherwise an empty
-  # record, which the panel skips.
-  in_use = bool(accounts) or bool(login(stats_home)) or stats["totalSessions"] > 0
+  # A cached plan also keeps the row visible while it waits for a new login.
+  in_use = bool(accounts or default_login or tier or stats["totalSessions"])
   # A missing sign-in is only news where Grok has been set up: a machine
   # with no Grok home at all says nothing.
   if not in_use and not stats_home.exists() and not limits["limits"]:

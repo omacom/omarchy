@@ -1696,6 +1696,8 @@ Panel {
       return Commons.I18n.t("agents.helpStartToSeeLimits").arg("Grok")
     case "Grok's saved sign-in expired. Start Grok to refresh it.":
       return Commons.I18n.t("agents.helpSignInExpired").arg("Grok")
+    case "Grok is signed in through another provider, so xAI limits can't be asked with this sign-in. Local Grok stats are still shown.": // i18n: ignore
+      return Commons.I18n.t("agents.helpGrokOtherProvider")
     case "Set FIREWORKS_API_KEY, run `firectl set-api-key`, or sign in to Fireworks in pi or opencode.":
       return Commons.I18n.t("agents.helpFireworksSignIn").arg("FIREWORKS_API_KEY").arg("`firectl set-api-key`")
     case "codex not found in PATH":
