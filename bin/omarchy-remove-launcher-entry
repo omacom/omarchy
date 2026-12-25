@@ -103,7 +103,13 @@ if package_name="$(pacman -Qqo -- "$desktop_file" 2>/dev/null | head -1)" && [[ 
 fi
 
 if omarchy-cmd-present flatpak && flatpak info -- "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
-  uninstall flatpak uninstall -y "${desktop_file_name%.desktop}"
+  # The copy this entry belongs to, as there can be one for you and one for
+  # everybody. The latter asks for the password like a package does.
+  if [[ $desktop_file != /var/lib/flatpak/* ]] && flatpak info --user "${desktop_file_name%.desktop}" >/dev/null 2>&1; then
+    uninstall flatpak uninstall --user -y "${desktop_file_name%.desktop}"
+  else
+    uninstall omarchy-sudo-prompt flatpak uninstall --system -y "${desktop_file_name%.desktop}"
+  fi
   exit 0
 fi
 

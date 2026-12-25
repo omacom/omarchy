@@ -13,12 +13,15 @@ installer_ran=false
 [[ -e /etc/modules-load.d/xpadneo.conf ]] || omarchy-pkg-present xpadneo-dkms && installer_ran=true
 
 cleanup="rm -f /etc/modules-load.d/xpadneo.conf"
-legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
-if $installer_ran && [[ -f $legacy_blacklist && $(<"$legacy_blacklist") == "blacklist xpad" ]]; then
-  cleanup+=" $legacy_blacklist"
+if $installer_ran; then
+  # Only root may be able to read it, as the installer wrote it with sudo.
+  legacy_blacklist=/etc/modprobe.d/blacklist-xpad.conf
+  cleanup+="
+if [[ \$(cat $legacy_blacklist 2>/dev/null) == 'blacklist xpad' ]]; then rm -f $legacy_blacklist; fi"
 fi
 
 omarchy-pkg-drop --after "$cleanup" xpadneo linux-omarchy-xpadneo linux-omarchy-eevdf-xpadneo linux-omarchy-muqss-xpadneo xpadneo-dkms
 
 echo ""
-echo "Xbox controller Bluetooth support removed. Reboot to fully unload xpadneo."
+echo "Xbox controller Bluetooth support removed."
+echo "Note: $(omarchy-i18n remove.rebootXbox)"

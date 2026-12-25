@@ -73,6 +73,21 @@ assertEqual(
   'promptProgram preserves raw newlines so requester matching stays exact'
 )
 
+const exec = 'org.freedesktop.policykit.exec'
+const command = "/usr/bin/bash -c echo 'a b'"
+for (const translated of [
+  `Hitelesítés szükséges a(z) „${command}” futtatásához rendszergazdaként`,
+  `Legitimierung ist erforderlich, um »${command}« als Superuser auszuführen`,
+  `Der kræves autentifikation for at køre \`${command}' som superbrugeren`,
+  `Autentificacion requerida per executar « ${command} » coma superutilizaire`,
+  `Pro spuštění „${command}“ pod účtem správce je vyžadováno ověření`,
+  `必須先核對身份才能以超級使用者執行「${command}」`,
+  `需要授权：作为超级用户身份运行 "${command}" `
+]) {
+  assertEqual(polkit.promptProgram(polkit.promptMessage(translated, exec)), command, 'a translated pkexec prompt still names its command')
+  assertEqual(polkit.promptMessage(translated, 'org.example.other'), translated, 'only pkexec prompts are read as commands')
+}
+
 // A command that knows what its pkexec is for labels the prompt for that
 // program once, within its minute; any other prompt keeps its own.
 const pacman = "Authentication is needed to run `/usr/bin/pacman' as the super user"

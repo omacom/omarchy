@@ -6,8 +6,7 @@
 set -e
 
 echo "Removing Hex dictation..."
-systemctl --user disable --now hex.service 2>/dev/null || true
-omarchy-pkg-drop hex-bin
+omarchy-pkg-drop --as-user "systemctl --user disable --now hex.service 2>/dev/null || true" hex-bin
 systemctl --user daemon-reload
 
 # Hex's settings, history, and downloaded models stay in ~/.local/share/hex.

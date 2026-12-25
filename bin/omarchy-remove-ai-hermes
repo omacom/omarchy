@@ -142,31 +142,37 @@ hermes_holders check
 # when its home sits under ~/.hermes. A unit that will not stop aborts the
 # removal: dropping the package would strand a live gateway on deleted code
 # with no way to restart it cleanly.
-for unit_file in "$unit_dir"/hermes-gateway*.service; do
-  [[ -f $unit_file ]] || continue
-  grep '^ExecStart=' "$unit_file" | grep -qF "$HOME/.hermes/hermes-agent/" || continue
-  unit=${unit_file##*/}
-  if systemctl --user disable --now "$unit" 2>/dev/null || unit_stopped "$unit"; then
-    # .bak is what `gateway install --force` leaves behind when it rewrites a
-    # unit, so it goes with the unit.
-    rm -f "$unit_file" "$unit_file.bak" "$unit_dir/default.target.wants/$unit"
-    systemctl --user daemon-reload 2>/dev/null || true
-    # A unit that had been failing stays listed as "not-found failed" after
-    # its file is gone until its failed state is reset.
-    systemctl --user reset-failed "$unit" 2>/dev/null || true
-  else
-    echo "Could not stop $unit; Hermes was not removed." >&2
-    exit 1
-  fi
-done
+# Dropping the package runs this once the password is given, so dismissing the
+# dialog leaves the gateway and the app alone.
+if [[ ${1:-} == "--services" ]]; then
+  for unit_file in "$unit_dir"/hermes-gateway*.service; do
+    [[ -f $unit_file ]] || continue
+    grep '^ExecStart=' "$unit_file" | grep -qF "$HOME/.hermes/hermes-agent/" || continue
+    unit=${unit_file##*/}
+    if systemctl --user disable --now "$unit" 2>/dev/null || unit_stopped "$unit"; then
+      # .bak is what `gateway install --force` leaves behind when it rewrites a
+      # unit, so it goes with the unit.
+      rm -f "$unit_file" "$unit_file.bak" "$unit_dir/default.target.wants/$unit"
+      systemctl --user daemon-reload 2>/dev/null || true
+      # A unit that had been failing stays listed as "not-found failed" after
+      # its file is gone until its failed state is reset.
+      systemctl --user reset-failed "$unit" 2>/dev/null || true
+    else
+      echo "Could not stop $unit; Hermes was not removed." >&2
+      exit 1
+    fi
+  done
 
-# The installer leaves a unit waiting to hand the app the Omarchy theme; it
-# runs Hermes itself to do so, so it is stopped before the sweep reaches it.
-systemctl --user stop omarchy-hermes-theme.service 2>/dev/null || true
+  # The installer leaves a unit waiting to hand the app the Omarchy theme; it
+  # runs Hermes itself to do so, so it is stopped before the sweep reaches it.
+  systemctl --user stop omarchy-hermes-theme.service 2>/dev/null || true
+  hermes_holders stop
+  exit 0
+fi
 
 echo "Removing Hermes Desktop..."
-hermes_holders stop
-omarchy-pkg-drop hermes-desktop
+self=$(realpath "$0")
+omarchy-pkg-drop --as-user "${self@Q} --services" hermes-desktop
 
 # Upstream's installer writes this when the runtime under ~/.hermes has landed,
 # whether Omarchy ran it for the app or the app's own first launch did, and it

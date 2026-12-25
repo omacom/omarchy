@@ -21,6 +21,15 @@ function fingerprintConfiguredFromPamConfig(raw) {
 // line can hold quotes of its own, so it runs to the last one before " as".
 var pkexecPrompt = /^Authentication is (?:needed|required) to run [`']([\s\S]+)[`'] as (?:the super user|user )/i
 
+// polkit translates pkexec's prompt, which leaves only the command line and the
+// quotes around it to go by. Put back in English, everything here reads it.
+function promptMessage(message, actionId) {
+  var text = String(message || "")
+  if (actionId !== "org.freedesktop.policykit.exec" || pkexecPrompt.test(text)) return text
+  var match = text.match(/[`'"\u201c\u201d\u201e\u00ab\u00bb\u300c]\s?(\/[\s\S]*?)\s?[`'"\u201c\u201d\u00ab\u00bb\u300d][^`'"\u201c\u201d\u00ab\u00bb\u300d]*$/)
+  return match ? "Authentication is needed to run `" + match[1] + "' as the super user" : text
+}
+
 // The program a pkexec prompt asks to run, as its message names it; empty for
 // any other prompt.
 function promptProgram(message) {
@@ -107,6 +116,7 @@ if (typeof module !== "undefined") {
     fingerprintConfiguredFromPamConfig: fingerprintConfiguredFromPamConfig,
     singleLine: singleLine,
     authorizationLabel: authorizationLabel,
+    promptMessage: promptMessage,
     promptProgram: promptProgram,
     expectedLabel: expectedLabel,
     parseRequester: parseRequester

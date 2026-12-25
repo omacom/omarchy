@@ -7,9 +7,6 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-# Without a desktop, a removal with no terminal asks with sudo.
-unset WAYLAND_DISPLAY
-
 mock_path="$test_tmp/pkg-drop-bin"
 mkdir -p "$mock_path"
 
@@ -58,24 +55,55 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
-# With a desktop and no terminal, one dialog covers the removal and its cleanup.
+for args in "--before" "--before : --after" "--nonsense x"; do
+  if PATH="$mock_path:$PATH" timeout 5 "$ROOT/bin/omarchy-pkg-drop" $args >/dev/null 2>&1; then
+    fail "an option without its command is refused" "$args"
+  elif (( $? == 124 )); then
+    fail "an option without its command is refused" "$args hung"
+  fi
+done
+pass "an option without its command is refused"
+
+# A removal from the menu asks in one dialog, which covers its cleanup.
 mkdir "$test_tmp/dialog-bin"
-printf '#!/bin/bash\necho asked >>"$TEST_TMP/asked"\nexec "$@"\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\necho asked >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\nexec "$@"\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\necho sudo >>"$TEST_TMP/asked"\nexec "$@"\n' >"$test_tmp/dialog-bin/sudo"
+printf '#!/bin/bash\n[[ $1 == "-u" && $3 == "--" ]] && exec "${@:4}"\n' >"$test_tmp/dialog-bin/runuser"
 printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app || echo "pacman $*" >>"$TEST_TMP/order"\n' >"$test_tmp/dialog-bin/pacman"
 printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
 chmod +x "$test_tmp/dialog-bin"/*
-if (( EUID != 0 )); then
-  WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-drop" \
-    --before 'echo before >>"$TEST_TMP/order"' --after 'echo after >>"$TEST_TMP/order"' app gone </dev/null
-  [[ $(<"$test_tmp/asked") == asked && $(<"$test_tmp/order") == $'before\npacman -Rns --noconfirm app\nafter' ]] ||
+export TEST_TMP="$test_tmp"
+drop() {
+  rm -f "$test_tmp"/{asked,order,expected}
+  WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-pkg-drop" "$@" </dev/null
+}
+hooks=(--as-user 'echo "user $HOME" >>"$TEST_TMP/order"' --before 'echo before >>"$TEST_TMP/order"' --after 'echo after >>"$TEST_TMP/order"')
+if (( EUID == 0 )); then
+  skip "running as root, where a removal asks for no password"
+else
+  OMARCHY_SUDO_REASON="Uninstall App" drop "${hooks[@]}" app gone
+  [[ $(<"$test_tmp/asked") == asked && $(<"$test_tmp/order") == "user $HOME"$'\nbefore\npacman -Rns --noconfirm app\nafter' ]] ||
     fail "one password covers a removal and its cleanup" "$(<"$test_tmp/order")"
   pass "one password covers a removal and its cleanup"
 
-  OMARCHY_SUDO_REASON="Uninstall App" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
-    "$ROOT/bin/omarchy-pkg-drop" app </dev/null
+  OMARCHY_SUDO_REASON="Uninstall App" drop app
   [[ $(<"$test_tmp/expected") == "$test_tmp/dialog-bin/pacman -Rns --noconfirm app"$'\nUninstall App' ]] ||
     fail "the password dialog is told what it's for" "$(<"$test_tmp/expected")"
   pass "the password dialog is told what it's for"
+
+  rc=0
+  DISMISS=1 OMARCHY_SUDO_REASON="Uninstall App" drop "${hooks[@]}" app || rc=$?
+  [[ $rc == 126 && ! -e $test_tmp/order ]] || fail "a dismissed dialog runs none of a removal" "exit $rc"
+  pass "a dismissed dialog runs none of a removal"
+
+  rc=0
+  OMARCHY_SUDO_REASON="Uninstall App" drop --as-user "exit 3" app || rc=$?
+  [[ $rc == 3 && ! -e $test_tmp/order ]] || fail "a step that fails stops the removal" "exit $rc"
+  pass "a step that fails stops the removal"
+
+  drop app
+  [[ $(<"$test_tmp/asked") == sudo ]] || fail "a removal with redirected input keeps sudo" "$(<"$test_tmp/asked")"
+  pass "a removal with redirected input keeps sudo"
 fi
 
 # The menu's removals say how they went once, and nothing when dismissed.
@@ -95,14 +123,21 @@ pass "a removal says how much space it returned"
 rm "$test_tmp/cards"
 rm -r "$db/kept-1.0-1"
 remove_app "My App" true
-! remove_app "My App" bash -c 'exit 126' || fail "a dismissed removal keeps its status"
-! remove_app "My App" bash -c 'echo no; echo why; exit 1' || fail "a failed removal keeps its status"
+rc=0
+remove_app "My App" bash -c 'exit 126' || rc=$?
+[[ $rc == 126 ]] || fail "a dismissed removal keeps its status" "$rc"
+rc=0
+remove_app "My App" bash -c 'echo no; echo why; exit 7' || rc=$?
+[[ $rc == 7 ]] || fail "a failed removal keeps its status" "$rc"
 ! remove_app "My App" bash -c "echo \":: removing app breaks dependency 'app' required by other\"; exit 1" || fail "a blocked removal keeps its status"
 [[ $(tail -n 1 "$test_tmp/cards") == *"--body-text remove.neededBy other" ]] || fail "a blocked removal names what needs the app" "$(<"$test_tmp/cards")"
 sed -i '$d' "$test_tmp/cards"
-[[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == *"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == *"remove.failed My App --body-text why" ]] ||
+[[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == "-u low "*"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == "-u critical "*"remove.failed My App --body-text why" ]] ||
   fail "a removal sends one notification" "$(<"$test_tmp/cards")"
 pass "a removal sends one notification, and none when dismissed"
+remove_app "My App" bash -c 'echo gone; echo "Note: Restart to finish"'
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text Restart to finish" ]] || fail "a removal passes on what is left to do" "$(<"$test_tmp/cards")"
+pass "a removal passes on what is left to do"
 
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages

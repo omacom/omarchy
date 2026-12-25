@@ -26,6 +26,7 @@ status=$?
 if (( status == 0 )); then
   # The dependencies that went along count too. A web app has no package, so there is no size to give.
   body=()
+  urgency=low
   size_after=$(installed_size)
   returned=$(( ${size_before:-0} - ${size_after:-0} ))
   if (( returned >= 100000 )); then
@@ -36,13 +37,19 @@ if (( status == 0 )); then
     }')
     body=(--body-text "$(omarchy-i18n remove.returned "$value" "$unit")")
   fi
-  omarchy-notification-send -g 󰭌 "$(omarchy-i18n remove.done "$name")" "${body[@]}"
+  # A remover's last word, for what is left for you to do, matters more.
+  last=$(tail -n 1 <<<"$output")
+  if [[ $last == "Note: "* ]]; then
+    body=(--body-text "${last#Note: }")
+    urgency=normal
+  fi
+  omarchy-notification-send -u "$urgency" -g 󰭌 "$(omarchy-i18n remove.done "$name")" "${body[@]}"
 elif (( status != 126 )); then # 126 is a dismissed password dialog
   reason=$(tail -n 1 <<<"$output")
   if [[ $reason =~ "breaks dependency".*"required by "(.+)$ ]]; then
     reason=$(omarchy-i18n remove.neededBy "${BASH_REMATCH[1]}")
   fi
-  omarchy-notification-send -g 󰀦 "$(omarchy-i18n remove.failed "$name")" --body-text "$reason"
+  omarchy-notification-send -u critical -g 󰀦 "$(omarchy-i18n remove.failed "$name")" --body-text "$reason"
 fi
 
 exit $status

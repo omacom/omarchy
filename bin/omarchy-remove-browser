@@ -42,19 +42,15 @@ edge)
   ;;
 brave)
   echo "Removing Brave..."
-  # Both read the same policies.
-  policies=""
-  omarchy-pkg-missing brave-origin-bin && policies="rm -rf /etc/brave"
-  omarchy-pkg-drop --after "$policies" brave-bin || exit
+  # Both read the same policies, so they stay for as long as either does.
+  omarchy-pkg-drop --after "pacman -Q brave-origin-bin &>/dev/null || rm -rf /etc/brave" brave-bin || exit
   set_fallback_default_browser brave-browser.desktop
   rm -f ~/.config/brave-flags.conf
   ;;
 brave-origin)
   echo "Removing Brave Origin..."
-  # Both read the same policies.
-  policies=""
-  omarchy-pkg-missing brave-bin && policies="rm -rf /etc/brave"
-  omarchy-pkg-drop --after "$policies" brave-origin-bin || exit
+  # Both read the same policies, so they stay for as long as either does.
+  omarchy-pkg-drop --after "pacman -Q brave-bin &>/dev/null || rm -rf /etc/brave" brave-origin-bin || exit
   set_fallback_default_browser brave-origin.desktop
   rm -f ~/.config/brave-origin-flags.conf
   ;;

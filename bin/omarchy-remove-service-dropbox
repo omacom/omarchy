@@ -5,12 +5,9 @@
 
 echo "Removing Dropbox..."
 dropbox-cli stop 2>/dev/null || true
-# Other tray apps need libappindicator too, and naming a required package fails the whole removal
-packages=(dropbox dropbox-cli python-gpgme nautilus-dropbox)
-if [[ -z $(LC_ALL=C pacman -Qi libappindicator 2>/dev/null | sed -n 's/^Required By *: //p' | tr -s ' ' '\n' | grep -vxE 'None|dropbox|') ]]; then
-  packages+=(libappindicator)
-fi
-omarchy-pkg-drop "${packages[@]}" || exit
+# Other tray apps use libappindicator too, so it only goes when none is left
+omarchy-pkg-drop --after "if pacman -Qqt libappindicator &>/dev/null; then pacman -Rns --noconfirm libappindicator; fi" \
+  dropbox dropbox-cli python-gpgme nautilus-dropbox || exit
 omarchy-plugin-disable omarchy.dropbox
 
 echo ""

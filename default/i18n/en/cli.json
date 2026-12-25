@@ -374,6 +374,7 @@
   "remove.failed": "%1 wasn't uninstalled",
   "remove.neededBy": "%1 needs it",
   "remove.reason": "Uninstall %1",
+  "remove.rebootXbox": "Restart to finish removing the Xbox driver",
   "remove.returned": "Returned %1 %2 of usable space",
   "reset.confirmPassphrase": "Confirm your disk encryption passphrase to authorize the re-key.",
   "reset.eraseAccounts": "All user accounts and everything in /home",

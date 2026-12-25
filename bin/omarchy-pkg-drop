@@ -1,29 +1,44 @@
 #!/bin/bash
 
 # omarchy:summary=Remove all the named packages from the system if they're installed (otherwise ignore).
-# omarchy:args=[--before <root-command>] [--after <root-command>] <packages...>
+# omarchy:args=[--as-user <command>] [--before <root-command>] [--after <root-command>] <packages...>
 # omarchy:requires-sudo=true
 
 # --before and --after run as root around the removal, so an app that needs more
-# than its packages taken out still asks for the password once.
+# than its packages taken out still asks for the password once. --as-user runs as
+# you ahead of them, for what has to happen while the app is still installed but
+# not until the password is given. Any of them failing stops the removal.
+as_user=""
 before=""
 after=""
-while [[ ${1:-} == "--before" || ${1:-} == "--after" ]]; do
-  if [[ $1 == "--before" ]]; then
-    before=$2
-  else
-    after=$2
-  fi
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --as-user | --before | --after)
+      if (( $# < 2 )); then
+        echo "$1 needs a command" >&2
+        exit 1
+      fi
+      ;;&
+    --as-user) as_user=$2 ;;
+    --before) before=$2 ;;
+    --after) after=$2 ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
   shift 2
 done
 
+# omarchy-remove-app has no terminal and says what its dialog is for. Anything
+# else keeps sudo, with its cached password and passwordless grants.
 as_root() {
   if (( EUID == 0 )); then
     "$@"
-  elif [[ -t 0 ]]; then
-    sudo "$@"
-  else
+  elif [[ -n ${OMARCHY_SUDO_REASON:-} ]]; then
     omarchy-sudo-prompt "$@"
+  else
+    sudo "$@"
   fi
 }
 
@@ -48,6 +63,21 @@ for pkg in "$@"; do
     selected[$pkg]=1
   fi
 done
+
+if (( ${#installed[@]} == 0 )) && [[ -n $as_user ]]; then
+  bash -c "$as_user" || exit
+  as_user=""
+fi
+
+if [[ -n $as_user ]]; then
+  # Root's own environment has none of the session the command belongs to.
+  session=()
+  for name in HOME USER PATH LANG OMARCHY_PATH XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS WAYLAND_DISPLAY \
+    HYPRLAND_INSTANCE_SIGNATURE XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME; do
+    [[ -n ${!name:-} ]] && session+=("$name=${!name}")
+  done
+  before="runuser -u $(id -un) -- env ${session[*]@Q} bash -c ${as_user@Q}"$'\n'"$before"
+fi
 
 if [[ -n $before || -n $after ]]; then
   remove=""
