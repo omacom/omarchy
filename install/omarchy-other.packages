@@ -10,6 +10,7 @@ libva-nvidia-driver
 libvpl
 vpl-gpu-rt
 vulkan-intel
+vulkan-nouveau
 vulkan-radeon
 amdsmi
 rocminfo
