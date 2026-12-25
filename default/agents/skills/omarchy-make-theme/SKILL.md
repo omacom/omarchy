@@ -1,7 +1,7 @@
 ---
 name: omarchy-make-theme
 description: >
-  Make a new Omarchy theme from a look, mood, or inspiration: a colors.toml palette that every app's colors are generated from, and two to four wallpapers downloaded (never drawn), in ~/.config/omarchy/themes/<slug>/, checked with omarchy agent look theme and then applied. Also covers what a theme shared as a git repo may ship. Use when asked to make, create, or design a theme or color scheme. Switching to, tweaking, or forking an existing theme, backgrounds for one, and fonts belong to the omarchy skill. Triggers: make a theme, new theme, custom theme, color scheme, palette, theme inspired by, publish a theme.
+  Make a new Omarchy theme from a look, mood, or inspiration: a colors.toml palette that every app's colors are generated from, and two to four wallpapers downloaded (never drawn), in ~/.config/omarchy/themes/{slug}/, checked with omarchy agent look theme and then applied. Also covers what a theme shared as a git repo may ship. Use when asked to make, create, or design a theme or color scheme. Switching to, tweaking, or forking an existing theme, backgrounds for one, and fonts belong to the omarchy skill. Triggers: make a theme, new theme, custom theme, color scheme, palette, theme inspired by, publish a theme.
 ---
 
 # Making an Omarchy Theme
