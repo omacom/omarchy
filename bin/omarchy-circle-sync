@@ -359,14 +359,29 @@ cmd_status() {
       peers: [.peers | to_entries[] |
         (.value.shared.sync | strings // "") as $id |
         ($conn.connections[$id].connected == true) as $connected |
-        {name: .key, connected: $connected, status: (if $connected then "connected" else "not connected" end)}]
+        {name: .key, connected: $connected}]
     }
   ' <<<"$config")
 
   if [[ ${1:-} == "--json" ]]; then
-    printf '%s\n' "$status"
+    # For the panel, which shows it in the user's language.
+    local summary
+    summary=$(jq -r .summary <<<"$status")
+    case "$summary" in
+    "no other machines") summary=$(omarchy-i18n circle.syncAlone) ;;
+    "needs setup") summary=$(omarchy-i18n circle.syncNeedsSetup) ;;
+    "not running") summary=$(omarchy-i18n circle.syncNotRunning) ;;
+    "can't read"*) summary=$(omarchy-i18n circle.syncUnreadable) ;;
+    "starting…") summary=$(omarchy-i18n circle.syncStarting) ;;
+    "scanning…") summary=$(omarchy-i18n circle.syncScanning) ;;
+    *" pending") summary=$(omarchy-i18n --count "${summary%%[^0-9]*}" circle.syncPending "${summary%%[^0-9]*}") ;;
+    "no machines connected") summary=$(omarchy-i18n circle.syncNotConnected) ;;
+    "up to date") summary=$(omarchy-i18n circle.syncUpToDate) ;;
+    *) summary=$(omarchy-i18n circle.syncBusy) ;;
+    esac
+    jq --arg summary "$summary" '.summary = $summary' <<<"$status"
   else
-    jq -r '"~/Circle: \(.summary)", (.peers[] | "  \(.name): \(.status)")' <<<"$status"
+    jq -r '"~/Circle: \(.summary)", (.peers[] | "  \(.name): \(if .connected then "connected" else "not connected" end)")' <<<"$status"
   fi
 }
 

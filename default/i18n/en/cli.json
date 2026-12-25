@@ -702,5 +702,18 @@
   "windowsVm.usernameHeader": "Enter Windows username:",
   "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
   "circle.syncSetupTitle": "Set up ~/Circle",
-  "circle.syncSetupBody": "Click to install Syncthing and open its port, so this folder syncs with your other machines"
+  "circle.syncSetupBody": "Click to install Syncthing and open its port, so this folder syncs with your other machines",
+  "circle.syncAlone": "no other machines",
+  "circle.syncNeedsSetup": "needs setup",
+  "circle.syncNotRunning": "not running",
+  "circle.syncUnreadable": "can't read ~/Circle",
+  "circle.syncStarting": "starting…",
+  "circle.syncScanning": "scanning…",
+  "circle.syncPending": {
+    "one": "%1 pending",
+    "other": "%1 pending"
+  },
+  "circle.syncNotConnected": "no machines connected",
+  "circle.syncUpToDate": "up to date",
+  "circle.syncBusy": "syncing…"
 }

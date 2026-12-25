@@ -169,6 +169,7 @@ shares() { # name, host key, updated_at, Syncthing ID, more fields
       shared: (if $id == "" then {} else {sync: $id} end)} + $more]}' | run_circle refresh --merge
 }
 
+text() { jq -r --arg key "circle.$1" --arg n "${2:-}" '.[$key] | (.other? // .) | sub("%1"; $n)' "$ROOT/default/i18n/en/cli.json"; }
 run_circle sync reconcile
 ! run_circle sync setup 2>/dev/null || fail "a machine on its own can't be set up"
 [[ ! -e $st_cfg && ! -e $HOME/Circle && ! -e $test_dir/asked.log && ! -e $test_dir/sudo.log && ! -e $test_dir/systemctl.log ]] ||
@@ -183,7 +184,7 @@ run_circle refresh >/dev/null
 run_circle refresh >/dev/null
 [[ $(grep -c "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log") == "1" ]] || fail "the first machine asks for the password once" "$(<"$test_dir/asked.log")"
 [[ ! -e $test_dir/sudo.log && ! -e $test_dir/running ]] || fail "nothing is installed or opened before that"
-[[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "status says it needs setup"
+[[ $(run_circle sync status --json | jq -r .summary) == "$(text syncNeedsSetup)" ]] || fail "status says it needs setup"
 touch "$test_dir/sudo-free"
 run_circle refresh >/dev/null
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "it sets itself up once that no longer takes a password"
@@ -265,11 +266,11 @@ touch "$test_dir/restart-fails"
 run_circle remove dual-box >/dev/null 2>&1
 [[ ! -e $test_dir/running ]] || fail "Syncthing stops when it can't restart without a removed machine"
 ! run_circle sync reconcile 2>/dev/null || fail "reconcile reports that Syncthing won't start"
-[[ $(run_circle sync status --json | jq -c '[.error, .summary]') == '[true,"not running"]' ]] || fail "status says Syncthing isn't running"
+[[ $(run_circle sync status --json | jq -r '"\(.error) \(.summary)"') == "true $(text syncNotRunning)" ]] || fail "status says Syncthing isn't running"
 rm "$test_dir/restart-fails"
 run_circle refresh >/dev/null
 [[ -e $test_dir/running ]] || fail "the next refresh starts Syncthing again"
-[[ $(run_circle sync status --json | jq -r .summary) == "starting…" ]] || fail "status doesn't say up to date before Syncthing has answered"
+[[ $(run_circle sync status --json | jq -r .summary) == "$(text syncStarting)" ]] || fail "status doesn't say up to date before Syncthing has answered"
 pass "a removed machine can't stay connected"
 
 touch "$test_dir/identity-fails"
@@ -289,9 +290,9 @@ esac
 STUB
 chmod +x "$test_dir/bin/curl"
 sed -i 's/"needTotalItems":2/"needTotalItems":0/; s/"connected":true/"connected":false/' "$test_dir/bin/curl"
-[[ $(run_circle sync status --json | jq -r .summary) == "no machines connected" ]] || fail "it doesn't say up to date with nobody to compare with"
+[[ $(run_circle sync status --json | jq -r .summary) == "$(text syncNotConnected)" ]] || fail "it doesn't say up to date with nobody to compare with"
 sed -i 's/"needTotalItems":0/"needTotalItems":2/; s/"connected":false/"connected":true/' "$test_dir/bin/curl"
-run_circle sync status --json | jq -e '.summary == "2 pending" and .peers[0].status == "connected"' >/dev/null ||
+run_circle sync status --json | jq -e --arg pending "$(text syncPending 2)" '.summary == $pending and .peers[0].connected' >/dev/null ||
   fail "a connection doesn't mean both folders are up to date"
 pass "peer status reports the connection separately from pending files"
 
@@ -336,7 +337,7 @@ run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
 touch "$test_dir/ufw-fails"
 ! run_circle sync setup >/dev/null 2>&1 || fail "setup reports a partial firewall change"
-[[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "partial setup must be retried"
+[[ $(run_circle sync status --json | jq -r .summary) == "$(text syncNeedsSetup)" ]] || fail "partial setup must be retried"
 rm "$test_dir/ufw-fails"
 : >"$test_dir/sudo.log"
 run_circle remove nyc-a2 >/dev/null 2>&1
