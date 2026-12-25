@@ -17,6 +17,8 @@ hl.config({
     resize_on_border = true,
     extend_border_grab_area = 8,
     hover_icon_on_border = true,
+    -- Keep tearing off: async page flips fail with EINVAL on Intel i915 with
+    -- fullscreen VRR, freezing fullscreen games until you switch workspaces.
     allow_tearing = false,
     layout = "dwindle",
   },
@@ -90,6 +92,27 @@ hl.animation({ leaf = "layersOut", enabled = true, speed = 1.2, bezier = "linear
 hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.43, bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.11, bezier = "almostLinear" })
 hl.animation({ leaf = "workspaces", enabled = false })
+-- Off so a monitor's first frames aren't zoomed in over the boot splash's last
+-- one, which startup can hold on screen (below), and so off on hotplug too.
+hl.animation({ leaf = "monitorAdded", enabled = false })
+
+-- A monitor that took over the boot splash's last frame keeps it on screen
+-- until the startup cover (shell/startup-cover.qml) is opaque, for 5 seconds
+-- at most, instead of Hyprland's first frames ("The handoff to the desktop" in
+-- docs/boot-splash.md). A running Hyprland an update reloads can predate the
+-- option.
+if hl.get_config("misc.startup_hold_layer") ~= nil then
+  local hold_layer = (o and o.boot_locked and o.boot_locked())
+    and "overlay:omarchy-splash"
+    or "overlay:omarchy-background"
+  hl.config({ misc = { startup_hold_layer = hold_layer } })
+end
+
+-- Nor does Hyprland's own cursor show over that frame or the cover: none until
+-- the client under the pointer sets one or the pointer moves.
+if hl.get_config("cursor.hide_at_startup") ~= nil then
+  hl.config({ cursor = { hide_at_startup = true } })
+end
 
 hl.config({
   dwindle = {
@@ -114,16 +137,27 @@ hl.config({
     anr_missed_pings = 3,
     on_focus_under_fullscreen = 1,
     initial_workspace_tracking = 0,
+    -- Keep VRR off: fullscreen VRR blanked some Intel and AMD displays on every
+    -- fullscreen toggle and bounced fullscreen video back out.
+    vrr = 0,
     -- Let a fresh shell re-acquire the session lock after the lock client
     -- died, so omarchy-restart-shell can recover the LOCK failsafe.
     allow_session_lock_restore = true,
     -- Don't chime on every terminal BEL (tab-completion misses, TUI alerts).
-    bell_sound = "none",
+    -- During an upgrade the running compositor can predate this option.
+    bell_sound = hl.get_config("misc.bell_sound") ~= nil and "none" or nil,
+    -- Omarchy's session manager supervises Hyprland directly under systemd
+    -- instead of wrapping it with start-hyprland.
+    disable_watchdog_warning = hl.get_config("misc.disable_watchdog_warning") ~= nil and true or nil,
   },
 
   cursor = {
     hide_on_key_press = true,
     warp_on_change_workspace = 1,
+    -- Omarchy configures cursor sizes via XCURSOR_SIZE/HYPRCURSOR_SIZE; syncing
+    -- with GSettings synchronously D-Bus-activates gvfsd, gvfsd-fuse and
+    -- dconf-service during Hyprland startup.
+    sync_gsettings_theme = false,
   },
 
   render = {
