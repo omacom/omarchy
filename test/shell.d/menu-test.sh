@@ -827,3 +827,9 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+require_quickshell "menu label marquee runtime test"
+
+qml_fixture_scratch
+trap 'qml_fixture_cleanup; rm -rf "$select_tmp"' EXIT
+run_qml_fixture menu-marquee "a cut-off menu label scrolls to its end under the cursor and rests when the cursor leaves or the menu closes" Ui Commons
