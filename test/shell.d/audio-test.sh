@@ -199,46 +199,47 @@ JS
 run_node_test <<'JS'
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
-// The pactl default name (#24541): the server's current truth, read on every
-// sink or card event, so a switch the shell never got an event for still moves
-// the keys onto the new output.
 assertEqual(nodes.parseDefaultSinkName('{"default_sink_name": "bluez_output.AA_BB_CC_DD_EE_FF.1", "server_string": "PulseAudio (on PipeWire 1.6.12)"}'), 'bluez_output.AA_BB_CC_DD_EE_FF.1', 'the pactl default name parses from info output')
 for (const text of ['', 'not json', '[]', 'null', '{"default_sink_name": 5}', '{"default_sink_name": null}', '{"server_string": "x"}'])
   assertEqual(nodes.parseDefaultSinkName(text), '', 'a missing or malformed default name parses empty: ' + JSON.stringify(text))
 
-const builtIn = { name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', audio: {} }
-const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', audio: {} }
-const dsp = { name: 'omarchy_speaker_tuning', audio: {} }
-const deviceList = [builtIn, earbuds, dsp]
-
-// A stale cache must not keep the keys on the old output (#24541): the fresh
-// pactl default wins over the cached sink.
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, freshDefaultName: earbuds.name, cachedSink: builtIn }), earbuds, 'a fresh pactl default beats a stale cached sink')
-// A DSP or unknown default is not a volume target: the script resolves it.
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, freshDefaultName: dsp.name, cachedSink: builtIn }), null, 'a DSP default falls back to the script')
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, freshDefaultName: 'bluez_output.GONE.1', cachedSink: builtIn }), null, 'a default whose node is gone falls back to the script')
-// With no fresh read, the cached hardware sink still works as before.
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, freshDefaultName: '', cachedSink: earbuds }), earbuds, 'without a fresh read the cached hardware sink is the target')
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, freshDefaultName: '', cachedSink: null }), null, 'without a fresh read and no cache there is no target')
-assertEqual(nodes.pickVolumeTarget({ nodes: [], freshDefaultName: builtIn.name, cachedSink: builtIn }), null, 'a default missing from the node list has no target')
-// The output actually playing comes first when Quickshell exposes a stream's
-// sink; today it does not, so the leg stays dormant but must not misfire.
-const playing = { isPlaying: true, sink: earbuds }
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, streams: [playing], freshDefaultName: builtIn.name, cachedSink: builtIn }), earbuds, 'the output actually playing wins')
-const pausedStream = { isPlaying: false, sink: builtIn }
-assertEqual(nodes.pickVolumeTarget({ nodes: deviceList, streams: [pausedStream], freshDefaultName: earbuds.name, cachedSink: builtIn }), earbuds, 'a paused stream does not pull the keys back')
+const builtIn = { name: 'alsa_output.pci-0000_00_1f.3.analog-stereo', isSink: true, audio: {} }
+const earbuds = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1', isSink: true, audio: {} }
+const dsp = { name: 'omarchy_speaker_tuning', isSink: true, audio: {} }
+// Pipewire.nodes.values is an indexed QML list, not a JS array.
+const devices = { 0: builtIn, 1: earbuds, 2: dsp, length: 3 }
+const target = (name, cached, list = devices) => nodes.pickVolumeTarget(nodes.defaultSinkFor(list, name, cached))
+assertEqual(target(earbuds.name, builtIn), earbuds, 'a fresh pactl default beats a stale cached sink')
+assertEqual(nodes.defaultSinkFor(devices, dsp.name, builtIn), dsp, 'the panel can resolve a DSP default')
+assertEqual(target(dsp.name, builtIn), null, 'a DSP default falls back to the script')
+assertEqual(target('bluez_output.GONE.1', builtIn), null, 'a default whose node is gone falls back to the script')
+assertEqual(target('', earbuds), earbuds, 'without a fresh read the cached hardware sink is the target')
+assertEqual(target('', null), null, 'without a fresh read and no cache there is no target')
+assertEqual(target(builtIn.name, builtIn, []), null, 'a default missing from the node list has no target')
+for (const isPlaying of [true, false]) {
+  const stream = { ...earbuds, isStream: true, isPlaying }
+  assertEqual(target(earbuds.name, builtIn, [stream, earbuds]), earbuds, 'a playing or paused stream cannot shadow the output')
+}
 JS
 
 require_quickshell "live audio port test"
 qml_fixture_scratch
 mkfifo "$QML_FIXTURE_TMP/home/events"
 printf '%s\n' speaker >"$QML_FIXTURE_TMP/home/port"
+printf '%s\n' analog >"$QML_FIXTURE_TMP/home/default"
 cat >"$QML_FIXTURE_TMP/bin/pactl" <<'PACTLSCRIPT'
 #!/bin/bash
 case "$*" in
   subscribe)
     exec 3<>"$HOME/events"
     exec cat <&3
+    ;;
+  "--format=json info")
+    jq -cn --arg name "$(<"$HOME/default")" '{default_sink_name:$name}'
+    ;;
+  test-default)
+    echo earbuds >"$HOME/default"
+    printf "Event 'change' on server #4294967295\n" >"$HOME/events"
     ;;
   "--format=json list sinks")
     jq -cn --arg port "$(<"$HOME/port")" '[
@@ -255,4 +256,4 @@ case "$*" in
 esac
 PACTLSCRIPT
 chmod +x "$QML_FIXTURE_TMP/bin/pactl"
-run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
+run_qml_fixture audio-ports "sink events refresh the port and server events refresh the default output" Commons
