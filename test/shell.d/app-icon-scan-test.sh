@@ -31,6 +31,9 @@ const files = [
   [system, 'icons/Adwaita/scalable/mimetypes/application-x-executable.svg'],
   [system, 'icons/AdwaitaLegacy/48x48/mimetypes/application-x-executable.png'],
   [system, 'icons/Adwaita/scalable/mimetypes/text-x-generic.svg'],
+  [system, 'icons/hicolor/scalable/apps/com.obsproject.Studio.svg'],
+  [system, 'icons/hicolor/128x128/apps/com.obsproject.Studio.png'],
+  [system, 'icons/hicolor/256x256/apps/com.obsproject.Studio.png'],
   [pixmaps, 'fallback.png']
 ]
 for (const [base, relative] of files) {
@@ -56,13 +59,16 @@ fi
 const qml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const body = qml.split('  function iconIndexScanCommand() {')[1].split('\n  function indexIconLine(')[0].replace(/\n  }\s*$/, '')
 const command = new Function(body)()
-const result = spawnSync('bash', ['-c', command], {
-  encoding: 'utf8',
-  env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
-})
-assertEqual(result.status, 0, 'icon scan completes')
-const lines = result.stdout.trim().split('\n')
-const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'application-x-executable', 'fallback']
+function scanIcons() {
+  const result = spawnSync('bash', ['-c', command], {
+    encoding: 'utf8',
+    env: { ...process.env, HOME: home, XDG_DATA_DIRS: `${local}:${system}`, PATH: `${stubDir}:${process.env.PATH}`, FIND_CALLS: calls, PIXMAPS: pixmaps }
+  })
+  assertEqual(result.status, 0, 'icon scan completes')
+  return result.stdout.trim().split('\n')
+}
+const lines = scanIcons()
+const expectedUnique = ['local', 'printer', 'shared', 'steam_icon_1', 'pngonly', 'name with spaces', 'application-x-executable', 'com.obsproject.Studio', 'fallback']
 assertEqual(lines.length, expectedUnique.length, 'scan emits one winning entry per app/device icon and application-x-executable while excluding action and other mimetype icons')
 const firstPng = lines.findIndex(value => value.endsWith('.png'))
 assert(lines.slice(0, firstPng).every(value => value.endsWith('.svg')), 'SVG icons are emitted before PNG icons')
@@ -73,6 +79,11 @@ assertDeepEqual(
   [path.join(system, 'icons/AdwaitaLegacy/48x48/mimetypes/application-x-executable.png')],
   'scan picks the largest Adwaita/AdwaitaLegacy PNG for application-x-executable over 16x16, HighContrast, and QtSvg-broken Adwaita SVG'
 )
+assertDeepEqual(
+  lines.filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
+  [path.join(system, 'icons/hicolor/256x256/apps/com.obsproject.Studio.png')],
+  'scan picks the largest PNG for OBS Studio over the QtSvg-broken system hicolor SVG'
+)
 assertDeepEqual(lines.filter(value => path.basename(value) === 'pngonly.png'), [path.join(local, 'icons/theme/apps/pngonly.png')], 'scan preserves directory precedence for PNG-only icons')
 assertDeepEqual(lines.filter(value => path.basename(value) === 'steam_icon_1.png').map(value => value.split('/').at(-3)), ['256x256'], 'PNG-only icons pick their largest size')
 assert(lines.includes(path.join(system, 'icons/theme/apps/name with spaces.png')), 'scan preserves spaces in filenames')
@@ -80,4 +91,15 @@ assert(lines.includes(path.join(pixmaps, 'fallback.png')), 'scan includes pixmap
 const roots = fs.readFileSync(calls, 'utf8').trim().split('\n')
 assertEqual(new Set(roots).size, 5, 'scan visits all icon roots and pixmaps')
 assertEqual(roots.length, 5, 'scan visits each root only once')
+
+for (const iconRoot of ['.local/share/icons', '.icons']) {
+  const override = path.join(home, iconRoot, 'hicolor/scalable/apps/com.obsproject.Studio.svg')
+  fs.mkdirSync(path.dirname(override), { recursive: true })
+  fs.writeFileSync(override, '')
+  assertDeepEqual(
+    scanIcons().filter(value => path.basename(value).startsWith('com.obsproject.Studio.')),
+    [override],
+    `scan preserves the OBS Studio SVG under ${iconRoot} over the system PNG`
+  )
+}
 JS
