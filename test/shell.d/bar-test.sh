@@ -381,6 +381,29 @@ assertDeepEqual(bar.fadeShares({ 'right:0': 0.5, 'centerEnd:1': 0.5 }, 'centerEn
 
 assertEqual(bar.normalizePosition('left'), 'left', 'bar accepts valid positions')
 assertEqual(bar.normalizePosition('sideways'), 'top', 'bar defaults invalid positions')
+
+// A bar capped along its edge (bar.maxWidth) is a centered strip: the cap is
+// whole pixels or none, and the strip starts in from each end of the edge by
+// half of what the edge has over.
+assertEqual(bar.normalizeMaxWidth(2560), 2560, 'bar keeps a pixel cap')
+assertEqual(bar.normalizeMaxWidth('2560'), 2560, 'bar reads a cap written as a string')
+assertEqual(bar.normalizeMaxWidth(2559.6), 2560, 'bar rounds a cap to whole pixels')
+assertEqual(bar.normalizeMaxWidth(0), 0, 'bar takes zero as no cap')
+assertEqual(bar.normalizeMaxWidth(-100), 0, 'bar takes a negative cap as none')
+assertEqual(bar.normalizeMaxWidth(undefined), 0, 'bar takes a missing cap as none')
+assertEqual(bar.normalizeMaxWidth('wide'), 0, 'bar takes a cap that is not a number as none')
+assertEqual(bar.normalizeMaxWidth(true), 0, 'bar takes a cap that is not a number or string as none')
+assertEqual(bar.stripInset(5120, 2560), 1280, 'a capped bar starts in from each end by half of what the edge has over')
+assertEqual(bar.stripInset(5120, 2561), 1280, 'the inset of an odd cap is whole pixels')
+assertEqual(bar.stripInset(2560, 2560), 0, 'a cap the edge just fits leaves the bar along the whole edge')
+assertEqual(bar.stripInset(1920, 2560), 0, 'a cap longer than the edge leaves the bar along the whole edge')
+assertEqual(bar.stripInset(5120, 0), 0, 'no cap leaves the bar along the whole edge')
+assertEqual(bar.capSampleScreen([5120], 2560), 0, 'a capped bar samples its own strip')
+assertEqual(bar.capSampleScreen([5120, 2560], 2560), -1, 'one color for a capped bar and a whole-edge bar samples the whole edge')
+assertEqual(bar.capSampleScreen([2560, 5120], 2560), -1, 'the whole-edge bar wins whichever screen comes first')
+assertEqual(bar.capSampleScreen([5120, 3840], 2560), 1, 'two capped bars sample the strip covering the most of its edge')
+assertEqual(bar.capSampleScreen([5120], 0), -1, 'an uncapped bar samples the whole edge')
+assertEqual(bar.capSampleScreen([], 2560), -1, 'no screens samples the whole edge')
 assertDeepEqual(bar.entrySettings({ id: 'omarchy.clock', format: 'HH:mm' }), { format: 'HH:mm' }, 'bar extracts entry settings')
 assertEqual(bar.entryId({ id: 'omarchy.clock' }), 'omarchy.clock', 'bar extracts object entry ids')
 assertEqual(bar.entryId('omarchy.clock'), 'omarchy.clock', 'bar extracts string entry ids')
@@ -836,6 +859,19 @@ if command -v magick >/dev/null 2>&1; then
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/block.png" --screen 1920x1080 --spans 0.450-0.550)
   [[ $got == "#cacccc" ]] || fail "flat block behind widgets leaves the strip clear" "$got"
   pass "bar-text-color keeps a flat block behind widgets clear"
+
+  # A bar capped along its edge (bar.maxWidth) covers only a centered strip of
+  # the wallpaper, and the sample is that strip: light under the strip and dark
+  # beside it, the text turns dark only with the cap.
+  magick -size 1920x1080 xc:'#101315' \( -size 160x60 xc:'#e8e2d5' \) -geometry +880+0 -composite "$color_tmp/light-middle.png"
+
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light-middle.png" --screen 1920x1080)
+  [[ $got == "#cacccc" ]] || fail "an uncapped bar samples its whole edge" "$got"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light-middle.png" --screen 1920x1080 --max-width 160)
+  [[ $got == "#101315" ]] || fail "a capped bar samples only its centered strip" "$got"
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light-middle.png" --screen 1920x1080 --max-width 1920)
+  [[ $got == "#cacccc" ]] || fail "a cap the edge fits inside samples the whole edge" "$got"
+  pass "bar-text-color follows the wallpaper under a capped bar's strip"
 fi
 
 require_quickshell "fallback bar widgets"

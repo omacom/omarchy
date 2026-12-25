@@ -39,6 +39,7 @@ QtObject {
   property var _notePopoutCard: null
   property var _popoutCardFor: null
   property var _popoutAlignOf: null
+  property var _stripInsetFor: null
   property var _switchPanelFrom: null
   property var _targetBelongsToWindow: null
   property var _moduleWidgets: null
@@ -79,6 +80,10 @@ QtObject {
 
   function popoutAlignOf(owner) {
     return _popoutAlignOf ? _popoutAlignOf(owner) : ""
+  }
+
+  function stripInsetFor(screenName) {
+    return _stripInsetFor ? _stripInsetFor(screenName) : 0
   }
 
   function switchPanelFrom(owner, direction) {

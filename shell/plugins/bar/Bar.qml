@@ -433,6 +433,7 @@ Item {
       _notePopoutCard: function(card) { root.notePopoutCard(card) },
       _popoutCardFor: function(owner) { return root.popoutCardFor(owner) },
       _popoutAlignOf: function(owner) { return root.popoutAlignOf(owner) },
+      _stripInsetFor: function(screenName) { return root.stripInsetFor(screenName) },
       _targetBelongsToWindow: function(target, window) { return root.targetBelongsToWindow(target, window) },
       _moduleWidgets: function(requestedId) {
         return String(requestedId || "") === String(moduleName || "")
@@ -796,6 +797,37 @@ Item {
   readonly property bool vertical: position === "left" || position === "right"
   readonly property int barSize: vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
 
+  // How far the bar runs along its edge at most, in pixels, or 0 for the
+  // whole edge (bar.maxWidth). A capped bar is a centered strip, so on an
+  // ultrawide the clock and the tray stay within one glance instead of a
+  // meter apart. On a vertical bar the cap is its height.
+  property int maxWidth: 0
+
+  // Where a screen's strip starts in from each end of its edge, so a capped
+  // bar sits centered; zero for a bar that runs the whole edge.
+  function insetFor(screen) {
+    if (!screen) return 0
+    return BarModel.stripInset(root.vertical ? screen.height : screen.width, root.maxWidth)
+  }
+
+  // The same, by screen name, for panels placed against the strip's ends.
+  function stripInsetFor(screenName) {
+    var screens = Quickshell.screens
+    for (var i = 0; i < screens.length; i++) {
+      if (screens[i].name === screenName) return insetFor(screens[i])
+    }
+    return 0
+  }
+
+  // Which screen the wallpaper sample is taken from once every bar is a
+  // capped strip, or -1 while any bar runs its whole edge.
+  function capSampleScreenIndex() {
+    var screens = Quickshell.screens
+    var edges = []
+    for (var i = 0; i < screens.length; i++) edges.push(root.vertical ? screens[i].height : screens[i].width)
+    return BarModel.capSampleScreen(edges, root.maxWidth)
+  }
+
   // Display cutouts (a camera notch) the platform's own package describes in
   // the fixed platform root, which no environment variable moves. Most machines
   // have none. It is read as the shell starts (blockLoading), so a bar surface
@@ -875,6 +907,7 @@ Item {
     var config = Util.isPlainObject(barConfig) ? barConfig : fallbackBarConfig
 
     position = normalizePosition(config.position)
+    maxWidth = BarModel.normalizeMaxWidth(config.maxWidth)
     // opaque, glassy or none; a config from before background says
     // transparent instead.
     var look = config.background || (config.transparent === false ? "opaque" : "none")
@@ -1431,19 +1464,21 @@ Item {
   }
 
   // How far past the bar the drag point sits, in screen coordinates: past
-  // the strip its screen's bar surface draws, thickness deep along its edge.
+  // the strip its screen's bar surface draws, thickness deep along its edge
+  // and, on a capped bar, in from the edge's ends by the inset.
   function moduleRemoveDistance(screenPoint) {
     var screen = barDragScreen
     if (!screen) return 0
     var thickness = thicknessFor(screen)
+    var inset = insetFor(screen)
     var x = screenPoint.x
     var y = screenPoint.y
     if (vertical) {
       if (position === "right") x -= Math.max(0, screen.width - thickness)
-      return BarModel.dragDistanceOutside({ x: x, y: y }, thickness, screen.height)
+      return BarModel.dragDistanceOutside({ x: x, y: y - inset }, thickness, screen.height - inset * 2)
     }
     if (position === "bottom") y -= Math.max(0, screen.height - thickness)
-    return BarModel.dragDistanceOutside({ x: x, y: y }, screen.width, thickness)
+    return BarModel.dragDistanceOutside({ x: x - inset, y: y }, screen.width - inset * 2, thickness)
   }
 
   // Arming closes the dragged widget's room, and disarming opens it again
@@ -1606,7 +1641,7 @@ Item {
   // (widgetSpansTimer), so a widget that never rests cannot hold the bar up.
   property int wallpaperSerial: 0
   function sampleKey() {
-    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, wallpaperSerial].join(" ")
+    return [colorHex(themeForeground), colorHex(themeContrastForeground), position, maxWidth, capSampleScreenIndex(), wallpaperSerial].join(" ")
   }
   // The key and widget stretches last asked with, and the answer once in.
   property string sampledKey: ""
@@ -1633,6 +1668,7 @@ Item {
     // The wallpaper is sampled as one screen shows it, so the widgets are
     // read from one screen's bar: another's may be laid out differently.
     var screen = null
+    var capped = capSampleScreenIndex() >= 0
     for (var i = 0; i < moduleSlots.length; i++) {
       var slot = moduleSlots[i]
       if (!slot || !slot.enabled || !slot.visible || slot.widgetWidth <= 0 || slot.widgetHeight <= 0) continue
@@ -1645,10 +1681,13 @@ Item {
       if (!win || win.surfaceVertical !== vertical) continue
       if (!screen) screen = win.screen
       else if (!sameScreen(win.screen, screen)) continue
-      var length = vertical ? win.height : win.width
+      // Along the strip the sample is cropped to: a capped one where every
+      // bar is capped (capSampleScreenIndex), else the whole edge.
+      var inset = capped ? (win.inset || 0) : 0
+      var length = (vertical ? win.height : win.width) - inset * 2
       if (length <= 0) continue
       var point = slot.mapToItem(null, 0, 0)
-      var start = (vertical ? point.y : point.x) / length
+      var start = ((vertical ? point.y : point.x) - inset) / length
       var end = start + (vertical ? slot.height : slot.width) / length
       if (end <= start || end <= 0 || start >= 1) continue
       spans.push([Math.max(0, start), Math.min(1, end)])
@@ -1699,7 +1738,7 @@ Item {
     sampledKey = sampleKey()
     sampledSpans = widgetSpans()
     sampledAnswer = ""
-    transparentForegroundProc.command = [
+    var command = [
       "omarchy-bar-text-color",
       root.position,
       String(root.barSize),
@@ -1708,11 +1747,28 @@ Item {
       "--spans",
       sampledSpans
     ]
+    // A capped bar covers only its centered strip of the wallpaper, so the
+    // sample is taken there, not along the whole edge, but only once every
+    // screen's bar is a strip; see BarModel.capSampleScreen.
+    var sampled = capSampleScreenIndex()
+    if (sampled >= 0) {
+      var screen = Quickshell.screens[sampled]
+      command.push("--screen", Math.floor(screen.width) + "x" + Math.floor(screen.height), "--max-width", String(root.maxWidth))
+    }
+    transparentForegroundProc.command = command
     transparentForegroundProc.running = true
   }
 
   onRequestedTransparentChanged: scheduleTransparentForegroundRefresh()
   onPositionChanged: scheduleTransparentForegroundRefresh()
+  onMaxWidthChanged: scheduleTransparentForegroundRefresh()
+
+  Connections {
+    target: Quickshell
+    function onScreensChanged() {
+      if (root.maxWidth > 0) root.scheduleTransparentForegroundRefresh()
+    }
+  }
   onThemeForegroundChanged: scheduleTransparentForegroundRefresh()
   onThemeContrastForegroundChanged: scheduleTransparentForegroundRefresh()
 
@@ -1977,6 +2033,8 @@ Item {
     id: mistWindow
 
     readonly property int depth: root.mistDepthFor(screen)
+    // Under a capped bar's strip only, not along the rest of the edge.
+    readonly property int inset: root.insetFor(screen)
 
     visible: root.requestedTransparent && !root.barHidden
     color: "transparent"
@@ -1996,6 +2054,15 @@ Item {
 
     implicitWidth: root.vertical ? depth : 0
     implicitHeight: root.vertical ? 0 : depth
+
+    // qmllint disable unresolved-type
+    margins {
+      left: root.vertical ? 0 : mistWindow.inset
+      right: root.vertical ? 0 : mistWindow.inset
+      top: root.vertical ? mistWindow.inset : 0
+      bottom: root.vertical ? mistWindow.inset : 0
+    }
+    // qmllint enable unresolved-type
 
     EdgeMist {
       visible: root.mistLevel > 0
@@ -2070,6 +2137,12 @@ Item {
 
     // The same thickness the bar publishes for its screen (screenBarSizes).
     readonly property int thickness: root.thicknessFor(screen)
+    // How far in from each end of the edge the strip starts on a capped bar.
+    // The surface still runs the whole edge, so the bar's coordinates stay
+    // the screen's along it, which is what its panels place themselves by;
+    // only the strip narrows, and only the strip takes input.
+    readonly property int inset: root.insetFor(screen)
+    onInsetChanged: root.noteWidgetsMoved()
 
     // The surface is the strip and nothing more: a drag that strays off it
     // keeps the pointer because the compositor holds a pressed surface's
@@ -2221,21 +2294,35 @@ Item {
     // above whenever a window on any other workspace leaves fullscreen, or
     // the layer remaps. The invisible strip would then take the clicks meant
     // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    //
+    // Beside a capped bar's strip the surface is empty, and clicks there go
+    // to the desktop. A drag keeps the whole surface, as it is pressed.
+    mask: dragActive ? null : (underFullscreen ? noInputRegion : (inset > 0 ? stripInputRegion : null))
 
     Region {
       id: noInputRegion
     }
 
-    // The bar itself, along its screen edge.
+    Region {
+      id: stripInputRegion
+      item: barStrip
+    }
+
+    // The bar itself, along its screen edge; a capped bar's strip sits
+    // centered along it, inset from both ends.
     Item {
       id: barStrip
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
-      x: root.position === "right" ? parent.width - barWindow.thickness : 0
-      y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
-      width: root.vertical ? barWindow.thickness : parent.width
-      height: root.vertical ? parent.height : barWindow.thickness
+      x: root.position === "right" ? parent.width - barWindow.thickness : (root.vertical ? 0 : barWindow.inset)
+      y: root.position === "bottom" ? parent.height - barWindow.thickness : (root.vertical ? barWindow.inset : 0)
+      width: root.vertical ? barWindow.thickness : parent.width - barWindow.inset * 2
+      height: root.vertical ? parent.height - barWindow.inset * 2 : barWindow.thickness
+      // Sections wider than a capped strip (a long tray drawer, say) would
+      // draw past its ends, where only the strip takes input, so they would
+      // show but not click. Clipped there, as an uncapped bar's are at the
+      // screen's ends by its window.
+      clip: barWindow.inset > 0
 
       Rectangle {
         anchors.fill: parent
