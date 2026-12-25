@@ -215,14 +215,14 @@ def prompt(placeholder):
   except OSError:
     return ""
 
-def layout_save(name):
+def layout_save(name, dialog):
   if not name:
     name = prompt("writing")
   if not name:
     print("Name the layout.", file=sys.stderr)
     sys.exit(1)
   # The menu asks for the name in its own floating terminal, which holds focus.
-  wid, apps = grouped([client for client in clients() if not (client.get("focusHistoryID") == 0
+  wid, apps = grouped([client for client in clients() if not (dialog and client.get("focusHistoryID") == 0
     and client.get("floating") and client.get("class") == "org.omarchy.terminal")])
   if not apps:
     print("No windows to save.", file=sys.stderr)
@@ -346,9 +346,9 @@ elif command == "park":
   park(print_only)
 elif command == "layout":
   action = next((arg for arg in args[1:] if arg != "--print"), "")
-  rest = [arg for arg in args[2:] if arg != "--print"]
+  rest = [arg for arg in args[2:] if arg not in ("--print", "--dialog")]
   if action == "save":
-    layout_save(rest[0] if rest else "")
+    layout_save(rest[0] if rest else "", "--dialog" in args)
   elif action == "restore":
     layout_restore(rest[0] if rest else "", print_only)
   elif action == "list":

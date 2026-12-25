@@ -150,14 +150,16 @@ def best_action(query):
   ranked = []
   verbs = {"remove", "uninstall", "delete"}
   removing = bool(verbs & set(wanted))
+  filler = {"can", "could", "would", "will", "you", "want", "need", "now", "app", "application", "program", "it"}
+  names = set(wanted) - verbs - filler
   for key, label, action, when, disabled in menu_actions():
     hay = tokens(label + " " + key.replace(".", " "))
-    # A request to remove something must not fall through to its installer.
-    if removing and not verbs & set(hay):
-      continue
-    # Removal is destructive, so one shared word ("Studio") is not enough to pick a target.
-    if removing and not set(wanted) - verbs <= set(hay):
-      continue
+    if removing:
+      # The availability check names the package, e.g. google-chrome for Chrome.
+      hay += tokens(re.sub(r"omarchy-[a-z0-9-]+", " ", when))
+      # Removal is destructive: a removal row must match the whole name asked for.
+      if not verbs & set(hay) or not names <= set(hay):
+        continue
     score = sum(1 for word in wanted if word in hay)
     if score > 0:
       ranked.append((score, len(ranked), action, when, disabled))
