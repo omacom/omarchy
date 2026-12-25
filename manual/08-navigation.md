@@ -103,7 +103,8 @@ Every workspace has a dock, with your pinned apps, everything that's running, an
 | Drag an icon along the dock | Move it. Dragging a running app in among the others keeps it there |
 | Drag the apps button toward another edge of the screen | Move the dock there |
 | Right-click the apps button | Set _Position_, _Layout_, _Visibility_, and _Background_ |
-| Right-click an app on the grid, or press `Delete` | Uninstall it |
+| Right-click an app on the grid, or press and hold it with a finger or pen | Open its menu to keep it in the dock, take it out, or uninstall it |
+| Press `Delete` with an app selected on the grid | Uninstall it |
 
 A few apps answer a click differently. Files only brings back a window from the workspace you're on and otherwise opens a new one. Terminal and Agent always start another window, though a minimized window comes back first. Apps you keep in the dock are faded while they aren't running.
 
