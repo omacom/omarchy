@@ -12,7 +12,7 @@ if (( $# > 0 )); then
   exit 1
 fi
 
-omarchy-toggle herdr-theme-sync
+omarchy-toggle herdr-theme-sync || exit 1
 
 if omarchy-toggle-enabled herdr-theme-sync; then
   omarchy-notification-send -u low -g 󰸌 "$(omarchy-i18n themeSync.enabled)"
