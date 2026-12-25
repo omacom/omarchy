@@ -12,6 +12,18 @@ elif omarchy-hw-nvidia; then
   has_gsp=0
   if omarchy-hw-nvidia-gsp; then
     has_gsp=1
+    # A Pascal card swapped for a Turing-or-newer GPU leaves the 580xx
+    # packages behind. Those modules cannot drive the new card.
+    leftover_r580=()
+    for pkg in nvidia-580xx-dkms linux-omarchy-nvidia-580xx linux-omarchy-eevdf-nvidia-580xx linux-omarchy-muqss-nvidia-580xx nvidia-580xx-utils lib32-nvidia-580xx-utils; do
+      if omarchy-pkg-present "$pkg"; then
+        leftover_r580+=("$pkg")
+      fi
+    done
+    # A Pascal card still beside the new one needs them.
+    if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp; then
+      omarchy-pkg-drop "${leftover_r580[@]}"
+    fi
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)
   elif omarchy-hw-nvidia-without-gsp && omarchy-hw-x86; then
     installed_r580=()
