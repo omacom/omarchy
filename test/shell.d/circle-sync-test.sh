@@ -247,4 +247,11 @@ run_circle sync reconcile
 [[ ! -e $sync_home/port-open && $(grep -c "^ufw --force delete allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "the port closes with the last machine" "$(<"$test_dir/sudo.log")"
 run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
+rm "$test_dir/bin/syncthing"
+printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/omarchy-pkg-add"
+printf '#!/bin/bash\n[[ $1 != syncthing ]] && command -v "$1" >/dev/null\n' >"$test_dir/bin/omarchy-cmd-present"
+chmod +x "$test_dir/bin/"omarchy-*
+rm "$test_dir/asked.log"
+run_circle sync setup --notify >/dev/null 2>&1
+grep -q "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "a failed install tells you"
 pass "Sync stops with the last other machine and keeps the files"

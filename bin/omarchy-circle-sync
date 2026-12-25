@@ -65,18 +65,22 @@ change_firewall() { # allow, or --force delete allow
   done
 }
 
+notify_setup() {
+  omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
+    --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
+}
+
 # Nothing is installed or opened on a machine without a Circle. The first other
-# machine can come from anywhere, so when this takes a password, ask for it with a
-# notification. Once is enough, since the panel says it too.
-ask_for_setup() {
+# machine can come from anywhere, so when this takes a password, or fails, say so
+# with a notification. Once is enough, since the panel says it too.
+start_setup() {
   [[ ! -e $SYNC_HOME/asked ]] || return 0
   if sudo_is_free; then
     # Not from here, where an install that takes long would be cut off.
     systemd-run --user --quiet --collect --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
-      "$OMARCHY_PATH/bin/omarchy-circle-sync" setup
+      "$OMARCHY_PATH/bin/omarchy-circle-sync" setup --notify
   else
-    omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
-      --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
+    notify_setup
   fi >/dev/null 2>&1 9>&- || return 0
   touch "$SYNC_HOME/asked"
 }
@@ -87,7 +91,10 @@ cmd_setup() {
     exit 1
   fi
   echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
-  omarchy-cmd-present syncthing || omarchy-pkg-add syncthing
+  if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
+    echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
+    exit 1
+  fi
   change_firewall allow
   install -d -m 700 "$SYNC_HOME"
   touch "$SYNC_HOME/port-open"
@@ -194,7 +201,7 @@ cmd_reconcile() (
     return 0
   fi
   if ! is_set_up; then
-    ask_for_setup
+    start_setup
     return 0
   fi
 
@@ -285,7 +292,13 @@ cmd_status() {
 case "${1:-status}" in
 status) cmd_status "${2:-}" ;;
 open) cmd_open ;;
-setup) cmd_setup ;;
+setup)
+  if [[ ${2:-} == "--notify" ]]; then
+    "$0" setup || notify_setup
+  else
+    cmd_setup
+  fi
+  ;;
 reconcile) cmd_reconcile "${2:-}" ;;
 -h | --help) usage ;;
 *)
