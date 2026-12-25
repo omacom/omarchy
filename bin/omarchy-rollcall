@@ -238,13 +238,7 @@ orphaned_bluetooth() {
 
 check_bluetooth() {
   local hci controller driver block orphan
-  local -a controllers=() hcis=() drivers=()
-
-  # /sys/class/bluetooth also lists active ACL/SCO/LE links such as hci0:12.
-  for hci in "$sys"/class/bluetooth/hci[0-9]*; do
-    [[ -e $hci && ${hci##*/} =~ ^hci[0-9]+$ ]] || continue
-    hcis+=("$hci")
-  done
+  local -a controllers=() drivers=()
 
   # Omarchy turns Bluetooth off with an rfkill block (omarchy-bluetooth-power).
   block=$(rfkill_block bluetooth)
@@ -253,8 +247,15 @@ check_bluetooth() {
     return $SKIP
   fi
 
+  # /sys/class/bluetooth also lists active ACL/SCO/LE links such as hci0:12.
+  for hci in "$sys"/class/bluetooth/hci[0-9]*; do
+    [[ -e $hci && ${hci##*/} =~ ^hci[0-9]+$ ]] || continue
+    driver=$(driver_of "$hci/device") || driver=unknown
+    drivers+=("$driver")
+  done
+
   # Every laptop has Bluetooth, whatever bus it sits on (UART on Snapdragon).
-  if (( ${#hcis[@]} == 0 )); then
+  if (( ${#drivers[@]} == 0 )); then
     orphan=$(orphaned_bluetooth)
     if [[ -n $orphan ]]; then
       echo "Bluetooth adapter $orphan has no controller"
@@ -268,10 +269,6 @@ check_bluetooth() {
     fi
   fi
 
-  for hci in "${hcis[@]}"; do
-    driver=$(driver_of "$hci/device") || driver=unknown
-    drivers+=("$driver")
-  done
   driver=$(printf '%s\n' "${drivers[@]}" | LC_ALL=C sort -u | paste -sd, -)
 
   if ! systemctl is-active --quiet bluetooth.service 2>/dev/null; then
