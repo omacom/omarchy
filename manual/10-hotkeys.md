@@ -94,6 +94,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + U` | Show or hide the agent workspace, where agents work out of your way |
 | `Super + the key above Tab` (grave on US layouts) | Toggle Quake console |
 | `Super + Shift + the key above Tab` (grave on US layouts) | Move window to Quake console |
+| `Super + Shift + Left Mouse` on the Quake console | Resize Quake console |
 
 On a touchpad, three- and four-finger swipes switch workspaces, move windows, and open the menu and the Quake console; see [keyboard, mouse, and trackpad](35-keyboard-mouse-trackpad.md) for the gestures.
 
