@@ -40,7 +40,7 @@ cp -r "$OMARCHY_PATH/default/agents/skills/omarchy-make-screensaver/examples/spr
 - **`sprites`**: many things crossing the screen, each drawn once and then only moved. This is flying toasters, falling leaves, drifting logos. Swap the `Shape` for an `Image` to fly a picture.
 - **`shader`**: one fragment shader over the whole screen. This is plasma, fire, tunnels, starfields, rain, fractals, anything where every pixel is computed.
 
-For a mesh, read `abyss`, the one Omarchy ships, in `$OMARCHY_PATH/default/screensavers/`: jellyfish that are each a pulsing bell and a curtain of tentacles, water whose light is worked out at the corners of a coarse mesh, and hundreds of specks in a single one. To change `abyss` itself, copy it under its own name: the copy takes its place in the list.
+For a mesh, read `medusa`, the one Omarchy ships, in `$OMARCHY_PATH/default/screensavers/`: jellyfish that are each a still picture on a mesh its vertex shader bends, water whose light is worked out at the corners of a coarse mesh, and hundreds of specks in a single one. To change `medusa` itself, copy it under its own name: the copy takes its place in the list.
 
 ## What a screensaver is given
 
@@ -98,8 +98,8 @@ void main() {
 
 The GPU's work counts too, and it is what a battery feels, but the check can't see it. Keep a full-screen shader to a few dozen operations a pixel: sums of sines, a noise lookup or two, not a hundred-step raymarch. Then:
 
-- **Work soft things out at corners.** Clouds, glows, water and haze change so little from one pixel to the next that a vertex shader can compute them at the corners of a `GridMesh` and leave the GPU to blend between, as `abyss` does with its light.
-- **Draw small things as small things.** A shader that has every pixel ask whether it is in a star or a raindrop pays for the whole screen. One mesh of a few hundred tiny squares, as the specks in `abyss` are, pays for the specks.
+- **Work soft things out at corners.** Clouds, glows, water and haze change so little from one pixel to the next that a vertex shader can compute them at the corners of a `GridMesh` and leave the GPU to blend between, as `medusa` does with its light.
+- **Draw small things as small things.** A shader that has every pixel ask whether it is in a star or a raindrop pays for the whole screen. One mesh of a few hundred tiny squares, as the specks in `medusa` are, pays for the specks.
 - **Draw still things once.** A background that never changes is a `ShaderEffectSource` with `live: false`, read back as a picture from then on. Never a live one, or a `layer`, for something that moves: each change to it has Qt draw a second frame, which doubles the cost.
 - **Lower `fps`** before giving up detail. A third fewer frames is a third less work.
 

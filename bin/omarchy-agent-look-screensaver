@@ -2,7 +2,7 @@
 
 # omarchy:summary=Run a screensaver in a window and report its pictures, frame rate, CPU use and QML errors
 # omarchy:args=<screensaver> [--seconds n]
-# omarchy:examples=omarchy agent look screensaver abyss | omarchy agent look screensaver abyss --seconds 20
+# omarchy:examples=omarchy agent look screensaver medusa | omarchy agent look screensaver medusa --seconds 20
 
 # Runs the screensaver for a few seconds in a window that floats without taking
 # the focus, as omarchy-screensaver-run would run it on every display: in its

@@ -2,7 +2,7 @@
 
 # omarchy:summary=Pick the screensaver and show it
 # omarchy:args=<screensaver>
-# omarchy:examples=omarchy screensaver list | omarchy screensaver set abyss | omarchy screensaver set terminal-effects
+# omarchy:examples=omarchy screensaver list | omarchy screensaver set medusa | omarchy screensaver set terminal-effects
 
 if [[ -z $1 ]]; then
   echo "Usage: omarchy-screensaver-set <screensaver>"

@@ -95,7 +95,7 @@ You can start it on demand from _System > Screensaver_ (`Super + Esc` opens the 
 
 The logo it draws is yours to change, under _Appearance > Branding > Screensaver_. Upload a png or svg and Omarchy converts it to ASCII. See [branding](42-branding.md).
 
-That one is called Terminal Effects, and it's the default, but it isn't the only one. Pick _Abyss_ under _Appearance > Screensaver_ for glowing jellyfish rising through deep water, in your theme's colors. Picking one shows it straight away.
+That one is called Terminal Effects, and it's the default, but it isn't the only one. Pick _Medusa_ under _Appearance > Screensaver_ for translucent jellyfish swimming toward the light, in your theme's colors. Picking one shows it straight away.
 
 _Install_ below the list adds one from a git repository (`omarchy screensaver install <url>`), and _Update_ and _Remove_ show up once you have some of your own. Or have your agent make one from scratch: ask for flying toasters, a starfield, or whatever you remember fondly, and the omarchy-make-screensaver skill takes it from there. A screensaver someone else made runs in a sandbox with no network and none of your files, but it's still someone's code on your machine, so install from people you trust. On a machine with no GPU to draw with, like most virtual machines, Omarchy shows Terminal Effects whatever you picked.
 
