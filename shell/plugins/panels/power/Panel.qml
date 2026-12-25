@@ -21,6 +21,16 @@ Panel {
   property string focusRow: "profile"
   property string chargeLimitError: ""
   property bool cursorActive: false
+  property string expandedBattery: ""
+  readonly property var batteryPacks: Model.laptopDevices(UPower.devices ? UPower.devices.values : [])
+  readonly property bool multiBattery: batteryPacks.length > 1
+  readonly property string batteryNames: batteryPacks.map(Model.deviceName).join(" ")
+  readonly property string batteryStates: batteryPacks.map(Model.packFlow).join(" ")
+  readonly property var batteryMetadata: Model.parsePackMetadata(batteryInfo)
+  // UPower's display device, unless a dead pack would drag it down.
+  readonly property var device: multiBattery
+    ? Model.headlineBattery(batteryPacks, UPower.displayDevice, batteryInfo.headline || "")
+    : UPower.displayDevice
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
   readonly property bool showPercentage: setting("showPercentage", false) === true
@@ -48,7 +58,9 @@ Panel {
       Charging: UPowerDeviceState.Charging,
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
-      PendingCharge: UPowerDeviceState.PendingCharge
+      PendingCharge: UPowerDeviceState.PendingCharge,
+      PendingDischarge: UPowerDeviceState.PendingDischarge,
+      Empty: UPowerDeviceState.Empty
     }
   }
 
@@ -60,13 +72,24 @@ Panel {
       dy,
       chargeLimitSupported,
       showTopUpButton,
-      profiles.length
+      profiles.length,
+      multiBattery ? batteryPacks.length : 0
     )
     focusRow = next.focusRow
     profileIndex = next.profileIndex
   }
 
+  function toggleBatteryDetails(index) {
+    var name = Model.deviceName(batteryPacks[index])
+    expandedBattery = expandedBattery === name ? "" : name
+  }
+
   function activateCursor() {
+    var battery = Model.batteryRowIndex(focusRow)
+    if (battery >= 0 && battery < batteryPacks.length) {
+      toggleBatteryDetails(battery)
+      return
+    }
     if (focusRow === "limit" && chargeLimitSupported) {
       toggleChargeLimit()
       return
@@ -80,13 +103,11 @@ Panel {
   }
 
   function batteryIcon() {
-    var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    return Model.batteryIcon(root.device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.chargeThresholdActive)
   }
 
   function modeLabel() {
-    var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    return Model.modeLabel(root.device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, root.chargeThresholdActive)
   }
 
   function profileIcon(name) {
@@ -94,7 +115,7 @@ Panel {
   }
 
   readonly property bool fullyCharged: {
-    var device = UPower.displayDevice
+    var device = root.device
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
   readonly property bool discharging: {
@@ -116,6 +137,7 @@ Panel {
     onTriggered: root.chargeRateFresh = true
   }
   readonly property bool chargeThresholdActive: {
+    if (root.multiBattery) return root.batteryInfo.state === "holding"
     var device = UPower.displayDevice
     return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
   }
@@ -124,7 +146,7 @@ Panel {
 
   // 0..1 charge level, used by the visual progress bar.
   readonly property real batteryFraction: {
-    var d = UPower.displayDevice
+    var d = root.device
     return Model.batteryFraction(d)
   }
 
@@ -255,7 +277,7 @@ Panel {
     if (!limitProc.running && next.limit_state) {
       activeChargeLimit = next.limit_state
     }
-    if (next.limit_supported !== "1" && focusRow !== "profile") {
+    if (next.limit_supported !== "1" && (focusRow === "limit" || focusRow === "topup")) {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
       focusRow = "limit"
@@ -339,10 +361,22 @@ Panel {
       profileIndex = idx >= 0 ? idx : 0
       focusRow = "profile"
       cursorActive = false
+      expandedBattery = ""
     }
   }
 
   onBatteryPresentChanged: if (!batteryPresent) close()
+
+  // omarchy-battery-status decides which pack the bar describes and whether
+  // the packs are holding at their limits, so reload its output when the packs,
+  // their states or their charge flow change, even while closed.
+  onBatteryNamesChanged: {
+    if (Model.batteryRowIndex(focusRow) >= 0) focusRow = "profile"
+    expandedBattery = ""
+    if (multiBattery) refreshBatteryInfo()
+  }
+
+  onBatteryStatesChanged: if (multiBattery) refreshBatteryInfo()
 
   readonly property bool panelAvailable: batteryPresent
   visible: panelAvailable
@@ -657,6 +691,83 @@ Panel {
             InfoPair {
               label: root.chargeThresholdActive ? Commons.I18n.t("power.batteryState") : (root.discharging ? Commons.I18n.t("power.discharging") : Commons.I18n.t("power.charging"))
               value: root.chargeThresholdActive ? Commons.I18n.t("power.holding") : (root.batteryFull ? "-" : root.reading(root.batteryInfo.rate))
+            }
+          }
+        }
+
+        // ---------- Batteries: one row per pack on a machine with several ----------
+        PanelSeparator {
+          visible: root.multiBattery
+          foreground: root.bar.foreground
+        }
+
+        Column {
+          visible: root.multiBattery
+          width: parent.width
+          spacing: Style.space(10)
+
+          PanelSectionHeader {
+            text: Commons.I18n.t("power.batteries")
+            foreground: root.bar.foreground
+            fontFamily: root.bar.fontFamily
+          }
+
+          Repeater {
+            model: root.multiBattery ? root.batteryPacks : []
+
+            Column {
+              id: batteryRow
+              required property var modelData
+              required property int index
+              readonly property string name: Model.deviceName(modelData)
+              readonly property var metadata: root.batteryMetadata[name] || ({})
+              readonly property bool expanded: root.expandedBattery === name
+              width: parent.width
+              spacing: Style.spacing.labelGap
+
+              Button {
+                width: parent.width
+                implicitHeight: summary.implicitHeight + Style.space(8)
+                foreground: root.bar.foreground
+                hasCursor: root.cursorActive && root.focusRow === "battery" + batteryRow.index
+                onClicked: {
+                  root.focusRow = "battery" + batteryRow.index
+                  root.toggleBatteryDetails(batteryRow.index)
+                }
+                onHovered: function(h) {
+                  if (h) {
+                    root.cursorActive = true
+                    root.focusRow = "battery" + batteryRow.index
+                  }
+                }
+
+                InfoPair {
+                  id: summary
+                  x: Style.space(8)
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - Style.space(16)
+                  label: (batteryRow.expanded ? "󰅀 " : (Commons.I18n.rightToLeft ? "󰅁 " : "󰅂 ")) + batteryRow.name
+                  value: Model.packSummary(batteryRow.modelData, root.discharging, root.upowerStates(), batteryRow.metadata, Commons.I18n.t, Commons.I18n.formatNumber)
+                }
+              }
+
+              Column {
+                visible: batteryRow.expanded
+                x: Style.space(8)
+                width: parent.width - Style.space(16)
+                spacing: Style.spacing.labelGap
+                InfoPair { label: Commons.I18n.t("power.batterySize"); value: Commons.I18n.formatNumber(Math.floor(batteryRow.modelData.energyCapacity)) + "Wh" }
+                InfoPair {
+                  visible: !!batteryRow.metadata.health
+                  label: Commons.I18n.t("power.batteryHealth")
+                  value: root.reading(batteryRow.metadata.health)
+                }
+                InfoPair {
+                  visible: !!batteryRow.metadata.thresholdEnd
+                  label: Commons.I18n.t("power.chargeLimit")
+                  value: root.reading(Model.formatThreshold(batteryRow.metadata))
+                }
+              }
             }
           }
         }
