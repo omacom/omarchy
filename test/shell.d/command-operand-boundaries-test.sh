@@ -216,6 +216,42 @@ setsid_argv=$(<"$setsid_calls")
   fail "launch-editor separates a graphical editor path from editor options" "$setsid_argv"
 pass "launch-editor separates a graphical editor path from editor options"
 
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --inline -cquit
+
+setsid_argv=$(<"$setsid_calls")
+[[ $setsid_argv == $'<-w>\n<omarchy-launch-app>\n<-->\n<code>\n<--wait>\n<-->\n<-cquit>' ]] ||
+  fail "launch-editor --inline passes the wait flags for VS Code" "$setsid_argv"
+pass "launch-editor --inline passes the wait flags for VS Code"
+
+# Start as a process-group leader so the launcher's real setsid has to fork.
+scope_bin="$test_tmp/scope-bin"
+mkdir "$scope_bin"
+ln -s "$mock_bin/code" "$scope_bin/code"
+cat >"$scope_bin/omarchy-launch-app" <<'STUB'
+#!/bin/bash
+exit 42
+STUB
+chmod +x "$scope_bin/omarchy-launch-app"
+
+editor_status=0
+HOME="$fake_home" PATH="$scope_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 \
+  setsid -w "$ROOT/bin/omarchy-launch-editor" --inline message.txt || editor_status=$?
+(( editor_status == 42 )) ||
+  fail "launch-editor --inline returns the graphical editor's exit status" "$editor_status"
+pass "launch-editor --inline returns the graphical editor's exit status"
+
+printf 'gnome-text-editor\n' >"$fake_home/.local/state/omarchy/defaults/editor"
+cp "$mock_bin/code" "$mock_bin/gnome-text-editor"
+
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --inline -cquit
+
+setsid_argv=$(<"$setsid_calls")
+[[ $setsid_argv == $'<-w>\n<omarchy-launch-app>\n<-->\n<gnome-text-editor>\n<-->\n<-cquit>' ]] ||
+  fail "launch-editor --inline gives gnome-text-editor no --wait, which it rejects" "$setsid_argv"
+pass "launch-editor --inline gives gnome-text-editor no --wait, which it rejects"
+
 # Plain, the default without a saved choice, runs inline for $EDITOR so the
 # caller waits for its window, and falls back to Neovim without a display.
 rm -f "$fake_home/.local/state/omarchy/defaults/editor"
