@@ -29,14 +29,16 @@ Rectangle {
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
   border.width: Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
 
-  // First, so everything the surface holds is drawn over it.
+  // First, so everything the surface holds is drawn over it, and inside the
+  // border, which a Rectangle draws beneath its children.
   Loader {
     anchors.fill: parent
+    anchors.margins: root.border.width
     active: root.texture !== ""
 
     sourceComponent: SurfaceTexture {
       anchors.fill: parent
-      radius: root.radius
+      radius: Math.max(0, root.radius - root.border.width)
       texture: root.texture
     }
   }

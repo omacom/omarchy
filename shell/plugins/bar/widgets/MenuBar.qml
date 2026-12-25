@@ -174,75 +174,86 @@ BarWidget {
           contentWidth: Math.max(Style.space(170), column.naturalWidth + padding * 2 + Border.left(borderSpec) + Border.right(borderSpec))
           contentHeight: fittedContentHeight(column.implicitHeight)
 
-          Column {
-            id: column
-            readonly property real naturalWidth: {
-              var most = 0
-              for (var i = 0; i < children.length; i++) most = Math.max(most, children[i].contentWidth || 0)
-              return Math.min(most, Style.space(360))
-            }
-            width: parent.width
+          Flickable {
+            id: scroller
+            anchors.fill: parent
+            contentHeight: column.implicitHeight
+            clip: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
 
-            Repeater {
-              model: heading.down ? heading.menu.items : []
+            WheelScroll { flickable: scroller }
 
-              Item {
-                id: line
+            Column {
+              id: column
+              readonly property real naturalWidth: {
+                var most = 0
+                for (var i = 0; i < children.length; i++) most = Math.max(most, children[i].contentWidth || 0)
+                return Math.min(most, Style.space(360))
+              }
+              width: parent.width
 
-                required property var modelData
-                readonly property bool usable: !!modelData && modelData.enabled !== false
-                readonly property bool lit: usable && lineMouse.containsMouse
-                readonly property real contentWidth: modelData ? text.implicitWidth + Style.space(40) : 0
+              Repeater {
+                model: heading.down ? heading.menu.items : []
 
-                width: column.width
-                height: modelData ? Style.spacing.popupRowHeight - Style.space(6) : Style.space(9)
+                Item {
+                  id: line
 
-                PanelSeparator {
-                  visible: !line.modelData
-                  anchors.verticalCenter: parent.verticalCenter
-                  foreground: Commons.Color.popups.text
-                  strength: 0.35
-                }
+                  required property var modelData
+                  readonly property bool usable: !!modelData && modelData.enabled !== false
+                  readonly property bool lit: usable && lineMouse.containsMouse
+                  readonly property real contentWidth: modelData ? text.implicitWidth + Style.space(40) : 0
 
-                Rectangle {
-                  anchors.fill: parent
-                  visible: line.lit
-                  color: Commons.Color.menu.selectedBackground
-                }
+                  width: column.width
+                  height: modelData ? Style.spacing.popupRowHeight - Style.space(6) : Style.space(9)
 
-                Text {
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Style.space(5)
-                  visible: !!line.modelData && !!line.modelData.checked
-                  textFormat: Text.PlainText
-                  text: "✓"
-                  color: text.color
-                  font: text.font
-                }
+                  PanelSeparator {
+                    visible: !line.modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    foreground: Commons.Color.popups.text
+                    strength: 0.35
+                  }
 
-                Text {
-                  id: text
-                  anchors.verticalCenter: parent.verticalCenter
-                  x: Style.space(20)
-                  width: Math.min(implicitWidth, line.width - x - Style.space(8))
-                  textFormat: Text.PlainText
-                  text: line.modelData ? line.modelData.text : ""
-                  color: line.lit ? Commons.Color.menu.selectedText : Commons.Color.popups.text
-                  opacity: line.usable ? 1 : 0.45
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.body
-                  elide: Text.ElideRight
-                }
+                  Rectangle {
+                    anchors.fill: parent
+                    visible: line.lit
+                    color: Commons.Color.menu.selectedBackground
+                  }
 
-                MouseArea {
-                  id: lineMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  enabled: line.usable
-                  onClicked: {
-                    var chosen = line.modelData
-                    root.openMenu = -1
-                    chosen.run()
+                  Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Style.space(5)
+                    visible: !!line.modelData && !!line.modelData.checked
+                    textFormat: Text.PlainText
+                    text: "✓"
+                    color: text.color
+                    font: text.font
+                  }
+
+                  Text {
+                    id: text
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Style.space(20)
+                    width: Math.min(implicitWidth, line.width - x - Style.space(8))
+                    textFormat: Text.PlainText
+                    text: line.modelData ? line.modelData.text : ""
+                    color: line.lit ? Commons.Color.menu.selectedText : Commons.Color.popups.text
+                    opacity: line.usable ? 1 : 0.45
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    elide: Text.ElideRight
+                  }
+
+                  MouseArea {
+                    id: lineMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: line.usable
+                    onClicked: {
+                      var chosen = line.modelData
+                      root.openMenu = -1
+                      chosen.run()
+                    }
                   }
                 }
               }

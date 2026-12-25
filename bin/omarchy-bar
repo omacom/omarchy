@@ -222,6 +222,7 @@ cmd_position() {
   (( $# == 1 )) || fail "position takes a single value"
   [[ $position =~ ^(top|bottom|left|right)$ ]] || fail "position must be top, bottom, left, or right"
   commit "$NORMALIZE | .bar.position = \$position" --arg position "$position"
+  omarchy-hyprland-window-minimize --return-stranded
 }
 
 # The bar background is opaque, glassy, or none. A shell.json from before it

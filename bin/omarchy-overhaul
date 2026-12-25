@@ -22,15 +22,13 @@ CURRENT="$HOME/.local/state/omarchy/current"
 ACTIVE="$CURRENT/overhaul"
 STATE="$HOME/.local/state/omarchy/overhaul"
 BEFORE="$STATE/before.json"
-LAYOUT_DEFAULT="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts/default.lua"
+LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-overhaul"
 
 current() {
   local name
   name=$(cat "$ACTIVE" 2>/dev/null)
-  if [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $OMARCHY_PATH/overhauls/$name/overhaul.json ]]; then
-    echo "$name"
-  fi
+  [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || echo "$name"
 }
 
 # Through a file of this run's own, so nothing reads it half written.
@@ -38,6 +36,28 @@ write() {
   local next
   mkdir -p "$(dirname "$1")"
   next=$(mktemp "$1.XXXXXX") && cat >"$next" && mv -f "$next" "$1"
+}
+
+# The default layout and those of single workspaces, as the files they are kept
+# in: a new default drops the ones of empty workspaces.
+saved_layouts() {
+  local file
+  for file in "$LAYOUTS"/{default,[0-9]*}.lua; do
+    [[ ! -f $file ]] || jq -Rs --arg name "$(basename "$file" .lua)" '{($name): .}' "$file"
+  done | jq -s 'add // {}'
+}
+
+restore_layouts() {
+  local name
+  mkdir -p "$LAYOUTS" || return 1
+  rm -f "$LAYOUTS"/{default,[0-9]*}.lua
+  while read -r name; do
+    jq -j --arg name "$name" '.layouts[$name]' <<<"$1" | write "$LAYOUTS/$name.lua" || return 1
+  done < <(jq -r '.layouts | keys[] | select(test("^(default|[0-9]+)$"))' <<<"$1")
+  omarchy-restart-hyprctl
+  omarchy-shell -q omarchy.workspaces refresh
+  omarchy-shell -q omarchy.dock refresh
+  return 0
 }
 
 # Everything an overhaul replaces, as it is now.
@@ -48,9 +68,9 @@ snapshot() {
     --arg icons "$(omarchy-icons-current --id)" \
     --arg cursors "$(omarchy-cursors current --id)" \
     --arg screensaver "$(omarchy-screensaver-current)" \
-    --arg workspaces "$([[ -f $LAYOUT_DEFAULT ]] && omarchy-hyprland-workspace-layout-default)" \
+    --argjson layouts "$(saved_layouts)" \
     --slurpfile shell "$(source_file)" \
-    '{theme: $theme, background: $background, icons: $icons, cursors: $cursors, screensaver: $screensaver, workspaces: $workspaces,
+    '{theme: $theme, background: $background, icons: $icons, cursors: $cursors, screensaver: $screensaver, layouts: $layouts,
       shell: ($shell[0] | {bar, dock, desktop})}'
 }
 
@@ -61,6 +81,7 @@ lay_out() {
     | if \$p.bar then .bar = \$p.bar else del(.bar) end
     | if \$p.dock then .dock = (\$p.dock + (if \$p.dock.pinned == null and .dock.pinned != null then {pinned: .dock.pinned} else {} end)) else del(.dock) end
     | if \$p.desktop then .desktop = \$p.desktop else del(.desktop) end" --slurpfile parts <(printf '%s' "$1")
+  omarchy-hyprland-window-minimize --return-stranded
 }
 
 pick_screensaver() {
@@ -93,7 +114,7 @@ cmd_list() {
 cmd_current() {
   local name
   name=$(current)
-  [[ -z $name ]] || jq -r '.name' "$OMARCHY_PATH/overhauls/$name/overhaul.json"
+  [[ -z $name ]] || jq -r '.name' "$OMARCHY_PATH/overhauls/$name/overhaul.json" 2>/dev/null || echo "$name"
 }
 
 cmd_set() {
@@ -105,7 +126,8 @@ cmd_set() {
     fail "no overhaul called '${1:-}'; omarchy overhaul list names them"
   fi
 
-  if [[ -z $(current) || ! -s $BEFORE ]]; then
+  # A snapshot still here is of a desktop that has yet to come back.
+  if [[ ! -s $BEFORE ]]; then
     snapshot | write "$BEFORE"
     [[ -s $BEFORE ]] || fail "could not keep the desktop as it is, so nothing was changed"
   fi
@@ -127,33 +149,42 @@ cmd_set() {
 }
 
 # --keep-theme is omarchy-theme-set's: picking another theme leaves the
-# overhaul, and that theme is the one to keep.
+# overhaul, and that theme is the one to keep. Only the snapshot is needed, not
+# the overhaul itself, and it is kept until everything in it is back.
 cmd_off() {
-  local before background workspaces
+  local name before theme background lost=()
 
-  [[ -n $(current) ]] || { rm -f "$ACTIVE"; echo "No overhaul is in use."; return; }
+  name=$(current)
+  if [[ -z $name && ! -s $BEFORE ]]; then
+    rm -f "$ACTIVE"
+    echo "No overhaul is in use."
+    return
+  fi
   before=$(cat "$BEFORE" 2>/dev/null)
   jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the overhaul is missing from $BEFORE"
 
+  # Gone first, or setting the theme would leave the overhaul a second time.
   rm -f "$ACTIVE"
-  lay_out "$(jq .shell <<<"$before")"
+  (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
 
-  if [[ ${1:-} != "--keep-theme" ]]; then
-    omarchy-theme-set "$(jq -r .theme <<<"$before")"
-    background=$(jq -r .background <<<"$before")
-    [[ -f $background ]] && omarchy-theme-bg-set "$background"
+  theme=$(jq -r .theme <<<"$before")
+  if [[ ${1:-} != "--keep-theme" && -n $theme ]]; then
+    if omarchy-theme-set "$theme"; then
+      background=$(jq -r .background <<<"$before")
+      [[ ! -f $background ]] || omarchy-theme-bg-set "$background"
+    else
+      lost+=("theme")
+    fi
   fi
 
-  omarchy-icons-set "$(jq -r .icons <<<"$before")"
-  omarchy-cursors set "$(jq -r .cursors <<<"$before")"
-  pick_screensaver "$(jq -r .screensaver <<<"$before")"
+  omarchy-icons-set "$(jq -r .icons <<<"$before")" || lost+=("icons")
+  omarchy-cursors set "$(jq -r .cursors <<<"$before")" || lost+=("cursors")
+  pick_screensaver "$(jq -r .screensaver <<<"$before")" || lost+=("screensaver")
+  restore_layouts "$before" || lost+=("workspace layouts")
 
-  # No saved default means Hyprland's own layout was the default.
-  workspaces=$(jq -r .workspaces <<<"$before")
-  omarchy-hyprland-workspace-layout-default "${workspaces:-dwindle}" --quiet
-  if [[ -z $workspaces ]]; then
-    rm -f "$LAYOUT_DEFAULT"
-    omarchy-restart-hyprctl
+  if (( ${#lost[@]} > 0 )); then
+    [[ -z $name ]] || printf '%s\n' "$name" | write "$ACTIVE"
+    fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy overhaul off can be run again"
   fi
 
   link_fonts
@@ -162,6 +193,14 @@ cmd_off() {
   omarchy-notification-send -u low "$(omarchy-i18n overhaul.off)" >/dev/null 2>&1
   return 0
 }
+
+# One change at a time: a set that overlapped an off would snapshot a desktop
+# half restored. flock keeps the lock to itself, so nothing started here holds it.
+if [[ ${1:-} == "set" || ${1:-} == "off" ]] && [[ -z ${OMARCHY_OVERHAUL_LOCKED:-} ]]; then
+  mkdir -p "$STATE"
+  OMARCHY_OVERHAUL_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
+fi
+unset OMARCHY_OVERHAUL_LOCKED
 
 case ${1:-} in
 list) cmd_list ;;

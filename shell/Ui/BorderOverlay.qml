@@ -34,16 +34,26 @@ Item {
 
       required property int index
       required property var modelData
-      // Each ring takes its share of the border's width.
-      readonly property real line: Math.max(1, Math.round(Geometry.maxWidth(root._widths) / root._bevel.length))
+      readonly property real topLine: line(root._widths.top)
+      readonly property real rightLine: line(root._widths.right)
+      readonly property real bottomLine: line(root._widths.bottom)
+      readonly property real leftLine: line(root._widths.left)
+
+      // Each ring takes its share of a side's width, and none of a side without.
+      function line(width) {
+        return width > 0 ? Math.max(1, Math.round(width / root._bevel.length)) : 0
+      }
 
       anchors.fill: parent
-      anchors.margins: index * line
+      anchors.topMargin: index * topLine
+      anchors.rightMargin: index * rightLine
+      anchors.bottomMargin: index * bottomLine
+      anchors.leftMargin: index * leftLine
 
-      Rectangle { width: parent.width; height: ring.line; color: ring.modelData.light }
-      Rectangle { width: ring.line; height: parent.height; color: ring.modelData.light }
-      Rectangle { y: parent.height - ring.line; width: parent.width; height: ring.line; color: ring.modelData.dark }
-      Rectangle { x: parent.width - ring.line; width: ring.line; height: parent.height; color: ring.modelData.dark }
+      Rectangle { width: parent.width; height: ring.topLine; color: ring.modelData.light }
+      Rectangle { width: ring.leftLine; height: parent.height; color: ring.modelData.light }
+      Rectangle { y: parent.height - height; width: parent.width; height: ring.bottomLine; color: ring.modelData.dark }
+      Rectangle { x: parent.width - width; width: ring.rightLine; height: parent.height; color: ring.modelData.dark }
     }
   }
 

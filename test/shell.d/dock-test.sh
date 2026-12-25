@@ -473,6 +473,26 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
+# With the dock off, only a list of windows on a bar along the top or bottom
+# can bring one back.
+cat >"$mock_bin/hyprctl" <<STUB
+#!/bin/bash
+case "\$1" in
+  clients) printf '[{"address":"0xabc","workspace":{"id":-99,"name":"special:minimized"},"tags":["omarchy-minimized-from-3"]}]\n' ;;
+  dispatch) printf '%s\n' "\$2" >>"$TMPDIR/hyprctl.log" ;;
+esac
+STUB
+cp "$home/.config/omarchy/shell.json" "$TMPDIR/shell.json.kept"
+for position in bottom left; do
+  : >"$TMPDIR/hyprctl.log"
+  jq -n --arg position "$position" '{dock: {visibility: "off"}, bar: {position: $position, layout: {left: [{id: "omarchy.window-list"}]}}}' >"$home/.config/omarchy/shell.json"
+  minimize --return-stranded
+  returned=$(grep -cxF 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' "$TMPDIR/hyprctl.log" || true)
+  [[ $position:$returned == "bottom:0" || $position:$returned == "left:1" ]] || fail "minimized windows return when a $position bar is all there is" "$(cat "$TMPDIR/hyprctl.log")"
+done
+cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
+pass "minimized windows nothing can bring back return to their workspaces"
+
 # With the dock off there is nowhere to bring a window back from, so nothing is
 # minimized.
 cat >"$mock_bin/hyprctl" <<STUB

@@ -58,10 +58,17 @@ echo arcade >"$HOME/icons"
 echo kite >"$HOME/cursors"
 echo '{"version":1,"idle":{"lock":600},"bar":{"position":"left","layout":{"left":[{"id":"omarchy.menu"}],"center":[],"right":[]}},"dock":{"visibility":"always","pinned":["foot"]}}' >"$HOME/.config/omarchy/shell.json"
 
-desktop() { cat "$HOME/icons" "$HOME/cursors"; omarchy-screensaver-current; jq -S . "$HOME/.config/omarchy/shell.json"; }
+layouts="$XDG_STATE_HOME/omarchy/workspace-layouts"
+mkdir -p "$layouts"
+echo 'o.workspace_mode({ workspace = "3", mode = "scrolling" })' >"$layouts/3.lua"
+printf '#!/bin/bash\nrm -f "%s"/*.lua; echo "$1" >"%s/default.lua"\n' "$layouts" "$layouts" >"$tmp/bin/omarchy-hyprland-workspace-layout-default"
+
+desktop() { cat "$HOME/icons" "$HOME/cursors"; tail -n +1 "$layouts"/*; omarchy-screensaver-current; jq -S . "$HOME/.config/omarchy/shell.json"; }
 omarchy-overhaul set "Omarchy 95" 2>/dev/null
+[[ ! -e $layouts/3.lua ]] || fail "the stub drops workspace layouts, as a new default does"
 before=$(jq -S '.shell' "$HOME/.local/state/omarchy/overhaul/before.json")
 omarchy-overhaul off 2>/dev/null
+[[ $(<"$layouts/3.lua") == *'"3", mode = "scrolling"'* && ! -e $layouts/default.lua ]] || fail "leaving brings back the layouts of single workspaces"
 start=$(desktop)
 
 omarchy-overhaul set "Omarchy 95" 2>/dev/null
@@ -73,6 +80,19 @@ omarchy-overhaul off 2>/dev/null
 [[ $(desktop) == "$start" && $(<"$state/theme.name") == "gruvbox" && -z $(omarchy-overhaul current) ]] || fail "leaving brings back what was there"
 [[ ! -e $HOME/.local/share/fonts/omarchy-overhaul ]] || fail "leaving takes the overhaul's fonts away"
 pass "leaving an overhaul brings back the desktop from before the first one"
+
+# What cannot come back yet is kept, to be tried again.
+omarchy-overhaul set "Omarchy 95" 2>/dev/null
+mv "$tmp/bin/omarchy-icons-set" "$tmp/icons-set"
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-icons-set"
+chmod +x "$tmp/bin/omarchy-icons-set"
+! omarchy-overhaul off 2>/dev/null || fail "leaving says when something did not come back"
+mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
+[[ $(omarchy-overhaul current) == "Omarchy 95" ]] || fail "an overhaul that could not be left is still in use"
+echo an-overhaul-since-removed >"$state/overhaul"
+omarchy-overhaul off 2>/dev/null
+[[ $(desktop) == "$start" && -z $(omarchy-overhaul current) ]] || fail "leaving can be tried again, and needs nothing of the overhaul itself"
+pass "leaving an overhaul keeps what was there until all of it is back"
 
 omarchy-overhaul set omac-os-x 2>/dev/null
 echo nord >"$state/theme.name"
