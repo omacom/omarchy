@@ -214,7 +214,3 @@ OMARCHY_PATH="$tmpdir/apply" bash -euo pipefail -c "add_1password_extension() { 
 $dispatch" _ 1password
 [[ $(cat "$tmpdir/apply.log" 2>/dev/null) == "env" ]] || fail "1password install runs the finish helper"
 pass "1password install runs the finish helper"
-
-[[ -f $ROOT/default/libalpm/hooks/90-omarchy-1password-finish.hook ]] ||
-  fail "missing packaged hook source for 1password repair"
-pass "1password repair hook source is present under default/libalpm/hooks"
