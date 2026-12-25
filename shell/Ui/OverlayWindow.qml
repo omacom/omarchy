@@ -119,6 +119,22 @@ PanelWindow {
     Qt.callLater(function() { window.remapping = false })
   }
 
+  // Whether a showing overlay sits on another output than the focused one.
+  // Until it reveals, the compositor has just placed it on the focused output
+  // and Qt may still report the previous screen.
+  function awayFromFocus() {
+    var focused = Hyprland.focusedMonitor
+    return shown && !remapping && hasRevealed && !!targetMonitor && !!focused
+      && targetMonitor.name !== focused.name
+  }
+
+  // Move a showing overlay to the focused output, as a fresh open would, for
+  // content that is about that output (an OSD for the monitor just adjusted).
+  // The compositor still places the new surface.
+  function followFocus() {
+    if (awayFromFocus()) remap()
+  }
+
   // Live monitor scaling does not emit a Hyprland monitor event, so its cached
   // scale can lag behind Qt. Refresh on opening and on scale changes while open.
   onShownChanged: {
