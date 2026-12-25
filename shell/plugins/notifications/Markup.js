@@ -130,9 +130,10 @@ function identify(row) {
 }
 
 // Group on the app's own name, not the desktop-entry hint: Chrome puts a
-// per-session temp path there.
+// per-session temp path there. Letters outside ASCII stay, or every app with
+// a name like 微信 or メール would share the one empty key.
 function slug(text) {
-  return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+  return String(text || "").toLowerCase().replace(/[^a-z0-9\u0080-\uffff]+/g, "-").replace(/^-|-$/g, "")
 }
 
 // The group key, rebuilt from a row's fields: per site for a browser,
