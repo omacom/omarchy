@@ -3,6 +3,7 @@
 # omarchy:summary=Keep ~/Circle the same on every Circle machine
 # omarchy:subcommand=[status [--json]] — Show whether ~/Circle is up to date and which machines are connected
 # omarchy:subcommand=open — Open ~/Circle in your file manager, and get its files back if it's gone
+# omarchy:subcommand=setup — Install Syncthing and open its port, once there's another machine
 # omarchy:examples=omarchy circle sync | omarchy circle sync open
 
 set -e
@@ -24,12 +25,11 @@ SYNC_SOCKET="$CIRCLE_RUNTIME_DIR/syncthing.sock"
 SYNC_FOLDER="$HOME/Circle"
 SYNC_SERVICE="omarchy-circle-sync.service"
 SYNC_ID_PATTERN='^[A-Z2-7]{7}(-[A-Z2-7]{7}){7}$'
-# install/config/firewall.sh opens this port.
 SYNC_PORT=22737
 
 usage() {
   cat <<'EOT'
-Usage: omarchy circle sync [status [--json] | open]
+Usage: omarchy circle sync [status [--json] | open | setup]
 
 Keeps ~/Circle the same on every machine in your Circle, straight between them
 and without a cloud account. Files that were replaced or deleted elsewhere stay
@@ -38,7 +38,63 @@ in ~/Circle/.stversions for 30 days.
 Subcommands:
   status [--json]  Show whether ~/Circle is up to date and which machines are connected
   open             Open ~/Circle in your file manager, and get its files back if it's gone
+  setup            Install Syncthing and open its port. Runs by itself after you add
+                   the first machine, unless it needs your password
 EOT
+}
+
+has_peers() {
+  [[ -s $CIRCLE_CONFIG ]] && jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null
+}
+
+is_set_up() {
+  omarchy-cmd-present syncthing && [[ -e $SYNC_HOME/port-open ]]
+}
+
+# Whether sudo works without a password, not counting one typed a moment ago.
+sudo_is_free() {
+  sudo -k -n true 2>/dev/null
+}
+
+change_firewall() { # allow, or --force delete allow
+  omarchy-cmd-present ufw || return 0
+  local network
+  sudo ufw "$@" in on tailscale0 to any port "$SYNC_PORT" proto tcp comment omarchy-circle-sync >/dev/null || return 1
+  for network in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
+    sudo ufw "$@" in proto tcp from "$network" to any port "$SYNC_PORT" comment omarchy-circle-sync >/dev/null || return 1
+  done
+}
+
+# Nothing is installed or opened on a machine without a Circle. The first other
+# machine can come from anywhere, so when this takes a password, ask for it with a
+# notification. Once is enough, since the panel says it too.
+ask_for_setup() {
+  [[ ! -e $SYNC_HOME/asked ]] || return 0
+  if sudo_is_free; then
+    # Not from here, where an install that takes long would be cut off.
+    systemd-run --user --quiet --collect --setenv=OMARCHY_PATH="$OMARCHY_PATH" --setenv=PATH="$PATH" \
+      "$OMARCHY_PATH/bin/omarchy-circle-sync" setup
+  else
+    omarchy-notification-send --sticky -g "󰉋" "$(omarchy-i18n circle.syncSetupTitle)" "$(omarchy-i18n circle.syncSetupBody)" \
+      --exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
+  fi >/dev/null 2>&1 9>&- || return 0
+  touch "$SYNC_HOME/asked"
+}
+
+cmd_setup() {
+  if ! has_peers; then
+    echo "omarchy-circle-sync: add a machine to your Circle first." >&2
+    exit 1
+  fi
+  echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
+  omarchy-cmd-present syncthing || omarchy-pkg-add syncthing
+  change_firewall allow
+  install -d -m 700 "$SYNC_HOME"
+  touch "$SYNC_HOME/port-open"
+  cmd_reconcile
+  # Tell the others this machine is ready, rather than on their next refresh.
+  "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet || true
+  echo "~/Circle now syncs with your other machines."
 }
 
 # Create this machine's Syncthing identity and tell the others its device ID.
@@ -127,10 +183,18 @@ cmd_reconcile() (
   exec 9>"$SYNC_HOME/.lock"
   flock -x 9
 
-  if ! jq -e '.peers != {}' "$CIRCLE_CONFIG" >/dev/null; then
+  if ! has_peers; then
     # The unit needs config.xml, so it can't start again even if disabling it fails.
-    rm -f -- "$applied" "$SYNC_HOME/config.xml"
+    rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
+    # Without free sudo the port stays open, with nothing listening on it.
+    if [[ -e $SYNC_HOME/port-open ]] && sudo_is_free && change_firewall --force delete allow; then
+      rm -f -- "$SYNC_HOME/port-open"
+    fi
     [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE"
+    return 0
+  fi
+  if ! is_set_up; then
+    ask_for_setup
     return 0
   fi
 
@@ -160,6 +224,9 @@ cmd_reconcile() (
 )
 
 cmd_open() {
+  if has_peers && ! is_set_up; then
+    exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup"
+  fi
   mkdir -p "$SYNC_FOLDER"
   # Local files stay accessible even if restoring sync fails.
   trap 'xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &' EXIT
@@ -172,7 +239,7 @@ api_get() {
 }
 
 cmd_status() {
-  local running=false db="{}" connections="{}" status config='{"peers":{}}'
+  local running=false set_up=false db="{}" connections="{}" status config='{"peers":{}}'
   [[ ! -s $CIRCLE_CONFIG ]] || config=$(<"$CIRCLE_CONFIG")
   if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
     running=true
@@ -180,8 +247,10 @@ cmd_status() {
     connections=$(api_get "/rest/system/connections")
   fi
 
+  ! is_set_up || set_up=true
+
   # Syncthing answers with a state once it has looked at the folder.
-  status=$(jq --argjson running "$running" --argjson db "$db" --argjson conn "$connections" '
+  status=$(jq --argjson running "$running" --argjson set_up "$set_up" --argjson db "$db" --argjson conn "$connections" '
     (.peers != {}) as $enabled | ($db.state // "starting") as $state | ($db.needTotalItems // 0) as $need |
     {
       enabled: $enabled,
@@ -190,6 +259,7 @@ cmd_status() {
       error: ($enabled and (($running | not) or $state == "error")),
       summary: (
         if ($enabled | not) then "no other machines"
+        elif ($set_up | not) then "needs setup"
         elif ($running | not) then "not running"
         elif $state == "error" then "can\u0027t read ~/Circle"
         elif $state == "starting" then "starting…"
@@ -215,6 +285,7 @@ cmd_status() {
 case "${1:-status}" in
 status) cmd_status "${2:-}" ;;
 open) cmd_open ;;
+setup) cmd_setup ;;
 reconcile) cmd_reconcile "${2:-}" ;;
 -h | --help) usage ;;
 *)

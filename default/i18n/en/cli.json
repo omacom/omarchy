@@ -695,5 +695,7 @@
   "windowsVm.proceed": "Proceed with this configuration?",
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
-  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)"
+  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
+  "circle.syncSetupTitle": "Set up ~/Circle",
+  "circle.syncSetupBody": "Click to install Syncthing and open its port, so this folder syncs with your other machines"
 }

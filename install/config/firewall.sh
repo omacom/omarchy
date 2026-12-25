@@ -1,4 +1,4 @@
-FIREWALL_RULES_VERSION="2"
+FIREWALL_RULES_VERSION="1"
 FIREWALL_STAMP="${OMARCHY_FIREWALL_STAMP:-/var/lib/omarchy/firewall-rules-version}"
 
 # Turn on Docker protections. ufw-docker refuses to install its after.rules
@@ -45,12 +45,6 @@ if [[ ! -f $FIREWALL_STAMP || $(<"$FIREWALL_STAMP") != "$FIREWALL_RULES_VERSION"
   # Allow ports for LocalSend.
   ufw allow 53317/udp
   ufw allow 53317/tcp
-
-  # Allow Circle machines to sync ~/Circle over Tailscale and the local network.
-  ufw allow in on tailscale0 to any port 22737 proto tcp comment 'omarchy-circle-sync'
-  for network in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
-    ufw allow in proto tcp from "$network" to any port 22737 comment 'omarchy-circle-sync'
-  done
 
   # Allow Docker containers to use DNS on host.
   ufw allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'

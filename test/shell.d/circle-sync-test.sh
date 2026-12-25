@@ -66,6 +66,17 @@ stop | disable) rm -f "$test_dir/running" ;;
 is-active) [[ -e "$test_dir/running" ]] ;;
 esac
 STUB
+# sudo wants a password until there's a sudo-free file.
+cat >"$test_dir/bin/sudo" <<STUB
+#!/bin/bash
+[[ \$1 != "-k" ]] || { [[ -e "$test_dir/sudo-free" ]]; exit; }
+echo "\$*" >>"$test_dir/sudo.log"
+STUB
+printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
+# Notifications, terminals and services must not reach the desktop running this.
+for command in systemd-run busctl setsid; do
+  printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
+done
 cat >"$test_dir/bin/tailscale" <<'STUB'
 #!/bin/bash
 cat <<'JSON'
@@ -127,9 +138,22 @@ shares() { # name, host key, updated_at, Syncthing ID, more fields
 }
 
 run_circle sync reconcile
-[[ ! -e $st_cfg && ! -e $HOME/Circle ]] || fail "a machine on its own doesn't sync"
+! run_circle sync setup 2>/dev/null || fail "a machine on its own can't be set up"
+[[ ! -e $st_cfg && ! -e $HOME/Circle && ! -e $test_dir/asked.log && ! -e $test_dir/sudo.log && ! -e $test_dir/systemctl.log ]] ||
+  fail "a machine on its own doesn't sync, ask or change anything"
+pass "a Circle without other machines is dormant"
 
 run_circle add nyc-a2 >/dev/null 2>&1
+run_circle refresh >/dev/null
+[[ $(grep -c "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log") == "1" ]] || fail "the first machine asks for the password once" "$(<"$test_dir/asked.log")"
+[[ ! -e $test_dir/sudo.log && ! -e $test_dir/running ]] || fail "nothing is installed or opened before that"
+[[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "status says it needs setup"
+run_circle sync open
+grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle sets it up first"
+run_circle sync setup >/dev/null
+[[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
+pass "the first machine sets Sync up"
+
 [[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"
 grep -q "enable --quiet omarchy-circle-sync.service" "$test_dir/systemctl.log" || fail "Sync starts again after a reboot"
 [[ -d $HOME/Circle/.stfolder ]] || fail "~/Circle is made"
@@ -217,4 +241,10 @@ run_circle remove nyc-a2 >/dev/null 2>&1
 [[ ! -e $st_cfg && ! -e $sync_home/applied.sha256 ]] || fail "the service can't restart with the removed machine"
 [[ -f $HOME/Circle/hello.txt ]] || fail "the files stay"
 [[ $(run_circle sync status --json | jq -r .enabled) == "false" ]] || fail "status says there's nothing to sync with"
+[[ -e $sync_home/port-open ]] || fail "the port that couldn't be closed is remembered"
+touch "$test_dir/sudo-free"
+run_circle sync reconcile
+[[ ! -e $sync_home/port-open && $(grep -c "^ufw --force delete allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "the port closes with the last machine" "$(<"$test_dir/sudo.log")"
+run_circle add nyc-a2 >/dev/null 2>&1
+grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
 pass "Sync stops with the last other machine and keeps the files"
