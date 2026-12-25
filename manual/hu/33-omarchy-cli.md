@@ -1,8 +1,8 @@
 # Az omarchy parancs
 
-Az Omarchyt általában a gyorsbillentyűkkel és az Omarchy menüvel (`Super + Space`) vezérled. De minden, amit ezek tesznek, egy-egy parancs is, amelyet beírhatsz a terminálba: az `omarchy`, az Omarchy CLI-je (command-line interface). Ez különösen hasznos szkriptekhez, a saját gyorsbillentyűidhez, és amikor egy AI agenttel dolgozol együtt a testreszabáson vagy a konfiguráláson.
+Az Omarchy vezérlése általában a gyorsbillentyűkkel és az Omarchy menüvel (`Super + Space`) történik. De minden, amit ezek csinálnak, parancsként is elérhető, amit beírhatsz a terminálba: ez az `omarchy`, az Omarchy CLI-je (command-line interface). Ez különösen hasznos szkriptekhez, a saját gyorsbillentyűidhez, és akkor, amikor egy AI-ügynök dolgozik veled együtt a testreszabáson vagy a konfiguráción.
 
-Ha lefuttatod az `omarchy` parancsot a terminálban, mindent láthatsz, ami elérhető.
+Mindent megnézhetsz, ami elérhető, ha lefuttatod az `omarchy` parancsot a terminálban.
 
 Valahogy így néz ki:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-És minden csoportba mélyebben is beleáshatsz:
+És minden csoportba mélyebben is belemehetsz:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-A valódi kimenet felsorolja az egyes parancsok által elfogadott opciókat is.
+A valódi kimenet azt is felsorolja, hogy az egyes parancsok milyen opciókat fogadnak el.
 
-Minden parancs elfogadja a `--help` kapcsolót is, akár egy egész csoportról (`omarchy capture --help`), akár egyetlen parancsról (`omarchy capture screenshot --help`) kérdezel.
+Minden parancs elfogadja a `--help` kapcsolót is, akár egy egész csoportról kérdezel (`omarchy capture --help`), akár egyetlen parancsról (`omarchy capture screenshot --help`).
 
 ### A menü megnyitása a terminálból
 
-Az Omarchy menü is szkriptelhető, ami jól jön a saját gyorsbillentyűidhez. Az `omarchy menu` a gyökérnél nyitja meg, és a fa bármely pontjára egyenesen odaugorhatsz, ha megnevezed: az `omarchy menu summon appearance.theme` egyenesen a témaválasztóhoz visz, az `omarchy menu toggle system` megnyitja a rendszermenüt, és újra bezárja, ha már nyitva van, az `omarchy menu close` pedig eltünteti.
+Az Omarchy menü is szkriptelhető, ami hasznos a saját gyorsbillentyűidhez. Az `omarchy menu` a gyökérnél nyitja meg, és a fa bármely pontjára közvetlenül odaugorhatsz, ha megnevezed: az `omarchy menu summon theme` egyenesen a témaválasztóhoz visz, az `omarchy menu toggle system` megnyitja a rendszermenüt, és újra bezárja, ha már nyitva van, az `omarchy menu close` pedig eltünteti.
 
 ### Diagnosztika
 
-Futtasd az `omarchy debug --no-sudo --print` parancsot a diagnosztika kiírásához és a `/tmp/omarchy-debug.log` megírásához sudo prompt nélkül. További részletekért lásd a [hibaelhárítás](50-troubleshooting.md) oldalt.
+Futtasd az `omarchy debug --no-sudo --print` parancsot, hogy sudo-kérés nélkül kiírd a diagnosztikát, és megírd a `/tmp/omarchy-debug.log` fájlt. További részletekért lásd a [hibaelhárítás](50-troubleshooting.md) fejezetet.
