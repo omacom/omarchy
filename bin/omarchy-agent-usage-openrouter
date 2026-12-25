@@ -377,9 +377,10 @@ def base_record(**overrides: Any) -> dict:
   return shared_base_record(AGENT_ID, AGENT_NAME, **overrides)
 
 
-# A key with a credit limit drains toward empty. limit_reset names how often
-# the limit starts over (daily, weekly, monthly), not when, so it labels the
-# meter rather than giving it a reset time.
+# A key with a credit limit drains toward empty, the same shape as any other
+# agent's window: Monthly, Weekly or Daily, and the service's own reset when
+# it names one. limit_reset and reset_interval say how often, not when, so a
+# reset time is never computed from them.
 # How long an inference key /credits refused goes unasked: OpenRouter
 # documents the endpoint as management-key only, so it answers the same
 # until the key's permissions change.
@@ -388,31 +389,67 @@ CREDITS_REFUSAL_SECONDS = 24 * 3600
 KEY_LIMIT_PERIODS = {"daily": "Daily", "weekly": "Weekly", "monthly": "Monthly"}
 
 
+def service_reset(value: Any) -> str:
+  """The reset instant OpenRouter sent, or "" when it named none."""
+  raw = value.strip() if isinstance(value, str) else ""
+  if raw == "":
+    return ""
+  try:
+    datetime.fromisoformat(raw.replace("Z", "+00:00"))
+  except ValueError:
+    return ""
+  return raw
+
+
+def limit_amount(value: Any) -> float | None:
+  if isinstance(value, bool):
+    return None
+  try:
+    parsed = float(value)
+  except (TypeError, ValueError):
+    return None
+  return parsed if math.isfinite(parsed) else None
+
+
+def limit_row(limit: float, remaining: float, period: Any, resets_at: Any) -> dict[str, Any]:
+  rem = max(0.0, remaining)
+  title = KEY_LIMIT_PERIODS.get(str(period or "").strip().lower(), "") or "Key limit"
+  return {
+    "label": title,
+    "title": title,
+    "percent": min(1.0, (limit - min(rem, limit)) / limit),
+    "resetsAt": service_reset(resets_at),
+  }
+
+
 # OpenRouter answers `limit: null` for a key without a credit limit, which has
-# no meter. An answer missing the limit, or one naming a limit without a
-# readable remainder, says nothing about the allowance, so it is a failed check
-# that keeps the last good meter rather than an empty one that would replace it.
+# no meter. The meter is the budget that blocks the next request
+# (`effective_budget`) when one is named, and otherwise the key's own limit.
+# An answer missing that limit, or naming one without a readable remainder,
+# says nothing about the allowance, so it is a failed check that keeps the
+# last good meter rather than an empty one that would replace it.
 def key_limit_meter(key_info: dict) -> list[dict]:
+  budget = key_info.get("effective_budget")
+  if isinstance(budget, dict) and budget.get("limit_usd") is not None:
+    limit = limit_amount(budget.get("limit_usd"))
+    remaining = limit_amount(budget.get("remaining_usd"))
+    if limit is None or remaining is None:
+      raise OpenRouterError("OpenRouter answered /key with an unreadable credit limit.")
+    if limit <= 0:
+      return []
+    return [limit_row(limit, remaining, budget.get("reset_interval"), budget.get("resets_at"))]
   if "limit" not in key_info:
     raise OpenRouterError("OpenRouter answered /key without a credit limit.")
-  limit = key_info.get("limit")
-  if limit is None:
+  raw_limit = key_info.get("limit")
+  if raw_limit is None:
     return []
-  remaining = key_info.get("limit_remaining")
-  try:
-    if isinstance(limit, bool) or isinstance(remaining, bool):
-      raise TypeError
-    lim = float(limit)
-    rem = max(0.0, float(remaining))
-  except (TypeError, ValueError):
-    raise OpenRouterError("OpenRouter answered /key with an unreadable credit limit.") from None
-  if not (math.isfinite(lim) and math.isfinite(rem)):
+  limit = limit_amount(raw_limit)
+  remaining = limit_amount(key_info.get("limit_remaining"))
+  if limit is None or remaining is None:
     raise OpenRouterError("OpenRouter answered /key with an unreadable credit limit.")
-  if lim <= 0:
+  if limit <= 0:
     return []
-  period = KEY_LIMIT_PERIODS.get(str(key_info.get("limit_reset") or "").strip().lower())
-  label = f"{period} key limit" if period else "Key limit"
-  return [{"label": label, "title": label, "percent": min(1.0, (lim - min(rem, lim)) / lim), "resetsAt": ""}]
+  return [limit_row(limit, remaining, key_info.get("limit_reset"), None)]
 
 
 def dollars(value: Any) -> float | None:
