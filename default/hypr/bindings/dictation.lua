@@ -38,12 +38,15 @@ if o.dictation_installed() then
   local keys = { "ALT + Alt_R" }
 
   -- Where Right Alt types characters as AltGr, it records only once held alone
-  -- past the repeat delay, which any other key cancels. Hyprland resolves binds
-  -- against the first layout, so Right Alt is ISO_Level3_Shift when an AltGr
-  -- layout leads and Alt_R when one sits behind US. The press half doesn't
-  -- consume the key, or AltGr + 2 would be a partial match that swallows the 2.
-  if require("default.hypr.keyboard").altgr() then
+  -- past the repeat delay, without consuming AltGr chords.
+  local keyboard = require("default.hypr.keyboard")
+  local altgr = keyboard.altgr()
+  if altgr then
     hold.long_press, hold.non_consuming = true, true
+  end
+
+  -- The layout switch can set the AltGr keysym even on plain US.
+  if altgr or keyboard.alt_altgr_toggle then
     table.insert(keys, "ISO_Level3_Shift")
   end
 

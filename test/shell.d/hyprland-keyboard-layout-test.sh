@@ -110,7 +110,7 @@ assert_greeter_input() {
 }
 
 base_options="omarchy:shift_caps_compose"
-toggle_options="$base_options,grp:alts_toggle"
+toggle_options="$base_options,grp:alt_altgr_toggle"
 
 assert_input "missing vconsole.conf falls back to us" "[us] [] [$base_options]"
 
@@ -190,6 +190,17 @@ assert_input "Serbian Latin Unicode still gets US first because Q/W/X are replac
 assert_input "existing US + Serbian Latin keeps the desktop toggle shortcut" "[us,rs] [,latin] [$toggle_options]" $'XKBLAYOUT=us,rs\nXKBVARIANT=,latin\n'
 assert_input "Serbian Latin + US keeps the desktop toggle shortcut" "[rs,us] [latin,] [$toggle_options]" $'XKBLAYOUT=rs,us\nXKBVARIANT=latin,\n'
 assert_input "Serbian Cyrillic gets US first and a layout toggle on the desktop" "[us,rs] [,] [$toggle_options]" $'XKBLAYOUT=rs\n'
+
+# Right Alt stays AltGr while it also switches layouts, so AltGr symbols such
+# as / and ? on br keep working once a non-Latin layout joins.
+TEST_KEYBOARD_SELECTION=$'XKBLAYOUT=br,ge\nXKBVARIANT=,\n' assert_input "a Latin layout with AltGr keeps AltGr when a non-Latin layout is added" "[br,ge] [,] [$toggle_options]" $'XKBLAYOUT=br\n'
+
+toggle_keymap=$(xkbcli compile-keymap --include "$ROOT/etc/xkb" --include-defaults --layout br,ge --options "$toggle_options")
+ralt=$(awk '/key <RALT>/,/};/' <<<"$toggle_keymap" | grep -o 'symbols\[1\]= *\[[^]]*\]')
+ad01=$(grep -A1 'key <AD01>' <<<"$toggle_keymap" | tr -s ' \n' ' ')
+[[ $ralt == *"ISO_Level3_Shift"* && $ralt == *"ISO_Next_Group"* && $ad01 == *", slash,"* ]] ||
+  fail "the layout shortcut keeps Right Alt as AltGr on br" "$ralt"$'\n'"$ad01"
+pass "the layout shortcut keeps Right Alt as AltGr on br"
 
 altgr_calls=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
 package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
