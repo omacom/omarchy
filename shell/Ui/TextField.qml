@@ -46,6 +46,9 @@ TextField {
   // text runs together. Space the dots apart, as the lock screen does, but
   // only while there are dots so the placeholder keeps its normal spacing.
   echoMode: _masked ? TextInput.Password : TextInput.Normal
+  // Qt asks the input method not to predict or learn the text only while it
+  // is masked, so a revealed password needs the same hints set explicitly.
+  inputMethodHints: password ? (Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase) : Qt.ImhNone
   passwordCharacter: "\u25CF"
   font.family: Style.font.family
   font.pixelSize: Style.font.body
