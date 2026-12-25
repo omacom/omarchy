@@ -13,8 +13,10 @@ direction="${1:-up}"
 
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
+led_dir=""
 for candidate in /sys/class/leds/*kbd_backlight*; do
   if [[ -e $candidate ]]; then
+    led_dir="$candidate"
     device="$(basename "$candidate")"
     break
   fi
@@ -33,6 +35,15 @@ if [[ $direction == "off" || $direction == "restore" ]]; then
   # The lock runs blank and wake as separate processes that can overlap.
   exec {lock_fd}>"$saved.lock" || exit 1
   flock "$lock_fd" || exit 1
+
+  # When firmware ALS manages the keyboard backlight (e.g. dell-laptop's
+  # als_enabled=1), writing brightness=0 disables ALS in firmware with no
+  # unprivileged way for restore to turn it back on. Leave idle timeout and
+  # wake to the controller instead.
+  if [[ -r $led_dir/als_enabled && $(<"$led_dir/als_enabled") == "1" ]]; then
+    rm -f "$saved"
+    exit 0
+  fi
 fi
 
 if [[ $direction == "off" ]]; then
