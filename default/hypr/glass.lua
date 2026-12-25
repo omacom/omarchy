@@ -23,7 +23,10 @@ return function()
         size = 4,
         passes = 2,
         new_optimizations = true,
-        xray = false,
+        -- Floating windows otherwise recompute live blur every frame. Cached
+        -- blur samples the wallpaper, which is the same trade tiled windows
+        -- already make.
+        xray = true,
         contrast = 1.0,
         brightness = 0.75,
         noise = 0.01,
