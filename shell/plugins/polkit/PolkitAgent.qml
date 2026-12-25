@@ -149,7 +149,7 @@ Item {
     var flow = polkitAgent.flow
     if (!flow) return
 
-    currentMessage = PolkitModel.promptMessage(flow.message, flow.actionId)
+    currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
     currentSupplementary = String(flow.supplementaryMessage || "")
     responseRequired = !!flow.isResponseRequired

@@ -20,7 +20,8 @@ if $installer_ran; then
 if [[ \$(cat $legacy_blacklist 2>/dev/null) == 'blacklist xpad' ]]; then rm -f $legacy_blacklist; fi"
 fi
 
-omarchy-pkg-drop --after "$cleanup" xpadneo linux-omarchy-xpadneo linux-omarchy-eevdf-xpadneo linux-omarchy-muqss-xpadneo xpadneo-dkms
+"${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop xpadneo linux-omarchy-xpadneo linux-omarchy-eevdf-xpadneo linux-omarchy-muqss-xpadneo xpadneo-dkms
+$cleanup"
 
 echo ""
 echo "Xbox controller Bluetooth support removed."

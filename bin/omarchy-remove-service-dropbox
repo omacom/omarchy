@@ -6,8 +6,8 @@
 echo "Removing Dropbox..."
 dropbox-cli stop 2>/dev/null || true
 # Other tray apps use libappindicator too, so it only goes when none is left
-omarchy-pkg-drop --after "if pacman -Qqt libappindicator &>/dev/null; then omarchy-pkg-drop libappindicator; fi" \
-  dropbox dropbox-cli python-gpgme nautilus-dropbox || exit
+"${OMARCHY_SUDO:-sudo}" bash -ec "omarchy-pkg-drop dropbox dropbox-cli python-gpgme nautilus-dropbox
+if pacman -Qqt libappindicator &>/dev/null; then omarchy-pkg-drop libappindicator; fi" || exit
 omarchy-plugin-disable omarchy.dropbox
 
 echo ""

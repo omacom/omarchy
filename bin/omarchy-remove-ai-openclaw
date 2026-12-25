@@ -26,37 +26,31 @@ unit_stopped() {
 # binary is still installed and fall back to doing the same by hand. A service
 # that will not stop aborts the removal: dropping the package would strand the
 # live process on deleted code with no way to restart it cleanly.
-# Dropping the package runs this once the password is given, so dismissing the
-# dialog leaves the services alone.
-if [[ ${1:-} == "--services" ]]; then
-  for unit_file in "$unit_dir"/openclaw-gateway.service "$unit_dir"/openclaw-node.service; do
-    [[ -f $unit_file ]] || continue
-    unit=${unit_file##*/}
-    role=${unit#openclaw-}
-    role=${role%.service}
-    if openclaw "$role" uninstall >/dev/null 2>&1 ||
-      systemctl --user disable --now "$unit" 2>/dev/null ||
-      unit_stopped "$unit"; then
-      # .bak is what `gateway install --force` leaves behind when it rewrites a
-      # unit, and .reconcile-*.bak what `openclaw update` leaves when it
-      # refreshes one, so they go with the unit.
-      rm -f "$unit_file" "$unit_file.bak" "$unit_file".reconcile-*.bak "$unit_dir/default.target.wants/$unit"
-      systemctl --user daemon-reload 2>/dev/null || true
-      # A unit that had been failing stays listed as "not-found failed" after
-      # its file is gone until its failed state is reset.
-      systemctl --user reset-failed "$unit" 2>/dev/null || true
-      rm -f "$HOME/.local/state/omarchy/openclaw-stopped/$role"
-    else
-      echo "Could not stop $unit; OpenClaw was not removed." >&2
-      exit 1
-    fi
-  done
-  exit 0
-fi
+for unit_file in "$unit_dir"/openclaw-gateway.service "$unit_dir"/openclaw-node.service; do
+  [[ -f $unit_file ]] || continue
+  unit=${unit_file##*/}
+  role=${unit#openclaw-}
+  role=${role%.service}
+  if openclaw "$role" uninstall >/dev/null 2>&1 ||
+    systemctl --user disable --now "$unit" 2>/dev/null ||
+    unit_stopped "$unit"; then
+    # .bak is what `gateway install --force` leaves behind when it rewrites a
+    # unit, and .reconcile-*.bak what `openclaw update` leaves when it
+    # refreshes one, so they go with the unit.
+    rm -f "$unit_file" "$unit_file.bak" "$unit_file".reconcile-*.bak "$unit_dir/default.target.wants/$unit"
+    systemctl --user daemon-reload 2>/dev/null || true
+    # A unit that had been failing stays listed as "not-found failed" after
+    # its file is gone until its failed state is reset.
+    systemctl --user reset-failed "$unit" 2>/dev/null || true
+    rm -f "$HOME/.local/state/omarchy/openclaw-stopped/$role"
+  else
+    echo "Could not stop $unit; OpenClaw was not removed." >&2
+    exit 1
+  fi
+done
 
 echo "Removing OpenClaw..."
-self=$(realpath "$0")
-omarchy-pkg-drop --as-user "${self@Q} --services" openclaw
+omarchy-pkg-drop openclaw
 
 # The command on PATH goes, so nothing answers to openclaw. The OpenClaw it
 # pointed at stays in ~/.openclaw with the state below: its own updates may

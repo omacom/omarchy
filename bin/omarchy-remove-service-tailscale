@@ -4,11 +4,13 @@
 # omarchy:requires-sudo=true
 
 echo "Removing Tailscale..."
-# Signing a bridge out needs Tailscale itself, so the bridges go before it does.
-omarchy-pkg-drop --as-user 'omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
+# Signing a bridge out needs Tailscale itself, so the bridges go first.
+omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
   omarchy-tailscale-bridge remove "$tailnet"
-done' --before "tailscale down 2>/dev/null || true
-systemctl disable --now tailscaled.service 2>/dev/null || true" tailscale || exit
+done
+"${OMARCHY_SUDO:-sudo}" bash -ec "tailscale down 2>/dev/null || true
+systemctl disable --now tailscaled.service 2>/dev/null || true
+omarchy-pkg-drop tailscale" || exit
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
 omarchy-plugin-disable omarchy.tailscale
 omarchy-webapp-remove "Tailscale" 2>/dev/null || true

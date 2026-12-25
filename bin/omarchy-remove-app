@@ -20,6 +20,7 @@ installed_size() {
 size_before=$(installed_size)
 
 # This is the one notification, so a web app's removal doesn't send its own.
+export OMARCHY_SUDO=omarchy-sudo-prompt
 output=$(OMARCHY_REMOVE_NOTIFY=false OMARCHY_SUDO_REASON="$(omarchy-i18n remove.reason "$name")" "$@" 2>&1 </dev/null)
 status=$?
 

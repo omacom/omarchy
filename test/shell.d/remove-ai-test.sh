@@ -11,10 +11,6 @@ mkdir -p "$tmp_dir/bin"
 
 cat >"$tmp_dir/bin/omarchy-pkg-drop" <<'SCRIPT'
 #!/bin/bash
-if [[ $1 == "--as-user" ]]; then
-  bash -c "$2" || exit
-  shift 2
-fi
 printf 'drop:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$tmp_dir/bin/omarchy-pkg-drop"
@@ -444,7 +440,7 @@ printf 'systemctl:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$tmp_dir/bin/systemctl"
 mv "$tmp_dir/bin/omarchy-pkg-drop" "$tmp_dir/omarchy-pkg-drop.real"
-printf '#!/bin/bash\nbash -c "$2"\nexit 1\n' >"$tmp_dir/bin/omarchy-pkg-drop"
+printf '#!/bin/bash\nexit 1\n' >"$tmp_dir/bin/omarchy-pkg-drop"
 chmod +x "$tmp_dir/bin/omarchy-pkg-drop"
 if "$ROOT/bin/omarchy-remove-ai-openclaw" >/dev/null 2>&1; then
   fail "OpenClaw removal fails when the package cannot be dropped"
@@ -453,19 +449,6 @@ fi
   fail "OpenClaw removal drops a service's restart record with the service, before anything else can fail"
 mv "$tmp_dir/omarchy-pkg-drop.real" "$tmp_dir/bin/omarchy-pkg-drop"
 pass "OpenClaw removal drops a service's restart record with the service, before anything else can fail"
-
-# Dismissing the password dialog leaves the services as they were.
-printf '#!/bin/bash\nexit 126\n' >"$tmp_dir/bin/dismissed-drop"
-chmod +x "$tmp_dir/bin/dismissed-drop"
-mv "$tmp_dir/bin/omarchy-pkg-drop" "$tmp_dir/omarchy-pkg-drop.real"
-mv "$tmp_dir/bin/dismissed-drop" "$tmp_dir/bin/omarchy-pkg-drop"
-fresh_openclaw_home
-rc=0
-"$ROOT/bin/omarchy-remove-ai-openclaw" >/dev/null 2>&1 || rc=$?
-[[ $rc == 126 && -f $HOME/.config/systemd/user/openclaw-gateway.service && -e $HOME/.local/state/omarchy/openclaw-stopped/gateway ]] ||
-  fail "a dismissed OpenClaw removal keeps its services" "exit $rc"
-mv "$tmp_dir/omarchy-pkg-drop.real" "$tmp_dir/bin/omarchy-pkg-drop"
-pass "a dismissed OpenClaw removal keeps its services"
 
 # Antigravity CLI (agy) state and shared skills live under ~/.gemini, while
 # the desktop app keeps its Electron state in ~/.config/Antigravity.

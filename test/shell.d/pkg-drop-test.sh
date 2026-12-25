@@ -55,62 +55,47 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
-for args in "--before" "--before : --after" "--nonsense x"; do
-  if PATH="$mock_path:$PATH" timeout 5 "$ROOT/bin/omarchy-pkg-drop" $args >/dev/null 2>&1; then
-    fail "an option without its command is refused" "$args"
-  elif (( $? == 124 )); then
-    fail "an option without its command is refused" "$args hung"
-  fi
-done
-pass "an option without its command is refused"
-
 # A removal from the menu asks in one dialog, which covers its cleanup.
 mkdir "$test_tmp/dialog-bin"
-printf '#!/bin/bash\necho asked >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\nexec "$@"\n' >"$test_tmp/dialog-bin/pkexec"
-printf '#!/bin/bash\necho sudo >>"$TEST_TMP/asked"\nexec "$@"\n' >"$test_tmp/dialog-bin/sudo"
-printf '#!/bin/bash\n[[ $1 == "-u" && $3 == "--" ]] && exec "${@:4}"\n' >"$test_tmp/dialog-bin/runuser"
-printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app || echo "pacman $*" >>"$TEST_TMP/order"\n' >"$test_tmp/dialog-bin/pacman"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\necho "sudo $*" >>"$TEST_TMP/asked"\n' >"$test_tmp/dialog-bin/sudo"
+printf '#!/bin/bash\n[[ $1 == -Qq ]] && echo app\n' >"$test_tmp/dialog-bin/pacman"
 printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
-chmod +x "$test_tmp/dialog-bin"/*
-export TEST_TMP="$test_tmp"
-drop() {
-  rm -f "$test_tmp"/{asked,order,expected}
-  WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-pkg-drop" "$@" </dev/null
-}
-hooks=(--as-user 'echo "user $HOME" >>"$TEST_TMP/order"' --before 'echo before >>"$TEST_TMP/order"' --after 'echo after >>"$TEST_TMP/order"')
-if (( EUID == 0 )); then
-  skip "running as root, where a removal asks for no password"
-else
-  OMARCHY_SUDO_REASON="Uninstall App" drop "${hooks[@]}" app gone
-  [[ $(<"$test_tmp/asked") == asked && $(<"$test_tmp/order") == "user $HOME"$'\nbefore\npacman -Rns --noconfirm app\nafter' ]] ||
-    fail "one password covers a removal and its cleanup" "$(<"$test_tmp/order")"
-  pass "one password covers a removal and its cleanup"
-
-  OMARCHY_SUDO_REASON="Uninstall App" drop app
-  [[ $(<"$test_tmp/expected") == "$test_tmp/dialog-bin/pacman -Rns --noconfirm app"$'\nUninstall App' ]] ||
-    fail "the password dialog is told what it's for" "$(<"$test_tmp/expected")"
-  pass "the password dialog is told what it's for"
-
-  rc=0
-  DISMISS=1 OMARCHY_SUDO_REASON="Uninstall App" drop "${hooks[@]}" app || rc=$?
-  [[ $rc == 126 && ! -e $test_tmp/order ]] || fail "a dismissed dialog runs none of a removal" "exit $rc"
-  pass "a dismissed dialog runs none of a removal"
-
-  rc=0
-  OMARCHY_SUDO_REASON="Uninstall App" drop --as-user "exit 3" app || rc=$?
-  [[ $rc == 3 && ! -e $test_tmp/order ]] || fail "a step that fails stops the removal" "exit $rc"
-  pass "a step that fails stops the removal"
-
-  drop app
-  [[ $(<"$test_tmp/asked") == sudo ]] || fail "a removal with redirected input keeps sudo" "$(<"$test_tmp/asked")"
-  pass "a removal with redirected input keeps sudo"
-fi
-
-# The menu's removals say how they went once, and nothing when dismissed.
 printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
 printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
 chmod +x "$test_tmp/dialog-bin"/*
-remove_app() { PATH="$test_tmp/dialog-bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-remove-app" "$@"; }
+export TEST_TMP="$test_tmp"
+remove_app() {
+  rm -f "$test_tmp/asked"
+  HOME="$test_tmp/home" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-remove-app" "$@"
+}
+if (( EUID == 0 )); then
+  skip "running as root, where a removal asks for no password"
+else
+  remove_app App omarchy-pkg-drop app gone
+  [[ $(<"$test_tmp/asked") == "pacman -Rns --noconfirm app" && $(<"$test_tmp/expected") == "$test_tmp/dialog-bin/pacman -Rns --noconfirm app"$'\nremove.reason App' ]] ||
+    fail "a removal says in the password dialog what it's for" "$(cat "$test_tmp"/{asked,expected})"
+  pass "a removal says in the password dialog what it's for"
+
+  mkdir -p "$test_tmp/home/.config/1Password"
+  rc=0
+  DISMISS=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc == 126 && -d $test_tmp/home/.config/1Password ]] || fail "a dismissed removal keeps the app's files" "exit $rc"
+  pass "a dismissed removal keeps the app's files"
+
+  remove_app 1Password omarchy-remove-service-1password
+  [[ $(grep -c '^bash -ec ' "$test_tmp/asked") == 1 && $(<"$test_tmp/asked") == *"omarchy-pkg-drop 1password "*$'\n'"rm -f "* && ! -d $test_tmp/home/.config/1Password ]] ||
+    fail "one password covers a removal and its cleanup" "$(<"$test_tmp/asked")"
+  pass "one password covers a removal and its cleanup"
+
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" "$ROOT/bin/omarchy-pkg-drop" app </dev/null
+  [[ $(<"$test_tmp/asked") == "sudo pacman -Rns --noconfirm app" ]] || fail "other removals keep sudo" "$(<"$test_tmp/asked")"
+  pass "other removals keep sudo"
+fi
+rm -f "$test_tmp/cards"
+
+# The menu's removals say how they went once, and nothing when dismissed.
 export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
 db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
 mkdir -p "$db"/{app,dep,kept}-1.0-1

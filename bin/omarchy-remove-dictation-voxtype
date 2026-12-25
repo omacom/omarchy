@@ -11,10 +11,11 @@ if omarchy-cmd-present voxtype; then
   echo "Uninstall Voxtype to remove dictation."
 
   # Remove services
+  systemctl --user disable --now voxtype.service 2>/dev/null || true
   systemctl --user daemon-reload
 
   # Remove packages and configs
-  omarchy-pkg-drop --as-user "systemctl --user disable --now voxtype.service 2>/dev/null || true" voxtype-bin
+  omarchy-pkg-drop voxtype-bin
   rm -rf ~/.config/voxtype
   rm -rf ~/.local/share/voxtype
   backend_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/defaults/dictation"

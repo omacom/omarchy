@@ -432,10 +432,6 @@ exit 0
 SH
 cat > "$test_tmp/bin/omarchy-pkg-drop" <<'SH'
 #!/bin/bash
-if [[ $1 == "--as-user" ]]; then
-  bash -c "$2" || exit
-  shift 2
-fi
 printf '%s\n' "$*" >> "$DICTATION_LOG"
 exit "${REMOVE_EXIT:-0}"
 SH
