@@ -103,8 +103,8 @@ selected_band() {
 read_link() {
   local link
   link=$(iw dev "$1" link 2>/dev/null)
-  ssid=$(awk '/SSID:/ { sub(/.*SSID: /, ""); print; exit }' <<<"$link")
-  freq=$(awk '/freq:/ { print $2; exit }' <<<"$link")
+  ssid=$(awk 'sub(/^[[:space:]]*SSID: /, "") { print; exit }' <<<"$link")
+  freq=$(awk '$1 == "freq:" { print $2; exit }' <<<"$link")
 }
 
 # Every band the SSID is reachable on, low to high, always including the one
@@ -122,17 +122,14 @@ available_bands() {
   {
     if [[ -n $current ]]; then echo "$current"; fi
 
-    # SSID is queried last so one containing ':' can be reassembled verbatim.
+    # Take everything after the first colon as text. Comparing fields
+    # directly lets awk treat distinct SSIDs like 001 and 1 as equal.
     # It reaches awk through the environment, not -v, which would expand
     # backslash escapes in an SSID that contains one.
     nm_get FREQ,SSID dev wifi list ifname "$device" --rescan no |
       want="$ssid" awk -F: '
         BEGIN { want = ENVIRON["want"] }
-        {
-          name = $2
-          for (i = 3; i <= NF; i++) name = name ":" $i
-          if (name == want) print $1
-        }' |
+        NF >= 2 && substr($0, index($0, ":") + 1) == want { print $1 }' |
       while read -r freq; do band_for_freq "$freq" || true; done
   } | sort -u -g | tr '\n' ' ' | sed 's/ $//'
 }
