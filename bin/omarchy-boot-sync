@@ -979,6 +979,7 @@ cmd_sync() {
 
   if [[ $(effective_secure_boot) == "enabled" ]]; then
     render_secure_boot_entries "$ns" "$preferred" "$restoring"
+    sync_boot_filesystems
     return 0
   fi
 
@@ -1116,6 +1117,7 @@ cmd_sync() {
     fi
   fi
 
+  sync_boot_filesystems
   gc_images
 }
 
@@ -1128,6 +1130,15 @@ efivar_string() {
   local file=${OMARCHY_BOOT_EFIVARS:-/sys/firmware/efi/efivars}/$1-$LOADER_GUID
   [[ -r $file ]] && tail -c +5 "$file" | tr -d '\0'
   return 0
+}
+
+# FAT can still have the old directory entry after the file and directory
+# syncs. Keep any flush error visible even if syncing the mount point works.
+sync_boot_filesystems() {
+  sync -f "$BOOT" || sync "$BOOT" || true
+  if [[ $ESP != "$BOOT" ]]; then
+    sync -f "$ESP" || sync "$ESP" || true
+  fi
 }
 
 # A factory reset builds the next root's images next to the running ones and

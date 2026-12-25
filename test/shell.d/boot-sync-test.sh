@@ -70,8 +70,8 @@ sync_boot() {
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_ESP="$test_tmp/esp" OMARCHY_BOOT_TOP="$test_tmp/top" \
     OMARCHY_BOOT_LOCK="$test_tmp/lock" OMARCHY_BOOT_MACHINE_ID="$test_tmp/machine-id" \
     OMARCHY_BOOT_UKI_CONFIG="$test_tmp/uki.conf" \
-    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>&1 ||
-    fail "the sync runs" "$(cat "$test_tmp/sync.log")"
+    "$@" bash "$ROOT/bin/omarchy-boot-sync" sync >>"$test_tmp/sync.log" 2>"$test_tmp/sync.err" ||
+    fail "the sync runs" "$(cat "$test_tmp/sync.log" "$test_tmp/sync.err")"
 }
 
 builds() { [[ -f $test_tmp/ukify.log ]] && wc -l <"$test_tmp/ukify.log" || echo 0; }
@@ -239,8 +239,7 @@ sync_boot env OMARCHY_BOOT_EFIVARS="$test_tmp/efivars"
 rm -f "$test_tmp/bin/bootctl"
 pass "a pending restore's maintenance boot follows the rebuilt live image"
 
-# import clones kernel/initramfs with --reflink=auto and neither import nor sync
-# calls sync -f (whole-filesystem syncfs).
+# Import must never flush the root filesystem. Publishing flushes only the boot filesystems.
 new_machine
 cat >"$test_tmp/bin/cp" <<'SH'
 #!/bin/bash
@@ -250,6 +249,10 @@ SH
 cat >"$test_tmp/bin/sync" <<'SH'
 #!/bin/bash
 echo "sync $*" >>"$OP_LOG"
+if [[ $1 == "-f" && ${FAIL_SYNCFS:-} == "1" ]]; then
+  echo "simulated writeback failure on $2" >&2
+  exit 1
+fi
 exec /usr/bin/sync "$@"
 SH
 chmod +x "$test_tmp/bin/cp" "$test_tmp/bin/sync"
@@ -267,13 +270,32 @@ env PATH="$test_tmp/bin:$PATH" OP_LOG="$test_tmp/op.log" OMARCHY_BOOT_TEST=1 \
   fail "import runs" "$(cat "$test_tmp/sync.log")"
 grep -qx 'CMDLINE=root=UUID=1 rootflags=subvol=@ rw' "$test_tmp/store/current/linux-omarchy/manifest" ||
   fail "import reads the controlled command line fixture" "$(cat "$test_tmp/store/current/linux-omarchy/manifest")"
+! grep -q '^sync -f ' "$test_tmp/op.log" ||
+  fail "import does not call whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
 sync_boot env OP_LOG="$test_tmp/op.log"
 grep -q '^cp --reflink=auto .*/initramfs\.img$' "$test_tmp/op.log" ||
   fail "import copies initramfs with --reflink=auto" "$(cat "$test_tmp/op.log")"
-! grep -q '^sync -f ' "$test_tmp/op.log" ||
-  fail "neither import nor sync calls whole-filesystem sync -f" "$(cat "$test_tmp/op.log")"
-rm -f "$test_tmp/bin/cp" "$test_tmp/bin/sync"
-pass "import uses --reflink=auto and boot-sync avoids whole-filesystem sync -f"
+[[ $(grep '^sync -f ' "$test_tmp/op.log") == "sync -f $test_tmp/esp" ]] ||
+  fail "sync flushes only the boot partition" "$(cat "$test_tmp/op.log")"
+pass "import uses --reflink=auto and only publishing flushes the boot partition"
+
+mkdir -p "$test_tmp/xbootldr"
+: >"$test_tmp/op.log"
+sync_boot env OP_LOG="$test_tmp/op.log" OMARCHY_BOOT_XBOOTLDR="$test_tmp/xbootldr"
+grep -qxF "sync -f $test_tmp/xbootldr" "$test_tmp/op.log" ||
+  fail "sync flushes XBOOTLDR" "$(cat "$test_tmp/op.log")"
+grep -qxF "sync -f $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "sync flushes the separate ESP" "$(cat "$test_tmp/op.log")"
+pass "sync flushes both XBOOTLDR and ESP when separate"
+
+: >"$test_tmp/op.log"
+sync_boot env OP_LOG="$test_tmp/op.log" FAIL_SYNCFS=1
+grep -qxF "sync $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "sync falls back to plain sync when sync -f fails" "$(cat "$test_tmp/op.log")"
+grep -qxF "simulated writeback failure on $test_tmp/esp" "$test_tmp/sync.err" ||
+  fail "the fallback keeps the filesystem error on stderr" "$(cat "$test_tmp/sync.err")"
+pass "sync reports a failed filesystem flush and tries plain sync"
+rm -f "$test_tmp/bin/cp"
 
 # --- Secure Boot Type 1 publishing ---
 cat >"$test_tmp/bin/sbverify" <<'SH'
@@ -334,7 +356,7 @@ run_sb_sync() {
 
 # Opt-out invariance: secure_boot unset keeps UKI output untouched.
 new_sb_machine
-run_sb_sync sync >/dev/null
+OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
 [[ -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "opt-out wrote UKI"
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "opt-out wrote no Type 1 entries"
 ! grep -q "lockdown=integrity" "$test_tmp/ukify.log" || fail "opt-out did not inject Secure Boot cmdline switches"
@@ -342,7 +364,11 @@ pass "opt-out omarchy-boot-sync keeps existing UKI output untouched"
 
 # Opt-in Type 1 publishing with signed kernel, hardening switches, and signed loader.
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
-run_sb_sync sync >/dev/null
+: >"$test_tmp/op.log"
+OP_LOG="$test_tmp/op.log" run_sb_sync sync >/dev/null
+grep -qxF "sync -f $test_tmp/esp" "$test_tmp/op.log" ||
+  fail "Secure Boot flushes the boot partition" "$(cat "$test_tmp/op.log")"
+rm -f "$test_tmp/bin/sync"
 sb_conf=$test_tmp/esp/loader/entries/omarchy-$ns-live.conf
 [[ -f $sb_conf ]] || fail "Type 1 entry written"
 [[ ! -f $test_tmp/esp/EFI/Linux/$(file_of live) ]] || fail "old UKI removed in Secure Boot mode"
