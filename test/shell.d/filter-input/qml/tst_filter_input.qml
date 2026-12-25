@@ -15,6 +15,8 @@ Item {
       if (event.key === Qt.Key_Up || event.key === Qt.Key_Return) {
         handler.handled = handler.handled.concat([event.key])
         event.accepted = true
+      } else if (input.handleEditKey(event)) {
+        event.accepted = true
       }
     }
   }
@@ -70,6 +72,51 @@ Item {
       compare(input.selectedText, "")
       keyClick(Qt.Key_S)
       compare(input.text, "terms")
+    }
+
+    function test_effectiveTextTracksText() {
+      var changes = 0
+      var conn = function() { changes += 1 }
+      input.effectiveTextChanged.connect(conn)
+      try {
+        compare(input.effectiveText, "")
+        keyClick("a")
+        compare(input.effectiveText, "a")
+        compare(changes, 1)
+        input.clearAll()
+        compare(input.effectiveText, "")
+        compare(changes, 2)
+      } finally {
+        input.effectiveTextChanged.disconnect(conn)
+      }
+    }
+
+    function test_backspaceRemovesSupplementaryCharacter() {
+      input.text = "A\uD83D\uDE00"
+      keyClick(Qt.Key_Backspace)
+      compare(input.text, "A")
+    }
+
+    function test_handleEditKeyEditsAndClears() {
+      input.text = "hello world"
+      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.ControlModifier }), true)
+      compare(input.text, "hello ")
+      compare(input.handleEditKey({ key: Qt.Key_U, modifiers: Qt.ControlModifier | Qt.ShiftModifier }), false)
+      compare(input.text, "hello ")
+      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.AltModifier }), false)
+      compare(input.text, "hello ")
+      compare(input.handleEditKey({ key: Qt.Key_U, modifiers: Qt.ControlModifier }), true)
+      compare(input.text, "")
+      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.NoModifier }), false)
+    }
+
+    function test_readOnlyBlocksHandleEditKey() {
+      input.text = "hello"
+      input.readOnly = true
+      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.NoModifier }), false)
+      compare(input.handleEditKey({ key: Qt.Key_Backspace, modifiers: Qt.ControlModifier }), false)
+      compare(input.handleEditKey({ key: Qt.Key_U, modifiers: Qt.ControlModifier }), false)
+      compare(input.text, "hello")
     }
   }
 }
