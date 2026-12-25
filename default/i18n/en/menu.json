@@ -1742,7 +1742,7 @@
     "label": "Trackpad"
   },
   "trigger.ml.record": {
-    "label": "Record workspace for restore"
+    "label": "Remember workspace for restore"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM Tuning",
