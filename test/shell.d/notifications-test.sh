@@ -69,3 +69,20 @@ layers=$(node -e '
 ' "$service")
 [[ $layers == "Top Overlay Overlay Overlay" ]] || fail "notifications sit below the boot startup cover until reveal finishes" "$layers"
 pass "notifications sit below the boot startup cover until reveal finishes"
+
+python3 - "$ROOT/shell/plugins/notifications/disk.py" <<'PY' || fail "root space warnings escalate and rearm after recovery"
+import runpy, sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+watch = runpy.run_path(sys.argv[1])["watch"]
+readings = [SimpleNamespace(f_bavail=n, f_frsize=1024**2) for n in
+            (5120, 5100, 5200, 4900, 800, 1100, 900, 3000, 600, 7000, 4800)]
+with patch("os.statvfs", side_effect=readings), patch("time.sleep"), patch("builtins.print") as output:
+  try:
+    watch()
+  except StopIteration:
+    pass
+  assert [call.args[0] for call in output.call_args_list] == ["low", "critical", "critical", "low"]
+PY
+pass "root space warnings escalate and rearm after recovery"

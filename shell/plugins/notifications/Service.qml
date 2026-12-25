@@ -1553,6 +1553,19 @@ Item {
     onNotification: function(notification) { service.handleNotification(notification) }
   }
 
+  Process {
+    command: ["/usr/bin/python3", "-S", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/notifications/disk.py"]
+    running: true
+    stdout: SplitParser {
+      onRead: function(level) {
+        var critical = level === "critical"
+        Quickshell.execDetached(["omarchy-notification-send", "--transient", "-u", critical ? "critical" : "normal",
+          critical ? I18n.t("notifications.diskCritical") : I18n.t("notifications.diskLow"),
+          I18n.t("notifications.diskFree").arg(I18n.formatNumber(critical ? 1 : 5))])
+      }
+    }
+  }
+
   // ------------------------------------------------------------- history replay
   //
   // The last few come back as restored rows: no live sender, a short grace.
