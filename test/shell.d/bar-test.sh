@@ -857,4 +857,39 @@ require_quickshell "fallback bar widgets"
   jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' <<<"$geometry" >/dev/null ||
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
+
+  printf '%s\n' '{"version":1,"bar":{"layout":{"right":[{"id":"omarchy.indicators","alwaysShow":true}]}}}' >"$SCRATCH_HOME/.config/omarchy/shell.json"
+  (scratch_exec env USER=local omarchy-plugin-clone omarchy.bar) ||
+    fail "clones the built-in bar" "$(cat "$SCRATCH_LOG")"
+  for _ in {1..80}; do
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "omarchy.indicators" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "omarchy.indicators" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the cloned bar draws its widgets" "$(cat "$SCRATCH_LOG")"
+
+  manifest="$SCRATCH_HOME/.config/omarchy/plugins/local.bar/manifest.json"
+  log_start=$(wc -l <"$SCRATCH_LOG")
+  jq '.name = "Reloaded Bar"' "$manifest" >"$manifest.tmp"
+  mv "$manifest.tmp" "$manifest"
+  for _ in {1..80}; do
+    plugins=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+    geometry=$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)
+    if jq -e 'any(.[]; .id == "local.bar" and .active and .name == "Reloaded Bar")' <<<"$plugins" >/dev/null 2>&1 &&
+      jq -e 'any(.[]; .id == "omarchy.indicators" and .visible)' <<<"$geometry" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  jq -e 'any(.[]; .id == "local.bar" and .active and .name == "Reloaded Bar")' <<<"$plugins" >/dev/null &&
+    jq -e 'any(.[]; .id == "omarchy.indicators" and .visible)' <<<"$geometry" >/dev/null ||
+    fail "the cloned bar draws again after a manifest edit" "$(cat "$SCRATCH_LOG")"
+  reload_log=$(tail -n "+$((log_start + 1))" "$SCRATCH_LOG")
+  if grep -qE "Indicators.qml.*Cannot read property 'bar' of null" <<<"$reload_log"; then
+    fail "reloading a cloned bar keeps indicators free of null-host warnings" "$reload_log"
+  fi
+  pass "reloading a cloned bar keeps indicators free of null-host warnings"
 )
