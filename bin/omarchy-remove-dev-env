@@ -51,9 +51,14 @@ php)
   ;;
 laravel)
   echo -e "Removing Laravel...\n"
-  mise x php -- composer global remove laravel/installer 2>/dev/null || true
+  mise x php -- composer global remove laravel/installer --no-interaction >/dev/null 2>&1 || true
 
   rm -f "$HOME/.local/bin/laravel" "$HOME/.config/composer/vendor/bin/laravel"
+  rm -f "$HOME/.laravel/bin/laravel"
+  rmdir "$HOME/.laravel/bin" "$HOME/.laravel" 2>/dev/null || true
+  rm -f "$HOME/.config/laravel-cli/laravel-cli-receipt.json"
+  rmdir "$HOME/.config/laravel-cli" 2>/dev/null || true
+  rm -f "$HOME/.local/state/omarchy/laravel-cli-swap"
   ;;
 symfony)
   echo -e "Removing Symfony CLI...\n"
