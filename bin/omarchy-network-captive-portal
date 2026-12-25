@@ -20,6 +20,7 @@ paused_exit_node=0
 paused_corp_dns=0
 paused_profile_id=""
 tailscale_status=""
+max_pause_seconds=${OMARCHY_CAPTIVE_PORTAL_MAX_PAUSE_SECONDS:-900}
 
 # An exit node routes the portal's sign-in page into a tunnel the portal is
 # still blocking. MagicDNS (CorpDNS) routes DNS into tailscale0 (~.), blocking
@@ -40,39 +41,48 @@ tailscale_running() {
 
 tailscale_current_profile_id() {
   local profile
-  profile=$(curl -fsS --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/profiles/current" 2>/dev/null) || return 1
+  profile=$(curl -fsS --max-time 2 --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/profiles/current" 2>/dev/null) || return 1
   jq -er '.ID // empty' <<<"$profile" 2>/dev/null
 }
 
 corp_dns_active() {
   local prefs
-  prefs=$(curl -fsS --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/prefs" 2>/dev/null) || return 1
+  prefs=$(curl -fsS --max-time 2 --unix-socket "$tailscale_socket" "http://local-tailscaled.sock/localapi/v0/prefs" 2>/dev/null) || return 1
   jq -e '.CorpDNS == true' <<<"$prefs" >/dev/null 2>&1
 }
 
 set_exit_node_enabled() {
-  curl -fsS --unix-socket "$tailscale_socket" -X POST \
+  curl -fsS --max-time 2 --unix-socket "$tailscale_socket" -X POST \
     "http://local-tailscaled.sock/localapi/v0/set-use-exit-node-enabled?enabled=$1" >/dev/null
 }
 
 patch_tailscale_prefs() {
-  curl -fsS --unix-socket "$tailscale_socket" -X PATCH \
+  curl -fsS --max-time 2 --unix-socket "$tailscale_socket" -X PATCH \
     -H "Content-Type: application/json" -d "$1" \
     "http://local-tailscaled.sock/localapi/v0/prefs" >/dev/null
 }
 
 pause_tailscale() {
+  local rc
   read_tailscale_status
   [[ -n $tailscale_status ]] || return 0
 
-  if exit_node_active && set_exit_node_enabled false; then
-    paused_exit_node=1
-    omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 7>&- 8>&- 9>&-
+  if exit_node_active; then
+    rc=0
+    set_exit_node_enabled false || rc=$?
+    # Exit 28 is curl's operation timeout: tailscaled may have already applied
+    # the change, so record it so cleanup() still restores the exit node.
+    if (( rc == 0 || rc == 28 )); then
+      paused_exit_node=1
+      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodePaused)" "$(omarchy-i18n tailscale.exitNodePausedForSignIn)" 7>&- 8>&- 9>&- || true
+    fi
   fi
 
   if tailscale_running && corp_dns_active; then
     if paused_profile_id=$(tailscale_current_profile_id 2>/dev/null) && [[ -n $paused_profile_id ]]; then
-      if patch_tailscale_prefs '{"CorpDNS":false,"CorpDNSSet":true}'; then
+      rc=0
+      patch_tailscale_prefs '{"CorpDNS":false,"CorpDNSSet":true}' || rc=$?
+      if (( rc == 0 || rc == 28 )); then
         paused_corp_dns=1
       fi
     fi
@@ -87,20 +97,22 @@ cleanup() {
     paused_corp_dns=0
     local current_profile=""
     if ! current_profile=$(tailscale_current_profile_id 2>/dev/null) || [[ -z $current_profile ]]; then
-      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&-
+      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&- || true
     elif [[ $current_profile == "$paused_profile_id" ]]; then
       if ! patch_tailscale_prefs '{"CorpDNS":true,"CorpDNSSet":true}'; then
-        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&-
+        omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&- || true
       fi
+    else
+      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.dnsRestoreFailed)" "$(omarchy-i18n tailscale.dnsRestoreHint)" 7>&- 8>&- 9>&- || true
     fi
   fi
 
   if (( paused_exit_node )); then
     paused_exit_node=0
     if set_exit_node_enabled true; then
-      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 7>&- 8>&- 9>&-
+      omarchy-notification-send -g "" "$(omarchy-i18n tailscale.exitNodeRestored)" 7>&- 8>&- 9>&- || true
     else
-      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 7>&- 8>&- 9>&-
+      omarchy-notification-send -g "" -u critical "$(omarchy-i18n tailscale.exitNodeRestoreFailed)" "$(omarchy-i18n tailscale.exitNodeRestoreHint)" 7>&- 8>&- 9>&- || true
     fi
   fi
 
@@ -250,10 +262,14 @@ close_portal_window() {
 # Tailscale is never left paused.
 wait_until_online() {
   local fast_until=$(( SECONDS + 300 ))
+  local deadline=$(( SECONDS + max_pause_seconds ))
   local wstate=0
 
   # nmcli translates its answer, so read it in the C locale.
   until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
+    if (( max_pause_seconds > 0 && SECONDS >= deadline )); then
+      return 0
+    fi
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then

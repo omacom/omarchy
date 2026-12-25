@@ -183,7 +183,11 @@ TEST_PROF_CALLS="$stage/prof_calls" ORIG_CURL="$stage/bin/curl" \
   TEST_LOG="$stage/log" TEST_WEBAPP_LOG="$stage/webapp" TEST_NMCLI_COUNT="$stage/count" TEST_CLOSED="$stage/closed" TEST_LOOKS="$stage/looks" XDG_RUNTIME_DIR="$stage" \
   TEST_TAILSCALE_STATUS='{"BackendState":"Running","ExitNodeStatus":null}' TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' LC_ALL=C.UTF-8 \
   OMARCHY_PATH="$ROOT" PATH="$stage/bin2:$stage/bin:$ROOT/bin:$PATH" timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt"
+dns_restore_failed=$(jq -r '."tailscale.dnsRestoreFailed"' "$ROOT/default/i18n/en/cli.json")
+dns_restore_hint=$(jq -r '."tailscale.dnsRestoreHint"' "$ROOT/default/i18n/en/cli.json")
 ! grep -qF '"CorpDNS":true' "$stage/log" || fail "does not overwrite a different Tailscale profile on cleanup" "$(<"$stage/log")"
+grep -qF "notify -g  -u critical $dns_restore_failed $dns_restore_hint" "$stage/log" ||
+  fail "notifies when cleanup sees a different Tailscale profile" "$(<"$stage/log")"
 pass "does not overwrite a different Tailscale profile on cleanup"
 
 # Profile lookup failure before pause: do not modify CorpDNS without a known profile ID.
@@ -342,3 +346,18 @@ TEST_WEBAPP_FALLBACK_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"Exit
 (( status == 1 )) || fail "gives up when a freshly started browser fails" "exit status $status"
 grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "restores the exit node when a freshly started browser fails" "$(<"$stage/log")"
 pass "gives up and restores the exit node when a freshly started browser fails"
+
+# Bound total Tailscale pause duration if connectivity never reaches full.
+OMARCHY_CAPTIVE_PORTAL_MAX_PAUSE_SECONDS=1 TEST_NMCLI_PORTAL_CHECKS=100000 \
+  TEST_NMCLI_DELAY=0.2 TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":{"ID":"node-1"}}'
+grep -qF "curl $toggle?enabled=true" "$stage/log" || fail "restores exit node when pause deadline expires" "$(<"$stage/log")"
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores CorpDNS when pause deadline expires" "$(<"$stage/log")"
+pass "restores Tailscale when the captive portal pause deadline expires"
+
+# Timed-out disable requests (curl exit 28) are still recorded and restored on cleanup.
+TEST_TAILSCALE_PREFS='{"CorpDNS":true,"WantRunning":true}' \
+  run_portal '{"BackendState":"Running","ExitNodeStatus":{"ID":"node-1"}}' 28
+grep -qF "curl $toggle?enabled=true" "$stage/log" || fail "restores exit node after timed-out pause" "$(<"$stage/log")"
+grep -qF "curl $prefs {\"CorpDNS\":true,\"CorpDNSSet\":true}" "$stage/log" || fail "restores CorpDNS after timed-out pause" "$(<"$stage/log")"
+pass "restores Tailscale when pause LocalAPI calls time out"
