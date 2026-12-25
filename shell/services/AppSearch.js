@@ -193,7 +193,7 @@ function frecencyBonusFor(entry, options, maxBoost) {
 }
 
 function fuzzyScore(entry, query, options) {
-  var q = String(query || "").trim().toLowerCase()
+  var q = String(query || "").trim().toLowerCase().replace(/\s+/g, " ")
   if (!q) return 0
 
   var useFuzzy = !options || options.fuzzy !== false

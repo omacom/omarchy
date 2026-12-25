@@ -43,7 +43,8 @@ Item {
   readonly property string frecencyPath: frecencyDir + "/launcher-frecency.json"
   readonly property var launcherConfig: root.shell && root.shell.shellConfig ? root.shell.shellConfig.launcher : null
   readonly property bool fuzzySearchEnabled: !launcherConfig || launcherConfig.fuzzy !== false
-  readonly property bool frecencyEnabled: !launcherConfig || launcherConfig.frecency !== false
+  property bool historyAvailable: true
+  readonly property bool frecencyEnabled: historyAvailable && (!launcherConfig || launcherConfig.frecency !== false)
   property var frecencyStore: Frecency.emptyStore()
   property bool frecencyStartupSettled: false
   readonly property bool frecencyReady: root.frecencyStore.ready
@@ -472,10 +473,18 @@ Item {
     }
   }
 
+  // FileView's atomic writes preserve the destination's permissions. Prepare a
+  // private file first, and leave links and non-regular files untouched.
   Process {
     id: frecencyInitProc
-    command: ["mkdir", "-p", root.frecencyDir]
-    onExited: {
+    command: ["bash", "-c",
+      "umask 077\n" +
+      "mkdir -p -- \"$1\" || exit 1\n" +
+      "[[ ! -L $2 && ( ! -e $2 || -f $2 ) ]] || exit 1\n" +
+      ": >> \"$2\" && chmod 600 -- \"$2\"",
+      "omarchy-launcher-history", root.frecencyDir, root.frecencyPath]
+    onExited: function(code) {
+      root.historyAvailable = code === 0
       if (root.frecencyEnabled) root.frecencyStore = Frecency.storeMarkReady(root.frecencyStore)
     }
   }

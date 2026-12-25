@@ -209,6 +209,7 @@ const recordN = (st, key, n, start = T0, step = 1) => { for (let i = 0; i < n; i
   const mixedApps = launcherApps.concat({ name: 'Tor Browser Launcher Settings', id: 'org.torproject.torbrowser-launcher.settings' }, { name: 'Bitwig Studio', id: 'com.bitwig.BitwigStudio' })
   assertDeepEqual(search.sortedEntries(mixedApps, 'bwig').map(r => r.entry.name), ['Bitwig Studio'], 'AppSearch: bwig ignores letters scattered across a long name or ID')
   assertDeepEqual(search.sortedEntries(mixedApps, 'obs').map(r => r.entry.name), ['OBS Studio', 'Obsidian'], 'AppSearch: obs ignores letters scattered across unrelated words')
+  assertEqual(search.fuzzyScore(launcherApps[2], 'obs   studio'), search.fuzzyScore(launcherApps[2], 'obs studio'), 'AppSearch: extra spaces preserve an exact name match')
   for (const count of [1, 8]) {
     const recent = recordN(frecency.emptyState(), 'app:obsidian.desktop', count)
     assertEqual(search.sortedEntries(mixedApps, 'obs', null, { frecency: recent, now: T0 + 10 })[0].entry.name, count === 1 ? 'OBS Studio' : 'Obsidian', `AppSearch: obs after ${count} Obsidian launches`)
@@ -521,18 +522,31 @@ pass "startup frecency opt-out does not create state dir"
 
 mkdir -p "$state_dir"
 printf '{"version":1,"entries":{"app:existing.desktop":{"score":5,"lastUsed":%s}}}\n' "$(date +%s)" >"$history"
+chmod 644 "$history"
 run_app_search_qml enable "enabling frecency at runtime loads existing history and records new usage"
 stop_app_search_qml
+[[ $(stat -c %a "$history") == 600 ]] || fail "launcher history is private after saving" "$(stat -c %a "$history")"
+pass "launcher history is private after saving"
 jq -e '.entries["app:existing.desktop"].score >= 4 and .entries["app:enabled.desktop"].score == 1 and .entries["app:ignored.desktop"] == null' "$history" >/dev/null ||
   fail "runtime-enabled frecency persists merged history" "$(cat "$history")"
 pass "runtime-enabled frecency persists merged history"
 
-# A directory in place of the file makes the first write fail even as root.
-rm -rf "$history"
-mkdir -p "$history"
+# The fixture temporarily puts a directory in the file's place after loading.
+rm -f "$history"
 run_app_search_qml retry "the launcher encounters a real save failure"
 rmdir "$history"
+mv "$history.saved" "$history"
 stop_app_search_qml
+[[ $(stat -c %a "$history") == 600 ]] || fail "new launcher history is private" "$(stat -c %a "$history")"
+pass "new launcher history is private"
 jq -e '.entries["app:firefox"].score == 1' "$history" >/dev/null ||
   fail "shutdown retries the failed save without another launch" "$(cat "$QML_FIXTURE_LOG")"
 pass "shutdown retries the failed save without another launch"
+
+mv "$history" "$history.target"
+chmod 644 "$history.target"
+ln -s "$history.target" "$history"
+run_app_search_qml link "a symlink cannot redirect launch history"
+stop_app_search_qml
+[[ -L $history && $(stat -c %a "$history.target") == 644 ]] || fail "history startup leaves the link and its target alone"
+pass "history startup leaves the link and its target alone"

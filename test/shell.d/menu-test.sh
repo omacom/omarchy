@@ -404,6 +404,10 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   const code = withApps(app('code', 'Visual Studio Code'), app('duck', 'Duck Duck Go'), app('go', 'Duck Go'), app('steak', 'Steak'), app('vsc', 'Vsc'))
   assertDeepEqual(ids(code, 'vsc').slice(0, 2), ['apps.vsc', 'apps.code'], 'initials find an app, after the app of exactly that name')
   assert(!ids(code, 'vsc', { fuzzy: false }).includes('apps.code'), 'initials count as a loose spelling')
+  const initials = withApps(app('code', 'Visual Studio Code'), app('vsc', 'VSCode Studio'), app('cool', 'Another Really Cool App'), app('area', 'Area'))
+  assertEqual(ids(initials, 'vsc')[0], 'apps.vsc', 'a literal app prefix beats the initials of another app')
+  assert(ids(initials, 'arca').includes('apps.area'), 'initials do not suppress a spelling correction')
+  assertEqual(ids(withApps(app('color', 'Color Constructor'), app('cc', 'Constructor Color')), 'constructor colxr')[0], 'apps.cc', 'a term can be a JavaScript property name')
 
   // Every row found with loose spellings off comes first, in the same order.
   for (const query of ['reboot bios', 'windows', 'monitors', 'steam steam', 'lock  screen', 'steam', 'duck duck go', 'date'])

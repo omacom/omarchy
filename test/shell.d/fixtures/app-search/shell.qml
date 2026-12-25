@@ -22,6 +22,16 @@ ShellRoot {
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); preload: false }
 
+  // Fail the actual save, after the private file is ready and loaded.
+  Process {
+    id: blockSave
+    command: ["bash", "-c", "mv -- \"$1\" \"$1.saved\" && mkdir -- \"$1\"", "block-save", library.frecencyPath]
+    onExited: function(code) {
+      if (code) root.finish(false, "could not block the save")
+      else library.recordUsage("app:firefox")
+    }
+  }
+
   QtObject {
     id: fakeShell
     property var bar: null
@@ -33,8 +43,13 @@ ShellRoot {
     id: library
     shell: root.mode === "retry" ? null : fakeShell
     deferStartupScans: true
+    onHistoryAvailableChanged: {
+      if (root.mode === "link" && !historyAvailable)
+        root.finish(!frecencyReady && !root.hasFrecencyPath(), "opened a linked history file")
+    }
 
     onFrecencyStoreChanged: {
+      if (root.mode === "retry" && frecencyStore.loaded && !frecencyStore.dirty && !root.done) blockSave.running = true
       if (root.mode !== "enable" || !root.enableTriggered || !frecencyStore.loaded) return
       const opts = menuSearchOptions()
       const existing = opts.usageBoost ? opts.usageBoost("app:existing.desktop", 1200) : 0
@@ -49,12 +64,11 @@ ShellRoot {
       for (const child of data) {
         if (child instanceof FileView) child.saveFailed.connect(function() { if (child.path === library.frecencyPath) root.finish(true, "") })
       }
-      recordUsage("app:firefox")
     }
   }
 
   Component.onCompleted: {
-    if (root.mode === "retry") return
+    if (root.mode === "retry" || root.mode === "link") return
     if (root.mode === "opt-out") fakeShell.shellConfig = { launcher: { frecency: false } }
     library.recordUsage("app:ignored.desktop")
     settleTimer.start()

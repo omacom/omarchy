@@ -694,7 +694,7 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       above = folded[above.parent]
     }
     if (!spelling) return ""
-    spelled = spelled || { names: {}, gap: 0, slip: false }
+    spelled = spelled || { names: Object.create(null), gap: 0, slip: false }
     spelled.names[term] = spelling.name
     spelled.gap += spelling.gap
     spelled.slip = spelled.slip || spelling.slip
@@ -718,11 +718,10 @@ function searchRows(items, itemOrder, whenResults, checkedResults, disabledResul
       score = searchScore(folded, entry, needle)
       if (unrepeated !== needle) score = Math.min(score, searchScore(folded, entry, unrepeated))
     }
-    // Initials typed in full start every word of an app's name, which ranks as
-    // starting one does; for a menu row they are a name, as an alias is.
+    // Full initials rank like a label prefix for apps and an alias for menu
+    // entries. They are still abbreviations, so keep spelling alternatives.
     if (spell && needle.length > 2 && needle === text.initials) {
-      score = Math.min(score, (isApp ? 7 : 30) * SEARCH_TIER + text.depth * 100000 + 50000 + entry.order)
-      spelled = null
+      score = Math.min(score, (isApp ? 10 : 30) * SEARCH_TIER + text.depth * 100000 + 50000 + entry.order)
     }
     literal = literal || !spelled
 
