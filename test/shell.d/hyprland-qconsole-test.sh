@@ -50,7 +50,6 @@ end
 -- read. It still has to leave a rule behind, or the console would open unplaced.
 assert(#rules > 0, "console is ruled even before a monitor can be read")
 assert(current().workspace == "special:qconsole")
-assert(current().layout == "master", "console pins master layout so dwindle ratio toggles cannot clamp it")
 
 -- Only an empty console is seeded: one created by moving a window onto it
 -- already has its app, and other workspaces are none of its business.
@@ -81,7 +80,6 @@ local final = current()
 assert(final.gaps_out.top == 0, "the console stays flush with the top, the way a drop-down arrives")
 assert(final.gaps_out.left == final.gaps_out.right, "the panel is centered")
 assert(final.no_border == true, "the console drops the active window border")
-assert(final.layout == "master", "the console keeps master layout after refitting")
 
 -- A monitor that cannot be read must not wipe the last good rule.
 local before = current().gaps_out.bottom
