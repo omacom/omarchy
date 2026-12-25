@@ -42,7 +42,19 @@ for format in "${formats[@]}"; do
   format="${format#.}"
   find_args+=(-iname "*.$format")
 done
-find_args+=(")" -printf '%T@\t%p\n')
+find_args+=(")" -printf '%T@\t%p\0')
 
-find "${find_args[@]}" 2>/dev/null | sort -rn | cut -f2- |
-  omarchy-menu-select "$label" -- --width 800 --maxheight 500 "$@"
+# Menu rows are lines and tabs separate columns. Use JSON string escaping
+# without the surrounding quotes so each path stays on one row.
+decode='("\"" + . + "\"") | fromjson'
+for arg in "$@"; do
+  if [[ $arg == --multiple ]]; then
+    # The menu returns an array of selected labels in this mode.
+    decode="fromjson | map($decode)"
+  fi
+done
+
+find "${find_args[@]}" 2>/dev/null | sort -zrn | cut -zf2- |
+  jq -Rrs 'split("\u0000")[] | select(length > 0) | @json | .[1:-1]' |
+  omarchy-menu-select "$label" -- --width 800 --maxheight 500 "$@" |
+  jq -Rrc "$decode"

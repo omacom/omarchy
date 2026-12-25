@@ -128,6 +128,22 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
+# The picker takes one row per line. A literal backslash-n and a line break are distinct.
+mkdir "$tmp/rows"
+touch "$tmp/rows/"$'first\nsecond.png' "$tmp/rows/first\nsecond.png"
+printf '#!/bin/bash\nsed -n "${ROW}p"\n' >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+for row in 1 2; do
+  pick=$(ROW=$row PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png)
+  [[ -f $pick && $pick != "${previous:-}" ]] || fail "file picker lost a filename with a line break"
+  previous=$pick
+done
+printf '#!/bin/bash\njq -R . | jq -sc .\n' >"$tmp/bin/omarchy-menu-select"
+picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple)
+jq -e --arg dir "$tmp/rows" 'sort == ([$dir + "/first\nsecond.png", $dir + "/first\\nsecond.png"] | sort)' <<<"$picks" >/dev/null ||
+  fail "multiple picks must preserve both filenames"
+pass "file picker round-trips line breaks and literal escapes"
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
