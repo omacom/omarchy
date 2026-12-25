@@ -270,6 +270,10 @@ disable_sshd() {
     if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n sshd.removeAuthorizedKeys "$AUTHORIZED_KEYS")"; then
       rm -f "$AUTHORIZED_KEYS"
       echo "Authorized keys removed."
+      if [[ -n $(omarchy-circle-peers) ]]; then
+        echo "This machine is still in your Circle, which puts the keys of its machines back."
+        echo "To keep them out too, run: omarchy circle leave"
+      fi
     else
       echo "Keeping authorized keys."
     fi

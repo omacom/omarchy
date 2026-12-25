@@ -330,7 +330,7 @@ build_probe_ssh_args() {
 }
 
 PROBE_SCRIPT=$(cat <<'PROBE'
-circle_config="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/circle.json"
+circle_config="$HOME/.config/omarchy/circle.json"
 pubkey=""
 if [ -r "$circle_config" ]; then
   pubkey=$(jq -r '.self.ssh_pubkey // ""' "$circle_config" 2>/dev/null)
@@ -615,6 +615,8 @@ circle_change \
     via: $via, route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at
   } + $named + ({ssh_host: $ssh_host, lan_host: $lan_host, tailscale_ip: $ts_ip, tailscale_dns: $ts_dns} | filled) +
+    # Where the others can try when it has no address of its own to share.
+    (if $via == "ssh" then {found_at: $ssh_host} else {} end) +
     (if $via == "ssh" then {ssh_host_port: $ssh_port, ssh_port: $cur.ssh_port} else {ssh_port: $ssh_port} end))
   '
 staged_authorization=0
