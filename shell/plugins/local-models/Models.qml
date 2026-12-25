@@ -166,6 +166,8 @@ Item {
   property string listeners: "unread"
   property var lastListeners: null
   property int discoverRetries: 0
+  // A listener that changed while a look was under way, which may have missed it.
+  property bool discoverAgain: false
 
   function readListeners(tables) {
     var found = {}
@@ -192,7 +194,8 @@ Item {
     listeners = key
     discoverRetry.stop()
     discoverRetries = 0
-    discover()
+    if (discoverProcess.running) discoverAgain = true
+    else discover()
   }
 
   FileView { id: tcpFile; path: "/proc/net/tcp"; blockLoading: true; printErrors: false }
@@ -224,6 +227,10 @@ Item {
     command: ["omarchy-models", "discover", "--write"]
     stdout: StdioCollector { id: discoverOutput; waitForEnd: true }
     onExited: function(exitCode) {
+      if (root.discoverAgain) {
+        root.discoverAgain = false
+        Qt.callLater(root.discover)
+      }
       if (exitCode !== 0) return
       discoveredFile.reload()
       root.finishDiscover(discoverOutput.text)

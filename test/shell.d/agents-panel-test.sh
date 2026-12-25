@@ -225,11 +225,14 @@ assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localMod
   'local model lines carry best from this machine\'s catalog and never for a network model')
 
 const findAddedLine = new Function(fn('findAddedLine') + '\nreturn findAddedLine')()
-const servedLines = [{ localModel: { target: 'recipe' } }, { localModel: { target: 'ext-vllm-chat' } }]
-const servedModels = { recipe: { server: undefined }, 'ext-vllm-chat': { external: true, server: 'http://127.0.0.1:8000' } }
-assertEqual(findAddedLine(servedLines, servedModels, '', 'http://127.0.0.1:8000').localModel.target, 'ext-vllm-chat', 'a model added with its key in a terminal is known by its server')
-assertEqual(findAddedLine(servedLines, servedModels, 'ext-vllm-chat', '').localModel.target, 'ext-vllm-chat', 'one added from the panel is known by its id')
-assertEqual(findAddedLine(servedLines, servedModels, '', ''), null, 'nothing being added matches no line')
+const servedLines = ['recipe', 'ext-vllm-old', 'ext-vllm-new'].map(target => ({ localModel: { target } }))
+const servedAt = { external: true, server: 'http://127.0.0.1:8000' }
+const servedModels = { recipe: {}, 'ext-vllm-old': servedAt, 'ext-vllm-new': servedAt }
+const addedTarget = (...args) => (findAddedLine(servedLines, servedModels, ...args) || { localModel: { target: null } }).localModel.target
+assertEqual(addedTarget('', { address: servedAt.server, known: ['recipe', 'ext-vllm-old'] }), 'ext-vllm-new', 'a model added with its key in a terminal is the one its server did not have here before')
+assertEqual(addedTarget('', { address: servedAt.server, known: Object.keys(servedModels) }), null, 'a terminal closed before adding anything picks no model already there')
+assertEqual(addedTarget('ext-vllm-old', null), 'ext-vllm-old', 'one added from the panel is known by its id')
+assertEqual(addedTarget('', null), null, 'nothing being added matches no line')
 
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')

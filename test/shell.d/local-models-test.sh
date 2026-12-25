@@ -129,6 +129,55 @@ calls=$(run_wrapper 0 use --detach --help)
 [[ $calls == "omarchy-local-ai use --detach --help" ]] || fail "asking for use --detach --help skips package installation and launcher sync" "$calls"
 pass "asking for use --detach --help skips package installation and launcher sync"
 
+# The panel waits on a key being given in a terminal: until the add is over, not just until
+# the terminal has opened, and only a model that was added counts as one.
+terminal_dir=$(mktemp -d)
+printf '#!/bin/bash\n[[ -e "%s/broken" ]] && exit 1\nsetsid bash -c "echo \\$\\$ >%s/pid; $*; echo \\$? >%s/shown" >/dev/null 2>&1 &\nuntil [[ -s "%s/asked" ]]; do sleep 0.05; done\nexit "$(cat "%s/late" 2>/dev/null || echo 0)"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
+printf '#!/bin/bash\necho "$*" >"%s/asked"\nuntil [[ -e "%s/answer" ]]; do sleep 0.05; done\nexit "$(cat "%s/answer")"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-models"
+chmod +x "$terminal_dir"/omarchy-*
+for ending in added refused closed late; do
+  rm -f "$terminal_dir"/{asked,answer,pid,shown}
+  [[ $ending == "late" ]] && echo 1 >"$terminal_dir/late"
+  PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" timeout 20 "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+  waiting=$!
+  for _ in {1..100}; do [[ -s $terminal_dir/asked && -s $terminal_dir/pid ]] && break; sleep 0.05; done
+  [[ $(cat "$terminal_dir/asked") == "add ext-vllm-chat" ]] || fail "a key is asked for by adding the model in a terminal"
+  sleep 0.2
+  kill -0 "$waiting" 2>/dev/null || fail "waiting on a key outlasts the terminal opening"
+  case $ending in
+  added | late) echo 0 >"$terminal_dir/answer" ;;
+  refused) echo 1 >"$terminal_dir/answer" ;;
+  closed) kill -KILL -- "-$(cat "$terminal_dir/pid")" ;;
+  esac
+  status=0
+  wait "$waiting" || status=$?
+  if [[ $ending == "added" || $ending == "late" ]]; then
+    (( status == 0 )) || fail "a model added in the terminal counts as added, even where its launcher fails after opening it" "$ending: $status"
+  else
+    (( status == 1 )) || fail "a terminal that is $ending adds nothing, and says so at once" "$status"
+  fi
+  [[ -z $(find "$terminal_dir" -name 'omarchy-models-add.*') ]] || fail "waiting on a key leaves nothing behind"
+done
+pass "waiting on a key ends with the terminal, and only an added model counts"
+# Nobody is waiting any more when the key is given: the terminal still finishes and says so.
+rm -f "$terminal_dir"/{asked,answer,pid,shown,late}
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+waiting=$!
+for _ in {1..100}; do [[ -s $terminal_dir/asked ]] && break; sleep 0.05; done
+sleep 0.2
+kill "$waiting"
+wait "$waiting" 2>/dev/null || true
+echo 0 >"$terminal_dir/answer"
+for _ in {1..60}; do [[ -s $terminal_dir/shown ]] && break; sleep 0.05; done
+[[ $(cat "$terminal_dir/shown" 2>/dev/null) == "0" ]] || fail "a key given after the wait is over still shows the model was added"
+pass "a key given after the wait is over still shows the model was added"
+touch "$terminal_dir/broken"
+status=0
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" timeout 10 "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" || status=$?
+(( status == 1 )) || fail "a terminal that can't open is given up on at once" "$status"
+pass "a terminal that can't open is given up on at once"
+rm -rf "$terminal_dir"
+
 # A model set up gets a launcher of its own and one removed loses it, so the
 # launchers are brought up to date after either; the other commands leave them.
 calls=$(run_wrapper 1 remove nemotron-3.5-bolt-tensorfold)
