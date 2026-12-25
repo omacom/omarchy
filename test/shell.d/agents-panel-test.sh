@@ -254,6 +254,8 @@ keyTerminalDone(0)
 assertDeepEqual([settle.on, keyPanel.addingServer.address, later.length], [true, 'http://two', 0], 'a model added in the terminal has a moment for its line to show')
 keyTerminalDone(1)
 assertEqual(keyPanel.addingServer, null, 'a terminal that added nothing leaves nothing expected')
+addWithKey({ target: 'ext-vllm-new', found: { address: servedAt.server, model: 'new' } })
+assertEqual(addedTarget('', keyPanel.addingServer), 'ext-vllm-new', 'an earlier prompt on the same server cannot make a different model the default')
 
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
