@@ -104,3 +104,12 @@ HOME="$fake_home" "$ROOT/bin/omarchy-state" clear "restart-*-required"
 [[ ! -e $state_dir/restart-a-required && ! -e $state_dir/restart-b-required && -f $state_dir/keep-me ]] ||
   fail "omarchy state clear still clears matching patterns only"
 pass "omarchy state clear still clears matching patterns only"
+
+for name in .hidden example.sample; do
+  cp "$source_hook" "$work_dir/$name"
+  if HOME="$fake_home" "$ROOT/bin/omarchy-hook-install" post-update "$work_dir/$name"; then
+    fail "installed $name even though the hook runner skips it"
+  fi
+  [[ ! -e $fake_home/.config/omarchy/hooks/post-update.d/$name ]] || fail "copied an ignored hook"
+done
+pass "hook install rejects filenames the runner skips"
