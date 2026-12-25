@@ -112,6 +112,10 @@ assertEqual(dock.claimingEntryId('org.omarchy.hey', terminalEntries), 'HEY TUI',
 assertEqual(dock.claimingEntryId('org.omarchy.agent', terminalEntries), '', 'dock leaves an app id no entry claims unclaimed')
 assertEqual(dock.claimingEntryId('Alacritty', terminalEntries), '', 'dock leaves a terminal of its own to its own entry')
 
+const installedIds = ['org.telegram.desktop', 'signal']
+const installed = id => installedIds.includes(id)
+assertDeepEqual(dock.pinnedIds({ pinned: ['org.telegram', 'signal.desktop', 'gone'] }, null, installed), ['org.telegram.desktop', 'signal', 'gone'], 'a pin saved without the .desktop its app id ends in names that app')
+
 const webAppEntries = [
   { id: 'Zoom', startupClass: 'chrome-app.zoom.us__wc_home-Default' },
   { id: 'HEY', startupClass: 'chrome-app.hey.com__-Default' }
