@@ -51,11 +51,48 @@ set_terminal_size() {
     # comma ends the primary entry. Add a size when the plain font entry has
     # none (the bold/italic entries inherit it while unset), then change only
     # each primary entry's size, leaving fallback sizes untouched. Keys may
-    # be spaced (`font = ...`), which foot accepts.
-    sed --follow-symlinks -i -E \
-      -e "/^[[:space:]]*font[[:space:]]*=[[:space:]]*[^,]*:size=/! s/^([[:space:]]*font[[:space:]]*=[[:space:]]*[^,]*)/\1:size=$pt/" \
-      -e "s/^([[:space:]]*font(-bold|-italic|-bold-italic)?[[:space:]]*=[[:space:]]*[^,]*):size=[0-9.]+/\1:size=$pt/" \
-      ~/.config/foot/foot.ini
+    # be spaced (`font = ...`), which foot accepts. Only the main section
+    # (explicit or the implicit preamble before any header) holds these keys:
+    # lookalike lines elsewhere, like a `font=Mod4+F9` text binding, are not
+    # font entries and must keep their key names intact. Rewrite through a
+    # temp file and cat back so a symlinked config stays a symlink.
+    local foot_ini=~/.config/foot/foot.ini foot_tmp
+    foot_tmp=$(mktemp)
+    if awk -v pt="$pt" '
+      BEGIN { section = "main" }
+      /^[[:space:]]*\[/ {
+        section = $0
+        sub(/^[[:space:]]*\[/, "", section)
+        sub(/\].*$/, "", section)
+        sub(/^[[:space:]]+/, "", section)
+        sub(/[[:space:]]+$/, "", section)
+        print
+        next
+      }
+      section == "main" && /^[[:space:]]*font(-bold|-italic|-bold-italic)?[[:space:]]*=/ {
+        line = $0
+        eq = index(line, "=")
+        prefix = substr(line, 1, eq)
+        key = prefix
+        sub(/[[:space:]=]+$/, "", key)
+        sub(/^[[:space:]]+/, "", key)
+        rest = substr(line, eq + 1)
+        comma = index(rest, ",")
+        primary = comma ? substr(rest, 1, comma - 1) : rest
+        tail = comma ? substr(rest, comma) : ""
+        if (primary ~ /:size=[0-9.]+/) {
+          sub(/:size=[0-9.]+/, ":size=" pt, primary)
+        } else if (key == "font") {
+          primary = primary ":size=" pt
+        }
+        print prefix primary tail
+        next
+      }
+      { print }
+    ' "$foot_ini" >"$foot_tmp"; then
+      cat "$foot_tmp" >"$foot_ini"
+    fi
+    rm -f "$foot_tmp"
     # Foot has no config-reload signal, so a running instance keeps its startup
     # size until relaunched (new windows pick up the change). Nudge the user —
     # but reuse the same notification id (freedesktop replaces_id) so dragging
@@ -86,7 +123,21 @@ current_size() {
     pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' ~/.config/kitty/kitty.conf | tail -1)
     echo "${pt:-$DEFAULT_PT}"
   elif [[ -f ~/.config/foot/foot.ini ]]; then
-    grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1
+    awk '
+      BEGIN { section = "main" }
+      /^[[:space:]]*\[/ {
+        section = $0
+        sub(/^[[:space:]]*\[/, "", section)
+        sub(/\].*$/, "", section)
+        sub(/^[[:space:]]+/, "", section)
+        sub(/[[:space:]]+$/, "", section)
+        next
+      }
+      section == "main" && /^[[:space:]]*font(-bold|-italic|-bold-italic)?[[:space:]]*=/ && match($0, /:size=[0-9.]+/) {
+        print substr($0, RSTART + 6, RLENGTH - 6)
+        exit
+      }
+    ' ~/.config/foot/foot.ini
   elif omarchy-cmd-present kitty; then
     echo "$DEFAULT_PT"
   fi

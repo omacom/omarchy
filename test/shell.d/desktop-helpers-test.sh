@@ -176,6 +176,31 @@ grep -Fxq 'font-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic' "$tmp/dot
   fail "does not invent a size for the Foot bold-italic entry" "$(<"$tmp/dots/foot.ini")"
 pass "omarchy font size scales spaced and bold/italic Foot entries"
 
+# Only [main] holds Foot font entries: a text binding spelled like one keeps
+# its key name, in both the implicit preamble and an explicit [main] section.
+printf 'font=Test:size=9\n[text-bindings]\nfont=Mod4+F9\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font=Test:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales the implicit-main Foot entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font=Mod4+F9' "$tmp/dots/foot.ini" ||
+  fail "leaves Foot text bindings alone in the implicit main section" "$(<"$tmp/dots/foot.ini")"
+printf '[colors]\nbackground=000000\n[main]\nfont=Test:size=9\n[text-bindings]\nfont=Mod4+F9\n' >"$tmp/dots/foot.ini"
+run_font_size 13
+grep -Fxq 'font=Test:size=13' "$tmp/dots/foot.ini" ||
+  fail "scales the explicit-main Foot entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font=Mod4+F9' "$tmp/dots/foot.ini" ||
+  fail "leaves Foot text bindings alone outside [main]" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size leaves Foot text bindings alone"
+
+# Reading the size likewise ignores sizes outside [main].
+rm -f "$tmp/home/.config/alacritty/alacritty.toml" "$tmp/home/.config/ghostty/config" "$tmp/home/.config/kitty/kitty.conf"
+printf '[text-bindings]\nfont=Mod4+F9:size=99\n[main]\nfont=Test:size=14\n' >"$tmp/dots/foot.ini"
+[[ $(run_font_size) == "14" ]] || fail "reads the Foot size from [main] only" "$(run_font_size)"
+ln -s "$tmp/dots/alacritty.toml" "$tmp/home/.config/alacritty/alacritty.toml"
+ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
+ln -s "$tmp/dots/kitty.conf" "$tmp/home/.config/kitty/kitty.conf"
+pass "omarchy font size reads the Foot size from [main] only"
+
 printf 'font=Test:size=14\n' >"$tmp/dots/foot.ini"
 HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
   PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name" >/dev/null
