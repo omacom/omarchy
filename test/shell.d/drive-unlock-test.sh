@@ -99,6 +99,10 @@ printf "InterfacesAdded (objectpath '%s', {})\n" "$TEST_OBJECT"
 while [[ ! -e $TEST_LOG.mounted ]]; do sleep 0.05; done
 printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdy', ['org.freedesktop.UDisks2.Block'])\n"
 printf "InterfacesRemoved (objectpath '/org/freedesktop/UDisks2/block_devices/sdz_31', ['org.freedesktop.UDisks2.Block', 'org.freedesktop.UDisks2.Encrypted'])\n"
+for _ in {1..60}; do
+  grep -q forgetDrive "$TEST_LOG" && break
+  sleep 0.05
+done
 sleep 0.5
 STUB
 

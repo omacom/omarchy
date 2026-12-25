@@ -182,6 +182,7 @@ const makeScope = () => {
     failed: false,
     errorFlash: false,
     passwordInput: { text: 'secret' },
+    driveUnlock: { device: '', running: false },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
     triggerFailureFeedback: () => {},

@@ -172,6 +172,8 @@ Item {
   // The drive was unplugged, so there is nothing left to unlock.
   function forgetDrive(device) {
     driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    // The next drive can get this name before an unlock in progress ends.
+    if (driveUnlock.device === device) driveUnlock.device = ""
     if (device !== driveDevice) return
     driveDevice = ""
     resetSnapshot()
@@ -269,7 +271,9 @@ Item {
 
   function submitResponse() {
     if (driveDevice !== "") {
-      if (submitted) return
+      // An unplugged or cancelled drive's unlock may still be ending; its
+      // answer must not be taken for this drive's.
+      if (submitted || driveUnlock.running) return
       submitted = true
       errorFlash = false
       driveUnlock.secret = passwordInput.text
@@ -374,7 +378,7 @@ Item {
       secret = ""
       stdinEnabled = false
     }
-    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
+    onExited: function(exitCode) { if (device !== "") root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
   PolkitAgent {
