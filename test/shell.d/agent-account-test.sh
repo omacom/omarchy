@@ -1036,7 +1036,7 @@ SH
     fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
   grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
     fail "a panel install is followed in the install notification" "$(cat "$notifications")"
-  ! grep -qF "MiB" "$notifications" || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
+  [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
   grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
     fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
 done

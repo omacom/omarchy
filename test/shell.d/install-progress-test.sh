@@ -126,6 +126,11 @@ wait-for-log 'install.title Stopped' && wait-for-log '' "$TEST_LOG.stopped" || f
 kill -TERM "$runner"
 status=0
 wait "$runner" || status=$?
+# The stopped command is reaped a moment after the runner leaves.
+for _ in {1..100}; do
+  kill -0 "$(<"$TEST_LOG.stopped")" 2>/dev/null || break
+  sleep 0.05
+done
 (( status == 130 )) && ! kill -0 "$(<"$TEST_LOG.stopped")" 2>/dev/null || fail "cancelling stops the install" "$status"
 grep -qx 'install.title Stopped' "$TEST_LOG.dismissed" || fail "cancelling takes the notification away"
 pass "a cancelled install stops and takes its notification away"
