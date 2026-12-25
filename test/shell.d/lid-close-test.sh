@@ -72,6 +72,36 @@ pass "docked lid close does not lock the session"
   fail "docked lid close reconciles displays" "calls: ${calls[*]}"
 pass "docked lid close reconciles displays"
 
+setup_scenario touch_bar 0 1
+cp "$ROOT/bin/omarchy-hw-external-monitors" "$mock_bin/"
+drm_path="$scenario_dir/drm"
+usb_device="$scenario_dir/usb-device"
+mkdir -p "$drm_path"/{card0-eDP-1,card1-DP-1,card2-USB-2,card2} "$usb_device/interface"
+printf 'connected\n' >"$drm_path/card0-eDP-1/status"
+printf 'connected\n' >"$drm_path/card2-USB-2/status"
+printf '05ac\n' >"$usb_device/idVendor"
+ln -s "$usb_device/interface" "$drm_path/card2/device"
+
+OMARCHY_DRM_PATH="$drm_path" run_lid_close
+[[ ${calls[0]:-} == "omarchy-system-lock" ]] ||
+  fail "a Touch Bar alone does not suppress lid-close locking" "calls: ${calls[*]}"
+pass "a Touch Bar alone does not suppress lid-close locking"
+
+: >"$call_log"
+printf 'connected\n' >"$drm_path/card1-DP-1/status"
+OMARCHY_DRM_PATH="$drm_path" run_lid_close
+[[ ${calls[*]} != *omarchy-system-lock* ]] ||
+  fail "a DP monitor beside a Touch Bar keeps the session unlocked" "calls: ${calls[*]}"
+pass "a DP monitor beside a Touch Bar keeps the session unlocked"
+
+: >"$call_log"
+printf 'disconnected\n' >"$drm_path/card1-DP-1/status"
+printf '1d50\n' >"$usb_device/idVendor"
+OMARCHY_DRM_PATH="$drm_path" run_lid_close
+[[ ${calls[*]} != *omarchy-system-lock* ]] ||
+  fail "a non-Apple USB monitor keeps the session unlocked" "calls: ${calls[*]}"
+pass "a non-Apple USB monitor keeps the session unlocked"
+
 # Hyprland can replay a switch binding when the lid is already open, and an
 # open lid must never lock the machine the user is sitting at.
 setup_scenario open 1 1
