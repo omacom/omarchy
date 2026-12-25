@@ -9,15 +9,6 @@ function componentUrl(url, generation) {
   return base + (base.indexOf("?") >= 0 ? "&" : "?") + "omarchyReload=" + gen
 }
 
-function nextServiceGeneration(generations, key) {
-  var next = ({})
-  var source = generations || ({})
-  for (var name in source) next[name] = source[name]
-  next[key] = (Number(next[key]) || 0) + 1
-  return next
-}
-
 if (typeof module !== "undefined") module.exports = {
-  componentUrl: componentUrl,
-  nextServiceGeneration: nextServiceGeneration
+  componentUrl: componentUrl
 }
