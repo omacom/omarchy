@@ -427,6 +427,44 @@ restart_pid_one=""
 grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches a fresh shell after killing a frozen one"
 pass "restart kills a frozen shell that ignores the IPC kill"
 
+# An IPC-dead shell never appears in Quickshell's list. The restart still
+# finds it from /proc and kills it so a fresh shell can start.
+cat >"$test_tmp/quickshell.c" <<'C'
+#include <signal.h>
+#include <unistd.h>
+int main(void) {
+  signal(SIGTERM, SIG_IGN);
+  sleep(60);
+  return 0;
+}
+C
+cc -o "$test_tmp/quickshell" "$test_tmp/quickshell.c"
+"$test_tmp/quickshell" -n -p "$restart_root/shell" >/dev/null 2>&1 &
+restart_pid_one=$!
+disown "$restart_pid_one"
+kill -0 "$restart_pid_one" || fail "IPC-dead fixture starts a live Quickshell stand-in"
+: >"$test_tmp/strays"
+printf '303\n' >"$restart_state"
+: >"$dispatch_log"
+
+dead_output=$(PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_STRAYS="$test_tmp/strays" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 45 "$ROOT/bin/omarchy-restart-shell" 2>&1) || fail "restart with an IPC-dead shell succeeds" "$dead_output"
+
+[[ $(awk '{ print $3 }' "/proc/$restart_pid_one/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && fail "restart kills an IPC-dead shell missing from Quickshell's list"
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches a fresh shell after killing an IPC-dead one"
+pass "restart kills an IPC-dead shell that Quickshell cannot list"
+
 restart_with_test_display() {
   local runtime=$1 deadline=$2
   shift 2
