@@ -39,8 +39,8 @@ if [[ ! -d $VIBES/$GAME_NAME ]]; then
   exit 1
 fi
 
-# The name the Game Vibes launcher shows, read before the page is gone.
-TITLE=$(sed -n 's:.*<title>\(.*\)</title>.*:\1:p' "$VIBES/$GAME_NAME/index.html" 2>/dev/null | head -1)
+# The name Game Vibes shows, read before the page is gone.
+TITLE=$(grep -Pzoi '<title>\s*\K[^<]*[^<\s](?=\s*</title>)' "$VIBES/$GAME_NAME/index.html" 2>/dev/null | head -zn1 | tr -d '\0')
 
 rm -rf "${VIBES:?}/$GAME_NAME"
 omarchy-notification-send -u low -g 󰊴 "$(omarchy-i18n games.vibesRemoved)" "${TITLE:-$GAME_NAME}" || true
