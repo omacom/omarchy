@@ -53,11 +53,15 @@ function parseActiveApSignal(raw) {
 // login page. Never execute or automatically open an untrusted Location header.
 var captivePortalUrl = "http://ping.omacom.io/nm-check.txt"
 
-function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled) {
+function connectivityState(kind, connectivity, states, checksEnabled, limitedSettled, portalIface) {
   if (kind === "disconnected") return "none"
   // Ignore stale cached results when the operator has disabled probing.
   if (!checksEnabled) return "unknown"
   if (connectivity === states.Portal) return "portal"
+  // NetworkManager ranks Limited (3) above Portal (2), so on a multi-NIC host
+  // with another Limited link global connectivity stays Limited even while one
+  // link reports portal. Promote non-Full states when a link reports portal.
+  if (connectivity !== states.Full && portalIface) return "portal"
   // NetworkManager reports Limited for every fresh link until its first probe
   // answers, so it is only an outage once it has held.
   if (connectivity === states.Limited) return limitedSettled ? "limited" : "unknown"

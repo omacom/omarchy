@@ -40,11 +40,11 @@ mapfile -t shutdown < <(rg '^(pkill|timeout) ' "$call_log")
   fail "system lock waits for the foot screensaver to clean up" "calls: ${shutdown[*]}"
 [[ ${shutdown[2]} == "pkill -KILL -f [o]rg.omarchy.screensaver" ]] ||
   fail "system lock force-stops a stuck foot screensaver" "calls: ${shutdown[*]}"
-[[ ${shutdown[3]} == "pkill -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver" ]] ||
+[[ ${shutdown[3]} == "pkill -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock stops the native screensaver" "calls: ${shutdown[*]}"
-[[ ${shutdown[4]} == "timeout 1s pidwait -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver" ]] ||
+[[ ${shutdown[4]} == "timeout 1s pidwait -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock waits for the native screensaver to clean up" "calls: ${shutdown[*]}"
-[[ ${shutdown[5]} == "pkill -KILL -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver" ]] ||
+[[ ${shutdown[5]} == "pkill -KILL -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock force-stops a stuck native screensaver" "calls: ${shutdown[*]}"
 rg -A1 '^pkill -KILL ' "$call_log" | rg -q 'invisible = false' ||
   fail "system lock shows the cursor a killed screensaver left hidden" "$(<"$call_log")"

@@ -29,6 +29,8 @@ Item {
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
+  property bool deferStartupScans: false
+  property bool startupScansStarted: false
 
   // Omarchy's own app icons are linked into the user's icon dir and redrawn in
   // place after each theme switch, which then writes icons.revision. The
@@ -78,6 +80,7 @@ Item {
   }
 
   function sortedEntries(query) {
+    startDeferredScans()
     var values = DesktopEntries.applications.values || []
     return AppSearch.sortedEntries(values, query, function(entry) { return root.isHiddenEntry(entry) })
   }
@@ -141,11 +144,9 @@ Item {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
     }
-    // Start gtk-launch inside a scope under app-graphical.slice so apps do not
-    // inherit wayland-wm@.service. Keeping gtk-launch as the desktop-entry
-    // resolver supports IDs with spaces and entries that UWSM rejects.
-    // Keep the .desktop suffix or ids like org.telegram.desktop won't resolve.
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", "--", id + ".desktop"])
+    // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
+    // like org.telegram.desktop.
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
@@ -445,8 +446,18 @@ Item {
     }
   }
 
+  function startDeferredScans() {
+    if (startupScansStarted) return
+    startupScansStarted = true
+    if (!desktopEntryScan.running) desktopEntryScan.running = true
+    if (!iconIndexScan.running) iconIndexScan.running = true
+  }
+
+  onDeferStartupScansChanged: {
+    if (!deferStartupScans) startDeferredScans()
+  }
+
   Component.onCompleted: {
-    desktopEntryScan.running = true
-    iconIndexScan.running = true
+    if (!deferStartupScans) startDeferredScans()
   }
 }

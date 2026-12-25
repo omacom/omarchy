@@ -159,15 +159,16 @@ Item {
 
   // ------------------------------------------------------------- lifetime
   readonly property int lowDuration: 5000
-  readonly property int normalDuration: 8000
+  readonly property int normalDuration: 16000
   readonly property int maxDuration: 30000
 
-  // Critical waits for you. Everything else gets at least its urgency's
-  // minimum, stretched up to 30s when the sender asks for longer.
-  function durationFor(urgency, requested) {
-    if (urgency === NotificationUrgency.Critical) return 0
-    var base = urgency === NotificationUrgency.Low ? lowDuration : normalDuration
-    return Math.min(maxDuration, Math.max(base, requested > 0 ? requested : 0))
+  // Critical and sticky wait for you. Low is brief only for Omarchy's own
+  // confirmations: other apps send news as low too, so theirs stay as long as
+  // normal. A sender can ask for longer, up to 30s.
+  function durationFor(row) {
+    if (row.sticky || row.urgency === NotificationUrgency.Critical) return 0
+    var brief = row.urgency === NotificationUrgency.Low && row.app === "omarchy-action"
+    return Math.min(maxDuration, Math.max(brief ? lowDuration : normalDuration, row.expireTimeout))
   }
 
   // ------------------------------------------------------------- state
@@ -287,6 +288,12 @@ Item {
     })
   }
   function pointerLeft() { collapseGrace.restart() }
+
+  // The deck stays open briefly after pointer exit. Keep the front buttons
+  // in place through that grace period so the bottom edge cannot retreat.
+  function showActions(front, deckOpen, hovered) {
+    return deckOpen && (pointerIn || keyboardMode) ? hovered : front
+  }
 
   // ------------------------------------------------------------- keyboard
   //
@@ -622,6 +629,10 @@ Item {
   function handleNotification(notification) {
     // Replacements reuse the same slot, including before its first insertion.
     var known = keyForOriginal(notification.id)
+    if (Store.isOrphanedProgress(notification.hints, known)) {
+      notification.tracked = false
+      return
+    }
     var row = Store.snapshot(notification, known, NotificationUrgency)
     // So does an identical copy under a new id: it takes over the card it
     // repeats, and the copy it supersedes is closed at its sender.
@@ -638,7 +649,7 @@ Item {
     // Otherwise the object is destroyed when this handler returns.
     notification.tracked = true
 
-    row.duration = row.sticky ? 0 : durationFor(notification.urgency, row.expireTimeout)
+    row.duration = durationFor(row)
 
     var previous = refs[key]
     refs[key] = notification
@@ -648,6 +659,24 @@ Item {
       try { previous.tracked = false } catch (e) {}
     }
 
+    deliver(key, row)
+  }
+
+  // A notification from the shell itself. It has no sender, so nothing crosses
+  // D-Bus and no process starts; from here on it is a card like any other.
+  function notify(summary, body, urgency) {
+    var row = Store.normalise({ app: "omarchy-action", summary: summary, body: body, plainBody: true,
+                                urgency: urgency, ts: Date.now() / 1000 })
+    // A repeat within moments takes over the card it repeats, as a sender's would.
+    var key = keyForDuplicate(row, null) || nextKey()
+    if (!reserveLive(key)) return
+    row.key = key
+    row.groupKey = Markup.regroup(row)
+    row.duration = durationFor(row)
+    deliver(key, row)
+  }
+
+  function deliver(key, row) {
     // Quiet (manual Do Not Disturb or a fullscreen window on the target display)
     // still records it (unless ephemeral), straight to history.
     var muted = Delivery.quietReason(row, doNotDisturb, fullscreenOn(targetDisplayName))
@@ -809,6 +838,12 @@ Item {
         continue
       }
       next[key] = reason || "dismissed"
+      var ref = refs[key]
+      if (ref && ref.hints && (ref.hints.resident === true || Store.progressOf(ref.hints) >= 0)) {
+        // Tell the sender now, before a countdown or progress update can revive the departing card.
+        liveKeys[key].row = null
+        release(key, next[key])
+      }
       marked = true
     }
     if (!marked) return
@@ -912,6 +947,34 @@ Item {
     return true
   }
 
+  function dismissBySummary(summary) {
+    var needle = String(summary || "")
+    if (!needle) return false
+    var seen = Object.create(null)
+    var keys = []
+    for (var i = 0; i < toasts.count; i++) {
+      var row = toasts.get(i)
+      if (String(row.summary || "").indexOf(needle) !== -1) {
+        var key = String(row.key)
+        seen[key] = true
+        keys.push(key)
+      }
+    }
+    for (var liveKey in liveKeys) {
+      if (seen[liveKey]) continue
+      var pending = liveKeys[liveKey]
+      if (pending && pending.row && String(pending.row.summary || "").indexOf(needle) !== -1) {
+        seen[liveKey] = true
+        keys.push(liveKey)
+      }
+    }
+    if (!keys.length) return false
+    for (var m = 0; m < keys.length; m++)
+      if (liveKeys[keys[m]]) liveKeys[keys[m]].row = null
+    closeToasts(keys, "dismissed")
+    return true
+  }
+
   // The newest card, by what it offers, its click counting as one: with
   // nothing it is dismissed, with one thing that is done, and with more it
   // takes the keyboard so you can pick.
@@ -967,8 +1030,10 @@ Item {
 
   function invokeAction(key, identifier) {
     if (typeof identifier !== "string" || identifier.length > Security.MAX_ACTION_ID) return
+    var ref = refs[key]
+    var resident = ref && ref.hints && ref.hints.resident === true
     invokeSenderAction(key, identifier)
-    closeToast(key, "activated")
+    if (!resident) closeToast(key, "activated")
   }
 
   // An --action button: its argv runs like the click command does.
@@ -1269,6 +1334,7 @@ Item {
   property var liveEntries: []
   property var historyEntries: []
   property var unsaved: ({})
+  property var storeReloads: ({})
 
   function storePut(row) {
     // The transient hint asks to by-pass persistence: such a card is not
@@ -1328,19 +1394,44 @@ Item {
 
   // A file is written only once it has been read, so startup never
   // overwrites what the last session left; its loader saves again.
-  function flushStore() {
-    if (unsaved.live && liveLoaded) {
-      delete unsaved.live
-      liveFile.setText(Store.serialise(liveEntries))
+  function flushStore(closing) {
+    if (unsaved.live && liveLoaded) flushFile("live", liveFile, Store.serialise(liveEntries), closing)
+    if (unsaved.history && historyLoaded) flushFile("history", historyFile, Store.serialise(historyEntries), closing)
+    if (unsaved.quiet && quietLoaded) flushFile("quiet", quietFile, Store.serialiseQuiet({ dnd: doNotDisturb }), closing)
+  }
+
+  function flushFile(file, view, contents, closing) {
+    if (storeReloads[file] === "reading") return
+    if (storeReloads[file] === "failed") {
+      if (closing) return
+      // FileView caches even failed writes and skips identical text until reloaded.
+      storeReloads[file] = "reading"
+      view.reload()
+      return
     }
-    if (unsaved.history && historyLoaded) {
-      delete unsaved.history
-      historyFile.setText(Store.serialise(historyEntries))
+    delete unsaved[file]
+    view.setText(contents)
+  }
+
+  function storeSaveFailed(file, error) {
+    unsaved[file] = true
+    storeReloads[file] = "failed"
+    console.warn("Could not save notification " + file + " state (FileView error " + error + ")")
+  }
+
+  function storeRead(file, load, text) {
+    if (storeReloads[file] === "reading") {
+      storeResumed(file)
+    } else {
+      load(text)
     }
-    if (unsaved.quiet && quietLoaded) {
-      delete unsaved.quiet
-      quietFile.setText(Store.serialiseQuiet({ dnd: doNotDisturb }))
-    }
+  }
+
+  function storeResumed(file) {
+    if (!storeReloads[file]) return
+    // A newer write can finish in place of a reload. Defer the next write in either case.
+    delete storeReloads[file]
+    saveSoon(file)
   }
 
   function loadLive(text) {
@@ -1382,8 +1473,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/live.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadLive(text())
-    onLoadFailed: service.loadLive("")
+    onLoaded: service.storeRead("live", service.loadLive, text())
+    onLoadFailed: service.storeRead("live", service.loadLive, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("live", error) }
+    onSaved: service.storeResumed("live")
   }
 
   FileView {
@@ -1391,8 +1484,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/history.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadHistory(text())
-    onLoadFailed: service.loadHistory("")
+    onLoaded: service.storeRead("history", service.loadHistory, text())
+    onLoadFailed: service.storeRead("history", service.loadHistory, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("history", error) }
+    onSaved: service.storeResumed("history")
   }
 
   FileView {
@@ -1400,8 +1495,10 @@ Item {
     path: service.storeReady ? service.stateDir + "/quiet.json" : ""
     atomicWrites: true
     printErrors: false
-    onLoaded: service.loadQuiet(text())
-    onLoadFailed: service.loadQuiet("")
+    onLoaded: service.storeRead("quiet", service.loadQuiet, text())
+    onLoadFailed: service.storeRead("quiet", service.loadQuiet, "")
+    onSaveFailed: function(error) { service.storeSaveFailed("quiet", error) }
+    onSaved: service.storeResumed("quiet")
   }
 
   // Once at startup: the private directory and its files. Older layouts'
@@ -1423,7 +1520,7 @@ Item {
 
   Component.onCompleted: storePrepare.running = true
   // A reload or a clean exit inside the save delay still writes.
-  Component.onDestruction: flushStore()
+  Component.onDestruction: flushStore(true)
 
   function restoreRows(rows, replay) {
     // Restore is oldest first; history is newest first. Both insert at zero.
@@ -1495,6 +1592,13 @@ Item {
 
     function isDnd(): string { return service.doNotDisturb ? "on" : "off" }
 
+    // What Util.notify calls: a card from the shell's own code.
+    function notify(summary: string, body: string, urgency: string): void {
+      var level = urgency === "critical" ? NotificationUrgency.Critical
+                : urgency === "low" ? NotificationUrgency.Low : NotificationUrgency.Normal
+      service.notify(summary, body, level)
+    }
+
     function toggleDnd(): string {
       service.setDoNotDisturb(!service.doNotDisturb)
       return isDnd()
@@ -1541,17 +1645,18 @@ Item {
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
 
+    // Two installs can have the same title while one waits for the other.
+    function dismissId(notificationId: int): string {
+      var key = service.keyForOriginal(notificationId)
+      if (!key) return "none"
+      service.closeToast(key, "dismissed")
+      return "ok"
+    }
+
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {
-      var needle = String(summary || "")
-      if (!needle) return "none"
-      var keys = []
-      for (var i = 0; i < toasts.count; i++)
-        if (String(toasts.get(i).summary || "").indexOf(needle) !== -1)
-          keys.push(String(toasts.get(i).key))
-      for (var k = 0; k < keys.length; k++) service.closeToast(keys[k], "dismissed")
-      return keys.length ? "ok" : "none"
+      return service.dismissBySummary(summary) ? "ok" : "none"
     }
 
     function count(): string { return String(toasts.count) }
@@ -1654,8 +1759,8 @@ Item {
           MouseArea {
             id: hoverArea
             z: 5000
+            // Match the input mask exactly. Hit testing uses deck coordinates.
             anchors.fill: parent
-            anchors.margins: -Style.space(4)
             hoverEnabled: true
             acceptedButtons: Qt.NoButton
             propagateComposedEvents: true
@@ -1738,6 +1843,7 @@ Item {
               place: service.placements[model.key]
                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
               hovered: service.keyboardMode ? service.keyboardKey === model.key : service.hoverKey === model.key
+              showActions: service.showActions(place.front, expanded, hovered)
               selected: service.keyboardMode && service.keyboardKey === model.key
               actions: service.actionsOf(model.key, service.refsRevision)
               hoverX: service.hoverX
