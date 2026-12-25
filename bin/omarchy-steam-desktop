@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# omarchy:summary=Point the Steam launcher at the scaled Steam wrapper
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Apple Silicon's omarchy-steam-fex ships its own launcher and override.
+if command -v omarchy-launch-steam >/dev/null; then
+  exit 0
+fi
+
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+dest="$data_home/applications/steam.desktop"
+mkdir -p "$data_home/applications"
+
+src=""
+for dir in /usr/local/share/applications /usr/share/applications; do
+  if [[ -f $dir/steam.desktop ]]; then
+    src="$dir/steam.desktop"
+    break
+  fi
+done
+
+# A launcher the user has customized is theirs to keep. An untouched copy of the
+# packaged one, or one already pointing at the wrapper, is safe to rewrite.
+if [[ -f $dest ]] && ! grep -q '^Exec=omarchy-launch-steam-scaled' "$dest"; then
+  if [[ -z $src ]] || ! cmp -s "$src" "$dest"; then
+    echo "Keeping the custom Steam launcher at $dest"
+    exit 0
+  fi
+fi
+
+if [[ -n $src ]]; then
+  sed -E 's#^Exec=(/usr/bin/)?steam( |$)#Exec=omarchy-launch-steam-scaled\2#' "$src" >"$dest"
+else
+  cat >"$dest" <<'EOF'
+[Desktop Entry]
+Name=Steam
+Comment=Application for managing and playing games on Steam
+Exec=omarchy-launch-steam-scaled %U
+Icon=steam
+Terminal=false
+Type=Application
+Categories=Network;FileTransfer;Game;
+EOF
+fi

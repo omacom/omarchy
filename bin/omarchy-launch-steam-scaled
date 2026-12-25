@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Steam at the scale of the connected displays
+# omarchy:args=[steam-args...]
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Steam Help is an XWayland GTK window. The session still starts at GDK_SCALE=2
+# until a scale is saved in the display panel, which opens Help larger than a
+# 1x screen. Follow the lowest connected monitor scale the same way a saved
+# panel choice does.
+steam_gdk_scale() {
+  local lowest=""
+  lowest=$(hyprctl monitors -j 2>/dev/null | jq -r '
+    [.[] | select(.disabled != true) | .scale] | min // empty
+  ' 2>/dev/null || true)
+  if [[ $lowest =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    awk -v scale="$lowest" 'BEGIN {
+      rounded = int(scale + 0.5)
+      if (rounded < 1) rounded = 1
+      print rounded
+    }'
+    return
+  fi
+  printf '%s\n' "${GDK_SCALE:-1}"
+}
+
+export GDK_SCALE
+GDK_SCALE=$(steam_gdk_scale)
+exec steam "$@"
