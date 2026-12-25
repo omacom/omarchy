@@ -311,6 +311,19 @@ grep -Fxq "sudo:install -m 644 -o root -g root -T $ROOT/default/firefox/policies
 [[ -e $installed_dir/zen-browser ]] || fail "Zen browser installer marks zen-browser installed"
 pass "Zen browser installer restores the complete Omarchy setup"
 
+touch "$installed_dir/zen-browser-twilight"
+omarchy-default-browser zen
+[[ $(<"$browser_file") == "zen.desktop" ]] || fail "regular Zen takes precedence over Twilight"
+rm -f "$installed_dir/zen-browser"
+: >"$terminal_log"
+: >"$install_log"
+omarchy-default-browser zen
+[[ ! -s $terminal_log && ! -s $install_log ]] || fail "choosing Zen with Twilight installed skips installation"
+[[ $(<"$browser_file") == "zen-browser-twilight.desktop" && $(omarchy-default-browser) == "zen" ]] ||
+  fail "Twilight becomes the default and reports as Zen"
+pass "Zen uses Twilight when it is the only installed build"
+
+mv "$installed_dir/zen-browser-twilight" "$installed_dir/zen-browser"
 omarchy-default-browser zen
 rm -f "$installed_dir/chromium"
 if OMARCHY_TEST_REAL_BROWSER_INSTALL=true OMARCHY_TEST_INSTALL_FAIL=true \
