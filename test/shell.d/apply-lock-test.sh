@@ -66,16 +66,16 @@ patched_helper="$test_tmp/omarchy-apply-lock-patched"
 absolute_only_helper="$test_tmp/omarchy-apply-lock-absolute-only"
 root_path_only_helper="$test_tmp/omarchy-apply-lock-root-path-only"
 unprotected_helper="$test_tmp/omarchy-apply-lock-unprotected"
-hook_source="$test_tmp/fprintd-resume-source"
-cp "$ROOT/default/systemd/system-sleep/fprintd-resume" "$hook_source"
-timeout_source="$test_tmp/fprintd-stop-timeout-source"
-cp "$ROOT/default/systemd/system/fprintd.service.d/10-stop-timeout.conf" "$timeout_source"
+hook_source="$test_tmp/default/systemd/system-sleep/fprintd-resume"
+timeout_source="$test_tmp/default/systemd/system/fprintd.service.d/10-stop-timeout.conf"
 target_user=omarchy-regression-user
-mkdir -p "$poison_bin" "$trusted_root_bin"
+mkdir -p "$poison_bin" "$trusted_root_bin" "$(dirname "$hook_source")" "$(dirname "$timeout_source")"
+cp "$ROOT/default/systemd/system-sleep/fprintd-resume" "$hook_source"
+cp "$ROOT/default/systemd/system/fprintd.service.d/10-stop-timeout.conf" "$timeout_source"
 
 # The runtime copy pins to this isolated root path. It contains every bare
 # command the exercised helper needs, but deliberately no fprintd-list.
-for helper in grep rm tee install rmdir dirname; do
+for helper in grep rm tee rmdir dirname; do
   ln -s "/usr/bin/$helper" "$trusted_root_bin/$helper"
 done
 
@@ -83,6 +83,21 @@ export TEST_ATTACK_ARGS="$attack_args"
 export TEST_ATTACK_MARKER="$attack_marker"
 export TEST_TRUSTED_ARGS="$trusted_args"
 export TEST_TRUSTED_UID="$trusted_uid"
+export TEST_PACKAGE_ROOT="$test_tmp"
+
+# Map the packaged prefix only after the helper resolves each install source.
+cat >"$trusted_root_bin/install" <<'EOF'
+#!/bin/bash
+
+args=("$@")
+for i in "${!args[@]}"; do
+  if [[ ${args[i]} == /usr/share/omarchy/default/* ]]; then
+    args[i]="$TEST_PACKAGE_ROOT${args[i]#/usr/share/omarchy}"
+  fi
+done
+exec /usr/bin/install "${args[@]}"
+EOF
+chmod +x "$trusted_root_bin/install"
 
 cat >"$trusted_fprintd" <<'EOF'
 #!/bin/bash
@@ -114,9 +129,7 @@ prepare_helper() {
     -v trusted_fprintd="$trusted_fprintd" \
     -v keep_root_path="$keep_root_path" \
     -v use_absolute_fprintd="$use_absolute_fprintd" \
-    -v hook_src="$hook_source" \
     -v hook_dst="$test_tmp/system-sleep/fprintd-resume" \
-    -v timeout_src="$timeout_source" \
     -v timeout_dst="$test_tmp/fprintd.service.d/10-stop-timeout.conf" '
     {
       line = $0
@@ -147,16 +160,8 @@ prepare_helper() {
         }
         next
       }
-      if (line == "resume_hook_src=\"$OMARCHY_PATH/default/systemd/system-sleep/fprintd-resume\"") {
-        print "resume_hook_src=\"" hook_src "\""
-        next
-      }
       if (line == "resume_hook_dst=/usr/lib/systemd/system-sleep/fprintd-resume") {
         print "resume_hook_dst=\"" hook_dst "\""
-        next
-      }
-      if (line == "stop_timeout_src=\"$OMARCHY_PATH/default/systemd/system/fprintd.service.d/10-stop-timeout.conf\"") {
-        print "stop_timeout_src=\"" timeout_src "\""
         next
       }
       if (line == "stop_timeout_dst=/etc/systemd/system/fprintd.service.d/10-stop-timeout.conf") {
@@ -200,9 +205,10 @@ reset_runtime_files() {
 
 run_as_root() {
   local helper="$1" description="$2" output
+  shift 2
 
-  if ! output=$(PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
-    "${root_runner[@]}" /bin/bash "$helper" 2>&1); then
+  if ! output=$(PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" OMARCHY_PATH="$test_tmp" \
+    env "$@" "${root_runner[@]}" /bin/bash "$helper" 2>&1); then
     fail "$description" "$output"
   fi
 }
@@ -219,6 +225,14 @@ grep -Fx "$target_user" "$trusted_args" >/dev/null || fail "the trusted fprintd-
 [[ -f $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
   fail "the lock helper installs the stop-timeout drop-in beside the resume hook"
 pass "the hardened root lock helper uses the trusted fingerprint probe"
+
+rm -f "$test_tmp/system-sleep/fprintd-resume" "$test_tmp/fprintd.service.d/10-stop-timeout.conf"
+run_as_root "$patched_helper" "the root lock helper installs fingerprint recovery with OMARCHY_PATH unset" -u OMARCHY_PATH
+cmp -s "$test_tmp/system-sleep/fprintd-resume" "$hook_source" ||
+  fail "the root lock helper installs the packaged resume hook with OMARCHY_PATH unset"
+cmp -s "$test_tmp/fprintd.service.d/10-stop-timeout.conf" "$timeout_source" ||
+  fail "the root lock helper installs the packaged stop-timeout drop-in with OMARCHY_PATH unset"
+pass "the root lock helper installs fingerprint recovery with OMARCHY_PATH unset"
 
 reset_runtime_files
 run_as_root "$absolute_only_helper" "the absolute-path-only lock helper runs in an isolated root context"
@@ -266,7 +280,7 @@ pass "empty enrollment removes fingerprint authentication and its resume recover
 for source in "$hook_source" "$timeout_source"; do
   reset_runtime_files
   mv "$source" "$source.saved"
-  if PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
+  if PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" OMARCHY_PATH="$test_tmp" \
     "${root_runner[@]}" /bin/bash "$patched_helper" >"$test_tmp/failed-install" 2>&1; then
     fail "missing recovery source must fail installation"
   fi
