@@ -28,30 +28,70 @@ shift 2
 # A bracket range follows the locale's collation, not ASCII; compare in C.
 (LC_ALL=C; [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || { echo "Invalid group name: $name" >&2; exit 2; }
 
-mapfile -t backends < <(omarchy-boot-backend --managed)
-# Before any boot loader tooling is installed (the installer writes hardware
-# parameters early), the machine is about to get Limine: write its format.
-[[ ${backends[*]} == "none" || ${#backends[@]} == 0 ]] && backends=(limine)
-
 case $action in
 set)
   (($#)) || usage
   params="$*"
   [[ $params != *'"'* && $params != *$'\n'* ]] || { echo "Parameters cannot contain quotes or newlines" >&2; exit 2; }
+  # The installer writes parameters before installing a loader. Only an
+  # explicit "none" means to use Limine's format at that point.
+  managed=$(omarchy-boot-backend --managed) || managed=""
+  case $managed in
+  none) backends=(limine) ;;
+  limine | systemd-boot | $'limine\nsystemd-boot') mapfile -t backends <<<"$managed" ;;
+  *)
+    echo "Cannot determine which boot loaders need kernel parameters" >&2
+    exit 1
+    ;;
+  esac
+  # A retry reads the first loader when the second has no file. Stage
+  # both formats before publishing either, and undo a partial switch.
+  stages=()
+  targets=()
+  cleanup() {
+    local dir
+    for dir in "${stages[@]}"; do
+      rm -f "$dir/next" "$dir/previous"
+      rmdir "$dir"
+    done
+  }
+  trap cleanup EXIT
+
   for backend in "${backends[@]}"; do
     case $backend in
     limine)
-      mkdir -p "$LIMINE_DIR"
-      printf 'KERNEL_CMDLINE[default]+=" %s"\n' "$params" >"$LIMINE_DIR/$name.conf.new"
-      mv -f "$LIMINE_DIR/$name.conf.new" "$LIMINE_DIR/$name.conf"
+      dir=$LIMINE_DIR
+      line="KERNEL_CMDLINE[default]+=\" $params\""
       ;;
     systemd-boot)
-      mkdir -p "$CMDLINE_DIR"
-      printf '%s\n' "$params" >"$CMDLINE_DIR/$name.conf.new"
-      mv -f "$CMDLINE_DIR/$name.conf.new" "$CMDLINE_DIR/$name.conf"
+      dir=$CMDLINE_DIR
+      line=$params
       ;;
     esac
+    mkdir -p "$dir"
+    stage=$(mktemp -d "$dir/.omarchy-cmdline.XXXXXX")
+    stages+=("$stage")
+    targets+=("$dir/$name.conf")
+    printf '%s\n' "$line" >"$stage/next"
   done
+
+  first=${targets[0]}
+  saved=${stages[0]}/previous
+  if (( ${#targets[@]} == 2 )) && [[ -f $first || -L $first ]]; then
+    cp -a "$first" "$saved"
+  fi
+  mv -fT "${stages[0]}/next" "$first"
+  if (( ${#targets[@]} == 2 )) && ! mv -fT "${stages[1]}/next" "${targets[1]}"; then
+    if [[ -e $saved || -L $saved ]]; then
+      if ! mv -fT "$saved" "$first"; then
+        unset 'stages[0]'
+        echo "Could not restore $first. Previous file saved at $saved" >&2
+      fi
+    else
+      rm -f "$first"
+    fi
+    exit 1
+  fi
   ;;
 unset)
   (($# == 0)) || usage
@@ -59,6 +99,9 @@ unset)
   ;;
 get)
   (($# == 0)) || usage
+  # Hibernation cleanup still needs to find a saved Limine drop-in if
+  # loader detection is unavailable.
+  mapfile -t backends < <(omarchy-boot-backend --managed)
   if [[ -f $CMDLINE_DIR/$name.conf && ${backends[*]} == *systemd-boot* ]]; then
     { grep -v '^[[:space:]]*#' "$CMDLINE_DIR/$name.conf" || true; } | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
     echo
