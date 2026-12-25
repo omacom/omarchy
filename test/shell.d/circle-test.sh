@@ -681,9 +681,11 @@ pass "names and removals follow each machine around the Circle"
 mkdir -p "$test_dir/ring-bin"
 cat >"$test_dir/ring-bin/ssh" <<STUB
 #!/bin/bash
-[[ " \$* " != *" -O "* ]] || exit 1
+args=" \$* "
+[[ \$args != *" -O "* ]] || exit 1
 while [[ \${1:-} == -* ]]; do shift 2; done
 [[ ! -e "$test_dir/ring/\$1/off" ]] || exit 255
+[[ ! -e "$test_dir/ring/\$1/lan-only" || \$args == *" HostName=\$1.local "* ]] || exit 255
 # It only lets in who is in its authorized_keys.
 grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
 "$test_dir/ring-bin/on" "\$1" refresh --merge
@@ -693,6 +695,7 @@ cat >"$test_dir/ring-bin/on" <<STUB
 export HOME="$test_dir/ring/\$1" XDG_RUNTIME_DIR="$test_dir/ring/\$1/run" OMARCHY_CIRCLE_HOST_KEY_DIR="$test_dir/ring/\$1/etc"
 PATH="$test_dir/ring-bin:$test_dir/bin:\$PATH" exec bash "$ROOT/bin/omarchy-circle-\$2" "\${@:3}"
 STUB
+printf '#!/bin/bash\nexit 1\n' >"$test_dir/ring-bin/tailscale"
 chmod +x "$test_dir/ring-bin"/*
 on() { "$test_dir/ring-bin/on" "$@"; }
 ring_cfg() { printf '%s\n' "$test_dir/ring/$1/.config/omarchy/circle.json"; }
@@ -712,6 +715,14 @@ for name in ada bob cleo; do
 done
 for name in ada bob cleo; do roster "${ring_members[@]}" | on "$name" refresh --merge >/dev/null; done
 [[ $(ring_peers ada) == '["bob","cleo"]' && $(ring_keys cleo) == "circle:ada circle:bob" ]] || fail "the test's three machines are in one Circle"
+
+# Without Tailscale, machines on one network keep each other up to date.
+edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "tailscale", tailscale_ip: "100.64.0.9", lan_host: "bob.local"}'
+touch "$test_dir/ring/bob/lan-only"
+out=$(on ada refresh 2>&1)
+[[ $out == *"bob: synced"* ]] || fail "a machine is reached by its local name while Tailscale is off" "$out"
+[[ $(jq -r '.peers.bob.via' "$(ring_cfg ada)") == "tailscale" ]] || fail "the Tailscale route is kept for later"
+rm "$test_dir/ring/bob/lan-only"
 
 # Whoever is off when a machine leaves hears it from the others.
 touch "$test_dir/ring/cleo/off"
