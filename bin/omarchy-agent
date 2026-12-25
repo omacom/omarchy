@@ -587,7 +587,8 @@ crush)
   ;;
 claude)
   resume_supported=true
-  command=(claude --permission-mode auto)
+  # auto still asks for some tool uses. bypassPermissions is the unattended mode.
+  command=(claude --permission-mode bypassPermissions)
   if [[ -n $session ]]; then
     command+=(--resume "$session")
   elif [[ $continue_last == "true" ]]; then

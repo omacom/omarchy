@@ -151,7 +151,7 @@ HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_hom
 run_resume run
 ! run_resume --active || fail "claude resume auto-disarms after run"
 tui_out=$(cat "$tui_log")
-[[ $tui_out == *"ARGS=--app-id=org.omarchy.agent env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME=$test_home/.claude-work CLAUDE_CONFIG_DIR=$test_home/.claude-work claude --permission-mode auto --resume sess-456 -- Inspect\\ crash "* ]] ||
+[[ $tui_out == *"ARGS=--app-id=org.omarchy.agent env -u CLAUDE_CONFIG_DIR OMARCHY_AGENT_CLAUDE_HOME=$test_home/.claude-work CLAUDE_CONFIG_DIR=$test_home/.claude-work claude --permission-mode bypassPermissions --resume sess-456 -- Inspect\\ crash "* ]] ||
   fail "claude resume carries CLAUDE_CONFIG_DIR and pin and passes --resume" "$tui_out"
 pass "claude resume preserves account home and pin through uwsm launch"
 
