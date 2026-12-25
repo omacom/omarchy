@@ -62,7 +62,7 @@ Item {
   signal wakeRequested()
 
   function forcePasswordFocus() {
-    passwordInput.forceActiveFocus()
+    passwordFocus.forceActiveFocus()
   }
 
   function clearPassword() {
@@ -87,7 +87,7 @@ Item {
   // The field loses focus while a password is checked (it is disabled then),
   // and forcing focus onto it would not stick until the check ends.
   function restorePasswordFocus() {
-    if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
+    if (passwordFocus.enabled && !passwordFocus.activeFocus) forcePasswordFocus()
   }
 
   onPasswordTextChanged: syncPasswordText()
@@ -190,6 +190,29 @@ Item {
         }
       }
 
+      // Qt Quick strips ImhHiddenText from Password fields, so Fcitx can
+      // compose letters instead of passing them to the lock. Keep focus on
+      // a NoEcho field and forward keys to the native password editor so
+      // masking, selection and cursor movement still use its text layout.
+      TextInput {
+        id: passwordFocus
+        anchors.fill: passwordInput
+        enabled: passwordInput.enabled
+        echoMode: TextInput.NoEcho
+        opacity: 0
+        Keys.forwardTo: [passwordInput]
+
+        // Compose sequences and explicitly allowed IMEs commit text via
+        // input method events, not key presses. Only transfer committed text.
+        onTextEdited: {
+          if (!length) return
+          if (passwordInput.selectionStart !== passwordInput.selectionEnd)
+            passwordInput.remove(passwordInput.selectionStart, passwordInput.selectionEnd)
+          passwordInput.insert(passwordInput.cursorPosition, text)
+          text = ""
+        }
+      }
+
       TextInput {
         id: passwordInput
         anchors.fill: parent
@@ -201,7 +224,8 @@ Item {
         anchors.leftMargin: inputField.borderLeft + 18 + root.fingerprintReserve
         verticalAlignment: TextInput.AlignVCenter
         horizontalAlignment: TextInput.AlignHCenter
-        activeFocusOnPress: true
+        activeFocusOnPress: false
+        activeFocusOnTab: false
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
         readOnly: root.authenticatingPassword
@@ -214,7 +238,7 @@ Item {
         font.family: Style.font.family
         font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
         font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
-        cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
+        cursorVisible: passwordFocus.activeFocus && root.showPasswordCursor && text.length > 0
         cursorDelegate: Rectangle {
           width: 2
           color: Commons.Color.lock.text
