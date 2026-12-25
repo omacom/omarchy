@@ -248,18 +248,30 @@ while kill -0 "$PPID" 2>/dev/null; do sleep 0.2; done
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/gdbus"
 
-run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
-
-# A new lock service asks fprintd-list about enrolment, and the scan fixture's
-# wiring check waits for that answer before it sends its stand-in line. Where
-# this machine's lock has fingerprint PAM, the real fprintd-list can take
-# longer than that wait to start the daemon, and an answer of no enrolment
-# landing late would settle the attempt under the check. A stub answers at
-# once, with an enrolment.
+# Keep both fixtures off the real enrollment daemon.
 cat >"$QML_FIXTURE_TMP/bin/fprintd-list" <<'SH'
 #!/bin/bash
 printf "Fingerprints for user %s on Stub:\n - #0: right-index-finger\n" "$1"
 SH
 chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list"
+
+# Use the same service with a fixture PAM marker and a dedicated stalled probe.
+cp -a "$ROOT/shell/plugins/lock" "$QML_FIXTURE_TMP/lock"
+touch "$QML_FIXTURE_TMP/fingerprint-pam"
+sed -i -e "s|/etc/pam.d/omarchy-lock-fingerprint|$QML_FIXTURE_TMP/fingerprint-pam|g" \
+  -e 's/fprintd-list/fprintd-list-stalled/g' "$QML_FIXTURE_TMP/lock/Service.qml"
+cat >"$QML_FIXTURE_TMP/bin/fprintd-list-stalled" <<'SH'
+#!/bin/bash
+echo 'User test has no fingers enrolled.'
+if [[ ! -e $OMARCHY_QML_PROBE_CALLS ]]; then
+  touch "$OMARCHY_QML_PROBE_CALLS"
+  exec sleep 30
+fi
+SH
+chmod +x "$QML_FIXTURE_TMP/bin/fprintd-list-stalled"
+
+OMARCHY_QML_PROBE_SERVICE="$QML_FIXTURE_TMP/lock/Service.qml" \
+OMARCHY_QML_PROBE_CALLS="$QML_FIXTURE_TMP/probe-called" \
+run_qml_fixture lock-fingerprint-service "fingerprint service handles enrollment, failures and recovery" Ui Commons
 
 run_qml_fixture lock-fingerprint-scan "fingerprint service shows the reader matching a finger" Ui Commons
