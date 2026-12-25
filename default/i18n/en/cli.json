@@ -110,6 +110,7 @@
   "capture.recordingSizeGB": "%1 GB",
   "capture.recordingSizeKB": "%1 KB",
   "capture.recordingSizeMB": "%1 MB",
+  "capture.recordingStartFailed": "Could not start screen recording.",
   "capture.recordingWithoutAudio": "Recording without %1 audio",
   "capture.screenshotEdit": "Edit",
   "capture.screenshotOpen": "Open",

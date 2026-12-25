@@ -2,7 +2,7 @@
 
 # omarchy:summary=Start or stop screen recording
 # omarchy:group=capture
-# omarchy:args=[--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]
+# omarchy:args=[--fullscreen] [--with-desktop-audio] [--with-microphone-audio] [--microphone-device=<source>] [--with-webcam] [--webcam-device=<device>] [--webcam-size=<small|medium|large>] [--resolution=<size>] [--stop-recording] [--status]
 # omarchy:examples=omarchy screenrecord | omarchy capture screenrecording --with-desktop-audio
 # omarchy:aliases=omarchy screenrecord
 #
@@ -27,6 +27,7 @@
 
 DESKTOP_AUDIO="false"
 MICROPHONE_AUDIO="false"
+MICROPHONE_DEVICE=""
 WEBCAM="false"
 WEBCAM_DEVICE=""
 WEBCAM_SIZE="medium"
@@ -62,6 +63,7 @@ for arg in "$@"; do
   case "$arg" in
   --with-desktop-audio) DESKTOP_AUDIO="true" ;;
   --with-microphone-audio) MICROPHONE_AUDIO="true" ;;
+  --microphone-device=*) MICROPHONE_DEVICE="${arg#*=}" ;;
   --with-webcam) WEBCAM="true" ;;
   --webcam-device=*) WEBCAM_DEVICE="${arg#*=}" ;;
   --webcam-size=*) WEBCAM_SIZE="${arg#*=}" ;;
@@ -260,7 +262,13 @@ recorder_backends() {
 wf_audio_device() {
   local sink="" source="" m
   [[ $DESKTOP_AUDIO == "true" ]] && sink=$(pactl get-default-sink 2>/dev/null)
-  [[ $MICROPHONE_AUDIO == "true" ]] && source=$(pactl get-default-source 2>/dev/null)
+  if [[ $MICROPHONE_AUDIO == "true" ]]; then
+    if [[ -n $MICROPHONE_DEVICE ]]; then
+      source=$MICROPHONE_DEVICE
+    else
+      source=$(pactl get-default-source 2>/dev/null)
+    fi
+  fi
   # With no default source pactl answers its own placeholder, never nothing.
   [[ $source == "@DEFAULT_SOURCE@" ]] && source=""
 
@@ -422,7 +430,7 @@ start_screenrecording() {
       if [[ $MICROPHONE_AUDIO == "true" ]]; then
         # Merge audio tracks into one - separate tracks only play one at a time in most players
         [[ -n $audio_devices ]] && audio_devices+="|"
-        audio_devices+="default_input"
+        audio_devices+="${MICROPHONE_DEVICE:-default_input}"
       fi
 
       [[ -n $audio_devices ]] && audio_args+=(-a "$audio_devices" -ac aac)
@@ -461,6 +469,7 @@ start_screenrecording() {
     rm -f "$filename"
   done
 
+  omarchy-notification-send -u critical -t 5000 "$(omarchy-i18n capture.recordingError)" "$(omarchy-i18n capture.recordingStartFailed)"
   return 1
 }
 
@@ -686,6 +695,7 @@ fi
         wf_audio_cleanup
         cleanup_webcam
         rm -f "$CANCEL_FILE"
+        exit 1
       fi
     fi
   fi
