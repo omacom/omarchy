@@ -118,6 +118,12 @@ BarWidget {
     var openers = submenuStack
     submenuStack = []
     for (var i = openers.length - 1; i >= 0; i--) openers[i].opener.destroy()
+    // A closed menu must not stay loaded: release the tray item so
+    // trayMenuOpener stops subscribing to its menu, or every LayoutUpdated on
+    // a hidden menu triggers a full recursive GetLayout. Called on popup
+    // fully closed (and before assigning a new item in openTrayMenu, where
+    // this clear is then overwritten).
+    activeTrayItem = null
   }
 
   function enterSubmenu(entry, title) {
