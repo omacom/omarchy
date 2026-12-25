@@ -64,6 +64,6 @@ What gets dropped from an installed theme, and why:
 | The terminal configs (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | A terminal config names the program your terminal starts |
 | `vscode.json` | It names a VSCode extension to install |
 
-Everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files.
+Everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. To shape its windows without a `hyprland.lua`, set the corners, border, gaps, shadow and a motion preset as plain values under `[hyprland]` and `[motion]` in `shell.toml`.
 
 Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.

@@ -388,3 +388,257 @@ else
   (( status != 124 )) || fail "omarchy-theme-color hangs when --file has no value"
 fi
 pass "omarchy-theme-color fails cleanly when --file lacks a value"
+
+# A partial shell.<section>.toml replaces the keys it names and keeps the
+# section's others, with or without the section's header.
+merge_home="$test_tmp/merge-home"
+merge_next="$merge_home/.local/state/omarchy/current/next-theme"
+mkdir -p "$merge_next"
+printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$merge_next/colors.toml"
+printf '[hyprland]\nactive-border = "#ffffff"\n' >"$merge_next/shell.hyprland.toml"
+printf 'text = "#ffffff"\n' >"$merge_next/shell.lock.toml"
+printf 'text = "#ffffff"\n[bar]\nbackground = "#000000"\n' >"$merge_next/shell.tooltip.toml"
+printf 'text = "#ffffff"\n' >"$merge_next/shell.image-picker.toml"
+HOME="$merge_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+
+shell_section() {
+  awk -v section="[$1]" '$0 == section { on = 1; next } /^\[/ { on = 0 } on && /^[a-z]/ { sub(/ +=/, " ="); print }' "$merge_next/shell.toml"
+}
+
+[[ $(shell_section hyprland) == $'active-border-foreground = "#a9b1d6"\nactive-border = "#ffffff"' ]] ||
+  fail "a partial shell section replaces the keys it names and keeps the others" "$(shell_section hyprland)"
+[[ $(shell_section lock | grep -c '^text =') == 1 && $(shell_section lock | grep -c .) == 11 ]] ||
+  fail "a partial shell section replaces the keys it names and keeps the others" "$(shell_section lock)"
+[[ $(shell_section tooltip | grep -c '^background =') == 1 && $(shell_section tooltip | grep '^text =') == 'text = "#ffffff"' ]] ||
+  fail "a partial shell section keeps the keys only another section's header names" "$(shell_section tooltip)"
+[[ $(shell_section image-picker | grep '^text =') == 'text = "#ffffff"' && $(shell_section image-picker | grep -c .) == 5 ]] ||
+  fail "a partial shell section merges into the last section" "$(shell_section image-picker)"
+pass "a partial shell section replaces the keys it names and keeps the others"
+
+# The look keys of [hyprland] and the preset of [motion] are the one way a
+# theme cloned from a stranger's repo shapes its windows. look renders a
+# palette with the given shell.hyprland.toml, shell.motion.toml and
+# shell.bar.toml and prints what follows the template's own lines in
+# hyprland.lua.
+look_home="$test_tmp/look-home"
+look_next="$look_home/.local/state/omarchy/current/next-theme"
+template_lines=$(wc -l <"$ROOT/default/themed/hyprland.lua.tpl")
+
+look() {
+  rm -rf "$look_next"
+  mkdir -p "$look_next"
+  printf 'background = "#1a1b26"\nforeground = "#a9b1d6"\naccent = "#7aa2f7"\n' >"$look_next/colors.toml"
+  [[ -z $1 ]] || printf '%s\n' "$1" >"$look_next/shell.hyprland.toml"
+  [[ -z $2 ]] || printf '%s\n' "$2" >"$look_next/shell.motion.toml"
+  [[ -z ${3:-} ]] || printf '%s\n' "$3" >"$look_next/shell.bar.toml"
+  HOME="$look_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+  tail -n +"$((template_lines + 1))" "$look_next/hyprland.lua"
+}
+
+[[ -z $(look "" "") ]] || fail "a theme without look keys gets the hyprland.lua it got before" "$(look "" "")"
+pass "a theme without look keys gets the hyprland.lua it got before"
+
+look_keys=$(cat <<'EOF'
+rounding = 999
+rounding-power = 3.5
+border-size = 1 # thin
+gaps-in = 4
+gaps-out = "12"
+dim-inactive = true
+dim-strength = 0.2
+shadow-range = 32
+shadow-power = 3
+shadow-sharp = false
+shadow-lift = 8
+shadow-alpha = 0.5
+light-angle = 45
+EOF
+)
+expected=$(cat <<'EOF'
+
+hl.config({
+  general = {
+    border_size = 1,
+    gaps_in = 4,
+    gaps_out = 12,
+  },
+  decoration = {
+    rounding = 32,
+    rounding_power = 3.5,
+    dim_inactive = true,
+    dim_strength = 0.2,
+    shadow = {
+      enabled = true,
+      range = 32,
+      render_power = 3,
+      sharp = false,
+      offset = { -6, 6 },
+      color = "rgba(00000080)",
+    },
+  },
+})
+
+hl.curve("theme", { type = "bezier", points = { { 0.34, 1.36 }, { 0.64, 1 } } })
+hl.animation({ leaf = "windows", enabled = true, speed = 4.2, bezier = "theme" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 4.4, bezier = "theme", style = "popin 80%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.4, bezier = "linear", style = "popin 80%" })
+hl.animation({ leaf = "border", enabled = true, speed = 4.2, bezier = "theme" })
+EOF
+)
+[[ $(look "$look_keys" 'preset = "spring"') == "$expected" ]] ||
+  fail "look keys and a motion preset reach hyprland.lua checked and clamped" "$(look "$look_keys" 'preset = "spring"')"
+pass "look keys and a motion preset reach hyprland.lua checked and clamped"
+
+# Each value is held to its key's range, top and bottom. The light falls from
+# above at 90 degrees and from the upper left when no angle is given.
+look_keys=$(cat <<'EOF'
+rounding = -3
+rounding-power = 99
+border-size = 99
+gaps-in = 99
+gaps-out = 999
+dim-inactive = false
+dim-strength = 0.9
+shadow-range = 999
+shadow-power = 9
+shadow-sharp = true
+shadow-lift = 99
+shadow-alpha = 7
+light-angle = 90
+EOF
+)
+expected=$(cat <<'EOF'
+
+hl.config({
+  general = {
+    border_size = 8,
+    gaps_in = 32,
+    gaps_out = 64,
+  },
+  decoration = {
+    rounding = 0,
+    rounding_power = 10,
+    dim_inactive = false,
+    dim_strength = 0.5,
+    shadow = {
+      enabled = true,
+      range = 80,
+      render_power = 4,
+      sharp = true,
+      offset = { 0, 32 },
+      color = "rgba(000000ff)",
+    },
+  },
+})
+
+hl.curve("theme", { type = "bezier", points = { { 0.22, 1 }, { 0.36, 1 } } })
+hl.animation({ leaf = "windows", enabled = true, speed = 3.6, bezier = "theme" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 3.8, bezier = "theme", style = "popin 90%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.6, bezier = "linear", style = "popin 90%" })
+hl.animation({ leaf = "border", enabled = true, speed = 3.6, bezier = "theme" })
+EOF
+)
+[[ $(look "$look_keys" 'preset = glide') == "$expected" ]] ||
+  fail "look keys past their range are held to it" "$(look "$look_keys" 'preset = glide')"
+
+look_keys=$(cat <<'EOF'
+rounding-power = 1
+dim-strength = -1
+shadow-range = 5
+shadow-power = 0
+shadow-lift = 10
+shadow-alpha = -2
+EOF
+)
+expected=$(cat <<'EOF'
+
+hl.config({
+  decoration = {
+    rounding_power = 2,
+    dim_strength = 0,
+    shadow = {
+      enabled = true,
+      range = 5,
+      render_power = 1,
+      offset = { 7, 7 },
+      color = "rgba(00000000)",
+    },
+  },
+})
+
+hl.curve("theme", { type = "bezier", points = { { 0.12, 0.95 }, { 0.2, 1 } } })
+hl.animation({ leaf = "windows", enabled = true, speed = 1.8, bezier = "theme" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 2, bezier = "theme", style = "popin 94%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 0.9, bezier = "linear", style = "popin 94%" })
+hl.animation({ leaf = "border", enabled = true, speed = 1.8, bezier = "theme" })
+EOF
+)
+[[ $(look "$look_keys" "preset = 'snap'") == "$expected" ]] ||
+  fail "look keys past their range are held to it" "$(look "$look_keys" "preset = 'snap'")"
+pass "look keys past their range are held to it"
+
+# shadow-range = 0 turns the shadow off, and its other keys then say nothing.
+expected=$(cat <<'EOF'
+
+hl.config({
+  decoration = {
+    shadow = {
+      enabled = false,
+      range = 0,
+    },
+  },
+})
+EOF
+)
+look_keys=$'shadow-range = 0\nshadow-power = 2\nshadow-sharp = true\nshadow-lift = 8\nshadow-alpha = 0.5'
+[[ $(look "$look_keys" "") == "$expected" ]] || fail "shadow-range = 0 turns the shadow off" "$(look "$look_keys" "")"
+pass "shadow-range = 0 turns the shadow off"
+
+# A value never reaches Lua as written: one that is not the number, boolean or
+# preset name its key takes is left out, a whole number where Hyprland takes
+# only those. So is a shadow key without shadow-range, and a look key under
+# another section.
+look_keys=$(cat <<'EOF'
+rounding = 4.5
+rounding-power = "os.exit()"
+border-size = 2.0
+gaps-in = 1e3
+gaps-out = 0x10
+dim-inactive = yes
+dim-strength = os.exit()
+shadow-range = 12.5
+shadow-alpha = 0.5
+EOF
+)
+[[ -z $(look "$look_keys" 'preset = "bounce"') ]] ||
+  fail "look keys with values of the wrong kind are left out" "$(look "$look_keys" 'preset = "bounce"')"
+expected=$(cat <<'EOF'
+
+hl.config({
+  decoration = {
+    shadow = {
+      enabled = true,
+      range = 20,
+    },
+  },
+})
+EOF
+)
+look_keys=$'shadow-range = 20\nshadow-power = 2.5\nshadow-sharp = 1\nshadow-lift = 4.5\nshadow-alpha = os.exit()\nlight-angle = 90'
+[[ $(look "$look_keys" "") == "$expected" ]] ||
+  fail "look keys with values of the wrong kind are left out" "$(look "$look_keys" "")"
+[[ -z $(look "" "" $'rounding = 12\npreset = "spring"') ]] ||
+  fail "look keys count only under [hyprland] and [motion]" "$(look "" "" $'rounding = 12\npreset = "spring"')"
+pass "look keys with values of the wrong kind are left out"
+
+# A hyprland.lua the theme ships is the theme's own, with or without a
+# colors.toml beside it.
+printf '%s\n' '-- custom hyprland' >"$look_next/hyprland.lua"
+printf 'rounding = 16\n' >"$look_next/shell.hyprland.toml"
+HOME="$look_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+[[ $(<"$look_next/hyprland.lua") == "-- custom hyprland" ]] || fail "look keys leave a hyprland.lua the theme ships alone"
+rm "$look_next/colors.toml"
+HOME="$look_home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates" ||
+  fail "look keys leave a hyprland.lua the theme ships alone" "a theme without colors.toml fails to stage"
+[[ $(<"$look_next/hyprland.lua") == "-- custom hyprland" ]] || fail "look keys leave a hyprland.lua the theme ships alone"
+pass "look keys leave a hyprland.lua the theme ships alone"
