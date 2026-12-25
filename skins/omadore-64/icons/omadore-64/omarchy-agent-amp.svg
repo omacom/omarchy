@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Amp</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h3v1h-3zM13 4h3v1h-3zM2 5h2v10h-2zM14 5h2v10h-2zM5 7h2v1h-2zM8 7h3v1h-3zM12 7h2v2h-2zM6 8h1v2h-1zM8 8h1v2h-1zM10 8h1v2h-1zM5 9h1v1h-1zM12 9h1v2h-1zM4 13h1v2h-1zM13 13h1v2h-1zM5 14h8v1h-8zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M5 4h8v3h-8zM4 5h1v8h-1zM13 5h1v2h-1zM7 7h1v7h-1zM11 7h1v7h-1zM5 8h1v1h-1zM9 8h1v6h-1zM13 9h1v4h-1zM5 10h2v4h-2zM8 10h1v4h-1zM10 10h1v4h-1zM12 11h1v3h-1z"/>
+</svg>

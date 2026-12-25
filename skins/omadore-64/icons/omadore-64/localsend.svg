@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>LocalSend</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h6v1h-6zM11 1h6v2h-6zM0 2h1v13h-1zM7 2h1v5h-1zM10 2h1v5h-1zM17 2h1v13h-1zM11 3h1v4h-1zM16 3h1v13h-1zM13 4h2v1h-2zM8 5h2v2h-2zM5 6h2v1h-2zM12 6h1v5h-1zM5 7h1v4h-1zM6 10h6v1h-6zM7 11h5v1h-5zM7 12h1v3h-1zM10 12h2v3h-2zM2 13h4v1h-4zM13 13h2v3h-2zM12 14h1v2h-1zM15 14h1v2h-1zM1 15h6v1h-6zM11 15h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h6v1h-6zM1 3h1v12h-1zM6 3h1v3h-1zM12 3h4v1h-4zM12 4h1v2h-1zM15 4h1v10h-1zM13 5h2v8h-2zM6 7h6v3h-6zM6 11h1v4h-1zM12 11h1v3h-1zM2 14h4v1h-4z"/>
+  <path fill="#9ad284" stroke="#9ad284" stroke-width=".06" d="M2 3h4v3h-4zM2 6h3v7h-3zM5 11h1v2h-1z"/>
+</svg>

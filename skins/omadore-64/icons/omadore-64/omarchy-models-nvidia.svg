@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>NVIDIA</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v2h-14zM2 5h6v1h-6zM14 5h2v10h-2zM2 6h4v1h-4zM8 6h4v1h-4zM2 7h3v1h-3zM6 7h2v1h-2zM12 7h1v3h-1zM2 8h2v7h-2zM5 8h1v2h-1zM7 8h1v3h-1zM9 8h2v1h-2zM10 9h1v3h-1zM4 10h1v5h-1zM6 10h1v1h-1zM11 10h1v1h-1zM13 10h1v2h-1zM5 11h1v4h-1zM8 11h2v1h-2zM6 12h2v3h-2zM8 13h6v2h-6zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#8cc8d8" stroke="#8cc8d8" stroke-width=".06" d="M8 5h6v1h-6zM6 6h2v1h-2zM12 6h2v1h-2zM5 7h1v1h-1zM8 7h4v1h-4zM13 7h1v3h-1zM4 8h1v2h-1zM6 8h1v2h-1zM8 8h1v3h-1zM11 8h1v2h-1zM9 9h1v2h-1zM5 10h1v1h-1zM12 10h1v3h-1zM6 11h2v1h-2zM11 11h1v2h-1zM8 12h3v1h-3zM13 12h1v1h-1z"/>
+</svg>

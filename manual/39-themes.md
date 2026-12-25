@@ -16,6 +16,7 @@ A skin goes further than a theme and turns your whole desktop into another compu
 - _Omiga Workbench_ has four colors, and you'll like them.
 - _Omac OS 9_ has platinum windows under a menu bar, and is only mildly explosive.
 - _Omac OS X_ has pinstripes, a dock, and buttons you may want to lick.
+- _Omadore 64_ has 38911 bytes free, and a border to match.
 
 They're homages rather than copies, so everything is drawn from scratch and a few things aren't quite as you remember them. Try typing your password wrong.
 

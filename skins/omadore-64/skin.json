@@ -1,0 +1,109 @@
+{
+  "name": "Omadore 64",
+  "description": "38911 bytes free, and a border to match",
+  "greeting": {
+    "title": "Press play on tape",
+    "body": "OK. Just kidding. It's an SSD."
+  },
+  "theme": "omadore-64",
+  "icons": "omadore-64",
+  "cursors": "omadore-64",
+  "screensaver": "ten-print",
+  "workspaces": "floating",
+  "bar": {
+    "position": "bottom",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "omarchy.start-button",
+          "label": "RUN/STOP"
+        },
+        {
+          "id": "omarchy.workspaces"
+        },
+        {
+          "id": "omarchy.window-list"
+        }
+      ],
+      "centerBegin": [],
+      "center": [],
+      "centerEnd": [],
+      "right": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "HH:mm",
+          "formatAlt": "d MMMM yyyy",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ]
+    }
+  },
+  "dock": {
+    "visibility": "off"
+  },
+  "desktop": {
+    "side": "right",
+    "list": {
+      "title": "0 \"OMARCHY 64 \" 64 2A",
+      "footer": "664 BLOCKS FREE.",
+      "font": "Omadore 64"
+    },
+    "icons": [
+      {
+        "id": "home",
+        "label": "39   \"HOME\"     DIR"
+      },
+      {
+        "id": "documents",
+        "label": "8    \"NOTES\"    SEQ"
+      },
+      {
+        "id": "terminal",
+        "label": "64   \"SHELL\"    PRG"
+      },
+      {
+        "id": "browser",
+        "label": "56   \"MODEM\"    PRG"
+      },
+      {
+        "id": "computer",
+        "label": "1541 \"ABOUT\"    PRG"
+      },
+      {
+        "id": "trash",
+        "label": "0    \"REGRETS\"  DEL"
+      }
+    ]
+  }
+}
