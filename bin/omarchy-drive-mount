@@ -1,16 +1,22 @@
 #!/bin/bash
 
-# omarchy:summary=Mount a removable or encrypted drive
-# omarchy:args=[device]
-# omarchy:examples=omarchy drive mount | omarchy drive mount /dev/sda1
+# omarchy:summary=Mount a removable or encrypted drive, or any drive at every boot with --at-boot
+# omarchy:args=[--at-boot] [device]
+# omarchy:examples=omarchy drive mount | omarchy drive mount /dev/sda1 | omarchy drive mount --at-boot /dev/nvme1n1p1
 
 # Terminal CLI (uses gum choose and interactive udisksctl unlock).
 
 set -euo pipefail
 
+at_boot=0
+if [[ ${1:-} == "--at-boot" ]]; then
+  at_boot=1
+  shift
+fi
+
 list_mountable() {
   local scope=()
-  local any_device=0
+  local any_device=$at_boot
   if [[ -n ${1:-} ]]; then
     scope=("$1")
     any_device=1
@@ -68,6 +74,57 @@ fi
 
 fstype=$(lsblk -dno FSTYPE "$device")
 unlocked=0
+
+# Internal drives are not automounted by omarchy-drive-automount, and mounting
+# them needs root, so a boot-time mount belongs in /etc/fstab.
+if ((at_boot)); then
+  # An unlocked LUKS drive's inner device would need a crypttab entry to exist at boot.
+  if [[ $fstype == "crypto_LUKS" ]] || lsblk -nso TYPE "$device" | grep -qx crypt; then
+    echo "omarchy-drive-mount: --at-boot does not support encrypted drives" >&2
+    exit 1
+  fi
+
+  uuid=$(lsblk -dno UUID "$device")
+  [[ -n $uuid ]] || { echo "omarchy-drive-mount: $device has no filesystem UUID" >&2; exit 1; }
+
+  existing=$(findmnt --fstab -no TARGET -S "UUID=$uuid" | head -n1 || true)
+  if [[ -n $existing ]]; then
+    mount_point=$existing
+    echo "$device is already in /etc/fstab"
+  else
+    # The label becomes a directory under a root-owned path, so only plain names are
+    # used, and a target another fstab entry or mount already claims falls back to the UUID.
+    claimed() { findmnt --fstab -M "$1" >/dev/null || findmnt -M "$1" >/dev/null; }
+    label=$(lsblk -dno LABEL "$device")
+    mount_point="/run/media/$USER/$label"
+    if [[ ! $label =~ ^[A-Za-z0-9._\ -]+$ || $label == @(.|..) ]] || claimed "$mount_point"; then
+      mount_point="/run/media/$USER/$uuid"
+      if claimed "$mount_point"; then
+        echo "omarchy-drive-mount: $mount_point is already used by another fstab entry or mount" >&2
+        exit 1
+      fi
+    fi
+
+    options="defaults,noatime,nofail,x-systemd.device-timeout=10s"
+    if [[ $fstype == @(vfat|exfat|ntfs|ntfs3) ]]; then
+      options+=",uid=$(id -u),gid=$(id -g)"
+    fi
+
+    sudo cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).back"
+    printf "\n# Mounted at boot by omarchy-drive-mount\nUUID=%s %s %s %s 0 2\n" \
+      "$uuid" "${mount_point// /\\040}" "$fstype" "$options" | sudo tee -a /etc/fstab >/dev/null
+    sudo systemctl daemon-reload
+  fi
+
+  if [[ -z $(lsblk -dno MOUNTPOINTS "$device") ]]; then
+    sudo mkdir -p "$mount_point"
+    # Name both source and target so the selected drive is mounted even if another
+    # entry shares the target; fstab still supplies the options.
+    sudo mount --options-source-force "UUID=$uuid" "$mount_point"
+  fi
+  echo "$device mounts at $mount_point on every boot"
+  exit 0
+fi
 
 if [[ $fstype == "crypto_LUKS" ]]; then
   target=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
