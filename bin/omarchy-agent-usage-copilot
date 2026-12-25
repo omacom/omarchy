@@ -19,11 +19,14 @@ The monthly meter is an allowance of AI credits: GitHub's own account-wide
 figure from the internal quota endpoint (the same one the editor plugins
 use), asked with a token from COPILOT_QUOTA_TOKEN, GH_TOKEN, GITHUB_TOKEN, or
 `gh auth token`. It names the plan, the allowance, and when it resets, and a
-failed check keeps the last answer, marked stale. An answer under 15 seconds
-old is reused rather than asked again (--force always asks), and `gh` is only
-run when GitHub is actually asked. Only when it can't be asked at all does a
-monthlyCredits budget from ~/.config/omarchy/agents/copilot.json give a local
-estimate, labeled as one, of this machine's CLI spend:
+failed check keeps the last answer, marked stale. A seat with no allowance
+of its own (unlimited, its credits pooled across the organization) instead
+shows this month's spend under token-based billing, uncapped. An answer
+under 15 seconds old is reused rather than asked again (--force always
+asks), and `gh` is only run when GitHub is actually asked. Only when it
+can't be asked at all does a monthlyCredits budget from
+~/.config/omarchy/agents/copilot.json give a local estimate, labeled as
+one, of this machine's CLI spend:
 
   {
     "monthlyCredits": 1500,
@@ -87,6 +90,8 @@ AUTH_HELP = (
 ULTRA_SECONDS = 1_000_000_000
 QUOTA_URL = "https://api.github.com/copilot_internal/user"
 REMOTE_TIMEOUT = 6.0
+# What one AI credit costs: GitHub bills them at a cent each.
+CREDIT_USD = 0.01
 
 # Plan names as the quota endpoint spells them.
 API_PLAN_LABELS = {
@@ -705,11 +710,19 @@ def ask_quota(token: str) -> dict[str, Any]:
       used = entitlement * max(0.0, 100.0 - percent_remaining) / 100.0
   if not unlimited and (entitlement is None or used is None):
     return {"available": False, "reason": "bad-payload"}
+  # An uncapped seat (a Business or Enterprise seat whose credits are pooled
+  # across the organization) has no allowance to fill, yet under token-based
+  # billing its credits_used still counts the AI credits the account spent
+  # this period.
+  # Only a figure GitHub actually sent counts: a missing one isn't $0.
+  token_based = snapshot.get("token_based_billing") is True or payload.get("token_based_billing") is True
+  spent = quota_amount(snapshot.get("credits_used")) if unlimited and token_based else None
   return {
     "available": True,
     "unlimited": unlimited,
     "entitlement": entitlement or 0.0,
     "used": used or 0.0,
+    "spentCredits": spent,
     "resetsAt": str(payload.get("quota_reset_date_utc") or ""),
     "planLabel": API_PLAN_LABELS.get(str(payload.get("copilot_plan") or "").strip().lower(), ""),
   }
@@ -787,6 +800,8 @@ def open_quota(cached: dict[str, Any]) -> dict[str, Any]:
   resets_at = parse_event_time(str(cached.get("resetsAt") or ""))
   if resets_at is not None and resets_at <= dt.datetime.now(dt.timezone.utc):
     cached.update(used=0.0, resetsAt="")
+    if cached.get("spentCredits") is not None:
+      cached["spentCredits"] = 0.0
   return cached
 
 
@@ -829,6 +844,7 @@ def allowance_limits(
     "limitsStale": False,
     "limitsFetchedAt": 0,
     "retryAdvised": False,
+    "spend": None,
   }
   remote = remote if isinstance(remote, dict) else {}
   reason = str(remote.get("failure") or remote.get("reason") or "")
@@ -843,6 +859,17 @@ def allowance_limits(
       if reason in ("http-401", "http-403"):
         result["usageStatusText"] = "Sign-in expired"
     if remote.get("unlimited") or float(remote.get("entitlement") or 0) <= 0:
+      # With no allowance to fill, an uncapped seat shows what this month
+      # has cost so far instead: AI credits at a cent each, uncapped.
+      spent = remote.get("spentCredits")
+      if remote.get("unlimited") and isinstance(spent, (int, float)) and not isinstance(spent, bool):
+        result["spend"] = {
+          "amount": round(float(spent) * CREDIT_USD, 4),
+          "cap": 0,
+          "currency": "USD",
+          "days": [],
+          "monthly": True,
+        }
       return result
     # GitHub's own reset date, or none: a kept window that has reset has no
     # known next one.
@@ -911,7 +938,7 @@ def main() -> int:
 
   has_stats = number(stats.get("totalPrompts")) > 0 or float(stats.get("monthCredits") or 0.0) > 0
   allowance = allowance_limits(float(stats.get("monthCredits") or 0.0), config, remote, now, has_stats)
-  ready = number(stats.get("totalPrompts")) > 0 or len(allowance["limits"]) > 0
+  ready = number(stats.get("totalPrompts")) > 0 or len(allowance["limits"]) > 0 or allowance["spend"] is not None
 
   record = base_record(
     AGENT_ID,
@@ -932,6 +959,8 @@ def main() -> int:
     record["accountName"] = allowance["accountName"]
   if allowance["retryAdvised"]:
     record["retryAdvised"] = True
+  if allowance["spend"] is not None:
+    record["spend"] = allowance["spend"]
   for key in (
     "todayPrompts",
     "todaySessions",

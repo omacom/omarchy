@@ -3580,7 +3580,8 @@ Panel {
 
     // Against a real monthly cap the spend is this month's meter; without
     // one, a bar for each of the last 30 days, scaled to the busiest, shows
-    // where it went. A section with a balance shows that alone.
+    // where it went, or a monthly spend with no days (an uncapped Copilot
+    // seat) shows its amount alone. A section with a balance shows that alone.
     Item {
       visible: !!section.spend && !section.balance
       width: parent.width
@@ -3591,7 +3592,7 @@ Panel {
         textFormat: Text.PlainText
         width: parent.width * root.labelColumnRatio
         anchors.verticalCenter: parent.verticalCenter
-        text: section.spend && section.spend.cap > 0 ? Commons.I18n.t("agents.spendThisMonth") : Commons.I18n.t("agents.spendLast30Days")
+        text: section.spend && (section.spend.cap > 0 || section.spend.monthly) ? Commons.I18n.t("agents.spendThisMonth") : Commons.I18n.t("agents.spendLast30Days")
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
