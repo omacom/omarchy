@@ -301,6 +301,7 @@ hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 ! grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm hibernation leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_x86" || fail "x86 execution must skip GB10 leaves"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_x86" || fail "x86 execution must skip N1x leaf"
+! grep -qx 'hardware/hp/fix-hp-omnibook-x14-ks000-acpi.sh' <<<"$hw_x86" || fail "x86 execution must skip the N1x OmniBook ACPI fix"
 grep -qx 'hardware/nvidia.sh' <<<"$hw_x86" || fail "x86 execution must keep mixed nvidia.sh leaf"
 grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AMD ROCm leaf"
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"

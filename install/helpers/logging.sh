@@ -79,6 +79,7 @@ omarchy_leaf_platform() {
       ;;
     hardware/n1x.sh | \
       hardware/fix-n1x-gpu-memory.sh | \
+      hardware/hp/fix-hp-omnibook-x14-ks000-acpi.sh | \
       hardware/asus/fix-asus-proart-p14-speakers.sh | \
       hardware/asus/fix-asus-proart-p16-speakers.sh)
       _platform_out=aarch64-n1x
