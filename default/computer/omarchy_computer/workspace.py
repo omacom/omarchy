@@ -16,7 +16,7 @@ from .errors import ComputerError, Usage
 
 NAME = hypr.AGENT_WORKSPACE.removeprefix("special:")
 INTERPRETERS = {"python", "python3", "bash", "sh", "zsh", "fish", "node", "perl", "ruby", "lua"}
-CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser"}
+CHROMIUM = {"chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "brave", "brave-browser", "brave-origin"}
 # A hidden Chromium otherwise stops its pages, and only an instance of its own lands on the agent's workspace.
 CHROMIUM_FLAGS = ["--force-renderer-accessibility", "--disable-renderer-backgrounding",
                   "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--no-first-run"]
@@ -112,7 +112,10 @@ def exec_lua(argv: list, hidden: bool) -> str:
 
 def _runs_program(pid, program: str) -> bool:
   path = shutil.which(program)
-  wanted = {os.path.realpath(path) if path else None, os.path.basename(program)}
+  name = os.path.basename(program)
+  wanted = {os.path.realpath(path) if path else None, name}
+  if name == "brave-origin":
+    wanted.add("/opt/brave-origin-bin/brave")
   try:
     exe = os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")  # a program upgraded under a running copy
   except (OSError, TypeError):

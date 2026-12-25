@@ -69,6 +69,12 @@ argv = browserd.command("chromium", browserd.home())
 assert argv[:3] == ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"'] and "--remote-debugging-pipe" in argv
 assert f"--user-data-dir={browserd.profile()}" in argv and "--class=omarchy-browser" in argv
 assert os.stat(browserd.home()).st_mode & 0o777 == 0o700
+real_which = browserd.shutil.which
+browserd.shutil.which = lambda name: "/usr/bin/brave-origin" if name == "brave-origin" else None
+try:
+  assert browserd.binary() == "brave-origin"
+finally:
+  browserd.shutil.which = real_which
 
 # Chromium keeps only the last --disable-features, so ours carries the ones in the browser's flags file.
 config = os.path.join(os.environ["XDG_RUNTIME_DIR"], "config")

@@ -271,6 +271,46 @@ number_claims=$(cut -f1 <<<"$panels_output" | grep -cE '^SUPER \+ CTRL \+ code:1
   fail "only the bar panel hotkeys bind SUPER + CTRL + a number" "$number_claims"
 pass "bar panel hotkeys bind SUPER + CTRL + a number without a collision"
 
+# The packaged Brave Origin wrapper can be the only process carrying the launch tag.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "agent launches follow a recent tag on the window or its immediate parent"
+local files, on_open, moved = {}, nil, nil
+local launch_tag = "OMARCHY_AGENT_LAUNCH=" .. os.time() .. "\0"
+io.open = function(path)
+  local content = files[path]
+  if content then
+    return { read = function() return content end, close = function() end }
+  end
+end
+o = { window = function() end }
+hl = {
+  on = function(_, fn) on_open = fn end,
+  dispatch = function(move) moved = move end,
+  dsp = { window = { move = function(spec) return spec end } },
+}
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/apps/agent.lua")
+
+local window = { pid = 200, workspace = { name = "1" } }
+files["/proc/200/status"] = "Name:\tbrave\nPPid:\t100\n"
+files["/proc/200/environ"] = "HOME=/tmp\0"
+files["/proc/100/environ"] = launch_tag
+on_open(window)
+assert(not moved, "an unrelated child must not inherit the wrapper fallback")
+
+files["/proc/200/cmdline"] = "/opt/brave-origin-bin/brave --no-first-run\0"
+on_open(window)
+assert(moved and moved.window == window and moved.workspace == "special:agent" and not moved.follow)
+
+moved = nil
+files["/proc/100/environ"] = "OMARCHY_AGENT_LAUNCH=" .. (os.time() - 61) .. "\0"
+on_open(window)
+assert(not moved, "an old wrapper tag must not move a window")
+
+files["/proc/200/environ"] = launch_tag
+on_open(window)
+assert(moved and moved.window == window, "a directly tagged window must still move")
+LUA
+pass "agent launches follow a recent tag on the window or its immediate parent"
+
 # Native Linux Steam games keep their own window class instead of
 # steam_app_<appid>, so steam.lua detects them from SteamGameId in
 # /proc/<pid>/environ on window.open and starts them fullscreen.
