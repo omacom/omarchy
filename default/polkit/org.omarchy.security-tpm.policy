@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  The disk lock panel runs omarchy-security-tpm through pkexec to change the
+  disk's key slots. Its own action lets polkit show the reason instead of the
+  command line.
+-->
+<policyconfig>
+  <vendor>Omarchy</vendor>
+  <vendor_url>https://omarchy.org</vendor_url>
+  <action id="org.omarchy.security-tpm">
+    <description>Change how your disk is locked</description>
+    <message>Change how your disk is locked</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-security-tpm</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">panel</annotate>
+  </action>
+</policyconfig>

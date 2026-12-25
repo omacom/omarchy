@@ -67,26 +67,33 @@ wait_until "root menu opens" 15 layer_on_overlay "omarchy-menu"
 wait_until "root menu content is visible" 15 screen_contains "Apps"
 screenshot "success-menu-01-root"
 
-wtype -k Down -k Down -k Down
+wtype -k Down
 sleep 1
-screenshot "success-menu-02-style-selected"
+screenshot "success-menu-02-appearance-selected"
 wtype -k Return
 
-wait_until "style submenu is visible" 15 screen_contains "Theme"
-screenshot "success-menu-03-style-submenu"
+wait_until "appearance submenu is visible" 15 screen_contains "Theme"
+screenshot "success-menu-03-appearance-submenu"
 
-wtype -k Down -k Down -k Down -k Down -k Return
+# Select Menu Bar by label too, so a row added above it does not move the target.
+wtype "Menu Bar"
 sleep 1
+wtype -k Return
+wait_until "menu bar submenu is visible" 15 screen_contains "Position"
 screenshot "success-menu-04-menu-bar-submenu"
 
-wtype -k Return
+# Select Position by label rather than row count: Hide and Show
+# share the top slot while async menu guards settle.
+wtype "Position"
 sleep 1
+wtype -k Return
+wait_until "position submenu is visible" 15 screen_contains "Left"
 screenshot "success-menu-05-position-submenu"
 
 wtype -k Down -k Down -k Return
 wait_until "menu bar position changes to left" 20 bar_position_is "left"
 wait_until "menu bar becomes vertical" 20 bar_is_vertical
-wait_until "menu closes after selecting a position" 15 layer_off_overlay "omarchy-menu"
+wait_until "menu closes after selecting a position" 15 layer_absent "omarchy-menu"
 screenshot "success-menu-06-bar-left"
 
 if ((config_existed)); then
