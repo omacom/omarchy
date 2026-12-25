@@ -45,6 +45,9 @@ cp "$test_tmp/absent" "$test_tmp/absent-bin/omarchy-pkg-present"
 if removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "remove llama.cpp" 2>/dev/null) && [[ $removal == *install* ]]; then
   fail "asking to remove an absent package never installs it" "$removal"
 fi
+if partial=$(intent "uninstall nonesuch Studio" 2>/dev/null); then
+  fail "a partial name never picks another app to remove" "$partial"
+fi
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -246,6 +249,10 @@ chmod +x "$remove_bin/"*
 OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" PATH="$remove_bin:$PATH" "$ROOT/bin/omarchy-remove-ai-ollama" >/dev/null
 [[ ! -e $test_tmp/data/models/ollama && ! -e $test_tmp/ollama.conf ]] ||
   fail "removing Ollama removes the moved models and its override"
+mkdir -p "$test_tmp/AI/ollama"
+printf '[Service]\nEnvironment="OLLAMA_MODELS=%s"\n' "$test_tmp/AI/ollama" >"$test_tmp/ollama.conf"
+OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" PATH="$remove_bin:$PATH" "$ROOT/bin/omarchy-remove-ai-ollama" >/dev/null
+[[ ! -e $test_tmp/AI/ollama ]] || fail "removing Ollama removes models kept under a custom folder"
 pass "removing Ollama follows the moved model store"
 
 [[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
