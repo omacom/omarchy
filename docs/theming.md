@@ -446,6 +446,8 @@ Each file in a set is named after the `Icon=` of the desktop entry it is for, so
 - `<icon name>.svg.tpl` is a template, drawn in the current theme's colors and redrawn on every theme switch.
 - `<icon name>.svg` is a finished drawing, used as it is under every theme.
 
+Qt, which draws the launcher and the dock, ignores `clip-path`, so cut a shape to size in its own path or cover its ends with the shape in front. `rsvg-convert` honors `clip-path` and hides the difference.
+
 Print Settings asks for the `printer` device icon, so its file is `printer.svg.tpl`; it shows in the launcher and dock, while GTK apps keep reading the icon theme's printer.
 
 A titlebar shows the icon its window's desktop entry names in `X-Omarchy-Titlebar-Icon` in place of its `Icon=`, when the entry has one and that icon is installed (`omarchy-hyprland-titlebars` reads it). It is for an icon drawn as a window of its own, which on a titlebar is a window inside a window: an agent's launcher icon is its logo in a terminal window, so `omarchy-agent-claude.desktop` names `omarchy-agent-claude-logo`, the logo alone; `foot.desktop` names `omarchy-terminal-logo`, the terminal prompt and cursor without a window; `Activity Monitor.desktop` names `btop-logo`, an activity pulse without a window; and Herdr names `herdr-app`, the ram its desktop app already has. A set draws such an icon as it does any other, in a file named after it (`omarchy-agent-claude-logo.svg.tpl`); under a set that doesn't draw it the titlebar shows the entry's `Icon=`. The launcher and dock never read the key. A new agent launcher gets a `-logo` drawing in each built-in set beside its framed one.
