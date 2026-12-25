@@ -82,11 +82,11 @@ python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
 path = sys.argv[1].replace("%", "%%")
 print("[Unit]")
-print("RequiresMountsFor=" + json.dumps(path))
+print("RequiresMountsFor=" + json.dumps(path, ensure_ascii=False))
 print("[Service]")
-print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
+print("Environment=" + json.dumps("OLLAMA_MODELS=" + path, ensure_ascii=False))
 print("ProtectHome=tmpfs")
-print("BindPaths=" + json.dumps(path))
+print("BindPaths=" + json.dumps(path, ensure_ascii=False))
 PY
 sudo chmod 644 "$dropin_stage"
 sudo mv -f "$dropin_stage" /etc/systemd/system/ollama.service.d/omarchy-models.conf

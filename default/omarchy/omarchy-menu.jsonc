@@ -207,7 +207,7 @@
   "trigger.ml.record": {"icon":"󰝥","label":"Remember workspace for restore","action":"omarchy-ml-workspace record"},
   "trigger.ml.restore": {"icon":"󰝥","label":"Restore workspace","action":"omarchy-ml-workspace restore"},
   "trigger.ml.layout-save": {"icon":"󰝥","label":"Save workspace layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout save --dialog'"},
-  "trigger.ml.layout": {"icon":"󰝥","label":"Open a saved layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout restore'"},
+  "trigger.ml.layout": {"icon":"󰝥","label":"Open a saved layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout restore --dialog'"},
   "trigger.ml.layout-apps": {"icon":"󰝥","label":"Edit a saved layout","action":"omarchy-launch-floating-terminal-with-presentation 'omarchy-ml-workspace layout apps'"},
   "trigger.ml.train": {"icon":"","label":"Training workspace","action":"omarchy-ml-workspace train"},
   "trigger.ml.park": {"icon":"󰅶","label":"Park training workspace","action":"omarchy-ml-workspace park"},

@@ -102,6 +102,9 @@ def suggestion():
 def launch_for(name):
   if not isinstance(name, str) or not name or "\0" in name:
     return None
+  # Keep the app id, so the next restore recognises the window it opened.
+  if name == "org.omarchy.terminal":
+    return ["xdg-terminal-exec", "--app-id=org.omarchy.terminal"]
   if name.lower() in {"alacritty", "foot", "ghostty", "kitty", "org.omarchy.terminal"}:
     return ["xdg-terminal-exec"]
   roots = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
@@ -122,8 +125,6 @@ def launch_for(name):
       desktop_id = str(path.relative_to(directory)).replace(os.sep, "-")[:-8]
       if name.lower() in {desktop_id.lower(), desktop.get("StartupWMClass", "").lower()}:
         return ["omarchy-launch-app", "--", "gio", "launch", str(path)]
-  if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", name) and shutil.which(name):
-    return ["omarchy-launch-app", "--", name]
   return None
 
 def dispatch(command):
@@ -164,7 +165,7 @@ def restore(print_only):
     sys.exit(1)
   open_row(row, print_only)
 
-def open_row(row, print_only):
+def open_row(row, print_only, dialog=False):
   workspace = str(row.get("workspace") or 1)
   if not re.fullmatch(r"[1-9][0-9]*", workspace):
     raise ValueError("The saved workspace must be a positive number")
@@ -172,6 +173,10 @@ def open_row(row, print_only):
     sys.exit(1)
   failed = False
   available = clients() if not print_only else []
+  # The menu's own name prompt is not one of the saved windows.
+  if dialog:
+    available = [client for client in available if not (client.get("focusHistoryID") == 0
+      and client.get("floating") and client.get("class") == "org.omarchy.terminal")]
   used = set()
   for app in row.get("apps") or []:
     if not isinstance(app, str):
@@ -229,9 +234,11 @@ def load_layouts():
 
 def save_layouts(data):
   path = os.path.join(config_dir(), "layouts.json")
-  with open(path, "w", encoding="utf-8") as handle:
+  # Replace in one step so an interrupted save keeps the old layouts.
+  with open(path + ".new", "w", encoding="utf-8") as handle:
     json.dump(data, handle, indent=2)
     handle.write("\n")
+  os.replace(path + ".new", path)
 
 def prompt(placeholder):
   try:
@@ -253,12 +260,15 @@ def layout_save(name, dialog):
   if not apps:
     print("No windows to save.", file=sys.stderr)
     sys.exit(1)
+  if not re.fullmatch(r"[1-9][0-9]*", str(wid)):
+    print("Layouts can only be saved from a numbered workspace.", file=sys.stderr)
+    sys.exit(1)
   data = load_layouts()
   data[name] = {"workspace": wid, "apps": apps}
   save_layouts(data)
   print(name)
 
-def layout_restore(name, print_only):
+def layout_restore(name, print_only, dialog):
   if not name:
     name = prompt("writing")
   data = load_layouts()
@@ -266,7 +276,7 @@ def layout_restore(name, print_only):
   if not isinstance(row, dict):
     print("No layout named " + str(name) + ".", file=sys.stderr)
     sys.exit(1)
-  open_row(row, print_only)
+  open_row(row, print_only, dialog)
 
 def layout_list():
   data = load_layouts()
@@ -373,7 +383,7 @@ elif command == "layout":
   if action == "save":
     layout_save(rest[0] if rest else "", "--dialog" in args)
   elif action == "restore":
-    layout_restore(rest[0] if rest else "", print_only)
+    layout_restore(rest[0] if rest else "", print_only, "--dialog" in args)
   elif action == "list":
     layout_list()
   elif action == "apps":
