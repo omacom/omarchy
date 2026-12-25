@@ -113,8 +113,8 @@ say() {
   fi
 }
 
-# A signed-in agent gets a launcher of its own beside Agent, drawn by the
-# icon set: Claude Code, Codex, or Grok Build, whatever the default agent is.
+# A signed-in agent without a desktop app installed gets a launcher of its own
+# beside Agent, drawn by the icon set, whatever the default agent is.
 install_launcher() {
   omarchy-agent-launcher "$harness"
 }
@@ -123,24 +123,11 @@ install_launcher() {
 # is one and it's installed. Later accounts and renewed sign-ins leave the dock
 # alone, so an app taken out of it stays out.
 pin_desktop() {
-  local id="" dir dirs=()
-  case "$provider" in
-  agy) id="antigravity" ;;
-  claude) id="com.anthropic.Claude" ;;
-  codex) id="chatgpt" ;;
-  cursor) id="cursor" ;;
-  grok) id="grok-bot" ;;
-  opencode) id="ai.opencode.desktop" ;;
-  *) return 0 ;;
-  esac
-
-  IFS=: read -r -a dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-  for dir in "${dirs[@]}"; do
-    if [[ -n $dir && -f $dir/applications/$id.desktop ]]; then
-      omarchy-dock pin "$id" >/dev/null 2>&1 || true
-      return 0
-    fi
-  done
+  local id
+  # An API key has no app of its own; OpenCode only runs it.
+  if [[ -z $key_provider ]] && id=$(omarchy-agent-desktop "$provider"); then
+    omarchy-dock pin "$id" >/dev/null 2>&1 || true
+  fi
 }
 
 # The first agent signed in on a machine with none chosen becomes the

@@ -290,6 +290,8 @@ declare -A expected_agents=(
   [musecode]="muse"
 )
 
+# The desktop apps installed on this machine don't decide who gets a launcher.
+export XDG_DATA_DIRS="$test_home/no-data"
 for selection in "${!expected_agents[@]}"; do
   expected=${expected_agents[$selection]}
   : >"$agent_open_log"
@@ -317,6 +319,15 @@ for selection in "${!expected_agents[@]}"; do
 done
 pass "default agent selects and opens every supported provider and alias"
 pass "each installed harness gets a launcher with its icon in the icon sets"
+
+launchers="$test_home/.local/share/applications"
+rm "$launchers/omarchy-agent-claude.desktop"
+touch "$launchers/com.anthropic.Claude.desktop"
+OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent claude
+[[ ! -e $launchers/omarchy-agent-claude.desktop ]] || fail "an agent whose desktop app is installed gets no terminal launcher"
+rm "$launchers/com.anthropic.Claude.desktop"
+pass "an agent whose desktop app is installed gets no terminal launcher"
+unset XDG_DATA_DIRS
 [[ -f $agent_file && ! -e $test_home/.local/state/omarchy/defaults/agent ]] ||
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"
