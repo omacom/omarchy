@@ -24,6 +24,37 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// Exercise the real IPC handler and relock logic without acquiring the live lock.
+const lock = serviceQml.match(/^    function lock\(\): string \{[\s\S]*?\n    \}/m)[0].replace('lock(): string', 'lock()')
+const relock = serviceQml.match(/^  function relock\(\) \{[\s\S]*?\n  \}/m)?.[0] ?? ''
+
+function requestLock(locked, authenticatingPassword = false) {
+  const state = {
+    passwordPamConfigured: true,
+    lockRequested: locked,
+    authenticatingPassword,
+    locksStarted: 0,
+    blanksArmed: 0,
+    currentlyLocked() { return state.lockRequested },
+    beginLock() { state.locksStarted += 1; return true },
+    noteSleepRequested() {},
+    armBlankTimer() { state.blanksArmed += 1 }
+  }
+  state.root = state
+  const result = require('node:vm').runInNewContext(`${lock}\n${relock}\nlock()`, state)
+  assertEqual(result, 'ok', 'the lock request succeeds')
+  return state
+}
+
+const firstLock = requestLock(false)
+assertEqual(firstLock.locksStarted, 1, 'the first request begins the session lock')
+assertEqual(firstLock.blanksArmed, 0, 'the first request leaves blanking to beginLock')
+
+const repeatedLock = requestLock(true)
+assertEqual(repeatedLock.locksStarted, 0, 'a repeated request keeps the existing lock')
+assertEqual(repeatedLock.blanksArmed, 1, 'a repeated request re-arms the display blank')
+assertEqual(requestLock(true, true).blanksArmed, 0, 'a repeated request leaves a password check lit')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.

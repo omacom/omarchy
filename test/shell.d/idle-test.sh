@@ -18,6 +18,28 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+
+// Run the wake command from the real cancellation handler without touching the desktop.
+const qml = require('fs').readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+const cancel = qml.match(/function cancelIdleCycle\(reason\) \{[\s\S]*?\n  \}/)[0]
+const timer = { stop() {} }
+const commands = []
+require('vm').runInNewContext(cancel + "\ncancelIdleCycle('activity')", {
+  root: { idledThisCycle: true }, logEvent() {}, wakeProcess: {},
+  screensaverTimer: timer, lockTimer: timer, screensaverLaunchGraceTimer: timer,
+  runProcess(process, label, command) { commands.push(command) }
+})
+assertEqual(commands.length, 1, 'cancelling an idle cycle dispatches one wake check')
+
+function wake(reply) {
+  return require('child_process').execFileSync('/bin/bash', ['-c', `
+    omarchy-shell() { [[ $* == "lock isLocked" ]] && echo "$LOCK_REPLY"; }
+    omarchy-system-wake() { echo wake; }
+  ` + commands[0]], { env: { PATH: '', LOCK_REPLY: reply }, encoding: 'utf8' }).trim()
+}
+assertEqual(wake('true'), '', 'cancelling idle leaves a locked display alone')
+assertEqual(wake('false'), 'wake', 'cancelling idle wakes an unlocked display')
+assertEqual(wake(''), 'wake', 'a missing lock reply still lets the desktop wake')
 JS
 
 test_tmp=$(mktemp -d)
