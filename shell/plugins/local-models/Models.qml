@@ -241,8 +241,11 @@ Item {
     var found
     try { found = JSON.parse(output) } catch (e) { return }
     if (found.fresh && found.fresh.length > 0) notifyModelsFound(found.fresh)
-    if (found.pending !== true) discoverRetry.stop()
-    else if (!discoverRetry.running && discoverRetries < 6) {
+    if (found.pending !== true) {
+      // Loaded: another model loaded later gets its own looks.
+      discoverRetry.stop()
+      discoverRetries = 0
+    } else if (!discoverRetry.running && discoverRetries < 6) {
       discoverRetry.interval = 15000 * Math.pow(2, discoverRetries)
       discoverRetries++
       discoverRetry.restart()

@@ -78,6 +78,15 @@ assertEqual(listeners.listenerKey(both, null), listeners.listenerKey(both, both)
 assert(listeners.listenerKey(reading(socket('1F40', '0A', 10)), first) !== listening, 'a server restarted on its port is looked at again')
 assert(listeners.listenerKey(reading(), first) !== listening, 'a server that stopped is noticed')
 
+// A server still loading is looked at again, ever later, and each load gets its own looks.
+const retry = { running: false, interval: 0, restart() { this.running = true }, stop() { this.running = false } }
+const looks = { discoverRetry: retry, discoverRetries: 0, notifyModelsFound: () => {} }
+const finishDiscover = new Function('state', 'with (state) {' + main.match(/function finishDiscover\([^]*?\n  \}/)[0] + '\nreturn finishDiscover }')(looks)
+const waits = () => { const seen = []; for (let i = 0; i < 8; i++) { retry.running = false; finishDiscover('{"pending":true}'); if (retry.running) seen.push(retry.interval / 1000) } return seen }
+assertDeepEqual(waits(), [15, 30, 60, 120, 240, 480], 'a server still loading is looked at again up to six times')
+finishDiscover('{"pending":false}')
+assertDeepEqual([retry.running, waits()], [false, [15, 30, 60, 120, 240, 480]], 'a model loaded later on the same port starts over')
+
 // A failed setup's line is the reason's first line, not the noise above it
 // or the remedy below it.
 const errorMessage = new Function(main.match(/function errorMessage\([^]*?\n  \}/)[0] + '\nreturn errorMessage')()
