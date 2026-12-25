@@ -94,7 +94,7 @@ hl.gesture({ fingers = 3, direction = "up", action = "fullscreen" })
 
 Para desactivar todos los gestos de Omarchy, establece `omarchy_default_gestures = false` al principio de `~/.config/hypr/hyprland.lua`, antes de que se carguen los valores predeterminados de Omarchy.
 
-En los portátiles Dell XPS con un touchpad háptico, también puedes establecer la intensidad del clic en baja, media o alta en _Activar > Hardware > Háptica del trackpad_.
+En los portátiles Dell XPS con un touchpad háptico, también puedes establecer la intensidad del clic en baja, media o alta en _Activar > Hardware > Respuesta háptica_.
 
 ## Escribir en chino, japonés y coreano
 

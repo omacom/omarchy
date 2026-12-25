@@ -70,7 +70,7 @@ Una ventana que de por sí flota (una que sacaste con `Super + T`, o una app que
 
 ### El diseño predeterminado
 
-Los espacios de trabajo nuevos, y cualquiera al que no le hayas dado un diseño propio con `Super + L`, usan el diseño predeterminado. Elígelo en _Apariencia > Diseño del espacio de trabajo_: En mosaico, Flotante o Con desplazamiento. `omarchy hyprland workspace layout default scrolling` lo configura desde una terminal.
+Los espacios de trabajo nuevos, y cualquiera al que no le hayas dado un diseño propio con `Super + L`, usan el diseño predeterminado. Elígelo en _Apariencia > Distribución de espacios_: En mosaico, Flotante o Con desplazamiento. `omarchy hyprland workspace layout default scrolling` lo configura desde una terminal.
 
 Cambiar el predeterminado restablece a ese diseño todo espacio de trabajo sin ventanas, mientras que uno con ventanas conserva el diseño que tiene. Una ventana minimizada al dock sigue contando como ventana del espacio de trabajo que dejó.
 
@@ -112,13 +112,13 @@ El menú del botón de apps, _Apariencia_ en el menú de Omarchy y los comandos 
 | Configuración | Qué hace | En el menú de Omarchy | Desde una terminal |
 | --- | --- | --- | --- |
 | _Posición_ | Elige el borde de la pantalla en el que va el dock | _Apariencia > Dock > Posición del dock_ | `omarchy dock position left` |
-| _Diseño_ | Establece [el diseño predeterminado](#the-default-layout) | _Apariencia > Diseño del espacio de trabajo_ | `omarchy hyprland workspace layout default scrolling` |
-| _Visibilidad_ | Mantiene el dock siempre visible, hace que la primera app lo oculte o lo mantiene siempre oculto | _Apariencia > Dock > Visibilidad del dock_ | `omarchy dock visibility always` |
-| _Fondo_ | Mantiene los iconos siempre _Vidriosos_ o _Transparentes_ | _Apariencia > Dock > Fondo del dock_ | `omarchy dock background glassy` |
+| _Diseño_ | Establece [el diseño predeterminado](#the-default-layout) | _Apariencia > Distribución de espacios_ | `omarchy hyprland workspace layout default scrolling` |
+| _Visibilidad_ | Mantiene el dock siempre visible, hace que la primera app lo oculte o lo mantiene siempre oculto | _Apariencia > Dock > Visibilidad del Dock_ | `omarchy dock visibility always` |
+| _Fondo_ | Mantiene los iconos siempre _Vidriosos_ o _Transparentes_ | _Apariencia > Dock > Fondo del Dock_ | `omarchy dock background glassy` |
 
 A menos que configures un fondo, los iconos quedan sueltos sobre un espacio de trabajo vacío, y sobre una repisa vidriosa que difumina lo que haya detrás de ellos en cuanto el espacio de trabajo tiene una ventana.
 
-Para apagar el dock, usa _Apariencia > Dock > Visibilidad del dock > Desactivar dock_ o `omarchy dock visibility off`.
+Para apagar el dock, usa _Apariencia > Dock > Visibilidad del Dock > Desactivar Dock_ o `omarchy dock visibility off`.
 
 ### Agrupar ventanas
 

@@ -1,10 +1,10 @@
 # Imagen de marca
 
-Tanto el protector de pantalla como la pantalla Acerca de muestran el logotipo de Omarchy, dibujado con caracteres de texto. Puedes reemplazarlo con el logotipo de tu empresa, tu propio arte o unas cuantas palabras. Ambos se cambian en _Apariencia > Identidad visual_ del menú de Omarchy (`Super + Space`).
+Tanto el protector de pantalla como la pantalla Acerca de muestran el logotipo de Omarchy, dibujado con caracteres de texto. Puedes reemplazarlo con el logotipo de tu empresa, tu propio arte o unas cuantas palabras. Ambos se cambian en _Apariencia > Marca_ del menú de Omarchy (`Super + Space`).
 
 ### Protector de pantalla
 
-Cambia el logotipo del protector de pantalla en _Apariencia > Identidad visual > Protector de pantalla_. Es un logotipo ASCII, así que puedes editar el texto directamente, pero también puedes pasarle una imagen png o svg, y Omarchy la convierte a ASCII. Se ve bastante bien.
+Cambia el logotipo del protector de pantalla en _Apariencia > Marca > Protector de pantalla_. Es un logotipo ASCII, así que puedes editar el texto directamente, pero también puedes pasarle una imagen png o svg, y Omarchy la convierte a ASCII. Se ve bastante bien.
 
 ![El protector de pantalla animando el logotipo de Omarchy en caracteres de texto](images/branding-screensaver.webp)
 
@@ -16,7 +16,7 @@ Hay tres entradas en ese menú:
 
 ### Pantalla Acerca de
 
-Las mismas tres opciones están en _Apariencia > Identidad visual > Acerca de_ para la pantalla _Acerca de_ que obtienes desde el menú de Omarchy, y funcionan de forma idéntica. El archivo es `~/.config/omarchy/branding/about.txt`, y la ventana Acerca de aparece después de cada cambio. El arte de Acerca de se convierte a un tamaño más pequeño que el del protector de pantalla, ya que tiene que caber en una ventana en lugar de llenar tu pantalla.
+Las mismas tres opciones están en _Apariencia > Marca > Acerca de_ para la pantalla _Acerca de_ que obtienes desde el menú de Omarchy, y funcionan de forma idéntica. El archivo es `~/.config/omarchy/branding/about.txt`, y la ventana Acerca de aparece después de cada cambio. El arte de Acerca de se convierte a un tamaño más pequeño que el del protector de pantalla, ya que tiene que caber en una ventana en lugar de llenar tu pantalla.
 
 Mientras la ventana está abierta, una franja de luz blanca brillante barre el arte cada pocos segundos. Tu propio arte también la recibe, siempre que cada carácter que lo compone ocupe una sola columna, como todo lo que produce _Establecer desde una imagen_. El arte hecho con emoji o caracteres de doble ancho se queda quieto, y lo mismo pasa con la pantalla si mantienes una configuración de fastfetch propia. Es a propósito, no es un error.
 

@@ -10,7 +10,7 @@ No tienes que escribir tu contraseña cada vez. Omarchy puede autenticarte con e
 
 ### Autenticación con huella dactilar
 
-Ejecuta _Configuración > Seguridad > Huella digital_ en el menú de Omarchy. Eso abre una huella digital a pantalla completa que se va llenando conforme tocas el sensor. Por detrás, Omarchy instala el paquete de huella digital, registra tu huella y la verifica.
+Ejecuta _Configurar > Seguridad > Huella digital_ en el menú de Omarchy. Eso abre una huella digital a pantalla completa que se va llenando conforme tocas el sensor. Por detrás, Omarchy instala el paquete de huella digital, registra tu huella y la verifica.
 
 A partir de ahí, puedes usar tu huella digital para desbloquear desde la pantalla de bloqueo (que puedes activar con `Super + Ctrl + L`), entrar al modo sudo y autorizar las solicitudes del sistema.
 
@@ -20,10 +20,10 @@ Algunas cosas que debes saber:
 - Cuando la tapa de tu portátil está cerrada, la solicitud de huella digital se omite automáticamente, así que vas directo a la solicitud de contraseña en lugar de esperar a un sensor que no puedes alcanzar.
 - Si necesitas trabajar con un teclado externo que no tiene sensor, pulsa `Ctrl + C` cuando `sudo` te pida tu huella digital.
 
-Elimina la autenticación con huella digital con _Eliminar > Seguridad > Huella digital_.
+Elimina la autenticación con huella digital con _Quitar > Seguridad > Huella digital_.
 
 ### Autenticación con FIDO2
 
-Si usas un dispositivo FIDO2, configúralo con _Configuración > Seguridad > Llave de seguridad_. Cubre `sudo` y las solicitudes de autorización del sistema, pero no el desbloqueo de tu ordenador.
+Si usas un dispositivo FIDO2, configúralo con _Configurar > Seguridad > Llave de seguridad_. Cubre `sudo` y las solicitudes de autorización del sistema, pero no el desbloqueo de tu ordenador.
 
-Elimínala con _Eliminar > Seguridad > Llave de seguridad_.
+Elimínala con _Quitar > Seguridad > Llave de seguridad_.

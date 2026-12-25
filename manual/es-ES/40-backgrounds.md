@@ -32,4 +32,4 @@ Un tema puede darle a un fondo fijo dos tipos de vídeo complementario. Ninguno 
 | Archivo para `backgrounds/road.webp` | `backgrounds/intros/road.mp4` | `backgrounds/loops/road.mp4` |
 | Cuándo se reproduce | Al arrancar, al cambiar a un tema con ese fondo seleccionado y al elegir ese fondo. No al actualizar un tema. | Todo el tiempo, después de la intro si hay una. Con batería, se muestra la imagen fija en su lugar, y el bucle vuelve en cuanto conectas el equipo. |
 
-Elegir _Apariencia > Animaciones desactivadas_ desactiva tanto las intros como los bucles, y Omarchy lo hace por defecto en una máquina virtual. Para desactivar solo las intros, ejecuta `omarchy theme bg intro toggle`.
+Elegir _Apariencia > Desactivar animaciones_ desactiva tanto las intros como los bucles, y Omarchy lo hace por defecto en una máquina virtual. Para desactivar solo las intros, ejecuta `omarchy theme bg intro toggle`.

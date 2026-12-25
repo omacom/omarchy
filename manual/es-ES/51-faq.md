@@ -24,9 +24,9 @@ Elige _Instalar > Paquete_ en el menú de Omarchy y escribe su nombre. Si no est
 
 Si no quieres programas como Obsidian o LibreOffice ni ninguna de las demás cosas preinstaladas, puedes eliminarlas muy fácilmente:
 
-- **Un paquete a la vez:** ejecuta _Eliminar > Paquete_ para ver cada paquete que está instalado. Selecciona con `Tab` los que quieras eliminar, luego elimina todo lo que seleccionaste con `Return`.
-- **Aplicaciones web:** usa _Eliminar > Aplicación web_ para eliminar cualquiera de las aplicaciones web preinstaladas que no quieras.
-- **Todo de una vez:** ejecuta _Eliminar > Preinstalados_ para sacar todos los extras preinstalados (aplicaciones web, TUIs y aplicaciones opcionales) de una vez. Los atajos de teclado que las abrían desaparecen con ellas, así que te quedas con una pizarra limpia de asignaciones para llenarla con las tuyas en _Configuración > Teclado > Atajos de teclado_.
+- **Un paquete a la vez:** ejecuta _Quitar > Paquete_ para ver cada paquete que está instalado. Selecciona con `Tab` los que quieras eliminar, luego elimina todo lo que seleccionaste con `Return`.
+- **Aplicaciones web:** usa _Quitar > App web_ para eliminar cualquiera de las aplicaciones web preinstaladas que no quieras.
+- **Todo de una vez:** ejecuta _Quitar > Preinstalados_ para sacar todos los extras preinstalados (aplicaciones web, TUIs y aplicaciones opcionales) de una vez. Los atajos de teclado que las abrían desaparecen con ellas, así que te quedas con una pizarra limpia de asignaciones para llenarla con las tuyas en _Configurar > Teclado > Atajos de teclado_.
 
 ### ¿Cómo deshago una actualización que salió mal?
 
@@ -44,7 +44,7 @@ Consulta [arranque dual con Windows](04-dual-boot-install.md). Para ejecutar Win
 
 ### ¿Cómo cambio entre distribuciones de teclado?
 
-Elige las distribuciones que quieras en _Configuración > Teclado > Entradas de teclado_ en el menú de Omarchy, luego pulsa `Super + I` para recorrerlas y `Super + Shift + I` para volver. La barra superior muestra tu distribución actual una vez que tienes más de una, y también puedes hacer clic en ella para cambiar. Consulta [Teclado, ratón y trackpad](35-keyboard-mouse-trackpad.md).
+Elige las distribuciones que quieras en _Configurar > Teclado > Entradas de teclado_ en el menú de Omarchy, luego pulsa `Super + I` para recorrerlas y `Super + Shift + I` para volver. La barra superior muestra tu distribución actual una vez que tienes más de una, y también puedes hacer clic en ella para cambiar. Consulta [Teclado, ratón y trackpad](35-keyboard-mouse-trackpad.md).
 
 ### ¿Cómo cambio el formato del reloj a 12 horas?
 
@@ -64,7 +64,7 @@ Ejecuta _Configurar > Región > Zona horaria_ en el menú de Omarchy y elige de 
 
 ### ¿Cómo cambio mi DNS, comparto mi Wi-Fi o compruebo la velocidad de mi conexión?
 
-DNS está en _Configuración > Red > DNS_, _Configuración > Red > Código QR_ muestra un código que un teléfono puede escanear para unirse a tu Wi-Fi, y _Activar > Prueba de velocidad > Prueba de velocidad de red_ mide tu conexión. Consulta [redes](36-networking.md).
+DNS está en _Configurar > Red > DNS_, _Configurar > Red > Código QR_ muestra un código que un teléfono puede escanear para unirse a tu Wi-Fi, y _Activar > Prueba de velocidad > Prueba de velocidad de red_ mide tu conexión. Consulta [redes](36-networking.md).
 
 ### ¿Cómo compruebo lo rápido que es mi disco?
 

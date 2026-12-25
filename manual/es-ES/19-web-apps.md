@@ -4,9 +4,9 @@ Una aplicación web es un sitio web en su propia ventana sin marco, con su propi
 
 ## Añadir las tuyas
 
-Añade una aplicación web usando _Instalar > Aplicación web_ en el menú de Omarchy (`Super + Space`). Te pedirá el nombre de la aplicación, la URL de la aplicación y la URL del icono, si no puede obtener el icono del propio sitio. Puedes conseguir excelentes iconos PNG para muchas aplicaciones web populares en [Dashboard Icons](https://dashboardicons.com).
+Añade una aplicación web usando _Instalar > App web_ en el menú de Omarchy (`Super + Space`). Te pedirá el nombre de la aplicación, la URL de la aplicación y la URL del icono, si no puede obtener el icono del propio sitio. Puedes conseguir excelentes iconos PNG para muchas aplicaciones web populares en [Dashboard Icons](https://dashboardicons.com).
 
-Después podrás acceder a ella a través del menú de Omarchy (`Super + Space`). Para asignarle un atajo de teclado, o cambiar uno de los que ya existen, ve a _Configuración > Teclado > Atajos de teclado_.
+Después podrás acceder a ella a través del menú de Omarchy (`Super + Space`). Para asignarle un atajo de teclado, o cambiar uno de los que ya existen, ve a _Configurar > Teclado > Atajos de teclado_.
 
 Si quieres quitar una aplicación web, solo ve a _Quitar > App web_ en el menú de Omarchy.
 
@@ -41,7 +41,7 @@ Dos cosas que debes saber:
 
 Selecciona _Instalar > Servicio > Microsoft_ para añadir Outlook, Word, Excel, PowerPoint, Teams y OneDrive como aplicaciones web. Cada aplicación tiene su propio lanzador y se abre directamente, usando las URL comerciales de Microsoft 365 y tu perfil de navegador actual. Se abren en las mismas ventanas sin marco que las demás aplicaciones web de Omarchy; no instalan el cliente separado de Teams for Linux.
 
-Elimina el paquete con _Quitar > Servicio > Microsoft_, o elimina aplicaciones individuales con _Quitar > App web_. También puedes instalar solo las aplicaciones que quieras a través de _Instalar > App web_.
+Elimina el paquete con _Quitar > Servicios > Microsoft_, o elimina aplicaciones individuales con _Quitar > App web_. También puedes instalar solo las aplicaciones que quieras a través de _Instalar > App web_.
 
 ### Otras nubes de Microsoft y perfiles de trabajo
 

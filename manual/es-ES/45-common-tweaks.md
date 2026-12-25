@@ -12,7 +12,7 @@ Por defecto, los iconos de la bandeja, como Dropbox, 1Password o Steam, están o
 
 ### Esquinas redondeadas en las ventanas
 
-El diseño predeterminado de Omarchy es de esquinas cuadradas, pero si quieres suavizarlo un poco, elige _Apariencia > Ventanas > Esquinas de ventana > Esquinas redondeadas_ en el menú de Omarchy, o ejecuta `omarchy hyprland corners rounded`. _Esquinas del tema_ vuelve a lo que use el tema.
+El diseño predeterminado de Omarchy es de esquinas cuadradas, pero si quieres suavizarlo un poco, elige _Apariencia > Ventanas > Esquinas de ventana > Esquinas redondas_ en el menú de Omarchy, o ejecuta `omarchy hyprland corners rounded`. _Esquinas del tema_ vuelve a lo que use el tema.
 
 Para elegir tu propio radio, quédate en _Esquinas del tema_ (`omarchy hyprland corners theme`), ya que Rounded y Sharp se cargan después de tu configuración y la sobrescriben. Luego quita el comentario de rounding en `~/.config/hypr/looknfeel.lua`:
 

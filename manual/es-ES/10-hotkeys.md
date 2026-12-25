@@ -92,8 +92,8 @@ Consulta [ventanas y espacios de trabajo](08-navigation.md) para ver un recorrid
 | `Super + S` | Activar o desactivar el scratchpad completo |
 | `Super + Alt + S` | Mover la ventana al scratchpad completo |
 | `Super + U` | Mostrar u ocultar el espacio de trabajo del agente, donde los agentes trabajan sin estorbar |
-| `Super + the key above Tab` (grave on US layouts) | Activar o desactivar la consola Quake |
-| `Super + Shift + the key above Tab` (grave on US layouts) | Mover la ventana a la consola Quake |
+| `Super + the key above Tab` (acento grave en las distribuciones de EE. UU.) | Activar o desactivar la consola Quake |
+| `Super + Shift + the key above Tab` (acento grave en las distribuciones de EE. UU.) | Mover la ventana a la consola Quake |
 
 En un trackpad, los gestos con tres y cuatro dedos cambian de espacio de trabajo, mueven ventanas y abren el menú y la consola Quake; consulta [teclado, ratón y trackpad](35-keyboard-mouse-trackpad.md) para ver los gestos.
 
@@ -249,7 +249,7 @@ Estos funcionan en todas partes, incluida la terminal. Consulta [portapapeles](1
 
 Con las grabaciones de pantalla, el atajo primero pregunta qué audio quieres y luego empieza a grabar. Púlsalo de nuevo para detener. Consulta [capturas de pantalla y grabación](14-screenshots-recording.md) para ver los detalles.
 
-Todas las opciones de captura también están disponibles en _Activar > Captura_ en el menú de Omarchy (`Super + Space`).
+Todas las opciones de captura también están disponibles en _Activar > Capturar_ en el menú de Omarchy (`Super + Space`).
 
 ## Notificaciones
 

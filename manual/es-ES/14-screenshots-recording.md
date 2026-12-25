@@ -42,13 +42,13 @@ Estos atajos solo existen mientras Omasnap está abierto, así que no pueden ent
 
 ## Grabación de pantalla
 
-`Alt + Print Screen` abre _Trigger > Captura > Grabación de pantalla_, que pregunta qué quieres en la pista de audio: sin audio, audio del escritorio, escritorio más micrófono, o escritorio más micrófono más cámara web. Esta última opción solo aparece si de verdad tienes una cámara conectada. Elige una y el selector de grabación de Omarchy te permite arrastrar una región o hacer clic en una ventana o monitor. Para saltarte el menú y grabar sin audio de inmediato, pulsa `Super + Shift + Ctrl + Alt + C`.
+`Alt + Print Screen` abre _Activar > Capturar > Grabar pantalla_, que pregunta qué quieres en la pista de audio: sin audio, audio del escritorio, escritorio más micrófono, o escritorio más micrófono más cámara web. Esta última opción solo aparece si de verdad tienes una cámara conectada. Elige una y el selector de grabación de Omarchy te permite arrastrar una región o hacer clic en una ventana o monitor. Para saltarte el menú y grabar sin audio de inmediato, pulsa `Super + Shift + Ctrl + Alt + C`.
 
 El resultado es un MP4 en `~/Videos`, con un nombre como `screenrecording-2026-08-13_14-22-05.mp4`. Define `OMARCHY_SCREENRECORD_DIR` para cambiar eso, pero ten en cuenta que, a diferencia del directorio de capturas de pantalla, este ya tiene que existir, o la grabación se negará a iniciar.
 
 La grabación funciona con gpu-screen-recorder, que codifica en la GPU a 60fps y recurre a la CPU si no le queda de otra. Todo lo que sea más grande que 4K se graba en 4K, para que el archivo se reproduzca en todas partes. En las GPU que no admite, como las de Apple Silicon, Omarchy graba con wf-recorder en su lugar.
 
-Mientras grabas, aparece un pequeño indicador en la barra superior. Haz clic en él para detener. También puedes detener con `Alt + Print Screen` de nuevo, o con la entrada _Detener grabación de pantalla_ en _Trigger > Captura > Grabación de pantalla_, que solo aparece mientras algo se está grabando de verdad.
+Mientras grabas, aparece un pequeño indicador en la barra superior. Haz clic en él para detener. También puedes detener con `Alt + Print Screen` de nuevo, o con la entrada _Detener grabación_ en _Activar > Capturar > Grabar pantalla_, que solo aparece mientras algo se está grabando de verdad.
 
 Al detener se hace un poco de limpieza antes de entregarte el archivo: se recorta el primer fotograma y, si hay audio, su volumen se nivela (a -14 LUFS) y el chasquido del mero inicio se silencia. Luego aparece una notificación con una miniatura de la grabación. Elige _Abrir_ para reproducir el archivo en Omaview, o _Recortar_ para ajustarlo en Omacut.
 
@@ -81,11 +81,11 @@ El mismo selector aparece para cualquier otra aplicación que pida capturar tu p
 
 `Super + Ctrl + Print Screen` selecciona una región y pone el texto que contiene en el portapapeles. Eso está cubierto en [extracción de texto](15-text-extraction-dictation.md#text-extraction).
 
-_Trigger > Captura > Código QR_ hace el mismo truco para los códigos QR. Selecciona la región con el código y el valor decodificado va al portapapeles. Solo busca códigos QR, no otros códigos de barras.
+_Activar > Capturar > Código QR_ hace el mismo truco para los códigos QR. Selecciona la región con el código y el valor decodificado va al portapapeles. Solo busca códigos QR, no otros códigos de barras.
 
 El valor decodificado va al portapapeles y a ningún otro lado. No se imprime, no está en la notificación y no se queda en el [historial del portapapeles](11-unified-clipboard-history.md#clipboard-history). Los códigos QR suelen llevar secretos, como el código de configuración de la autenticación de dos factores, y no quieres eso en un registro. Pegar sigue funcionando sin problema.
 
-`Super + Print Screen` (o _Trigger > Captura > Color_) convierte el cursor en un cuentagotas. Haz clic en cualquier cosa en pantalla y el color llega al portapapeles. Pulsa el atajo de teclado de nuevo para salir sin elegir.
+`Super + Print Screen` (o _Activar > Capturar > Color_) convierte el cursor en un cuentagotas. Haz clic en cualquier cosa en pantalla y el color llega al portapapeles. Pulsa el atajo de teclado de nuevo para salir sin elegir.
 
 ## Transcodificar antes de compartir
 

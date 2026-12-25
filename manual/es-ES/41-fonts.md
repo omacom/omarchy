@@ -10,7 +10,7 @@ Instala otras fuentes de programación populares desde _Instalar > Estilo > Fuen
 
 ## Chino, japonés y coreano
 
-El chino, el japonés y el coreano comparten muchos caracteres, pero dibujan algunos de forma distinta, así que el mismo carácter le parece correcto a un lector y ajeno a otro. Elegir uno de estos idiomas en _Configuración > Región > Idioma_, o su método de entrada, ajusta las formas correspondientes por ti.
+El chino, el japonés y el coreano comparten muchos caracteres, pero dibujan algunos de forma distinta, así que el mismo carácter le parece correcto a un lector y ajeno a otro. Elegir uno de estos idiomas en _Configurar > Región > Idioma_, o su método de entrada, ajusta las formas correspondientes por ti.
 
 Para elegirlas tú mismo, ejecuta `omarchy font cjk` en una terminal con una de estas opciones:
 

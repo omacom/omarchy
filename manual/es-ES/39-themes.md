@@ -28,7 +28,7 @@ Los iconos del lanzador de aplicaciones y el dock se dibujan con los colores de 
 
 #### Instalar y crear conjuntos de iconos
 
-Puedes instalar un conjunto de iconos creado por alguien más desde _Instalar > Estilo > Iconos_ (o con `omarchy icons install <git url>`), y eliminarlo de nuevo en _Eliminar > Iconos_. _Actualizar > Iconos extra_ descarga la versión más reciente de los conjuntos que tienes instalados.
+Puedes instalar un conjunto de iconos creado por alguien más desde _Instalar > Estilo > Iconos_ (o con `omarchy icons install <git url>`), y eliminarlo de nuevo en _Quitar > Iconos_. _Actualizar > Iconos extra_ descarga la versión más reciente de los conjuntos que tienes instalados.
 
 Para crear el tuyo, coloca tus iconos en `~/.config/omarchy/icons/<name>/`, un archivo por aplicación, con el nombre indicado en la línea `Icon=` del archivo `.desktop` de la aplicación (su entrada en el lanzador):
 

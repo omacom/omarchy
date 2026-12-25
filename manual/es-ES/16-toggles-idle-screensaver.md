@@ -48,7 +48,7 @@ Cuando un modo está activado, aparece un pequeño glifo en el centro de la barr
 
 La luz nocturna calienta la pantalla a 4000K, y al volver a desactivarla vuelve a 6500K. Actívala desde el menú de interruptores (`Super + Ctrl + O`) o con `omarchy toggle nightlight`. La controla un programa llamado hyprsunset, que el interruptor inicia por ti si aún no está en ejecución.
 
-Por defecto, la pantalla permanece intacta hasta que pides calidez. Si prefieres que cambie según el reloj, abre _Configuración > Config > Hyprsunset_ y reemplaza el perfil con un perfil por horario:
+Por defecto, la pantalla permanece intacta hasta que pides calidez. Si prefieres que cambie según el reloj, abre _Configurar > Configuración > Hyprsunset_ y reemplaza el perfil con un perfil por horario:
 
 ```
 profile {
@@ -57,7 +57,7 @@ profile {
 }
 ```
 
-Luego haz que hyprsunset inicie al iniciar sesión añadiendo `o.launch_on_start("hyprsunset")` a `~/.config/hypr/autostart.lua`. El par 4000K/6500K que usa el interruptor es fijo, así que _Configuración > Config > Hyprsunset_ también es donde debes ir si quieres una temperatura distinta.
+Luego haz que hyprsunset inicie al iniciar sesión añadiendo `o.launch_on_start("hyprsunset")` a `~/.config/hypr/autostart.lua`. El par 4000K/6500K que usa el interruptor es fijo, así que _Configurar > Configuración > Hyprsunset_ también es donde debes ir si quieres una temperatura distinta.
 
 ### No molestar
 
@@ -89,7 +89,7 @@ Esto va del bloqueo y el protector de pantalla, no de la energía. La suspensió
 
 El protector de pantalla de Omarchy es arte ASCII que pasa por efectos de texto aleatorios, una instancia por monitor. Cualquier tecla, clic, desplazamiento o movimiento del ratón lo cierra.
 
-Puedes iniciarlo cuando quieras desde _Sistema > Salvapantallas_ (`Super + Esc` abre el menú Sistema), lo que lo fuerza a aparecer incluso si desactivaste el protector de pantalla por inactividad. Por defecto no tiene su propia combinación de teclas.
+Puedes iniciarlo cuando quieras desde _Sistema > Protector de pantalla_ (`Super + Esc` abre el menú Sistema), lo que lo fuerza a aparecer incluso si desactivaste el protector de pantalla por inactividad. Por defecto no tiene su propia combinación de teclas.
 
 `omarchy toggle screensaver` es lo que desactiva el de inactividad, si prefieres pasar directamente de trabajar a bloqueado.
 

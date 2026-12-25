@@ -19,7 +19,7 @@ Si el panel dice _Acceso limitado a internet_ en su lugar, la red no tiene una p
 
 ## Compartir tu Wi-Fi
 
-En lugar de dictar una contraseña larga en voz alta, ejecuta _Configuración > Red > Código QR_ en el menú de Omarchy (`Super + Space`) mientras estás en Wi-Fi. Eso pone en pantalla un código QR que cualquier cámara de teléfono puede escanear para unirse. Es una de esas cosas que usarás más de lo que esperas una vez que sabes que está ahí.
+En lugar de dictar una contraseña larga en voz alta, ejecuta _Configurar > Red > Código QR_ en el menú de Omarchy (`Super + Space`) mientras estás en Wi-Fi. Eso pone en pantalla un código QR que cualquier cámara de teléfono puede escanear para unirse. Es una de esas cosas que usarás más de lo que esperas una vez que sabes que está ahí.
 
 Si de verdad necesitas la contraseña, `omarchy network password <interface>` la imprime.
 
@@ -47,7 +47,7 @@ Ethernet obtiene su dirección automáticamente. Si necesitas una fija, digamos 
 omarchy network ethernet static 192.168.1.50/24 --gateway 192.168.1.1 --dns 1.1.1.1
 ```
 
-`omarchy network ethernet dhcp` restablece el direccionamiento automático, y `omarchy network ethernet status` muestra la velocidad del enlace y la dirección actual. Si configuras DNS con `--dns`, el perfil cableado conserva ese ajuste. Para restablecer el DNS automático en todo el sistema, elige _Configuración > Red > DNS > DHCP_.
+`omarchy network ethernet dhcp` restablece el direccionamiento automático, y `omarchy network ethernet status` muestra la velocidad del enlace y la dirección actual. Si configuras DNS con `--dns`, el perfil cableado conserva ese ajuste. Para restablecer el DNS automático en todo el sistema, elige _Configurar > Red > DNS > DHCP_.
 
 ## Redes desde la terminal
 
@@ -84,7 +84,7 @@ _Activar > Prueba de velocidad > Prueba de velocidad de red_ mide tu velocidad r
 
 ## Cambiar el nombre de tu ordenador
 
-El nombre de tu ordenador es lo que ven otras máquinas en la red y en Tailscale. Lo elegiste durante la configuración, y lo cambias con _Configuración > Red > Nombre de host_ en el menú de Omarchy, o con `omarchy setup hostname workshop` en una terminal.
+El nombre de tu ordenador es lo que ven otras máquinas en la red y en Tailscale. Lo elegiste durante la configuración, y lo cambias con _Configurar > Red > Nombre del host_ en el menú de Omarchy, o con `omarchy setup hostname workshop` en una terminal.
 
 Un nombre puede usar letras, números y guiones, hasta 63 caracteres, y no puede empezar ni terminar con un guion.
 
@@ -92,7 +92,7 @@ Un nombre puede usar letras, números y guiones, hasta 63 caracteres, y no puede
 
 El firewall está activado por defecto y bloquea todo el tráfico entrante, con una excepción: el puerto 53317, para que el uso compartido de archivos con LocalSend (consulta [interfaces gráficas](20-guis.md)) funcione desde el primer momento.
 
-SSH, para iniciar sesión en esta máquina de forma remota, está desactivado hasta que lo actives con _Configuración > Seguridad > SSH > Permitir inicios de sesión por SSH_, lo que inicia el servicio, abre el puerto 22 con límite de velocidad contra la fuerza bruta y autoriza una clave. Docker también está restringido, para que los contenedores no puedan exponerse accidentalmente al mundo. Consulta [seguridad](49-security.md#the-firewall) para conocer la historia completa.
+SSH, para iniciar sesión en esta máquina de forma remota, está desactivado hasta que lo actives con _Configurar > Seguridad > SSH > Permitir accesos SSH_, lo que inicia el servicio, abre el puerto 22 con límite de velocidad contra la fuerza bruta y autoriza una clave. Docker también está restringido, para que los contenedores no puedan exponerse accidentalmente al mundo. Consulta [seguridad](49-security.md#the-firewall) para conocer la historia completa.
 
 ## Tailscale
 
