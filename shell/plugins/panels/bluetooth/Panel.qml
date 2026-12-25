@@ -480,6 +480,7 @@ Panel {
   onDiscoveredRowsChanged: Qt.callLater(refreshDeviceCursor)
 
   // Keep the unavailable state accessible when BlueZ provides no adapter.
+  readonly property bool panelAvailable: adapter !== null
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 

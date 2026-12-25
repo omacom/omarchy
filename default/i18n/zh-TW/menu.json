@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "主題"
   },
+  "appearance.theme.choose": {
+    "label": "選擇"
+  },
+  "appearance.theme.install": {
+    "label": "安裝"
+  },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "移除"
+  },
   "appearance.background": {
     "label": "背景"
   },
   "appearance.font": {
     "label": "字型"
   },
+  "appearance.font.install": {
+    "label": "安裝",
+    "title": "安裝字型"
+  },
   "appearance.top-bar": {
     "label": "選單列"
   },
-  "appearance.top-bar.hide": {
-    "label": "隱藏列"
-  },
-  "appearance.top-bar.show": {
-    "label": "顯示列"
-  },
   "appearance.top-bar.position": {
-    "label": "列位置"
+    "title": "列位置",
+    "label": "位置"
   },
   "appearance.top-bar.background": {
-    "label": "列背景"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "不透明列"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "玻璃列"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "透明列"
+    "title": "列背景",
+    "label": "背景"
   },
   "appearance.top-bar.indicators": {
-    "label": "列指示"
+    "title": "列指示",
+    "label": "指示"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "時鐘"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "頂部列"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "底部列"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "左側列"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "右側列"
-  },
   "appearance.windows.corners": {
-    "label": "視窗圓角"
-  },
-  "appearance.windows.corners.theme": {
-    "label": "主題圓角"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "直角"
-  },
-  "appearance.windows.corners.rounded": {
+    "title": "視窗圓角",
     "label": "圓角"
   },
+  "appearance.windows.corners.theme": {
+    "label": "主題"
+  },
   "appearance.windows.transparency": {
-    "label": "視窗不透明度"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "不透明視窗"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "透明視窗"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "玻璃視窗"
+    "title": "視窗不透明度",
+    "label": "不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "螢幕保護程式"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dock 位置"
-  },
-  "appearance.dock.position.top": {
-    "label": "頂部 Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "底部 Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "左側 Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "右側 Dock"
+    "title": "Dock 位置",
+    "label": "位置"
   },
   "appearance.workspace-layout": {
     "label": "工作區配置",
@@ -331,12 +299,9 @@
     "label": "接收"
   },
   "trigger.tests.network-speedtest": {
-    "label": "網路測速"
+    "label": "網路"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "磁碟測速"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "輸入"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "外掛"
   },
-  "setup.plugin.enable": {
-    "label": "啟用外掛"
-  },
-  "setup.plugin.disable": {
-    "label": "停用外掛"
-  },
-  "setup.plugin.add": {
-    "label": "新增外掛"
-  },
-  "setup.plugin.clone": {
-    "label": "複製外掛"
-  },
   "setup.plugin.remove": {
-    "label": "移除外掛"
+    "label": "移除"
   },
   "setup.security": {
     "label": "安全性"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "編輯器"
   },
-  "install.style": {
-    "label": "風格"
-  },
-  "install.style.theme": {
-    "label": "主題"
-  },
-  "install.style.background": {
-    "label": "背景"
-  },
-  "install.style.font": {
-    "label": "字型"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +699,6 @@
     "label": "開發",
     "title": "移除"
   },
-  "remove.theme": {
-    "label": "主題"
-  },
   "remove.gaming": {
     "label": "遊戲",
     "title": "移除"
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox 控制器 (󰂯)"
+    "label": "Xbox 控制器"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "設定",
     "title": "重設為預設"
   },
-  "update.themes": {
-    "label": "額外主題"
-  },
   "update.process": {
     "label": "處理程序",
     "title": "重新啟動"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "視窗"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "開啟視窗間距"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "關閉視窗間距"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "開啟單窗比例"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "按鍵綁定"
   },
-  "setup.keyboard.inputs": {
-    "label": "鍵盤輸入"
-  },
   "setup.keyboard.input-methods": {
     "label": "輸入法"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "圖示"
   },
-  "install.style.icons": {
-    "label": "圖示"
+  "appearance.cursors.choose": {
+    "label": "選擇"
   },
-  "remove.icons": {
-    "label": "圖示"
+  "appearance.cursors.install": {
+    "label": "安裝"
   },
-  "update.icons": {
-    "label": "額外圖示"
+  "appearance.cursors.remove": {
+    "label": "移除"
+  },
+  "appearance.icons.choose": {
+    "label": "選擇"
+  },
+  "appearance.icons.install": {
+    "label": "安裝"
+  },
+  "appearance.icons.update": {
+    "label": "更新"
+  },
+  "appearance.icons.remove": {
+    "label": "移除"
   },
   "system.firmware": {
     "label": "重新啟動至 BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes 遊戲"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes 遊戲"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1305,19 +1240,19 @@
     "title": "移除"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1364,9 +1299,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1404,7 +1336,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock 顯示方式"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "顯示 Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "App 開啟時隱藏"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "隱藏 Dock"
-  },
-  "install.gaming.tools": {
-    "label": "遊戲工具",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "遊戲工具",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock 顯示方式",
+    "label": "顯示方式"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "停用 Dock"
   },
   "update.process.browser": {
     "label": "瀏覽器"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "中國"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock 背景"
-  },
-  "appearance.dock.background.clear": {
-    "label": "透明 Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "玻璃質感 Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "自動 Dock"
+    "title": "Dock 背景",
+    "label": "背景"
   },
   "system.tiny": {
     "label": "重新開機進入 Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "發布 SSH 金鑰至 GitHub",
-    "description": "建立這台電腦的 SSH 金鑰並加入 GitHub"
+    "description": "建立這台電腦的 SSH 金鑰並加入 GitHub",
+    "label": "發佈金鑰至 GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "撤銷 GitHub 上的 SSH 金鑰",
-    "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰"
+    "description": "從 GitHub 刪除這台或遺失電腦的 SSH 金鑰",
+    "label": "撤銷 GitHub 金鑰"
   },
   "setup.security.ssh.sync": {
-    "label": "從 GitHub 同步 SSH 金鑰",
-    "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰"
+    "description": "允許 GitHub 上的 SSH 金鑰登入此電腦，並移除已在 GitHub 刪除的金鑰",
+    "label": "從 GitHub 同步金鑰"
   },
   "setup.security.ssh.sshd": {
-    "label": "允許 SSH 登入",
-    "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦"
+    "description": "讓其他電腦以授權金鑰透過 SSH 登入這台電腦",
+    "label": "允許登入"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "停止 SSH 登入",
-    "description": "關閉 SSH 伺服器並關閉其連接埠"
+    "description": "關閉 SSH 伺服器並關閉其連接埠",
+    "label": "停止登入"
   },
   "setup.security.ssh.switch": {
-    "label": "將 SSH 切換至 TPM",
-    "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent"
+    "description": "以保存這台電腦金鑰的 TPM agent 取代 gcr 的 SSH agent",
+    "label": "切換至 TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "關閉 gcr SSH Agent",
-    "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent"
+    "description": "停止 gcr 的 SSH agent，讓 SSH 改用你自行設定的 agent",
+    "label": "關閉 gcr agent"
   },
   "appearance.voice-effect": {
     "label": "Omavoice 效果"
@@ -1548,10 +1453,11 @@
     "label": "男聲"
   },
   "setup.default.voice.install": {
-    "label": "安裝 Omavoice"
+    "label": "安裝"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "磁碟鎖",
+    "description": "使用 TPM 安全晶片，讓磁碟僅能在這台電腦解鎖"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice 大腦"
@@ -1560,10 +1466,220 @@
     "label": "RAM 調校",
     "description": "依已安裝的 RAM 重新調校 zram、記憶體回收與 GPU 記憶體"
   },
-  "install.phone": {
-    "label": "手機"
+  "appearance.background.choose": {
+    "label": "選擇"
   },
-  "remove.phone": {
-    "label": "手機"
+  "appearance.background.install": {
+    "label": "安裝"
+  },
+  "appearance.background.loops": {
+    "label": "循環",
+    "title": "背景循環"
+  },
+  "appearance.background.loops.on": {
+    "label": "開啟"
+  },
+  "appearance.background.loops.off": {
+    "label": "關閉"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "開場",
+    "title": "背景開場"
+  },
+  "appearance.background.intros.on": {
+    "label": "開啟"
+  },
+  "appearance.background.intros.off": {
+    "label": "關閉"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "媒體"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "媒體",
+    "title": "移除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "游標"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "毛玻璃"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動"
+  },
+  "appearance.dock.background.clear": {
+    "label": "透明"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "毛玻璃"
+  },
+  "appearance.dock.position.top": {
+    "label": "上方"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "下方"
+  },
+  "appearance.dock.position.left": {
+    "label": "左側"
+  },
+  "appearance.dock.position.right": {
+    "label": "右側"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "顯示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "App 開啟時隱藏"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "隱藏"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "停用"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "磁碟"
+  },
+  "setup.keyboard.inputs": {
+    "label": "鍵盤配置"
+  },
+  "setup.plugin.enable": {
+    "label": "啟用"
+  },
+  "setup.plugin.disable": {
+    "label": "停用"
+  },
+  "setup.plugin.add": {
+    "label": "新增"
+  },
+  "setup.plugin.clone": {
+    "label": "複製"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "appearance.top-bar.hide": {
+    "label": "隱藏"
+  },
+  "appearance.top-bar.show": {
+    "label": "顯示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "玻璃感"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "上方"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "下方"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左側"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右側"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "開啟間距"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "關閉間距"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "直角"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "圓角"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
+  },
+  "setup.hardware": {
+    "label": "硬體"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "藍牙"
+  },
+  "setup.hardware.audio": {
+    "label": "音訊"
+  },
+  "setup.hardware.display": {
+    "label": "顯示器"
+  },
+  "setup.hardware.power": {
+    "label": "電源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "螢幕保護程式"
+  },
+  "appearance.screensaver.install": {
+    "label": "安裝"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "移除"
   }
 }

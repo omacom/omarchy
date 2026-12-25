@@ -605,6 +605,32 @@ run_sec >/dev/null || fail "disable before testing a custom state directory"
 out=$(WAYLAND_DISPLAY="wayland-1" XDG_STATE_HOME="$test_tmp/custom-state" run_sec)
 [[ $out == *"Recovery key: $(<"$rk_staged")"* && ! -s $LOG_DIR/shell.log ]] ||
   fail "desktop enable prints the staged key when the overlay would read another state directory" "$out"
+
+# The panel's side of it: a wrong password asks again, and only a new recovery
+# key is announced as one to save. An empty line cancels with nothing changed.
+run_sec >/dev/null || fail "disable before testing the panel"
+rm -f "$rk_staged"
+out=$(run_sec panel <<<"") || fail "cancelling the panel is not a failure"
+[[ $out == "enable 1" ]] && ! run_cmd --active || fail "a cancelled panel changes nothing" "$out"
+out=$(printf 'not-it\nmy-disk-passphrase\n' | run_sec panel) || fail "the panel enables after a wrong password"
+[[ $out == $'enable 1\nwrong\ndone recovery' ]] || fail "the panel reports each step of enabling" "$out"
+run_cmd --active || fail "the panel turns the TPM2 lock on"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel disables"
+[[ $out == $'disable 1 0\ndone' ]] && ! run_cmd --active || fail "the panel turns the TPM2 lock off" "$out"
+
+# A recovery key that can't be read back is reported, and so is a disable that
+# was interrupted.
+printf '#!/bin/bash\nexit 1\n' >"$STUBS/tr"
+chmod +x "$STUBS/tr"
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel enables with an unreadable recovery key"
+rm "$STUBS/tr"
+[[ $out == $'enable 1\ndone unread' ]] || fail "the panel reports an unreadable recovery key" "$out"
+if TEST_WIPE_FAIL_SLOT=1 run_sec panel <<<"my-disk-passphrase" >/dev/null 2>&1; then
+  fail "the panel reports a disable that stops halfway"
+fi
+out=$(run_sec panel <<<"my-disk-passphrase") || fail "the panel finishes an interrupted disable"
+[[ $out == $'disable 1 1\ndone' ]] && ! run_cmd --active || fail "the panel resumes an interrupted disable" "$out"
+
 pass "omarchy-security-tpm handles status, interactive enable/disable, recovery key presentation, and guards"
 
 # 2h. Concurrent __rotate never wipes an active TPM2 slot without a bare passphrase slot,

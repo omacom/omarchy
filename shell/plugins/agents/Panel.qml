@@ -189,7 +189,11 @@ Panel {
           for (var m = 0; m < starterPrompts.length; m++) line.push({ kind: "make:" + starterPrompts[m].kind, index: p })
         else if (launches(providers[p]))
           line.push({ kind: "makeToggle", index: p })
-        if (desktopFor(providers[p])) line.push({ kind: "providerDesktop", index: p })
+        if (stop === "providerDesktop") {
+          if (launches(providers[p])) line.push({ kind: "providerLaunch", index: p })
+        } else if (desktopFor(providers[p])) {
+          line.push({ kind: "providerDesktop", index: p })
+        }
         line.push({ kind: stop, index: p })
         rows.push(line)
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
@@ -232,11 +236,11 @@ Panel {
     }
   }
 
-  // A line's rightmost button, where the cursor lands on it: its terminal,
-  // or the mark for a line with no button.
-  // A line's last stop, where Up and Down land: its terminal button, or for
-  // a local model that isn't running yet, its play button, else its mark.
+  // A line's last stop, where Up and Down land: its preferred launch button
+  // (desktop app or terminal), or for a local model that isn't running yet,
+  // its play button, else its mark.
   function lineStop(p) {
+    if (prefersGui(providers[p])) return "providerDesktop"
     if (launches(providers[p])) return "providerLaunch"
     return localLineActions(providers[p]).indexOf("toggle") >= 0 ? "localToggle" : "provider"
   }
@@ -253,12 +257,12 @@ Panel {
     }
     if (dy !== 0) {
       keyRow = clamp(keyRow + dy, 0, keyRows.length - 1)
-      // Arriving on an agent or account lands on its terminal button, so
+      // Arriving on an agent or account lands on its primary launch button, so
       // Down then Enter starts the next one; a line without one lands on its
       // rightmost stop.
       var row = keyRows[keyRow]
       var last = row[row.length - 1].kind
-      keyColumn = ["providerLaunch", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
+      keyColumn = ["providerLaunch", "providerDesktop", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
     } else if (dx !== 0) {
       // A row can go while the cursor is on it, like the starters when the
       // last agent stops.
@@ -697,7 +701,7 @@ Panel {
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
     if (usage.defaultAgent === "") selectLocalDefault(pairingLocal)
     pairingLocal = ""
-    if (settingUpLocal === "" && addStage === "pick") cancelAdd()
+    if (settingUpLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
   }
 
   // How the pairing is going: under way, or why it failed.
@@ -730,7 +734,7 @@ Panel {
       if (settingUpLocal !== target) return
       settingUpLocal = ""
       if (usage.defaultAgent === "") selectLocalDefault(target)
-      if (pairingLocal === "" && addStage === "pick") cancelAdd()
+      if (pairingLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
     })
   }
 
@@ -789,25 +793,6 @@ Panel {
     return 0.05 * share(seconds(startedMs), 10)
   }
 
-  // How far a CLI package install is, as one monotonic bar from connecting
-  // through downloading, verifying, and extracting/hooks. Creeps gently while
-  // waiting for the first event, so the bar never sits empty.
-  function cliInstallProgress(stage, done, total, startedMs, nowMs) {
-    var fraction = total > 0 ? clamp(done / total, 0, 1) : 0
-    if (stage === "downloading") return 0.05 + 0.70 * fraction
-    if (stage === "verifying") return 0.75 + 0.07 * fraction
-    if (stage === "installing") return 0.82 + 0.16 * fraction
-    if (total > 0) return clamp(fraction, 0, 0.98)
-    var elapsed = Math.max(0, (nowMs - (startedMs || nowMs)) / 1000)
-    return 0.03 + 0.09 * phaseProgress(elapsed, 10) / 0.98
-  }
-
-  function cliInstallTitle(stage) {
-    if (stage === "downloading") return Commons.I18n.t("agents.downloadingMeter")
-    if (stage === "verifying") return Commons.I18n.t("agents.verifyingMeter")
-    return Commons.I18n.t("agents.installingMeter")
-  }
-
   // How long a start or stop took last time, or a guess where none has run.
   function expectedLoadSeconds(model) {
     return Number(model && model.expected_load_seconds) || 60
@@ -822,16 +807,11 @@ Panel {
     var model = localModelState(line.localModel)
     return !!model && (["installing", "activating", "deactivating", "removing"].indexOf(model.unit) >= 0 || model.updating === true)
   })
-  readonly property bool cliInstalling: addStage === "running" && addPhase === "get" && !addFetched
   Timer {
     interval: 250
-    running: root.opened && (root.localBusy || (root.cliInstalling && root.addInstallStage === ""))
+    running: root.opened && root.localBusy
     repeat: true
-    onTriggered: {
-      root.nowMs = Date.now()
-      if (root.cliInstalling && root.addInstallStage === "")
-        root.addInstallFill = Math.max(root.addInstallFill, root.cliInstallProgress("", 0, 0, root.addInstallStartedMs, root.nowMs))
-    }
+    onTriggered: root.nowMs = Date.now()
   }
 
   // What a model on this machine offers on its line. One the catalog has
@@ -985,8 +965,8 @@ Panel {
     }
   }
 
-  // The CLI's download while a first sign-in installs it: its speed beside
-  // its bar, in the decimal units downloads are counted in.
+  // A model's download speed beside its bar, in the decimal units downloads
+  // are counted in.
   function downloadRate(rate) {
     return rate > 0 ? Commons.I18n.t("agents.downloadRate").arg(Commons.I18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
   }
@@ -1004,35 +984,13 @@ Panel {
   property bool addKeyEntry: false
   property bool addCheckingCode: false
   property string addResult: ""
-  // The CLI's own download, when it isn't installed yet: the first sign-in
-  // installs it before the browser opens.
-  property bool addDownloading: false
-  property real addRateBytes: 0
-  property string addInstallStage: ""
-  property double addInstallStartedMs: 0
-  property real addInstallFill: 0
-  // Where a sign-in is, as a setup flow: getting the CLI, then signing in.
-  property string addPhase: ""
-  // When the download ends its bar fills to the end before the sign-in takes
-  // its place, so one that took a second still reads as done, not skipped.
-  property bool addFetched: false
-  property string addHeldStatus: ""
-  Timer {
-    id: addFetchTimer
-    interval: Style.duration(450)
-    onTriggered: root.beginSignIn(root.addHeldStatus)
-  }
-
-  function beginSignIn(status) {
-    addFetchTimer.stop()
-    addFetched = false
-    addStatus = status
-    addDownloading = false
-    addRateBytes = 0
-    addInstallStage = ""
-    addInstallFill = 0
-    addPhase = "signin"
-  }
+  // Whether the browser has the sign-in. Before that its status shows, such as
+  // that the CLI is installing, which has a notification to follow it in.
+  property bool addSigningIn: false
+  // Whether the panel comes back after an install. Claude, Codex, and Gemini
+  // finish in the browser on their own; the others show a code to confirm or
+  // take a key.
+  property bool addReopens: false
   property bool addReauth: false
   // Signing in takes over the hero: the provider's mark and name, with what's
   // being set up below, from naming through sign-in or failure.
@@ -1044,13 +1002,13 @@ Panel {
   }
   // Claude only needs a code pasted back when its page shows one, so the
   // field waits behind a link until then.
-  readonly property bool pasteLinkShown: addProvider === "claude" && !addNeedsPaste && !addDownloading && !addCheckingCode
+  readonly property bool pasteLinkShown: addProvider === "claude" && addSigningIn && !addNeedsPaste && !addCheckingCode
   // Whether the sign-in in progress opened a private window, so reopening its
   // page does too.
   property bool addPrivate: false
 
   function addAccount() {
-    if (addStage === "running") return
+    if (addProcess.running) return
     addProvider = ""
     addReauth = false
     addStage = "pick"
@@ -1061,6 +1019,7 @@ Panel {
   }
 
   function chooseAddProvider(id) {
+    if (addProcess.running) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
       addMore = tile.more
@@ -1083,10 +1042,13 @@ Panel {
     else startAdd("")
   }
 
+  // What was picked from stays up until the command says what comes first, an
+  // install or the sign-in, so nothing flashes by in between.
   function beginAdd(providerId, isPrivate, isReauth, command) {
+    if (addProcess.running) return
     addProvider = providerId
     addPrivate = isPrivate
-    addStatus = Commons.I18n.t("agents.starting")
+    addStatus = ""
     addCode = ""
     addUrl = ""
     // Claude's login usually finishes on its own once the browser hands back
@@ -1096,17 +1058,10 @@ Panel {
     addPasteHint = ""
     addKeyEntry = false
     addCheckingCode = false
-    addDownloading = false
-    addRateBytes = 0
-    addInstallStage = ""
-    addInstallStartedMs = 0
-    addInstallFill = 0
-    addPhase = ""
-    addFetched = false
-    addFetchTimer.stop()
+    addSigningIn = false
+    addReopens = false
     addReauth = isReauth
     addResult = ""
-    addStage = "running"
     addProcess.command = command
     addProcess.running = true
     root.focusKeys()
@@ -1118,13 +1073,13 @@ Panel {
   }
 
   function cancelAdd() {
-    // The More list steps back to the add screen it came from.
-    if (addStage === "more") {
+    // The More list steps back to the add screen it came from, unless
+    // something picked there is already starting.
+    if (addStage === "more" && !addProcess.running) {
       addStage = "pick"
       return
     }
     if (addProcess.running) addProcess.signal(15)
-    addFetchTimer.stop()
     addCheckingCode = false
     addProvider = ""
     addReauth = false
@@ -1160,45 +1115,25 @@ Panel {
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (status|progress|paste|key|done|error) (.*)$/)
+    var tagged = text.match(/^@@omarchy (status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
       if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
         addKeyEntry = tagged[1] === "key"
         addCheckingCode = false
-      } else if (tagged[1] === "progress") {
-        var parts = tagged[2].split(" ")
-        var done = Number(parts[0]) || 0
-        var total = Number(parts[1]) || 0
-        var stage = parts[3] || ""
-        var now = Date.now()
-        if (addPhase !== "get") {
-          addInstallStartedMs = now
-          addInstallFill = 0
-          nowMs = now
-        }
-        addInstallStage = stage
-        addRateBytes = Number(parts[2]) || 0
-        addDownloading = true
-        addPhase = "get"
-        addInstallFill = Math.max(addInstallFill, cliInstallProgress(stage, done, total, addInstallStartedMs, now))
+      } else if (tagged[1] === "install") {
+        addStatus = tagged[2]
+        // Out of the way of the notification that follows it.
+        addReopens = root.opened && ["agy", "claude", "codex"].indexOf(addProvider) < 0
+        root.close()
       } else if (tagged[1] === "status") {
-        // A download's progress follows its status at once; any other
-        // status is the sign-in's, held while a finished download's bar fills.
-        if (addPhase === "get" && !addFetched) {
-          addFetched = true
-          addHeldStatus = tagged[2]
-          addFetchTimer.restart()
-        } else if (addFetched) {
-          addHeldStatus = tagged[2]
-        } else {
-          beginSignIn(tagged[2])
-        }
+        addStatus = tagged[2]
+        addSigningIn = true
+        addStage = "running"
+        if (addReopens) root.open()
+        addReopens = false
       } else {
-        addFetchTimer.stop()
-        addFetched = false
-        addDownloading = false
         addCheckingCode = false
         addResult = tagged[2]
         // A sign-in that finishes goes straight back to the page, where the
@@ -1245,12 +1180,9 @@ Panel {
     Util.execArgv(addPrivate ? ["omarchy-launch-browser", "--private", addUrl] : ["omarchy-launch-browser", addUrl])
   }
 
-  // A few ways into making Omarchy your own, handed to the default agent. The
-  // prompts live in omarchy-agent-make.
+  // What has a studio of its own to make it in, opened by omarchy-studio.
   readonly property var starterPrompts: [
     { glyph: "󰏘", label: Commons.I18n.t("agents.theme"), kind: "theme" },
-    { glyph: "󰐱", label: Commons.I18n.t("agents.plugin"), kind: "plugin" },
-    { glyph: "󰣆", label: Commons.I18n.t("agents.app"), kind: "app" },
     { glyph: "󰊴", label: Commons.I18n.t("agents.game"), kind: "game" }
   ]
   // Two across, so a label in a long language still fits its tile.
@@ -1275,7 +1207,7 @@ Panel {
 
   function startPrompt(kind) {
     root.close()
-    Util.execArgv(["omarchy-agent-make", kind])
+    Util.execArgv(["omarchy-studio", "--new", kind])
   }
 
   function renameAccount(p, account, label) {
@@ -1299,38 +1231,57 @@ Panel {
     Qt.callLater(function() { pointAt("make:" + starterPrompts[0].kind, index) })
   }
 
-  // The desktop app a subscription has, when it's installed: the terminal
-  // button starts the coding agent, this opens the app, which keeps its own
-  // sign-in.
+  // The desktop app a subscription has: the terminal button starts the coding
+  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
+  // before their package is installed (outside China) and install passwordlessly
+  // on first launch; the rest show once installed.
   readonly property var desktopApps: ({
-    agy: "antigravity",
-    claude: "com.anthropic.Claude",
-    codex: "chatgpt",
-    cursor: "cursor",
-    grok: "grok-bot",
-    grokbot: "grok-bot",
-    hermes: "hermes-desktop",
-    opencode: "ai.opencode.desktop"
+    agy: { id: "antigravity", name: "Antigravity", installable: true },
+    claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
+    codex: { id: "chatgpt", name: "ChatGPT", installable: true },
+    cursor: { id: "cursor" },
+    grok: { id: "grok-bot" },
+    grokbot: { id: "grok-bot" },
+    hermes: { id: "hermes-desktop" },
+    opencode: { id: "ai.opencode.desktop" }
   })
 
   function desktopFor(provider) {
-    var id = provider && desktopApps[provider.providerId]
-    if (typeof id !== "string" || !DesktopEntries.applications.values.length) return null
-    return DesktopEntries.byId(id)
+    var spec = provider && desktopApps[provider.providerId]
+    if (!spec) return null
+    var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
+    if (entry) return { entry: entry, name: entry.name }
+    if (spec.installable && !isChinaRegion) return { entry: null, name: spec.name, installable: true }
+    return null
   }
 
-  // Focuses the app's window when it's open, else launches it.
+  function prefersGui(provider) {
+    return usage.launchModeFor(provider) === "gui" && !!desktopFor(provider)
+  }
+
+  // Focuses the account's desktop window when open, launches it for that
+  // account (switching active account when needed), or installs it on first
+  // use. Harness-backed apps delegate to omarchy-agent --gui so multi-account
+  // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
   function launchDesktop(provider) {
-    var entry = desktopFor(provider)
-    if (!entry) return
+    var app = desktopFor(provider)
+    if (!app) return
+    if (launches(provider)) usage.setLaunchMode(provider, "gui")
     root.close()
+    var harness = harnessFor(provider)
+    if (harness !== "") {
+      var command = ["omarchy-agent", "--gui", "--agent", harness]
+      if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
+      Util.execArgv(command)
+      return
+    }
+    if (!app.entry) return
+    var entry = app.entry
     var id = entry.id.toLowerCase()
     var startupClass = entry.startupClass.toLowerCase()
     for (var win of ToplevelManager.toplevels.values) {
       var appId = win.appId.toLowerCase()
-      // ChatGPT also uses the Codex app id. The harness lives in a terminal
-      // with its own id (org.omarchy.codex), which must never claim this.
-      if (!win.parent && appId && (appId === id || appId === startupClass || (id === "chatgpt" && appId === "codex"))) {
+      if (!win.parent && appId && (appId === id || appId === startupClass)) {
         win.activate()
         return
       }
@@ -1338,18 +1289,19 @@ Panel {
     Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
-  // Starts a line's agent, or has it make `kind` when one is given, first
-  // switching to the line's account when it isn't the one in use.
+  // Starts a line's agent, or has it make `kind` when one is given, forwarding
+  // the account when one is selected so omarchy-agent switches to it first.
   function runLine(line, kind) {
     if (!launches(line)) return
-    var command = [kind ? "omarchy-agent-make" : "omarchy-agent"]
+    if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
+    var command = [kind ? "omarchy-studio" : "omarchy-agent"]
     if (line.localModel) command.push("--local-model", line.localModel.target)
     else if (opensInAgent(line)) command.push("--provider", line.providerId)
     else command.push("--agent", harnessFor(line))
-    if (kind) command.push(kind)
-    if (command[1] === "--agent" && line.account && !line.account.active)
-      command = ["bash", "-c", 'omarchy-agent-account-use "$1" "$2" >/dev/null && exec "${@:3}"',
-                 "run-line", line.providerId, String(line.account.id)].concat(command)
+    if (command[1] === "--agent" && line.account && !line.account.active && line.account.id)
+      command.push("--account", String(line.account.id))
+    if (kind) command.push("--new", kind)
+    else command.push("--cli")
     Util.execArgv(command)
     root.close()
   }
@@ -1456,7 +1408,7 @@ Panel {
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
-    if (!supportsSignIn(p) || addStage === "running") return
+    if (!supportsSignIn(p) || addProcess.running) return
     beginAdd(p.providerId, p.providerId !== "agy" && !!account && account.primary !== true, true,
       ["omarchy-agent-account-add", "--events", "--reauth",
         account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
@@ -2019,7 +1971,9 @@ Panel {
     makesOpenIndex = -1
   } else {
     deleteTarget = null
-    if (addStage !== "running") {
+    if (addProcess.running && addProvider !== "") {
+      addStage = "running"
+    } else {
       addStage = ""
       addProvider = ""
       addReauth = false
@@ -2097,7 +2051,7 @@ Panel {
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handleAddLine(line) } }
     onExited: {
-      if (root.addStage === "running") {
+      if (root.addProvider !== "" && root.addStage !== "error") {
         root.addCheckingCode = false
         root.addResult = Commons.I18n.t("agents.signInUnfinished")
         root.addStage = "error"
@@ -2237,7 +2191,7 @@ Panel {
       onActivateRequested: root.activateSelection()
       onCloseRequested: {
         if (root.dragIndex >= 0) root.settleProviderDrag(true)
-        else if (root.addStage !== "") root.cancelAdd()
+        else if (root.addStage !== "" || addProcess.running) root.cancelAdd()
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -2844,15 +2798,15 @@ Panel {
       }
     }
 
-    // Setting up a subscription: the CLI installing, in the same row a model
-    // downloads in, then logging in through the browser.
+    // Setting up a subscription: the CLI installing, then logging in through
+    // the browser.
     Column {
       visible: root.addStage === "running"
       width: parent.width
       spacing: Style.space(12)
 
       Text {
-        visible: root.addStage === "running" && root.addPhase === ""
+        visible: root.addStage === "running" && !root.addSigningIn
         width: parent.width
         textFormat: Text.PlainText
         text: root.addStatus
@@ -2862,46 +2816,8 @@ Panel {
         wrapMode: Text.WordWrap
       }
 
-      Item {
-        visible: root.addStage === "running" && root.addPhase === "get"
-        width: parent.width
-        implicitHeight: Math.max(installTitle.implicitHeight, installRate.implicitHeight)
-
-        Text {
-          id: installTitle
-          width: parent.width * root.labelColumnRatio
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: root.cliInstallTitle(root.addInstallStage)
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-          elide: Text.ElideRight
-        }
-
-        Meter {
-          anchors.left: installTitle.right
-          anchors.right: installRate.text !== "" ? installRate.left : parent.right
-          anchors.rightMargin: installRate.text !== "" ? Style.space(20) : 0
-          anchors.verticalCenter: parent.verticalCenter
-          value: root.addFetched ? 1 : root.addInstallFill
-        }
-
-        Text {
-          id: installRate
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          horizontalAlignment: Text.AlignRight
-          text: root.addFetched ? "" : root.downloadRate(root.addRateBytes)
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-      }
-
       Column {
-        visible: root.addStage === "running" && root.addPhase === "signin"
+        visible: root.addStage === "running" && root.addSigningIn
         width: parent.width
         spacing: Style.space(10)
 
@@ -3121,6 +3037,8 @@ Panel {
     readonly property bool dragged: root.dragIndex === providerIndex
     // The pointer or the keyboard, whichever moved last, is on this agent.
     readonly property bool engaged: root.pointerActive ? sectionHover.hovered : root.providerIndexOfKey() === providerIndex
+    readonly property var desktop: root.desktopFor(provider)
+    readonly property bool prefersGui: root.prefersGui(provider)
     readonly property bool makesOpen: root.makesOpenIndex === providerIndex
     onEngagedChanged: {
       if (!engaged && makesOpen) root.makesOpenIndex = -1
@@ -3304,9 +3222,10 @@ Panel {
         record: section.provider
       }
 
-      // The line's buttons, from the right: its terminal, its desktop app,
-      // its makes, its star, and remove. Hidden ones take no room, but an unlit
-      // star keeps its place so the others don't move.
+      // The line's buttons, from the right: its preferred launch button (GUI
+      // or terminal), the other mode on hover/focus, its makes, its star, and
+      // remove. Hidden ones take no room, but an unlit star keeps its place so
+      // the others don't move.
       Row {
         id: sectionActions
         anchors.right: parent.right
@@ -3314,41 +3233,49 @@ Panel {
         layoutDirection: Qt.RightToLeft
         spacing: Style.space(6)
 
-        // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic.
-        PanelActionButton {
-          outlined: true
-          id: sectionLaunch
+        Row {
+          id: sectionLaunchButtons
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider)
-          iconText: "󰞷"
-          tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerLaunch", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
-          onClicked: root.runLine(section.provider)
-        }
+          visible: root.launches(section.provider) || (!!section.desktop && (section.prefersGui || section.engaged))
+          layoutDirection: section.prefersGui ? Qt.LeftToRight : Qt.RightToLeft
+          spacing: Style.space(6)
 
-          // The subscription's desktop app, when it's installed.
-        PanelActionButton {
-          outlined: true
-          id: sectionDesktop
-          readonly property var entry: root.desktopFor(section.provider)
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !!entry && section.engaged
-          iconText: "󰍹"
-          tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerDesktop", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
-          onClicked: root.launchDesktop(section.provider)
+          // Opens the coding agent made for this subscription: Codex for OpenAI,
+          // Claude Code for Anthropic.
+          PanelActionButton {
+            outlined: true
+            id: sectionLaunch
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.launches(section.provider) && (!section.prefersGui || section.engaged)
+            iconText: "󰞷"
+            tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerLaunch", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
+            onClicked: root.runLine(section.provider)
+          }
+
+          // The subscription's desktop app, when installed or installable on demand.
+          PanelActionButton {
+            outlined: true
+            id: sectionDesktop
+            readonly property var entry: section.desktop
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!entry && (section.prefersGui || section.engaged)
+            iconText: "󰍹"
+            tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerDesktop", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
+            onClicked: root.launchDesktop(section.provider)
+          }
         }
 
           // Making something with this line's agent, as the starter tiles do
           // with the default: one sparkles icon on the line in use, which opens
-          // into the four.
+          // into the two.
         PanelActionButton {
           outlined: true
           id: sectionSparkles

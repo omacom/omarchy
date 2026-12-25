@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "السمة"
   },
+  "appearance.theme.choose": {
+    "label": "اختيار"
+  },
+  "appearance.theme.install": {
+    "label": "تثبيت"
+  },
+  "appearance.theme.update": {
+    "label": "تحديث"
+  },
+  "appearance.theme.remove": {
+    "label": "إزالة"
+  },
   "appearance.background": {
     "label": "الخلفية"
   },
   "appearance.font": {
     "label": "الخط"
   },
+  "appearance.font.install": {
+    "label": "تثبيت",
+    "title": "تثبيت خط"
+  },
   "appearance.top-bar": {
     "label": "شريط القائمة"
   },
-  "appearance.top-bar.hide": {
-    "label": "إخفاء الشريط"
-  },
-  "appearance.top-bar.show": {
-    "label": "إظهار الشريط"
-  },
   "appearance.top-bar.position": {
-    "label": "موضع الشريط"
+    "title": "موضع الشريط",
+    "label": "الموضع"
   },
   "appearance.top-bar.background": {
-    "label": "خلفية الشريط"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "شريط معتم"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "شريط زجاجي"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "شريط شفاف"
+    "title": "خلفية الشريط",
+    "label": "الخلفية"
   },
   "appearance.top-bar.indicators": {
-    "label": "مؤشرات الشريط"
+    "title": "مؤشرات الشريط",
+    "label": "المؤشرات"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "الساعة"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "شريط علوي"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "شريط سفلي"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "شريط أيسر"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "شريط أيمن"
-  },
   "appearance.windows.corners": {
-    "label": "زوايا النوافذ"
+    "title": "زوايا النوافذ",
+    "label": "الزوايا"
   },
   "appearance.windows.corners.theme": {
-    "label": "زوايا السمة"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "زوايا حادة"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "زوايا مستديرة"
+    "label": "السمة"
   },
   "appearance.windows.transparency": {
-    "label": "عتامة النوافذ"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "نوافذ معتمة"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "نوافذ شفافة"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "نوافذ زجاجية"
+    "title": "عتامة النوافذ",
+    "label": "العتامة"
   },
   "appearance.branding.screensaver": {
     "label": "شاشة التوقف"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "موضع Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock علوي"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock سفلي"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock أيسر"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock أيمن"
+    "title": "موضع Dock",
+    "label": "موضع"
   },
   "appearance.workspace-layout": {
     "label": "تخطيط مساحة العمل",
@@ -331,12 +299,9 @@
     "label": "استلام"
   },
   "trigger.tests.network-speedtest": {
-    "label": "اختبار سرعة الشبكة"
+    "label": "الشبكة"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "اختبار سرعة القرص"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "الإدخال"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "الإضافات"
   },
-  "setup.plugin.enable": {
-    "label": "تفعيل إضافة"
-  },
-  "setup.plugin.disable": {
-    "label": "تعطيل إضافة"
-  },
-  "setup.plugin.add": {
-    "label": "إضافة جديدة"
-  },
-  "setup.plugin.clone": {
-    "label": "استنساخ إضافة"
-  },
   "setup.plugin.remove": {
-    "label": "إزالة إضافة"
+    "label": "إزالة"
   },
   "setup.security": {
     "label": "الأمان"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "المحرر"
   },
-  "install.style": {
-    "label": "النمط"
-  },
-  "install.style.theme": {
-    "label": "السمة"
-  },
-  "install.style.background": {
-    "label": "الخلفية"
-  },
-  "install.style.font": {
-    "label": "الخط"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "الإملاء الصوتي"
   },
   "remove.service": {
-    "label": "الخدمات",
+    "label": "الخدمة",
     "title": "إزالة"
   },
   "remove.development": {
     "label": "التطوير",
     "title": "إزالة"
-  },
-  "remove.theme": {
-    "label": "السمة"
   },
   "remove.gaming": {
     "label": "الألعاب",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "وحدات تحكم Xbox (󰂯)"
+    "label": "وحدات تحكم Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "التكوين",
     "title": "إعادة تعيين إلى الافتراضي"
   },
-  "update.themes": {
-    "label": "سمات إضافية"
-  },
   "update.process": {
     "label": "العملية",
     "title": "إعادة التشغيل"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "النوافذ"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "تشغيل فجوات النوافذ"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "إيقاف فجوات النوافذ"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "تشغيل نسبة النافذة الواحدة"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "اختصارات لوحة المفاتيح"
   },
-  "setup.keyboard.inputs": {
-    "label": "إدخالات لوحة المفاتيح"
-  },
   "setup.keyboard.input-methods": {
     "label": "طرق الإدخال"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "الأيقونات"
   },
-  "install.style.icons": {
-    "label": "الأيقونات"
+  "appearance.cursors.choose": {
+    "label": "اختيار"
   },
-  "remove.icons": {
-    "label": "الأيقونات"
+  "appearance.cursors.install": {
+    "label": "تثبيت"
   },
-  "update.icons": {
-    "label": "الأيقونات الإضافية"
+  "appearance.cursors.remove": {
+    "label": "إزالة"
+  },
+  "appearance.icons.choose": {
+    "label": "اختيار"
+  },
+  "appearance.icons.install": {
+    "label": "تثبيت"
+  },
+  "appearance.icons.update": {
+    "label": "تحديث"
+  },
+  "appearance.icons.remove": {
+    "label": "إزالة"
   },
   "system.firmware": {
     "label": "إعادة التشغيل إلى BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "لعبة Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "ألعاب Game Vibes"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1316,9 +1251,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1356,7 +1288,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli.hunk": {
     "label": "Hunk"
@@ -1377,19 +1309,19 @@
     "title": "إزالة"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "ظهور Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "إظهار الإرساء"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "إخفاء الإرساء عند فتح تطبيق"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "إخفاء الإرساء"
-  },
-  "install.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "أدوات الألعاب",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "ظهور Dock",
+    "label": "ظهور"
   },
   "update.config.dock": {
     "label": "المرسى"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "تعطيل الإرساء"
   },
   "update.process.browser": {
     "label": "متصفح"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "الصين"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "خلفية Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock شفاف"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock زجاجي"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock تلقائي"
+    "title": "خلفية Dock",
+    "label": "خلفية"
   },
   "system.tiny": {
     "label": "إعادة التشغيل إلى Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "نشر مفتاح SSH على GitHub",
-    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub"
+    "description": "إنشاء مفتاح SSH لهذا الكمبيوتر وإضافته إلى GitHub",
+    "label": "نشر المفتاح على GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "إلغاء مفتاح SSH على GitHub",
-    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub"
+    "description": "حذف مفتاح SSH لهذا الكمبيوتر أو لكمبيوتر مفقود من GitHub",
+    "label": "إلغاء المفتاح على GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "مزامنة مفاتيح SSH من GitHub",
-    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك"
+    "description": "اجعل مفاتيح SSH على GitHub تسجّل الدخول هنا، وأزل المحذوفة من هناك",
+    "label": "مزامنة المفاتيح من GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "السماح بدخول SSH",
-    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به"
+    "description": "السماح لأجهزة أخرى بتسجيل الدخول إلى هذا الجهاز عبر SSH بمفتاح مصرّح به",
+    "label": "السماح بتسجيل الدخول"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "إيقاف دخول SSH",
-    "description": "إيقاف خادم SSH وإغلاق منفذه"
+    "description": "إيقاف خادم SSH وإغلاق منفذه",
+    "label": "إيقاف تسجيل الدخول"
   },
   "setup.security.ssh.switch": {
-    "label": "تبديل SSH إلى TPM",
-    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر"
+    "description": "استبدال وكيل SSH في gcr بوكيل TPM الذي يحتفظ بمفتاح هذا الكمبيوتر",
+    "label": "التبديل إلى TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "إيقاف وكيل SSH في gcr",
-    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك"
+    "description": "إيقاف وكيل SSH في gcr، ليستخدم SSH وكيلاً تُعدّه بنفسك",
+    "label": "إيقاف وكيل gcr"
   },
   "appearance.voice-effect": {
     "label": "تأثير Omavoice"
@@ -1548,22 +1453,233 @@
     "label": "رجل"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "قفل القرص",
+    "description": "لا يُفتح القرص إلا على هذا الكمبيوتر، باستخدام شريحة أمان TPM"
   },
   "setup.default.voice-brain": {
     "label": "عقل Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "تثبيت Omavoice"
+    "label": "تثبيت"
   },
   "update.hardware.ram-tuning": {
     "label": "ضبط RAM",
     "description": "إعادة ضبط zram واسترداد الذاكرة وذاكرة GPU وفق RAM المثبّتة"
   },
-  "install.phone": {
-    "label": "الهاتف"
+  "appearance.background.choose": {
+    "label": "اختيار"
   },
-  "remove.phone": {
-    "label": "الهاتف"
+  "appearance.background.install": {
+    "label": "تثبيت"
+  },
+  "appearance.background.loops": {
+    "label": "الحلقات",
+    "title": "حلقات الخلفية"
+  },
+  "appearance.background.loops.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.loops.off": {
+    "label": "إيقاف"
+  },
+  "appearance.background.loops.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.background.intros": {
+    "label": "المقدمات",
+    "title": "مقدمات الخلفية"
+  },
+  "appearance.background.intros.on": {
+    "label": "تشغيل"
+  },
+  "appearance.background.intros.off": {
+    "label": "إيقاف"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "الوسائط"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "الوسائط",
+    "title": "إزالة"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "المؤشرات"
+  },
+  "appearance.top-bar.hide": {
+    "label": "إخفاء"
+  },
+  "appearance.top-bar.show": {
+    "label": "إظهار"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "معتم"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "أعلى"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "أسفل"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "يسار"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "يمين"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "تشغيل الفجوات"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "إيقاف الفجوات"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "حادة"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "مستديرة"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "معتم"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "شفاف"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.dock.background.auto": {
+    "label": "تلقائي"
+  },
+  "appearance.dock.background.clear": {
+    "label": "شفاف"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "زجاجي"
+  },
+  "appearance.dock.position.top": {
+    "label": "أعلى"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "أسفل"
+  },
+  "appearance.dock.position.left": {
+    "label": "يسار"
+  },
+  "appearance.dock.position.right": {
+    "label": "يمين"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "إظهار"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "إخفاء عند التطبيق"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "إخفاء"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "تعطيل"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "القرص"
+  },
+  "setup.keyboard.inputs": {
+    "label": "التخطيطات"
+  },
+  "setup.plugin.enable": {
+    "label": "تفعيل"
+  },
+  "setup.plugin.disable": {
+    "label": "تعطيل"
+  },
+  "setup.plugin.add": {
+    "label": "إضافة"
+  },
+  "setup.plugin.clone": {
+    "label": "استنساخ"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "العتاد"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "الصوت"
+  },
+  "setup.hardware.display": {
+    "label": "الشاشة"
+  },
+  "setup.hardware.power": {
+    "label": "الطاقة"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "شاشة التوقف"
+  },
+  "appearance.screensaver.install": {
+    "label": "تثبيت"
+  },
+  "appearance.screensaver.update": {
+    "label": "تحديث"
+  },
+  "appearance.screensaver.remove": {
+    "label": "إزالة"
   }
 }
