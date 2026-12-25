@@ -514,6 +514,10 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
             print("6135 MHz:Quattro")
             print("2417 MHz:Neighbor")
         else:
+            print("2412 MHz:1")
+            print("5200 MHz:001")
+            print("5200 MHz:Guest SSID: freq: Lab")
+            print("2412 MHz:freq: Lab")
             print("5200 MHz:Quattro")
             print("6135 MHz:Quattro")
     elif fields == "SSID,SECURITY,FREQ":
@@ -932,6 +936,15 @@ PY
 printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
+out=$(TEST_IW_SSID=001 band_cli)
+grep -qx $'available\t5 6' <<<"$out" || fail "band pinning distinguishes 001 from 1" "$out"
+pass "band pinning distinguishes 001 from 1"
+
+out=$(TEST_IW_SSID='Guest SSID: freq: Lab' band_cli)
+grep -qx $'band\t6' <<<"$out" && grep -qx $'available\t5 6' <<<"$out" ||
+  fail "band status keeps iw field names inside the SSID" "$out"
+pass "band status keeps iw field names inside the SSID"
+
 TEST_IW_SSID=Quattro band_cli 5
 grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"
