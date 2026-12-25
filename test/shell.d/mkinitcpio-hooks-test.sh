@@ -75,12 +75,13 @@ drop_in() {
 
 # mkinitcpio appends the drop-ins to mkinitcpio.conf in its own order and
 # sources the result once. Do the same on a platform fixture and print what the
-# image is built from. The drop-ins read /etc/vconsole.conf and
-# /etc/systemd/system.conf.d/20-mount-events.conf, so point them at fixtures in
-# $test_tmp (only cases that need a keyboard layout write $vconsole).
+# image is built from. Point the drop-ins at fixtures for the system files they
+# read so the host's keyboard layout, mount settings and Plymouth do not matter.
 vconsole="$test_tmp/vconsole.conf"
 mount_events="$test_tmp/20-mount-events.conf"
+plymouth_install="$test_tmp/plymouth-install"
 cp "$ROOT/etc/systemd/system.conf.d/20-mount-events.conf" "$mount_events"
+touch "$plymouth_install"
 compose() {
   local fixture="$test_tmp/platforms/$1" config="$test_tmp/buildconfig" conf
   local -a conf_files=()
@@ -90,7 +91,8 @@ compose() {
   for conf in "${conf_files[@]}"; do
     cat -- "$etc/mkinitcpio.conf.d/$conf" >>"$config"
   done
-  sed -i -e "s|/etc/vconsole.conf|$vconsole|g" \
+  sed -i -e "s|/usr/lib/initcpio/install/plymouth|$plymouth_install|g" \
+    -e "s|/etc/vconsole.conf|$vconsole|g" \
     -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" \
     -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" "$config"
 
@@ -144,7 +146,7 @@ pass "a platform the detector cannot place stops the build"
 # and the asahi hook carries the firmware. The asahi hook marks such a root off
 # a Mac too. Busybox encrypt alone means nothing off Apple Silicon.
 legacy_encrypted="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt asahi filesystems fsck"
-legacy_plain="base udev autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
+legacy_plain="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
 for legacy in "$legacy_encrypted" "$legacy_plain" "${legacy_encrypted/ asahi / }"; do
   new_etc
   sed -i "s/^HOOKS=.*/HOOKS=($legacy)/" "$etc/mkinitcpio.conf"
@@ -153,6 +155,18 @@ done
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=($legacy_plain)/" "$etc/mkinitcpio.conf"
 assert_hooks "an asahi root keeps its HOOKS off a Mac" aarch64 "$legacy_plain"
+# Asahi's own mkinitcpio.conf carries no Plymouth, which omarchy_hooks.conf put
+# in up to 4.5. Such a Mac still gets Omarchy's unlock prompt: Plymouth right
+# after udev.
+for legacy in "$legacy_encrypted" "$legacy_plain"; do
+  without=${legacy/ plymouth / }
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($without)/" "$etc/mkinitcpio.conf"
+  assert_hooks "a Mac without Plymouth in HOOKS=($without) gets it after udev" aarch64-apple "$legacy"
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($without)/" "$etc/mkinitcpio.conf"
+  assert_hooks "an asahi root without Plymouth gets it off a Mac too" aarch64 "$legacy"
+done
 # A legacy GRUB Mac has the asahi hook right after base, where Asahi's images
 # put it, and may run a runtime older than the detector.
 legacy_grub="base asahi udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
@@ -162,6 +176,14 @@ for platform in aarch64-apple no-detector; do
     sed -i "s/^HOOKS=.*/HOOKS=($legacy)/" "$etc/mkinitcpio.conf"
     assert_hooks "a legacy GRUB Mac keeps HOOKS=($legacy) ($platform)" "$platform" "$legacy"
   done
+done
+# The line Asahi's installer writes, as an encrypted M2 from 2026-08 still has
+# it: no Plymouth, keyboard after autodetect.
+asahi_stock="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
+for platform in aarch64-apple no-detector; do
+  new_etc
+  sed -i "s/^HOOKS=.*/HOOKS=($asahi_stock)/" "$etc/mkinitcpio.conf"
+  assert_hooks "Asahi's stock line gets Plymouth after udev ($platform)" "$platform" "${asahi_stock/ udev / udev plymouth }"
 done
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=(base udev autodetect modconf block encrypt filesystems fsck)/" "$etc/mkinitcpio.conf"
