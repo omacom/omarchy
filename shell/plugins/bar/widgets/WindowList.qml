@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -12,10 +11,6 @@ BarWidget {
   moduleName: "omarchy.window-list"
 
   readonly property int maxButtonWidth: Math.max(48, Number(setting("maxWidth", 170)) || 170)
-  readonly property var monitor: {
-    var window = root.QsWindow.window
-    return window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
-  }
   // What the bar has left for it: this section may run to the middle of the
   // screen and a little past it before it would reach the other side's.
   readonly property real room: {
@@ -31,7 +26,7 @@ BarWidget {
 
   OpenWindows {
     id: open
-    workspaceId: root.monitor && root.monitor.activeWorkspace ? root.monitor.activeWorkspace.id : -1
+    window: root.QsWindow.window
   }
 
   Row {

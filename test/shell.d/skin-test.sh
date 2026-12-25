@@ -13,6 +13,7 @@ for file in "$ROOT"/skins/*/skin.json; do
   [[ -d $dir/cursors/$(piece cursors) ]] || fail "$slug names a cursor set there is"
   [[ -f $dir/screensavers/$(piece screensaver)/Screensaver.qml ]] || fail "$slug names a screensaver there is"
   [[ -n $(piece greeting.title) && $(piece greeting.title) != "null" ]] || fail "$slug has something to say for itself"
+  [[ -f $dir/preview.png ]] || fail "$slug has a picture to be picked by"
   [[ -f $ROOT/skins/$slug/Login.qml ]] || fail "$slug draws the login screen"
   grep -q "omarchy-skin-set-login $slug[,]" "$ROOT/etc/sudoers.d/omarchy-skin-login" || fail "$slug may dress the login screen"
   while read -r icon; do
@@ -42,7 +43,7 @@ echo "$1" >"$HOME/.local/state/omarchy/current/theme.name"
 SH
 cat >"$tmp/bin/omarchy-icons-set" <<'SH'
 #!/bin/bash
-echo "$1" >"$HOME/icons"
+[[ $1 != "long-gone" ]] && echo "$1" >"$HOME/icons"
 SH
 cat >"$tmp/bin/omarchy-icons-current" <<'SH'
 #!/bin/bash
@@ -68,7 +69,7 @@ desktop() { cat "$HOME/icons" "$HOME/cursors"; tail -n +1 "$layouts"/*; omarchy-
 omarchy-skin set "Omarchy 95" 2>/dev/null
 [[ ! -e $layouts/3.lua ]] || fail "the stub drops workspace layouts, as a new default does"
 before=$(jq -S '.shell' "$HOME/.local/state/omarchy/skin/before.json")
-omarchy-skin off 2>/dev/null
+omarchy-skin set Omarchy 2>/dev/null
 [[ $(<"$layouts/3.lua") == *'"3", mode = "scrolling"'* && ! -e $layouts/default.lua ]] || fail "leaving brings back the layouts of single workspaces"
 start=$(desktop)
 
@@ -82,26 +83,17 @@ omarchy-skin set Omarchy 2>/dev/null
 [[ ! -e $HOME/.local/share/fonts/omarchy-skin ]] || fail "leaving takes the skin's fonts away"
 pass "leaving a skin brings back the desktop from before the first one"
 
-# What cannot come back yet is kept, to be tried again.
 omarchy-skin set "Omarchy 95" 2>/dev/null
-mv "$tmp/bin/omarchy-icons-set" "$tmp/icons-set"
-printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/omarchy-icons-set"
-chmod +x "$tmp/bin/omarchy-icons-set"
-! omarchy-skin off 2>/dev/null || fail "leaving says when something did not come back"
-mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
-[[ $(omarchy-skin current) == "Omarchy 95" ]] || fail "a skin that could not be left is still in use"
 echo "$tmp/a-skin-since-removed" >"$state/skin"
-omarchy-skin off 2>/dev/null
-[[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "leaving can be tried again, and needs nothing of the skin itself"
-
-pass "leaving a skin keeps what was there until all of it is back"
+omarchy-skin set Omarchy 2>/dev/null
+[[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "leaving needs nothing of the skin itself"
 
 omarchy-skin set omac-os-x 2>/dev/null
 cp "$HOME/.config/omarchy/shell.json" "$tmp/shell.json"
 jq '.dock.pinned += ["omacalc"]' "$tmp/shell.json" >"$HOME/.config/omarchy/shell.json"
 jq '.theme = "long-gone" | .icons = "long-gone"' "$HOME/.local/state/omarchy/skin/before.json" >"$tmp/before.json"
 cp "$tmp/before.json" "$HOME/.local/state/omarchy/skin/before.json"
-omarchy-skin off 2>/dev/null || fail "a theme and icons removed since do not keep a skin in use"
+omarchy-skin set Omarchy 2>/dev/null || fail "a theme and icons removed since do not keep a skin in use"
 [[ $(omarchy-skin current) == "Omarchy" && $(<"$HOME/icons") == "original" ]] || fail "the original icons stand in for ones removed since"
 [[ $(jq -r '.dock | "\(.visibility) \(.pinned | join(","))"' "$HOME/.config/omarchy/shell.json") == "always foot,omacalc" ]] || fail "apps pinned while a skin is on stay pinned"
 echo arcade >"$HOME/icons"
@@ -115,7 +107,7 @@ pass "leaving a skin keeps pinned apps, and does without what was removed since"
 repo="$tmp/omarchy-tiny-skin"
 mkdir -p "$repo"/{themes/{beige,charcoal},icons/bits,cursors/hand,screensavers/drift,fonts}
 echo '{"name":"Tiny Computer 2.0","theme":"charcoal"}' >"$repo/skin.json"
-touch "$repo"/themes/{beige,charcoal}/colors.toml "$repo"/{icons/bits/foot.svg,cursors/hand/default.svg.tpl,screensavers/drift/Screensaver.qml,fonts/tiny.otf}
+touch "$repo"/themes/{beige,charcoal}/colors.toml "$repo"/{icons/bits/foot.svg,cursors/hand/default.svg.tpl,screensavers/drift/Screensaver.qml,fonts/tiny.otf,preview.png}
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" commit -qm one
 

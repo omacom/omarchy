@@ -1,12 +1,16 @@
 import QtQuick
 import Quickshell.Hyprland
 
-// The windows a taskbar or a window menu lists: those on `workspaceId`, and the
-// minimized ones, which belong to no workspace while they wait.
+// The windows a taskbar or a window menu lists: those on the workspace of the
+// screen its bar is on, and the minimized ones, which belong to no workspace
+// while they wait.
 QtObject {
   id: root
 
-  property int workspaceId: -1
+  // The bar's own window.
+  property var window: null
+  readonly property var monitor: window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
+  readonly property int workspaceId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
 
   readonly property var windows: {
     var out = []

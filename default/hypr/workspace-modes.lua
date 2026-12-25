@@ -528,10 +528,10 @@ local function titlebars()
   local colors = theme_colors()
   local window = [[window = "address:%WINDOW%"]]
   local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
-  -- During an upgrade the loaded plugin can predate images, and then the theme's
-  -- colors, fonts and buttons still apply.
+  -- During an upgrade the loaded plugin can predate images, and then the
+  -- titlebars stay Omarchy's own.
   local has_images = hl.get_config("plugin.hyprbars.bar_image") ~= nil
-  local skin = theme_titlebars()
+  local skin = has_images and theme_titlebars() or {}
   titlebar_height = skin.height or TITLEBAR_HEIGHT
 
   hl.config({
@@ -562,7 +562,7 @@ local function titlebars()
   })
 
   local function image(name)
-    return has_images and name and skin.folder .. name .. ".svg" or nil
+    return name and skin.folder .. name .. ".svg" or nil
   end
 
   -- What only some themes set goes back first, or it stays from the last one.
@@ -582,18 +582,10 @@ local function titlebars()
 
   if next(skin) then
     local options = skin.config or {}
-    if has_images then
-      options.bar_image = image(skin.bar_image) or ""
-      options.bar_image_inactive = image(skin.bar_image_inactive) or ""
-      -- A period titlebar has a title, and not the app's icon.
-      options.bar_app_icon = false
-    else
-      options.bar_text_plate = nil
-      options.bar_text_plate_padding = nil
-      if options.col then
-        options.col.text_inactive = nil
-      end
-    end
+    options.bar_image = image(skin.bar_image) or ""
+    options.bar_image_inactive = image(skin.bar_image_inactive) or ""
+    -- A period titlebar has a title, and not the app's icon.
+    options.bar_app_icon = false
     options.bar_title_enabled = true
     hl.config({ plugin = { hyprbars = options } })
   end
@@ -638,14 +630,12 @@ local function titlebars()
         icon = button.icon,
         shape = wanted.shape,
         action = button.action,
+        align = wanted.align,
       }
-      if has_images and wanted.image then
+      if wanted.image then
         options.image = image(wanted.image)
         options.image_hover = image(wanted.image_hover or wanted.image .. "-hover")
         options.image_inactive = image(wanted.image_inactive)
-      end
-      if has_images then
-        options.align = wanted.align
       end
       hl.plugin.hyprbars.add_button(options)
     end

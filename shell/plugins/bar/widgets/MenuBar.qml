@@ -15,10 +15,6 @@ BarWidget {
   id: root
   moduleName: "omarchy.menu-bar"
 
-  readonly property var monitor: {
-    var window = root.QsWindow.window
-    return window && window.screen ? Hyprland.monitorFor(window.screen) : Hyprland.focusedMonitor
-  }
   readonly property var active: {
     for (var i = 0; i < open.windows.length; i++)
       if (!open.windows[i].minimized && open.windows[i].toplevel.activated) return open.windows[i]
@@ -38,10 +34,16 @@ BarWidget {
     root.openMenu = -1
   }
 
-  function send(mods, key) {
-    // Once the menu is gone and the window has its focus back.
-    shortcut.command = "o.send_shortcut(\"" + mods + "\", \"" + key + "\")"
-    shortcut.restart()
+  // Once the menu is gone and the window has its focus back.
+  function send(command) {
+    return function() {
+      shortcut.command = command
+      shortcut.restart()
+    }
+  }
+
+  function minimize() {
+    root.run("omarchy-hyprland-window-minimize " + Util.shellQuote(root.active.address))
   }
 
   function run(command) {
@@ -91,7 +93,7 @@ BarWidget {
     ] }]
 
     if (root.namesApp) out.push({ title: root.appName, bold: true, items: [
-      { text: t("menuBar.minimize"), enabled: has, run: function() { root.run("omarchy-hyprland-window-minimize " + Util.shellQuote(root.active.address)) } },
+      { text: t("menuBar.minimize"), enabled: has, run: root.minimize },
       null,
       { text: t("menuBar.quit").arg(root.appName), enabled: has, run: root.closeApp }
     ] })
@@ -103,12 +105,12 @@ BarWidget {
       { text: t("menuBar.closeWindow"), enabled: has, run: function() { root.active.toplevel.close() } }
     ] })
     out.push({ title: t("menuBar.edit"), items: [
-      { text: t("menuBar.undo"), enabled: has, run: function() { root.send("CTRL", "Z") } },
+      { text: t("menuBar.undo"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'Z')") },
       null,
-      { text: t("menuBar.cut"), enabled: has, run: function() { root.send("CTRL", "X") } },
-      { text: t("menuBar.copy"), enabled: has, run: function() { shortcut.command = "o.universal_copy"; shortcut.restart() } },
-      { text: t("menuBar.paste"), enabled: has, run: function() { shortcut.command = "o.universal_paste"; shortcut.restart() } },
-      { text: t("menuBar.selectAll"), enabled: has, run: function() { root.send("CTRL", "A") } }
+      { text: t("menuBar.cut"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'X')") },
+      { text: t("menuBar.copy"), enabled: has, run: root.send("o.universal_copy") },
+      { text: t("menuBar.paste"), enabled: has, run: root.send("o.universal_paste") },
+      { text: t("menuBar.selectAll"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'A')") }
     ] })
     out.push({ title: t("menuBar.go"), items: [
       { text: t("menuBar.home"), run: function() { root.run("xdg-open \"$HOME\"") } },
@@ -117,7 +119,7 @@ BarWidget {
       { text: t("menuBar.pictures"), run: root.folder("PICTURES") }
     ] })
     out.push({ title: t("menuBar.window"), items: [
-      { text: t("menuBar.minimize"), enabled: has, run: function() { root.run("omarchy-hyprland-window-minimize " + Util.shellQuote(root.active.address)) } },
+      { text: t("menuBar.minimize"), enabled: has, run: root.minimize },
       { text: t("menuBar.zoom"), enabled: has, run: function() { root.onWindow("hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", % })") } }
     ].concat(open.windows.length > 0 ? [null] : [], open.windows.map(function(window) {
       return { text: window.title, checked: window === root.active, run: function() { open.bringForward(window) } }
@@ -131,7 +133,7 @@ BarWidget {
 
   OpenWindows {
     id: open
-    workspaceId: root.monitor && root.monitor.activeWorkspace ? root.monitor.activeWorkspace.id : -1
+    window: root.QsWindow.window
   }
 
   Timer {
