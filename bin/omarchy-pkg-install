@@ -3,6 +3,22 @@
 # omarchy:summary=Show a fuzzy-finder TUI for picking new Arch and OPR packages to install.
 # omarchy:requires-sudo=true
 
+# Without arguments this lists every repository package. With a category
+# argument (omarchy-pkg-install ai) it opens the same finder pre-filtered to
+# that category. The filter lives in data, not code: when
+# $OMARCHY_PATH/default/omarchy/pkg-filters/<category>.json exists, its
+# "patterns" (regular expressions over package names) and its "groups"
+# (pacman package groups) build the candidate list at runtime, so every
+# package the expressions match — including ones the repos add later — shows
+# up without the file enumerating packages. A "query" member pre-fills the
+# fzf query on top of the filtered list. Without a filter file the finder
+# falls back to the full list with the category name as the initial query.
+# OMARCHY_PKG_INSTALL_LIST_ONLY=1 prints the candidate list instead of
+# launching the finder, and OMARCHY_PKG_FILTER_DIR repoints the filter
+# directory; tests use both to exercise the filter logic.
+
+category=${1:-}
+
 fzf_args=(
   --multi
   --preview 'pacman -Sii {1}'
@@ -15,7 +31,66 @@ fzf_args=(
   --color 'pointer:green,marker:green'
 )
 
-pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
+full_list() {
+  pacman -Slq
+}
+
+# Build the category's candidate list from its filter spec. Sets "filtered"
+# and "query" for the caller and prints nothing: running this in a command
+# substitution would run it in a subshell and lose the query, so the caller
+# invokes it directly and reads the globals.
+filter_list() {
+  local spec=$1
+  local spec_query patterns groups group
+  filtered=
+  query=
+  spec_query=$(jq -r '.query // ""' "$spec")
+  patterns=$(jq -r '.patterns // [] | .[]' "$spec")
+  groups=$(jq -r '.groups // [] | .[]' "$spec")
+  if [[ -z $patterns && -z $groups ]]; then
+    query=$spec_query
+    filtered=$(full_list)
+    return
+  fi
+  filtered=$({
+    if [[ -n $patterns ]]; then
+      grep -E -f <(printf '%s\n' "$patterns") <(full_list) || true
+    fi
+    if [[ -n $groups ]]; then
+      while IFS= read -r group; do
+        [[ -n $group ]] && pacman -Sgq "$group"
+      done <<<"$groups"
+    fi
+  } | sort -u)
+  query=$spec_query
+}
+
+list=$(full_list)
+if [[ -n $category ]]; then
+  spec=${OMARCHY_PKG_FILTER_DIR:-$OMARCHY_PATH/default/omarchy/pkg-filters}/$category.json
+  if [[ -r $spec ]]; then
+    filter_list "$spec"
+    if [[ -n $filtered ]]; then
+      list=$filtered
+    fi
+    if [[ -n $query ]]; then
+      fzf_args+=(--query "$query")
+    elif [[ -z $filtered ]]; then
+      # The spec's sources matched nothing: keep the full list and fall back
+      # to the category name as the query rather than a dead-end finder.
+      fzf_args+=(--query "$category")
+    fi
+  else
+    fzf_args+=(--query "$category")
+  fi
+fi
+
+if [[ -n ${OMARCHY_PKG_INSTALL_LIST_ONLY:-} ]]; then
+  printf '%s\n' "$list"
+  exit 0
+fi
+
+pkg_names=$(printf '%s\n' "$list" | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
   # Any package can take over the machine, so this always asks for the password.
