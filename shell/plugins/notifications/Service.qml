@@ -26,20 +26,35 @@ Item {
 
   // ------------------------------------------------------------- displays
   //
-  // A new deck lands on the focused output and stays there until it empties.
+  // A new deck lands on the configured output (`notifications.display` in
+  // shell.json) when it is connected, else on the focused output, and stays
+  // there until it empties.
   property string deckDisplayName: ""
   readonly property var displayNames: Quickshell.screens.map(function(screen) { return screen.name })
+  readonly property var notificationsConfig: shell && shell.shellConfig && Util.isPlainObject(shell.shellConfig.notifications)
+    ? shell.shellConfig.notifications : ({})
+  // What Hyprland calls an output, e.g. "Dell Inc. DELL S3425DW 5L0QR44": the text of a `desc:` monitor rule.
+  function outputDescription(name) {
+    var monitors = Hyprland.monitors ? Hyprland.monitors.values : []
+    for (var i = 0; i < monitors.length; i++)
+      if (monitors[i].name === name) return String(monitors[i].description || "")
+    return ""
+  }
+  readonly property string pinnedDisplayName: Delivery.pinnedDisplay(Quickshell.screens.map(function(screen) {
+    return { name: String(screen.name), model: String(screen.model || ""), description: service.outputDescription(screen.name) }
+  }), notificationsConfig.display)
   readonly property string focusedDisplayName: {
     var name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
     return displayNames.indexOf(name) >= 0 ? name : (displayNames[0] || "")
   }
-  readonly property string targetDisplayName: displayNames.indexOf(deckDisplayName) >= 0 ? deckDisplayName : focusedDisplayName
+  readonly property string preferredDisplayName: pinnedDisplayName || focusedDisplayName
+  readonly property string targetDisplayName: displayNames.indexOf(deckDisplayName) >= 0 ? deckDisplayName : preferredDisplayName
   onDisplayNamesChanged: {
     if (deckDisplayName && displayNames.indexOf(deckDisplayName) < 0)
-      deckDisplayName = focusedDisplayName
+      deckDisplayName = preferredDisplayName
   }
   function pinDeckDisplay() {
-    if (toasts.count === 0) deckDisplayName = focusedDisplayName
+    if (toasts.count === 0) deckDisplayName = preferredDisplayName
   }
 
   function showsOn(name) {
@@ -1684,7 +1699,7 @@ Item {
       return JSON.stringify({ toasts: toasts.count,
         doNotDisturb: service.doNotDisturb, expanded: service.expanded,
         keyboardMode: service.keyboardMode, keyboardKey: service.keyboardKey,
-        displays: service.displayNames, focusedDisplay: service.focusedDisplayName,
+        displays: service.displayNames, focusedDisplay: service.focusedDisplayName, pinnedDisplay: service.pinnedDisplayName,
         targetDisplay: service.targetDisplayName,
         notificationDisplays: service.displayNames.filter(function(name) { return service.showsOn(name) }),
         surfaces: service.surfaceStates() })

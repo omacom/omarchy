@@ -89,7 +89,20 @@ Silenced notifications are recorded in history, so `showHistory` can put them ba
 
 ## Appearance
 
-Notifications have no settings of their own. A new deck lands on the focused display and stays there until it empties. Everything else follows the desktop: text size, the theme's outer gap, the locale's time format. Colours come from the theme's `[notifications]` in `shell.toml`, and corners from Hyprland's `decoration:rounding`.
+Notifications have one setting, `display`, in a top-level `notifications` block of `shell.json`:
+
+```json
+{
+  "version": 1,
+  "notifications": { "display": "HDMI-A-1" }
+}
+```
+
+Without it a new deck lands on the focused display and stays there until it empties. With it, the deck lands on that display whenever it is connected, wherever the focus is, and on the focused display when it is not (unplugged, asleep, or named wrongly), so nothing is lost. A deck that is already showing stays where it is until it empties; the setting is read live, so saving `shell.json` is enough.
+
+`display` is matched against each connected output, first match wins, in this order: the connector name exactly (`HDMI-A-1`); Hyprland's description of the output (`Dell Inc. DELL S3425DW 5L0QR44`, the text of a `desc:` monitor rule, as `hyprctl monitors` prints it) in full, ignoring case; then the monitor model (`DELL S3425DW`) or any part of the description (a serial number), ignoring case. Connectors change with the cable and the port, so the description or model keeps working when they move. Monitors of the same model share a model and carry their own id or serial in the description, so use that to tell them apart. `Delivery.pinnedDisplay` does the matching; `Service.qml` reads the block from `shell.shellConfig`, as the idle service does, so first-party services need no settings injected by `shell.qml`.
+
+Fullscreen silencing, the bar clearance and the keyboard mode all follow the display the deck is on. Everything else follows the desktop: text size, the theme's outer gap, the locale's time format. Colours come from the theme's `[notifications]` in `shell.toml`, and corners from Hyprland's `decoration:rounding`.
 
 ## The sender contract
 

@@ -1,6 +1,6 @@
 # Notifications & Notices
 
-Notifications from apps and from Omarchy itself land in the top-right corner of the focused display. Notices are notifications you ask for with a hotkey: the date and time, battery status, and current weather.
+Notifications from apps and from Omarchy itself land in the top-right corner of the focused display, or of one display you choose (see [Choosing the display](#choosing-the-display)). Notices are notifications you ask for with a hotkey: the date and time, battery status, and current weather.
 
 ## Notifications
 
@@ -20,6 +20,21 @@ Cards offer what they carry: _Copy code_ for verification codes (kept out of [cl
 | `Super + Ctrl + Alt + ,` | Silence notifications, or stop silencing them |
 
 `Super + Ctrl + ,` lets you use notifications without the mouse. The newest notification is selected and its buttons numbered: press a number to use one, `Return` to click the notification, `↑` and `↓` to move between notifications, `Delete` to dismiss one, and `Esc` to give the keyboard back. It also lets go on its own after a few idle seconds.
+
+### Choosing the display
+
+By default notifications follow the focus: they appear on the display you are working on. To always show them on one display, name it in a top-level `notifications` block in `~/.config/omarchy/shell.json`:
+
+```json
+{
+  "version": 1,
+  "notifications": {
+    "display": "HDMI-A-1"
+  }
+}
+```
+
+Save the file and the shell picks it up right away; a deck already on screen finishes where it is. A connector like `HDMI-A-1` can change when you move a cable, so you can also give the monitor's model (`DELL S3425DW`) or its full description as `hyprctl monitors` prints it. Two monitors of the same model are told apart by the id or serial at the end of the description. If that display isn't connected, notifications go to the focused one.
 
 ### Silencing notifications
 

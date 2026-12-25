@@ -323,6 +323,23 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   for (const [row, ephemeral] of [[{ app: 'notify-send' }, true], [{ app: 'omarchy-action' }, true],
                                   [{ app: 'Slack', transient: true }, true], [{ app: 'Slack' }, false]])
     assert.equal(Delivery.isEphemeral(row), ephemeral, row.app)
+  // `notifications.display`: an output by connector, description or model; none connected means no pin.
+  const outputs = [
+    { name: 'HDMI-A-1', model: 'DELL S3425DW', description: 'Dell Inc. DELL S3425DW 5L0QR44' },
+    { name: 'DP-1', model: 'LG HDR 4K', description: 'LG Electronics LG HDR 4K 0x0005C886' },
+    { name: 'DP-2', model: 'LG HDR 4K', description: 'LG Electronics LG HDR 4K 0x0004EA11' },
+  ]
+  for (const [wanted, expected] of [
+    ['HDMI-A-1', 'HDMI-A-1'], ['  DP-2 ', 'DP-2'], ['hdmi-a-1', ''],
+    ['Dell Inc. DELL S3425DW 5L0QR44', 'HDMI-A-1'], ['dell inc. dell s3425dw 5l0qr44', 'HDMI-A-1'],
+    ['DELL S3425DW', 'HDMI-A-1'], ['dell s3425dw', 'HDMI-A-1'], ['5L0QR44', 'HDMI-A-1'],
+    ['LG HDR 4K', 'DP-1'], ['0x0004EA11', 'DP-2'], ['LG Electronics LG HDR 4K 0x0004EA11', 'DP-2'],
+    ['DP-9', ''], ['', ''], ['   ', ''], [undefined, ''], [null, ''], [3, ''], [['DP-1'], ''],
+  ]) assert.equal(Delivery.pinnedDisplay(outputs, wanted), expected, JSON.stringify(wanted))
+  // A connector wins over a description that happens to contain it.
+  assert.equal(Delivery.pinnedDisplay([{ name: 'A', description: 'x DP-2 y' }, { name: 'DP-2', description: '' }], 'DP-2'), 'DP-2')
+  assert.equal(Delivery.pinnedDisplay(undefined, 'DP-1'), '')
+  assert.equal(Delivery.pinnedDisplay([null, { description: 'DELL' }, { name: 'B', description: 'DELL' }], 'DELL'), 'B')
   assert.ok(Delivery.summaryStartsWithGlyph('\u{f009b}  Silenced'))
   assert.ok(!Delivery.summaryStartsWithGlyph('Silenced  notifications'))
   assert.ok(!Delivery.summaryStartsWithGlyph(''))
@@ -508,9 +525,10 @@ function newCapacityScope() {
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,
-    displayNames: ['fixture-display'], focusedDisplayName: 'fixture-display',
+    displayNames: ['fixture-display'], focusedDisplayName: 'fixture-display', pinnedDisplayName: '',
+    get preferredDisplayName() { return this.pinnedDisplayName || this.focusedDisplayName },
     get targetDisplayName() {
-      return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.focusedDisplayName
+      return this.displayNames.indexOf(this.deckDisplayName) >= 0 ? this.deckDisplayName : this.preferredDisplayName
     },
     Quickshell: { screens: [] }, Hyprland: { monitorFor: screen => screen.monitor },
     ...durations,
@@ -629,6 +647,22 @@ const summaries = rows => Array.from(rows, row => row.summary)
   s.focusedDisplayName = 'desk'
   s.admit(s.fakeNotification(8, 'On desk monitor', 1))
   assert.deepEqual(summaries(s.toasts.rows), ['On desk monitor'])
+  assert.equal(s.deckDisplayName, 'desk')
+}
+
+{ // A pinned display takes new decks whenever it is connected; focus decides only without one.
+  const s = newCapacityScope()
+  s.displayNames = ['desk', 'game']
+  s.focusedDisplayName = 'desk'
+  s.pinnedDisplayName = 'game'
+  s.admit(s.fakeNotification(1, 'Pinned', 1))
+  assert.equal(s.deckDisplayName, 'game')
+  assert.equal(s.targetDisplayName, 'game')
+  s.clearAll('dismissed', true)
+  s.drainCallLater()
+  // The pinned output is unplugged: the focused one takes over, as before the setting.
+  s.pinnedDisplayName = ''
+  s.admit(s.fakeNotification(2, 'Focused', 1))
   assert.equal(s.deckDisplayName, 'desk')
 }
 
