@@ -108,6 +108,27 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
 
+
+# A Limine entry error can follow successful image generation and still exit zero.
+cat >"$test_tmp/bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo "${BOOT_BACKEND:-systemd-boot}"
+SH
+cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
+#!/bin/bash
+printf '%s\n' 'Building UKI for linux-omarchy (7.2.1)' '==> Initcpio image generation successful' '==> Unified kernel image generation successful'
+if [[ -n ${LIMINE_ENTRY_ERROR:-} ]]; then
+  printf '%s\n' 'Failed to copy the new UKI' >&2
+fi
+SH
+chmod +x "$test_tmp/bin/limine-mkinitcpio"
+
+BOOT_BACKEND=limine rebuild --verify-limine || fail "Limine reports a completed rebuild" "$(cat "$test_tmp/out")"
+if BOOT_BACKEND=limine LIMINE_ENTRY_ERROR=1 rebuild --verify-limine; then
+  fail "a successful build with an entry copy error fails the rebuild" "$(cat "$test_tmp/out")"
+fi
+pass "a Limine entry copy error makes omarchy-boot-rebuild fail despite successful generation"
+
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '
   /^[a-z_]+\(\) \{/ { copying = 1 }
