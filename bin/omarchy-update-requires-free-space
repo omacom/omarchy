@@ -5,12 +5,31 @@
 
 set -e
 
+required_gib=10
+gib_bytes=$((1024 * 1024 * 1024))
+required_bytes=$((required_gib * gib_bytes))
+
+# One decimal of a GiB, as a plain number omarchy-i18n can localize. Available
+# space rounds down and the shortfall rounds up so the printed sizes never
+# understate how much still needs freeing. The unit stays in the catalog.
+format_gib_down() {
+  local tenths=$(($1 * 10 / gib_bytes))
+  printf '%d.%d' $((tenths / 10)) $((tenths % 10))
+}
+
+format_gib_up() {
+  local tenths=$((($1 * 10 + gib_bytes - 1) / gib_bytes))
+  printf '%d.%d' $((tenths / 10)) $((tenths % 10))
+}
+
 if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
 elif read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
   [[ $available_bytes =~ ^[0-9]+$ ]] &&
-  (( available_bytes < 10 * 1024 * 1024 * 1024 )); then
-  echo "$(omarchy-i18n update.needsFreeSpace 10)"
+  (( available_bytes < required_bytes )); then
+  available_gib=$(format_gib_down "$available_bytes")
+  shortfall_gib=$(format_gib_up "$((required_bytes - available_bytes))")
+  echo "$(omarchy-i18n update.insufficientRootSpace "$available_gib" "$required_gib" "$shortfall_gib")"
   exit 1
 else
   exit 0

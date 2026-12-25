@@ -108,18 +108,21 @@ output=$(run_update -y)
 status=$?
 set -e
 (( status == 1 )) || fail "non-interactive update exits non-zero with low disk space"
-[[ $output == *"You need at least 10 GiB free to safely update Omarchy."* ]] || fail "low disk space emits a warning"
+[[ $output == *"9.0 GiB free on /"* && $output == *"needs 10 GiB"* ]] ||
+  fail "low disk space identifies the filesystem and reports available and required space"
 [[ ! -f $gum_marker ]] || fail "non-interactive update does not prompt for low disk space"
 [[ ! -f $snapshot_marker ]] || fail "non-interactive update stops before snapshotting with low disk space"
 pass "non-interactive update stops with low disk space"
 
 rm -f "$snapshot_marker" "$gum_marker"
 set +e
-output=$(run_update)
+output=$(TEST_AVAILABLE_BYTES=965591040 run_update)
 status=$?
 set -e
 (( status == 1 )) || fail "interactive update exits non-zero with low disk space"
-[[ $output == *"You need at least 10 GiB free to safely update Omarchy."* ]] || fail "interactive low-space update explains the requirement"
+[[ $output == *"0.8 GiB free on /"* && $output == *"Free at least another 9.2 GiB on /"* && $output == *"run omarchy update again"* ]] ||
+  fail "interactive low-space update rounds available space down, the shortfall up, and explains how to retry"
+[[ $output != *"Something went wrong"* ]] || fail "low disk space skips the generic error footer"
 [[ ! -f $gum_marker ]] || fail "interactive update stops before confirmation with low disk space"
 [[ ! -f $snapshot_marker ]] || fail "interactive update stops before snapshotting with low disk space"
 pass "interactive update stops before confirmation with low disk space"
@@ -133,7 +136,7 @@ pass "forced update skips the free-space requirement"
 
 rm -f "$snapshot_marker" "$gum_marker"
 output=$(TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) run_update -y)
-[[ $output != *"You need at least 10 GiB free"* ]] || fail "space equal to the threshold does not produce a warning"
+[[ $output != *"Update stopped"* ]] || fail "space equal to the threshold does not produce a warning"
 [[ -f $snapshot_marker ]] || fail "space equal to the threshold allows the update"
 pass "disk-space threshold includes the exact boundary"
 
@@ -149,3 +152,17 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+echo da >"$test_tmp/language"
+set +e
+output=$(TEST_AVAILABLE_BYTES=$((9 * 1024 * 1024 * 1024)) \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  OMARCHY_PATH="$ROOT" \
+  OMARCHY_LANGUAGE_FILE="$test_tmp/language" \
+  "$ROOT/bin/omarchy-update-requires-free-space")
+status=$?
+set -e
+(( status == 1 )) || fail "low disk space still fails in Danish"
+[[ $output == *"9,0"* && $output == *"1,0"* && $output != *"9.0"* && $output != *"1.0"* ]] ||
+  fail "disk-space sizes follow the language's decimal separator"
+pass "disk-space sizes follow the language's number format"

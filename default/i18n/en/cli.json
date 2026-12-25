@@ -546,7 +546,7 @@
   "update.aurFailed": "Some AUR packages could not be updated. Review the errors above and run %1 to retry.",
   "update.bootUnverified": "The update is not finished: its boot files did not pass verification (see above). Do not reboot until %1 completes.",
   "update.cancelled": "Update cancelled",
-  "update.needsFreeSpace": "You need at least %1 GiB free to safely update Omarchy.",
+  "update.insufficientRootSpace": "Update stopped before installing packages. There is %1 GiB free on / and the update needs %2 GiB. Free at least another %3 GiB on /, then run omarchy update again.",
   "update.alreadyRunning": "An Omarchy update is already running.",
   "update.pruneCache": "Prune package cache",
   "update.pruneFailed": "Could not prune the package cache.",
