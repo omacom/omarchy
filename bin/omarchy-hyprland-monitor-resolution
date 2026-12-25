@@ -88,7 +88,10 @@ old_scale=$(jq -r '.scale' <<<"$monitor_info")
 old_size=$(jq -r '"\(.width)x\(.height)"' <<<"$monitor_info")
 scale=$(clean_scale "$old_scale" "${size%x*}" "${size#*x}")
 
-omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "$mode"
+# The display panel previews the mode and layout before the user keeps them.
+if [[ ${OMARCHY_MONITOR_PREVIEW:-0} != 1 ]]; then
+  omarchy-hyprland-monitor-persist "$active_monitor" "$scale" "$mode"
+fi
 
 # Beside other monitors it keeps its place, and the layout applies the new mode
 # in the same step as closing up around its new size, so the two never overlap.

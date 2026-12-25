@@ -122,6 +122,10 @@ for arg in "$@"; do
 done
 
 hyprctl eval "$expr" >/dev/null
+apply_status=$?
+if [[ ${OMARCHY_MONITOR_PREVIEW:-0} == 1 ]]; then
+  exit "$apply_status"
+fi
 
 for i in "${!names[@]}"; do
   # The resized monitor saves the scale it was given, not one read back from
