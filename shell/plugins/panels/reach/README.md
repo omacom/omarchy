@@ -28,7 +28,7 @@ From a script: `omarchy-shell omarchy.reach place <machine> left|right` and `oma
 ## Requirements
 
 - `reach` on `PATH`, with its `reach.service` user unit
-- Circle, with your machines in one network, for Reach to find them
+- Your machines in one Circle (`omarchy circle add`), over a tailnet, Circle Transit, or the local network, for Reach to find them
 
 ## State
 
