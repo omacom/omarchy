@@ -212,16 +212,17 @@ def read_dotenv_key(path: Path) -> str:
 
 def api_key() -> str:
   # The environment first, then the agents that keep a DeepSeek key, read
-  # only: pi and omp, opencode, and dsh's managed store with its `.env`
+  # only: opencode, where the agents panel saves it, so a newer sign-in beats
+  # a stale one in pi and omp, then dsh's managed store with its `.env`
   # fallback.
   env_key = str(os.environ.get("DEEPSEEK_API_KEY", "")).strip()
   if env_key:
     return env_key
   for read in (
-    lambda: read_json_key(pi_agent_dir() / "auth.json", "deepseek"),
-    lambda: read_json_key(Path.home() / ".omp" / "agent" / "auth.json", "deepseek"),
     lambda: opencode_credential_key("deepseek"),
     lambda: read_json_key(data_home() / "opencode" / "auth.json", "deepseek"),
+    lambda: read_json_key(pi_agent_dir() / "auth.json", "deepseek"),
+    lambda: read_json_key(Path.home() / ".omp" / "agent" / "auth.json", "deepseek"),
     lambda: read_dsh_credentials_key(dsh_home() / ".credentials.yaml"),
     lambda: read_dotenv_key(dsh_home() / ".env"),
   ):
