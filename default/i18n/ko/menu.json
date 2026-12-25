@@ -1224,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1242,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1350,7 +1350,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1365,19 @@
     "title": "제거"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1441,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "독 숨기기"
-  },
-  "install.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "게임 도구",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "독"
@@ -1529,7 +1521,7 @@
     "description": "gcr SSH 에이전트를 중지하여 SSH가 직접 설정한 에이전트를 사용하도록 하기"
   },
   "appearance.voice-effect": {
-    "label": "음성 효과"
+    "label": "Omavoice 효과"
   },
   "appearance.voice-effect.ribbons": {
     "label": "하모닉 리본"
@@ -1538,7 +1530,7 @@
     "label": "이클립스 헤일로"
   },
   "setup.default.voice": {
-    "label": "음성",
+    "label": "Omavoice",
     "title": "기본 음성"
   },
   "setup.default.voice.woman": {
@@ -1548,13 +1540,13 @@
     "label": "남성"
   },
   "setup.default.voice.install": {
-    "label": "음성 설치"
+    "label": "Omavoice 설치"
   },
   "setup.security.tpm": {
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Omavoice 브레인"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM 튜닝",
@@ -1565,5 +1557,89 @@
   },
   "remove.phone": {
     "label": "Phone"
+  },
+  "appearance.background.choose": {
+    "label": "선택"
+  },
+  "appearance.background.loops": {
+    "label": "루프",
+    "title": "배경 루프"
+  },
+  "appearance.background.loops.on": {
+    "label": "켬"
+  },
+  "appearance.background.loops.off": {
+    "label": "끔"
+  },
+  "appearance.background.loops.auto": {
+    "label": "자동"
+  },
+  "appearance.background.intros": {
+    "label": "인트로",
+    "title": "배경 인트로"
+  },
+  "appearance.background.intros.on": {
+    "label": "켬"
+  },
+  "appearance.background.intros.off": {
+    "label": "끔"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "미디어"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "미디어",
+    "title": "제거"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "커서"
+  },
+  "install.style.cursors": {
+    "label": "커서"
+  },
+  "remove.cursors": {
+    "label": "커서"
   }
 }

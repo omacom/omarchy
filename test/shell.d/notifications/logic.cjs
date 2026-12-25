@@ -266,6 +266,22 @@ for (const body of ['Your verification code is 938271', 'Your code is 938 271', 
   same(Icons.candidates(snap({ appName: 'notify-send', appIcon: 'dialog-information', summary: 'Hi' })).themed, ['dialog-information'])
   assert.equal(Icons.slug('  Google Chrome!! '), 'google-chrome')
   assert.equal(Icons.slug('../../etc/passwd'), 'etc-passwd')
+  // Fall back to exact case-insensitive desktop entry Name= matching for apps
+  // like Claude and Codex whose Name differs from desktop ID and WM_CLASS.
+  const entries = [
+    { name: 'No Icon', icon: '' },
+    { name: 'Claude', icon: 'claude-desktop' },
+    { name: 'Codex', icon: 'omarchy-agent-codex' },
+    { name: 'Claude Code', icon: 'omarchy-agent-claude' }
+  ]
+  assert.equal(Icons.entryByName(entries, 'Claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'claude').icon, 'claude-desktop')
+  assert.equal(Icons.entryByName(entries, 'Codex').icon, 'omarchy-agent-codex')
+  assert.equal(Icons.entryByName(entries, 'Claude Code').icon, 'omarchy-agent-claude')
+  assert.equal(Icons.entryByName(entries, 'No Icon'), null)
+  assert.equal(Icons.entryByName(entries, 'Missing'), null)
+  assert.equal(Icons.entryByName(entries, ''), null)
+  assert.equal(Icons.entryByName(null, 'Claude'), null)
   // One-colour icons go by their freedesktop name, as a theme name or a file.
   for (const mono of ['image://icon/audio-volume-high-symbolic', 'file:///usr/share/icons/Adwaita/symbolic/apps/x.svg',
                       'file:///icons/signal-symbolic.svg', 'image://icon/x-symbolic?fallback=y'])

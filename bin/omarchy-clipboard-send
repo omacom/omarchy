@@ -30,6 +30,10 @@ case "${1:-}" in
 esac
 [[ -s $payload ]] || fail
 
+if omarchy-cmd-missing tailscale; then
+  fail "$(omarchy-i18n tailscale.notInstalled)"
+fi
+
 if ! targets=$(tailscale file cp --targets 2>&1); then
   fail "$targets"
 fi
@@ -66,6 +70,9 @@ for i in "${!devices[@]}"; do
       omarchy-notification-send -g 󰒊 "$(omarchy-i18n clipboard.sent)" "$selection"
       exit 0
     else
+      if omarchy-cmd-missing tailscale; then
+        fail "$(omarchy-i18n tailscale.notInstalled)"
+      fi
       fail "$error"
     fi
   fi

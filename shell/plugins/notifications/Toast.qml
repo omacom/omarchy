@@ -329,12 +329,12 @@ Item {
           return ""
         }
         readonly property var sources: {
-          var appsRevision = DesktopEntries.applications.values.length
+          var apps = DesktopEntries.applications.values || []
           var want = Icons.candidates(card.row)
           var found = [sent,
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
-              var entry = DesktopEntries.heuristicLookup(name)
+              var entry = DesktopEntries.heuristicLookup(name) || Icons.entryByName(apps, name)
               return entry ? thumb.entryIcon(entry.icon) : ""
             })]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })

@@ -21,7 +21,8 @@ def machine(agy_script=None, expiry=None):
   sandbox()
   stub = home() / "bin" / "secret-tool"
   stub.parent.mkdir(parents=True, exist_ok=True)
-  stub.write_text('#!/bin/bash\n/usr/bin/cat "$HOME/keyring.json" 2>/dev/null\n')
+  # An entry of its own for a username when the test writes one.
+  stub.write_text('#!/bin/bash\nf="$HOME/keyring-$5.json"\n[[ -e $f ]] || f="$HOME/keyring.json"\n/usr/bin/cat "$f" 2>/dev/null\n')
   stub.chmod(0o755)
   if agy_script is not None:
     agy_bin = home() / "bin" / "agy"
@@ -63,6 +64,45 @@ record, http = agy({})
 expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zero direct HTTP calls",
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
+
+# agy 1.6 keeps a second entry for the same account, with its own tokens and
+# the plan: the one that lasts longer is read, as switching reads it.
+unified = home() / "keyring-antigravity-unified.json"
+newer = {
+  "auth_method": "consumer", "id_token_email": "me@example.com", "tier_display_name": "Google AI Ultra", "unified": True,
+  "token": {"access_token": "token-unified", "refresh_token": "refresh-unified", "expiry": iso_in(7200)},
+}
+write_json(unified, newer)
+record, http = agy({})
+expect("of agy's two keyring entries, the one that lasts longer names the plan",
+       (record["accountName"], record["tierLabel"]), ("me@example.com", "Ultra"), record)
+
+fallback = home() / ".gemini/antigravity-cli/antigravity-oauth-token"
+fallback.parent.mkdir(parents=True)
+write_json(fallback, newer)
+write_json(unified, {**newer, "id_token_email": "other@example.com"})
+record, http = agy({})
+expect("conflicting keyring entries do not make the fallback file the active account",
+       (record["ready"], record.get("accountName")), (False, None), record)
+fallback.unlink()
+
+original = home() / "keyring.json"
+original.rename(home() / "keyring.away")
+write_json(original, {"token": {"refresh_token": "legacy", "access_token": "old", "expiry": iso_in(3600)}})
+write_json(unified, {"tier_display_name": "Google AI Ultra",
+                     "token": {"refresh_token": "legacy", "access_token": "new", "expiry": iso_in(7200)}})
+record, http = agy({})
+expect("old entries with the same refresh token are ranked together even after access tokens change",
+       (record["ready"], record["tierLabel"]), (True, "Ultra"), record)
+(home() / "keyring.away").replace(original)
+unified.unlink()
+
+# With no sign-in in the keyring or either of agy's files, Gemini is signed
+# out, not a sign-in made of nothing.
+(home() / "keyring.json").rename(home() / "keyring.away")
+record, http = agy({})
+expect("no sign-in anywhere leaves Gemini signed out", record["ready"], False, record)
+(home() / "keyring.away").rename(home() / "keyring.json")
 
 # An auth failure from agy CLI keeps cached limits stale, with nothing to fall
 # back on: no token is ever sent to Google but by agy itself.

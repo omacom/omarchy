@@ -1224,7 +1224,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1245,19 +1245,19 @@
     "title": "Gỡ bỏ"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1296,25 +1296,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1410,7 +1410,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "system.snapshots": {
     "label": "Bản chụp"
@@ -1441,14 +1441,6 @@
   },
   "appearance.dock.visibility.hidden": {
     "label": "Ẩn Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
   },
   "update.config.dock": {
     "label": "Dock"
@@ -1529,7 +1521,7 @@
     "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
   },
   "appearance.voice-effect": {
-    "label": "Hiệu ứng giọng nói"
+    "label": "Hiệu ứng Omavoice"
   },
   "appearance.voice-effect.ribbons": {
     "label": "Dải sóng hài"
@@ -1538,7 +1530,7 @@
     "label": "Hào quang nhật thực"
   },
   "setup.default.voice": {
-    "label": "Giọng nói",
+    "label": "Omavoice",
     "title": "Giọng mặc định"
   },
   "setup.default.voice.woman": {
@@ -1551,10 +1543,10 @@
     "label": "TPM"
   },
   "setup.default.voice-brain": {
-    "label": "Voice Brain"
+    "label": "Bộ não Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Cài đặt giọng nói"
+    "label": "Cài đặt Omavoice"
   },
   "update.hardware.ram-tuning": {
     "label": "Tinh chỉnh RAM",
@@ -1565,5 +1557,89 @@
   },
   "remove.phone": {
     "label": "Điện thoại"
+  },
+  "appearance.background.choose": {
+    "label": "Chọn"
+  },
+  "appearance.background.loops": {
+    "label": "Lặp lại",
+    "title": "Nền lặp lại"
+  },
+  "appearance.background.loops.on": {
+    "label": "Bật"
+  },
+  "appearance.background.loops.off": {
+    "label": "Tắt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Tự động"
+  },
+  "appearance.background.intros": {
+    "label": "Mở đầu",
+    "title": "Nền mở đầu"
+  },
+  "appearance.background.intros.on": {
+    "label": "Bật"
+  },
+  "appearance.background.intros.off": {
+    "label": "Tắt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Đa phương tiện"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Đa phương tiện",
+    "title": "Gỡ bỏ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Con trỏ"
+  },
+  "install.style.cursors": {
+    "label": "Con trỏ"
+  },
+  "remove.cursors": {
+    "label": "Con trỏ"
   }
 }

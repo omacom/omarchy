@@ -74,18 +74,32 @@ per local coding model added.
   starter tiles do with the default. They fold back when the line is left.
 - **Balance** — prepaid agents show a credit ledger instead of limits: a
   meter that fills as the funded credit is spent, and the remaining credit.
-- **Terminal button** — at the end of a line, it opens the harness made for
-  that subscription, switching to an account first when it isn't the one in
-  use. Pay-as-you-go providers have none of their own, so theirs opens
-  OpenCode, where their key is saved, through `omarchy agent --provider`,
-  always on one of that provider's models: the one OpenCode last used there,
-  so a switch made in a session sticks, else the one the section's record has
-  used most, else the first OpenCode lists.
-- **Desktop app** — on the line in use, a monitor icon beside the terminal
-  button opens the subscription's desktop app when it's installed (Claude,
-  ChatGPT for Codex, Grok Bot, Antigravity, Cursor, Hermes, OpenCode),
-  focusing its window when one is already open. The app keeps its own
-  sign-in.
+- **Terminal and desktop app buttons** — at the end of a line, the panel shows
+  whichever launch mode that account used last, saved per account in
+  `~/.local/state/omarchy/agents/launch-modes.json` and defaulting to GUI on
+  new setups and newly added accounts; the other mode reveals beside it when
+  the line is hovered or focused. Interactive default-agent launches
+  (`Super + Shift + Ctrl + A`, bar right-click, dock `Agent`, sign-in ready
+  notifications, and Make tasks for themes, plugins, and apps) follow the
+  active account's preference, while the Quake console, `--inline`, and
+  terminal `omarchy agent prompt` launches stay in a terminal. The monitor
+  button opens each subscription's desktop app (Claude, ChatGPT for Codex,
+  Antigravity, Grok Bot, Cursor, Hermes, OpenCode), passing Make prompts via
+  deep link (`claude://code/new`, `codex://threads/new`, `antigravity://open`)
+  pre-filled in the composer. The terminal button opens the harness made for
+  that subscription, switching to an account first when it isn't the one in use
+  (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
+  the model last used there, else most used, else first listed). Claude,
+  ChatGPT, and Antigravity install passwordlessly alongside the CLI under the
+  panel's setup progress bar on first sign-in (outside China) — and on demand
+  with live on-screen display progress if ever missing when clicked; the rest
+  appear once installed. With several
+  accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
+  profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
+  (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side
+  without ever overwriting `~/.config/Claude` or `~/.config/Codex`, while
+  Antigravity reads the seated keyring entry and restarts cleanly onto the
+  chosen account when already open on another.
 - **Spend** — pay-as-you-go agents show what the account spent in the last
   30 days, a bar a day, or, against a monthly cap when there is one, this
   month's spend as a meter. Hovering a bar lights it up and names its day,
@@ -265,7 +279,7 @@ The collector asks the client's own key endpoint for the subscription's session 
 
 ### Gemini
 
-The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. agy keeps one sign-in per machine, in the Secret Service keyring under service `gemini` (username `antigravity`, or `antigravity-unified` in newer releases), or in `~/.gemini/antigravity-cli/antigravity-oauth-token` without one. Limits come only from `agy -p /usage --output-format json`, so the official CLI handles auth, token refresh, and Google's API itself: Antigravity's terms keep its sign-in inside the Antigravity runtime, so the collector never sends a token anywhere and never reads omp's, pi's, or opencode's Antigravity sign-ins. agy doesn't report the plan, so the line shows one only when the sign-in names its tier. Each Google account keeps its own last answer, so another account's limits never stand in.
+The panel names the section for the subscription, Gemini; Antigravity is the harness that codes on it. The record's id is `agy`, the name the default agent knows it by. agy keeps one sign-in per machine, in the Secret Service keyring under service `gemini` (username `antigravity`, or `antigravity-unified` in newer releases), or in `~/.gemini/antigravity-cli/antigravity-oauth-token` or `antigravity-oauth-token-unified` without one. Limits come only from `agy -p /usage --output-format json`, so the official CLI handles auth, token refresh, and Google's API itself: Antigravity's terms keep its sign-in inside the Antigravity runtime, so the collector never sends a token anywhere and never reads omp's, pi's, or opencode's Antigravity sign-ins. agy doesn't report the plan, so the line shows one only when the sign-in names its tier. Each Google account keeps its own last answer, so another account's limits never stand in.
 
 Several Gemini accounts work as Claude's do, seated: the account in use has its sign-in where agy looks, and every other waits in its own home under `accounts/agy/<id>/`, laid out as a `HOME`. An added account signs in with `HOME` set to that home and the session bus disabled, so agy writes its sign-in to a file there and never touches the seated one. Each is probed the same way, from a scratch copy. Switching moves sign-ins in and out of the keyring and agy's file. A running agy read its sign-in when it started and keeps that account until it's restarted; when its token runs out it renews it in memory and never writes it over the sign-in that replaced it.
 

@@ -128,12 +128,6 @@ Stop the take and it opens right away in a built-in editor. Double-click a clip 
 
 You start Monologue via the Omarchy menu (`Super + Space`).
 
-### Pinta
-
-[Pinta](https://www.pinta-project.com/) is a basic image editing tool that's great for cropping, resizing, and other basic manipulations. Just don't expect a Photoshop alternative. But it's still got a Magic Wand and layers!
-
-You start Pinta via the Omarchy menu (`Super + Space`).
-
 ### Fantasi
 
 [Fantasi](https://github.com/omacom/fantasi) makes pictures, video clips, and songs on your own machine with Omarchy's [local models](32-ai.md#local-models). Describe a picture and watch it appear, then change it by saying what should change.
