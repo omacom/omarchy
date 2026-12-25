@@ -94,9 +94,9 @@ elif [[ $agent == "pi" || $agent == "local" ]]; then
   agent_install() { true; }
 else
   agent_present() { omarchy-install-ai-cli --check "$agent"; }
-  # The installer refuses claude on a CPU without AVX2 (and any packaged
-  # agent below its SSE4.2/POPCNT floor), so every caller of it (menu,
-  # --select, account sign-in) gets the same gate.
+  # omarchy-agent-cpu-supported refuses claude on a CPU without AVX2 (and
+  # any packaged agent below its SSE4.2/POPCNT floor), so every caller of the
+  # installer (menu, --select, account sign-in) gets the same gate.
   agent_install() { omarchy-install-ai-cli "$agent"; }
 fi
 

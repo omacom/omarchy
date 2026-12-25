@@ -7,6 +7,12 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# The CPU gate reads the host CPU unless given a fixture. Pin one with SSE4.2
+# and POPCNT but no AVX2, so these cases hold on any architecture.
+cpuinfo="$test_tmp/cpuinfo"
+printf 'flags\t\t: sse sse2 sse3 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 abm xsave\n' >"$cpuinfo"
+export OMARCHY_CPUINFO_PATH="$cpuinfo"
+
 mock_bin="$test_tmp/bin"
 fake_bin="$test_tmp/fake"
 mkdir -p "$mock_bin" "$fake_bin" "$test_tmp/home"
@@ -37,6 +43,12 @@ chmod +x "$mock_bin"/*
 # provide grep so the --check silence assertion holds. After the chmod above,
 # so the glob does not try to chmod the real /usr/bin/grep it points at.
 ln -s "$(command -v grep)" "$mock_bin/grep"
+# omarchy-agent-cpu-supported asks omarchy-hw-x86 (uname) and reads the CPU
+# flags with awk; the hermetic PATH omits them too. uname answers x86_64 so the
+# test does not depend on the machine running it.
+printf '#!/bin/bash\necho x86_64\n' >"$mock_bin/uname"
+chmod +x "$mock_bin/uname"
+ln -s "$(command -v awk)" "$mock_bin/awk"
 
 export HOME="$test_tmp/home"
 # installed() runs type -P, and a claude/codex on this machine would take the
