@@ -101,59 +101,30 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
-# The kernel's thresholds are the limit the battery actually stops at, so they
-# win. UPower's can be the udev hwdb's generic 75-80% default rather than the
-# limit in force, and stand in only when sysfs has none and UPower says the
-# limit is on. Read them from the battery UPower resolved rather than a BAT*
-# glob, which misses every battery with another name.
-threshold_start=""
-threshold_end=""
-own_limit=false
-if [[ -n $sysfs_threshold_end ]]; then
-  own_limit=true
-  threshold_end=$sysfs_threshold_end
-  threshold_start=$sysfs_threshold_start
-  # Where the driver offers a Custom charge type (Dell), the thresholds are the
-  # Custom mode's settings and hold no limit while another mode is active.
-  if [[ -r $battery_path/charge_types ]]; then
-    { charge_types=$(<"$battery_path/charge_types"); } 2>/dev/null || charge_types=""
-    if [[ $charge_types == *Custom* && $charge_types != *"[Custom]"* ]]; then
-      threshold_start=""
-      threshold_end=""
-    fi
+# Use only the selected battery. UPower can show a 75-80% preset even when
+# disabled, and a BAT* scan can pick up another battery's limit.
+threshold_start=$sysfs_threshold_start
+threshold_end=$sysfs_threshold_end
+if [[ -z $threshold_end ]]; then
+  if [[ $upower_threshold_enabled == "yes" ]]; then
+    threshold_start=$upower_threshold_start
+    threshold_end=$upower_threshold_end
   fi
-elif [[ $upower_threshold_enabled == "yes" ]]; then
-  own_limit=true
-  threshold_end=$upower_threshold_end
-  threshold_start=$upower_threshold_start
-fi
-
-# An end threshold of 100 (or 0 on some firmware) means no limit is set, and a
-# start of 0 means charging resumes at any level, so there is no start to show.
-clear_unset_limit() {
-  if [[ -n $threshold_end ]] && (( threshold_end <= 0 || threshold_end >= 100 )); then
-    threshold_start=""
+elif [[ -r $battery_path/charge_types ]]; then
+  # Dell keeps the Custom thresholds in sysfs while other modes ignore them.
+  { charge_types=$(<"$battery_path/charge_types"); } 2>/dev/null || charge_types=""
+  if [[ $charge_types == *"Custom"* && $charge_types != *"[Custom]"* ]]; then
     threshold_end=""
   fi
-  if [[ -z $threshold_end || -z $threshold_start ]] || (( threshold_start <= 0 || threshold_start >= threshold_end )); then
-    threshold_start=""
-  fi
-}
-
-clear_unset_limit
-# Fall back to a BAT* glob only when UPower did not resolve a sysfs battery
-# directory; a known battery with no limit never borrows another battery's.
-if [[ $own_limit == "false" && ( -z $native_path || ! -d $battery_path ) ]]; then
-  fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
-  if [[ $fallback_end =~ ^[0-9]+$ ]]; then
-    threshold_end=$fallback_end
-    fallback_start=$(cat "$power_supply_path"/BAT*/charge_control_start_threshold 2>/dev/null | head -1)
-    [[ $fallback_start =~ ^[0-9]+$ ]] && threshold_start=$fallback_start
-    clear_unset_limit
-  fi
 fi
 
-# The time to full counts to this battery's own limit, never another one's.
+# A start of zero means charging can resume at any level.
+if [[ -z $threshold_end ]] || (( threshold_end <= 0 || threshold_end >= 100 )); then
+  threshold_end=""
+  threshold_start=""
+elif [[ -z $threshold_start ]] || (( threshold_start <= 0 || threshold_start >= threshold_end )); then
+  threshold_start=""
+fi
 charge_limit=${threshold_end:-100}
 
 # Time left is the energy left over the draw shown beside it, so the two always
@@ -276,8 +247,14 @@ if [[ $shell_output == "true" ]]; then
       limit_state="once"
     fi
 
-    limit_end=$upower_threshold_end
-    [[ -n $limit_end ]] || limit_end=$threshold_end
+    # Show the active limit, keeping the UPower preset for the off button.
+    if [[ -n $threshold_end ]]; then
+      limit_start=$threshold_start
+      limit_end=$threshold_end
+    else
+      limit_start=$upower_threshold_start
+      limit_end=$upower_threshold_end
+    fi
     if [[ -z $limit_end && $limit_mode == "threshold" ]]; then
       limit_end=80
     fi
@@ -285,7 +262,7 @@ if [[ $shell_output == "true" ]]; then
     printf 'limit_state\t%s\n' "$limit_state"
     printf 'limit_mode\t%s\n' "$limit_mode"
     [[ -n $limit_end ]] && printf 'limit_end\t%s\n' "$limit_end"
-    [[ -n $upower_threshold_start ]] && printf 'limit_start\t%s\n' "$upower_threshold_start"
+    [[ -n $limit_start ]] && printf 'limit_start\t%s\n' "$limit_start"
   fi
 
   # Last sleep drain telemetry written by /usr/lib/systemd/system-sleep/omarchy-sleep-stats.

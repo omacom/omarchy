@@ -146,6 +146,10 @@ printf '90\n' >"$hold_dir/power/BAT0/charge_control_end_threshold"
 sysfs_limit_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1h 15m' <<<"$sysfs_limit_output" >/dev/null || fail "time to full counts to the sysfs charge limit" "$sysfs_limit_output"
 grep -Fx $'threshold\t90%' <<<"$sysfs_limit_output" >/dev/null || fail "the sysfs charge limit is the one reported" "$sysfs_limit_output"
+grep -Fx $'limit_end\t90' <<<"$sysfs_limit_output" >/dev/null || fail "the panel marks the active end threshold" "$sysfs_limit_output"
+if grep -q '^limit_start' <<<"$sysfs_limit_output"; then
+  fail "an end-only limit has no preset start" "$sysfs_limit_output"
+fi
 
 # Dell's thresholds hold only in Custom mode; in Standard they aren't the limit.
 printf '50\n' >"$hold_dir/power/BAT0/charge_control_start_threshold"
@@ -158,6 +162,7 @@ fi
 printf 'Trickle Fast Standard Adaptive [Custom] Long_Life\n' >"$hold_dir/power/BAT0/charge_types"
 custom_mode_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'threshold\t50-90%' <<<"$custom_mode_output" >/dev/null || fail "Dell Custom mode reports its thresholds" "$custom_mode_output"
+grep -Fx $'limit_start\t50' <<<"$custom_mode_output" >/dev/null || fail "the panel reports the active start threshold" "$custom_mode_output"
 rm "$hold_dir/power/BAT0/charge_types"
 
 # A start of 0 is no start, so an end-only ThinkPad limit doesn't read 0-80%.
@@ -247,6 +252,10 @@ danish_output=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_P
 danish_time=$(OMARCHY_LANGUAGE_FILE="$tmp_dir/language" OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'time\t1 t 30 min' <<<"$danish_time" >/dev/null || fail "battery status durations follow the Omarchy language" "$danish_time"
 pass "battery status reads in the Omarchy language"
+
+sed -i 's/native-path:          BAT0/native-path:          BAT2/; s/energy-rate:          0.1 W/energy-rate:          27.8 W/' "$hold_dir/bin/upower"
+missing_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'time\t1h 30m' <<<"$missing_output" >/dev/null || fail "an unresolved battery ignores another battery's limit" "$missing_output"
 
 # A full battery says so, with no time to count and no 0W draw.
 cat >"$hold_dir/bin/upower" <<'STUB'
