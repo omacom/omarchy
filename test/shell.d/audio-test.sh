@@ -163,6 +163,15 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(set(1.03, sink, 0.98), 1, 'ordinary panel raises still stop at 100%')
 }
 {
+  const body = panel.match(/function adjustVolume\(delta\) \{([\s\S]*?)\n  \}/)[1]
+  const stream = { audio: { volume: 1.7 } }
+  const adjust = new Function('delta', 'focusSection', 'selectedIndex', 'displayAudioStreams', 'nodeFor', 'setOutputVolume', 'setInputVolume', 'outputVolume', 'inputVolume', body)
+  adjust(0.05, 'streams', 0, ['s1'], () => stream, () => {}, () => {}, 1, 1)
+  assertEqual(stream.audio.volume, 1.7, 'raising a boosted stream leaves it alone')
+  adjust(-0.05, 'streams', 0, ['s1'], () => stream, () => {}, () => {}, 1, 1)
+  assertEqual(Math.round(stream.audio.volume * 100), 165, 'lowering a boosted stream takes one step')
+}
+{
   const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }
