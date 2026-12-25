@@ -394,6 +394,94 @@ HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewar
 [[ ! -e $prewarm_log ]] || fail "a wrapper standing in for the browser is not kept running" "$(cat "$prewarm_log")"
 pass "only the browser itself, not a wrapper in its place, is kept running hidden"
 
+# Point the executable checks at fixtures while exercising the full entry point.
+prewarm_runner="$test_tmp/omarchy-launch-browser-prewarm"
+sed -e "s#/usr/bin/#$mock_bin/#g" -e "s#/etc/#$test_tmp/etc/#g" \
+  "$ROOT/bin/omarchy-launch-browser-prewarm" >"$prewarm_runner"
+run_prewarm() {
+  rm -f "$prewarm_log"
+  env -u CHROME_USER_DATA_DIR -u CHROME_CONFIG_HOME -u CHROME_USER_FLAGS \
+    -u CHROMIUM_USER_FLAGS -u EDGE_USER_FLAGS \
+    HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_PREWARM="$prewarm_log" \
+    "$@" bash "$prewarm_runner"
+}
+
+for browser_profile in chromium:chromium google-chrome-stable:google-chrome brave:BraveSoftware/Brave-Browser \
+  brave-origin:BraveSoftware/Brave-Origin microsoft-edge-stable:microsoft-edge; do
+  browser_command=${browser_profile%%:*}
+  profile="$XDG_CONFIG_HOME/${browser_profile#*:}"
+  if [[ $browser_command != "chromium" ]]; then
+    cp "$mock_bin/chromium" "$mock_bin/$browser_command"
+  fi
+  printf '[Desktop Entry]\nExec=%s %%U\n' "$browser_command" >"$XDG_DATA_HOME/applications/prewarm.desktop"
+  printf '[Default Applications]\nx-scheme-handler/http=prewarm.desktop\n' >"$XDG_CONFIG_HOME/mimeapps.list"
+  mkdir -p "$profile/Default" "$profile/Profile 1" "$profile/Profile 2"
+  cat >"$profile/Default/Preferences" <<'EOF'
+{"browser":{"clear_data":{"browsing_history":true,"cache_on_exit":false}}}
+EOF
+  printf '{' >"$profile/Profile 1/Preferences"
+  for setting in '"browsing_history_on_exit":true' '"clear_on_exit":["browsing_history","cache"]' \
+    '"clear_on_exit_pending":true'; do
+    printf '{"browser":{"clear_data":{%s}}}\n' "$setting" >"$profile/Profile 2/Preferences"
+    run_prewarm
+    [[ ! -e $prewarm_log ]] || fail "$browser_command is prewarmed with $setting"
+  done
+  cat >"$profile/Profile 2/Preferences" <<'EOF'
+{"browser":{"clear_data":{"clear_on_exit":[]}}}
+EOF
+  run_prewarm
+  grep -Fxq -- '--no-startup-window --keep-alive-for-test' "$prewarm_log" ||
+    fail "$browser_command skips prewarming for malformed preferences, unrelated keys, false on-exit values or an empty clear-on-exit list"
+done
+pass "prewarm reads clear-on-exit settings across each browser's profiles"
+
+# Session-only cookies are the same failure in a different preference:
+# Chromium stores them as content setting 4, cleared at process exit.
+for fixture in \
+  '{"profile":{"default_content_setting_values":{"cookies":4}}}' \
+  '{"profile":{"content_settings":{"exceptions":{"cookies":{"https://example.com":{"setting":4}}}}}}'; do
+  printf '%s\n' "$fixture" >"$profile/Default/Preferences"
+  run_prewarm
+  [[ ! -e $prewarm_log ]] || fail "session-only cookies are prewarmed"
+done
+printf '%s\n' '{"profile":{"default_content_setting_values":{"cookies":1}}}' >"$profile/Default/Preferences"
+run_prewarm
+[[ -e $prewarm_log ]] || fail "ordinary cookie settings skip prewarming"
+pass "prewarm skips profiles with session-only cookies"
+
+printf '[Desktop Entry]\nExec=brave %%U\n' >"$XDG_DATA_HOME/applications/prewarm.desktop"
+brave_flags="$XDG_CONFIG_HOME/brave-flags.conf"
+printf '  # --user-data-dir=/example/profile\n' >"$brave_flags"
+run_prewarm
+[[ -e $prewarm_log ]] || fail "a commented-out profile directory disables prewarming"
+printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >>"$brave_flags"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "a custom Brave data directory is prewarmed"
+rm -f "$brave_flags"
+mkdir -p "$test_tmp/etc"
+printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/brave-flags.conf"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "a custom Brave data directory from /etc is prewarmed"
+rm -f "$test_tmp/etc/brave-flags.conf"
+run_prewarm CHROME_USER_DATA_DIR="$test_tmp/custom profile"
+[[ ! -e $prewarm_log ]] || fail "a data directory from the environment is prewarmed"
+run_prewarm CHROME_CONFIG_HOME="$test_tmp/custom config"
+[[ ! -e $prewarm_log ]] || fail "a config directory from the environment is prewarmed"
+
+printf '[Desktop Entry]\nExec=chromium %%U\n' >"$XDG_DATA_HOME/applications/prewarm.desktop"
+printf '%s\n' "--user-data-dir=$test_tmp/custom profile" >"$test_tmp/etc/chromium-flags.conf"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "a custom Chromium data directory from /etc is prewarmed"
+rm -f "$test_tmp/etc/chromium-flags.conf"
+run_prewarm CHROMIUM_USER_FLAGS='--user-data-dir="/example/custom profile"'
+[[ ! -e $prewarm_log ]] || fail "a data directory supplied in Chromium's environment flags is prewarmed"
+
+printf '[Desktop Entry]\nExec=microsoft-edge-stable %%U\n' >"$XDG_DATA_HOME/applications/prewarm.desktop"
+printf '# --user-data-dir=/example/profile\n' >"$XDG_CONFIG_HOME/microsoft-edge-stable-flags.conf"
+run_prewarm
+[[ ! -e $prewarm_log ]] || fail "Edge is prewarmed despite its launcher passing comment-looking flags"
+pass "prewarm skips custom browser profile directories"
+
 # Stopping the service asks the browser to quit: the process that has left the
 # service's cgroup, which behind a vendor wrapper that doesn't pass signals on
 # is the wrapper's child. The fake cgroup.procs lists what stayed in the unit.
