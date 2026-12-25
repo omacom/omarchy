@@ -225,6 +225,11 @@ fi
 
 circle_fill_self_key
 circle_detect_self_identity "$RAW_HOST"
+if [[ -z $(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG") ]]; then
+  echo "omarchy-circle-add: this machine has no SSH key the others could accept." >&2
+  echo "Run 'omarchy security ssh key' to make one, then add it again." >&2
+  exit 1
+fi
 
 # Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
 SCANNED_HOST_KEY=$(circle_scan_host_key "$CONNECT_ADDR" "$SSH_PORT")
@@ -305,6 +310,8 @@ if [ -r "$HOME/.ssh/id_tpm.pub" ]; then
   pubkey=$(head -n1 "$HOME/.ssh/id_tpm.pub")
 elif [ -r "$HOME/.ssh/id_ed25519.pub" ]; then
   pubkey=$(head -n1 "$HOME/.ssh/id_ed25519.pub")
+elif [ -r "$HOME/.ssh/id_ed25519" ]; then
+  pubkey=$(ssh-keygen -y -P "" -f "$HOME/.ssh/id_ed25519" 2>/dev/null </dev/null)
 fi
 printf 'pubkey=%s\n' "$pubkey"
 lan_name=""
