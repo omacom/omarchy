@@ -68,7 +68,9 @@ PanelWindow {
     && Math.round(devicePixelRatio * 120) === Math.round(targetMonitor.scale * 120)
   readonly property bool strictReady: geometryReady && scaleReady
   property bool revealFallbackReady: false
-  readonly property bool contentReady: strictReady || (surfaceReady && revealFallbackReady)
+  // Qt can briefly report 1x after revealing on a scaled output. Keep the
+  // current mapping visible while its fullscreen geometry still matches.
+  readonly property bool contentReady: strictReady || (hasRevealed && geometryReady) || (surfaceReady && revealFallbackReady)
   property bool contentRevealed: false
 
   // Bounded fallback once configured so a stale monitor record or missed
