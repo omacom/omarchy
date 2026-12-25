@@ -828,6 +828,15 @@ grep -qx 'set org.gnome.desktop.interface icon-theme Adwaita' "$PI_TMPDIR/gsetti
   fail "gnome sync gives every theme the Adwaita icons"
 pass "gnome sync gives every theme the Adwaita icons"
 
+(
+  omarchy-theme-color() { return 1; }
+  export -f omarchy-theme-color
+  GSETTINGS_LOG="$PI_TMPDIR/gsettings-mode-error.log" DBUS_SESSION_BUS_ADDRESS="unix:path=$PI_TMPDIR/bus" PATH="$FAKE_BIN:$ROOT/bin:$PATH" HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-set-gnome" &&
+    fail "GNOME sync reports a failed mode lookup"
+  [[ ! -s $PI_TMPDIR/gsettings-mode-error.log ]] || fail "GNOME settings stay untouched when mode lookup fails"
+)
+pass "GNOME settings stay untouched when mode lookup fails"
+
 qt_home="$PI_TMPDIR/qt-home"
 mkdir -p "$qt_home/.local/state/omarchy/current/theme" "$qt_home/dotfiles" "$qt_home/.config/qtengine"
 jq '.theme.font.family = "Inter"' "$ROOT/config/qtengine/config.json" >"$qt_home/dotfiles/qtengine.json"
