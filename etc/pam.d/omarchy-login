@@ -8,6 +8,8 @@
 # gnome-keyring-daemon during session open (after pam_systemd) before apps start.
 # ignore=ignore on the guard: autologin calls pam_setcred with no pam_authenticate, and
 # pam_exec's PAM_IGNORE there, taken by default=1, would become the stack's result.
+# Note: auth include greetd still traverses system-auth on autologin, so locally
+# customized stacks (e.g. pam_fprintd + pam_faillock authsucc) can return PERM_DENIED.
 # The boot splash goes once pam_systemd has the user's services up, just before
 # the compositor starts (login_stops in default/splash/stop).
 auth      include                     greetd
