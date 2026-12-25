@@ -163,6 +163,18 @@
   "appearance.icons.remove": {
     "label": "Remove"
   },
+  "appearance.screensaver": {
+    "label": "Screensaver"
+  },
+  "appearance.screensaver.install": {
+    "label": "Install"
+  },
+  "appearance.screensaver.update": {
+    "label": "Update"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Remove"
+  },
   "appearance.top-bar": {
     "label": "Menu Bar"
   },

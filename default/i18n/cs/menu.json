@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Spořič obrazovky"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instalovat"
+  },
+  "appearance.screensaver.update": {
+    "label": "Aktualizovat"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Odstranit"
   }
 }

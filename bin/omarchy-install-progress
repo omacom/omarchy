@@ -11,64 +11,45 @@ The notification carries a progress bar read from pacman's output and ends as
 again, View log and Terminal. Installs queue behind one another, since pacman
 runs one transaction at a time.
 
-The command writes to a PTY, which is what makes pacman draw its progress, but
-reads /dev/null: there is nobody to answer it, so whatever needs a password has
-to ask through polkit's dialog rather than wait at a prompt nobody sees. An
-install with a question to ask belongs in a terminal.
+There is nobody to answer the command, so an install with a question to ask
+belongs in a terminal.
 """
 
 from __future__ import annotations
 
 import configparser
-import errno
 import fcntl
 import glob
 import os
-import pty
 import re
-import select
 import shlex
-import struct
+import signal
 import subprocess
 import sys
 import tempfile
-import termios
 import time
 
 GLYPH_INSTALL = "\U000f01da"
 GLYPH_DONE = "\U000f012c"
 GLYPH_FAILED = "\U000f0026"
 
-ESCAPE_RE = re.compile(r"\x1b(?:\[[0-9;?]*[A-Za-z]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
-SIZE = r"([\d.,]+)\s+([KMGT]?i?B)"
-# pacman translates its words, so only the shape of a line is read:
-#   cowsay-3.8.4-1-any   14.3 KiB  0.00 B/s --:-- [---c o o ]  73%
-#   Total (2/5)         251.6 KiB  2.67 MiB/s 00:00 [-------] 100%
-#   (1/2) installing jq                             [-------] 100%
-DOWNLOAD_RE = re.compile(rf"\s{SIZE}\s+[\d.,]+\s+[KMGT]?i?B/s\s.*?(\d+)%\s*$")
-STEP_RE = re.compile(r"^\(\s*(\d+)/(\d+)\)\s.*\]\s+(\d+)%\s*$")
-TOTAL_RE = re.compile(rf":\s+{SIZE}\s*$")
-OVERALL_RE = re.compile(r"\(\s*\d+/\d+\)")
 REDRAW_RE = re.compile(r"\]\s+(\d+)%\s*$")
-UNITS = {"B": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3, "TiB": 1024**4}
 
-# Most of the wait is the download. pacman then makes five passes over the
-# packages (keys, integrity, loading, conflicts, disk space) and installs them.
-DOWNLOAD_SHARE = 80
-CHECKS = 5
+# Where each stage starts on the bar, and how much of it it takes. Most of the wait
+# is the download. 100 is for when the command has finished.
+SCALE = {"starting": (0, 0), "downloading": (0, 80), "verifying": (80, 5), "installing": (85, 14), "finishing": (99, 0)}
 UPDATE_INTERVAL = 0.25
-
-
-def in_bytes(number: str, unit: str) -> float:
-    try:
-        return float(number.replace(",", ".")) * UNITS.get(unit, 1)
-    except ValueError:
-        return 0.0
+# Any quicker and the speed only flickers.
+SPEED_INTERVAL = 1
 
 
 def shown_size(size: float) -> tuple[str, str]:
-    value, unit = (size / UNITS["GiB"], "GiB") if size >= UNITS["GiB"] else (size / UNITS["MiB"], "MiB")
+    value, unit = (size / 1e9, "GB") if size >= 1e9 else (size / 1e6, "MB")
     return (f"{value:.0f}" if value >= 10 else f"{max(value, 0.1):.1f}"), unit
+
+
+def shown_speed(rate: float) -> str:
+    return f"{rate / 1e6:.0f}" if rate >= 1e6 else f"0.{max(int(rate / 1e5), 1)}"
 
 
 class Packages:
@@ -128,79 +109,6 @@ class Packages:
         return entry.get("Desktop Entry", "Icon", fallback="")
 
 
-class PacmanProgress:
-    """Follows pacman's output, line by line, as one figure from 0 to 100."""
-
-    def __init__(self) -> None:
-        self.percent = 0
-        self.phase = "starting"
-        self.total = 0.0
-        self.done = 0.0
-        self.multiple = False
-        self.step = -1
-        self.last_fraction = 1.0
-
-    def feed(self, line: str) -> None:
-        if match := DOWNLOAD_RE.search(line):
-            overall = bool(OVERALL_RE.search(line[: match.start()]))
-            self.multiple = self.multiple or overall
-            # With several packages only their sum counts, not each one's line.
-            if self.multiple and not overall:
-                return
-            if self.phase != "installing":
-                self.phase = "downloading"
-                self.done = in_bytes(match[1], match[2])
-                fraction = int(match[3]) / 100
-                # One package's line may come before the sum's, so it counts for
-                # its part of the total.
-                if not overall and self.total:
-                    fraction = min(fraction, self.done / self.total)
-                self.advance(fraction * DOWNLOAD_SHARE)
-        elif match := STEP_RE.match(line):
-            current, count, percent = (int(value) for value in match.groups())
-            # Each pass counts up again from nothing. An install line's own
-            # percentage is that package's, so it is spread over the count.
-            fraction = percent / 100
-            if self.step >= CHECKS or (self.step == CHECKS - 1 and fraction < self.last_fraction):
-                self.step = CHECKS
-                fraction = (max(current, 1) - 1 + fraction) / max(count, 1)
-                self.advance(DOWNLOAD_SHARE + CHECKS + fraction * (100 - DOWNLOAD_SHARE - CHECKS))
-            else:
-                if fraction < self.last_fraction:
-                    self.step += 1
-                self.advance(DOWNLOAD_SHARE + max(self.step, 0) + fraction)
-            self.last_fraction = fraction
-            self.phase = "installing"
-        elif not self.total and (match := TOTAL_RE.search(line)):
-            # The first total pacman prints is the download's, if there is one.
-            self.total = in_bytes(match[1], match[2])
-
-    def advance(self, percent: float) -> None:
-        # A second transaction in the same install does not send the bar back.
-        # 100 is for when the command has finished.
-        self.percent = max(self.percent, min(99, int(percent)))
-
-
-class LineReader:
-    """Splits terminal output into plain lines, each redraw of one included."""
-
-    def __init__(self) -> None:
-        self.pending = b""
-
-    def feed(self, data: bytes) -> list[str]:
-        *lines, self.pending = re.split(rb"[\r\n]", self.pending + data)
-        return [line for line in map(self.plain, lines) if line.strip()]
-
-    def rest(self) -> list[str]:
-        line, self.pending = self.plain(self.pending), b""
-        return [line] if line.strip() else []
-
-    @staticmethod
-    def plain(line: bytes) -> str:
-        text = ESCAPE_RE.sub("", line.decode("utf-8", errors="replace"))
-        return "".join(char for char in text if char == "\t" or char.isprintable()).rstrip()
-
-
 def tr(key: str, *args: str) -> str:
     result = subprocess.run(["omarchy-i18n", key, *args], capture_output=True, text=True)
     return result.stdout.strip() or key
@@ -233,6 +141,12 @@ class Toast:
             self.id = shown
             self.server = notification_server()
 
+    # The shell leaves a card up when its sender withdraws it, so it's asked to
+    # dismiss this one.
+    def close(self) -> None:
+        if self.id and self.server and notification_server() == self.server:
+            subprocess.run(["omarchy-shell", "-q", "notifications", "dismissId", self.id])
+
 
 def state_dir() -> str:
     base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
@@ -243,91 +157,69 @@ def state_dir() -> str:
 
 def run(command: list[str], toast: Toast, title: str, log, note_path: str) -> tuple[int, str]:
     """Runs the command, following it in the toast. Returns its status and last words."""
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
-    env = {**os.environ, "OMARCHY_INSTALL_NOTE": note_path}
-    try:
-        child = subprocess.Popen(
-            command, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave, start_new_session=True, env=env
-        )
-    except OSError as exc:
-        os.close(master)
-        os.close(slave)
-        print(exc, file=log)
-        return 127, str(exc)
-    os.close(slave)
-    os.set_blocking(master, False)
+    # Not at the top: an install over SSH may have no OMARCHY_PATH, and doesn't get here.
+    sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
+    from pacman_progress import PacmanProgress, follow
 
     texts = {
         "starting": tr("install.starting"),
         "downloading": tr("install.downloading"),
+        "verifying": tr("install.unpacking"),
         "installing": tr("install.unpacking"),
+        "finishing": tr("install.unpacking"),
     }
-    progress, reader = PacmanProgress(), LineReader()
+    progress = PacmanProgress()
     shown: tuple[int, str] | None = None
-    updated = 0.0
+    updated = timed = rate = 0.0
     error = last = ""
 
-    def take(lines: list[str]) -> None:
+    def on_line(line: str) -> None:
         nonlocal error, last
-        for line in lines:
-            progress.feed(line)
-            redraw = REDRAW_RE.search(line)
-            if redraw and redraw[1] != "100":
-                continue
-            print(line, file=log, flush=True)
-            if not redraw:
-                last = line
-                if line.lower().startswith("error"):
-                    error = line
+        progress.feed(line)
+        redraw = REDRAW_RE.search(line)
+        if redraw and redraw[1] != "100":
+            return
+        print(line, file=log, flush=True)
+        if not redraw:
+            last = line
+            if line.lower().startswith("error"):
+                error = line
 
-    def body() -> str:
-        # The bar says how far; the text says how much.
-        if progress.phase == "downloading" and progress.total:
-            return tr("install.downloadingSize", *shown_size(progress.total))
-        return texts[progress.phase]
+    def update() -> float | None:
+        nonlocal shown, updated, timed, rate
+        # The bar says how far; the text says how much, and how fast.
+        body = texts[progress.stage]
+        if progress.stage == "downloading" and progress.total:
+            if not rate or time.monotonic() - timed >= SPEED_INTERVAL:
+                rate, timed = progress.rate, time.monotonic()
+            size = shown_size(progress.total)
+            body = tr("install.downloadingSpeed", *size, shown_speed(rate)) if rate else tr("install.downloadingSize", *size)
+        state = (progress.percent(SCALE), body)
+        if state == shown:
+            return None
+        if (wait := updated + UPDATE_INTERVAL - time.monotonic()) > 0:
+            return wait
+        toast.show("--sticky", "--transient", "-g", GLYPH_INSTALL, "--progress", str(state[0]), title, "--body-text", body)
+        shown, updated = state, time.monotonic()
+        return None
 
-    # The command's end is what ends this, not its output's: an app it opened
-    # may hold the PTY for as long as it runs.
-    pidfd = os.pidfd_open(child.pid)
-    poller = select.poll()
-    poller.register(master, select.POLLIN)
-    poller.register(pidfd, select.POLLIN)
-    reading = finished = False
-    while not finished:
-        due = shown != (progress.percent, progress.phase)
-        wait = max(0.0, updated + UPDATE_INTERVAL - time.monotonic()) if due else None
-        ready = dict(poller.poll(None if wait is None else wait * 1000))
-        finished = pidfd in ready
-        reading = master in ready or finished
-        while reading:
-            try:
-                data = os.read(master, 65536)
-            except BlockingIOError:
-                break
-            except OSError as exc:
-                if exc.errno != errno.EIO:
-                    raise
-                data = b""
-            if not data:
-                if master in ready:
-                    poller.unregister(master)
-                break
-            take(reader.feed(data))
-        state = (progress.percent, progress.phase)
-        if not finished and shown != state and time.monotonic() - updated >= UPDATE_INTERVAL:
-            toast.show("--sticky", "--transient", "-g", GLYPH_INSTALL, "--progress", str(state[0]), title, "--body-text", body())
-            shown, updated = state, time.monotonic()
-    take(reader.rest())
-    os.close(pidfd)
-    os.close(master)
-    return child.wait(), error or last
+    try:
+        status = follow(command, on_line, update, {**os.environ, "OMARCHY_INSTALL_NOTE": note_path})
+    except OSError as exc:
+        print(exc, file=log)
+        return 127, str(exc)
+    return status, error or last
 
 
 def main() -> int:
     args = sys.argv[1:]
     foreground = args[:1] == ["--foreground"]
     if foreground:
+        args = args[1:]
+    # For a caller that goes on from here and says itself when all is ready.
+    # Try again is on its own, so that one does say so.
+    quiet = args[:1] == ["--quiet"]
+    if quiet:
         args = args[1:]
     original = list(args)
     desktop_id = ""
@@ -358,6 +250,12 @@ def main() -> int:
     title = tr("install.title", name)
     toast = Toast()
 
+    def cancel(*_) -> None:
+        toast.close()
+        sys.exit(130)
+
+    signal.signal(signal.SIGTERM, cancel)
+
     # Held until exit, then dropped by the kernel however this ends.
     lock = open(os.path.join(state_dir(), ".lock"), "w")
     try:
@@ -376,6 +274,9 @@ def main() -> int:
 
     if status == 0:
         os.remove(log_path)
+        if quiet:
+            toast.close()
+            return 0
         size = packages.size()
         body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
         icon = packages.desktop_icon(desktop_id) if desktop_id else ""
