@@ -236,6 +236,14 @@ load
   fail "the first action is the click command" "$(hint_value omarchy-exec-argv)"
 pass "notification wrapper builds --action buttons with --with data, the first as the click"
 
+if send "Saved" --action Edit --with file.png 2>/dev/null; then
+  fail "an action needs a program before --with"
+fi
+if send "Saved" --action Edit --action View viewer 2>/dev/null; then
+  fail "an action needs a program before the next --action"
+fi
+pass "an action needs a program before the next delimiter"
+
 if send "Head" --action One true --action Two true --action Three true --action Four true 2>/dev/null; then
   fail "notification wrapper rejects a fourth action"
 fi
