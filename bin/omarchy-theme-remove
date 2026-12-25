@@ -50,9 +50,9 @@ rm -rf "$THEME_PATH" || exit $?
 # A removed overlay leaves the bundled theme of that name to go back to; anything else leaves the default.
 if [[ $CURRENT_THEME_NAME == "$THEME_NAME" ]]; then
   if [[ -d $OMARCHY_PATH/themes/$THEME_NAME ]]; then
-    omarchy-theme-set "$THEME_NAME"
+    omarchy-theme-set "$THEME_NAME" || exit $?
   else
-    omarchy-theme-set "tokyo-night"
+    omarchy-theme-set "tokyo-night" || exit $?
   fi
 fi
 

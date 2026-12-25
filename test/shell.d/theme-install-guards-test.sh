@@ -274,3 +274,15 @@ fi
   fail "failed removal leaves the active theme in place and sends no success notification" "$(cat "$theme_calls")"
 
 pass "a failed removal does not switch away from the active theme"
+
+rm "$mock_bin/rm"
+printf '#!/bin/bash\nexit 7\n' >"$mock_bin/omarchy-theme-set"
+for theme in my-theme gruvbox; do
+  mkdir -p "$themes/$theme"
+  printf '%s\n' "$theme" >"$state/theme.name"
+  status=0
+  remove_theme "$theme" || status=$?
+  (( status == 7 )) && [[ ! -s $theme_calls ]] ||
+    fail "removing active theme '$theme' returns the fallback failure without notifying success" "$(cat "$test_tmp/out")"
+done
+pass "removing an active theme propagates a failed fallback without notifying success"
