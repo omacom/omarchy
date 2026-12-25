@@ -222,10 +222,35 @@ EOF
 cat >"$fake_root/bin/omarchy-notification-send" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$NOTIFY_ARGV_LOG"
+if [[ -n ${PREVIEW_ARGV_LOG:-} ]]; then
+  printf '%s\0' "$@" >"$PREVIEW_ARGV_LOG"
+  while (($#)); do
+    if [[ $1 == "--image" ]]; then
+      /usr/bin/ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 "$2" >"$PREVIEW_PROBE_LOG"
+      break
+    fi
+    shift
+  done
+fi
 echo 7
 EOF
 
-printf '#!/bin/bash\nexit 0\n' >"$fake_root/bin/ffmpeg"
+cat >"$fake_root/bin/ffmpeg" <<'EOF'
+#!/bin/bash
+if [[ -n ${UNRESTRICTED_DECODER_LOG:-} ]]; then
+  printf 'ffmpeg\n' >>"$UNRESTRICTED_DECODER_LOG"
+fi
+exit 0
+EOF
+
+cat >"$fake_root/bin/ffprobe" <<'EOF'
+#!/bin/bash
+if [[ -n ${UNRESTRICTED_DECODER_LOG:-} ]]; then
+  printf 'ffprobe\n' >>"$UNRESTRICTED_DECODER_LOG"
+fi
+exit 0
+EOF
+
 printf '#!/bin/bash\necho server\n' >"$fake_root/bin/busctl"
 chmod +x "$fake_root/bin/"*
 
@@ -346,3 +371,104 @@ grep -qF -- "No video found for download [youtube] abc: Video unavailable" "$not
 grep -qF -- "--transient" "$notify_argv" ||
   fail "yt-dlp native host keeps rejected URLs out of notification history" "$(cat "$notify_argv")"
 pass "yt-dlp native host toasts why yt-dlp found no video"
+
+# Decode actual downloaded-media shapes, not a fake FFmpeg response. A disabled
+# namespace sandbox may omit a preview, but must never trigger a native decode.
+require_command bwrap
+require_command ffmpeg
+require_command ffprobe
+download_complete=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.complete)
+download_open=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.open)
+download_cut=$(OMARCHY_PATH="$ROOT" omarchy-i18n download.cut)
+if bwrap --unshare-all --unshare-user --ro-bind /usr /usr \
+  --symlink usr/lib /lib --symlink usr/lib /lib64 /usr/bin/true; then
+  for codec in libx264 libvpx-vp9; do
+    media="$TMPDIR/$codec.mkv"
+    ffmpeg -v error -f lavfi -i testsrc2=size=480x270:rate=10 -t 0.3 \
+      -c:v "$codec" -threads 2 -y "$media"
+    preview="$TMPDIR/$codec.jpg"
+    host_fn thumbnail "$media" "$preview" || fail "thumbnail decoder runs confined" "$codec"
+    dimensions=$(ffprobe -v error -show_entries stream=codec_name,width,height -of csv=p=0 "$preview")
+    [[ $dimensions == "mjpeg,256,256" ]] || fail "confined thumbnail keeps its JPEG format and size" "$dimensions"
+  done
+  pass "confined thumbnail decodes H.264 and VP9 to square JPEG previews"
+
+  # Complete the actual download handler with benign media. Only receipt and
+  # notification delivery are stubbed; the thumbnail is decoded for real.
+  cp -- "$TMPDIR/libx264.mkv" "$fake_dir/Real Clip.mkv"
+  real_file="$fake_dir/Real Clip.mkv"
+  preview_argv="$TMPDIR/preview-argv"
+  preview_probe="$TMPDIR/preview-probe"
+  unrestricted_log="$TMPDIR/unrestricted-decoder"
+  : >"$preview_probe"
+  rm -f "$unrestricted_log"
+  export TMPDIR
+  YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$real_file" \
+    PREVIEW_ARGV_LOG="$preview_argv" PREVIEW_PROBE_LOG="$preview_probe" \
+    UNRESTRICTED_DECODER_LOG="$unrestricted_log" \
+    OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+    bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
+  mapfile -d '' -t preview_args <"$preview_argv"
+  [[ ${preview_args[0]} == "-p" && ${preview_args[1]} == "-r" && ${preview_args[2]} == "7" &&
+    ${preview_args[3]} == "-g" && ${preview_args[5]} == "$download_complete" && ${preview_args[6]} == "My Great Clip" &&
+    ${preview_args[7]} == "--image" && ${preview_args[9]} == "--action" && ${preview_args[10]} == "$download_open" &&
+    ${preview_args[11]} == "omaview" && ${preview_args[12]} == "open" &&
+    ${preview_args[13]} == "--action" && ${preview_args[14]} == "$download_cut" && ${preview_args[15]} == "omacut" &&
+    ${preview_args[16]} == "--with" && ${preview_args[17]} == "$real_file" && ${#preview_args[@]} == 18 &&
+    $(<"$preview_probe") == "mjpeg,256,256" && ! -e $unrestricted_log ]] ||
+    fail "a real thumbnail accompanies the completed download and literal actions"
+  pass "a real thumbnail accompanies the completed download and literal actions"
+  preview=${preview_args[8]}
+  for _ in {1..50}; do
+    [[ ! -e $preview ]] && break
+    sleep 0.1
+  done
+  [[ ! -e $preview && -f $real_file ]] || fail "completion cleans up only the preview"
+  pass "completion cleans up only the preview"
+else
+  skip "confined thumbnail requires unprivileged user namespaces"
+fi
+
+cat >"$fake_root/bin/bwrap" <<'EOF'
+#!/bin/bash
+printf 'called\n' >>"$SANDBOX_CALL_LOG"
+exit 1
+EOF
+chmod +x "$fake_root/bin/bwrap"
+unrestricted_log="$TMPDIR/unrestricted-decoder"
+sandbox_log="$TMPDIR/sandbox-calls"
+: >"$notify_argv"
+rm -f "$unrestricted_log"
+YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
+  UNRESTRICTED_DECODER_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
+  OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1
+grep -qF -- "$download_complete My Great Clip" "$notify_argv" ||
+  fail "a blocked thumbnail sandbox does not fail the download"
+grep -qF -- "--action $download_open omaview open --action $download_cut omacut --with $fake_file" "$notify_argv" ||
+  fail "a blocked thumbnail sandbox keeps the download actions"
+grep -qF -- "--image" "$notify_argv" &&
+  fail "a blocked thumbnail sandbox does not delegate decoding to the notification"
+[[ -s $sandbox_log && ! -e $unrestricted_log ]] ||
+  fail "a blocked thumbnail sandbox never falls back to unrestricted FFmpeg or FFprobe"
+pass "a blocked thumbnail sandbox keeps the download without an image fallback"
+
+printf '#!/bin/bash\nexit 1\n' >"$fake_root/bin/mktemp"
+chmod +x "$fake_root/bin/mktemp"
+: >"$notify_argv"
+: >"$sandbox_log"
+rm -f "$unrestricted_log"
+YTDLP_ARGV_LOG="$ytdlp_argv" NOTIFY_ARGV_LOG="$notify_argv" YTDLP_FAKE_FILE="$fake_file" \
+  UNRESTRICTED_DECODER_LOG="$unrestricted_log" SANDBOX_CALL_LOG="$sandbox_log" \
+  OMARCHY_PATH="$fake_root" OMARCHY_YTDLP_DIR="$fake_dir" \
+  bash "$ROOT/bin/omarchy-chromium-ytdlp-host" --download "https://example.test/watch" >/dev/null 2>&1 ||
+  fail "unavailable temporary storage does not fail the completed download"
+grep -qF -- "$download_complete My Great Clip" "$notify_argv" ||
+  fail "unavailable temporary storage does not fail the completed download"
+grep -qF -- "--action $download_open omaview open --action $download_cut omacut --with $fake_file" "$notify_argv" ||
+  fail "unavailable temporary storage keeps the download actions"
+grep -qF -- "--image" "$notify_argv" &&
+  fail "unavailable temporary storage does not advertise an image"
+[[ ! -s $sandbox_log && ! -e $unrestricted_log ]] ||
+  fail "unavailable temporary storage does not launch a decoder"
+pass "unavailable temporary storage keeps the download without an image"
