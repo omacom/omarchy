@@ -41,3 +41,9 @@ for bad in "$tmp/missing" "$tmp" "$tmp/empty.log"; do
 done
 if AGENT_STATUS=7 run "$tmp/build output.log"; then fail 'propagate launch failure'; else [[ $? == 7 ]] || fail 'wrong status'; fi
 pass 'missing, non-file and empty logs are rejected; harness failures propagate'
+printf '%s\n' 'failed in ${HOME}' >"$tmp/-"
+(cd "$tmp" && run - </dev/null)
+grep -qaF 'failed in $${HOME}' "$CAPTURE" || fail 'a log named - is read, with dollars kept literal for systemd-run'
+run --inline "$tmp/-"
+grep -qaF 'failed in ${HOME}' "$CAPTURE" || fail 'an inline launch gets the log unchanged'
+pass 'a log named - and dollar references reach the agent as written'

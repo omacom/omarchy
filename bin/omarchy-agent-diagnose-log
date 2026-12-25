@@ -21,7 +21,7 @@ if [[ ! -f $file || ! -r $file ]]; then
   exit 1
 fi
 # Read the tail directly so a large build log does not become one huge argv.
-log=$(tail -c 32768 -- "$file" && printf '.')
+log=$(tail -c 32768 <"$file" && printf '.')
 log=${log%.}
 if [[ -z ${log//[[:space:]]/} ]]; then
   echo "The log has no diagnostic output." >&2
@@ -41,4 +41,9 @@ $context
 
 Last 32 KiB of the captured log (earlier output may be omitted):
 $log"
+# A new window is started through systemd-run, which expands ${VAR} in its
+# arguments and reads $$ as a literal dollar.
+if ((${#inline[@]} == 0)); then
+  prompt=${prompt//\$/\$\$}
+fi
 exec omarchy-agent "${inline[@]}" --prompt "$prompt"
