@@ -176,13 +176,39 @@ fi
 
 step="$1"
 
+runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
+blanked_state="$runtime_dir/omarchy-brightness-display.blanked"
+
 # The battery service counts screen-on time for the power panel's usage history.
 if [[ $step == "off" ]]; then
   omarchy-shell -q battery screen off >/dev/null 2>&1 &
+  : >"$blanked_state"
   hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
   exit 0
 elif [[ $step == "on" ]]; then
   omarchy-shell -q battery screen on >/dev/null 2>&1 &
+  was_blanked=0
+  if [[ -e $blanked_state ]]; then
+    was_blanked=1
+    rm -f "$blanked_state"
+  fi
+  # On a hybrid NVIDIA laptop HDMI is wired to the discrete GPU, and its link
+  # can come back un-retrained after a clamshell blank while Hyprland still
+  # reports dpmsStatus true. With no internal panel to fall back on the session
+  # stays black, so cycle DPMS off and on to force the link to retrain.
+  if (( was_blanked )) && omarchy-hw-clamshell && omarchy-hw-hybrid-gpu && omarchy-hw-nvidia &&
+    omarchy-hyprland-monitor-external-active; then
+    hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+    sleep 2
+    hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
+    sleep 1
+    # An output that comes back enabled with no mode is still black; reload the
+    # monitor configuration once to restore it.
+    if omarchy-hyprland-monitor-modeless; then
+      omarchy-restart-hyprctl
+    fi
+    exit 0
+  fi
   # Skip the dispatch when every active display is already lit: a redundant
   # DPMS enable right after system resume forces another modeset, which blanks
   # the panel for a beat (visible flash at the unlock screen).
@@ -193,7 +219,7 @@ fi
 
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
-exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
+exec {lock_fd}>"$runtime_dir/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
 # A connector backlight that can't be read or written falls back to the display's other backends.
