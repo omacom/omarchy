@@ -31,6 +31,10 @@ entry "$HOME/.nix-profile/share/applications/nix.desktop" 'NoDisplay=true'
 entry "$HOME/.local/share/applications/agent.desktop" 'X-Omarchy-Dock-Click=new'
 entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspace'
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
+entry "$scratch/system/applications/no-notify.desktop" 'StartupNotify=false'
+entry "$HOME/.local/share/applications/override-notify.desktop" 'StartupNotify=true'
+entry "$scratch/system/applications/override-notify.desktop" 'StartupNotify=false'
+entry "$scratch/system/applications/action-no-notify.desktop" $'Name=Visible\n[Desktop Action Quiet]\nStartupNotify=false'
 
 actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
 hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
@@ -41,3 +45,7 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+no_notify=$(awk -F'\t' '$1 == "no-startup-notify" { print $2 }' <<<"$actual")
+[[ $no_notify == "no-notify" ]] || fail "no-startup-notify entries ignore StartupNotify=false, section boundaries, or overrides: $no_notify"
+pass "no-startup-notify entries come from StartupNotify=false in [Desktop Entry], with the user's entry winning"

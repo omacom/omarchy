@@ -20,6 +20,8 @@ Item {
   property var desktopHiddenEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
+  // Desktop ids whose entry sets StartupNotify=false.
+  property var noStartupNotifyEntryIds: ({})
 
   // Maps an icon name to a file on disk (e.g. "omacut" -> ".../apps/omacut.svg").
   // Used as a fallback for icons that Qt's themed lookup misses because they were
@@ -135,7 +137,7 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    root.beginLaunchFeedback(name)
+    if (!root.skipsLaunchFeedback(id)) root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
@@ -197,6 +199,7 @@ Item {
   function loadDesktopEntryScan(rawText) {
     var hidden = ({})
     var dockClicks = ({})
+    var noStartupNotify = ({})
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
       var fields = lines[i].split("\t")
@@ -204,14 +207,20 @@ Item {
       if (id.length === 0) continue
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
+      else if (fields[0] === "no-startup-notify") noStartupNotify[id] = true
     }
     root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    root.noStartupNotifyEntryIds = noStartupNotify
     root.appsChanged()
   }
 
   function dockClickMode(desktopId) {
     return root.dockClickModes[root.normalizeDesktopId(desktopId)] || ""
+  }
+
+  function skipsLaunchFeedback(desktopId) {
+    return root.noStartupNotifyEntryIds[root.normalizeDesktopId(desktopId)] === true
   }
 
   function iconIndexScanCommand() {

@@ -7,6 +7,8 @@
 #   dock-click<TAB><mode><TAB><id>
 #     its X-Omarchy-Dock-Click: how a dock click on the running app answers,
 #     with a new window (new) or one on this workspace if any (workspace)
+#   no-startup-notify<TAB><id>
+#     its StartupNotify is false: skip launch feedback OSD when starting it
 
 desktop_names=${1:-}
 
@@ -65,6 +67,7 @@ awk -v desktop_names="$desktop_names" '
     only_show_in = ""
     not_show_in = ""
     dock_click = ""
+    startup_notify = ""
     if (ERRNO != "") nextfile
   }
 
@@ -89,6 +92,8 @@ awk -v desktop_names="$desktop_names" '
       not_show_in = value
     } else if (key == "X-Omarchy-Dock-Click") {
       dock_click = value
+    } else if (key == "StartupNotify") {
+      startup_notify = value
     }
   }
 
@@ -98,6 +103,7 @@ awk -v desktop_names="$desktop_names" '
       if (not_show_in != "" && desktop_matches(not_show_in)) hidden = 1
       if (hidden) printf "hidden\t%s\n", id
       if (dock_click != "") printf "dock-click\t%s\t%s\n", dock_click, id
+      if (startup_notify == "false") printf "no-startup-notify\t%s\n", id
     }
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")
