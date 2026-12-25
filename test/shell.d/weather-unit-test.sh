@@ -128,10 +128,20 @@ case "${!#}" in
   *) exit 1 ;;
 esac
 STUB
-chmod +x "$test_tmp/curl"
+cat > "$test_tmp/date" <<'STUB'
+#!/bin/bash
+if [[ $1 == +%s ]]; then
+  exec /usr/bin/date -u -d "2026-01-01 $UTC_TIME" +%s
+fi
+exec /usr/bin/date "$@"
+STUB
+chmod +x "$test_tmp/curl" "$test_tmp/date"
 weather_icon() {
-  HOME="$test_tmp" PATH="$test_tmp:$ROOT/bin:$PATH" TZ=UTC CITY_TIME="$1" "$ROOT/bin/omarchy-weather-icon"
+  HOME="$test_tmp" PATH="$test_tmp:$ROOT/bin:$PATH" TZ=UTC UTC_TIME="$1" CITY_TIME="$2" "$ROOT/bin/omarchy-weather-icon"
 }
-[[ $(weather_icon 07:00:00+0100) == "" && $(weather_icon 18:00:00+0100) == "" ]] ||
-  fail "weather icon changes at the pinned city's sunrise and sunset"
-pass "weather icon changes at the pinned city's sunrise and sunset"
+[[ $(weather_icon 06:00 06:59:00+0100) == "" && $(weather_icon 17:00 17:59:00+0100) == "" ]] ||
+  fail "a cached city clock does not delay sunrise or sunset"
+pass "a cached city clock does not delay sunrise or sunset"
+[[ $(weather_icon 23:30 06:59:00+0800) == "" && $(weather_icon 00:30 17:59:00-0630) == "" ]] ||
+  fail "weather icon handles fractional offsets and midnight rollover"
+pass "weather icon handles fractional offsets and midnight rollover"
