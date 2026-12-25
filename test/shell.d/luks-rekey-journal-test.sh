@@ -262,7 +262,8 @@ setup_functions() {
   luks_device() { echo "$DEVICE"; }
   systemctl() { :; }
   clear_logo() { :; }
-  sleep() { :; }
+  # A short real pause, so waiting for the worker does not busy-poll.
+  sleep() { command sleep 0.01; }
   say() { printf '%s\n' "$*" >>"$TMP/screen"; }
 }
 
