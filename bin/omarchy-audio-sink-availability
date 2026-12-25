@@ -50,9 +50,8 @@ LC_ALL=C pactl list "$kind" 2>/dev/null | awk -v fronted="$fronted" -v header="$
     next
   }
 
-  in_ports && /^\tActive Port:/ {
+  in_ports && /^\t[^[:space:]]/ {
     in_ports = 0
-    next
   }
 
   in_ports && /^\t\t/ {
