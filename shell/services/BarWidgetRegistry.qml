@@ -24,6 +24,26 @@ QtObject {
     changed()
   }
 
+  function registerBatch(entries) {
+    if (!entries) return
+    var keys = Object.keys(entries)
+    if (keys.length === 0) return
+    var next = {}
+    for (var k in widgets) next[k] = widgets[k]
+    var updated = false
+    for (var i = 0; i < keys.length; i++) {
+      var key = String(keys[i])
+      if (!key) continue
+      var item = entries[keys[i]]
+      next[key] = { component: item.component || null, metadata: item.metadata || {} }
+      updated = true
+    }
+    if (!updated) return
+    widgets = next
+    revision++
+    changed()
+  }
+
   function unregister(id) {
     var key = String(id)
     if (!widgets[key]) return

@@ -1,0 +1,15 @@
+# The splash's own scripts are among the inputs 91-omarchy-initcpio-rebuild.hook
+# hashes. This triggers a boot image rebuild whenever the native splash daemon
+# (/usr/lib/omarchy-splash/omarchy-splashd) is installed or upgraded. The
+# libraries it loads trigger nothing, as Plymouth's didn't.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/omarchy-splash/omarchy-splashd
+
+[Action]
+Description = Rebuilding the boot images for the updated boot splash...
+When = PostTransaction
+Depends = omarchy
+Exec = /usr/bin/omarchy-update-boot-splash
