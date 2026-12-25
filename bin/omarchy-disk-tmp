@@ -1,0 +1,107 @@
+#!/bin/bash
+
+# omarchy:summary=Mount /tmp on a disk-backed btrfs subvolume instead of the size-capped tmpfs
+# omarchy:args=[DEVICE]
+# omarchy:examples=omarchy disk tmp | omarchy disk tmp /dev/nvme1n1
+# omarchy:requires-sudo=true
+
+# systemd's tmp.mount gives /tmp a tmpfs capped at size=50% of RAM: build
+# artifacts (pnpm stores, PR clones, build trees) fill that hard cap while
+# costing RAM. This opt-in command moves /tmp to a @tmp subvolume on a btrfs
+# disk through an fstab entry, effective at the next boot, keeping nosuid,nodev
+# and the 1777 mode; systemd-tmpfiles still cleans /tmp entries older than 10
+# days (tmpfiles.d/tmp.conf). DEVICE defaults to the root disk; pass a scratch
+# disk's device for multi-disk setups. A secondary disk gets nofail so a missing
+# disk never blocks boot, and an encrypted mapper without a /etc/crypttab entry
+# is rejected. Idempotent: a no-op when an fstab /tmp entry already exists or
+# when /tmp is a symlink.
+
+set -euo pipefail
+
+if (( EUID != 0 )); then
+  exec sudo bash "$0" "$@"
+fi
+
+device="${1:-}"
+
+# fstab allows leading whitespace; a commented-out row does not count, and
+# /tmp must be the whole mount-point field, not a prefix of /tmp-something.
+if grep -Eq '^[[:space:]]*[^#[:space:]]+[[:space:]]+/tmp([[:space:]]|$)' /etc/fstab; then
+  echo "omarchy-disk-tmp: /tmp already has an fstab entry; nothing to do"
+  exit 0
+fi
+
+# A symlinked /tmp would break the mount; leave it alone.
+if [[ -L /tmp ]]; then
+  echo "omarchy-disk-tmp: /tmp is a symlink; leaving it alone"
+  exit 0
+fi
+
+root_device=$(findmnt -no SOURCE / | sed 's/\[.*\]//')
+
+if [[ -z $device ]]; then
+  device=$root_device
+  if [[ $(findmnt -no FSTYPE /) != "btrfs" ]]; then
+    echo "omarchy-disk-tmp: root is not btrfs; pass a btrfs DEVICE or keep the default tmpfs /tmp"
+    exit 0
+  fi
+  uuid=$(findmnt -no UUID /)
+  options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
+else
+  [[ -b $device ]] || { echo "Error: $device is not a block device" >&2; exit 1; }
+  fstype=$(blkid -o value -s TYPE "$device" 2>/dev/null || true)
+  [[ $fstype == "btrfs" ]] || { echo "Error: $device is not btrfs (got: ${fstype:-unknown}); /tmp needs a subvolume" >&2; exit 1; }
+  uuid=$(blkid -o value -s UUID "$device")
+
+  # sysfs names block devices by kernel name (dm-0), not mapper name (root);
+  # canonicalize before comparing with the root device.
+  kname=$(basename "$(readlink -f "$device")")
+  root_kname=$(basename "$(readlink -f "$root_device")")
+  if [[ $kname == "$root_kname" ]]; then
+    options="rw,noatime,compress=zstd:1,ssd,discard=async,space_cache=v2,subvol=/@tmp,nosuid,nodev"
+  else
+    # Only the root disk is guaranteed present at boot, so a secondary disk
+    # gets nofail and a short device timeout: a missing disk must never block
+    # startup, /tmp just falls back to the root filesystem.
+      options="rw,noatime,nosuid,nodev,nofail,x-systemd.before=local-fs.target,x-systemd.device-timeout=10s,subvol=/@tmp"
+
+    # An encrypted mapper opened only for this session (omarchy-drive-mount
+    # uses udisksctl, which creates no boot-time unlock) would be absent at
+    # boot; require a boot-time unlock for its LUKS parent, either in
+    # /etc/crypttab or on the kernel cmdline (rd.luks.name=..., the way the
+    # root disk itself is unlocked).
+    if [[ -e /sys/class/block/$kname/dm ]]; then
+      slave=$(ls "/sys/class/block/$kname/slaves/" 2>/dev/null | head -1)
+      # The dm directory also exists for plain LVM volumes: only a crypto_LUKS
+      # parent needs a boot-time unlock, an unencrypted LVM scratch is fine.
+      slave_type=$(blkid -o value -s TYPE "/dev/$slave" 2>/dev/null || true)
+      luks_uuid=""
+      [[ $slave_type == "crypto_LUKS" ]] && luks_uuid=$(blkid -o value -s UUID "/dev/$slave" 2>/dev/null || true)
+      if [[ -n $luks_uuid ]] \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+(UUID=)?$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/disk/by-uuid/$luks_uuid([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -Eq "^[[:space:]]*[^#[:space:]]+[[:space:]]+/dev/$slave([[:space:]]|$)" /etc/crypttab 2>/dev/null \
+         && ! grep -q "$luks_uuid" /proc/cmdline 2>/dev/null; then
+        echo "Error: $device is an encrypted mapper with no boot-time unlock for its LUKS parent (not in /etc/crypttab nor on the kernel cmdline); it will not exist at boot. Add it to /etc/crypttab first, or use the root disk." >&2
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+# Create the subvolume at the top level of the device (sibling of @), the way
+# omarchy-system-factory-reset-finish does: mount subvolid=5, operate, unmount.
+top=/run/omarchy-disk-tmp-top
+mkdir -p "$top"
+mount -o subvolid=5 "$device" "$top"
+trap 'umount "$top" 2>/dev/null || true; rmdir "$top" 2>/dev/null || true' EXIT
+
+if ! btrfs subvolume show "$top/@tmp" >/dev/null 2>&1; then
+  btrfs subvolume create "$top/@tmp"
+fi
+chmod 1777 "$top/@tmp"
+
+cp -a /etc/fstab "/etc/fstab.$(date +%Y%m%d%H%M%S).bak"
+printf "\n# /tmp on disk (btrfs subvolume %s) instead of tmpfs - avoids the RAM cap filling up\nUUID=%s\t/tmp\tbtrfs\t%s\t0\t0\n" "$device" "$uuid" "$options" >> /etc/fstab
+
+echo "omarchy-disk-tmp: /tmp will mount from the @tmp subvolume on $device at the next boot"
