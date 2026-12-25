@@ -8,7 +8,7 @@ description: >
 
 A screensaver is a folder, `~/.config/omarchy/screensavers/<name>/`, holding a `Screensaver.qml` and whatever it draws with: fragment shaders (`*.frag`), images, nothing else. Omarchy makes one of it for each display, at that display's size, and shows it until the first key, click, scroll or mouse movement. It's picked under Appearance > Screensaver, beside Terminal Effects, the screensaver Omarchy starts with.
 
-It runs in a sandbox with no network, no sound and none of the user's files, only the QML, shaders, images and fonts in its own folder, and it gets no input. So it can't do what a shell plugin can. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
+It runs in a sandbox with no network, no sound and none of the user's files: it can read the QML, shaders, images and fonts in its own folder and the fonts installed on the machine. It isn't handed any input, so don't build on keys or the pointer. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
 
 ## The rule: draw on the GPU, and no more often than it takes
 
