@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Print the Hyprland names of the connected mice, one per line
+
+# Touchpads and touchscreens are mice to Hyprland too, and they scroll with
+# two fingers already. A middle-button scroll grip on them would only take the
+# middle click away. Hyprland lists these pointers twice, as <name>-touchpad
+# (or -trackpad, -touchscreen) and as <name>-mouse, so the alias goes too.
+mice=$(hyprctl devices -j | jq -r '.mice[].name')
+pointers=$(tr '[:upper:]' '[:lower:]' <<<"$mice" | grep -E 'touchpad|trackpad|touchscreen')
+
+while IFS= read -r mouse; do
+  [[ -n $mouse ]] || continue
+  name=${mouse,,}
+  [[ $name =~ touchpad|trackpad|touchscreen ]] && continue
+  base=${name%-mouse}
+  if [[ $base != "$name" ]] &&
+    grep -Fxq -e "$base-touchpad" -e "$base-trackpad" -e "$base-touchscreen" <<<"$pointers"; then
+    continue
+  fi
+  printf '%s\n' "$mouse"
+done <<<"$mice"

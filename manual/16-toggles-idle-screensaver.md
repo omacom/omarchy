@@ -23,10 +23,13 @@ From the terminal, the same switches are `omarchy toggle <thing>`. Run `omarchy 
 | Animations, blur and shadows | — | `omarchy toggle animations` |
 | Touchpad | `Touchpad Toggle` key | `omarchy device touchpad` |
 | Touchscreen | — | `omarchy device touchscreen` |
+| Middle-button scrolling | — | `omarchy toggle middle-scroll` |
 | Suspend | — | `omarchy toggle suspend` |
 | Hybrid GPU | — | `omarchy device gpu hybrid` |
 
 The touchpad, touchscreen, and hybrid GPU switches live under _Trigger > Hardware_ (`Super + Ctrl + H`) rather than under Toggle, since they only show up when you actually have that hardware. A touchpad or touchscreen you turn off stays off after a restart.
+
+Middle-button scrolling turns the mouse's middle button into a scroll grip: hold it and move the pointer, and the window under the pointer scrolls vertically and horizontally until you let go. It rides on libinput's `on_button_down` scroll method, so it works in every app, not only in the browser. While the toggle is on the middle button no longer clicks or pastes — that is the trade — and turning it off restores the usual middle click. The mice captured when you enable it are re-applied on every reload, so the setting survives restarts; run `omarchy toggle middle-scroll` again after switching to a different mouse.
 
 _Appearance_ holds the top bar (under _Menu Bar_) and animations, plus a few things that aren't `omarchy toggle` commands but behave the same: battery percentage in the top bar, the default workspace layout, and under _Windows_, window gaps (`Super + Shift + Backspace`) and the 1-window square aspect (`Super + Ctrl + Backspace`).
 

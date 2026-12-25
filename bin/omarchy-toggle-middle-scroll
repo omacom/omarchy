@@ -1,0 +1,102 @@
+#!/bin/bash
+
+# omarchy:summary=Enable, disable, or toggle middle-button scrolling: hold the middle button and move the pointer to scroll
+# omarchy:args=[on|off|toggle]
+# omarchy:examples=omarchy toggle middle-scroll
+
+# The toggle state is the plain omarchy-toggle flag, so the menu and
+# `omarchy toggle enabled` read the same switch every other toggle uses.
+FLAG="middle-scroll"
+
+# Mouse names are captured when the feature is enabled and stored as plain
+# data under toggles/hypr, like the touchpad and touchscreen disable names.
+# They must never be loaded back as code. Every Hyprland reload re-applies
+# them through default/hypr/middle-scroll.lua, so the setting survives
+# restarts without touching the user's own input overrides.
+NAMES_FILE="$HOME/.local/state/omarchy/toggles/hypr/middle-scroll-mice"
+
+ACTION="${1:-toggle}"
+
+mice() {
+  omarchy-hw-mice
+}
+
+apply_scroll() {
+  local name=$1 enabled=$2
+  local quoted=${name//\\/\\\\}
+  quoted=${quoted//\"/\\\"}
+
+  if [[ $enabled == true ]]; then
+    hyprctl eval "hl.device({ name = \"$quoted\", scroll_method = \"on_button_down\", scroll_button = 274 })" >/dev/null
+  else
+    # Only the scroll grip is cleared. The device's own scroll_method and
+    # scroll_button are left alone, so a trackball or a mouse with a custom
+    # scroll button keeps its settings.
+    hyprctl eval "hl.device({ name = \"$quoted\", scroll_method = \"\" })" >/dev/null
+  fi
+}
+
+enable() {
+  local names=() name
+
+  while IFS= read -r name; do
+    [[ -n $name ]] || continue
+    if [[ $name == *[[:cntrl:]]* ]]; then
+      echo "Invalid mouse name" >&2
+      exit 1
+    fi
+    names+=("$name")
+  done < <(mice)
+
+  if (( ${#names[@]} == 0 )); then
+    echo "No mouse found" >&2
+    exit 1
+  fi
+
+  omarchy-toggle "$FLAG" on
+  mkdir -p "$(dirname "$NAMES_FILE")"
+  printf '%s\n' "${names[@]}" >"$NAMES_FILE"
+  for name in "${names[@]}"; do
+    apply_scroll "$name" true
+  done
+
+  omarchy-notification-send -g 󰇽 "$(omarchy-i18n input.middleScrollEnabled)"
+}
+
+disable() {
+  local name
+
+  # Only the mice this feature touched are reset. Running the toggle off when
+  # it was never on must not change any pointer's scrolling.
+  if [[ -f $NAMES_FILE ]]; then
+    while IFS= read -r name; do
+      [[ -n $name ]] || continue
+      apply_scroll "$name" false
+    done <"$NAMES_FILE"
+    rm -f "$NAMES_FILE"
+  fi
+
+  omarchy-toggle "$FLAG" off
+
+  omarchy-notification-send -g 󰇽 "$(omarchy-i18n input.middleScrollDisabled)"
+}
+
+case "$ACTION" in
+  on)
+    enable
+    ;;
+  off)
+    disable
+    ;;
+  toggle|"")
+    if omarchy-toggle-enabled "$FLAG"; then
+      disable
+    else
+      enable
+    fi
+    ;;
+  *)
+    echo "Usage: omarchy-toggle-middle-scroll [on|off|toggle]" >&2
+    exit 1
+    ;;
+esac
