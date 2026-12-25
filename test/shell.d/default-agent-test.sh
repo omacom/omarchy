@@ -1660,23 +1660,26 @@ SH
 #!/bin/bash
 exec "$@"
 SH
-  cat >"$mock_bin/uwsm-app" <<'SH'
+  cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
-[[ $1 == "--" ]] || exit 90
+while (($#)) && [[ $1 != "--" ]]; do shift; done
+(($#)) || exit 90
 shift
 exec env -u OMARCHY_AGENT -u OMARCHY_AGENT_CWD "$@"
 SH
   cat >"$mock_bin/xdg-terminal-exec" <<'SH'
 #!/bin/bash
-[[ $1 == "--app-id=org.omarchy.agent" && $2 == "-e" ]] || exit 91
-shift 2
+[[ $1 == --dir=* && $2 == "--app-id=org.omarchy.agent" && $3 == "-e" ]] || exit 91
+shift 3
 printf 'terminal\n' >"$OMARCHY_TEST_TERMINAL_LOG"
 exec "$@"
 SH
-  chmod +x "$mock_bin/setsid" "$mock_bin/uwsm-app" "$mock_bin/xdg-terminal-exec"
+  chmod +x "$mock_bin/setsid" "$mock_bin/systemd-run" "$mock_bin/xdg-terminal-exec"
 
   rm "$env_log"
   HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" \
+    XDG_CONFIG_HOME="$test_tmp/none" XDG_DATA_HOME="$test_tmp/none" \
+    XDG_CONFIG_DIRS="$test_tmp/none" XDG_DATA_DIRS="$test_tmp/none" \
     OMARCHY_TEST_ENV_LOG="$env_log" OMARCHY_TEST_TERMINAL_LOG="$test_tmp/terminal.log" \
     bash -c 'cd "$1" && omarchy-agent' bash "$test_home/Work/project"
 
