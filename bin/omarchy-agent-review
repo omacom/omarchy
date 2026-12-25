@@ -45,6 +45,6 @@ if [[ -z ${inline[*]-} && ($agent == "kimi" || $agent == "crush") ]]; then
   exec omarchy-launch-tui --app-id=org.omarchy.agent --title="$agent" \
     bash -c 'omarchy-agent --inline "$@"; read -n 1 -s -r -p "Press any key to close."' \
     review --dir "$root" --prompt "$prompt"
+else
+  exec omarchy-agent --dir "$root" ${inline[@]+"${inline[@]}"} --prompt "$prompt"
 fi
-
-exec omarchy-agent --dir "$root" ${inline[@]+"${inline[@]}"} --prompt "$prompt"
