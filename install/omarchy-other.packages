@@ -41,6 +41,9 @@ v4l2-relayd
 ath12k-board-fallback
 broadcom-wl-dkms
 
+# VirtualBox guests (x86_64)
+virtualbox-guest-utils
+
 # Apple Intel Macs (T2, FaceTime HD, SPI keyboard)
 apple-bcm-firmware-fetcher
 apple-t2-audio-config
