@@ -143,6 +143,20 @@ ShellRoot {
     }
   }
 
+  function waitUntil(predicate, timeoutMs, callback) {
+    var elapsed = 0
+    var step = 15
+    function tick() {
+      if (predicate() || elapsed >= timeoutMs) {
+        callback()
+        return
+      }
+      elapsed += step
+      root.after(step, tick)
+    }
+    tick()
+  }
+
   function checkIndicatorTray() {
     idleService.setIdleEnabled(true)
 
@@ -163,18 +177,40 @@ ShellRoot {
       return
     }
 
+    var savedReduceMotion = Commons.Style.reduceMotion
+    Commons.Style.reduceMotion = false
+
     Qt.callLater(function() {
       root.assertTrue(tray.implicitWidth === 0, "inactive indicator tray starts collapsed")
       tray.setIndicatorAreaHovered(true)
+      root.assertTrue(tray.shouldRevealInactive === true, "hovering requests inactive indicator reveal")
+      root.assertTrue(tray.revealProgress < 1, "hover reveal animates rather than jumping to full width")
 
-      Qt.callLater(function() {
-        root.assertTrue(tray.implicitWidth > 0, "inactive indicator tray expands on hover")
+      root.waitUntil(function() { return tray.revealProgress === 1 }, 600, function() {
+        root.assertTrue(tray.revealProgress === 1 && tray.implicitWidth > 0, "inactive indicator tray finishes expanding on hover")
         tray.setIndicatorAreaHovered(false)
 
-        root.after(200, function() {
-          root.assertTrue(tray.implicitWidth === 0, "inactive indicator tray collapses after hover")
-          tray.destroy()
-          root.checkFixedEdges([["start", false], ["end", false], ["start", true], ["end", true]])
+        // While the collapse animation is running, revealInactiveIndicators stays
+        // true so BarIndicator fades out with the sliding block instead of blanking.
+        root.after(145, function() {
+          if (tray.revealProgress > 0.001) {
+            root.assertTrue(tray.revealInactiveIndicators === true, "inactive icons stay visible during close animation")
+          }
+          root.waitUntil(function() { return tray.revealProgress === 0 }, 600, function() {
+            root.assertTrue(tray.implicitWidth === 0 && !tray.revealInactiveIndicators, "inactive indicator tray collapses after hover")
+
+            // With reduced motion enabled, hover reveal snaps without animating.
+            Commons.Style.reduceMotion = true
+            tray.setIndicatorAreaHovered(true)
+            root.assertTrue(tray.revealProgress === 1 && tray.implicitWidth > 0, "reduced motion snaps inactive indicator reveal open")
+            tray.setIndicatorAreaHovered(false)
+            root.waitUntil(function() { return !tray.shouldRevealInactive }, 400, function() {
+              root.assertTrue(tray.revealProgress === 0 && tray.implicitWidth === 0, "reduced motion snaps inactive indicator reveal closed")
+              Commons.Style.reduceMotion = savedReduceMotion
+              tray.destroy()
+              root.checkFixedEdges([["start", false], ["end", false], ["start", true], ["end", true]])
+            })
+          })
         })
       })
     })
@@ -406,8 +442,13 @@ ShellRoot {
         var hiddenZone = zone ? fromEdge(span(zone)) : null
         root.assertTrue(!!zone, label + ": the widget has a hover zone for its hidden icons")
         root.hoverIndicator(nightLight, true)
+        if (zone && hiddenZone) {
+          var startZone = fromEdge(span(zone))
+          root.assertTrue(startZone.start <= hiddenZone.start && startZone.end >= hiddenZone.end,
+            label + ": hover zone does not shrink away from the outer edge on frame 0")
+        }
 
-        Qt.callLater(function() {
+        root.waitUntil(function() { return tray.revealProgress === 1 }, 600, function() {
           root.layOut(tray)
           var stayAwake = root.indicatorSlot(tray, "inactive", "StayAwake")
           var revealedDistance = distance(nightLight)
