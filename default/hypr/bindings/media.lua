@@ -1,4 +1,34 @@
 -- Volume, brightness, keyboard backlight, and touchpad controls.
+
+-- omarchy-hw-match's DMI rule in Lua: reading two small sysfs files costs
+-- nothing at config load, while asking the helper would start a process on
+-- every reload.
+local function dmi_matches(pattern)
+  local files = { "/sys/class/dmi/id/product_name", "/sys/class/dmi/id/product_family" }
+
+  for _, file in ipairs(files) do
+    local handle = io.open(file, "r")
+
+    if handle then
+      local line = handle:read("*l") or ""
+      handle:close()
+
+      if line:lower():find(pattern, 1, true) then
+        return true
+      end
+    end
+  end
+
+  return false
+end
+
+-- The touchpad key on the Acer Aspire AL15-71P only reports XF86TouchpadOff,
+-- never On or Toggle, so the default "disable" binding would leave the touchpad
+-- off with no way back from the keyboard: every press disables it again. Treat
+-- that key as a toggle on this model. Other AL15 variants are not covered until
+-- one is confirmed to behave the same way.
+local touchpad_off_is_toggle = dmi_matches("aspire al15-71p")
+
 o.bind("XF86AudioRaiseVolume", "Volume up", { audio = "raise" }, { locked = true, repeating = true })
 o.bind("XF86AudioLowerVolume", "Volume down", { audio = "lower" }, { locked = true, repeating = true })
 o.bind("XF86AudioMute", "Mute", { audio = "mute-toggle" }, { locked = true })
@@ -20,7 +50,11 @@ o.bind("XF86KbdLightOnOff", "Keyboard backlight cycle", "omarchy-brightness-keyb
 o.bind("XF86PerformanceMode", "Cycle power profile", "omarchy-powerprofiles-cycle", { locked = true })
 o.bind("XF86TouchpadToggle", "Toggle touchpad", "omarchy-device-touchpad", { locked = true })
 o.bind("XF86TouchpadOn", "Enable touchpad", "omarchy-device-touchpad on", { locked = true })
-o.bind("XF86TouchpadOff", "Disable touchpad", "omarchy-device-touchpad off", { locked = true })
+if touchpad_off_is_toggle then
+  o.bind("XF86TouchpadOff", "Toggle touchpad", "omarchy-device-touchpad toggle", { locked = true })
+else
+  o.bind("XF86TouchpadOff", "Disable touchpad", "omarchy-device-touchpad off", { locked = true })
+end
 
 -- Precise volume and brightness controls.
 o.bind("ALT + XF86AudioRaiseVolume", "Volume up precise", "omarchy-audio-output-volume +1", { locked = true, repeating = true })
