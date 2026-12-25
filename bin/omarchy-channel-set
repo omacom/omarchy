@@ -385,6 +385,10 @@ if [[ -z $dev_checkout && $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   leaving_dev=1
 fi
 
+# The destination package may not ship the login repair, so read it before the
+# switch replaces this release's files.
+login_repair=$(<"$OMARCHY_PATH/bin/omarchy-channel-login-repair")
+
 if [[ -n $dev_checkout ]]; then
   link_dev_checkout "$dev_checkout"
   export OMARCHY_PATH="$dev_checkout"
@@ -426,6 +430,10 @@ if (( reboot_required_needed && ! reboot_required_marked )); then
     mark_reboot_required || true
   fi
 fi
+
+# The package swap can land on a channel that no longer ships greetd's login files. Repair
+# before the update can offer a reboot.
+bash -c "$login_repair"
 
 # The switch was already confirmed, but the user is still here: keep the
 # reboot prompt interactive.

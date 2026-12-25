@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Restore SDDM when a channel switch leaves greetd without its login files
+# omarchy:hidden=true
+
+set -euo pipefail
+
+pam_file="${OMARCHY_LOGIN_PAM:-/etc/pam.d/omarchy-login}"
+splash_dir="${OMARCHY_LOGIN_SPLASH:-/usr/share/omarchy/default/splash}"
+
+# A switch onto a channel that does not ship greetd's login files can leave
+# display-manager.service pointing at greetd. The next boot then stops at a
+# TTY. Put SDDM back when it is still installed.
+systemctl is-enabled --quiet greetd.service 2>/dev/null || exit 0
+[[ -f $pam_file && -d $splash_dir ]] && exit 0
+pacman -Q sddm >/dev/null 2>&1 || exit 0
+
+sudo systemctl disable greetd.service >/dev/null 2>&1 || true
+sudo systemctl enable sddm.service >/dev/null
