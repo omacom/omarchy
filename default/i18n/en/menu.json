@@ -445,6 +445,9 @@
   "trigger.toggle.crash-capture-off": {
     "label": "Crash Capture Off"
   },
+  "trigger.power-profile": {
+    "label": "Power Profile"
+  },
   "trigger.emoji": {
     "label": "Emoji"
   },
