@@ -57,10 +57,15 @@ o.bind("SUPER + SHIFT + DOWN", "Swap window down", hl.dsp.window.swap({ directio
 
 -- Going backwards lowers the window it leaves instead of raising the one it lands on: bring_to_top
 -- moves the active window to the end of the same list cycle_next walks, so a raise here ping-pongs.
+-- Going forwards, the raise lives in omarchy-hyprland-window-cycle after its cycle dispatch: as a
+-- separate bind it would run before the external command cycles focus and raise the window being
+-- left. Going backwards, alter_zorder runs as a bind before the command spawns, which is the
+-- order it needs.
+-- Monocle windows all cover the workspace, so the generic window cycle cannot reach them; the
+-- cycle command dispatches the layout cycle there instead (see omarchy-hyprland-window-cycle).
 o.bind("ALT + SHIFT + TAB", "Reveal active window on top", hl.dsp.window.alter_zorder({ mode = "bottom" }))
-o.bind("ALT + TAB", "Focus on next window", hl.dsp.window.cycle_next())
-o.bind("ALT + SHIFT + TAB", "Focus on previous window", hl.dsp.window.cycle_next({ next = false }))
-o.bind("ALT + TAB", "Reveal active window on top", hl.dsp.window.bring_to_top())
+o.bind("ALT + TAB", "Focus on next window", "omarchy-hyprland-window-cycle")
+o.bind("ALT + SHIFT + TAB", "Focus on previous window", "omarchy-hyprland-window-cycle back")
 
 o.bind("CTRL + ALT + TAB", "Focus on next monitor", hl.dsp.focus({ monitor = "+1" }))
 o.bind("CTRL + ALT + SHIFT + TAB", "Focus on previous monitor", hl.dsp.focus({ monitor = "-1" }))

@@ -1,0 +1,78 @@
+#!/bin/bash
+
+# omarchy:summary=Cycle windows on the active workspace, using the layout cycle where the layout needs it
+# omarchy:args=[back]
+
+# Monocle tiled windows all cover the workspace, so the generic window
+# cycle cannot reach them; the layout's own cyclenext/cycleprev messages
+# cycle them instead. Every other layout keeps the window cycle.
+#
+# The layout cycle visits tiled windows only, so a floating window on a
+# monocle workspace (a dialog, a window floated by a rule) could never be
+# reached again once left. When floating windows are present the cycle
+# therefore walks every window on the workspace in pid (creation) order
+# and focuses the neighbour directly; the layout cycle handles the
+# tiled-only case as before. Clients order itself follows focus history
+# and would shuffle the ring on every press, and windows sharing a
+# process (two Firefox windows) tie on pid, so the immutable address
+# breaks the tie.
+#
+# Going forwards, the newly focused window is raised after the cycle, from
+# in here: as a separate bind, bring_to_top would run before this external
+# command cycles focus (binds dispatch in registration order, but spawning
+# this command returns before it cycles), raising the window being left
+# instead. Going backwards needs no raise — the alter_zorder bind lowers
+# the window being left before this command spawns.
+
+# Focus the neighbour of the active window among all windows on the active
+# workspace, in clients order. Succeeds only when a floating window is
+# among them; otherwise the caller keeps the layout cycle.
+cycle_monocle_with_floating() {
+  local direction="$1"
+  local clients ws_id focused
+  clients=$(hyprctl clients -j)
+  ws_id=$(hyprctl activeworkspace -j | jq -r .id)
+  focused=$(hyprctl activewindow -j | jq -r .address)
+  jq -e --arg id "$ws_id" 'any(.[]; (.workspace.id | tostring) == $id and .floating)' <<<"$clients" >/dev/null || return 1
+
+  local -a addrs=()
+  mapfile -t addrs < <(jq -r --arg id "$ws_id" '[.[] | select((.workspace.id | tostring) == $id)] | sort_by([.pid, .address]) | .[].address' <<<"$clients")
+  (( ${#addrs[@]} > 1 )) || return 1
+
+  local index=-1 target i
+  for i in "${!addrs[@]}"; do
+    [[ ${addrs[$i]} == "$focused" ]] && index=$i
+  done
+  (( index >= 0 )) || return 1
+
+  if [[ $direction == "next" ]]; then
+    target=$(( (index + 1) % ${#addrs[@]} ))
+  else
+    target=$(( (index - 1 + ${#addrs[@]}) % ${#addrs[@]} ))
+  fi
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:${addrs[$target]}\" })"
+}
+
+if [[ ${1:-} == "back" ]]; then
+  mode=$(omarchy-hyprland-workspace-layout-current)
+  if [[ $mode == "monocle" ]] && cycle_monocle_with_floating prev; then
+    :
+  elif [[ $mode == "monocle" ]]; then
+    hyprctl dispatch 'hl.dsp.layout("cycleprev")'
+  else
+    hyprctl dispatch 'hl.dsp.window.cycle_next({ next = false })'
+  fi
+elif [[ -z ${1:-} ]]; then
+  mode=$(omarchy-hyprland-workspace-layout-current)
+  if [[ $mode == "monocle" ]] && cycle_monocle_with_floating next; then
+    :
+  elif [[ $mode == "monocle" ]]; then
+    hyprctl dispatch 'hl.dsp.layout("cyclenext")'
+  else
+    hyprctl dispatch 'hl.dsp.window.cycle_next()'
+  fi
+  hyprctl dispatch 'hl.dsp.window.bring_to_top()'
+else
+  echo "Usage: omarchy-hyprland-window-cycle [back]" >&2
+  exit 1
+fi

@@ -1017,7 +1017,7 @@ PanelWindow {
       }
 
       Repeater {
-        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["floating", Commons.I18n.t("dock.layoutFloating")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")]]
+        model: [["dwindle", Commons.I18n.t("dock.layoutTiling")], ["monocle", Commons.I18n.t("dock.layoutMonocle")], ["floating", Commons.I18n.t("dock.layoutFloating")], ["scrolling", Commons.I18n.t("dock.layoutScrolling")]]
 
         delegate: PopupMenuRow {
           required property var modelData
