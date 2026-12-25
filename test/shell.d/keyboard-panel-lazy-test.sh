@@ -45,11 +45,6 @@ for (const file of users) {
   for (const [, mirror, target] of mirrors) {
     assert(mirror === target && new RegExp(`property alias ${target}: \\w+`).test(source), `${name} exposes ${target} from its content`)
   }
-  // Tailscale's content is a ColumnLayout with only inner Flickables, not a
-  // full-card Flickable: opting out of outer scrolling clips its lower
-  // sections off-card when the OSK shrinks the card.
-  if (name.endsWith('panels/tailscale/Panel.qml'))
-    assert(/scrollOverflow:\s*true/.test(source), `${name} scrolls overflow instead of clipping its column under the OSK`)
 }
 pass('first-party keyboard panels build their content on first open')
 JS
@@ -69,9 +64,13 @@ if (!helper) throw Error('missing production audio cursor helper')
 const power = fs.readFileSync(process.env.ROOT + '/shell/plugins/panels/power/Panel.qml', 'utf8')
 const powerPolicy = power.match(/scrollOverflow: (true|false)/)
 if (!powerPolicy) throw Error('missing production power scroll policy')
+const tailscale = fs.readFileSync(process.env.ROOT + '/shell/plugins/panels/tailscale/Panel.qml', 'utf8')
+const tailscalePolicy = tailscale.match(/scrollOverflow: (true|false)/)
+if (!tailscalePolicy) throw Error('missing production tailscale scroll policy')
 const fixture = fs.readFileSync(process.env.FIXTURE, 'utf8')
   .replace('// AUDIO_CURSOR_HELPER', helper[0])
   .replace('POWER_SCROLL_POLICY', powerPolicy[1])
+  .replace('TAILSCALE_SCROLL_POLICY', tailscalePolicy[1])
 fs.writeFileSync(process.env.STAGE + '/shell.qml', fixture)
 JS
 

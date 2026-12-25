@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Quickshell
 import qs.Ui
 import qs.Commons
@@ -103,6 +104,42 @@ ShellRoot {
     }
   }
 
+  // Mirrors the Tailscale panel's shape: a ColumnLayout with an inner
+  // Flickable list and controls below it, driven by the production panel's
+  // own scrollOverflow policy.
+  KeyboardPanel {
+    id: tailscaleForm
+    anchorItem: anchor
+    bar: null
+    visible: false
+    contentHeight: 180
+    scrollOverflow: TAILSCALE_SCROLL_POLICY
+    focusTarget: tailscaleForm.loadedContent
+    content: PanelKeyCatcher {
+      implicitHeight: 700
+      property alias lowerControl: lowerControl
+      ColumnLayout {
+        anchors.fill: parent
+        Flickable {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          Layout.preferredHeight: 300
+          contentHeight: 600
+          Column {
+            width: parent.width
+            Item { width: 100; height: 600 }
+          }
+        }
+        Button {
+          id: lowerControl
+          Layout.fillWidth: true
+          Layout.preferredHeight: 40
+          text: "Lower control"
+        }
+      }
+    }
+  }
+
   KeyboardPanel {
     id: eager
     anchorItem: anchor
@@ -173,6 +210,18 @@ ShellRoot {
       test.check(powerViewport.interactive && profilePoint.y >= 0 && profilePoint.y + profile.height <= powerViewport.height,
         "the production power scroll policy keeps its lower profile controls reachable")
       powerForm.open = false
+
+      tailscaleForm.open = true
+      var tailscaleViewport = tailscaleForm.loadedContent.parent.parent.parent.parent
+      var lowerControl = tailscaleForm.loadedContent.lowerControl
+      tailscaleForm.contentHeight = 900
+      tailscaleForm.ensureItemVisible(lowerControl)
+      tailscaleForm.contentHeight = 180
+      tailscaleViewport.revealFocusedItem()
+      var lowerPoint = lowerControl.mapToItem(tailscaleViewport, 0, 0)
+      test.check(tailscaleViewport.interactive && lowerPoint.y >= 0 && lowerPoint.y + lowerControl.height <= tailscaleViewport.height,
+        "the production tailscale scroll policy keeps its lower controls reachable")
+      tailscaleForm.open = false
 
       lazy.contentHeight = 220
       viewport.contentY = 0
