@@ -95,8 +95,9 @@ fingerprint auth. It mirrors the previous lock screen field dimensions,
 colors, blurred wallpaper, placeholder, and Hyprland-driven corners.
 The plugin sets `keepLoaded: true` so the lock client stays mounted when
 other plugins change on disk, and a clone of it keeps its running code
-through an edit until the shell restarts. Either way the lock client is
-not destroyed while Hyprland still holds the session lock.
+through an edit until the shell restarts. Either way a QML or JavaScript
+edit does not destroy the lock client while Hyprland still holds the
+session lock.
 
 ## Fingerprint
 

@@ -70,9 +70,9 @@ Cloning switches the bar to the cloned copy (e.g. `<username>.workspaces`),
 which is yours to edit and survives updates. Follow the omarchy-make-plugin
 skill for the QML you write in it.
 
-Saving a file anywhere under `~/.config/omarchy/plugins/` reloads plugin code
-automatically. If a change somehow fails to apply, force a reload with
-`omarchy-shell shell reloadPlugins`.
+Saving a QML or JavaScript file under `~/.config/omarchy/plugins/` reloads that
+plugin automatically. If a change somehow fails to apply, save a QML file of the
+plugin again or restart the shell.
 
 ## Idle and Lock
 
