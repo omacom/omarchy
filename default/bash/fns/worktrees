@@ -6,9 +6,13 @@ ga() {
   fi
 
   local branch="$1"
-  local base="${PWD##*/}"
+  local root
+  if ! root=$(git rev-parse --show-toplevel 2>/dev/null); then
+    root=$(git rev-parse --absolute-git-dir) || return 1
+  fi
+  local base="${root##*/}"
   local slug="${branch//\//-}"
-  local wt_path="../${base}--${slug}"
+  local wt_path="${root%/*}/${base}--${slug}"
 
   git worktree add -b "$branch" "$wt_path" || return 1
   mise trust "$wt_path"
