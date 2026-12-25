@@ -288,6 +288,10 @@ QtObject {
   // sets the shell's own lettering, and leaves the terminal's font alone.
   property string fontFamily: "monospace"
 
+  // Qt reads the fonts there are once, at startup, so one a skin brings while
+  // the shell is running is loaded from its file, named by `file` in [font].
+  property FontLoader skinFont: FontLoader {}
+
   // The concrete family `monospace` resolves to right now, e.g.
   // "JetBrainsMono Nerd Font". Bind `font.family` to `fontFamily` (so the
   // alias path keeps working when the user runs `omarchy font set`), but
@@ -470,6 +474,7 @@ QtObject {
     var spacingOut = {}
     var nextBase = 12
     var nextFamily = "monospace"
+    var nextFontFile = ""
     var nextSpacingScale = 1.0
     var nextSpacingScaleWithFont = true
     var nextBarScaleWithFont = true
@@ -482,6 +487,8 @@ QtObject {
       var raw = v[fullKey]
       if (section === "font" && key === "family") {
         nextFamily = String(raw)
+      } else if (section === "font" && key === "file") {
+        nextFontFile = "file://" + (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/fonts/omarchy-skin/" + raw
       } else if (section === "font") {
         var ival = parseInt(raw, 10)
         if (!isFinite(ival)) continue
@@ -519,6 +526,7 @@ QtObject {
     spacingScale = nextSpacingScale
     spacingScaleWithFont = nextSpacingScaleWithFont
     fontBaseSize = nextBase
+    skinFont.source = nextFontFile
     fontFamily = nextFamily
     fontOverrides = fontOut
     barOverrides = barOut

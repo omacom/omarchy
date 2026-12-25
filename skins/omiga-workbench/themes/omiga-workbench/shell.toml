@@ -50,6 +50,7 @@ scale-with-font = false
 
 [font]
 family    = "MicroKnight"
+file      = "MicroKnight.ttf"
 base-size = 16
 
 [popups]

@@ -52,6 +52,7 @@ scale-with-font = true
 
 [font]
 family    = "ChicagoFLF"
+file      = "ChicagoFLF.ttf"
 base-size = 12
 
 [popups]
