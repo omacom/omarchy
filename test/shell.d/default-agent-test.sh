@@ -928,6 +928,30 @@ PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$m
 [[ $(<"$gui_focus_log") == *'address:0xmain'* && ! -s $gui_app_log && ! -s $multi_use_log ]] ||
   fail "--account main focuses Claude Main without switching the active account" "$(<"$gui_focus_log") / $(<"$multi_use_log")"
 
+# Claude's real process joins its command line into one string, which must not
+# pass Work's window off as Main's.
+(exec -a "claude-desktop --user-data-dir=$multi_state/omarchy/agents/accounts/claude/.desktop/work claude://code/new" sleep 30) &
+claude_joined_pid=$!
+sleep 0.2
+: >"$gui_app_log"
+: >"$gui_focus_log"
+for joined_account in main work; do
+  PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+    OMARCHY_TEST_HYPR_CLIENTS="[{\"class\":\"com.anthropic.Claude\",\"address\":\"0xjoined\",\"pid\":$claude_joined_pid}]" \
+    omarchy-agent-desktop claude --account "$joined_account"
+  if [[ $joined_account == "main" ]]; then
+    [[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch com.anthropic.Claude.desktop " && ! -s $gui_focus_log ]] ||
+      fail "Main opens beside a Work window with a joined command line" "$(<"$gui_focus_log")"
+    : >"$gui_app_log"
+  else
+    [[ $(<"$gui_focus_log") == *'address:0xjoined'* && ! -s $gui_app_log ]] ||
+      fail "Work's window is found by its joined command line" "$(tr '\0' ' ' <"$gui_app_log")"
+  fi
+done
+kill "$claude_joined_pid"
+wait "$claude_joined_pid" 2>/dev/null || true
+: >"$gui_app_log"
+
 # An account that isn't there is an error, not the active account's window.
 : >"$gui_focus_log"
 if PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \

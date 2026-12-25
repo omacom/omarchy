@@ -78,6 +78,8 @@ find_desktop_file() {
   return 1
 }
 
+# Electron can rewrite its command line as one string joined with spaces, so the
+# flag is looked for inside an argument as well.
 pid_user_data_dir() {
   local pid=$1
   [[ -n $pid && -r /proc/$pid/cmdline ]] || return 1
@@ -91,6 +93,10 @@ pid_user_data_dir() {
       return 0
     elif [[ $arg == "--user-data-dir" ]]; then
       next=true
+    elif [[ $arg == *" --user-data-dir="* ]]; then
+      arg=${arg#* --user-data-dir=}
+      printf '%s\n' "${arg%% *}"
+      return 0
     fi
   done <"/proc/$pid/cmdline"
   return 1
