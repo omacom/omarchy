@@ -171,6 +171,19 @@ fi
 (( target > 100 )) && target=100
 (( raw_target = (target * maximum + 50) / 100 ))
 
+# A small step can round back to the same DDC level. Move one level
+# when possible, without dimming to zero or raising a display at zero.
+(( raw_target < 1 )) && raw_target=1
+if [[ -n $percent ]] && (( amount == 0 )); then
+  raw_target=$current
+elif [[ $step == +* ]] && (( raw_target == current && current < maximum )); then
+  raw_target=$((current + 1))
+elif [[ $step == *- ]] && (( raw_target >= current )); then
+  raw_target=$current
+  (( current > 1 && percent > 1 )) && raw_target=$((current - 1))
+fi
+(( target = (raw_target * 100 + maximum / 2) / maximum ))
+
 if ! ddcutil --bus "$bus" --skip-ddc-checks --noverify setvcp 10 "$raw_target" >/dev/null 2>&1; then
   rm -f "$cache_file"
   exit 1
