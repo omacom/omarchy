@@ -2,22 +2,27 @@
 
 # omarchy:summary=Print the detected Hyprland touchpad or trackpad device name
 
+ascii_lower() {
+  local -n _dest=$1
+  local LC_ALL=C
+  _dest=${2,,}
+}
+
 mice=$(hyprctl devices -j | jq -r '.mice[].name')
 # iptsd (Surface touchpads) takes the raw device and creates its own, which is
 # the one that moves the pointer. The raw one stays silent, so disabling it
 # would leave the touchpad working.
 device=""
-shopt -s nocasematch
 while IFS= read -r mouse; do
-  if [[ $mouse == iptsd-virtual-touchpad* ]]; then
+  ascii_lower mouse_lower "$mouse"
+  if [[ $mouse_lower == iptsd-virtual-touchpad* ]]; then
     device=$mouse
     break
   fi
-  if [[ -z $device && $mouse =~ touchpad|trackpad ]]; then
+  if [[ -z $device && $mouse_lower =~ touchpad|trackpad ]]; then
     device=$mouse
   fi
 done <<<"$mice"
-shopt -u nocasematch
 
 is_udev_touchpad() {
   local event="$1" dev_id data line
@@ -45,7 +50,7 @@ if [[ -z $device ]]; then
     # commas and newlines as dashes, and -1, -2 and so on after a name another
     # device already took.
     name=$(<"$event/device/name")
-    name=${name,,}
+    ascii_lower name "$name"
     name=${name//[ ,$'\n']/-}
     # Match the name first: reading udev data only for matching mouse nodes
     # avoids scanning every keyboard, button and switch on each menu open.
