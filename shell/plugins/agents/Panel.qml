@@ -1547,6 +1547,8 @@ Panel {
     var text = String(label || "").toLowerCase()
     if (text.indexOf("month") >= 0) return "Monthly"
     if (windowIsLong(text)) return "Weekly"
+    // Codex Free's only window is 30 days, labelled in hours ("720h window").
+    if (windowSpanMs(label) >= 28 * 24 * 3600 * 1000) return "Monthly"
     if (text.indexOf("session") >= 0 || windowSpanMs(label) > 0) return "Session"
     var plain = String(label || "").replace(/\s*\(.*\)\s*/, "").trim()
     return plain === "" ? "Limit" : plain

@@ -81,6 +81,15 @@ assertDeepEqual(
   'agents panel still reads a window out of a label that carries no title'
 )
 
+assertDeepEqual(
+  limitWindows({ limits: [
+    { label: '5h window', percent: 0.3, resetsAt: '' },
+    { label: '720h window', percent: 0.05, resetsAt: '' }
+  ] }).map(w => w.title),
+  ['Session', 'Monthly'],
+  'agents panel names a window labelled in hours by how long it runs'
+)
+
 const resetAt = new Date(panelRoot.nowMs + 1000).toISOString()
 const measured = { limits: [{ label: 'Session (5-hour)', percent: 0.78, resetsAt: resetAt }] }
 assertEqual(limitWindows(measured)[0].percent, 0.78, 'usage remains until the reset time')
