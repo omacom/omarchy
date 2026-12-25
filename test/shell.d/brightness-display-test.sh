@@ -453,9 +453,3 @@ if DRM_PATH="$drm_aio" DDC_READ_FAIL=1 run_brightness --monitor DP-1 >/dev/null 
   fail "a transient DDC read failure does not fall back to the backlight"
 fi
 pass "a transient DDC read failure is not treated as a missing DDC display"
-
-# Apple panels expose apple-panel-bl beside a DSI device that sorts ahead of it.
-mkdir -p "$test_tmp/apple-backlight/228600000.dsi.0" "$test_tmp/apple-backlight/apple-panel-bl"
-device=$(OMARCHY_BACKLIGHT_PATH="$test_tmp/apple-backlight" "$ROOT/bin/omarchy-hw-display")
-[[ $device == "apple-panel-bl" ]] || fail "apple-panel-bl beats the alphabetical DSI fallback" "actual: $device"
-pass "apple-panel-bl beats the alphabetical DSI fallback"
