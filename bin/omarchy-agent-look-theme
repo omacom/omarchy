@@ -82,10 +82,7 @@ images = sorted(f for f in os.listdir(bgdir) if not f.startswith("omarchy.") and
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
 
-# A wallpaper a machine reads slower than the limit is not a broken image, so a
-# timeout gets its own problem, not the unreadable one. Tests shrink the limit
-# with OMARCHY_LOOK_THEME_TIMEOUT; anything unusable keeps 30.
-timeout = 30
+# Tests can shorten the measurement deadline but never extend it.
 try:
     timeout = float(os.environ["OMARCHY_LOOK_THEME_TIMEOUT"])
 except (KeyError, ValueError):
