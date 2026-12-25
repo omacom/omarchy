@@ -244,4 +244,14 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+const keys = fs.readFileSync(path.join(root, 'shell/services/BrightnessKeys.qml'), 'utf8')
+const onExit = keys.match(/id: setProc\s+onExited: (?:function\([^)]*\) )?([\s\S]*?)\n  }/)[1]
+let osds = 0
+const finishWrite = new Function('root', 'exitCode', 'exitStatus', onExit).bind(null, { showOsd() { osds++ } })
+finishWrite(1, 0)
+finishWrite(0, 1)
+assertEqual(osds, 0, 'failed and crashed brightness writes skip the OSD')
+finishWrite(0, 0)
+assertEqual(osds, 1, 'a successful brightness write shows the OSD once')
 JS

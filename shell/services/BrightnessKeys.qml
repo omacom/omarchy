@@ -111,7 +111,9 @@ Item {
 
   Process {
     id: setProc
-    onExited: root.showOsd()
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) root.showOsd()
+    }
   }
 
   Process {
