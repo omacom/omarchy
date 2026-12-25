@@ -9,6 +9,7 @@ Item {
 
   property var shell: null
   property string preferredPlayerKey: ""
+  property string selectedPlayerKey: ""
   property var playerStartedAt: ({})
   property var pendingTrackOsd: null
   property int playSerial: 0
@@ -122,6 +123,7 @@ Item {
     }
 
     if (preferredPlayerKey && !alive[preferredPlayerKey]) preferredPlayerKey = ""
+    if (selectedPlayerKey && !alive[selectedPlayerKey]) selectedPlayerKey = ""
 
     playSerial = serial
     playerStartedAt = next
@@ -135,13 +137,8 @@ Item {
     }
 
     list.sort(function(a, b) {
-      if (!!a.isPlaying !== !!b.isPlaying) return a.isPlaying ? -1 : 1
       if (isProxyPlayer(a) !== isProxyPlayer(b)) return isProxyPlayer(a) ? 1 : -1
-      if (a.isPlaying && b.isPlaying) {
-        var orderDelta = playerOrder(a, 1000) - playerOrder(b, 1000)
-        if (orderDelta !== 0) return orderDelta
-      }
-      return labelFor(a).localeCompare(labelFor(b))
+      return playerKey(a).localeCompare(playerKey(b))
     })
 
     return list
@@ -191,6 +188,9 @@ Item {
   }
 
   function selectActivePlayer() {
+    var selected = playerForKey(selectedPlayerKey)
+    if (selected && hasMetadata(selected)) return selected
+
     var preferred = null
     for (var i = 0; i < players.length; i++) {
       var p = players[i]
@@ -237,7 +237,8 @@ Item {
   function selectPlayer(key) {
     var player = playerForKey(key)
     if (!player || !hasMetadata(player)) return false
-    preferredPlayerKey = playerKey(player)
+    selectedPlayerKey = playerKey(player)
+    preferredPlayerKey = selectedPlayerKey
     return true
   }
 
@@ -283,6 +284,7 @@ Item {
     var currentKey = playerKey(current)
     var nextKey = playerKey(next)
 
+    selectedPlayerKey = ""
     preferredPlayerKey = nextKey
 
     if (transferPlayback && currentWasPlaying && next && nextKey !== currentKey) {
@@ -301,8 +303,7 @@ Item {
   }
 
   function playerForAction(action, targetKey) {
-    var targeted = playerForKey(targetKey)
-    if (targeted) return targeted
+    if (targetKey) return playerForKey(targetKey)
 
     if (action === "pause" || action === "playPause") {
       var oldest = oldestPlayingPlayer(true) || oldestPlayingPlayer(false)
