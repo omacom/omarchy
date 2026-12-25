@@ -10,6 +10,9 @@ if [[ $product_name =~ MacBook[89],1|MacBook1[02],1|MacBookPro13,[123]|MacBookPr
   if [[ $product_name == "MacBook8,1" ]]; then
     echo "MODULES+=(applespi spi_pxa2xx_platform spi_pxa2xx_pci)" | \
       sudo tee /etc/mkinitcpio.conf.d/macbook_spi_modules.conf >/dev/null
+
+    # DesignWare DMA stalls the SPI controller, and deep sleep leaves it unresponsive.
+    omarchy-boot-cmdline set macbook81-spi-pio initcall_blacklist=dw_pci_driver_init mem_sleep_default=s2idle
   else
     echo "MODULES+=(applespi intel_lpss_pci spi_pxa2xx_platform)" | \
       sudo tee /etc/mkinitcpio.conf.d/macbook_spi_modules.conf >/dev/null

@@ -99,6 +99,8 @@ The installer detects Mac hardware and applies the needed fixes automatically:
 - The FaceTime HD camera driver on machines with a Broadcom 1570. Its firmware is downloaded from Apple once the Mac is online, since the installer works offline.
 - The SPI keyboard driver on the MacBook models that need it, and an NVMe suspend fix for those same models.
 
+On the 12-inch MacBook (Early 2015, MacBook8,1), use a USB keyboard during installation. Omarchy configures the built-in keyboard and trackpad for the first boot and uses light sleep to keep them working after wake.
+
 ### Which Intel Macs work, and how well
 
 What works depends mostly on which Apple security chip the Mac has.
