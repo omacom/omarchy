@@ -140,6 +140,10 @@ Probably because they're not set as the primary output. Click the speaker icon o
 
 On some laptops, Omarchy automatically applies a speaker tuning that corrects the built-in speakers' frequency response. `omarchy audio tuning status` tells you whether one is active on your machine, and `omarchy audio tuning off` turns it off if you'd rather hear the speakers raw.
 
+### My NVIDIA eGPU disappears after startup
+
+If an NVIDIA graphics card in a Thunderbolt enclosure is gone after you start the computer with it connected, the Thunderbolt driver reset its link during startup. Omarchy offers to fix this with a notice when you log in with the eGPU attached. You can also run `omarchy device egpu on` and restart, or `omarchy device egpu status` to see where things stand. `omarchy device egpu off` undoes it. If `thunderbolt.host_reset` is already set somewhere in your boot configuration, Omarchy leaves your choice alone.
+
 ### Suspend or hibernation doesn't work reliably
 
 Not all hardware sleeps well. You can hide suspend with `omarchy toggle suspend` and remove hibernation with `omarchy hibernation remove`. See [power, sleep and hibernation](37-system-sleep.md).

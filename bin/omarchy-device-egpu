@@ -1,0 +1,245 @@
+#!/bin/bash
+
+# omarchy:summary=Keep an NVIDIA eGPU connected through boot (thunderbolt.host_reset=0)
+# omarchy:subcommand=status — Show whether an eGPU is attached and how the boot handles it
+# omarchy:subcommand=on [--no-rebuild] — Keep the firmware's Thunderbolt link to the eGPU at boot
+# omarchy:subcommand=off [--no-rebuild] — Let the Thunderbolt driver reset its link at boot again
+# omarchy:requires-sudo=true
+
+# With pre-boot Thunderbolt support, the firmware connects the enclosure before
+# Linux starts, and the NVIDIA modules in the initramfs bind to the GPU straight
+# away. The thunderbolt driver then resets the host router by default, which
+# tears that tunnel down under the bound driver: the GPU falls off the bus
+# (Xid 79), the pciehp thread spins at 100% CPU because the NVIDIA driver never
+# finishes the removal, and the GPU never comes back. Shutdown then hangs on it
+# too. With host_reset=0 the driver adopts the existing tunnel instead.
+#
+# The parameter covers every Thunderbolt host router, and on some USB4 displays
+# it does harm (#18213), so it is only offered where an NVIDIA eGPU is attached,
+# and a value set anywhere else is never overridden. Our own value is the
+# nvidia-egpu-thunderbolt group of omarchy-boot-cmdline.
+#
+# state (hidden) prints on, off, other, or the direction of an owed rebuild.
+# notify (hidden) runs at login and offers `on` once an eGPU is attached
+# without it; dismiss stops that offer.
+
+set -euo pipefail
+
+group=nvidia-egpu-thunderbolt
+param=thunderbolt.host_reset=0
+
+limine_dropins=${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}
+limine_vendor_dropins=${OMARCHY_BOOT_LIMINE_VENDOR_DROPINS:-/usr/share/limine-entry-tool.d}
+limine_entry_config=${OMARCHY_BOOT_LIMINE_ENTRY_CONFIG:-/etc/limine-entry-tool.conf}
+cmdline_dir=${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}
+limine_default=${OMARCHY_KERNEL_LIMINE_CONF:-/etc/default/limine}
+kernel_cmdline=${OMARCHY_KERNEL_CMDLINE:-/etc/kernel/cmdline}
+running_cmdline=${OMARCHY_RUNNING_CMDLINE:-/proc/cmdline}
+running_source="the running kernel's command line"
+dismissed=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/egpu-boot-dismissed
+rebuild_state=${OMARCHY_EGPU_BOOT_STATE_DIR:-/var/lib/omarchy/egpu-boot}
+rebuild_pending=$rebuild_state/rebuild-pending
+
+usage() {
+  echo "Usage: omarchy-device-egpu <status|on|off> [--no-rebuild]" >&2
+  exit 2
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+# Scan the boot configuration without treating our own group as an override.
+other_sources() {
+  local file
+  shopt -s nullglob
+  for file in "$limine_dropins"/*.conf "$limine_vendor_dropins"/*.conf "$limine_entry_config" "$cmdline_dir"/*.conf "$limine_default" "$kernel_cmdline"; do
+    [[ -f $file && $file != "$limine_dropins/$group.conf" && $file != "$cmdline_dir/$group.conf" ]] || continue
+    if awk '/^[[:space:]]*#/ { next } /(^|[[:space:]"=])thunderbolt\.host_reset=/ { found=1 } END { exit !found }' "$file" 2>/dev/null; then
+      echo "$file"
+    fi
+  done
+  shopt -u nullglob
+}
+
+ours_set() {
+  [[ $(omarchy-boot-cmdline get "$group" 2>/dev/null) == *"$param"* ]]
+}
+
+running_value() {
+  tr ' ' '\n' <"$running_cmdline" 2>/dev/null | sed -n 's/^thunderbolt\.host_reset=//p' | tail -n 1
+}
+
+state() {
+  local sources=${1-$(other_sources)} pending
+  if [[ -n $sources ]]; then
+    echo other
+  elif pending=$(cat "$rebuild_pending" 2>/dev/null); then
+    printf '%s-pending\n' "$pending"
+  elif ours_set; then
+    echo on
+  elif [[ -n $(running_value) ]]; then
+    # Set by something outside the files we know (a boot entry, a firmware
+    # command line): still someone else's choice.
+    echo other
+  else
+    echo off
+  fi
+}
+
+lock_changes() {
+  if [[ ! -d $rebuild_state ]]; then
+    as_root install -d -m 0755 "$rebuild_state"
+  fi
+  exec 9<"$rebuild_state"
+  if ! flock -w 300 9; then
+    echo "Another NVIDIA eGPU boot change is still in progress." >&2
+    return 1
+  fi
+}
+
+record_rebuild() {
+  printf '%s\n' "$1" | as_root install -m 0644 /dev/stdin "$rebuild_pending.new"
+  as_root mv -f "$rebuild_pending.new" "$rebuild_pending"
+}
+
+rebuild() {
+  if ! as_root omarchy-boot-rebuild; then
+    echo "Some boot images may still have the old setting. Fix the error above, then run omarchy device egpu $1 again." >&2
+    return 1
+  fi
+  omarchy-state set reboot-required
+  as_root rm -f "$rebuild_pending"
+  echo "Reboot for the change to take effect."
+}
+
+cmd_status() {
+  if omarchy-hw-nvidia-egpu; then
+    echo "NVIDIA eGPU: attached"
+  else
+    echo "NVIDIA eGPU: not attached"
+  fi
+
+  local sources current
+  sources=$(other_sources)
+  current=$(state "$sources")
+  case $current in
+  on) echo "Boot: keeps the Thunderbolt link to the eGPU (omarchy device egpu off to undo)" ;;
+  off) echo "Boot: the Thunderbolt driver resets its link (omarchy device egpu on to keep it)" ;;
+  on-pending|off-pending) echo "Boot: a rebuild is pending (run omarchy device egpu ${current%-pending} again)" ;;
+  other)
+    echo "Boot: thunderbolt.host_reset is set outside Omarchy, which leaves it alone:"
+    sed 's/^/  /' <<<"${sources:-$running_source}"
+    ;;
+  esac
+
+  local running
+  running=$(running_value)
+  echo "Running kernel: thunderbolt.host_reset=${running:-unset}"
+}
+
+cmd_on() {
+  local rebuild_after=1 sources
+  case ${1:-} in
+  "") ;;
+  --no-rebuild) rebuild_after=0 ;;
+  *) usage ;;
+  esac
+
+  sources=$(other_sources)
+  check_on_state "$sources" || return "$?"
+  lock_changes
+  check_on_state "$(other_sources)" || return "$?"
+
+  # A partial or interrupted rebuild can already have published an image.
+  if ((rebuild_after)) || [[ -e $rebuild_pending ]]; then
+    record_rebuild on
+  fi
+  as_root omarchy-boot-cmdline set "$group" "$param"
+  rm -f "$dismissed"
+  if ((rebuild_after)); then
+    rebuild on
+  fi
+}
+
+check_on_state() {
+  local sources=$1
+  case $(state "$sources") in
+  on)
+    echo "Already on."
+    exit 0
+    ;;
+  other)
+    echo "thunderbolt.host_reset is already set outside Omarchy; leaving it alone:" >&2
+    sed 's/^/  /' <<<"${sources:-$running_source}" >&2
+    return 3
+    ;;
+  esac
+}
+
+cmd_off() {
+  local rebuild_after=1
+  case ${1:-} in
+  "") ;;
+  --no-rebuild) rebuild_after=0 ;;
+  *) usage ;;
+  esac
+
+  if ! ours_set && [[ ! -e $rebuild_pending ]]; then
+    echo "Already off."
+    return 0
+  fi
+
+  lock_changes
+  if ! ours_set && [[ ! -e $rebuild_pending ]]; then
+    echo "Already off."
+    return 0
+  fi
+  if ((rebuild_after)) || [[ -e $rebuild_pending ]]; then
+    record_rebuild off
+  fi
+  as_root omarchy-boot-cmdline unset "$group"
+  if ((rebuild_after)); then
+    rebuild off
+  fi
+  cmd_dismiss
+}
+
+cmd_dismiss() {
+  mkdir -p "${dismissed%/*}"
+  : >"$dismissed"
+}
+
+# Runs at every login, so it answers from sysfs and files alone and stays quiet
+# unless an eGPU is attached that would drop at the next boot.
+cmd_notify() {
+  [[ ! -e $dismissed ]] || return 0
+  omarchy-hw-nvidia-egpu || return 0
+  [[ $(state) == off ]] || return 0
+
+  omarchy-notification-wait || true
+  # Transient: sent again at the next login while it still applies.
+  omarchy-notification-send -u normal --transient -g "󰢮" \
+    "$(omarchy-i18n egpu.bootTitle)" "$(omarchy-i18n egpu.bootBody)" \
+    --action "$(omarchy-i18n egpu.bootTurnOn)" omarchy-launch-floating-terminal-with-presentation omarchy-device-egpu on \
+    --action "$(omarchy-i18n egpu.bootDismiss)" omarchy-device-egpu dismiss
+}
+
+
+(($# >= 1)) || usage
+command=$1
+shift
+
+case $command in
+status) cmd_status ;;
+state) state ;;
+on) cmd_on "$@" ;;
+off) cmd_off "$@" ;;
+notify) cmd_notify ;;
+dismiss) cmd_dismiss ;;
+*) usage ;;
+esac
