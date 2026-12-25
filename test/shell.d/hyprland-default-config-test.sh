@@ -41,6 +41,68 @@ LUA
 done
 pass "look and feel applies optional startup settings only when the running compositor supports them"
 
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "Super+J dispatches only when a focused tile has a split"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local function dispatcher_tree()
+  return setmetatable({}, {
+    __index = dispatcher_tree,
+    __call = function(_, action) return action end,
+  })
+end
+
+local split, focused, tiles, special_workspace
+local workspace = { tiled_layout = "dwindle" }
+local dispatched = 0
+local dsp = dispatcher_tree()
+dsp.layout = function(action)
+  assert(action == "togglesplit")
+  return function() dispatched = dispatched + 1 end
+end
+o = setmetatable({
+  bind = function(keys, _, action)
+    if keys == "SUPER + J" then split = action end
+  end,
+  bind_expressions = {},
+}, { __index = dispatcher_tree })
+hl = {
+  dsp = dsp,
+  get_active_workspace = function() return workspace end,
+  get_active_special_workspace = function() return special_workspace end,
+  get_active_window = function() return focused end,
+  get_windows = function(filters)
+    assert(filters.workspace == workspace and filters.floating == false)
+    return tiles
+  end,
+  dispatch = function(action) return action() end,
+}
+require("default.hypr.bindings.tiling")
+assert(assert(load("return " .. o.bind_expressions[split]))() == split, "menu does not replay Super+J")
+
+split()
+focused = { workspace = workspace, fullscreen = 0 }
+tiles = { focused, { hidden = true } }
+split()
+tiles[2].hidden = false
+focused.fullscreen = 2
+split()
+focused.fullscreen = 0
+workspace.tiled_layout = "scrolling"
+split()
+assert(dispatched == 0, "dispatched without a valid split")
+workspace.tiled_layout = "dwindle"
+special_workspace = { tiled_layout = "scrolling" }
+split()
+assert(dispatched == 0, "dispatched into scrolling scratchpad with focus underneath")
+special_workspace.tiled_layout = "dwindle"
+split()
+assert(dispatched == 0, "dispatched into a different Dwindle workspace")
+special_workspace = nil
+split()
+assert(dispatched == 1, "did not toggle the valid split")
+LUA
+pass "Super+J dispatches only when a focused tile has a split"
+
 run_application_bindings() {
   local home="$1"
   local prelude="${2:-}"
