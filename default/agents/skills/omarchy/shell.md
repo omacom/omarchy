@@ -37,6 +37,15 @@ omarchy toggle bar [on|off]                                     # Hide or show i
 For layout edits beyond what the commands cover, edit the bar configuration
 in `~/.config/omarchy/shell.json`; it hot-reloads on save.
 
+`omarchy.clock` `format`, `formatAlt`, `verticalFormat`, and `verticalFormatAlt`
+use Qt date syntax (`ww` adds the ISO week). To show another timezone alongside
+local time in one label, embed `{<zone>:<qt-format>}` for `UTC` / `Z`, fixed
+offsets (`UTC+9`, `UTC-5`, `UTC+5:30`, `+9`, `-05:00`), or `Area/Location` IANA
+zones (`America/New_York`, `US/Eastern`, `Asia/Tokyo`; IANA names must contain
+a `/`). Inside a timezone block, `t` prints the abbreviation (`EST`/`EDT`,
+`JST`, `UTC`), `tt`/`ttt` print `±HHMM`/`±HH:MM`, and `tttt` prints the zone
+id. Example: `omarchy bar set omarchy.clock format "HH:mm ({UTC:HHmm} 'Z', {America/New_York:h:mm AP t})"`.
+
 `bar.layout` has five sections, in the order they run along the bar: `left`,
 `centerBegin`, `center`, `centerEnd`, and `right`, plus `tray`, drawn inside
 the tray's drawer. `center` is a box in the middle of the bar whose widgets
