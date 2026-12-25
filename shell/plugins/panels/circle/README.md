@@ -54,7 +54,9 @@ A plugin manifest can declare any combination of:
 
 ## Names
 
-A machine has one name across the Circle. `omarchy circle add` numbers a name that's taken (`omarchy-2`), and `omarchy circle rename <machine> <new-name>` changes it on every machine. The host key says which machine is which, so names can change without setting anything up again.
+A machine has one name across the Circle. `omarchy circle add` numbers a name that's taken (`omarchy-2`), and `omarchy circle rename <machine> <new-name>` changes it on every machine. The host key says which machine is which, so names can change without setting anything up again. When two machines were given one name while they were apart, the one that had it first keeps it and the other gets a number.
+
+Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key.
 
 ## Add to the bar
 
