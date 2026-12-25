@@ -629,6 +629,7 @@ Item {
         id: lockView
         anchors.fill: parent
         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
+        userName: root.userName
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
         backgroundVersion: wallpaperRequest.version
@@ -671,6 +672,7 @@ Item {
     LockView {
       anchors.fill: parent
       readonly property var wallpaperRequest: root.lockWallpaperRequest(previewWindow.screen, width, height)
+      userName: root.userName
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
       backgroundVersion: wallpaperRequest.version

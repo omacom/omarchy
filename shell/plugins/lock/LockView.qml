@@ -7,6 +7,7 @@ import qs.Ui
 Item {
   id: root
 
+  property string userName: ""
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
@@ -163,6 +164,30 @@ Item {
       hoverEnabled: true
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
       onPositionChanged: root.wakeRequested()
+    }
+
+    Rectangle {
+      anchors.bottom: inputField.top
+      anchors.bottomMargin: 14
+      anchors.horizontalCenter: inputField.horizontalCenter
+      visible: root.userName.length > 0
+      width: Math.min(inputField.width, account.implicitWidth + 32)
+      height: account.implicitHeight + 14
+      radius: Style.cornerRadius
+      color: Commons.Color.lock.background
+
+      Text {
+        id: account
+        anchors.centerIn: parent
+        width: parent.width - 32
+        textFormat: Text.PlainText
+        text: root.userName
+        color: Commons.Color.lock.text
+        font.family: Style.font.family
+        font.pixelSize: Style.font.heading
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideMiddle
+      }
     }
 
     BorderSurface {
