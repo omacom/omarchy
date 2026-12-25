@@ -63,16 +63,14 @@ Clone it into the user plugin directory instead:
 
 ```bash
 omarchy plugin clone omarchy.workspaces
-# Edit ~/.config/omarchy/plugins/<username>.workspaces/; saved changes reload automatically.
+# Edit ~/.config/omarchy/plugins/<username>.workspaces/.
 ```
 
 Cloning switches the bar to the cloned copy (e.g. `<username>.workspaces`),
 which is yours to edit and survives updates. Follow the omarchy-make-plugin
 skill for the QML you write in it.
 
-Saving a file anywhere under `~/.config/omarchy/plugins/` reloads plugin code
-automatically. If a change somehow fails to apply, force a reload with
-`omarchy-shell shell reloadPlugins`.
+The shell watches plugin manifests, `*.qml`, `*.js`, `*.mjs`, and `qmldir` under `~/.config/omarchy/plugins/` for changes. Plugin state writes such as `data.json` are ignored. After changing a helper script or moving a batch of sources, run `omarchy-shell shell reloadPlugins`. Restart the shell if it still serves cached QML or JavaScript.
 
 ## Idle and Lock
 

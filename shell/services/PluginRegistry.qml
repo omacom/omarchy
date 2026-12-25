@@ -740,6 +740,7 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  // Filter after reading the event so a plugin moved in whole can still be found.
   property Process localPluginWatcher: Process {
     command: [
       "inotifywait",
@@ -749,12 +750,15 @@ QtObject {
       "-e",
       "close_write,create,delete,move",
       "--format",
-      "%w%f",
+      "%e %w%f",
       registry.pluginsDir
     ]
     stdout: SplitParser {
-      onRead: function(path) {
-        var pluginId = registry.localPluginIdForPath(path)
+      onRead: function(line) {
+        var space = line.indexOf(" ")
+        if (space < 1) return
+        var events = line.slice(0, space).split(",")
+        var pluginId = registry.localPluginIdForPath(line.slice(space + 1), events)
         if (pluginId) registry.localPluginChanged(pluginId)
       }
     }
@@ -801,7 +805,7 @@ QtObject {
     initProcess.running = true
   }
 
-  function localPluginIdForPath(filePath) {
+  function localPluginIdForPath(filePath, events = []) {
     var base = pluginsDir.replace(/\/$/, "") + "/"
     var path = String(filePath || "").trim()
     if (path.indexOf(base) !== 0) return ""
@@ -814,7 +818,17 @@ QtObject {
     if (/\/__pycache__(\/|$)/.test(relative)) return ""
 
     var slash = relative.indexOf("/")
-    return slash === -1 ? relative : relative.slice(0, slash)
+    var moved = events.includes("MOVED_FROM") || events.includes("MOVED_TO")
+    if (slash === -1) {
+      // A copied directory's files can land before the recursive watch is ready.
+      return moved || events.includes("CREATE") || events.includes("DELETE") ? relative : ""
+    }
+
+    // A moved directory can contain sources that produce no event of their own.
+    var affectsSource = events.includes("ISDIR")
+      ? moved
+      : /(?:\/(?:manifest\.json|qmldir)|\.(?:manifest\.json|qml|m?js))$/.test(relative)
+    return affectsSource ? relative.slice(0, slash) : ""
   }
 
   Component.onCompleted: {

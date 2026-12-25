@@ -71,7 +71,7 @@ That copies the whole plugin into `~/.config/omarchy/plugins/dhh.clock` (your us
 
 The username prefix keeps your clone's id yours, so sharing it doesn't collide with anyone else's. Anything that referred to `omarchy.clock` is routed to your clone, so nothing else needs updating. And if you make a mess of it, `omarchy plugin remove dhh.clock` puts the built-in back.
 
-Saving a file anywhere under `~/.config/omarchy/plugins/` reloads the plugin automatically, so you can leave the editor open and watch your changes land.
+The shell watches plugin manifests, `*.qml`, `*.js`, `*.mjs`, and `qmldir` under `~/.config/omarchy/plugins/` for changes. Plugin state writes such as `data.json` are ignored. After changing a helper script or moving a batch of sources, run `omarchy-shell shell reloadPlugins`. Restart the shell if it still serves cached QML or JavaScript.
 
 ## Writing your own
 
