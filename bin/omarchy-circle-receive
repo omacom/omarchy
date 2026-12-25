@@ -184,16 +184,17 @@ count=${#saved_files[@]}
 
 # The files are saved by now, so nothing about announcing them may fail the drop.
 notify_received() {
-  local title body
+  local title body folder="$DEST_DIR"
+  [[ $folder != "$HOME"/* ]] || folder="~${folder#"$HOME"}"
   if [[ -n $FROM_PEER ]]; then
     title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
   else
     title=$(omarchy-i18n circle.dropReceivedTitle)
   fi
   if (( count == 1 )); then
-    body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$DEST_DIR")
+    body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$folder")
   else
-    body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$DEST_DIR")
+    body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$folder")
   fi
   omarchy-notification-send -g "󰒊" "$title" "$body" >/dev/null 2>&1 || true
 }
