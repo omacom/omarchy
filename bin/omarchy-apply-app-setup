@@ -99,7 +99,8 @@ add_caller_to_group() {
 setup_xbox_controllers() {
   local kernels kernel offered pattern pinned=false
 
-  # linux-omarchy ships xpadneo prebuilt and signed, the only kind Secure Boot loads; Arch's linux kernel may sit beside it on older installs; other extra kernels, or a prebuilt one behind the kernel, use DKMS.
+  # linux-omarchy ships xpadneo prebuilt and signed, the only kind Secure Boot loads.
+  # Arch's linux kernel may sit beside it on older installs; other extra kernels, or a prebuilt one behind the kernel, use DKMS.
   # Kernels are the packages owning a modules.builtin, which the tree kernel-modules-hook keeps for the running one is not.
   kernels=$(pacman -Qqo /usr/lib/modules/*/modules.builtin 2>/dev/null | sort -u || true)
   kernel=$(pacman -Q linux-omarchy 2>/dev/null | cut -d' ' -f2 || true)
