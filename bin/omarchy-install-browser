@@ -26,6 +26,7 @@ copy_chromium_flags() {
   omarchy-tailscale-bridge browsers
   omarchy-install-chromium-copy-url
   omarchy-install-chromium-ytdlp
+  omarchy-install-chromium-omashade
   omarchy-install-video-decode
   omarchy-install-camera
 }
