@@ -1,0 +1,58 @@
+#!/bin/bash
+
+# omarchy:summary=Restart the computer by itself when the kernel freezes, instead of needing the power button
+# omarchy:subcommand=status — Show whether a frozen kernel restarts the computer
+# omarchy:subcommand=on — Restart 10 seconds after the kernel locks up
+# omarchy:subcommand=off — Leave a frozen computer as it is (the kernel's default)
+# omarchy:requires-sudo=true
+
+# Some driver failures, like an NVIDIA eGPU that falls off the bus while in
+# use, leave a CPU spinning in the kernel and the computer frozen for good.
+# The kernel's soft-lockup detector already notices that after about 20
+# seconds; with softlockup_panic it turns that into a kernel panic, and with
+# panic=10 a panic restarts the computer 10 seconds later. Unsaved work is lost
+# either way, but the computer comes back on its own.
+
+set -euo pipefail
+
+conf=${OMARCHY_SYSCTL_DIR:-/etc/sysctl.d}/90-omarchy-restart-on-freeze.conf
+
+usage() {
+  echo "Usage: omarchy-system-restart-on-freeze <status|on|off>" >&2
+  exit 2
+}
+
+as_root() {
+  if ((EUID == 0)); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+case ${1:-} in
+status)
+  if [[ -f $conf ]]; then
+    echo "On: a frozen kernel restarts the computer ($conf)"
+  else
+    echo "Off: a frozen computer stays frozen until you hold the power button"
+  fi
+  echo "Now: kernel.panic=$(sysctl -n kernel.panic 2>/dev/null || echo '?') kernel.softlockup_panic=$(sysctl -n kernel.softlockup_panic 2>/dev/null || echo '?')"
+  ;;
+on)
+  printf '%s\n' \
+    "# Written by omarchy-system-restart-on-freeze; remove with: omarchy system restart-on-freeze off" \
+    "kernel.softlockup_panic = 1" \
+    "kernel.panic = 10" | as_root install -Dm644 /dev/stdin "$conf"
+  as_root sysctl -q -p "$conf"
+  echo "On. A frozen kernel now restarts the computer after about 30 seconds."
+  ;;
+off)
+  if [[ -f $conf ]]; then
+    as_root rm -f "$conf"
+    as_root sysctl -q -w kernel.softlockup_panic=0 kernel.panic=0
+  fi
+  echo "Off."
+  ;;
+*) usage ;;
+esac

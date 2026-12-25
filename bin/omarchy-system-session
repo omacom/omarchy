@@ -50,6 +50,26 @@ load_session_env() {
   shopt -u nullglob
 }
 
+# The NVIDIA eGPU default/uwsm/default chose to render on, when that is still
+# what AQ_DRM_DEVICES says: its card name, like card1.
+egpu_render_card() {
+  [[ -n ${OMARCHY_NVIDIA_EGPU_DRM_DEVICES:-} && ${AQ_DRM_DEVICES:-} == "$OMARCHY_NVIDIA_EGPU_DRM_DEVICES" ]] || return 1
+  local card=${AQ_DRM_DEVICES%%:*}
+  echo "${card##*/}"
+}
+
+# Hyprland can't move to another GPU while running, so losing the eGPU it
+# renders on (a pulled Thunderbolt cable) takes it down a moment before the
+# kernel finishes removing the card. Allow for that.
+egpu_render_card_gone() {
+  local card=$1 drm_class_path=${OMARCHY_DRM_CLASS_PATH:-/sys/class/drm} tries=${OMARCHY_EGPU_GONE_TRIES:-12}
+  while ((tries-- > 0)); do
+    [[ -e $drm_class_path/$card ]] || return 0
+    sleep 0.5
+  done
+  return 1
+}
+
 cmd_start() {
   local -A pre_env=()
   local var
@@ -57,47 +77,74 @@ cmd_start() {
     [[ -n $var ]] && pre_env["$var"]=${!var}
   done < <(compgen -e)
 
-  export XDG_CURRENT_DESKTOP=Hyprland
-  export XDG_SESSION_DESKTOP=Hyprland
-  export XDG_SESSION_TYPE=wayland
-  export XDG_BACKEND=wayland
-
-  load_session_env
-
-  local -a import_vars=() cleanup_vars=()
-  while IFS= read -r var; do
-    case "$var" in "" | _ | SHLVL | PWD | OLDPWD) continue ;; esac
-    import_vars+=("$var")
-    if [[ ! -v pre_env[$var] || ${pre_env[$var]} != "${!var}" ]]; then
-      case "$var" in
-        LC_*) cleanup_vars+=("$var") ;;
-        HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | TERM) ;;
-        *) cleanup_vars+=("$var") ;;
-      esac
-    fi
-  done < <(compgen -e)
-
-  mkdir -p "$RUNTIME_DIR"
-  printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
-
-  if (( ${#import_vars[@]} > 0 )); then
-    systemctl --user import-environment "${import_vars[@]}"
-  fi
-
   shutdown_on_signal() {
     trap - HUP INT TERM
     # The login process group can lose its systemctl --wait client too.
     systemctl --user start omarchy-session-shutdown.target || exit "$?"
     exit "$1"
   }
-  trap 'shutdown_on_signal 129' HUP
-  trap 'shutdown_on_signal 130' INT
-  trap 'shutdown_on_signal 143' TERM
 
-  local rc=0
-  systemctl --user start --wait omarchy-hyprland.service &
-  wait "$!" || rc=$?
-  trap - HUP INT TERM
+  local rc relaunched=0 card
+  while :; do
+    export XDG_CURRENT_DESKTOP=Hyprland
+    export XDG_SESSION_DESKTOP=Hyprland
+    export XDG_SESSION_TYPE=wayland
+    export XDG_BACKEND=wayland
+
+    load_session_env
+
+    local -a import_vars=() cleanup_vars=()
+    while IFS= read -r var; do
+      case "$var" in "" | _ | SHLVL | PWD | OLDPWD) continue ;; esac
+      import_vars+=("$var")
+      if [[ ! -v pre_env[$var] || ${pre_env[$var]} != "${!var}" ]]; then
+        case "$var" in
+          LC_*) cleanup_vars+=("$var") ;;
+          HOME | USER | LOGNAME | SHELL | PATH | XDG_RUNTIME_DIR | DBUS_SESSION_BUS_ADDRESS | LANG | TERM) ;;
+          *) cleanup_vars+=("$var") ;;
+        esac
+      fi
+    done < <(compgen -e)
+
+    mkdir -p "$RUNTIME_DIR"
+    printf '%s\n' "${cleanup_vars[@]}" >"$CLEANUP_FILE"
+
+    if (( ${#import_vars[@]} > 0 )); then
+      systemctl --user import-environment "${import_vars[@]}"
+    fi
+
+    trap 'shutdown_on_signal 129' HUP
+    trap 'shutdown_on_signal 130' INT
+    trap 'shutdown_on_signal 143' TERM
+
+    rc=0
+    systemctl --user start --wait omarchy-hyprland.service &
+    wait "$!" || rc=$?
+    trap - HUP INT TERM
+
+    # When the eGPU Hyprland rendered on is gone, start once more on what is
+    # left instead of returning to the login screen. Once only, so a session
+    # that can't start on the remaining GPU still ends.
+    (( rc != 0 && !relaunched )) || break
+    card=$(egpu_render_card) || break
+    egpu_render_card_gone "$card" || break
+    relaunched=1
+
+    # Its failure is stopping the session (OnFailure, which nothing may
+    # replace); let that finish, then start clean without the eGPU, which
+    # default/uwsm/default now leaves out. A start while it is still running
+    # would fail, so if it never finishes, end the session as before.
+    local tries=${OMARCHY_SESSION_STOP_TRIES:-240}
+    while [[ -n $(systemctl --user list-jobs --no-legend 2>/dev/null) ]]; do
+      ((tries-- > 0)) || break 2
+      sleep 0.5
+    done
+    systemctl --user reset-failed omarchy-hyprland.service >/dev/null 2>&1 || true
+    unset AQ_DRM_DEVICES OMARCHY_NVIDIA_EGPU_DRM_DEVICES
+    systemctl --user unset-environment AQ_DRM_DEVICES OMARCHY_NVIDIA_EGPU_DRM_DEVICES >/dev/null 2>&1 || true
+    # Tells the next session why it restarted (omarchy-device-egpu-eject --lost).
+    echo "$card" >"$RUNTIME_DIR/omarchy-egpu-lost"
+  done
   return "$rc"
 }
 

@@ -49,6 +49,17 @@ hl.on("hyprland.start", function()
   -- Encrypted drives unlock with their keyfile or ask for their password in the shell (omarchy-drive-unlock).
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-drive-automount"))
 
+  -- Explain a restart caused by the eGPU disappearing (omarchy-system-session).
+  local runtime_dir = os.getenv("XDG_RUNTIME_DIR")
+  if runtime_dir and regular_file_exists(runtime_dir .. "/omarchy-egpu-lost") then
+    hl.exec_cmd("sleep 3 && omarchy-device-egpu-eject --lost")
+  end
+
+  -- Offer to finish removing an eGPU the last session was asked to let go of.
+  if home and regular_file_exists(home .. "/.local/state/omarchy/toggles/egpu-leaving") then
+    hl.exec_cmd("sleep 3 && omarchy-device-egpu-eject --resume")
+  end
+
   -- Run post-boot hooks after startup config has loaded.
   hl.exec_cmd("sleep 2 && " .. o.launch("omarchy-hook post-boot"))
 end)

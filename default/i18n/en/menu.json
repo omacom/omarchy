@@ -519,6 +519,18 @@
     "label": "Switch to iGPU",
     "description": "Use integrated GPU only"
   },
+  "trigger.hardware.egpu-eject": {
+    "label": "Safely Remove eGPU",
+    "description": "Before unplugging the Thunderbolt cable"
+  },
+  "trigger.hardware.egpu-render-laptop": {
+    "label": "Draw Desktop on Laptop GPU",
+    "description": "Safer to unplug the eGPU, from next login"
+  },
+  "trigger.hardware.egpu-render-egpu": {
+    "label": "Draw Desktop on eGPU",
+    "description": "Fastest, from next login"
+  },
   "trigger.hardware.touchpad-on": {
     "label": "Enable Touchpad"
   },

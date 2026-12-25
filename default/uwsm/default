@@ -29,6 +29,39 @@ if omarchy-hibernation-encrypted; then
   export SECURE_KEY_CONTAINER_BACKEND=${SECURE_KEY_CONTAINER_BACKEND:-mlock}
 fi
 
+# While an NVIDIA eGPU is being removed (omarchy device egpu eject), start
+# without it, so the session never holds it and it can be removed safely. Apps
+# would otherwise still open it through NVIDIA's EGL and Vulkan drivers, which
+# are tried first, so hide those for this session too.
+if [ -z "${AQ_DRM_DEVICES:-}" ] &&
+  [ -e "$HOME/.local/state/omarchy/toggles/egpu-leaving" ] &&
+  omarchy_egpu_drm_devices=$(timeout 2 omarchy-hw-nvidia-egpu-drm-devices --without-egpu 2>/dev/null) &&
+  [ -n "$omarchy_egpu_drm_devices" ]; then
+  export AQ_DRM_DEVICES="$omarchy_egpu_drm_devices"
+  export VK_LOADER_DRIVERS_DISABLE="*nvidia*"
+  if [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
+    export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+  fi
+fi
+unset omarchy_egpu_drm_devices
+
+# Monitors plugged into an NVIDIA eGPU are otherwise drawn on the integrated GPU
+# and copied over Thunderbolt every frame. Put the eGPU first so Hyprland renders
+# on it. Asked here, not from Hyprland's config, which mustn't wait on a command,
+# and bounded in case sysfs stalls. A value already exported is kept, and one
+# set in ~/.config/uwsm/env.d/ loads after this and wins. `omarchy device egpu
+# render laptop` keeps drawing on the integrated GPU, which outlives a lost eGPU.
+if [ -z "${AQ_DRM_DEVICES:-}" ] &&
+  [ ! -e "$HOME/.local/state/omarchy/toggles/egpu-render-laptop" ] &&
+  omarchy_egpu_drm_devices=$(timeout 2 omarchy-hw-nvidia-egpu-drm-devices 2>/dev/null) &&
+  [ -n "$omarchy_egpu_drm_devices" ]; then
+  export AQ_DRM_DEVICES="$omarchy_egpu_drm_devices"
+  # Tells nvidia.lua that the eGPU drives the display, as long as
+  # AQ_DRM_DEVICES still says so.
+  export OMARCHY_NVIDIA_EGPU_DRM_DEVICES="$omarchy_egpu_drm_devices"
+fi
+unset omarchy_egpu_drm_devices
+
 # Use a custom directory for screenshots
 # export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Screenshots"
 
