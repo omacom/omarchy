@@ -43,9 +43,6 @@ if [[ ! $size =~ ^[0-9]+x[0-9]+$ ]]; then
   echo "--size takes a width and height, like 1280x720" >&2
   exit 2
 fi
-[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
-# An image left from an earlier look must never pass for this one.
-rm -f "$out"
 
 # A file may carry a fragment, like game.html#seed=1.
 url=$target
@@ -70,7 +67,16 @@ if ! chrome=$(type -P google-chrome-stable || type -P chromium); then
   exit 1
 fi
 
-log=$(mktemp)
+# Capture beside the destination so a failed preview leaves the last one intact.
+dir=${TMPDIR:-/tmp}
+if [[ -n $out ]]; then
+  dir=$(dirname -- "$out")
+fi
+log=""
+shot=$(mktemp --suffix=.png -p "$dir" look-XXXXXX) || exit 1
+trap 'rm -f -- "$log" "$shot"' EXIT
+log=$(mktemp) || exit 1
+
 # Prints "error: <text>" for each console error, uncaught exception and
 # failed load, then "saved" once the screenshot is written. Node speaks
 # Chrome's DevTools protocol over its own WebSocket, so nothing else is needed;
@@ -78,7 +84,7 @@ log=$(mktemp)
 # Waits and holds in --keys add to the time the look takes.
 key_ms=$(grep -oE '(^| )\+[0-9]+|:[0-9]+( |$)' <<<"$keys" | tr -dc '0-9\n' | awk '{ total += $1 } END { print total + 0 }')
 timeout $(( (after + key_ms) / 1000 + 60 )) /usr/bin/node - \
-  "$chrome" "$url" "$keys" "$after" "${size%x*}" "${size#*x}" "$out" >"$log" 2>&1 <<'JS'
+  "$chrome" "$url" "$keys" "$after" "${size%x*}" "${size#*x}" "$shot" >"$log" 2>&1 <<'JS'
 const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
@@ -288,15 +294,20 @@ JS
 status=$?
 errors=$(grep '^error: ' "$log" | sed 's/^error: //' | head -20)
 
-if [[ ! -s $out ]]; then
+if (( status != 0 )) || [[ ! -s $shot ]]; then
   echo "Chrome produced no screenshot (exit $status)" >&2
   grep -v '^error: ' "$log" | head -5 >&2
-  rm -f "$log"
   exit 1
 fi
-rm -f "$log"
-magick "$out" -resize '1280x>' "$out"
-echo "screenshot: $out"
+
+# A page with console errors still has a useful screenshot.
+magick "$shot" -resize '1280x>' "$shot" || exit 1
+chmod =rw -- "$shot" || exit 1
+if [[ -n $out ]]; then
+  mv -fT -- "$shot" "$out" || exit 1
+fi
+trap 'rm -f -- "$log"' EXIT
+echo "screenshot: ${out:-$shot}"
 if [[ -n $errors ]]; then
   echo "console errors:"
   echo "$errors"
