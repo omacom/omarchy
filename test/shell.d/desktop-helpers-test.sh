@@ -83,10 +83,14 @@ pass "the font list offers single and dual width monospace fonts once each"
 printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/pgrep"
 chmod +x "$tmp/bin/gsettings" "$tmp/bin/pgrep"
+printf '[font]# local\nbase-size = 13\n' >"$tmp/dots/shell.toml"
+sed -i '1i #font=Example:size=18' "$tmp/dots/foot.ini"
 
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" && -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-display-text-size preserves symlinked configs"
+[[ $(grep -c "^\[font\]" "$tmp/dots/shell.toml") == 1 ]] || fail "a comment beside [font] does not duplicate the table"
+grep -Fxq "#font=Example:size=18" "$tmp/dots/foot.ini" || fail "Foot examples keep their sizes"
 grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
   fail "omarchy-display-text-size writes through symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 grep -Fxq 'size = 12' "$tmp/dots/alacritty.toml" ||
