@@ -743,7 +743,8 @@ roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_c
 [[ $(ring_peers cleo) == '["ada"]' ]] || fail "adding it again brings it back" "$(ring_peers cleo)"
 touch "$test_dir/ring/cleo/off"
 roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg cleo)")" | on ada refresh --merge >/dev/null
-on ada remove cleo 2>/dev/null | grep -q "omarchy circle leave" || fail "remove says when the machine couldn't be told"
+out=$(on ada remove cleo 2>&1 >/dev/null)
+[[ $out == *"omarchy circle leave"* ]] || fail "remove says when the machine couldn't be told"
 on cleo leave 2>&1 >/dev/null | grep -q "omarchy circle remove cleo" || fail "leaving alone says how to finish it"
 [[ -z $(ring_keys cleo) ]] || fail "leaving works while nobody can be reached"
 pass "a machine can leave, and a removed one lets go"

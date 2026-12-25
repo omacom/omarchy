@@ -442,6 +442,8 @@ Item {
       if (code !== 0) {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
       } else if (root._actionErr.indexOf("still authorized") >= 0) {
+      } else if (removed !== "" && root._actionErr.indexOf("couldn't be told") >= 0) {
+        root.lastError = I18n.t("circle.notTold").arg(removed)
         root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
       } else if (removed === "") {
         // It left, but nobody could be told.
