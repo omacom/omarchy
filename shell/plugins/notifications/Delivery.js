@@ -74,6 +74,24 @@ function summaryStartsWithGlyph(summary) {
   return spaces >= 2
 }
 
+// What a screen reader says for a new card: who sent it, then its words. An
+// unnamed sender is left out, and so are icon-font glyphs, which have no words.
+// A long body is cut, as it is on the card.
+var MAX_SPOKEN_BODY = 1000
+
+function spoken(row) {
+  var unnamed = row.app === "omarchy-action" || row.app === "notify-send"
+  var parts = [unnamed ? "" : row.source || row.app, row.summary, Security.bounded(row.bodyLine, MAX_SPOKEN_BODY)]
+  var out = "", last = ""
+  for (var i = 0; i < parts.length; i++) {
+    var part = String(parts[i] || "").replace(/[\ue000-\uf8ff]|[\udb80-\udbff][\udc00-\udfff]/g, "").replace(/\s+/g, " ").trim()
+    if (!part || part === last) continue
+    out += (!out ? "" : /[.!?:…]$/.test(out) ? " " : ". ") + part
+    last = part
+  }
+  return out
+}
+
 // The bar's thickness on one screen (a notch can thicken it on one only), 0
 // when hidden, the default when there is no bar.
 function barThickness(bar, screenName, defaultBarSize) {

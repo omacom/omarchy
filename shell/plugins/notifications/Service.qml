@@ -788,6 +788,7 @@ Item {
         service.arriving = key
         toasts.insert(0, row)
         service.arriving = ""
+        if (!pending.heard) service.announce(row)
         // It drops in from just above where it lands, from under the bar for
         // the top card, and fades in on the way.
         var landing = service.layout.placements[key]
@@ -798,6 +799,46 @@ Item {
         service.retarget(snap, deckNow, service.arriveDuration)
       }
     })
+  }
+
+  // Cards take no focus, so a screen reader is told about a new one, by the
+  // display showing the deck. Orca drops an announcement within 100ms of the
+  // last, so cards arriving together are read as one.
+  property var unspoken: []
+  signal announced(string text)
+  function announce(row) {
+    unspoken.push(Store.redacted(row) ? I18n.t("notifications.redactedSummary") : Delivery.spoken(row))
+    if (!speakSoon.running) speakSoon.start()
+  }
+  function speakNow(unlocked) {
+    var text = unspoken.filter(function(words) { return !!words }).join(". ")
+    unspoken = []
+    if (text && unlocked && !(shell && shell.sessionLocked)) announced(text)
+  }
+  Timer {
+    id: speakSoon
+    interval: 250
+    onTriggered: {
+      // No answer to the last question: drop what waited on it, and hang up.
+      if (lockProbe.connected) service.speakNow(false)
+      lockProbe.connected = !lockProbe.connected
+    }
+  }
+
+  // A lock hides the cards, so nothing is read over one. The compositor is
+  // asked, as another locker may hold it, or this shell have restarted under it.
+  Socket {
+    id: lockProbe
+    path: Hyprland.requestSocketPath
+    onConnectedChanged: if (connected) { write("locked"); flush() }
+    onError: service.speakNow(false)
+    parser: SplitParser {
+      splitMarker: ""
+      onRead: function(reply) {
+        lockProbe.connected = false
+        service.speakNow(reply.trim() === "false")
+      }
+    }
   }
 
   // Let go of the sender's object. Untracking tells it the notification
@@ -1536,6 +1577,8 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      // Back after a restart, it was read out when it first came.
+      if (!replay) liveKeys[row.key].heard = true
       showRow(row)
     }
   }
@@ -1746,6 +1789,13 @@ Item {
         width: surface.maxCardWidth + motionInset + surface.margins.right
         height: deck.y + deck.height + motionInset
         clip: true
+
+        Connections {
+          target: service
+          function onAnnounced(text) {
+            if (surface.showingNotifications) clipper.Accessible.announce(text, Accessible.Polite)
+          }
+        }
 
         Item {
           id: deck
