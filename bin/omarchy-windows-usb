@@ -13,8 +13,6 @@
 # Choose USB devices to pass into the Omarchy Windows VM.
 set -euo pipefail
 
-export PATH="/usr/bin:/usr/sbin:/bin:/sbin:${PATH:-}"
-
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 VM_BIN="$SCRIPT_DIR/omarchy-windows-vm"
 HOTPLUG="$SCRIPT_DIR/omarchy-windows-usb-hotplug"
@@ -45,13 +43,15 @@ vm_running() {
   if docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running; then
     return 0
   fi
-  ps -eo args | grep -E -q '[q]emu-system-x86_64'
+  # dockurr/windows runs qemu-system-aarch64 on ARM. docker inspect is
+  # unavailable to users outside the docker group, so this is the fallback.
+  ps -eo args | grep -E -q '[q]emu-system-(x86_64|aarch64)'
 }
 
 ask_restart() {
   local answer
   if ! vm_running; then
-    echo "Windows VM is not running. This applies the next time it starts."
+    echo "Windows VM is not running. This applies the next time it starts." >&2
     printf '%s\n' no
     return 0
   fi
@@ -81,11 +81,17 @@ slug() {
   printf '%s\n' "$value"
 }
 
+usb_sysfs_root() {
+  printf '%s\n' "${OMARCHY_USB_SYSFS:-/sys/bus/usb/devices}"
+}
+
 sysfs_for_busdev() {
-  local busnum=$((10#$1)) devnum=$((10#$2)) node
-  for node in /sys/bus/usb/devices/*; do
+  local busnum=$((10#$1)) devnum=$((10#$2)) node root
+  root=$(usb_sysfs_root)
+  [[ -d $root ]] || return 1
+  for node in "$root"/*; do
     [[ -f $node/busnum && -f $node/devnum ]] || continue
-    if [[ $(<"$node/busnum") -eq $busnum && $(<"$node/devnum") -eq $devnum ]]; then
+    if [[ $((10#$(<"$node/busnum"))) -eq $busnum && $((10#$(<"$node/devnum"))) -eq $devnum ]]; then
       printf '%s\n' "$node"
       return 0
     fi
@@ -115,7 +121,10 @@ recommend_mode() {
         ;;
     esac
   done
-  speed=$(<"$sysfs/speed" 2>/dev/null || echo 480)
+  # $(<file) only fills the substitution when that redirection stands alone.
+  # Folded into a || list, a readable speed file contributes nothing and awk
+  # treats the empty value as 0, so a 480 Mbps device looks full-speed.
+  [[ -r $sysfs/speed ]] && speed=$(<"$sysfs/speed") || speed=480
   if awk -v speed="$speed" 'BEGIN { exit !(speed+0 <= 12) }'; then
     printf '%s\n' ehci
   else
@@ -164,7 +173,7 @@ cmd_list() {
     pid=${id##*:}
     state="absent"
     driver="-"
-    for node in /sys/bus/usb/devices/*; do
+    for node in "$(usb_sysfs_root)"/*; do
       [[ -f $node/idVendor ]] || continue
       if [[ $(<"$node/idVendor") == "${vid,,}" && $(<"$node/idProduct") == "${pid,,}" ]]; then
         state="plugged"
@@ -207,17 +216,45 @@ choose_from() {
 }
 
 enumerate_usb() {
-  local line bus dev vid pid name
-  while IFS= read -r line; do
-    [[ $line == *[Ll]inux\ [Ff]oundation* ]] && continue
-    [[ $line =~ ^Bus\ ([0-9]+)\ Device\ ([0-9]+):\ ID\ ([0-9a-fA-F]{4}):([0-9a-fA-F]{4})\ (.*)$ ]] || continue
-    bus=$(printf '%03d' "${BASH_REMATCH[1]}")
-    dev=$(printf '%03d' "${BASH_REMATCH[2]}")
-    vid=${BASH_REMATCH[3],,}
-    pid=${BASH_REMATCH[4],,}
-    name=${BASH_REMATCH[5]}
-    printf '%s:%s\t%s\t%s\t%s\t%s\n' "$vid" "$pid" "$bus" "$dev" "$name" "$line"
-  done < <(lsusb)
+  local root node class vid pid bus dev name mfg prod line lsusb_out
+  local -A names=()
+  root=$(usb_sysfs_root)
+  [[ -d $root ]] || return 0
+  # lsusb is not part of the base install. Use it only to borrow a friendlier
+  # name; the device list itself comes from sysfs.
+  if command -v lsusb >/dev/null 2>&1 && lsusb_out=$(lsusb 2>/dev/null); then
+    while IFS= read -r line; do
+      [[ $line =~ ^Bus\ ([0-9]+)\ Device\ ([0-9]+):\ ID\ [0-9a-fA-F]{4}:[0-9a-fA-F]{4}\ (.*)$ ]] || continue
+      # lsusb zero-pads bus and device. A bare %03d reads 010 as octal 8 and
+      # rejects 018 under set -e.
+      bus=$(printf '%03d' "$((10#${BASH_REMATCH[1]}))")
+      dev=$(printf '%03d' "$((10#${BASH_REMATCH[2]}))")
+      names["${bus}:${dev}"]=${BASH_REMATCH[3]}
+    done <<<"$lsusb_out"
+  fi
+  for node in "$root"/*; do
+    [[ -f $node/idVendor && -f $node/idProduct && -f $node/busnum && -f $node/devnum && -f $node/bDeviceClass ]] || continue
+    class=$(<"$node/bDeviceClass")
+    # 09 is a hub, including the root hubs lsusb used to hide by vendor name.
+    [[ $class == 09 ]] && continue
+    vid=$(<"$node/idVendor")
+    pid=$(<"$node/idProduct")
+    vid=${vid,,}
+    pid=${pid,,}
+    bus=$(printf '%03d' "$((10#$(<"$node/busnum")))")
+    dev=$(printf '%03d' "$((10#$(<"$node/devnum")))")
+    mfg=""
+    prod=""
+    [[ -r $node/manufacturer ]] && mfg=$(<"$node/manufacturer")
+    [[ -r $node/product ]] && prod=$(<"$node/product")
+    name=${names["${bus}:${dev}"]:-}
+    if [[ -z $name ]]; then
+      name="${mfg:+$mfg }${prod}"
+      name=${name%% }
+    fi
+    [[ -n $name ]] || name="USB device"
+    printf '%s:%s\t%s\t%s\t%s\t%s\n' "$vid" "$pid" "$bus" "$dev" "$name" "$name"
+  done
 }
 
 cmd_add() {
@@ -432,4 +469,7 @@ main() {
   esac
 }
 
-main "$@"
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  export PATH="/usr/bin:/usr/sbin:/bin:/sbin:${PATH:-}"
+  main "$@"
+fi

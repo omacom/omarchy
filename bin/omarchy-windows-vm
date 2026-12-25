@@ -1036,8 +1036,11 @@ EOF
     printf '\n# %s:%s\n' "$vid" "$pid" >>"$tmp"
     printf 'ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="%s", ATTR{idProduct}=="%s", SYMLINK+="omarchy-windows-usb-%s-%s", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@add-%s-%s-$env{BUSNUM}-$env{DEVNUM}.service"\n' \
       "$vid" "$pid" "$vid" "$pid" "$vid" "$pid" >>"$tmp"
-    printf 'ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="%s", ATTR{idProduct}=="%s", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@remove-%s-%s-$env{BUSNUM}-$env{DEVNUM}.service"\n' \
-      "$vid" "$pid" "$vid" "$pid" >>"$tmp"
+    # A remove uevent often has no sysfs node left, so ATTR{idVendor} never
+    # matches. PRODUCT is the kernel's vid/pid/bcd string with leading zeros
+    # stripped. The instance name keeps the four-digit ids the helper parses.
+    printf 'ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="%s/%s/*", RUN+="/usr/bin/systemctl start --no-block omarchy-windows-usb@remove-%s-%s-$env{BUSNUM}-$env{DEVNUM}.service"\n' \
+      "$(printf '%x' "0x${vid}")" "$(printf '%x' "0x${pid}")" "$vid" "$pid" >>"$tmp"
   done
   install -m 0644 -- "$tmp" "$dest"
   rm -f -- "$tmp"
@@ -1106,28 +1109,122 @@ windows_usb_hotplug_bin() {
   fi
 }
 
-windows_usb_hotplug_present() {
-  local hotplug line id mode ident desc vid pid node bus dev
+windows_usb_sysfs_root() {
+  printf '%s\n' "${OMARCHY_USB_SYSFS:-/sys/bus/usb/devices}"
+}
+
+# vid pid mode ident, or nothing when the line must not be hotplugged.
+windows_usb_record_fields() {
+  local line="$1" id mode ident desc vid pid
+  [[ $line =~ ^[[:space:]]*# ]] && return 1
+  [[ -z ${line//[[:space:]]/} ]] && return 1
+  IFS='|' read -r id mode ident desc <<<"$line"
+  vid=${id%%:*}
+  pid=${id##*:}
+  vid=${vid,,}
+  pid=${pid,,}
+  mode=${mode,,}
+  [[ $vid == 091e ]] && return 1
+  windows_usb_valid_record "$vid" "$pid" "$mode" "$ident" || return 1
+  printf '%s %s %s %s\n' "$vid" "$pid" "$mode" "$ident"
+}
+
+windows_usb_qemu_attached() {
+  local ident="$1" info="$2"
+  grep -qE "ID: ${ident}\\b" <<<"$info"
+}
+
+windows_usb_find_plugged() {
+  local vid="$1" pid="$2" root node bus dev
+  root=$(windows_usb_sysfs_root)
+  [[ -d $root ]] || return 1
+  for node in "$root"/*; do
+    [[ -f $node/idVendor && -f $node/idProduct && -f $node/busnum && -f $node/devnum ]] || continue
+    [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]] || continue
+    # Force base 10. A leading zero would make 018 an octal error under set -e.
+    printf -v bus '%03d' "$((10#$(<"$node/busnum")))"
+    printf -v dev '%03d' "$((10#$(<"$node/devnum")))"
+    printf '%s %s\n' "$bus" "$dev"
+    return 0
+  done
+  return 1
+}
+
+# No-restart edits must not device_del a device whose settings did not change.
+# managed_add always deletes an existing QEMU id before adding it again.
+# _before is the conf from before this edit. Removed and renamed ids are
+# detached only when QEMU still lists them.
+windows_usb_reconcile_running() {
+  local -n _before=$1
+  local hotplug info line fields key vid pid mode ident old_id busdev bus dev
+  local -A old_mode=() old_ident=() new_mode=() new_ident=()
+  local -a now=()
+  local saw_monitor=0 unchanged=0
   hotplug=$(windows_usb_hotplug_bin)
-  [[ -x $hotplug && -f $WINDOWS_USB_CONF ]] || return 0
+  [[ -x $hotplug ]] || return 0
   docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running || return 0
-  while IFS= read -r line || [[ -n $line ]]; do
-    [[ $line =~ ^[[:space:]]*# ]] && continue
-    [[ -z ${line//[[:space:]]/} ]] && continue
-    IFS='|' read -r id mode ident desc <<<"$line"
-    vid=${id%%:*}
-    pid=${id##*:}
-    vid=${vid,,}
-    pid=${pid,,}
-    [[ $vid == 091e ]] && continue
-    for node in /sys/bus/usb/devices/*; do
-      [[ -f $node/idVendor && -f $node/busnum && -f $node/devnum ]] || continue
-      [[ $(<"$node/idVendor") == "$vid" && $(<"$node/idProduct") == "$pid" ]] || continue
-      printf -v bus '%03d' "$(<"$node/busnum")"
-      printf -v dev '%03d' "$(<"$node/devnum")"
-      "$hotplug" "add-${vid}-${pid}-${bus}-${dev}" || true
+  if info=$("$hotplug" list 2>/dev/null); then
+    saw_monitor=1
+  else
+    info=""
+  fi
+
+  if ((${#_before[@]})); then
+    for line in "${_before[@]}"; do
+      fields=$(windows_usb_record_fields "$line") || continue
+      read -r vid pid mode ident <<<"$fields"
+      key="${vid}:${pid}"
+      old_mode[$key]=$mode
+      old_ident[$key]=$ident
     done
-  done <"$WINDOWS_USB_CONF"
+  fi
+
+  windows_usb_read_conf now
+  if ((${#now[@]})); then
+    for line in "${now[@]}"; do
+      fields=$(windows_usb_record_fields "$line") || continue
+      read -r vid pid mode ident <<<"$fields"
+      key="${vid}:${pid}"
+      new_mode[$key]=$mode
+      new_ident[$key]=$ident
+    done
+  fi
+
+  if ((${#old_ident[@]})); then
+    for key in "${!old_ident[@]}"; do
+      old_id=${old_ident[$key]}
+      [[ ${new_ident[$key]:-} == "$old_id" ]] && continue
+      if ((saw_monitor)) && windows_usb_qemu_attached "$old_id" "$info"; then
+        if ! "$hotplug" detach "$old_id"; then
+          echo "omarchy-windows-vm: could not detach ${old_id} from the running VM" >&2
+        fi
+      fi
+    done
+  fi
+
+  if ((${#new_ident[@]})); then
+    for key in "${!new_ident[@]}"; do
+      mode=${new_mode[$key]}
+      ident=${new_ident[$key]}
+      vid=${key%%:*}
+      pid=${key##*:}
+      unchanged=0
+      if [[ ${old_ident[$key]:-} == "$ident" && ${old_mode[$key]:-} == "$mode" ]]; then
+        unchanged=1
+      fi
+      if ((unchanged)); then
+        # Unknown monitor state is not a reason to drop a live device and add it again.
+        if ((saw_monitor == 0)) || windows_usb_qemu_attached "$ident" "$info"; then
+          continue
+        fi
+      fi
+      busdev=$(windows_usb_find_plugged "$vid" "$pid") || continue
+      read -r bus dev <<<"$busdev"
+      if ! "$hotplug" "add-${vid}-${pid}-${bus}-${dev}"; then
+        echo "omarchy-windows-vm: could not attach ${vid}:${pid} to the running VM" >&2
+      fi
+    done
+  fi
 }
 
 windows_usb_upsert() {
@@ -1192,6 +1289,7 @@ __priv_usb() {
   local command="${1:-}" restart="no"
   local vid="" pid="" mode="" ident="" description=""
   local hotplug had_ehci=0 has_ehci=0 args
+  local -a usb_before=()
   shift || true
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -1226,6 +1324,7 @@ __priv_usb() {
         ;;
     esac
   done
+  windows_usb_read_conf usb_before
   case "$command" in
     add)
       [[ -n $vid && -n $pid && -n $mode && -n $ident && -n $description ]] || {
@@ -1259,13 +1358,17 @@ __priv_usb() {
   if [[ $restart == yes ]] && docker inspect "$CONTAINER" >/dev/null 2>&1; then
     echo "Recreating $CONTAINER so the USB controller changes load."
     hotplug=$(windows_usb_hotplug_bin)
-    [[ -x $hotplug ]] && "$hotplug" prepare || true
-    dc up -d
+    if [[ -x $hotplug ]]; then
+      "$hotplug" prepare || true
+    fi
+    # dc up -d skips the mount pins. A container that was stopped across a
+    # reboot would then start with empty storage directories.
+    __priv_up || return $?
   elif [[ -f $COMPOSE_FILE ]] && docker inspect --format '{{.State.Status}}' "$CONTAINER" 2>/dev/null | grep -qx running; then
     if ((had_ehci == 0 && has_ehci == 1)); then
       echo "The EHCI controller was added to the VM boot arguments. Full-speed devices attach after the Windows VM is restarted."
     fi
-    windows_usb_hotplug_present
+    windows_usb_reconcile_running usb_before
   fi
 }
 
