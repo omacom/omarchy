@@ -530,6 +530,7 @@
   "update.connectPower": "Make sure you're connected to power or have a full battery",
   "update.continue": "Continue with update?",
   "update.hyprlandReboot": "Hyprland has been updated. Reboot?",
+  "update.flatpakNvidiaReboot": "NVIDIA driver updated. After rebooting, run %1 to update Flatpak's graphics drivers.",
   "update.kernelReboot": "Linux kernel has been updated. Reboot?",
   "update.ready": "Ready to update?",
   "update.rebootRequired": "Updates require reboot. Ready?",

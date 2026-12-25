@@ -249,6 +249,68 @@ grep -q "update.hyprlandReboot" "$test_tmp/restart-prompts" ||
   fail "omarchy-update-restart offers a reboot when a later Hyprland PID runs a deleted binary" "$(cat "$test_tmp/restart-prompts")"
 pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 
+# Driver-only updates also need the Flatpak hint, even when the kernel is current.
+nvidia_bin="$test_tmp/nvidia-bin"
+mkdir -p "$nvidia_bin"
+cat >"$nvidia_bin/cat" <<'SH'
+#!/bin/bash
+if [[ ${1:-} == /sys/module/nvidia/version ]]; then
+  [[ -n $NVIDIA_LOADED ]] || exit 1
+  printf '%s\n' "$NVIDIA_LOADED"
+else
+  exec /bin/cat "$@"
+fi
+SH
+cat >"$nvidia_bin/pacman" <<'SH'
+#!/bin/bash
+if [[ $* == '-Q nvidia-utils' ]]; then
+  [[ -n $NVIDIA_PACKAGE_VERSION ]] || exit 1
+  printf 'nvidia-utils %s\n' "$NVIDIA_PACKAGE_VERSION"
+elif [[ $1 == -Qo ]]; then
+  exit 0
+else
+  exit 1
+fi
+SH
+cat >"$nvidia_bin/omarchy-cmd-present" <<'SH'
+#!/bin/bash
+[[ $1 == flatpak && $HAS_FLATPAK == 1 ]]
+SH
+cat >"$nvidia_bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+exec "$ROOT/bin/omarchy-i18n" "$@"
+SH
+cat >"$nvidia_bin/flatpak" <<'SH'
+#!/bin/bash
+touch "$STEP_LOG.flatpak"
+exit 1
+SH
+chmod +x "$nvidia_bin"/*
+run_nvidia_restart() {
+  HOME="$restart_home" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/modules" \
+    RESTART_PROMPTS="$test_tmp/restart-prompts" STEP_LOG="$test_tmp/steps" \
+    NVIDIA_LOADED="${NVIDIA_LOADED-615.78.08}" \
+    NVIDIA_PACKAGE_VERSION="${NVIDIA_PACKAGE_VERSION-620.73.04-1}" \
+    HAS_FLATPAK="${HAS_FLATPAK-1}" \
+    PATH="$nvidia_bin:$restart_bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-update-restart" --reboot-only >"$test_tmp/nvidia-out"
+}
+flatpak_hint=$(HOME="$restart_home" "$ROOT/bin/omarchy-i18n" update.flatpakNvidiaReboot "flatpak update")
+run_nvidia_restart
+grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "an NVIDIA update explains when to update Flatpak"
+NVIDIA_PACKAGE_VERSION=1:620.73.04-2 run_nvidia_restart
+grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "package epochs and releases do not hide an NVIDIA update"
+NVIDIA_PACKAGE_VERSION=615.78.08-2 run_nvidia_restart
+! grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "an unchanged driver shows the Flatpak hint"
+NVIDIA_LOADED= run_nvidia_restart
+! grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "a machine without a loaded NVIDIA driver shows the hint"
+NVIDIA_PACKAGE_VERSION= run_nvidia_restart
+! grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "missing NVIDIA package information shows the hint"
+HAS_FLATPAK=0 run_nvidia_restart
+! grep -Fxq "$flatpak_hint" "$test_tmp/nvidia-out" || fail "a machine without Flatpak shows the hint"
+[[ ! -e $test_tmp/steps.flatpak ]] || fail "the reminder runs a Flatpak update"
+pass "NVIDIA updates explain the manual post-reboot Flatpak update only when needed"
+
 # Exercise the service phase an older updater executes after replacing its package.
 restart_with_marker="$test_tmp/restart-with-marker"
 sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"
