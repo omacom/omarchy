@@ -83,7 +83,7 @@ A floating workspace works like a traditional desktop: windows overlap, and you 
 - Click a window to bring it forward.
 - Resize it from any edge or corner.
 - Double-click a titlebar to maximize the window while keeping the top bar in view, and again to get its old size back.
-- `Super + M` minimizes the focused window too. A minimized window waits in the dock; click its app to bring it back.
+- `Super + M` minimizes the focused window too. Click its app in the dock to bring it back, or press `Super + Alt + M` to bring the last minimized window to your current workspace. Press it again for the one before that.
 
 Chrome and other Chromium-based browsers get the same titlebar, because Omarchy sets them to use the system title bar. A browser you've switched back to its own frame skips the titlebar and uses its own header instead; `Super + Alt + F` maximizes it, and `Super + M` minimizes it.
 
