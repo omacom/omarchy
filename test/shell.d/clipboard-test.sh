@@ -183,6 +183,29 @@ const fs = require('fs')
 const { execFileSync } = require('child_process')
 const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
+
+// Exercise the picker's key handler and command construction without launching apps.
+const actions = []
+const row = { entryType: 'text', fullText: 'hello', historyIndex: 7 }
+const Qt = { Key_Return: 0x01000004, ControlModifier: 0x04000000, ShiftModifier: 0x02000000 }
+const picker = {
+  Qt, Util: { editsFilter: () => false },
+  displayModel: { count: 1, get: i => [row][i] },
+  Quickshell: { execDetached: argv => actions.push(argv) },
+  omarchyPath: '/omarchy', cursorActive: true, selectedIndex: 0, opened: true,
+  sendSelected: entry => actions.push(['send', entry.historyIndex])
+}
+picker.root = picker
+const applySelected = clipboardQml.match(/function applySelected\([^]*?\n  \}/)[0]
+const onPressed = clipboardQml.match(/Keys\.onPressed: (function[^]*?\n        \})/)[1]
+const press = require('vm').runInNewContext(applySelected + '\n(' + onPressed + ')', picker)
+press({ key: Qt.Key_Return, modifiers: Qt.ControlModifier })
+press({ key: Qt.Key_Return, modifiers: Qt.ControlModifier | Qt.ShiftModifier })
+assertDeepEqual(actions, [
+  ['send', 7],
+  ['/omarchy/bin/omarchy-clipboard-paste-text', '--type', '--history-index', '7']
+], 'clipboard Ctrl+Return sends and Ctrl+Shift+Return types the selected history entry')
+
 const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
@@ -504,6 +527,9 @@ SH
 cat >"$TMPDIR/bin/wtype" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$WTYPE_OUT"
+if [[ $* == "-d 50 -" ]]; then
+  cat >"$WTYPE_OUT.stdin"
+fi
 SH
 
 cat >"$TMPDIR/bin/omarchy-launch-browser" <<'SH'
@@ -780,6 +806,42 @@ pass "clipboard paste helper copy-only copies history entry text"
 
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
+
+history="$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+cat >"$TMPDIR/bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$NOTIFY_OUT"
+SH
+chmod +x "$TMPDIR/bin/omarchy-notification-send"
+
+run_history_action() {
+  rm -f "$TMPDIR/copied" "$TMPDIR/wtype" "$TMPDIR/wtype.stdin" "$TMPDIR/notification"
+  NOTIFY_OUT="$TMPDIR/notification" \
+  WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+    "$ROOT/bin/omarchy-clipboard-paste-text" "$1" --history-index 0
+}
+
+for value in $'echo hi\n\n' $'first\nsecond' $'first\rsecond' $'first\tsecond'; do
+  jq -n --arg text "$value" '[{type:"text", text:$text}]' >"$history"
+  for flag in --shift-insert --copy-only --type; do
+    run_history_action "$flag"
+    cmp -s "$TMPDIR/copied" <(printf '%s' "$value") || fail "$flag preserves history bytes"
+    if [[ $flag == "--type" && ! -s $TMPDIR/notification ]]; then
+      fail "clipboard warns when control characters prevent typing"
+    fi
+    if [[ $flag != "--shift-insert" && -e $TMPDIR/wtype ]]; then
+      fail "$flag must not type control characters"
+    fi
+  done
+done
+pass "clipboard preserves line endings and never types control characters"
+
+value='-quoted "café"'
+jq -n --arg text "$value" '[{type:"text", text:$text}]' >"$history"
+run_history_action --type
+[[ $(<"$TMPDIR/wtype") == "-d 50 -" ]] || fail "clipboard types via stdin"
+cmp -s "$TMPDIR/wtype.stdin" <(printf '%s' "$value") || fail "clipboard types exact text"
+pass "clipboard types single-line text via stdin"
 
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/wtype"

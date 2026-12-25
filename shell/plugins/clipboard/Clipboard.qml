@@ -360,13 +360,14 @@ Item {
     root.openSelected(row)
   }
 
-  function applySelected(row) {
+  function applySelected(row, typeKeys = false) {
     if (!row) return
     root.opened = false
     if (row.entryType === "image") {
       Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path])
     } else if (row.fullText) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert", "--history-index", String(row.historyIndex)])
+      var mode = typeKeys && row.entryType === "text" ? "--type" : "--shift-insert"
+      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", mode, "--history-index", String(row.historyIndex)])
     }
   }
 
@@ -602,6 +603,8 @@ Item {
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             if ((event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
               if (root.cursorActive && root.selectedIndex < displayModel.count) root.sendSelected(displayModel.get(root.selectedIndex))
+            } else if ((event.modifiers & ~Qt.KeypadModifier) === (Qt.ControlModifier | Qt.ShiftModifier)) {
+              if (root.cursorActive && root.selectedIndex < displayModel.count) root.applySelected(displayModel.get(root.selectedIndex), true)
             } else if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
             else if (root.cursorActive && (event.modifiers & Qt.ShiftModifier)) root.copyIndex(root.selectedIndex)
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)

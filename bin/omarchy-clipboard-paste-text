@@ -2,12 +2,13 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal|--type] [--copy-only] [--history-index <index>|<text>]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
 use_shift_insert=false
 use_universal=false
+type_keys=false
 copy_only=false
 history_index=""
 text=""
@@ -22,13 +23,17 @@ while (( $# > 0 )); do
       use_universal=true
       shift
       ;;
+    --type)
+      type_keys=true
+      shift
+      ;;
     --copy-only)
       copy_only=true
       shift
       ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal|--type] [--copy-only] [--history-index <index>|<text>]" >&2
         exit 1
       fi
       history_index="$2"
@@ -42,7 +47,6 @@ done
 
 copy_history_entry() {
   local history_path="$HOME/.local/state/omarchy/clipboard-history.json"
-  local entry_json
 
   [[ $history_index =~ ^[0-9]+$ ]] || exit
   [[ -r $history_path ]] || exit
@@ -60,10 +64,25 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
+  if [[ $type_keys == "true" ]]; then
+    entry_json=$(printf '%s' "$text" | jq -Rs '.')
+  fi
   printf '%s' "$text" | wl-copy
 fi
 
 if [[ $copy_only == "true" ]]; then
+  exit
+fi
+
+if [[ $type_keys == "true" ]]; then
+  # Return can execute a command and Tab can move focus to another field.
+  if ! jq -e 'all(explode[]; . >= 32 and . != 127)' <<<"$entry_json" >/dev/null; then
+    omarchy-notification-send "Clipboard" "Text copied only. Cannot type control characters." || true
+    exit 0
+  fi
+  # Let the overlay close and the user release the shortcut.
+  sleep 0.3
+  jq -rj '.' <<<"$entry_json" | wtype -d 50 -
   exit
 fi
 
