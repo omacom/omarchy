@@ -7,7 +7,6 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "PolkitModel.js" as PolkitModel
-import "../lock/FingerprintModel.js" as FingerprintModel
 
 Item {
   id: root
@@ -60,6 +59,7 @@ Item {
   property bool fingerprintReady: false
   property bool fingerprintScanning: false
   property bool fingerprintRejected: false
+  property double lastFingerprintRejectAtMs: 0
   // Lid shut right now — the reader is physically unreachable, so we fall back
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
@@ -139,12 +139,19 @@ Item {
     fingerprintReady = false
     fingerprintScanning = false
     fingerprintRejected = false
+    lastFingerprintRejectAtMs = 0
     fpReadyFallbackTimer.stop()
     fpScanTimer.stop()
     fpRejectTimer.stop()
   }
 
   function triggerFingerprintReject() {
+    // Both fprintd's VerifyStatus D-Bus signal and pam_fprintd's retry
+    // supplementaryMessage arrive for the same failed touch; debounce so each
+    // mismatch shakes once while a new finger-present resets the guard.
+    var now = Date.now()
+    if (lastFingerprintRejectAtMs > 0 && now - lastFingerprintRejectAtMs < 400) return
+    lastFingerprintRejectAtMs = now
     fingerprintScanning = false
     fpScanTimer.stop()
     fingerprintRejected = true
@@ -154,12 +161,12 @@ Item {
 
   function applyFingerprintMonitorLine(line) {
     if (!fingerprintMode) return
-    if (FingerprintModel.parseNameOwnerLost(line)) {
+    if (PolkitModel.parseNameOwnerLost(line)) {
       fingerprintScanning = false
       fpScanTimer.stop()
       return
     }
-    var needed = FingerprintModel.parseFingerNeeded(line)
+    var needed = PolkitModel.parseFingerNeeded(line)
     if (needed === true) {
       fingerprintReady = true
       fpReadyFallbackTimer.stop()
@@ -167,11 +174,12 @@ Item {
       fingerprintScanning = false
       fpScanTimer.stop()
     }
-    var present = FingerprintModel.parseFingerPresent(line)
+    var present = PolkitModel.parseFingerPresent(line)
     if (present === true) {
       fingerprintReady = true
       fpReadyFallbackTimer.stop()
       fingerprintRejected = false
+      lastFingerprintRejectAtMs = 0
       fpRejectTimer.stop()
       fingerprintScanning = true
       fpScanTimer.restart()
@@ -179,11 +187,12 @@ Item {
       fingerprintScanning = false
       fpScanTimer.stop()
     }
-    var status = FingerprintModel.parseVerifyStatus(line)
+    var status = PolkitModel.parseVerifyStatus(line)
     if (status === "reject") triggerFingerprintReject()
     else if (status === "match") {
       fingerprintScanning = false
       fingerprintRejected = false
+      lastFingerprintRejectAtMs = 0
       fpScanTimer.stop()
       fpRejectTimer.stop()
     }
@@ -391,14 +400,14 @@ Item {
 
   Timer {
     id: fpScanTimer
-    interval: FingerprintModel.SCAN_TIMEOUT_MS
+    interval: PolkitModel.FINGERPRINT_SCAN_TIMEOUT_MS
     repeat: false
     onTriggered: root.fingerprintScanning = false
   }
 
   Timer {
     id: fpRejectTimer
-    interval: FingerprintModel.REJECT_SHOW_MS
+    interval: PolkitModel.FINGERPRINT_REJECT_SHOW_MS
     repeat: false
     onTriggered: root.fingerprintRejected = false
   }
