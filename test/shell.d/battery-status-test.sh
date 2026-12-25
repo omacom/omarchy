@@ -532,6 +532,14 @@ exit 1
 STUB
 chmod +x "$hwdb_dir/bin/busctl"
 
+cat >"$hwdb_dir/bin/sleep" <<'STUB'
+#!/bin/bash
+if [[ ${RESET_CHARGE_THRESHOLD:-} == "1" ]]; then
+  printf '100\n' >"$OMARCHY_POWER_SUPPLY_PATH/BAT1/charge_control_end_threshold"
+fi
+STUB
+chmod +x "$hwdb_dir/bin/sleep"
+
 limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH")
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports initial off state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
@@ -558,6 +566,15 @@ rm "$hwdb_dir/power/BAT1/charge_control_end_threshold"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
 pass "omarchy-battery-limit follows UPower for firmware-only limits"
+
+# Reset the fixture threshold when the helper reaches its settle wait.
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+if env "${limit_env[@]}" RESET_CHARGE_THRESHOLD=1 "$ROOT/bin/omarchy-battery-limit" on 2>"$hwdb_dir/settle.err"; then
+  fail "battery-limit on succeeds though firmware put the threshold back to 100%"
+fi
+grep -q 'did not stay in effect' "$hwdb_dir/settle.err" ||
+  fail "battery-limit on did not report the firmware reset" "$(cat "$hwdb_dir/settle.err")"
+pass "omarchy-battery-limit rejects a threshold the firmware writes back"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
