@@ -16,9 +16,10 @@ setup_scenario() {
   mock_bin="$scenario_dir/bin"
   call_log="$scenario_dir/calls"
   state_dir="$scenario_dir/state"
+  test_root="$scenario_dir/root"
   notify_log="$scenario_dir/notifications"
   journal_log="$scenario_dir/journal"
-  mkdir -p "$mock_bin" "$state_dir"
+  mkdir -p "$mock_bin" "$state_dir" "$test_root"
   : >"$notify_log"
   : >"$journal_log"
 
@@ -69,13 +70,18 @@ SH
 # Called with no budget to exercise the value derived from logind's window.
 run_sleep_lock() {
   local args=()
+  local helper="$scenario_dir/sleep-lock"
   [[ -n ${1:-} ]] && args=("$1")
+
+  # Keep fixture path overrides in the scratch copy.
+  sed 's|/etc/|${LOCK_TEST_ROOT}/etc/|g' "$sleep_lock" >"$helper"
 
   read_monotonic_ms
   start_ms=$REPLY
   set +e
-  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" CALL_LOG="$call_log" STATE_DIR="$state_dir" PATH="$mock_bin:$PATH" \
-    "$sleep_lock" "${args[@]}" 2>"$journal_log"
+  OMARCHY_TINY="${OMARCHY_TEST_TINY:-}" LOCK_TEST_ROOT="$test_root" \
+    CALL_LOG="$call_log" STATE_DIR="$state_dir" PATH="$mock_bin:$PATH" \
+    bash "$helper" "${args[@]}" 2>"$journal_log"
   exit_status=$?
   set -e
   read_monotonic_ms
@@ -526,3 +532,110 @@ grep -qF "suspending without a secure lock" "$journal_log" ||
   fail "Tiny sleep lock records an incomplete sign-out in the journal" \
     "journal: $(<"$journal_log")"
 pass "Tiny sleep lock gives up within budget when the compositor never exits"
+
+mock_marker_owner() {
+  cat >"$mock_bin/stat" <<SH
+#!/bin/bash
+
+if [[ \$1 == "-c" && \$2 == "%u" ]]; then
+  printf '%s\n' "$1"
+  exit 0
+fi
+exec /usr/bin/stat "\$@"
+SH
+  chmod +x "$mock_bin/stat"
+}
+
+mock_missing_pam_shell() {
+  cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+[[ $* == "lock lock" ]] && printf 'missing-pam\n'
+SH
+  chmod +x "$mock_bin/omarchy-shell"
+}
+
+# An explicit root-owned marker without lock PAM skips locking cleanly.
+setup_scenario skip_sleep_lock_marker
+mkdir -p "$test_root/etc/omarchy"
+: >"$test_root/etc/omarchy/skip-sleep-lock"
+mock_marker_owner 0
+mock_missing_pam_shell
+mock_clamshell
+
+run_sleep_lock
+
+(( exit_status == 0 )) ||
+  fail "sleep lock skips locking cleanly with a valid skip-sleep-lock marker" "exit: $exit_status"
+[[ ${calls[*]} == "clamshell" ]] ||
+  fail "sleep lock reconciles clamshell without calling omarchy-shell when skip-sleep-lock is active" \
+    "calls: ${calls[*]}"
+[[ ! -s $notify_log && ! -s $journal_log ]] ||
+  fail "sleep lock emits no warning when skip-sleep-lock is active" \
+    "notifications: $(<"$notify_log") journal: $(<"$journal_log")"
+pass "sleep lock skips locking cleanly when skip-sleep-lock is active"
+
+# A symlink marker must be rejected even if the target appears root-owned.
+setup_scenario skip_sleep_lock_symlink
+mkdir -p "$test_root/etc/omarchy"
+: >"$test_root/etc/omarchy/target"
+ln -s target "$test_root/etc/omarchy/skip-sleep-lock"
+mock_marker_owner 0
+mock_missing_pam_shell
+mock_clamshell
+
+run_sleep_lock 4000
+
+(( exit_status != 0 )) ||
+  fail "sleep lock rejects a symlink skip-sleep-lock marker"
+[[ ${calls[*]} == *"shell lock lock"* ]] ||
+  fail "sleep lock still requests locking when skip-sleep-lock is a symlink" "calls: ${calls[*]}"
+grep -qF "suspending without a secure lock" "$journal_log" ||
+  fail "sleep lock fails closed when skip-sleep-lock is a symlink" "journal: $(<"$journal_log")"
+pass "sleep lock rejects a symlink skip-sleep-lock marker"
+
+# A marker not owned by uid 0 must be rejected.
+setup_scenario skip_sleep_lock_non_root
+mkdir -p "$test_root/etc/omarchy"
+: >"$test_root/etc/omarchy/skip-sleep-lock"
+mock_marker_owner 1000
+mock_missing_pam_shell
+mock_clamshell
+
+run_sleep_lock 4000
+
+(( exit_status != 0 )) ||
+  fail "sleep lock rejects a non-root skip-sleep-lock marker"
+[[ ${calls[*]} == *"shell lock lock"* ]] ||
+  fail "sleep lock still requests locking when skip-sleep-lock is not root-owned" "calls: ${calls[*]}"
+grep -qF "suspending without a secure lock" "$journal_log" ||
+  fail "sleep lock fails closed when skip-sleep-lock is not root-owned" "journal: $(<"$journal_log")"
+pass "sleep lock rejects a non-root skip-sleep-lock marker"
+
+# Configured lock PAM always takes precedence over skip-sleep-lock.
+setup_scenario skip_sleep_lock_pam_precedence
+mkdir -p "$test_root/etc/omarchy" "$test_root/etc/pam.d"
+: >"$test_root/etc/omarchy/skip-sleep-lock"
+: >"$test_root/etc/pam.d/omarchy-lock-password"
+mock_marker_owner 0
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+if [[ $* == "lock lock" ]]; then
+printf 'ok\n'
+elif [[ $* == "lock status" ]]; then
+printf '{"secure":true}\n'
+fi
+SH
+chmod +x "$mock_bin/omarchy-shell"
+mock_clamshell
+
+run_sleep_lock 4000
+
+(( exit_status == 0 )) ||
+  fail "sleep lock succeeds by locking when PAM is configured alongside skip-sleep-lock" "exit: $exit_status"
+[[ ${calls[0]} == "shell lock lock" && ${calls[1]} == "clamshell" && ${calls[2]} == "shell lock status" ]] ||
+  fail "sleep lock enforces locking when omarchy-lock-password exists" "calls: ${calls[*]}"
+pass "configured lock PAM takes precedence over skip-sleep-lock"
