@@ -138,7 +138,8 @@ ShellRoot {
     function() {
       check(cafeDelegate.modelData.signal === 20, "a signal change alone reaches a settled row")
       check(order() === "Home Guest Cafe Passing" && delegateFor("Cafe") === cafeDelegate, "without moving or rebuilding it: " + order())
-      panel.openPasswordPrompt("Cafe")
+      panel.hoverWifiRow(panel.wifiIndexForSsid("Cafe"), false)
+      panel.activateSelected()
       ready = function() { return fieldFor("Cafe") && fieldFor("Cafe").activeFocus }
     },
     function() {
@@ -149,6 +150,10 @@ ShellRoot {
       cafeField.insert(0, "secret")
       cafeField.cursorPosition = 3
       check(panel.passwordText === "secret" && cafeField.activeFocus, "typing reaches the panel")
+      panel.hoverWifiRow(panel.wifiIndexForSsid("Guest"), false)
+      check(panel.selectedIndex === panel.wifiIndexForSsid("Cafe"), "hovering another network keeps the cursor on the prompt")
+      panel.hoverWifiRow(panel.wifiIndexForSsid("Home"), true)
+      check(panel.selectedIndex === panel.wifiIndexForSsid("Cafe") && !panel.wifiActionFocused, "hovering Forget keeps the cursor on the prompt")
       scan([cafe, home])
     },
     function() {

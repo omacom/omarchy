@@ -460,6 +460,15 @@ Panel {
     wifiRowsUpdate.start()
   }
 
+  function hoverWifiRow(index, actionFocused) {
+    // Moving the cursor also scrolls the list. Keep it on the prompt while typing.
+    if (passwordSsid !== "") return
+    cursorActive = true
+    focusSection = "wifi"
+    selectedIndex = index
+    wifiActionFocused = actionFocused
+  }
+
   function selectByDelta(delta) {
     if (wifiNetworks.length === 0) { selectedIndex = -1; return }
     if (selectedIndex < 0) selectedIndex = delta > 0 ? 0 : wifiNetworks.length - 1
@@ -2158,10 +2167,7 @@ Panel {
       cursorShape: row.isPasswordOpen ? Qt.ArrowCursor : Qt.PointingHandCursor
       enabled: !root.busy
 
-      // Move the cursor here when the mouse enters; mouse leaving doesn't
-      // clear it (so the cursor stays where the mouse last was and
-      // subsequent j/k pick up from this row).
-      onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = false }
+      onContainsMouseChanged: if (containsMouse) root.hoverWifiRow(row.index, false)
 
       onClicked: {
         if (!row.net) return
@@ -2245,7 +2251,7 @@ Panel {
           acceptedButtons: Qt.LeftButton
           enabled: row.canForget && !root.busy
           cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-          onContainsMouseChanged: if (containsMouse) { root.cursorActive = true; root.focusSection = "wifi"; root.selectedIndex = row.index; root.wifiActionFocused = true }
+          onContainsMouseChanged: if (containsMouse) root.hoverWifiRow(row.index, true)
           onClicked: if (row.net) root.forget(row.net)
         }
 
