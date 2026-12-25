@@ -321,6 +321,31 @@ pass "each installed harness gets a launcher with its icon in the icon sets"
   fail "default agent stores its selection in Omarchy user config"
 pass "default agent stores its selection in Omarchy user config"
 
+# Bob is IBM's npm-installed CLI, not a package, so it is installed when `bob` is
+# on PATH, and refused when it isn't. A host with its own bob can't be taken off
+# PATH, so for the refusal Bob is reported missing and everything else is checked
+# as usual.
+rm -f "$agent_file"
+mkdir "$test_tmp/no-bob-bin"
+cat >"$test_tmp/no-bob-bin/omarchy-cmd-present" <<SH
+#!/bin/bash
+[[ \$1 == "bob" ]] && exit 1
+exec "$ROOT/bin/omarchy-cmd-present" "\$@"
+SH
+chmod +x "$test_tmp/no-bob-bin/omarchy-cmd-present"
+if PATH="$test_tmp/no-bob-bin:$PATH" omarchy-default-agent bob >"$test_tmp/bob-output" 2>&1; then
+  fail "default agent refuses Bob when it is not installed"
+fi
+[[ $(<"$test_tmp/bob-output") == "Bob is not installed" && ! -e $agent_file ]] ||
+  fail "default agent says Bob is not installed and selects nothing: $(<"$test_tmp/bob-output")"
+printf '#!/bin/bash\n' >"$mock_bin/bob"
+chmod +x "$mock_bin/bob"
+: >"$agent_open_log"
+omarchy-default-agent ibm-bob
+[[ $(omarchy-default-agent) == "bob" && -s $agent_open_log ]] || fail "default agent selects and opens an installed Bob"
+rm "$mock_bin/bob" "$agent_file"
+pass "default agent selects Bob only when it is installed"
+
 # The agents panel's star selects without opening, and only what is installed.
 : >"$agent_open_log"
 OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --select codex
@@ -561,6 +586,7 @@ assert_launch freebuff freebuff
 assert_launch kilo kilo --auto "--prompt=Review this project"
 assert_launch devin devin --permission-mode dangerous --respect-workspace-trust false -- "Review this project"
 assert_launch amp bash -c 'printf "%s\n" "$1" | exec "$0" --dangerously-allow-all' amp "Review this project"
+assert_launch bob bob -- "Review this project"
 [[ $(<"$clipboard_log") == "Review this project" ]] || fail "Freebuff launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"Freebuff takes no starting prompt"* ]] || fail "Freebuff launcher says where the prompt went"
@@ -602,6 +628,7 @@ assert_bypass freebuff freebuff
 assert_bypass kilo kilo --auto
 assert_bypass devin devin --permission-mode dangerous --respect-workspace-trust false
 assert_bypass amp amp --dangerously-allow-all
+assert_bypass bob bob
 [[ ! -s $clipboard_log && ! -s $notification_history ]] || fail "Freebuff launcher leaves the clipboard alone without a prompt"
 pass "agent launcher skips permission prompts for every supported agent"
 
