@@ -19,18 +19,26 @@ omarchy-hw-aarch64-apple || exit 0
 config_dir=${XDG_CONFIG_HOME:-$HOME/.config}
 conf=$config_dir/chromium-flags.conf
 chrome_conf=$config_dir/chrome-flags.conf
-[[ -f $conf ]] || exit 0
+
+# Leave missing, unreadable, or read-only files (such as symlinks to read-only
+# dotfiles exports) untouched so updates and migrations finish cleanly.
+[[ -f $conf && -r $conf && -w $conf ]] || exit 0
 
 # Never edit a file shared with Google Chrome (symlink or hardlink).
 if [[ -e $chrome_conf && $conf -ef $chrome_conf ]]; then
   exit 0
 fi
 
-# Parse switches identically to /usr/bin/chromium (chromium.sh): skip blank and
-# full-line comment lines, strip CR, and split shell-style quotes via xargs
-# without performing any expansion.
+# Parse switches identically to /usr/bin/chromium (chromium.sh): strip CR, skip
+# blank and full-line comment lines, and split shell-style quotes via xargs
+# without performing any expansion. Use sed (not grep) so empty or comment-only
+# files succeed while xargs quote errors still fail wait.
 flags=()
-if ! mapfile -d '' flags < <(grep -vE '^[[:space:]]*(#|$)' "$conf" | tr -d '\r' | xargs -r printf '%s\0' 2>/dev/null); then
+exec 3< <(tr -d '\r' <"$conf" | sed -E '/^[[:space:]]*(#|$)/d' | xargs -r printf '%s\0' 2>/dev/null)
+parse_pid=$!
+mapfile -d '' flags <&3
+exec 3<&-
+if ! wait "$parse_pid"; then
   # Unbalanced quotes in a user-edited file: leave it untouched.
   exit 0
 fi
@@ -41,6 +49,17 @@ append_line() {
     echo >>"$1" || return
   fi
   printf '%s\n' "$2" >>"$1"
+}
+
+# Rewrite a single unquoted --enable-features=... line in place without needing
+# write access to the parent directory and without breaking symlinks.
+update_single_enable_features() {
+  local file=$1 tmp rc=0
+  tmp=$(mktemp) || return
+  sed -E 's/^([[:space:]]*--enable-features=[^[:space:]"'\''#]+)([[:space:]]*)$/\1,SkiaGraphite\2/' "$file" >"$tmp" &&
+    cat "$tmp" >"$file" || rc=$?
+  rm -f "$tmp"
+  return "$rc"
 }
 
 feature_list_has() {
@@ -55,12 +74,12 @@ feature_list_has() {
 
 has_angle=0
 has_graphite_backend=0
-has_enable_features=0
+enable_features_count=0
 last_enable_features=""
 graphite_enabled=0
 graphite_disabled=0
 
-for flag in "${flags[@]}"; do
+for flag in "${flags[@]+"${flags[@]}"}"; do
   case $flag in
   --use-angle=*)
     has_angle=1
@@ -69,7 +88,7 @@ for flag in "${flags[@]}"; do
     has_graphite_backend=1
     ;;
   --enable-features=*)
-    has_enable_features=1
+    ((enable_features_count += 1))
     last_enable_features=${flag#--enable-features=}
     if feature_list_has "$last_enable_features" SkiaGraphite; then
       graphite_enabled=1
@@ -95,12 +114,11 @@ if (( ! graphite_disabled )); then
     append_line "$conf" '--skia-graphite-backend=dawn-vulkan'
   fi
   if (( ! graphite_enabled )); then
-    if (( ! has_enable_features )); then
+    if (( enable_features_count == 0 )); then
       append_line "$conf" '--enable-features=SkiaGraphite'
-    elif grep -Eq '^[[:space:]]*--enable-features=[^[:space:]"'\''#]*([[:space:]]|$)' "$conf"; then
-      sed -i --follow-symlinks -E \
-        -e 's/^([[:space:]]*--enable-features=[^[:space:]"'\''#]*)/\1,SkiaGraphite/' \
-        -e 's/--enable-features=,SkiaGraphite/--enable-features=SkiaGraphite/' "$conf"
+    elif (( enable_features_count == 1 )) &&
+      grep -Eq '^[[:space:]]*--enable-features=[^[:space:]"'\''#]+[[:space:]]*$' "$conf"; then
+      update_single_enable_features "$conf"
     elif [[ -n $last_enable_features ]]; then
       append_line "$conf" "--enable-features=${last_enable_features},SkiaGraphite"
     else

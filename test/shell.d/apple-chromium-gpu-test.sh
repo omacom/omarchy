@@ -144,7 +144,59 @@ quoted_after=$(cat "$chromium_conf")
 MOCK_APPLE=1 run_helper
 [[ $(cat "$chromium_conf") == "$quoted_after" ]] ||
   fail "quoted --enable-features update must be idempotent" "$(cat "$chromium_conf")"
-pass "quoted flags, quoted values, and embedded switch-like text are handled cleanly"
+
+# Mixed unquoted and quoted --enable-features lines must not mangle the quoted
+# line and must preserve the last effective feature list.
+printf -- '--enable-features=TouchpadOverscrollHistoryNavigation\n--enable-features="OverlayScrollbar"\n' >"$chromium_conf"
+MOCK_APPLE=1 run_helper
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation' "$chromium_conf" &&
+  grep -Fqx -- '--enable-features="OverlayScrollbar"' "$chromium_conf" &&
+  grep -Fqx -- '--enable-features=OverlayScrollbar,SkiaGraphite' "$chromium_conf" ||
+  fail "mixed unquoted/quoted --enable-features lines must not mangle quoted values" "$(cat "$chromium_conf")"
+mixed_after=$(cat "$chromium_conf")
+MOCK_APPLE=1 run_helper
+[[ $(cat "$chromium_conf") == "$mixed_after" ]] ||
+  fail "mixed --enable-features update must be idempotent" "$(cat "$chromium_conf")"
+
+# Unmatched quotes must leave the file completely untouched (no partial writes).
+printf -- '--user-agent="draft\n' >"$chromium_conf"
+broken_before=$(cat "$chromium_conf")
+MOCK_APPLE=1 run_helper
+[[ $(cat "$chromium_conf") == "$broken_before" ]] ||
+  fail "unmatched quotes must leave chromium-flags.conf untouched" "$(cat "$chromium_conf")"
+
+# Empty and comment-only files are valid and receive the defaults.
+: >"$chromium_conf"
+MOCK_APPLE=1 run_helper
+grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
+  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
+  fail "empty chromium-flags.conf receives Apple Silicon GPU defaults" "$(cat "$chromium_conf")"
+
+printf '# comment only\n\n' >"$chromium_conf"
+MOCK_APPLE=1 run_helper
+grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
+  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
+  fail "comment-only chromium-flags.conf receives Apple Silicon GPU defaults" "$(cat "$chromium_conf")"
+pass "quoted flags, mixed feature lines, unmatched quotes, and empty/comment-only files are handled cleanly"
+
+# Read-only chromium-flags.conf (including symlinks to read-only dotfiles)
+# must exit 0 without modifying the file so migrations never stall.
+ro_target="$test_tmp/ro-chromium-flags.conf"
+printf -- '--ozone-platform=wayland\n' >"$ro_target"
+chmod 444 "$ro_target"
+rm -f "$chromium_conf"
+ln -s "$ro_target" "$chromium_conf"
+MOCK_APPLE=1 run_helper
+[[ $(cat "$ro_target") == '--ozone-platform=wayland' ]] ||
+  fail "read-only symlinked chromium-flags.conf must stay untouched and succeed" "$(cat "$ro_target")"
+HOME="$test_home" PATH="$stub_bin:$ROOT/bin:$PATH" MOCK_APPLE=1 bash "$ROOT/migrations/1798199960.sh" >/dev/null
+[[ $(cat "$ro_target") == '--ozone-platform=wayland' ]] ||
+  fail "migration must succeed cleanly on read-only symlinked chromium-flags.conf" "$(cat "$ro_target")"
+rm -f "$chromium_conf"
+chmod 644 "$ro_target"
+pass "read-only chromium-flags.conf symlinks succeed without blocking migrations"
 
 # Custom XDG_CONFIG_HOME is respected for both Chromium flags and Chrome isolation.
 xdg_dir="$test_tmp/custom-xdg"
