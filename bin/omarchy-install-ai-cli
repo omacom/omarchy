@@ -90,7 +90,8 @@ omarchy-agent-cpu-supported "$agent" || exit 1
 # Every agent is one of Omarchy's curated apps, so installing it asks for no
 # password at the machine. pkexec's 126, a prompt dismissed where one is shown,
 # is passed on as is.
-omarchy-pkg-add-curated "$package" || exit
+# OMARCHY_INSTALL_AI_CLI_WITH names a package to install along with it.
+omarchy-pkg-add-curated "$package" ${OMARCHY_INSTALL_AI_CLI_WITH:-} || exit
 installed >/dev/null || exit 1
 
 # An installed agent gets its account dispatcher, herdr's hooks, a launcher of

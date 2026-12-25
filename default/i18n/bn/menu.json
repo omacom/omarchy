@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "স্ক্রিনসেভার"
+  },
+  "appearance.screensaver.install": {
+    "label": "ইনস্টল"
+  },
+  "appearance.screensaver.update": {
+    "label": "আপডেট"
+  },
+  "appearance.screensaver.remove": {
+    "label": "সরান"
   }
 }

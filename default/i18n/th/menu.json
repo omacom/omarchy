@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "โปรแกรมพักหน้าจอ"
+  },
+  "appearance.screensaver.install": {
+    "label": "ติดตั้ง"
+  },
+  "appearance.screensaver.update": {
+    "label": "อัปเดต"
+  },
+  "appearance.screensaver.remove": {
+    "label": "ลบ"
   }
 }

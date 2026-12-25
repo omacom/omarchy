@@ -238,17 +238,30 @@ focus_window() {
     hyprctl dispatch focuswindow "address:$address" >/dev/null 2>&1
 }
 
-# Switch active account when a specific account was requested (e.g. clicking a
-# non-active account row in the agents panel).
-if [[ -n $account_override && $check_only != "true" ]]; then
+switch_to_requested_account() {
   case "$agent" in
     claude | codex | grok | agy)
+      local current_active=""
       current_active=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.id // empty' 2>/dev/null)
       if [[ $current_active != "$account_override" ]]; then
         omarchy-agent-account-use "$agent" "$account_override" >/dev/null || exit 1
       fi
       ;;
   esac
+}
+
+# Switch active account when a specific account was requested (e.g. clicking a
+# non-active account row in the agents panel). Claude and Codex desktop apps
+# keep a profile per account, so --gui opens the requested one and leaves the
+# active account, and the terminal sessions on it, alone.
+desktop_account=""
+if [[ -n $account_override && $check_only != "true" ]]; then
+  if [[ $force_gui == "true" && ($agent == "claude" || $agent == "codex") ]]; then
+    omarchy-agent-account-state desktop "$agent" "$account_override" >/dev/null || exit 1
+    desktop_account=$account_override
+  else
+    switch_to_requested_account
+  fi
 fi
 
 # Install a curated desktop app package passwordlessly while driving Omarchy's
@@ -327,7 +340,7 @@ load_desktop_account_info() {
   case "$agent" in
     claude | codex | agy | grok)
       local info=""
-      info=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null || true)
+      info=$(omarchy-agent-account-state desktop "$agent" ${desktop_account:+"$desktop_account"} 2>/dev/null || true)
       if [[ -n $info ]]; then
         local -a fields=()
         mapfile -d '' -t fields < <(jq -j '(.id, .label, .email, .home, .desktopDir, .launchKey) | (. // ""), "\u0000"' <<<"$info" 2>/dev/null)
@@ -523,6 +536,8 @@ fi
 
 if [[ $can_use_gui == "true" ]]; then
   launch_desktop_app || true
+  # With no desktop app to open, the terminal runs as the active account.
+  [[ -n $desktop_account ]] && switch_to_requested_account
 fi
 
 agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)

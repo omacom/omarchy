@@ -27,6 +27,7 @@ exit "${TEST_REMOVE_STATUS:-0}"
 EOF
 
 chmod +x "$mock_path/pacman" "$mock_path/sudo"
+mock_path="$mock_path:$ROOT/bin"
 
 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" \
   "$ROOT/bin/omarchy-pkg-drop" exact-package virtual-package provider-package exact-package
@@ -53,6 +54,95 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
   fail "failed package transaction must fail removal"
 fi
 pass "package removal propagates transaction failures"
+
+# A removal from the menu asks in one dialog, which covers its cleanup. The
+# stand-in runs a script as the test's own user, so the omarchy-pkg-drop inside
+# it asks again where root wouldn't, and pacman itself is never run.
+mkdir "$test_tmp/dialog-bin"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"$TEST_TMP/asked"\n[[ -z ${DISMISS:-} ]] || exit 126\n[[ $1 != */bash ]] || exec "$@"\nexit ${PACMAN_EXIT:-0}\n' >"$test_tmp/dialog-bin/pkexec"
+printf '#!/bin/bash\necho "sudo $*" >>"$TEST_TMP/asked"\n' >"$test_tmp/dialog-bin/sudo"
+printf '#!/bin/bash\n[[ $1 == -Qq ]] && printf "app\\n1password\\n" \n' >"$test_tmp/dialog-bin/pacman"
+printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test_tmp/dialog-bin/omarchy-shell"
+printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
+printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
+# The browser extension's files are the system's own, so only the test's go.
+printf '#!/bin/bash\necho "ran rm $*" >>"$TEST_TMP/asked"\n[[ $* != *"$TEST_TMP"* ]] || exec /usr/bin/rm "$@"\n' >"$test_tmp/dialog-bin/rm"
+chmod +x "$test_tmp/dialog-bin"/*
+export TEST_TMP="$test_tmp"
+remove_app() {
+  rm -f "$test_tmp/asked"
+  HOME="$test_tmp/home" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" PATH="$test_tmp/dialog-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-remove-app" "$@"
+}
+if (( EUID == 0 )); then
+  skip "running as root, where a removal asks for no password"
+else
+  remove_app App omarchy-pkg-drop app gone
+  [[ $(<"$test_tmp/asked") == "/usr/bin/pacman -Rns --noconfirm app" && $(<"$test_tmp/expected") == "/usr/bin/pacman -Rns --noconfirm app"$'\nremove.reason App' ]] ||
+    fail "a removal says in the password dialog what it's for" "$(cat "$test_tmp"/{asked,expected})"
+  pass "a removal says in the password dialog what it's for"
+  pass "a program ahead of the system's in PATH never runs as root"
+
+  rc=0
+  printf '#!/bin/bash\n' >"$test_tmp/dialog-bin/only-in-path"
+  chmod +x "$test_tmp/dialog-bin/only-in-path"
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" "$ROOT/bin/omarchy-sudo-prompt" only-in-path 2>/dev/null || rc=$?
+  [[ $rc == 127 && ! -e $test_tmp/asked ]] || fail "only a system command is run as root by name" "exit $rc"
+  pass "only a system command is run as root by name"
+
+  mkdir -p "$test_tmp/home/.config/1Password"
+  rc=0
+  DISMISS=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc == 126 && -d $test_tmp/home/.config/1Password ]] || fail "a dismissed removal keeps the app's files" "exit $rc"
+  pass "a dismissed removal keeps the app's files"
+
+  rc=0
+  PACMAN_EXIT=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
+  [[ $rc != 0 && $(<"$test_tmp/asked") != *"ran rm"* && -d $test_tmp/home/.config/1Password ]] ||
+    fail "a removal that fails cleans nothing up" "exit $rc: $(<"$test_tmp/asked")"
+  pass "a removal that fails cleans nothing up"
+
+  remove_app 1Password omarchy-remove-service-1password
+  [[ $(grep -c '^/usr/bin/bash -ec ' "$test_tmp/asked") == 1 && ! -d $test_tmp/home/.config/1Password ]] &&
+    grep -A1 '^/usr/bin/pacman -Rns --noconfirm 1password$' "$test_tmp/asked" | grep -q '^ran rm -f /usr/share/google-chrome/extensions/' ||
+    fail "one password covers a removal and its cleanup" "$(<"$test_tmp/asked")"
+  pass "one password covers a removal and its cleanup"
+
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" "$ROOT/bin/omarchy-pkg-drop" app </dev/null
+  [[ $(<"$test_tmp/asked") == "sudo pacman -Rns --noconfirm app" ]] || fail "other removals keep sudo" "$(<"$test_tmp/asked")"
+  pass "other removals keep sudo"
+fi
+rm -f "$test_tmp/cards"
+
+# The menu's removals say how they went once, and nothing when dismissed.
+export OMARCHY_PACMAN_ROOT="$test_tmp/pacman-root"
+db="$OMARCHY_PACMAN_ROOT/var/lib/pacman/local"
+mkdir -p "$db"/{app,dep,kept}-1.0-1
+printf '%%SIZE%%\n440000000\n\n' >"$db/app-1.0-1/desc"
+printf '%%SIZE%%\n10000000\n\n' >"$db/dep-1.0-1/desc"
+printf '%%SIZE%%\n2000000000\n\n' >"$db/kept-1.0-1/desc"
+remove_app "My App" rm -r "$db/app-1.0-1" "$db/dep-1.0-1"
+[[ $(<"$test_tmp/cards") == *"remove.done My App --body-text remove.returned 450 MB" ]] || fail "a removal says how much space it returned" "$(<"$test_tmp/cards")"
+pass "a removal says how much space it returned"
+rm "$test_tmp/cards"
+rm -r "$db/kept-1.0-1"
+remove_app "My App" true
+rc=0
+remove_app "My App" bash -c 'exit 126' || rc=$?
+[[ $rc == 126 ]] || fail "a dismissed removal keeps its status" "$rc"
+rc=0
+remove_app "My App" bash -c 'echo no; echo why; exit 7' || rc=$?
+[[ $rc == 7 ]] || fail "a failed removal keeps its status" "$rc"
+! remove_app "My App" bash -c "echo \":: removing app breaks dependency 'app' required by other\"; exit 1" || fail "a blocked removal keeps its status"
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text remove.neededBy other" ]] || fail "a blocked removal names what needs the app" "$(<"$test_tmp/cards")"
+sed -i '$d' "$test_tmp/cards"
+[[ $(wc -l <"$test_tmp/cards") == 2 && $(head -n 1 "$test_tmp/cards") == "-u low "*"remove.done My App" && $(tail -n 1 "$test_tmp/cards") == "-u critical "*"remove.failed My App --body-text why" ]] ||
+  fail "a removal sends one notification" "$(<"$test_tmp/cards")"
+pass "a removal sends one notification, and none when dismissed"
+remove_app "My App" bash -c 'echo gone; echo "Note: Restart to finish"'
+[[ $(tail -n 1 "$test_tmp/cards") == *"--body-text Restart to finish" ]] || fail "a removal passes on what is left to do" "$(<"$test_tmp/cards")"
+pass "a removal passes on what is left to do"
 
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages

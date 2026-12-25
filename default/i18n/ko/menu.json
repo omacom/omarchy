@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "화면 보호기"
+  },
+  "appearance.screensaver.install": {
+    "label": "설치"
+  },
+  "appearance.screensaver.update": {
+    "label": "업데이트"
+  },
+  "appearance.screensaver.remove": {
+    "label": "제거"
   }
 }

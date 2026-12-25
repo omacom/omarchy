@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "திரைசேமிப்பு"
+  },
+  "appearance.screensaver.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.screensaver.update": {
+    "label": "புதுப்பி"
+  },
+  "appearance.screensaver.remove": {
+    "label": "நீக்கு"
   }
 }

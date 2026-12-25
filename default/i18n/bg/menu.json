@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Скрийнсейвър"
+  },
+  "appearance.screensaver.install": {
+    "label": "Инсталирай"
+  },
+  "appearance.screensaver.update": {
+    "label": "Обнови"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Премахни"
   }
 }
