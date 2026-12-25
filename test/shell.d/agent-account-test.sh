@@ -148,6 +148,11 @@ if [[ $cmd == "lookup" && -s $OMARCHY_TEST_KEYRING.flaky ]]; then
     exit 1
   fi
 fi
+# .locked makes the next store wait on an unlock prompt nobody answers.
+if [[ $cmd == "store" && -e $OMARCHY_TEST_KEYRING.locked ]]; then
+  rm "$OMARCHY_TEST_KEYRING.locked"
+  exec sleep 30
+fi
 case $cmd in
 lookup) [[ -e $slot ]] && cat "$slot" ;;
 store) cat >"$slot" ;;
@@ -1232,6 +1237,14 @@ pass "any account can be removed, the primary handing its role on"
   grep -q at-g-work "$keyring" && grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" ||
     fail "a stopped Gemini switch keeps both sign-ins"
   pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
+
+  touch "$OMARCHY_TEST_KEYRING.locked"
+  if said=$(omarchy-agent-account-use agy main 2>&1); then
+    fail "a keyring left locked stops a Gemini switch"
+  fi
+  [[ $said == "Couldn't store the Gemini sign-in in the keyring." ]] || fail "a keyring left locked is named as the reason" "$said"
+  grep -q at-g-work "$keyring" || fail "a keyring left locked keeps the seated sign-in"
+  pass "a keyring left locked stops a Gemini switch with a reason, keeping the sign-in"
 
   # Entries agy's two versions signed in to the same account each, with their
   # own tokens, are one account: the switch goes ahead and keeps the fresher.

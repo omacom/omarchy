@@ -973,8 +973,11 @@ def agy_write(home: Path, raw: str) -> None:
   if home == primary_home("agy"):
     kept = [u for u in AGY_KEYRING_USERS if agy_keyring_has(u)]
     for username in kept or AGY_KEYRING_USERS:
-      stored = subprocess.run(["secret-tool", "store", "--label=Antigravity CLI OAuth", "service", "gemini", "username", username], input=raw, capture_output=True, text=True, timeout=5, check=False)
-      read = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
+      try:
+        stored = subprocess.run(["secret-tool", "store", "--label=Antigravity CLI OAuth", "service", "gemini", "username", username], input=raw, capture_output=True, text=True, timeout=5, check=False)
+        read = subprocess.run(["secret-tool", "lookup", "service", "gemini", "username", username], capture_output=True, text=True, timeout=5, check=False)
+      except (OSError, subprocess.SubprocessError):
+        raise AccountError("Couldn't store the Gemini sign-in in the keyring.")
       if stored.returncode != 0 or read.stdout.strip() != raw.strip():
         raise AccountError("Couldn't store the Gemini sign-in in the keyring.")
   # Likewise every file agy keeps, or the one both its versions read.
@@ -1008,7 +1011,10 @@ def agy_clear(home: Path) -> None:
   if home == primary_home("agy"):
     kept = [u for u in AGY_KEYRING_USERS if agy_keyring_has(u)]
     for username in kept:
-      subprocess.run(["secret-tool", "clear", "service", "gemini", "username", username], capture_output=True, timeout=5, check=False)
+      try:
+        subprocess.run(["secret-tool", "clear", "service", "gemini", "username", username], capture_output=True, timeout=5, check=False)
+      except (OSError, subprocess.SubprocessError):
+        raise AccountError("Couldn't clear Gemini's sign-in from the keyring.")
       if agy_keyring_has(username):
         raise AccountError("Couldn't clear Gemini's sign-in from the keyring.")
   for name in AGY_TOKENS:
