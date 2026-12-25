@@ -532,18 +532,31 @@ exit 1
 STUB
 chmod +x "$hwdb_dir/bin/busctl"
 
-limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH")
+# Keep every transition off the host's asusd.
+cat >"$hwdb_dir/bin/asusctl" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"${ASUSCTL_LOG:?}"
+STUB
+chmod +x "$hwdb_dir/bin/asusctl"
+: >"$hwdb_dir/asusctl.log"
+
+limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH" ASUSCTL_LOG="$hwdb_dir/asusctl.log")
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports initial off state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit enables charge limit"
+grep -qx 'battery limit 80' "$hwdb_dir/asusctl.log" ||
+  fail "battery-limit on did not save the ASUS charge limit" "$(cat "$hwdb_dir/asusctl.log")"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "once" ]] || fail "battery-limit sets one-time top-up state"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit toggle turns limit off from one-time top-up"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" toggle
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit toggle turns limit on from off"
+: >"$hwdb_dir/asusctl.log"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit disables charge limit"
+grep -qx 'battery limit 100' "$hwdb_dir/asusctl.log" ||
+  fail "battery-limit off did not save the ASUS charge limit" "$(cat "$hwdb_dir/asusctl.log")"
 pass "omarchy-battery-limit handles status, on, off, once, and toggle"
 
 # UPower reports the threshold enabled even when the driver refused its values.

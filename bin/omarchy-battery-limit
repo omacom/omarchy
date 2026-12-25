@@ -109,6 +109,28 @@ apply_threshold() {
       exit 1
     fi
   done
+
+  persist_asus_limit "$want"
+}
+
+# Save the limit that asusd restores at boot and when AC is disconnected.
+persist_asus_limit() {
+  local want=$1 path native end=100
+  omarchy-cmd-present asusctl || return 0
+
+  if [[ $want == "true" ]]; then
+    end=80
+    for path in "${supported_batteries[@]}"; do
+      native=$(upower_prop "$path" NativePath || true)
+      if [[ -n $native && -r $power_supply_path/$native/charge_control_end_threshold ]]; then
+        end=$(<"$power_supply_path/$native/charge_control_end_threshold")
+        break
+      fi
+    done
+  fi
+
+  asusctl battery limit "$end" >/dev/null 2>&1 ||
+    echo "Could not save the ASUS charge limit. asusd may restore a different limit." >&2
 }
 
 notify_shell() {
