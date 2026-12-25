@@ -22,7 +22,13 @@ cat >"$mock_bin/omarchy-hw-aarch64-n1x" <<'SH'
 #!/bin/bash
 exit 0
 SH
-chmod +x "$mock_bin/omarchy-hw-aarch64-n1x"
+cat >"$mock_bin/omarchy-boot-rebuild" <<'SH'
+#!/bin/bash
+[[ ! -e $OMARCHY_HP_8F22_OVERRIDE_DIR/dsdt_hp_8f22.aml ]] || exit 1
+echo rebuild >> "$OMARCHY_HP_8F22_OVERRIDE_DIR/rebuilds"
+exit "${rebuild_status:-0}"
+SH
+chmod +x "$mock_bin/omarchy-hw-aarch64-n1x" "$mock_bin/omarchy-boot-rebuild"
 
 dmi_dir="$test_tmp/dmi"
 override_dir="$test_tmp/acpi_override"
@@ -122,7 +128,12 @@ pass "already-patched table is left untouched"
 # 5. A BIOS version other than F.06 removes a previous override.
 set_dmi HP 8F22 F.07
 write_synthetic_dsdt 0x0107200A 0
+if rebuild_status=1 run_leaf; then
+  fail "F.07 cleanup must propagate a failed rebuild"
+fi
 run_leaf
+run_leaf
+[[ $(wc -l < "$override_dir/rebuilds") == 2 ]] || fail "cleanup must retry the failed rebuild and stop after success"
 [[ ! -e $override_dir/dsdt_hp_8f22.aml ]] || fail "F.07 must remove the override"
 [[ ! -e $mkinitcpio_dir/zz-omarchy-hp-8f22-acpi.conf ]] || fail "F.07 must remove the drop-in"
 pass "a newer BIOS removes the override"

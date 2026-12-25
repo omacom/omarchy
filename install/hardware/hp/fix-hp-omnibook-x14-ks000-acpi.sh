@@ -10,7 +10,7 @@
 # revision 0x01072009 (F.06) and contains exactly one matching CreateField
 # sequence, replace it with Noops (keeping every table offset and the sleep
 # methods intact), bump OEM revision to 0x0107200A (so already-patched boots
-# no-op safely and HP F.07+ supersedes it automatically), and install an early
+# no-op safely), and install an early
 # CPIO override whose basename stays within Linux's 18-char
 # MAX_CPIO_FILE_NAME.
 
@@ -41,8 +41,10 @@ if omarchy-hw-aarch64-n1x &&
   if [[ $bios_version == "F.06" && -r $dsdt_src ]]; then
     if [[ -r $lockdown_path ]] && grep -qE '\[(integrity|confidentiality)\]' "$lockdown_path" 2>/dev/null; then
       echo "Skipping HP OmniBook X 14-ks000 (8F22) F.06 ACPI DSDT override: kernel lockdown is active (Secure Boot blocks initramfs ACPI table overrides)." >&2
-    else
-      mkdir -p "$override_dir" "$mkinitcpio_dir"
+      return 0
+    fi
+
+    mkdir -p "$override_dir" "$mkinitcpio_dir"
     # On a machine already booted with the overridden DSDT (oem_rev 0x0107200A),
     # Python exits 2 and leaves the existing override and drop-in untouched.
     py_status=0
@@ -109,8 +111,14 @@ CONF
     elif (( py_status != 2 )); then
       return "$py_status"
     fi
-    fi
   elif [[ -n $bios_version && $bios_version != "F.06" ]]; then
-    rm -f "$override_aml" "$mkinitcpio_conf"
+    # Keep the table outside the hook's *.aml glob until the old image is replaced.
+    if [[ -f $override_aml ]]; then
+      mv -f "$override_aml" "$override_aml.disabled"
+    fi
+    if [[ -f $override_aml.disabled || -f $mkinitcpio_conf ]]; then
+      omarchy-boot-rebuild
+      rm -f "$override_aml.disabled" "$mkinitcpio_conf"
+    fi
   fi
 fi
