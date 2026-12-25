@@ -63,6 +63,30 @@ assertDeepEqual(parseClients('{"models":{"m":2,"idle":0,"odd":"3","half":1.5}}')
 for (const raw of ['{', 'null', '[]', '{"models":[]}'])
   assertDeepEqual(parseClients(raw), {}, 'an unreadable count file counts nobody: ' + raw)
 
+// Only a listener that came, went or restarted is a reason to look for models: not a
+// connection, nor one that's gone again by the next reading on the ports the kernel hands out.
+const listeners = new Function(['readListeners', 'listenerKey'].map(name => main.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]).join('\n') + '\nreturn { readListeners, listenerKey }')()
+const socket = (port, state, inode) => ` 0: 0100007F:${port} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000 1000 0 ${inode} 1 0 100 0 0 10 0\n`
+const reading = (...rows) => listeners.readListeners(['header\n' + rows.join(''), 'header\n'])
+const server = socket('1F40', '0A', 7), published = socket('9C40', '0A', 9)
+const first = reading(server), listening = listeners.listenerKey(first, null)
+assertEqual(listeners.listenerKey(reading(server, socket('1F40', '01', 8)), first), listening, 'a connection starts no look for models')
+const both = reading(server, published)
+assertEqual(listeners.listenerKey(both, first), listening, 'a listener just opened on a handed-out port starts none yet')
+assert(listeners.listenerKey(both, both) !== listening, 'one still there at the next reading does, as a container published there is')
+assertEqual(listeners.listenerKey(both, null), listeners.listenerKey(both, both), 'what was there from the start is not news at the next reading')
+assert(listeners.listenerKey(reading(socket('1F40', '0A', 10)), first) !== listening, 'a server restarted on its port is looked at again')
+assert(listeners.listenerKey(reading(), first) !== listening, 'a server that stopped is noticed')
+
+// A server still loading is looked at again, ever later, and each load gets its own looks.
+const retry = { running: false, interval: 0, restart() { this.running = true }, stop() { this.running = false } }
+const looks = { discoverRetry: retry, discoverRetries: 0, notifyModelsFound: () => {} }
+const finishDiscover = new Function('state', 'with (state) {' + main.match(/function finishDiscover\([^]*?\n  \}/)[0] + '\nreturn finishDiscover }')(looks)
+const waits = () => { const seen = []; for (let i = 0; i < 8; i++) { retry.running = false; finishDiscover('{"pending":true}'); if (retry.running) seen.push(retry.interval / 1000) } return seen }
+assertDeepEqual(waits(), [15, 30, 60, 120, 240, 480], 'a server still loading is looked at again up to six times')
+finishDiscover('{"pending":false}')
+assertDeepEqual([retry.running, waits()], [false, [15, 30, 60, 120, 240, 480]], 'a model loaded later on the same port starts over')
+
 // A failed setup's line is the reason's first line, not the noise above it
 // or the remedy below it.
 const errorMessage = new Function(main.match(/function errorMessage\([^]*?\n  \}/)[0] + '\nreturn errorMessage')()
@@ -113,6 +137,68 @@ pass "asking for use -h skips package installation and launcher sync"
 calls=$(run_wrapper 0 use --detach --help)
 [[ $calls == "omarchy-local-ai use --detach --help" ]] || fail "asking for use --detach --help skips package installation and launcher sync" "$calls"
 pass "asking for use --detach --help skips package installation and launcher sync"
+
+# The panel waits on a key being given in a terminal: until the add is over, not just until
+# the terminal has opened, and only a model that was added counts as one.
+terminal_dir=$(mktemp -d)
+printf '#!/bin/bash\n[[ -e "%s/broken" ]] && exit 1\nsetsid bash -c "echo \\$\\$ >%s/pid; $*; echo \\$? >%s/shown" >/dev/null 2>&1 &\nuntil [[ -s "%s/asked" ]]; do sleep 0.05; done\nexit "$(cat "%s/late" 2>/dev/null || echo 0)"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
+printf '#!/bin/bash\necho "$*" >"%s/asked"\nuntil [[ -e "%s/answer" ]]; do sleep 0.05; done\nexit "$(cat "%s/answer")"\n' "$terminal_dir" "$terminal_dir" "$terminal_dir" >"$terminal_dir/omarchy-models"
+chmod +x "$terminal_dir"/omarchy-*
+for ending in added refused closed late; do
+  rm -f "$terminal_dir"/{asked,answer,pid,shown}
+  [[ $ending == "late" ]] && echo 1 >"$terminal_dir/late"
+  PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" timeout 20 "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+  waiting=$!
+  for _ in {1..100}; do [[ -s $terminal_dir/asked && -s $terminal_dir/pid ]] && break; sleep 0.05; done
+  [[ $(cat "$terminal_dir/asked") == "add ext-vllm-chat" ]] || fail "a key is asked for by adding the model in a terminal"
+  sleep 0.2
+  kill -0 "$waiting" 2>/dev/null || fail "waiting on a key outlasts the terminal opening"
+  case $ending in
+  added | late) echo 0 >"$terminal_dir/answer" ;;
+  refused) echo 1 >"$terminal_dir/answer" ;;
+  closed) kill -KILL -- "-$(cat "$terminal_dir/pid")" ;;
+  esac
+  status=0
+  wait "$waiting" || status=$?
+  if [[ $ending == "added" || $ending == "late" ]]; then
+    (( status == 0 )) || fail "a model added in the terminal counts as added, even where its launcher fails after opening it" "$ending: $status"
+  else
+    (( status == 1 )) || fail "a terminal that is $ending adds nothing, and says so at once" "$status"
+  fi
+  [[ -z $(find "$terminal_dir" -name 'omarchy-models-add.*') ]] || fail "waiting on a key leaves nothing behind"
+done
+pass "waiting on a key ends with the terminal, and only an added model counts"
+# Nobody is waiting any more when the key is given: the terminal still finishes and says so.
+rm -f "$terminal_dir"/{asked,answer,pid,shown,late}
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+waiting=$!
+for _ in {1..100}; do [[ -s $terminal_dir/asked ]] && break; sleep 0.05; done
+sleep 0.2
+kill "$waiting"
+wait "$waiting" 2>/dev/null || true
+echo 0 >"$terminal_dir/answer"
+for _ in {1..60}; do [[ -s $terminal_dir/shown ]] && break; sleep 0.05; done
+[[ $(cat "$terminal_dir/shown" 2>/dev/null) == "0" ]] || fail "a key given after the wait is over still shows the model was added"
+pass "a key given after the wait is over still shows the model was added"
+# So does a terminal that only opens once nobody is waiting: it has no pipe to tell through.
+rm -f "$terminal_dir"/{asked,answer,pid,shown}
+printf '#!/bin/bash\nprintf "%%s" "$*" >"%s/command"\nsleep 5\n' "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" &
+waiting=$!
+for _ in {1..100}; do [[ -s $terminal_dir/command ]] && break; sleep 0.05; done
+kill "$waiting"
+wait "$waiting" 2>/dev/null || true
+echo 0 >"$terminal_dir/answer"
+PATH="$terminal_dir:$PATH" timeout 10 bash -c "$(cat "$terminal_dir/command")" && [[ $(cat "$terminal_dir/asked") == "add ext-vllm-chat" ]] ||
+  fail "a terminal that opens after the wait is over still adds the model"
+pass "a terminal that opens after the wait is over still adds the model"
+printf '#!/bin/bash\n[[ -e "%s/broken" ]] && exit 1\n' "$terminal_dir" >"$terminal_dir/omarchy-launch-floating-terminal-with-presentation"
+touch "$terminal_dir/broken"
+status=0
+PATH="$terminal_dir:$PATH" XDG_RUNTIME_DIR="$terminal_dir" timeout 10 "$ROOT/bin/omarchy-models-add-terminal" "ext-vllm-chat" || status=$?
+(( status == 1 )) || fail "a terminal that can't open is given up on at once" "$status"
+pass "a terminal that can't open is given up on at once"
+rm -rf "$terminal_dir"
 
 # A model set up gets a launcher of its own and one removed loses it, so the
 # launchers are brought up to date after either; the other commands leave them.

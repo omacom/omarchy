@@ -690,6 +690,6 @@ export function getLocalModelWarmupRecipe(requestedModel) {
   const target = resolveLocalModelTarget(requestedModel, status);
   if (!target || target.includes('/')) return null; // paired machines start their own models
   const info = status?.models?.[target];
-  if (!info) return null;
+  if (!info || info.external) return null; // one Omarchy doesn't run is started where it's run
   return `${info.unit || ''}/${info.sub_state || ''}` === 'active/running' ? null : target;
 }

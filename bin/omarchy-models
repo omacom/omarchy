@@ -9,6 +9,8 @@
 # omarchy:subcommand=hold <recipe...> — Hold models as in use until standard input closes
 # omarchy:subcommand=update [recipe] — Update a model to the catalog's runtime, weights and settings
 # omarchy:subcommand=remove <recipe> — Remove a model's weights, manifests and unused image
+# omarchy:subcommand=discover [--json] [--on|--off] — Find models served on this machine by something other than Omarchy
+# omarchy:subcommand=add <id|address> [model] — Use a model another server on this machine already runs
 # omarchy:subcommand=share [--off] [recipe] — Share a model with the other machines on your tailnet
 # omarchy:subcommand=network [--json] — List the models shared on your tailnet
 # omarchy:subcommand=pair <host> [recipe] — Pair with a machine over SSH to use the models it shares
@@ -87,7 +89,7 @@ fi
 # A model set up here gets a launcher of its own, and loses it when removed.
 # A setup handed to the background isn't done yet: the shell adds its launcher
 # once it is.
-if [[ ${1:-} == "use" || ${1:-} == "remove" ]] && ! asking_for_help "${@:2}"; then
+if [[ ${1:-} == "use" || ${1:-} == "add" || ${1:-} == "remove" ]] && ! asking_for_help "${@:2}"; then
   "${run[@]}"
   status=$?
   omarchy-models-launchers

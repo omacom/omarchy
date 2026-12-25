@@ -129,6 +129,163 @@ Item {
     onExited: networkFile.reload()
   }
 
+  // Models served on this machine by something other than Omarchy (vLLM,
+  // Ollama, a container), as omarchy-models discover last found them. The
+  // agents panel offers those not added yet; an added one is in status.json.
+  property var discoveredModels: ({})
+
+  FileView {
+    id: discoveredFile
+    path: root.home + "/.local/state/omarchy/agent-local/discovered.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.discoveredModels = root.parseDiscovered(text())
+  }
+
+  function parseDiscovered(content) {
+    try {
+      var found = JSON.parse(content)
+      var models = {}
+      for (var id in found.models)
+        if (found.models[id].id === id && found.models[id].added !== true) models[id] = found.models[id]
+      return models
+    } catch (e) {
+      return root.discoveredModels
+    }
+  }
+
+  // Nothing says when a program starts listening, so the kernel's own table is
+  // read once a minute, in this process: only a listener that came or went
+  // starts a look, which costs nothing while nothing changes. Those on ports
+  // the kernel hands out come and go with every browser and build, so one
+  // there counts once it has lasted from one reading to the next, as a
+  // container published on such a port does. A server that's
+  // still loading its model holds its port long before it answers, so it's
+  // looked for again, less and less often.
+  property string listeners: "unread"
+  property var lastListeners: null
+  property int discoverRetries: 0
+  // A listener that changed while a look was under way, which may have missed it.
+  property bool discoverAgain: false
+
+  function readListeners(tables) {
+    var found = {}
+    tables.join("\n").split("\n").forEach(function(row) {
+      var fields = row.trim().split(/\s+/)
+      if (fields[3] !== "0A") return
+      var port = fields[1].split(":").pop()
+      found[port + "/" + fields[9]] = parseInt(port, 16)
+    })
+    return found
+  }
+
+  // `before` is the reading before this one, or null for the first, which
+  // takes everything as it is.
+  function listenerKey(found, before) {
+    return Object.keys(found).filter(function(id) { return found[id] < 32768 || !before || id in before }).sort().join(" ")
+  }
+
+  function noteListeners() {
+    var found = readListeners([tcpFile.text(), tcp6File.text()])
+    var key = listenerKey(found, lastListeners)
+    lastListeners = found
+    if (key === listeners) return
+    listeners = key
+    discoverRetry.stop()
+    discoverRetries = 0
+    if (discoverProcess.running) discoverAgain = true
+    else discover()
+  }
+
+  FileView { id: tcpFile; path: "/proc/net/tcp"; blockLoading: true; printErrors: false }
+  FileView { id: tcp6File; path: "/proc/net/tcp6"; blockLoading: true; printErrors: false }
+
+  Timer {
+    interval: 60000
+    running: true
+    repeat: true
+    onTriggered: {
+      tcpFile.reload()
+      tcp6File.reload()
+      root.noteListeners()
+    }
+  }
+
+  function discover() {
+    if (!discoverProcess.running) discoverProcess.running = true
+  }
+
+  Timer {
+    id: discoverRetry
+    onTriggered: root.discover()
+  }
+
+  Process {
+    id: discoverProcess
+    // An engine from before discovery refuses the command, and nothing is offered.
+    command: ["omarchy-models", "discover", "--write"]
+    stdout: StdioCollector { id: discoverOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (root.discoverAgain) {
+        root.discoverAgain = false
+        Qt.callLater(root.discover)
+      }
+      if (exitCode !== 0) return
+      discoveredFile.reload()
+      root.finishDiscover(discoverOutput.text)
+    }
+  }
+
+  function finishDiscover(output) {
+    var found
+    try { found = JSON.parse(output) } catch (e) { return }
+    if (found.fresh && found.fresh.length > 0) notifyModelsFound(found.fresh)
+    if (found.pending !== true) {
+      // Loaded: another model loaded later gets its own looks.
+      discoverRetry.stop()
+      discoverRetries = 0
+    } else if (!discoverRetry.running && discoverRetries < 6) {
+      discoverRetry.interval = 15000 * Math.pow(2, discoverRetries)
+      discoverRetries++
+      discoverRetry.restart()
+    }
+  }
+
+  // Each is news once, ever, all of a look's in one notification. Nothing is
+  // added until it's chosen in the panel this opens.
+  function notifyModelsFound(models) {
+    var title = models.length === 1 ? I18n.t("localModels.found").arg(models[0].name) : I18n.tn("localModels.foundSeveral", models.length).arg(I18n.formatNumber(models.length))
+    Util.execArgv(["bash", "-c",
+      'exec omarchy-notification-send -g 󰚩 --image "$(omarchy-agent-logo "$1")" "$2" "$3" --exec omarchy-shell omarchy.agents add',
+      "notify", String(models[0].vendor || "local"), title, I18n.t("localModels.foundBody")])
+  }
+
+  // Adding one asks its server what it serves again, then writes status.json,
+  // where its line comes from. The model being added, while that runs, and
+  // why the last one couldn't be.
+  property string addingId: ""
+  property var addFailure: null
+
+  function addDiscovered(id) {
+    if (addProcess.running) return
+    addFailure = null
+    addingId = id
+    addProcess.command = ["bash", "-c", "exec omarchy-models add \"$1\" 2>&1 </dev/null", "add", id]
+    addProcess.running = true
+  }
+
+  Process {
+    id: addProcess
+    stdout: StdioCollector { id: addOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) root.addFailure = { id: root.addingId, message: root.errorMessage(addOutput.text) }
+      root.addingId = ""
+      localModelFile.reload()
+      discoveredFile.reload()
+    }
+  }
+
   // Pairing with a model another machine shares runs here, not in a terminal,
   // so the agents panel stays open on it: with no terminal, omarchy-models
   // pair trusts a host met for the first time and asks nothing, so it pairs
@@ -442,5 +599,8 @@ Item {
 
   // The listing is read fresh as the shell starts: a fresh account doesn't
   // have one yet, and an upgrade may have changed it.
-  Component.onCompleted: refreshLocal()
+  Component.onCompleted: {
+    refreshLocal()
+    noteListeners()
+  }
 }

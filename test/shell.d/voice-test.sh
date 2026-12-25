@@ -2417,6 +2417,12 @@ voice_status = {
     "voice-pick": {"kind": "text", "unit": "activating", "endpoint": "http://127.0.0.1:11436/v1"},
   },
 }
+from omarchy_voice.brain import active_local_models, discover_router_model
+served = {"ext-vllm-chat": {"kind": "text", "unit": "active", "external": True, "endpoint": "http://127.0.0.1:11429/ext-vllm-chat/v1"}}
+assert not list(active_local_models({"models": served})), "a model added for agents from another server never hears the user"
+with patch("omarchy_voice.brain._load_json", return_value={"models": {"ext-vllm-voice-router": {**served["ext-vllm-chat"], "kind": "voice-router"}}}), \
+     patch("omarchy_voice.brain._is_router_recipe", return_value=True):
+  assert not (discover_router_model() or ("",))[0].startswith("http://127.0.0.1:11429"), "nor does one whose name says it routes voice"
 answers = []
 
 def reply(model, *args, on_answer, **kwargs):

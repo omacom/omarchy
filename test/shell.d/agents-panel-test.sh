@@ -201,7 +201,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
-const build = new Function(fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
+const build = new Function(fn('serverName') + fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
 const targets = (models, setups, network) => build(models, setups, network, []).map(line => line.localModel.target)
 assertDeepEqual(targets({
   q: { recipe: 'q', kind: 'text', unit: 'inactive' },
@@ -223,6 +223,39 @@ const builtWithBest = build(
 assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localModel.best]),
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
+
+const findAddedLine = new Function(fn('findAddedLine') + '\nreturn findAddedLine')()
+const servedLines = ['recipe', 'ext-vllm-old', 'ext-vllm-new'].map(target => ({ localModel: { target } }))
+const servedAt = { external: true, server: 'http://127.0.0.1:8000' }
+const servedModels = { recipe: {}, 'ext-vllm-old': servedAt, 'ext-vllm-new': servedAt }
+const addedTarget = (...args) => (findAddedLine(servedLines, servedModels, ...args) || { localModel: { target: null } }).localModel.target
+assertEqual(addedTarget('', { address: servedAt.server, known: ['recipe', 'ext-vllm-old'] }), 'ext-vllm-new', 'a model added with its key in a terminal is the one its server did not have here before')
+assertEqual(addedTarget('', { address: servedAt.server, known: Object.keys(servedModels) }), null, 'a terminal closed before adding anything picks no model already there')
+assertEqual(addedTarget('ext-vllm-old', null), 'ext-vllm-old', 'one added from the panel is known by its id')
+assertEqual(addedTarget('', null), null, 'nothing being added matches no line')
+
+// A server that wants a key is always asked about, even with another's prompt still open.
+const later = []
+const settle = { on: false, stop() { this.on = false }, restart() { this.on = true } }
+const keyPanel = { keyTerminal: { running: false }, keyTerminalSettle: settle, localModels: {}, Util: { childEnvPrefix: () => [] }, addingServer: null, nextKeyOffer: null,
+  Qt: { callLater: (call, ...args) => later.push(() => call(...args)) } }
+const { addWithKey, keyTerminalDone } = new Function('panel', 'with (panel) {' + fn('addWithKey') + fn('keyTerminalDone') + '\nreturn { addWithKey, keyTerminalDone } }')(keyPanel)
+const keyOffer = name => ({ target: name, found: { address: 'http://' + name } })
+addWithKey(keyOffer('one'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.keyTerminal.command], [true, ['omarchy-models-add-terminal', 'one']], 'a server that wants a key is asked about in a terminal')
+addWithKey(keyOffer('two'))
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer], [false, null], 'choosing another stops waiting on the first, whose model is no longer the one expected')
+keyTerminalDone(0)
+assertEqual(settle.on, false, 'the first ending well just then changes nothing')
+later.shift()()
+assertDeepEqual([keyPanel.keyTerminal.running, keyPanel.addingServer.address, keyPanel.nextKeyOffer], [true, 'http://two', null], 'the other is asked about next')
+keyPanel.keyTerminal.running = false
+keyTerminalDone(0)
+assertDeepEqual([settle.on, keyPanel.addingServer.address, later.length], [true, 'http://two', 0], 'a model added in the terminal has a moment for its line to show')
+keyTerminalDone(1)
+assertEqual(keyPanel.addingServer, null, 'a terminal that added nothing leaves nothing expected')
+addWithKey({ target: 'ext-vllm-new', found: { address: servedAt.server, model: 'new' } })
+assertEqual(addedTarget('', keyPanel.addingServer), 'ext-vllm-new', 'an earlier prompt on the same server cannot make a different model the default')
 
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
@@ -264,6 +297,9 @@ assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle']
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', shared: true }, false), ['share', 'toggle'], 'a running shared model can always stop sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', shared: true }, true), ['toggle'], 'a stopped model is not offered for sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'installing' }, true), [], 'a model being set up offers nothing yet')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'active', external: true }, true), ['share'], 'a model Omarchy does not run can be shared but never stopped')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true, shared: true }, true), ['share'], 'one that is gone can still stop being shared')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true }, true), [], 'one that is gone offers no start')
 const stale = { image: true, weights: false, settings: false }
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', update: stale }, true), ['update', 'share', 'toggle'], 'a model the catalog has moved on from offers its update')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'activating', update: stale }, true), ['toggle'], 'a model that is loading does not offer its update')
