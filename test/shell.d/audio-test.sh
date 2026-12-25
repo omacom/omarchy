@@ -419,6 +419,27 @@ assertEqual(
   earbuds,
   'the volume keys read the strict target, not the display sink or the cache'
 )
+
+// defaultPort feeds the presentation consumers (the audio panel's AirPods row,
+// the OSD). A server event that changes only the default source restarts the
+// default read, which makes the strict target null for that window; a port
+// taken from it would tear the AirPods section down on a microphone change.
+const portOf = new Function('portFor', 'defaultSink', 'displaySink',
+  'return (' + pulse.match(/readonly property var defaultPort: (.*)/)[1] + ')')
+const airpodsPort = { headphones: true, airpods: { earbuds: true, adaptive: true } }
+const sinkPorts = { [earbuds.name]: airpodsPort }
+const portFor = (node) => node ? sinkPorts[node.name] : undefined
+assertEqual(
+  portOf(portFor, null, earbuds),
+  airpodsPort,
+  'the default port follows the displayed sink while a read is in flight'
+)
+assertEqual(
+  portOf(portFor, builtIn, earbuds),
+  airpodsPort,
+  'the default port ignores a strict target the panel does not display'
+)
+assertEqual(portOf(portFor, null, null), undefined, 'with no displayed sink there is no default port')
 JS
 
 require_quickshell "live audio port test"

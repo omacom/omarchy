@@ -12,9 +12,15 @@ Singleton {
   // caller falls back to the script that resolves the server default at call
   // time, and null when the fresh default names no tracked node, so a switch
   // never sends a volume change back to the previous output.
+  //
+  // defaultPort is what a presentation consumer (the audio panel's AirPods row,
+  // the OSD) shows for the default output, so it takes the port of the sink the
+  // panel displays. A server event that changes only the default source still
+  // restarts the read; a port taken from the strict target would then blank the
+  // AirPods section for that window.
   readonly property var defaultSink: defaultSnapshot.running || defaultSnapshot.stale ? null
     : Model.defaultSinkFor(Pipewire.nodes ? Pipewire.nodes.values : [], defaultSinkName, Pipewire.defaultAudioSink)
-  readonly property var defaultPort: portFor(defaultSink)
+  readonly property var defaultPort: portFor(displaySink)
   property var ports: ({})
   property string defaultSinkName: ""
   property real subscribedAt: 0
