@@ -150,7 +150,7 @@ Item {
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
-  property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText)
+  property int visibleRowsHeight: rowListHeight(layoutSerial, filterText)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
     : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
@@ -236,29 +236,12 @@ Item {
   }
 
   function rowListHeight(_serial, _filter) {
-    var rows = root.displayRows
-    if (rows.length === 0) return root.baseRowHeight
-
-    var totals = []
-    var total = 0
-
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i]
-      if (i > 0) total += root.rowSpacing
-      total += root.rowHeightForDetail(row.itemId, row.detail)
-      totals.push(total)
-    }
-
-    return foldedListHeight(totals, availableRowsHeight())
-  }
-
-  function dmenuRowListHeight(_serial, _filter) {
     if (root.mode === "input") return 0
     var rows = root.displayRows
     if (rows.length === 0) return root.baseRowHeight
 
     var available = availableRowsHeight()
-    if (root.dmenuMaxHeight > 0) available = Math.min(available, Style.space(root.dmenuMaxHeight))
+    if (root.dmenuActive && root.dmenuMaxHeight > 0) available = Math.min(available, Style.space(root.dmenuMaxHeight))
 
     var totals = []
     var total = 0
@@ -367,6 +350,18 @@ Item {
         return value
       },
       actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }
+    },
+    // Terminal Effects is the screensaver Omarchy draws itself; the rest are
+    // named after their folders, as themes are.
+    "screensavers": {
+      script: "current=$(omarchy-screensaver-current); omarchy-screensaver-list | while read -r s; do printf '%s\\t%s\\t%s\\n' \"$s\" \"$s\" \"$current\"; done",
+      icon: "\udb84\udd04",
+      volatile: true,
+      labelFor: function(value) {
+        if (value === "terminal-effects") return Commons.I18n.t("menu.screensaverTerminalEffects")
+        return value.split("-").map(function(word) { return word.charAt(0).toUpperCase() + word.slice(1) }).join(" ")
+      },
+      actionFor: function(value) { return "omarchy-screensaver-set " + Util.shellQuote(value) }
     },
     // Kernel names are package names, the same in every language.
     "kernels": {
@@ -576,10 +571,6 @@ Item {
     return MenuModel.pathFor(root.items, id)
   }
 
-  function parentPathFor(id) {
-    return MenuModel.parentPathFor(root.items, id)
-  }
-
   function isDescendantOf(id, ancestorId) {
     return MenuModel.isDescendantOf(root.items, id, ancestorId)
   }
@@ -621,28 +612,25 @@ Item {
     return MenuModel.descriptionTextMatches(query, text)
   }
 
-  // Rows whose `disabled:` evaluated truthy stay listed but dimmed, and the
-  // cursor steps over them.
-  function isDisabled(entry) {
-    return MenuModel.isDisabled(root.disabledResults, entry)
-  }
-
   function searchOptions() {
     var options = root.appLibrary ? root.appLibrary.menuSearchOptions() : ({})
-    options.activeMenu = root.activeMenu
     options.fuzzyMatch = FuzzyMatch
     return options
   }
 
-  // A disabled row earns its place in the submenu it belongs to, where the
-  // list around it is the point. Search is a list of what you can do, so it
-  // leaves them out.
-  function matchesQuery(entry, query, opts) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), opts || root.searchOptions())
-  }
+  function dmenuMatchScore(label, detail, query, terms) {
+    var foldedLabel = FuzzyMatch.foldDiacritics(label).toLowerCase()
+    if (foldedLabel === query) return 2
+    if (foldedLabel.indexOf(query) >= 0) return 1
 
-  function displayRow(entry, detail, score) {
-    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score)
+    // Each term can match either field. Keep loose matches below literal labels.
+    var total = 0
+    for (var i = 0; i < terms.length; i++) {
+      var score = Math.max(FuzzyMatch.fuzzyMatch(label, terms[i]), FuzzyMatch.fuzzyMatch(detail, terms[i]) / 2)
+      if (score < 0) return -1
+      total += score
+    }
+    return total / (1 + total)
   }
 
   function rowSelectable(index) {
@@ -686,18 +674,9 @@ Item {
     }
 
     var rows = []
-    if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
-      rows.push({
-        itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
-        appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
-        detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
-        action: "", provider: "", score: -1
-      })
-    }
-    var query = root.filterText.trim()
-    var queryFolded = FuzzyMatch.foldDiacritics(query).toLowerCase()
-    var useFuzzy = root.searchOptions().fuzzy !== false
-    var optionRows = []
+    var query = FuzzyMatch.foldDiacritics(root.filterText.trim()).toLowerCase()
+    var fuzzy = query && root.searchOptions().fuzzy !== false
+    var terms = fuzzy ? FuzzyMatch.uniqueTerms(query) : []
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -707,47 +686,43 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      var matchScore = 0
-      if (query) {
-        if (useFuzzy) {
-          var labelScore = FuzzyMatch.fuzzyMatchTerms(label, query)
-          var detailScore = detail ? FuzzyMatch.fuzzyMatchTerms(detail, query) : -1
-          matchScore = labelScore > detailScore ? labelScore : detailScore
-          if (matchScore < 0) continue
-        } else if (FuzzyMatch.foldDiacritics(label).toLowerCase().indexOf(queryFolded) < 0
-            && FuzzyMatch.foldDiacritics(detail).toLowerCase().indexOf(queryFolded) < 0) {
-          continue
-        }
-      }
-      optionRows.push({
-        fuzzyScore: matchScore,
-        origIndex: i,
-        row: {
-          itemId: "dmenu." + i,
-          disabled: false,
-          kind: "dmenu",
-          icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
-          iconFont: "",
-          appIcon: "",
-          appId: "",
-          label: label,
-          target: "",
-          detail: detail,
-          path: "",
-          childCount: 0,
-          action: "",
-          provider: "",
-          score: i
-        }
+      var score = i
+      if (fuzzy) {
+        score = root.dmenuMatchScore(label, detail, query, terms)
+        if (score < 0) continue
+      } else if (query && FuzzyMatch.foldDiacritics(label).toLowerCase().indexOf(query) < 0
+          && FuzzyMatch.foldDiacritics(detail).toLowerCase().indexOf(query) < 0) continue
+      rows.push({
+        itemId: "dmenu." + i,
+        disabled: false,
+        kind: "dmenu",
+        icon: root.dmenuMultiple ? (root.dmenuSelected.indexOf(MenuModel.dmenuValue(root.dmenuOptions[i])) !== -1 ? "✓" : "○") : icon,
+        iconFont: "",
+        appIcon: "",
+        appId: "",
+        label: label,
+        target: "",
+        detail: detail,
+        path: "",
+        childCount: 0,
+        action: "",
+        provider: "",
+        score: score
       })
     }
-    if (useFuzzy && query) {
-      optionRows.sort(function(a, b) {
-        if (b.fuzzyScore !== a.fuzzyScore) return b.fuzzyScore - a.fuzzyScore
-        return a.origIndex - b.origIndex
+    if (fuzzy) {
+      rows.sort(function(a, b) {
+        return b.score - a.score || Number(a.itemId.substring(6)) - Number(b.itemId.substring(6))
       })
     }
-    for (var r = 0; r < optionRows.length; r++) rows.push(optionRows[r].row)
+    if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
+      rows.unshift({
+        itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
+        appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
+        detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
+        action: "", provider: "", score: -1
+      })
+    }
 
     root.displayRows = rows
     if (rows.length > 0) displayModel.append(rows)
@@ -790,21 +765,8 @@ Item {
     var query = root.filterText.trim()
 
     if (query) {
-      var opts = root.searchOptions()
-
-      for (var i = 0; i < root.itemOrder.length; i++) {
-        var entry = root.item(root.itemOrder[i])
-        if (!entry || entry.id === "root") continue
-        if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query, opts)) continue
-
-        var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
-        var row = root.displayRow(entry, detail, 0)
-        row.score = MenuModel.searchScore(root.items, entry, query, opts, row)
-        rows.push(row)
-      }
-
-      MenuModel.sortSearchRows(rows)
+      rows = MenuModel.searchRows(root.items, root.itemOrder, root.whenResults, root.checkedResults, root.disabledResults,
+                                  active, query, root.searchOptions())
     } else {
       // A Alt stand-in shows in place of its row, never beside it.
       var altVariants = MenuModel.altVariantIds(root.items, root.itemOrder)
@@ -813,7 +775,7 @@ Item {
         if (!child || child.parent !== active) continue
         if (altVariants[child.id]) continue
         if (!root.isVisible(child)) continue
-        rows.push(root.displayRow(child, child.description, child.order))
+        rows.push(MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, child, child.description, child.order))
       }
 
       // DesktopEntries can reorder its values when an application starts.
@@ -1013,7 +975,7 @@ Item {
     root.deleteTarget = null
     if (!target) return
     // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that needs a terminal closes it.
+    // only an uninstall that asks for a password closes it.
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })
@@ -1029,11 +991,11 @@ Item {
 
   function applySelected(id, action) {
     if (!id) { cancel(); return }
-    if (root.appLibrary) root.appLibrary.recordMenuUsage(id)
 
     applySerial = requestSerial
     opened = false
     filterText = ""
+    if (action && root.appLibrary) root.appLibrary.recordMenuUsage(id)
     root.runAction(action)
   }
 
@@ -1816,7 +1778,9 @@ Item {
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
-                  elide: Text.ElideRight
+                  // The end of a path says which Off or Install this is, so
+                  // a long one loses its start.
+                  elide: row.kind === "dmenu" || root.isSnapshotRow(row.itemId) ? Text.ElideRight : Text.ElideLeft
                 }
               }
 

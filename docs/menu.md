@@ -40,8 +40,11 @@ submenu. The fields:
 | `target` | Existing submenu id to open; makes the row a link |
 | `provider` | Runtime row source for this submenu (see Providers) |
 | `aliases` | Alternate `omarchy menu summon <name>` routes; also searchable |
+| `searchTerms` | Extra words that find the entry in search without becoming routes, so `claude desktop` still finds the row labeled "Claude" under Desktop. Use it for the everyday word a person would type instead of the label: `ocr` for Capture > Text |
 | `description` | Subtitle shown while searching, and extra search text matched by whole word |
 | `important` | `true` ranks the entry above others that match a search equally well, so `omar` finds Update > Omarchy before Learn > Omarchy. A better match still wins |
+| `localSearch` | `true` keeps the entry out of search results unless you are searching inside its own parent submenu — for generic labels like On, Off, and Auto. Naming its path (`loops off`) finds it from anywhere |
+| `belowList` | `true` puts the entry after the rows its submenu's provider lists, so Font opens on your fonts with Install below them. Without it the entry comes first, as Restore This Snapshot does |
 | `when` / `checked` / `disabled` | Shell conditions (see Guards) |
 | `alt` | Id of another action entry that stands in for this row while Alt is held |
 | `ctrl` | Id of another action entry that stands in for this row while Ctrl is held |
@@ -50,6 +53,16 @@ Do not add `aliases` to new entries. They are reserved for established
 alternate names users already type (`power-menu`, `settings`), kept for
 compatibility — see `AGENTS.md`. Search does not need them: labels, the last
 id segment, and descriptions are all searchable.
+
+## Search by path
+
+Search terms can come in any order. Each must match the row itself or start a word in the name or title of a submenu above it. At least one must match the row's label, title, last id segment, alias, search terms or a whole word in its description. A title match that also starts a word in a parent label counts only toward the path.
+
+For example, `dock` finds Dock without listing Position just because its title is Dock Position. In Danish, `dockplacering` finds Position by its title. A path can also reach an action directly, as in `install steam` or `loops off`. A plural finds the singular, so `fonts` finds Font.
+
+An app named exactly what was typed comes first, then a submenu of that name in the top two levels, then an app with the word in its name, then everything else: `browser` is the Browser app, `theme` is Appearance > Theme before Theme Studio.
+
+Labels can therefore stay short: name what the parent doesn't already say. Theme > Choose and Theme > Install, not Theme > Choose Theme.
 
 ## Alt variants
 
@@ -125,7 +138,7 @@ can point a submenu at an existing provider but cannot declare a new one:
   the launcher. App rows are searchable by their desktop Keywords but never
   routable, so an installed app cannot capture a menu route (htop ships
   `Keywords=system;...`, and SUPER+ESCAPE must still open the system menu).
-- `fonts`, `power-profiles`, `kernels`, and `languages` are bash one-liners in the `providers` map in
+- `fonts`, `power-profiles`, `kernels`, `languages`, and `screensavers` are bash one-liners in the `providers` map in
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so
@@ -140,7 +153,8 @@ on search keystrokes, which would restart the same enumeration per key.
 
 `swapProviderRows` in `MenuModel.js` merges the results: rows carry the id of
 the submenu that produced them, so a provider that runs again drops its
-previous batch without disturbing static children declared in JSONC. Both it
+previous batch without disturbing static children declared in JSONC. Those come
+before the provider's rows, or after them with `belowList`. Both it
 and the app merge return fresh item maps for the caller to assign in one go —
 writing into a map held by a QML `var` property occasionally loses the write,
 which used to duplicate launcher rows. Never mutate `root.items` in place.
@@ -148,45 +162,6 @@ which used to duplicate launcher rows. Never mutate `root.items` in place.
 Adding a provider means adding an entry to the `providers` map in `Menu.qml`
 (script, icon, `actionFor`, optionally `volatile`) and pointing a submenu at
 it with `provider:`.
-
-## Search and frecency
-
-An empty search shows the current menu in its configured order. Apps stay alphabetical. Typing searches only the current menu’s direct and indirect children. Stronger matches can come from deeper menus, so searching for `icons` finds Appearance → Icons ahead of Apps. Within a match tier, direct children come first, then usage and other tie-breakers decide the order. Opening a submenu clears the search.
-
-Typing in the menu or app launcher filters rows with Junegunn Choi's fzf V2
-Smith-Waterman algorithm (`shell/Commons/FuzzyMatch.js`), shared between
-`MenuModel.js`, `AppSearch.js`, and dmenu select mode:
-
-- **Tiered ranking**: exact, whole-word, prefix, and substring matches always
-  rank ahead of fuzzy subsequence matches, and label matches rank ahead of
-  leaf-id, alias, keyword, and description matches. Prose fields (`description`
-  on menu items and `Comment` on `.desktop` entries) are never fuzzy-matched,
-  so scattered subsequences in prose cannot produce false positives.
-- **Diacritics and multi-term queries**: 1:1 Unicode diacritic folding lets
-  ASCII queries match accented labels (`cafe` → `Café`, `okonomi` → `Økonomi
-  Plan`) consistently across fuzzy and substring paths while preserving
-  camelCase boundaries. Space-separated terms use AND semantics and are
-  deduplicated before matching.
-- **Frecency**: `shell/Commons/Frecency.js` tracks launches with exponential
-  decay (7-day half-life), persisted atomically to
-  `~/.local/state/omarchy/launcher-frecency.json` (entries decayed below `0.01`
-  are pruned and the table is capped at 500 entries). Frecency promotes
-  frequently and recently used entries within a tier — and lets a heavily-used
-  prefix match (`obs` → `Obsidian`) outrank an unused whole-word match (`OBS
-  Studio`) — while never letting a substring or fuzzy match outrank a prefix or
-  substring match.
-
-Both features are enabled by default and can be disabled independently in
-`~/.config/omarchy/shell.json`:
-
-```json
-{
-  "launcher": {
-    "fuzzy": false,
-    "frecency": false
-  }
-}
-```
 
 ## Driving the menu from the CLI
 

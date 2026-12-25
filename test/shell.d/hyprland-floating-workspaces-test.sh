@@ -41,7 +41,7 @@ for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
 # -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
-printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
+printf '[[ " $* " == *" -p "* ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {

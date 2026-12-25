@@ -11,6 +11,8 @@ themes=$({
   find ~/.config/omarchy/themes/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
   for theme in "$OMARCHY_PATH"/themes/*/; do
     theme=${theme%/}
+    # The backgrounds packages can hold a theme this version doesn't have.
+    [[ -f $theme/colors.toml ]] || continue
     # A theme made for other hardware is not offered here.
     if [[ ! -f $theme/hardware ]] || omarchy-theme-available "${theme##*/}"; then
       echo "${theme##*/}"

@@ -48,6 +48,7 @@ Item {
   // Nothing while it is fresh, then minutes, then the clock time, then
   // "yesterday", then the day.
   function ago() {
+    if (inProgress) return ""   // the bar is all it has to say
     var t = Number(row.ts || 0) * 1000
     if (!t) return ""
     var s = Math.max(0, (now - t) / 1000)
@@ -78,6 +79,7 @@ Item {
   readonly property color bodyColor: Qt.darker(Commons.Color.notifications.text, 1.15)
   readonly property color accentColor: critical ? Commons.Color.urgent
                                                : (row.urgency === 0 ? dimColor : Commons.Color.notifications.countdown)
+  readonly property bool inProgress: Number(row.progress) >= 0
   readonly property bool hasBody: String(row.body || "").length > 0
   readonly property string ageText: ago()
   readonly property bool redacted: Store.redacted(row)
@@ -267,6 +269,26 @@ Item {
     height: card.drawnHeight
     clip: true
 
+    // How far along the work is, along the bottom edge of the text.
+    Rectangle {
+      id: progressTrack
+      visible: card.inProgress
+      opacity: card.contentOpacity
+      anchors { left: parent.left; right: parent.right; bottom: deedArea.top
+                leftMargin: plate.borderLeft; rightMargin: plate.borderRight }
+      height: Style.space(3)
+      color: Qt.rgba(card.dimColor.r, card.dimColor.g, card.dimColor.b, 0.25)
+
+      Rectangle {
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: progressTrack.width * Math.max(0, Math.min(100, Number(card.row.progress) || 0)) / 100
+        color: Commons.Color.notifications.countdown
+        Behavior on width {
+          NumberAnimation { duration: Style.duration(200); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+        }
+      }
+    }
+
     Row {
       id: layout
       // Top-anchored: centred content would slide up as the card grows.
@@ -329,12 +351,12 @@ Item {
           return ""
         }
         readonly property var sources: {
-          var appsRevision = DesktopEntries.applications.values.length
+          var apps = DesktopEntries.applications.values || []
           var want = Icons.candidates(card.row)
           var found = [sent,
             firstOf(want.themed, function(name) { return thumb.entryIcon(name) }),
             firstOf(want.entries, function(name) {
-              var entry = DesktopEntries.heuristicLookup(name)
+              var entry = DesktopEntries.heuristicLookup(name) || Icons.entryByName(apps, name)
               return entry ? thumb.entryIcon(entry.icon) : ""
             })]
           return found.filter(function(url, i) { return url && found.indexOf(url) === i })

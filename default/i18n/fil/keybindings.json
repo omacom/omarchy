@@ -1,7 +1,6 @@
 {
   "Activity": "Aktibidad",
   "Agent": "Ahente",
-  "Agent dialogue": "Diyalogo ng ahente",
   "Agents": "Mga Ahente",
   "Amap": "Amap",
   "Apps": "Mga App",
@@ -112,6 +111,7 @@
   "Next workspace": "Susunod na workspace",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Menu ng Omarchy",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Kasaysayan ng mga abiso",
   "Passwords": "Mga password",

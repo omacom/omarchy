@@ -27,7 +27,7 @@ assertDeepEqual(
   'snapshot descriptions can contain the separator before the date'
 )
 assertDeepEqual(
-  menu.matchesQuery({ id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
+  menu.matchesQuery({}, { id: 'recovery.12', label: snapshotLabel, description: snapshotDetail, snapshotTitle }, '4.0', true),
   true,
   'snapshot rows in custom menus remain searchable by version substring'
 )
@@ -84,7 +84,9 @@ assertDeepEqual(
     disabled: '',
     alt: '',
     ctrl: '',
-    important: false
+    important: false,
+    localSearch: false,
+    belowList: false
   },
   'menu normalizes parsed items'
 )
@@ -164,11 +166,17 @@ assert(
 )
 
 const entry = merged.items['style.theme']
-assert(menu.matchesQuery(entry, 'theme', true), 'menu matches labels and aliases')
-assert(menu.matchesQuery(entry, 'colors', true), 'menu matches aliases')
-assert(!menu.matchesQuery(entry, 'missing', true), 'menu rejects missing terms')
-assert(!menu.matchesQuery(entry, 'theme', false), 'menu hides invisible matches')
+assert(menu.matchesQuery(merged.items, entry, 'theme', true), 'menu matches labels and aliases')
+assert(menu.matchesQuery(merged.items, entry, 'colors', true), 'menu matches aliases')
+assert(!menu.matchesQuery(merged.items, entry, 'missing', true), 'menu rejects missing terms')
+assert(!menu.matchesQuery(merged.items, entry, 'theme', false), 'menu hides invisible matches')
 assert(menu.searchScore(merged.items, entry, 'theme') < menu.searchScore(merged.items, entry, 'appearance'), 'menu scores name matches above description matches')
+
+const localItem = menu.normalizeItem('appearance.background.loops.auto', { label: 'Auto', localSearch: true, action: 'omarchy-theme-bg-loops auto' })
+assert(!menu.matchesQuery({}, localItem, 'auto', true), 'localSearch entries do not match without an active submenu')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'root'), 'localSearch entries stay out of root search')
+assert(!menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background'), 'localSearch entries stay out of ancestor search')
+assert(menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
   menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12),
@@ -204,7 +212,10 @@ const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
   { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
   { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
-  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] }
+  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
+  { id: 'apps.studio', parent: 'apps', kind: 'app', label: 'Theme Studio', description: '', aliases: [] },
+  { id: 'apps.palettes', parent: 'apps', kind: 'app', label: 'Palettes', description: '', aliases: ['theme'] },
+  { id: 'apps.browser', parent: 'apps', kind: 'app', label: 'Browser', description: '', aliases: [] }
 ])
 const rankScore = (id, query) => menu.searchScore(ranked.items, ranked.items[id], query)
 assert(
@@ -246,6 +257,174 @@ assert(
   'menu keeps a better match above an important one'
 )
 
+assertDeepEqual(
+  ['apps.palettes', 'appearance.theme.choose', 'apps.studio', 'appearance.theme'].sort((a, b) => rankScore(a, 'theme') - rankScore(b, 'theme')),
+  ['appearance.theme', 'apps.studio', 'appearance.theme.choose', 'apps.palettes'],
+  'menu ranks a top submenu above an app that only contains its name, and a full alias above an app keyword'
+)
+assert(
+  rankScore('apps.browser', 'browser') < rankScore('install.browser', 'browser'),
+  'menu ranks an app of exactly that name above a submenu'
+)
+for (const query of ['th', 'them'])
+  assert(rankScore('appearance.theme', query) < rankScore('apps.studio', query), `menu keeps the submenu first while "${query}" is being typed`)
+const topResult = query => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, 'root'))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))[0]
+const everyday = {
+  fonts: 'appearance.font',
+  cursor: 'appearance.cursors',
+  settings: 'setup',
+  date: 'update.time',
+  record: 'trigger.capture.screenrecord',
+  'install app': 'install.webapp',
+  'install apps': 'install.webapp',
+  'formats units': 'setup.region.formats',
+  'vis hide': 'appearance.dock.visibility.hidden',
+  'lock screen': 'system.lock',
+  bluetooth: 'setup.hardware.bluetooth',
+  volume: 'setup.hardware.audio',
+  monitor: 'setup.hardware.display',
+  brightness: 'setup.hardware.display',
+  battery: 'setup.hardware.power',
+  wifi: 'setup.network.wifi',
+  'restart bluetooth': 'update.hardware.bluetooth',
+  'color picker': 'trigger.capture.color',
+  'do not disturb': 'trigger.toggle.notifications-off'
+}
+assertDeepEqual(Object.fromEntries(Object.keys(everyday).map(query => [query, topResult(query)])), everyday, 'menu search answers everyday words with the row meant')
+assert(rankScore('install.package', 'install app') < rankScore('appearance.theme.install', 'install app'), 'a search name outranks a parent that only starts with the word')
+
+// Search by path: the submenus above a row are part of its name.
+const pathResults = (query, active = 'root') => ranked.itemOrder
+  .filter(id => menu.matchesQuery(ranked.items, ranked.items[id], query, true, active))
+  .sort((a, b) => rankScore(a, query) - rankScore(b, query))
+const pathJumps = {
+  'install steam': 'install.gaming.steam',
+  'steam install': 'install.gaming.steam',
+  'install ste': 'install.gaming.steam',
+  'remove steam': 'remove.gaming.steam',
+  'install theme': 'appearance.theme.install',
+  'choose icons': 'appearance.icons.choose',
+  'background loops': 'appearance.background.loops',
+  'loops off': 'appearance.background.loops.off',
+  'default browser': 'setup.default.browser',
+  'dns cloudflare': 'setup.network.dns.cloudflare',
+  'install': 'install'
+}
+assertDeepEqual(
+  Object.fromEntries(Object.keys(pathJumps).map(query => [query, pathResults(query)[0]])),
+  pathJumps,
+  'menu search jumps to a row by any part of its path'
+)
+assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
+assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
+assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
+
+// searchRows is what the menu shows: matched, ranked and ready to display.
+{
+  const FuzzyMatch = requireFromRoot('shell/Commons/FuzzyMatch.js')
+  const frecency = requireFromRoot('shell/Commons/Frecency.js')
+  const app = (id, label, extra = {}) => ({ id: `apps.${id}`, appId: `${id}.desktop`, parent: 'apps', kind: 'app', label, description: '', aliases: [], ...extra })
+  const boosts = uses => {
+    let state = frecency.emptyState()
+    for (const key in uses) for (let i = 0; i < uses[key]; i++) state = frecency.recordUse(state, key, 1700000000)
+    return (key, limit) => frecency.boost(state, key, 1700000000, limit)
+  }
+  const search = (source, query, { active = 'root', uses, fuzzy = true, when = {}, disabled = {} } = {}) =>
+    menu.searchRows(source.items, source.itemOrder, when, {}, disabled, active, query, { fuzzy, fuzzyMatch: FuzzyMatch, usageBoost: uses ? boosts(uses) : null })
+  const ids = (...args) => search(...args).map(row => row.itemId)
+  const withApps = (...apps) => menu.mergeAppRows(rankBase.items, rankBase.itemOrder, apps)
+
+  const expected = { ...everyday, ...pathJumps }
+  for (const fuzzy of [true, false])
+    assertDeepEqual(Object.fromEntries(Object.keys(expected).map(query => [query, ids(ranked, query, { fuzzy })[0]])), expected, `searchRows puts the row meant first for every expected query (fuzzy: ${fuzzy})`)
+
+  const desk = withApps(
+    app('obs', 'OBS Studio'), app('obsidian', 'Obsidian'), app('myobs', 'Myobs Tool'), app('firefox', 'Firefox'), app('cafe', 'Café'),
+    app('studio', 'Theme Studio'), app('themix', 'Themix'), app('browser', 'Browser'), app('zen', 'Zen Browser'), app('installer', 'Installer')
+  )
+  const heavy = Object.fromEntries(['obsidian', 'myobs', 'studio', 'zen', 'installer'].map(id => [`app:${id}.desktop`, 25]))
+  for (const active of ['root', 'apps']) {
+    assertDeepEqual(ids(desk, 'obs', { active }).filter(id => id.startsWith('apps.')), ['apps.obs', 'apps.obsidian', 'apps.myobs'], `obs finds OBS Studio first in ${active}`)
+    assertDeepEqual(ids(desk, 'obs', { active, uses: heavy }).filter(id => id.startsWith('apps.')), ['apps.obsidian', 'apps.obs', 'apps.myobs'], `obs finds a much used Obsidian first in ${active}, but not a match inside a word`)
+  }
+  for (const uses of [undefined, heavy]) {
+    for (const query of ['them', 'theme', 'thme']) {
+      const found = ids(desk, query, { uses })
+      assert(found.indexOf('appearance.theme') < found.indexOf('apps.studio'), `${query} keeps Appearance > Theme above Theme Studio`)
+    }
+    assertEqual(ids(desk, 'browser', { uses })[0], 'apps.browser', 'browser keeps the app of exactly that name first')
+    for (const query of ['ins', 'install']) assertEqual(ids(desk, query, { uses })[0], 'install', `${query} keeps Install above an app it starts`)
+  }
+
+  const removals = { 'menu:remove.gaming.steam': 50, 'menu:system.shutdown': 50 }
+  for (const query of ['steam', 'stea', 'install steam', 's', 'sys'])
+    assertDeepEqual(ids(desk, query, { uses: removals }), ids(desk, query), `a much used removal or shutdown leaves "${query}" alone`)
+
+  assertEqual(ids(desk, 'frfx')[0], 'apps.firefox', 'frfx finds Firefox')
+  assertEqual(ids(desk, 'scrsh')[0], 'trigger.capture.screenshot', 'scrsh finds Screenshot')
+  for (const query of ['install stm', 'stm install', 'inst stm']) assertEqual(ids(desk, query)[0], 'install.gaming.steam', `${query} finds Install > Gaming > Steam`)
+  assert(!ids(desk, 'gmng').includes('install.gaming.steam'), 'a fuzzy submenu does not list its rows')
+  assertDeepEqual(ids(desk, 'frfx', { fuzzy: false }), [], 'fuzzy matching can be turned off')
+  for (const fuzzy of [true, false]) assertEqual(ids(desk, 'cafe', { fuzzy })[0], 'apps.cafe', `cafe finds Café (fuzzy: ${fuzzy})`)
+
+  const custom = menu.mergeMenuSources([
+    menu.normalizeItem('one', { label: 'Star Tool', aliases: ['quasar'], action: 'a' }),
+    menu.normalizeItem('two', { label: 'Quasar', action: 'a' }),
+    menu.normalizeItem('calc', { label: 'Sums', description: 'Perform scientific work', action: 'a' }),
+    menu.normalizeItem('modes', { label: 'Modes' }),
+    menu.normalizeItem('modes.auto', { label: 'Automatic', localSearch: true, action: 'a' }),
+    { ...menu.normalizeItem('snap', { label: 'Snapshot 12', description: 'Dec 2 · 4.0.5', action: 'a' }), snapshotTitle }
+  ], [])
+  assertDeepEqual(ids(custom, 'qsr'), ['two', 'one'], 'a fuzzy label ranks above a fuzzy alias')
+  assertDeepEqual([ids(custom, 'scientific'), ids(custom, 'scntfc'), ids(custom, 'scient')], [['calc'], [], []], 'descriptions match whole words only')
+  assertDeepEqual([ids(custom, 'atmtc'), ids(custom, 'atmtc', { active: 'modes' })], [[], ['modes.auto']], 'a fuzzy match honours localSearch')
+  assertDeepEqual([ids(custom, 'quasar', { disabled: { two: true } }), ids({ ...custom, items: { ...custom.items, two: { ...custom.items.two, when: 'x', disabled: 'x' } } }, 'quasar', { when: { two: false } })], [['two', 'one'], ['one']], 'hidden rows stay out of search')
+  const [snapshotRow] = search(custom, '4.0.5')
+  assertDeepEqual([snapshotRow.detail, 'section' in snapshotRow], ['Dec 2 · 4.0.5', false], 'a snapshot row shows its description')
+  assertEqual(search(desk, 'install steam')[0].detail, 'Install › Gaming', 'a search row shows the path above it')
+
+  // Seeded: whatever is used, and however much, usage moves only apps past
+  // apps, and a row matched letter by letter stays under every literal one.
+  let seed = 0x3e401234
+  const random = limit => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % limit
+  const names = ['obs', 'Obs Kit', 'Obsidian', 'My Obs', 'Obstacle Run', 'Jobs', 'Oxbxs', 'Orbits', 'Ö Bas']
+  const kinds = ['app', 'action', 'menu']
+  const bare = menu.mergeMenuSources(['learn', 'setup', 'setup.network', 'apps'].map(id => menu.normalizeItem(id, { label: 'Menu' })), [])
+  for (let run = 0; run < 1200; run++) {
+    const entries = names.map((label, i) => {
+      const kind = kinds[random(3)]
+      const fields = { label, action: kind === 'action' ? 'a' : '', provider: kind === 'menu' ? 'p' : '', important: random(2) === 1 }
+      return kind === 'app' ? app(`r${i}`, label) : menu.normalizeItem(['', 'learn.', 'setup.network.'][random(3)] + `r${i}`, fields)
+    })
+    for (let i = entries.length - 1; i > 0; i--) { const j = random(i + 1); [entries[i], entries[j]] = [entries[j], entries[i]] }
+    const source = menu.mergeMenuSources(Object.values(bare.items), entries)
+    const uses = {}
+    for (const entry of entries) if (random(2)) uses[entry.appId ? `app:${entry.appId}` : `menu:${entry.id}`] = 1 + random(40)
+    const cold = search(source, 'obs')
+    const warm = search(source, 'obs', { uses })
+    const literal = cold.map(row => /obs/i.test(row.label))
+    const kindsOf = rows => rows.map(row => row.kind === 'app' ? 'app' : row.itemId).join()
+    const strong = rows => rows.filter(row => /\bobs/i.test(row.label))
+    if (cold.length !== names.length || literal.lastIndexOf(true) > literal.indexOf(false) || kindsOf(strong(cold)) !== kindsOf(strong(warm))
+      || warm.some((row, i) => /obs/i.test(row.label) !== literal[i]))
+      fail('seeded searches keep literal matches first and menu rows in place', JSON.stringify({ run, uses, cold: cold.map(r => r.path), warm: warm.map(r => r.path) }))
+  }
+  pass('1200 seeded searches keep literal matches first and menu rows in place')
+
+  const crowd = withApps(...Array.from({ length: 300 }, (_, i) => app(`bench${i}`, `Application Number ${i} Workspace Editor`, { aliases: ['editor', 'workspace'], description: 'Open source productivity utility' })))
+  for (const query of ['a'.repeat(256), 'e '.repeat(2048) + 'zzzz', 'e '.repeat(2048), Array.from({ length: 2000 }, (_, i) => `e${i}`).join(' '), 'aeiou '.repeat(400), 'apnmwkedr']) {
+    let elapsed = Infinity
+    for (let attempt = 0; attempt < 3 && elapsed >= 100; attempt++) {
+      const start = performance.now()
+      search(crowd, query)
+      elapsed = Math.min(elapsed, performance.now() - start)
+    }
+    assert(elapsed < 100, `a pasted "${query.slice(0, 12)}" searches in under 100ms (${elapsed.toFixed(1)}ms)`)
+  }
+}
+
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
 // `system` menu), while its keywords keep working for search.
@@ -258,7 +437,7 @@ assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power-menu'), 'sy
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'power_menu'), 'system', 'menu normalizes underscores in routes')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, ''), 'root', 'menu routes empty input to root')
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'no-such-route'), 'no-such-route', 'menu falls through to the literal input')
-assert(menu.matchesQuery(routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
+assert(menu.matchesQuery(routed.items, routed.items['apps.htop'], 'system', true), 'menu still finds an app by its keywords in search')
 
 // Style folded into Appearance; the old route still lands there.
 assertEqual(menu.resolveRoute(routed.items, routed.itemOrder, 'style'), 'appearance', 'menu still routes style to Appearance')
@@ -272,6 +451,28 @@ assertDeepEqual(
 )
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggle'), 'trigger.toggle', 'menu routes toggle to the Toggle menu')
 assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'toggles'), 'trigger.toggle', 'menu routes toggles to the Toggle menu')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'background'), 'appearance.background.choose', 'menu still routes background directly to the background picker')
+assertEqual(menu.resolveRoute(rankBase.items, rankBase.itemOrder, 'wallpaper'), 'appearance.background.choose', 'menu still routes wallpaper directly to the background picker')
+assert(
+  ['on', 'off', 'auto'].every(mode => {
+    const item = defaultById[`appearance.background.loops.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.loops')
+  }),
+  'Appearance > Background > Loops choices only match search inside the Loops submenu'
+)
+assert(
+  ['on', 'off'].every(mode => {
+    const item = defaultById[`appearance.background.intros.${mode}`]
+    return item.localSearch === true
+      && !menu.matchesQuery(defaultById, item, mode, true, 'root')
+      && !menu.matchesQuery(defaultById, item, mode, true, 'appearance.background')
+      && menu.matchesQuery(defaultById, item, mode, true, 'appearance.background.intros')
+  }),
+  'Appearance > Background > Intros choices only match search inside the Intros submenu'
+)
 
 // Install rows dim what is already there through `disabled:` (docs/menu.md);
 // hiding one on a presence check makes installed software vanish from the
@@ -307,13 +508,13 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['clear'], 'menu checks Clear Bar on the default config')
-  assertDeepEqual(checked({}), ['clear'], 'menu checks Clear Bar while no background is set')
-  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks Opaque Bar while the bar is opaque')
-  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks Glassy Bar while the bar is glassy')
-  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks Clear Bar while the bar has no background')
-  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks Clear Bar for a bar made transparent before backgrounds')
-  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks Opaque Bar for a bar explicitly opaque before backgrounds')
+  assertDeepEqual(checked(undefined), ['clear'], 'menu checks the bar\'s Clear on the default config')
+  assertDeepEqual(checked({}), ['clear'], 'menu checks the bar\'s Clear while no background is set')
+  assertDeepEqual(checked({ background: 'opaque' }), ['opaque'], 'menu checks the bar\'s Opaque while the bar is opaque')
+  assertDeepEqual(checked({ background: 'glassy' }), ['glassy'], 'menu checks the bar\'s Glassy while the bar is glassy')
+  assertDeepEqual(checked({ background: 'none' }), ['clear'], 'menu checks the bar\'s Clear while the bar has no background')
+  assertDeepEqual(checked({ transparent: true }), ['clear'], 'menu checks the bar\'s Clear for a bar made transparent before backgrounds')
+  assertDeepEqual(checked({ transparent: false }), ['opaque'], 'menu checks the bar\'s Opaque for a bar explicitly opaque before backgrounds')
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -335,8 +536,82 @@ assert(
       }
     })
   }
-  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks Bottom Dock while no position is set')
-  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks Left Dock while the dock is on the left')
+  assertDeepEqual(checked(undefined), ['bottom'], 'menu checks the dock\'s Bottom while no position is set')
+  assertDeepEqual(checked({ position: 'left' }), ['left'], 'menu checks the dock\'s Left while the dock is on the left')
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background loops default to auto, persist [loops] mode in owe's loops.toml
+// without touching config.toml, and check the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-loops-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  const oweLog = path.join(home, 'owe.log')
+  fs.writeFileSync(path.join(stubs, 'owe'), `#!/bin/bash\nprintf '%s\\n' "$*" >>"${oweLog}"\n`, { mode: 0o755 })
+  const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const loopsConfig = path.join(home, '.config/owe/loops.toml')
+  const checked = () => ['on', 'off', 'auto'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.loops.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto when owe loops.toml does not exist yet')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['off'], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after setting loops off')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "off"\n', 'setting loops off writes loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['on'], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after setting loops on')
+  assertEqual(fs.readFileSync(loopsConfig, 'utf8'), '[loops]\nmode = "on"\n', 'setting loops on updates loops.toml')
+
+  execFileSync(path.join(root, 'bin/omarchy-theme-bg-loops'), ['auto'], { env })
+  assertDeepEqual(checked(), ['auto'], 'menu checks Auto after setting loops auto')
+  assert(!fs.existsSync(loopsConfig), 'setting loops auto removes loops.toml')
+
+  const calls = fs.readFileSync(oweLog, 'utf8').trim().split('\n')
+  assertDeepEqual(
+    calls,
+    ['reload-config', 'reload-config', 'reload-config'],
+    'omarchy-theme-bg-loops reloads owe config after each change'
+  )
+  fs.rmSync(home, { recursive: true, force: true })
+}
+
+// Background intros default to on, toggle via omarchy-theme-bg-intro, and check
+// the matching row.
+{
+  const os = require('os')
+  const { execFileSync } = require('child_process')
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'menu-bg-intros-'))
+  const stubs = path.join(home, 'bin')
+  fs.mkdirSync(stubs, { recursive: true })
+  fs.writeFileSync(path.join(stubs, 'omarchy-notification-send'), '#!/bin/bash\nexit 0\n', { mode: 0o755 })
+  const env = { ...process.env, HOME: home, OMARCHY_PATH: root, PATH: `${root}/bin:${stubs}:${process.env.PATH}` }
+  const checked = () => ['on', 'off'].filter(mode => {
+    try {
+      execFileSync('bash', ['-c', defaultById[`appearance.background.intros.${mode}`].checked], { env })
+      return true
+    } catch (e) {
+      return false
+    }
+  })
+
+  assertDeepEqual(checked(), ['on'], 'menu checks On for background intros by default')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.off'].action], { env })
+  assertDeepEqual(checked(), ['off'], 'menu checks Off after turning background intros off')
+
+  execFileSync('bash', ['-c', defaultById['appearance.background.intros.on'].action], { env })
+  assertDeepEqual(checked(), ['on'], 'menu checks On after turning background intros back on')
+
   fs.rmSync(home, { recursive: true, force: true })
 }
 
@@ -426,6 +701,16 @@ assert(
     .itemOrder.join(',') === 'root,apps,style.font.mono,style.font.serif',
   'repeating a provider merge does not duplicate rows'
 )
+// Font opens on the fonts, and Snapshots on the row that restores the booted one.
+const listMenu = menu.mergeMenuSources(menu.parseMenuJsonc(fs.readFileSync(`${root}/default/omarchy/omarchy-menu.jsonc`, 'utf8')), [])
+const listRows = (parent, value) => {
+  const row = { id: `${parent}.${value}`, kind: 'action', parent, label: value }
+  let merged = menu.swapProviderRows(listMenu.items, listMenu.itemOrder, parent, [{ ...row }])
+  merged = menu.swapProviderRows(merged.items, merged.itemOrder, parent, [{ ...row }])
+  return merged.itemOrder.filter(id => merged.items[id].parent === parent)
+}
+assertDeepEqual(listRows('appearance.font', 'mono'), ['appearance.font.mono', 'appearance.font.install'], 'a belowList row follows its provider rows')
+assertDeepEqual(listRows('system.snapshots', '42'), ['system.snapshots.restore', 'system.snapshots.42'], 'other static rows stay above their provider rows')
 // A plugin drops out of the Enable list the moment it is enabled, so a
 // provider that runs again has to lose the rows it contributed last time.
 const rerunProviderMerge = menu.swapProviderRows(firstProviderMerge.items, firstProviderMerge.itemOrder, 'style.font', providerRowsFor(['serif']))
@@ -480,310 +765,6 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
-
-// --- Fuzzy matching, diacritics, frecency, opt-out, and adversarial perf ---
-{
-  const frecency = requireFromRoot('shell/Commons/Frecency.js')
-  const T0 = 1700000000
-
-  const fuzzyItems = {
-    root: menu.normalizeItem('root', { label: 'Go' }),
-    apps: menu.normalizeItem('apps', { label: 'Apps', provider: 'apps' }),
-    'apps.firefox': { id: 'apps.firefox', parent: 'apps', kind: 'app', appId: 'firefox.desktop', label: 'Firefox', description: 'Web browser', aliases: ['browser'], searchTerms: [], order: 10 },
-    'apps.files': { id: 'apps.files', parent: 'apps', kind: 'app', appId: 'files.desktop', label: 'Files', description: 'File manager', aliases: [], searchTerms: [], order: 11 },
-    'apps.obs': { id: 'apps.obs', parent: 'apps', kind: 'app', appId: 'com.obsproject.Studio.desktop', label: 'OBS Studio', description: 'Streaming and recording', aliases: [], searchTerms: [], order: 12 },
-    'apps.obsidian': { id: 'apps.obsidian', parent: 'apps', kind: 'app', appId: 'obsidian.desktop', label: 'Obsidian', description: 'Markdown notes', aliases: [], searchTerms: [], order: 13 },
-    'apps.grok': { id: 'apps.grok', parent: 'apps', kind: 'app', appId: 'grok-bot.desktop', label: 'Grok Bot', description: 'AI assistant', aliases: [], searchTerms: [], order: 14 },
-    'apps.cafe': { id: 'apps.cafe', parent: 'apps', kind: 'app', appId: 'cafe.desktop', label: 'Café', description: 'Coffee timer', aliases: [], searchTerms: [], order: 15 },
-    'apps.okonomi': { id: 'apps.okonomi', parent: 'apps', kind: 'app', appId: 'okonomi.desktop', label: 'Økonomi Plan', description: 'Budget planner', aliases: [], searchTerms: [], order: 16 },
-    'apps.subonly': { id: 'apps.subonly', parent: 'apps', kind: 'app', appId: 'subonly.desktop', label: 'Myobs Tool', description: '', aliases: [], searchTerms: [], order: 17 },
-    'apps.aliassub': { id: 'apps.aliassub', parent: 'apps', kind: 'app', appId: 'aliassub.desktop', label: 'Capture Utility', description: '', aliases: ['obs-alias'], searchTerms: [], order: 18 },
-    'apps.fuzzonly': { id: 'apps.fuzzonly', parent: 'apps', kind: 'app', appId: 'fuzzonly.desktop', label: 'Oxbxsx App', description: '', aliases: [], searchTerms: [], order: 19 },
-    'capture.screenshot': menu.normalizeItem('capture.screenshot', { label: 'Screenshot', action: 'omarchy-screenshot', description: 'Take a picture of the screen' }),
-    'setup.bluetooth': menu.normalizeItem('setup.bluetooth', { label: 'Bluetooth', action: 'omarchy-bt', aliases: ['wireless'], searchTerms: ['audio-device'] }),
-    'prose.calc': menu.normalizeItem('prose.calc', { label: 'Calculator', action: 'calc', description: 'Perform arithmetic, scientific or financial calculations' }),
-    'meta.label': menu.normalizeItem('meta.label', { label: 'Quasar', action: 'a' }),
-    'meta.leaf': menu.normalizeItem('meta.quasar', { label: 'Star Tool', action: 'b' }),
-    'meta.alias': menu.normalizeItem('meta.alias', { label: 'Sky Tool', aliases: ['quasar'], action: 'c' }),
-    'meta.search': menu.normalizeItem('meta.search', { label: 'Space Tool', searchTerms: ['quasar'], action: 'd' }),
-    'meta.desc': menu.normalizeItem('meta.desc', { label: 'Orbit Tool', description: 'Inspect a quasar signal', action: 'e' })
-  }
-  let ord = 20
-  for (const k of Object.keys(fuzzyItems)) {
-    if (fuzzyItems[k].order === undefined) fuzzyItems[k].order = ord++
-  }
-
-  // Fuzzy matching on labels, leafIds, aliases, searchTerms.
-  assert(menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true), 'menu fuzzy: frfx matches Firefox')
-  assert(menu.matchesQuery(fuzzyItems['capture.screenshot'], 'scrsht', true), 'menu fuzzy: scrsht matches Screenshot')
-  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'bt', true), 'menu fuzzy: bt matches Bluetooth')
-  assert(menu.matchesQuery(fuzzyItems['apps.grok'], 'gb', true), 'menu fuzzy: gb matches Grok Bot')
-  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'wrlss', true), 'menu fuzzy: fuzzy matches aliases')
-  assert(menu.matchesQuery(fuzzyItems['setup.bluetooth'], 'audv', true), 'menu fuzzy: fuzzy matches searchTerms')
-  assert(menu.matchesQuery(fuzzyItems['meta.leaf'], 'qsr', true), 'menu fuzzy: fuzzy matches leafId')
-
-  // Prose description remains whole-word-only (no loose subsequence or partial-word false positives).
-  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'contact', true), 'menu fuzzy: prose description rejects loose subsequence "contact"')
-  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'scntfc', true), 'menu fuzzy: prose description rejects fuzzy subsequence "scntfc"')
-  assert(!menu.matchesQuery(fuzzyItems['prose.calc'], 'scient', true), 'menu fuzzy: prose description rejects partial-word substring "scient"')
-  assert(menu.matchesQuery(fuzzyItems['prose.calc'], 'scientific', true), 'menu fuzzy: prose description still matches whole word')
-
-  // Metadata precedence: label > leafId/aliases/searchTerms > description.
-  {
-    const sLabel = menu.searchScore(fuzzyItems, fuzzyItems['meta.label'], 'qsr')
-    const sLeaf = menu.searchScore(fuzzyItems, fuzzyItems['meta.leaf'], 'qsr')
-    const sAlias = menu.searchScore(fuzzyItems, fuzzyItems['meta.alias'], 'qsr')
-    const sSearch = menu.searchScore(fuzzyItems, fuzzyItems['meta.search'], 'qsr')
-    const sDesc = menu.searchScore(fuzzyItems, fuzzyItems['meta.desc'], 'quasar')
-    assert(sLabel < sLeaf, 'menu fuzzy: label match beats leafId match')
-    assert(sLabel < sAlias, 'menu fuzzy: label match beats alias match')
-    assert(sLabel < sSearch, 'menu fuzzy: label match beats searchTerms match')
-    assert(sLeaf < sDesc && sAlias < sDesc && sSearch < sDesc, 'menu fuzzy: metadata fuzzy matches beat description matches')
-  }
-
-  // Diacritic folding in menu search.
-  assert(menu.matchesQuery(fuzzyItems['apps.cafe'], 'cafe', true), 'menu diacritics: cafe matches Café')
-  assert(menu.matchesQuery(fuzzyItems['apps.okonomi'], 'okonomi', true), 'menu diacritics: okonomi matches Økonomi Plan')
-  assert(menu.matchesQuery(fuzzyItems['apps.cafe'], 'cafe', true, { fuzzy: false }), 'menu diacritics: cafe matches Café even with fuzzy: false')
-
-  // Frecency promotion: within-tier (fi -> Firefox over Files) AND cross-tier (obs -> heavily-used Obsidian over unused OBS Studio).
-  {
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi')
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi'),
-      'menu baseline: Firefox (order 10) beats Files (order 11) before frecency'
-    )
-    // Baseline: without frecency, Files (order 11) vs Firefox (order 10); promote Files with frecency.
-    let fState = frecency.emptyState()
-    for (let i = 0; i < 5; i++) fState = frecency.recordUse(fState, 'app:files.desktop', T0 + i)
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.files'], 'fi', { frecency: fState, now: T0 + 5 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.firefox'], 'fi', { frecency: fState, now: T0 + 5 }),
-      'menu frecency: promotes used Files over Firefox within prefix tier'
-    )
-
-    // Cross-tier: without frecency, OBS Studio (whole-word) beats Obsidian (prefix) for "obs".
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs')
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs'),
-      'menu baseline: unused OBS Studio (whole-word) beats Obsidian (prefix) for "obs"'
-    )
-    let heavy = frecency.emptyState()
-    for (let i = 0; i < 25; i++) heavy = frecency.recordUse(heavy, 'app:obsidian.desktop', T0 + i)
-    for (let i = 0; i < 50; i++) heavy = frecency.recordUse(heavy, 'app:subonly.desktop', T0 + i)
-    for (let i = 0; i < 50; i++) heavy = frecency.recordUse(heavy, 'app:fuzzonly.desktop', T0 + i)
-
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: heavy, now: T0 + 50 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs', { frecency: heavy, now: T0 + 50 }),
-      'menu frecency: heavily-used Obsidian (prefix) beats unused OBS Studio (whole-word) for "obs"'
-    )
-    // Tier boundary invariants: unused prefix STILL beats max-frecency substring; unused substring STILL beats max-frecency fuzzy.
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.subonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
-      'menu frecency: unused prefix match STILL beats heavily-used substring match'
-    )
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.subonly'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.fuzzonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
-      'menu frecency: unused substring match STILL beats heavily-used fuzzy match'
-    )
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.aliassub'], 'obs', { frecency: frecency.emptyState(), now: T0 + 50 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.fuzzonly'], 'obs', { frecency: heavy, now: T0 + 50 }),
-      'menu frecency: unused alias/leafId substring match (tier 40) STILL beats heavily-used label fuzzy match (tier 60)'
-    )
-
-    // Cross-kind regression: unused non-app alias substring ("Capture" / "screenshot") MUST beat
-    // a heavily-used important app fuzzy match ("Syncthing") for query "sc".
-    {
-      const captureEntry = { id: 'capture', parent: 'root', kind: 'menu', label: 'Capture', description: '', aliases: ['screenshot'], searchTerms: [], important: false, order: 50 }
-      const syncthingEntry = { id: 'apps.syncthing', parent: 'apps', kind: 'app', appId: 'syncthing.desktop', label: 'Syncthing', description: '', aliases: [], searchTerms: [], important: true, order: 5 }
-      const crossItems = { ...fuzzyItems, capture: captureEntry, 'apps.syncthing': syncthingEntry }
-      let syncHeavy = frecency.emptyState()
-      for (let i = 0; i < 50; i++) syncHeavy = frecency.recordUse(syncHeavy, 'app:syncthing.desktop', T0 + i)
-      assert(menu.matchesQuery(captureEntry, 'sc', true) && menu.matchesQuery(syncthingEntry, 'sc', true), 'menu cross-kind: both Capture and Syncthing match "sc"')
-      assert(
-        menu.searchScore(crossItems, captureEntry, 'sc', { frecency: frecency.emptyState(), now: T0 + 50 })
-          < menu.searchScore(crossItems, syncthingEntry, 'sc', { frecency: syncHeavy, now: T0 + 50 }),
-        'menu cross-kind: unused non-app alias substring (Capture/screenshot) beats max-frecency important app fuzzy match (Syncthing) for "sc"'
-      )
-    }
-
-    function firstMatch(activeMenu, query, entries) {
-      const usageBoost = (key, limit) => frecency.boost(heavy, key, T0 + 50, limit)
-      const rows = entries.map(entry => {
-        const row = { path: entry.id }
-        row.score = menu.searchScore(ranked.items, entry, query, { activeMenu, usageBoost }, row)
-        return row
-      })
-      menu.sortSearchRows(rows)
-      return rows[0].path
-    }
-    assertEqual(firstMatch('root', 'icons', [ranked.items.apps, ranked.items['appearance.icons']]), 'appearance.icons',
-      'an exact Icons match beats the fuzzy applications alias at the root')
-    const installer = { ...fuzzyItems['apps.obsidian'], label: 'Installer' }
-    assertEqual(firstMatch('root', 'ins', [installer, ranked.items.install]), 'install',
-      'Install beats a heavily used nested app with the same prefix')
-    assertEqual(firstMatch('root', 'ins', [ranked.items.install, { ...installer, label: 'Ins' }]), installer.id,
-      'an exact nested match still beats a direct prefix')
-    assertEqual(firstMatch('install', 'cli', [ranked.items['install.ai.cli'], ranked.items['install.cli']]), 'install.cli',
-      'a direct CLI match wins over a deeper CLI match in Install')
-    assertEqual(firstMatch('root', 'obs', [fuzzyItems['apps.obs'], fuzzyItems['apps.obsidian']]), 'apps.obsidian',
-      'frecency still promotes a frequently used app prefix over a whole word')
-    assertEqual(firstMatch('apps', 'obs', [fuzzyItems['apps.obs'], fuzzyItems['apps.obsidian']]), 'apps.obsidian',
-      'opening Apps preserves the same frecency promotion for direct matches')
-
-    // Opt-out toggles.
-    assert(!menu.matchesQuery(fuzzyItems['apps.firefox'], 'frfx', true, { fuzzy: false }), 'menu opt-out: fuzzy: false rejects frfx')
-    assert(
-      menu.searchScore(fuzzyItems, fuzzyItems['apps.obs'], 'obs', { frecency: null, now: T0 + 50 })
-        < menu.searchScore(fuzzyItems, fuzzyItems['apps.obsidian'], 'obs', { frecency: null, now: T0 + 50 }),
-      'menu opt-out: frecency: null preserves default order'
-    )
-  }
-
-  // Adversarial performance regression test: 300 entries queried with long/repeated-term pastes < 100ms.
-  {
-    const benchItems = {}
-    const benchList = []
-    for (let i = 0; i < 300; i++) {
-      const id = `apps.bench-${i}`
-      const entry = {
-        id,
-        parent: 'apps',
-        kind: 'app',
-        appId: `bench-${i}.desktop`,
-        label: `Application Number ${i} Workspace Editor`,
-        description: 'Open source productivity utility for desktop workflows',
-        aliases: [`tool-${i}`, 'editor', 'workspace'],
-        searchTerms: ['productivity'],
-        order: i
-      }
-      benchItems[id] = entry
-      benchList.push(entry)
-    }
-    const longQuery = 'a'.repeat(256)
-    const repeatedQuery = 'e '.repeat(2048) + 'zzzz'
-
-    // As in the menu guard budget, allow for preemption in the parallel suite.
-    let elapsedMs = Infinity
-    for (let attempt = 0; attempt < 3 && elapsedMs >= 100; attempt++) {
-      const start = performance.now()
-      for (const q of [longQuery, repeatedQuery]) {
-        for (const entry of benchList) {
-          if (menu.matchesQuery(entry, q, true)) menu.searchScore(benchItems, entry, q)
-        }
-      }
-      elapsedMs = Math.min(elapsedMs, performance.now() - start)
-    }
-    assert(elapsedMs < 100, 'menu adversarial queries across 300 entries finish in under 100ms', `${elapsedMs}ms`)
-  }
-
-  // Seeded property-based cross-kind tier-invariant test (500 random entries & frecency states):
-  // prefix > substring, nameText substring > labelFuzzy > metaFuzzy > description must NEVER invert
-  // even when kind (app/action/menu) and important (true/false) are independently randomized on both sides.
-  {
-    function mulberry32(seed) {
-      let a = seed >>> 0
-      return function() {
-        a |= 0
-        a = (a + 0x6d2b79f5) | 0
-        let t = Math.imul(a ^ (a >>> 15), 1 | a)
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-      }
-    }
-
-    const rng = mulberry32(0x3E401234)
-    const fillerChars = 'defghijklmnpqrtuvwxyz0123456789'
-    const kinds = ['app', 'action', 'menu']
-    const randFiller = (minLen, maxLen) => {
-      const len = minLen + Math.floor(rng() * (maxLen - minLen + 1))
-      let s = ''
-      for (let i = 0; i < len; i++) s += fillerChars[Math.floor(rng() * fillerChars.length)]
-      return s
-    }
-    const boostStateFor = (key, count) => {
-      let st = frecency.emptyState()
-      const uses = Math.min(count, 60)
-      for (let i = 0; i < uses; i++) st = frecency.recordUse(st, key, T0 + i)
-      return st
-    }
-
-    const TIER_CASES = 500
-    const needle = 'obs'
-    const baseTree = {
-      root: menu.normalizeItem('root', { label: 'Go' }),
-      apps: menu.normalizeItem('apps', { label: 'Apps', provider: 'apps' }),
-      tools: menu.normalizeItem('tools', { label: 'Tools' }),
-      'tools.deep': menu.normalizeItem('tools.deep', { label: 'Deep' })
-    }
-
-    for (let i = 0; i < TIER_CASES; i++) {
-      const fCount = Math.floor(rng() * 1001)
-      const ordBase = Math.floor(rng() * 500)
-
-      const mk = (slug, fields, orderOffset) => {
-        const kind = kinds[Math.floor(rng() * kinds.length)]
-        const isApp = kind === 'app'
-        const parent = isApp ? 'apps' : (rng() < 0.5 ? 'tools' : 'tools.deep')
-        return {
-          id: `${parent}.${slug}`,
-          parent,
-          kind,
-          appId: isApp ? `${slug}.desktop` : '',
-          label: fields.label,
-          description: fields.description || '',
-          aliases: fields.aliases || [],
-          searchTerms: fields.searchTerms || [],
-          important: rng() < 0.5,
-          order: ordBase + orderOffset
-        }
-      }
-
-      const prefixEntry = mk('pref', { label: 'obs' + randFiller(1, 95) }, 500)
-      const subEntry = mk('sub', { label: randFiller(1, 50) + 'obs' + randFiller(1, 45) }, 400)
-      const aliasSubEntry = mk('asub', { label: randFiller(5, 40), aliases: [randFiller(1, 10) + 'obs' + randFiller(1, 10)] }, 300)
-      const labelFuzzyEntry = mk('lfuzz', { label: randFiller(1, 15) + 'o' + randFiller(1, 15) + 'b' + randFiller(1, 15) + 's' + randFiller(1, 15) }, 200)
-      const metaFuzzyEntry = mk('mfuzz', { label: randFiller(5, 40), aliases: [randFiller(1, 10) + 'o' + randFiller(1, 10) + 'b' + randFiller(1, 10) + 's' + randFiller(1, 10)] }, 100)
-      const descEntry = mk('desc', { label: randFiller(5, 40), description: randFiller(1, 20) + ' obs ' + randFiller(1, 20) }, 0)
-
-      const itemsMap = {
-        ...baseTree,
-        [prefixEntry.id]: prefixEntry,
-        [subEntry.id]: subEntry,
-        [aliasSubEntry.id]: aliasSubEntry,
-        [labelFuzzyEntry.id]: labelFuzzyEntry,
-        [metaFuzzyEntry.id]: metaFuzzyEntry,
-        [descEntry.id]: descEntry
-      }
-
-      const pairs = [
-        ['prefix > substring', prefixEntry, subEntry],
-        ['nameText substring > labelFuzzy', aliasSubEntry, labelFuzzyEntry],
-        ['labelFuzzy > metaFuzzy', labelFuzzyEntry, metaFuzzyEntry],
-        ['metaFuzzy > description', metaFuzzyEntry, descEntry]
-      ]
-
-      for (const [desc, hi, lo] of pairs) {
-        const loKey = lo.kind === 'app' ? `app:${lo.appId}` : `menu:${lo.id}`
-        const loState = boostStateFor(loKey, fCount)
-        if (!menu.matchesQuery(hi, needle, true) || !menu.matchesQuery(lo, needle, true)) {
-          fail(`MenuModel tier invariant matchesQuery (${desc})`, `case=${i} hi=${JSON.stringify(hi)} lo=${JSON.stringify(lo)}`)
-        }
-        const sHi = menu.searchScore(itemsMap, hi, needle, { frecency: frecency.emptyState(), now: T0 + 100 })
-        const sLo = menu.searchScore(itemsMap, lo, needle, { frecency: loState, now: T0 + 100 })
-        // Lower score wins in MenuModel.searchScore.
-        if (!(sHi < sLo)) {
-          fail(`MenuModel tier invariant (${desc})`, `case=${i} hi=(${hi.kind},imp=${hi.important},s=${sHi}) lo=(${lo.kind},imp=${lo.important},f=${fCount},s=${sLo})`)
-        }
-      }
-    }
-    pass(`MenuModel cross-kind tier invariants (prefix > substring, nameText > labelFuzzy > metaFuzzy > description) verified over ${TIER_CASES} random cases`)
-  }
-}
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
@@ -806,7 +787,7 @@ chmod +x "$select_tmp/bin/omarchy-shell"
 select_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/select.json" FAKE_ANSWER="-dash" \
   "$ROOT/bin/omarchy-menu-select" "Pick (æøå)" "-dash" $'✓\tSecond\tsub' -- \
   --multiple --selected "-dash" --selected $'Second\tsub' \
-  --on-change '["apply","--set"]' --change-key "k1" --width 640 --maxheight 480)
+  --on-change '["apply","--set"]' --change-key "k1" --width 0640 --maxheight +0480)
 [[ $select_answer == "-dash" ]] || fail "omarchy-menu-select returns the selected value" "$select_answer"
 jq -e '
   .mode == "select"
@@ -834,7 +815,7 @@ jq -e '
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
-  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)
+  "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 0400)
 [[ $input_answer == "15" ]] || fail "omarchy-menu-input returns the entered value" "$input_answer"
 jq -e '
   .mode == "input"
@@ -842,6 +823,96 @@ jq -e '
   and .width == 400
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
+
+# Non-positive or non-numeric dimension values fail immediately without summoning the menu shell.
+for bad_case in \
+  "input:--width:0" \
+  "input:--width:00" \
+  "input:--width:abc" \
+  "input:--width:-10" \
+  "input:--width:400.5" \
+  "input:--width:" \
+  "select:--width:0" \
+  "select:--width:00" \
+  "select:--maxheight:0" \
+  "select:--maxheight:00" \
+  "select:--height:0" \
+  "select:--width:abc" \
+  "select:--maxheight:abc" \
+  "select:--height:abc" \
+  "select:--width:-10" \
+  "select:--width:--multiple"; do
+  IFS=: read -r kind flag val <<<"$bad_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" "$val" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects invalid $flag '$val'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag requires a positive integer" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names positive integer error for $flag '$val'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "invalid $kind $flag '$val' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject non-positive and non-numeric dimensions"
+
+# Missing option values fail cleanly with exit 1 without summoning the menu shell.
+for missing_case in \
+  "input:--width:requires a value" \
+  "select:--width:requires a value" \
+  "select:--maxheight:requires a value" \
+  "select:--height:requires a value" \
+  "select:--selected:requires a value" \
+  "select:--change-key:requires a value" \
+  "select:--on-change:requires a JSON command array"; do
+  IFS=: read -r kind flag expected_msg <<<"$missing_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$flag" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects missing value for $flag" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: $flag $expected_msg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names missing value error for $flag" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "missing value for $kind $flag must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject missing option values"
+
+# Unknown options fail cleanly with exit 1 without summoning the menu shell.
+for unknown_case in \
+  "input:--widht" \
+  "input:unexpected" \
+  "select:--widht" \
+  "select:unexpected"; do
+  IFS=: read -r kind arg <<<"$unknown_case"
+  rm -f "$select_tmp/bad-summon.json" "$select_tmp/bad.err"
+  status=0
+  if [[ $kind == "input" ]]; then
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-input" "Prompt" "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  else
+    PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/bad-summon.json" FAKE_ANSWER="One" \
+      "$ROOT/bin/omarchy-menu-select" "Pick" "One" "Two" -- "$arg" >/dev/null 2>"$select_tmp/bad.err" || status=$?
+  fi
+  (( status == 1 )) ||
+    fail "omarchy-menu-$kind rejects unknown option '$arg'" "exit $status: $(cat "$select_tmp/bad.err")"
+  grep -qF -- "omarchy-menu-$kind: unknown option: $arg" "$select_tmp/bad.err" ||
+    fail "omarchy-menu-$kind names unknown option error for '$arg'" "$(cat "$select_tmp/bad.err")"
+  [[ ! -e $select_tmp/bad-summon.json ]] ||
+    fail "unknown option $kind '$arg' must not summon omarchy-shell"
+done
+pass "omarchy-menu-input and omarchy-menu-select reject unknown options"
 
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo
