@@ -90,6 +90,10 @@ ShellRoot {
         right: [{ id: "omarchy.audio" }]
       }
     },
+    launcher: {
+      fuzzy: true,
+      frecency: true
+    },
     plugins: []
   })
 
@@ -487,6 +491,12 @@ ShellRoot {
       _entryName: function(entry) { return shell.appLibrary.entryName(entry) },
       _entrySubtext: function(entry) { return shell.appLibrary.entrySubtext(entry) },
       _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query) },
+      _menuSearchOptions: function() {
+        return shell.pluginOwnsTarget(pluginId, "omarchy.menu") ? shell.appLibrary.menuSearchOptions() : ({})
+      },
+      _recordMenuUsage: function(id) {
+        if (shell.pluginOwnsTarget(pluginId, "omarchy.menu")) shell.appLibrary.recordMenuUsage(id)
+      },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },

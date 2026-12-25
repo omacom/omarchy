@@ -97,6 +97,17 @@ ShellRoot {
     }
 
     injectProperties(item, entry)
+    if (entry.id === "tester.menu" && entry.kind === "menu") {
+      // A clone must find the shared matcher and dispatch the original option,
+      // even when the filter spans its label and shortcut and reorders the list.
+      item.mode = "select"
+      item.dmenuMultiple = true
+      item.dmenuOptions = ["-\tClose folder\tCTRL + F", "-\tClose window\tSUPER + W"]
+      item.filterText = "super clse"
+      item.rebuildDisplay()
+      item.activateIndex(1, false) // Apply stays at index 0.
+      assertTrue(item.dmenuSelected[0] === "Close window\tSUPER + W", "the cloned picker selects the matched shortcut")
+    }
     createdObjects.push(item)
     createdIds.push(entry.id + ":" + entry.kind)
   }

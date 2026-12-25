@@ -272,6 +272,17 @@ assert(appGrid.opened && hidden[0] === 'omarchy.menu', 'opening the app grid hid
 appsCtx.openApps('google')
 assert(appGrid.search === 'google', 'the app grid opens with a search typed in')
 
+// Opening the same search after a launch must reflect the new order. Empty
+// opens still reuse the rendered cells.
+const gridSource = fs.readFileSync(path.join(root, 'shell/plugins/dock/AppGrid.qml'), 'utf8')
+let rebuilds = 0
+const gridCtx = { root: { apps: [{}], filterText: 'fi', rebuild() { rebuilds++ } }, grid: { positionViewAtBeginning() {} }, Qt: { callLater() {} } }
+vm.runInNewContext(gridSource.match(/function open\(search\) \{[\s\S]*?\n  \}/)[0], gridCtx)
+gridCtx.open('fi')
+gridCtx.open('')
+gridCtx.open('')
+assertEqual(rebuilds, 2, 'the grid refreshes repeated searches and reuses the empty grid')
+
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
 const hideCtx = {

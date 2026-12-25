@@ -381,29 +381,18 @@ function nameSearchText(entry) {
   return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
 }
 
-function termInSearchWords(term, text) {
-  var words = String(text || "").toLowerCase().split(/\s+/)
-  for (var i = 0; i < words.length; i++) {
-    if (words[i] === term) return true
-  }
-  return false
+// " like this ": lowercase words between single spaces, so that finding a word,
+// or the start of one, is a single string search.
+function padded(text) {
+  return " " + String(text || "").toLowerCase().trim().split(/\s+/).join(" ") + " "
 }
 
-function termPrefixesWord(term, text) {
-  if (!term) return false
-  var words = String(text || "").toLowerCase().split(/\s+/)
-  for (var i = 0; i < words.length; i++) {
-    if (words[i].indexOf(term) === 0) return true
-  }
-  return false
+function termInSearchWords(term, words) {
+  return term !== "" && term.indexOf(" ") < 0 && words.indexOf(" " + term + " ") >= 0
 }
 
-function descriptionTextMatches(query, text) {
-  var terms = String(query || "").toLowerCase().trim().split(/\s+/)
-  for (var i = 0; i < terms.length; i++) {
-    if (terms[i] && !termInSearchWords(terms[i], text)) return false
-  }
-  return true
+function termPrefixesWord(term, words) {
+  return term !== "" && term.indexOf(" ") < 0 && words.indexOf(" " + term) >= 0
 }
 
 // "fonts" finds Font. The other way round needs nothing: "icon" starts Icons.
@@ -411,8 +400,18 @@ function singular(term) {
   return term.length > 3 && /[^s]s$/.test(term) ? term.slice(0, -1) : term
 }
 
+// Split once per query, not once per row: a long paste has thousands of terms.
+var lastSearch = { query: "", terms: [] }
+
 function searchTerms(query) {
-  return String(query || "").toLowerCase().trim().split(/\s+/).filter(function(term) { return term !== "" })
+  if (lastSearch.query !== query) {
+    var seen = Object.create(null)
+    var terms = String(query || "").toLowerCase().split(/\s+/).filter(function(term) {
+      return term !== "" && !seen[term] && (seen[term] = true)
+    })
+    lastSearch = { query: query, terms: terms }
+  }
+  return lastSearch.terms
 }
 
 // What the submenus above an entry are called, so "install steam" can name
@@ -431,18 +430,43 @@ function ancestorSearchText(items, entry) {
   return names.join(" ")
 }
 
+// Everything search reads from an entry, prepared once for as long as the menu
+// stays the same: items are replaced on every change, never written into.
+var searchTexts = { items: null, byId: {} }
+
+function searchText(items, entry) {
+  if (searchTexts.items !== items) searchTexts = { items: items, byId: {} }
+  var text = searchTexts.byId[entry.id]
+  if (text && text.entry === entry) return text
+
+  var aliases = (entry.aliases || []).concat(entry.searchTerms || []).map(searchableToken)
+  var names = [entry.label, searchableToken(leafIdFor(entry.id))].concat(aliases)
+  return searchTexts.byId[entry.id] = {
+    entry: entry,
+    label: entry.label.toLowerCase(),
+    labelWords: padded(entry.label),
+    aliases: aliases.map(function(alias) { return alias.toLowerCase() }),
+    names: names,
+    nameLines: names.join("\n").toLowerCase(),
+    nameWords: padded(nameSearchText(entry)),
+    titleWords: padded(entry.title),
+    descriptionWords: padded(entry.description),
+    ancestorWords: padded(ancestorSearchText(items, entry)),
+    initials: padded(entry.label).replace(/ (\S)\S*/g, "$1").trim(),
+    depth: depthFor(items, entry.id)
+  }
+}
+
 // Every term has to be in the entry's own name or description, or start a word
 // in the path above it. At least one has to be the entry's own, or naming a
-// submenu would list everything under it.
-function matchesQuery(items, entry, query, visible, activeMenu) {
+// submenu would list everything under it. `looseMatch(term, withPath)`, when
+// given, may place a term found in none of those as "own" or "path".
+function matchesQuery(items, entry, query, visible, activeMenu, looseMatch) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = nameSearchText(entry)
-  var title = String(entry.title || "").toLowerCase()
-  var descriptionText = String(entry.description || "").toLowerCase()
+  var text = searchText(items, entry)
   var terms = searchTerms(query)
-  var ancestorText = null
   var ownTerms = 0
   var pathTerms = 0
 
@@ -450,16 +474,16 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
     // A title like Dockplacering names the row, but typing just Dock names
     // its parent, even when the translation joins the two words.
     var term = singular(terms[i])
-    if (nameText.indexOf(term) >= 0 || termInSearchWords(term, descriptionText)
-        || (term !== terms[i] && termInSearchWords(terms[i], descriptionText))
-        || (title.indexOf(term) >= 0 && !termPrefixesWord(term, pathFor(items, entry.parent)))) {
-      ownTerms += 1
-      continue
-    }
-    if (terms.length === 1) return false
-    if (ancestorText === null) ancestorText = ancestorSearchText(items, entry)
-    if (!termPrefixesWord(term, ancestorText)) return false
-    pathTerms += 1
+    var place = ""
+    if (text.nameWords.indexOf(term) >= 0 || termInSearchWords(term, text.descriptionWords)
+        || (term !== terms[i] && termInSearchWords(terms[i], text.descriptionWords))
+        || (text.titleWords.indexOf(term) >= 0 && !termPrefixesWord(term, padded(pathFor(items, entry.parent))))) place = "own"
+    else if (terms.length > 1 && termPrefixesWord(term, text.ancestorWords)) place = "path"
+    else if (looseMatch) place = looseMatch(terms[i], terms.length > 1)
+
+    if (!place) return false
+    if (place === "own") ownTerms += 1
+    else pathTerms += 1
   }
 
   // A generic label like On says nothing by itself, so outside its own submenu
@@ -474,84 +498,77 @@ function matchesQuery(items, entry, query, visible, activeMenu) {
 // ("install ste"), 30 for a partial path with a full label ("vis hide"),
 // 29 when a search name does it for the label ("install app" for Install >
 // Package), 50 for a loose match and -1 for no path match.
-function pathScore(items, entry, query) {
-  var terms = searchTerms(query)
+function pathScore(text, query) {
+  var terms = searchTerms(query).slice()
   if (terms.length < 2) return -1
 
-  var ancestorText = ancestorSearchText(items, entry)
-  var label = entry.label.toLowerCase()
-  var labelWords = label.split(/\s+/)
   var pathTerms = 0
   var wholePath = true
   var inLabel = true
   var named = true
 
   for (var i = 0; i < terms.length; i++) {
-    if (labelWords.indexOf(terms[i]) < 0 && !termInSearchWords(terms[i], ancestorText)) terms[i] = singular(terms[i])
-    if (labelWords.indexOf(terms[i]) >= 0) continue
-    if (termPrefixesWord(terms[i], ancestorText)) {
+    if (!termInSearchWords(terms[i], text.labelWords) && !termInSearchWords(terms[i], text.ancestorWords)) terms[i] = singular(terms[i])
+    if (termInSearchWords(terms[i], text.labelWords)) continue
+    if (termPrefixesWord(terms[i], text.ancestorWords)) {
       pathTerms += 1
       // "app" only starts Appearance, so "install app" is not Theme > Install.
-      if (!termInSearchWords(terms[i], ancestorText)) wholePath = false
-    } else if (!termPrefixesWord(terms[i], label)) {
+      if (!termInSearchWords(terms[i], text.ancestorWords)) wholePath = false
+    } else if (!termPrefixesWord(terms[i], text.labelWords)) {
       inLabel = false
-      if (!hasSearchName(entry, terms[i])) named = false
+      if (text.aliases.indexOf(terms[i]) < 0) named = false
     }
   }
 
   if (pathTerms === 0) return -1
   if (!inLabel) return wholePath && named ? 29 : 50
-  if (labelWords.every(function(word) { return terms.indexOf(word) >= 0 })) return wholePath ? 5 : 30
+  if (text.labelWords.trim().split(" ").every(function(word) { return terms.indexOf(word) >= 0 })) return wholePath ? 5 : 30
   if (!wholePath) return 50
-  return terms.some(function(term) { return termPrefixesWord(term, label) || hasSearchName(entry, term) }) ? 20 : 50
-}
-
-function hasSearchName(entry, name) {
-  return (entry.aliases || []).concat(entry.searchTerms || []).some(function(alias) { return searchableToken(alias).toLowerCase() === name })
+  return terms.some(function(term) { return termPrefixesWord(term, text.labelWords) || text.aliases.indexOf(term) >= 0 }) ? 20 : 50
 }
 
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
-  var label = entry.label.toLowerCase()
-  var nameText = nameSearchText(entry)
-  var title = String(entry.title || "").toLowerCase()
-  var descriptionText = String(entry.description || "").toLowerCase()
-  var byPath = pathScore(items, entry, query)
+  var text = searchText(items, entry)
+  var label = text.label
+  var hasSearchName = text.aliases.indexOf(needle) >= 0
+  var byPath = pathScore(text, query)
   var score = 80
 
   // The submenus a person thinks of as places: Appearance, and Appearance > Theme.
-  var isPlace = entry.kind === "menu" && depthFor(items, entry.id) <= 1
+  var isPlace = entry.kind === "menu" && text.depth <= 1
 
   if (label === needle || needle === label + "s" || ((isPlace || entry.kind === "app") && label === needle + "s")) score = 0
   // "settings" is Setup, by a name as good as its label, not Print Settings.
-  else if (isPlace && entry.parent === "root" && hasSearchName(entry, needle)) score = 0
+  else if (isPlace && entry.parent === "root" && hasSearchName) score = 0
   // An installed app whose name contains the query as a whole word ("zen"
   // for Zen Browser) beats exact-labeled menu entries like Install > Zen, but
   // not an app called just that, nor a submenu near the top (below): "theme" is
   // Appearance > Theme before Theme Studio.
-  else if (entry.kind === "app" && label.split(/\s+/).indexOf(needle) >= 0) score = 3
+  else if (entry.kind === "app" && termInSearchWords(needle, text.labelWords)) score = 3
   else if (byPath === 5) score = byPath
   // Half-typed, an app with more words to its name gives way the same.
   else if (label.indexOf(needle) === 0) score = entry.kind === "app" && label.indexOf(" ") >= 0 ? 13 : 10
   // "chro" in "Google Chrome" is a word prefix, not a label prefix, so it
   // would otherwise score as a contains-match and lose to Setup > Chrome.
   // Just under a label prefix, so "vi" still puts Vim above Document Viewer.
-  else if (entry.kind === "app" && termPrefixesWord(needle, label)) score = 12
+  else if (entry.kind === "app" && termPrefixesWord(needle, text.labelWords)) score = 12
   else if (byPath >= 20 && byPath < 50) score = byPath
-  else if (label.indexOf(needle) >= 0 && (needle.indexOf(" ") >= 0 || termPrefixesWord(needle, label))) score = 30
+  else if (label.indexOf(needle) >= 0 && (needle.indexOf(" ") >= 0 || termPrefixesWord(needle, text.labelWords))) score = 30
   // An alias typed in full is a name for the entry, not a passing mention.
-  else if (entry.kind !== "app" && hasSearchName(entry, needle)) score = 30
+  else if (entry.kind !== "app" && hasSearchName) score = 30
   // An app's keywords are a weaker hint than the words the menu gives its rows.
-  else if (termPrefixesWord(needle, nameText) || termPrefixesWord(needle, title)) score = entry.kind === "app" ? 46 : 40
+  else if (termPrefixesWord(needle, text.nameWords) || termPrefixesWord(needle, text.titleWords)) score = entry.kind === "app" ? 46 : 40
   else if (byPath === 50) score = byPath
   // Inside a word: the "date" in Update.
-  else if (nameText.indexOf(needle) >= 0 || title.indexOf(needle) >= 0) score = 55
-  else if (descriptionTextMatches(needle, descriptionText)) score = 60
+  else if (text.nameWords.indexOf(needle) >= 0 || text.titleWords.indexOf(needle) >= 0) score = 55
+  else if (searchTerms(needle).every(function(term) { return termInSearchWords(term, text.descriptionWords) })) score = 60
 
   // App rows sort after all menu items, so they lose the tiebreak below to an
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
-  else if (isPlace && score <= 10) score -= 3
+  // "ins" is Install before any app it starts.
+  else if (isPlace && score <= 10) score -= score === 10 && entry.parent === "root" ? 6 : 3
 
   // An important entry wins ties with equal matches, never a better match.
   if (entry.important) score -= 1
@@ -559,10 +576,175 @@ function searchScore(items, entry, query) {
   // Within a tier, a shallower entry wins ("abou" finds System > About before
   // Appearance > Branding > About); at equal depth a submenu beats an action.
   var opensMenu = entry.kind === "menu" || entry.kind === "link"
-  return score * 10000000 + depthFor(items, entry.id) * 100000 + (opensMenu ? 0 : 50000) + entry.order
+  return score * SEARCH_TIER + text.depth * 100000 + (opensMenu ? 0 : 50000) + entry.order
 }
 
-function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score, section) {
+var SEARCH_TIER = 10000000
+// Past every score above, so a loose spelling never passes a literal match.
+var LOOSE_TIER = 100
+
+// The items with accents folded, so "cafe" finds Café by name or by path.
+// Rows without any, nearly all of them, are passed through.
+function foldItems(items, itemOrder, fold) {
+  var out = {}
+  for (var i = 0; i < itemOrder.length; i++) {
+    var entry = item(items, itemOrder[i])
+    if (!entry) continue
+    var text = [entry.label, entry.title, entry.description, entry.snapshotTitle].concat(entry.aliases || [], entry.searchTerms || []).join(" ")
+    out[entry.id] = entry
+    if (fold(text) === text) continue
+    var next = {}
+    for (var key in entry) next[key] = entry[key]
+    next.label = fold(entry.label)
+    next.title = fold(entry.title)
+    next.description = fold(entry.description)
+    next.snapshotTitle = fold(entry.snapshotTitle)
+    next.aliases = (entry.aliases || []).map(fold)
+    next.searchTerms = (entry.searchTerms || []).map(fold)
+    out[entry.id] = next
+  }
+  return out
+}
+
+// The folded items and every word that names one, kept until the menu changes.
+var searchIndex = { items: null }
+
+function indexFor(items, itemOrder, fuzzyMatch) {
+  var folds = Boolean(fuzzyMatch)
+  if (searchIndex.items === items && searchIndex.itemOrder === itemOrder && searchIndex.folds === folds) return searchIndex
+  var folded = foldItems(items, itemOrder, folds ? fuzzyMatch.foldDiacritics : function(value) { return String(value || "") })
+  var words = Object.create(null)
+  for (var id in folded) searchText(folded, folded[id]).nameWords.split(" ").forEach(function(word) { words[word] = true })
+  return searchIndex = { items: items, itemOrder: itemOrder, folds: folds, folded: folded, words: Object.keys(words) }
+}
+
+// Finds what a term is a loose spelling of in a searchText: a name it
+// abbreviates ("frfx" for Firefox), else a word it is one typing slip from.
+// `gap` is how many points it falls short of the start of that name typed out.
+// Every letter has to earn its match: word starts and runs pay for the letters
+// skipped, so letters merely scattered through a long name do not match.
+function looseSpeller(fuzzyMatch, words) {
+  var letter = fuzzyMatch.SCORE_MATCH + fuzzyMatch.BONUS_BOUNDARY_WHITE
+  var slips = Object.create(null)
+
+  return function(text, term) {
+    if (term.length > text.nameLines.length) return null
+    // Full initials stand for the whole label, still behind literal matches.
+    if (term === text.initials) return { name: text.entry.label, gap: 0, slip: false }
+    // Reject most entries before scoring their names individually.
+    var pos = -1
+    for (var k = 0; k < term.length; k++) {
+      pos = text.nameLines.indexOf(term.charAt(k), pos + 1)
+      if (pos < 0) break
+    }
+    var best = null
+    for (var i = 0; pos >= 0 && i < text.names.length; i++) {
+      var score = fuzzyMatch.matchTerm(text.names[i], term)
+      if (score < 0) continue
+      var gap = letter * term.length + fuzzyMatch.BONUS_BOUNDARY_WHITE - score
+      var word = text.names[i].split(/\s+/).find(function(word) { return fuzzyMatch.fuzzyMatch(word, term) >= score })
+      // Crossing into another word can buy an undeserved boundary bonus.
+      // Prefer "rbt" in Reboot over the same letters in "Reboot to BIOS".
+      if (!word) gap += letter
+      if (best && best.gap <= gap) continue
+      best = { name: word || text.names[i], gap: gap, slip: false }
+    }
+    if (best) return best
+
+    if (!slips[term]) slips[term] = term.length < 4 ? [] : words.filter(function(word) {
+      return fuzzyMatch.oneEdit(term, word) || fuzzyMatch.oneEdit(singular(term), word)
+    })
+    var meant = slips[term].find(function(word) { return termPrefixesWord(word, text.nameWords) })
+    return meant ? { name: meant, gap: letter, slip: true } : null
+  }
+}
+
+// The rows a non-empty query shows under activeMenu, best first. Options:
+// fuzzy (false turns loose spellings off), fuzzyMatch (the FuzzyMatch module)
+// and usageBoost(key, limit), which scores how much a row is used up to limit.
+//
+// A loose spelling ranks as the name it stands for, after every literal match
+// and further down the looser it is. Typing slips count only when nothing
+// matches literally.
+//
+// Usage settles what the words leave open, between neighbours of one submenu:
+// it never lifts Remove > Steam over Install > Steam. Apps whose name has a
+// word the query starts trade places, so a much used Obsidian passes OBS Studio
+// on "obs", but never pass a menu row or an exact name. A strong match on a
+// menu row ignores usage.
+function searchRows(items, itemOrder, whenResults, checkedResults, disabledResults, activeMenu, query, options) {
+  var fuzzyMatch = options && options.fuzzyMatch
+  var usageBoost = options && options.usageBoost
+  var index = indexFor(items, itemOrder, fuzzyMatch)
+  var folded = index.folded
+  var needle = padded(fuzzyMatch ? fuzzyMatch.foldDiacritics(query) : query).trim()
+  var terms = searchTerms(needle)
+  // Rank one spelling for the whole search. Repeated words matter only if
+  // they start an actual name, as in "Duck Duck Go".
+  var unrepeated = terms.join(" ")
+  if (unrepeated !== needle && !itemOrder.some(function(id) {
+    return folded[id] && searchText(folded, folded[id]).label.indexOf(needle) === 0
+  })) needle = unrepeated
+  var spell = fuzzyMatch && options.fuzzy !== false ? looseSpeller(fuzzyMatch, index.words) : null
+  var found = []
+  var literal = false
+  var text, spelled
+
+  var looseMatch = spell ? function(term, withPath) {
+    var spelling = spell(text, term)
+    var place = "own"
+    var above = folded[text.entry.parent]
+    for (var guard = 0; !spelling && withPath && above && above.id !== "root" && guard < 32; guard++) {
+      spelling = spell(searchText(folded, above), term)
+      place = "path"
+      above = folded[above.parent]
+    }
+    if (!spelling) return ""
+    spelled = spelled || { names: Object.create(null), gap: 0, slip: false }
+    spelled.names[term] = spelling.name
+    spelled.gap += spelling.gap
+    spelled.slip = spelled.slip || spelling.slip
+    return place
+  } : null
+
+  for (var i = 0; i < itemOrder.length; i++) {
+    var entry = item(folded, itemOrder[i])
+    if (!entry || !isDescendantOf(items, entry.id, activeMenu)) continue
+    text = searchText(folded, entry)
+    spelled = null
+    if (!matchesQuery(folded, entry, needle, true, activeMenu, looseMatch)) continue
+    if (isDisabled(disabledResults, entry) || !isVisible(items, itemOrder, whenResults, entry)) continue
+
+    var isApp = entry.kind === "app"
+    var score
+    if (spelled) {
+      var meant = terms.map(function(term) { return spelled.names[term] || term }).join(" ")
+      score = (LOOSE_TIER + spelled.gap) * SEARCH_TIER + searchScore(folded, entry, searchTerms(meant).join(" "))
+    } else {
+      score = searchScore(folded, entry, needle)
+    }
+    literal = literal || !spelled
+
+    var byName = isApp && score > -3 * SEARCH_TIER && score < 10 * SEARCH_TIER
+    var trades = byName ? "name" : spelled ? "loose" : score > 11 * SEARCH_TIER ? "weak" : ""
+    var boost = usageBoost && trades ? usageBoost(isApp ? "app:" + entry.appId : "menu:" + entry.id, 12 * SEARCH_TIER) : 0
+    found.push({ id: entry.id, slip: Boolean(spelled && spelled.slip), score: score, boost: boost, group: trades && trades + " " + entry.parent, run: 0 })
+  }
+
+  if (literal) found = found.filter(function(match) { return !match.slip })
+  found.sort(function(a, b) { return a.score - b.score })
+  for (var j = 1; j < found.length; j++)
+    found[j].run = found[j - 1].run + (found[j].group && found[j].group === found[j - 1].group ? 0 : 1)
+  if (usageBoost) found.sort(function(a, b) { return a.run - b.run || (a.score - a.boost) - (b.score - b.boost) || a.score - b.score })
+
+  return found.map(function(match) {
+    var original = items[match.id]
+    var detail = original.snapshotTitle && original.description ? original.description : parentPathFor(items, match.id)
+    return displayRow(items, itemOrder, checkedResults, disabledResults, original, detail, match.score)
+  })
+}
+
+function displayRow(items, itemOrder, checkedResults, disabledResults, entry, detail, score) {
   var target = entry.kind === "link" ? entry.target : entry.id
   return {
     itemId: entry.id,
@@ -579,8 +761,7 @@ function displayRow(items, itemOrder, checkedResults, disabledResults, entry, de
     childCount: (entry.kind === "menu" || entry.kind === "link") ? childCount(items, itemOrder, target) : 0,
     action: entry.action || "",
     provider: entry.provider || "",
-    score: score || 0,
-    section: section || ""
+    score: score || 0
   }
 }
 
@@ -921,10 +1102,9 @@ if (typeof module !== "undefined") {
     leafIdFor: leafIdFor,
     snapshotTitleParts: snapshotTitleParts,
     nameSearchText: nameSearchText,
-    termInSearchWords: termInSearchWords,
-    descriptionTextMatches: descriptionTextMatches,
     matchesQuery: matchesQuery,
     searchScore: searchScore,
+    searchRows: searchRows,
     dmenuValue: dmenuValue,
     dmenuSelections: dmenuSelections,
     toggleDmenuSelection: toggleDmenuSelection,

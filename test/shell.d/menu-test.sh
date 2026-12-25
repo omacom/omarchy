@@ -1,4 +1,5 @@
 #!/bin/bash
+# omarchy:exclusive
 
 set -euo pipefail
 
@@ -179,7 +180,7 @@ assert(!menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background'),
 assert(menu.matchesQuery({}, localItem, 'auto', true, 'appearance.background.loops'), 'localSearch entries still match inside their own submenu')
 
 assertDeepEqual(
-  menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12, 'search'),
+  menu.displayRow(merged.items, merged.itemOrder, {}, {}, entry, 'Style', 12),
   {
     itemId: 'style.theme',
     disabled: false,
@@ -195,8 +196,7 @@ assertDeepEqual(
     childCount: 0,
     action: 'custom-theme',
     provider: '',
-    score: 12,
-    section: 'search'
+    score: 12
   },
   'menu builds display rows'
 )
@@ -321,6 +321,147 @@ assertDeepEqual(
 assert(rankScore('install.ai.cli.cursor', 'install cursor') < rankScore('install.editor.cursor', 'install cursor'), 'the exact label outranks a shallower match on the id alone')
 assert(!pathResults('gaming').includes('install.gaming.steam'), 'menu search needs a term of the row itself, not only its path')
 assert(!pathResults('install missing').length, 'menu search rejects terms found in neither the row nor its path')
+
+// searchRows is what the menu shows: matched, ranked and ready to display.
+{
+  const FuzzyMatch = requireFromRoot('shell/Commons/FuzzyMatch.js')
+  const frecency = requireFromRoot('shell/Commons/Frecency.js')
+  const app = (id, label, extra = {}) => ({ id: `apps.${id}`, appId: `${id}.desktop`, parent: 'apps', kind: 'app', label, description: '', aliases: [], ...extra })
+  const boosts = uses => {
+    let state = frecency.emptyState()
+    for (const key in uses) for (let i = 0; i < uses[key]; i++) state = frecency.recordUse(state, key, 1700000000)
+    return (key, limit) => frecency.boost(state, key, 1700000000, limit)
+  }
+  const search = (source, query, { active = 'root', uses, fuzzy = true, when = {}, disabled = {} } = {}) =>
+    menu.searchRows(source.items, source.itemOrder, when, {}, disabled, active, query, { fuzzy, fuzzyMatch: FuzzyMatch, usageBoost: uses ? boosts(uses) : null })
+  const ids = (...args) => search(...args).map(row => row.itemId)
+  const withApps = (...apps) => menu.mergeAppRows(rankBase.items, rankBase.itemOrder, apps)
+
+  const expected = { ...everyday, ...pathJumps }
+  for (const fuzzy of [true, false])
+    assertDeepEqual(Object.fromEntries(Object.keys(expected).map(query => [query, ids(ranked, query, { fuzzy })[0]])), expected, `searchRows puts the row meant first for every expected query (fuzzy: ${fuzzy})`)
+
+  const desk = withApps(
+    app('obs', 'OBS Studio'), app('obsidian', 'Obsidian'), app('myobs', 'Myobs Tool'), app('firefox', 'Firefox'), app('cafe', 'Café'),
+    app('studio', 'Theme Studio'), app('themix', 'Themix'), app('browser', 'Browser'), app('zen', 'Zen Browser'), app('installer', 'Installer')
+  )
+  const heavy = Object.fromEntries(['obsidian', 'myobs', 'studio', 'zen', 'installer'].map(id => [`app:${id}.desktop`, 25]))
+  for (const active of ['root', 'apps']) {
+    assertDeepEqual(ids(desk, 'obs', { active }).filter(id => id.startsWith('apps.')), ['apps.obs', 'apps.obsidian', 'apps.myobs'], `obs finds OBS Studio first in ${active}`)
+    assertDeepEqual(ids(desk, 'obs', { active, uses: heavy }).filter(id => id.startsWith('apps.')), ['apps.obsidian', 'apps.obs', 'apps.myobs'], `obs finds a much used Obsidian first in ${active}, but not a match inside a word`)
+  }
+  for (const uses of [undefined, heavy]) {
+    for (const query of ['them', 'theme', 'thme']) {
+      const found = ids(desk, query, { uses })
+      assert(found.indexOf('appearance.theme') < found.indexOf('apps.studio'), `${query} keeps Appearance > Theme above Theme Studio`)
+    }
+    assertEqual(ids(desk, 'browser', { uses })[0], 'apps.browser', 'browser keeps the app of exactly that name first')
+    for (const query of ['ins', 'install']) assertEqual(ids(desk, query, { uses })[0], 'install', `${query} keeps Install above an app it starts`)
+  }
+
+  const removals = { 'menu:remove.gaming.steam': 50, 'menu:system.shutdown': 50 }
+  for (const query of ['steam', 'stea', 'install steam', 's', 'sys'])
+    assertDeepEqual(ids(desk, query, { uses: removals }), ids(desk, query), `a much used removal or shutdown leaves "${query}" alone`)
+
+  assertEqual(ids(desk, 'frfx')[0], 'apps.firefox', 'frfx finds Firefox')
+  assertEqual(ids(desk, 'scrsh')[0], 'trigger.capture.screenshot', 'scrsh finds Screenshot')
+  for (const query of ['install stm', 'stm install', 'inst stm']) assertEqual(ids(desk, query)[0], 'install.gaming.steam', `${query} finds Install > Gaming > Steam`)
+  assert(!ids(desk, 'gmng').includes('install.gaming.steam'), 'a fuzzy submenu does not list its rows')
+  assertDeepEqual(ids(desk, 'frfx', { fuzzy: false }), [], 'fuzzy matching can be turned off')
+  for (const fuzzy of [true, false]) assertEqual(ids(desk, 'cafe', { fuzzy })[0], 'apps.cafe', `cafe finds Café (fuzzy: ${fuzzy})`)
+
+  const custom = menu.mergeMenuSources([
+    menu.normalizeItem('one', { label: 'Star Tool', aliases: ['quasar'], action: 'a' }),
+    menu.normalizeItem('two', { label: 'Quasar', action: 'a' }),
+    menu.normalizeItem('calc', { label: 'Sums', description: 'Perform scientific work', action: 'a' }),
+    menu.normalizeItem('modes', { label: 'Modes' }),
+    menu.normalizeItem('modes.auto', { label: 'Automatic', localSearch: true, action: 'a' }),
+    { ...menu.normalizeItem('snap', { label: 'Snapshot 12', description: 'Dec 2 · 4.0.5', action: 'a' }), snapshotTitle }
+  ], [])
+  assertDeepEqual(ids(custom, 'qsr'), ['two', 'one'], 'a fuzzy label ranks above a fuzzy alias')
+  assertDeepEqual([ids(custom, 'scientific'), ids(custom, 'scntfc'), ids(custom, 'scient')], [['calc'], [], []], 'descriptions match whole words only')
+  assertDeepEqual([ids(custom, 'atmtc'), ids(custom, 'atmtc', { active: 'modes' })], [[], ['modes.auto']], 'a fuzzy match honours localSearch')
+  assertDeepEqual([ids(custom, 'quasar', { disabled: { two: true } }), ids({ ...custom, items: { ...custom.items, two: { ...custom.items.two, when: 'x', disabled: 'x' } } }, 'quasar', { when: { two: false } })], [['two', 'one'], ['one']], 'hidden rows stay out of search')
+  const [snapshotRow] = search(custom, '4.0.5')
+  assertDeepEqual([snapshotRow.detail, 'section' in snapshotRow], ['Dec 2 · 4.0.5', false], 'a snapshot row shows its description')
+  assertEqual(search(desk, 'install steam')[0].detail, 'Install › Gaming', 'a search row shows the path above it')
+
+  // Loose spellings: a slip, an abbreviated path, and initials, by closeness.
+  const spelled = {
+    'rmv steam': 'remove.gaming.steam', 'dflt browser': 'setup.default.browser', 'choose icns': 'appearance.icons.choose', 'isntall steam': 'install.gaming.steam',
+    bluetooht: 'setup.hardware.bluetooth', fnot: 'appearance.font', fnots: 'appearance.font', volmue: 'setup.hardware.audio', batery: 'setup.hardware.power', 'colro picker': 'trigger.capture.color'
+  }
+  for (const query in spelled) {
+    assertEqual(ids(ranked, query)[0], spelled[query], `${query} finds ${spelled[query]}`)
+    assertDeepEqual(ids(ranked, query, { fuzzy: false }), [], `${query} finds nothing with fuzzy matching off`)
+  }
+  assert(!ids(ranked, 'isntall').some(id => id.startsWith('install.')), 'a slip in a submenu name does not list its rows')
+  const bt = ids(ranked, 'bt')
+  assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
+  for (const query of ['rbt', 'rebot', 'reboto', 'rebooot'])
+    assertEqual(ids(ranked, query)[0], 'system.reboot', `${query} prefers Reboot over a longer variant sharing its first word`)
+  assertEqual(ids(ranked, 'reboot bios')[0], 'system.firmware', 'naming the variant explicitly selects it')
+  assert(!ids(desk, 'obs').includes('system.firmware'), 'obs ignores scattered letters in Reboot to BIOS')
+  const code = withApps(app('code', 'Visual Studio Code'), app('duck', 'Duck Duck Go'), app('go', 'Duck Go'), app('steak', 'Steak'), app('vsc', 'Vsc'))
+  const literalCode = ids(code, 'vsc', { fuzzy: false })
+  assertDeepEqual(ids(code, 'vsc').slice(0, literalCode.length + 1), [...literalCode, 'apps.code'], 'initials find Visual Studio Code just after all literal matches')
+  assert(!ids(code, 'vsc', { fuzzy: false }).includes('apps.code'), 'initials count as a loose spelling')
+  const initials = withApps(app('code', 'Visual Studio Code'), app('vsc', 'VSCode Studio'), app('cool', 'Another Really Cool App'), app('area', 'Area'))
+  assertEqual(ids(initials, 'vsc')[0], 'apps.vsc', 'a literal app prefix beats the initials of another app')
+  assert(ids(initials, 'arca').includes('apps.area'), 'initials do not suppress a spelling correction')
+  const substring = withApps(app('cool', 'Another Really Cool App'), app('marca', 'Marca Editor'))
+  for (const uses of [undefined, { 'app:cool.desktop': 25 }])
+    assertDeepEqual(ids(substring, 'arca', { uses }).slice(0, 2), ['apps.marca', 'apps.cool'], 'a literal substring beats initials even after repeated launches')
+  assertEqual(ids(withApps(app('color', 'Color Constructor'), app('cc', 'Constructor Color')), 'constructor colxr')[0], 'apps.cc', 'a term can be a JavaScript property name')
+
+  // Every row found with loose spellings off comes first, in the same order.
+  for (const query of ['reboot bios', 'windows', 'monitors', 'steam steam', 'lock  screen', 'steam', 'duck duck go', 'date'])
+    assertDeepEqual(ids(code, query).slice(0, ids(code, query, { fuzzy: false }).length), ids(code, query, { fuzzy: false }), `${query} keeps literal matches ahead of loose ones`)
+  assertDeepEqual(ids(code, 'cursor  cursor'), ids(code, 'cursor'), 'a repeated term or space changes nothing')
+  assertDeepEqual([ids(code, 'steam'), ids(code, 'staek')].map(found => found.includes('apps.steak')), [false, true], 'a slip counts only when nothing matches literally')
+  assertEqual(ids(code, 'duck duck go')[0], 'apps.duck', 'a name that repeats a word is still found by it')
+  const repeated = withApps(app('go', 'Duck Go'), app('duck', 'Duck Duck Go'))
+  assertEqual(ids(repeated, 'duck duck go')[0], 'apps.duck', 'an exact repeated name beats a shorter name listed first')
+
+  // Usage picks between neighbours in one submenu, never between submenus.
+  const remover = { 'menu:remove.gaming.steam': 1, 'menu:remove.browser.chrome': 1 }
+  for (const [query, first] of [['stm', 'install.gaming.steam'], ['eam', 'install.gaming.steam'], ['chrm', 'install.browser.chromium']])
+    assertEqual(ids(rankBase, query, { uses: remover })[0], first, `one removal does not put Remove first for ${query}`)
+  assertEqual(ids(rankBase, 'chrm', { uses: { 'menu:install.browser.chrome': 1 } })[0], 'install.browser.chrome', 'usage picks between rows of one submenu')
+
+  // What search prepares is kept only while the menu is the same.
+  const renamed = { ...rankBase, items: { ...rankBase.items, setup: { ...rankBase.items.setup, label: 'Zyzzyva' } } }
+  assertDeepEqual([ids(rankBase, 'zyzzyva'), ids(renamed, 'zyzzyva'), ids(renamed, 'zyzzyav'), ids(rankBase, 'zyzzyav')], [[], ['setup'], ['setup'], []], 'a changed menu is searched afresh')
+  assertDeepEqual([ids(rankBase, 'frfx'), ids(withApps(app('firefox', 'Firefox')), 'frfx')[0]].map(String).map(found => found.includes('apps.firefox')), [false, true], 'a newly installed app is found at once')
+
+  // Seeded: whatever is used, and however much, usage moves only apps past
+  // apps, and a row matched letter by letter stays under every literal one.
+  let seed = 0x3e401234
+  const random = limit => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % limit
+  const names = ['obs', 'Obs Kit', 'Obsidian', 'My Obs', 'Obstacle Run', 'Jobs', 'Oxbxs', 'Orbits', 'Ö Bas']
+  const kinds = ['app', 'action', 'menu']
+  const bare = menu.mergeMenuSources(['learn', 'setup', 'setup.network', 'apps'].map(id => menu.normalizeItem(id, { label: 'Menu' })), [])
+  for (let run = 0; run < 1200; run++) {
+    const entries = names.map((label, i) => {
+      const kind = kinds[random(3)]
+      const fields = { label, action: kind === 'action' ? 'a' : '', provider: kind === 'menu' ? 'p' : '', important: random(2) === 1 }
+      return kind === 'app' ? app(`r${i}`, label) : menu.normalizeItem(['', 'learn.', 'setup.network.'][random(3)] + `r${i}`, fields)
+    })
+    for (let i = entries.length - 1; i > 0; i--) { const j = random(i + 1); [entries[i], entries[j]] = [entries[j], entries[i]] }
+    const source = menu.mergeMenuSources(Object.values(bare.items), entries)
+    const uses = {}
+    for (const entry of entries) if (random(2)) uses[entry.appId ? `app:${entry.appId}` : `menu:${entry.id}`] = 1 + random(40)
+    const cold = search(source, 'obs')
+    const warm = search(source, 'obs', { uses })
+    const literal = cold.map(row => /obs/i.test(row.label))
+    const kindsOf = rows => rows.map(row => row.kind === 'app' ? 'app' : row.itemId).join()
+    const strong = rows => rows.filter(row => /\bobs/i.test(row.label))
+    if (cold.length !== names.length || literal.lastIndexOf(true) > literal.indexOf(false) || kindsOf(strong(cold)) !== kindsOf(strong(warm))
+      || warm.some((row, i) => /obs/i.test(row.label) !== literal[i]))
+      fail('seeded searches keep literal matches first and menu rows in place', JSON.stringify({ run, uses, cold: cold.map(r => r.path), warm: warm.map(r => r.path) }))
+  }
+  pass('1200 seeded searches keep literal matches first and menu rows in place')
+}
 
 // Routing: htop ships `Keywords=system;...`, which app rows carry as aliases.
 // An installed app must never capture a menu route (SUPER+ESCAPE opens the
@@ -827,3 +968,32 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Only the paste budget depends on machine speed. Run the functional checks even
+# on machines where require_comparable_speed skips timing.
+require_comparable_speed "menu search budget"
+SEARCH_BUDGET_MS=$(( ${OMARCHY_MENU_SEARCH_BUDGET_MS:-100} * SPEED_PERCENT / 100 )) run_node_test <<'JS'
+const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
+const fuzzyMatch = requireFromRoot('shell/Commons/FuzzyMatch.js')
+const source = require('fs').readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
+const base = menu.mergeMenuSources(menu.parseMenuJsonc(source), [])
+const apps = Array.from({ length: 300 }, (_, i) => ({
+  id: `apps.bench${i}`, parent: 'apps', kind: 'app', label: `Application Number ${i} Workspace Editor`,
+  aliases: ['editor', 'workspace'], description: 'Open source productivity utility'
+}))
+const { items, itemOrder } = menu.mergeAppRows(base.items, base.itemOrder, apps)
+const budget = Number(process.env.SEARCH_BUDGET_MS)
+const pastes = [
+  'a'.repeat(256), 'e '.repeat(2048) + 'zzzz', 'e '.repeat(2048),
+  Array.from({ length: 2000 }, (_, i) => `e${i}`).join(' '), 'aeiou '.repeat(400), 'apnmwkedr'
+]
+for (const query of pastes) {
+  let elapsed = Infinity
+  for (let attempt = 0; attempt < 3 && elapsed >= budget; attempt++) {
+    const start = performance.now()
+    menu.searchRows(items, itemOrder, {}, {}, {}, 'root', query, { fuzzyMatch })
+    elapsed = Math.min(elapsed, performance.now() - start)
+  }
+  assert(elapsed < budget, `a pasted "${query.slice(0, 12)}" searches in under ${budget}ms (${elapsed.toFixed(1)}ms)`)
+}
+JS

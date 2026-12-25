@@ -147,12 +147,10 @@ Item {
   // read as a cut-off row rather than a bottom border.
   property int rowPeek: Math.round(baseRowHeight * 0.55)
   property int rowSpacing: Style.spacing.xs
-  property int dividerHeight: Style.space(17)
-  property bool searchDivider: false
   property int layoutSerial: 0
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
-  property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
+  property int visibleRowsHeight: rowListHeight(layoutSerial, filterText)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
     : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
@@ -237,33 +235,13 @@ Item {
     return totals[full - 1] + root.rowSpacing + peek
   }
 
-  function rowListHeight(_serial, _filter, _divider) {
-    var rows = root.displayRows
-    if (rows.length === 0) return root.baseRowHeight
-
-    var totals = []
-    var total = 0
-    var previousSection = ""
-
-    for (var i = 0; i < rows.length; i++) {
-      var row = rows[i]
-      if (i > 0) total += root.rowSpacing
-      if (row.section === "drilldown" && previousSection !== "drilldown") total += root.dividerHeight
-      total += root.rowHeightForDetail(row.itemId, row.detail)
-      previousSection = row.section
-      totals.push(total)
-    }
-
-    return foldedListHeight(totals, availableRowsHeight())
-  }
-
-  function dmenuRowListHeight(_serial, _filter) {
+  function rowListHeight(_serial, _filter) {
     if (root.mode === "input") return 0
     var rows = root.displayRows
     if (rows.length === 0) return root.baseRowHeight
 
     var available = availableRowsHeight()
-    if (root.dmenuMaxHeight > 0) available = Math.min(available, Style.space(root.dmenuMaxHeight))
+    if (root.dmenuActive && root.dmenuMaxHeight > 0) available = Math.min(available, Style.space(root.dmenuMaxHeight))
 
     var totals = []
     var total = 0
@@ -585,24 +563,8 @@ Item {
     }
   }
 
-  function depthFor(id) {
-    return MenuModel.depthFor(root.items, id)
-  }
-
-  function pathFor(id) {
-    return MenuModel.pathFor(root.items, id)
-  }
-
-  function parentPathFor(id) {
-    return MenuModel.parentPathFor(root.items, id)
-  }
-
   function isDescendantOf(id, ancestorId) {
     return MenuModel.isDescendantOf(root.items, id, ancestorId)
-  }
-
-  function childCount(id) {
-    return MenuModel.childCount(root.items, root.itemOrder, id)
   }
 
   // Guarded items are hidden when their `when:` evaluates false. Static
@@ -618,45 +580,25 @@ Item {
     return MenuModel.labelFor(entry, root.checkedResults, root.disabledResults)
   }
 
-  function searchableToken(value) {
-    return MenuModel.searchableToken(value)
+  function searchOptions() {
+    var options = root.appLibrary ? root.appLibrary.menuSearchOptions() : ({})
+    options.fuzzyMatch = FuzzyMatch
+    return options
   }
 
-  function leafIdFor(id) {
-    return MenuModel.leafIdFor(id)
-  }
+  function dmenuMatchScore(label, detail, query, terms) {
+    var foldedLabel = FuzzyMatch.foldDiacritics(label).toLowerCase()
+    if (foldedLabel === query) return 2
+    if (foldedLabel.indexOf(query) >= 0) return 1
 
-  function nameSearchText(entry) {
-    return MenuModel.nameSearchText(entry)
-  }
-
-  function termInSearchWords(term, text) {
-    return MenuModel.termInSearchWords(term, text)
-  }
-
-  function descriptionTextMatches(query, text) {
-    return MenuModel.descriptionTextMatches(query, text)
-  }
-
-  // Rows whose `disabled:` evaluated truthy stay listed but dimmed, and the
-  // cursor steps over them.
-  function isDisabled(entry) {
-    return MenuModel.isDisabled(root.disabledResults, entry)
-  }
-
-  // A disabled row earns its place in the submenu it belongs to, where the
-  // list around it is the point. Search is a list of what you can do, so it
-  // leaves them out.
-  function matchesQuery(entry, query, activeMenu) {
-    return MenuModel.matchesQuery(root.items, entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
-  }
-
-  function searchScore(entry, query) {
-    return MenuModel.searchScore(root.items, entry, query)
-  }
-
-  function displayRow(entry, detail, score, section) {
-    return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section)
+    // Each term can match either field. Keep loose matches below literal labels.
+    var total = 0
+    for (var i = 0; i < terms.length; i++) {
+      var score = Math.max(FuzzyMatch.fuzzyMatch(label, terms[i]), FuzzyMatch.fuzzyMatch(detail, terms[i]) / 2)
+      if (score < 0) return -1
+      total += score
+    }
+    return total / (1 + total)
   }
 
   function rowSelectable(index) {
@@ -692,7 +634,6 @@ Item {
 
   function rebuildDmenuDisplay() {
     displayModel.clear()
-    root.searchDivider = false
 
     if (root.mode === "input") {
       root.displayRows = []
@@ -701,15 +642,9 @@ Item {
     }
 
     var rows = []
-    if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
-      rows.push({
-        itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
-        appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
-        detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
-        action: "", provider: "", score: -1, section: ""
-      })
-    }
-    var query = root.filterText.trim().toLowerCase()
+    var query = FuzzyMatch.foldDiacritics(root.filterText.trim()).toLowerCase()
+    var fuzzy = query && root.searchOptions().fuzzy !== false
+    var terms = fuzzy ? FuzzyMatch.uniqueTerms(query) : []
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
       // "<glyph>\t<label>\t<subtext>". The glyph never comes back with the
@@ -719,8 +654,12 @@ Item {
       var icon = parts.length > 1 ? parts.shift() : ""
       var label = parts.shift() || ""
       var detail = parts.join("\t")
-      if (query && label.toLowerCase().indexOf(query) < 0
-          && detail.toLowerCase().indexOf(query) < 0) continue
+      var score = i
+      if (fuzzy) {
+        score = root.dmenuMatchScore(label, detail, query, terms)
+        if (score < 0) continue
+      } else if (query && FuzzyMatch.foldDiacritics(label).toLowerCase().indexOf(query) < 0
+          && FuzzyMatch.foldDiacritics(detail).toLowerCase().indexOf(query) < 0) continue
       rows.push({
         itemId: "dmenu." + i,
         disabled: false,
@@ -736,8 +675,20 @@ Item {
         childCount: 0,
         action: "",
         provider: "",
-        score: i,
-        section: ""
+        score: score
+      })
+    }
+    if (fuzzy) {
+      rows.sort(function(a, b) {
+        return b.score - a.score || Number(a.itemId.substring(6)) - Number(b.itemId.substring(6))
+      })
+    }
+    if (root.dmenuMultiple && root.dmenuOnChange.length === 0) {
+      rows.unshift({
+        itemId: "dmenu.apply", disabled: false, kind: "dmenu", icon: "", iconFont: "",
+        appIcon: "", appId: "", label: Commons.I18n.t("common.apply"), target: "",
+        detail: Commons.I18n.tn("menu.selectedCount", root.dmenuSelected.length).arg(Commons.I18n.formatNumber(root.dmenuSelected.length)), path: "", childCount: 0,
+        action: "", provider: "", score: -1
       })
     }
 
@@ -780,36 +731,10 @@ Item {
     root.activeMenu = active
     var rows = []
     var query = root.filterText.trim()
-    root.searchDivider = false
 
     if (query) {
-      var currentRows = []
-      var drilldownRows = []
-
-      for (var i = 0; i < root.itemOrder.length; i++) {
-        var entry = root.item(root.itemOrder[i])
-        if (!entry || entry.id === "root") continue
-        if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query, active)) continue
-
-        var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
-        var row = root.displayRow(entry, detail, root.searchScore(entry, query))
-        if (entry.parent === active) currentRows.push(row)
-        else drilldownRows.push(row)
-      }
-
-      var searchSort = function(a, b) {
-        if (a.score !== b.score) return a.score - b.score
-        return a.path.localeCompare(b.path)
-      }
-
-      currentRows.sort(searchSort)
-      drilldownRows.sort(searchSort)
-      root.searchDivider = currentRows.length > 0 && drilldownRows.length > 0
-      if (root.searchDivider) {
-        for (var d = 0; d < drilldownRows.length; d++) drilldownRows[d].section = "drilldown"
-      }
-      rows = currentRows.concat(drilldownRows)
+      rows = MenuModel.searchRows(root.items, root.itemOrder, root.whenResults, root.checkedResults, root.disabledResults,
+                                  active, query, root.searchOptions())
     } else {
       // A Alt stand-in shows in place of its row, never beside it.
       var altVariants = MenuModel.altVariantIds(root.items, root.itemOrder)
@@ -818,7 +743,7 @@ Item {
         if (!child || child.parent !== active) continue
         if (altVariants[child.id]) continue
         if (!root.isVisible(child)) continue
-        rows.push(root.displayRow(child, child.description, child.order))
+        rows.push(MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, child, child.description, child.order))
       }
 
       // DesktopEntries can reorder its values when an application starts.
@@ -1038,6 +963,7 @@ Item {
     applySerial = requestSerial
     opened = false
     filterText = ""
+    if (action && root.appLibrary) root.appLibrary.recordMenuUsage(id)
     root.runAction(action)
   }
 
@@ -1695,26 +1621,6 @@ Item {
               acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
               target: null
               onWheel: function(event) { Util.wheelScroll(resultList, event, root.rowHeightForDetail("") * 3) }
-            }
-
-            section.property: "section"
-            section.criteria: ViewSection.FullString
-            section.delegate: Item {
-              required property string section
-
-              width: ListView.view.width
-              height: section === "drilldown" ? root.dividerHeight : 0
-              visible: section === "drilldown"
-
-              Rectangle {
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(4)
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(4)
-                anchors.verticalCenter: parent.verticalCenter
-                height: Style.spacing.hairline
-                color: Util.alpha(root.foreground, 0.2)
-              }
             }
 
             delegate: BorderSurface {
