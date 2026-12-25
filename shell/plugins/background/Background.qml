@@ -170,7 +170,9 @@ Item {
     // The incoming frame gates the reveal, so its size is read first.
     requestNativeSize(path)
     requestNativeSize(fromPath || displayedBackground)
-    requestNativeSize(finalPath)
+    // A theme swap can replace the still at the same path. Probe it again
+    // without dropping the old size while the outgoing frame is loading.
+    requestNativeSize(finalPath, force)
     currentBackground = finalPath
     backgroundVersion += 1
     failedBackground = ""
@@ -283,8 +285,9 @@ Item {
     preparedBackgroundTimer.restart()
   }
 
-  function requestNativeSize(path) {
-    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || nativeSizes[path] !== undefined || sizeQueue.indexOf(path) !== -1) return
+  function requestNativeSize(path, refresh) {
+    if (!path || String(path).charAt(0) !== "/" || isVideo(path) || sizeQueue.indexOf(path) !== -1) return
+    if (!refresh && nativeSizes[path] !== undefined) return
     sizeQueue = sizeQueue.concat([path])
     probeNextSize()
   }
