@@ -74,7 +74,7 @@ PY
 pass 'default review selects unstaged changes without executing a text converter'
 cd ..
 for agent in kimi crush; do
-  rm -f "$CAPTURE"
+  rm -f "$CAPTURE" "$CAPTURE.unread"
   REVIEW_AGENT=$agent run >/dev/null 2>&1 || fail "$agent review window closes cleanly"
   [[ $(cat "$CAPTURE.unread") == "b" ]] || fail "$agent review window waits for a key press"
   [[ $(tr '\0' '\n' <"$CAPTURE" | head -n 1) == "--inline" ]] || fail "$agent review runs inside a window that waits"
