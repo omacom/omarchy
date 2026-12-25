@@ -75,6 +75,12 @@ done
 printf '{"items":{"system.about":{"action":"wrapped-about"}}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 [[ $(intent "about system") == "wrapped-about" ]] || fail "overrides wrapped in items apply"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+for pair in "lock screen=omarchy-system-lock" "lock the screen=omarchy-system-lock" "restore workspace=omarchy-ml-workspace restore"; do
+  [[ $(intent "${pair%%=*}") == "${pair#*=}" ]] || fail "the named row wins: ${pair%%=*}" "$(intent "${pair%%=*}")"
+done
+if [[ $(intent "install nonesuch" 2>/dev/null) == *install* ]]; then
+  fail "an unknown name does not fall through to another installer"
+fi
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"

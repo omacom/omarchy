@@ -11,17 +11,17 @@ busy() {
     [[ $OMARCHY_ML_GPU_BUSY == "1" ]]
     return
   fi
-  if omarchy-cmd-present nvidia-smi; then
-    # A suspended card has no compute process, and asking would wake it.
-    ! omarchy-hw-nvidia-suspended || return 1
-    local apps
+  local apps
+  # A suspended card has no compute process, and asking would wake it.
+  if omarchy-cmd-present nvidia-smi && ! omarchy-hw-nvidia-suspended; then
     apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
     # "No devices were found" goes to stdout too, so only a PID counts.
-    grep -qE '^[[:space:]]*[0-9]+[[:space:]]*$' <<<"$apps"
-    return
+    if grep -qE '^[[:space:]]*[0-9]+[[:space:]]*$' <<<"$apps"; then
+      return 0
+    fi
   fi
+  # A machine can have both kinds of card, so an idle NVIDIA one settles nothing.
   if omarchy-cmd-present rocm-smi; then
-    local apps
     apps=$(rocm-smi --showpids 2>/dev/null || true)
     # The table has a PID header even when idle, so only a numbered row counts.
     grep -qE '^[[:space:]]*[0-9]+[[:space:]]' <<<"$apps"

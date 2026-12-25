@@ -68,8 +68,10 @@ if [[ -n $store && $store != "$target" ]] && sudo test -d "$store"; then
   sudo cp -a -n -- "$store/." "$target/"
 fi
 if id ollama >/dev/null 2>&1; then
-  sudo chown -R ollama:ollama "$target"
-  sudo chmod 755 "$target"
+  # Hand over only Ollama's folders; other files in the store stay the user's.
+  sudo mkdir -p "$target/blobs" "$target/manifests"
+  sudo chown -R ollama:ollama "$target/blobs" "$target/manifests"
+  sudo setfacl -m u:ollama:rwx "$target"
   ancestor=$(dirname "$target")
   while [[ $ancestor != "/" && $ancestor != "." ]]; do
     sudo setfacl -m u:ollama:x "$ancestor"
