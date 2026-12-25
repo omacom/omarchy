@@ -90,6 +90,7 @@ Item {
   // What the last confirmed change applied; a failed change returns the checks here.
   property var dmenuSaved: []
   property string dmenuChangeKey: ""
+  readonly property bool layoutPicker: mode === "select" && dmenuChangeKey === "typing:keyboard" && dmenuOnChange.length > 0
   property var dmenuOnChange: []
   property string selectionFile: ""
   property string doneFile: ""
@@ -153,8 +154,9 @@ Item {
   readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
   property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
+  readonly property int footerHeight: layoutPicker ? layoutHint.implicitHeight + contentSpacing : 0
   property int cardHeight: root.dmenuActive
-    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
+    ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight + footerHeight), panel.height - Style.gapsOut * 2)
     : Math.min(contentMargin * 2 + headerHeight + contentSpacing + visibleRowsHeight, panel.height - Style.gapsOut * 2)
 
   function finishRequest(selection) {
@@ -212,7 +214,7 @@ Item {
   // derived from the card height, which this value feeds.
   function availableRowsHeight() {
     var top = panel.cardTop >= 0 ? panel.cardTop : Style.gapsOut
-    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing
+    var available = panel.height - top - Style.gapsOut - root.contentMargin * 2 - root.headerHeight - root.contentSpacing - root.footerHeight
     // The starting menu sets the ceiling along with the offset: drilling into
     // a longer submenu scrolls behind the fold instead of growing the card.
     if (panel.maxRowsHeight >= 0) available = Math.min(available, panel.maxRowsHeight)
@@ -927,7 +929,7 @@ Item {
     return true
   }
 
-  function activateIndex(index, fromPointer) {
+  function activateIndex(index, fromPointer, makeDefault) {
     if (root.deleteConfirmOpen) return
     if (root.dmenuActive) {
       if (root.mode === "input") {
@@ -950,7 +952,9 @@ Item {
           root.applyDmenuSelection(JSON.stringify(MenuModel.dmenuSelections(root.dmenuOptions, root.dmenuSelected)))
         } else {
           var value = MenuModel.dmenuValue(root.dmenuOptions[Number(picked.itemId.substring(6))])
-          var selected = MenuModel.toggleDmenuSelection(selectionProc.requestedSelection(), value)
+          var current = selectionProc.requestedSelection()
+          if (makeDefault && current[0] === value) return
+          var selected = makeDefault ? MenuModel.makeDefaultSelection(current, value) : MenuModel.toggleDmenuSelection(current, value)
           if (root.dmenuOnChange.length > 0) {
             selectionProc.enqueue(selected)
           } else {
@@ -1565,7 +1569,11 @@ Item {
             return
           }
 
-          if (event.key === Qt.Key_Delete) {
+          var enterPressed = event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+          if (root.layoutPicker && enterPressed && (event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
+            if (!event.isAutoRepeat) root.activateIndex(root.cursorActive ? root.selectedIndex : 0, null, true)
+            event.accepted = true
+          } else if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
@@ -1590,7 +1598,7 @@ Item {
           } else if (event.key === Qt.Key_PageDown) {
             root.select(6)
             event.accepted = true
-          } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || Util.readingKey(event) === Qt.Key_Right) {
+          } else if (enterPressed || Util.readingKey(event) === Qt.Key_Right) {
             if (root.dmenuActive) {
               if (root.mode === "input") root.applyDmenuSelection(root.filterText)
               else if (displayModel.count > 0) root.activateIndex(root.cursorActive ? root.selectedIndex : 0)
@@ -1848,7 +1856,7 @@ Item {
 
               Row {
                 id: trail
-                width: Style.space(14)
+                width: defaultLabel.visible ? defaultLabel.width : Style.space(14)
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 y: contentColumn.y + labelText.y + (labelText.height - height) / 2
@@ -1856,10 +1864,12 @@ Item {
 
                 Text {
                   textFormat: Text.PlainText
-                  visible: false
-                  text: row.childCount
+                  id: defaultLabel
+                  visible: root.layoutPicker && root.dmenuSelected.length > 0
+                    && root.dmenuSelected[0] === MenuModel.dmenuValue(root.dmenuOptions[Number(row.itemId.substring(6))])
+                  text: Commons.I18n.t("menu.defaultLayout")
                   color: root.foreground
-                  opacity: 0.45
+                  opacity: 0.8
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.body
                   anchors.verticalCenter: parent.verticalCenter
@@ -1978,9 +1988,18 @@ Item {
           }
         }
 
-        Item {
+        Text {
+          id: layoutHint
+          visible: root.layoutPicker
           width: parent.width
-          height: 0
+          horizontalAlignment: Text.AlignHCenter
+          wrapMode: Text.WordWrap
+          textFormat: Text.PlainText
+          text: Commons.I18n.t("menu.setDefaultLayout")
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          color: root.foreground
+          opacity: 0.7
         }
       }
     }

@@ -6,6 +6,8 @@ Keyboard layouts and input languages are picked from the Omarchy menu (`Super + 
 
 Pick the layouts you type with, such as English and French, under _Setup > Keyboard > Layouts_. The choices are the same ones the installer offered. With more than one, press `Super + I` to cycle through them and `Super + Shift + I` to go back, or use the keyboard indicator that appears on the right of the top bar.
 
+Highlight a layout and press `Ctrl + Enter` to make it the default at login. This also enables it if it was unchecked. For example, you can start typing in Russian and keep Portuguese for desktop shortcuts. If none of your layouts support Latin shortcuts, Omarchy adds English (US) for them.
+
 ## Tuning keyboard, mouse, and trackpad
 
 Hyprland lets you configure all your inputs in great detail. You can change the keyboard repeat to be supersonically fast or make the trackpad use natural scrolling. Here's an example of what to put under _Setup > Hardware > Input_:

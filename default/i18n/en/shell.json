@@ -443,6 +443,7 @@
   "media.playPause": "Play/pause",
   "media.previous": "Previous",
   "media.source": "Source",
+  "menu.defaultLayout": "Default",
   "menu.inputPrompt": "Input",
   "menu.nothingHere": "Nothing here yet",
   "menu.powerProfileBalanced": "balanced",
@@ -450,6 +451,7 @@
   "menu.powerProfilePowerSaver": "power-saver",
   "menu.screensaverTerminalEffects": "Terminal Effects",
   "menu.selectPrompt": "Select",
+  "menu.setDefaultLayout": "enter to toggle · ctrl+enter to set default",
   "menu.selectedCount": {
     "one": "%1 selected",
     "other": "%1 selected"

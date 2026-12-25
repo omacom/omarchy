@@ -4,6 +4,7 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -50,11 +51,48 @@ done <<<"$OMARCHY_KEYBOARD_LAYOUTS"''', "bash", str(setup.ROOT / "install/provis
   return catalog
 
 
+def layout_choices(layouts, variants):
+  variants = variants.split(",")
+  return [layout + (":" + variants[i] if i < len(variants) and variants[i] else "")
+          for i, layout in enumerate(layouts.split(","))]
+
+
 def keyboard_selection():
-  layouts = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_layout"]))["str"].split(",")
-  variants = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_variant"]))["str"].split(",")
-  return [layout + (":" + variants[index] if index < len(variants) and variants[index] else "")
-          for index, layout in enumerate(layouts)]
+  layouts = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_layout"]))["str"]
+  variants = json.loads(setup.run(["hyprctl", "-j", "getoption", "input:kb_variant"]))["str"]
+  return layout_choices(layouts, variants)
+
+
+def keyboard_path():
+  return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy/keyboard-layouts"
+
+
+def default_index(selected, saved):
+  # Ignore stale preferences when the user overrides the keymap in Hyprland.
+  default = saved.get("XKBDEFAULT")
+  if default not in selected:
+    return 0
+  if selected != layout_choices(saved.get("XKBLAYOUT", ""), saved.get("XKBVARIANT", "")):
+    return 0
+  return selected.index(default)
+
+
+def picker_selection():
+  selected = keyboard_selection()
+  index = default_index(selected, setup.values(setup.read(keyboard_path())))
+  return selected[index:] + selected[:index]
+
+
+def activate_layout(layouts, variants, index):
+  # Like the bar, leave keyboards with their own layout list alone. Hyprland
+  # reports an unquoted "none" for virtual keyboards without a keymap.
+  devices = setup.run(["hyprctl", "-j", "devices"])
+  devices = re.sub(r'("active_layout_index"\s*:\s*)none\b', r'\1null', devices)
+  for device in json.loads(devices)["keyboards"]:
+    if device["layout"] != layouts or device["variant"].rstrip(",") != variants.rstrip(","):
+      continue
+    if device.get("active_layout_index") not in (None, index):
+      setup.run(["hyprctl", "switchxkblayout", "--", device["name"], str(index)])
 
 
 def picker_rows(catalog, selected):
@@ -180,9 +218,14 @@ def keyboard_values(selected):
   if not selected:
     raise ValueError(localized("omarchy-i18n input.keyboardLayoutRequired"))
   parts = [value.split(":", 1) for value in selected]
-  # Preserve the installer's Latin-leading rule for desktop keybindings.
-  if setup.is_non_latin(parts[0][0], parts[0][1] if len(parts[0]) > 1 else ""):
-    parts = [["us"]] + [part for part in parts if part != ["us"]]
+  # Hyprland resolves shortcuts against group zero. Rotate the cycle to a
+  # usable group without changing the order in which the user switches.
+  for index, part in enumerate(parts):
+    if not setup.is_non_latin(*part):
+      parts = parts[index:] + parts[:index]
+      break
+  else:
+    parts.insert(0, ["us"])
   layouts = ",".join(part[0] for part in parts)
   variants = ",".join(part[1] if len(part) > 1 else "" for part in parts)
   return layouts, variants
@@ -190,20 +233,24 @@ def keyboard_values(selected):
 
 def save_keyboard(selected):
   layouts, variants = keyboard_values(selected)
-  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
-  path = config_home / "omarchy/keyboard-layouts"
+  expected = layout_choices(layouts, variants)
+  index = expected.index(selected[0])
+  path = keyboard_path()
   original = setup.read(path) if path.exists() else None
+  saved = setup.values(original or "")
+  previous = saved.get("XKBDEFAULT") or xkb_choice(saved.get("XKBLAYOUT", ""), saved.get("XKBVARIANT", ""))
   group, old_layout, before = setup.live_group()
   group_changed = False
   previous_errors = setup.run(["hyprctl", "configerrors"])
   try:
-    setup.atomic_write(path, f"XKBLAYOUT={layouts}\nXKBVARIANT={variants}\n")
+    preferences = f"XKBLAYOUT={layouts}\nXKBVARIANT={variants}\n"
+    if index:
+      preferences += f"XKBDEFAULT={selected[0]}\n"
+    setup.atomic_write(path, preferences)
     setup.run(["hyprctl", "reload"])
     errors = setup.run(["hyprctl", "configerrors"])
     if errors and errors != previous_errors:
       raise RuntimeError(errors)
-    expected = [layout + (":" + variant if variant else "")
-                for layout, variant in zip(layouts.split(","), variants.split(","))]
     if keyboard_selection() != expected:
       raise RuntimeError(localized("omarchy-i18n input.keyboardLayoutOverride"))
     first_layout = layouts.split(",")[0]
@@ -222,6 +269,9 @@ def save_keyboard(selected):
     setup.live_set(group, group_layout, after)
     if setup.live_group() != (group, group_layout, after):
       raise RuntimeError("Fcitx did not retain the keyboard selection")
+    # Hyprland can keep the old numeric index even when its layout changed.
+    if len(expected) > 1 and (index or previous != selected[0]):
+      activate_layout(layouts, variants, index)
   except BaseException:
     if original is None:
       path.resolve().unlink(missing_ok=True)
@@ -236,7 +286,7 @@ def save_keyboard(selected):
 
 
 def configure_keyboard():
-  current = keyboard_selection()
+  current = picker_selection()
   catalog = keyboard_catalog()
   choose("Keyboard Layouts", catalog, current, "keyboard")
 
@@ -252,11 +302,17 @@ def apply_selection(kind, context, values):
     save_inputs(selected, context.get("overrides"))
   else:
     save_keyboard(selected)
-    selected = keyboard_selection()
+    selected = picker_selection()
   print(json.dumps([rows[key][1:] for key in selected]))
 
 
 def main():
+  if sys.argv[1:] == ["restore-keyboard"]:
+    saved = setup.values(setup.read(keyboard_path()))
+    index = default_index(keyboard_selection(), saved)
+    if index:
+      activate_layout(saved["XKBLAYOUT"], saved.get("XKBVARIANT", ""), index)
+    return
   if sys.argv[1:2] == ["seed-language"] and len(sys.argv) == 3:
     seed_language(sys.argv[2])
     return
