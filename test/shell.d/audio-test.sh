@@ -13,6 +13,16 @@ assert(!audio.isPlaybackStream({ isStream: false, isSink: true }), 'audio reject
 assert(audio.isAudioSource({ audio: {} }), 'audio detects nodes with audio as sources')
 assert(audio.isAudioSource({ type: 'Audio/Source' }), 'audio detects typed source nodes')
 
+// WirePlumber's BlueZ HFP microphone is a loopback Audio/Source stream with
+// bluez5.loopback set. It is the headset's input even though Quickshell marks
+// it as a stream, so it must stay a source candidate.
+const bluetoothLoopback = { ready: true, type: 'Audio/Source', isStream: true, properties: { 'bluez5.loopback': true } }
+assert(audio.isBluetoothLoopbackSource(bluetoothLoopback), 'audio detects a Bluetooth loopback source')
+assert(audio.isBluetoothLoopbackSource({ ready: true, type: 'Audio/Source', properties: { 'bluez5.loopback': 'true' } }), 'audio reads the string bluez5.loopback property')
+assert(!audio.isBluetoothLoopbackSource({ ready: true, type: 'Stream/Input/Audio/Internal', properties: { 'bluez5.loopback': true } }), 'audio ignores a Bluetooth filter capture stream')
+assert(audio.isSourceCandidate(bluetoothLoopback, {}), 'audio keeps a Bluetooth loopback source as an input candidate')
+assert(!audio.isSourceCandidate({ type: 'Audio/Source', isStream: true }, {}), 'audio still skips an ordinary stream source')
+
 // A destroyed PwNode stays truthy but reads back no id, which is the shape the
 // third entry stands in for: it must not reach a Repeater row. The first carries
 // an object like a live node's audio, so a row that is the node itself fails here.
