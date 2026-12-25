@@ -592,6 +592,7 @@
   "update.authExpired": "Sudo authorization expired during the update; re-authentication is required to continue.",
   "update.authExpiredTitle": "Update needs your password",
   "update.authExpiredBody": "Sudo authorization expired during the update. Return to the update terminal to continue.",
+  "snapshot.listFailed": "Could not list Snapper configs.",
   "snapshot.noConfigs": "No Snapper configs found, so no snapshot was created.",
   "snapshot.configure": "Configure Snapper with: %1",
   "snapshot.create": "Create system snapshot",
