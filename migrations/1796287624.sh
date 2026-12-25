@@ -28,5 +28,32 @@ fi
 # Both packages conflict with xpadneo-dkms, so --ask 4 swaps it out in the same transaction and a driver stays installed.
 sudo pacman -S --noconfirm --needed --ask 4 linux-omarchy-xpadneo xpadneo
 
+# kernel-modules-hook restores removed DKMS modules for the running kernel during
+# a same-version kernel transaction; DKMS then leaves them in updates/dkms/,
+# shadowing extramodules/. Clean unowned leftovers before loading the module.
+if ! omarchy-pkg-present xpadneo-dkms && omarchy-pkg-present linux-omarchy-xpadneo; then
+  for pkgbase in /usr/lib/modules/*/pkgbase; do
+    [[ -f $pkgbase ]] || continue
+    dir=${pkgbase%/pkgbase}
+    owner_pkg=$(pacman -Qoq -- "$dir/modules.builtin" 2>/dev/null) || continue
+    [[ $owner_pkg == "linux-omarchy" ]] || continue
+    kver=${dir##*/}
+    dkms_out=""
+    if command -v dkms >/dev/null 2>&1; then
+      dkms_out=$(dkms status -m hid-xpadneo -k "$kver" 2>/dev/null) || dkms_out=active
+    fi
+    if [[ -z $dkms_out ]]; then
+      for file in "$dir/updates/dkms/hid-xpadneo.ko"{,.zst,.xz,.gz}; do
+        if [[ -f $file && ! -L $file ]] &&
+          ! owner=$(LC_ALL=C pacman -Qoq -- "$file" 2>&1) &&
+          [[ $owner == "error: No package owns $file" ]]; then
+          sudo rm -f -- "$file"
+        fi
+      done
+    fi
+    sudo depmod "$kver"
+  done
+fi
+
 # Loads the signed module now where Secure Boot refused the DKMS one; after a kernel update it waits for the reboot.
 sudo modprobe hid_xpadneo 2>/dev/null || true
