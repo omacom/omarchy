@@ -22,13 +22,17 @@ cat >"$mock_bin/omarchy-hw-aarch64-n1x" <<'SH'
 #!/bin/bash
 exit 0
 SH
+cat >"$mock_bin/omarchy-boot-backend" <<'SH'
+#!/bin/bash
+echo "${backend:-limine}"
+SH
 cat >"$mock_bin/omarchy-boot-rebuild" <<'SH'
 #!/bin/bash
 [[ ! -e $OMARCHY_HP_8F22_OVERRIDE_DIR/dsdt_hp_8f22.aml ]] || exit 1
 echo rebuild >> "$OMARCHY_HP_8F22_OVERRIDE_DIR/rebuilds"
 exit "${rebuild_status:-0}"
 SH
-chmod +x "$mock_bin/omarchy-hw-aarch64-n1x" "$mock_bin/omarchy-boot-rebuild"
+chmod +x "$mock_bin"/omarchy-*
 
 dmi_dir="$test_tmp/dmi"
 override_dir="$test_tmp/acpi_override"
@@ -119,13 +123,31 @@ pass "matching 8F22 F.06 patches, bumps the revision and fixes the checksum"
 # 4. Running again on the already-patched table leaves both files untouched.
 before_aml=$(sha256sum "$override_dir/dsdt_hp_8f22.aml")
 before_conf=$(sha256sum "$mkinitcpio_dir/zz-omarchy-hp-8f22-acpi.conf")
-write_synthetic_dsdt 0x0107200A 1
+cp "$override_dir/dsdt_hp_8f22.aml" "$dsdt_path"
 run_leaf
 [[ $(sha256sum "$override_dir/dsdt_hp_8f22.aml") == "$before_aml" ]] || fail "re-run must not rewrite the override"
 [[ $(sha256sum "$mkinitcpio_dir/zz-omarchy-hp-8f22-acpi.conf") == "$before_conf" ]] || fail "re-run must not rewrite the drop-in"
 pass "already-patched table is left untouched"
 
+rm "$mkinitcpio_dir/zz-omarchy-hp-8f22-acpi.conf"
+run_leaf
+[[ $(sha256sum "$mkinitcpio_dir/zz-omarchy-hp-8f22-acpi.conf") == "$before_conf" ]] || fail "missing drop-in must be restored"
+rm "$override_dir/dsdt_hp_8f22.aml"
+run_leaf
+cmp "$dsdt_path" "$override_dir/dsdt_hp_8f22.aml" || fail "missing override must be restored"
+pass "an already-patched boot repairs incomplete staging"
+
 # 5. A BIOS version other than F.06 removes a previous override.
+set_dmi HP 8F22 F.07
+if backend=none run_leaf 2>/dev/null; then
+  fail "cleanup needs a managed boot image to rebuild"
+fi
+[[ -f $override_dir/dsdt_hp_8f22.aml.disabled && ! -e $override_dir/rebuilds ]] || fail "no backend must preserve cleanup for retry"
+set_dmi HP 8F22 F.06
+run_leaf
+cmp "$dsdt_path" "$override_dir/dsdt_hp_8f22.aml" || fail "rollback must restore the table still in the boot image"
+pass "an interrupted cleanup survives a rollback to F.06"
+
 set_dmi HP 8F22 F.07
 write_synthetic_dsdt 0x0107200A 0
 if rebuild_status=1 run_leaf; then
