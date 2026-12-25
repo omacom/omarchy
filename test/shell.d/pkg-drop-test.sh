@@ -83,8 +83,11 @@ else
   pass "a program ahead of the system's in PATH never runs as root"
 
   rc=0
-  PATH="$test_tmp/dialog-bin:$PATH" WAYLAND_DISPLAY=test "$ROOT/bin/omarchy-sudo-prompt" omarchy-i18n-lookalike 2>/dev/null || rc=$?
-  [[ $rc == 127 ]] || fail "only a system command is run as root by name" "exit $rc"
+  printf '#!/bin/bash\n' >"$test_tmp/dialog-bin/only-in-path"
+  chmod +x "$test_tmp/dialog-bin/only-in-path"
+  rm -f "$test_tmp/asked"
+  PATH="$test_tmp/dialog-bin:$PATH" WAYLAND_DISPLAY=test XDG_RUNTIME_DIR="$test_tmp" "$ROOT/bin/omarchy-sudo-prompt" only-in-path 2>/dev/null || rc=$?
+  [[ $rc == 127 && ! -e $test_tmp/asked ]] || fail "only a system command is run as root by name" "exit $rc"
   pass "only a system command is run as root by name"
 
   mkdir -p "$test_tmp/home/.config/1Password"
