@@ -286,7 +286,9 @@ cat >"$stub/omarchy-notification-send" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >"$NOTIFY_LOG"
 SH
-chmod +x "$stub/omarchy-theme-bg-set" "$stub/omarchy-notification-send"
+# Keep the live session's selected background out of these cases.
+printf '#!/bin/bash\nexit 1\n' >"$stub/omarchy-shell"
+chmod +x "$stub/omarchy-theme-bg-set" "$stub/omarchy-notification-send" "$stub/omarchy-shell"
 
 HOME="$home" PATH="$stub:$PATH" BG_SET_LOG="$tmpdir/set" \
   "$BASH" "$ROOT/bin/omarchy-theme-bg-prev"
