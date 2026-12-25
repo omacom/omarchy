@@ -20,4 +20,5 @@
 # omarchy:subcommand=quit — Close the agent's browser
 # omarchy:examples=omarchy agent browser open example.com | omarchy agent browser press 'More information' | omarchy agent browser press Search --text 'night light' --enter | omarchy agent browser controls --find price | omarchy agent browser read | omarchy agent browser screenshot --full
 
-PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m omarchy_computer.browser "$@"
+# python-gobject is installed for the system Python only, and mise can put another python3 first in PATH.
+PYTHONPATH="$OMARCHY_PATH/default/computer${PYTHONPATH:+:$PYTHONPATH}" exec /usr/bin/python3 -m omarchy_computer.browser "$@"
