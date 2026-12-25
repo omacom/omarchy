@@ -68,7 +68,8 @@ USAGE
 }
 
 active_class() {
-  hyprctl activewindow -j 2>/dev/null | jq -er '.class | strings | select(length > 0)' 2>/dev/null
+  # Hyprland answers {} when nothing is focused; anything else without a class stays unknown.
+  hyprctl activewindow -j 2>/dev/null | jq -er 'if . == {} then "" else .class | strings | select(length > 0) end' 2>/dev/null
 }
 
 refuse_near_secrets() {

@@ -29,7 +29,7 @@ for arg in "$@"; do
   prev=$arg
 done
 printf '%s\n' "$payload" >"$HOME/request-payload"
-if [[ ${EYES_TEST_BLOCK:-0} == "1" ]]; then exec sleep 60; fi
+if [[ ${EYES_TEST_BLOCK:-0} == "1" ]]; then echo "$$" >"$HOME/child-pid"; exec sleep 60; fi
 if [[ -n ${EYES_TEST_COORDS:-} ]]; then
   jq -n --arg response "$EYES_TEST_COORDS" '{response:$response}'
   exit 0
@@ -47,6 +47,7 @@ SH
 cat >"$eyes_bin/hyprctl" << 'SH'
 #!/bin/bash
 if [[ ${EYES_LOOKUP_FAIL:-0} == "1" ]]; then exit 1; fi
+if [[ ${EYES_NO_WINDOW:-0} == "1" ]]; then printf '{}\n'; exit 0; fi
 class=${EYES_TEST_CLASS:-code}
 if [[ -e $HOME/private-window ]]; then class=org.1password; fi
 printf '{"class":"%s"}\n' "$class"
@@ -64,6 +65,7 @@ SH
 cat >"$eyes_bin/slurp" <<'SH'
 #!/bin/bash
 if [[ ${EYES_TEST_BLOCK_SELECTION:-0} == "1" ]]; then
+  echo "$$" >"$HOME/child-pid"
   touch "$HOME/selection-started"
   exec sleep 60
 fi
@@ -91,6 +93,9 @@ eyes_out=$(eyes_run locate "the export button")
 [[ $eyes_out == *"62% across, 31% down"* ]] || fail "eyes locates an element as a screen position" "$eyes_out"
 eyes_out=$(eyes_run describe --copy)
 grep -q "error dialog" "$eyes_home/clipboard.txt" || fail "eyes copies its answer on request"
+
+eyes_out=$(EYES_NO_WINDOW=1 eyes_run describe) || fail "eyes describes an empty workspace"
+[[ $eyes_out == "A code editor with an error dialog." ]] || fail "eyes describes an empty workspace" "$eyes_out"
 
 # Near a password manager, eyes stays shut and never calls the model.
 : >"$eyes_home/curl.log"
@@ -133,7 +138,7 @@ rm -f "$eyes_home/private-window"
 pass "eyes rechecks privacy before capture and send, failing closed"
 
 for stage in model selection; do
-  rm -f "$eyes_home/request-payload" "$eyes_home/selection-started"
+  rm -f "$eyes_home/request-payload" "$eyes_home/selection-started" "$eyes_home/child-pid"
   if [[ $stage == "model" ]]; then setting=EYES_TEST_BLOCK; marker="$eyes_home/request-payload";
   else setting=EYES_TEST_BLOCK_SELECTION; marker="$eyes_home/selection-started"; fi
   env "$setting=1" HOME="$eyes_home" TMPDIR="$eyes_home" OMARCHY_PATH="$ROOT" PATH="$eyes_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-eyes" --region >"$eyes_home/blocked" 2>&1 &
@@ -143,9 +148,14 @@ for stage in model selection; do
     sleep 0.01
   done
   [[ -e $marker ]] || fail "the $stage operation did not start"
+  for (( attempt=0; attempt<300; attempt++ )); do
+    [[ -s $eyes_home/child-pid ]] && break
+    sleep 0.01
+  done
   kill -TERM "$eyes_pid"
   wait "$eyes_pid" 2>/dev/null || true
   [[ -z $(find "$eyes_home" -mindepth 1 -maxdepth 1 -type d -name 'tmp.*' -print) ]] || fail "termination during $stage must delete screenshots and payloads"
   if kill -0 "$(cat "$eyes_home/freeze-pid")" 2>/dev/null; then fail "termination during $stage must stop the screen freeze"; fi
+  if kill -0 "$(cat "$eyes_home/child-pid")" 2>/dev/null; then fail "termination during $stage must stop the blocked child"; fi
 done
 pass "signal cleanup removes private files and stops child processes"
