@@ -225,6 +225,7 @@
   "install.starting": "Getting ready",
   "install.downloading": "Downloading",
   "install.downloadingSize": "Downloading %1 %2",
+  "install.downloadingSpeed": "Downloading %1 %2 at %3 MB/s",
   "install.ready": "%1 is ready",
   "install.failed": "%1 didn't install",
   "install.retry": "Try again",
