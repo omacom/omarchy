@@ -76,9 +76,11 @@ inxi
 networkmanager
 jq
 kernel-modules-hook
+kimageformats
 kmscon
 lazygit
 less
+libheif
 libsecret
 libvips
 libyaml
