@@ -76,7 +76,7 @@ Para entrar por un solo arranque, cuando el escritorio está roto:
 
 Para quedarte en Tiny hasta que digas lo contrario:
 
-1. Abre el menú System (`Super + Escape`), mantén pulsado `Ctrl`, y _Reboot_ se convierte en _Reboot into Tiny_. O ejecuta `omarchy system tiny on`.
+1. Abre el menú Sistema (`Super + Escape`), mantén pulsado `Ctrl`, y _Reiniciar_ se convierte en _Reiniciar en Tiny_. O ejecuta `omarchy system tiny on`.
 2. Para volver, ejecuta `omarchy system tiny off`, que reinicia al escritorio completo.
 
 `omarchy system tiny status` te dice en cuál estás y cuál será el próximo arranque.

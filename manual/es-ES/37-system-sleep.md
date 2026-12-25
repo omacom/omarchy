@@ -24,7 +24,7 @@ En una máquina con muy poca memoria, o en una que deba dedicar todo lo que tien
 
 ### Alternar la suspensión
 
-La suspensión está en el menú del sistema, en _System_ en el menú de Omarchy o con `Super + Esc`. Cerrar la tapa de un portátil cuando funciona con batería también la suspende (consulta [monitores](34-monitors.md#extending-and-mirroring-laptop-displays) para ver qué hace la tapa cuando estás conectado).
+La suspensión está en el menú del sistema, en _Sistema_ en el menú de Omarchy o con `Super + Esc`. Cerrar la tapa de un portátil cuando funciona con batería también la suspende (consulta [monitores](34-monitors.md#extending-and-mirroring-laptop-displays) para ver qué hace la tapa cuando estás conectado).
 
 Si la suspensión no funciona de forma consistente en tu máquina, ejecuta `omarchy toggle suspend` en la terminal para ocultar la opción del menú del sistema. El mismo comando la vuelve a mostrar.
 
@@ -34,7 +34,7 @@ La hibernación no se configura hasta que tú la pides:
 
 1. Asegúrate de tener espacio en disco. La hibernación crea un volumen `/swap` en tu unidad de arranque del tamaño de tu RAM, así que en una máquina de 32GB siempre necesitarás 32GB+ libres para eso.
 2. Ejecuta `omarchy hibernation setup` en la terminal.
-3. Busca la opción de hibernar en el menú del sistema (_System_ o `Super + Esc`) y comprueba si funciona de forma consistente en tu sistema.
+3. Busca la opción de hibernar en el menú del sistema (_Sistema_ o `Super + Esc`) y comprueba si funciona de forma consistente en tu sistema.
 
 Si no funciona, elimínala de nuevo con `omarchy hibernation remove`.
 

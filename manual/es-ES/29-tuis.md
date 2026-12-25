@@ -30,7 +30,7 @@ Omarchy lo ha integrado como _Sistema > Acerca de_ en el menú de Omarchy (`Supe
 
 ## Cliamp
 
-[Cliamp](https://www.cliamp.stream/) es un reproductor de música retro para la terminal inspirado en Winamp 2.x, completo con estaciones de radio integradas para ritmos lo-fi. Inícialo con `Super + Shift + Alt + M`, o desde el menú de Omarchy en _Apps_. Pulsa `?` para ver la lista completa de teclas.
+[Cliamp](https://www.cliamp.stream/) es un reproductor de música retro para la terminal inspirado en Winamp 2.x, completo con estaciones de radio integradas para ritmos lo-fi. Inícialo con `Super + Shift + Alt + M`, o desde el menú de Omarchy en _Aplicaciones_. Pulsa `?` para ver la lista completa de teclas.
 
 ## ¿Qué pasa con Wi-Fi y Bluetooth?
 

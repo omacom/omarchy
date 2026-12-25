@@ -41,8 +41,8 @@ Gente de Windows: su historial del portapapeles con Win + V vive en `Super + Ctr
 | Impresoras y escáneres | _Print Settings_ en la cuadrícula de aplicaciones (`Super + Alt + Space`). Consulta [¿cómo añado una impresora?](51-faq.md#how-do-i-add-a-printer) |
 | Centro de notificaciones | Historial de notificaciones en `Super + Shift + Alt + ,` |
 | Time Machine (para el sistema) | [instantáneas del sistema](48-system-snapshots.md) automáticas en cada actualización |
-| App Store / descargar un instalador | _Install_ en el menú, o `omarchy pkg add`. Consulta [otros paquetes](17-other-packages.md) |
-| Configuración del sistema / Panel de control | _Setup_ en el menú, que edita archivos de configuración sin formato. Consulta [dotfiles](44-dotfiles.md) |
+| App Store / descargar un instalador | _Instalar_ en el menú, o `omarchy pkg add`. Consulta [otros paquetes](17-other-packages.md) |
+| Configuración del sistema / Panel de control | _Configurar_ en el menú, que edita archivos de configuración sin formato. Consulta [dotfiles](44-dotfiles.md) |
 | Finder / Explorador de archivos | Files, en `Super + Shift + F`. Consulta [aplicaciones de escritorio](20-guis.md#files) |
 | Safari / Edge | Google Chrome en `Super + Shift + Return`; elige otro en _Configurar > Predeterminados > Navegador_. Consulta [navegadores](18-browsers.md) |
 | Vista Previa / Fotos | Omaview para imágenes, vídeo y música, Document Viewer para PDFs. Consulta [aplicaciones de escritorio](20-guis.md#omaview) |
@@ -50,7 +50,7 @@ Gente de Windows: su historial del portapapeles con Win + V vive en `Super + Ctr
 
 ### Algunas cosas sí son diferentes de verdad
 
-Muchos ajustes viven en archivos de texto que editas, no en paneles por los que haces clic. Suena primitivo hasta que te das cuenta de que significa que cada ajuste se puede ver, copiar a tu siguiente máquina y poner bajo control de versiones. El menú _Configuración_ te lleva directo al archivo correcto y reinicia lo que haya que reiniciar cuando terminas.
+Muchos ajustes viven en archivos de texto que editas, no en paneles por los que haces clic. Suena primitivo hasta que te das cuenta de que significa que cada ajuste se puede ver, copiar a tu siguiente máquina y poner bajo control de versiones. El menú _Configurar_ te lleva directo al archivo correcto y reinicia lo que haya que reiniciar cuando terminas.
 
 Las actualizaciones llegan con un solo comando, _Actualizar > Omarchy_, que actualiza Omarchy mismo y todos los paquetes del sistema, y antes crea una instantánea. Nada de actualizadores por aplicación molestándote al azar. Consulta [actualizaciones](47-updates.md).
 

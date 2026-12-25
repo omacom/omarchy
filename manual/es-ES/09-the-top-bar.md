@@ -147,7 +147,7 @@ El centro de la barra es una caja: lo que sea que esté en ella permanece centra
 
 Un componente que quieres cerca pero no siempre a la vista puede ir en el cajón de la bandeja: arrástralo a la bandeja y el cajón se abre para recibirlo. Se coloca ahí después de los iconos de las aplicaciones, y aparece siempre que se abre el cajón y mantiene su cajón abierto mientras su panel está abierto. Arrástralo de vuelta a la barra para devolverlo.
 
-Si prefieres elegir desde un menú, _Apariencia > Barra de menú_ tiene la posición, y _Fondo de la barra_ elige cómo se dibuja la barra: _Barra opaca_, _Barra cristalina_ (translúcida, con lo que hay detrás desenfocado) o _Barra transparente_.
+Si prefieres elegir desde un menú, _Apariencia > Barra de menú_ tiene la posición, y _Fondo de barra_ elige cómo se dibuja la barra: _Barra opaca_, _Barra cristalina_ (translúcida, con lo que hay detrás desenfocado) o _Barra transparente_.
 
 Todo esto también se puede hacer con comandos, que es lo que quieres para una configuración de [dotfiles](44-dotfiles.md):
 

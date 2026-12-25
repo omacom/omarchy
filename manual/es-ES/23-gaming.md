@@ -110,8 +110,8 @@ También puedes convertir una máquina Omarchy en el host ejecutando `omarchy in
 
 Algunas portátiles gamer, como la ASUS ROG Zephyrus G14, tienen tanto una GPU integrada que consume poca energía como una dedicada para juegos. En esas, el menú de Omarchy tiene un interruptor en _Activar > Hardware_ (`Super + Ctrl + H`):
 
-- _Switch to iGPU_ usa solo la GPU integrada y mantiene apagada la dedicada. Esa es la opción para ahorrar batería.
-- _Switch to dGPU_ vuelve al modo híbrido, donde la GPU dedicada está disponible para juegos.
+- _Cambiar a iGPU_ usa solo la GPU integrada y mantiene apagada la dedicada. Esa es la opción para ahorrar batería.
+- _Cambiar a dGPU_ vuelve al modo híbrido, donde la GPU dedicada está disponible para juegos.
 
 Solo se muestra la opción en la que no estás. Al elegirla te pide confirmación y luego reinicia, ya que el cambio solo surte efecto con un arranque nuevo. La primera vez, también instala la herramienta `supergfxctl` que hace el cambio.
 

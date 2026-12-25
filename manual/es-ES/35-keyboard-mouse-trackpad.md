@@ -113,7 +113,7 @@ Al instalar, selecciona japonés, coreano, chino (simplificado, Pinyin), Taiwán
 | Taiwán (Zhuyin) | Chewing, en su disposición Zhuyin estándar |
 | Hong Kong (Cangjie) | Cangjie, con formas de caracteres de Hong Kong |
 
-Después de la instalación, añade o quita métodos de entrada en _Configurar > Teclado > Métodos de entrada_. Al igual que _Keyboard Inputs_, el selector se abre dentro del menú de Omarchy con tus selecciones actuales marcadas. Haz clic o pulsa `Enter` para activar o desactivar una opción, y cada cambio se aplica de inmediato. Al deseleccionar un método de entrada, se quita del ciclo sin desinstalarlo, y el diseño de teclado sigue disponible.
+Después de la instalación, añade o quita métodos de entrada en _Configurar > Teclado > Métodos de entrada_. Al igual que _Entradas de teclado_, el selector se abre dentro del menú de Omarchy con tus selecciones actuales marcadas. Haz clic o pulsa `Enter` para activar o desactivar una opción, y cada cambio se aplica de inmediato. Al deseleccionar un método de entrada, se quita del ciclo sin desinstalarlo, y el diseño de teclado sigue disponible.
 
 Seleccionar un idioma de entrada no cambia el idioma del escritorio. Al revés, elegir japonés, coreano o chino en _Configurar > Región > Idioma_ añade su método de entrada cuando aún no tienes ninguno.
 
@@ -142,7 +142,7 @@ Para elegir entre las opciones de caracteres japoneses, cambia a japonés, escri
 - Las teclas de Hangul, Zhuyin y Cangjie se mantienen en sus posiciones estándar incluso cuando escribes letras latinas con Dvorak, Colemak o AZERTY. Si las tuyas no lo hacen, porque añadiste Hangul o Chewing en una versión anterior de Omarchy, deselecciónalo y vuelve a seleccionarlo en _Configurar > Teclado > Métodos de entrada_ para mover sus teclas ahí. Omarchy deja en paz un motor con el que ya escribes.
 - `Ctrl + Space` sigue disponible para Tmux y Herdr, y `Shift + CapsLock` sigue siendo la tecla de composición.
 - `Super + I` funciona junto con cualquier tecla de cambio de Fcitx que ya uses, y tus teclas de cambio personalizadas se conservan. Puedes reemplazar el atajo en _Configurar > Teclado > Atajos de teclado_.
-- Quick, Boshiamy y Array vienen en el mismo paquete que Cangjie y aparecen en el selector de _Input Methods_.
+- Quick, Boshiamy y Array vienen en el mismo paquete que Cangjie y aparecen en el selector de _Métodos de entrada_.
 - Tanto los métodos de entrada como la tecla de composición se ejecutan sobre el servicio [Fcitx5](https://fcitx-im.org/) que ya se ejecuta en cada sesión. Para diseños o teclas de motor alternativos, instala su herramienta de configuración con `omarchy pkg add fcitx5-configtool` y ejecútala desde una terminal.
 
 ### Desde la terminal

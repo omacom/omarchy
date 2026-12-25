@@ -72,7 +72,7 @@ El firewall está activado de forma predeterminada y bloquea todo el tráfico en
 
 Dos cosas más están bloqueadas que quizá esperarías que estuvieran abiertas:
 
-- **SSH está desactivado** hasta que lo actives mediante _Configurar > Seguridad > SSH > Permitir accesos SSH_, que autoriza tu llave SSH, desactiva los inicios de sesión con contraseña y solo entonces abre el puerto 22 (con límite de velocidad contra fuerza bruta). _Stop SSH Logins_ en el mismo menú lo desactiva otra vez.
+- **SSH está desactivado** hasta que lo actives mediante _Configurar > Seguridad > SSH > Permitir accesos SSH_, que autoriza tu llave SSH, desactiva los inicios de sesión con contraseña y solo entonces abre el puerto 22 (con límite de velocidad contra fuerza bruta). _Detener accesos SSH_ en el mismo menú lo desactiva otra vez.
 - **Docker no puede abrir puertos al mundo por accidente.** Omarchy usa la configuración de [ufw-docker](https://github.com/chaifeng/ufw-docker) para evitar que tus contenedores queden expuestos.
 
 ## De dónde proviene tu software

@@ -11,20 +11,20 @@ Cambia el logotipo del protector de pantalla en _Apariencia > Marca > Protector 
 Hay tres entradas en ese menú:
 
 - **Editar texto** abre `~/.config/omarchy/branding/screensaver.txt` en tu editor. Escribe o pega lo que quieras: arte ASCII, tu nombre, una grosería. Guarda y sal, y el protector de pantalla se activa de inmediato para que puedas verlo.
-- **Establecer desde una imagen** abre un selector de archivos para un png o svg, lo convierte a ASCII y te muestra el resultado. Los logotipos con una silueta clara funcionan mucho mejor que las fotos.
-- **Restaurar predeterminado** vuelve a poner el logotipo de Omarchy.
+- **Desde imagen** abre un selector de archivos para un png o svg, lo convierte a ASCII y te muestra el resultado. Los logotipos con una silueta clara funcionan mucho mejor que las fotos.
+- **Restablecer predeterminado** vuelve a poner el logotipo de Omarchy.
 
 ### Pantalla Acerca de
 
 Las mismas tres opciones están en _Apariencia > Marca > Acerca de_ para la pantalla _Acerca de_ que obtienes desde el menú de Omarchy, y funcionan de forma idéntica. El archivo es `~/.config/omarchy/branding/about.txt`, y la ventana Acerca de aparece después de cada cambio. El arte de Acerca de se convierte a un tamaño más pequeño que el del protector de pantalla, ya que tiene que caber en una ventana en lugar de llenar tu pantalla.
 
-Mientras la ventana está abierta, una franja de luz blanca brillante barre el arte cada pocos segundos. Tu propio arte también la recibe, siempre que cada carácter que lo compone ocupe una sola columna, como todo lo que produce _Establecer desde una imagen_. El arte hecho con emoji o caracteres de doble ancho se queda quieto, y lo mismo pasa con la pantalla si mantienes una configuración de fastfetch propia. Es a propósito, no es un error.
+Mientras la ventana está abierta, una franja de luz blanca brillante barre el arte cada pocos segundos. Tu propio arte también la recibe, siempre que cada carácter que lo compone ocupe una sola columna, como todo lo que produce _Desde imagen_. El arte hecho con emoji o caracteres de doble ancho se queda quieto, y lo mismo pasa con la pantalla si mantienes una configuración de fastfetch propia. Es a propósito, no es un error.
 
 ![La pantalla Acerca de con el logotipo de Omarchy junto a los detalles de hardware y software](images/branding-about.webp)
 
 ### Convertir imágenes por tu cuenta
 
-Las dos opciones de _Establecer desde una imagen_ se limitan a llamar a `omarchy transcode ascii`, que puedes ejecutar directamente si quieres tener control sobre la conversión:
+Las dos opciones de _Desde imagen_ se limitan a llamar a `omarchy transcode ascii`, que puedes ejecutar directamente si quieres tener control sobre la conversión:
 
 ```
 omarchy transcode ascii ~/logo.svg ~/.config/omarchy/branding/screensaver.txt --width 100

@@ -150,12 +150,12 @@ Inicias Flowtunes mediante el menú de Omarchy (`Super + Space`).
 
 [LocalSend](https://localsend.org/) te permite enviar archivos a otros dispositivos en la misma red que ejecuten la aplicación, como AirDrop de Apple. Sin embargo, es multiplataforma, así que puedes enviar archivos hacia y desde Windows, macOS, Android, iOS y, por supuesto, Linux.
 
-Puedes abrir el menú Share con `Super + Ctrl + S` o en _Activar > Compartir_ en el menú de Omarchy. Te da cuatro opciones:
+Puedes abrir el menú Compartir con `Super + Ctrl + S` o en _Activar > Compartir_ en el menú de Omarchy. Te da cuatro opciones:
 
-- **Clipboard** envía lo que hayas copiado como un archivo de texto. Es ideal para pasar un enlace o un fragmento a tu teléfono sin enviártelo por correo.
-- **File** abre un selector de archivos donde puedes elegir varios a la vez.
-- **Folder** envía un directorio completo.
-- **Receive** abre LocalSend propiamente para que otro dispositivo pueda enviarte algo.
+- **Portapapeles** envía lo que hayas copiado como un archivo de texto. Es ideal para pasar un enlace o un fragmento a tu teléfono sin enviártelo por correo.
+- **Archivo** abre un selector de archivos donde puedes elegir varios a la vez.
+- **Carpeta** envía un directorio completo.
+- **Recibir** abre LocalSend propiamente para que otro dispositivo pueda enviarte algo.
 
 Lo mismo funciona desde la terminal con `omarchy share clipboard`, `omarchy share file [path]` y `omarchy share folder [path]`. Omite la ruta y obtendrás el selector.
 
