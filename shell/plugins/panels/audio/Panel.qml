@@ -777,7 +777,7 @@ Panel {
         anchors.fill: parent
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ScrollBar.vertical.policy: panelColumn.implicitHeight > height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: panelColumn.implicitHeight > height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
         Binding {
           target: scrollArea.contentItem
           property: "interactive"
@@ -786,7 +786,9 @@ Panel {
 
         Column {
           id: panelColumn
-          width: scrollArea.availableWidth
+          // Reserve the bar's width when overflowing so controls stay clear on both LTR and mirrored RTL layouts.
+          width: scrollArea.availableWidth - (scrollArea.ScrollBar.vertical.policy === ScrollBar.AlwaysOn ? scrollArea.ScrollBar.vertical.width : 0)
+          x: scrollArea.mirrored ? scrollArea.availableWidth - width : 0
           spacing: Style.space(14)
 
           // ---------- Hero: speaker icon · title/status ----------
