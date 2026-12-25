@@ -781,7 +781,7 @@
   "dock.backgroundClear": "Clear",
   "dock.backgroundGlassy": "Glassy",
   "circle.title": "Circle",
-  "circle.noMachinesMeta": "No machines yet",
+  "circle.noMachinesMeta": "All your machines as one",
   "circle.machinesCount": {
     "one": "%1 machine",
     "other": "%1 machines"
@@ -794,7 +794,6 @@
   "circle.lanTag": "LAN",
   "circle.authFailed": "auth failed",
   "circle.hostKeyChanged": "Host key changed",
-  "circle.machines": "Machines",
   "circle.emptyTitle": "No machines in your Circle yet",
   "circle.emptySubtitle": "Add a machine to connect over SSH",
   "circle.addMachine": "Add machine",

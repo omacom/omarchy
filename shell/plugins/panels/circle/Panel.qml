@@ -459,29 +459,9 @@ Panel {
 
           // 3. Machines section
           Column {
+            visible: circle.peers.length > 0 || !root.isAddOpen
             width: parent.width
             spacing: Style.space(8)
-
-            RowLayout {
-              width: parent.width
-
-              PanelSectionHeader {
-                text: Commons.I18n.t("circle.machines")
-                foreground: root.foreground
-                fontFamily: root.fontFamily
-                Layout.fillWidth: true
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                visible: circle.peers.length > 0
-                text: Commons.I18n.formatNumber(circle.peers.length)
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-            }
 
             // Empty state when no machines are in Circle yet
             Column {
@@ -618,7 +598,7 @@ Panel {
 
           // 4. Inline Add Machine picker (one-click Tailscale + Avahi .local + SSH host input)
           PanelSeparator {
-            visible: root.isAddOpen
+            visible: root.isAddOpen && circle.peers.length > 0
             foreground: root.foreground
           }
 
