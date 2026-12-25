@@ -384,6 +384,12 @@ cat >"$fake_bin/omarchy-hyprland-monitor-modeless" <<'SH'
 exit 1
 SH
 
+cat >"$fake_bin/omarchy-display-text-size" <<'SH'
+#!/bin/bash
+
+exit 0
+SH
+
 # Each sync the watcher runs is logged, so the test can wait for its retries
 # and logind events to have run rather than for a time.
 cat >"$fake_bin/omarchy-system-lid-inhibit" <<'SH'
