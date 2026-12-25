@@ -185,8 +185,11 @@ systemd-run --user --scope --quiet --collect --unit "$unit" -p MemoryMax=1G -p M
   "${sandbox[@]}" quickshell -p "$host" --no-color &> >(stdbuf -o0 head -c 1048576 >"$log"; cat >/dev/null) &
 runner=$!
 
+# Of its own scope, never of the whole machine, which is what no path would name.
 usage() {
-  awk '/^usage_usec/ { print $2 }' "/sys/fs/cgroup$(systemctl --user show -P ControlGroup "$unit.scope")/cpu.stat" 2>/dev/null
+  local group
+  group=$(systemctl --user show -P ControlGroup "$unit.scope")
+  [[ -n $group ]] && awk '/^usage_usec/ { print $2 }' "/sys/fs/cgroup$group/cpu.stat" 2>/dev/null
 }
 
 stop() {
