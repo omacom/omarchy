@@ -250,7 +250,7 @@ pass "add enrolls Tailscale peer, pins host key, generates isolated ssh_config, 
 ssh-keygen -q -t ecdsa -b 256 -N "" -C "" -f "$test_dir/ecdsa"
 ecdsa_key=$(cut -d' ' -f1,2 "$test_dir/ecdsa.pub")
 [[ $ecdsa_key == *= ]] || fail "the test key ends with a ="
-XDG_CONFIG_HOME="$test_dir/ecdsa-config" MOCK_PEER_KEY="$ecdsa_key" run_circle add cph-spark1 >/dev/null || fail "add takes a TPM key"
+OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/ecdsa-config" MOCK_PEER_KEY="$ecdsa_key" run_circle add cph-spark1 >/dev/null || fail "add takes a TPM key"
 [[ $(jq -r '.peers["cph-spark1"].ssh_pubkey' "$test_dir/ecdsa-config/omarchy/circle.json") == "$ecdsa_key" ]] || fail "add keeps a TPM key whole"
 run_circle refresh >/dev/null
 pass "a machine with a TPM key can be added"
@@ -264,7 +264,7 @@ with socket.socket(socket.AF_UNIX) as sock:
     sock.bind(sys.argv[1])
 PY
 fallback_config="$test_dir/fallback-config"
-MOCK_AGENT_FALLBACK=1 XDG_CONFIG_HOME="$fallback_config" run_circle add nyc-a2 >/dev/null
+MOCK_AGENT_FALLBACK=1 OMARCHY_CIRCLE_CONFIG_HOME="$fallback_config" run_circle add nyc-a2 >/dev/null
 ssh_settings=$(ssh -G -F "$fallback_config/omarchy/circle/ssh_config" nyc-a2 2>/dev/null)
 grep -qxF 'identityagent SSH_AUTH_SOCK' <<<"$ssh_settings" ||
   fail "the successful fallback uses the session SSH agent" "$ssh_settings"
@@ -420,19 +420,19 @@ pass "only adding a removed machine again brings it back"
 
 # A machine that was removed and then adds another one hasn't been added back itself.
 removed_home="$test_dir/removed-machine"
-XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+OMARCHY_CIRCLE_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
 jq -e '.self.added_at == 0 and .peers["nyc-a2"].added_at == 0' "$removed_home/omarchy/circle.json" >/dev/null ||
   fail "adding a machine says nothing about removals it doesn't know of" "$(jq -c . "$removed_home/omarchy/circle.json")"
-MOCK_REMOVED=70 XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+MOCK_REMOVED=70 OMARCHY_CIRCLE_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
 jq -e '.self.added_at == 71' "$removed_home/omarchy/circle.json" >/dev/null ||
   fail "a machine that knows about the removal can let this one back in"
 edit_circle "$removed_home/omarchy/circle.json" --arg hk "$host_key_a" '.removed[$hk] = 90 | .peers = {}'
-XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+OMARCHY_CIRCLE_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
 jq -e '.peers["nyc-a2"].added_at == 91' "$removed_home/omarchy/circle.json" >/dev/null || fail "adding goes past the removal known here"
 "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
 # One that knows it's out can still start over with another machine.
 edit_circle "$removed_home/omarchy/circle.json" '.removed[.self.host_key] = .self.added_at | .peers = {}'
-MOCK_CIRCLE='{"out": 120}' XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+MOCK_CIRCLE='{"out": 120}' OMARCHY_CIRCLE_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
 jq -e '.peers["nyc-a2"].added_at == 121' "$removed_home/omarchy/circle.json" >/dev/null ||
   fail "a machine that left can be in a Circle again" "$(jq -c . "$removed_home/omarchy/circle.json")"
 "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
@@ -506,7 +506,7 @@ pass "a stuck machine doesn't block the rest"
 mkdir -p "$test_dir/timer-bin"
 printf '#!/bin/bash\necho "$*" >>%q\n' "$test_dir/systemctl.log" >"$test_dir/timer-bin/systemctl"
 chmod +x "$test_dir/timer-bin/systemctl"
-timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
+timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/timer" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
 mkdir "$test_dir/locked"
 timer_circle refresh
 [[ ! -e $test_dir/systemctl.log ]] || fail "an empty Circle needs no timer" "$(<"$test_dir/systemctl.log")"
@@ -578,7 +578,7 @@ pass "details follow the machine, and invalid ones are refused"
 names_home="$test_dir/names"
 names_cfg="$names_home/omarchy/circle.json"
 names_kh="$names_home/omarchy/circle/known_hosts"
-names_circle() { XDG_CONFIG_HOME="$names_home" run_circle "$@"; }
+names_circle() { OMARCHY_CIRCLE_CONFIG_HOME="$names_home" run_circle "$@"; }
 names_merge() { roster "$@" | names_circle refresh --merge; }
 added() { # what add prints, then its arguments
   local out
@@ -689,6 +689,7 @@ args=" \$* "
 [[ \$args != *" -O "* ]] || exit 1
 while [[ \${1:-} == -* ]]; do shift 2; done
 [[ ! -e "$test_dir/ring/\$1/off" ]] || exit 255
+[[ ! -e "$test_dir/ring/\$1/moved" ]] || grep -q "HostName 192.168.1.90" "\$HOME/.config/omarchy/circle/ssh_config" || exit 255
 [[ ! -e "$test_dir/ring/\$1/lan-only" || \$args == *" HostName=\$1.local "* ]] || exit 255
 # It only lets in who is in its authorized_keys.
 grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
@@ -720,28 +721,24 @@ done
 for name in ada bob cleo; do roster "${ring_members[@]}" | on "$name" refresh --merge >/dev/null; done
 [[ $(ring_peers ada) == '["bob","cleo"]' && $(ring_keys cleo) == "circle:ada circle:bob" ]] || fail "the test's three machines are in one Circle"
 
-# Gliff and Folio get the machine's address, and its key before they'd have to trust or ask.
-printf '#!/bin/bash\necho "${0##*/} $*"\n' >"$test_dir/ring-bin/gliff"
-cp "$test_dir/ring-bin/gliff" "$test_dir/ring-bin/folio"
-cp "$test_dir/ring-bin/gliff" "$test_dir/ring-bin/omarchy-launch-terminal"
-mv "$test_dir/ring-bin/ssh" "$test_dir/ring-bin/ssh.away"
-ln -s "$(PATH=/usr/bin command -v ssh)" "$test_dir/ring-bin/ssh"
-chmod +x "$test_dir/ring-bin"/{gliff,folio,omarchy-launch-terminal}
-bob_key=$(jq -r '.peers.bob.host_key' "$(ring_cfg ada)")
-edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "lan", lan_host: "bob.local", ssh_user: "bee", ssh_port: 22}'
-on ada refresh --quiet >/dev/null 2>&1 || true
-printf 'other.local ssh-ed25519 AAAA' >"$test_dir/ring/ada/.ssh/known_hosts"
-[[ $(on ada open screen bob) == "gliff bee@bob.local" ]] || fail "opens a machine's screen" "$(on ada open screen bob 2>&1)"
-[[ $(on ada open files bob) == "folio sftp://bee@bob.local/" ]] || fail "opens a machine's files" "$(on ada open files bob 2>&1)"
-[[ $(on ada open terminal bob) == "omarchy-launch-terminal -- ssh -F "*"/ssh_config bob" ]] || fail "opens a terminal on a machine"
-[[ $(<"$test_dir/ring/ada/.ssh/known_hosts") == $'other.local ssh-ed25519 AAAA\n'"bob.local $bob_key" ]] ||
-  fail "its known key is there once, after what was there" "$(<"$test_dir/ring/ada/.ssh/known_hosts")"
-printf 'bob.local %s\n' "$host_b_self" >"$test_dir/ring/ada/.ssh/known_hosts"
-on ada open screen bob >/dev/null
-[[ $(<"$test_dir/ring/ada/.ssh/known_hosts") == "bob.local $host_b_self" ]] || fail "a different key someone trusted already is left for ssh to refuse"
-rm "$test_dir/ring-bin/ssh"
-mv "$test_dir/ring-bin/ssh.away" "$test_dir/ring-bin/ssh"
-pass "a machine's terminal, screen and files open at the address Circle has for it"
+# Gliff, Folio and ssh itself find a machine under its Circle name, with Circle's key and pin.
+for command in gliff folio omarchy-launch-terminal; do
+  printf '#!/bin/bash\necho "${0##*/} $*"\n' >"$test_dir/ring-bin/$command"
+done
+printf '#!/bin/bash\necho "gio: sftp: Connection refused" >&2\nexit 1\n' >"$test_dir/ring-bin/gio"
+printf '#!/bin/bash\n' >"$test_dir/ring-bin/omarchy-notification-send"
+chmod +x "$test_dir/ring-bin"/*
+printf 'Host other\n  User someone\n' >"$test_dir/ring/ada/.ssh/config"
+[[ $(on ada open screen bob) == "gliff bob.circle" && $(on ada open terminal bob) == "omarchy-launch-terminal -- ssh bob.circle" ]] ||
+  fail "opens a machine's screen and terminal" "$(on ada open screen bob 2>&1)"
+! out=$(on ada open files bob 2>&1) || fail "files that can't be reached aren't opened" "$out"
+[[ $out != *folio* && $out == *"Connection refused"* ]] || fail "it says why the files can't be opened" "$out"
+[[ $(grep -c "^Include " "$test_dir/ring/ada/.ssh/config") == "1" && $(tail -n2 "$test_dir/ring/ada/.ssh/config") == $'Host other\n  User someone' ]] ||
+  fail "your own SSH config stays, with one line more" "$(<"$test_dir/ring/ada/.ssh/config")"
+route=$(PATH=/usr/bin ssh -F "$test_dir/ring/ada/.config/omarchy/ssh/circle.conf" -G bob.circle)
+[[ $route == *$'\nhostkeyalias circle-bob\n'* && $route == *$'\nstricthostkeychecking true\n'* && $route == *"/ring/ada/.ssh/id_ed25519"* ]] ||
+  fail "ssh knows the machine by its Circle name" "$route"
+pass "a machine's terminal, screen and files open under its Circle name"
 
 # Without Tailscale, machines on one network keep each other up to date.
 edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "tailscale", tailscale_ip: "100.64.0.9", lan_host: "bob.local"}'
@@ -763,6 +760,31 @@ jq -c '{version: 2, members: [.self | . + {ssh_user: .user}], removed: {}}' "$(r
 on cleo refresh >/dev/null
 [[ $(ring_peers cleo) == '["ada"]' ]] || fail "leaving gets around" "$(ring_peers cleo)"
 
+# A machine that's out can still have another key that lets it in here. It adds nobody.
+gone_key=$(new_key gone)
+extra_key=$(new_key extra)
+ada_cfg=$(ring_cfg ada)
+edit_circle "$ada_cfg" --arg gone "$gone_key" '.removed[$gone] = 50'
+jq --arg gone "$gone_key" '.from = $gone' < <(roster "$(member extra "$extra_key" 5)" "$(member gone "$gone_key" 5)") | on ada refresh --merge >/dev/null
+[[ $(ring_peers ada) != *extra* ]] || fail "a removed machine can't add others" "$(ring_peers ada)"
+jq --arg gone "$gone_key" '.from = $gone' < <(roster "$(member extra "$extra_key" 5)" "$(member gone "$gone_key" 5 '{"added_at": 51}')") | on ada refresh --merge >/dev/null
+[[ $(ring_peers ada) == *extra*gone* ]] || fail "one that was added again can" "$(ring_peers ada)"
+edit_circle "$ada_cfg" --arg gone "$gone_key" --arg extra "$extra_key" '.removed[$gone] = 60 | .removed[$extra] = 60'
+on ada refresh >/dev/null 2>&1
+
+# One without an address of its own is tried where the machine that added it found it.
+cp "$test_dir/ring-bin/ssh-keyscan" "$test_dir/ring-bin/ssh-keyscan.away" 2>/dev/null || true
+printf '#!/bin/bash\n[[ ${!#} != "192.168.1.90" ]] || echo "${!#} %s"\n' "$(jq -r .self.host_key "$(ring_cfg cleo)")" >"$test_dir/ring-bin/ssh-keyscan"
+chmod +x "$test_dir/ring-bin/ssh-keyscan"
+edit_circle "$(ring_cfg ada)" '.peers.cleo |= (del(.lan_host, .tailscale_ip, .ssh_host) | .found_at = "192.168.1.90")'
+touch "$test_dir/ring/cleo/moved"
+out=$(on ada refresh 2>&1)
+[[ $out == *"cleo: synced"* && $(jq -r '.peers.cleo | [.via, .ssh_host] | join(" ")' "$(ring_cfg ada)") == "ssh 192.168.1.90" ]] ||
+  fail "a machine is found where another one added it" "$out $(jq -c .peers.cleo "$(ring_cfg ada)")"
+rm "$test_dir/ring/cleo/moved" "$test_dir/ring-bin/ssh-keyscan"
+[[ ! -e $test_dir/ring-bin/ssh-keyscan.away ]] || mv "$test_dir/ring-bin/ssh-keyscan.away" "$test_dir/ring-bin/ssh-keyscan"
+pass "machines that left add nobody, and ones without an address are found"
+
 # A machine that's removed lets go as well, unless it's off.
 on ada remove cleo >/dev/null 2>&1
 [[ $(ring_peers cleo) == "[]" && -z $(ring_keys cleo) ]] || fail "a removed machine lets nobody in" "$(ring_keys cleo)"
@@ -777,7 +799,7 @@ on cleo leave 2>&1 >/dev/null | grep -q "omarchy circle remove cleo" || fail "le
 pass "a machine can leave, and a removed one lets go"
 
 # Another add of the same machine finishes while this one is still asking it for its key.
-if MOCK_DURING_PROBE="$test_dir/overlap" MOCK_PEER_KEY="$manual_key" XDG_CONFIG_HOME="$test_dir/overlapping" \
+if MOCK_DURING_PROBE="$test_dir/overlap" MOCK_PEER_KEY="$manual_key" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/overlapping" \
   run_circle add nyc-a2 >/dev/null 2>"$test_dir/overlap.err"; then
   fail "add checks the SSH key against one saved in the meantime"
 fi
@@ -786,7 +808,7 @@ grep -q "SSH public key for 'nyc-a2' changed" "$test_dir/overlap.err" || fail "a
 
 # Being in the Circle is no use without a way back.
 ln -sfn "$test_dir/missing/authorized_keys" "$HOME/.ssh/authorized_keys"
-if XDG_CONFIG_HOME="$test_dir/no-way-back" run_circle add nyc-a2 >/dev/null 2>"$test_dir/back.err"; then
+if OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/no-way-back" run_circle add nyc-a2 >/dev/null 2>"$test_dir/back.err"; then
   fail "add fails when the machine can't connect back"
 fi
 ln -sfn "$real_ak" "$HOME/.ssh/authorized_keys"
@@ -795,7 +817,7 @@ grep -q "can't connect back here" "$test_dir/back.err" || fail "add explains tha
 # Settings that only root can read leave the port unknown, not 22.
 printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/sshd"
 chmod +x "$test_dir/bin/sshd"
-port_roster=$(roster | XDG_CONFIG_HOME="$test_dir/unknown-port" run_circle refresh --merge)
+port_roster=$(roster | OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/unknown-port" run_circle refresh --merge)
 jq -e '.members[0].ssh_port == null' <<<"$port_roster" >/dev/null || fail "an unknown port isn't shared as 22" "$port_roster"
 rm "$test_dir/bin/sshd"
 pass "add notices overlapping adds and a missing way back"
@@ -835,7 +857,7 @@ cat >"$test_dir/bin/avahi-browse" <<'STUB'
 printf '=;wlan0;IPv4;x;_ssh._tcp;local;%s;192.168.1.9;22;\n' unrelated.local away-2.local
 STUB
 chmod +x "$test_dir/bin/avahi-browse"
-PATH="$test_dir/bin:$PATH" XDG_CONFIG_HOME="$names_home" MOCK_HOST_KEY="$host_key_b" bash -c '
+PATH="$test_dir/bin:$PATH" OMARCHY_CIRCLE_CONFIG_HOME="$names_home" MOCK_HOST_KEY="$host_key_b" bash -c '
   source "$OMARCHY_PATH/bin/omarchy-circle-functions"
   circle_find_lan_peer away "$1"' _ "$host_key_b" || fail "a machine is found again under its new .local name"
 [[ $(jq -r '.peers.away.lan_host' "$names_cfg") == "away-2.local" ]] || fail "the new .local name is saved"
@@ -853,7 +875,7 @@ fi
 grep -q "no SSH key" "$test_dir/keyless.err" || fail "add explains the missing SSH key" "$(<"$test_dir/keyless.err")"
 mkdir -p "$keyless_home/keys"
 cp "$test_dir/self" "$keyless_home/keys/workstation"
-HOME="$keyless_home" XDG_CONFIG_HOME="$test_dir/host-key-only" MOCK_IDENTITY="$keyless_home/keys/workstation" run_circle add nyc-a2 >/dev/null 2>&1 ||
+HOME="$keyless_home" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/host-key-only" MOCK_IDENTITY="$keyless_home/keys/workstation" run_circle add nyc-a2 >/dev/null 2>&1 ||
   fail "a key set up for just that host is enough"
 [[ $(jq -r '.self.ssh_pubkey' "$test_dir/host-key-only/omarchy/circle.json") == "$self_key" ]] || fail "the host's own key is shared"
 # A private key is enough; its .pub file can be missing.
@@ -862,9 +884,9 @@ late_roster=$(roster | HOME="$keyless_home" run_circle refresh --merge)
 jq -e --arg pk "$self_key" 'any(.members[]; .ssh_pubkey == $pk)' <<<"$late_roster" >/dev/null ||
   fail "a later SSH key is shared with the Circle" "$late_roster"
 # The keys ssh tries everywhere are no choice for this host.
-HOME="$keyless_home" MOCK_DEFAULT_IDENTITY="$test_dir/manual" XDG_CONFIG_HOME="$test_dir/default-key" run_circle add nyc-a2 >/dev/null 2>&1
+HOME="$keyless_home" MOCK_DEFAULT_IDENTITY="$test_dir/manual" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/default-key" run_circle add nyc-a2 >/dev/null 2>&1
 [[ $(jq -r '.peers["nyc-a2"].identity_file // ""' "$test_dir/default-key/omarchy/circle.json") == "" ]] || fail "one of ssh's default keys isn't kept for a machine"
-HOME="$keyless_home" MOCK_AGENT="$test_dir/agent.sock" MOCK_DEFAULT_IDENTITY="$test_dir/manual" XDG_CONFIG_HOME="$test_dir/agent-key" run_circle add nyc-a2 >/dev/null 2>&1
+HOME="$keyless_home" MOCK_AGENT="$test_dir/agent.sock" MOCK_DEFAULT_IDENTITY="$test_dir/manual" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/agent-key" run_circle add nyc-a2 >/dev/null 2>&1
 [[ $(jq -r '.peers["nyc-a2"].identity_agent // ""' "$test_dir/agent-key/omarchy/circle.json") == "$test_dir/agent.sock" ]] || fail "an SSH agent set up for a machine is kept"
 pass "an SSH key made later is picked up"
 

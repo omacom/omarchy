@@ -142,6 +142,8 @@ The panel opens your machines, too:
 
 The terminal equivalents are `omarchy circle open screen laptop`, `omarchy circle open files laptop` and `omarchy circle open terminal laptop`.
 
+The first time you open one, Circle adds a line to `~/.ssh/config` that makes your machines known as `laptop.circle` to everything that uses SSH, so `ssh laptop.circle`, `scp` and `rsync` work with that name too.
+
 Every machine has one name across the whole Circle. If the name is already taken, the new machine gets a number, so a second `omarchy` becomes `omarchy-2`. Give it a better one with `omarchy circle rename omarchy-2 laptop`, from any machine in the Circle. That doesn't change its hostname.
 
 Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.

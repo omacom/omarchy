@@ -300,6 +300,7 @@ Panel {
 
   Service {
     id: circle
+    watching: root.opened
     property string slugToFocus: ""
     // The new machine shows up in the list a moment after the picker closes.
     function focusAdded() {
