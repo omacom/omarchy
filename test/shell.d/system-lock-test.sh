@@ -34,11 +34,17 @@ chmod +x "$mock_bin"/*
 PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock"
 mapfile -t shutdown < <(rg '^(pkill|timeout) ' "$call_log")
 
-[[ ${shutdown[0]} == "pkill -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
+[[ ${shutdown[0]} == "pkill -f [o]rg.omarchy.screensaver" ]] ||
+  fail "system lock stops the foot screensaver" "calls: ${shutdown[*]}"
+[[ ${shutdown[1]} == "timeout 1s pidwait -f [o]rg.omarchy.screensaver" ]] ||
+  fail "system lock waits for the foot screensaver to clean up" "calls: ${shutdown[*]}"
+[[ ${shutdown[2]} == "pkill -KILL -f [o]rg.omarchy.screensaver" ]] ||
+  fail "system lock force-stops a stuck foot screensaver" "calls: ${shutdown[*]}"
+[[ ${shutdown[3]} == "pkill -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock stops the native screensaver" "calls: ${shutdown[*]}"
-[[ ${shutdown[1]} == "timeout 1s pidwait -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
+[[ ${shutdown[4]} == "timeout 1s pidwait -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock waits for the native screensaver to clean up" "calls: ${shutdown[*]}"
-[[ ${shutdown[2]} == "pkill -KILL -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
+[[ ${shutdown[5]} == "pkill -KILL -f [/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run" ]] ||
   fail "system lock force-stops a stuck native screensaver" "calls: ${shutdown[*]}"
 rg -A1 '^pkill -KILL ' "$call_log" | rg -q 'invisible = false' ||
   fail "system lock shows the cursor a killed screensaver left hidden" "$(<"$call_log")"
@@ -88,3 +94,46 @@ done
 [[ -f $fallback_lock && ! -L $fallback_lock ]] || fail "1Password lock is created in /tmp/omarchy-\$EUID"
 [[ $(stat -c %a "/tmp/omarchy-$EUID") == "700" ]] || fail "fallback lock directory is mode 700"
 pass "1Password lock uses the private per-UID directory when XDG_RUNTIME_DIR is unset"
+
+# The library-path pattern does not match foot, whose argv is the app id.
+fixtures=()
+trap 'kill "${fixtures[@]}" 2>/dev/null || true; wait; rm -rf "$tmpdir"' EXIT
+exits() {
+  for _ in {1..40}; do
+    kill -0 "$1" 2>/dev/null || return 0
+    sleep 0.05
+  done
+  return 1
+}
+# Until execv lands, the arguments are Python's own source, which names both.
+started() {
+  for _ in {1..100}; do
+    [[ $(ps -o args= -p "$1" 2>/dev/null) == "$2 30" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["foot --app-id=org.omarchy.screensaver", "30"])' >/dev/null 2>&1 &
+foot_pid=$!
+fixtures+=("$foot_pid")
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
+lib_pid=$!
+fixtures+=("$lib_pid")
+started "$foot_pid" "foot --app-id=org.omarchy.screensaver" && started "$lib_pid" /usr/lib/omarchy-screensaver/omarchy-screensaver ||
+  fail "the screensaver fixtures did not start"
+if pkill -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver'; then
+  kill -0 "$foot_pid" 2>/dev/null || fail "the library-path pattern killed foot"
+else
+  fail "the library-path pattern missed the native screensaver"
+fi
+exits "$lib_pid" || fail "the library-path pattern left the native screensaver running"
+/usr/bin/python3 -c 'import os; os.execv("/bin/sleep", ["/usr/lib/omarchy-screensaver/omarchy-screensaver", "30"])' >/dev/null 2>&1 &
+lib_pid=$!
+fixtures+=("$lib_pid")
+started "$lib_pid" /usr/lib/omarchy-screensaver/omarchy-screensaver || fail "the replacement fixture did not start"
+# Run the idle service's own stop command, so this fails if it loses a pattern.
+mapfile -t stop_command < <(sed -n '/id: screensaverStopProcess/,/^  }/s/^ *command: //p' "$ROOT/shell/plugins/services/idle/Service.qml" | jq -r '.[]')
+"${stop_command[@]}"
+exits "$foot_pid" || fail "the idle stop command left foot running"
+exits "$lib_pid" || fail "the idle stop command left the native screensaver running"
+pass "stopping the screensaver matches both foot and the library binary"
