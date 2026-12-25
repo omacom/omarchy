@@ -1728,6 +1728,11 @@ Item {
 
       mask: Region { item: surface.showingNotifications ? deck : null }
 
+      // Idle, the surface would only ever be cleared, never drawn into. Some
+      // virtualized GPUs may show stale memory for such a buffer, so draw one
+      // imperceptible pixel.
+      Rectangle { width: 1; height: 1; color: "#01000000" }
+
       Item {
         focus: surface.takesKeyboard
         Keys.onPressed: function(event) {
