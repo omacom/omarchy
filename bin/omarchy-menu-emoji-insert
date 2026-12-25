@@ -2,19 +2,47 @@
 
 # omarchy:summary=Insert an emoji into the focused application
 # omarchy:group=menu
-# omarchy:args=<emoji>
+# omarchy:args=<emoji> [window-address]
 # omarchy:hidden=true
 
 emoji="${1:-}"
-copy_pid=""
+window="${2:-}"
 
 [[ -n $emoji ]] || exit
+
+origin_is_focused() {
+  local active
+  active=$(hyprctl -j activewindow 2>/dev/null | jq -r '.address // empty' 2>/dev/null)
+  [[ ${active,,} == "$window" ]]
+}
+
+if [[ $window =~ ^0x[0-9a-fA-F]+$ ]]; then
+  window="${window,,}"
+  sleep 0.15
+  # Closing the overlay lets follow_mouse refocus whichever window sits under
+  # the pointer; restore the originating window without warping the cursor.
+  hyprctl eval "
+    local active = hl.get_active_window()
+    if not active or active.address ~= '$window' then
+      local prev = hl.get_config('cursor.no_warps')
+      hl.config({ cursor = { no_warps = true } })
+      hl.dispatch(hl.dsp.focus({ window = 'address:$window' }))
+      hl.config({ cursor = { no_warps = prev } })
+    end
+  " >/dev/null 2>&1 || true
+
+  origin_is_focused || exit 0
+else
+  window=""
+fi
 
 printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
 sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
-sleep 0.2
+if [[ -z $window ]] || origin_is_focused; then
+  wtype -M shift -k Insert -m shift 2>/dev/null || true
+  sleep 0.2
+fi
 
 kill "$copy_pid" 2>/dev/null || true

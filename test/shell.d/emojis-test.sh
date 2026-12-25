@@ -4,6 +4,89 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# Test omarchy-menu-emoji-insert focus restoration and guards with stub tools.
+test_emoji_insert_focus() {
+  local tmp bin log eval_log clipboard_log
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+  bin="$tmp/bin"
+  log="$tmp/calls.log"
+  eval_log="$tmp/eval.log"
+  clipboard_log="$tmp/clipboard.log"
+  mkdir -p "$bin"
+
+  cat >"$bin/wl-copy" <<'EOF'
+#!/bin/bash
+cat >"$TEST_CLIPBOARD_LOG"
+EOF
+  cat >"$bin/wtype" <<EOF
+#!/bin/bash
+printf 'wtype %s\n' "\$*" >>"$log"
+EOF
+  cat >"$bin/hyprctl" <<EOF
+#!/bin/bash
+if [[ \$1 == "eval" ]]; then
+  printf 'hyprctl-eval\n' >>"$log"
+  printf '%s\n' "\$2" >"$eval_log"
+  exit 0
+elif [[ \$1 == "-j" && \$2 == "activewindow" ]]; then
+  printf 'hyprctl-activewindow\n' >>"$log"
+  active=\${TEST_ACTIVE_WINDOW:-}
+  if [[ -s "$clipboard_log" ]]; then active=\${TEST_AFTER_COPY_WINDOW:-\$active}; fi
+  printf '{"address":"%s"}\n' "\$active"
+  exit 0
+fi
+printf 'hyprctl-other %s\n' "\$*" >>"$log"
+EOF
+  chmod +x "$bin/wl-copy" "$bin/wtype" "$bin/hyprctl"
+  local -a test_env=(PATH="$bin:$PATH" TEST_CLIPBOARD_LOG="$clipboard_log")
+
+  # 1. Valid target window: refocus with no_warps before pasting.
+  : >"$log"
+  : >"$eval_log"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xABC123"
+  [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow\nhyprctl-activewindow\nwtype -M shift -k Insert -m shift' ]] ||
+    fail "omarchy-menu-emoji-insert refocuses origin window before wtype" "$(cat "$log")"
+  grep -Fq "address:0xabc123" "$eval_log" ||
+    fail "omarchy-menu-emoji-insert targets normalized lowercase address" "$(cat "$eval_log")"
+  grep -Fq "no_warps = true" "$eval_log" && grep -Fq "no_warps = prev" "$eval_log" ||
+    fail "omarchy-menu-emoji-insert suppresses cursor warps around focus" "$(cat "$eval_log")"
+  pass "omarchy-menu-emoji-insert restores origin window without cursor warp before pasting"
+
+  # 2. A closed origin must leave the clipboard and the other window alone.
+  : >"$log"
+  : >"$clipboard_log"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xdeadbeef" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+  [[ $(cat "$log") == $'hyprctl-eval\nhyprctl-activewindow' ]] ||
+    fail "omarchy-menu-emoji-insert skips paste when origin window is not active" "$(cat "$log")"
+  [[ ! -s $clipboard_log ]] || fail "omarchy-menu-emoji-insert leaves the clipboard alone when refocus fails"
+  pass "omarchy-menu-emoji-insert aborts before touching the clipboard when refocus fails"
+
+  : >"$log"
+  env "${test_env[@]}" TEST_ACTIVE_WINDOW="0xabc123" TEST_AFTER_COPY_WINDOW="0xdeadbeef" \
+    "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "0xabc123"
+  if grep -q '^wtype ' "$log"; then
+    fail "omarchy-menu-emoji-insert skips paste when focus changes during clipboard setup" "$(cat "$log")"
+  fi
+  pass "omarchy-menu-emoji-insert checks focus again after clipboard setup"
+
+  # 3. Invalid window address: ignored safely, no hyprctl invocation.
+  : >"$log"
+  env "${test_env[@]}" "$ROOT/bin/omarchy-menu-emoji-insert" "😀" "not-a-window"
+  [[ $(cat "$log") == "wtype -M shift -k Insert -m shift" ]] ||
+    fail "omarchy-menu-emoji-insert rejects non-hex window address" "$(cat "$log")"
+  pass "omarchy-menu-emoji-insert ignores malformed window address"
+
+  # 4. Omitted window address: backwards-compatible direct paste.
+  : >"$log"
+  env "${test_env[@]}" "$ROOT/bin/omarchy-menu-emoji-insert" "😀"
+  [[ $(cat "$log") == "wtype -M shift -k Insert -m shift" ]] ||
+    fail "omarchy-menu-emoji-insert still pastes with a single emoji argument" "$(cat "$log")"
+  pass "omarchy-menu-emoji-insert keeps 1-argument compatibility"
+}
+
+test_emoji_insert_focus
+
 require_quickshell "emoji picker scroll and pointer gate test"
 
 run_qml_fixture emojis-scroll "emoji picker wheel scrolls by rows and gates hover under a stationary pointer" Ui Commons
