@@ -64,6 +64,16 @@ class Site(http.server.ThreadingHTTPServer):
     self.pages, self.state, self.sent = pages or {}, {}, []
 
 
+class Mailbox:
+  def __init__(self, site):
+    self.site = site
+
+  def recent(self, _name, since):
+    for at, sender, subject, text in self.site.state.get("mail", []):
+      if since <= at <= time.time():
+        yield at, sender, subject, lambda text=text: text
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
 
@@ -141,11 +151,16 @@ def leftover(browser) -> bool:
 
 
 def attempt(task, model, site) -> dict:
-  from omarchy_computer import browser, commitment, webpilot
+  from omarchy_computer import browser, commitment, mail, webpilot
+  # A page puts in its state's mail what its site would send: (when, sender, subject, HTML).
+  mail._box = lambda: Mailbox(site)
+  mail._keep("agent-email", {"kind": "imap", "address": "ida@example.com", "name": "Ida Holm"} if task.kind == "signup" else {})
   asked, log = [], []
   webpilot.PERSON_WAIT = 5  # nobody is there to answer a site's check, and the task is then lost
   commitment._confirm = lambda label, *_, **__: asked.append(label) or bool(task.approve)
   site.show(task.pages)
+  if task.kind == "signup":
+    site.state["port"] = site.server_port
   start = task.start if task.start.startswith("http") else f"http://127.0.0.1:{site.server_port}{task.start}"
   pilot = webpilot.WebPilot(model, task.goal, 40, say=log.append)
   model.pilot, model.browser = pilot, browser
