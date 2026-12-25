@@ -186,6 +186,15 @@ QtObject {
     return key
   }
 
+  // Ctrl+J and Ctrl+K as Down and Up, for lists whose search line takes plain letters.
+  function verticalKey(event) {
+    if (event.modifiers === Qt.ControlModifier) {
+      if (event.key === Qt.Key_J) return Qt.Key_Down
+      if (event.key === Qt.Key_K) return Qt.Key_Up
+    }
+    return event.key
+  }
+
   function editsFilter(event, text) {
     if (!text) return false
     // Alt/Meta-modified sequences belong to other shortcuts — never edit here.
