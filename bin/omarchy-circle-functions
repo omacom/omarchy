@@ -774,12 +774,12 @@ circle_export_roster() {
 }
 
 # Merge an incoming Circle roster JSON (from stdin) into local circle.json.
-# For an outbound exchange, the source peer must still be here with the pinned key.
+# For an outbound exchange, give the host key of the peer it came from. It must still be here.
 circle_merge_roster() {
   circle_ensure_config
   CIRCLE_CHANGED=0
 
-  local source_slug="${1:-}" source_pin="${2:-}" raw key bad="[]"
+  local source_pin="${1:-}" raw key bad="[]"
   raw=$(jq -c \
     --arg slug "$CIRCLE_SLUG_PATTERN" --arg user "$CIRCLE_USER_PATTERN" \
     --arg host "$CIRCLE_HOST_PATTERN" --arg key "$CIRCLE_PUBKEY_PATTERN" "$CIRCLE_JQ_DEFS"'
@@ -811,7 +811,7 @@ circle_merge_roster() {
   ' <<<"$raw")
 
   circle_lock_acquire || return 1
-  if [[ -n $source_slug ]] && [[ -z $source_pin || $(circle_known_hosts_get "$source_slug") != "$source_pin" ]]; then
+  if [[ -n $source_pin && -z $(circle_peer_by_host_key "$source_pin") ]]; then
     circle_lock_release
     return 1
   fi
