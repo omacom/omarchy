@@ -15,10 +15,15 @@ mkdir -p "$USAGE_DIR"
 flags=()
 only=()
 declare -A excluded
+panel=${OMARCHY_AGENT_USAGE_PANEL:-0}
 
 while (( $# > 0 )); do
   case "$1" in
-  --force | --limits-only) flags+=("$1") ;;
+  --force)
+    panel=0
+    flags+=("$1")
+    ;;
+  --limits-only) flags+=("$1") ;;
   --except)
     if [[ -z ${2:-} ]]; then
       echo "--except needs an agent" >&2
@@ -28,10 +33,70 @@ while (( $# > 0 )); do
       shift
     fi
     ;;
-  *) only+=("$1") ;;
+  *)
+    panel=0
+    only+=("$1")
+    ;;
   esac
   shift
 done
+
+# Only skip a built-in collector when all its inputs are absent. Leave
+# path overrides to the collector, which knows how to resolve them.
+has_source() {
+  local id="$1"
+  [[ -n $HOME ]] || return 0
+  [[ -e $accounts_dir/$id.json || -e $config/omarchy/agents/$id.json ]] && return 0
+
+  case "$id" in
+  copilot) [[ -e $HOME/.copilot || -v COPILOT_HOME || -v COPILOT_QUOTA_TOKEN || -v GH_TOKEN || -v GITHUB_TOKEN ]] ;;
+  cursor | grokbot)
+    [[ -e $HOME/.cursor || -e $config/cursor || -e $config/Cursor ||
+       -v CURSOR_AUTH_PATH || -v CURSOR_AUTH_TOKEN || -v CURSOR_API_KEY ]]
+    ;;
+  grok) [[ -e $HOME/.grok || -v GROK_HOME ]] ;;
+  hermes) [[ -e $HOME/.hermes || -v HERMES_HOME || -v HERMES_DATA_DIR_SUFFIX ]] ;;
+
+  claude)
+    [[ $shared || -e $HOME/.claude || -e $HOME/.claude.json || -v CLAUDE_CONFIG_DIR ||
+       -e $cache/omarchy/agent-usage/claude-limits.json ]]
+    ;;
+  devin) [[ $shared || -e $data/devin || -e $cache/devin || -v DEVIN_DATA_DIR || -v DEVIN_CACHE_DIR ]] ;;
+  fireworks) [[ $shared || -e $HOME/.fireworks || -v FIREWORKS_AUTH_PATH || -v FIREWORKS_API_KEY || -v FIREWORKS_ACCOUNT_ID ]] ;;
+  muse) [[ $shared || -e $config/muse || -e $data/muse || -v MUSE_AUTH_PATH || -v MUSE_DATA_DIR ]] ;;
+  opencode) [[ $shared || -v OPENCODE_API_KEY || -v OPENCODE_GO_API_KEY ]] ;;
+  vibe) [[ $shared || -e $HOME/.vibe || -v VIBE_HOME ]] ;;
+
+  deepseek) [[ $routed || -e $HOME/.dsh || -v DSH_HOME || -v DEEPSEEK_API_KEY ]] ;;
+  kimchi) [[ $routed || -e $HOME/.config/kimchi || -v KIMCHI_CODING_AGENT_DIR || -v KIMCHI_API_KEY ]] ;;
+  kimi) [[ $routed || -e $HOME/.kimi || -e $HOME/.kimi-code || -v KIMI_CODE_HOME || -v KIMI_SHARE_DIR || -v KIMI_API_KEY ]] ;;
+  minimax) [[ $routed || -e $HOME/.mmx || -v MMX_CONFIG_DIR || -v MINIMAX_API_KEY ]] ;;
+  ollama) [[ $routed || -v OLLAMA_API_KEY ]] ;;
+  openrouter)
+    [[ $routed || -e $HOME/.dsh || -v DSH_HOME || -e $HOME/.config/kimchi || -v KIMCHI_CODING_AGENT_DIR ||
+       -v OPENROUTER_API_KEY || -v OPENROUTER_MANAGEMENT_KEY ]]
+    ;;
+  qwen) [[ $routed || -e $HOME/.qwen || -v QWEN_HOME || -v QWEN_RUNTIME_DIR ]] ;;
+  synthetic) [[ $routed || -v SYNTHETIC_API_KEY ]] ;;
+  zai) [[ $routed || -v ZAI_API_KEY || -v ZHIPU_API_KEY || -v ZHIPUAI_API_KEY ]] ;;
+  # Keyring, CLI and local model discovery stay with their collectors,
+  # as does discovery for any collector added outside this list.
+  *) return 0 ;;
+  esac
+}
+
+# After a sign-out or a removed history, let the collector clear its own
+# record. A missing or already empty record needs no write.
+empty_record() {
+  local record="$USAGE_DIR/$1.json"
+  [[ -e $record ]] || return 0
+  [[ -f $record && ! -L $record ]] && jq -e '
+    .ready == false and .limits == [] and (.accounts // []) == [] and (.modelUsage // {}) == {}
+    and (.balance or .spend or .retryAdvised or .accountName | not)
+    and (.usageStatusText // "") == "" and (.tierLabel // "") == ""
+    and ([.totalPrompts, .totalSessions, .activeDays, .todayPrompts, .todaySessions] | all(. == 0 or . == null))
+  ' "$record" >/dev/null 2>&1
+}
 
 wanted() {
   local agent="$1"
@@ -72,6 +137,27 @@ fi
 # EPOCHREALTIME uses the locale's decimal separator, a comma in many.
 export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 
+if [[ $panel == "1" ]]; then
+  config=${XDG_CONFIG_HOME:-$HOME/.config}
+  data=${XDG_DATA_HOME:-$HOME/.local/share}
+  cache=${XDG_CACHE_HOME:-$HOME/.cache}
+
+  # pi and omp profiles, sessionDir settings and OpenCode databases can
+  # supply history or credentials without a provider's own CLI ever running.
+  shared=""
+  routed=""
+  if [[ -e $HOME/.pi || -e $HOME/.omp || -v PI_CODING_AGENT_DIR || -v PI_CODING_AGENT_SESSION_DIR ||
+        -e $data/opencode || -v OPENCODE_DB ]]; then
+    shared=1
+  fi
+  # A single transcript can hold replies billed to several providers.
+  if [[ $shared || -e $HOME/.claude/projects || -v CLAUDE_CONFIG_DIR ||
+        -e $HOME/.codex/sessions || -e $HOME/.codex/archived_sessions || -v CODEX_HOME ||
+        -e $HOME/.minimax || -v MINIMAX_DATA_DIR || -v MAVIS_DATA_DIR ]]; then
+    routed=1
+  fi
+fi
+
 # Every collector re-scans local session stores, and all of them at once pin
 # every core for the whole scan, so they take turns, two at a time.
 max_jobs=2
@@ -82,6 +168,9 @@ for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
   agent="${collector##*/omarchy-agent-usage-}"
   [[ $agent == "update" ]] && continue
   wanted "$agent" || continue
+  if [[ $panel == "1" ]] && ! has_source "$agent" && empty_record "$agent"; then
+    continue
+  fi
   # wait -n only frees a slot; each status is read from its own pid below.
   while (( $(jobs -pr | wc -l) >= max_jobs )); do
     wait -n

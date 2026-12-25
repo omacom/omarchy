@@ -155,6 +155,7 @@ Item {
 
   Process {
     id: updateProcess
+    environment: ({ OMARCHY_AGENT_USAGE_PANEL: "1" })
     running: false
     onExited: root.finishUpdate()
 

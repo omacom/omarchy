@@ -6,6 +6,8 @@ New collectors build on the shared module, [`shell/plugins/agents/collectors.py`
 
 ## The command
 
+The panel sets `OMARCHY_AGENT_USAGE_PANEL=1` on the updater. On an untargeted refresh it can skip a built-in collector when there is no possible source and no old data to clear. New collectors run by default. When adding a source to a collector listed in `has_source`, include its path or environment override there too, including any shared store that can carry its usage. Named updates, `--force` and manual CLI runs always bypass this check. `--except` still applies.
+
 - `#!/usr/bin/python3`, two-space indentation, and the header lines `# omarchy:summary=...`, `# omarchy:args=[--force] [--limits-only]`, and `# omarchy:hidden=true`.
 - argparse accepts `--force` and `--limits-only`, and both mean something:
   - A normal run reuses a local scan for `SCAN_REUSE_SECONDS = 20` and a limits probe for `PROBE_MIN_INTERVAL_SECONDS = 15`.
