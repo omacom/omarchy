@@ -294,14 +294,16 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  function runWake(delayMs, afterSleep) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
+      afterSleep = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
-    if (!wakeProcess.running) wakeProcess.running = true
+    var wake = afterSleep ? resumeWakeProcess : wakeProcess
+    if (!wake.running) wake.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
@@ -857,7 +859,7 @@ Item {
         root.fingerprintSleptWhilePaused = true
         // A panel blanked before the sleep stays dark through the resume, and
         // opening the lid is no input that would light it.
-        root.runWake(idleBlankTimer.resumeMs)
+        root.runWake(idleBlankTimer.resumeMs, true)
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
@@ -944,6 +946,12 @@ Item {
   Process {
     id: wakeProcess
     command: ["bash", "-c", "omarchy-system-wake"]
+  }
+
+  // Separate from wakeProcess so a plain wake still running cannot swallow it.
+  Process {
+    id: resumeWakeProcess
+    command: ["bash", "-c", "omarchy-system-wake --force"]
   }
 
   Process {

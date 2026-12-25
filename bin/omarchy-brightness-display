@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Show or adjust brightness on the focused display.
-# omarchy:args=[--no-osd] [--monitor <name>] [<+N%>|<N%->|<N%>|off|on]
-# omarchy:examples=omarchy brightness display | omarchy brightness display +5% | omarchy brightness display --monitor DP-1 50% | omarchy brightness display off | omarchy brightness display on
+# omarchy:args=[--no-osd] [--monitor <name>] [<+N%>|<N%->|<N%>|off|on [--force]]
+# omarchy:examples=omarchy brightness display | omarchy brightness display +5% | omarchy brightness display --monitor DP-1 50% | omarchy brightness display off | omarchy brightness display on | omarchy brightness display on --force
 
 no_osd=0
 monitor=""
@@ -185,8 +185,15 @@ elif [[ $step == "on" ]]; then
   omarchy-shell -q battery screen on >/dev/null 2>&1 &
   # Skip the dispatch when every active display is already lit: a redundant
   # DPMS enable right after system resume forces another modeset, which blanks
-  # the panel for a beat (visible flash at the unlock screen).
-  hyprctl monitors -j 2>/dev/null | jq -e '[.[] | select(.disabled == false)] | length > 0 and all(.dpmsStatus)' >/dev/null 2>&1 && exit 0
+  # the panel for a beat (visible flash at the unlock screen). --force is for a
+  # dpmsStatus left true by a rejected resume commit: Hyprland ignores an enable
+  # then, so switch it off first.
+  if [[ ${2:-} == "--force" ]]; then
+    hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+    sleep 0.3
+  else
+    hyprctl monitors -j 2>/dev/null | jq -e '[.[] | select(.disabled == false)] | length > 0 and all(.dpmsStatus)' >/dev/null 2>&1 && exit 0
+  fi
   hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
   exit 0
 fi

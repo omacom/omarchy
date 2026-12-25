@@ -42,6 +42,14 @@ ShellRoot {
     throw new Error("Missing wake process")
   }
 
+  function resumeWakeProcess(service) {
+    var objects = service.data || []
+    for (var i = 0; i < objects.length; i++) {
+      if (String(objects[i].command || "").indexOf("omarchy-system-wake --force") !== -1) return objects[i]
+    }
+    throw new Error("Missing resume wake process")
+  }
+
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -223,7 +231,9 @@ ShellRoot {
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
       // Likewise the wake, stood in for by a command that touches nothing.
-      var wake = wakeProcess(service)
+      var plainWake = wakeProcess(service)
+      plainWake.command = ["true"]
+      var wake = resumeWakeProcess(service)
       wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
@@ -234,6 +244,10 @@ ShellRoot {
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // Input and lid wakes with no sleep behind them use the plain wake.
+      var forcedWake = wake
+      wake = plainWake
 
       // Lid open while locked and blanked with no suspend (e.g. external power):
       // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
@@ -252,6 +266,8 @@ ShellRoot {
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
       retry.stop()
+      wake.running = false
+      wake = forcedWake
       wake.running = false
       service.fingerprintUnreachedStreak = 4
       service.fingerprintResumedAtMs = 0

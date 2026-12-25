@@ -3,8 +3,20 @@
 # omarchy:summary=Wake displays and restore brightness after idle
 # omarchy:group=system
 # omarchy:name=wake
-# omarchy:examples=omarchy system wake
+# omarchy:args=[--force]
+# omarchy:examples=omarchy system wake | omarchy system wake --force
 
-omarchy-brightness-display on
+# After a suspend, Hyprland rejects display commits until logind hands the
+# session its seat back, so --force waits for that before cycling the panel.
+if [[ ${1:-} == "--force" ]]; then
+  session=$(loginctl show-user "$UID" -p Display --value 2>/dev/null)
+  for (( attempt = 0; attempt < 50; attempt++ )); do
+    [[ $(loginctl show-session "$session" -p Active --value 2>/dev/null) == "yes" ]] && break
+    sleep 0.1
+  done
+  omarchy-brightness-display on --force
+else
+  omarchy-brightness-display on
+fi
 omarchy-brightness-keyboard restore
 omarchy-hyprland-monitor-clamshell >/dev/null 2>&1 || true
