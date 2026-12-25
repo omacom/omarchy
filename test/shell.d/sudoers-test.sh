@@ -149,7 +149,7 @@ if unshare --user --map-root-user --mount true 2>/dev/null; then
   poison_dir="$test_tmp/poison"
   poison_ran="$test_tmp/poison-ran"
   mkdir -p "$poison_dir" "$test_tmp/run"
-  for helper in awk dirname flock grep install jq localedef mktemp readlink rm sed tee tr; do
+  for helper in awk chmod dirname flock grep install jq localedef mktemp mv readlink rm sed tee tr; do
     cat >"$poison_dir/$helper" <<SH
 #!/bin/bash
 printf '%s\n' "$helper" >>"$poison_ran"
@@ -248,6 +248,53 @@ SH
     fail "root omarchy-theme-set-browser-policy skips a managed directory that is a symlink"
   [[ ! -e $etc/opt/chrome ]] ||
     fail "root omarchy-theme-set-browser-policy does not create a policy root for a browser that is not installed"
+
+  # Watch the directory before writing so the test sees even a brief unlink.
+  (
+    managed="$etc/chromium/policies/managed"
+    exec {events}< <(
+      export LC_ALL=C
+      exec stdbuf -oL inotifywait --monitor --format '%e:%f' \
+        --event close_write,create,delete,move -- "$managed" 2>&1
+    )
+    watcher=$!
+    trap 'status=$?; kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true; exit "$status"' EXIT
+
+    until [[ ${line:-} == "Watches established." ]]; do
+      IFS= read -r -t 10 -u "$events" line || fail "browser policy watcher starts"
+    done
+
+    as_root "$etc" "$ROOT/bin/omarchy-theme-set-browser-policy" aabbcc </dev/null ||
+      fail "root omarchy-theme-set-browser-policy replaces an existing color.json"
+    assert_trusted_path omarchy-theme-set-browser-policy
+    : >"$managed/.watch-done"
+
+    # Drain the queued events through the marker created after the write.
+    stage_moved=0
+    published=0
+    while :; do
+      IFS= read -r -t 10 -u "$events" line || fail "browser policy watcher reports the completed write"
+      case $line in
+        CREATE:.watch-done) break ;;
+        MOVED_FROM:.*) stage_moved=1 ;;
+        MOVED_TO:color.json)
+          (( stage_moved && ! published )) || fail "color.json is replaced once from a hidden sibling"
+          published=1
+          ;;
+        *:color.json) fail "color.json is never removed, recreated or written in place" "$line" ;;
+      esac
+    done
+
+    (( published )) || fail "the watcher sees the atomic replacement of color.json"
+    [[ $(<"$managed/color.json") == '{"BrowserThemeColor": "#aabbcc", "BrowserColorScheme": "device"}' ]] ||
+      fail "the replacement is a complete color.json"
+    [[ $(stat -c '%a' "$managed/color.json") == "644" ]] || fail "the replacement is readable by the browser"
+    rm "$managed/.watch-done"
+    shopt -s dotglob nullglob
+    entries=("$managed"/*)
+    (( ${#entries[@]} == 1 )) || fail "publishing color.json leaves no stage behind" "${entries[*]}"
+    pass "color.json is replaced atomically from a hidden sibling"
+  )
 
   pass "root helpers resolve system tools from a trusted PATH and honor no caller overrides"
 else
