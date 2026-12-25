@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  What an app from the Install menu needs from the system besides its packages.
+  omarchy-apply-app-setup takes an app's name and nothing else, and what it does
+  for each is fixed, so the active local session needs no password.
+-->
+<policyconfig>
+  <vendor>Omarchy</vendor>
+  <vendor_url>https://omarchy.org</vendor_url>
+  <action id="org.omarchy.apply-app-setup">
+    <description>Set up an app from the Install menu</description>
+    <message>Authorize to set up an app from the Install menu</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/omarchy-apply-app-setup</annotate>
+  </action>
+</policyconfig>
