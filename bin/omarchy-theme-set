@@ -20,9 +20,11 @@ THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
 THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
-USER_THEMES_PATH="$HOME/.config/omarchy/themes"
-OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
-OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+source omarchy-makeover-pieces
+pieces_from themes
+USER_THEMES_PATH="$USER_PIECES"
+OMARCHY_THEMES_PATH="$OMARCHY_PIECES"
+OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-${OMARCHY_PIECES/#"$OMARCHY_PATH"//usr/share/omarchy}}"
 
 # What a theme installed from a git repo may not ship, because these run code.
 # Hyprland requires a theme's hyprland.lua at login and Neovim loads its
@@ -396,6 +398,7 @@ fi
 
 if [[ ! -d $OMARCHY_THEMES_PATH/$THEME_NAME ]] && [[ ! -d $USER_THEMES_PATH/$THEME_NAME ]]; then
   echo "Theme '$THEME_NAME' does not exist"
+  [[ $OMARCHY_THEMES_PATH == "$OMARCHY_PATH/themes" ]] || echo "A makeover is on, and has only its own themes. Leave it with: omarchy makeover off"
   exit 1
 fi
 
@@ -646,13 +649,6 @@ if [[ $THEME_HEADLESS != "1" ]]; then
     visible_theme_commands+=(omarchy-restart-hyprctl)
   fi
   run_parallel "${visible_theme_commands[@]}"
-
-  # A makeover is its theme and all that goes with it, so another theme leaves
-  # it: the bar, icons and the rest from before it come back around this one.
-  makeover=$(cat "$HOME/.local/state/omarchy/current/makeover" 2>/dev/null)
-  if [[ -n $makeover && $(jq -r .theme "$OMARCHY_PATH/makeovers/$makeover/makeover.json" 2>/dev/null) != "$THEME_NAME" ]]; then
-    omarchy-makeover off --keep-theme
-  fi
 
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its

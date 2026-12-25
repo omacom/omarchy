@@ -378,13 +378,6 @@ Item {
       },
       actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }
     },
-    // Makeovers are named after computers, the same in every language.
-    "makeovers": {
-      script: "current=$(omarchy-makeover current); omarchy-makeover list | while read -r o; do printf '%s\\t%s\\t%s\\n' \"$o\" \"$o\" \"$current\"; done",
-      icon: "\udb80\udf79",
-      volatile: true,
-      actionFor: function(value) { return "omarchy-makeover set " + Util.shellQuote(value) }
-    },
     // Terminal Effects is the screensaver Omarchy draws itself; the rest are
     // named after their folders, as themes are.
     "screensavers": {

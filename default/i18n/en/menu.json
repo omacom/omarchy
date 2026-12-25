@@ -85,6 +85,18 @@
   "appearance.makeover": {
     "label": "Makeover"
   },
+  "appearance.makeover.choose": {
+    "label": "Choose"
+  },
+  "appearance.makeover.install": {
+    "label": "Install"
+  },
+  "appearance.makeover.update": {
+    "label": "Update"
+  },
+  "appearance.makeover.remove": {
+    "label": "Remove"
+  },
   "appearance.makeover.off": {
     "label": "Back to Omarchy"
   },

@@ -31,7 +31,7 @@ Item {
   property bool syncingPasswordText: false
   property bool viewReady: false
 
-  // The makeover in use draws the lock as it does the login screen. The field
+  // The makeover in use, by its folder, draws the lock as it does the login screen. The field
   // here stays, unseen, and takes the keys. One that won't load leaves the
   // lock as it always was.
   // Read once here and then set by the handlers below, as text() still holds
@@ -40,8 +40,8 @@ Item {
   readonly property bool skinned: skin.status === Loader.Ready
 
   function makeoverNamed(text) {
-    var name = String(text || "").trim()
-    return /^[a-z0-9][a-z0-9-]*$/.test(name) ? name : ""
+    var folder = String(text || "").trim()
+    return folder.charAt(0) === "/" ? folder : ""
   }
 
   FileView {
@@ -381,7 +381,7 @@ Item {
       id: skin
       anchors.fill: parent
       active: root.makeover !== ""
-      source: active ? Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/makeovers/" + root.makeover + "/Login.qml") : ""
+      source: active ? Util.fileUrl(root.makeover + "/Login.qml") : ""
 
       Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }
       Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }

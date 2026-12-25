@@ -11,8 +11,10 @@ if [[ $1 == "--print-rows" ]]; then
   shift
 fi
 
-USER_THEMES_PATH="$HOME/.config/omarchy/themes"
-OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
+source omarchy-makeover-pieces
+pieces_from themes
+USER_THEMES_PATH="$USER_PIECES"
+OMARCHY_THEMES_PATH="$OMARCHY_PIECES"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/theme-selector"
 preview_dir="$CACHE_PATH/previews"
 fast_signature_file="$CACHE_PATH/fast-signature"

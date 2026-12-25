@@ -6,13 +6,20 @@
 # omarchy:subcommand=current — Print the makeover in use, or nothing
 # omarchy:subcommand=set <name> — Apply a makeover
 # omarchy:subcommand=off — Leave the makeover and bring back what was there before it
-# omarchy:examples=omarchy makeover list | omarchy makeover set "Omarchy 95" | omarchy makeover off
+# omarchy:subcommand=install [git-repo-url] [--yes] — Install a makeover from a git repository
+# omarchy:subcommand=update — Update the makeovers installed from git repositories
+# omarchy:subcommand=remove [name] — Remove an installed makeover and everything it brought
+# omarchy:examples=omarchy makeover list | omarchy makeover set "Omarchy 95" | omarchy makeover off | omarchy makeover install https://github.com/example/omarchy-example-makeover.git
 
-# A makeover is a folder in makeovers/ whose makeover.json names a theme, an
-# icon set, a cursor set and a screensaver, each of which can also be picked on
-# its own, and says how the bar, the dock and the desktop are laid out. Setting
-# one first keeps what it is about to replace, once: going from one makeover to
-# another keeps the desktop from before the first. docs/makeovers.md has more.
+# A makeover is a folder that holds everything it needs: themes, icon sets,
+# cursor sets and screensavers of its own, the lock and login screen's look, and
+# a makeover.json saying which of them to start with and how the bar, the dock
+# and the desktop are laid out. While one is on, its pieces are the only ones to
+# pick from (omarchy-makeover-pieces). Setting one first keeps what it is about
+# to replace, once: going from one makeover to another keeps the desktop from
+# before the first. docs/makeovers.md has more.
+
+# The menu also uses `switcher`.
 
 set -uo pipefail
 
@@ -24,11 +31,49 @@ STATE="$HOME/.local/state/omarchy/makeover"
 BEFORE="$STATE/before.json"
 LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 FONTS="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/omarchy-makeover"
+INSTALLED="$HOME/.config/omarchy/makeovers"
 
+# The folder of the makeover in use.
 current() {
+  local dir
+  dir=$(cat "$ACTIVE" 2>/dev/null)
+  [[ $dir != /* || ! -f $dir/makeover.json ]] || echo "$dir"
+}
+
+# The folder a makeover's name gives.
+slug() {
+  LC_ALL=C tr '[:upper:]' '[:lower:]' <<<"$1" | LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g'
+}
+
+# Where a makeover is. One Omarchy ships goes ahead.
+folder() {
+  local root
+  [[ $1 =~ ^[a-z0-9][a-z0-9-]*$ ]] || return 1
+  for root in "$OMARCHY_PATH/makeovers" "$INSTALLED"; do
+    if [[ -f $root/$1/makeover.json ]]; then
+      echo "$root/$1"
+      return
+    fi
+  done
+  return 1
+}
+
+# What a makeover is called, or its folder's name when that no longer leads to it.
+label() {
   local name
-  name=$(cat "$ACTIVE" 2>/dev/null)
-  [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || echo "$name"
+  name=$(jq -r '.name // empty' "$1/makeover.json" 2>/dev/null)
+  if [[ $(slug "$name") == "${1##*/}" ]]; then echo "$name"; else echo "${1##*/}"; fi
+}
+
+# The piece of a kind a makeover starts with: the one it names, or its first.
+# One that holds none of a kind gets the one from before, so nothing is left
+# over from another makeover.
+piece() {
+  local dir="$1" kind="$2" folder="$3" name
+  name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$dir/makeover.json")
+  [[ -d $dir/$folder ]] || name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$BEFORE")
+  [[ -n $name ]] || name=$(find "$dir/$folder" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)
+  echo "$name"
 }
 
 # Through a file of this run's own, so nothing reads it half written.
@@ -85,6 +130,12 @@ lay_out() {
   omarchy-hyprland-window-minimize --return-stranded
 }
 
+# Named before the theme is set, which draws the cursors too: those of the
+# desktop being left are out of sight by then.
+name_cursors() {
+  printf '%s\n' "$1" | write "$CURRENT/cursors.name"
+}
+
 pick_screensaver() {
   printf '%s\n' "$1" | write "$CURRENT/screensaver.name"
 }
@@ -92,15 +143,16 @@ pick_screensaver() {
 # A font a makeover letters the shell with is there only while it is in use.
 link_fonts() {
   rm -rf "$FONTS"
-  if [[ -n ${1:-} && -d $OMARCHY_PATH/makeovers/$1/fonts ]]; then
+  if [[ -n ${1:-} && -d $1/fonts ]]; then
     mkdir -p "$FONTS"
-    ln -s "$OMARCHY_PATH/makeovers/$1/fonts"/*.ttf "$FONTS/"
+    find "$1/fonts" -maxdepth 1 -type f \( -name '*.ttf' -o -name '*.otf' \) -exec ln -s -t "$FONTS" {} +
   fi
   fc-cache "$(dirname "$FONTS")" 2>/dev/null || true
 }
 
 # The login screen is the machine's, so writing its skin takes the grant in
 # etc/sudoers.d/omarchy-makeover-login. Without it the login screen stays as it is.
+# It only draws what Omarchy ships, so an installed makeover leaves it plain.
 skin_login() {
   if [[ -d /usr/share/omarchy/makeovers ]]; then
     sudo -n /usr/bin/omarchy-makeover-set-login "${1:-none}" 2>/dev/null ||
@@ -109,21 +161,54 @@ skin_login() {
 }
 
 cmd_list() {
+  local file
   jq -r '.name' "$OMARCHY_PATH"/makeovers/*/makeover.json
+  for file in "$INSTALLED"/*/makeover.json; do
+    [[ ! -f $file || -d $OMARCHY_PATH/makeovers/$(basename "${file%/*}") ]] || label "${file%/*}"
+  done
+}
+
+# The picture a makeover is picked by: its own, its first theme's, or else that
+# theme's background, drawn from its colors when it has none.
+preview() {
+  local dir="$1" drawn="$2" theme image
+  theme="$dir/themes/$(piece "$dir" theme themes)"
+  for image in "$dir"/preview.{png,jpg,jpeg,webp} "$theme"/preview.{png,jpg,jpeg,webp} "$theme"/backgrounds/*.{png,jpg,jpeg,webp}; do
+    if [[ -f $image ]]; then
+      echo "$image"
+      return
+    fi
+  done
+  if [[ -f $theme/colors.toml ]]; then
+    mkdir -p "$drawn" && cp "$theme/colors.toml" "$drawn/" && omarchy-theme-bg-generate "$drawn" && echo "$drawn/backgrounds/omarchy.png"
+  fi
+}
+
+# The picker themes are chosen in, which prints the makeover that was picked.
+cmd_switcher() {
+  local cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/makeover-selector" name dir image selected=""
+  rm -rf "$cache"
+  mkdir -p "$cache/previews"
+  while read -r name; do
+    dir=$(folder "$(slug "$name")") && image=$(preview "$dir" "$cache/drawn/${dir##*/}") && [[ -n $image ]] || continue
+    name=${name//\//-}
+    ln -s "$image" "$cache/previews/$name.${image##*.}"
+    [[ $dir != "$(current)" ]] || selected="$cache/previews/$name.${image##*.}"
+  done < <(cmd_list)
+  exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$cache/previews"
 }
 
 cmd_current() {
-  local name
-  name=$(current)
-  [[ -z $name ]] || jq -r '.name' "$OMARCHY_PATH/makeovers/$name/makeover.json" 2>/dev/null || echo "$name"
+  local dir
+  dir=$(current)
+  [[ -z $dir ]] || label "$dir"
 }
 
 cmd_set() {
-  local name file makeover
-  name=$(tr '[:upper:] ' '[:lower:]-' <<<"${1:-}")
-  file="$OMARCHY_PATH/makeovers/$name/makeover.json"
+  local name dir makeover workspaces title
+  name=$(slug "${1:-}")
 
-  if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! -f $file ]]; then
+  if ! dir=$(folder "$name") || ! jq -e 'type == "object"' "$dir/makeover.json" &>/dev/null; then
     fail "no makeover called '${1:-}'; omarchy makeover list names them"
   fi
 
@@ -133,31 +218,35 @@ cmd_set() {
     [[ -s $BEFORE ]] || fail "could not keep the desktop as it is, so nothing was changed"
   fi
 
-  makeover=$(<"$file")
-  link_fonts "$name"
-  printf '%s\n' "$name" | write "$ACTIVE"
+  makeover=$(<"$dir/makeover.json")
+  link_fonts "$dir"
+  printf '%s\n' "$dir" | write "$ACTIVE"
+
+  name_cursors "$(piece "$dir" cursors cursors)"
 
   # The theme goes first, as the icons and cursors are drawn in its colors.
-  omarchy-theme-set "$(jq -r .theme <<<"$makeover")"
-  lay_out "$makeover"
-  omarchy-icons-set "$(jq -r .icons <<<"$makeover")"
-  omarchy-cursors set "$(jq -r .cursors <<<"$makeover")"
-  pick_screensaver "$(jq -r .screensaver <<<"$makeover")"
-  omarchy-hyprland-workspace-layout-default "$(jq -r .workspaces <<<"$makeover")" --quiet
-  skin_login "$name"
-  omarchy-notification-send -u low "$(jq -r .greeting.title <<<"$makeover")" "$(jq -r .greeting.body <<<"$makeover")" >/dev/null 2>&1
+  omarchy-theme-set "$(piece "$dir" theme themes)"
+  # What it doesn't lay out stays as it was before.
+  lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$makeover")"
+  omarchy-icons-set "$(piece "$dir" icons icons)"
+  omarchy-cursors set "$(piece "$dir" cursors cursors)"
+  pick_screensaver "$(piece "$dir" screensaver screensavers)"
+  workspaces=$(jq -r '.workspaces // "floating"' <<<"$makeover")
+  omarchy-hyprland-workspace-layout-default "$workspaces" --quiet
+  if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
+  title=$(jq -r '.greeting.title? // empty' <<<"$makeover")
+  [[ -z $title ]] || omarchy-notification-send -u low "$title" "$(jq -r '.greeting.body? // empty' <<<"$makeover")" >/dev/null 2>&1
   return 0
 }
 
-# --keep-theme is omarchy-theme-set's: picking another theme leaves the
-# makeover, and that theme is the one to keep. Only the snapshot is needed, not
-# the makeover itself, and it is kept until everything in it is back. What has
-# been removed since is not waited for, as it may never be.
+# Only the snapshot is needed, not the makeover itself, and it is kept until
+# everything in it is back. What has been removed since is not waited for, as it
+# may never be.
 cmd_off() {
-  local name before theme background icons cursors error lost=()
+  local active before theme background icons cursors error lost=()
 
-  name=$(current)
-  if [[ -z $name && ! -s $BEFORE ]]; then
+  active=$(cat "$ACTIVE" 2>/dev/null)
+  if [[ ! -s $BEFORE && -z $(current) ]]; then
     rm -f "$ACTIVE"
     echo "No makeover is in use."
     return
@@ -165,22 +254,16 @@ cmd_off() {
   before=$(cat "$BEFORE" 2>/dev/null)
   jq -e .shell >/dev/null 2>&1 <<<"$before" || fail "what was there before the makeover is missing from $BEFORE"
 
-  # The picked theme is what to come back to from here on, however many tries or
-  # other makeovers it takes.
-  if [[ ${1:-} == "--keep-theme" ]]; then
-    before=$(jq --arg theme "$(cat "$CURRENT/theme.name")" --arg background "$(readlink "$CURRENT/background")" \
-      '.theme = $theme | .background = $background' <<<"$before") && printf '%s\n' "$before" | write "$BEFORE" ||
-      fail "could not keep the theme that was picked, so the makeover's other pieces are still in use"
-  fi
-
-  # Gone first, or setting the theme would leave the makeover a second time.
+  # Gone first, as the pieces to bring back are out of sight until it is.
   rm -f "$ACTIVE" || fail "could not leave the makeover, so nothing was changed"
   (trap cleanup_shell_config_tmp EXIT; lay_out "$(jq .shell <<<"$before")") || lost+=("bar and dock")
 
+  cursors=$(jq -r .cursors <<<"$before")
+  name_cursors "$cursors"
   theme=$(jq -r .theme <<<"$before")
   if [[ -n $theme && ! -d $HOME/.config/omarchy/themes/$theme && ! -d $OMARCHY_PATH/themes/$theme ]]; then
     echo "The theme from before, $theme, has since been removed, so this one is kept." >&2
-  elif [[ ${1:-} != "--keep-theme" && -n $theme ]]; then
+  elif [[ -n $theme ]]; then
     if omarchy-theme-set "$theme"; then
       background=$(jq -r .background <<<"$before")
       if [[ -f $background ]]; then
@@ -200,7 +283,6 @@ cmd_off() {
   fi
   omarchy-icons-set "$icons" || lost+=("icons")
 
-  cursors=$(jq -r .cursors <<<"$before")
   if ! error=$(omarchy-cursors set "$cursors" 2>&1); then
     if [[ $error == *"Unknown cursor set"* ]]; then
       echo "The cursors from before, $cursors, have since been removed, so the standard ones are used." >&2
@@ -214,7 +296,7 @@ cmd_off() {
   restore_layouts "$before" || lost+=("workspace layouts")
 
   if (( ${#lost[@]} > 0 )); then
-    [[ -z $name ]] || printf '%s\n' "$name" | write "$ACTIVE"
+    [[ -z $active ]] || printf '%s\n' "$active" | write "$ACTIVE"
     fail "could not bring back: $(printf '%s, ' "${lost[@]}" | sed 's/, $//'). It is all still in $BEFORE, so omarchy makeover off can be run again"
   fi
 
@@ -225,9 +307,93 @@ cmd_off() {
   return 0
 }
 
+# A makeover someone shares is a git repository with its makeover.json at the
+# root and everything it needs beside it. It is cloned into
+# ~/.config/omarchy/makeovers, named after what it calls itself, and set.
+cmd_install() {
+  local url="" yes=false arg name
+  for arg in "$@"; do
+    if [[ $arg == "--yes" ]]; then yes=true; else url="$arg"; fi
+  done
+  [[ -n $url ]] || url=$(gum input --placeholder="$(omarchy-i18n makeover.repoPlaceholder)" --header="")
+  [[ -n $url ]] || exit 1
+  omarchy-git-url-check "$url" || exit 1
+
+  # It draws the lock screen and brings Lua and a screensaver, so it is as much
+  # code as a plugin is.
+  if [[ $yes == "false" ]]; then
+    [[ -t 0 && -t 1 ]] || fail "a makeover runs code from its repository; pass --yes to install it"
+    echo "$(omarchy-i18n makeover.installWarning)"
+    gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n makeover.confirmInstall)" || exit 1
+  fi
+
+  mkdir -p "$INSTALLED"
+  fresh=$(mktemp -d "$INSTALLED/.install.XXXXXX") || exit 1
+  trap 'rm -rf "$fresh"' EXIT
+  git clone --depth 1 -- "$url" "$fresh/makeover" || fail "could not clone $url"
+
+  name=$(slug "$(jq -r '.name // empty' "$fresh/makeover/makeover.json" 2>/dev/null)")
+  # "none" is the login screen without a makeover.
+  if [[ -z $name || $name == "none" ]]; then
+    fail "$url has no makeover.json with a usable name at its root, so it isn't an Omarchy makeover"
+  elif [[ -e $OMARCHY_PATH/makeovers/$name ]]; then
+    fail "Omarchy already comes with a makeover called '$name'"
+  elif [[ -e $INSTALLED/$name ]]; then
+    fail "'$name' is already installed; run omarchy makeover update, or remove it first"
+  fi
+
+  mv "$fresh/makeover" "$INSTALLED/$name"
+  "$0" set "$name"
+}
+
+# As omarchy-screensaver-update: only clones with somewhere to pull from, and
+# only a pull that fast forwards. The one in use is set again to show what is new.
+cmd_update() {
+  local dir name before status=0
+  for dir in "$INSTALLED"/*; do
+    [[ ! -L $dir && -d $dir/.git ]] || continue
+    git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
+    name=${dir##*/}
+    echo "Updating: $name"
+    before=$(git -C "$dir" rev-parse HEAD)
+    git -C "$dir" pull --ff-only || { status=1; continue; }
+    if [[ $(git -C "$dir" rev-parse HEAD) != "$before" && $(current) == "$dir" ]]; then
+      "$0" set "$name" || status=1
+    fi
+  done
+  return $status
+}
+
+pick_installed() {
+  local dir names=()
+  for dir in "$INSTALLED"/*/; do
+    [[ ! -d $dir ]] || names+=("$(label "${dir%/}")")
+  done
+  (( ${#names[@]} > 0 )) || fail "no makeovers have been installed"
+  omarchy-menu-select "$(omarchy-i18n makeover.removeTitle)" "${names[@]}" -- --width 520 --maxheight 520
+}
+
+cmd_remove() {
+  local name
+  name=$(slug "$1")
+  if [[ -z $name || ! -d $INSTALLED/$name ]]; then
+    [[ -z $name || ! -d $OMARCHY_PATH/makeovers/$name ]] || fail "'$name' comes with Omarchy and cannot be removed"
+    fail "no installed makeover called '$1'"
+  fi
+
+  if [[ $(current) == "$INSTALLED/$name" ]]; then cmd_off; fi
+  rm -rf "${INSTALLED:?}/$name"
+  echo "Removed $name"
+}
+
+if [[ ${1:-} == "remove" && -z ${2:-} ]]; then
+  picked=$(pick_installed) && [[ -n $picked ]] || exit 1
+  set -- remove "$picked"
+fi
+
 # One change at a time: a set that overlapped an off would snapshot a desktop
 # half restored. flock keeps the lock to itself, so nothing started here holds it.
-if [[ ${1:-} == "set" || ${1:-} == "off" ]] && [[ -z ${OMARCHY_MAKEOVER_LOCKED:-} ]]; then
+if [[ ${1:-} =~ ^(set|off|remove)$ ]] && [[ -z ${OMARCHY_MAKEOVER_LOCKED:-} ]]; then
   mkdir -p "$STATE"
   OMARCHY_MAKEOVER_LOCKED=1 exec flock -o "$STATE/.lock" "$0" "$@"
 fi
@@ -235,11 +401,15 @@ unset OMARCHY_MAKEOVER_LOCKED
 
 case ${1:-} in
 list) cmd_list ;;
+switcher) cmd_switcher ;;
 current) cmd_current ;;
 set) cmd_set "${2:-}" ;;
-off) cmd_off "${2:-}" ;;
+off) cmd_off ;;
+install) cmd_install "${@:2}" ;;
+update) cmd_update ;;
+remove) cmd_remove "$2" ;;
 *)
-  echo "Usage: omarchy makeover <list|current|set <name>|off>" >&2
+  echo "Usage: omarchy makeover <list|current|set <name>|off|install [git-repo-url]|update|remove [name]>" >&2
   exit 1
   ;;
 esac

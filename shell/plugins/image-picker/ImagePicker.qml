@@ -435,10 +435,11 @@ Item {
   }
 
   function openThemes() {
-    if (themeRows) {
+    if (themeRows && currentThemePreview()) {
       openThemeRows()
     } else {
-      // First open before theme rows have been loaded.
+      // First open before theme rows have been loaded, or the ones held are of
+      // other themes than the current one's, as when a makeover came or went.
       closeSelector("")
       themeOpenPending = true
     }

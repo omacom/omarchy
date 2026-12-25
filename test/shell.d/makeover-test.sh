@@ -4,25 +4,26 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 for file in "$ROOT"/makeovers/*/makeover.json; do
-  slug=$(basename "$(dirname "$file")")
+  dir=$(dirname "$file")
+  slug=$(basename "$dir")
   piece() { jq -r ".$1" "$file"; }
   [[ $(piece name | tr '[:upper:] ' '[:lower:]-') == "$slug" ]] || fail "$slug is set by the name it is listed under"
-  [[ -f $ROOT/themes/$(piece theme)/colors.toml ]] || fail "$slug names a theme there is"
-  [[ -d $ROOT/icons/$(piece icons) ]] || fail "$slug names an icon set there is"
-  [[ -d $ROOT/default/cursors/sets/$(piece cursors) ]] || fail "$slug names a cursor set there is"
-  [[ -d $ROOT/default/screensavers/$(piece screensaver) ]] || fail "$slug names a screensaver there is"
+  [[ -f $dir/themes/$(piece theme)/colors.toml ]] || fail "$slug names a theme there is"
+  [[ -d $dir/icons/$(piece icons) ]] || fail "$slug names an icon set there is"
+  [[ -d $dir/cursors/$(piece cursors) ]] || fail "$slug names a cursor set there is"
+  [[ -f $dir/screensavers/$(piece screensaver)/Screensaver.qml ]] || fail "$slug names a screensaver there is"
   [[ -n $(piece greeting.title) && $(piece greeting.title) != "null" ]] || fail "$slug has something to say for itself"
   [[ -f $ROOT/makeovers/$slug/Login.qml ]] || fail "$slug draws the login screen"
   grep -q "omarchy-makeover-set-login $slug[,]" "$ROOT/etc/sudoers.d/omarchy-makeover-login" || fail "$slug may dress the login screen"
   while read -r icon; do
-    [[ -f $ROOT/icons/$(piece icons)/makeover-$icon.svg || -f $ROOT/icons/$(piece icons)/makeover-$icon.svg.tpl ]] || fail "$slug has a picture for its $icon icon"
+    [[ -f $dir/icons/$(piece icons)/makeover-$icon.svg || -f $dir/icons/$(piece icons)/makeover-$icon.svg.tpl ]] || fail "$slug has a picture for its $icon icon"
     grep -q "^    $icon: " "$ROOT/shell/plugins/desktop-icons/DesktopIcons.qml" || fail "the desktop knows what $slug's $icon icon opens"
   done < <(jq -r '.desktop.icons[] | .id? // .' "$file")
   while read -r widget; do
     grep -rqs "\"id\": \"$widget\"" "$ROOT"/shell/plugins --include=*manifest.json || fail "$slug has only bar widgets there are" "$widget"
   done < <(jq -r '.bar.layout[][].id' "$file")
 done
-pass "every makeover names pieces there are"
+pass "every makeover holds the pieces it names"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -49,7 +50,7 @@ cat "$HOME/icons"
 SH
 cat >"$tmp/bin/omarchy-cursors" <<'SH'
 #!/bin/bash
-if [[ $1 == "set" ]]; then echo "$2" >"$HOME/cursors"; else cat "$HOME/cursors"; fi
+if [[ $1 == "set" ]]; then echo "$2" >"$HOME/cursors"; elif [[ $1 == "list" ]]; then "$OMARCHY_PATH/bin/omarchy-cursors" list; else cat "$HOME/cursors"; fi
 SH
 chmod +x "$tmp"/bin/*
 
@@ -89,21 +90,10 @@ chmod +x "$tmp/bin/omarchy-icons-set"
 ! omarchy-makeover off 2>/dev/null || fail "leaving says when something did not come back"
 mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
 [[ $(omarchy-makeover current) == "Omarchy 95" ]] || fail "a makeover that could not be left is still in use"
-echo a-makeover-since-removed >"$state/makeover"
+echo "$tmp/a-makeover-since-removed" >"$state/makeover"
 omarchy-makeover off 2>/dev/null
 [[ $(desktop) == "$start" && -z $(omarchy-makeover current) ]] || fail "leaving can be tried again, and needs nothing of the makeover itself"
 
-omarchy-makeover set "Omarchy 95" 2>/dev/null
-echo nord >"$state/theme.name"
-mv "$tmp/bin/omarchy-icons-set" "$tmp/icons-set"
-cp "$tmp/bin/omarchy-restart-hyprctl" "$tmp/bin/omarchy-icons-set"
-echo 'exit 1' >"$tmp/bin/omarchy-icons-set"
-! omarchy-makeover off --keep-theme 2>/dev/null || fail "leaving for another theme says when something did not come back"
-mv "$tmp/icons-set" "$tmp/bin/omarchy-icons-set"
-omarchy-makeover set omiga-workbench 2>/dev/null
-omarchy-makeover off 2>/dev/null
-[[ $(desktop) == "$start" && $(<"$state/theme.name") == "nord" ]] || fail "trying again keeps the theme that was picked, even after another makeover"
-echo gruvbox >"$state/theme.name"
 pass "leaving a makeover keeps what was there until all of it is back"
 
 omarchy-makeover set omac-os-x 2>/dev/null
@@ -119,9 +109,39 @@ jq '.dock.pinned = ["foot"]' "$HOME/.config/omarchy/shell.json" >"$tmp/shell.jso
 cp "$tmp/shell.json" "$HOME/.config/omarchy/shell.json"
 pass "leaving a makeover keeps pinned apps, and does without what was removed since"
 
-omarchy-makeover set omac-os-x 2>/dev/null
-echo nord >"$state/theme.name"
-omarchy-makeover off --keep-theme 2>/dev/null
-[[ $(desktop) == "$start" && $(<"$state/theme.name") == "nord" ]] || fail "another theme leaves the makeover and stays"
 ! omarchy-makeover set ../themes 2>/dev/null || fail "only a name of a makeover is taken"
-pass "picking another theme leaves the makeover"
+
+# One that holds everything itself, shared as a git repository.
+repo="$tmp/omarchy-tiny-makeover"
+mkdir -p "$repo"/{themes/{beige,charcoal},icons/bits,cursors/hand,screensavers/drift,fonts}
+echo '{"name":"Tiny Computer 2.0","theme":"charcoal"}' >"$repo/makeover.json"
+touch "$repo"/themes/{beige,charcoal}/colors.toml "$repo"/{icons/bits/foot.svg,cursors/hand/default.svg.tpl,screensavers/drift/Screensaver.qml,fonts/tiny.otf}
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+git -C "$repo" init -q && git -C "$repo" add . && git -C "$repo" commit -qm one
+
+offered() { { omarchy-theme-list --folders; omarchy-icons-list; "$ROOT/bin/omarchy-cursors" list; omarchy-screensaver-list; } | xargs; }
+everything=$(offered)
+[[ $everything == *nord* && $everything == *Papercraft* && $everything == *Kite* && $everything == *medusa* && $everything != *omarchy-95* && $everything != *pipes* ]] ||
+  fail "without a makeover, Omarchy's own pieces are offered and no makeover's" "$everything"
+
+! omarchy-makeover install "$repo" </dev/null >/dev/null 2>&1 || fail "a makeover's code is not installed unasked"
+omarchy-makeover install "$repo" --yes >/dev/null 2>&1 || fail "a makeover installs from a git repository"
+[[ $(omarchy-makeover current) == "Tiny Computer 2.0" && $(omarchy-makeover list) == *"Tiny Computer 2.0"* ]] || fail "an installed makeover is listed and in use"
+[[ "$(<"$state/theme.name") $(<"$HOME/icons") $(<"$HOME/cursors") $(omarchy-screensaver-current)" == "charcoal bits hand drift" ]] ||
+  fail "a makeover starts with the pieces it names, or its first"
+[[ $(jq -r '.bar.position' "$HOME/.config/omarchy/shell.json") == "left" ]] || fail "a makeover without a bar of its own keeps the user's"
+[[ $(offered) == "beige charcoal Bits Hand drift" ]] || fail "only a makeover's own pieces are offered while it is on" "$(offered)"
+[[ $(omarchy-theme-dir beige) == "$HOME/.config/omarchy/makeovers/tiny-computer-2-0/themes/beige" && -e $HOME/.local/share/fonts/omarchy-makeover/tiny.otf ]] || fail "a makeover's themes and fonts are its own"
+! omarchy-theme-install "$repo" >/dev/null 2>&1 || fail "nothing is installed among pieces a makeover hides"
+! omarchy-makeover install "$repo" --yes >/dev/null 2>&1 || fail "an installed makeover is not written over"
+
+mkdir "$repo/themes/avocado"
+touch "$repo/themes/avocado/colors.toml"
+git -C "$repo" add . && git -C "$repo" commit -qm two
+omarchy-makeover update >/dev/null 2>&1 || fail "an installed makeover updates"
+[[ $(omarchy-theme-list --folders | xargs) == "avocado beige charcoal" ]] || fail "an update brings what is new"
+
+omarchy-makeover remove "Tiny Computer 2.0" >/dev/null 2>&1
+[[ $(desktop) == "$start" && $(offered) == "$everything" && -z $(ls -A "$HOME/.config/omarchy/makeovers") ]] || fail "removing a makeover leaves it, and nothing of it behind"
+! omarchy-makeover remove omarchy-95 >/dev/null 2>&1 || fail "a makeover Omarchy ships is not removed"
+pass "a self-contained makeover installs from git, hides everything but its own pieces, updates and goes"

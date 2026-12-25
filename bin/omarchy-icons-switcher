@@ -8,8 +8,10 @@
 # sheet of its icons drawn in the current theme, kept until an icon of the set
 # or a color of the theme changes.
 
-USER_SETS_PATH="$HOME/.config/omarchy/icons"
-OMARCHY_SETS_PATH="$OMARCHY_PATH/icons"
+source omarchy-makeover-pieces
+pieces_from icons
+USER_SETS_PATH="$USER_PIECES"
+OMARCHY_SETS_PATH="$OMARCHY_PIECES"
 CURRENT="$HOME/.local/state/omarchy/current"
 CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/icons-selector"
 preview_dir="$CACHE_PATH/previews"
