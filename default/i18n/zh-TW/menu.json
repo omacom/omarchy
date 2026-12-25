@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "螢幕保護程式"
+  },
+  "appearance.screensaver.install": {
+    "label": "安裝"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "移除"
   }
 }
