@@ -773,7 +773,7 @@ fi
 if [[ -n $provider ]]; then
   provider_id=$provider
   [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
-  provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  provider_models=$(opencode models --standalone 2>/dev/null | sed -n "s|^$provider_id/||p")
   # OpenCode keeps the models it used, latest first.
   provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
     "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)
