@@ -687,8 +687,7 @@ Panel {
 
               Text {
                 textFormat: Text.PlainText
-                // A machine in the list shows its own error.
-                visible: circle.addError !== "" && !circle.candidates.some(candidate => candidate.target === circle.addTarget)
+                visible: circle.addError !== "" && (circle.addTargetSource === "ssh" || !circle.candidates.some(candidate => candidate.target === circle.addTarget))
                 width: parent.width
                 text: circle.addError
                 color: root.urgent
