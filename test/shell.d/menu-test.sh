@@ -385,6 +385,40 @@ assert(!pathResults('install missing').length, 'menu search rejects terms found 
   assertDeepEqual([snapshotRow.detail, 'section' in snapshotRow], ['Dec 2 · 4.0.5', false], 'a snapshot row shows its description')
   assertEqual(search(desk, 'install steam')[0].detail, 'Install › Gaming', 'a search row shows the path above it')
 
+  // Loose spellings: a slip, an abbreviated path, and initials, by closeness.
+  const spelled = {
+    'rmv steam': 'remove.gaming.steam', 'dflt browser': 'setup.default.browser', 'choose icns': 'appearance.icons.choose', 'isntall steam': 'install.gaming.steam',
+    bluetooht: 'setup.hardware.bluetooth', fnot: 'appearance.font', fnots: 'appearance.font', volmue: 'setup.hardware.audio', batery: 'setup.hardware.power', 'colro picker': 'trigger.capture.color'
+  }
+  for (const query in spelled) {
+    assertEqual(ids(ranked, query)[0], spelled[query], `${query} finds ${spelled[query]}`)
+    assertDeepEqual(ids(ranked, query, { fuzzy: false }), [], `${query} finds nothing with fuzzy matching off`)
+  }
+  assert(!ids(ranked, 'isntall').some(id => id.startsWith('install.')), 'a slip in a submenu name does not list its rows')
+  const bt = ids(ranked, 'bt')
+  assert(bt.indexOf('setup.hardware.bluetooth') < bt.indexOf('system.firmware'), 'bt prefers Bluetooth to letters scattered through a shallower Reboot to BIOS')
+  const code = withApps(app('code', 'Visual Studio Code'), app('duck', 'Duck Duck Go'), app('go', 'Duck Go'), app('steak', 'Steak'), app('vsc', 'Vsc'))
+  assertDeepEqual(ids(code, 'vsc').slice(0, 2), ['apps.vsc', 'apps.code'], 'initials find an app, after the app of exactly that name')
+  assert(!ids(code, 'vsc', { fuzzy: false }).includes('apps.code'), 'initials count as a loose spelling')
+
+  // Every row found with loose spellings off comes first, in the same order.
+  for (const query of ['reboot bios', 'windows', 'monitors', 'steam steam', 'lock  screen', 'steam', 'duck duck go', 'date'])
+    assertDeepEqual(ids(code, query).slice(0, ids(code, query, { fuzzy: false }).length), ids(code, query, { fuzzy: false }), `${query} keeps literal matches ahead of loose ones`)
+  assertDeepEqual(ids(code, 'cursor  cursor'), ids(code, 'cursor'), 'a repeated term or space changes nothing')
+  assertDeepEqual([ids(code, 'steam'), ids(code, 'staek')].map(found => found.includes('apps.steak')), [false, true], 'a slip counts only when nothing matches literally')
+  assertEqual(ids(code, 'duck duck go')[0], 'apps.duck', 'a name that repeats a word is still found by it')
+
+  // Usage picks between neighbours in one submenu, never between submenus.
+  const remover = { 'menu:remove.gaming.steam': 1, 'menu:remove.browser.chrome': 1 }
+  for (const [query, first] of [['stm', 'install.gaming.steam'], ['eam', 'install.gaming.steam'], ['chrm', 'install.browser.chromium']])
+    assertEqual(ids(rankBase, query, { uses: remover })[0], first, `one removal does not put Remove first for ${query}`)
+  assertEqual(ids(rankBase, 'chrm', { uses: { 'menu:install.browser.chrome': 1 } })[0], 'install.browser.chrome', 'usage picks between rows of one submenu')
+
+  // What search prepares is kept only while the menu is the same.
+  const renamed = { ...rankBase, items: { ...rankBase.items, setup: { ...rankBase.items.setup, label: 'Zyzzyva' } } }
+  assertDeepEqual([ids(rankBase, 'zyzzyva'), ids(renamed, 'zyzzyva'), ids(renamed, 'zyzzyav'), ids(rankBase, 'zyzzyav')], [[], ['setup'], ['setup'], []], 'a changed menu is searched afresh')
+  assertDeepEqual([ids(rankBase, 'frfx'), ids(withApps(app('firefox', 'Firefox')), 'frfx')[0]].map(String).map(found => found.includes('apps.firefox')), [false, true], 'a newly installed app is found at once')
+
   // Seeded: whatever is used, and however much, usage moves only apps past
   // apps, and a row matched letter by letter stays under every literal one.
   let seed = 0x3e401234
