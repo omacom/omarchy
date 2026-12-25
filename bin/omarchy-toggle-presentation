@@ -37,10 +37,8 @@ write_restore() {
 
 enable_presentation() {
   mkdir -p "$STATE_DIR"
-  if enabled; then
-    return 0
-  fi
-  # Keep an existing restore baseline (a killed prior enable may have left one
+  # No early return when already on: an interrupted run may have left settings
+  # unapplied. Keep an existing restore baseline (a killed prior enable may have left one
   # after already mutating UI). Overwriting it would snapshot the wrong state.
   if [[ ! -f $RESTORE_FILE ]]; then
     write_restore
@@ -65,7 +63,6 @@ disable_presentation() {
     dnd=$(awk -F= '$1 == "dnd" { print $2 }' "$RESTORE_FILE")
     stay=$(awk -F= '$1 == "stay_awake" { print $2 }' "$RESTORE_FILE")
   fi
-  rm -f "$STATE_FILE" "$RESTORE_FILE"
 
   if [[ $bar_off != "1" ]]; then
     omarchy-toggle-bar off
@@ -76,6 +73,8 @@ disable_presentation() {
   if [[ $stay != "1" ]]; then
     omarchy-toggle-idle allow-idle >/dev/null
   fi
+  # Dropped only now, so an interrupted off can be retried.
+  rm -f "$STATE_FILE" "$RESTORE_FILE"
   omarchy-shell -q omarchy.indicators refresh
   omarchy-notification-send -g 󰐼 "$(omarchy-i18n presentation.offTitle)"
 }
@@ -87,6 +86,13 @@ print_status() {
     printf 'off\n'
   fi
 }
+
+# Menu actions run detached, so two quick calls must not interleave.
+if [[ ${1:-toggle} == @(toggle|on|off) ]]; then
+  mkdir -p "$STATE_DIR"
+  exec {lock_fd}>"$STATE_DIR/.presentation.lock"
+  flock "$lock_fd"
+fi
 
 case "${1:-toggle}" in
   toggle)

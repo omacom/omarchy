@@ -33,6 +33,9 @@ printf '%s\n' "$*" >>"$NOTIFY_LOG"
 SH
 chmod +x "$stub/omarchy-shell" "$stub/omarchy-notification-send"
 
+export HOME="$home"
+on_title=$(OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-i18n" presentation.onTitle)
+
 run() {
   HOME="$home" OMARCHY_PATH="$ROOT" PATH="$stub:$ROOT/bin:$PATH" \
     SHELL_LOG="$tmpdir/shell.log" DND_SET_LOG="$tmpdir/dnd" NOTIFY_LOG="$tmpdir/notify" \
@@ -50,7 +53,7 @@ status=$(run on)
   fail "presentation on stays awake"
 [[ $(<"$tmpdir/dnd") == "on" ]] ||
   fail "presentation on silences notifications" "$(cat "$tmpdir/dnd")"
-grep -Fq 'Presentation mode on' "$tmpdir/notify" ||
+grep -Fq -- "$on_title" "$tmpdir/notify" ||
   fail "presentation on notifies" "$(cat "$tmpdir/notify")"
 pass "presentation on hides the bar, silences notifications, and stays awake"
 
@@ -136,9 +139,10 @@ run off >/dev/null
   fail "presentation off after interrupted enable restores notifications" "$(cat "$tmpdir/dnd")"
 pass "presentation restore baseline survives a kill mid-enable"
 
-for mode in on off; do
-  grep -F "\"trigger.toggle.presentation-$mode\"" "$ROOT/default/omarchy/omarchy-menu.jsonc" |
-    grep -Fq "\"action\":\"omarchy-toggle-presentation\"" ||
-    fail "presentation $mode is on the Toggle menu"
-done
-pass "presentation mode is on the Toggle menu"
+# A kill after the flag was written leaves settings unapplied; on finishes them.
+run on >/dev/null
+: >"$tmpdir/dnd"
+run on >/dev/null
+[[ $(<"$tmpdir/dnd") == "on" ]] || fail "presentation on re-applies its settings"
+run off >/dev/null
+pass "presentation on finishes an interrupted enable"

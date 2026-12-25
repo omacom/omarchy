@@ -16,7 +16,9 @@ fi
 
 text=${1:-${OMARCHY_SHARE_QR_TEXT:-}}
 if [[ -z $text ]]; then
-  text=$(wl-paste --no-newline 2>/dev/null || true)
+  # The trailing x keeps command substitution from dropping copied newlines.
+  text=$(wl-paste --no-newline 2>/dev/null || true; printf x)
+  text=${text%x}
 fi
 
 if [[ -z $text ]]; then
