@@ -5,70 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game Vibes</title>
 <style>
-  :root {
-    color-scheme: dark;
-    --background: #1a1b26;
-    --foreground: #a9b1d6;
-    --bright_foreground: #c0caf5;
-    --accent: #7aa2f7;
-    --muted: #414868;
-    --red: #f7768e;
-    --green: #9ece6a;
-    --yellow: #e0af68;
-    --blue: #7aa2f7;
-    --magenta: #bb9af7;
-    --cyan: #0db9d7;
-    --orange: #ff9e64;
-    --border: color-mix(in srgb, var(--foreground) 14%, var(--background));
-    --border-hi: color-mix(in srgb, var(--foreground) 28%, var(--background));
-    --surface: color-mix(in srgb, var(--background) 85%, black);
-    --surface-deep: color-mix(in srgb, var(--background) 70%, black);
-    --surface-hi: color-mix(in srgb, var(--foreground) 9%, var(--background));
-    --plate: color-mix(in srgb, var(--background) 62%, black);
-    --shadow: color-mix(in srgb, var(--background) 38%, black);
-    --ink: var(--bright_foreground);
-    --dim: color-mix(in srgb, var(--foreground) 55%, var(--background));
-    --phosphor: var(--green);
-    --bad: var(--red);
-    --warn: var(--yellow);
-    --candy: 62%;
-    --title-shadow: color-mix(in srgb, var(--accent) 36%, var(--shadow));
-    --grid: color-mix(in srgb, var(--accent) 10%, transparent);
-    --scan-ink: color-mix(in srgb, black 20%, transparent);
-    --scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, var(--scan-ink) 2px 3px);
-    --rainbow: var(--red), var(--orange), var(--yellow), var(--green), var(--cyan), var(--blue), var(--magenta), var(--red);
-    --logo-filter: drop-shadow(2px 2px 0 var(--shadow));
-    --font: "JetBrainsMono Nerd Font", "JetBrains Mono", ui-monospace, monospace;
-    --sidebar-w: 36%;
-    --sidebar-h: 48%;
-  }
-  [data-mode="light"] {
-    color-scheme: light;
-    --surface: color-mix(in srgb, var(--background) 92%, black);
-    --surface-deep: color-mix(in srgb, var(--background) 84%, black);
-    --surface-hi: color-mix(in srgb, var(--foreground) 7%, var(--background));
-    --plate: color-mix(in srgb, var(--background) 88%, var(--foreground));
-    --shadow: color-mix(in srgb, var(--foreground) 42%, var(--background));
-    --ink: color-mix(in srgb, var(--foreground) 95%, black);
-    --phosphor: color-mix(in srgb, var(--green) 62%, black);
-    --bad: color-mix(in srgb, var(--red) 80%, black);
-    --warn: color-mix(in srgb, var(--yellow) 58%, black);
-    --candy: 74%;
-    --title-shadow: color-mix(in srgb, var(--accent) 45%, var(--background));
-    --scan-ink: color-mix(in srgb, var(--foreground) 6%, transparent);
-    --logo-filter: saturate(1.15) brightness(0.82) drop-shadow(2px 2px 0 var(--shadow));
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: var(--background); color: var(--foreground);
-    font-family: var(--font); font-size: 13px; line-height: 1.5;
-    user-select: none; -webkit-font-smoothing: antialiased;
-  }
-  button, textarea { font-family: inherit; font-size: inherit; color: inherit; }
-  button { cursor: pointer; background: none; border: none; }
-  .hidden { display: none !important; }
-
+/*STUDIO_CSS*/
   /* ---- Launcher View (Cracktro) ----------------------------------------- */
   #launcher-view { position: fixed; inset: 0; z-index: 10; }
   #launcher-view canvas { position: fixed; left: 0; top: 0; image-rendering: pixelated; outline: none; }
@@ -84,118 +21,6 @@
   @keyframes hum { to { transform: translateY(125vh); } }
   @media (prefers-reduced-motion: reduce) { #crt::after { animation: none; } }
 
-  /* ---- Studio (same world as the cracktro) ------------------------------ */
-  #studio-view {
-    position: fixed; inset: 0; display: flex; flex-direction: column;
-    background: var(--surface-deep);
-  }
-  #studio-view :focus-visible:not(#prompt-input) { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-  @keyframes copper-x { to { background-position: 100% 0; } }
-  @keyframes copper-y { to { background-position: 0 100%; } }
-  @keyframes hue-frame {
-    0%, 100% { border-color: var(--red); } 14% { border-color: var(--orange); } 28% { border-color: var(--yellow); }
-    42% { border-color: var(--green); } 57% { border-color: var(--cyan); } 71% { border-color: var(--blue); } 85% { border-color: var(--magenta); }
-  }
-  @keyframes blink { 50% { opacity: 0.25; } }
-  @keyframes grid-roll { to { background-position: 0 0, 0 0, 0 32px, 0 32px, 0 0; } }
-
-  /* Keys: a face, a 1px top highlight and a 2px lip that the key sinks into */
-  .key, .quick-prompt {
-    --face: var(--surface-hi); --hi: var(--border-hi); --lip: var(--shadow);
-    color: var(--foreground);
-  }
-  .key, .kbd, .quick-prompt, .seg button.active, .msg-reloaded button {
-    background: var(--face); border-radius: 2px;
-    box-shadow: inset 0 1px 0 var(--hi), 0 2px 0 var(--lip);
-  }
-  .key, .quick-prompt, .msg-reloaded button {
-    transition: transform 60ms, box-shadow 60ms, filter 60ms, color 60ms;
-  }
-  .key:hover:not(:disabled), .quick-prompt:hover, .msg-reloaded button:hover {
-    transform: translateY(1px); box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip);
-    filter: brightness(1.08);
-  }
-  .key:active:not(:disabled), .quick-prompt:active, .msg-reloaded button:active {
-    transform: translateY(2px); box-shadow: inset 0 1px 0 var(--hi), 0 0 0 var(--lip);
-  }
-  .key:disabled { opacity: 0.4; cursor: default; }
-  .key:not(.candy):hover:not(:disabled), .quick-prompt:hover { color: var(--ink); }
-
-  /* Candy keys take their hue from --k, like the cracktro's deck */
-  .candy, .kbd, .seg button.active, .msg-reloaded button {
-    --face: color-mix(in srgb, var(--k, var(--accent)) var(--candy), white);
-    --hi: color-mix(in srgb, var(--k, var(--accent)) 28%, white);
-    --lip: color-mix(in srgb, var(--k, var(--accent)) 45%, black);
-    color: color-mix(in srgb, var(--k, var(--accent)) 14%, black);
-    font-weight: 800;
-  }
-  .k-red, .kbd.red { --k: var(--red); }
-  .k-green { --k: var(--green); }
-  .k-yellow { --k: var(--yellow); }
-  .k-cyan { --k: var(--cyan); }
-  .k-magenta { --k: var(--magenta); }
-
-  .kbd {
-    display: inline-block; min-width: 18px; padding: 0 5px; text-align: center;
-    font-size: 10.5px; line-height: 16px; margin-bottom: 2px;
-  }
-
-  /* ---- Top bar ---------------------------------------------------------- */
-  #topbar {
-    height: 46px; flex-shrink: 0; position: relative; z-index: 5;
-    background: var(--scanlines), var(--plate); border-bottom: 1px solid var(--shadow);
-    display: flex; align-items: center; padding: 0 12px 2px; gap: 12px;
-  }
-  /* Copper hairline: the cracktro's rainbow bar, running along the bottom edge */
-  #topbar::after, #splitter::before {
-    content: ""; position: absolute;
-    background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
-    animation: copper-x 9s linear infinite;
-  }
-  #topbar::after { left: 0; right: 0; bottom: 0; height: 2px; }
-  #studio-view.busy #topbar::after { height: 3px; animation-duration: 2.2s; }
-
-  .bar-group { display: flex; align-items: center; gap: 8px; }
-  .bar-left { flex: 1 1 0; min-width: 0; }
-  .bar-right { flex: 1 1 0; justify-content: flex-end; min-width: max-content; }
-  .bar-btn {
-    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
-    padding: 4px 9px; font-size: 12px; white-space: nowrap;
-  }
-  .bar-btn .kbd { margin-bottom: 0; box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--lip); }
-  .bar-btn.quit { color: var(--bad); }
-
-  .game-id { display: flex; align-items: center; gap: 10px; min-width: 0; margin-left: 4px; }
-  /* Carousel tile: dark inner ring, hue-cycling frame, hard pixel shadow */
-  #bar-icon {
-    width: 32px; height: 32px; flex-shrink: 0; padding: 1px; image-rendering: pixelated;
-    background: var(--surface-deep); border: 2px solid var(--accent);
-    box-shadow: 2px 2px 0 var(--shadow);
-    animation: hue-frame 7s linear infinite;
-  }
-  .game-id .title {
-    color: var(--ink); font-size: 14px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
-    text-shadow: 2px 2px 0 var(--title-shadow);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 2px;
-  }
-  .dot { width: 7px; height: 7px; background: var(--green); display: inline-block; flex-shrink: 0; }
-  .dot.pulse { box-shadow: 0 0 8px var(--green); }
-  .dot.busy { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: blink 1s steps(2, jump-none) infinite; }
-
-  .seg {
-    display: flex; gap: 2px; padding: 3px 3px 5px;
-    background: var(--surface-deep); box-shadow: inset 0 2px 0 var(--shadow);
-  }
-  .seg button {
-    padding: 2px 12px; font-size: 12px; color: var(--foreground); white-space: nowrap;
-    letter-spacing: 0.06em; text-transform: uppercase;
-  }
-  .seg button:hover:not(.active) { color: var(--ink); }
-
-  /* ---- Stage ------------------------------------------------------------ */
-  #studio-main { flex: 1; min-height: 0; display: flex; position: relative; }
-  #stage { flex: 1 1 0; min-width: 280px; min-height: 0; position: relative; background: var(--background); overflow: hidden; }
   #game-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--background); }
 
   /* New game: an attract screen with a cartridge rack */
@@ -224,32 +49,6 @@
   #new-game-stage.making #btn-making-mute { display: inline-flex; }
   #new-game-stage.making::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scanlines); }
   @keyframes making-in { from { opacity: 0; } }
-  .new-card {
-    width: min(520px, 100%); padding: 22px 26px 26px;
-    background: var(--surface); border: 2px solid var(--accent);
-    outline: 1px solid var(--shadow); outline-offset: -4px;
-    box-shadow: 5px 5px 0 var(--shadow);
-    animation: hue-frame 7s linear infinite;
-  }
-  .new-card h2 {
-    font-size: clamp(22px, 3.4vw, 36px); font-weight: 800; letter-spacing: 0.16em; line-height: 1.2;
-    color: transparent; background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
-    -webkit-background-clip: text; background-clip: text;
-    filter: var(--logo-filter); animation: copper-x 6s linear infinite;
-  }
-  .new-card .insert {
-    color: var(--phosphor); font-size: 11px; font-weight: 800; letter-spacing: 0.22em; text-transform: uppercase;
-    margin: 4px 0 12px; animation: blink 1.2s steps(2, jump-none) infinite;
-  }
-  .new-card p { color: var(--foreground); font-size: 12.5px; margin-bottom: 18px; }
-  .idea-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 10px; }
-  .idea-chip { padding: 8px 10px; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
-  .idea-chip::before { content: "▸ "; }
-  .idea-chip:nth-child(4n+1) { --k: var(--cyan); }
-  .idea-chip:nth-child(4n+2) { --k: var(--yellow); }
-  .idea-chip:nth-child(4n+3) { --k: var(--magenta); }
-  .idea-chip:nth-child(4n+4) { --k: var(--green); }
-
   /* Play Mode hover-reveal bar (invisible until pointer touches top edge) */
   #play-hover-zone {
     position: absolute; top: 0; left: 0; right: 0; height: 14px; z-index: 6;
@@ -274,238 +73,80 @@
     transform: translate(-50%, 0); opacity: 1; pointer-events: auto;
   }
 
-  /* Hot-reload pill and error bar over the stage */
-  #stage-toast, .msg-reloaded {
-    background: color-mix(in srgb, var(--green) 13%, var(--surface));
-    border: 1px solid var(--phosphor); color: var(--phosphor);
-    box-shadow: 2px 2px 0 color-mix(in srgb, var(--green) 40%, var(--shadow));
-    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  /* ---- Quick Game Grid / Picker Modal ----------------------------------- */
+  #picker-modal {
+    position: fixed; inset: 0; z-index: 40;
+    background: color-mix(in srgb, var(--background) 82%, transparent);
+    backdrop-filter: blur(4px);
+    display: grid; place-items: center; padding: 24px;
   }
-  #stage-toast {
-    position: absolute; bottom: 14px; left: 14px; pointer-events: none;
-    padding: 5px 11px; display: flex; align-items: center; gap: 8px;
-    opacity: 0; transform: translateY(8px); transition: opacity 120ms, transform 120ms steps(4);
+  .picker-card {
+    width: min(920px, 100%); max-height: min(82vh, 740px);
+    display: flex; flex-direction: column;
+    background: var(--surface); border: 2px solid var(--accent);
+    box-shadow: 6px 6px 0 var(--shadow);
   }
-  #stage-toast.show { opacity: 1; transform: translateY(0); }
-
-  #error-banner {
-    position: absolute; bottom: 14px; left: 14px; right: 14px; max-width: 680px;
-    background: color-mix(in srgb, var(--red) 10%, var(--surface));
-    border: 2px solid var(--red); box-shadow: 3px 3px 0 var(--shadow);
-    padding: 7px 10px 9px; font-size: 12px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  .picker-head {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: var(--scanlines), var(--plate); border-bottom: 2px solid;
+    border-image: linear-gradient(90deg, var(--rainbow)) 1;
   }
-  #error-banner .err-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bad); min-width: 0; }
-  #error-banner .err-actions { display: flex; gap: 8px; flex-shrink: 0; }
-  .fix-btn { padding: 3px 10px; font-size: 11.5px; white-space: nowrap; }
-
-  /* ---- Splitter --------------------------------------------------------- */
-  #splitter {
-    width: 9px; cursor: col-resize; flex-shrink: 0; position: relative;
-    background: var(--plate);
-    box-shadow: inset 1px 0 0 var(--shadow), inset -1px 0 0 var(--shadow);
+  .picker-head strong {
+    color: var(--ink); font-size: 13px; font-weight: 800; letter-spacing: 0.14em;
+    text-transform: uppercase; white-space: nowrap;
   }
-  #splitter::before {
-    top: 0; bottom: 0; left: 4px; width: 1px; opacity: 0.6;
-    background: linear-gradient(180deg, var(--rainbow)) 0 0 / 100% 50% repeat;
-    animation-name: copper-y;
+  #picker-search {
+    flex: 1; min-width: 120px; background: var(--background); color: var(--ink);
+    border: 1px solid var(--border-hi); border-radius: 2px; padding: 4px 10px;
+    font-family: inherit; font-size: 12.5px; outline: none;
   }
-  /* Grip: three pixels */
-  #splitter::after {
-    content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px 0 0 -1px;
-    background: var(--ink); box-shadow: 0 -8px 0 var(--ink), 0 8px 0 var(--ink), 0 0 0 2px var(--plate), 0 -8px 0 2px var(--plate), 0 8px 0 2px var(--plate);
-  }
-  #splitter:hover::before, #splitter.dragging::before,
-  #studio-view.busy #splitter::before { left: 3px; width: 3px; opacity: 1; }
-
-  /* ---- Vibe deck -------------------------------------------------------- */
-  #sidebar {
-    width: var(--sidebar-w); min-width: 320px; max-width: 60%; flex-shrink: 0;
-    background: var(--background); display: flex; flex-direction: column;
-    min-height: 0; user-select: text;
-  }
-  .side-head {
-    padding: 8px 12px 10px; flex-shrink: 0;
-    background: var(--scanlines), var(--plate); border-bottom: 1px solid var(--shadow);
-    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font-size: 11.5px;
-  }
-  .agent-picker { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1 1 250px; color: var(--accent); }
-  .no-agent-badge { color: var(--warn); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; }
-  .setup-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-  .setup-actions .candy { padding: 5px 12px; font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; }
-  .setup-actions .key:not(.candy) { padding: 5px 10px; font-size: 11.5px; }
-  #agent-select, #model-select {
-    font-family: inherit; font-size: 11.5px; font-weight: 700; height: 24px;
-    color: var(--ink); background: var(--surface-hi);
-    border: 0; border-radius: 2px; padding: 0 6px;
-    box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--shadow);
-    outline: none; cursor: pointer; min-width: 0;
-  }
-  #agent-select { flex: 0 1 auto; }
-  #model-select { flex: 1 1 0; max-width: 280px; font-weight: 500; text-overflow: ellipsis; }
-  #agent-select:hover:not(:disabled), #model-select:hover:not(:disabled) { filter: brightness(1.08); }
-  #agent-select:focus-visible, #model-select:focus-visible { box-shadow: inset 0 1px 0 var(--border-hi), 0 2px 0 var(--accent); }
-  #agent-select:disabled, #model-select:disabled { opacity: 0.5; cursor: default; }
-  .side-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
-  .chip-btn { padding: 3px 9px; font-size: 11px; white-space: nowrap; }
-  .chip-btn.undo:not(:disabled) { color: var(--warn); }
-  .chip-btn.stop { --k: var(--red); color: var(--bad); }
-
-  #chat-log {
+  #picker-search:focus { border-color: var(--accent); }
+  #picker-grid {
     flex: 1; min-height: 0; overflow-y: auto; padding: 14px;
-    display: flex; flex-direction: column; gap: 12px;
-    font-size: 12.5px; line-height: 1.55;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
     scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
   }
-  /* Empty state: a prompt deck with cartridges to slot in */
-  .chat-empty {
-    margin: auto 0; padding: 0 14px 16px; text-align: left;
-    background: var(--surface); border: 2px solid var(--border-hi);
-    box-shadow: 4px 4px 0 var(--shadow); color: var(--foreground); font-size: 12px;
+  .picker-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; text-align: left;
+    background: var(--surface-deep); border: 1px solid var(--border);
+    box-shadow: 2px 2px 0 var(--shadow); position: relative;
+    transition: transform 60ms, border-color 80ms, background 80ms;
   }
-  .chat-empty strong {
-    display: block; margin: 0 -14px 12px; padding: 8px 14px 7px;
-    background: var(--scanlines), var(--plate);
-    border-bottom: 2px solid; border-image: linear-gradient(90deg, var(--rainbow)) 1;
-    color: var(--ink); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
-    text-shadow: 2px 2px 0 var(--title-shadow);
+  .picker-item:hover, .picker-item.active {
+    background: var(--surface-hi); border-color: var(--accent); transform: translateY(-1px);
   }
-  .chat-empty strong::before { content: "▸ "; color: var(--accent); text-shadow: none; }
-  .chat-empty strong::after { content: " █"; color: var(--phosphor); text-shadow: none; animation: blink 1s steps(2, jump-none) infinite; }
-  .chat-empty code, .msg-reply code {
-    background: var(--surface-hi); padding: 1px 4px; border: 1px solid var(--border);
-    color: var(--ink); font-size: 11.5px;
+  .picker-item img {
+    width: 40px; height: 40px; flex-shrink: 0; image-rendering: pixelated;
+    border: 1px solid var(--border-hi); background: var(--background);
   }
-  .chat-empty .quick-prompts { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
-  .quick-prompt { text-align: left; padding: 7px 10px; font-size: 11.5px; border-left: 4px solid var(--k); }
-  .quick-prompt:nth-child(3n+1) { --k: var(--cyan); }
-  .quick-prompt:nth-child(3n+2) { --k: var(--yellow); }
-  .quick-prompt:nth-child(3n+3) { --k: var(--magenta); }
+  .picker-meta { flex: 1; min-width: 0; }
+  .picker-title {
+    color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+    text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .picker-blurb {
+    color: var(--dim); font-size: 11px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .picker-tag {
+    display: inline-block; margin-top: 3px; padding: 0 4px; font-size: 9.5px; font-weight: 800;
+    letter-spacing: 0.08em; text-transform: uppercase; border-radius: 2px;
+    background: color-mix(in srgb, var(--cyan) 18%, var(--surface)); color: var(--cyan);
+  }
+  .picker-tag.shipped { background: color-mix(in srgb, var(--muted) 45%, var(--surface)); color: var(--foreground); }
+  .picker-vibe {
+    flex-shrink: 0; padding: 3px 6px; font-size: 11px; color: var(--accent);
+    background: var(--surface); border: 1px solid var(--border-hi); border-radius: 2px;
+  }
+  .picker-vibe:hover { background: var(--accent); color: var(--background); }
+  .picker-foot {
+    padding: 7px 14px; font-size: 11px; color: var(--dim);
+    background: var(--plate); border-top: 1px solid var(--shadow);
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
 
-  .msg-user {
-    background: var(--surface-hi); border-left: 3px solid var(--accent);
-    box-shadow: 2px 2px 0 var(--shadow);
-    padding: 8px 11px; color: var(--ink); white-space: pre-wrap; word-break: break-word;
-  }
-  .msg-user .who {
-    color: var(--accent); font-weight: 800; font-size: 10.5px;
-    text-transform: uppercase; letter-spacing: 0.14em; margin-bottom: 2px;
-  }
-  .msg-user .who::before { content: "▸ "; }
-  .msg-turn { display: flex; flex-direction: column; gap: 8px; }
-  .msg-working { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
-  .msg-reply { color: var(--foreground); white-space: pre-wrap; word-break: break-word; }
-  .msg-reply strong { color: var(--ink); }
-  .msg-error {
-    background: color-mix(in srgb, var(--red) 10%, var(--surface));
-    border: 1px solid var(--red); box-shadow: 2px 2px 0 var(--shadow);
-    padding: 8px 10px; color: var(--bad);
-    font-size: 12px; white-space: pre-wrap; word-break: break-word;
-  }
-  .msg-reloaded {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 4px 6px 6px 10px; margin-right: 2px;
-  }
-  .msg-reloaded button { --k: var(--green); padding: 1px 8px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; flex-shrink: 0; }
-
-  /* Composer: flat and razor-sharp, with one fat arcade button */
-  #composer {
-    border-top: 1px solid var(--shadow); background: var(--surface);
-    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
-  }
-  .composer-box {
-    background: linear-gradient(var(--background), var(--background)) padding-box, var(--border-hi) border-box;
-    border: 2px solid transparent;
-    padding: 7px 8px 9px 10px; display: flex; align-items: flex-end; gap: 10px;
-  }
-  .composer-box:focus-within {
-    background: linear-gradient(var(--background), var(--background)) padding-box, var(--accent) border-box;
-    box-shadow: 3px 3px 0 var(--title-shadow);
-  }
-  #studio-view.busy .composer-box {
-    background: linear-gradient(var(--background), var(--background)) padding-box, linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat border-box;
-    animation: copper-x 2.2s linear infinite;
-  }
-  #prompt-input {
-    flex: 1; min-width: 0; background: transparent; border: 0; outline: none; resize: none;
-    color: var(--ink); min-height: 22px; max-height: 140px; line-height: 1.5;
-    font-size: 13px;
-  }
-  #prompt-input::placeholder { color: var(--dim); }
-  #send-btn {
-    padding: 5px 14px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase;
-    flex-shrink: 0; white-space: nowrap;
-  }
-  #queue-list {
-    display: flex; flex-direction: column; gap: 6px;
-    max-height: 112px; overflow-y: auto;
-    scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
-  }
-  .queue-item {
-    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
-    padding: 5px 8px; background: var(--surface-hi);
-    border-left: 3px solid var(--yellow); box-shadow: 2px 2px 0 var(--shadow);
-    font-size: 11.5px; color: var(--foreground);
-  }
-  .queue-item .tag {
-    color: var(--yellow); font-weight: 800; font-size: 10px;
-    letter-spacing: 0.12em; text-transform: uppercase; flex-shrink: 0;
-  }
-  .queue-item .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .queue-item .run, .queue-item .rm {
-    background: transparent; border: 0; color: var(--dim); cursor: pointer;
-    padding: 0 3px; font-size: 12px; line-height: 1; flex-shrink: 0;
-  }
-  .queue-item .run:hover { color: var(--phosphor); }
-  .queue-item .rm:hover { color: var(--bad); }
-  .composer-foot {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    font-size: 11px; color: var(--dim);
-  }
-  .composer-foot .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .composer-foot .hint { flex-shrink: 0; white-space: nowrap; }
-
-  /* ---- Viewport scaling -------------------------------------------------- */
-  /* Medium: one line, so secondary labels and the status text give way first */
-  @media (max-width: 1279px) {
-    #topbar { gap: 10px; }
-    .bar-right .lbl-2 { display: none; }
-  }
-  @media (max-width: 1099px) {
-    .bar-group { gap: 6px; }
-    .game-id .title { font-size: 13px; letter-spacing: 0.1em; }
-  }
-  /* Narrow and half-screen tiles: game on top, Vibe deck below */
   @media (max-width: 959px) {
-    .lbl { display: none; }
-    .bar-btn { padding: 4px 7px; }
-    #studio-main { flex-direction: column; }
-    #stage { min-width: 0; min-height: 140px; }
-    #sidebar { width: auto; min-width: 0; max-width: none; height: var(--sidebar-h); min-height: 190px; max-height: 72%; }
-    #splitter { width: auto; height: 9px; cursor: row-resize; box-shadow: inset 0 1px 0 var(--shadow), inset 0 -1px 0 var(--shadow); }
-    #splitter::before, #splitter:hover::before, #splitter.dragging::before,
-    #studio-view.busy #splitter::before {
-      inset: 3px 0 auto 0; width: auto; height: 2px; opacity: 1;
-      background: linear-gradient(90deg, var(--rainbow)) 0 0 / 50% 100% repeat;
-      animation-name: copper-x;
-    }
-    #splitter:hover::before, #splitter.dragging::before { top: 2px; height: 4px; }
-    #splitter::after { box-shadow: -8px 0 0 var(--ink), 8px 0 0 var(--ink), 0 0 0 2px var(--plate), -8px 0 0 2px var(--plate), 8px 0 0 2px var(--plate); }
     #new-game-stage { padding: 14px; }
-    .new-card { padding: 12px 16px 16px; }
-    .new-card p { display: none; }
-    .new-card .insert { margin-bottom: 10px; }
-    .idea-chip { padding: 5px 8px; font-size: 11px; }
-    #chat-log { padding: 10px 12px; }
-  }
-  @media (max-width: 679px) {
-    .bar-mid > .kbd, .bar-btn .kbd, .composer-foot .hint { display: none; }
-  }
-  @media (max-height: 620px) {
-    .composer-foot { display: none; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    #studio-view *, #studio-view *::before, #studio-view *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
@@ -521,10 +162,11 @@
   <header id="topbar">
     <div class="bar-group bar-left">
       <button class="bar-btn key" id="btn-games" title="Back to all games">◀<span class="lbl">Games</span></button>
-      <div class="game-id">
+      <button class="game-id" id="btn-switch-game" title="Quick switch game (G)">
         <img id="bar-icon" alt="">
         <span class="title" id="bar-title">GAME</span>
-      </div>
+        <span class="caret">▾</span>
+      </button>
     </div>
     <div class="bar-group bar-mid">
       <div class="seg" role="tablist">
@@ -554,15 +196,26 @@
       <div id="new-game-stage" class="hidden">
         <canvas id="making-screen" aria-label="Making game"></canvas>
         <button class="key" id="btn-making-mute" title="Toggle cracktro music (M)">♪ Music <span class="kbd k-magenta">M</span></button>
-        <div class="new-card">
+        <div class="new-card" id="new-game-card">
           <h2>NEW GAME</h2>
           <div class="insert">Insert idea · press start</div>
           <p>Describe your game in the Vibe deck, or slot in a starter cartridge. The moment the agent builds it, it boots live right here.</p>
           <div class="idea-chips">
-            <button class="idea-chip key candy" data-idea="Make a fast 3D arcade brick breaker with power-ups and glowing neon blocks">Neon Brick Breaker</button>
-            <button class="idea-chip key candy" data-idea="Make a top-down 3D tank duel arena with ricocheting shots and cover">Ricochet Tanks</button>
-            <button class="idea-chip key candy" data-idea="Make an endless downhill neon ski slalom with jumps and combos">Neon Slalom</button>
-            <button class="idea-chip key candy" data-idea="Make a cozy isometric tile puzzle where you route glowing energy beams">Beam Router</button>
+            <button class="idea-chip key candy" data-idea="Make a turn-based 3D hex island strategy game with units, territory capture, upgrades, and full localStorage state saving">Hex Strategy</button>
+            <button class="idea-chip key candy" data-idea="Make an isometric 3D tower defense game with 5 distinct towers, upgrades, boss waves, and saved wave progress">Tower Defense</button>
+            <button class="idea-chip key candy" data-idea="Make a torch-lit 3D turn-based roguelike dungeon crawler with tactical abilities, relics, and saved floor progress">Dungeon Crawl</button>
+            <button class="idea-chip key candy" data-idea="Make a 3D optical laser puzzle game with mirrors, prisms, portals, glowing bloom beams, and saved campaign progress">Laser Puzzle</button>
+            <button class="idea-chip key candy" data-idea="Make a high-speed stylized 3D drift circuit racer with boost pads, turbo flames, rivals, and 3 sculpted tracks">Drift Racer</button>
+            <button class="idea-chip key candy" data-idea="Make a full 3D arcade pinball table with ramps, bumpers, drop targets, multiball, and crisp mechanical sound">3D Pinball</button>
+          </div>
+        </div>
+        <div class="new-card blank-card hidden" id="no-models-card">
+          <h2>NO MODELS</h2>
+          <div class="insert warn">Install a model first</div>
+          <p>Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can still play any existing game without one.</p>
+          <div class="blank-actions">
+            <button class="key candy" data-open-agents="1">Open Agents Panel</button>
+            <button class="key" data-recheck-agents="1">↻ Check again</button>
           </div>
         </div>
       </div>
@@ -584,11 +237,13 @@
           <span>◆</span>
           <select id="agent-select" aria-label="Coding agent"></select>
           <select id="model-select" aria-label="Model"></select>
-          <span id="no-agent-badge" class="no-agent-badge hidden">No agent set up</span>
+          <span id="no-agent-badge" class="no-agent-badge hidden">No models available</span>
         </div>
         <div class="side-actions">
           <button class="chip-btn key stop hidden" id="btn-stop" title="Stop current agent turn">■ Stop</button>
           <button class="chip-btn key undo" id="btn-undo" disabled title="Restore game before last vibe">↶ Undo</button>
+          <button class="chip-btn key" id="btn-fork" title="Duplicate this game into a new copy">⧉ Fork</button>
+          <button class="chip-btn key danger hidden" id="btn-delete" title="Remove this custom game">✕ Delete</button>
           <button class="chip-btn key" id="btn-reset-chat" title="Start a fresh agent conversation">New chat</button>
         </div>
       </div>
@@ -608,6 +263,23 @@
   </div>
 </div>
 
+<!-- Quick Game Grid / Picker Modal -->
+<div id="picker-modal" class="hidden" role="dialog" aria-label="All Games">
+  <div class="picker-card">
+    <div class="picker-head">
+      <strong>All Games <span id="picker-count" class="dim"></span></strong>
+      <input id="picker-search" type="text" placeholder="Filter by name or genre…" autocomplete="off" spellcheck="false">
+      <button class="bar-btn key candy k-green" id="picker-new">+ New</button>
+      <button class="bar-btn key" id="picker-close" title="Close (Esc)">×</button>
+    </div>
+    <div id="picker-grid"></div>
+    <div class="picker-foot">
+      <span><span class="kbd">↵</span> Play · click <span class="kbd">✦</span> to Vibe · <span class="kbd">Esc</span> Close</span>
+      <span id="picker-hint"></span>
+    </div>
+  </div>
+</div>
+
 <script>
 (() => {
   // Bootstrap stays strictly inside this closure (never on window, URL scrubbed immediately).
@@ -615,15 +287,40 @@
   if (!BOOT) return;
   try { history.replaceState(null, '', '/game-vibes'); } catch {}
 
-  const TOKEN = (() => {
-    if (BOOT.token) {
-      try { sessionStorage.setItem('vibes-token', BOOT.token); } catch {}
-      return BOOT.token;
-    }
-    try { return sessionStorage.getItem('vibes-token') || ''; } catch { return ''; }
-  })();
-  if (!TOKEN) return;
   const GAMES_ORIGIN = BOOT.gamesOrigin;
+
+  const studio = {
+    kind: 'game',
+    find: slug => findGame(slug),
+    showing: () => mode === 'studio' && vibeOpen,
+    update() { if (mode === 'studio') updateStudioChrome(); },
+    palette: colors => applyPalette(colors),
+    starting: () => chipMusic.unlock(),
+    progress: n => making.bump(n),
+    focusStage() { try { $('game-frame').contentWindow?.focus(); } catch {} },
+    reloadedButton: '<button data-focus-stage="1">Play now</button>',
+    needsModel: 'Vibe Studio needs a local or network model, or a cloud coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.',
+    newHint: 'Describe the game you want to build…',
+    editHint: 'Change rules, speed, visuals, sound…',
+    sendLabel: 'Vibe ↵',
+    emptyChat(key) {
+      if (key === '__new__') {
+        return `<div class="chat-empty"><strong>Vibe a brand-new game</strong>Describe the mechanics, feel, or visual style below, or slot in a starter cartridge. The agent will build it into <code>~/Games/vibes</code> and load it live.</div>`;
+      }
+      return `
+        <div class="chat-empty">
+          <strong>Live-edit ${esc(findGame(key)?.title || key)}</strong>
+          Ask your default agent to tweak rules, speed, visuals, or sound. Saves hot-reload the game automatically.
+          <div class="quick-prompts">
+            <button class="quick-prompt" data-quick="Make the game feel punchier with stronger screen shake, hit flashes, and crisper sound effects">Make feel &amp; sound punchier</button>
+            <button class="quick-prompt" data-quick="Make the early game slightly easier and ramp difficulty more smoothly over time">Tune difficulty curve</button>
+            <button class="quick-prompt" data-quick="Add a power-up mechanic that spawns occasionally and rewards risky play">Add a power-up mechanic</button>
+          </div>
+        </div>`;
+    },
+  };
+
+/*STUDIO_JS*/
 
   let GAMES = Array.isArray(BOOT.games) ? BOOT.games : [];
   let P = {
@@ -631,146 +328,11 @@
     dark_foreground: '#565f89', accent: '#7aa2f7', muted: '#414868', red: '#f7768e',
     green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#bb9af7', cyan: '#0db9d7', orange: '#ff9e64',
   };
-  let AGENTS = Array.isArray(BOOT.agents) ? BOOT.agents : [];
-  let selectedAgent = (() => {
-    if (BOOT.initialAgent && AGENTS.some(a => a.id === BOOT.initialAgent)) return BOOT.initialAgent;
-    try {
-      const saved = sessionStorage.getItem('vibes-agent');
-      if (saved && AGENTS.some(a => a.id === saved)) return saved;
-    } catch {}
-    if (BOOT.agent && AGENTS.some(a => a.id === BOOT.agent)) return BOOT.agent;
-    return AGENTS[0]?.id || BOOT.agent || '';
-  })();
-
-  const modelsByAgent = new Map();
-  let selectedModel = '';
-  let preferredModel = BOOT.initialModel || '';
-
-  function savedModelFor(agent) {
-    try { return sessionStorage.getItem(`vibes-model:${agent}`) || ''; } catch { return ''; }
-  }
-
-  function renderModelSelect(agent, entry, loading = false) {
-    const sel = $('model-select');
-    if (loading) {
-      sel.innerHTML = `<option value="">Loading…</option>`;
-      sel.disabled = true;
-      return;
-    }
-    const models = [...(entry?.models || [])];
-    const override = preferredModel;
-    preferredModel = '';
-    if (override && !models.some(m => m.id === override)) {
-      models.unshift({ id: override, label: override });
-    }
-    const def = entry?.defaultModel || models[0]?.id || '';
-    if (!models.length) {
-      sel.innerHTML = `<option value="">—</option>`;
-      selectedModel = '';
-      sel.disabled = true;
-      return;
-    }
-    sel.innerHTML = models.map(m => `<option value="${esc(m.id)}">${esc(m.label)}</option>`).join('');
-    const want = override || savedModelFor(agent);
-    selectedModel = models.some(m => m.id === want) ? want : def;
-    sel.value = selectedModel;
-    if (override) {
-      try { sessionStorage.setItem(`vibes-model:${agent}`, selectedModel); } catch {}
-    }
-    const chat = activeGame ? chatOf(activeGame) : null;
-    sel.disabled = !AGENTS.length || Boolean(chat?.running);
-  }
-
-  async function loadModelsForAgent(agent) {
-    if (!agent) {
-      selectedModel = '';
-      renderModelSelect('', null);
-      return;
-    }
-    if (modelsByAgent.has(agent)) {
-      renderModelSelect(agent, modelsByAgent.get(agent));
-      return;
-    }
-    renderModelSelect(agent, null, true);
-    try {
-      const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
-      const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
-      if (entry.models.length) modelsByAgent.set(agent, entry);
-      if (selectedAgent === agent) renderModelSelect(agent, entry);
-    } catch {
-      if (selectedAgent === agent) renderModelSelect(agent, null);
-    }
-  }
-
-  function applyRequestedTarget(agent, model) {
-    if (model) preferredModel = model;
-    if (agent && AGENTS.some(a => a.id === agent)) {
-      selectedAgent = agent;
-      try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
-      populateAgentSelect();
-    } else if (model && selectedAgent) {
-      loadModelsForAgent(selectedAgent);
-    }
-  }
-
-  function populateAgentSelect() {
-    const sel = $('agent-select');
-    const modelSel = $('model-select');
-    const badge = $('no-agent-badge');
-    if (!AGENTS.length) {
-      sel.classList.add('hidden');
-      modelSel.classList.add('hidden');
-      badge.classList.remove('hidden');
-      selectedAgent = '';
-      selectedModel = '';
-      return;
-    }
-    sel.classList.remove('hidden');
-    modelSel.classList.remove('hidden');
-    badge.classList.add('hidden');
-    if (!AGENTS.some(a => a.id === selectedAgent)) {
-      selectedAgent = (BOOT.agent && AGENTS.some(a => a.id === BOOT.agent)) ? BOOT.agent : AGENTS[0].id;
-    }
-    sel.innerHTML = AGENTS.map(a =>
-      `<option value="${esc(a.id)}">${esc(a.label)}</option>`
-    ).join('');
-    sel.value = selectedAgent;
-    loadModelsForAgent(selectedAgent);
-  }
-
-  async function refreshAgents() {
-    try {
-      const data = await api('GET', '/api/agents');
-      const next = Array.isArray(data.agents) ? data.agents : [];
-      const changed = JSON.stringify(next) !== JSON.stringify(AGENTS);
-      AGENTS = next;
-      if (data.agent) BOOT.agent = data.agent;
-      if (changed || !AGENTS.length) {
-        populateAgentSelect();
-        if (mode === 'studio') {
-          updateStudioChrome();
-          renderChat();
-        }
-      }
-    } catch {}
-  }
-
   // Studio UI state
   let mode = 'launcher';        // 'launcher' | 'studio'
-  let activeGame = null;        // game slug string or '__new__'
   let vibeOpen = false;
   let reloadSeq = 0;
   let lastError = null;
-  let toastTimer = null;
-
-  // Per-game chat state: key -> { messages: [], queue: [], running: false, currentTurn: null }
-  const chats = new Map();
-  const chatOf = key => {
-    if (!chats.has(key)) chats.set(key, { messages: [], queue: [], running: false, currentTurn: null });
-    return chats.get(key);
-  };
-
-  const $ = id => document.getElementById(id);
 
   // ---- Color helpers & live theming ---------------------------------------
   function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -813,58 +375,8 @@
     } catch {}
   }
 
-  // ---- Authenticated API client -------------------------------------------
-  async function api(method, endpoint, body) {
-    const res = await fetch(endpoint, {
-      method,
-      headers: {
-        'X-Vibes-Token': TOKEN,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-    return data;
-  }
-
-  async function connectEvents() {
-    while (true) {
-      try {
-        const res = await fetch('/api/events', { headers: { 'X-Vibes-Token': TOKEN } });
-        if (!res.ok || !res.body) throw new Error('SSE unavailable');
-        const reader = res.body.getReader();
-        const dec = new TextDecoder();
-        let buf = '';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let idx;
-          while ((idx = buf.indexOf('\n\n')) !== -1) {
-            const block = buf.slice(0, idx);
-            buf = buf.slice(idx + 2);
-            for (const line of block.split('\n')) {
-              if (line.startsWith('data: ')) {
-                try { handleEvent(JSON.parse(line.slice(6))); } catch {}
-              }
-            }
-          }
-        }
-      } catch {}
-      await new Promise(r => setTimeout(r, 1000));
-    }
-  }
-
   // ---- Studio View Controller ---------------------------------------------
   const findGame = slug => GAMES.find(g => g.name === slug) || null;
-
-  function showToast(text) {
-    $('toast-text').textContent = text;
-    $('stage-toast').classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => $('stage-toast').classList.remove('show'), 3200);
-  }
 
   function clearError() {
     lastError = null;
@@ -891,11 +403,11 @@
   }
 
   function updateStudioChrome() {
-    const isNew = activeGame === '__new__';
-    const game = isNew ? null : findGame(activeGame);
-    const chat = activeGame ? chatOf(activeGame) : null;
+    const isNew = activeItem === '__new__';
+    const game = isNew ? null : findGame(activeItem);
+    const chat = activeItem ? chatOf(activeItem) : null;
 
-    $('bar-title').textContent = isNew ? 'NEW GAME' : (game ? game.title.toUpperCase() : String(activeGame || '').toUpperCase());
+    $('bar-title').textContent = isNew ? 'NEW GAME' : (game ? game.title.toUpperCase() : String(activeItem || '').toUpperCase());
     if (isNew) {
       $('bar-icon').style.display = 'none';
     } else if (game) {
@@ -906,49 +418,49 @@
 
     $('studio-view').classList.toggle('busy', Boolean(chat?.running));
 
+    const hasAgent = AGENTS.length > 0;
+    const showBlankStage = isNew && !hasAgent && !chat?.messages?.length;
+    const showSidebar = vibeOpen && !showBlankStage;
+
     $('topbar').classList.toggle('hidden', !vibeOpen);
     $('play-hover-zone').classList.toggle('hidden', vibeOpen);
     $('play-hover-bar').classList.toggle('hidden', vibeOpen);
     $('tab-play').classList.toggle('active', !vibeOpen);
     $('tab-vibe').classList.toggle('active', vibeOpen);
-    $('sidebar').classList.toggle('hidden', !vibeOpen);
-    $('splitter').classList.toggle('hidden', !vibeOpen);
+    $('sidebar').classList.toggle('hidden', !showSidebar);
+    $('splitter').classList.toggle('hidden', !showSidebar);
     $('new-game-stage').classList.toggle('hidden', !isNew);
+    $('new-game-card').classList.toggle('hidden', showBlankStage);
+    $('no-models-card').classList.toggle('hidden', !showBlankStage);
     making.sync();
     $('game-frame').classList.toggle('hidden', isNew);
     $('btn-reload').disabled = isNew;
 
-    const hasAgent = AGENTS.length > 0;
-    $('agent-select').disabled = !hasAgent || Boolean(chat?.running);
-    if (hasAgent) $('agent-select').value = selectedAgent;
-    const cachedEntry = modelsByAgent.get(selectedAgent);
-    $('model-select').disabled = !hasAgent || !(cachedEntry?.models?.length) || Boolean(chat?.running);
-    $('btn-stop').classList.toggle('hidden', !chat?.running);
-    $('btn-undo').disabled = !hasAgent || isNew || !game?.canUndo || Boolean(chat?.running);
-    $('btn-reset-chat').disabled = !hasAgent || Boolean(chat?.running);
+    $('btn-fork').classList.toggle('hidden', isNew || !game);
+    $('btn-fork').disabled = Boolean(chat?.running);
+    const canDelete = !isNew && Boolean(game && !game.shipped);
+    const delBtn = $('btn-delete');
+    delBtn.classList.toggle('hidden', !canDelete);
+    delBtn.disabled = Boolean(chat?.running);
+    if (delBtn.dataset.confirmGame !== activeItem) {
+      delBtn.dataset.confirmGame = '';
+      delBtn.classList.remove('confirm');
+      delBtn.textContent = game?.overridesShipped ? '↺ Revert' : '✕ Delete';
+      delBtn.title = game?.overridesShipped ? 'Revert to shipped version' : 'Remove this custom game';
+    }
     $('composer-path').textContent = isNew
       ? '~/Games/vibes/<new-game>'
-      : (game?.shipped ? `Shipped (${game.name}) · auto-copies to ~/Games/vibes` : `~/Games/vibes/${activeGame}`);
-    $('prompt-input').disabled = !hasAgent;
-    $('prompt-input').placeholder = !hasAgent
-      ? 'Set up a coding agent to start vibing…'
-      : (chat?.running
-        ? 'Queue another prompt while the agent works…'
-        : (isNew ? 'Describe the game you want to build…' : 'Change rules, speed, visuals, sound…'));
-    for (const chip of document.querySelectorAll('.idea-chip')) chip.disabled = !hasAgent;
-
-    const sendBtn = $('send-btn');
-    sendBtn.disabled = !hasAgent;
-    sendBtn.textContent = chat?.running ? 'Queue ↵' : (isNew ? 'Create ↵' : 'Vibe ↵');
-    renderQueue();
+      : (game?.shipped ? `Shipped (${game.name}) · auto-copies to ~/Games/vibes` : `~/Games/vibes/${activeItem}`);
+    updateDeck();
   }
+
 
   function openGame(slug, { openVibe = false } = {}) {
     const game = findGame(slug);
     if (!game) return;
     selected = GAMES.indexOf(game);
     remember(selected);
-    activeGame = slug;
+    activeItem = slug;
     mode = 'studio';
     vibeOpen = openVibe;
     $('launcher-view').classList.add('hidden');
@@ -960,7 +472,7 @@
   }
 
   function openNewGame() {
-    activeGame = '__new__';
+    activeItem = '__new__';
     mode = 'studio';
     vibeOpen = true;
     clearError();
@@ -969,7 +481,10 @@
     $('studio-view').classList.remove('hidden');
     updateStudioChrome();
     renderChat();
-    setTimeout(() => $('prompt-input').focus(), 40);
+    setTimeout(() => {
+      if (AGENTS.length) $('prompt-input').focus();
+      else $('no-models-card').querySelector('[data-open-agents]')?.focus();
+    }, 40);
   }
 
   function focusLauncher() {
@@ -995,7 +510,7 @@
   }
 
   function setVibeOpen(next) {
-    if (activeGame === '__new__' && !next) return;
+    if (activeItem === '__new__' && !next) return;
     vibeOpen = next;
     updateStudioChrome();
     if (vibeOpen) {
@@ -1014,140 +529,18 @@
     api('POST', '/api/fullscreen', {}).catch(() => {});
   }
 
-  // ---- Chat Rendering & Agent Actions -------------------------------------
-  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function formatReply(text) {
-    return esc(text)
-      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
-      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-  }
-
-  function renderChat() {
-    if (!activeGame) return;
-    const chat = chatOf(activeGame);
-    const log = $('chat-log');
-    if (!chat.messages.length) {
-      if (!AGENTS.length) {
-        log.innerHTML = `
-          <div class="chat-empty">
-            <strong>No agent set up</strong>
-            Vibe Studio uses your coding agent (Antigravity, Claude Code, Codex, OpenCode, or Pi) to build and live-edit games. You can keep playing any game without one.
-            <div class="setup-actions">
-              <button class="key candy" data-open-agents="1">Open Agents Panel</button>
-              <button class="key" data-recheck-agents="1">↻ Check again</button>
-            </div>
-          </div>`;
-        return;
-      }
-      if (activeGame === '__new__') {
-        log.innerHTML = `<div class="chat-empty"><strong>Vibe a brand-new game</strong>Describe the mechanics, feel, or visual style below, or slot in a starter cartridge. The agent will build it into <code>~/Games/vibes</code> and load it live.</div>`;
-      } else {
-        log.innerHTML = `
-          <div class="chat-empty">
-            <strong>Live-edit ${esc(findGame(activeGame)?.title || activeGame)}</strong>
-            Ask your default agent to tweak rules, speed, visuals, or sound. Saves hot-reload the game automatically.
-            <div class="quick-prompts">
-              <button class="quick-prompt" data-quick="Make the game feel punchier with stronger screen shake, hit flashes, and crisper sound effects">Make feel &amp; sound punchier</button>
-              <button class="quick-prompt" data-quick="Make the early game slightly easier and ramp difficulty more smoothly over time">Tune difficulty curve</button>
-              <button class="quick-prompt" data-quick="Add a power-up mechanic that spawns occasionally and rewards risky play">Add a power-up mechanic</button>
-            </div>
-          </div>`;
-      }
-      return;
-    }
-
-    log.innerHTML = chat.messages.map(m => {
-      if (m.role === 'user') {
-        return `<div class="msg-user"><div class="who">You</div>${esc(m.text)}</div>`;
-      }
-      const reply = m.text
-        ? `<div class="msg-reply">${formatReply(m.text)}</div>`
-        : (m.running ? `<div class="msg-working"><span class="dot busy"></span> Working…</div>` : '');
-      const err = m.error ? `<div class="msg-error">${esc(m.error)}</div>` : '';
-      const reloaded = m.reloaded
-        ? `<div class="msg-reloaded"><span><span class="dot"></span> ${esc(m.reloaded)}</span><button data-focus-game="1">Play now</button></div>`
-        : '';
-      return `<div class="msg-turn">${reply}${err}${reloaded}</div>`;
-    }).join('');
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function renderQueue() {
-    const el = $('queue-list');
-    if (!el) return;
-    const chat = activeGame ? chatOf(activeGame) : null;
-    const queue = chat?.queue || [];
-    el.classList.toggle('hidden', !queue.length);
-    el.innerHTML = queue.map((item, i) => {
-      const runBtn = !chat.running ? `<button class="run" data-run-queue="${i}" title="Send queued prompt">▶</button>` : '';
-      return `<div class="queue-item"><span class="tag">Queued</span><span class="text">${esc(item.text)}</span>${runBtn}<button class="rm" data-unqueue="${i}" title="Remove queued prompt">×</button></div>`;
-    }).join('');
-  }
-
-  async function dispatchPrompt(targetGame, { text, agent, model }) {
-    const chat = chatOf(targetGame);
-    const isNew = targetGame === '__new__';
-    if (isNew) chipMusic.unlock();
-    chat.running = true;
-    if (targetGame === activeGame) updateStudioChrome();
-    try {
-      await api('POST', '/api/vibe', { game: targetGame, prompt: text, newGame: isNew, agent, model });
-    } catch (err) {
-      chat.running = false;
-      chat.messages.push({ role: 'user', text });
-      chat.messages.push({ role: 'assistant', error: err.message });
-      if (targetGame === activeGame) {
-        updateStudioChrome();
-        renderChat();
-      }
-    }
-  }
-
-  async function sendPrompt(explicitText) {
-    if (!activeGame || !AGENTS.length) return;
-    const input = $('prompt-input');
-    const text = (explicitText ?? input.value).trim();
-    if (!text) return;
-    if (!explicitText) {
-      input.value = '';
-      input.style.height = 'auto';
-    }
-    const chat = chatOf(activeGame);
-    const entry = { text, agent: selectedAgent, model: selectedModel };
-    if (chat.running) {
-      chat.queue.push(entry);
-      renderQueue();
-      return;
-    }
-    await dispatchPrompt(activeGame, entry);
-  }
-
-  async function stopAgent() {
-    if (!activeGame) return;
-    await api('POST', '/api/vibe/stop', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
-  }
-
-  function adoptNewChat(created) {
-    if (!created || !chats.has('__new__')) return;
-    if (!chats.has(created)) chats.set(created, chats.get('__new__'));
-    chats.delete('__new__');
-  }
-
   // ---- SSE Event Handling -------------------------------------------------
   function handleEvent(ev) {
-    if (ev.type === 'palette' && ev.palette) {
-      applyPalette(ev.palette);
-      return;
-    }
     if (ev.type === 'games' && Array.isArray(ev.games)) {
       GAMES = ev.games;
       rebuildIcons();
       if (selected >= GAMES.length) selected = Math.max(0, GAMES.length - 1);
+      if (pickerOpen) renderPicker();
       if (ev.from === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         adoptNewChat(ev.added[0]);
       }
       // If we're in New Game mode and a brand-new game just appeared on disk, open it live!
-      if (mode === 'studio' && activeGame === '__new__' && Array.isArray(ev.added) && ev.added.length) {
+      if (mode === 'studio' && activeItem === '__new__' && Array.isArray(ev.added) && ev.added.length) {
         const created = ev.added[0];
         adoptNewChat(created);
         openGame(created, { openVibe: true });
@@ -1158,13 +551,17 @@
       return;
     }
     if (ev.type === 'open') {
-      if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); }
-      if (Array.isArray(ev.agents)) AGENTS = ev.agents;
+      if (Array.isArray(ev.games)) { GAMES = ev.games; rebuildIcons(); if (pickerOpen) renderPicker(); }
+      if (Array.isArray(ev.agents)) {
+        AGENTS = ev.agents;
+        modelsByAgent.clear();
+        if (!(ev.agent && AGENTS.some(a => a.id === ev.agent))) populateAgentSelect();
+      }
       if (ev.agent || ev.model) applyRequestedTarget(ev.agent, ev.model);
       if (ev.newGame) {
         openNewGame();
       } else if (ev.game) {
-        if (mode === 'studio' && activeGame === ev.game) {
+        if (mode === 'studio' && activeItem === ev.game) {
           loadGameFrame(ev.game);
         } else {
           openGame(ev.game, { openVibe: Boolean(ev.keepMode && vibeOpen) });
@@ -1174,7 +571,7 @@
       }
       return;
     }
-    if (ev.type === 'reload' && mode === 'studio' && ev.game === activeGame) {
+    if (ev.type === 'reload' && mode === 'studio' && ev.game === activeItem) {
       loadGameFrame(ev.game);
       showToast(`Reloaded ${ev.file || 'index.html'}`);
       const chat = chatOf(ev.game);
@@ -1185,58 +582,7 @@
       }
       return;
     }
-    if (ev.type === 'agent:start') {
-      const chat = chatOf(ev.game);
-      chat.running = true;
-      chat.startedAt = Date.now();
-      making.bump(1);
-      chat.messages.push({ role: 'user', text: ev.prompt });
-      const turn = { role: 'assistant', text: '', running: true, reloaded: '', error: '' };
-      chat.messages.push(turn);
-      chat.currentTurn = turn;
-      if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
-      return;
-    }
-    if (ev.type === 'agent:delta') {
-      const chat = chatOf(ev.game);
-      if (chat.currentTurn) chat.currentTurn.text += ev.text;
-      making.bump(0.45);
-      if (ev.game === activeGame) renderChat();
-      return;
-    }
-    if (ev.type === 'agent:error') {
-      if (ev.from === '__new__') adoptNewChat(ev.game);
-      const chat = chatOf(ev.game);
-      chat.running = false;
-      if (chat.currentTurn) {
-        chat.currentTurn.running = false;
-        chat.currentTurn.error = ev.message;
-      } else {
-        chat.messages.push({ role: 'assistant', error: ev.message });
-      }
-      chat.currentTurn = null;
-      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
-      return;
-    }
-    if (ev.type === 'agent:done') {
-      if (ev.from === '__new__') adoptNewChat(ev.game);
-      const chat = chatOf(ev.game);
-      chat.running = false;
-      if (chat.currentTurn) {
-        chat.currentTurn.running = false;
-        if (ev.stopped && !chat.currentTurn.text) chat.currentTurn.text = '(Stopped)';
-      }
-      chat.currentTurn = null;
-      const g = findGame(ev.game);
-      if (g) g.canUndo = Boolean(ev.canUndo);
-      if (!ev.stopped && chat.queue.length) {
-        const next = chat.queue.shift();
-        if (ev.game === activeGame) { updateStudioChrome(); renderChat(); }
-        dispatchPrompt(ev.game, next);
-        return;
-      }
-      if (ev.game === activeGame || ev.from === activeGame) { updateStudioChrome(); renderChat(); }
-    }
+    handleStudioEvent(ev);
   }
 
   // ---- Bridge messages from the cross-origin game iframe ------------------
@@ -1245,21 +591,12 @@
     if (ev.data.type === 'vibes:leave') backToLauncher();
     else if (ev.data.type === 'vibes:vibe') setVibeOpen(true);
     else if (ev.data.type === 'vibes:toggle-vibe') setVibeOpen(!vibeOpen);
-    else if (ev.data.type === 'vibes:reload' && activeGame && activeGame !== '__new__') loadGameFrame(activeGame);
+    else if (ev.data.type === 'vibes:reload' && activeItem && activeItem !== '__new__') loadGameFrame(activeItem);
     else if (ev.data.type === 'vibes:fullscreen') toggleFullscreen();
     else if (ev.data.type === 'vibes:error') showError(ev.data.message, ev.data.line);
   });
 
   // ---- Studio Controls Wiring ---------------------------------------------
-  $('agent-select').addEventListener('change', e => {
-    selectedAgent = e.target.value;
-    try { sessionStorage.setItem('vibes-agent', selectedAgent); } catch {}
-    loadModelsForAgent(selectedAgent);
-  });
-  $('model-select').addEventListener('change', e => {
-    selectedModel = e.target.value;
-    try { sessionStorage.setItem(`vibes-model:${selectedAgent}`, selectedModel); } catch {}
-  });
   $('btn-games').addEventListener('click', backToLauncher);
   $('play-btn-games').addEventListener('click', backToLauncher);
   $('play-btn-vibe').addEventListener('click', () => setVibeOpen(true));
@@ -1268,10 +605,9 @@
   $('tab-play').addEventListener('click', () => setVibeOpen(false));
   $('tab-vibe').addEventListener('click', () => setVibeOpen(true));
   $('btn-new').addEventListener('click', openNewGame);
-  $('btn-reload').addEventListener('click', () => { if (activeGame && activeGame !== '__new__') loadGameFrame(activeGame); });
+  $('btn-reload').addEventListener('click', () => { if (activeItem && activeItem !== '__new__') loadGameFrame(activeItem); });
   $('btn-fullscreen').addEventListener('click', toggleFullscreen);
   $('btn-quit').addEventListener('click', quitApp);
-  $('send-btn').addEventListener('click', () => sendPrompt());
   $('btn-dismiss-error').addEventListener('click', clearError);
   $('btn-fix-error').addEventListener('click', () => {
     if (!lastError) return;
@@ -1287,125 +623,165 @@
     promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
     promptInput.focus();
   });
-  $('btn-undo').addEventListener('click', async () => {
-    if (!activeGame || activeGame === '__new__') return;
+  $('btn-fork').addEventListener('click', async () => {
+    if (!activeItem || activeItem === '__new__') return;
+    const base = activeItem.replace(/-\d+$/, '');
+    let n = 2;
+    while (GAMES.some(g => g.name === `${base}-${n}`)) n++;
+    const target = `${base}-${n}`;
     try {
-      await api('POST', '/api/vibe/undo', { game: activeGame });
-      showToast('Restored previous version');
+      await api('POST', '/api/game/duplicate', { game: activeItem, name: target });
+      const data = await api('GET', '/api/state');
+      if (Array.isArray(data.games)) { GAMES = data.games; rebuildIcons(); }
+      openGame(target, { openVibe: true });
+      showToast(`Forked to ${target}`);
     } catch (err) {
       showToast(err.message);
     }
   });
-  $('btn-stop').addEventListener('click', stopAgent);
-  $('btn-reset-chat').addEventListener('click', async () => {
-    if (!activeGame) return;
-    await api('POST', '/api/vibe/reset', { game: activeGame, newGame: activeGame === '__new__' }).catch(() => {});
-    chats.set(activeGame, { messages: [], queue: [], running: false, currentTurn: null });
-    renderChat();
-    renderQueue();
-  });
-  $('queue-list').addEventListener('click', e => {
-    if (!activeGame) return;
-    const run = e.target.closest('[data-run-queue]');
-    if (run) {
-      const chat = chatOf(activeGame);
-      if (chat.running) return;
-      const [entry] = chat.queue.splice(Number(run.dataset.runQueue), 1);
-      renderQueue();
-      if (entry) dispatchPrompt(activeGame, entry);
+  $('btn-delete').addEventListener('click', async () => {
+    if (!activeItem || activeItem === '__new__') return;
+    const btn = $('btn-delete');
+    const game = findGame(activeItem);
+    if (!game || game.shipped) return;
+    if (btn.dataset.confirmGame !== activeItem) {
+      btn.dataset.confirmGame = activeItem;
+      btn.classList.add('confirm');
+      btn.textContent = game.overridesShipped ? 'Confirm revert?' : 'Confirm delete?';
+      setTimeout(() => {
+        if (btn.dataset.confirmGame === activeItem) {
+          btn.dataset.confirmGame = '';
+          btn.classList.remove('confirm');
+          btn.textContent = game.overridesShipped ? '↺ Revert' : '✕ Delete';
+        }
+      }, 4000);
       return;
     }
-    const rm = e.target.closest('[data-unqueue]');
-    if (!rm) return;
-    chatOf(activeGame).queue.splice(Number(rm.dataset.unqueue), 1);
-    renderQueue();
+    const slug = activeItem;
+    btn.dataset.confirmGame = '';
+    btn.classList.remove('confirm');
+    try {
+      const res = await api('POST', '/api/game/delete', { game: slug });
+      const data = await api('GET', '/api/state');
+      if (Array.isArray(data.games)) { GAMES = data.games; rebuildIcons(); }
+      if (res.reverted) {
+        showToast(`Reverted ${slug} to shipped`);
+        updateStudioChrome();
+      } else {
+        chats.delete(slug);
+        backToLauncher();
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
-  $('chat-log').addEventListener('click', e => {
-    if (e.target.closest('[data-open-agents]')) {
-      api('POST', '/api/agents/open', {}).catch(() => {});
+
+  // ---- Quick Game Grid / Picker Modal -------------------------------------
+  let pickerOpen = false;
+  let pickerIndex = 0;
+  let pickerFiltered = [];
+
+  function renderPicker({ scroll = false } = {}) {
+    const grid = $('picker-grid');
+    const prevScroll = grid.scrollTop;
+    const q = $('picker-search').value.trim().toLowerCase();
+    pickerFiltered = GAMES.filter(g => !q || g.title.toLowerCase().includes(q) || g.name.toLowerCase().includes(q) || (g.blurb || '').toLowerCase().includes(q));
+    if (pickerIndex >= pickerFiltered.length) pickerIndex = Math.max(0, pickerFiltered.length - 1);
+    $('picker-count').textContent = `(${pickerFiltered.length}/${GAMES.length})`;
+    $('picker-hint').textContent = pickerFiltered.length ? `${pickerFiltered.length} matching` : 'No matching games';
+    grid.innerHTML = pickerFiltered.map((g, i) => {
+      const idx = GAMES.indexOf(g);
+      const src = g.icon ? `/icons/${g.name}.svg?v=${reloadSeq}` : invader(g, hueOf(idx)).toDataURL();
+      const tag = g.shipped ? '<span class="picker-tag shipped">Shipped</span>' : (g.overridesShipped ? '<span class="picker-tag">Modified</span>' : '<span class="picker-tag">Custom</span>');
+      return `<div class="picker-item${i === pickerIndex ? ' active' : ''}" data-pick-slug="${esc(g.name)}">
+        <img src="${esc(src)}" alt="">
+        <div class="picker-meta">
+          <div class="picker-title">${esc(g.title)}</div>
+          <div class="picker-blurb">${esc(g.blurb || g.name)}</div>
+          ${tag}
+        </div>
+        <button class="picker-vibe" data-pick-vibe="${esc(g.name)}" title="Open in Vibe Studio">✦</button>
+      </div>`;
+    }).join('');
+    if (scroll) grid.querySelector('.picker-item.active')?.scrollIntoView({ block: 'nearest' });
+    else grid.scrollTop = prevScroll;
+  }
+
+  function openPicker() {
+    pickerOpen = true;
+    $('picker-search').value = '';
+    const cur = mode === 'studio' && activeItem && activeItem !== '__new__' ? GAMES.findIndex(g => g.name === activeItem) : selected;
+    pickerIndex = Math.max(0, cur);
+    $('picker-modal').classList.remove('hidden');
+    renderPicker({ scroll: true });
+    $('picker-search').focus();
+  }
+
+  function closePicker() {
+    if (!pickerOpen) return;
+    pickerOpen = false;
+    $('picker-modal').classList.add('hidden');
+    if (mode === 'launcher') focusLauncher();
+    else if (!vibeOpen) { try { $('game-frame').contentWindow?.focus(); } catch {} }
+  }
+
+  $('btn-switch-game').addEventListener('click', () => openPicker());
+  $('picker-close').addEventListener('click', closePicker);
+  $('picker-new').addEventListener('click', () => { closePicker(); openNewGame(); });
+  $('picker-modal').addEventListener('click', e => { if (e.target === $('picker-modal')) closePicker(); });
+  $('picker-search').addEventListener('input', () => { pickerIndex = 0; renderPicker({ scroll: true }); });
+  $('picker-grid').addEventListener('click', e => {
+    const vibeBtn = e.target.closest('[data-pick-vibe]');
+    if (vibeBtn) {
+      e.stopPropagation();
+      const slug = vibeBtn.dataset.pickVibe;
+      closePicker();
+      openGame(slug, { openVibe: true });
       return;
     }
-    if (e.target.closest('[data-recheck-agents]')) {
-      refreshAgents();
-      return;
-    }
-    const qp = e.target.closest('[data-quick]');
-    if (qp) return sendPrompt(qp.dataset.quick);
-    if (e.target.closest('[data-focus-game]')) {
-      try { $('game-frame').contentWindow?.focus(); } catch {}
+    const item = e.target.closest('[data-pick-slug]');
+    if (item) {
+      const slug = item.dataset.pickSlug;
+      closePicker();
+      openGame(slug, { openVibe: false });
     }
   });
-  window.addEventListener('focus', () => {
-    if (!AGENTS.length) refreshAgents();
+  $('picker-search').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePicker(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex + 1) % pickerFiltered.length; renderPicker({ scroll: true }); } }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); if (pickerFiltered.length) { pickerIndex = (pickerIndex - 1 + pickerFiltered.length) % pickerFiltered.length; renderPicker({ scroll: true }); } }
+    else if (e.key === 'Enter' && pickerFiltered[pickerIndex]) {
+      e.preventDefault();
+      const slug = pickerFiltered[pickerIndex].name;
+      closePicker();
+      openGame(slug, { openVibe: e.shiftKey });
+    }
   });
   $('new-game-stage').addEventListener('click', e => {
     const chip = e.target.closest('[data-idea]');
     if (chip) sendPrompt(chip.dataset.idea);
   });
 
-  const promptInput = $('prompt-input');
-  promptInput.addEventListener('input', () => {
-    promptInput.style.height = 'auto';
-    promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
-  });
-  promptInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendPrompt();
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      promptInput.blur();
-      try { $('game-frame').contentWindow?.focus(); } catch {}
-    }
-  });
-
-  // Draggable splitter between game stage and Vibe sidebar
-  (() => {
-    const splitter = $('splitter');
-    let dragging = false;
-    splitter.addEventListener('mousedown', e => {
-      e.preventDefault();
-      dragging = true;
-      splitter.classList.add('dragging');
-      $('game-frame').style.pointerEvents = 'none';
-    });
-    // Wide viewports split side by side; below 960px the deck stacks under the game
-    const stacked = matchMedia('(max-width: 959px)');
-    window.addEventListener('mousemove', e => {
-      if (!dragging) return;
-      const box = $('studio-main').getBoundingClientRect();
-      const root = document.documentElement;
-      if (stacked.matches) {
-        const pct = Math.min(72, Math.max(25, ((box.bottom - e.clientY) / box.height) * 100));
-        root.style.setProperty('--sidebar-h', pct.toFixed(1) + '%');
-      } else {
-        const pct = Math.min(60, Math.max(24, ((box.right - e.clientX) / box.width) * 100));
-        root.style.setProperty('--sidebar-w', pct.toFixed(1) + '%');
-      }
-    });
-    window.addEventListener('mouseup', () => {
-      if (!dragging) return;
-      dragging = false;
-      splitter.classList.remove('dragging');
-      $('game-frame').style.pointerEvents = '';
-    });
-  })();
-
   // Global keyboard shortcuts when shell itself has focus
   window.addEventListener('keydown', e => {
     if (e.defaultPrevented) return;
+    if (pickerOpen) {
+      if (e.key === 'Escape') { e.preventDefault(); closePicker(); }
+      return;
+    }
     const inInput = Boolean(e.target?.closest?.('input, textarea, select'));
     if (mode === 'studio') {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
+      const key = e.key.toLowerCase();
+      if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'v') { e.preventDefault(); setVibeOpen(!vibeOpen); return; }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && key === 'f') { e.preventDefault(); toggleFullscreen(); return; }
       if (inInput || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === 'KeyV') { e.preventDefault(); setVibeOpen(!vibeOpen); }
-      else if (e.code === 'KeyM' && activeGame === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
-      else if (e.code === 'KeyR' && activeGame && activeGame !== '__new__') { e.preventDefault(); loadGameFrame(activeGame); }
-      else if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); }
-      else if (e.code === 'KeyQ') { e.preventDefault(); quitApp(); }
+      if (key === 'v') { e.preventDefault(); setVibeOpen(!vibeOpen); }
+      else if (key === 'g') { e.preventDefault(); openPicker(); }
+      else if (key === 'm' && activeItem === '__new__' && chats.get('__new__')?.running) { e.preventDefault(); chipMusic.toggleMute(); }
+      else if (key === 'r' && activeItem && activeItem !== '__new__') { e.preventDefault(); loadGameFrame(activeItem); }
+      else if (key === 'f') { e.preventDefault(); toggleFullscreen(); }
+      else if (key === 'q') { e.preventDefault(); quitApp(); }
       else if (e.code === 'Escape') { e.preventDefault(); backToLauncher(); }
     }
   });
@@ -1452,6 +828,7 @@
     const key = `${text}|${size}|${color}|${weight}`;
     let made = drawnText.get(key);
     if (made) return made;
+    if (drawnText.size > 400) drawnText.clear();
     made = document.createElement('canvas');
     const g = made.getContext('2d', { willReadFrequently: true });
     g.font = `${weight} ${size}px ${FONT}`;
@@ -1515,14 +892,19 @@
     });
   }
 
-  function rebuildCracktroAssets() {
-    drawnText.clear();
+  function buildDeck() {
     DECK = [
       { hue: P.cyan, rows: [[['←'], ['→'], 'MOVE'], [['ENTER'], 'PLAY']] },
       { hue: P.green, rows: [[['V'], 'VIBE GAME'], [['N'], 'NEW GAME']] },
-      { hue: P.magenta, rows: [[['F'], 'FULLSCREEN'], [['Q'], '/', ['ESC'], 'QUIT']] },
+      { hue: P.yellow, rows: [[['G'], 'ALL GAMES'], [['F'], 'FULLSCREEN']] },
+      { hue: P.magenta, rows: [[['T'], `THEME: ${scene.name.toUpperCase()}`], [['Q'], '/', ['ESC'], 'QUIT']] },
     ];
     deck = { W: 0 };
+  }
+
+  function rebuildCracktroAssets() {
+    drawnText.clear();
+    buildDeck();
     balls = HUES.map(hue => {
       const ball = document.createElement('canvas'); ball.width = ball.height = 15;
       const g = ball.getContext('2d');
@@ -1542,34 +924,46 @@
   const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), depth: Math.random() }));
 
   let selected = remembered(), at = selected, kick = 0, hits = [], deckHits = [], hoveredKey = null;
-  function select(i) {
+  function select(i, { wrap = false } = {}) {
     if (!GAMES.length) return;
-    i = Math.max(0, Math.min(GAMES.length - 1, i));
+    const N = GAMES.length;
+    i = wrap ? ((i % N) + N) % N : Math.max(0, Math.min(N - 1, i));
     if (i !== selected) { kick = 1; held.set(i > selected ? '→' : '←', performance.now() + 140); }
     selected = i; remember(i);
   }
 
   addEventListener('keydown', event => {
-    if (mode !== 'launcher') return;
+    if (mode !== 'launcher' || pickerOpen) return;
+    const key = event.key.toLowerCase();
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (step) { event.preventDefault(); select(selected + step); }
+    if (step) {
+      event.preventDefault();
+      const jump = event.shiftKey ? 5 : 1;
+      select(selected + step * jump, { wrap: !event.shiftKey && GAMES.length > 1 });
+    }
+    else if (event.key === 'PageUp') { event.preventDefault(); select(selected - 5); }
+    else if (event.key === 'PageDown') { event.preventDefault(); select(selected + 5); }
     else if (event.key === 'Home') select(0);
     else if (event.key === 'End') select(GAMES.length - 1);
     else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (GAMES[selected]) openGame(GAMES[selected].name); }
-    else if (event.code === 'KeyV' && GAMES[selected]) { event.preventDefault(); openGame(GAMES[selected].name, { openVibe: true }); }
-    else if (event.code === 'KeyN') { event.preventDefault(); openNewGame(); }
-    else if (event.code === 'KeyF') { event.preventDefault(); toggleFullscreen(); }
-    else if (event.code === 'KeyQ' || event.key === 'Escape') { event.preventDefault(); quitApp(); }
+    else if (key === 'v' && GAMES[selected]) { event.preventDefault(); openGame(GAMES[selected].name, { openVibe: true }); }
+    else if (key === 'g' || event.key === '/') { event.preventDefault(); openPicker(); }
+    else if (key === 'n') { event.preventDefault(); openNewGame(); }
+    else if (key === 'f') { event.preventDefault(); toggleFullscreen(); }
+    else if (key === 't' && !event.repeat) { event.preventDefault(); nextScene(); }
+    else if (key === 'q' || event.key === 'Escape') { event.preventDefault(); quitApp(); }
     held.set(capOf(event), Infinity);
   });
 
   function deckAction(key) {
-    if (key === '←') select(selected - 1);
-    else if (key === '→') select(selected + 1);
+    if (key === '←') select(selected - 1, { wrap: GAMES.length > 1 });
+    else if (key === '→') select(selected + 1, { wrap: GAMES.length > 1 });
     else if (key === 'ENTER' && GAMES[selected]) openGame(GAMES[selected].name);
     else if (key === 'V' && GAMES[selected]) openGame(GAMES[selected].name, { openVibe: true });
+    else if (key === 'G') openPicker();
     else if (key === 'N') openNewGame();
     else if (key === 'F') toggleFullscreen();
+    else if (key === 'T') nextScene();
     else if (key === 'Q' || key === 'ESC') quitApp();
     held.set(key, performance.now() + 140);
   }
@@ -1578,7 +972,7 @@
     const mx = event.clientX / SC, my = event.clientY / SC;
     return deckHits.find(b => mx >= b.x1 && mx <= b.x2 && my >= b.y1 && my <= b.y2);
   };
-  const hit = event => hits.find(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
+  const hit = event => hits.findLast(h => Math.abs(event.clientX / SC - h.x) < h.half && Math.abs(event.clientY / SC - h.y) < h.half);
   canvas.addEventListener('mousemove', event => {
     const d = hitDeck(event);
     hoveredKey = d && !d.disabled ? d.key : null;
@@ -1594,8 +988,8 @@
     const h = hit(event);
     if (!h) return;
     if (h.action === 'new') openNewGame();
-    else if (h.action === 'prev') select(selected - 1);
-    else if (h.action === 'next') select(selected + 1);
+    else if (h.action === 'prev') select(selected - 1, { wrap: GAMES.length > 1 });
+    else if (h.action === 'next') select(selected + 1, { wrap: GAMES.length > 1 });
     else h.i === selected ? openGame(GAMES[selected].name) : select(h.i);
   });
   let wheeled = 0;
@@ -1627,7 +1021,7 @@
             if (typeof item === 'string') tiny(item, x, y + 1, LIGHT ? INK : mix(INK, PLATE, 0.12));
             else {
               const cap = item[0];
-              const dim = (cap === 'ENTER' || cap === 'V') ? !N : cap === '←' ? selected <= 0 : cap === '→' && selected >= N - 1;
+              const dim = (cap === 'ENTER' || cap === 'V' || cap === 'G') ? !N : (cap === '←' || cap === '→') ? N <= 1 : false;
               const isHover = hoveredKey === cap || (singleAction && hoveredKey === singleAction);
               const down = held.get(cap) > now, off = down ? 1 : 0, lit = isHover || Math.abs(x + w / 2 - glint) < 9;
               const face = LIGHT ? part.hue : tint(part.hue, 0.4);
@@ -1672,12 +1066,16 @@
       ctx.fillRect(0, Math.round(bar.y) + r, width, 1);
     }
   }
-  function drawWaveBanner(ctx, buf, bctx, text, size, cx, top, drop, waveAmp, time) {
-    const mask = glyphs(text, size, LIGHT ? shade(P.foreground, 0.2) : P.foreground), shadowed = glyphs(text, size, DARK);
+  // Text in a colour of its own on every row.
+  function paintRows(buf, bctx, mask, colorOf) {
     if (buf.width !== mask.width || buf.height !== mask.height) { buf.width = mask.width; buf.height = mask.height; }
     bctx.globalCompositeOperation = 'source-over';
-    for (let y = 0; y < buf.height; y++) { bctx.fillStyle = LIGHT ? shade(wheel(y * 1.3 + time * 30), 0.12) : tint(wheel(y * 1.3 + time * 30), 0.25); bctx.fillRect(0, y, buf.width, 1); }
+    for (let y = 0; y < buf.height; y++) { bctx.fillStyle = colorOf(y); bctx.fillRect(0, y, buf.width, 1); }
     bctx.globalCompositeOperation = 'destination-in'; bctx.drawImage(mask, 0, 0);
+  }
+  function drawWaveBanner(ctx, buf, bctx, text, size, cx, top, drop, waveAmp, time) {
+    const mask = glyphs(text, size, LIGHT ? shade(P.foreground, 0.2) : P.foreground), shadowed = glyphs(text, size, DARK);
+    paintRows(buf, bctx, mask, y => LIGHT ? shade(wheel(y * 1.3 + time * 30), 0.12) : tint(wheel(y * 1.3 + time * 30), 0.25));
     const lx = Math.round(cx - mask.width / 2);
     for (const [source, off] of [[shadowed, drop], [buf, 0]]) for (let y = 0; y < mask.height; y++) {
       ctx.drawImage(source, 0, y, mask.width, 1, lx + off + Math.round(Math.sin(time * 2.4 + y * 0.13) * waveAmp), top + y + off, mask.width, 1);
@@ -1692,13 +1090,265 @@
     }
   }
 
-  const MOVE = REDUCED ? 0.12 : 1, started = performance.now();
-  let last = started, t = 0;
+  const MOVE = REDUCED ? 0.12 : 1;
+  let last = performance.now(), t = 0;
+  // ---- Launcher themes ----------------------------------------------------
+  // Each draws what is behind the games (back), where a game stands (place) and
+  // what it is shown as (card), and can add something in front (front) and set
+  // the colours of the text (text). T goes to the next one.
+  const logoSize = () => Math.round(Math.min(46, W / 8.4));
+  const strip = (off, near, { cx, cy }) => ({
+    x: cx + Math.sign(off) * (Math.abs(off) * 66 + Math.min(1, Math.abs(off)) * 34),
+    y: cy + Math.round(Math.sin(t * 3.1) * 3 * near) - Math.round(near * 4),
+    size: Math.round(44 + 44 * near),
+  });
+  const box = (color, x, y, w, h) => { c.fillStyle = color; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const picture = (i, left, top, size) => { if (icons[i]) c.drawImage(icons[i], left, top, size, size); };
+  // A sprite is rows of characters: anything but a space or a dot is a pixel.
+  function sprite(rows, x, y, color) {
+    c.fillStyle = color;
+    rows.forEach((row, r) => { for (let b = 0; b < row.length; b++) if (row[b] === '#') c.fillRect(Math.round(x) + b, Math.round(y) + r, 1, 1); });
+  }
+
+  const cracktro = {
+    id: 'cracktro', name: 'Cracktro', flash: true, place: strip,
+    back({ cx, cy, horizon, hue }) {
+      c.save(); c.beginPath(); c.rect(0, 0, canvas.width, horizon); c.clip();
+      c.fillStyle = mix(BG, hue, LIGHT ? 0.2 : 0.14);
+      for (let k = 0; k < 14; k++) { const a = t * 0.25 + kick * 0.6 + k * Math.PI / 7; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, W, a, a + Math.PI / 14); c.fill(); }
+      c.restore();
+
+      drawSky(c, stars, W, horizon, t);
+      const logoSize = Math.round(Math.min(46, W / 8.4)), logoH = Math.round(logoSize * 1.35);
+      drawCopperBars(c, canvas.width, 12 + logoH / 2, logoH * 0.55, 6, t);
+      drawWaveBanner(c, logo, lg, 'GAME VIBES', logoSize, cx, 12, 3, REDUCED ? 0 : 4, t);
+      drawCheckerFloor(c, W, H, cx, horizon, at * 0.8 + t * 0.35, t);
+      c.fillStyle = hue; c.fillRect(0, horizon - 1, canvas.width, 1);
+
+      for (let k = 0; k < 12; k++) {
+        const p = t * 1.25 - k * 0.19;
+        c.drawImage(balls[k % balls.length], Math.round(cx + Math.sin(p) * W * 0.44 - 7), Math.round(cy + Math.sin(p * 2.1 + 0.6) * 46 - 16));
+      }
+    },
+    card(i, left, top, size, near) {
+      c.fillStyle = DARK; c.globalAlpha = 0.6; c.fillRect(left + 1, top + 1, size + 6, size + 6); c.globalAlpha = 1;
+      c.fillStyle = i === selected ? wheel(t * 26) : hueOf(i); c.fillRect(left - 3, top - 3, size + 6, size + 6);
+      c.fillStyle = LIGHT ? shade(P.foreground, 0.45) : shade(P.background, 0.55); c.fillRect(left - 1, top - 1, size + 2, size + 2);
+      if (icons[i]) c.drawImage(icons[i], left, top, size, size);
+      if (near < 0.5) { c.globalAlpha = 0.35; c.fillStyle = BG; c.fillRect(left - 3, top - 3, size + 6, size + 6); c.globalAlpha = 1; }
+    },
+    front({ N, horizon }) {
+      const scroll = `      GAME VIBES STUDIO ... ${N} GAME${N === 1 ? '' : 'S'} READY ... ENTER TO PLAY ... PRESS G FOR ALL GAMES GRID ... PRESS V TO LIVE-VIBE ANY GAME ... PRESS N TO CREATE A NEW ONE ...      `;
+      const size = 20, step = 13, span = scroll.length * step, slide = (t * 62) % span;
+      for (let x = -step - (slide % step), k = Math.floor(slide / step); x < W + step; x += step, k++) {
+        const ch = scroll[k % scroll.length];
+        if (ch === ' ') continue;
+        const y = horizon + 3 + Math.sin(t * 3.4 + x * 0.03) * 8;
+        write(ch, size, LIGHT ? shade(wheel(k * 2 + t * 12), 0.15) : tint(wheel(k * 2 + t * 12), 0.3), x + step / 2, y, DARK);
+      }
+    },
+  };
+
+  // A striped sun going down behind a neon grid.
+  const synthwave = {
+    id: 'synthwave', name: 'Synthwave', place: strip,
+    text: () => ({ shadow: LIGHT ? mix(P.magenta, BG, 0.6) : shade(P.magenta, 0.6) }),
+    back({ cx, cy, top }) {
+      const ground = cy + 44, sky = LIGHT ? 0.5 : 0.62;
+      for (let y = 0; y < ground; y += 3) box(mix(BG, mix(P.magenta, P.orange, Math.max(0, y / ground - 0.55) * 1.6), (y / ground) ** 2 * sky), 0, y, canvas.width, 3);
+      for (const s of stars) if (s.y < 0.6) {
+        const lit = 0.3 + 0.5 * Math.abs(Math.sin(t * (0.6 + s.depth) + s.x * 40));
+        box(mix(BG, INK, lit), s.x * W, s.y * ground, 1, 1);
+      }
+      const radius = 84, sunY = ground - 34;
+      for (let r = -radius; r < ground - sunY; r++) {
+        const f = (r + radius) / (radius * 1.45);
+        if (r > -22 && (r + 22 + t * 5) % 11 < 1 + (r + 22) / 11) continue;   // the slits, wider lower down
+        const half = Math.sqrt(radius * radius - r * r);
+        box(f < 0.5 ? mix(P.yellow, P.orange, f * 2) : mix(P.orange, P.magenta, Math.min(1, f * 2 - 1)), cx - half, sunY + r, half * 2, 1);
+      }
+      // Two ranges of hills, left clear around the sun.
+      const cam = at * 6;
+      for (const [far, tall, color] of [[0.4, 40, mix(BG, P.magenta, 0.3)], [1, 25, mix(BG, P.blue, 0.22)]]) {
+        for (let x = 0; x < W; x++) {
+          const u = x + cam * far + far * 300, ridge = Math.abs(((u * 0.021) % 2 + 2) % 2 - 1) * 0.65 + Math.abs(((u * 0.057) % 2 + 2) % 2 - 1) * 0.35;
+          const h = ridge * tall * Math.min(1, Math.max(0.12, (Math.abs(x - cx) - 60) / 110));
+          box(color, x, ground - h, 1, h); box(mix(color, P.cyan, 0.5), x, ground - h, 1, 1);
+        }
+      }
+      const floor = LIGHT ? mix(BG, P.magenta, 0.1) : shade(BG, 0.45), line = mix(floor, P.cyan, LIGHT ? 0.55 : 0.5);
+      box(floor, 0, ground, canvas.width, canvas.height - ground);
+      const deep = top - ground;
+      c.fillStyle = line;
+      for (let k = -26; k <= 26; k++) for (let y = 2; y < deep; y++) c.fillRect(Math.round(cx + (k - (at * 0.5) % 1) * (7 + y * 0.9)), ground + y, 1, 1);
+      for (let k = 0; k < 14; k++) { const z = 1 - ((k + (t * 1.1) % 1) / 14); box(line, 0, ground + deep * 0.055 / (z * 1.05 + 0.005) - 3, canvas.width, 1); }
+      box(tint(P.magenta, LIGHT ? 0 : 0.35), 0, ground, canvas.width, 1);
+
+      const mask = glyphs('GAME VIBES', logoSize(), INK), mid = Math.round(mask.height * 0.52), left = Math.round(cx - mask.width / 2);
+      const glow = glyphs('GAME VIBES', logoSize(), LIGHT ? shade(P.magenta, 0.35) : P.magenta);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [2, 2], [1, 2]]) c.drawImage(glow, left + dx, 12 + dy);
+      paintRows(logo, lg, mask, y => y < mid ? mix(tint(P.cyan, 0.9), LIGHT ? P.blue : P.cyan, 1 - y / mid) : y < mid + 2 ? shade(P.blue, 0.65) : mix(shade(P.magenta, 0.35), tint(P.yellow, 0.6), (y - mid) / (mask.height - mid)));
+      c.drawImage(logo, left, 12);
+      const shine = (t * 90) % (W * 2);
+      if (shine < mask.width) for (let y = 0; y < mask.height; y++) c.drawImage(glyphs('GAME VIBES', logoSize(), '#ffffff'), Math.max(0, shine - y * 0.5), y, 5, 1, left + Math.max(0, shine - y * 0.5), 12 + y, 5, 1);
+    },
+    card(i, left, top, size, near) {
+      const neon = i === selected ? tint(P.cyan, 0.3) : P.magenta;
+      c.globalAlpha = 0.25; box(neon, left - 6, top - 6, size + 12, size + 12);
+      c.globalAlpha = 0.45; box(neon, left - 4, top - 4, size + 8, size + 8); c.globalAlpha = 1;
+      box(neon, left - 2, top - 2, size + 4, size + 4); box(DARK, left - 1, top - 1, size + 2, size + 2);
+      picture(i, left, top, size);
+      c.globalAlpha = 0.35 * (1 - near); box(shade(P.magenta, 0.7), left, top, size, size); c.globalAlpha = 1;
+    },
+  };
+
+  // A row of cabinets, with the invaders still coming down behind them.
+  const INVADERS = [
+    [['...##...', '..####..', '.######.', '##.##.##', '########', '..#..#..', '.#.##.#.', '#.#..#.#'], ['...##...', '..####..', '.######.', '##.##.##', '########', '.#.##.#.', '#......#', '.#....#.']],
+    [['..#.....#..', '...#...#...', '..#######..', '.##.###.##.', '###########', '#.#######.#', '#.#.....#.#', '...##.##...'], ['..#.....#..', '#..#...#..#', '#.#######.#', '###.###.###', '###########', '.#########.', '..#.....#..', '.#.......#.']],
+    [['....####....', '.##########.', '############', '###..##..###', '############', '...##..##...', '..##.##.##..', '##........##'], ['....####....', '.##########.', '############', '###..##..###', '############', '..###..###..', '.##..##..##.', '..##....##..']],
+  ];
+  const BURST = ['..#..#...', '#..#..#.#', '.#.....#.', '...#.#...', '##.....##', '...#.#...', '.#..#..#.', '#..#...#.'];
+  const SHIP = ['......#......', '.....###.....', '.....###.....', '.###########.', '#############', '#############', '#############'];
+  const SAUCER = ['.....######.....', '...##########...', '..############..', '.##.##.##.##.##.', '################', '..###..##..###..', '...#........#...'];
+  const wave = { dead: new Map(), score: 0, ship: 0, shot: null, next: 1 };   // invader → when it was hit
+  const arcade = {
+    id: 'arcade', name: 'Arcade',
+    text: () => ({ shadow: null }),
+    place: (off, near, { cx, cy }) => {
+      const size = Math.round(48 + 44 * near);
+      return { x: cx + Math.sign(off) * (Math.abs(off) * 62 + Math.min(1, Math.abs(off)) * 32), y: cy + 47 - size / 2, size };
+    },
+    back({ cx, cy, top }) {
+      const night = LIGHT ? BG : shade(BG, 0.65), faint = LIGHT ? 0.45 : 0.4;
+      box(night, 0, 0, canvas.width, canvas.height);
+      for (const s of stars) if (s.depth > 0.4) box(mix(night, [P.red, P.blue, P.yellow, INK][Math.floor(s.depth * 40) % 4], 0.55), s.x * W, (s.y * top + t * 6 * s.depth) % top, 1, 1);
+
+      // The formation steps sideways, and changes legs with every step.
+      const beat = Math.floor(t * 1.6), swing = [0, 1, 2, 3, 4, 3, 2, 1][beat % 8] * 6 - 12, columns = Math.floor((W - 60) / 24), first = cx - columns * 12 + swing;
+      const spot = n => ({ x: first + (n % columns) * 24 + 6, y: 82 + Math.floor(n / columns) * 17 });
+      for (let n = 0; n < columns * 5; n++) {
+        const { x, y } = spot(n), row = Math.floor(n / columns), gone = t - (wave.dead.get(n) ?? -99);
+        if (gone < 0.3) sprite(BURST, x, y, INK);
+        else if (gone > 6) sprite(INVADERS[[0, 1, 1, 2, 2][row]][beat % 2], x, y, mix(night, [P.magenta, P.cyan, P.cyan, P.green, P.green][row], faint));
+      }
+      const saucer = (t * 42) % (W * 3);
+      if (saucer < W + 20) sprite(SAUCER, saucer - 18, 70, P.red);
+
+      // The ship hunts one invader at a time, along the foot of the screen.
+      if (!wave.shot && t > wave.next) {
+        if (wave.target === undefined) {
+          const open = [...Array(columns * 5).keys()].filter(n => t - (wave.dead.get(n) ?? -99) > 6 && !wave.dead.has(n + columns));
+          wave.target = (open.length ? open : [0])[Math.floor(Math.random() * (open.length || 1))];
+        }
+        const aim = spot(wave.target).x + 5 - cx;
+        wave.ship += Math.max(-1.6, Math.min(1.6, aim - wave.ship)) * (REDUCED ? 0.2 : 1);
+        if (Math.abs(aim - wave.ship) < 1) wave.shot = { x: wave.ship, y: top - 14 };
+      }
+      if (wave.shot) {
+        const aim = spot(wave.target);
+        wave.shot.y -= REDUCED ? 0.6 : 4;
+        box(INK, cx + wave.shot.x, wave.shot.y, 1, 6);
+        if (wave.shot.y < aim.y + 6) { wave.dead.set(wave.target, t); wave.score += 10; wave.shot = null; wave.target = undefined; wave.next = t + 0.7; }
+      }
+      for (const [n, when] of wave.dead) if (t - when > 6) wave.dead.delete(n);
+      box(P.green, 0, top - 2, canvas.width, 1);
+      sprite(SHIP, cx + wave.ship - 6, top - 10, P.green);
+
+      // The logo stands on a stack of its own edges.
+      const size = logoSize(), left = Math.round(cx - glyphs('GAME VIBES', size, P.red).width / 2);
+      for (let k = 5; k > 0; k--) c.drawImage(glyphs('GAME VIBES', size, k > 4 ? DARK : shade(P.orange, 0.25)), left + k, 14 + k);
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) c.drawImage(glyphs('GAME VIBES', size, LIGHT ? shade(P.red, 0.5) : tint(P.yellow, 0.2)), left + dx, 14 + dy);
+      paintRows(logo, lg, glyphs('GAME VIBES', size, INK), y => mix(P.yellow, P.red, Math.min(1, y / size)));
+      c.drawImage(logo, left, 14);
+      write('1UP ' + String(wave.score).padStart(5, '0'), 13, P.red, 46, 7, null, 700);
+    },
+    card(i, left, top, size, near) {
+      const side = i === selected ? hueOf(i) : mix(hueOf(i), BG, 0.35), edge = shade(side, 0.45), head = Math.round(size * 0.13), inner = Math.round(size * 0.68), inset = Math.round((size - inner) / 2);
+      box(DARK, left + 3, top + 3, size, size);
+      box(edge, left, top, size, size); box(side, left + 2, top, size - 4, size - 2);
+      box(i === selected && Math.floor(t * 4) % 2 ? tint(P.yellow, 0.7) : tint(side, 0.55), left + 4, top + 2, size - 8, head - 2);          // marquee
+      box(DARK, left + inset - 2, top + head + 1, inner + 4, inner + 3);
+      picture(i, left + inset, top + head + 2, inner);
+      const desk = top + head + inner + 5;
+      box(edge, left - 2, desk, size + 4, size - (desk - top) - 2); box(tint(side, 0.3), left - 2, desk, size + 4, 1);
+      box(INK, left + inset + 2, desk - 2, 1, 5); box(P.red, left + inset + 1, desk - 4, 3, 3);                                             // stick
+      for (let b = 0; b < 3; b++) box([P.yellow, P.cyan, P.green][b], left + size - inset - 3 - b * 5, desk + 3, 3, 2);
+      if (near < 0.5) { c.globalAlpha = 0.3; box(LIGHT ? BG : '#000000', left - 2, top, size + 4, size); c.globalAlpha = 1; }
+    },
+    front({ cx, top, N, now }) {
+      if (N && now % 1100 < 700) write('PRESS ENTER', 13, P.yellow, W - 52, top - 21, null, 700);
+    },
+  };
+
+  // Code rain, and the games on a ring you turn from a prompt.
+  const RAIN = '0123456789ABCDEF<>=+*/|:';
+  const drops = Array.from({ length: 120 }, () => ({ y: Math.random() * 60, speed: 5 + Math.random() * 12, tail: 7 + Math.floor(Math.random() * 14), seed: Math.floor(Math.random() * 999) }));
+  let typedFor = null, typedAt = 0;
+  const terminal = {
+    id: 'terminal', name: 'Terminal',
+    text: () => ({ ink: LIGHT ? shade(P.green, 0.6) : tint(P.green, 0.65), soft: LIGHT ? shade(P.green, 0.35) : P.green, shadow: null }),
+    place: (off, near, { cx, cy }) => {
+      const turn = off * 0.45;
+      if (Math.abs(turn) > 1.5) return { size: 0 };   // round the back
+      return { x: cx + Math.sin(turn) * W * 0.42 + Math.sign(off) * (1 - near) * 14, y: cy - 6 - (1 - Math.cos(turn)) * 26, size: Math.round(88 * Math.cos(turn) ** 1.6 * (0.72 + 0.28 * near) + 8) };
+    },
+    back({ cx, cy, top }) {
+      const glass = LIGHT ? BG : shade(BG, 0.6), rows = Math.ceil(top / 11), shades = [0.55, 0.4, 0.28, 0.18].map(f => mix(glass, P.green, f)), head = LIGHT ? shade(P.green, 0.4) : tint(P.green, 0.6);
+      box(glass, 0, 0, canvas.width, canvas.height);
+      for (let col = 0; col * 9 < W; col++) {
+        const d = drops[col % drops.length], lead = Math.floor((d.y + t * d.speed) % (rows + d.tail));
+        for (let k = 0; k < d.tail; k++) {
+          const row = lead - k;
+          if (row < 0 || row >= rows) continue;
+          const ch = RAIN[(d.seed + row * 7 + (k % 5 ? 0 : Math.floor(t * 4))) % RAIN.length];
+          c.drawImage(glyphs(ch, 10, k ? shades[Math.min(3, Math.floor(k / d.tail * 4))] : head, 700), col * 9, row * 11);
+        }
+      }
+      c.globalAlpha = 0.8; box(glass, cx - 178, cy + 49, 356, 52); c.globalAlpha = 0.55; box(glass, 0, 8, canvas.width, 62); c.globalAlpha = 1;
+
+      // The logo keeps slipping out of focus, a letter at a time.
+      const size = logoSize(), word = 'GAME VIBES', pitch = Math.round(size * 0.6), slip = Math.floor(t * 9), loose = Math.floor(t * 0.7) % 14;
+      [...word].forEach((ch, k) => {
+        if (ch === ' ') return;
+        const lost = k === loose && t % 1.43 < 0.4, x = cx + (k - (word.length - 1) / 2) * pitch;
+        write(lost ? RAIN[(slip * 5 + k) % RAIN.length] : ch, size, lost ? mix(glass, P.green, 0.6) : LIGHT ? shade(P.green, 0.3) : tint(P.green, 0.25), x, 10, LIGHT ? mix(glass, P.green, 0.35) : shade(P.green, 0.7));
+      });
+    },
+    card(i, left, top, size, near) {
+      const line = i === selected ? (LIGHT ? shade(P.green, 0.3) : tint(P.green, 0.4)) : mix(BG, P.green, 0.5), arm = Math.max(4, Math.round(size * 0.2)), g = Math.round(3 + near * 2);
+      box(LIGHT ? BG : shade(BG, 0.6), left - g, top - g, size + g * 2, size + g * 2);
+      picture(i, left, top, size);
+      c.globalAlpha = 0.6 * (1 - near); box(mix(BG, P.green, 0.25), left, top, size, size); c.globalAlpha = 1;
+      for (const [x, y, dx, dy] of [[left - g, top - g, 1, 1], [left + size + g - 1, top - g, -1, 1], [left - g, top + size + g - 1, 1, -1], [left + size + g - 1, top + size + g - 1, -1, -1]]) {
+        box(line, dx > 0 ? x : x - arm + 1, y, arm, 1); box(line, x, dy > 0 ? y : y - arm + 1, 1, arm);
+      }
+      if (i === selected) { c.globalAlpha = 0.5; box(line, left, top + (t * 40) % size, size, 1); c.globalAlpha = 1; }
+    },
+    front({ top, N, now }) {
+      const game = GAMES[selected]?.name ?? '';
+      if (game !== typedFor) { typedFor = game; typedAt = now; }
+      const line = `~/Games/vibes $ ${N ? `play ${game}` : 'new game'}`, shown = REDUCED ? line : line.slice(0, 16 + Math.floor((now - typedAt) / 45));
+      box(LIGHT ? mix(BG, P.green, 0.12) : shade(BG, 0.75), 0, top - 19, canvas.width, 19); box(mix(BG, P.green, 0.5), 0, top - 20, canvas.width, 1);
+      const ink = LIGHT ? shade(P.green, 0.5) : tint(P.green, 0.3), made = glyphs(shown, 13, ink, 700);
+      c.drawImage(made, 10, top - 18);
+      if (now % 900 < 550) box(ink, 11 + made.width, top - 15, 7, 11);
+    },
+  };
+
+  const SCENES = [cracktro, synthwave, arcade, terminal];
+  let scene = SCENES.find(({ id }) => id === BOOT.prefs?.launcherTheme) || cracktro;
+  function nextScene() {
+    scene = SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length];
+    api('POST', '/api/prefs', { launcherTheme: scene.id }).catch(() => {});
+    buildDeck();
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
     if (mode !== 'launcher') { last = now; return; }
     const N = GAMES.length;
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt * MOVE;
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt * MOVE;   // a first frame can be older than the page
     at += (selected - at) * (1 - Math.exp(-dt * (REDUCED ? 40 : 9))); kick *= Math.exp(-dt * 6);
     while (deck.W !== W) {
       deck = arrange();
@@ -1708,30 +1358,9 @@
     c.imageSmoothingEnabled = false; c.globalAlpha = 1;
     c.fillStyle = BG; c.fillRect(0, 0, canvas.width, canvas.height);
 
-    const boot = REDUCED || BOOT.initialGame || BOOT.initialNew ? 9 : (now - started) / 1000;
-    if (boot < 0.75) {
-      for (let y = 0; y < H;) { const tall = 1 + Math.floor(Math.random() * 7); c.fillStyle = Math.random() < 0.5 ? wheel(Math.random() * 56) : BG; c.fillRect(0, y, canvas.width, tall); y += tall; }
-      c.fillStyle = BG; c.fillRect(cx - 120, cy - 34, 240, 68);
-      write('GAME VIBES', 22, INK, cx, cy - 22); write('LOADING' + '.'.repeat(1 + Math.floor(boot * 6) % 4).padEnd(4, ' '), 11, SOFT, cx, cy + 8);
-      return;
-    }
-
-    c.save(); c.beginPath(); c.rect(0, 0, canvas.width, horizon); c.clip();
-    c.fillStyle = mix(BG, hue, LIGHT ? 0.2 : 0.14);
-    for (let k = 0; k < 14; k++) { const a = t * 0.25 + kick * 0.6 + k * Math.PI / 7; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, W, a, a + Math.PI / 14); c.fill(); }
-    c.restore();
-
-    drawSky(c, stars, W, horizon, t);
-    const logoSize = Math.round(Math.min(46, W / 8.4)), logoH = Math.round(logoSize * 1.35);
-    drawCopperBars(c, canvas.width, 12 + logoH / 2, logoH * 0.55, 6, t);
-    drawWaveBanner(c, logo, lg, 'GAME VIBES', logoSize, cx, 12, 3, REDUCED ? 0 : 4, t);
-    drawCheckerFloor(c, W, H, cx, horizon, at * 0.8 + t * 0.35, t);
-    c.fillStyle = hue; c.fillRect(0, horizon - 1, canvas.width, 1);
-
-    for (let k = 0; k < 12; k++) {
-      const p = t * 1.25 - k * 0.19;
-      c.drawImage(balls[k % balls.length], Math.round(cx + Math.sin(p) * W * 0.44 - 7), Math.round(cy + Math.sin(p * 2.1 + 0.6) * 46 - 16));
-    }
+    const view = { cx, cy, horizon, hue, N, now, top: Math.floor(H) - deck.height };
+    scene.back(view);
+    const { ink = INK, soft = SOFT, shadow = LIGHT ? mix(hue, P.background, 0.3) : shade(hue, 0.35) } = scene.text?.() ?? {};
 
     hits = [];
     if (!N) {
@@ -1745,42 +1374,47 @@
     const order = GAMES.map((_, i) => i).sort((a, b) => Math.abs(b - at) - Math.abs(a - at));
     for (const i of order) {
       const off = i - at, near = Math.max(0, 1 - Math.abs(off));
-      const x = cx + Math.sign(off) * (Math.abs(off) * 66 + Math.min(1, Math.abs(off)) * 34);
-      if (x < -60 || x > W + 60) continue;
-      const size = Math.round(44 + 44 * near), half = size / 2, y = cy + Math.round(Math.sin(t * 3.1) * 3 * near) - Math.round(near * 4);
-      const left = Math.round(x - half), top = Math.round(y - half);
-      c.fillStyle = DARK; c.globalAlpha = 0.6; c.fillRect(left + 1, top + 1, size + 6, size + 6); c.globalAlpha = 1;
-      c.fillStyle = i === selected ? wheel(t * 26) : hueOf(i); c.fillRect(left - 3, top - 3, size + 6, size + 6);
-      c.fillStyle = LIGHT ? shade(P.foreground, 0.45) : shade(P.background, 0.55); c.fillRect(left - 1, top - 1, size + 2, size + 2);
-      if (icons[i]) c.drawImage(icons[i], left, top, size, size);
-      if (near < 0.5) { c.globalAlpha = 0.35; c.fillStyle = BG; c.fillRect(left - 3, top - 3, size + 6, size + 6); c.globalAlpha = 1; }
+      const { x, y, size } = scene.place(off, near, view), half = size / 2;
+      if (!size || x < -60 || x > W + 60) continue;
+      scene.card(i, Math.round(x - half), Math.round(y - half), size, near);
       hits.push({ i, x, y, half: half + 3 });
     }
     if (N) {
       const game = GAMES[selected], drop = Math.round(kick * 10), ty = cy + 51;
-      write(game.title.toUpperCase(), game.title.length > 16 ? 16 : 22, INK, cx, ty - drop, LIGHT ? mix(hue, P.background, 0.3) : shade(hue, 0.35));
-      if (game.blurb) write(game.blurb, 13, SOFT, cx, ty + 27, null, 700);
-      const pulse = Math.round(Math.sin(t * 6) * 2);
-      c.fillStyle = INK;
-      for (let r = 0; r < 6; r++) {
-        if (selected > 0) c.fillRect(Math.round(cx - 58 - pulse - (6 - r)), cy - r - 4, 1, r * 2 + 1);
-        if (selected < N - 1) c.fillRect(Math.round(cx + 57 + pulse + (6 - r)), cy - r - 4, 1, r * 2 + 1);
+      const titleSize = game.title.length > 16 ? 16 : 22;
+      write(game.title.toUpperCase(), titleSize, ink, cx, ty - drop, shadow);
+      if (game.blurb) {
+        let bSize = 13;
+        while (bSize > 9 && glyphs(game.blurb, bSize, soft, 700).width > W - 20) bSize--;
+        write(game.blurb, bSize, soft, cx, ty + 27, null, 700);
       }
-      if (selected > 0) hits.push({ action: 'prev', x: cx - 61, y: cy - 4, half: 10 });
-      if (selected < N - 1) hits.push({ action: 'next', x: cx + 61, y: cy - 4, half: 10 });
-      write(`${String(selected + 1).padStart(2, '0')}/${String(N).padStart(2, '0')}`, 13, INK, W - 30, 7, DARK, 700);
+      // Clickable position pips when browsing multiple games
+      if (N > 1) {
+        const pipGap = N > 16 ? 6 : 8, pipSpan = (N - 1) * pipGap, py = ty + 45;
+        if (py < horizon - 4) {
+          for (let i = 0; i < N; i++) {
+            const px = Math.round(cx - pipSpan / 2 + i * pipGap);
+            const active = i === selected;
+            c.fillStyle = active ? hue : mix(soft, BG, 0.5);
+            c.fillRect(px - (active ? 2 : 1), py - (active ? 2 : 1), active ? 5 : 3, active ? 5 : 3);
+            hits.push({ i, x: px, y: py, half: Math.max(3, pipGap / 2) });
+          }
+        }
+      }
+      const pulse = Math.round(Math.sin(t * 6) * 2);
+      c.fillStyle = ink;
+      for (let r = 0; r < 6; r++) {
+        if (N > 1) c.fillRect(Math.round(cx - 58 - pulse - (6 - r)), cy - r - 4, 1, r * 2 + 1);
+        if (N > 1) c.fillRect(Math.round(cx + 57 + pulse + (6 - r)), cy - r - 4, 1, r * 2 + 1);
+      }
+      if (N > 1) hits.push({ action: 'prev', x: cx - 61, y: cy - 4, half: 10 });
+      if (N > 1) hits.push({ action: 'next', x: cx + 61, y: cy - 4, half: 10 });
+      write(`${String(selected + 1).padStart(2, '0')}/${String(N).padStart(2, '0')}`, 13, ink, W - 30, 7, shadow, 700);
     }
 
-    const scroll = `      GAME VIBES STUDIO ... ${N} GAME${N === 1 ? '' : 'S'} READY ... ENTER TO PLAY ... PRESS V TO LIVE-VIBE ANY GAME ... PRESS N TO CREATE A NEW ONE ... PRESS Q OR ESC TO QUIT ...      `;
-    const size = 20, step = 13, span = scroll.length * step, slide = (t * 62) % span;
-    for (let x = -step - (slide % step), k = Math.floor(slide / step); x < W + step; x += step, k++) {
-      const ch = scroll[k % scroll.length];
-      if (ch === ' ') continue;
-      const y = horizon + 3 + Math.sin(t * 3.4 + x * 0.03) * 8;
-      write(ch, size, LIGHT ? shade(wheel(k * 2 + t * 12), 0.15) : tint(wheel(k * 2 + t * 12), 0.3), x + step / 2, y, DARK);
-    }
+    scene.front?.(view);
     drawDeck(now, t);
-    if (kick > 0.02 && !REDUCED) { c.globalAlpha = kick * 0.25; c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
+    if (scene.flash && kick > 0.02 && !REDUCED) { c.globalAlpha = kick * 0.25; c.fillStyle = INK; c.fillRect(0, 0, canvas.width, canvas.height); c.globalAlpha = 1; }
   }
 
   // ---- 4-channel Web Audio cracktro chiptune synth (plays while making a game) ----
@@ -2060,11 +1694,16 @@
 
       drawCheckerFloor(m, MW, MH, cx, horizon, t * 0.6, t);
 
-      // Elapsed timer, centred cleanly in the starfield
+      // Elapsed timer + live agent activity status, centred cleanly in the starfield
       const timeSize = Math.max(18, Math.min(44, Math.round(MW / 7.5), Math.round(MH / 5.5)));
       const timeH = Math.round(timeSize * 1.35), logoEnd = 8 + amp * 2 + logoH;
-      const ty = Math.round(Math.max(logoEnd + 4, (MH - timeH) * 0.45));
+      const ty = Math.round(Math.max(logoEnd + 4, (MH - timeH) * 0.43));
       mono(clock, timeSize, INK, cx, ty, LIGHT ? null : DARK);
+      if (chat?.status) {
+        const stText = String(chat.status).toUpperCase().slice(0, 32);
+        const stY = ty + timeH + 4;
+        if (stY + 12 < horizon - 26) write(stText, Math.min(11, Math.max(8, Math.round(MW / 32))), P.accent, cx, stY, LIGHT ? null : DARK, 700, m);
+      }
 
       const fat = MH < 200 ? 14 : 20;
       if (REDUCED) {
@@ -2099,7 +1738,7 @@
 
     // Runs only while a new game is being made and the stage is on screen: no loop, no CPU otherwise
     function sync() {
-      const on = mode === 'studio' && activeGame === '__new__' && Boolean(chats.get('__new__')?.running);
+      const on = mode === 'studio' && activeItem === '__new__' && Boolean(chats.get('__new__')?.running);
       host.classList.toggle('making', on);
       const run = on && !document.hidden;
       chipMusic.setPlaying(run);
@@ -2119,8 +1758,8 @@
   connectEvents();
   if (BOOT.initialNew) {
     openNewGame();
-  } else if (BOOT.initialGame && findGame(BOOT.initialGame)) {
-    openGame(BOOT.initialGame, { openVibe: false });
+  } else if (BOOT.initialItem && findGame(BOOT.initialItem)) {
+    openGame(BOOT.initialItem, { openVibe: false });
   }
   requestAnimationFrame(frame);
 })();

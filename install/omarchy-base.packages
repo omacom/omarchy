@@ -28,7 +28,6 @@ docker
 docker-buildx
 docker-compose
 dosfstools
-dotnet-runtime
 exfatprogs
 expac
 eza
@@ -89,6 +88,7 @@ localsend
 lua51
 luarocks
 man-db
+maplemono-nf-cn-basic
 mariadb-libs
 mise-bin
 monologue
@@ -104,6 +104,7 @@ omacalc
 omacut
 omaview
 omawrite
+omarchy-boot-secure
 omarchy-nvim
 omarchy-hyprland-titlebars
 # Local model recipes and their engine.
@@ -112,8 +113,12 @@ omarchy-local-ai
 # on ARM laptops. Back to stock once upstream merges MR !236 and !239.
 omarchy-power-profiles-daemon
 omarchy-screensaver
+omarchy-splashd
 omarchy-themes-intros
 omarchy-themes-loops
+omarchy-tiny-background
+omarchy-tiny-launcher
+omarchy-tiny-status
 omasnap
 # OWE owns desktop video backgrounds and feeds the lock screen its frames.
 owe
@@ -121,7 +126,6 @@ pacman-contrib
 pamixer
 papers
 pi-coding-agent
-pinta
 plain
 playwright-cli
 plocate
@@ -130,6 +134,7 @@ plocate
 plymouth
 podman
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
@@ -151,6 +156,7 @@ seatd
 signed
 slurp
 socat
+ssh-tpm-agent
 starship
 superwhisper-bin
 sway
@@ -170,7 +176,6 @@ ufw-docker
 unzip
 usage
 uv
-uwsm
 vi
 whois
 wireless-regdb

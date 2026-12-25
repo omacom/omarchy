@@ -22,7 +22,6 @@ Item {
   property var pendingEntries: []
   property var persistableEntry: null
   property string expectingPersistedKey: ""
-  property string suppressedPersistedKey: ""
   property bool textWatcherEmpty: false
   property bool imageWatcherEmpty: false
 
@@ -151,57 +150,18 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
-  function resetEmptyWatchers() {
-    root.textWatcherEmpty = false
-    root.imageWatcherEmpty = false
+  function inHistory(key) {
+    return root.history.some(function(entry) { return ClipboardHistory.entryKey(entry) === key })
   }
 
-  function clearSuppressedPersist() {
-    root.suppressedPersistedKey = ""
-    suppressPersistTimer.stop()
-  }
-
-  function cancelPersist(suppressPending) {
-    if (suppressPending && root.expectingPersistedKey !== "") {
-      root.suppressedPersistedKey = root.expectingPersistedKey
-      suppressPersistTimer.restart()
-    } else if (!suppressPending) {
-      root.clearSuppressedPersist()
-    }
-    root.persistableEntry = null
-    root.expectingPersistedKey = ""
-    root.resetEmptyWatchers()
-    if (persistProc.running) persistProc.running = false
-  }
-
+  // Text goes over stdin as JSON so it stays out of argv and keeps its NUL bytes.
   function persistEntry(entry) {
-    if (!entry) return
-
-    if (persistProc.running) persistProc.running = false
-
-    if (entry.type === "image") {
-      if (!entry.path || !entry.mime) return
-      persistProc.activeKey = ClipboardHistory.entryKey(entry)
-      persistProc.payload = ""
-      persistProc.sendStdin = false
-      persistProc.stdinEnabled = false
-      persistProc.command = [root.persistScript, "image", entry.mime, entry.path]
-      persistProc.running = true
-    } else if (entry.type === "text" && entry.text) {
-      persistProc.activeKey = ClipboardHistory.entryKey(entry)
-      persistProc.payload = JSON.stringify(entry.text)
-      persistProc.sendStdin = true
-      persistProc.stdinEnabled = true
-      persistProc.command = [root.persistScript, "text"]
-      persistProc.running = true
-    }
-  }
-
-  function finishPersist(key, exitCode) {
-    if (exitCode !== 0 && key !== "") {
-      if (root.expectingPersistedKey === key) root.expectingPersistedKey = ""
-      if (root.suppressedPersistedKey === key) root.clearSuppressedPersist()
-    }
+    var isText = entry.type === "text"
+    root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
+    persistProc.payload = isText ? JSON.stringify(entry.text) : ""
+    persistProc.stdinEnabled = isText
+    persistProc.command = isText ? [root.persistScript, "text"] : [root.persistScript, "image", entry.mime, entry.path]
+    persistProc.running = true
   }
 
   function handleWatcherEmpty(source) {
@@ -214,13 +174,14 @@ Item {
       return
     }
 
-    root.resetEmptyWatchers()
-    if (!root.persistableEntry) return
+    root.textWatcherEmpty = false
+    root.imageWatcherEmpty = false
 
+    // An entry deleted since it was copied is not brought back by its app closing,
+    // and a restore cannot start while one is running, so it must not expect an echo.
     var entry = root.persistableEntry
     root.persistableEntry = null
-    root.expectingPersistedKey = ClipboardHistory.entryKey(entry)
-    root.persistEntry(entry)
+    if (entry && !persistProc.running && root.inHistory(ClipboardHistory.entryKey(entry))) root.persistEntry(entry)
   }
 
   function addClipboardJson(line) {
@@ -231,19 +192,15 @@ Item {
     try { parsed = JSON.parse(raw) } catch (e) { return }
     if (!parsed || typeof parsed !== "object") return
 
-    if (parsed.type === "sensitive" || parsed.type === "clear" || parsed.type === "disarm") {
-      root.cancelPersist(true)
-      return
-    }
-
     if (parsed.type === "empty") {
       root.handleWatcherEmpty(parsed.source)
       return
     }
 
+    // A sensitive, blank or failed copy is not an entry, and leaves nothing to restore.
     var normalized = ClipboardHistory.normalizeEntry(parsed)
     if (!normalized) {
-      root.cancelPersist(true)
+      root.persistableEntry = null
       return
     }
 
@@ -251,23 +208,16 @@ Item {
     if (normalized.type === "text") root.textWatcherEmpty = false
     else if (normalized.type === "image") root.imageWatcherEmpty = false
 
-    if (root.suppressedPersistedKey !== "" && key === root.suppressedPersistedKey) {
-      root.clearSuppressedPersist()
-      if (normalized.type === "image") root.pruneRemovedImages([normalized], root.history)
-      return
-    }
-    root.clearSuppressedPersist()
-
-    var isPersistedEcho = root.expectingPersistedKey !== "" && key === root.expectingPersistedKey
+    // Our own wl-copy comes back through the watchers: it must not re-arm, and an
+    // entry deleted while its restore was in flight must not come back into history.
+    var isPersistedEcho = key === root.expectingPersistedKey
     root.expectingPersistedKey = ""
 
-    if (isPersistedEcho) {
-      if (normalized.type === "text" && root.history.length > 0 && ClipboardHistory.entryKey(root.history[0]) === key) {
-        return
-      }
-    } else {
-      if (persistProc.running) persistProc.running = false
+    if (!isPersistedEcho) {
       root.persistableEntry = normalized
+    } else if (!root.inHistory(key)) {
+      root.pruneRemovedImages([normalized], root.history)
+      return
     }
 
     root.addClipboardEntry(normalized)
@@ -288,7 +238,6 @@ Item {
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
-    root.cancelPersist(true)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
@@ -304,12 +253,6 @@ Item {
 
     var row = displayModel.get(index)
     var previous = root.history
-    var removed = previous[row.historyIndex]
-    var removedKey = removed ? ClipboardHistory.entryKey(removed) : ""
-    if (removedKey && ((root.persistableEntry && ClipboardHistory.entryKey(root.persistableEntry) === removedKey) ||
-                       root.expectingPersistedKey === removedKey)) {
-      root.cancelPersist(root.expectingPersistedKey === removedKey)
-    }
     root.history = ClipboardHistory.removeEntryAt(previous, row.historyIndex)
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
@@ -437,10 +380,27 @@ Item {
     }
   }
 
+  function sendSelected(row) {
+    if (!row || row.entryType === "file" || sendProc.running) return
+    var entry = root.history[row.historyIndex]
+    if (!entry) return
+    var command = [root.omarchyPath + "/bin/omarchy-clipboard-send"]
+    if (row.entryType === "image") {
+      command.push("image", row.mime, row.path)
+    } else {
+      command.push("text")
+      sendProc.payload = entry.text
+      sendProc.stdinEnabled = true
+    }
+    root.close()
+    sendProc.command = command
+    sendProc.running = true
+  }
+
   function openSelected(row) {
     if (!row) return
     root.opened = false
-    Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-open", "--history-index", String(row.historyIndex)])
+    Util.execArgv([root.omarchyPath + "/bin/omarchy-clipboard-open", "--history-index", String(row.historyIndex)])
   }
 
   Component.onCompleted: initProc.running = true
@@ -529,35 +489,32 @@ Item {
     }
   }
 
-  // Re-offers the dropped selection via persist.sh after the source app exits,
-  // only when the live Wayland clipboard is still empty. Managing both text
-  // and image restores here lets deletion or a newer copy cancel an in-flight
-  // restore.
   Process {
-    id: persistProc
-    property string activeKey: ""
+    id: sendProc
     property string payload: ""
-    property bool sendStdin: false
     onStarted: {
-      if (sendStdin) {
+      if (stdinEnabled) {
         write(payload)
         payload = ""
-        sendStdin = false
         stdinEnabled = false
       }
     }
-    onExited: function(exitCode) {
-      var key = activeKey
-      activeKey = ""
-      root.finishPersist(key, exitCode)
-    }
   }
 
-  Timer {
-    id: suppressPersistTimer
-    interval: 500
-    repeat: false
-    onTriggered: root.suppressedPersistedKey = ""
+  // Re-offers the dropped selection via persist.sh after the source app exits,
+  // only when the live Wayland clipboard is still empty. A restore that was
+  // skipped or failed has no echo to wait for.
+  Process {
+    id: persistProc
+    property string payload: ""
+    onStarted: {
+      if (stdinEnabled) {
+        write(payload)
+        payload = ""
+        stdinEnabled = false
+      }
+    }
+    onExited: function(exitCode) { if (exitCode !== 0) root.expectingPersistedKey = "" }
   }
 
   // A watcher that dies takes clipboard history with it, silently: copying still
@@ -643,7 +600,9 @@ Item {
             root.selectAbsolute(displayModel.count - 1)
             event.accepted = true
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
+            if ((event.modifiers & ~Qt.KeypadModifier) === Qt.ControlModifier) {
+              if (root.cursorActive && root.selectedIndex < displayModel.count) root.sendSelected(displayModel.get(root.selectedIndex))
+            } else if (root.cursorActive && (event.modifiers & Qt.AltModifier)) root.openIndex(root.selectedIndex)
             else if (root.cursorActive && (event.modifiers & Qt.ShiftModifier)) root.copyIndex(root.selectedIndex)
             else if (root.cursorActive) root.activateIndex(root.selectedIndex)
             else if (displayModel.count > 0) root.cursorActive = true
@@ -904,6 +863,15 @@ Item {
                   iconText: "󰏌"
                   text: Commons.I18n.t("common.open")
                   onClicked: root.openIndex(root.selectedIndex)
+                }
+
+                PreviewAction {
+                  id: sendAction
+                  visible: previewPane.activeRow !== null && previewPane.activeRow.entryType !== "file"
+                  enabled: !sendProc.running
+                  iconText: "󰒊"
+                  text: Commons.I18n.t("clipboard.send")
+                  onClicked: root.sendSelected(previewPane.activeRow)
                 }
               }
             }

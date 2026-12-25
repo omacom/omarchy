@@ -151,7 +151,7 @@ This makes it the screensaver and shows it on every display at once, as picking 
 
 ## Sharing a screensaver
 
-A screensaver is shared as a git repository with its `Screensaver.qml` at the root, named `omarchy-<name>-screensaver` so it installs as `<name>`. Compiled `.qsb` files stay out of it; each machine compiles its own. When the user asks to share one, run `git init` in `~/.config/omarchy/screensavers/<name>`, commit its files, and push to the remote they give. Anyone on Omarchy then installs it from the menu (Install > Style > Screensaver) or with:
+A screensaver is shared as a git repository with its `Screensaver.qml` at the root, named `omarchy-<name>-screensaver` so it installs as `<name>`. Compiled `.qsb` files stay out of it; each machine compiles its own. When the user asks to share one, run `git init` in `~/.config/omarchy/screensavers/<name>`, commit its files, and push to the remote they give. Anyone on Omarchy then installs it from the menu (Appearance > Screensaver > Install) or with:
 
 ```bash
 omarchy screensaver install <git-repo-url>

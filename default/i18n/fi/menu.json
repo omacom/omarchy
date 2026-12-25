@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Teema"
   },
+  "appearance.theme.choose": {
+    "label": "Valitse"
+  },
+  "appearance.theme.install": {
+    "label": "Asenna"
+  },
+  "appearance.theme.update": {
+    "label": "Päivitä"
+  },
+  "appearance.theme.remove": {
+    "label": "Poista"
+  },
   "appearance.background": {
     "label": "Tausta"
   },
   "appearance.font": {
     "label": "Fontti"
   },
+  "appearance.font.install": {
+    "label": "Asenna",
+    "title": "Asenna fontti"
+  },
   "appearance.top-bar": {
     "label": "Valikkopalkki"
   },
-  "appearance.top-bar.hide": {
-    "label": "Piilota palkki"
-  },
-  "appearance.top-bar.show": {
-    "label": "Näytä palkki"
-  },
   "appearance.top-bar.position": {
-    "label": "Palkin sijainti"
+    "title": "Palkin sijainti",
+    "label": "Sijainti"
   },
   "appearance.top-bar.background": {
-    "label": "Palkin tausta"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Peittävä palkki"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Lasinen palkki"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Läpinäkyvä palkki"
+    "title": "Palkin tausta",
+    "label": "Tausta"
   },
   "appearance.top-bar.indicators": {
-    "label": "Palkin ilmaisimet"
+    "title": "Palkin ilmaisimet",
+    "label": "Ilmaisimet"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Kello"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Yläpalkki"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Alapalkki"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Vasen palkki"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Oikea palkki"
-  },
   "appearance.windows.corners": {
-    "label": "Ikkunan kulmat"
+    "title": "Ikkunan kulmat",
+    "label": "Kulmat"
   },
   "appearance.windows.corners.theme": {
-    "label": "Teeman kulmat"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Terävät kulmat"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Pyöristetyt kulmat"
+    "label": "Teema"
   },
   "appearance.windows.transparency": {
-    "label": "Ikkunan peittävyys"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Peittävät ikkunat"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Läpinäkyvät ikkunat"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Lasiset ikkunat"
+    "title": "Ikkunan peittävyys",
+    "label": "Peittävyys"
   },
   "appearance.branding.screensaver": {
     "label": "Näytönsäästäjä"
@@ -213,19 +192,8 @@
     "label": "Telakka"
   },
   "appearance.dock.position": {
-    "label": "Dockin sijainti"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock ylhäällä"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock alhaalla"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock vasemmalla"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock oikealla"
+    "title": "Dockin sijainti",
+    "label": "Sijainti"
   },
   "appearance.workspace-layout": {
     "label": "Työtilan asettelu",
@@ -331,12 +299,9 @@
     "label": "Vastaanota"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Verkon nopeustesti"
+    "label": "Verkko"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Levyn nopeustesti"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Syöttö"
   },
   "setup.region.language": {
@@ -431,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Lisäosat"
   },
-  "setup.plugin.enable": {
-    "label": "Ota lisäosa käyttöön"
-  },
-  "setup.plugin.disable": {
-    "label": "Poista lisäosa käytöstä"
-  },
-  "setup.plugin.add": {
-    "label": "Lisää lisäosa"
-  },
-  "setup.plugin.clone": {
-    "label": "Kloonaa lisäosa"
-  },
   "setup.plugin.remove": {
-    "label": "Poista lisäosa"
+    "label": "Poista"
   },
   "setup.security": {
     "label": "Turvallisuus"
@@ -476,13 +429,8 @@
     "label": "Sormenjälki"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Turva-avain",
+    "description": "Käytä YubiKeytä tai muuta FIDO2-avainta sudo- ja ylläpitokehotteissa"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -517,34 +465,22 @@
   "install.editor": {
     "label": "Editori"
   },
-  "install.style": {
-    "label": "Tyyli"
-  },
-  "install.style.theme": {
-    "label": "Teema"
-  },
-  "install.style.background": {
-    "label": "Tausta"
-  },
-  "install.style.font": {
-    "label": "Fontti"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -620,7 +556,7 @@
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -674,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch-pelikäynnistin"
@@ -756,15 +692,12 @@
     "label": "Sanelu"
   },
   "remove.service": {
-    "label": "Palvelut",
+    "label": "Palvelu",
     "title": "Poista"
   },
   "remove.development": {
     "label": "Kehitys",
     "title": "Poista"
-  },
-  "remove.theme": {
-    "label": "Teema"
   },
   "remove.gaming": {
     "label": "Pelaaminen",
@@ -794,10 +727,7 @@
     "label": "Sormenjälki"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Turva-avain"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker ilman sudoa"
@@ -829,9 +759,6 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
@@ -854,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-ohjaimet (󰂯)"
+    "label": "Xbox-ohjaimet"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -863,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -941,16 +868,12 @@
     "label": "Määritykset",
     "title": "Palauta oletukseksi"
   },
-  "update.themes": {
-    "label": "Lisäteemat"
-  },
   "update.process": {
     "label": "Prosessi",
     "title": "Käynnistä uudelleen"
   },
   "update.hardware": {
-    "label": "Laitteisto",
-    "title": "Käynnistä uudelleen"
+    "label": "Laitteisto"
   },
   "update.firmware": {
     "label": "Laiteohjelmisto"
@@ -1011,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Ikkunat"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Ikkunavälit päällä"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Ikkunavälit pois"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-ikkunan suhde päällä"
@@ -1116,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Pikanäppäimet"
   },
-  "setup.keyboard.inputs": {
-    "label": "Näppäimistösyötteet"
-  },
   "setup.keyboard.input-methods": {
     "label": "Syöttömenetelmät"
   },
@@ -1143,14 +1057,26 @@
   "appearance.icons": {
     "label": "Kuvakkeet"
   },
-  "install.style.icons": {
-    "label": "Kuvakkeet"
+  "appearance.cursors.choose": {
+    "label": "Valitse"
   },
-  "remove.icons": {
-    "label": "Kuvakkeet"
+  "appearance.cursors.install": {
+    "label": "Asenna"
   },
-  "update.icons": {
-    "label": "Lisäkuvakkeet"
+  "appearance.cursors.remove": {
+    "label": "Poista"
+  },
+  "appearance.icons.choose": {
+    "label": "Valitse"
+  },
+  "appearance.icons.install": {
+    "label": "Asenna"
+  },
+  "appearance.icons.update": {
+    "label": "Päivitä"
+  },
+  "appearance.icons.remove": {
+    "label": "Poista"
   },
   "system.firmware": {
     "label": "Käynnistä BIOSiin",
@@ -1167,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes -peli"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes -pelit"
@@ -1194,25 +1120,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1256,9 +1182,6 @@
   "install.ai.cli.crush": {
     "label": "Crush"
   },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1296,7 +1219,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1317,19 +1240,19 @@
     "title": "Poista"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1376,9 +1299,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1416,7 +1336,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1443,29 +1363,311 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dockin näkyvyys"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Näytä Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Piilota Dock sovelluksessa"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Piilota Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Pelityökalut",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Pelityökalut",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dockin näkyvyys",
+    "label": "Näkyvyys"
   },
   "update.config.dock": {
     "label": "Telakka"
   },
+  "update.process.browser": {
+    "label": "Selain"
+  },
+  "setup.region.edition": {
+    "label": "Versio",
+    "description": "Kiina- tai globaalit sovellukset, pikanäppäimet ja peilit"
+  },
+  "setup.region.edition.global": {
+    "label": "Globaali"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kiina"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Dockin tausta",
+    "label": "Tausta"
+  },
+  "system.tiny": {
+    "label": "Käynnistä Tinyyn",
+    "description": "Pelkkä Hyprland – vähälle muistille tai pelastuskäyttöön. Lepotila ei lukitse. Voimassa, kunnes ajat omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Suojattu käynnistys"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Luo tämän tietokoneen SSH-avain ja lisää se GitHubiin",
+    "label": "Julkaise GitHubiin"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Poista tämän tai kadonneen tietokoneen SSH-avain GitHubista",
+    "label": "Poista GitHubista"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Anna GitHubin SSH-avainten kirjautua tänne ja poista sieltä poistetut avaimet",
+    "label": "Synkronoi GitHubista"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Salli muiden tietokoneiden SSH-kirjautuminen valtuutetulla avaimella",
+    "label": "Salli kirjautumiset"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Poista SSH-palvelin käytöstä ja sulje sen portti",
+    "label": "Estä kirjautumiset"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Korvaa gcr SSH-agentti TPM-agentilla, jossa on tämän tietokoneen avain",
+    "label": "Vaihda TPM:ään"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Sammuta gcr SSH-agentti, jotta SSH käyttää itse määrittämääsi agenttia",
+    "label": "Sammuta gcr-agentti"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice-tehoste"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoniset nauhat"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Pimennyksen sädekehä"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Oletusääni"
+  },
+  "setup.default.voice.woman": {
+    "label": "Nainen"
+  },
+  "setup.default.voice.man": {
+    "label": "Mies"
+  },
+  "setup.default.voice.install": {
+    "label": "Asenna"
+  },
+  "setup.security.tpm": {
+    "label": "Levylukitus",
+    "description": "Avaa levy vain tässä tietokoneessa TPM-turvasirun avulla"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice-ääniaivo"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM-viritys",
+    "description": "Säädä zram, muistin palautus ja GPU-muisti asennetun RAM-muistin mukaan"
+  },
+  "appearance.background.choose": {
+    "label": "Valitse"
+  },
+  "appearance.background.install": {
+    "label": "Asenna"
+  },
+  "appearance.background.loops": {
+    "label": "Toistot",
+    "title": "Taustan toistot"
+  },
+  "appearance.background.loops.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.loops.off": {
+    "label": "Pois"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaattinen"
+  },
+  "appearance.background.intros": {
+    "label": "Introt",
+    "title": "Taustan introt"
+  },
+  "appearance.background.intros.on": {
+    "label": "Päällä"
+  },
+  "appearance.background.intros.off": {
+    "label": "Pois"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Poista"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kursorit"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Lasimainen"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automaattinen"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Lasimainen"
+  },
+  "appearance.dock.position.top": {
+    "label": "Yläreuna"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Alareuna"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vasen"
+  },
+  "appearance.dock.position.right": {
+    "label": "Oikea"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Näytä"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Piilota sovelluksessa"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Piilota"
+  },
   "appearance.dock.visibility.off": {
-    "label": "Poista Dock käytöstä"
+    "label": "Poista käytöstä"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Levy"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Asettelut"
+  },
+  "setup.plugin.enable": {
+    "label": "Ota käyttöön"
+  },
+  "setup.plugin.disable": {
+    "label": "Poista käytöstä"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Piilota"
+  },
+  "appearance.top-bar.show": {
+    "label": "Näytä"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Peittävä"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Lasinen"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Läpinäkyvä"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Ylhäällä"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Alhaalla"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vasemmalla"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Oikealla"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Välit päällä"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Välit pois"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Terävät"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Pyöristetyt"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Peittävä"
+  },
+  "setup.plugin.add": {
+    "label": "Lisää"
+  },
+  "setup.plugin.clone": {
+    "label": "Kloonaa"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Laitteisto"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Ääni"
+  },
+  "setup.hardware.display": {
+    "label": "Näyttö"
+  },
+  "setup.hardware.power": {
+    "label": "Virta"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
   }
 }
