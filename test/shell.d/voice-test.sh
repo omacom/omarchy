@@ -1903,6 +1903,33 @@ for command in (
   "sudo pacman -Rns scratch",
   "omarchy pkg drop scratch",
   "omarchy-pkg-remove scratch",
+  "bash <<'EOF'\nrm -rf scratch",
+  "sh <<EOF\nrm -rf scratch",
+  "find . -name '*.tmp' | xargs -n 1 rm -f",
+  "find . -name '*.tmp' | xargs -I {} rm -rf {}",
+  "find . -print0 | xargs -0n 1 rm -f",
+  "find . -name '*.tmp' | xargs -e rm -f",
+  "find . -name '*.tmp' | xargs -ed rm -f",
+  "find . -name '*.tmp' | xargs -e= rm -f",
+  "find . | xargs --replace rm -f draft",
+  "find . | xargs --eof rm -f",
+  "find . | xargs --max-lines rm -f",
+  "sudo -p 'pw:' rm -rf scratch",
+  "sudo -Eu root rm -rf scratch",
+  "sudo -uroot rm -rf scratch",
+  "pkexec -u root rm -rf scratch",
+  "exec -a name rm -rf scratch",
+  "env -S 'rm -rf scratch'",
+  "timeout 10 rm -rf scratch",
+  "timeout -k 2 5s rm -rf scratch",
+  "nice -n 10 rm -rf scratch",
+  "ionice -c 3 rm -rf scratch",
+  "stdbuf -oL rm -rf scratch",
+  "setsid rm -rf scratch",
+  "chrt -f 50 rm -rf scratch",
+  "btrfs subvolume delete /mnt/subvol",
+  "btrfs subvol delete -c /mnt/subvol",
+  "btrfs --log quiet sub del /mnt/subvol",
 ):
   assert destructive.classify(command), command
 
@@ -1945,6 +1972,15 @@ for command in (
   "cat <<'EOF' | { { echo ready; }; grep rm; }\nrm -- draft.txt\nEOF",
   "cat <<'EOF' | bash -c 'cat'\nrm -- draft.txt\nEOF",
   "printf '%s\\n' 'rm -- draft.txt' | bash <<'EOF'\nprintf 'harmless'\nEOF",
+  "bash <<'EOF'\nprintf 'harmless'",
+  "cat <<'EOF'\nrm -rf scratch",
+  "find . -name '*.txt' | xargs -n 1 echo",
+  "timeout 10 grep foo bar",
+  "nice -n 10 ls",
+  "ionice -c 3 ls",
+  "chrt -p 1234",
+  "btrfs subvolume list /",
+  "btrfs subvolume delete --help",
 ):
   assert not destructive.classify(command), command
 
@@ -2024,7 +2060,13 @@ with patch.object(Path, "home", return_value=home):
     "gio trash --empty": "empty the trash",
     "bash <<< 'code'": "run this command",
     "rm draft; systemctl poweroff": "run this command",
+    "find . | xargs -n 1 rm draft": "run this command",
+    "btrfs subvolume delete /mnt/subvol": "delete /mnt/subvol",
+    "btrfs subvolume delete -- --help": "delete Downloads/--help",
+    "sudo -ED /tmp rm -rf build": "run this command",
+    "pkexec rm -rf build": "run this command",
   }.items():
+    assert destructive.classify(command), command
     assert destructive.question(command, str(downloads)) == f"Are you sure you want to {action}? Say yes to proceed.", command
 for transcript in ("yes", "confirm", " Yes please! ", "yes confirm.", "Confirm it。"):
   assert destructive.accepts_answer(transcript), transcript

@@ -27,7 +27,31 @@ _SHELL_TOKEN = re.compile(
 )
 _OUTPUT_REDIRECTS = {">", ">>", ">|", ">&", "&>", "&>>", "<>"}
 _PREFIXES = {"!", "{", "}", "if", "then", "else", "elif", "while", "until", "do"}
-_WRAPPERS = {"sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs", "time"}
+_WRAPPERS = {
+  "sudo", "pkexec", "env", "command", "exec", "nohup", "busybox", "xargs", "time",
+  "nice", "ionice", "timeout", "stdbuf", "setsid", "chrt",
+}
+_WRAPPER_VALUE_OPTIONS = {
+  "sudo": {
+    "-u", "--user", "-g", "--group", "-C", "--close-from", "-D", "--chdir",
+    "-h", "--host", "-p", "--prompt", "-r", "--role", "-t", "--type",
+    "-T", "--command-timeout", "-U", "--other-user",
+  },
+  "pkexec": {"-u", "--user"},
+  "exec": {"-a"},
+  "env": {"-u", "--unset", "-C", "--chdir", "-a", "--argv0", "-S", "--split-string"},
+  # --eof, --replace and --max-lines take a value only after "=", and "-e=" marks a short option that takes only an attached one.
+  "xargs": {
+    "-a", "--arg-file", "-d", "--delimiter", "-E", "-I", "-L", "-n", "--max-args",
+    "-P", "--max-procs", "-s", "--max-chars", "--process-slot-var",
+    "-e=", "-i=", "-l=",
+  },
+  "nice": {"-n", "--adjustment"},
+  "ionice": {"-c", "--class", "-n", "--classdata"},
+  "timeout": {"-k", "--kill-after", "-s", "--signal"},
+  "stdbuf": {"-i", "--input", "-o", "--output", "-e", "--error"},
+  "time": {"-f", "--format", "-o", "--output"},
+}
 _SHELLS = {"bash", "sh", "zsh", "fish", "dash", "ksh"}
 _POWER_ACTIONS = {
   "shutdown": "shutdown", "poweroff": "shutdown", "halt": "shutdown", "reboot": "reboot",
@@ -138,6 +162,17 @@ def _git_action(args: list[str]) -> Action | None:
   return None
 
 
+def _wrapper_option(option: str, value_options: set[str]) -> tuple[str, str | None]:
+  if option.startswith("--"):
+    flag, separator, value = option.partition("=")
+    return flag, value if separator else None
+  # Short options can share a dash, and the first that takes a value ends the group.
+  for index, char in enumerate(option[1:], 2):
+    if value_options.intersection((f"-{char}", f"-{char}=")):
+      return f"-{char}", option[index:] or None
+  return option, None
+
+
 def _command_parts(words: list[str]) -> tuple[str, list[str], bool]:
   wrapped_directory = False
   while words:
@@ -146,18 +181,30 @@ def _command_parts(words: list[str]) -> tuple[str, list[str], bool]:
     if name in _PREFIXES or _ASSIGNMENT.match(executable):
       words = args
     elif name in _WRAPPERS:
+      value_options = _WRAPPER_VALUE_OPTIONS.get(name, set())
+      if name in {"pkexec", "xargs"}:
+        # pkexec starts in the user's home, and xargs appends stdin items to the static targets.
+        wrapped_directory = True
       while args and (args[0].startswith("-") or _ASSIGNMENT.match(args[0])):
-        if args[0] == "--":
-          args = args[1:]
+        option, *args = args
+        if option == "--":
           break
-        if name == "command" and (_short_option(args[:1], "v") or _short_option(args[:1], "V")):
+        if name == "command" and (_short_option([option], "v") or _short_option([option], "V")):
           return "", [], False
-        option = args[0]
-        if option.split("=", 1)[0] == "--chdir" or (name == "env" and option.startswith("-C")) or (
-          name == "sudo" and option.startswith("-D")
-        ):
+        if not option.startswith("-"):
+          continue
+        flag, value = _wrapper_option(option, value_options)
+        if value is None and flag in value_options:
+          value, args = "".join(args[:1]), args[1:]
+        if flag == "--chdir" or (name, flag) in {("env", "-C"), ("sudo", "-D")}:
           wrapped_directory = True
-        args = args[2:] if option in {"-u", "--user", "-g", "--group", "--unset", "-C", "-D", "--chdir"} else args[1:]
+        if name == "env" and flag in {"-S", "--split-string"}:
+          try:
+            args = shlex.split(value) + args
+          except ValueError:
+            return "", [], False
+      if name == "timeout" or (name == "chrt" and args and args[0].isdigit()):
+        args = args[1:]
       words = args
     else:
       return name, args, wrapped_directory
@@ -187,6 +234,20 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
     else:
       targets = _operands(args)
     return None if help_only else Action(kind, targets, more=more)
+  if name == "btrfs":
+    while args and args[0].startswith("-"):
+      if args[0] in {"-h", "--help", "--version"}:
+        return None
+      args = args[2:] if args[0] in {"--format", "--log"} else args[1:]
+    # btrfs accepts abbreviated subcommands, such as "btrfs sub del".
+    if len(args) >= 2 and "subvolume".startswith(args[0]) and "delete".startswith(args[1]):
+      args = args[2:]
+      options = args[:args.index("--")] if "--" in args else args
+      if {"-h", "--help"}.intersection(options):
+        return None
+      more = "--recursive" in options or _short_option(options, "R")
+      targets = _operands(args, "cCRv", frozenset({"--commit-after", "--commit-each", "--recursive", "--verbose"}))
+      return Action("delete", targets, more=more)
   if name in {"mkfs", "mkswap"} or name.startswith("mkfs."):
     return None if help_only else Action("format", _operands(args))
   if name in {"wipefs", "blkdiscard"}:
@@ -344,11 +405,14 @@ def _scan_heredocs(command: str, position: int, heredocs: list[tuple[str, bool, 
       line = command[position:end]
       position = end + 1
       if (line.lstrip("\t") if strip_tabs else line) == delimiter:
-        if runs_shell and classify(command[start:line_start]):
-          return position, True
         break
       if not quoted and ("$(" in line or "`" in line):
         return position, True
+    else:
+      # Bash runs a heredoc that never closes up to the end of the input.
+      line_start = len(command)
+    if runs_shell and classify(command[start:line_start]):
+      return position, True
   return position, False
 
 
