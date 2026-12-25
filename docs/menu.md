@@ -142,10 +142,12 @@ can point a submenu at an existing provider but cannot declare a new one:
   `Menu.qml`. The contract is one tab-delimited line per row:
   `label\tvalue\tcurrent`, with an optional fourth field that becomes a search-only
   term for the row (the languages provider passes each language's English name, so
-  searching "danish" finds the row labeled "Dansk", without making "danish" a routable command). The row whose value equals `current` gets the ✓
+  searching "danish" in the Language picker finds the row labeled "Dansk", without making "danish" a routable command). The row whose value equals `current` gets the ✓
   icon, and selection runs the spec's `actionFor(value)`. Row ids are
   `<menuId>.<slugify(value)>`, with a `-` appended on collision so two values
   that slugify alike cannot silently drop a row.
+
+The `languages` provider sets `excludeFromRootSearch` because choosing a language changes the session language immediately. Root search still finds the Language picker, but skips loading its choices and hides any it has already loaded.
 
 A provider marked `volatile` re-runs every time its submenu is entered — a
 font installed since the shell started shows up without a restart — but not

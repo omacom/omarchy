@@ -402,13 +402,13 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
-    // Rows carry a fourth field (the English name) so searching "danish"
-    // finds the row labeled with its native name; mergeProviderRows turns
-    // it into an alias.
+    // Choosing a language changes LANG and restarts the shell. Keep those
+    // actions out of root search even after the picker has loaded them.
     "languages": {
       script: "current=$(omarchy-language 2>/dev/null); omarchy-language list 2>/dev/null | while IFS=$'\\t' read -r name code english; do [[ -z $code ]] && continue; printf '%s\\t%s\\t%s\\t%s\\n' \"$name\" \"$code\" \"$current\" \"$english\"; done",
       icon: "\uf1ab",
       volatile: true,
+      excludeFromRootSearch: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
     }
   })
@@ -516,6 +516,7 @@ Item {
         description: titleParts[1],
         snapshotTitle: providerKey === "snapshots" ? rawLabel : "",
         action: spec.actionFor(value),
+        excludeFromRootSearch: spec.excludeFromRootSearch,
         provider: "",
         aliases: [],
         searchTerms: (parts[3] ? [parts[3]] : []).concat(label !== rawLabel ? [rawLabel] : []),
@@ -578,6 +579,7 @@ Item {
       var entry = root.item(root.itemOrder[i])
       if (!entry || !entry.provider || root.providersLoaded[entry.id]) continue
       if (active !== "root" && entry.id !== active && !root.isDescendantOf(entry.id, active)) continue
+      if (active === "root" && root.providers[entry.provider]?.excludeFromRootSearch) continue
       // A submenu its guard hides has no rows to search.
       if (!root.isVisible(entry)) continue
 
@@ -790,6 +792,7 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
+        if (active === "root" && entry.excludeFromRootSearch) continue
         if (!root.matchesQuery(entry, query, active)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
