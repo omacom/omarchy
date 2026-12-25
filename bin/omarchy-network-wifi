@@ -611,10 +611,16 @@ def nm_set_secret_via_edit(
     profile_uuid: str,
     prop: str,
     secret: str,
+    *,
+    identity: str | None = None,
 ) -> None:
     """Write a secret via `nmcli connection edit` stdin so it never appears in /proc argv."""
     validate_secret(prop, secret)
-    script = f"set {prop} {secret}\nsave\nquit\n"
+    script = ""
+    if identity is not None:
+        validate_secret("802-1x.identity", identity)
+        script = f"set 802-1x.identity {identity}\n"
+    script += f"set {prop} {secret}\nsave\nquit\n"
     proc = run_cmd(["nmcli", "connection", "edit", "uuid", profile_uuid], input_text=script, check=True)
     for stream in (proc.stderr, proc.stdout):
         for line in stream.splitlines():
@@ -651,26 +657,6 @@ def detect_psk_key_mgmt(ssid: str, iface: str, pinned_band: str = "auto") -> str
     return "wpa-psk"
 
 
-def connect_saved_enterprise(
-    con_uuid: str,
-    identity: str,
-    password: str,
-    target_iface: str,
-) -> None:
-    try:
-        nm_set_secret_via_edit(con_uuid, "802-1x.identity", identity)
-        nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
-        run_cmd(
-            ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
-            check=True,
-            timeout=30,
-        )
-        run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
-    except BaseException:
-        cleanup_cancelled_connection(con_uuid)
-        raise
-
-
 def connect_enterprise(
     ssid: str,
     identity: str,
@@ -678,18 +664,18 @@ def connect_enterprise(
     target_iface: str,
 ) -> None:
     validate_secret("802-1x.password", password)
-    # Reuse a saved wpa-eap profile so the CA certificate, anonymous identity and
-    # domain match set by an institution's installer survive a reconnect. A
-    # profile that was already there is never deleted on failure.
+    # Keep the CA and server restrictions installed by the institution.
+    saved_uuid = None
     for profile in matching_wifi_profiles(ssid, target_iface):
         key_mgmt = run_cmd(
             ["nmcli", "-e", "no", "-g", "802-11-wireless-security.key-mgmt", "connection", "show", "uuid", profile["uuid"]],
             check=True,
         ).stdout.strip()
         if key_mgmt == "wpa-eap":
-            connect_saved_enterprise(profile["uuid"], identity, password, target_iface)
-            return
-    con_uuid = str(uuid_mod.uuid4())
+            saved_uuid = profile["uuid"]
+            break
+
+    con_uuid = saved_uuid or str(uuid_mod.uuid4())
     add_cmd = [
         "nmcli",
         "connection",
@@ -716,8 +702,9 @@ def connect_enterprise(
         "0",
     ]
     try:
-        run_cmd(add_cmd, check=True)
-        nm_set_secret_via_edit(con_uuid, "802-1x.password", password)
+        if not saved_uuid:
+            run_cmd(add_cmd, check=True)
+        nm_set_secret_via_edit(con_uuid, "802-1x.password", password, identity=identity if saved_uuid else None)
         run_cmd(
             ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],
             check=True,
@@ -725,7 +712,7 @@ def connect_enterprise(
         )
         run_cmd(["nmcli", "connection", "modify", "uuid", con_uuid, "connection.autoconnect", "yes"], check=True)
     except BaseException:
-        cleanup_cancelled_connection(con_uuid, delete_profile=True)
+        cleanup_cancelled_connection(con_uuid, delete_profile=not saved_uuid)
         raise
 
 

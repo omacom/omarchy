@@ -880,6 +880,7 @@ grep -q "connection add" "$NET_STATE_DIR/nmcli.log" && fail "a saved enterprise 
 grep -q "connection up uuid aaaaaaaa-" "$NET_STATE_DIR/nmcli.log" || fail "the saved enterprise profile is activated"
 grep -q "set 802-1x.identity alice" "$NET_STATE_DIR/nmcli_stdin.log" || fail "identity updated on the saved profile"
 grep -q "set 802-1x.password eap-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "secret updated on the saved profile"
+(( $(grep -cx save "$NET_STATE_DIR/nmcli_stdin.log") == 1 )) || fail "save the enterprise identity and password together"
 
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
