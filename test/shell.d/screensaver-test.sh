@@ -95,15 +95,24 @@ fi
 [[ $(<"$screensavers/mine/Screensaver.qml") == "mine" ]] || fail "a screensaver made here is left as it was"
 pass "a screensaver made here, installed from elsewhere, or changed since it was cloned is never written over"
 
+# With the real git: one made here and put under git to be shared has nothing
+# to pull from yet.
+git init -q "$screensavers/mine"
+PATH="$ROOT/bin:$PATH" HOME="$home" omarchy-screensaver-update >"$test_tmp/out" 2>&1 || true
+if grep -q "mine" "$test_tmp/out"; then
+  fail "omarchy-screensaver-update leaves a screensaver made here alone" "$(cat "$test_tmp/out")"
+fi
+pass "a screensaver made here is not pulled into"
+
 [[ $(run omarchy-screensaver-list | head -1) == "terminal-effects" ]] ||
   fail "Terminal Effects is listed first" "$(run omarchy-screensaver-list)"
 
-for name in abyss terminal-effects ../mine; do
+for name in medusa terminal-effects ../mine; do
   if run omarchy-screensaver-remove "$name" >/dev/null; then
     fail "omarchy-screensaver-remove refuses '$name'"
   fi
 done
-[[ -d $ROOT/default/screensavers/abyss && -d $screensavers/mine ]] ||
+[[ -d $ROOT/default/screensavers/medusa && -d $screensavers/mine ]] ||
   fail "a refused removal removes nothing"
 pass "a screensaver Omarchy ships, and a name that climbs out of the folder, cannot be removed"
 
