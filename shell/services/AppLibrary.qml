@@ -66,6 +66,25 @@ Item {
   // Other removals happen in place and the entry just drops out of the list.
   signal removalNeedsTerminal()
 
+  // Last-seen signature of DesktopEntries.applications.values, used to
+  // suppress spurious appsChanged() emissions (see appsChangedDebounce
+  // below) when the underlying set has not actually changed.
+  property string lastAppsSignature: ""
+
+  function appsSignature() {
+    var values = DesktopEntries.applications.values || []
+    var entries = []
+    // Quickshell updates entries in place by id, so the fields consumers copy
+    // into their rows or search belong here too, or a renamed app keeps its old label.
+    for (var i = 0; i < values.length; i++) {
+      var entry = values[i]
+      if (!entry) continue
+      entries.push([entry.id, entry.name, entry.genericName, entry.comment, entry.icon, AppSearch.keywordText(entry)].join("\u0002"))
+    }
+    entries.sort()
+    return entries.join("\u0001")
+  }
+
   function entryName(entry) {
     return AppSearch.entryName(entry)
   }
@@ -205,8 +224,9 @@ Item {
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
     }
-    root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    if (Object.keys(hidden).sort().join("\n") === Object.keys(root.desktopHiddenEntryIds).sort().join("\n")) return
+    root.desktopHiddenEntryIds = hidden
     root.appsChanged()
   }
 
@@ -365,6 +385,21 @@ Item {
     onTriggered: root.refreshIcons()
   }
 
+  // Wait for DesktopEntries to settle before comparing the app list.
+  // Scan separately because Quickshell omits changes like OnlyShowIn.
+  Timer {
+    id: appsChangedDebounce
+    interval: 200
+    onTriggered: {
+      root.refreshDesktopEntries()
+      var sig = root.appsSignature()
+      if (sig === root.lastAppsSignature) return
+      root.lastAppsSignature = sig
+      iconIndexDebounce.restart()
+      root.appsChanged()
+    }
+  }
+
   FileView {
     path: root.home + "/.local/state/omarchy/current/icons.revision"
     watchChanges: true
@@ -439,11 +474,7 @@ Item {
 
   Connections {
     target: DesktopEntries.applications
-    function onValuesChanged() {
-      root.refreshDesktopEntries()
-      iconIndexDebounce.restart()
-      root.appsChanged()
-    }
+    function onValuesChanged() { appsChangedDebounce.restart() }
   }
 
   function startDeferredScans() {
