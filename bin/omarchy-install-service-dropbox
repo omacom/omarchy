@@ -4,6 +4,11 @@
 
 set -e
 
+if ! page_size=$(getconf PAGESIZE) || [[ $page_size != "4096" ]]; then
+  echo "Dropbox requires a kernel with 4 KiB (4096-byte) pages." >&2
+  exit 1
+fi
+
 echo "Installing all dependencies..."
 omarchy-pkg-add-curated dropbox dropbox-cli libappindicator python-gpgme
 
