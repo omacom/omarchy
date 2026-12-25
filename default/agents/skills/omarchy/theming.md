@@ -60,11 +60,11 @@ omarchy font set <name>         # Change the monospace font used everywhere
 omarchy font cjk [jp|kr|sc|tc|hk|default]  # Glyph forms for Chinese, Japanese, and Korean text
 ```
 
-`omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Install > Style > Font, or `omarchy install font <display-name> <package> <family>`.
+`omarchy font list` shows installed Nerd Fonts; a new one comes from the menu's Appearance > Font > Install, or `omarchy install font <display-name> <package> <family>`.
 
 ## Mouse cursors
 
-Open Appearance > Cursors to preview the sets. Kite is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
+Open Appearance > Cursors > Choose to preview the sets. Kite is the default. Kite and Arcade follow the current colors and stay selected across theme switches. Cursor themes installed from packages or into `~/.local/share/icons` are listed too and keep their own colors.
 
 ```bash
 omarchy cursors list
@@ -94,4 +94,17 @@ The boot splash, its disk-unlock prompt and the login screen follow the theme's 
 ```bash
 omarchy branding about <image|text|reset> # The logo shown by About (omarchy launch about)
 omarchy branding screensaver <image|text|reset>
+```
+
+## Screensaver
+
+Terminal Effects, which animates the branding text, is the screensaver until another is picked. Omarchy ships one more, `medusa`, and others install from git repositories into `~/.config/omarchy/screensavers/`. Making a new one follows the `omarchy-make-screensaver` skill. Turning the idle screensaver off is `omarchy toggle screensaver`, and its timing is `idle.screensaver` in `shell.md`.
+
+```bash
+omarchy screensaver list
+omarchy screensaver current
+omarchy screensaver set <name>                # Pick it and show it; terminal-effects is the default
+omarchy screensaver install <git-repo-url>
+omarchy screensaver remove <name>
+omarchy screensaver update
 ```

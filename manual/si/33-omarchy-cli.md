@@ -1,8 +1,8 @@
 # omarchy විධානය
 
-Omarchy සාමාන්‍යයෙන් පාලනය කරන්නේ hotkeys සහ Omarchy menu එක (`Super + Space`) හරහාය. නමුත් ඒවා කරන සියල්ලම terminal එකේ ඔබට type කළ හැකි විධානයක් ද වේ: `omarchy`, එය Omarchy හි CLI (command-line interface) එකයි. මෙය scripts සඳහා, ඔබේම hotkeys සඳහා, සහ අභිරුචිකරණය හෝ වින්‍යාසය සම්බන්ධයෙන් AI agent කෙනෙකු ඔබ සමඟ වැඩ කරන විට විශේෂයෙන් උපකාරී වේ.
+Omarchy සාමාන්‍යයෙන් පාලනය කරන්නේ hotkeys සහ Omarchy මෙනුව (`Super + Space`) හරහායි. නමුත් ඒවා කරන සියල්ලම terminal එකේ ඔබට type කළ හැකි විධානයක් ද වේ: `omarchy`, ඒ කියන්නේ Omarchy එකේ CLI (command-line interface) එකයි. Scripts සඳහා, ඔබේම hotkeys සඳහා, සහ අභිරුචිකරණය හෝ වින්‍යාසය සම්බන්ධයෙන් AI agent කෙනෙකු ඔබ සමඟ වැඩ කරවන විට මෙය විශේෂයෙන් ප්‍රයෝජනවත් වේ.
 
-Terminal එකේ `omarchy` ධාවනය කිරීමෙන් ලබා ගත හැකි සියල්ල ඔබට දැක ගත හැකිය.
+Terminal එකේ `omarchy` ධාවනය කිරීමෙන් ලබා ගත හැකි සියල්ල ඔබට බලා ගත හැකියි.
 
 එය මේ වගේ දෙයක් ලෙස පෙනේ:
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-තවද ඔබට සෑම group එකක් ගැනම ගැඹුරින් සොයා බැලිය හැකිය:
+ඒ වගේම සෑම group එකක් ගැනම ඔබට තව දුරටත් ගැඹුරින් බැලිය හැකියි:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-සැබෑ ප්‍රතිදානයේ එක් එක් විධානය ගන්නා options ද ලැයිස්තුගත කෙරේ.
+සැබෑ output එකෙහි සෑම විධානයක්ම ගන්නා options ද ලැයිස්තුගත කර ඇත.
 
-ඔබ සම්පූර්ණ group එකක් (`omarchy capture --help`) හෝ තනි විධානයක් (`omarchy capture screenshot --help`) ඇසුවත්, සෑම විධානයක්ම `--help` ද ගනියි.
+සෑම විධානයක්ම `--help` ද ගනියි, ඔබ සම්පූර්ණ group එකක් (`omarchy capture --help`) හෝ තනි විධානයක් (`omarchy capture screenshot --help`) ඇසුවත්.
 
-### Terminal එකෙන් menu එක විවෘත කිරීම
+### Terminal එකෙන් මෙනුව විවෘත කිරීම
 
-Omarchy menu එක script කළ හැකි දෙයක් ද වන අතර, එය ඔබේම hotkeys සඳහා ප්‍රයෝජනවත් වේ. `omarchy menu` එය root එකෙන් විවෘත කරයි, තවද එය නම් කිරීමෙන් ඔබට ගසේ ඕනෑම ස්ථානයකට කෙලින්ම යා හැකිය: `omarchy menu summon appearance.theme` කෙලින්ම theme picker එකට යයි, `omarchy menu toggle system` system menu එක විවෘත කරන අතර එය දැනටමත් විවෘතව තිබේ නම් එය නැවත වසා දමයි, තවද `omarchy menu close` එය ඉවත් කරයි.
+Omarchy මෙනුව script කළ හැකි දෙයක් ද වන අතර, එය ඔබේම hotkeys සඳහා පහසුයි. `omarchy menu` එය root එකේ විවෘත කරයි, ඔබට එය නම් කිරීමෙන් tree එකේ ඕනෑම ස්ථානයකට කෙලින්ම යා හැකියි: `omarchy menu summon theme` කෙලින්ම theme picker එකට යයි, `omarchy menu toggle system` system මෙනුව විවෘත කර එය දැනටමත් විවෘතව තිබේ නම් නැවත එය වසා දමයි, සහ `omarchy menu close` එය ඉවත් කරයි.
 
-### රෝග විනිශ්චය
+### විනිශ්චය තොරතුරු
 
-Sudo prompt එකක් නොමැතිව diagnostics මුද්‍රණය කිරීමට සහ `/tmp/omarchy-debug.log` ලිවීමට `omarchy debug --no-sudo --print` ධාවනය කරන්න. වැඩි විස්තර සඳහා [ගැටළු නිරාකරණය](50-troubleshooting.md) බලන්න.
+`omarchy debug --no-sudo --print` ධාවනය කිරීමෙන් sudo prompt එකක් නොමැතිව විනිශ්චය තොරතුරු මුද්‍රණය කර `/tmp/omarchy-debug.log` වෙත ලිවිය හැකියි. වැඩි විස්තර සඳහා [දෝශ නිරාකරණය](50-troubleshooting.md) බලන්න.
