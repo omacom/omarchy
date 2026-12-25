@@ -158,10 +158,12 @@ for line in sys.stdin:
   result = {}
   if message["method"] == "account/rateLimits/read":
     result = {"rateLimits": {"planType": "pro", "primary": {"usedPercent": used, "windowDurationMins": 300}}}
+    result["rateLimits"]["credits"] = {"hasCredits": True, "balance": "12.34" if used == 40 else "0"}
   print(json.dumps({"id": message["id"], "result": result}), flush=True)
 PY
 
 record=$(run_collector "$home" codex)
+expect_jq "Only positive Codex credits follow the active account" '[.balance.currency, .balance.remaining, .accounts[].balance.remaining]' '["credits",12.34,12.34,null]' "$record"
 expect_jq "Codex record asks each account's own app-server" '[.accounts[] | {id, active, used: .limits[0].percent}]' \
   '[{"id":"main","active":true,"used":0.4},{"id":"side","active":false,"used":0.91}]' "$record"
 expect_jq "Codex record's own limits describe the active account" '.limits[0].percent' '0.4' "$record"
@@ -175,6 +177,19 @@ rm "$accounts/codex/side/auth.json"
 record=$(run_collector "$home" codex)
 expect_jq "a signed-out Codex home waits for auth on its own" '[.accounts[] | {id, used: .limits[0].percent, status: .usageStatusText}]' \
   '[{"id":"main","used":0.4,"status":""},{"id":"side","used":null,"status":"Waiting for auth"}]' "$record"
+
+home=$(new_home codex-credits)
+fake_codex "$home"
+for window in '{"usedPercent":40,"windowDurationMins":300}' null; do
+  limits=$(jq -cn --argjson window "$window" '{primary:$window, credits:{hasCredits:true, balance:"12.34"}}')
+  record=$(run_collector "$home" codex CODEX_RATE_LIMITS="$limits")
+  fetched=$(jq -r '.limitsFetchedAt' <<<"$record")
+  record=$(run_collector "$home" codex CODEX_FAKE=died)
+  expect_jq "a failed Codex refresh keeps the credits and their age" \
+    '[.balance.remaining, .limitsStale, .limitsFetchedAt]' "[12.34,true,$fetched]" "$record"
+done
+record=$(run_collector "$home" codex CODEX_ACCESS_TOKEN=another-login CODEX_FAKE=died)
+expect_jq "a new Codex login never inherits cached credits" '.balance' 'null' "$record"
 
 # ------------------------------------------------------------------ harness
 
