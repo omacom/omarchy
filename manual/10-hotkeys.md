@@ -88,6 +88,7 @@ See [windows & workspaces](08-navigation.md) for a walk through these.
 | `Super + Ctrl + Tab` | Jump to former workspace on the focused monitor |
 | `Super + Shift + 1…9/0` | Move window to workspace on the focused monitor |
 | `Super + Shift + Alt + 1…9/0` | Move window to workspace on the focused monitor without following |
+| `Super + Ctrl + Shift + 1…9/0` | Move all windows to workspace on the focused monitor |
 | `Super + Scroll Wheel` | Scroll through workspaces on the focused monitor |
 | `Super + S` | Toggle full scratchpad |
 | `Super + Alt + S` | Move window to full scratchpad |
