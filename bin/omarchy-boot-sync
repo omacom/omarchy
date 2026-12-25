@@ -1286,6 +1286,11 @@ cmd_verify() {
   check_esp
   local ns pkgbase kver image file status=0 vroot=/
   [[ ${OMARCHY_BOOT_TEST:-} == "1" ]] && vroot=$(live_root)
+  # A missing modules tree makes prune_current keep the images for recovery.
+  # Those images alone can't verify the installed root.
+  local kernels
+  kernels=$(root_kernels "$vroot")
+  [[ -n $kernels ]] || die "No installed kernels found"
   ns=$(namespace)
   if [[ $(effective_secure_boot) == "enabled" ]]; then
     local preferred live installed_kver conf_name conf_path sw src_dir key rest token line_tokens=() kernel_opts=()
@@ -1296,8 +1301,9 @@ cmd_verify() {
       return 1
     fi
     src_dir=$(image_dir "$live")
-    installed_kver=$(root_kernels "$vroot" | awk -v p="$preferred" '$1 == p { print $2; exit }')
-    if [[ -n $installed_kver && $(image_get "$live" KVER) != "$installed_kver" ]]; then
+    installed_kver=$(awk -v p="$preferred" '$1 == p { print $2; exit }' <<<"$kernels")
+    [[ -n $installed_kver ]] || die "No installed kernel for $preferred"
+    if [[ $(image_get "$live" KVER) != "$installed_kver" ]]; then
       echo "The boot image for $preferred is $(image_get "$live" KVER), but $installed_kver is installed" >&2
       status=1
     fi
@@ -1353,7 +1359,7 @@ cmd_verify() {
       file=$BOOT/EFI/Linux/omarchy-$ns-$image.efi
       [[ -s $file ]] || { echo "$file is missing" >&2; status=1; }
     fi
-  done < <(root_kernels "$vroot")
+  done <<<"$kernels"
   return "$status"
 }
 

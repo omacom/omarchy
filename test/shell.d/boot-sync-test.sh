@@ -332,6 +332,17 @@ run_sb_sync() {
     bash "$ROOT/bin/omarchy-boot-sync" "$subcmd" "$@"
 }
 
+verify_needs_kernel() {
+  local modules=$test_tmp/top/@/usr/lib/modules out
+  run_sb_sync verify || fail "verify accepts the installed kernel"
+  mv "$modules" "$modules.hidden"
+  if out=$(run_sb_sync verify 2>&1); then
+    fail "verify accepted a published image without an installed kernel"
+  fi
+  [[ $out == *"No installed kernel"* ]] || fail "verify explains the empty kernel list" "$out"
+  mv "$modules.hidden" "$modules"
+}
+
 # Opt-out invariance: secure_boot unset keeps UKI output untouched.
 new_sb_machine
 run_sb_sync sync >/dev/null
@@ -339,6 +350,7 @@ run_sb_sync sync >/dev/null
 [[ -z $(ls -A "$test_tmp/esp/loader/entries") ]] || fail "opt-out wrote no Type 1 entries"
 ! grep -q "lockdown=integrity" "$test_tmp/ukify.log" || fail "opt-out did not inject Secure Boot cmdline switches"
 pass "opt-out omarchy-boot-sync keeps existing UKI output untouched"
+verify_needs_kernel
 
 # Opt-in Type 1 publishing with signed kernel, hardening switches, and signed loader.
 printf 'secure_boot=enabled\n' >>"$test_tmp/store/state"
@@ -357,6 +369,16 @@ grep -qx "editor no" "$test_tmp/esp/loader/loader.conf" || fail "loader.conf set
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/systemd/systemd-bootx64.efi" || fail "signed loader installed"
 grep -q "SIGNED-BY-OMARCHY-CA" "$test_tmp/esp/EFI/BOOT/BOOTX64.EFI" || fail "signed fallback loader updated"
 pass "opt-in omarchy-boot-sync publishes Type 1 signed kernel, hardening switches, and signed loader"
+verify_needs_kernel
+pass "verify rejects both boot layouts without an installed kernel"
+
+install_kernel "$test_tmp/top/@" linux-lts 7.2
+if out=$(run_sb_sync verify 2>&1); then
+  fail "a different installed kernel vouched for the preferred kernel"
+fi
+[[ $out == *"No installed kernel for linux-omarchy"* ]] || fail "verify names the missing preferred kernel" "$out"
+install_kernel "$test_tmp/top/@" linux-omarchy 7.2
+pass "Type 1 verification requires the preferred kernel to be installed"
 
 # Kernel upgrade keeps previous signed kernel bootable.
 add_image live2 linux-omarchy 7.3
