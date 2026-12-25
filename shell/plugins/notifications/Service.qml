@@ -717,13 +717,16 @@ Item {
 
   function watchNotification(notification, key) {
     var reservation = liveKeys[key]
-    notification.closed.connect(function() {
+    notification.closed.connect(function(reason) {
       if (service.refs[key] !== notification) return
       delete service.refs[key]
       service.refsRevision += 1
-      // Visible snapshots outlive their sender; pending rows must not appear
-      // after the sender withdraws them.
-      if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
+      // A visible snapshot can outlive its sender, but CloseNotification
+      // explicitly asks us to remove it, even if it has no timeout.
+      if (reason === NotificationCloseReason.CloseRequested) {
+        reservation.row = null // A queued showRow would otherwise revive the departing card.
+        service.closeToast(key, "closed", true)
+      } else if (service.rowIndexFor(key) < 0) service.finishClose(key, "closed")
     })
     // NotificationServer emits onNotification only for new objects. A
     // replaces_id update mutates this QObject and emits its property signals,
