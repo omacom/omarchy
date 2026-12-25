@@ -40,6 +40,25 @@ pass "format-drive refuses a path that is not a block device"
 [[ ! -s $SUDO_LOG ]] || fail "format-drive runs nothing before refusing a non-block device" "$(cat "$SUDO_LOG")"
 pass "format-drive runs nothing before refusing a non-block device"
 
+export MOUNT_STATE="$work/mounted"
+cat >"$work/bin/lsblk" <<'SH'
+#!/bin/bash
+if [[ $* != *MOUNTPOINTS* ]]; then
+  printf 'lsblk %s\n' "$*" >>"$PICKER_LOG"
+  printf '/dev/sda\n'
+  exit 0
+fi
+[[ -z ${LSBLK_FAIL:-} ]] || exit 32
+[[ -e $MOUNT_STATE ]] || exit 0
+if [[ $* == *NAME* ]]; then
+  printf '/dev/sdz \n/dev/sdz1 /run/media/me/My\\x20Stick\n'
+else
+  printf '\n/run/media/me/My\\x20Stick\n'
+fi
+SH
+chmod +x "$work/bin/lsblk"
+unset -f lsblk
+
 # The failure paths need a real block device to pass the refusal; only the stub may run against it.
 unset -f sudo
 [[ $(PATH="$work/bin" type -t sudo) == file ]] || fail "format-drive runs the sudo stub"
@@ -73,13 +92,6 @@ fi
 # non-block output targets without invoking sudo.
 export PICKER_LOG="$work/picker.log"
 
-cat >"$work/bin/lsblk" <<'SH'
-#!/bin/bash
-printf 'lsblk %s\n' "$*" >>"$PICKER_LOG"
-printf '/dev/sda\n'
-SH
-chmod +x "$work/bin/lsblk"
-
 cat >"$work/bin/omarchy-drive-select" <<'SH'
 #!/bin/bash
 printf 'omarchy-drive-select %s\n' "$*" >>"$PICKER_LOG"
@@ -88,7 +100,7 @@ SH
 chmod +x "$work/bin/omarchy-drive-select"
 
 ln -s "$(type -P grep)" "$work/bin/grep"
-unset -f lsblk omarchy-drive-select grep
+unset -f omarchy-drive-select grep
 
 run_iso2sd() {
   rc=0
@@ -150,26 +162,18 @@ pass "iso2sd refuses a non-block path from the drive picker without calling sudo
 # A drive with files on it is mounted when plugged in. It must be unmounted
 # before anything is written to it, and left alone if it can't be.
 if [[ -b $device ]]; then
-  export MOUNT_STATE="$work/mounted"
-
-  cat >"$work/bin/lsblk" <<'SH'
-#!/bin/bash
-[[ -e $MOUNT_STATE ]] || exit 0
-if [[ $* == *NAME* ]]; then
-  printf '/dev/sdz \n/dev/sdz1 /run/media/me/My\\x20Stick\n'
-else
-  printf '\n/run/media/me/My\\x20Stick\n'
-fi
-SH
-
   cat >"$work/bin/omarchy-drive-unmount" <<'SH'
 #!/bin/bash
 printf 'unmount %s\n' "$*" >>"$SUDO_LOG"
-[[ -z ${DRIVE_BUSY:-} ]] && rm "$MOUNT_STATE"
+case ${UNMOUNT_RESULT:-} in
+  busy) exit 1 ;;
+  still-mounted) exit 0 ;;
+  *) rm "$MOUNT_STATE" ;;
+esac
 SH
   chmod +x "$work/bin/omarchy-drive-unmount"
-  ln -s "$(type -P awk)" "$(type -P rm)" "$work/bin/"
-  unset -f awk rm omarchy-drive-unmount
+  ln -s "$(type -P rm)" "$work/bin/rm"
+  unset -f rm omarchy-drive-unmount
 
   for command in run_format run_iso2sd; do
     args=("$device" POC)
@@ -181,13 +185,25 @@ SH
     (( rc == 0 )) && [[ $(head -n1 "$SUDO_LOG") == "unmount /dev/sdz1" ]] && grep -q '^dd ' "$SUDO_LOG" ||
       fail "$command unmounts a mounted drive before writing to it" "$(cat "$SUDO_LOG" "$work/err")"
 
+    for result in busy still-mounted; do
+      : >"$SUDO_LOG"
+      touch "$MOUNT_STATE"
+      UNMOUNT_RESULT=$result "$command" "${args[@]}"
+      (( rc != 0 )) && [[ $(cat "$SUDO_LOG") == "unmount /dev/sdz1" ]] ||
+        fail "$command writes nothing when the drive remains in use ($result)" "$(cat "$SUDO_LOG")"
+    done
+
     : >"$SUDO_LOG"
-    touch "$MOUNT_STATE"
-    DRIVE_BUSY=1 "$command" "${args[@]}"
-    (( rc != 0 )) && [[ $(cat "$SUDO_LOG") == "unmount /dev/sdz1" ]] ||
-      fail "$command writes nothing to a drive that can't be unmounted" "$(cat "$SUDO_LOG")"
+    LSBLK_FAIL=1 "$command" "${args[@]}"
+    (( rc != 0 )) && [[ ! -s $SUDO_LOG ]] ||
+      fail "$command writes nothing when lsblk fails" "$(cat "$SUDO_LOG")"
   done
   pass "format-drive and iso2sd unmount a drive before writing to it, or leave it alone"
+
+  SUDO_FAIL_CMD=dd run_iso2sd "$work/sample.iso" "$device"
+  (( rc != 0 )) && grep -q '^dd ' "$SUDO_LOG" && ! grep -q '^eject ' "$SUDO_LOG" ||
+    fail "iso2sd reports a failed write without ejecting" "$(cat "$SUDO_LOG")"
+  pass "iso2sd reports a failed write without ejecting"
 else
-  skip "format-drive and iso2sd: no block device for the unmount checks"
+  skip "format-drive and iso2sd: no block device for unmount and write checks"
 fi
