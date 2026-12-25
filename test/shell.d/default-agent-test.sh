@@ -1722,6 +1722,7 @@ pass "accepted dispatcher owns the prompted request"
 : >"$launch_log"
 OMARCHY_TEST_MISSING_STATUS=0 run_agent --inline --prompt 'handled elsewhere'
 [[ ! -s $launch_log ]] || fail "missing fallback was launched after acceptance"
+grep -Fq 'prompt:handled elsewhere' "$dispatch_log" || fail "dispatcher did not receive the request"
 pass "dispatcher accepts with an unavailable fallback"
 
 # Failure after dispatch may mean work already started. Never retry it here.
