@@ -267,12 +267,14 @@ wf_audio_device() {
   if [[ -n $sink && -n $source ]]; then
     if m=$(pactl load-module module-null-sink sink_name=omarchy_screenrec sink_properties=device.description=omarchy_screenrec 2>/dev/null); then
       echo "$m" >"$PA_MODULES_FILE"
-      if m=$(pactl load-module module-loopback source="${sink}.monitor" sink=omarchy_screenrec latency_msec=20 2>/dev/null); then
+      # Let PipeWire choose the graph quantum. A 20 ms loopback requests
+      # just 320 frames at 48 kHz and can lose audio under encoding load.
+      if m=$(pactl load-module module-loopback source="${sink}.monitor" sink=omarchy_screenrec 2>/dev/null); then
         echo "$m" >>"$PA_MODULES_FILE"
       else
         sink=""
       fi
-      if m=$(pactl load-module module-loopback source="$source" sink=omarchy_screenrec latency_msec=20 2>/dev/null); then
+      if m=$(pactl load-module module-loopback source="$source" sink=omarchy_screenrec 2>/dev/null); then
         echo "$m" >>"$PA_MODULES_FILE"
       else
         source=""
