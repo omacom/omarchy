@@ -4,16 +4,21 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+# The tray helpers call each other by name; use this checkout's, not the
+# installed ones.
+export PATH="$ROOT/bin:$PATH"
+
 TMPDIR=""
 QS_PID=""
 MOCK_PID=""
 NO_MENU_PID=""
 TWIN_PID=""
 SILENT_PID=""
+INDICATOR_PID=""
 
 cleanup() {
   local pid
-  for pid in "$MOCK_PID" "$NO_MENU_PID" "$TWIN_PID" "$SILENT_PID"; do
+  for pid in "$MOCK_PID" "$NO_MENU_PID" "$TWIN_PID" "$SILENT_PID" "$INDICATOR_PID"; do
     if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -67,6 +72,7 @@ QS_PID=$!
 
 OMARCHY_TRAY_MENU_EVENT_RESULT="$event_result" \
 OMARCHY_TRAY_MENU_READY="$ready" \
+OMARCHY_TRAY_ACTIVATE_RESULT="$TMPDIR/activate-result" \
   python "$SHELL_TEST_DIR/fixtures/tray-menu-activation/mock-sni.py" >"$mock_log" 2>&1 &
 MOCK_PID=$!
 
@@ -96,6 +102,50 @@ if [[ ! -s $event_result ]]; then
 fi
 
 pass "tray menu sends DBusMenu clicked event"
+
+# An item's first left click goes through omarchy-tray-activate, which makes
+# the Activate call and tells the bar how it went. The mock above handles
+# Activate; the one started below answers UnknownMethod, as libappindicator
+# apps do, and its left click opens the menu instead.
+if ! "$ROOT/bin/omarchy-tray-activate" omarchy-test-tray || [[ ! -s $TMPDIR/activate-result ]]; then
+  fail "tray activate calls Activate on an item that handles it"
+fi
+pass "tray activate calls Activate on an item that handles it"
+
+indicator_ready="$TMPDIR/indicator-ready"
+OMARCHY_TRAY_MENU_READY="$indicator_ready" \
+OMARCHY_TRAY_MENU_EVENT_RESULT="$TMPDIR/indicator-event" \
+OMARCHY_TRAY_ACTIVATE_ERROR=org.freedesktop.DBus.Error.UnknownMethod \
+  python "$SHELL_TEST_DIR/fixtures/tray-menu-activation/mock-sni.py" >"$TMPDIR/mock-sni-indicator.log" 2>&1 &
+INDICATOR_PID=$!
+
+for _ in {1..50}; do
+  [[ -s $indicator_ready ]] && break
+  sleep 0.1
+done
+
+if [[ ! -s $indicator_ready ]]; then
+  sed -n '1,160p' "$TMPDIR/mock-sni-indicator.log" >&2
+  fail "mock StatusNotifierItem without an Activate handler registers with the watcher"
+fi
+
+status=0
+"$ROOT/bin/omarchy-tray-activate" omarchy-test-indicator || status=$?
+if (( status != 1 )); then
+  printf 'Exit status: %s\n' "$status" >&2
+  fail "tray activate reports an item that answers UnknownMethod"
+fi
+pass "tray activate reports an item that answers UnknownMethod"
+
+# An item it can't find must not read as one without Activate, or the bar
+# would open menus in place of left clicks it merely failed to deliver.
+status=0
+"$ROOT/bin/omarchy-tray-activate" omarchy-test-missing 2>/dev/null || status=$?
+if (( status != 2 )); then
+  printf 'Exit status: %s\n' "$status" >&2
+  fail "tray activate tells an item it can't find from one without Activate"
+fi
+pass "tray activate tells an item it can't find from one without Activate"
 
 # A Wine item publishes no D-Bus menu, so the bar asks it to draw its own
 # through omarchy-tray-context-menu. Wine places that menu at X11 root

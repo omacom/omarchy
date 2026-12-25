@@ -72,7 +72,15 @@ class StatusNotifierItem(dbus.service.Object):
 
   @dbus.service.method("org.kde.StatusNotifierItem", in_signature="ii")
   def Activate(self, x, y):
-    return
+    # Set to answer with that D-Bus error instead, as libayatana-appindicator
+    # does (UnknownMethod) for an app that handles no activate-event.
+    error = os.environ.get("OMARCHY_TRAY_ACTIVATE_ERROR", "")
+    if error:
+      raise dbus.exceptions.DBusException("No handler for Activate", name=error)
+    activate_path = os.environ.get("OMARCHY_TRAY_ACTIVATE_RESULT", "")
+    if activate_path:
+      with open(activate_path, "w", encoding="utf-8") as handle:
+        handle.write("Activate\n")
 
   @dbus.service.method("org.kde.StatusNotifierItem", in_signature="ii")
   def SecondaryActivate(self, x, y):
@@ -179,6 +187,9 @@ def run():
   if context_menu_path:
     # Wine names its items wine-<window>-<icon>.
     StatusNotifierItem(bus, "wine-omarchy-test-0", context_menu_path)
+  elif os.environ.get("OMARCHY_TRAY_ACTIVATE_ERROR"):
+    StatusNotifierItem(bus, "omarchy-test-indicator")
+    DBusMenu(bus, os.environ["OMARCHY_TRAY_MENU_EVENT_RESULT"])
   else:
     dbus.service.BusName("org.omarchy.TestStatusNotifier", bus)
     StatusNotifierItem(bus, "omarchy-test-tray")

@@ -58,6 +58,13 @@ function activatesOnDoubleClick(item) {
   return !!item && !item.onlyMenu && String(item.id || "").indexOf("wine-") === 0
 }
 
+function hasDuplicateId(items, item) {
+  for (var i = 0; i < items.length; i++) {
+    if (items[i] !== item && items[i].id === item.id) return true
+  }
+  return false
+}
+
 // The stretch of the tray section, from `start` and `length` long along the
 // bar, that the drawer's clip, from `clipStart` and `clipLength` long, shows:
 // { start, length }, or null while it shows none of it. An empty section
@@ -80,6 +87,7 @@ if (typeof module !== "undefined") {
     entryId: entryId,
     layoutHasWidget: layoutHasWidget,
     ownedByOmarchy: ownedByOmarchy,
-    activatesOnDoubleClick: activatesOnDoubleClick
+    activatesOnDoubleClick: activatesOnDoubleClick,
+    hasDuplicateId: hasDuplicateId
   }
 }
