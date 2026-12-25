@@ -17,8 +17,11 @@ Run `omarchy-restart-shell` after making changes to QML files.
 
 ## Plugin contract
 
-- First-party plugins live directly under `shell/plugins/` or one category
-  level deeper, such as `shell/plugins/panels/weather/`. First-party bar-only
+- First-party plugins live under `shell/plugins/` from depth 2 up to depth 4
+  (direct plugins like `shell/plugins/bar/manifest.json`, category plugins
+  like `shell/plugins/panels/weather/manifest.json`, or grouped plugins like
+  `shell/plugins/<group>/<category>/<name>/manifest.json`). Shared `common/`
+  helper directories are excluded from manifest scanning. First-party bar-only
   widgets may use adjacent `*.manifest.json` files. Third-party plugins live
   at `~/.config/omarchy/plugins/<id>/` with a `manifest.json` at the root.
 - Every plugin manifest declares `schemaVersion`, `id`, `name`, `version`,
@@ -37,7 +40,7 @@ Run `omarchy-restart-shell` after making changes to QML files.
   the running shell and does not start it. Prefer it over re-implementing
   direct Quickshell socket calls in every CLI.
 - The `shell` IPC target exposes lifecycle and configuration methods including
-  `ping`, `summon`, `hide`, `toggle`, `call`, `rescanPlugins`, `reloadPlugins`, `reloadConfig`,
+  `ping`, `summon`, `hide`, `toggle`, `call`, `formFactor`, `rescanPlugins`, `reloadPlugins`, `reloadConfig`,
   `setPluginEnabled`, and `listPlugins`. `shell.qml` also registers
   `image-selector`, which drives the `omarchy.image-picker` panel.
 - Individual plugins register their own IPC targets, named for the plugin rather than for where they appear: services register `background` and `omarchy.system-update`, and bar widgets register one target each — `omarchy.indicators`, `omarchy.clock`. There is no `bar` target.

@@ -6,10 +6,12 @@
   "author": "Omarchy",
   "description": "Battery, power profile, and system stats",
   "kinds": [
-    "bar-widget"
+    "bar-widget",
+    "panel"
   ],
   "entryPoints": {
-    "barWidget": "Panel.qml"
+    "barWidget": "Panel.qml",
+    "panel": "Panel.qml"
   },
   "barWidget": {
     "displayName": "Power",

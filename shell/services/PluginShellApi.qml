@@ -17,6 +17,8 @@ QtObject {
   property var barConfig: ({})
   property var idleConfig: ({})
   property bool sessionLocked: false
+  property string formFactor: "desktop"
+  property bool isCompact: false
 
   property var _serviceLookup: null
   property var _firstPartyServiceLookup: null
@@ -27,6 +29,9 @@ QtObject {
   property var _isOpen: null
   property var _updateSettings: null
   property var _mutateBarConfig: null
+  property var _requestKeyboard: null
+  property var _dismissKeyboard: null
+  property var _topOverlayId: null
 
   function serviceFor(id) {
     return _serviceLookup ? _serviceLookup(String(id || "")) : null
@@ -67,5 +72,17 @@ QtObject {
   function mutateShellConfig(mutator) {
     return _mutateBarConfig && typeof mutator === "function"
       ? _mutateBarConfig(mutator) : false
+  }
+
+  function requestKeyboard(purpose) {
+    return _requestKeyboard ? _requestKeyboard(String(purpose || "text")) : false
+  }
+
+  function dismissKeyboard() {
+    return _dismissKeyboard ? _dismissKeyboard() : false
+  }
+
+  function topOverlayId() {
+    return _topOverlayId ? String(_topOverlayId() || "") : ""
   }
 }
