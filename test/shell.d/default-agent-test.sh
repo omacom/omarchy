@@ -1564,15 +1564,25 @@ grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
   fail "omarchy-agent on Penryn should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
 
-# A terminal shows the message already; a hidden PTY (stdin=/dev/null) does not.
-: >"$cpu_notify_log"
-script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode" /dev/null >/dev/null 2>&1 || true
-[[ ! -s $cpu_notify_log ]] ||
-  fail "omarchy-agent must not notify when its stderr is a terminal" "$(<"$cpu_notify_log")"
-script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode </dev/null" /dev/null >/dev/null 2>&1 || true
-grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
-  fail "omarchy-agent should notify when stdin is not a terminal" "$(<"$cpu_notify_log")"
 pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
+
+# A terminal shows the message already; a hidden PTY (stdin=/dev/null) does not.
+if omarchy-cmd-present script; then
+  : >"$cpu_notify_log"
+  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode" /dev/null </dev/null 2>&1 || true)
+  [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
+    fail "omarchy-agent should refuse opencode in a terminal" "$out"
+  [[ ! -s $cpu_notify_log ]] ||
+    fail "omarchy-agent must not notify when its stderr is a terminal" "$(<"$cpu_notify_log")"
+  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode </dev/null" /dev/null </dev/null 2>&1 || true)
+  [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
+    fail "omarchy-agent should refuse opencode with stdin redirected" "$out"
+  grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
+    fail "omarchy-agent should notify when stdin is not a terminal" "$(<"$cpu_notify_log")"
+  pass "omarchy-agent notifies only when the CPU refusal is hidden"
+else
+  skip "omarchy-agent notifies only when the CPU refusal is hidden (no script command)"
+fi
 
 # Claude's AVX2 requirement holds for an existing /usr/bin/claude too, and for
 # every caller: installation, the default agent check, and the launcher.
