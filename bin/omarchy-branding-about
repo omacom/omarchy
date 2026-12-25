@@ -11,9 +11,8 @@ set -euo pipefail
 case "${1:-}" in
 image)
   image=$(omarchy-file-select --title "$(omarchy-i18n branding.pickAboutImage)" --extensions "png svg")
-  if omarchy-transcode-ascii "$image" ~/.config/omarchy/branding/about.txt --width 54 --height 26; then
-    omarchy-launch-about >/dev/null 2>&1
-  fi
+  omarchy-transcode-ascii "$image" ~/.config/omarchy/branding/about.txt --width 54 --height 26
+  omarchy-launch-about >/dev/null 2>&1
   ;;
 text)
   omarchy-launch-editor ~/.config/omarchy/branding/about.txt >/dev/null 2>&1 && omarchy-launch-about >/dev/null 2>&1
