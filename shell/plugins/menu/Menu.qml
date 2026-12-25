@@ -361,8 +361,9 @@ Item {
       actionFor: function(value) { return "omarchy-font-set " + Util.shellQuote(value) }
     },
     "power-profiles": {
-      script: "current=$(powerprofilesctl get 2>/dev/null); omarchy-powerprofiles-list 2>/dev/null | while read -r p; do [[ -z $p ]] && continue; printf '%s\\t%s\\t%s\\n' \"$p\" \"$p\" \"$current\"; done",
+      script: "profiles=(); current=\"\"; while IFS=$'\\t' read -r p a; do [[ -n $p ]] || continue; profiles+=(\"$p\"); [[ $a == 1 ]] && current=$p; done < <(omarchy-powerprofiles-list --active-state 2>/dev/null); for p in \"${profiles[@]}\"; do printf '%s\\t%s\\t%s\\n' \"$p\" \"$p\" \"$current\"; done",
       icon: "\udb81\udc0b",
+      volatile: true,
       // Profile names are powerprofilesctl ids; only the label is translated,
       // and the id stays searchable through searchTerms.
       labelFor: function(value) {
