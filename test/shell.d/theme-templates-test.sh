@@ -18,6 +18,8 @@ foreground = "#e0e0e0"
 background = "#000000"
 red = "#ff0000"
 blue = "#0000ff"
+selection = "#333333"
+selection_background = "#444444"
 hyprland_active_border = "0xffa8b0c0 rgb(10,20,300,0.5) accent -12.5deg"
 EOF
 
@@ -76,6 +78,18 @@ for tpl in "$ROOT"/default/themed/*.tpl; do
   [[ -f $next/$name ]] || fail "every built-in template renders ($name)"
 done
 pass "theme templates render every built-in template"
+
+# Obsidian and T3 Code read their colors from theme.css; T3 Code's setter adds
+# --omarchy-radius itself.
+for used in $(grep -ho -- '--omarchy-[a-z0-9-]*' "$next/obsidian.css" "$next/t3code.css" | sort -u); do
+  [[ $used == "--omarchy-radius" ]] || grep -q -- "^  $used:" "$next/theme.css" || fail "theme.css defines every color the CSS templates read ($used)"
+done
+pass "theme.css defines every color the CSS templates read"
+
+# A theme may set a selection background apart from its selection color.
+selection_var=$(sed -n 's/^  --text-selection: var(\(--omarchy-[a-z-]*\));$/\1/p' "$next/obsidian.css")
+[[ -n $selection_var ]] && grep -Fxq -- "  $selection_var: #444444;" "$next/theme.css" || fail "Obsidian selects text in the theme's selection background"
+pass "Obsidian selects text in the theme's selection background"
 
 [[ ! -e $next/icons ]] || fail "theme templates leave app icons to the retints after the switch"
 pass "theme templates leave app icons to the retints after the switch"

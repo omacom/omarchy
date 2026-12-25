@@ -7,6 +7,7 @@ set -euo pipefail
 
 T3CODE_SOURCE_PATH="$HOME/.local/state/omarchy/current/theme/t3code.json"
 T3CODE_CSS_SOURCE_PATH="$HOME/.local/state/omarchy/current/theme/t3code.css"
+THEME_CSS_SOURCE_PATH="$HOME/.local/state/omarchy/current/theme/theme.css"
 T3CODE_HOME="${T3CODE_HOME:-$HOME/.t3}"
 T3CODE_STATE_DIR="$T3CODE_HOME/userdata"
 # The filename is the theme id T3 Code shows and `t3 theme set` accepts, and
@@ -26,8 +27,10 @@ flock "$theme_lock"
 
 [[ -f $T3CODE_SOURCE_PATH ]] || exit 0
 palette=$(<"$T3CODE_SOURCE_PATH")
+# A theme generated before theme.css existed carries its colors in t3code.css.
+[[ -f $THEME_CSS_SOURCE_PATH ]] || THEME_CSS_SOURCE_PATH=/dev/null
 chrome=""
-[[ -f $T3CODE_CSS_SOURCE_PATH ]] && chrome=$(<"$T3CODE_CSS_SOURCE_PATH")
+[[ -f $T3CODE_CSS_SOURCE_PATH ]] && chrome=$(cat "$THEME_CSS_SOURCE_PATH" "$T3CODE_CSS_SOURCE_PATH")
 
 # A theme without an accent or a background leaves its placeholder unresolved.
 # Publishing that would only make T3 Code reject the file, so skip instead and
