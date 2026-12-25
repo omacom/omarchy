@@ -20,9 +20,9 @@ set -euo pipefail
 # unlocks a normal gnome-keyring through pam, and resetting it here would
 # throw away a working default on every boot.
 
-if [[ ${1:-} == --enable ]]; then
+if [[ ${1:-} == "--enable" ]]; then
   shift
-  unit_source="${OMARCHY_PATH:-/usr/share/omarchy}/default/systemd/user/omarchy-keyring-repair.service"
+  unit_source="$OMARCHY_PATH/default/systemd/user/omarchy-keyring-repair.service"
   unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   unit="$unit_dir/omarchy-keyring-repair.service"
   install -Dm644 "$unit_source" "$unit"
@@ -99,8 +99,9 @@ backup_file() {
   mv -f "$file" "$file.broken-$stamp"
 }
 
-# Password logins keep whatever default the user already has.
-if [[ ! -f $AUTOLOGIN_CONF ]]; then
+# Password logins keep whatever default the user already has. That includes a
+# second account on a machine that autologins someone else.
+if [[ ! -f $AUTOLOGIN_CONF ]] || [[ $(awk -F= '/^User=/ { print $2; exit }' "$AUTOLOGIN_CONF") != $(id -un) ]]; then
   exit 0
 fi
 
@@ -135,7 +136,7 @@ if [[ ! -f $CLEARTEXT_FILE ]] || ! cleartext_keyring_is_valid "$CLEARTEXT_FILE";
 fi
 
 # Always keep the default pointer on the passwordless cleartext keyring.
-if [[ ! -f $DEFAULT_FILE ]] || [[ $default_name != "$CLEARTEXT_NAME" ]]; then
+if [[ ! -f $DEFAULT_FILE ]] || [[ $default_name != $CLEARTEXT_NAME ]]; then
   printf '%s\n' "$CLEARTEXT_NAME" >"$DEFAULT_FILE"
   chmod 644 "$DEFAULT_FILE"
   repaired=1

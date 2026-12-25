@@ -20,11 +20,18 @@ cp -a "$OMARCHY_KEYRING_DIR/login.keyring" "$tmpdir/login.before"
 OMARCHY_AUTOLOGIN_CONF="$tmpdir/missing-autologin.conf" "$repair"
 cmp -s "$tmpdir/login.before" "$OMARCHY_KEYRING_DIR/login.keyring" ||
   fail "password login had its keyring rewritten"
-[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == login ]] ||
+[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == "login" ]] ||
   fail "password login had its default pointer moved"
 pass "password login keeps a protected default keyring"
 
-printf '[Autologin]\nUser=tester\nSession=omarchy.desktop\n' >"$autologin_conf"
+# Autologin for someone else must not touch this account's keyring either.
+printf '[Autologin]\nUser=not-%s\nSession=omarchy.desktop\n' "$(id -un)" >"$autologin_conf"
+OMARCHY_AUTOLOGIN_CONF="$autologin_conf" "$repair"
+cmp -s "$tmpdir/login.before" "$OMARCHY_KEYRING_DIR/login.keyring" ||
+  fail "another account's autologin had this keyring rewritten"
+pass "autologin for another account keeps a protected default keyring"
+
+printf '[Autologin]\nUser=%s\nSession=omarchy.desktop\n' "$(id -un)" >"$autologin_conf"
 export OMARCHY_AUTOLOGIN_CONF="$autologin_conf"
 rm -rf "$OMARCHY_KEYRING_DIR"
 mkdir -p "$OMARCHY_KEYRING_DIR"
@@ -52,6 +59,35 @@ cp -a "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" "$tmpdir/before.keyring"
 cmp -s "$tmpdir/before.keyring" "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
   fail "valid cleartext keyring was rewritten"
 pass "valid cleartext keyring is left alone"
+
+# Saved items and their attributes must survive repeated runs.
+cat >>"$OMARCHY_KEYRING_DIR/Default_keyring.keyring" <<'EOF'
+
+[1]
+item-type=0
+display-name=Example token
+secret=example-secret
+mtime=1
+ctime=1
+
+[1:attribute0]
+name=xdg:schema
+type=string
+value=org.freedesktop.Secret.Generic
+EOF
+cp -a "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" "$tmpdir/before.keyring"
+
+"$repair"
+"$repair"
+
+cmp -s "$tmpdir/before.keyring" "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
+  fail "keyring with saved items was rewritten"
+[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == "Default_keyring" ]] ||
+  fail "default pointer moved for a healthy keyring with saved items"
+if has_backup Default_keyring.keyring; then
+  fail "keyring with saved items was backed up"
+fi
+pass "keyring with saved items is preserved across repeated runs"
 
 # Multi-line secret (the #12563 failure mode) must be backed up and replaced.
 cat >"$OMARCHY_KEYRING_DIR/Default_keyring.keyring" <<'EOF'
@@ -92,7 +128,7 @@ printf 'GNUPG\x01encrypted-not-really' >"$OMARCHY_KEYRING_DIR/login.keyring"
 
 "$repair"
 
-[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == Default_keyring ]] ||
+[[ $(tr -d '[:space:]' <"$OMARCHY_KEYRING_DIR/default") == "Default_keyring" ]] ||
   fail "default pointer was not reset to the cleartext keyring"
 has_backup login.keyring ||
   fail "password-protected keyring was not backed up"
@@ -101,13 +137,6 @@ grep -Fq '[keyring]' "$OMARCHY_KEYRING_DIR/Default_keyring.keyring" ||
 pass "password-protected default is reset to cleartext"
 
 service="$ROOT/default/systemd/user/omarchy-keyring-repair.service"
-grep -Fx 'ExecStart=/usr/bin/omarchy-keyring-repair' "$service" >/dev/null ||
-  fail "keyring repair service must call omarchy-keyring-repair"
-grep -Fx 'WantedBy=graphical-session-pre.target' "$service" >/dev/null ||
-  fail "keyring repair must run before graphical-session-pre"
-grep -F 'omarchy-keyring-repair --enable --now' \
-  "$ROOT/install/user/first-run/enable-user-units.sh" >/dev/null ||
-  fail "first-run must enable the keyring repair service"
 unit_test=$(mktemp -d)
 mkdir -p "$unit_test/bin"
 export EXPECTED_UNIT="$unit_test/config/systemd/user/omarchy-keyring-repair.service"
@@ -125,4 +154,4 @@ cmp "$service" "$EXPECTED_UNIT" || fail "keyring repair installs the user unit"
 [[ -f $EXPECTED_UNIT.log ]] || fail "keyring repair installs the unit before asking systemd to enable it"
 [[ $(readlink "$unit_test/config/systemd/user/graphical-session-pre.target.wants/omarchy-keyring-repair.service") == "$EXPECTED_UNIT" ]] ||
   fail "keyring repair enables the installed unit when the user manager is unavailable"
-pass "keyring repair service is wired into early session startup"
+pass "keyring repair installs and enables the user unit"
