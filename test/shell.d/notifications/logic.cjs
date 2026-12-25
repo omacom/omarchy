@@ -68,7 +68,17 @@ assert.equal(
   M.render('See https://example.com/search?a=1&b=2'),
   'See <a href="https://example.com/search?a=1&b=2">https://example.com/search?a=1&amp;b=2</a>',
 )
-assert.equal(M.render('<https://example.com/docs>'), '&lt;https://example.com/docs&gt;')
+// Keep the sentence outside the link and the URL's own brackets inside it.
+assert.equal(M.render('<https://example.com/docs>'), '&lt;<a href="https://example.com/docs">https://example.com/docs</a>&gt;')
+assert.equal(
+  M.render('Link <https://example.com/a?x=1&y=2>'),
+  'Link &lt;<a href="https://example.com/a?x=1&y=2">https://example.com/a?x=1&amp;y=2</a>&gt;',
+)
+for (const path of ['docs', 'Mercury_(planet)', 'a[1]', 'a{b}']) {
+  const url = 'https://example.com/' + path
+  assert.equal(M.render('See (' + url + ').'), 'See (<a href="' + url + '">' + url + '</a>).')
+}
+assert.equal(M.render('https://example.com/?q=1&'), '<a href="https://example.com/?q=1&">https://example.com/?q=1&amp;</a>')
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'

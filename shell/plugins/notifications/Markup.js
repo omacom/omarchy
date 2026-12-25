@@ -87,10 +87,29 @@ function liftSource(body) {
   return { source: host, body: text.slice(m[0].length) }
 }
 
+// A closing bracket can belong to the path itself, as in /wiki/Mercury_(planet).
+function bareUrl(text) {
+  var pairs = { ")": "(", "]": "[", "}": "{" }
+  var extra = {}
+  for (var close in pairs)
+    extra[close] = text.split(close).length - text.split(pairs[close]).length
+
+  var end = text.length
+  while (end > 0) {
+    var last = text[end - 1]
+    if (pairs[last] ? extra[last]-- <= 0 : ".,;:!?<>'\"".indexOf(last) < 0) break
+    end--
+  }
+  return text.slice(0, end)
+}
+
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
-    var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe + '">' + url + '</a>' : url
+  return escaped.replace(/https?:\/\/[^\s<]+/g, function(raw) {
+    // Undo escapeAll once so punctuation never splits an entity such as &amp;.
+    var text = decodeOnce(raw)
+    var url = bareUrl(text)
+    var safe = Security.safeHttpUrl(url)
+    return safe ? '<a href="' + safe + '">' + escapeAll(url) + '</a>' + escapeAll(text.slice(url.length)) : raw
   })
 }
 
