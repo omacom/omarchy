@@ -89,3 +89,9 @@ mkdir "$test_tmp/root/var/lib/.omarchy-nest-docker" "$data"
 compgen -G "$data.omarchy-recreated-*/recreated" >/dev/null ||
   fail "what the daemon made is kept aside"
 pass "an interrupted swap recovers after the daemon recreates the directory"
+
+sed -i.bak 's/"subvolume show") exit 1 ;;/"subvolume show") exit 0 ;;/' "$test_tmp/bin/btrfs"
+: >"$SYSTEMCTL_LOG"
+"$helper"
+[[ ! -s $SYSTEMCTL_LOG ]] || fail "a second run leaves Docker running" "$(cat "$SYSTEMCTL_LOG")"
+pass "a second run leaves Docker running"

@@ -101,6 +101,19 @@ if ! as_root btrfs filesystem show "$root_fs" >/dev/null 2>&1; then
   exit 0
 fi
 
+docker_data="${OMARCHY_DOCKER_DATA:-/var/lib/docker}"
+containerd_data="${OMARCHY_CONTAINERD_DATA:-/var/lib/containerd}"
+
+is_nested() {
+  [[ ! -e $(dirname "$1")/.omarchy-old-$(basename "$1") ]] && is_subvol "$1"
+}
+
+# Each account runs the migration, so leave Docker running when the first one
+# already did the work.
+if is_nested "$docker_data" && is_nested "$containerd_data"; then
+  exit 0
+fi
+
 # Start again only what was running: an idle install has just the socket up.
 active_units=()
 restart_units() {
@@ -121,5 +134,5 @@ if command -v systemctl >/dev/null 2>&1; then
   fi
 fi
 
-nest_dir "${OMARCHY_DOCKER_DATA:-/var/lib/docker}"
-nest_dir "${OMARCHY_CONTAINERD_DATA:-/var/lib/containerd}"
+nest_dir "$docker_data"
+nest_dir "$containerd_data"
