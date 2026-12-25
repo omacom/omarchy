@@ -14,7 +14,7 @@ mise_config="$test_tmp/etc/mise/config.toml"
 pkg_log="$test_tmp/packages"
 mkdir -p "$mock_bin" "$test_home/.local/state/omarchy"
 
-for command in omarchy-webapp-remove-all omarchy-tui-remove-all omarchy-refresh-applications hyprctl; do
+for command in update-desktop-database omarchy-tui-remove-all omarchy-refresh-applications hyprctl; do
   printf '#!/bin/bash\nexit 0\n' >"$mock_bin/$command"
 done
 
@@ -145,6 +145,18 @@ pass "declining Remove Preinstalls changes nothing"
 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
 [[ -f $marker ]] || fail "Remove Preinstalls records the opt-out"
 pass "Remove Preinstalls records the opt-out"
+
+# A user can replace a shipped app as well as add one under a new name.
+apps="$HOME/.local/share/applications"
+mkdir -p "$apps"
+cp "$ROOT"/applications/{"Google Maps",Zoom,Bilibili,foot}.desktop "$apps/"
+ln -s "$ROOT/applications/Spotify.desktop" "$apps/Spotify.desktop"
+omarchy-webapp-install "My App" https://example.org my-app
+omarchy-webapp-install YouTube https://example.org/videos youtube
+"$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+[[ ! -e "$apps/Google Maps.desktop" && ! -e $apps/Zoom.desktop && ! -e $apps/Bilibili.desktop ]] || fail "removal drops shipped web apps and handlers"
+[[ -f "$apps/My App.desktop" && -f $apps/YouTube.desktop && -L $apps/Spotify.desktop && -f $apps/foot.desktop ]] || fail "removal keeps user web apps, replacements and non-web launchers"
+pass "Remove Preinstalls removes only unmodified shipped web apps"
 
 # The real launcher refresh, with only the desktop database stubbed.
 refresh_bin="$test_tmp/refresh-bin"

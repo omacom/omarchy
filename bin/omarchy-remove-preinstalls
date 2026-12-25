@@ -5,7 +5,17 @@
 if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n preinstalls.confirmRemove)"; then
   echo -e "Removing preinstalled Omarchy applications...\n"
 
-  omarchy-webapp-remove-all
+  # Keep user-created web apps, including replacements with a shipped name.
+  for shipped in "$OMARCHY_PATH"/applications/*.desktop; do
+    launcher="$HOME/.local/share/applications/${shipped##*/}"
+    [[ -f $launcher && ! -L $launcher ]] || continue
+    if grep -qE '^Exec=omarchy-(launch-webapp|webapp-handler)' "$shipped" && cmp -s "$shipped" "$launcher"; then
+      rm -f "$launcher"
+    fi
+  done
+
+  update-desktop-database ~/.local/share/applications &>/dev/null || true
+
   omarchy-tui-remove-all
 
   mkdir -p ~/.local/state/omarchy
