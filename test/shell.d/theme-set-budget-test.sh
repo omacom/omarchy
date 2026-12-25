@@ -72,6 +72,8 @@ for name in hyprctl omarchy-shell pkill killall omarchy-theme-set-browser-policy
   omarchy-theme-set-splash-colors omarchy-theme-set-herdr-machines omarchy-theme-bg-cache omarchy-hook; do
   stub "$name"
 done
+# Keep the browser policy write in the timing fixture.
+stub chromium
 # Never escalate: the browser policy hook would rewrite the system's policy.
 stub sudo 'exit 1'
 stub pkexec 'exit 1'

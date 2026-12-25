@@ -50,6 +50,19 @@ for dir in "${POLICY_DIRS[@]}"; do
 done
 $saw_any && $all_unchanged && exit 0
 
+# Chrome installs as either binary name, so take whichever exists.
+chrome=google-chrome-stable
+omarchy-cmd-present "$chrome" || chrome=google-chrome
+
+# Only these browsers read the policy. A managed directory can outlive its
+# browser, and with none installed the privileged write would stop for a
+# password to change nothing.
+any_installed=false
+for command in chromium "$chrome" microsoft-edge-stable brave brave-origin; do
+  omarchy-cmd-present "$command" && any_installed=true && break
+done
+$any_installed || exit 0
+
 failed=0
 # A script's background job reads /dev/null unless told otherwise, which would
 # turn the writer's terminal sudo prompt into a pkexec dialog. Keep stdin.
@@ -64,10 +77,6 @@ while read -r name args; do
   running_names[$name]=1
   running_args+="$args"$'\n'
 done < <(ps -eo comm=,args=)
-
-# Chrome installs as either binary name, so take whichever exists.
-chrome=google-chrome-stable
-omarchy-cmd-present "$chrome" || chrome=google-chrome
 
 browsers_to_refresh=()
 for browser in chromium:chromium "chrome:$chrome" msedge:microsoft-edge-stable brave:brave; do

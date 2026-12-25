@@ -27,6 +27,14 @@ exit 0
 FAKE
 chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 
+# Chromium counts as installed unless a case says otherwise, whatever the host
+# has, so the writer cases reach the writer.
+cat > "$TMP_BIN/omarchy-cmd-present" <<'FAKE'
+#!/bin/bash
+[[ $1 == chromium ]]
+FAKE
+chmod +x "$TMP_BIN/omarchy-cmd-present"
+
 # A policy directory that already carries the target color, so the setter can
 # skip everything.
 policy_tmp="$TMPDIR/policies"
@@ -81,6 +89,24 @@ pass "setter invokes the privileged writer when color.json mismatches"
 [[ $(<"$CALL_LOG") == "1c2027" ]] ||
   fail "setter hands the writer the bare hex its sudoers rule admits" "got: $(<"$CALL_LOG")"
 pass "setter hands the writer the bare hex its sudoers rule admits"
+
+# A managed dir left behind by an uninstalled browser must not cost a password
+# prompt: with no policy-reading browser installed the writer stays unused.
+rm -f "$CALL_LOG"
+none_bin="$TMPDIR/none-bin"
+mkdir -p "$none_bin"
+printf '#!/bin/bash\nexit 1\n' >"$none_bin/omarchy-cmd-present"
+chmod +x "$none_bin/omarchy-cmd-present"
+printf '{"BrowserThemeColor": "#ff0000"}\n' > "$policy_tmp/color.json"
+
+HOME="$TMPDIR" PATH="$none_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+
+if [[ -e $CALL_LOG ]]; then
+  fail "setter skips the privileged writer when no policy-reading browser is installed"
+fi
+pass "setter skips the privileged writer when no policy-reading browser is installed"
 
 # No managed policy dirs at all must not vacuously skip the writer.
 rm -f "$CALL_LOG"
