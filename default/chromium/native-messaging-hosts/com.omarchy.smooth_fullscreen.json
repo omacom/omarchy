@@ -1,0 +1,9 @@
+{
+  "name": "com.omarchy.smooth_fullscreen",
+  "description": "Omarchy smooth fullscreen host",
+  "path": "__HOST_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://famgloljpeaehejneppdiknjopiappgn/"
+  ]
+}

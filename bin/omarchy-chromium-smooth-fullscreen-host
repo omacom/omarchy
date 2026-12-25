@@ -1,0 +1,45 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Native messaging host: pass messages between the smooth fullscreen extension and the shell
+# omarchy:hidden=true
+
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+
+FLAG = os.path.expanduser("~/.local/state/omarchy/toggles/hypr/smooth-fullscreen.lua")
+
+
+def send(line):
+    sys.stdout.buffer.write(struct.pack("=I", len(line)) + line)
+    sys.stdout.buffer.flush()
+
+
+def from_shell(shell):
+    for line in shell.makefile("rb"):
+        send(line.strip())
+    os._exit(0)
+
+
+def main():
+    on = os.path.exists(FLAG)
+    send(json.dumps({"op": "on" if on else "off"}).encode())
+    if not on:
+        return
+
+    shell = socket.socket(socket.AF_UNIX)
+    try:
+        shell.connect(os.environ["XDG_RUNTIME_DIR"] + "/omarchy-smooth-fullscreen.sock")
+    except OSError:
+        return
+    threading.Thread(target=from_shell, args=(shell,), daemon=True).start()
+
+    while header := sys.stdin.buffer.read(4):
+        message = sys.stdin.buffer.read(struct.unpack("=I", header)[0])
+        shell.sendall(message.replace(b"\n", b" ") + b"\n")
+
+
+main()

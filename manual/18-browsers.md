@@ -22,7 +22,7 @@ Run it with no argument and it tells you the current default. This sets the defa
 
 ## Copy URL and Download Video
 
-The Chromium-family browsers (Chromium itself, Chrome, Edge, Brave, and Brave Origin) come with three Omarchy extensions: two that reach out of the browser and into the rest of your system, and one that tidies up WhatsApp.
+The Chromium-family browsers (Chromium itself, Chrome, Edge, Brave, and Brave Origin) come with four Omarchy extensions: two that reach out of the browser and into the rest of your system, one that tidies up WhatsApp, and one for [full screen video](#smooth-full-screen) that does nothing until you turn it on.
 
 **Copy URL** puts the current tab's address on your clipboard with `Alt + Shift + L`. That's faster than clicking into the address bar and copying, and because it goes through the system clipboard rather than the browser's, you get an Omarchy notification confirming it and the URL is immediately available in [clipboard history](11-unified-clipboard-history.md) and every other app. There's a toolbar button too, if you prefer clicking.
 
@@ -33,6 +33,12 @@ Both extensions talk to Omarchy through a small helper that gets installed for y
 **WhatsApp Slim** makes WhatsApp Web follow your system theme and collapses its chat list when the window is narrow.
 
 These are Chromium-family only. Firefox and Zen don't get them.
+
+## Smooth full screen
+
+On YouTube and Twitch, a video can grow from its place in the page to the whole screen in one movement, and shrink back the same way, playing all along. It's off by default. Turn it on with _Appearance > Smooth Fullscreen On_ or `omarchy toggle smooth-fullscreen`, then restart your browser.
+
+It works in the Chromium-family browsers. Other sites, and other browsers, go to full screen the way they always have. So does everything when you've asked for reduced motion.
 
 ## Firefox and Zen
 

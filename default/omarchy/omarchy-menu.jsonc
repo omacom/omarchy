@@ -172,6 +172,8 @@
   "appearance.workspace-layout.scrolling": {"icon":"󰝥","label":"Scrolling","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"scrolling\" ]]","action":"omarchy-hyprland-workspace-layout-default scrolling"},
   "appearance.animations-on": {"icon":"󰗘","label":"Animations On","when":"omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
   "appearance.animations-off": {"icon":"󰗘","label":"Animations Off","when":"! omarchy-hyprland-animations-off","action":"omarchy-toggle-animations"},
+  "appearance.smooth-fullscreen-on": {"icon":"󰊓","label":"Smooth Fullscreen On","searchTerms":["video","youtube","twitch"],"when":"[[ ! -f ~/.local/state/omarchy/toggles/hypr/smooth-fullscreen.lua ]]","action":"omarchy-toggle-smooth-fullscreen"},
+  "appearance.smooth-fullscreen-off": {"icon":"󰊓","label":"Smooth Fullscreen Off","searchTerms":["video","youtube","twitch"],"when":"[[ -f ~/.local/state/omarchy/toggles/hypr/smooth-fullscreen.lua ]]","action":"omarchy-toggle-smooth-fullscreen"},
 
   // Trigger
   "trigger.toggle": {"icon":"󰔎","label":"Toggle","aliases":["toggle","toggles"]},

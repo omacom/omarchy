@@ -412,6 +412,12 @@
   "appearance.animations-off": {
     "label": "Animations Off"
   },
+  "appearance.smooth-fullscreen-on": {
+    "label": "Smooth Fullscreen On"
+  },
+  "appearance.smooth-fullscreen-off": {
+    "label": "Smooth Fullscreen Off"
+  },
   "trigger.toggle": {
     "label": "Toggle"
   },
