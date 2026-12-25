@@ -10,6 +10,11 @@
 
 set -e
 
+# Other machines run this over SSH, outside a login shell.
+if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+
 source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 CIRCLE_SYNC_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-syncthing"
