@@ -10,11 +10,14 @@ fi
 
 export LC_ALL=C
 
-CIRCLE_CONFIG_ROOT="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy"
+# Always here, whatever XDG_CONFIG_HOME says. The other machines come in over SSH, which
+# doesn't know a desktop session's variables, and it's one machine either way.
+CIRCLE_CONFIG_ROOT="${OMARCHY_CIRCLE_CONFIG_HOME:-$HOME/.config}/omarchy"
 CIRCLE_CONFIG="$CIRCLE_CONFIG_ROOT/circle.json"
 CIRCLE_DIR="$CIRCLE_CONFIG_ROOT/circle"
 CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
 CIRCLE_KNOWN_HOSTS="$CIRCLE_DIR/known_hosts"
+CIRCLE_SSH_NAMES="$CIRCLE_CONFIG_ROOT/ssh/circle.conf"
 CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
 CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-runtime}/omarchy-circle"
 
@@ -345,7 +348,7 @@ circle_jq_update() {
 CIRCLE_JQ_DEFS='
   def num: if type == "number" and . > 0 then [floor, 99999999999] | min else 0 end;
   def shared_fields: ["host_key", "name", "named_at", "added_at", "updated_at", "ssh_pubkey", "ssh_user", "ssh_port",
-    "lan_host", "tailscale_ip", "tailscale_dns", "shared"];
+    "lan_host", "tailscale_ip", "tailscale_dns", "found_at", "shared"];
   def shared: with_entries(select(.key as $k | shared_fields | index($k)));
   def filled: with_entries(select(.value != null and .value != ""));
   def newer_name($a; $b): [($a.named_at | num), $a.name] > [($b.named_at | num), $b.name];
@@ -637,6 +640,8 @@ circle_render_ssh_config() {
       printf '  ForwardAgent no\n'
       if [[ -n $id_file ]]; then
         printf '  IdentityFile "%s"\n' "$id_file"
+        # It lets in the Circle's own key too, which can outlast the one it was added with.
+        [[ -z $self_id_file || $self_id_file == "$id_file" ]] || printf '  IdentityFile "%s"\n' "$self_id_file"
         printf '  IdentitiesOnly yes\n'
       fi
       if [[ -n $id_agent ]]; then
@@ -673,6 +678,8 @@ circle_render_ssh_config() {
     ] | join("\u001f")
   ' "$CIRCLE_CONFIG")
 
+  circle_render_ssh_names "$tmp" || { rm -f -- "$tmp"; return 1; }
+
   # A name without an entry above must not fall back to any other machine or key.
   {
     printf 'Host *\n'
@@ -692,6 +699,17 @@ circle_render_ssh_config() {
     done
   fi
   mv "$tmp" "$CIRCLE_SSH_CONFIG"
+}
+
+# The same machines as laptop.circle, for programs that run ssh with your own config.
+circle_render_ssh_names() {
+  local names
+  install -d -m 700 "${CIRCLE_SSH_NAMES%/*}" &&
+    names=$(umask 077 && mktemp "$CIRCLE_SSH_NAMES.XXXXXX") || return 1
+  if ! sed -E 's/^Host (.+)$/Host \1.circle/' "$1" >"$names" || ! mv "$names" "$CIRCLE_SSH_NAMES"; then
+    rm -f -- "$names"
+    return 1
+  fi
 }
 
 circle_ssh_close() {
@@ -799,7 +817,7 @@ circle_conflicting_user_pin() {
 # Export what the other machines should know: every member including this one, and
 # the removals.
 circle_export_roster() {
-  jq "$CIRCLE_JQ_DEFS"' {version: 2, members: [self_member, (peers_by_key[] | shared)], removed: (.removed // {})}' "$CIRCLE_CONFIG"
+  jq "$CIRCLE_JQ_DEFS"' {version: 2, from: .self.host_key, members: [self_member, (peers_by_key[] | shared)], removed: (.removed // {})}' "$CIRCLE_CONFIG"
 }
 
 # Merge an incoming Circle roster JSON (from stdin) into local circle.json.
@@ -816,12 +834,13 @@ circle_merge_roster() {
     def port: if type == "number" and . >= 1 and . <= 65535 then floor else null end;
     select(.version == 2 and (.members | type) == "array") |
     {
+      from: (.from | if matches($key) then . else "" end),
       members: [.members[] | select(type == "object" and (.host_key | matches($key)) and (.name | matches($slug)) and
           (.ssh_user | matches($user)) and (.ssh_pubkey // "" | . == "" or matches($key))) |
         shared |
         .named_at |= num | .added_at |= num | .updated_at |= num |
         .ssh_port |= port |
-        reduce ("lan_host", "tailscale_ip", "tailscale_dns") as $k (.; .[$k] |= if matches($host) then . else "" end) |
+        reduce ("lan_host", "tailscale_ip", "tailscale_dns", "found_at") as $k (.; .[$k] |= if matches($host) then . else "" end) |
         .shared |= if type == "object" and (tojson | length) < 4096 then . else {} end],
       removed: (.removed | if type == "object" then with_entries(select((.key | matches($key)) and (.value | type) == "number") | .value |= num) else {} end)
     }
@@ -851,7 +870,11 @@ circle_merge_roster() {
     .self.host_key as $me |
     .removed = (reduce ($in.removed | to_entries[]) as $r (.removed // {};
       .[$r.key] = ([.[$r.key] // 0, $r.value] | max))) |
-    reduce ($in.members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
+    # A machine that is out, and may not know it, has nobody to add. It can still reach
+    # this one with a key it got elsewhere. Being added again comes with a newer added_at.
+    ([$in.members[], peers_by_key[$in.from] | select(.host_key? == $in.from) | .added_at | num] | max) as $from_added |
+    (if ($in.from // "") != "" and .removed[$in.from] != null and ($from_added // 0) <= .removed[$in.from] then [] else $in.members end) as $members |
+    reduce ($members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
       if $m.host_key == $me then
         .self |= (take_name($m) | take_added($m))
       else

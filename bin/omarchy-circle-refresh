@@ -64,6 +64,19 @@ exchange_with_peer() {
     "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null
 }
 
+# Where the machine that added this one found it, for one that has no other address
+# that works from here. Once it answers there, with the right host key, that's its address.
+exchange_where_found() {
+  local slug="$1" roster="$2" pin="$3" found_at port
+  IFS=$'\t' read -r found_at port < <(jq -r --arg s "$slug" '
+    .peers[$s] | select((.ssh_host // "") == "" and (.route // "") == "" and (.found_at // "") != "") | [.found_at, .ssh_port // 22] | @tsv
+  ' "$CIRCLE_CONFIG") || return 1
+  [[ $(circle_scan_host_key "$found_at" "$port") == "$pin" ]] || return 1
+  circle_change --arg pin "$pin" --arg host "$found_at" --argjson port "$port" \
+    '.peers |= map_values(if .host_key == $pin then .ssh_host = $host | .ssh_host_port = $port | .via = "ssh" else . end)'
+  exchange_with_peer "$slug" "$roster"
+}
+
 # While Tailscale is off, a machine on the same network still answers to its local name.
 exchange_over_lan() {
   local slug="$1" roster="$2" lan_host port
@@ -96,7 +109,8 @@ exchange_with_peers() {
     [[ -n $slug ]] || continue
     if [[ -e $ANSWERS/$i ]]; then
       peer_out=$(<"$ANSWERS/$i")
-    elif ! circle_find_lan_peer "$slug" "$pin" || ! peer_out=$(exchange_with_peer "$slug" "$roster" || exchange_over_lan "$slug" "$roster"); then
+    elif ! { circle_find_lan_peer "$slug" "$pin" && peer_out=$(exchange_with_peer "$slug" "$roster" || exchange_over_lan "$slug" "$roster"); } &&
+      ! peer_out=$(exchange_where_found "$slug" "$roster" "$pin"); then
       (( QUIET )) || echo "  $slug: offline (skipped)"
       continue
     fi

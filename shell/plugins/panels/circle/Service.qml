@@ -9,8 +9,7 @@ Item {
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   readonly property string homeDir: Quickshell.env("HOME") || ""
-  readonly property string configDir: Quickshell.env("XDG_CONFIG_HOME") || (homeDir + "/.config")
-  readonly property string circleConfigPath: configDir + "/omarchy/circle.json"
+  readonly property string circleConfigPath: homeDir + "/.config/omarchy/circle.json"
 
   property string selfName: ""
   property var peers: []
@@ -18,6 +17,7 @@ Item {
   property var plugins: []
   property var serviceStates: ({})
   property bool loaded: false
+  property bool watching: false // the panel is open
 
   // Add machine inline state machine: "idle" | "picker" | "adding"
   property string addPhase: "idle"
@@ -278,11 +278,11 @@ Item {
     onTriggered: root.justAddedSlug = ""
   }
 
-  // Nothing tells us when a plugin is done, so keep asking while it's at work.
+  // Nothing tells us what a plugin is up to, so keep asking while it's at work or on show.
   Timer {
     interval: 3000
     repeat: true
-    running: root.anyServiceBusy && !serviceStatusProc.running
+    running: (root.anyServiceBusy || root.watching && root.statusPlugins.length > 0) && !serviceStatusProc.running
     onTriggered: root.pollServicePlugins()
   }
 

@@ -33,37 +33,34 @@ if ! circle_valid_slug "$PEER" || ! circle_peer_exists "$PEER"; then
   exit 1
 fi
 
+# These run ssh with your own config, so have that know the machine as laptop.circle.
+# Match all puts the Include back at the top level even when something later prepends
+# Host blocks above it. Written through a symlink, so dotfiles managing it keep the file.
+include="Include ~/.config/omarchy/ssh/circle.conf"
+config=$(readlink -m "$HOME/.ssh/config")
+if [[ ! -f $config ]] || ! grep -qxF "$include" "$config"; then
+  mkdir -p -m 700 "${config%/*}"
+  new=$(umask 077 && mktemp "$config.XXXXXX")
+  {
+    printf 'Match all\n%s\n\n' "$include"
+    [[ ! -f $config ]] || cat "$config"
+  } >"$new"
+  mv "$new" "$config"
+fi
+[[ -e $CIRCLE_SSH_NAMES ]] || circle_render_ssh_config
+host="$PEER.circle"
+
 if [[ $WHAT == "terminal" ]]; then
-  exec omarchy-launch-terminal -- ssh -F "$CIRCLE_SSH_CONFIG" "$PEER"
-fi
-
-# Gliff and Folio run ssh themselves, without Circle's config, so they get the
-# address it has for the machine.
-route=$(ssh -F "$CIRCLE_SSH_CONFIG" -G "$PEER")
-host=$(awk '$1 == "hostname" { print $2 }' <<<"$route")
-user=$(awk '$1 == "user" { print $2 }' <<<"$route")
-port=$(awk '$1 == "port" { print $2 }' <<<"$route")
-
-# They'd trust or ask about a key they haven't seen, and Circle knows the right one.
-# One that's there already stays, so ssh still refuses a machine that isn't the same.
-known_as="$host"
-(( port == 22 )) || known_as="[$host]:$port"
-known_hosts="$HOME/.ssh/known_hosts"
-if ! ssh-keygen -F "$known_as" -f "$known_hosts" >/dev/null 2>&1; then
-  mkdir -p -m 700 "$HOME/.ssh"
-  # The last line can be missing its end.
-  [[ ! -s $known_hosts || -z $(tail -c1 "$known_hosts") ]] || echo >>"$known_hosts"
-  printf '%s %s\n' "$known_as" "$(jq -r --arg s "$PEER" '.peers[$s].host_key' "$CIRCLE_CONFIG")" >>"$known_hosts"
-fi
-
-[[ $host != *:* ]] || host="[$host]"
-place="$user@$host"
-(( port == 22 )) || place+=":$port"
-
-if [[ $WHAT == "files" ]]; then
-  exec folio "sftp://$place/"
-elif (( port == 22 )); then
-  exec gliff "$user@${known_as}"
+  exec omarchy-launch-terminal -- ssh "$host"
+elif [[ $WHAT == "screen" ]]; then
+  exec gliff "$host"
 else
-  exec gliff "ssh://$place"
+  # Folio only opens folders from here, so mount the drive for it first.
+  drive="/run/user/$UID/gvfs/sftp:host=$host"
+  if [[ ! -d $drive ]] && ! error=$(timeout 30 gio mount "sftp://$host/" 2>&1 </dev/null) && [[ ! -d $drive ]]; then
+    echo "omarchy-circle-open: couldn't open the files on $PEER: $error" >&2
+    omarchy-notification-send -g "󰉋" -u critical "$(omarchy-i18n circle.filesFailed "$PEER")" --body-text "${error##*: }" >/dev/null 2>&1 || true
+    exit 1
+  fi
+  exec folio "$drive"
 fi
