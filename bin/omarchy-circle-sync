@@ -57,7 +57,6 @@ sudo_is_free() {
 }
 
 change_firewall() { # allow, or --force delete allow
-  omarchy-cmd-present ufw || return 0
   local network
   sudo ufw "$@" in on tailscale0 to any port "$SYNC_PORT" proto tcp comment omarchy-circle-sync >/dev/null || return 1
   for network in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do
@@ -208,9 +207,11 @@ cmd_reconcile() (
   fi
   if ! is_set_up; then
     if [[ ${1:-} == "open" ]]; then
-      exec omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" 9>&-
+      # It lasts until the terminal is closed.
+      omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" >/dev/null 2>&1 9>&- &
+    else
+      start_setup
     fi
-    start_setup
     return 0
   fi
 

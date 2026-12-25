@@ -75,9 +75,20 @@ echo "\$*" >>"$test_dir/sudo.log"
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
 # Notifications, terminals and services must not reach the desktop running this.
-for command in systemd-run busctl setsid xdg-open; do
+for command in systemd-run busctl xdg-open; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
 done
+# A terminal stays until it's closed, here once ~/Circle has opened.
+cat >"$test_dir/bin/setsid" <<STUB
+#!/bin/bash
+for attempt in {1..30}; do
+  if grep -q "^xdg-open" "$test_dir/asked.log"; then
+    echo "setsid \$*" >>"$test_dir/asked.log"
+    exit
+  fi
+  sleep 0.1
+done
+STUB
 cat >"$test_dir/bin/tailscale" <<'STUB'
 #!/bin/bash
 cat <<'JSON'
@@ -150,11 +161,11 @@ run_circle refresh >/dev/null
 [[ ! -e $test_dir/sudo.log && ! -e $test_dir/running ]] || fail "nothing is installed or opened before that"
 [[ $(run_circle sync status --json | jq -r .summary) == "needs setup" ]] || fail "status says it needs setup"
 run_circle sync open
-grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle sets it up first"
 for attempt in {1..50}; do
-  grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" && break
+  grep -q "^setsid" "$test_dir/asked.log" && break
   sleep 0.1
 done
+grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle offers setup without waiting for it"
 [[ -d $HOME/Circle ]] && grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "open shows local files while setup is pending"
 run_circle sync setup >/dev/null
 [[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
