@@ -76,6 +76,10 @@ Panel {
   readonly property var connectedWifiNetwork: findConnectedWifiNetwork()
   property var wifiNetworks: []
   property bool scanning: false
+  // A rescan was asked for and has had no time to land yet. `scanning` drops
+  // back to false inside the same refresh() that raises it, so it cannot say
+  // so by itself.
+  property bool scanRequested: false
   property bool wifiStationAvailable: false
   property string dnsProvider: ""
   property string pendingDnsProvider: ""
@@ -151,6 +155,8 @@ Panel {
   // radio to switch. On a wired box it would otherwise sit there reading
   // "off" beside a perfectly live Ethernet connection.
   readonly property bool canToggleWifi: networkManagerAvailable && wifiStationAvailable
+  // Off and nothing wired up: the hero reads "Wi-Fi · OFF", not "Disconnected".
+  readonly property bool wifiRadioOff: canToggleWifi && !Networking.wifiEnabled && kind !== "ethernet"
   readonly property int qrHeaderIndex: canShareWifi ? 0 : -1
   readonly property int speedHeaderIndex: canRunSpeedTest ? (canShareWifi ? 1 : 0) : -1
   readonly property int toggleHeaderIndex: canToggleWifi ? (canShareWifi ? 1 : 0) + (canRunSpeedTest ? 1 : 0) : -1
@@ -373,6 +379,8 @@ Panel {
       // the 100ms window reuses the running timer and re-enables the scanner
       // almost immediately, undoing the deferral #6605 restored.
       scanRestart.stop()
+      radioOnScan.stop()
+      scanRequested = false
       // Reset throughput tracking so the next open doesn't compute a fake
       // rate from a sample taken minutes ago.
       prevSampleTime = 0
@@ -679,6 +687,7 @@ Panel {
     if (opened && wifiDevice) {
       if (scanWifi) {
         scanning = true
+        scanRequested = true
         setScannerEnabled(false)
         scanRestart.start()
       } else {
@@ -1183,7 +1192,27 @@ Panel {
     id: scanDone
     interval: 1500
     repeat: false
-    onTriggered: root.syncWifiNetworks()
+    onTriggered: {
+      root.scanRequested = false
+      root.syncWifiNetworks()
+    }
+  }
+
+  // NetworkManager drops a scan asked for while the radio was off, and the
+  // device needs a moment after the radio returns before it takes one.
+  Connections {
+    target: Networking
+    function onWifiEnabledChanged() {
+      if (Networking.wifiEnabled && root.opened) radioOnScan.restart()
+      else radioOnScan.stop()
+    }
+  }
+
+  Timer {
+    id: radioOnScan
+    interval: 1200
+    repeat: false
+    onTriggered: root.refresh(true)
   }
 
   Process {
@@ -1568,6 +1597,7 @@ Panel {
 
             readonly property string title: {
               if (root.switchingNetwork) return root.actionSsid || Commons.I18n.t("network.hidden")
+              if (root.wifiRadioOff) return "Wi-Fi"
               // The HTTP restriction does not undo association. Show the live
               // SSID even before route/details polling has returned anything.
               if (root.kind === "wifi" && root.connectedWifiNetwork) return root.connectedWifiNetwork.name || "Wi-Fi"
@@ -1592,6 +1622,7 @@ Panel {
             text: {
               // The sign-in button right below already says what a portal needs.
               if (root.switchingNetwork) return Commons.I18n.t("network.connecting").toUpperCase()
+              if (root.wifiRadioOff) return Commons.I18n.t("network.off")
               if (root.hasCaptivePortal) return ""
               if (root.restricted) return Commons.I18n.t("network.limitedAccessHeader")
               if (root.info.type === "wifi") {
@@ -1935,6 +1966,52 @@ Panel {
               net: modelData
               index: parent.parent.index
             }
+          }
+        }
+      }
+
+      // What the list area says when it has no rows to show, with the one
+      // action that gets it going again.
+      Column {
+        id: wifiState
+        visible: wifiState.mode !== ""
+        width: parent.width
+        spacing: Style.space(8)
+        topPadding: Style.space(4)
+        bottomPadding: Style.space(4)
+
+        readonly property string mode: {
+          if (!root.canToggleWifi) return ""
+          if (!Networking.wifiEnabled) return "off"
+          if (root.wifiNetworks.length > 0) return ""
+          return root.scanRequested ? "searching" : "empty"
+        }
+
+        Text {
+          textFormat: Text.PlainText
+          width: parent.width
+          horizontalAlignment: Text.AlignHCenter
+          text: wifiState.mode === "off" ? Commons.I18n.t("network.wifiIsOff")
+            : wifiState.mode === "searching" ? Commons.I18n.t("network.lookingForNetworks")
+            : Commons.I18n.t("network.noNetworksFound")
+          color: Qt.darker(root.bar.foreground, 1.3)
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.bodySmall
+        }
+
+        Button {
+          id: wifiStateAction
+          anchors.horizontalCenter: parent.horizontalCenter
+          visible: wifiState.mode !== "searching"
+          text: wifiState.mode === "off" ? Commons.I18n.t("network.turnOn").arg("W") : Commons.I18n.t("network.scanAgain")
+          iconText: wifiState.mode === "off" ? "󰖩" : "󰑐"
+          fontSize: Style.font.bodySmall
+          foreground: root.bar.foreground
+          fontFamily: root.bar.fontFamily
+          bordered: true
+          onClicked: {
+            if (wifiState.mode === "off") root.toggleNetwork()
+            else root.refresh(true)
           }
         }
       }
