@@ -683,3 +683,16 @@ hl.dispatch(m.move_to_monitor("u"))
 check(world.windows["0xa"].workspace == 11 and world.focused == "DP-1", "a move toward no monitor did something")
 ' || fail "a window moves to the monitor in a direction, and nowhere when there is none"
 pass "a window moves to the monitor in a direction, and nowhere when there is none"
+
+run_lua swipe-hold '
+plug("DP-1", 0, "LG", 1)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+
+hl.dispatch(m.focus(10))
+hl.dispatch(m.focus_step(1))
+check(shows("DP-1") == 10, "a swipe right from empty slot 10 went back to " .. shows("DP-1"))
+' || fail "a swipe never moves against its own direction"
+pass "a swipe never moves against its own direction"

@@ -456,9 +456,9 @@ local function step_slot(monitor, delta)
   local min_slot, max_slot = occupied_slot_bounds(block)
   if min_slot and max_slot then
     if delta > 0 and target > max_slot + 1 then
-      target = math.min(SLOTS, max_slot + 1)
+      target = math.max(current_slot, max_slot + 1)
     elseif delta < 0 and target < min_slot - 1 then
-      target = math.max(1, min_slot - 1)
+      target = math.min(current_slot, min_slot - 1)
     end
   end
 
