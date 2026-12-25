@@ -152,7 +152,7 @@ While a machine is in your Circle, Circle keeps the SSH keys of the others in `~
 
 Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 
-To hand off a one-off file to a Circle machine, click the send button on its row (or press `f`), or run `omarchy circle drop <machine> [file...]`. Sent files land in the other computer's `~/Downloads` without overwriting existing ones and announce themselves with a notification.
+To hand off a one-off file to a Circle machine, click the send button on its row (or press `s`), or run `omarchy circle drop <machine> [file...]`. Sent files land in the other computer's `~/Downloads` without overwriting existing ones and announce themselves with a notification.
 
 ## Other VPNs
 

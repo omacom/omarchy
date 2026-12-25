@@ -4,6 +4,6 @@
   "name": "Send files",
   "icon": "󰒊",
   "order": 10,
-  "shortcut": "f",
+  "shortcut": "s",
   "command": ["omarchy-circle-drop", "%peer%"]
 }
