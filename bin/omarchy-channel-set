@@ -201,9 +201,10 @@ if [[ -z $dev_checkout ]]; then
   export OMARCHY_PATH=/usr/share/omarchy
 fi
 
+# The package swap can land on a channel that no longer ships greetd's login files. Repair
+# before the update can offer a reboot.
+bash -c "$login_repair"
+
 # The switch was already confirmed, but the user is still here: keep the
 # reboot prompt interactive.
 OMARCHY_UPDATE_UNATTENDED=0 "$OMARCHY_PATH/bin/omarchy-update" -y
-
-# The update can land on a channel that no longer ships greetd's login files.
-bash -c "$login_repair"
