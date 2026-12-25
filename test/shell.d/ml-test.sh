@@ -38,6 +38,13 @@ os.utime(sys.argv[1], (stamp, stamp))
 PY
 quoted=$(OMARCHY_ML_NOTES="$notes" OMARCHY_ML_TODAY="2026-10-19" intent "open yesterday's notes")
 [[ $quoted == "xdg-open $note" ]] || fail "yesterday's note opens that file" "$quoted"
+printf '#!/bin/bash\nexit 1\n' >"$test_tmp/absent"
+chmod +x "$test_tmp/absent"
+mkdir -p "$test_tmp/absent-bin"
+cp "$test_tmp/absent" "$test_tmp/absent-bin/omarchy-pkg-present"
+if removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "remove llama.cpp" 2>/dev/null) && [[ $removal == *install* ]]; then
+  fail "asking to remove an absent package never installs it" "$removal"
+fi
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -60,7 +67,10 @@ done
 write_note reminder Omarchy "stand up" ""
 
 digest=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $digest == "3 failed builds, 12 messages from #ops" ]] ||
+tr_count() {
+  omarchy-i18n --count "$2" "$1" "$2" "${@:3}"
+}
+[[ $digest == "$(tr_count ml.failedBuilds 3), $(tr_count ml.messagesFrom 12 "#ops")" ]] ||
   fail "notifications fold into one line" "$digest"
 
 history="$HOME/.local/state/omarchy/notifications/history.json"
@@ -71,7 +81,7 @@ jq -s '. + [null, false]' "$notify_dir"/*.json > "$history"
 write_note ci-2 GitHub "build succeeded" "api"
 write_note chat-ci Slack "new build workflow" "#ci"
 mixed=$("$ROOT/bin/omarchy-ml-notify-fold" "$notify_dir")
-[[ $mixed == "2 failed builds, 1 build, 13 messages from #ops, #ci" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
+[[ $mixed == "$(tr_count ml.failedBuilds 2), $(tr_count ml.builds 1), $(tr_count ml.messagesFrom 13 "#ops, #ci")" ]] || fail "mixed build outcomes and chat sources retain their own counts" "$mixed"
 pass "notification fold reads both current history and explicit legacy exports"
 
 shot_dir="$test_tmp/shots"
@@ -227,12 +237,41 @@ grep -q "OLLAMA_MODELS=$test_tmp/data/models/ollama" "$test_tmp/ollama.conf" ||
   fail "ollama.service is pointed at the second drive"
 pass "dataset disk layout points caches at the second drive"
 
+printf '[Service]\nEnvironment="OLLAMA_MODELS=%s"\n' "$test_tmp/data/models/ollama" >"$test_tmp/ollama.conf"
+remove_bin="$test_tmp/remove-bin"
+mkdir -p "$remove_bin"
+printf '#!/bin/bash\n[[ $1 == "systemctl" || $* == *" /var/lib/ollama" ]] || exec "$@"\n' >"$remove_bin/sudo"
+printf '#!/bin/bash\nexit 0\n' >"$remove_bin/omarchy-pkg-drop"
+chmod +x "$remove_bin/"*
+OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" PATH="$remove_bin:$PATH" "$ROOT/bin/omarchy-remove-ai-ollama" >/dev/null
+[[ ! -e $test_tmp/data/models/ollama && ! -e $test_tmp/ollama.conf ]] ||
+  fail "removing Ollama removes the moved models and its override"
+pass "removing Ollama follows the moved model store"
+
 [[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
   fail "a running gpu job asks to stay awake"
 [[ $(OMARCHY_ML_GPU_BUSY=0 "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
   fail "an idle gpu does not hold the lid"
-"$ROOT/bin/omarchy-ml-long-job" limits >/dev/null
-grep -q "DefaultLimitNOFILE=1048576" "$XDG_CONFIG_HOME/systemd/user.conf.d/omarchy-ml.conf" ||
+limits_bin="$test_tmp/limits-bin"
+mkdir -p "$limits_bin"
+cat >"$limits_bin/sudo" <<'SHLIMITS'
+#!/bin/bash
+if [[ $1 == "install" ]]; then
+  mkdir -p "$(dirname "$LIMITS_ROOT${!#}")"
+  cat >"$LIMITS_ROOT${!#}"
+fi
+SHLIMITS
+printf '#!/bin/bash\necho "PID header"\necho "No KFD PIDs currently running"\n' >"$limits_bin/rocm-smi"
+chmod +x "$limits_bin/"*
+if ! command -v nvidia-smi >/dev/null; then
+  [[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
+    fail "an idle AMD GPU does not hold sleep"
+  printf '#!/bin/bash\nprintf "PID\\tPROCESS NAME\\n4242\\tpython\\n"\n' >"$limits_bin/rocm-smi"
+  [[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
+    fail "an AMD GPU process holds sleep"
+fi
+LIMITS_ROOT="$test_tmp/limits-root" PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" limits >/dev/null
+grep -q '^LimitNOFILE=1048576$' "$test_tmp/limits-root/etc/systemd/system/user@.service.d/omarchy-ml.conf" ||
   fail "long jobs raise the open file limit"
 pass "long jobs hold sleep only while the gpu is busy"
 
@@ -391,13 +430,14 @@ SHINDEX
 case "$*" in
   '-m jupyter server list --json')
     if [[ -e $JUPYTER_TEST_STARTED ]]; then
-      printf '{"url":"http://127.0.0.1:8888/","token":"saved-server-token"}\n'
+      printf '{"url":"http://127.0.0.1:8888/","token":"%s"}\n' "$(cat "$JUPYTER_TEST_STARTED")"
     fi
     ;;
   '-m jupyter lab '*)
     printf 'start\n' >>"$JUPYTER_TEST_STARTS"
-    touch "$JUPYTER_TEST_STARTED"
-    printf 'http://127.0.0.1:8888/lab?token=saved-server-token\n'
+    [[ $* != *token=* ]] || exit 1
+    printf '%s' "$JUPYTER_TOKEN" >"$JUPYTER_TEST_STARTED"
+    printf 'http://127.0.0.1:8888/lab?token=...\n'
     ;;
 esac
 SHJUP
@@ -407,7 +447,8 @@ SHJUP
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
   PATH="$jupyter_bin/bin:$PATH" "$ROOT/bin/omarchy-launch-jupyter"
   [[ $(cat "$JUPYTER_TEST_STARTS") == "start" ]] || fail "reopening Jupyter reuses its running server"
-  expected=$'http://127.0.0.1:8888/lab?token=saved-server-token\nhttp://127.0.0.1:8888/lab?token=saved-server-token'
+  url="http://127.0.0.1:8888/lab?token=$(cat "$JUPYTER_TEST_STARTED")"
+  expected="$url"$'\n'"$url"
   [[ $(cat "$JUPYTER_TEST_OPENS") == "$expected" ]] || fail "the actual server URL is opened both times" "$(cat "$JUPYTER_TEST_OPENS")"
   [[ $(stat -c %a "$XDG_STATE_HOME/omarchy/ml/jupyter.url") == "600" ]] || fail "the saved server URL is private"
   pass "Jupyter opens the actual server URL and reuses its credential"

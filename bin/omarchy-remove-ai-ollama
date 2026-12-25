@@ -13,6 +13,26 @@ sudo systemctl disable --now ollama.service 2>/dev/null || true
 # Whichever acceleration variant is installed provides the same command.
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
 
+# The store may have been moved to another folder or drive by the ML tools.
+dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-models.conf}"
+if [[ -f $dropin ]]; then
+  store=$(sed -n 's/^Environment="\{0,1\}OLLAMA_MODELS=\([^"]*\)"\{0,1\}$/\1/p' "$dropin")
+  store=${store//%%/%}
+  if [[ $store == /*/models/ollama ]]; then
+    if [[ -d $store ]]; then
+      sudo rm -rf -- "$store"
+    else
+      echo "Models in $store were not found. If that drive is unplugged, delete them when it is back."
+    fi
+  fi
+  sudo rm -f "$dropin"
+  sudo systemctl daemon-reload
+fi
+env_file="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d/omarchy-ml-data.conf"
+if [[ -f $env_file ]]; then
+  sed -i '/^OLLAMA_MODELS=/d' "$env_file"
+fi
+
 sudo rm -rf /var/lib/ollama
 rm -rf "$HOME/.ollama"
 

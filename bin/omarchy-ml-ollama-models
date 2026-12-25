@@ -70,8 +70,10 @@ sudo mkdir -p /etc/systemd/system/ollama.service.d
 dropin_stage=$(sudo mktemp /etc/systemd/system/ollama.service.d/omarchy-models.XXXXXX)
 python3 - "$target" <<'PY' | sudo tee "$dropin_stage" >/dev/null
 import json, sys
-print("[Service]")
 path = sys.argv[1].replace("%", "%%")
+print("[Unit]")
+print("RequiresMountsFor=" + json.dumps(path))
+print("[Service]")
 print("Environment=" + json.dumps("OLLAMA_MODELS=" + path))
 print("ProtectHome=tmpfs")
 print("BindPaths=" + json.dumps(path))

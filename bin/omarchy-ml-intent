@@ -280,8 +280,12 @@ def phrase_command(query):
 def best_action(query):
   wanted = tokens(query)
   ranked = []
+  removing = bool({"remove", "uninstall", "delete"} & set(wanted))
   for key, label, action, when, disabled in menu_actions():
     hay = tokens(label + " " + key.replace(".", " "))
+    # A request to remove something must not fall through to its installer.
+    if removing and not {"remove", "uninstall", "delete"} & set(hay):
+      continue
     score = sum(1 for word in wanted if word in hay)
     if score > 0:
       ranked.append((score, len(ranked), action, when, disabled))

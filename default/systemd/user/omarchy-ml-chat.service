@@ -2,7 +2,7 @@
 Description=Local llama.cpp chat server
 After=graphical-session.target
 PartOf=graphical-session.target
-ConditionPathExistsGlob=%h/models/*.gguf
+ConditionPathExists=%h/models/chat.gguf
 
 [Service]
 Type=simple

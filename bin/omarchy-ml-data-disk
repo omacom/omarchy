@@ -23,12 +23,18 @@ if [[ ! -d $root ]]; then
   print_plan
   echo "Mount a second drive at $root, then run this again."
   echo "  sudo mkdir -p $root"
-  echo "  sudo mount /dev/disk/by-label/data $root"
+  echo "  echo 'LABEL=data $root ext4 defaults,nofail 0 2' | sudo tee -a /etc/fstab"
+  echo "  sudo mount $root"
   exit 1
 fi
 
 if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! mountpoint -q "$root"; then
   echo "Mount the dataset drive at $root before moving caches." >&2
+  exit 1
+fi
+# A hand mount is gone after a reboot and would leave Ollama without its store.
+if [[ $mode != "--print" && -z ${OMARCHY_OLLAMA_DROPIN:-} ]] && ! findmnt --fstab --mountpoint "$root" >/dev/null; then
+  echo "Add the drive at $root to /etc/fstab so it is mounted after a reboot, then run this again." >&2
   exit 1
 fi
 
@@ -45,12 +51,13 @@ if [[ $root != /* || $root == *[!a-zA-Z0-9_./-]* ]]; then
   exit 1
 fi
 
-mkdir -p \
-  "$root/huggingface/hub" \
-  "$root/torch" \
-  "$root/pip" \
-  "$root/uv" \
-  "$root/models/ollama"
+# A freshly formatted drive belongs to root, so hand the cache folders to this user.
+for dir in huggingface huggingface/hub torch pip uv; do
+  if ! mkdir -p "$root/$dir" 2>/dev/null || [[ ! -w $root/$dir ]]; then
+    sudo install -d -o "$(id -un)" -g "$(id -gn)" "$root/$dir"
+  fi
+done
+mkdir -p "$root/models/ollama" 2>/dev/null || sudo mkdir -p "$root/models/ollama"
 
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/environment.d"
 mkdir -p "$config_dir"
