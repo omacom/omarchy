@@ -10,7 +10,7 @@ sets=$({
   echo original
 } | sort -u)
 
-if [[ ${1:-} == --folders ]]; then
+if [[ ${1:-} == "--folders" ]]; then
   printf '%s\n' "$sets"
 else
   sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g' <<<"$sets"

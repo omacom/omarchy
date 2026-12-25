@@ -258,7 +258,7 @@ mkdir -p "$sets/papercraft" "$sets/drawn"
 mkdir "$sets/Solar-Pack"
 printf 'solar\n' >"$sets/Solar-Pack/preview.png"
 icons icons-set "Solar Pack"
-[[ $(icons icons-current --id) == Solar-Pack ]] || fail "icon selection lost the folder's case"
+[[ $(icons icons-current --id) == "Solar-Pack" ]] || fail "icon selection lost the folder's case"
 printf 'mine\n' >"$sets/papercraft/preview.png"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="{{ icon_main }}"/></svg>\n' >"$sets/drawn/mpv.svg.tpl"
 icons icons-set Papercraft

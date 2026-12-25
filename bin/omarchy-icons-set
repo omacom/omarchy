@@ -23,14 +23,14 @@ fi
 
 # Prefer an exact folder from the picker. Display names like "Paper Craft"
 # also need to resolve to their on-disk spelling, such as paper-craft.
-if [[ ${SET_NAME,,} == original ]]; then
+if [[ ${SET_NAME,,} == "original" ]]; then
   SET_NAME=original
 elif [[ ! -d $HOME/.config/omarchy/icons/$SET_NAME && ! -d $OMARCHY_PATH/icons/$SET_NAME ]]; then
   SET_NAME=${SET_NAME,,}
   while IFS= read -r folder; do
-    if [[ ${folder,,} == "${SET_NAME,,}" ]]; then
+    if [[ ${folder,,} == ${SET_NAME,,} ]]; then
       SET_NAME=$folder
-      [[ $folder == "${folder,,}" ]] && break
+      [[ $folder == ${folder,,} ]] && break
     fi
   done < <(omarchy-icons-list --folders)
 fi
