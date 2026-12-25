@@ -48,6 +48,20 @@ for (const body of ['<img src="file:///etc/passwd">', '<svg><image href="https:/
 // A bare URL is a link even beside formatting, but never inside the sender's own anchor.
 assert.equal(M.render('<b>Standup</b> https://example.com/x'), '<b>Standup</b> <a href="https://example.com/x">https://example.com/x</a>')
 assert.equal(M.render('<a href="https://example.com/">https://example.com/</a>'), '<a href="https://example.com/">https://example.com/</a>')
+// Anchors with query ampersands and bare URLs beside punctuation stay clickable.
+assert.equal(
+  M.render('<a href="https://example.com/search?q=omarchy&type=issues">Search</a>'),
+  '<a href="https://example.com/search?q=omarchy&amp;type=issues">Search</a>'
+)
+assert.equal(M.oneLine('<a href="https://example.com/search?q=omarchy&type=issues">Search</a>'), 'Search')
+assert.equal(
+  M.render('See (https://example.com/docs).'),
+  'See (<a href="https://example.com/docs">https://example.com/docs</a>).'
+)
+assert.equal(
+  M.render('Link <https://example.com/a?x=1&y=2>'),
+  'Link &lt;<a href="https://example.com/a?x=1&amp;y=2">https://example.com/a?x=1&amp;y=2</a>&gt;'
+)
 
 { // Escaped sender markup must not leak into collapsed or restored previews.
   const body = 'Thread in #support: &lt;b&gt;Sam&lt;/b&gt;&lt;br/&gt;the preview is readable &amp; compact'

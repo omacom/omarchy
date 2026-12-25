@@ -55,11 +55,12 @@ function unescapeAllowed(text) {
   out = out.replace(/&lt;br\s*\/?&gt;/gi, "<br/>")
   // Anchors keep only their href, and only when Security allows it: a click
   // goes straight to the desktop URL handler, and the sender writes the label.
-  // A refused link keeps its text and loses its click.
-  out = out.replace(/&lt;a\s+href=(?:&quot;|")([^"&]+)(?:&quot;|")[^&]*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
+  // A refused link keeps its text and loses its click. escapeAll() turns query
+  // ampersands into &amp;, so decode them before checking and re-escape on output.
+  out = out.replace(/&lt;a\s+href=(?:&quot;|")((?:[^"&]|&amp;)+)(?:&quot;|")(?:[^&]|&(?!(?:lt|gt);))*&gt;([\s\S]*?)&lt;\/a&gt;/gi,
                     function (whole, href, label) {
-                      var safe = Security.safeExternalUrl(href)
-                      return safe ? '<a href="' + safe + '">' + label + '</a>' : label
+                      var safe = Security.safeExternalUrl(href.replace(/&amp;/g, "&"))
+                      return safe ? '<a href="' + safe.replace(/&/g, "&amp;") + '">' + label + '</a>' : label
                     })
   return out
 }
@@ -85,9 +86,19 @@ function liftSource(body) {
 }
 
 function linkify(escaped) {
-  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
+  return escaped.replace(/(https?:\/\/[^\s<]+)/g, function(raw) {
+    var cut = raw.length
+    while (cut > 0) {
+      var tail = raw.slice(0, cut)
+      var ent = tail.match(/&(?:lt|gt|quot);$/i)
+      if (ent) { cut -= ent[0].length; continue }
+      if (/[.,;:!?)\]}'"]$/.test(tail)) { cut -= 1; continue }
+      break
+    }
+    var url = raw.slice(0, cut)
+    var trail = raw.slice(cut)
     var safe = Security.safeHttpUrl(decodeEntities(url))
-    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' : url
+    return safe ? '<a href="' + safe.replace(/&/g, '&amp;') + '">' + url + '</a>' + trail : raw
   })
 }
 
