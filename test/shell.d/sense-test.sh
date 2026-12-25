@@ -235,3 +235,16 @@ finally:
   stop.set(); listener.close()
 print('ok - stopping sense releases the watcher lock and socket reader')
 PY
+
+# The socket file above is still there; this reader replays focus events.
+cat >"$sense_bin/socat" <<'SH'
+#!/bin/bash
+printf 'activewindow>>ghostty,shell\nactivewindow>>,\nactivewindow>>code,editor\n'
+SH
+: >"$sense_state/events.tsv"
+touch "$sense_state/enabled"
+env HOME="$sense_home" OMARCHY_SENSE_STATE_DIR="$sense_state" XDG_RUNTIME_DIR="$sense_home/run" \
+  HYPRLAND_INSTANCE_SIGNATURE=test-session PATH="$sense_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-sense" watch
+[[ $(cut -f2 "$sense_state/events.tsv" | tr '\n' ' ') == "ghostty __away__ code __away__ " ]] ||
+  fail "an empty focus ends the open stretch" "$(<"$sense_state/events.tsv")"
+pass "an empty focus ends the open stretch"

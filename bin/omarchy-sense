@@ -542,7 +542,8 @@ watch_events() {
         class=${class%%,*}
         if [[ $class != $last_class ]]; then
           last_class=$class
-          record_event "$class"
+          # No focused window, as on an empty workspace, ends the stretch too.
+          record_event "${class:-__away__}"
           guardian_guard >/dev/null 2>&1 || true
         fi
         ;;
