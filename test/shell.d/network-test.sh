@@ -334,6 +334,49 @@ assertDeepEqual(
 
 assertEqual(network.headerDetail({ type: 'wifi', freq: '5745' }), '', 'network keeps wifi band state out of the hero')
 assertEqual(network.headerDetail({ type: 'ethernet', speed: '100' }), '100mbit', 'network keeps ethernet speed in the hero')
+
+const missingCard = JSON.stringify({ checks: [{ id: 'wifi', result: 'fail', reason: 'no-interface' }] })
+assertEqual(network.parseWifiRollcallMissing(missingCard), true, 'network recognizes a missing Wi-Fi interface')
+for (const [result, detail] of [
+  ['fail', 'NetworkManager did not answer (iwlwifi)'],
+  ['fail', 'NetworkManager does not see the Wi-Fi adapter (iwlwifi)'],
+  ['skip', 'no Wi-Fi hardware found'],
+  ['skip', 'turned off'],
+  ['pass', 'on, not connected (iwlwifi)']
+]) {
+  const report = JSON.stringify({ checks: [{ id: 'wifi', result, detail }] })
+  assertEqual(network.parseWifiRollcallMissing(report), false, 'network keeps disconnected state for ' + detail)
+}
+assertEqual(network.parseWifiRollcallMissing(''), false, 'network treats empty rollcall output as not missing')
+assertEqual(network.parseWifiRollcallMissing('{not json'), false, 'network tolerates malformed rollcall JSON')
+
+const checkHardwareHelper = panelSource.match(/function checkWifiHardware\(\) \{[\s\S]*?\n {2}\}/)
+const finishHardwareHelper = panelSource.match(/function finishWifiHardwareCheck\(raw\) \{[\s\S]*?\n {2}\}/)
+assert(checkHardwareHelper && finishHardwareHelper, 'network has Wi-Fi hardware check helpers')
+const Model = network
+let needsWifiHardwareCheck = false
+let wifiHardwareMissing = false
+let wifiHardwareGeneration = 0
+let wifiHardwareRequest = -1
+const wifiHardwareProc = { running: false }
+eval(checkHardwareHelper[0] + '\n' + finishHardwareHelper[0])
+
+checkWifiHardware()
+assert(!wifiHardwareProc.running, 'network skips rollcall when a Wi-Fi device or wired link is present')
+needsWifiHardwareCheck = true
+checkWifiHardware()
+assert(wifiHardwareProc.running && wifiHardwareRequest === 0, 'network starts rollcall when disconnected without a Wi-Fi device')
+
+// A link came up and went down again while the first check was in flight.
+wifiHardwareGeneration++
+finishWifiHardwareCheck(missingCard)
+assert(!wifiHardwareMissing, 'network discards stale rollcall responses after state changes')
+wifiHardwareProc.running = false
+checkWifiHardware()
+finishWifiHardwareCheck(missingCard)
+assert(wifiHardwareMissing, 'network marks a missing card after a fresh check')
+finishWifiHardwareCheck(JSON.stringify({ checks: [{ id: 'wifi', result: 'skip' }] }))
+assert(!wifiHardwareMissing, 'network clears a missing card when rollcall skips')
 JS
 
 tmpdir=$(mktemp -d)

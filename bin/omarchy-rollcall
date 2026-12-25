@@ -39,7 +39,7 @@ declare -A SUMMARY=(
   [services]="No system service has failed"
 )
 
-PASS=0 FAIL=1 SKIP=77
+PASS=0 FAIL=1 WIFI_MISSING=2 SKIP=77
 
 # HDMI, DisplayPort and S/PDIF audio need something plugged in at the far end
 # and say nothing about the machine's own speakers or microphone. HDA names its
@@ -158,10 +158,10 @@ check_wifi() {
     mapfile -t cards < <(pci_devices 0x0280)
     if (( ${#cards[@]} )); then
       echo "Wi-Fi card $(describe_pci "${cards[0]}") has no wireless interface"
-      return $FAIL
+      return $WIFI_MISSING
     elif laptop; then
       echo "the laptop reports no Wi-Fi adapter"
-      return $FAIL
+      return $WIFI_MISSING
     else
       echo "no Wi-Fi hardware found"
       return $SKIP
@@ -860,17 +860,22 @@ render_text() {
 }
 
 run_checks() {
-  local check detail status result
+  local check detail status result reason
   for check in "${CHECKS[@]}"; do
     [[ " ${selected[*]} " == *" $check "* ]] || continue
     detail=$("check_${check//-/_}")
     status=$?
+    reason=""
+    if [[ $check == "wifi" ]] && (( status == WIFI_MISSING )); then
+      reason=no-interface
+    fi
     case $status in
       "$PASS") result=pass ;;
       "$SKIP") result=skip ;;
       *) result=fail ;;
     esac
-    jq -nc --arg id "$check" --arg result "$result" --arg detail "$detail" '{id: $id, result: $result, detail: $detail}'
+    jq -nc --arg id "$check" --arg result "$result" --arg detail "$detail" --arg reason "$reason" '
+      {id: $id, result: $result, detail: $detail} + (if $reason != "" then {reason: $reason} else {} end)'
   done
 }
 

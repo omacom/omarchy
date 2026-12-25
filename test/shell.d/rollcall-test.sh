@@ -169,6 +169,7 @@ expect "an unmanaged second interface does not hide an unavailable one" "fail: N
   "$(NM_WIFI='wifi:unmanaged\nwifi:unavailable\n' outcome wifi)"
 expect "Wi-Fi turned off in NetworkManager is skipped" "skip: turned off in NetworkManager" "$(NM_RADIOS=disabled:enabled NM_WIFI='wifi:unavailable\n' outcome wifi)"
 expect "a NetworkManager that does not answer fails" "fail: NetworkManager did not answer (iwlwifi)" "$(NM_STATUS=124 outcome wifi)"
+expect "a timeout does not mean the adapter is missing" "none" "$(NM_STATUS=124 rollcall wifi | jq -r '.checks[0].reason // "none"')"
 expect "no NetworkManager at all is skipped" "skip: NetworkManager is not running" "$(NM_STATUS=8 outcome wifi)"
 
 mkdir -p "$fake/sys/class/rfkill/rfkill0"
@@ -180,6 +181,7 @@ expect "Wi-Fi the user turned off is skipped, not failed" "skip: turned off" "$(
 new_root
 make_laptop
 expect "a laptop with no Wi-Fi at all fails" "fail: the laptop reports no Wi-Fi adapter" "$(outcome wifi)"
+expect "a laptop without Wi-Fi reports the missing interface" "no-interface" "$(rollcall wifi | jq -r '.checks[0].reason // "none"')"
 expect "a laptop with no Bluetooth at all fails" "fail: the laptop reports no Bluetooth controller" "$(outcome bluetooth)"
 mkdir -p "$fake/sys/class/rfkill/rfkill0"
 printf 'wlan\n' >"$fake/sys/class/rfkill/rfkill0/type"
@@ -190,6 +192,7 @@ expect "a hardware switch that keeps the interface from appearing is a skip" "sk
 new_root
 pci 0000:00:14.3 0x028000 8086:a840
 expect "a Wi-Fi card on the bus with no driver fails rather than skipping" "fail: Wi-Fi card 8086:a840 (no driver) has no wireless interface" "$(outcome wifi)"
+expect "a driverless card reports the missing interface" "no-interface" "$(rollcall wifi | jq -r '.checks[0].reason // "none"')"
 new_root
 pci 0000:01:00.0 0x028000 17cb:1107 ath12k_pci
 expect "a bound Wi-Fi driver whose firmware never loaded fails" "fail: Wi-Fi card 17cb:1107 (ath12k_pci) has no wireless interface" "$(outcome wifi)"
