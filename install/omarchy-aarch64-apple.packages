@@ -19,8 +19,3 @@ libva-v4l2_request-avd
 
 # Widevine for DRM streaming.
 widevine
-
-# Screen recording: gpu-screen-recorder finds no display device to capture on
-# Apple Silicon, whose display and GPU are separate DRM devices, so recording
-# falls back to wf-recorder (omarchy-capture-screenrecording).
-wf-recorder
