@@ -840,6 +840,12 @@ jq -e '.theme.iconTheme == "Adwaita" and .theme.font.family == "Inter"' "$qt_hom
   fail "qt sync changes only the icon theme in the user's config, to Adwaita"
 pass "qt sync changes only the icon theme in the user's config, to Adwaita"
 
+: >"$qt_home/dotfiles/qtengine.json"
+HOME="$qt_home" XDG_CONFIG_HOME="$qt_home/.config" "$ROOT/bin/omarchy-theme-set-qt"
+[[ $(jq -r '.theme.iconTheme' "$qt_home/dotfiles/qtengine.json") == "Adwaita" ]] ||
+  fail "an empty Qt config got no icon theme"
+pass "an empty Qt config gets the icon theme"
+
 cat >"$FAKE_BIN/omarchy-cmd-present" <<'EOF'
 #!/bin/bash
 [[ $1 == "code" ]]
