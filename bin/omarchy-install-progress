@@ -143,9 +143,9 @@ class Toast:
 
     # The shell leaves a card up when its sender withdraws it, so it's asked to
     # dismiss this one.
-    def close(self, title: str) -> None:
-        if self.id:
-            subprocess.run(["omarchy-notification-dismiss", title])
+    def close(self) -> None:
+        if self.id and self.server and notification_server() == self.server:
+            subprocess.run(["omarchy-shell", "-q", "notifications", "dismissId", self.id])
 
 
 def state_dir() -> str:
@@ -251,7 +251,7 @@ def main() -> int:
     toast = Toast()
 
     def cancel(*_) -> None:
-        toast.close(title)
+        toast.close()
         sys.exit(130)
 
     signal.signal(signal.SIGTERM, cancel)
@@ -275,7 +275,7 @@ def main() -> int:
     if status == 0:
         os.remove(log_path)
         if quiet:
-            toast.close(title)
+            toast.close()
             return 0
         size = packages.size()
         body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
