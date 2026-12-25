@@ -230,6 +230,7 @@
   "install.diskSize": "Menggunakan %1 %2 pada pemacu anda",
   "install.downloading": "Memuat turun",
   "install.downloadingSize": "Memuat turun %1 %2",
+  "install.downloadingSpeed": "Memuat turun %1 %2 pada %3 MB/s",
   "install.failed": "%1 gagal dipasang",
   "install.log": "Lihat log",
   "install.ready": "%1 sudah sedia",

@@ -230,6 +230,7 @@
   "install.diskSize": "在磁碟上佔用 %1 %2",
   "install.downloading": "下載中",
   "install.downloadingSize": "正在下載 %1 %2",
+  "install.downloadingSpeed": "正在以 %3 MB/s 下載 %1 %2",
   "install.failed": "%1 安裝失敗",
   "install.log": "查看記錄檔",
   "install.ready": "%1 已就緒",

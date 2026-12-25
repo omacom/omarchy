@@ -235,6 +235,7 @@
   "install.diskSize": "يشغل %1 %2 على القرص",
   "install.downloading": "جارٍ التنزيل",
   "install.downloadingSize": "جارٍ تنزيل %1 %2",
+  "install.downloadingSpeed": "جارٍ تنزيل %1 %2 بسرعة %3 MB/s",
   "install.failed": "فشل تثبيت %1",
   "install.log": "عرض السجل",
   "install.ready": "%1 جاهز",

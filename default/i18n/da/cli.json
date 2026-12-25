@@ -231,6 +231,7 @@
   "install.diskSize": "Fylder %1 %2 på dit drev",
   "install.downloading": "Henter",
   "install.downloadingSize": "Henter %1 %2",
+  "install.downloadingSpeed": "Henter %1 %2 med %3 MB/s",
   "install.failed": "%1 blev ikke installeret",
   "install.log": "Vis log",
   "install.ready": "%1 er klar",

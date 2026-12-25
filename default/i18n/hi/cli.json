@@ -231,6 +231,7 @@
   "install.diskSize": "आपकी ड्राइव पर %1 %2 जगह लेगा",
   "install.downloading": "डाउनलोड हो रहा है",
   "install.downloadingSize": "%1 %2 डाउनलोड हो रहा है",
+  "install.downloadingSpeed": "%1 %2 %3 MB/s पर डाउनलोड हो रहा है",
   "install.failed": "%1 इंस्टॉल नहीं हुआ",
   "install.log": "लॉग देखें",
   "install.ready": "%1 तैयार है",

@@ -231,6 +231,7 @@
   "install.diskSize": "Tar %1 %2 på disken",
   "install.downloading": "Laster ned",
   "install.downloadingSize": "Laster ned %1 %2",
+  "install.downloadingSpeed": "Laster ned %1 %2 med %3 MB/s",
   "install.failed": "%1 ble ikke installert",
   "install.log": "Vis logg",
   "install.ready": "%1 er klar",

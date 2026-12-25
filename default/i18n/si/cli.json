@@ -231,6 +231,7 @@
   "install.diskSize": "ඔබේ ඩ්‍රයිව් එකේ %1 %2 ක් ගනී",
   "install.downloading": "බාගත කරමින්",
   "install.downloadingSize": "%1 %2 බාගත කරමින්",
+  "install.downloadingSpeed": "%3 MB/s වේගයෙන් %1 %2 බාගත කරමින්",
   "install.failed": "%1 ස්ථාපනය වුණේ නැහැ",
   "install.log": "ලොගය බලන්න",
   "install.ready": "%1 සුදානම්",

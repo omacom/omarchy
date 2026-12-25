@@ -230,6 +230,7 @@
   "install.diskSize": "ใช้พื้นที่ไดรฟ์ %1 %2",
   "install.downloading": "กำลังดาวน์โหลด",
   "install.downloadingSize": "กำลังดาวน์โหลด %1 %2",
+  "install.downloadingSpeed": "กำลังดาวน์โหลด %1 %2 ที่ %3 MB/s",
   "install.failed": "%1 ติดตั้งไม่สำเร็จ",
   "install.log": "ดูบันทึก",
   "install.ready": "%1 พร้อมใช้งาน",

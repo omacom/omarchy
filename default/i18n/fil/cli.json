@@ -231,6 +231,7 @@
   "install.diskSize": "Gumagamit ng %1 %2 sa drive mo",
   "install.downloading": "Dina-download",
   "install.downloadingSize": "Dina-download ang %1 %2",
+  "install.downloadingSpeed": "Dina-download ang %1 %2 sa %3 MB/s",
   "install.failed": "Hindi na-install ang %1",
   "install.log": "Tingnan ang log",
   "install.ready": "Handa na ang %1",

@@ -232,6 +232,7 @@
   "install.diskSize": "Occupa %1 %2 sul disco",
   "install.downloading": "Scaricamento",
   "install.downloadingSize": "Scaricamento %1 %2",
+  "install.downloadingSpeed": "Scaricamento %1 %2 a %3 MB/s",
   "install.failed": "Installazione di %1 non riuscita",
   "install.log": "Visualizza log",
   "install.ready": "%1 è pronto",

@@ -231,6 +231,7 @@
   "install.diskSize": "Võtab kettal %1 %2",
   "install.downloading": "Allalaadimine",
   "install.downloadingSize": "Laadin alla %1 %2",
+  "install.downloadingSpeed": "Laadin alla %1 %2 kiirusega %3 MB/s",
   "install.failed": "%1 paigaldamine ebaõnnestus",
   "install.log": "Vaata logi",
   "install.ready": "%1 on valmis",

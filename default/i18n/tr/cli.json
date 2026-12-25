@@ -231,6 +231,7 @@
   "install.diskSize": "Diskte %1 %2 yer kaplıyor",
   "install.downloading": "İndiriliyor",
   "install.downloadingSize": "%1 %2 indiriliyor",
+  "install.downloadingSpeed": "%1 %2, %3 MB/s hızla indiriliyor",
   "install.failed": "%1 kurulamadı",
   "install.log": "Günlüğü görüntüle",
   "install.ready": "%1 hazır",
