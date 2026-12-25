@@ -11,7 +11,8 @@ function fingerprintConfiguredFromPamConfig(raw) {
   for (var i = 0; i < lines.length; i++) {
     var line = lines[i].replace(/^\s+|\s+$/g, "")
     if (!line || line.charAt(0) === "#") continue
-    if (!line.match(/^auth\s+/)) continue
+    // A leading "-" only tells PAM to skip the line when the module is missing.
+    if (!line.match(/^-?auth\s+/)) continue
     if (line.indexOf("pam_fprintd.so") !== -1) return true
   }
   return false

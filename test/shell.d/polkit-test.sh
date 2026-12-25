@@ -126,6 +126,13 @@ auth required pam_unix.so
   'polkit detects fingerprint even behind a clamshell gate'
 )
 assert(
+  polkit.fingerprintConfiguredFromPamConfig(`
+-auth sufficient pam_fprintd.so
+auth include system-auth
+`),
+  'polkit detects fingerprint on an optional PAM line'
+)
+assert(
   !polkit.fingerprintConfiguredFromPamConfig(`
 account include system-auth
 auth include system-auth
