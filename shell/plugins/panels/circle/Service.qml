@@ -139,7 +139,7 @@ Item {
   }
 
   function serviceState(pluginId) {
-    return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: "off", peers: [] })
+    return root.serviceStates[pluginId] || ({ enabled: false, active: false, busy: false, error: false, summary: I18n.t("circle.off"), peers: [] })
   }
 
   function refreshStatus() {
@@ -461,8 +461,9 @@ Item {
       var slug = m ? m[1] : root.addTarget
       root.addTarget = ""
       root.addError = ""
-      root.addPhase = "idle"
+      // The panel moves the cursor to it as the picker closes.
       root.justAddedSlug = slug
+      root.addPhase = "idle"
       clearFlashTimer.restart()
       root.refresh(true)
     }

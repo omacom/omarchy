@@ -46,7 +46,7 @@ else
   TS_JSON=""
 fi
 
-mapfile -t SLUGS < <(jq -r '.peers // {} | to_entries[] | select((.value.removed // false) != true) | .key' "$CIRCLE_CONFIG" | sort)
+mapfile -t SLUGS < <(jq -r '.peers // {} | keys[]' "$CIRCLE_CONFIG" | sort)
 
 PROBE_DIR=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/status.XXXXXX")
 trap 'rm -rf -- "$PROBE_DIR"' EXIT
@@ -61,7 +61,8 @@ probe_peer_ssh() {
   fi
 
   start_ns=$(date +%s%N)
-  if ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=4 "$slug" true >/dev/null 2>"$err_file"; then
+  # An open connection would hide a changed key or lost access.
+  if ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=4 -o ControlPath=none "$slug" true >/dev/null 2>"$err_file"; then
     end_ns=$(date +%s%N)
     ms=$(( (end_ns - start_ns) / 1000000 ))
     printf 'online\t%d\n' "$ms" >"$out_file"

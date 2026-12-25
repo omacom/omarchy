@@ -13,12 +13,6 @@ function cleanDnsName(dns) {
   return String(dns || "").trim().replace(/\.+$/, "")
 }
 
-function shortDnsName(dns) {
-  var clean = cleanDnsName(dns)
-  if (clean === "") return ""
-  return clean.split(".")[0].toLowerCase()
-}
-
 function firstIPv4(ips) {
   if (!(ips instanceof Array)) return ""
   for (var i = 0; i < ips.length; i++) {
@@ -80,7 +74,7 @@ function buildPeers(statusData, serviceStates) {
   var out = []
   for (var j = 0; j < rawPeers.length; j++) {
     var p = rawPeers[j]
-    if (!p || !p.name || p.removed === true) continue
+    if (!p || !p.name) continue
     var name = String(p.name)
     var svcInfo = servicePeerInfo[name] || null
     var state = String(p.state || "configured")
@@ -113,30 +107,24 @@ function buildPeers(statusData, serviceStates) {
 // Filter pre-discovered candidates (Tailscale + Avahi .local) against existing Circle peers.
 function filterDiscoveredCandidates(discovered, existingPeers) {
   if (!(discovered instanceof Array)) return []
-  var existingNames = {}
   var existingAddrs = {}
   if (existingPeers instanceof Array) {
     for (var i = 0; i < existingPeers.length; i++) {
       var ep = existingPeers[i]
       if (!ep) continue
-      if (ep.name) existingNames[String(ep.name).toLowerCase()] = true
       if (ep.address) existingAddrs[String(ep.address).toLowerCase()] = true
       if (ep.lanHost) existingAddrs[String(ep.lanHost).toLowerCase()] = true
       if (ep.tailscaleIp) existingAddrs[String(ep.tailscaleIp).toLowerCase()] = true
-      if (ep.tailscaleDns) {
-        existingAddrs[cleanDnsName(ep.tailscaleDns).toLowerCase()] = true
-        existingNames[shortDnsName(ep.tailscaleDns)] = true
-      }
+      if (ep.tailscaleDns) existingAddrs[cleanDnsName(ep.tailscaleDns).toLowerCase()] = true
     }
   }
   var out = []
   for (var j = 0; j < discovered.length; j++) {
     var c = discovered[j]
     if (!c || !c.name || !c.target) continue
-    var nm = String(c.name).toLowerCase()
     var ip = String(c.ip || "").toLowerCase()
     var tgt = String(c.target).toLowerCase()
-    if (existingNames[nm] || (ip && existingAddrs[ip]) || existingAddrs[tgt]) continue
+    if ((ip && existingAddrs[ip]) || existingAddrs[tgt]) continue
     out.push({
       name: String(c.name),
       hostName: String(c.hostName || c.name),
@@ -234,7 +222,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseJsonSafe: parseJsonSafe,
     cleanDnsName: cleanDnsName,
-    shortDnsName: shortDnsName,
     firstIPv4: firstIPv4,
     peerAddress: peerAddress,
     buildPeers: buildPeers,
