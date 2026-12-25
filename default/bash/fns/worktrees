@@ -29,7 +29,9 @@ gd() {
     # Protect against accidentally nuking a non-worktree directory
     if [[ $root != "$worktree" ]]; then
       branch=$(git branch --show-current 2>/dev/null)
-      if [[ -n $branch && ${branch//\//-} != "${worktree#*--}" ]]; then
+      # A renamed branch is still this worktree's own, so its old name must exist to count as another
+      if [[ -n $branch && ${branch//\//-} != "${worktree#*--}" ]] &&
+        git for-each-ref --format='%(refname:lstrip=2)' refs/heads | tr / - | grep -Fxq -- "${worktree#*--}"; then
         echo "Error: this worktree was made for ${worktree#*--}, but $branch is checked out. Switch back first."
         return 1
       fi

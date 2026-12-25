@@ -83,7 +83,14 @@ pass "gd on detached HEAD removes worktree without deleting an unrelated branch"
   fi
   [[ $PWD == "$work/repo--topic" ]] || exit 1
   git show-ref --verify --quiet refs/heads/unmerged || exit 1
-  git show-ref --verify --quiet refs/heads/topic
+  git show-ref --verify --quiet refs/heads/topic || exit 1
+
+  # Its own branch under a new name is still removed
+  git switch -q topic
+  git branch -m renamed
+  gd >/dev/null 2>&1 || exit 1
+  [[ ! -d "$work/repo--topic" ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/renamed
 ) || fail "gd refuses to delete a branch the worktree was not made for"
 pass "gd refuses to delete a branch the worktree was not made for"
 
