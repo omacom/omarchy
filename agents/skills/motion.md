@@ -24,6 +24,7 @@ Every animation needs a reason: it shows where something came from or went, it c
 - Whatever leaves goes faster than it came, about two thirds of the time: panels open in 180ms and close in 120ms, notifications arrive in 250ms and leave in 200ms.
 - Text fading out under something fading in takes half the time of the fade in, or the two texts show at once.
 - Press feedback is 160ms.
+- Motion that keeps pace with a clock, like a notification's countdown gliding between its ticks, runs at the clock's rate instead: it lasts one tick, linear, and stops when the clock does.
 
 ## Patterns already in the shell
 
