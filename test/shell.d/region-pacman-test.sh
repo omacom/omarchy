@@ -150,6 +150,54 @@ cmp "$ROOT/default/pacman/pacman-stable.conf" "$TARGET_ROOT/etc/pacman.conf"
 cmp "$ROOT/default/pacman/mirrorlist-stable" "$TARGET_ROOT/etc/pacman.d/mirrorlist"
 pass "users can opt out of regional repository defaults"
 
+# Active IgnorePkg and IgnoreGroup holds in [options] survive channel switches
+# and pacman refreshes without carrying over comments, blanks, or other sections.
+cat <<'EOF' > "$TARGET_ROOT/etc/pacman.conf"
+[options]
+Color
+#IgnorePkg = commented-out
+IgnorePkg =
+  IgnorePkg = linux-aurora aura uboot-aurora
+IgnorePkg = omarchy-mac
+IgnoreGroup = pinned-group
+
+[omarchy]
+Server = https://pkgs.omarchy.org/edge/$arch
+IgnorePkg = not-in-options
+EOF
+
+mkdir -p "$scratch/rendered-holds"
+REGION_TEST_PLATFORM=aarch64-apple "$ROOT/bin/omarchy-apply-pacman" --render edge "$scratch/rendered-holds" "$TARGET_ROOT"
+[[ $(LC_ALL=C pacman-conf --config "$scratch/rendered-holds/pacman.conf" IgnorePkg) == $'linux-aurora\naura\nuboot-aurora\nomarchy-mac' ]] ||
+  fail "render preserves active [options] IgnorePkg holds only"
+[[ $(LC_ALL=C pacman-conf --config "$scratch/rendered-holds/pacman.conf" IgnoreGroup) == "pinned-group" ]] ||
+  fail "render preserves active [options] IgnoreGroup holds"
+
+REGION_TEST_PLATFORM=aarch64-apple apply edge
+cp "$TARGET_ROOT/etc/pacman.conf" "$scratch/holds-once.conf"
+REGION_TEST_PLATFORM=aarch64-apple apply edge
+cmp "$scratch/holds-once.conf" "$TARGET_ROOT/etc/pacman.conf"
+[[ $(LC_ALL=C pacman-conf --config "$TARGET_ROOT/etc/pacman.conf" IgnorePkg) == $'linux-aurora\naura\nuboot-aurora\nomarchy-mac' ]] ||
+  fail "apply preserves IgnorePkg holds idempotently"
+[[ $(LC_ALL=C pacman-conf --config "$TARGET_ROOT/etc/pacman.conf" IgnoreGroup) == "pinned-group" ]] ||
+  fail "apply preserves IgnoreGroup holds idempotently"
+if (( EUID != 0 )); then
+  chmod 000 "$TARGET_ROOT/etc/pacman.conf"
+  if "$ROOT/bin/omarchy-apply-pacman" --render edge "$scratch/rendered-holds" "$TARGET_ROOT" > "$scratch/error" 2>&1; then
+    chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+    fail "render must refuse an unreadable existing pacman.conf"
+  fi
+  if apply edge > "$scratch/error" 2>&1; then
+    chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+    fail "apply must refuse an unreadable existing pacman.conf"
+  fi
+  chmod 644 "$TARGET_ROOT/etc/pacman.conf"
+  cmp "$scratch/holds-once.conf" "$TARGET_ROOT/etc/pacman.conf"
+fi
+rm -f "$TARGET_ROOT/etc/pacman.conf"
+apply stable
+pass "refresh and render preserve active IgnorePkg and IgnoreGroup holds idempotently"
+
 # The shipped China profile is repository defaults only. Language, locale, and
 # input methods follow the installer's language choice, not the region.
 python3 - <<'PY'
