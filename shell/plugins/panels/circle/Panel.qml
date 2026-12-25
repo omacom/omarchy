@@ -102,7 +102,7 @@ Panel {
     root.close()
   }
 
-  // The first section is where the cursor starts.
+  // Where the cursor starts once a key moves it.
   function resetCursor() {
     cursorActive = false
     focusSection = circle.peers.length > 0 ? "peers" : "addTrigger"
@@ -222,7 +222,7 @@ Panel {
     onPeersChanged: {
       focusAdded()
       root.peerIndex = Math.max(0, Math.min(root.peerIndex, peers.length - 1))
-      if (peers.length === 0 && root.focusSection === "peers") root.focusSection = "addTrigger"
+      if (!root.isAddOpen && (!root.cursorActive || peers.length === 0)) root.resetCursor()
     }
     onTerminalOpened: root.close()
     onAddPhaseChanged: {
