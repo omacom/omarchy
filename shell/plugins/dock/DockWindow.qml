@@ -74,7 +74,10 @@ PanelWindow {
   readonly property bool autohide: !!dock && (dock.visibility === "hidden" || fullscreenMode === 1 || (dock.visibility === "first-app" && occupied))
   property bool revealed: false
   readonly property bool menuOpen: menuItem !== null || settingsMenu
-  readonly property bool tucked: autohide && !(revealed || menuOpen || dragging || movingDock || holdOpen || insertIndex >= 0)
+  property var hoveredItem: null
+  property Item hoveredSlot: null
+  property bool hoverTipHovered: false
+  readonly property bool tucked: autohide && !(revealed || menuOpen || hoverTipHovered || dragging || movingDock || holdOpen || insertIndex >= 0)
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
@@ -87,9 +90,20 @@ PanelWindow {
   readonly property int topInset: position === "top" ? gap : 0
   // An app that is starting pulses down to this.
   readonly property real pulseOpacity: 0.7
-  // Room inward of the dock for its menus: the tallest, the apps button's,
-  // has five rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  // Hover window picker sizing: room for header, up to six window rows, and
+  // the overflow line, without clipping at any edge or font scale.
+  readonly property int hoverTipMaxRows: 6
+  readonly property int hoverTipRowHeight: Math.max(Style.space(24), Style.font.bodySmall + Style.spacing.lg)
+  readonly property int hoverTipMaxWidth: Style.space(340)
+  readonly property int hoverTipMaxHeight: hoverTipRowHeight * (hoverTipMaxRows + 2)
+    + Style.spacing.xxs * (hoverTipMaxRows + 3)
+    + Style.spacing.lg * 2
+    + Style.normalBorderWidth * 2
+    + gap * 2
+  // Room inward of the dock for its menus (up to five rows) and the hover
+  // window picker.
+  readonly property int menuRoom: Style.spacing.popupRowHeight * 5 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  readonly property int popupRoom: Math.max(menuRoom, hoverTipMaxHeight)
   // A submenu opens beside the menu, which a vertical dock needs the width for.
   // It is as wide as the widest choice any of the submenus holds, so none is
   // clipped by the window, and the window does not resize as one opens.
@@ -235,19 +249,32 @@ PanelWindow {
   onWorkspaceIdChanged: if (dock) dock.readMode(workspaceId)
   onShownChanged: {
     if (shown) return
+    clearHoverNow()
     closeMenu()
     endMove()
     window.revealed = false
   }
+  onDraggingChanged: if (dragging) clearHoverNow()
+  onMovingDockChanged: if (movingDock) clearHoverNow()
   Component.onCompleted: if (dock) dock.readMode(workspaceId)
 
+  function clearHoverNow() {
+    hoverClearTimer.stop()
+    window.hoverTipHovered = false
+    window.hoveredItem = null
+    window.hoveredSlot = null
+    if (window.autohide) hideTimer.restart()
+  }
+
   function openMenu(item, slot) {
+    clearHoverNow()
     window.settingsMenu = false
     window.menuItem = item
     window.menuSlot = slot
   }
 
   function openSettingsMenu(slot) {
+    clearHoverNow()
     window.menuItem = null
     window.openSubmenu = ""
     window.settingsMenu = true
@@ -344,7 +371,7 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
+  implicitWidth: window.vertical ? window.gap + window.slotSize + Math.max(window.popupRoom + window.submenuRoom, window.hoverTipMaxWidth + window.gap * 2) : 0
   implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
   mask: Region {
@@ -353,6 +380,7 @@ PanelWindow {
     Region { item: window.shown && window.autohide ? edgeTrigger : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
+    Region { item: hoverTip.visible ? hoverTip : null }
   }
 
   onAutohideChanged: window.revealed = false
@@ -362,7 +390,21 @@ PanelWindow {
     // Long enough to cross a gap between the edge and the icons, no longer.
     interval: 150
     onTriggered: {
-      if (!bodyHover.hovered && !edgeHover.hovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+      if (!bodyHover.hovered && !edgeHover.hovered && !window.hoverTipHovered && !window.menuOpen && !window.dragging && !window.movingDock && !window.holdOpen) window.revealed = false
+    }
+  }
+
+  // Grace period so the pointer can cross the small gap from an app slot into
+  // the hover window picker without dismissing it.
+  Timer {
+    id: hoverClearTimer
+    interval: 220
+    repeat: false
+    onTriggered: {
+      if (!window.hoverTipHovered && !(window.hoveredSlot && window.hoveredSlot.hovered)) {
+        window.hoveredItem = null
+        window.hoveredSlot = null
+      }
     }
   }
 
@@ -583,6 +625,8 @@ PanelWindow {
     property point pressPoint
     property bool dragged: false
 
+    onHoveredChanged: if (hovered) window.clearHoverNow()
+
     mouse.cursorShape: window.movingDock ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
     // Where the pointer is on the screen, which the dock's edge is chosen by.
@@ -648,6 +692,7 @@ PanelWindow {
         window.openSettingsMenu(appsSlot)
         return
       }
+      window.clearHoverNow()
       window.closeMenu()
       if (window.dock) window.dock.openApps()
     }
@@ -702,6 +747,24 @@ PanelWindow {
     property point pressPoint
     property bool dragged: false
     property real pulse: 1
+
+    onHoveredChanged: {
+      if (hovered) {
+        hoverClearTimer.stop()
+        window.hoveredItem = appSlot.modelData
+        window.hoveredSlot = appSlot
+      } else if (window.hoveredSlot === appSlot) {
+        hoverClearTimer.restart()
+      }
+    }
+
+    onModelDataChanged: {
+      if (window.hoveredSlot === appSlot) window.hoveredItem = appSlot.modelData
+    }
+
+    Component.onDestruction: {
+      if (window.hoveredSlot === appSlot) window.clearHoverNow()
+    }
 
     // Slots between where the dragged app was and where it would land step
     // aside to make room; the dragged one follows the pointer.
@@ -1063,6 +1126,286 @@ PanelWindow {
             Util.execDetached("omarchy-dock background " + modelData[0])
             window.closeMenu()
           }
+        }
+      }
+    }
+  }
+
+  BorderSurface {
+    id: hoverTip
+
+    property int rowsRevision: 0
+
+    readonly property var item: window.hoveredItem
+    readonly property var entry: item && window.dock ? window.dock.entryFor(item) : null
+    readonly property string appName: {
+      if (entry) {
+        var name = window.dock && window.dock.appLibrary ? window.dock.appLibrary.entryName(entry) : String(entry.name || "")
+        if (name) return name
+      }
+      if (!item) return ""
+      var windows = item.windows || []
+      for (var i = 0; i < windows.length; i++) {
+        var title = windows[i] && windows[i].toplevel ? String(windows[i].toplevel.title || "").trim() : ""
+        if (title) return title
+      }
+      return String(item.key || "")
+    }
+    readonly property var summary: {
+      var _lang = Commons.I18n.language
+      if (!item) return null
+      var rawWindows = item.windows || []
+      var list = []
+      for (var i = 0; i < rawWindows.length; i++) {
+        var w = rawWindows[i]
+        list.push({
+          address: w.address,
+          workspaceId: w.workspaceId,
+          workspaceName: w.workspaceName,
+          minimized: w.minimized,
+          focused: !!(w.toplevel && w.toplevel.activated),
+          title: w.toplevel ? String(w.toplevel.title || "") : ""
+        })
+      }
+      return DockModel.hoverSummary(appName, list, window.workspaceId, {
+        maxRows: window.hoverTipMaxRows,
+        tr: Commons.I18n.t,
+        formatNumber: Commons.I18n.formatNumber
+      })
+    }
+    readonly property real contentNaturalWidth: {
+      var _rev = hoverTip.rowsRevision
+      var _sum = hoverTip.summary
+      var widest = hoverTipHeader.naturalWidth
+      if (hoverTipOverflow.visible && hoverTipOverflow.naturalWidth > widest) widest = hoverTipOverflow.naturalWidth
+      for (var i = 0; i < hoverTipRepeater.count; i++) {
+        var row = hoverTipRepeater.itemAt(i)
+        if (row && row.naturalWidth > widest) widest = row.naturalWidth
+      }
+      return Math.ceil(widest)
+    }
+
+    visible: window.contentShown && !window.menuOpen && !window.dragging && !window.movingDock
+      && !!window.hoveredSlot && !!summary && summary.name.length > 0
+    width: Math.min(window.hoverTipMaxWidth, Math.max(Style.space(80), contentNaturalWidth + contentLeftInset + contentRightInset))
+    height: Math.ceil(hoverTipColumn.implicitHeight) + contentTopInset + contentBottomInset
+    x: {
+      var _bx = body.x
+      return window.popupX(window.hoveredSlot, hoverTip)
+    }
+    y: {
+      var _by = body.y
+      return window.popupY(window.hoveredSlot, hoverTip)
+    }
+    radius: Style.cornerRadius
+    color: Commons.Color.popups.background
+    borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
+    padding: Style.spacing.sm
+
+    HoverHandler {
+      id: hoverTipHandler
+      onHoveredChanged: {
+        window.hoverTipHovered = hovered
+        if (hovered) {
+          hoverClearTimer.stop()
+        } else {
+          hoverClearTimer.restart()
+          if (window.autohide) hideTimer.restart()
+        }
+      }
+    }
+
+    Column {
+      id: hoverTipColumn
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.leftMargin: hoverTip.contentLeftInset
+      anchors.rightMargin: hoverTip.contentRightInset
+      anchors.topMargin: hoverTip.contentTopInset
+      spacing: Style.spacing.xxs
+
+      Item {
+        id: hoverTipHeader
+        readonly property real naturalWidth: hoverTipTitle.implicitWidth
+          + (hoverTipCount.visible ? Style.spacing.lg + hoverTipCount.implicitWidth : 0)
+          + Style.spacing.md * 2
+        width: hoverTipColumn.width
+        height: Math.max(Style.space(22), Style.font.body + Style.spacing.sm)
+
+        Text {
+          id: hoverTipTitle
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.left: parent.left
+          anchors.leftMargin: Style.spacing.md
+          anchors.right: hoverTipCount.visible ? hoverTipCount.left : parent.right
+          anchors.rightMargin: hoverTipCount.visible ? Style.spacing.lg : Style.spacing.md
+          textFormat: Text.PlainText
+          text: hoverTip.summary ? hoverTip.summary.name : ""
+          elide: Text.ElideRight
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+          font.weight: Font.DemiBold
+        }
+
+        Text {
+          id: hoverTipCount
+          visible: !!hoverTip.summary && hoverTip.summary.total > 0
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.right: parent.right
+          anchors.rightMargin: Style.spacing.md
+          textFormat: Text.PlainText
+          text: hoverTip.summary && hoverTip.summary.total > 0
+            ? Commons.I18n.tn("dock.windowCount", hoverTip.summary.total).arg(Commons.I18n.formatNumber(hoverTip.summary.total))
+            : ""
+          color: Util.alpha(Commons.Color.popups.text, 0.65)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+      }
+
+      Item {
+        visible: !!hoverTip.summary && hoverTip.summary.rows.length > 0
+        width: hoverTipColumn.width
+        height: visible ? Style.spacing.xs + Style.spacing.hairline : 0
+
+        Rectangle {
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.leftMargin: Style.spacing.sm
+          anchors.rightMargin: Style.spacing.sm
+          anchors.verticalCenter: parent.verticalCenter
+          height: Style.spacing.hairline
+          color: Util.alpha(Commons.Color.popups.border, 0.5)
+        }
+      }
+
+      Repeater {
+        id: hoverTipRepeater
+        model: hoverTip.summary ? hoverTip.summary.rows : []
+        onItemAdded: hoverTip.rowsRevision++
+        onItemRemoved: hoverTip.rowsRevision++
+
+        delegate: Rectangle {
+          id: rowRect
+          required property var modelData
+
+          readonly property real naturalWidth: Style.spacing.md * 2
+            + statusDot.width
+            + rowContent.spacing
+            + wsText.implicitWidth
+            + (modelData.title.length > 0 ? rowContent.spacing * 2 + sepText.implicitWidth + titleText.implicitWidth : 0)
+
+          width: hoverTipColumn.width
+          height: window.hoverTipRowHeight
+          radius: Style.cornerRadius
+          color: rowMouse.containsMouse ? Util.alpha(Commons.Color.accent, 0.22) : "transparent"
+
+          Behavior on color { ColorAnimation { duration: Style.duration(90); easing.type: Easing.InOutQuad } }
+
+          Row {
+            id: rowContent
+            anchors.fill: parent
+            anchors.leftMargin: Style.spacing.md
+            anchors.rightMargin: Style.spacing.md
+            spacing: Style.spacing.md
+
+            Rectangle {
+              id: statusDot
+              anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(6)
+              height: width
+              radius: width / 2
+              color: rowRect.modelData.minimized ? "transparent"
+                : rowRect.modelData.here ? Commons.Color.accent
+                : Util.alpha(Commons.Color.popups.text, 0.45)
+              border.width: rowRect.modelData.minimized ? Math.max(1, Style.space(1.5)) : 0
+              border.color: rowRect.modelData.minimized ? Commons.Color.accent : "transparent"
+            }
+
+            Text {
+              id: wsText
+              readonly property real rowAvail: Math.max(0, rowContent.width - statusDot.width - rowContent.spacing)
+              readonly property real titleOverhead: rowRect.modelData.title.length > 0 ? sepText.implicitWidth + rowContent.spacing * 2 : 0
+              readonly property real minTitleShare: rowRect.modelData.title.length > 0
+                ? Math.min(titleText.implicitWidth, Math.max(0, Math.floor((rowAvail - titleOverhead) * 0.5)))
+                : 0
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.min(implicitWidth, Math.max(0, rowAvail - titleOverhead - minTitleShare))
+              textFormat: Text.PlainText
+              text: rowRect.modelData.workspace
+              elide: Text.ElideRight
+              color: rowRect.modelData.here || rowRect.modelData.minimized
+                ? Commons.Color.popups.text
+                : Util.alpha(Commons.Color.popups.text, 0.75)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+              font.weight: rowRect.modelData.focused ? Font.DemiBold : Font.Normal
+            }
+
+            Text {
+              id: sepText
+              visible: rowRect.modelData.title.length > 0 && titleText.width > 0
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: "·"
+              color: Util.alpha(Commons.Color.popups.text, 0.45)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Text {
+              id: titleText
+              visible: rowRect.modelData.title.length > 0
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, rowContent.width - statusDot.width - wsText.width - sepText.implicitWidth - rowContent.spacing * 3)
+              textFormat: Text.PlainText
+              text: rowRect.modelData.title
+              elide: Text.ElideRight
+              color: rowRect.modelData.here
+                ? Util.alpha(Commons.Color.popups.text, 0.85)
+                : Util.alpha(Commons.Color.popups.text, 0.65)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+          }
+
+          MouseArea {
+            id: rowMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+              if (window.dock && hoverTip.item) window.dock.activateWindow(hoverTip.item, rowRect.modelData.address)
+              window.clearHoverNow()
+            }
+          }
+        }
+      }
+
+      Item {
+        id: hoverTipOverflow
+        readonly property real naturalWidth: overflowText.implicitWidth + Style.spacing.md * 2
+        visible: !!hoverTip.summary && hoverTip.summary.overflow > 0
+        width: hoverTipColumn.width
+        height: visible ? Math.max(Style.space(18), Style.font.caption + Style.spacing.sm) : 0
+
+        Text {
+          id: overflowText
+          anchors.verticalCenter: parent.verticalCenter
+          anchors.left: parent.left
+          anchors.leftMargin: Style.spacing.md
+          anchors.right: parent.right
+          anchors.rightMargin: Style.spacing.md
+          textFormat: Text.PlainText
+          text: hoverTip.summary && hoverTip.summary.overflow > 0
+            ? Commons.I18n.t("dock.moreWindows").arg(Commons.I18n.formatNumber(hoverTip.summary.overflow))
+            : ""
+          elide: Text.ElideRight
+          color: Util.alpha(Commons.Color.popups.text, 0.6)
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
         }
       }
     }

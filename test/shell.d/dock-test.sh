@@ -154,6 +154,71 @@ assertEqual(dock.pickClickWindow('workspace', foot, 4), 2, 'a click on a workspa
 assertEqual(dock.pickClickWindow('workspace', foot, 3), 1, 'a click on a workspace app restores a minimized one rather than leaving for another workspace')
 assertEqual(dock.pickClickWindow('workspace', [foot[0], foot[2]], 3), -1, 'a click on a workspace app opens another when none is on this workspace')
 
+assertEqual(dock.workspaceLabel(2, ''), 'Workspace 2', 'workspaceLabel formats numbered workspaces')
+assertEqual(dock.workspaceLabel(2, '2'), 'Workspace 2', 'workspaceLabel omits a workspace name equal to its id')
+assertEqual(dock.workspaceLabel(2, 'Code'), 'Workspace 2 · Code', 'workspaceLabel includes a custom workspace name')
+assertEqual(dock.workspaceLabel(2, '2:Code'), 'Workspace 2 · Code', 'workspaceLabel strips a leading id-colon prefix from the workspace name')
+assertEqual(dock.workspaceLabel(2, '2 Design'), 'Workspace 2 · Design', 'workspaceLabel strips a leading id-space prefix from the workspace name')
+assertEqual(dock.workspaceLabel(2, '2: '), 'Workspace 2', 'workspaceLabel falls back when only the id prefix was present')
+assertEqual(dock.workspaceLabel(2, '20'), 'Workspace 2 · 20', 'workspaceLabel does not strip a numeric prefix that is a different number')
+assertEqual(dock.workspaceLabel(-98, 'special:scratchpad'), 'special:scratchpad', 'workspaceLabel keeps non-regular workspace names')
+assertEqual(dock.workspaceLabel(-1, ''), '', 'workspaceLabel returns empty for nameless non-regular workspaces')
+assertEqual(
+  dock.workspaceLabel(3, 'Docs', (key) => key === 'dock.workspaceNamed' ? '%2 (%1)' : 'WS %1', () => '۳'),
+  'Docs (۳)',
+  'workspaceLabel honors custom translator and number formatter callbacks'
+)
+
+assertEqual(dock.cleanWindowTitle('', 'Browser'), '', 'cleanWindowTitle handles empty titles')
+assertEqual(dock.cleanWindowTitle('Browser', 'browser'), '', 'cleanWindowTitle drops a title identical to the app name')
+assertEqual(dock.cleanWindowTitle('Release Notes - Browser', 'Browser'), 'Release Notes', 'cleanWindowTitle strips a trailing hyphen app suffix')
+assertEqual(dock.cleanWindowTitle('Settings — browser', 'Browser'), 'Settings', 'cleanWindowTitle strips a trailing em-dash app suffix case-insensitively')
+assertEqual(dock.cleanWindowTitle('Pull Requests – Browser', 'Browser'), 'Pull Requests', 'cleanWindowTitle strips a trailing en-dash app suffix')
+assertEqual(dock.cleanWindowTitle('Inbox | Browser', 'Browser'), 'Inbox', 'cleanWindowTitle strips a trailing pipe app suffix')
+assertEqual(dock.cleanWindowTitle('Release Notes', 'Browser'), 'Release Notes', 'cleanWindowTitle preserves titles without an app suffix')
+
+const hoverWindows = [
+  { address: '0x5', workspaceId: 5, workspaceName: '5', title: 'Backlog - Browser', minimized: false, focused: false },
+  { address: '0x2', workspaceId: 2, workspaceName: '2:Code', title: 'Pull Requests — Browser', minimized: false, focused: false },
+  { address: '0x9', workspaceId: -99, workspaceName: 'special:minimized', title: 'Archived - Browser', minimized: true, focused: false },
+  { address: '0x1b', workspaceId: 1, workspaceName: '1', title: 'Settings - Browser', minimized: false, focused: false },
+  { address: '0x1a', workspaceId: 1, workspaceName: '1', title: 'Browser', minimized: false, focused: true },
+  { address: '0x3', workspaceId: 3, workspaceName: 'Review', title: 'Diff | Browser', minimized: false, focused: false },
+  { address: '0x4', workspaceId: 4, workspaceName: '4', title: 'Notes - Browser', minimized: false, focused: false }
+]
+const hoverSnapshot = hoverWindows.map(w => w.address)
+const summary = dock.hoverSummary('Browser', hoverWindows, 1)
+assertDeepEqual(hoverWindows.map(w => w.address), hoverSnapshot, 'hoverSummary does not mutate its input array')
+assertEqual(summary.name, 'Browser', 'hoverSummary preserves the app name')
+assertEqual(summary.total, 7, 'hoverSummary reports total window count')
+assertEqual(summary.overflow, 1, 'hoverSummary caps rows at six by default and reports overflow')
+assertDeepEqual(
+  summary.rows.map(r => [r.address, r.workspace, r.title, r.here, r.minimized, r.focused]),
+  [
+    ['0x1a', 'Workspace 1', '', true, false, true],
+    ['0x1b', 'Workspace 1', 'Settings', true, false, false],
+    ['0x9', 'Minimized', 'Archived', false, true, false],
+    ['0x2', 'Workspace 2 · Code', 'Pull Requests', false, false, false],
+    ['0x3', 'Workspace 3 · Review', 'Diff', false, false, false],
+    ['0x4', 'Workspace 4', 'Notes', false, false, false]
+  ],
+  'hoverSummary orders focused here, other here, minimized, then other workspaces ascending'
+)
+const customSummary = dock.hoverSummary('Browser', hoverWindows, 1, {
+  maxRows: 3,
+  tr: (key, english) => ({ 'dock.workspace': 'WS %1', 'dock.minimized': 'Hidden' })[key] || english,
+  formatNumber: n => '#' + n
+})
+assertEqual(customSummary.rows.length, 3, 'hoverSummary respects a custom maxRows limit')
+assertEqual(customSummary.overflow, 4, 'hoverSummary computes overflow against custom maxRows')
+assertEqual(customSummary.rows[0].workspace, 'WS #1', 'hoverSummary passes translator and number formatter to workspace labels')
+assertEqual(customSummary.rows[2].workspace, 'Hidden', 'hoverSummary translates the minimized row label')
+assertDeepEqual(
+  dock.hoverSummary('Browser', [], 1),
+  { name: 'Browser', total: 0, rows: [], overflow: 0 },
+  'hoverSummary returns an empty row list for a pinned app with no windows'
+)
+
 const fs = require('fs')
 const vm = require('vm')
 const dockQml = fs.readFileSync(path.join(root, 'shell/plugins/dock/Dock.qml'), 'utf8')
@@ -203,6 +268,31 @@ dispatches.length = 0
 dockCtx.bringForward({ address: '0xabcd', minimized: true, toplevel: { activate() {} } })
 assertEqual(dispatches.length, 4, 'dock bringForward restores minimized windows and brings them forward in-process')
 assertDeepEqual(unsets, ['0xabcd'], 'dock bringForward schedules no_anim unset after restoring a minimized window')
+
+const activateWindowFn = dockQml.match(/function activateWindow\(item, address\) \{[\s\S]*?\n  \}/)[0]
+const broughtForward = []
+let launchedCount = 0
+const activateCtx = {
+  root: {
+    bringForward(win) { broughtForward.push(win) },
+    launch() { launchedCount += 1 }
+  }
+}
+vm.runInNewContext(activateWindowFn, activateCtx)
+const wA = { address: '0xabc123', workspaceId: 2 }
+const wB = { address: 'DEADBEEF', workspaceId: 3 }
+const itemWithWindows = { key: 'browser', windows: [wA, wB] }
+assertEqual(activateCtx.activateWindow(itemWithWindows, '0xabc123'), true, 'dock activateWindow focuses an exact matching window address')
+assertEqual(broughtForward.at(-1), wA, 'dock activateWindow passes the matching window to bringForward')
+assertEqual(activateCtx.activateWindow(itemWithWindows, ' 0xdeadbeef '), true, 'dock activateWindow matches addresses case-insensitively with optional 0x prefix')
+assertEqual(broughtForward.at(-1), wB, 'dock activateWindow resolves prefixed lookup against an unprefixed window address')
+assertEqual(activateCtx.activateWindow(itemWithWindows, 'ABC123'), true, 'dock activateWindow resolves unprefixed lookup against a prefixed window address')
+assertEqual(broughtForward.at(-1), wA, 'dock activateWindow picks the right window without 0x prefix')
+broughtForward.length = 0
+assertEqual(activateCtx.activateWindow(itemWithWindows, '0x999999'), false, 'dock activateWindow returns false when the window is no longer present')
+assertEqual(activateCtx.activateWindow(itemWithWindows, '0x'), false, 'dock activateWindow ignores a bare 0x address')
+assertEqual(activateCtx.activateWindow(null, '0xabc123'), false, 'dock activateWindow handles a null item safely')
+assert(broughtForward.length === 0 && launchedCount === 0, 'dock activateWindow is a safe no-op without launching when the window is gone')
 
 const appLibraryQml = fs.readFileSync(path.join(root, 'shell/services/AppLibrary.qml'), 'utf8')
 const iconSourceFn = appLibraryQml.match(/function iconSource\(icon\) \{[\s\S]*?\n  \}/)[0]

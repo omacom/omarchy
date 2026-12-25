@@ -325,6 +325,8 @@
   "dock.layoutFloating": "Floating",
   "dock.layoutScrolling": "Scrolling",
   "dock.layoutTiling": "Tiling",
+  "dock.minimized": "Minimized",
+  "dock.moreWindows": "+%1 more",
   "dock.newWindow": "New Window",
   "dock.noAppsMatch": "No apps match “%1”",
   "dock.open": "Open",
@@ -341,6 +343,12 @@
   "dock.visibilityAlways": "Always on",
   "dock.visibilityFirstApp": "First app hides",
   "dock.visibilityHidden": "Always hidden",
+  "dock.windowCount": {
+    "one": "%1 window",
+    "other": "%1 windows"
+  },
+  "dock.workspace": "Workspace %1",
+  "dock.workspaceNamed": "Workspace %1 · %2",
   "dropbox.commandFailed": "Dropbox command failed",
   "dropbox.daysAgo": "%1d ago",
   "dropbox.hoursAgo": "%1h ago",
