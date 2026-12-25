@@ -898,3 +898,6 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+python3 "$ROOT/test/shell.d/fixtures/clipboard-assist-test.py" "$ROOT"
+pass "clipboard assistance previews edits and preserves the clipboard on inference failures"
