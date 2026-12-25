@@ -9,6 +9,8 @@ if [[ -z $1 ]]; then
   exit 1
 fi
 
+set -e
+
 # A screensaver is named as its folder is, or as the menu shows it.
 name=$(tr '[:upper:] ' '[:lower:]-' <<<"$1")
 
@@ -20,8 +22,10 @@ fi
 # Through a file of this run's own, so the name is never read half written.
 mkdir -p ~/.local/state/omarchy/current
 next=$(mktemp ~/.local/state/omarchy/current/.screensaver.name.XXXXXX)
+trap 'rm -f "$next"' EXIT
 echo "$name" >"$next"
-mv -f "$next" ~/.local/state/omarchy/current/screensaver.name
+mv -fT "$next" ~/.local/state/omarchy/current/screensaver.name
+trap - EXIT
 
 # Shown at once, and left running: it stays up until it is dismissed.
 setsid omarchy-launch-screensaver force >/dev/null 2>&1 &
