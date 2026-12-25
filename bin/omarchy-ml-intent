@@ -152,6 +152,9 @@ def load_menu(path):
   except (OSError, ValueError):
     print("Skipping a menu file that does not parse: " + path, file=sys.stderr)
     return {}
+  # The menu also accepts its rows wrapped in "items".
+  if isinstance(data, dict) and isinstance(data.get("items"), dict):
+    data = data["items"]
   return data if isinstance(data, dict) else {}
 
 def shell_ok(script):
@@ -307,6 +310,9 @@ def best_action(query):
         continue
       score += 1
     elif key.startswith("remove."):
+      continue
+    # Power actions need the whole sentence: "check reboot status" must not reboot.
+    elif key.startswith("system.") and not set(wanted) - FILLER <= set(hay):
       continue
     if refusing and not {"not"} | (set(wanted) - {"don"}) <= set(hay):
       continue

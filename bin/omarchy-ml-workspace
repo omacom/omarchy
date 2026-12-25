@@ -106,6 +106,9 @@ def launch_for(name):
     return ["xdg-terminal-exec", "--app-id=" + name]
   if name == "org.omarchy.ml-gpu":
     return ["xdg-terminal-exec", "--app-id=" + name, monitor()]
+  # Keep the app id, so the next restore recognises the window it opened.
+  if name == "org.omarchy.terminal":
+    return ["xdg-terminal-exec", "--app-id=org.omarchy.terminal"]
   if name.lower() in {"alacritty", "foot", "ghostty", "kitty", "org.omarchy.terminal", "com.mitchellh.ghostty", "org.codeberg.dnkl.foot"}:
     return ["xdg-terminal-exec"]
   roots = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
@@ -126,8 +129,6 @@ def launch_for(name):
       desktop_id = str(path.relative_to(directory)).replace(os.sep, "-")[:-8]
       if name.lower() in {desktop_id.lower(), desktop.get("StartupWMClass", "").lower()}:
         return ["omarchy-launch-app", "--", "gio", "launch", str(path)]
-  if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", name) and shutil.which(name):
-    return ["omarchy-launch-app", "--", name]
   return None
 
 def dispatch(command):

@@ -67,6 +67,14 @@ printf '{ broken\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 [[ $(intent "clipboard history" 2>/dev/null) == "omarchy-shell shell summon omarchy.clipboard" ]] ||
   fail "a broken menu extension keeps the built-in actions"
 rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+for sentence in "check reboot status" "start ollama"; do
+  if refused=$(PATH="$test_tmp/absent-bin:$PATH" intent "$sentence" 2>/dev/null) && [[ $refused == *reboot* || $refused == *remove* ]]; then
+    fail "an ordinary request never reboots or removes: $sentence" "$refused"
+  fi
+done
+printf '{"items":{"system.about":{"action":"wrapped-about"}}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+[[ $(intent "about system") == "wrapped-about" ]] || fail "overrides wrapped in items apply"
+rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -183,6 +191,19 @@ OMARCHY_PCI_DEVICES="$test_tmp/pci" "$ROOT/bin/omarchy-hw-nvidia-suspended" || f
 echo active >"$pci/power/runtime_status"
 if OMARCHY_PCI_DEVICES="$test_tmp/pci" "$ROOT/bin/omarchy-hw-nvidia-suspended"; then
   fail "an awake NVIDIA card is not reported as suspended"
+fi
+gpu_bin="$test_tmp/gpu-bin"
+mkdir -p "$gpu_bin"
+printf '#!/bin/bash\necho "86, 14336, 24576, 71"\n' >"$gpu_bin/nvidia-smi"
+chmod +x "$gpu_bin/nvidia-smi"
+[[ $(OMARCHY_PCI_DEVICES="$test_tmp/none" PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status") == "86% 14/24G 71°" ]] ||
+  fail "nvidia-smi output becomes the bar line"
+printf '#!/bin/bash\necho "GPU use (%%): 40"\necho "Temperature (Sensor edge) (C): 55.0"\necho "VRAM Total Memory (B): 17179869184"\necho "VRAM Total Used Memory (B): 4294967296"\n' >"$gpu_bin/rocm-smi"
+chmod +x "$gpu_bin/rocm-smi"
+rm "$gpu_bin/nvidia-smi"
+if ! command -v nvidia-smi >/dev/null; then
+  [[ $(PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status") == "40% 4/16G 55°" ]] ||
+    fail "rocm-smi output becomes the bar line"
 fi
 pass "gpu status is one line for the bar"
 

@@ -16,7 +16,8 @@ busy() {
     ! omarchy-hw-nvidia-suspended || return 1
     local apps
     apps=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null || true)
-    [[ -n ${apps//[[:space:]]/} ]]
+    # "No devices were found" goes to stdout too, so only a PID counts.
+    grep -qE '^[[:space:]]*[0-9]+[[:space:]]*$' <<<"$apps"
     return
   fi
   if omarchy-cmd-present rocm-smi; then
