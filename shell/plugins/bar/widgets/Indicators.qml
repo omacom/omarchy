@@ -526,6 +526,9 @@ BarWidget {
     }
 
     function injectProps() {
+      // A queued barRef change can run while the bar tears this slot down.
+      // By then the outer root this slot reads `bar` from is already gone.
+      if (!root) return
       var target = indicatorSource.item
       if (!target) return
       if ("bar" in target) target.bar = root.bar
