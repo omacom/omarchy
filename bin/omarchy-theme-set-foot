@@ -5,6 +5,7 @@
 
 colors_toml=$HOME/.local/state/omarchy/current/theme/colors.toml
 foot_ini=$HOME/.local/state/omarchy/current/theme/foot.ini
+user_foot_ini=$HOME/.config/foot/foot.ini
 
 [[ -f $colors_toml ]] || exit 0
 
@@ -19,8 +20,38 @@ foot_osc=$(omarchy-theme-osc "$colors_toml")
 
 # foot takes a background alpha as an urxvt-style [percent] prefix, so a theme
 # going see-through or back, as with Glassy windows, reaches running terminals.
-# The last alpha in the theme's foot.ini wins, as it does when foot reads it.
-alpha=$(sed -n 's/^[[:space:]]*alpha[[:space:]]*=[[:space:]]*\([0-9.]*\).*/\1/p' "$foot_ini" 2>/dev/null | tail -n 1)
+# Without one in the theme's foot.ini, a user's foot.ini alpha still reaches
+# running terminals as it does new ones.
+#
+# Resolve alpha for the configured startup palette, which defaults to dark.
+read_ini() {
+  awk -v section="$2" -v key="$3" '
+    BEGIN { current = "main" }
+    { sub(/[[:space:]]*(#.*)?$/, "") }
+    /^[[:space:]]*\[/ {
+      current = $0
+      sub(/^[[:space:]]*\[/, "", current)
+      if (!sub(/\]$/, "", current)) current = ""
+      next
+    }
+    current == section && match($0, "^[[:space:]]*" key "[[:space:]]*=[[:space:]]*") {
+      found = substr($0, RLENGTH + 1)
+    }
+    END {
+      if (key == "alpha" && (found !~ /^[-+]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ || found + 0 < 0 || found + 0 > 1)) exit
+      if (found != "") print found
+    }
+  ' "$1" 2>/dev/null
+}
+
+palette=$(read_ini "$user_foot_ini" main initial-color-theme)
+[[ -n $palette ]] || palette=$(read_ini "$foot_ini" main initial-color-theme)
+[[ $palette == "light" ]] || palette=dark
+
+alpha=$(read_ini "$foot_ini" "colors-$palette" alpha)
+if [[ -z $alpha ]]; then
+  alpha=$(read_ini "$user_foot_ini" "colors-$palette" alpha)
+fi
 background=$(omarchy-theme-color --file "$colors_toml" background 2>/dev/null)
 if [[ -n $background ]]; then
   percent=$(awk -v alpha="${alpha:-1}" 'BEGIN { printf "%d", alpha * 100 + 0.5 }')
