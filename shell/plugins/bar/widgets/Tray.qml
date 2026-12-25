@@ -52,7 +52,7 @@ BarWidget {
   readonly property int collapseDuration: 135
   readonly property bool drawerOpen: expanded || holdOpen
   property real revealProgress: 0
-  readonly property real revealExtent: drawerExtent * revealProgress
+  readonly property int revealExtent: Math.round(drawerExtent * revealProgress)
   // The pinned icons sit against the tray's fixed edge with the chevron past
   // them. Opening, the drawer grows the tray between the two and pushes the
   // chevron out of the way, while the pointer that opened it stays over the
