@@ -37,6 +37,7 @@ from collectors import (  # noqa: E402
   LimitsCache,
   Stats,
   account_entry,
+  agent_home_has_state,
   base_record,
   cache_root,
   cached_scan,
@@ -778,10 +779,15 @@ def main() -> int:
     limits = collect_limits(access_token, expires_at_ms, refresh_expires_at_ms, args.force, cache_name)
     stale, fetched_at = not limits["live"] and bool(limits["limits"]), limits["fetchedAtMs"]
     # Asking for a sign-in only makes sense where Claude Code is in use: its
-    # config home or profile exists, or there is local usage. A machine that
-    # never ran it prints the unused record, which the panel skips.
+    # config home has files beyond Omarchy's own scaffolding, its profile
+    # exists, or there is local usage. A machine that never ran it prints the
+    # unused record, which the panel skips.
     in_use = (
-      claude_dir.exists()
+      agent_home_has_state(
+        claude_dir,
+        instruction_file="CLAUDE.md",
+        managed_dirs={"skills": None, "themes": {"omarchy.json"}},
+      )
       or profile_path(claude_dir).exists()
       or number(stats.get("totalPrompts")) > 0
       or bool(stats.get("modelUsage"))

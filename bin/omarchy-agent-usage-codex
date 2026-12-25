@@ -22,6 +22,7 @@ import tempfile
 import time
 import tomllib
 from datetime import datetime, timezone
+from functools import cache
 from pathlib import Path
 
 # The shared collector plumbing ships with the agents panel.
@@ -31,6 +32,7 @@ from collectors import (  # noqa: E402
   LimitsCache,
   Stats,
   account_entry,
+  agent_home_has_state,
   base_record,
   cached_scan,
   codex_provider_urls,
@@ -113,6 +115,7 @@ def is_lazy_launcher(path):
     return False
 
 
+@cache
 def find_codex_binary():
   for directory in ENV.get("PATH", "").split(os.pathsep):
     candidate = os.path.join(directory, "codex")
@@ -812,15 +815,16 @@ def account_limits(account, force):
 
 
 # Codex is in use here once its CLI or a launcher for it is on PATH, its home
-# exists, a token is handed to it, or something has local usage to show.
-# Only then is a missing sign-in or binary worth saying.
+# holds files beyond Omarchy's own scaffolding, a token is handed to it, or
+# something has local usage to show. Only then is a missing sign-in or binary
+# worth saying.
 def codex_in_use(stats):
   return (
-    bool(find_command("codex"))
-    or bool(find_codex_binary())
-    or codex_home().exists()
-    or bool(ENV.get("CODEX_ACCESS_TOKEN"))
+    bool(ENV.get("CODEX_ACCESS_TOKEN"))
     or number(stats.get("totalSessions")) > 0
+    or bool(find_command("codex"))
+    or agent_home_has_state(codex_home(), instruction_file="AGENTS.md", managed_dirs={"skills": None})
+    or bool(find_codex_binary())
   )
 
 

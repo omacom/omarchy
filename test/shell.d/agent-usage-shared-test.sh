@@ -1366,4 +1366,74 @@ check(
   "an account whose check failed with nothing kept has no limits to call stale",
   collectors.account_entry(accounts[1], dict(limits, limits=[]), "")["stale"] is False,
 )
+
+# --------------------------------------------------------- managed home check
+
+home_root = work / "agent-home-state"
+home_root.mkdir()
+prev_home = os.environ.get("HOME")
+os.environ["HOME"] = str(home_root)
+try:
+  shared_agents = home_root / ".agents" / "AGENTS.md"
+  shared_agents.parent.mkdir(parents=True)
+  shared_agents.write_text("<!-- header -->\n")
+
+  claude_home = home_root / ".claude"
+  check("a missing agent home has no state", not collectors.agent_home_has_state(claude_home))
+  claude_home.mkdir()
+  check("an empty agent home has no state", not collectors.agent_home_has_state(claude_home))
+
+  (claude_home / "skills").mkdir()
+  (claude_home / "skills" / "omarchy").symlink_to(home_root / "fake-skill")
+  (claude_home / "CLAUDE.md").symlink_to(shared_agents)
+  (claude_home / "themes").mkdir()
+  (claude_home / "themes" / "omarchy.json").write_text("{}\n")
+  check(
+    "Omarchy's skills, instruction link and theme file do not mark a home in use",
+    not collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+
+  # A dotfiles-symlinked ~/.agents/AGENTS.md still resolves to the same file.
+  dotfiles_agents = home_root / "dotfiles-agents.md"
+  dotfiles_agents.write_text("rules\n")
+  shared_agents.unlink()
+  shared_agents.symlink_to(dotfiles_agents)
+  check(
+    "an instruction link through a symlinked ~/.agents/AGENTS.md stays managed",
+    not collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+
+  # A dangling link back to ~/.agents/AGENTS.md stays managed too.
+  shared_agents.unlink()
+  check(
+    "a dangling instruction link to ~/.agents/AGENTS.md stays managed",
+    not collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+
+  # Any theme file, user-authored instructions, or agent state marks the home in use.
+  (claude_home / "themes" / "custom.json").write_text("{}\n")
+  check(
+    "a non-managed theme file marks the home in use",
+    collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+  (claude_home / "themes" / "custom.json").unlink()
+
+  (claude_home / "CLAUDE.md").unlink()
+  (claude_home / "CLAUDE.md").write_text("personal rules\n")
+  check(
+    "a user-authored instruction file marks the home in use",
+    collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+  (claude_home / "CLAUDE.md").unlink()
+
+  (claude_home / "settings.json").write_text("{}\n")
+  check(
+    "an agent config file marks the home in use",
+    collectors.agent_home_has_state(claude_home, instruction_file="CLAUDE.md", managed_dirs={"skills": None, "themes": {"omarchy.json"}}),
+  )
+finally:
+  if prev_home is None:
+    os.environ.pop("HOME", None)
+  else:
+    os.environ["HOME"] = prev_home
 PY
