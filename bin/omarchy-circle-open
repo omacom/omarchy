@@ -1,0 +1,69 @@
+#!/bin/bash
+
+# omarchy:summary=Open a Circle machine's terminal, screen or files
+# omarchy:subcommand=terminal <machine> — Open a terminal on it over SSH
+# omarchy:subcommand=screen <machine> — Show and control its screen with Gliff
+# omarchy:subcommand=files <machine> — Browse its drive in Folio
+# omarchy:examples=omarchy circle open terminal laptop | omarchy circle open screen laptop | omarchy circle open files laptop
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+usage() {
+  echo "Usage: omarchy circle open <terminal|screen|files> <machine>"
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# != 2 )) || [[ $1 != "terminal" && $1 != "screen" && $1 != "files" ]]; then
+  usage >&2
+  exit 2
+fi
+
+WHAT="$1"
+PEER="$2"
+
+circle_ensure_config
+if ! circle_valid_slug "$PEER" || ! circle_peer_exists "$PEER"; then
+  echo "omarchy-circle-open: '$PEER' is not in Circle." >&2
+  exit 1
+fi
+
+if [[ $WHAT == "terminal" ]]; then
+  exec omarchy-launch-terminal -- ssh -F "$CIRCLE_SSH_CONFIG" "$PEER"
+fi
+
+# Gliff and Folio run ssh themselves, without Circle's config, so they get the
+# address it has for the machine.
+route=$(ssh -F "$CIRCLE_SSH_CONFIG" -G "$PEER")
+host=$(awk '$1 == "hostname" { print $2 }' <<<"$route")
+user=$(awk '$1 == "user" { print $2 }' <<<"$route")
+port=$(awk '$1 == "port" { print $2 }' <<<"$route")
+
+# They'd trust or ask about a key they haven't seen, and Circle knows the right one.
+# One that's there already stays, so ssh still refuses a machine that isn't the same.
+known_as="$host"
+(( port == 22 )) || known_as="[$host]:$port"
+known_hosts="$HOME/.ssh/known_hosts"
+if ! ssh-keygen -F "$known_as" -f "$known_hosts" >/dev/null 2>&1; then
+  mkdir -p -m 700 "$HOME/.ssh"
+  # The last line can be missing its end.
+  [[ ! -s $known_hosts || -z $(tail -c1 "$known_hosts") ]] || echo >>"$known_hosts"
+  printf '%s %s\n' "$known_as" "$(jq -r --arg s "$PEER" '.peers[$s].host_key' "$CIRCLE_CONFIG")" >>"$known_hosts"
+fi
+
+[[ $host != *:* ]] || host="[$host]"
+place="$user@$host"
+(( port == 22 )) || place+=":$port"
+
+if [[ $WHAT == "files" ]]; then
+  exec folio "sftp://$place/"
+elif (( port == 22 )); then
+  exec gliff "$user@${known_as}"
+else
+  exec gliff "ssh://$place"
+fi

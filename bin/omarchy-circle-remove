@@ -93,7 +93,7 @@ fi
 
 echo "Removed $SLUG from Circle."
 if (( ! knows )); then
-  echo "It couldn't be told, so it still lets the others in. Run 'omarchy circle leave' on it to end that."
+  echo "It couldn't be told, so it still lets the others in. Run 'omarchy circle leave' on it to end that." >&2
 fi
 
 if [[ -n $PEER_KEY_FP ]]; then

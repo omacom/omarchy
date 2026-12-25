@@ -25,6 +25,17 @@ Panel {
   property bool cursorActive: false
   property string armedRemoveKey: ""
   property bool leaveArmed: false
+  property string peerStopName: "copy"
+  readonly property string peerStop: {
+    var stops = peerStops(selectedPeer())
+    return stops.indexOf(peerStopName) >= 0 ? peerStopName : "copy"
+  }
+  // The one copy menu, for whichever machine it was opened from.
+  readonly property Item peerList: panel.loadedContent ? panel.loadedContent.peerList : null
+  readonly property var peerMenu: panel.loadedContent ? panel.loadedContent.peerMenu : null
+  property var menuPeer: null
+  property int menuIndex: 0
+  readonly property var menuOptions: Model.peerMenuOptions(menuPeer)
   property string hostDraft: ""
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
@@ -79,6 +90,63 @@ Panel {
     return circle.peers[Math.max(0, Math.min(peerIndex, circle.peers.length - 1))]
   }
 
+  // A machine's buttons, left to right.
+  function peerStops(peer) {
+    var stops = circle.actionsForPeer(peer).map(function(action) { return "plugin:" + action.id })
+    if (Model.canOpen(peer)) stops.push("screen", "files", "terminal")
+    stops.push("copy")
+    return stops
+  }
+
+  function setPeerCursor(index, stop) {
+    cursorActive = true
+    focusSection = "peers"
+    peerIndex = index
+    peerStopName = stop || "copy"
+  }
+
+  function activatePeerStop(peer, stop) {
+    if (!peer) return
+    if (stop === "copy") {
+      openCopyMenuFor(peer, peerList ? peerList.itemAtIndex(peerIndex) : null)
+      return
+    }
+    // What opens takes over from here, so get the panel out of the way.
+    if (stop.indexOf("plugin:") === 0) {
+      var action = circle.actionsForPeer(peer).find(function(plugin) { return "plugin:" + plugin.id === stop })
+      if (circle.runPluginAction(action, peer)) close()
+    } else if (Model.canOpen(peer)) {
+      circle.openPeer(peer, stop)
+      close()
+    }
+  }
+
+  function openCopyMenuFor(peer, row) {
+    if (!peer || !peerList || !peerMenu) return
+    disarmRemove()
+    menuPeer = peer
+    menuIndex = 0
+    var anchor = row || peerList
+    var point = anchor.mapToItem(peerList, 0, anchor.height)
+    // Opens toward the row, from whichever end its copy button sits at.
+    var x = peerList.LayoutMirroring.enabled ? point.x : point.x + anchor.width - peerMenu.width
+    peerMenu.x = Math.max(0, Math.min(peerList.width - peerMenu.width, x))
+    peerMenu.y = point.y + Style.space(4)
+    peerMenu.open()
+  }
+
+  function moveMenuCursor(delta) {
+    menuIndex = Math.max(0, Math.min(menuOptions.length - 1, menuIndex + delta))
+  }
+
+  function chooseMenuOption(option) {
+    var peer = menuPeer
+    if (peerMenu) peerMenu.close()
+    if (!option || !peer) return
+    if (option.kind === "remove") armOrRemove(peer)
+    else circle.copyText(option.label)
+  }
+
   function selectedCandidate() {
     if (circle.candidates.length === 0) return null
     return circle.candidates[Math.max(0, Math.min(candidateIndex, circle.candidates.length - 1))]
@@ -121,6 +189,7 @@ Panel {
     cursorActive = false
     focusSection = circle.peers.length > 0 ? "peers" : "addTrigger"
     peerIndex = 0
+    peerStopName = "copy"
   }
 
   function sectionsList() {
@@ -140,7 +209,12 @@ Panel {
   function moveCursor(dx, dy) {
     cursorActive = true
     disarmRemove()
+    if (dx !== 0 && focusSection === "peers") {
+      var stops = peerStops(selectedPeer())
+      peerStopName = stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(peerStop) + dx))]
+    }
     if (dy === 0) return
+    peerStopName = "copy"
 
     if (focusSection === "services") {
       var nextSvc = serviceIndex + dy
@@ -186,6 +260,7 @@ Panel {
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
       if (peer && armedRemoveKey === peer.hostKey) armOrRemove(peer)
+      else activatePeerStop(peer, peerStop)
     } else if (focusSection === "addTrigger") {
       openAddFlow()
     } else if (focusSection === "candidates") {
@@ -209,6 +284,7 @@ Panel {
       Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
     } else {
       disarmRemove()
+      if (peerMenu) peerMenu.close()
       if (circle.addPhase !== "idle") {
         circle.closeAddPicker()
       }
@@ -301,6 +377,8 @@ Panel {
       id: keyCatcher
       property alias panelFlick: panelFlick
       property alias hostField: hostField
+      property alias peerList: peerList
+      property alias peerMenu: peerMenu
       implicitHeight: column.implicitHeight
       anchors.fill: parent
       blocked: hostField.activeFocus
@@ -322,23 +400,28 @@ Panel {
           root.openAddFlow()
         } else if (root.focusSection === "peers" && root.selectedPeer()) {
           var peer = root.selectedPeer()
-          if (t === "c") {
-            circle.copyPeer(peer, false)
+          var lower = t.toLowerCase()
+          var opens = { o: "terminal", g: "screen", f: "files" }
+          if (lower === "c") {
+            circle.copyText(peer.address || peer.name)
             return
           }
-          if (t === "C") {
-            circle.copyPeer(peer, true)
+          if (lower === "n") {
+            circle.copyText(peer.name)
             return
           }
-          if (t === "d" || t === "D") {
+          if (lower === "d") {
             root.armOrRemove(peer)
             return
           }
-          var lower = t.toLowerCase()
+          if (opens[lower]) {
+            root.activatePeerStop(peer, opens[lower])
+            return
+          }
           var actions = circle.actionsForPeer(peer)
           for (var i = 0; i < actions.length; i++) {
             if (actions[i].shortcut && actions[i].shortcut === lower) {
-              if (circle.runPluginAction(actions[i], peer)) root.close()
+              root.activatePeerStop(peer, "plugin:" + actions[i].id)
               return
             }
           }
@@ -459,29 +542,9 @@ Panel {
 
           // 3. Machines section
           Column {
+            visible: circle.peers.length > 0 || !root.isAddOpen
             width: parent.width
             spacing: Style.space(8)
-
-            RowLayout {
-              width: parent.width
-
-              PanelSectionHeader {
-                text: Commons.I18n.t("circle.machines")
-                foreground: root.foreground
-                fontFamily: root.fontFamily
-                Layout.fillWidth: true
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                visible: circle.peers.length > 0
-                text: Commons.I18n.formatNumber(circle.peers.length)
-                color: root.dim
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-                font.bold: true
-              }
-            }
 
             // Empty state when no machines are in Circle yet
             Column {
@@ -539,9 +602,9 @@ Panel {
               id: peerList
               visible: circle.peers.length > 0
               width: parent.width
-              height: Math.min(contentHeight, Style.space(220))
+              height: Math.min(contentHeight, Style.space(300))
               clip: true
-              spacing: Style.space(4)
+              spacing: Style.space(6)
               model: circle.peers
               readonly property int cursorRow: root.cursorActive && root.focusSection === "peers" ? root.peerIndex : -1
               boundsBehavior: Flickable.StopAtBounds
@@ -618,7 +681,7 @@ Panel {
 
           // 4. Inline Add Machine picker (one-click Tailscale + Avahi .local + SSH host input)
           PanelSeparator {
-            visible: root.isAddOpen
+            visible: root.isAddOpen && circle.peers.length > 0
             foreground: root.foreground
           }
 
@@ -753,6 +816,59 @@ Panel {
           }
         }
       }
+
+      Popup {
+        id: peerMenu
+        parent: peerList
+        width: Style.space(280)
+        padding: 0
+        // Clicking outside closes the menu without reaching the row underneath.
+        modal: true
+        dim: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: Qt.callLater(function() { peerMenuContent.forceActiveFocus() })
+        onClosed: if (root.opened) Qt.callLater(function() { keyCatcher.forceActiveFocus() })
+
+        function handleKey(event) {
+          event.accepted = true
+          if (event.key === Qt.Key_Escape) close()
+          else if (event.key === Qt.Key_Down || event.text === "j") root.moveMenuCursor(1)
+          else if (event.key === Qt.Key_Up || event.text === "k") root.moveMenuCursor(-1)
+          else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) root.chooseMenuOption(root.menuOptions[root.menuIndex])
+          else event.accepted = false
+        }
+
+        background: BorderSurface {
+          color: Commons.Color.background
+          borderSpec: Border.flat(root.dim, 1)
+          radius: Style.cornerRadius
+        }
+
+        contentItem: Column {
+          id: peerMenuContent
+          focus: true
+          Keys.priority: Keys.BeforeItem
+          Keys.onPressed: function(event) { peerMenu.handleKey(event) }
+
+          Repeater {
+            model: root.menuOptions
+
+            PeerMenuChoice {
+              required property var modelData
+              required property int index
+              readonly property bool removes: modelData.kind === "remove"
+              width: parent ? parent.width : 0
+              label: removes ? Commons.I18n.t("circle.removeMachine") : modelData.label
+              iconText: removes ? "󰆴" : "󰆏"
+              textColor: removes ? root.urgent : root.foreground
+              selected: root.menuIndex === index
+              onHovered: root.menuIndex = index
+              onChosen: root.chooseMenuOption(modelData)
+            }
+          }
+        }
+      }
     }
   }
 
@@ -820,116 +936,135 @@ Panel {
     }
   }
 
+  // Laid out like the Tailscale panel's machines.
   component CirclePeerRow: CursorSurface {
     id: peerRow
     property var peer: null
     property int rowIndex: 0
 
     readonly property bool isArmed: peer && peer.hostKey !== "" && root.armedRemoveKey === peer.hostKey
-    readonly property bool isHot: hasCursor || rowMouse.containsMouse || isArmed
-    readonly property bool isJustAdded: peer && circle.justAddedSlug === peer.name
+    readonly property bool canOpen: Model.canOpen(peer)
 
-    hasCursor: root.cursorActive && root.focusSection === "peers" && root.peerIndex === rowIndex
-    current: isJustAdded
+    // Only the machine's buttons are stops, so the row itself is never lit.
+    hasCursor: false
+    current: peer && circle.justAddedSlug === peer.name
     foreground: root.foreground
-    fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: Style.space(40)
+    implicitHeight: Math.max(peerName.implicitHeight, copyButton.implicitHeight) + Style.spacing.rowPaddingX
 
     MouseArea {
-      id: rowMouse
       anchors.fill: parent
       hoverEnabled: true
-      onEntered: {
-        root.cursorActive = true
-        root.focusSection = "peers"
-        root.peerIndex = peerRow.rowIndex
+      cursorShape: Qt.PointingHandCursor
+      onContainsMouseChanged: if (containsMouse) root.setPeerCursor(peerRow.rowIndex)
+      onClicked: {
+        root.setPeerCursor(peerRow.rowIndex)
+        root.openCopyMenuFor(peerRow.peer, peerRow)
       }
     }
 
     RowLayout {
-      anchors.fill: parent
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
       anchors.leftMargin: Style.space(10)
       anchors.rightMargin: Style.space(8)
-      spacing: Style.space(10)
-
-      // 8px status dot: filled accent = online, dim = offline, urgent = attention.
-      Rectangle {
-        implicitWidth: Style.space(8)
-        implicitHeight: implicitWidth
-        radius: width / 2
-        Layout.alignment: Qt.AlignVCenter
-        color: {
-          if (!peer) return root.dim
-          if (peer.attention) return root.urgent
-          if (peer.online) return Commons.Color.accent
-          return root.dim
-        }
-        opacity: peer && !peer.online && !peer.attention ? 0.4 : 1.0
-      }
+      spacing: Style.space(8)
 
       Text {
         textFormat: Text.PlainText
-        text: peer ? peer.name : ""
-        color: root.foreground
+        text: "󰍹"
+        color: peerRow.canOpen ? root.foreground : root.dim
         font.family: root.fontFamily
-        font.pixelSize: Style.font.body
-        elide: Text.ElideRight
+        font.pixelSize: Style.font.icon
+        Layout.alignment: Qt.AlignVCenter
+      }
+
+      Item {
         Layout.fillWidth: true
-        Layout.alignment: Qt.AlignVCenter
+        implicitHeight: peerName.implicitHeight
+
+        Text {
+          id: peerName
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(implicitWidth, parent.width)
+          textFormat: Text.PlainText
+          text: peerRow.peer ? peerRow.peer.name : ""
+          color: peerRow.canOpen ? root.foreground : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.body
+          elide: Text.ElideRight
+        }
+
+        // Only what's in the way of reaching it.
+        Text {
+          anchors.left: peerName.right
+          anchors.leftMargin: Style.space(8)
+          anchors.baseline: peerName.baseline
+          width: Math.max(0, Math.min(implicitWidth, parent.width - x))
+          visible: text !== "" && width > 0
+          textFormat: Text.PlainText
+          text: Model.peerProblem(peerRow.peer, Commons.I18n.t)
+          color: peerRow.peer && peerRow.peer.attention ? root.urgent : root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          elide: Text.ElideRight
+        }
       }
 
-      // Idle meta right-aligned
-      Text {
-        textFormat: Text.PlainText
-        visible: !peerRow.isHot
-        text: Model.peerMetaText(peer, Commons.I18n.t)
-        color: peer && peer.attention ? root.urgent : root.dim
-        font.family: root.fontFamily
-        font.pixelSize: Style.font.caption
-        elide: Text.ElideRight
-        Layout.maximumWidth: Style.space(175)
-        Layout.alignment: Qt.AlignVCenter
-      }
-
-      // Hover / selected inline buttons: plugin actions + core Copy & Remove
       Row {
-        visible: peerRow.isHot && !peerRow.isArmed
-        spacing: Style.space(4)
+        visible: !peerRow.isArmed
+        spacing: Style.space(2)
         Layout.alignment: Qt.AlignVCenter
 
         Repeater {
           model: circle.actionsForPeer(peerRow.peer)
 
-          PanelActionButton {
+          PeerButton {
             required property var modelData
+            peer: peerRow.peer
+            rowIndex: peerRow.rowIndex
+            stop: "plugin:" + modelData.id
             iconText: modelData.icon
             tooltipText: modelData.name
-            foreground: root.foreground
-            fontFamily: root.fontFamily
-            enabled: !circle.changing
-            onClicked: {
-              if (circle.runPluginAction(modelData, peerRow.peer)) root.close()
-            }
           }
         }
 
-        PanelActionButton {
-          iconText: "󰆏"
-          tooltipText: Commons.I18n.t("circle.copyAddress")
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          onClicked: circle.copyPeer(peerRow.peer, false)
+        PeerButton {
+          visible: peerRow.canOpen
+          peer: peerRow.peer
+          rowIndex: peerRow.rowIndex
+          stop: "screen"
+          iconText: "󰢹"
+          tooltipText: Commons.I18n.t("circle.openScreen")
         }
 
-        PanelActionButton {
-          iconText: "󰆴"
-          tooltipText: Commons.I18n.t("circle.removeMachine")
-          foreground: root.dim
-          hoverColor: root.urgent
-          fontFamily: root.fontFamily
-          enabled: !circle.changing
-          onClicked: root.armOrRemove(peerRow.peer)
+        PeerButton {
+          visible: peerRow.canOpen
+          peer: peerRow.peer
+          rowIndex: peerRow.rowIndex
+          stop: "files"
+          iconText: "󰉋"
+          tooltipText: Commons.I18n.t("circle.openFiles")
+        }
+
+        PeerButton {
+          visible: peerRow.canOpen
+          peer: peerRow.peer
+          rowIndex: peerRow.rowIndex
+          stop: "terminal"
+          iconText: "󰞷"
+          tooltipText: Commons.I18n.t("tailscale.openSsh")
+        }
+
+        PeerButton {
+          id: copyButton
+          peer: peerRow.peer
+          rowIndex: peerRow.rowIndex
+          stop: "copy"
+          iconText: "󰆏"
+          tooltipText: Commons.I18n.t("network.copyToClipboard")
         }
       }
 
@@ -946,6 +1081,68 @@ Panel {
         verticalPadding: Style.space(3)
         Layout.alignment: Qt.AlignVCenter
         onClicked: root.armOrRemove(peerRow.peer)
+      }
+    }
+  }
+
+  component PeerButton: PanelActionButton {
+    property var peer: null
+    property int rowIndex: 0
+    property string stop: ""
+
+    foreground: root.foreground
+    fontFamily: root.fontFamily
+    hasCursor: root.cursorActive && root.focusSection === "peers" && root.peerIndex === rowIndex && root.peerStop === stop
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    onHovered: function(on) { if (on) root.setPeerCursor(rowIndex, stop) }
+    onClicked: root.activatePeerStop(peer, stop)
+  }
+
+  component PeerMenuChoice: CursorSurface {
+    id: menuChoice
+    signal chosen()
+    signal hovered()
+    property string label: ""
+    property string iconText: "󰆏"
+    property color textColor: root.foreground
+    property bool selected: false
+
+    foreground: root.foreground
+    hasCursor: selected
+    implicitHeight: Style.space(48)
+    radius: 0
+
+    MouseArea {
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      onEntered: menuChoice.hovered()
+      onClicked: menuChoice.chosen()
+    }
+
+    RowLayout {
+      anchors.fill: parent
+      anchors.leftMargin: Style.space(12)
+      anchors.rightMargin: Style.space(12)
+      spacing: Style.space(10)
+
+      Text {
+        textFormat: Text.PlainText
+        Layout.fillWidth: true
+        text: menuChoice.label
+        color: menuChoice.textColor
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.body
+        elide: Text.ElideRight
+      }
+
+      Text {
+        textFormat: Text.PlainText
+        text: menuChoice.iconText
+        color: menuChoice.textColor
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.icon
+        Layout.alignment: Qt.AlignVCenter
       }
     }
   }

@@ -129,6 +129,19 @@ Circle is your curated ring of trusted computers — your laptop, desktop, works
 
 Click _Add machine_ in the Circle panel (or run `omarchy circle add <host>`) to pick from your online Linux Tailscale machines, nearby `.local` computers on the same Wi-Fi, or any SSH hostname. Both machines need to be on the same tailnet or the same local network, so each can reach the other; Circle won't add a machine that has no route back to this one. Machines added over Tailscale work from anywhere. Circle checks for a Tailscale route when you add a nearby machine. If it can only reach the machine on your local network, it marks it _LAN only_. A machine like that can't reach the ones in your Circle that are somewhere else, and they can't reach it.
 
+The panel opens your machines, too:
+
+| Key | On the selected machine |
+| --- | --- |
+| `g` | Open its screen in Gliff |
+| `f` | Browse its drive in Folio |
+| `o` | Open a terminal on it |
+| `c` | Copy its address |
+| `n` | Copy its name |
+| `d` | Remove it from your Circle (press it twice) |
+
+The terminal equivalents are `omarchy circle open screen laptop`, `omarchy circle open files laptop` and `omarchy circle open terminal laptop`.
+
 Every machine has one name across the whole Circle. If the name is already taken, the new machine gets a number, so a second `omarchy` becomes `omarchy-2`. Give it a better one with `omarchy circle rename omarchy-2 laptop`, from any machine in the Circle. That doesn't change its hostname.
 
 Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.
