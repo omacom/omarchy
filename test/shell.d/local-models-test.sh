@@ -268,3 +268,34 @@ assertEqual(syncs, 2, 'a model being removed loses its launcher')
 scope.noteLaunchableModels(models({ n: 'active' }))
 assertEqual(syncs, 2, 'and nothing more once it is gone')
 JS
+
+# Discrete NVIDIA VRAM parsing and headroom warnings in the agents menu (#22501).
+run_node_test <<'JS'
+const fs = require('fs')
+const modelsQml = fs.readFileSync(root + '/shell/plugins/local-models/Models.qml', 'utf8')
+const parseNvidiaVram = new Function(modelsQml.match(/function parseNvidiaVram\([^]*?\n  \}/)[0] + '\nreturn parseNvidiaVram')()
+assertDeepEqual(parseNvidiaVram('15360, 16303\n'), { freeGib: 15, totalGib: 16303 / 1024 }, 'parses free/total MiB from nvidia-smi')
+assertDeepEqual(parseNvidiaVram(''), { freeGib: -1, totalGib: -1 }, 'empty output returns unknown VRAM')
+assertDeepEqual(parseNvidiaVram('error: driver not loaded\n'), { freeGib: -1, totalGib: -1 }, 'malformed output returns unknown VRAM')
+
+const panelQml = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const reserve = Number(panelQml.match(/readonly property real vramDesktopReserveGib:\s*([0-9.]+)/)[1])
+const makeVramTight = (vramFreeGib, settingUpLocal = '') => {
+  const scope = {
+    vramDesktopReserveGib: reserve,
+    settingUpLocal,
+    localSettingUp: m => !!m && m.unit === 'installing',
+    localModelsService: { vramFreeGib },
+  }
+  return new Function('scope', 'with (scope) { return ' + panelQml.match(/function vramTight\([^]*?\n  \}/)[0] + ' }')(scope)
+}
+assertEqual(parseNvidiaVram('1024, 16384\n20480, 24576\n').freeGib, 20, 'takes the card with the most free VRAM')
+assertEqual(makeVramTight(15.0)('qwen4', 14.5, { unit: 'active' }), null, 'no warning for a model already loaded')
+assert(panelQml.includes('root.vramTightText(ownModel.modelData.vramWarning)'), 'the offer line shows the VRAM warning')
+assertEqual(makeVramTight(-1)('qwen4', 14.5, null), null, 'no warning when VRAM is unknown')
+assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).needs, 14.5, 'warns when free VRAM minus desktop reserve is below peak GPU usage')
+assertEqual(makeVramTight(15.0)('qwen4', 14.5, null).reserve, reserve, 'warning records desktop reserve')
+assertEqual(makeVramTight(24.0)('qwen4', 14.5, null), null, 'no warning when free VRAM leaves comfortable headroom')
+assertEqual(makeVramTight(15.0, 'qwen4')('qwen4', 14.5, null), null, 'no warning while the model is already being set up')
+assertEqual(makeVramTight(15.0)('qwen4', 14.5, { unit: 'installing' }), null, 'no warning for an installing model')
+JS

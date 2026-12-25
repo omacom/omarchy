@@ -309,14 +309,15 @@ assertEqual(short('r', 8, null), null, 'a recipe that fits can be set up')
 assertEqual(short('r', 42, { unit: 'installing' }), null, 'one already being set up goes on')
 const ownOffersBody = source.match(/readonly property var ownModelOffers: \{([\s\S]*?)\n  \}/)[1]
 const evalOffers = (localRecipes, memoryFreeGib) => new Function(
-  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons',
-  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('sortLocalOffers') + '\n' + ownOffersBody
+  'localModelLines', 'usage', 'settingUpLocal', 'localModelsService', 'Commons', 'vramDesktopReserveGib',
+  fn('localSettingUp') + fn('localModelState') + fn('memoryShort') + fn('vramTight') + fn('sortLocalOffers') + '\n' + ownOffersBody
 )(
   [],
   { localModelAdded: () => true },
   '',
-  { memoryFreeGib, localRecipes, networkModels: {}, localModel: {} },
-  { I18n: { t: k => k } }
+  { memoryFreeGib, vramFreeGib: -1, localRecipes, networkModels: {}, localModel: {} },
+  { I18n: { t: k => k } },
+  2
 )
 const discreteOffers = evalOffers([
   { id: 'inkling-cuda', name: 'Inkling 2 Mini', kind: 'text', available: true, memory_gib: 23.3, ram_gib: 4, best: true },

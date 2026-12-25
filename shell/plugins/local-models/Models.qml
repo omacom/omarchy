@@ -417,9 +417,48 @@ Item {
   // what's available plus the GPU memory the driver can reclaim. Read only
   // when asked, by a panel offering models while it's open; -1 until then.
   property real memoryFreeGib: -1
+  // Discrete NVIDIA VRAM free/total in GiB, read via nvidia-smi when asked;
+  // -1 when unavailable (no NVIDIA GPU or driver tools).
+  property real vramFreeGib: -1
+  property real vramTotalGib: -1
 
   function readFreeMemory() {
     meminfoFile.reload()
+    if (!nvidiaVramProcess.running) nvidiaVramProcess.running = true
+  }
+
+  // With several cards, the one with the most free, so a warning means no card
+  // has room.
+  function parseNvidiaVram(content) {
+    var best = { freeGib: -1, totalGib: -1 }
+    var lines = String(content || "").trim().split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var parts = lines[i].split(",")
+      if (parts.length < 2) continue
+      var freeMib = Number(parts[0].trim())
+      var totalMib = Number(parts[1].trim())
+      if (isFinite(freeMib) && isFinite(totalMib) && freeMib >= 0 && totalMib > 0 && freeMib / 1024 > best.freeGib)
+        best = { freeGib: freeMib / 1024, totalGib: totalMib / 1024 }
+    }
+    return best
+  }
+
+  Process {
+    id: nvidiaVramProcess
+    command: ["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var vram = root.parseNvidiaVram(text)
+        root.vramFreeGib = vram.freeGib
+        root.vramTotalGib = vram.totalGib
+      }
+    }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        root.vramFreeGib = -1
+        root.vramTotalGib = -1
+      }
+    }
   }
 
   function parseFreeMemory(content) {

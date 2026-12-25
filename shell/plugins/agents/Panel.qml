@@ -542,6 +542,7 @@ Panel {
           context: model.ctx != null ? model.ctx : recipe.context,
           memory_gib: recipe.memory_gib,
           ram_gib: recipe.ram_gib,
+          peak_gpu_gib: recipe.peak_gpu_gib,
           best: recipe.best === true
         }
       })
@@ -591,7 +592,8 @@ Panel {
       targetList.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
                         host: line.localModel.host, facts: line.localModel,
                         best: line.localModel.host === "" && line.localModel.best === true,
-                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model) })
+                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model),
+                        vramWarning: line.localModel.host !== "" ? null : vramTight(line.localModel.target, line.localModel.peak_gpu_gib != null ? line.localModel.peak_gpu_gib : line.localModel.memory_gib, model) })
     }
     lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
@@ -610,7 +612,8 @@ Panel {
     for (var r = 0; r < recipes.length; r++)
       localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
                          host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
+                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null),
+                         vramWarning: vramTight(String(recipes[r].id), recipes[r].peak_gpu_gib != null ? recipes[r].peak_gpu_gib : recipes[r].memory_gib, null) })
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -641,6 +644,31 @@ Panel {
     if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return Commons.I18n.t("localModels.notEnoughMemory")
     return Commons.I18n.t("agents.memoryShort").arg(Commons.I18n.formatNumber(shortfall.needs, 0))
       .arg(Commons.I18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
+  }
+
+  // Headroom kept for Hyprland, the shell, and other desktop GPU allocations
+  // when checking whether a discrete NVIDIA card has room for a local model's
+  // peak GPU usage.
+  readonly property real vramDesktopReserveGib: 2.0
+
+  // Warns (without blocking) when free VRAM minus desktop overhead is below
+  // the model's expected peak GPU usage, so runtime growth won't silently
+  // exhaust VRAM and take down the compositor/shell renderer (#22501).
+  function vramTight(target, peakGib, model) {
+    if (target === settingUpLocal || localSettingUp(model)) return null
+    // A loaded model has already taken its share of what's free.
+    if (model && model.unit !== "inactive" && model.unit !== "failed") return null
+    var free = localModelsService ? localModelsService.vramFreeGib : -1
+    var needs = peakGib != null ? Number(peakGib) : -1
+    if (free < 0 || !isFinite(needs) || needs <= 0) return null
+    if (free - vramDesktopReserveGib >= needs) return null
+    return { needs: needs, free: free, reserve: vramDesktopReserveGib }
+  }
+
+  function vramTightText(warning) {
+    if (!warning) return ""
+    return Commons.I18n.t("agents.vramTight").arg(Commons.I18n.formatNumber(warning.needs, 1))
+      .arg(Commons.I18n.formatNumber(warning.free, warning.free < 10 ? 1 : 0))
   }
 
   // The network block's share of the offers, which come first.
@@ -2661,14 +2689,16 @@ Panel {
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
                 : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
+                : ownModel.modelData.vramWarning ? root.vramTightText(ownModel.modelData.vramWarning)
                 : [ownModel.modelData.host, root.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
               textFormat: Text.PlainText
               color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.urgent : root.foreground)
-                : ownModel.shortfall ? root.urgent : root.dim
+                : ownModel.shortfall || ownModel.modelData.vramWarning ? root.urgent : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
-              wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
-              elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
+              readonly property bool wraps: ownModel.pairingState ? ownModel.pairingState.failed : !ownModel.shortfall && !!ownModel.modelData.vramWarning
+              wrapMode: wraps ? Text.Wrap : Text.NoWrap
+              elide: wraps ? Text.ElideNone : Text.ElideRight
             }
 
             // The setup or start begun here: installing, downloading, then
