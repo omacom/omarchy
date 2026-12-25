@@ -48,6 +48,9 @@ copy_boundary_file install/helpers/pacman.sh
 # Channel changes copy the platform's templates; the copy itself is a stand-in.
 cp -r "$ROOT/default/pacman" "$SUDO_TEST_ROOT/default/"
 
+# The update reads its toggles from the scratch home, never the host's.
+copy_boundary_file bin/omarchy-toggle-enabled
+
 # The update prints its messages through omarchy-i18n, in English here.
 copy_boundary_file bin/omarchy-i18n
 mkdir -p "$SUDO_TEST_ROOT/default/i18n/en"

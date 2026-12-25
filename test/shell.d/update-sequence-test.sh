@@ -202,6 +202,16 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
 grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
 pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
 
+copy_boundary_file bin/omarchy-toggle
+"$stub_bin/omarchy-toggle" skip-aur-updates on
+run_update -y || fail "an update set to skip AUR packages reports a failure"
+diff <(expected_steps | grep -vx omarchy-update-aur-pkgs) <(steps_run) >"$test_tmp/order" ||
+  fail "skipping AUR packages changes more than the AUR step" "$(cat "$test_tmp/order")"
+grep -q "omarchy update aur pkgs" "$test_tmp/out" || fail "skipped AUR packages are not mentioned" "$(cat "$test_tmp/out")"
+[[ ! -s $test_tmp/err ]] || fail "skipping AUR packages warns of a failure" "$(cat "$test_tmp/err")"
+"$stub_bin/omarchy-toggle" skip-aur-updates off
+pass "skip-aur-updates leaves out only the AUR step and says so without a failure warning"
+
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
 restart_home="$test_tmp/restart-home"

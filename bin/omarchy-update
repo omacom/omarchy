@@ -194,9 +194,13 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # AUR packages build against the upgraded system, so they go after it, and
   # share the update's one authorization like every step before them. One
   # failure to authorize or update them must not skip boot verification.
+  # The toggle is read here, not in the command, so that asking for
+  # 'omarchy update aur pkgs' by name still updates them.
   aur_updated=1
   if omarchy-update-aur-pkgs --pending >/dev/null; then
-    if ensure_update_authorization; then
+    if omarchy-toggle-enabled skip-aur-updates; then
+      echo -e "\e[33m\n$(omarchy-i18n update.aurSkipped "'omarchy update aur pkgs'")\e[0m"
+    elif ensure_update_authorization; then
       omarchy-update-aur-pkgs || aur_updated=0
     else
       aur_updated=0

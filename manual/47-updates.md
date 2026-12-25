@@ -15,6 +15,16 @@ Omarchy itself is installed as regular pacman packages (pacman is Arch's package
 3. Runs any pending migrations, the small scripts that bring your existing setup in line with the new release.
 4. Updates packages from the [AUR](https://aur.archlinux.org/), if you've installed any.
 
+### Skipping AUR packages
+
+If you'd rather decide for yourself when AUR packages are updated, take them out of the regular update:
+
+```bash
+omarchy toggle skip-aur-updates on
+```
+
+Updates then leave them as they are and tell you so, whether you start them from the menu or the terminal. When you're ready, `omarchy update aur pkgs` updates just those. Don't leave it too long, since a package built against an older version of the system can stop working as the rest moves on. `omarchy toggle skip-aur-updates off` puts them back in the regular update.
+
 ### Don't update with pacman or yay directly
 
 If you're already familiar with Arch, you might be tempted to just run `pacman -Syu` or `yay -Syu` yourself. But then you'd miss the snapshot, migrations, and configuration updates that Omarchy runs together with new packages. That's why Omarchy stops a direct system upgrade and points you to `omarchy update` instead. (If you really know what you're doing, the guard will tell you how to bypass it for a single transaction.)
