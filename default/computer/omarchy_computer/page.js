@@ -89,6 +89,17 @@
     return ""
   }
 
+  // The short words right before a field, or the term it is the answer to: they say more than an example of what goes in it.
+  const led = el => {
+    if (!el.matches("select, textarea, input:not([type=checkbox], [type=radio], [type=submit], [type=button], [type=reset], [type=image])")) return ""
+    let last = el.previousSibling
+    while (last?.nodeType === 3 && !clean(last.data)) last = last.previousSibling
+    const text = last?.nodeType === 3 ? clean(last.data) : ""
+    if (/[\p{L}\p{N}]/u.test(text)) return text.length <= 30 ? text.replace(/\s*[:\uff1a]$/, "") : ""
+    const answer = el.closest("dd"), term = answer?.previousElementSibling
+    return term?.matches("dt") && answer.querySelector("input:not([type=hidden]), select, textarea") === el && clean(term.innerText).length <= 40 ? clean(term.innerText) : ""
+  }
+
   // The words a page puts into a component's own button or box, which stand in the page and not in the component.
   const slotted = el => {
     if (!(el.getRootNode() instanceof ShadowRoot)) return ""
@@ -106,6 +117,7 @@
       () => slotted(el),
       () => el.querySelector?.("img[alt]")?.alt,
       () => beside(el),
+      () => led(el),
       () => el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("alt"),
       () => el.matches("input[type=checkbox], input[type=radio]") && el.nextSibling?.nodeType === 3 ? el.nextSibling.textContent : "",
       () => el.matches("input, select, textarea") && el.closest("td, [role=gridcell], [role=cell]")?.querySelectorAll("input:not([type=hidden]), select, textarea").length === 1 ? cell(el).join(", ") : "",
@@ -157,6 +169,16 @@
     const own = name(el), first = [...around.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], th, a[href]")].map(e => clean(e.innerText))
     const said = [...first, ...(around.innerText || "").split(/[\n\t]/).map(clean)].filter(text => text && text !== own && !(own.endsWith("…") && text.startsWith(own.slice(0, -1))) && !common.has(text) && /[\p{L}\p{N}]/u.test(text))
     return cut([...new Set(said)].slice(0, more).join(", "), 60 * more).replace(/\|/g, "/")
+  }
+
+  // The short words right before a control, as the Estimate that a value reading None stands for.
+  const before = el => {
+    for (let at = el; at && at !== el.ownerDocument.body; at = at.parentElement) {
+      let last = at.previousElementSibling
+      while (last && !clean(last.innerText)) last = last.previousElementSibling
+      if (last) return clean(last.innerText).length <= 40 && !last.matches(CONTROLS) && !last.querySelector(CONTROLS) ? clean(last.innerText).replace(/\|/g, "/") : ""
+    }
+    return ""
   }
 
   const value = el => {
@@ -487,7 +509,7 @@
     for (const el of document.querySelectorAll("body *")) {
       if (lists.size > 80) break
       const list = el.parentElement
-      if (lists.has(list) || el.childElementCount > 12 || el.matches(CONTROLS) || el.closest("nav, footer, svg, form, [role=navigation], [role=menu], [role=menubar], [role=tablist], [role=listbox]")) continue
+      if (lists.has(list) || el.childElementCount > 12 || el.matches(CONTROLS) || el.closest("nav, footer, svg, form, [role=navigation], [role=menu], [role=menubar], [role=tablist], [role=toolbar], [role=listbox]")) continue
       const said = clean(el.innerText)
       if (!/[\p{L}\p{N}]/u.test(said) || said.length > 160 || !box(el) || ![...list.children].some(other => kin(other, el) && box(other) && clean(other.innerText))) continue
       lists.add(list)
@@ -772,6 +794,10 @@
             // Two people of one name are told apart by what else their rows say.
             const again = said => at.indexOf(said) !== at.lastIndexOf(said)
             twins.forEach((el, n) => { if (at[n] && again(at[n])) rows.set(el, row(el, beside(n), common, 3)); else rows.set(el, at[n]) })
+            if (at.every(said => !said)) {
+              const led = twins.map(before)
+              if (led.every(Boolean) && new Set(led).size === twins.length) twins.forEach((el, n) => rows.set(el, led[n]))
+            }
           }
         // Found by the row it is in too, as the Delete beside what is looked for.
         if (wanted) out.push(...rest.filter(([el]) => rows.get(el)?.toLowerCase().includes(wanted)))
@@ -798,12 +824,24 @@
     },
 
     // All of a page at once, as it is told to a model.
-    // Bring whatever is scrolled by itself around a control, or in its form, to its end, as terms are that must be read before
-    // they can be accepted. Whether anything was.
+    // Do what a control that is disabled may wait for: leave the field that was being filled in, which is often checked only
+    // then, and bring whatever is scrolled by itself around it, or in its form, to its end, as terms are that must be read
+    // before they can be accepted. Whether there was any of it to do.
     readOn: n => {
       const el = element(n), boxes = [...(el?.closest("form, dialog, [role=dialog], main, body") || document.body).querySelectorAll("*")].filter(e => e.scrollHeight > e.clientHeight + 20 && e.clientHeight > 40 && /auto|scroll/.test(getComputedStyle(e).overflowY) && box(e))
       for (const e of boxes) e.scrollTop = e.scrollHeight
-      return boxes.length > 0
+      const field = active(), left = !!field && typed(field)
+      if (left) field.blur()
+      return left || boxes.length > 0
+    },
+    // The browser's own suggestions for a field that fit what is in it, or a few of them all where none does.
+    offers: n => {
+      const el = element(n), all = [...(el?.list?.options || [])].map(o => o.value).filter(Boolean)
+      if (!all.length || all.includes(el.value)) return []
+      const plain = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), has = plain(el.value)
+      const words = has.split(/[^\p{L}\p{N}]+/u).filter(Boolean), fits = all.filter(o => plain(o).includes(has))
+      const near = fits.length ? fits : all.filter(o => words.some(word => word.length > 2 && plain(o).includes(word)))
+      return (near.length ? near : all.length <= 12 ? all : []).slice(0, 12)
     },
     pulled: (...holders) => pulled(holders),
     look: limit => ({ ...window.__omarchy.list({ all: true, limit }), text: window.__omarchy.text(20000).text, bare: bare() }),
@@ -972,10 +1010,21 @@
         return new Promise(r => setTimeout(() => r(true), 80))
       }
       const end = document.documentElement.scrollHeight
-      scrollTo({ top: end, behavior: "instant" })
-      const last = [...controls(document)].filter(box).at(-1)
-      last?.scrollIntoView({ block: "end", behavior: "instant" })
-      return end
+      const down = () => {
+        scrollTo({ top: end, behavior: "instant" })
+        const last = [...controls(document)].filter(box).at(-1)
+        last?.scrollIntoView({ block: "end", behavior: "instant" })
+        return end
+      }
+      if (scrollY < 100) return down()
+      // A page loads more only once it has seen that its end was out of sight, which it looks at as it is drawn: about once
+      // a second where nobody sees it.
+      if (scrollY + innerHeight > end - 1.5 * innerHeight) scrollBy({ top: -2 * innerHeight, behavior: "instant" })
+      return new Promise(r => {
+        const seen = () => r(down())
+        requestAnimationFrame(() => setTimeout(seen, 0))
+        setTimeout(seen, 1200)
+      })
     },
 
     // The field that kept a form from being sent, and why, which the browser tells only in a bubble of its own.

@@ -1554,6 +1554,37 @@ html("<div contenteditable aria-label=File style='white-space:pre'><div>port: 80
 assert next(c for c in run("controls")["controls"] if c["name"] == "File")["value"] == "port: 80\n  host: a"
 pilot, seen = told("<div><p>11.02.2025</p><p>Nordlys</p><p>-160.20</p></div><button>Next</button>")
 assert "11.02.2025 / Nordlys / -160.20" in pilot._do(pilot._parse('find "Nordlys"'))[0]
+# What a page only does once a field is left, or only keeps after Enter, is waited for or told, and so is what the browser
+# itself suggests. A form that was sent is not said to have lost what was in it.
+pilot, seen = told("""<div id=r><input id=u aria-label=User><p id=m></p><button id=g disabled onclick="r.innerHTML = 'Welcome'">Go</button></div><script>u.onblur = () => setTimeout(() => { m.textContent = u.value == 'ida' ? 'Name taken' : ''; g.disabled = u.value == 'ida' }, 500)</script>""")
+pilot._do(pilot._parse('fill "User" = "ida"'))
+try:
+  pilot._do(pilot._parse('press "Go"'))
+  raise AssertionError("a taken name must not go through")
+except ComputerError as error:
+  assert "is disabled" in str(error) and "Name taken" in str(error), error
+pilot._do(pilot._parse('fill "User" = "ida7"'))
+said = pilot._do(pilot._parse('press "Go"'))[0]
+assert "Welcome" in said and "is gone" not in said, said
+pilot, seen = told("""<dl><dt>Estimate<dd><span tabindex=-1 onclick="edit(this)">None</span><dt>Due<dd><span tabindex=-1 onclick="edit(this)">None</span></dl>
+<script>const edit = s => { const i = document.createElement('input'); i.ariaLabel = 'New'; s.hidden = true; s.after(i); i.focus(); i.onblur = () => { i.onblur = null; i.remove(); s.hidden = false } }</script>""")
+said = pilot._do(pilot._parse('press "None" in "Due"'))[0]
+pilot._do(pilot._parse('fill "New" = "5"'))
+assert "write enter in place of fill" in (said := pilot._do(pilot._parse("key Tab"))[0]), said
+pilot, seen = told("<input list=l aria-label=Town><datalist id=l><option value='Saint-Denis (93200)'><option value='Saint-Malo (35400)'></datalist>")
+said = pilot._do(pilot._parse('fill "Town" = "saint-denis"'))[0]
+assert "93200" in said and "35400" not in said, said
+# Reading on in a page that loads more at its end gives what came, once.
+pilot, seen = told("""<div id=f><p>Row 1</p><p style='height:3000px'></p></div><script>let n = 1; onscroll = () => { if (n < 3 && scrollY + innerHeight > document.documentElement.scrollHeight - 5) f.insertAdjacentHTML('beforeend', `<p style='height:900px'>Row ${++n}</p>`) }</script>""")
+pilot._do(pilot._parse("read"))
+assert "Row 2" in (said := pilot._do(pilot._parse("read"))[0]) and "Row 1" not in said, said
+# A list that draws only what is in view is read on in one go, and a field that has but an example is told with its label.
+pilot, seen = told("""<div id=v style='height:200px;overflow:auto'><div id=s style='position:relative;height:3000px'></div></div><script>const draw = () => { const a = Math.floor(v.scrollTop / 30); s.innerHTML = Array.from({length: 7}, (_, i) => a + i < 100 ? `<a href="/${a + i}" style="position:absolute;top:${(a + i) * 30}px">Job ${a + i}</a>` : '').join('') }; v.onscroll = draw; draw()</script>""")
+pilot._do(pilot._parse("read"))
+said = pilot._do(pilot._parse("read"))[0]
+assert all(said.split().count(str(n)) == 1 for n in range(8, 100)), said
+html("<p>Write to us whenever you like.</p><input placeholder=Search><dl><dt>Name<dd>First <input placeholder=John> last: <input placeholder=Smith><dt>Town<dd><select name=t><option>Odense</select></dl>")
+assert [c["name"] for c in run("controls", "--all")["controls"]] == ["Search", "First", "last", "Town"]
 # Nothing is claimed of a page that does not drag, what is thrown away is asked about, and a check for a person stays theirs.
 html("<ul><li>Milk</li><li>Bread</li></ul><p>Trash</p><p id=ad></p><script>setInterval(() => { ad.textContent = 'Ad ' + performance.now() }, 100)</script><button>Slide to complete the puzzle</button><button>Slide to pay</button><p>Slot</p>")
 for args, says in ((("Milk", "--after", "Bread"), "did not move"), (("Milk", "--to", "Trash"), "confirmation"), (("Slide to pay", "--to", "Slot"), "confirmation"), (("Slide to complete the puzzle", "--to", "Slot"), "only the person"), (("Eggs", "--to", "Trash"), "Nothing on the page")):

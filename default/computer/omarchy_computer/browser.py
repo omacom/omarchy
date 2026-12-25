@@ -1279,12 +1279,24 @@ def current() -> str | None:
 
 
 def read_on(n: int) -> bool:
-  """Scroll what is around a control to its end, such as the terms it accepts. Whether there was any."""
+  """Leave the field being filled in, and scroll what is around a disabled control to its end, such as the terms it accepts,
+  as it may wait for either. Whether there was any of it to do."""
   conn = Connection(start=False)
   try:
     return bool(Tab(conn).js(f"window.__omarchy.readOn({int(n)})", acts=True))
   except (ComputerError, Interrupted):
     return False
+  finally:
+    conn.sock.close()
+
+
+def offers(n: int) -> list:
+  """What the browser itself suggests for a field, which is no part of the page."""
+  conn = Connection(start=False)
+  try:
+    return Tab(conn).js(f"window.__omarchy.offers({int(n)})") or []
+  except (ComputerError, Interrupted):
+    return []
   finally:
     conn.sock.close()
 
@@ -1297,7 +1309,7 @@ def onward() -> str | None:
     before = tab.js("window.__omarchy.onward()")
     if before is True:
       return "list"
-    until = time.monotonic() + 1.2
+    until = time.monotonic() + 1.8
     while time.monotonic() < until:
       time.sleep(0.1)
       if tab.js("document.documentElement.scrollHeight") > before:
