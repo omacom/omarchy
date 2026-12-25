@@ -139,10 +139,22 @@ pass "staged same-theme selection still cycles backgrounds"
 
 # Forced transitions re-probe cached wallpaper paths so themes sharing a
 # filename (like 0-omarchy-wordmark.jpg) still refresh reloadVersion.
-grep -Fq 'function requestNativeSize(path, reprobe)' "$ROOT/shell/plugins/background/Background.qml" ||
-  fail "Background.qml accepts reprobe in requestNativeSize"
-grep -Fq 'requestNativeSize(finalPath, force)' "$ROOT/shell/plugins/background/Background.qml" ||
-  fail "Background.qml re-probes finalPath on forced transitions"
-grep -Fq 'requestNativeSize(path, force)' "$ROOT/shell/plugins/background/Background.qml" ||
-  fail "Background.qml re-probes path on forced transitions"
-pass "Background.qml re-probes wallpaper signatures on forced transitions"
+run_node_test <<'JS'
+const fs = require('fs')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/background/Background.qml'), 'utf8')
+const source = qml.match(/^  function requestNativeSize\([\s\S]*?^  \}/m)[0]
+const request = new Function('path', 'reprobe', 'state', `
+  const nativeSizes = state.nativeSizes, isVideo = () => false, probeNextSize = () => {}
+  let sizeQueue = state.sizeQueue
+  ${source}
+  requestNativeSize(path, reprobe)
+  state.sizeQueue = sizeQueue
+`)
+const probed = reprobe => {
+  const state = { nativeSizes: { '/wall.jpg': {} }, sizeQueue: [] }
+  request('/wall.jpg', reprobe, state)
+  return state.sizeQueue.length
+}
+assertEqual(probed(false), 0, 'a cached wallpaper is not probed again')
+assertEqual(probed(true), 1, 'a forced transition probes a cached wallpaper again')
+JS
