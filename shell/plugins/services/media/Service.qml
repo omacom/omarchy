@@ -443,12 +443,12 @@ Item {
   // The volume keys arrive as global shortcuts and change the volume here,
   // with no process per press, stepping, clamping, unmuting and debouncing the
   // way omarchy-audio-output-volume does, so either path lands on the same
-  // volume and OSD. That script resolves a DSP sink through to the physical
+  // volume and OSD. That script resolves a DSP sink to the physical output.
   // An ALSA or Bluetooth sink is its own physical sink, so keys act here; any
   // other default sink (such as a DSP filter-chain) falls back to the script.
   readonly property var defaultSink: Pipewire.defaultAudioSink
   readonly property var volumeSink: defaultSink && (String(defaultSink.name).indexOf("alsa_output.") === 0 || String(defaultSink.name).indexOf("bluez_output.") === 0) ? defaultSink : null
-  property double lastMuteToggle: 0
+  property var lastMuteToggle: null
 
   // Returns false when the default sink is not one to control here, so the
   // caller falls back to the script.
@@ -460,11 +460,9 @@ Item {
     if (!step) return false
 
     if (action === "mute-toggle") {
-      // Some keyboards bounce the mute key; the script ignores a second
-      // toggle within 250ms too.
       var now = Date.now()
-      if (now - lastMuteToggle < 250) return true
-      lastMuteToggle = now
+      if (MediaModel.muteBounced(lastMuteToggle, volumeSink.name, now)) return true
+      lastMuteToggle = { sink: volumeSink.name, at: now }
       audio.muted = step.muted
     } else {
       audio.muted = false

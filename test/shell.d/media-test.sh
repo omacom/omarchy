@@ -19,4 +19,11 @@ assert(!media.skipLanded(skip, { trackArtUrl: '', isPlaying: true }), 'media wai
 const otherTab = { trackTitle: 'Some video', trackArtist: 'Channel', isPlaying: false }
 assert(!media.skipLanded(skip, otherTab), 'media waits through another tab\'s paused media mid-skip')
 assert(media.skipLanded({ ...skip, wasPlaying: false }, otherTab), 'media shows a paused track when the skip was made paused')
+
+// Only a repeat on the same output can be a bouncing mute key.
+const press = { sink: 'alsa_output.speakers', at: 1000 }
+assert(!media.muteBounced(press, 'bluez_output.headset', 1100), 'mute follows the newly selected output')
+assert(media.muteBounced(press, press.sink, 1249), 'mute ignores a bounce on the same output')
+assert(!media.muteBounced(press, press.sink, 1250), 'mute accepts a new press after 250 ms')
+assert(!media.muteBounced(press, press.sink, 990), 'a clock correction does not block mute')
 JS
