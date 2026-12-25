@@ -11,6 +11,11 @@
 set -euo pipefail
 
 agent=${1:-}
+if [[ $agent == "pi" ]]; then
+  echo "Pi is part of the Omarchy base install and cannot be removed here." >&2
+  exit 1
+fi
+
 package=$(omarchy-install-ai-cli --package "$agent") || exit 1
 
 echo "Removing $package..."

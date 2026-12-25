@@ -536,7 +536,7 @@ if [[ $check_only != "true" ]] && omarchy-cmd-missing "$agent" && ! { [[ $agent 
   # An agent you still have a sign-in for can be missing its CLI: removed, or
   # signed in to on another machine and copied over. Launching it installs the
   # CLI first and then opens as asked, in this terminal or a floating one.
-  if omarchy-install-ai-cli --package "$agent" &>/dev/null; then
+  if [[ $agent != "pi" ]] && omarchy-install-ai-cli --package "$agent" &>/dev/null; then
     if [[ -t 0 ]]; then
       omarchy-install-ai-cli "$agent" || exit 1
     else

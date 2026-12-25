@@ -1395,6 +1395,13 @@ omarchy-remove-ai-cli codex
 [[ $(<"$agent_file") == "claude" ]] || fail "removing another agent's CLI keeps the default"
 pass "removing an agent's CLI clears its launcher and a default it held"
 
+printf '%s\n' pi >"$agent_file"
+if omarchy-remove-ai-cli pi 2>/dev/null; then
+  fail "omarchy-remove-ai-cli refuses to remove the base-installed pi"
+fi
+[[ $(<"$agent_file") == "pi" ]] || fail "refusing to remove pi keeps the default agent"
+pass "the base-installed pi cannot be removed through the AI CLI remover"
+
 # A sign-in whose CLI isn't installed here installs it in a terminal and then
 # opens, rather than opening a window that fails.
 : >"$launch_log"
@@ -1438,6 +1445,11 @@ done
 [[ -L $test_tmp/agy-linked/.gemini/antigravity-cli/settings.json && $(jq -c '[.trustedWorkspaces, .altScreenMode]' "$test_tmp/agy-linked/dotfiles/agy-settings.json") == '[["/work"],"always"]' ]] ||
   fail "omarchy-install-ai-cli-agy merges defaults through a symlinked settings file"
 pass "omarchy-install-ai-cli-agy sets altScreenMode without overwriting user choices"
+
+# Pi is a base package and a valid default agent, so the installer knows it too.
+"$ROOT/bin/omarchy-install-ai-cli" --check pi ||
+  fail "omarchy-install-ai-cli --check pi reports an installed pi"
+pass "omarchy-install-ai-cli knows the base-installed pi"
 
 # Packaged Bun x64 agents require SSE4.2 + POPCNT (Nehalem). Pre-SSE4.2 CPUs
 # fail cleanly before installing or launching, while Nehalem/Ivy Bridge,
@@ -1560,6 +1572,11 @@ err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
   fail "selecting missing Pi should fail without installing"
 [[ $err == "Pi is not installed" && ! -s $cpu_term_log ]] ||
   fail "selecting missing Pi should explain why without opening a terminal" "$err"
+err=$(HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+  PATH="$x86_bin:$cpu_mock:$ROOT/bin" "$ROOT/bin/omarchy-agent" --agent pi 2>&1) &&
+  fail "launching missing Pi should fail without installing"
+[[ $err == "pi is not installed."* && ! -s $cpu_term_log ]] ||
+  fail "launching missing Pi should explain why without opening a terminal" "$err"
 pass "missing Pi never opens an installation terminal"
 
 # omarchy-agent-instructions refuses unknown harness names (including the

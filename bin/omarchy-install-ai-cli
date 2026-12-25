@@ -8,7 +8,8 @@
 # ring, so `omarchy update` keeps it current. Only Pi comes with the base
 # install; the others are installed from Install > AI > CLI, or by picking one
 # in the agents panel. --check answers whether the agent is installed, and
-# --package names its package.
+# --package names its package. Pi is listed too, so --check and an install of
+# it agree with omarchy-default-agent rather than failing as an unknown agent.
 
 mode=install
 if [[ ${1:-} == "--check" || ${1:-} == "--package" ]]; then
@@ -18,6 +19,7 @@ fi
 
 agent=${1:-}
 case "$agent" in
+pi) package=pi-coding-agent ;;
 claude) package=claude-code ;;
 codex) package=openai-codex ;;
 grok) package=grok-cli ;;
