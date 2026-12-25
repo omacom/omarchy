@@ -332,6 +332,27 @@ case "$channel" in
     ;;
 esac
 
+# After the checkout becomes a link, pending migrations can mean either an
+# interrupted upgrade or a later update. Keep the upgrade retry available.
+already_on_quattro() {
+  local legacy_root="$target_home/.local/share/omarchy" pending_status=0
+
+  package_installed_exact omarchy || package_installed_exact omarchy-dev || return 1
+  [[ -e $legacy_root || -L $legacy_root || -d $legacy_root.upgrading ]] || return 0
+
+  case "$(readlink "$legacy_root")" in
+    /usr/share/omarchy | "$target_home/.local/state/omarchy/upgrade-to-quattro-live-omarchy") ;;
+    *) return 1 ;;
+  esac
+
+  run_as_user_omarchy omarchy-migrate --pending >/dev/null || pending_status=$?
+  (( pending_status == 1 ))
+}
+
+if already_on_quattro; then
+  fail "This machine already runs Omarchy Quattro. Run 'omarchy update' to update it."
+fi
+
 if (( ! yes )); then
   printf '\033[2J\033[3J\033[H' >/dev/tty
   cat <<EOF
@@ -1107,7 +1128,8 @@ CLEANUP_HOOK
 # still using legacy ~/.config/hypr/*.conf files, keep those user files in place
 # and provide a temporary default/hypr/*.conf shim so reloads do not explode.
 if [[ -e /usr/share/omarchy ]]; then
-  mkdir -p "$TARGET_HOME/.local/share"
+  # Distinguish a missing checkout during the swap from a fresh Quattro install.
+  mkdir -p "$legacy_root.upgrading"
   backup=""
   if [[ -L $legacy_root ]]; then
     rm -f "$legacy_root"
@@ -1126,6 +1148,7 @@ if [[ -e /usr/share/omarchy ]]; then
   else
     ln -sfn /usr/share/omarchy "$legacy_root"
   fi
+  rmdir "$legacy_root.upgrading"
 fi
 USER_CLEANUP
 }
