@@ -8,6 +8,30 @@ run_node_test <<'JS'
 const fs = require('fs')
 const panelSource = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 
+const summaryBody = panelSource.match(/readonly property var summaryPhrases: \{([^]*?)\n  \}/)[1]
+const summary = new Function('usage', 'Commons', 'dayName', summaryBody)
+const phrasesFor = (known, unknown) => summary({
+  enabledProviders: [
+    {modelUsage: Object.fromEntries(Object.entries(known).map(([id, n]) => [id, {inputTokens: n}]))},
+    {modelUsage: {'Droid (unallocated)': {inputTokens: unknown}}, todayTotalTokens: unknown}
+  ],
+  friendlyModelName: id => id,
+  formatTokenCount: String
+}, {I18n: {
+  t: key => ({arg: value => key + ':' + value}),
+  tn: key => ({arg: value => key + ':' + value})
+}}, String)
+const mostUsed = (known, unknown) => phrasesFor(known, unknown).filter(p => p.startsWith('agents.mostlyModel:'))
+assertDeepEqual(mostUsed({}, 100), [], 'unallocated tokens alone cannot identify a model')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 110), [], 'unallocated bucket is never a model')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 20), [], 'unknown tokens could tie the leader')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 21), [], 'unknown tokens could change the leader')
+assertDeepEqual(mostUsed({A: 100, B: 80}, 19), ['agents.mostlyModel:A'], 'known leader remains ahead under any allocation')
+assertDeepEqual(mostUsed({A: 100}, 100), [], 'unknown tokens could belong to a new model')
+assertDeepEqual(mostUsed({A: 100}, 99), ['agents.mostlyModel:A'], 'known leader beats any unseen model')
+assertDeepEqual(mostUsed({A: 100, B: 100}, 0), ['agents.mostlyModel:A'], 'complete attribution retains existing tie behavior')
+assert(phrasesFor({}, 100).includes('agents.tokensToday:100'), 'unallocated usage still contributes to token summary')
+
 const signInFunctions = ['supportsSignIn', 'signedOut', 'needsSignIn', 'usageNote'].map(name => {
   const match = panelSource.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))
   return match ? match[0] : ''
@@ -123,6 +147,45 @@ assertEqual(
   ] }).title,
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
+)
+
+// Independent quota pools carry a group: each pool stays standalone in order
+// with a short row title ("Session", "Weekly", "Monthly") instead of
+// collapsing into ticks on the first pool's bars, and secondary pools do not
+// light the global bar alarm while primary quota remains.
+assertDeepEqual(
+  displayWindows({ limits: [
+    { label: 'Standard Session', title: 'Standard Session', group: 'Standard', percent: 0.12, resetsAt: 's' },
+    { label: 'Standard Weekly', title: 'Standard Weekly', group: 'Standard', percent: 0.34, resetsAt: 'w' },
+    { label: 'Standard Monthly', title: 'Standard Monthly', group: 'Standard', percent: 0.09, resetsAt: 'm' },
+    { label: 'Core Session', title: 'Core Session', group: 'Core', secondary: true, percent: 0, resetsAt: '' },
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 1, resetsAt: 'w2' }
+  ] }),
+  [
+    { title: 'Standard Session', percent: 0.12, resetAt: 's', group: 'Standard', rowTitle: 'Session', scoped: [] },
+    { title: 'Standard Weekly', percent: 0.34, resetAt: 'w', group: 'Standard', rowTitle: 'Weekly', scoped: [] },
+    { title: 'Standard Monthly', percent: 0.09, resetAt: 'm', group: 'Standard', rowTitle: 'Monthly', scoped: [] },
+    { title: 'Core Session', percent: 0, resetAt: '', group: 'Core', rowTitle: 'Session', secondary: true, scoped: [] },
+    { title: 'Core Weekly', percent: 1, resetAt: 'w2', group: 'Core', rowTitle: 'Weekly', secondary: true, scoped: [] }
+  ],
+  'agents panel keeps grouped quota pools as standalone rows with short row titles'
+)
+
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Standard Weekly', title: 'Standard Weekly', group: 'Standard', percent: 0.1, resetsAt: 'w' },
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 1, resetsAt: 'w2' }
+  ] }).title,
+  'Standard Weekly',
+  'agents panel excludes secondary quota pools from the global bar alarm while primary quota remains'
+)
+
+assertEqual(
+  bindingWindow({ limits: [
+    { label: 'Core Weekly', title: 'Core Weekly', group: 'Core', secondary: true, percent: 0.95, resetsAt: 'w2' }
+  ] }).title,
+  'Core Weekly',
+  'agents panel falls back to secondary quota pools when no primary pool exists'
 )
 JS
 
