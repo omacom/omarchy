@@ -65,8 +65,8 @@ try {
     assertEqual(entry.payload.trimEnd(), content.trimEnd(), `scan preserves manifest content for ${relative}`)
   }
 
-  // Exercise reload-alias real-dir mirroring, mode enforcement, symlink safety,
-  // previous-generation + qmlcache pruning, --sync, --cleanup, and stale dir sweeping.
+  // Exercise reload-alias links, mode enforcement, symlink safety,
+  // previous-generation + qmlcache pruning, --cleanup, and stale dir sweeping.
   const runtimeDir = path.join(scratch, 'runtime')
   const cacheHome = path.join(scratch, 'cache')
   const qmlCacheDir = path.join(cacheHome, 'quickshell/qmlcache')
@@ -75,22 +75,19 @@ try {
   const scanEnv = { ...process.env, XDG_CACHE_HOME: cacheHome }
   const sha1 = value => crypto.createHash('sha1').update(value).digest('hex')
 
-  // Add QML/JS/subdir/.git/symlink-loop files to a local plugin to test mirroring.
+  // Add QML/JS/subdir/symlink-loop files to a local plugin to test cache pruning.
   const localPluginDir = path.join(third, 'local plugin')
   fs.writeFileSync(path.join(localPluginDir, 'BarWidget.qml'), 'import QtQuick\n')
   fs.mkdirSync(path.join(localPluginDir, 'lib'), { recursive: true })
   fs.writeFileSync(path.join(localPluginDir, 'lib/Helper.js'), 'var v = 1\n')
-  fs.mkdirSync(path.join(localPluginDir, '.git'), { recursive: true })
-  fs.writeFileSync(path.join(localPluginDir, '.git/HEAD'), 'ref: refs/heads/main\n')
   fs.symlinkSync(localPluginDir, path.join(localPluginDir, 'loop'))
 
   const deadChild1 = spawnSync('/bin/true')
   const deadChild2 = spawnSync('/bin/true')
   const staleDir = path.join(runtimeDir, `omarchy-plugin-reload-${deadChild1.pid}`)
-  fs.mkdirSync(path.join(staleDir, 'r1/local plugin'), { recursive: true, mode: 0o700 })
-  const staleQmlLink = path.join(staleDir, 'r1/local plugin/BarWidget.qml')
-  fs.symlinkSync(path.join(localPluginDir, 'BarWidget.qml'), staleQmlLink)
-  const staleQmlc = path.join(qmlCacheDir, `${sha1(staleQmlLink)}.qmlc`)
+  fs.mkdirSync(staleDir, { mode: 0o700 })
+  fs.symlinkSync('/', path.join(staleDir, 'r1'))
+  const staleQmlc = path.join(qmlCacheDir, `${sha1(path.join(staleDir, 'r1', localPluginDir, 'BarWidget.qml'))}.qmlc`)
   fs.writeFileSync(staleQmlc, 'stale-qmlc')
   fs.symlinkSync(path.join(scratch, 'missing-target'), path.join(staleDir, 'r2'))
 
@@ -127,42 +124,25 @@ try {
   const reloadLines = reloadResult.stdout.split('\n')
   assertEqual(reloadLines[0], `===reload-alias::${expectedR1}===`, 'reload-alias header is emitted before manifests')
   assertEqual(fs.statSync(activeAliasRoot).mode & 0o777, 0o700, 'reload alias root directory has mode 0700')
-  assert(!fs.lstatSync(expectedR1).isSymbolicLink() && fs.statSync(expectedR1).isDirectory(), 'reload generation is a real directory')
-  const mirroredPluginDir = path.join(expectedR1, 'local plugin')
-  assert(!fs.lstatSync(mirroredPluginDir).isSymbolicLink() && fs.statSync(mirroredPluginDir).isDirectory(), 'mirrored plugin dir is a real directory')
-  const mirroredQml = path.join(mirroredPluginDir, 'BarWidget.qml')
-  const mirroredJs = path.join(mirroredPluginDir, 'lib/Helper.js')
-  assertEqual(fs.readlinkSync(mirroredQml), path.join(localPluginDir, 'BarWidget.qml'), 'mirrored QML file is a symlink to source')
-  assertEqual(fs.readlinkSync(mirroredJs), path.join(localPluginDir, 'lib/Helper.js'), 'mirrored nested JS file is a symlink to source')
-  assert(!fs.existsSync(path.join(mirroredPluginDir, '.git')), '.git directory is not mirrored into reload alias')
+  assertEqual(fs.readlinkSync(expectedR1), '/', 'reload generation is a link to /')
+  const linkedQml = path.join(expectedR1, localPluginDir, 'BarWidget.qml')
+  const linkedJs = path.join(expectedR1, localPluginDir, 'lib/Helper.js')
+  assertEqual(fs.realpathSync(linkedQml), fs.realpathSync(path.join(localPluginDir, 'BarWidget.qml')), 'reload path leads to the plugin\'s own file')
   assert(!fs.existsSync(staleDir), 'stale reload directory for dead pid is removed')
   assert(!fs.existsSync(staleQmlc), 'stale qmlcache entry for dead pid is pruned')
   assert(!fs.existsSync(path.join(staleNonEmptyDir, 'r1')), 'symlinks inside stale directory with extra files are unlinked')
   assert(fs.existsSync(path.join(staleNonEmptyDir, 'keep.txt')), 'non-symlink files inside stale directory are preserved')
   assert(fs.existsSync(path.join(liveDir, 'r1')), 'reload directory for live pid is preserved')
 
-  // Ordinary rescan while reloadAliasDir is active passes --sync and mirrors newly added plugins.
-  const addedPluginDir = path.join(third, 'added-after-reload')
-  fs.mkdirSync(addedPluginDir, { recursive: true })
-  fs.writeFileSync(path.join(addedPluginDir, 'manifest.json'), '{"id":"added"}\n')
-  fs.writeFileSync(path.join(addedPluginDir, 'Panel.qml'), 'import QtQuick\n')
+  // An ordinary rescan leaves the active generation alone.
   reloadRegistry.reloadAliasDir = expectedR1
-  const syncScan = {}
-  runRescan(syncScan, reloadRegistry, false)
-  assertEqual(syncScan.command[3], expectedR1, 'ordinary rescan with active reloadAliasDir passes alias dir')
-  assertEqual(syncScan.command[4], '--sync', 'ordinary rescan with active reloadAliasDir passes --sync')
-  const syncResult = spawnSync(syncScan.command[0], syncScan.command.slice(1), { encoding: 'utf8', env: scanEnv })
-  assertEqual(syncResult.status, 0, 'sync manifest scan completes')
-  assert(!syncResult.stdout.includes('===reload-alias::'), 'sync scan does not emit reload-alias header')
-  assertEqual(
-    fs.readlinkSync(path.join(expectedR1, 'added-after-reload/Panel.qml')),
-    path.join(addedPluginDir, 'Panel.qml'),
-    'sync scan mirrors newly added plugin into active reload alias'
-  )
+  const plainScan = {}
+  runRescan(plainScan, reloadRegistry, false)
+  assertEqual(plainScan.command.length, 3, 'ordinary rescan with active reloadAliasDir omits alias dir')
 
   // Subsequent reload creates r2 and prunes r1 + r1's qmlcache entries.
-  const r1Qmlc = path.join(qmlCacheDir, `${sha1(mirroredQml)}.qmlc`)
-  const r1Jsc = path.join(qmlCacheDir, `${sha1(mirroredJs)}.jsc`)
+  const r1Qmlc = path.join(qmlCacheDir, `${sha1(linkedQml)}.qmlc`)
+  const r1Jsc = path.join(qmlCacheDir, `${sha1(linkedJs)}.jsc`)
   const unrelatedCache = path.join(qmlCacheDir, `${sha1('/unrelated/file.qml')}.qmlc`)
   fs.writeFileSync(r1Qmlc, 'r1-qmlc')
   fs.writeFileSync(r1Jsc, 'r1-jsc')
@@ -173,23 +153,24 @@ try {
   const expectedR2 = path.join(activeAliasRoot, 'r2')
   const reloadResult2 = spawnSync(reloadScan2.command[0], reloadScan2.command.slice(1), { encoding: 'utf8', env: scanEnv })
   assertEqual(reloadResult2.status, 0, 'second reload manifest scan completes')
-  assert(!fs.existsSync(expectedR1), 'previous reload generation r1 is pruned on r2')
+  assert(!fs.readdirSync(activeAliasRoot).includes('r1'), 'previous reload generation r1 is pruned on r2')
   assert(fs.existsSync(expectedR2), 'new reload generation r2 exists')
   assert(!fs.existsSync(r1Qmlc), 'r1 .qmlc cache file is pruned on r2')
   assert(!fs.existsSync(r1Jsc), 'r1 .jsc cache file is pruned on r2')
   assert(fs.existsSync(unrelatedCache), 'unrelated qmlcache file is preserved')
 
   // --cleanup removes the active alias root and its qmlcache entries.
-  const r2Js = path.join(expectedR2, 'local plugin/lib/Helper.js')
+  const r2Js = path.join(expectedR2, localPluginDir, 'lib/Helper.js')
   const r2Jsc = path.join(qmlCacheDir, `${sha1(r2Js)}.jsc`)
   fs.writeFileSync(r2Jsc, 'r2-jsc')
   const cleanupResult = spawnSync(
     path.join(root, 'shell/services/scan-plugins'),
-    ['--cleanup', activeAliasRoot],
+    ['--cleanup', activeAliasRoot, third],
     { encoding: 'utf8', env: scanEnv }
   )
   assertEqual(cleanupResult.status, 0, '--cleanup completes cleanly')
   assert(!fs.existsSync(activeAliasRoot), '--cleanup removes active alias root directory')
+  assert(fs.existsSync(path.join(localPluginDir, 'BarWidget.qml')), '--cleanup never follows a link into the plugins')
   assert(!fs.existsSync(r2Jsc), '--cleanup prunes active generation qmlcache entry')
   assert(fs.existsSync(unrelatedCache), '--cleanup preserves unrelated qmlcache entry')
 

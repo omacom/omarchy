@@ -35,14 +35,15 @@ QtObject {
 
   // Qt's QML runtime has no Qt.clearComponentCache(), so reloading an edited
   // local plugin under the same file:// URL replays the compiled component and
-  // its relative QML/JS imports from cache. Each reload mirrors pluginsDir into
-  // a fresh real directory tree (real subdirs + symlinked files) under
-  // XDG_RUNTIME_DIR so entryPointUrl() hands Qt a distinct base path while
-  // keeping Quickshell's OmarchyLoadPatch (QtQuick 6.11 rewrite) active.
+  // its relative QML/JS imports from cache. Each reload replaces a symlink to /
+  // under XDG_RUNTIME_DIR with one of a new name, so entryPointUrl() hands Qt a
+  // distinct path to the plugin's own files. The first scan makes one too:
+  // Quickshell's OmarchyLoadPatch (QtQuick 6.11 rewrite) skips a folder it
+  // already knows by a path that still exists, and only a link's path goes away.
   property int reloadGeneration: 0
   property string reloadAliasDir: ""
   property string _pendingReloadAliasDir: ""
-  property bool _bumpReloadAlias: false
+  property bool _bumpReloadAlias: true
 
   signal pluginsChanged()
   signal scanFinished()
@@ -165,8 +166,7 @@ QtObject {
     // reload alias so edits hot-reload cleanly.
     if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)
         && !(manifest.keepLoaded === true && manifest.kinds.indexOf("service") !== -1 && manifest.entryPoints.service)) {
-      var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
-      resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
+      resolved = reloadAliasDir + resolved
     }
     return Util.fileUrl(resolved)
   }
@@ -776,7 +776,7 @@ QtObject {
     localPluginWatcher.running = false
     var aliasRoot = reloadAliasRoot()
     if (aliasRoot && reloadGeneration > 0) {
-      Quickshell.execDetached([omarchyPath + "/shell/services/scan-plugins", "--cleanup", aliasRoot])
+      Quickshell.execDetached([omarchyPath + "/shell/services/scan-plugins", "--cleanup", aliasRoot, pluginsDir])
     }
   }
 
@@ -848,11 +848,7 @@ QtObject {
     }
     registry._pendingReloadAliasDir = aliasLink
     var cmd = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
-    if (aliasLink) {
-      cmd.push(aliasLink)
-    } else if (registry.reloadAliasDir) {
-      cmd.push(registry.reloadAliasDir, "--sync")
-    }
+    if (aliasLink) cmd.push(aliasLink)
     scanProcess.command = cmd
     scanProcess.running = true
   }

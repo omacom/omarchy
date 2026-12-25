@@ -32,106 +32,68 @@ sub prune_qmlcache_for_path {
   }
 }
 
-sub cleanup_tree {
-  my ($dir, $cache_dir) = @_;
-  return unless defined $dir && length $dir;
-  my @st = lstat($dir);
-  return unless @st && !-l _ && -d _ && $st[4] == $<;
-
-  if (opendir my $dh, $dir) {
-    my @entries = grep { $_ ne '.' && $_ ne '..' } readdir $dh;
-    closedir $dh;
-    for my $entry (@entries) {
-      my $path = "$dir/$entry";
-      my @est = lstat($path);
-      next unless @est;
-      if (-l _) {
-        prune_qmlcache_for_path($path, $cache_dir);
-        unlink $path;
-      } elsif (-d _ && $est[4] == $<) {
-        cleanup_tree($path, $cache_dir);
-      }
-    }
-  }
-  rmdir $dir;
-}
-
-sub cleanup_alias_root {
-  my ($alias_root, $cache_dir) = @_;
-  return unless defined $alias_root && length $alias_root && $alias_root !~ /\n/;
-  $alias_root =~ s{/+$}{};
-  return unless $alias_root =~ m{(?:^|/)omarchy-plugin-reload-(\d+)$};
-  cleanup_tree($alias_root, $cache_dir);
-}
-
-sub mirror_plugin_tree {
-  my ($src_dir, $dst_dir, $visited, $depth) = @_;
+sub prune_qmlcache_for_link {
+  my ($link, $dir, $cache_dir, $visited, $depth) = @_;
   return if $depth > 16;
-
-  my @src_st = stat($src_dir);
-  return unless @src_st && -d _;
-  my $key = "$src_st[0]:$src_st[1]";
+  my @st = stat($dir);
+  return unless @st && -d _;
+  my $key = "$st[0]:$st[1]";
   return if $visited->{$key};
 
-  if (!-e $dst_dir && !-l $dst_dir) {
-    mkdir($dst_dir, 0700) or return;
-  }
-  my @dst_st = lstat($dst_dir);
-  return unless @dst_st && !-l _ && -d _ && $dst_st[4] == $<;
-
-  opendir my $dh, $src_dir or return;
-  my @entries = grep { $_ ne '.' && $_ ne '..' } readdir $dh;
+  opendir my $dh, $dir or return;
+  my @entries = grep { $_ ne '.' && $_ ne '..' && $_ ne '.git' } readdir $dh;
   closedir $dh;
 
   my %next_visited = (%$visited, $key => 1);
   for my $entry (@entries) {
-    next if $entry eq '.git';
-    my $src = "$src_dir/$entry";
-    my $dst = "$dst_dir/$entry";
-    if (-d $src) {
-      mirror_plugin_tree($src, $dst, \%next_visited, $depth + 1);
-    } elsif (!-e $dst && !-l $dst) {
-      symlink($src, $dst);
+    my $path = "$dir/$entry";
+    if (-d $path) {
+      prune_qmlcache_for_link($link, $path, $cache_dir, \%next_visited, $depth + 1);
+    } else {
+      prune_qmlcache_for_path("$link$path", $cache_dir);
     }
   }
 }
 
-sub mirror_plugins_dir {
-  my ($third_dir, $alias_dir) = @_;
-  return unless defined $third_dir && length $third_dir && -d $third_dir;
-  (my $dir = $third_dir) =~ s{/+$}{};
-  opendir my $dh, $dir or return;
-  my @entries = grep { $_ ne '.' && $_ ne '..' } readdir $dh;
+# Removes the generation links in $alias_root, except $keep. The links lead to
+# /, so they are only ever unlinked, never followed.
+sub remove_generations {
+  my ($alias_root, $third_dir, $cache_dir, $keep) = @_;
+  opendir my $dh, $alias_root or return;
+  my @gens = grep { /^r\d+$/ && $_ ne $keep } readdir $dh;
   closedir $dh;
-
-  for my $entry (@entries) {
-    next if substr($entry, 0, 1) eq '.';
-    my $sub = "$dir/$entry";
-    next unless -d $sub;
-    mirror_plugin_tree($sub, "$alias_dir/$entry", {}, 0);
+  for my $gen (@gens) {
+    my $link = "$alias_root/$gen";
+    next unless -l $link;
+    prune_qmlcache_for_link($link, $third_dir, $cache_dir, {}, 0);
+    unlink $link;
   }
 }
 
+sub cleanup_alias_root {
+  my ($alias_root, $third_dir, $cache_dir) = @_;
+  return unless defined $alias_root && length $alias_root && $alias_root !~ /\n/;
+  $alias_root =~ s{/+$}{};
+  return unless $alias_root =~ m{(?:^|/)omarchy-plugin-reload-(\d+)$};
+  my @st = lstat($alias_root);
+  return unless @st && !-l _ && -d _ && $st[4] == $<;
+  $third_dir =~ s{/+$}{};
+  remove_generations($alias_root, $third_dir, $cache_dir, '');
+  rmdir $alias_root;
+}
+
 sub setup_reload_alias {
-  my ($third_dir, $alias_dir, $sync_only) = @_;
+  my ($third_dir, $alias_dir) = @_;
   return unless defined $alias_dir && length $alias_dir && $alias_dir !~ /\n/;
   return unless defined $third_dir && length $third_dir;
   $alias_dir =~ s{/+$}{};
+  $third_dir =~ s{/+$}{};
 
   return unless $alias_dir =~ m{^(.*)/(omarchy-plugin-reload-\d+)/(r\d+)$};
   my ($alias_parent, $root_name, $gen_name) = ($1, $2, $3);
   return unless length $alias_parent;
   my $alias_root = "$alias_parent/$root_name";
   my $cache_dir = qmlcache_dir();
-
-  if ($sync_only) {
-    my @rst = lstat($alias_root);
-    return unless @rst && !-l _ && -d _ && $rst[4] == $<;
-    my @gst = lstat($alias_dir);
-    return unless @gst && !-l _ && -d _ && $gst[4] == $<;
-    mirror_plugins_dir($third_dir, $alias_dir);
-    return;
-  }
 
   if (opendir my $pdh, $alias_parent) {
     my @entries = readdir $pdh;
@@ -144,7 +106,7 @@ sub setup_reload_alias {
       my @st = lstat($stale);
       next unless @st && !-l _ && -d _ && $st[4] == $<;
       next unless $stale_pid > 0 && $stale_pid <= 2147483647 && !kill(0, $stale_pid) && $!{ESRCH};
-      cleanup_alias_root($stale, $cache_dir);
+      cleanup_alias_root($stale, $third_dir, $cache_dir);
     }
   }
 
@@ -156,40 +118,18 @@ sub setup_reload_alias {
   return unless chmod(0700, $alias_root);
 
   unlink $alias_dir if -l $alias_dir;
-  if (!-e $alias_dir && !-l $alias_dir) {
-    mkdir($alias_dir, 0700) or return;
-  }
-  my @gst = lstat($alias_dir);
-  return unless @gst && !-l _ && -d _ && $gst[4] == $<;
-  return unless chmod(0700, $alias_dir);
-
-  mirror_plugins_dir($third_dir, $alias_dir);
-
-  if (opendir my $rdh, $alias_root) {
-    my @gens = grep { $_ ne '.' && $_ ne '..' } readdir $rdh;
-    closedir $rdh;
-    for my $gen (@gens) {
-      next unless $gen =~ /^r\d+$/;
-      next if $gen eq $gen_name;
-      my $old = "$alias_root/$gen";
-      if (-l $old) {
-        unlink $old;
-      } else {
-        cleanup_tree($old, $cache_dir);
-      }
-    }
-  }
+  symlink('/', $alias_dir) or return;
+  remove_generations($alias_root, $third_dir, $cache_dir, $gen_name);
 
   print "===reload-alias::$alias_dir===\n";
 }
 
-if (@ARGV == 2 && $ARGV[0] eq '--cleanup') {
-  cleanup_alias_root($ARGV[1], qmlcache_dir());
+if (@ARGV == 3 && $ARGV[0] eq '--cleanup') {
+  cleanup_alias_root($ARGV[1], $ARGV[2], qmlcache_dir());
   exit 0;
 }
 
-my ($first_party_dir, $third_party_dir, $alias_arg, $alias_mode) = @ARGV;
-my $sync_only = defined $alias_mode && $alias_mode eq '--sync';
+my ($first_party_dir, $third_party_dir, $alias_arg) = @ARGV;
 
 sub emit_manifest {
   my ($kind, $manifest) = @_;
@@ -264,7 +204,7 @@ sub collect_firstparty {
   return sort @found;
 }
 
-setup_reload_alias($third_party_dir, $alias_arg, $sync_only);
+setup_reload_alias($third_party_dir, $alias_arg);
 
 for my $manifest (collect_firstparty($first_party_dir)) {
   emit_manifest('firstparty', $manifest);

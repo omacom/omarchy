@@ -82,12 +82,15 @@ JSON
 cat >"$reload_widget_model" <<'JS'
 var helper = "js-v1"
 JS
+# A file beside the plugin folders, imported by the widget.
+printf 'var suffix = ""\n' >"$SCRATCH_HOME/.config/omarchy/plugins/reload-shared.js"
 cat >"$reload_widget_dir/BarWidget.qml" <<'QML'
 import QtQuick
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "node_modules/plugin-model/Model.js" as Model
+import "../reload-shared.js" as Shared
 
 BarWidget {
   id: root
@@ -99,7 +102,7 @@ BarWidget {
     target: "acme-reload-widget"
 
     function version(): string {
-      return "qml-v1|" + Model.helper + "|" + String(Color.foreground)
+      return "qml-v1|" + Model.helper + Shared.suffix + "|" + String(Color.foreground)
     }
   }
 }
@@ -571,6 +574,12 @@ done
 [[ $reload_widget_v1 == qml-v1\|js-v1\|#* ]] ||
   fail_with_log "reload fixture bar widget answered initial version with palette ($reload_widget_v1)"
 
+# Loaded from its real path before the first edit, a plugin that later becomes
+# keepLoaded would go back to that path and the code Qt compiled there.
+reload_alias_root="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-plugin-reload-$SCRATCH_PID"
+[[ -n $(find "$reload_alias_root" -maxdepth 1 -type l 2>/dev/null) ]] ||
+  fail_with_log "local plugins load through a reload link before the first edit"
+
 sed -i 's/qml-v1/qml-v2/g' "$reload_widget_dir/BarWidget.qml"
 sed -i 's/js-v1/js-v2/g' "$reload_widget_model"
 reload_widget_v2=""
@@ -588,7 +597,6 @@ pass "edited local bar widget live-reloads fresh QML, JS, and unqualified Color"
 # A disabled plugin runs nothing, so its edit must not reload every plugin;
 # the widget was compiled from the current reload alias, so enabling it
 # reloads then.
-reload_alias_root="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-plugin-reload-$SCRATCH_PID"
 sleep 1
 alias_generations=$(ls "$reload_alias_root" 2>/dev/null)
 sed -i 's/qml-v2/qml-v3/g' "$reload_widget_dir/BarWidget.qml"
@@ -776,6 +784,8 @@ plain_alias_url=$(scratch_ipc acme-plain resolvedAsset 2>/dev/null || true)
 [[ $plain_alias_url == file://*/omarchy-plugin-reload-* ]] ||
   fail_with_log "ordinary local service runs from reload alias before becoming keepLoaded (got '$plain_alias_url')"
 plain_alias_path=${plain_alias_url#file://}
+[[ ${plain_alias_path%/*} -ef $plain_service_dir ]] ||
+  fail_with_log "a reloaded plugin still runs in its own folder (got '$plain_alias_url')"
 jq '.keepLoaded = true | .name = "Plain Service Kept"' "$plain_service_dir/manifest.json" >"$plain_service_dir/manifest.json.tmp"
 mv "$plain_service_dir/manifest.json.tmp" "$plain_service_dir/manifest.json"
 scratch_ipc_quiet shell rescanPlugins >/dev/null
@@ -1173,13 +1183,13 @@ done
 [[ $(scratch_ipc acme-keep-shared-widget get) == "2" ]] ||
   fail_with_log "keepLoaded widget initially shares pragma library state with service"
 keep_shared_alias_root="${XDG_RUNTIME_DIR:-$SCRATCH_DIR}/omarchy-plugin-reload-$SCRATCH_PID"
-keep_shared_prev_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+keep_shared_prev_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -name 'r*' 2>/dev/null | head -n 1 || true)
 scratch_ipc_quiet shell reloadPlugins >/dev/null
 keep_shared_reloaded=0
 for _ in {1..80}; do
-  keep_shared_cur_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -type d -name 'r*' 2>/dev/null | head -n 1 || true)
+  keep_shared_cur_alias=$(find "$keep_shared_alias_root" -maxdepth 1 -mindepth 1 -name 'r*' 2>/dev/null | head -n 1 || true)
   if [[ -n $keep_shared_cur_alias && $keep_shared_cur_alias != "$keep_shared_prev_alias" ]] &&
-     { [[ -z $keep_shared_prev_alias ]] || [[ ! -e $keep_shared_prev_alias ]]; }; then
+     { [[ -z $keep_shared_prev_alias ]] || [[ ! -L $keep_shared_prev_alias ]]; }; then
     keep_shared_reloaded=1
     break
   fi

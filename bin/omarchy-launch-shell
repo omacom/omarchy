@@ -86,7 +86,7 @@ run_shell() {
   local alias_base="${XDG_RUNTIME_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/quickshell}"
   local alias_root="${alias_base%/}/omarchy-plugin-reload-$shell_pid"
   if [[ -d $alias_root && ! -L $alias_root ]]; then
-    "$OMARCHY_PATH/shell/services/scan-plugins" --cleanup "$alias_root" >/dev/null 2>&1 || true
+    "$OMARCHY_PATH/shell/services/scan-plugins" --cleanup "$alias_root" "$HOME/.config/omarchy/plugins" >/dev/null 2>&1 || true
   fi
 
   shell_pid=""
