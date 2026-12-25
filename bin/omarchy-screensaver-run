@@ -141,7 +141,9 @@ if [[ ! -d $scene ]]; then
 fi
 exec 8>&-
 
-palette=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+# A color the theme leaves out is left out here too, so a screensaver's own
+# stand-in for it is used.
+palette=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | select(.[1] != "") | {(.[0]): .[1]}] | add // {}')
 branding=$(cat ~/.config/omarchy/branding/screensaver.txt 2>/dev/null || cat "$OMARCHY_PATH/logo.txt")
 
 sandbox=(
