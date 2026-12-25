@@ -662,6 +662,12 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+assertDeepEqual(
+  [menu.cardWidth(undefined, undefined), menu.cardWidth(undefined, 520), menu.cardWidth(560, undefined), menu.cardWidth(560, 520), menu.cardWidth(400, 520), menu.cardWidth(100, undefined), menu.cardWidth('wide', undefined)],
+  [300, 520, 560, 560, 520, 300, 300],
+  'menu.width widens every menu but never narrows one below its own width'
+)
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully

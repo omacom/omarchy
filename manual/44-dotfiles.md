@@ -76,6 +76,18 @@ The Omarchy menu (`Super + Space`) can be extended with your own rows by editing
 
 Reuse an existing id and you override that row instead of adding a new one. The file ships with all the available fields documented as comments.
 
+### Making the menu wider
+
+If long app names are cut off in the Omarchy menu, give it more room with a top-level `menu` block in `~/.config/omarchy/shell.json`, next to the `bar` and `idle` blocks already there:
+
+```json
+"menu": {
+  "width": 560
+}
+```
+
+The default is 300, and a smaller number changes nothing. Save the file and the menu is wider the next time you open it.
+
 ### Running scripts on system events
 
 Omarchy fires hooks at a handful of moments, and you can hang your own scripts off them. They live in `~/.config/omarchy/hooks/<event>.d/`, one directory per event, and every file in there that doesn't end in `.sample` runs with bash, as your user, when the event happens:
