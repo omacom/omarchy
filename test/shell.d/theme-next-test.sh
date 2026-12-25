@@ -37,7 +37,7 @@ mkdir -p "$omarchy/themes/catppuccin" "$omarchy/themes/tokyo-night" \
   "$home/.config/omarchy/themes/gruvbox"
 
 # These entries are discoverable, but theme-set cannot apply them.
-mkdir -p "$home/.config/omarchy/themes/.hidden" "$omarchy/themes/Bad Name"
+mkdir -p "$home/.config/omarchy/themes/.hidden"
 ln -s "$test_tmp/missing" "$home/.config/omarchy/themes/h-broken"
 
 run_cycle() {
@@ -88,7 +88,7 @@ done
 pass "theme cycling propagates setter failures without success notifications"
 
 # Confirm the real setter rejects these entries before reaching its mutation phase.
-for invalid in .hidden h-broken 'Bad Name'; do
+for invalid in .hidden h-broken; do
   if HOME="$home" OMARCHY_PATH="$omarchy" bash "$ROOT/bin/omarchy-theme-set" "$invalid" >"$test_tmp/rejected" 2>&1; then
     fail "real theme setter must reject the invalid cycling fixture"
   fi
@@ -99,9 +99,9 @@ for command in omarchy-theme-next omarchy-theme-prev; do
   run_cycle "$command"
   [[ ! -s $set_log && ! -s $notify_log ]] || fail "$command must ignore a catalog containing only invalid entries"
 done
-pass "theme cycling ignores dangling links, hidden and unaddressable names"
+pass "theme cycling ignores dangling links and hidden names"
 
 # Preserve the upstream instant image picker when adding sibling menu rows.
-grep -F '"appearance.theme":' "$ROOT/default/omarchy/omarchy-menu.jsonc" | grep -Fq 'omarchy-shell shell summon omarchy.image-picker' ||
+grep -F '"appearance.theme.choose":' "$ROOT/default/omarchy/omarchy-menu.jsonc" | grep -Fq 'omarchy-shell shell summon omarchy.image-picker' ||
   fail "theme menu retains the upstream instant picker action"
 pass "theme menu retains instant picker alongside cycling actions"

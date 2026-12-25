@@ -26,11 +26,11 @@
   "update": {
     "label": "Aktualizovať"
   },
-  "about": {
-    "label": "Informácie"
-  },
   "system": {
     "label": "Systém"
+  },
+  "system.about": {
+    "label": "Informácie"
   },
   "system.screensaver": {
     "label": "Šetrič obrazovky"
@@ -62,18 +62,6 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
@@ -83,38 +71,42 @@
   "appearance.theme": {
     "label": "Téma"
   },
+  "appearance.theme.choose": {
+    "label": "Vybrať"
+  },
+  "appearance.theme.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.theme.update": {
+    "label": "Aktualizovať"
+  },
+  "appearance.theme.remove": {
+    "label": "Odstrániť"
+  },
   "appearance.background": {
     "label": "Pozadie"
   },
   "appearance.font": {
     "label": "Písmo"
   },
+  "appearance.font.install": {
+    "label": "Inštalovať",
+    "title": "Inštalovať písmo"
+  },
   "appearance.top-bar": {
     "label": "Lišta menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Skryť lištu"
-  },
-  "appearance.top-bar.show": {
-    "label": "Zobraziť lištu"
-  },
   "appearance.top-bar.position": {
-    "label": "Poloha lišty"
+    "title": "Poloha lišty",
+    "label": "Poloha"
   },
   "appearance.top-bar.background": {
-    "label": "Pozadie lišty"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Neprehľadná lišta"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Sklenená lišta"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Priehľadná lišta"
+    "title": "Pozadie lišty",
+    "label": "Pozadie"
   },
   "appearance.top-bar.indicators": {
-    "label": "Ukazovatele lišty"
+    "title": "Ukazovatele lišty",
+    "label": "Ukazovatele"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Hodiny"
@@ -161,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Horná lišta"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Dolná lišta"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Ľavá lišta"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Pravá lišta"
-  },
   "appearance.windows.corners": {
-    "label": "Rohy okien"
+    "title": "Rohy okien",
+    "label": "Rohy"
   },
   "appearance.windows.corners.theme": {
-    "label": "Rohy témy"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Ostré rohy"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Zaoblené rohy"
+    "label": "Téma"
   },
   "appearance.windows.transparency": {
-    "label": "Krytie okien"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Neprehľadné okná"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Priehľadné okná"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Sklenené okná"
+    "title": "Krytie okien",
+    "label": "Krytie"
   },
   "appearance.branding.screensaver": {
     "label": "Šetrič obrazovky"
@@ -224,26 +191,9 @@
   "appearance.dock": {
     "label": "Dock"
   },
-  "appearance.dock.autohide": {
-    "label": "Skrývať dock"
-  },
-  "appearance.dock.always-on": {
-    "label": "Vždy viditeľný dock"
-  },
   "appearance.dock.position": {
-    "label": "Poloha docku"
-  },
-  "appearance.dock.position.top": {
-    "label": "Horný dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dolný dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Ľavý dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Pravý dock"
+    "title": "Poloha docku",
+    "label": "Poloha"
   },
   "appearance.workspace-layout": {
     "label": "Rozloženie plôch",
@@ -257,9 +207,6 @@
   },
   "appearance.workspace-layout.floating": {
     "label": "Plávajúce"
-  },
-  "appearance.unlock": {
-    "label": "Odomknúť"
   },
   "trigger.toggle": {
     "label": "Prepnúť"
@@ -352,16 +299,16 @@
     "label": "Prijať"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test rýchlosti siete"
+    "label": "Sieť"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test rýchlosti disku"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Vstup"
   },
-  "setup.language": {
+  "setup.region.language": {
     "label": "Jazyk"
+  },
+  "setup.region.timezone": {
+    "label": "Časové pásmo"
   },
   "setup.network": {
     "label": "Sieť"
@@ -386,55 +333,6 @@
   },
   "setup.default": {
     "label": "Predvolené"
-  },
-  "setup.default.agent": {
-    "label": "Agent",
-    "title": "Predvolený agent"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "Prehliadač",
@@ -498,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -518,20 +416,8 @@
   "setup.plugin": {
     "label": "Pluginy"
   },
-  "setup.plugin.enable": {
-    "label": "Zapnúť plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Vypnúť plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Pridať plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Klonovať plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Odstrániť plugin"
+    "label": "Odstrániť"
   },
   "setup.security": {
     "label": "Bezpečnosť"
@@ -543,13 +429,8 @@
     "label": "Odtlačok prsta"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Bezpečnostný kľúč",
+    "description": "Použiť YubiKey alebo iný kľúč FIDO2 pre sudo a výzvy správcu"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker bez sudo"
@@ -566,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "Priame spustenie"
-  },
-  "setup.reset": {
-    "label": "Resetovať počítač"
+  "remove.factory-reset": {
+    "label": "Obnovenie výrobných nastavení"
   },
   "install.package": {
     "label": "Balíček"
@@ -587,34 +465,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Štýl"
-  },
-  "install.style.theme": {
-    "label": "Téma"
-  },
-  "install.style.background": {
-    "label": "Pozadie"
-  },
-  "install.style.font": {
-    "label": "Písmo"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -665,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -689,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Účet Chromium"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -725,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -777,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Spúšťač hier RetroArch"
@@ -859,15 +692,12 @@
     "label": "Diktovanie"
   },
   "remove.service": {
-    "label": "Služby",
+    "label": "Služba",
     "title": "Odstrániť"
   },
   "remove.development": {
     "label": "Vývoj",
     "title": "Odstrániť"
-  },
-  "remove.theme": {
-    "label": "Téma"
   },
   "remove.gaming": {
     "label": "Hry",
@@ -897,16 +727,10 @@
     "label": "Odtlačok prsta"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Bezpečnostný kľúč"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker bez sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -935,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -984,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Ovládače Xbox (󰂯)"
+    "label": "Ovládače Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -993,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1071,25 +868,18 @@
     "label": "Konfigurácia",
     "title": "Obnoviť predvolené"
   },
-  "update.themes": {
-    "label": "Ďalšie témy"
-  },
   "update.process": {
     "label": "Proces",
     "title": "Reštartovať"
   },
   "update.hardware": {
-    "label": "Hardvér",
-    "title": "Reštartovať"
+    "label": "Hardvér"
   },
   "update.firmware": {
     "label": "Firmvér"
   },
   "update.password": {
     "label": "Heslo"
-  },
-  "update.timezone": {
-    "label": "Časové pásmo"
   },
   "update.time": {
     "label": "Čas"
@@ -1118,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1139,12 +926,6 @@
   "update.hardware.trackpad": {
     "label": "Touchpad"
   },
-  "update.password.drive": {
-    "label": "Šifrovanie disku"
-  },
-  "update.password.user": {
-    "label": "Používateľ"
-  },
   "appearance.top-bar.indicators.battery-percentage-on": {
     "label": "Zobraziť % batérie"
   },
@@ -1153,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Okná"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Zapnúť medzery okien"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Vypnúť medzery okien"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Zapnúť pomer pre 1 okno"
@@ -1202,7 +977,7 @@
   "trigger.toggle.crash-capture-on": {
     "label": "Zapnúť záznam pádov"
   },
-  "setup.config.git": {
+  "setup.git": {
     "label": "Git"
   },
   "remove.service.1password": {
@@ -1221,16 +996,18 @@
     "label": "Vypnúť displej notebooku"
   },
   "trigger.hardware.mirror-display-on": {
-    "label": "Zapnúť zrkadlenie displeja"
+    "label": "Zapnúť zrkadlenie"
   },
   "trigger.hardware.mirror-display-off": {
-    "label": "Vypnúť zrkadlenie displeja"
+    "label": "Vypnúť zrkadlenie"
   },
   "trigger.hardware.hybrid-gpu-on": {
-    "label": "Prepnúť na hybridnú GPU"
+    "label": "Prepnúť na dGPU",
+    "description": "Zapnúť hybridnú dedikovanú GPU"
   },
   "trigger.hardware.hybrid-gpu-off": {
-    "label": "Prepnúť na integrovanú GPU"
+    "label": "Prepnúť na iGPU",
+    "description": "Používať iba integrovanú GPU"
   },
   "trigger.hardware.touchpad-on": {
     "label": "Zapnúť touchpad"
@@ -1244,33 +1021,6 @@
   "trigger.hardware.touchscreen-off": {
     "label": "Vypnúť dotykovú obrazovku"
   },
-  "setup.default.agent.amp": {
-    "label": "Amp"
-  },
-  "setup.default.agent.commandcode": {
-    "label": "Command Code"
-  },
-  "setup.default.agent.devin": {
-    "label": "Devin CLI"
-  },
-  "setup.default.agent.dsh": {
-    "label": "DeepSeek Harness"
-  },
-  "setup.default.agent.freebuff": {
-    "label": "Freebuff"
-  },
-  "setup.default.agent.kilo": {
-    "label": "Kilo"
-  },
-  "setup.default.agent.kiro-cli": {
-    "label": "Kiro CLI"
-  },
-  "setup.default.agent.mcode": {
-    "label": "MiniMax Code"
-  },
-  "setup.default.agent.qwen": {
-    "label": "Qwen Code"
-  },
   "setup.default.dictation.hex": {
     "label": "Hex"
   },
@@ -1283,22 +1033,653 @@
   "setup.keyboard.keybindings": {
     "label": "Klávesové skratky"
   },
-  "setup.keyboard.inputs": {
-    "label": "Vstupy klávesnice"
-  },
   "setup.keyboard.input-methods": {
     "label": "Metódy vstupu"
   },
-  "install.ai.herdr": {
-    "label": "Herdr Desktop"
-  },
-  "install.ai.amp": {
-    "label": "Amp Desktop"
-  },
-  "remove.ai.amp": {
-    "label": "Amp Desktop"
-  },
   "install.service.notion": {
     "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "Čistý text"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "Ikony"
+  },
+  "appearance.cursors.choose": {
+    "label": "Vybrať"
+  },
+  "appearance.cursors.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.cursors.remove": {
+    "label": "Odstrániť"
+  },
+  "appearance.icons.choose": {
+    "label": "Vybrať"
+  },
+  "appearance.icons.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.icons.update": {
+    "label": "Aktualizovať"
+  },
+  "appearance.icons.remove": {
+    "label": "Odstrániť"
+  },
+  "system.firmware": {
+    "label": "Reštart do BIOS",
+    "description": "Reštart do nastavenia firmvéru UEFI"
+  },
+  "setup.region": {
+    "label": "Región"
+  },
+  "setup.region.formats": {
+    "label": "Formáty",
+    "description": "Ako sa píšu dátumy, časy, čísla a jednotky"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Hry Game Vibes"
+  },
+  "setup.network.hostname": {
+    "label": "Názov hostiteľa"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Desktopové"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Odstrániť"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Odstrániť"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Odstrániť"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Snímky"
+  },
+  "system.snapshots.restore": {
+    "label": "Obnoviť túto snímku"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Prihlásenie bez hesla"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Viditeľnosť Docku",
+    "label": "Viditeľnosť"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "update.process.browser": {
+    "label": "Prehliadač"
+  },
+  "setup.region.edition": {
+    "label": "Edícia",
+    "description": "Čínske alebo globálne aplikácie, skratky a zrkadlá"
+  },
+  "setup.region.edition.global": {
+    "label": "Globálna"
+  },
+  "setup.region.edition.cn": {
+    "label": "Čína"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Pozadie Docku",
+    "label": "Pozadie"
+  },
+  "system.tiny": {
+    "label": "Reštart do Tiny",
+    "description": "Len Hyprland, pre málo pamäte alebo ako cesta späť. Pri uspaní sa nič nezamyká. Až do omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Vytvoriť SSH kľúč tohto počítača a pridať ho na GitHub",
+    "label": "Zverejniť kľúč na GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Odstrániť z GitHub SSH kľúč tohto alebo strateného počítača",
+    "label": "Odvolať kľúč na GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Umožniť prihlásenie SSH kľúčom z GitHub a odstrániť tie, ktoré tam boli zmazané",
+    "label": "Synchronizovať kľúče z GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Umožniť iným počítačom prihlásiť sa na tento cez SSH s autorizovaným kľúčom",
+    "label": "Povoliť prihlásenia"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Vypnúť SSH server a zatvoriť jeho port",
+    "label": "Zastaviť prihlásenia"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Nahradiť SSH agenta gcr agentom TPM, ktorý uchováva kľúč tohto počítača",
+    "label": "Prepnúť na TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Zastaviť SSH agenta gcr, aby SSH používalo vlastného agenta, ktorého si nastavíte sami",
+    "label": "Vypnúť agenta gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "Efekt Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmonické stuhy"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo zatmenia"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Predvolený hlas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Žena"
+  },
+  "setup.default.voice.man": {
+    "label": "Muž"
+  },
+  "setup.security.tpm": {
+    "label": "Zámok disku",
+    "description": "Umožní otvoriť disk len v tomto počítači pomocou bezpečnostného čipu TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Mozog Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Inštalovať"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Ladenie RAM",
+    "description": "Znova nalaď zram, uvoľňovanie pamäte a pamäť GPU pre nainštalovanú RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Vybrať"
+  },
+  "appearance.background.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.background.loops": {
+    "label": "Slučky",
+    "title": "Slučky pozadia"
+  },
+  "appearance.background.loops.on": {
+    "label": "Zapnuté"
+  },
+  "appearance.background.loops.off": {
+    "label": "Vypnuté"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automaticky"
+  },
+  "appearance.background.intros": {
+    "label": "Úvody",
+    "title": "Úvody pozadia"
+  },
+  "appearance.background.intros.on": {
+    "label": "Zapnuté"
+  },
+  "appearance.background.intros.off": {
+    "label": "Vypnuté"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Médiá"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Médiá",
+    "title": "Odstrániť"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Kurzory"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skryť"
+  },
+  "appearance.top-bar.show": {
+    "label": "Zobraziť"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Nepriehľadné"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Sklené"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Priehľadné"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Hore"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Dole"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Vľavo"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Vpravo"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Medzery zapnuté"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Medzery vypnuté"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ostré"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Zaoblené"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Nepriehľadné"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Priehľadné"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Sklené"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatické"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Priehľadné"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Sklené"
+  },
+  "appearance.dock.position.top": {
+    "label": "Hore"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Dole"
+  },
+  "appearance.dock.position.left": {
+    "label": "Vľavo"
+  },
+  "appearance.dock.position.right": {
+    "label": "Vpravo"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Zobraziť"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skryť pri aplikácii"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skryť"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Vypnúť"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Rozloženia"
+  },
+  "setup.plugin.enable": {
+    "label": "Povoliť"
+  },
+  "setup.plugin.disable": {
+    "label": "Zakázať"
+  },
+  "setup.plugin.add": {
+    "label": "Pridať"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonovať"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Hardvér"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Zvuk"
+  },
+  "setup.hardware.display": {
+    "label": "Displej"
+  },
+  "setup.hardware.power": {
+    "label": "Napájanie"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Šetrič obrazovky"
+  },
+  "appearance.screensaver.install": {
+    "label": "Inštalovať"
+  },
+  "appearance.screensaver.update": {
+    "label": "Aktualizovať"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Odstrániť"
   }
 }

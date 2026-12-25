@@ -33,10 +33,9 @@ mapfile -t slugs < <(
     find "$OMARCHY_PATH/themes/" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null
   } | while IFS= read -r path; do
     slug=${path##*/}
-    # theme-set normalizes names, rejects dot names, and requires a real dir.
-    # Do not repeatedly select a dangling link or an unaddressable directory.
-    normalized=$(printf '%s' "$slug" | sed -E 's/<[^>]+>//g' | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
-    [[ -n $slug && $slug != .* && $slug == "$normalized" && -d $path ]] || continue
+    # theme-set rejects dot names and requires a real dir. Do not repeatedly
+    # select a dangling link.
+    [[ -n $slug && $slug != .* && -d $path ]] || continue
     printf '%s\n' "$slug"
   done | sort -u
 )

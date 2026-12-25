@@ -3,7 +3,6 @@
 # omarchy:summary=Install the T3 Code desktop app from its AppImage release
 # omarchy:args=<stable|nightly>
 # omarchy:hidden=true
-# omarchy:requires-sudo=true
 
 set -euo pipefail
 
@@ -32,7 +31,7 @@ if [[ $APPIMAGE =~ $exec_unsafe ]]; then
 fi
 
 # The AppImage mounts itself through a setuid fusermount at every launch.
-omarchy-pkg-add fuse3
+omarchy-pkg-add-curated fuse3
 
 if omarchy-hw-aarch64; then
   arch_suffix="-arm64"
@@ -59,7 +58,7 @@ else
   feed_url="$REPO_URL/releases/download/$tag/nightly-linux$arch_suffix.yml"
 fi
 
-curl -fsSL --retry 3 "$feed_url" -o "$work/feed.yml"
+curl -fsSL --retry 3 --retry-all-errors "$feed_url" -o "$work/feed.yml"
 version=$(sed -n 's/^version: *//p' "$work/feed.yml")
 file=$(sed -n 's/^path: *//p' "$work/feed.yml")
 sha512=$(sed -n 's/^sha512: *//p' "$work/feed.yml")
@@ -70,7 +69,7 @@ fi
 
 echo "Downloading T3 Code $version..."
 mkdir -p "$APP_DIR"
-curl -fL --retry 3 --progress-bar "$REPO_URL/releases/download/v$version/$file" -o "$download"
+curl -fL --retry 3 --retry-all-errors --progress-bar "$REPO_URL/releases/download/v$version/$file" -o "$download"
 if [[ $(openssl dgst -sha512 -binary "$download" | base64 -w0) != "$sha512" ]]; then
   echo "The T3 Code download does not match its release checksum." >&2
   exit 1
