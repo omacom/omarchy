@@ -319,3 +319,32 @@ run_wait_camera 50
 wait "$updater_pid"
 (( sleeps > 0 && sleeps < 49 )) || fail "waits for a CCI camera to get its subdevice and stops once it does" "sleeps=$sleeps"
 pass "waits for a CCI camera to get its subdevice and stops once it does"
+
+# A bound camera can still lack a buffer provider while logind grants
+# access. Root would see a read-only file as writable too.
+if (( EUID == 0 )); then
+  skip "camera buffer permissions need an unprivileged user"
+else
+  heap="$tmpdir/no-media/dma_heap/system"
+  mkdir -p "${heap%/*}"
+  touch "$heap"
+  chmod 400 "$heap"
+  cat >"$mock_bin/udevadm" <<'SH'
+#!/bin/bash
+[[ ${!#} == */dma_heap/system ]] && echo :uaccess:
+SH
+  cat >"$mock_bin/sleep" <<SH
+#!/bin/bash
+echo wait >>"$sleep_log"
+chmod 600 "$heap"
+SH
+  run_wait_camera 4
+  (( sleeps == 1 )) || fail "waits until a camera buffer provider is writable" "sleeps=$sleeps"
+  pass "waits until a camera buffer provider is writable"
+
+  chmod 400 "$heap"
+  touch "$tmpdir/no-media/udmabuf"
+  run_wait_camera 4
+  (( sleeps == 0 )) || fail "one usable buffer provider suffices" "sleeps=$sleeps"
+  pass "one usable buffer provider suffices"
+fi
