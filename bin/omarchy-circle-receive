@@ -160,7 +160,6 @@ while True:
                 fail(f"truncated stream while receiving {safe_name}")
             out.write(chunk)
             remaining -= len(chunk)
-    os.chmod(tmp_path, 0o644)
     total_bytes += size
     received.append((tmp_path, safe_name))
 

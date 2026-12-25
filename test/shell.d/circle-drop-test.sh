@@ -200,3 +200,10 @@ printf 'selected\n' >"$picked"
 PICK_FILE="$picked" MOCK_SSH_MODE=drop run_circle drop nyc-a2 >/dev/null
 cmp "$picked" "$drop_dir/one_two.txt" || fail "Drop keeps a newline in a selection within one path"
 pass "Drop sends a selection containing a newline"
+
+(
+  umask 077
+  printf 'CIRCLE-DROP 1\nFILE 1 private.txt\nxEND\n' | OMARCHY_CIRCLE_NO_NOTIFY=1 "$ROOT/bin/omarchy-circle-receive" drop >/dev/null
+)
+[[ $(stat -c %a "$drop_dir/private.txt") == "600" ]] || fail "Drop respects the receiver's umask"
+pass "Drop respects the receiver's umask"
