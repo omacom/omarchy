@@ -617,6 +617,7 @@
   "voice.agentNotReady": "기본 에이전트인 %1에서는 아직 음성 답변을 사용할 수 없어요.",
   "voice.agentUnavailable": "죄송해요, 지금은 %1에서 답변을 받을 수 없어요.",
   "voice.agentUnsupported": "기본 에이전트인 %1에서는 아직 음성 답변을 지원하지 않아요.",
+  "voice.brainDownloading": "이 컴퓨터에서 답변해 드릴 수 있도록 %1을(를) 다운로드 중이에요.",
   "voice.brainUnavailable": "지금 사용할 수 있는 음성 브레인이 없어요.",
   "voice.brainWarming": "로컬 음성 브레인이 아직 준비 중이에요.",
   "voice.cleanupDeferred": "이전 음성이 아직 설치되어 있어요. 음성 사용이 끝나면 정리를 다시 시도할 수 있어요.",

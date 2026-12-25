@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Sinu vaikeagent %1 pole häälvastusteks veel valmis.",
   "voice.agentUnavailable": "Vabandust, %1 ei saanud praegu sellele vastata.",
   "voice.agentUnsupported": "Sinu vaikeagent %1 ei toeta veel häälvastuseid.",
+  "voice.brainDownloading": "Laadin %1 alla, et sulle selles masinas vastata.",
   "voice.brainUnavailable": "Ükski häälaju pole praegu saadaval.",
   "voice.brainWarming": "Kohalik häälaju alles soojeneb.",
   "voice.cleanupDeferred": "Eelmine hääl on endiselt paigaldatud. Puhastamist saab uuesti proovida, kui see peatub või pole enam kasutusel.",

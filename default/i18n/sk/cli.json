@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Váš predvolený agent %1 zatiaľ nie je k dispozícii pre hlasové odpovede.",
   "voice.agentUnavailable": "Prepáčte, %1 na to momentálne nedokázal odpovedať.",
   "voice.agentUnsupported": "Váš predvolený agent %1 zatiaľ nepodporuje hlasové odpovede.",
+  "voice.brainDownloading": "Sťahuje sa %1, aby vám mohol odpovedať na tomto počítači.",
   "voice.brainUnavailable": "Hlasový mozog momentálne nie je k dispozícii.",
   "voice.brainWarming": "Lokálny hlasový mozog sa ešte pripravuje.",
   "voice.cleanupDeferred": "Predchádzajúci hlas je stále nainštalovaný. Čistenie bude možné zopakovať, keď sa zastaví alebo sa prestane používať.",

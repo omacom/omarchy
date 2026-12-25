@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Je standaardagent %1 is nog niet beschikbaar voor gesproken antwoorden.",
   "voice.agentUnavailable": "Sorry, %1 kan daar nu geen antwoord op geven.",
   "voice.agentUnsupported": "Je standaardagent %1 ondersteunt nog geen gesproken antwoorden.",
+  "voice.brainDownloading": "Ik ben %1 aan het downloaden om je op deze machine te kunnen antwoorden.",
   "voice.brainUnavailable": "Er is nu geen spraakbrein beschikbaar.",
   "voice.brainWarming": "Het lokale spraakbrein is nog aan het opstarten.",
   "voice.cleanupDeferred": "De vorige stem is nog geïnstalleerd. Opruimen kan opnieuw worden geprobeerd nadat deze is gestopt of niet meer in gebruik is.",

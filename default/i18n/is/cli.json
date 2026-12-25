@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Sjálfgefni umboðsaðilinn þinn %1 er ekki tiltækur fyrir raddsvör enn.",
   "voice.agentUnavailable": "Því miður, %1 gat ekki svarað því núna.",
   "voice.agentUnsupported": "Sjálfgefni umboðsaðilinn þinn %1 styður ekki raddsvör enn.",
+  "voice.brainDownloading": "Sækir %1 til að svara þér á þessari vél.",
   "voice.brainUnavailable": "Enginn raddheili er tiltækur núna.",
   "voice.brainWarming": "Staðbundni raddheilinn er enn að undirbúa sig.",
   "voice.cleanupDeferred": "Fyrri röddin er enn uppsett. Hægt er að reyna hreinsun aftur eftir að hún er hætt eða ekki lengur í notkun.",

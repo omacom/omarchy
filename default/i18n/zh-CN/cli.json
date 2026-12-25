@@ -617,6 +617,7 @@
   "voice.agentNotReady": "你的默认智能体 %1 暂时还不能用于语音回复。",
   "voice.agentUnavailable": "抱歉，%1 现在无法回答这个问题。",
   "voice.agentUnsupported": "你的默认智能体 %1 还不支持语音回复。",
+  "voice.brainDownloading": "正在下载 %1，以便在这台机器上回复你。",
   "voice.brainUnavailable": "现在没有可用的语音大脑。",
   "voice.brainWarming": "本地语音大脑还在准备中。",
   "voice.cleanupDeferred": "上一个语音仍已安装。待其停止或不再使用后，可重试清理。",

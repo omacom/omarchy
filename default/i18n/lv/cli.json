@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Jūsu noklusējuma aģents %1 vēl nav pieejams balss atbildēm.",
   "voice.agentUnavailable": "Atvainojiet, %1 pašlaik nevarēja uz to atbildēt.",
   "voice.agentUnsupported": "Jūsu noklusējuma aģents %1 vēl neatbalsta balss atbildes.",
+  "voice.brainDownloading": "Lejupielādēju %1, lai varētu jums atbildēt šajā datorā.",
   "voice.brainUnavailable": "Pašlaik balss smadzenes nav pieejamas.",
   "voice.brainWarming": "Lokālās balss smadzenes vēl gatavojas.",
   "voice.cleanupDeferred": "Iepriekšējā balss joprojām ir instalēta. Tīrīšanu var mēģināt vēlreiz, kad tā būs apturēta vai vairs netiks lietota.",

@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Váš výchozí agent %1 zatím není pro hlasové odpovědi k dispozici.",
   "voice.agentUnavailable": "Promiňte, %1 teď na to nemohl odpovědět.",
   "voice.agentUnsupported": "Váš výchozí agent %1 zatím nepodporuje hlasové odpovědi.",
+  "voice.brainDownloading": "Stahuji %1, abych vám mohl odpovídat na tomto počítači.",
   "voice.brainUnavailable": "Žádný hlasový mozek teď není k dispozici.",
   "voice.brainWarming": "Místní hlasový mozek se ještě připravuje.",
   "voice.cleanupDeferred": "Předchozí hlas je stále nainstalovaný. Odstranění můžete zkusit znovu, až se zastaví nebo se přestane používat.",

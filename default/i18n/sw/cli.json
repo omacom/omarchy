@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Wakala wako chaguomsingi %1 bado haupatikani kwa majibu ya sauti.",
   "voice.agentUnavailable": "Samahani, %1 hakuweza kujibu hilo sasa hivi.",
   "voice.agentUnsupported": "Wakala wako chaguomsingi %1 bado haungi mkono majibu ya sauti.",
+  "voice.brainDownloading": "Inapakua %1 ili kukujibu kwenye kompyuta hii.",
   "voice.brainUnavailable": "Hakuna ubongo wa sauti unaopatikana sasa hivi.",
   "voice.brainWarming": "Ubongo wa sauti wa ndani bado unajiandaa.",
   "voice.cleanupDeferred": "Sauti ya awali bado imesakinishwa. Usafishaji unaweza kujaribiwa tena baada ya kusimama au kutotumika tena.",

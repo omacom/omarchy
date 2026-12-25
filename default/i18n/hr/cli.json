@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Vaš zadani agent %1 još nije dostupan za glasovne odgovore.",
   "voice.agentUnavailable": "Oprostite, %1 trenutno ne može na to odgovoriti.",
   "voice.agentUnsupported": "Vaš zadani agent %1 još ne podržava glasovne odgovore.",
+  "voice.brainDownloading": "Preuzimam %1 za odgovaranje na ovom računalu.",
   "voice.brainUnavailable": "Glasovni mozak trenutno nije dostupan.",
   "voice.brainWarming": "Lokalni glasovni mozak još se priprema.",
   "voice.cleanupDeferred": "Prethodni glas još je instaliran. Čišćenje se može ponovno pokušati nakon što se zaustavi ili više ne bude u uporabi.",

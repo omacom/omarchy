@@ -635,6 +635,7 @@
   "voice.agentNotReady": "Jūsų numatytasis agentas %1 dar nepasiekiamas atsakymams balsu.",
   "voice.agentUnavailable": "Atsiprašau, %1 šiuo metu negalėjo į tai atsakyti.",
   "voice.agentUnsupported": "Jūsų numatytasis agentas %1 dar nepalaiko atsakymų balsu.",
+  "voice.brainDownloading": "Atsisiunčiu %1, kad galėčiau jums atsakyti šiame kompiuteryje.",
   "voice.brainUnavailable": "Šiuo metu balso smegenys nepasiekiamos.",
   "voice.brainWarming": "Vietinės balso smegenys vis dar ruošiasi.",
   "voice.cleanupDeferred": "Ankstesnis balsas vis dar įdiegtas. Valymą galima bandyti dar kartą, kai jis sustos arba nebebus naudojamas.",

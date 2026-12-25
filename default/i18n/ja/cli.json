@@ -617,6 +617,7 @@
   "voice.agentNotReady": "既定のエージェント %1 はまだ音声での返答に使用できません。",
   "voice.agentUnavailable": "申し訳ありません、%1 は今その質問に答えられませんでした。",
   "voice.agentUnsupported": "既定のエージェント %1 はまだ音声での返答に対応していません。",
+  "voice.brainDownloading": "このマシンであなたに返答できるよう、%1 をダウンロードしています。",
   "voice.brainUnavailable": "現在利用できる音声ブレインがありません。",
   "voice.brainWarming": "ローカルの音声ブレインはまだ準備中です。",
   "voice.cleanupDeferred": "以前の音声はまだインストールされています。停止するか、使用中でなくなった後にクリーンアップを再試行できます。",

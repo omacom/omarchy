@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Hindi pa available para sa mga sagot sa boses ang default mong agent na %1.",
   "voice.agentUnavailable": "Paumanhin, hindi makasagot si %1 sa ngayon.",
   "voice.agentUnsupported": "Hindi pa sumusuporta sa mga sagot sa boses ang default mong agent na %1.",
+  "voice.brainDownloading": "Dina-download ang %1 para sagutin ka sa machine na ito.",
   "voice.brainUnavailable": "Walang available na voice brain sa ngayon.",
   "voice.brainWarming": "Naghahanda pa ang lokal na voice brain.",
   "voice.cleanupDeferred": "Naka-install pa rin ang dating boses. Maaaring ulitin ang paglilinis kapag huminto na ito o hindi na ginagamit.",

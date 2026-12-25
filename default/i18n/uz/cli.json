@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Asosiy agentingiz %1 hali ovozli javoblar uchun mavjud emas.",
   "voice.agentUnavailable": "Kechirasiz, %1 hozir bunga javob bera olmadi.",
   "voice.agentUnsupported": "Asosiy agentingiz %1 hali ovozli javoblarni qoʻllab-quvvatlamaydi.",
+  "voice.brainDownloading": "Ushbu qurilmada sizga javob berish uchun %1 yuklab olinmoqda.",
   "voice.brainUnavailable": "Hozir hech qanday ovoz miyasi mavjud emas.",
   "voice.brainWarming": "Mahalliy ovoz miyasi hali tayyor boʻlmoqda.",
   "voice.cleanupDeferred": "Avvalgi ovoz hali ham oʻrnatilgan. U toʻxtagandan yoki endi ishlatilmay qolgandan soʻng tozalashni qayta urinish mumkin.",

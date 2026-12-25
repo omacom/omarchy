@@ -635,6 +635,7 @@
   "voice.agentNotReady": "El teu agent per defecte %1 encara no està disponible per a respostes de veu.",
   "voice.agentUnavailable": "Ho sento, %1 no ha pogut respondre a això ara mateix.",
   "voice.agentUnsupported": "El teu agent per defecte %1 encara no admet respostes de veu.",
+  "voice.brainDownloading": "S'està descarregant %1 per respondre't en aquest ordinador.",
   "voice.brainUnavailable": "Ara mateix no hi ha cap cervell de veu disponible.",
   "voice.brainWarming": "El cervell de veu local encara s'està preparant.",
   "voice.cleanupDeferred": "La veu anterior encara està instal·lada. Pots tornar a provar la neteja quan s'aturi o ja no estigui en ús.",

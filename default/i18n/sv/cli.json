@@ -626,6 +626,7 @@
   "voice.agentNotReady": "Din standardagent %1 är inte tillgänglig för röstsvar än.",
   "voice.agentUnavailable": "Tyvärr kunde %1 inte svara på det just nu.",
   "voice.agentUnsupported": "Din standardagent %1 stöder inte röstsvar än.",
+  "voice.brainDownloading": "Laddar ner %1 för att kunna svara dig på den här datorn.",
   "voice.brainUnavailable": "Ingen rösthjärna är tillgänglig just nu.",
   "voice.brainWarming": "Den lokala rösthjärnan håller fortfarande på att starta.",
   "voice.cleanupDeferred": "Den tidigare rösten är fortfarande installerad. Rensningen kan försökas igen när den har stoppats eller inte längre används.",
