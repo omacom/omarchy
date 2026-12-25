@@ -31,7 +31,7 @@ if sys.argv[1] == "clients":
 if len(sys.argv) == 3 and sys.argv[1] == "dispatch" and sys.argv[2].startswith("hl.dsp."):
   if os.environ.get("TEST_DELAY_WINDOW") and sys.argv[2].startswith("hl.dsp.exec_cmd("):
     subprocess = __import__('subprocess')
-    code = 'import json,pathlib,sys,time;time.sleep(.2);pathlib.Path(sys.argv[1]).write_text(json.dumps([dict(workspace=dict(name="project-demo"))]))'
+    code = 'import json,os,pathlib,sys,time;time.sleep(.2);tmp=pathlib.Path(sys.argv[1]+".tmp");tmp.write_text(json.dumps([dict(workspace=dict(name="project-demo"))]));os.replace(tmp,sys.argv[1])'
     subprocess.Popen([sys.executable, '-c', code, os.environ["TEST_CLIENTS"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
   if os.environ.get("TEST_LEGACY_DISPATCH") or (os.environ.get("TEST_FAIL_EXEC") and sys.argv[2].startswith("hl.dsp.exec_cmd(")):
     sys.exit(1)
