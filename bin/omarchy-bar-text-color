@@ -129,8 +129,7 @@ right)
 esac
 
 # Sample the first frame only. Without the selector a video background makes
-# ImageMagick decode the whole file and emit one value per frame, and the match
-# below then fails into the fallback colour. Let JPEG decode at about canvas size
+# ImageMagick decode the whole file. Let JPEG decode at about canvas size
 # and box-scale to the canvas, so a 6K or 8K photo fits the limit without a
 # second full-size resize buffer. Do not let an oversized image spill its pixel
 # cache into a memory map or /tmp (a tmpfs on Omarchy); fall back to the
@@ -154,7 +153,14 @@ esac
 # glyphs; a flat block of colour or a smooth gradient is not, and text over
 # one stays legible at a low contrast, so those stay clear. Mist once speckle
 # makes up 3% of a window. A patch between the widgets counts for nothing.
-samples=$(MAGICK_MEMORY_LIMIT=512MiB \
+[[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
+major_axis=x
+[[ $position == left || $position == right ]] && major_axis=y
+
+# A 241x11 8-bit PPM fits in 32 KiB. Bound the stream before parsing in case
+# ImageMagick returns an image it did not finish sampling.
+result=$(set -o pipefail
+  MAGICK_MEMORY_LIMIT=512MiB \
   MAGICK_MAP_LIMIT=0 \
   MAGICK_DISK_LIMIT=0 \
   MAGICK_TIME_LIMIT=5 \
@@ -163,14 +169,16 @@ samples=$(MAGICK_MEMORY_LIMIT=512MiB \
   -scale "${screen_width}x${screen_height}^" \
   -gravity center -extent "${screen_width}x${screen_height}" \
   -gravity NorthWest -crop "$crop" +repage \
-  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null || true)
-[[ -n $samples ]] || fallback
-
-[[ $widget_spans =~ ^[0-9.,-]*$ ]] || widget_spans=""
-major_axis=x
-[[ $position == left || $position == right ]] && major_axis=y
-
-result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" '
+  -alpha off -colorspace sRGB -sample "$sample_geometry" -depth 8 -compress none ppm:- 2>/dev/null |
+  head -c 32768 |
+  awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spans" -v major="$major_axis" -v size="${sample_geometry%!}" '
+  BEGIN {
+    split(size, dimensions, "x")
+    w = dimensions[1] + 0
+    h = dimensions[2] + 0
+    n = w * h
+    expected_tokens = 4 + n * 3
+  }
   function channel(hex, start) {
     return strtonum("0x" substr(hex, start, 2)) / 255
   }
@@ -202,16 +210,13 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
   {
     sub(/#.*/, "")
     for (i = 1; i <= NF; i++) {
-      tokens[++tok_count] = $i
+      if (tok_count == 4 && (tokens[1] != "P3" || tokens[2] != w || tokens[3] != h || tokens[4] != 255)) exit 1
+      if (++tok_count > expected_tokens) exit 1
+      tokens[tok_count] = $i
     }
   }
   END {
-    if (tok_count < 7 || tokens[1] != "P3") exit 1
-    w = tokens[2] + 0
-    h = tokens[3] + 0
-    maxval = tokens[4] + 0
-    n = w * h
-    if (n <= 0 || maxval <= 0 || tok_count < 4 + n * 3) exit 1
+    if (tok_count != expected_tokens) exit 1
 
     fg_lum = hex_luminance(fg)
     bg_lum = hex_luminance(bg)
@@ -220,7 +225,7 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
 
     for (i = 1; i <= n; i++) {
       idx = 4 + (i - 1) * 3
-      l = rgb_luminance(tokens[idx + 1] / maxval, tokens[idx + 2] / maxval, tokens[idx + 3] / maxval)
+      l = rgb_luminance(tokens[idx + 1] / 255, tokens[idx + 2] / 255, tokens[idx + 3] / 255)
       fg_cr[i] = ratio(fg_lum, l)
       bg_cr[i] = ratio(bg_lum, l)
       fg_sum += fg_cr[i]
@@ -294,7 +299,7 @@ result=$(awk -v fg="$text_color" -v bg="$background_color" -v spans="$widget_spa
       print best_color
     }
   }
-' <<<"$samples" 2>/dev/null || true)
+' 2>/dev/null) || fallback
 
 if [[ $result == "mist" ]] || valid_hex "$result"; then
   printf '%s\n' "$result"

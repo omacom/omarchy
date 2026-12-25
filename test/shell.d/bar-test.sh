@@ -787,9 +787,19 @@ if command -v magick >/dev/null 2>&1; then
   [[ $got == "#cacccc" ]] || fail "dark strip picks light foreground" "$got"
   pass "bar-text-color picks light foreground on dark strip"
 
-  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1920x1080)
+  got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 28 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 1912x1080)
   [[ $got == "#101315" ]] || fail "light strip picks dark foreground" "$got"
   pass "bar-text-color picks dark foreground on light strip"
+
+  mkdir "$color_tmp/bin"
+  cat >"$color_tmp/bin/magick" <<'MAGICK'
+#!/bin/bash
+printf 'P3\n3 1\n255\n255 255 255 255 255 255 255 255 255\n'
+MAGICK
+  chmod +x "$color_tmp/bin/magick"
+  got=$(PATH="$color_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 1 '#cacccc' '#101315' --background "$color_tmp/light.png" --screen 2x1)
+  [[ $got == "#cacccc" ]] || fail "unexpected sample dimensions use the theme foreground" "$got"
+  pass "bar-text-color rejects an ImageMagick result with unexpected dimensions"
 
   got=$(PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-bar-text-color" top 26 '#cacccc' '#101315' --background "$color_tmp/split-h.png" --screen 1920x1080)
   [[ $got == "mist" ]] || fail "split light/dark horizontal strip falls back to mist" "$got"
