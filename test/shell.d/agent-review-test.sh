@@ -11,6 +11,16 @@ cat > "$tmp/bin/omarchy-agent" <<'MOCK'
 printf '%s\0' "$@" > "$CAPTURE"
 pwd -P > "$REVIEW_CWD"
 MOCK
+cat > "$tmp/bin/omarchy-default-agent" <<'MOCK'
+#!/bin/bash
+echo "${REVIEW_AGENT:-claude}"
+MOCK
+cat > "$tmp/bin/omarchy-launch-tui" <<'MOCK'
+#!/bin/bash
+# Stand in for the new window: run its command and leave the key press unanswered.
+while [[ $1 == --* ]]; do shift; done
+exec "$@" </dev/null
+MOCK
 cat > "$tmp/bin/external-diff" <<'MOCK'
 #!/bin/bash
  touch "$MARKER"
@@ -60,6 +70,12 @@ assert not os.path.exists(os.environ['MARKER'])
 PY
 pass 'default review selects unstaged changes without executing a text converter'
 cd ..
+for agent in kimi crush; do
+  rm -f "$CAPTURE"
+  REVIEW_AGENT=$agent run >/dev/null 2>&1 || true
+  [[ $(tr '\0' '\n' <"$CAPTURE" | head -n 1) == "--inline" ]] || fail "$agent review runs inside a window that waits"
+done
+pass 'agents that exit after answering keep their review window open'
 git add tracked
 rm -f "$CAPTURE"
 run >/dev/null

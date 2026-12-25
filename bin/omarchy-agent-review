@@ -38,4 +38,13 @@ not included. Report any verification you could not perform.
 
 $diff"
 cd -- "$root"
+
+# Kimi and Crush print their answer and exit, which would close a new window with it.
+agent=$(omarchy-default-agent)
+if [[ -z ${inline[*]-} && ($agent == "kimi" || $agent == "crush") ]]; then
+  exec omarchy-launch-tui --app-id=org.omarchy.agent --title="$agent" \
+    bash -c 'omarchy-agent --inline "$@"; read -n 1 -s -r -p "Press any key to close."' \
+    review --dir "$root" --prompt "$prompt"
+fi
+
 exec omarchy-agent --dir "$root" ${inline[@]+"${inline[@]}"} --prompt "$prompt"
