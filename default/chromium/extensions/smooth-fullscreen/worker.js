@@ -31,6 +31,8 @@ function desktop() {
   native.onMessage.addListener((message) => {
     if (message.op === "on" || message.op === "off") {
       enable(message.op === "on");
+      // A restored tab may have started with the scripts of before.
+      if (message.op === "off") tell(message);
       if (!pages.size) leave();
     } else tell(message);
   });

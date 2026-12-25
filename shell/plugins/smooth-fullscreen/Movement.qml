@@ -19,6 +19,7 @@ Item {
     readonly property int time: 300
     readonly property real depth: 0.035
     property var client: null
+    readonly property var browserClass: /^((google-)?chrom(e|ium)|brave-(browser|origin)|microsoft-edge|vivaldi-stable|helium)/i // as o.chromium_browsers
     readonly property bool debug: Quickshell.env("OMARCHY_SMOOTH_FULLSCREEN_LOG") === "1"
     property bool busy: false
     property bool mapped: false  // a moment longer: the effects must let go of the window before it is taken down, or the shell crashes
@@ -93,7 +94,14 @@ Item {
                 return;
             if (Commons.Style.reduceMotion)
                 return say("no");
+            // A page may ask at any time: only ever film a browser, and only one in front.
+            if (!browserClass.test(ToplevelManager.activeToplevel?.appId ?? ""))
+                return say("no");
             if (!m.box || !(m.box.width > 20 && m.box.height > 20) || (!grow && !homeView))
+                return say("no");
+            // A player in a frame of the page may be scrolled out of the window: nothing to film there.
+            const [wide, high] = m.inner ?? [0, 0];
+            if (grow && !(m.box.x > -2 && m.box.y > -2 && m.box.x + m.box.width < wide + 2 && m.box.y + m.box.height < high + 2))
                 return say("no");
             ask = m;
             big = grow;
@@ -176,6 +184,7 @@ Item {
             home = Qt.rect(homeWin.x + r0.x / sc, homeWin.y + r0.y / sc, r0.z / sc, r0.w / sc);
             full = Qt.rect(r2.x / sc, r2.y / sc, r2.z / sc, r2.w / sc);
         }
+        still(true);
         t = dark = big ? 0 : 1;
         warm = true;
         warming.n = 0;
@@ -348,8 +357,20 @@ Item {
         fallback = big ? 2 : 0;
         say("locked");
     }
+    // Hyprland's own animation would move only the window's edges: the page in it changes size
+    // at once. So it stays out of this one, and of no other.
+    property string stilled: ""
+    function still(on) {
+        if (on)
+            stilled = win.address;
+        if (stilled)
+            Hyprland.dispatch(`hl.dsp.window.set_prop({ prop = "no_anim", value = "${on ? "1" : "unset"}", window = "address:${stilled}" })`);
+        if (!on)
+            stilled = "";
+    }
     function close() {
         log("close");
+        still(false);
         guard.stop();
         run.stop();
         shade.stop();

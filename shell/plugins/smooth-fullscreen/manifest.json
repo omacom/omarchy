@@ -5,10 +5,9 @@
   "version": "1.0.0",
   "description": "Grows a browser's video to full screen and back above everything while the browser switches underneath.",
   "kinds": [
-    "panel"
+    "service"
   ],
-  "keepLoaded": true,
   "entryPoints": {
-    "panel": "SmoothFullscreen.qml"
+    "service": "SmoothFullscreen.qml"
   }
 }

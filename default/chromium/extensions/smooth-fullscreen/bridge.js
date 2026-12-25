@@ -17,6 +17,9 @@
   }
   function pass(message) {
     if (window !== top) return parent.postMessage({ [ASK]: message }, "*");
+    // Only for someone who is at this page and has just pressed something.
+    if (message.op === "enter" && !message.turn && !(document.hasFocus() && navigator.userActivation.isActive))
+      return told({ op: "no" });
     if (message.op === "enter") navigator.keyboard?.lock?.(["Escape"]).catch(() => {});
     try {
       connect().postMessage({ ...message, inner: [innerWidth, innerHeight], dpr: devicePixelRatio });

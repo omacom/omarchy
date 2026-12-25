@@ -40,6 +40,7 @@
   let pixels = null; // the screen's size, from the desktop
   let desk = false; // the desktop is with us
   let astray = false; // the window came back in another place: no use in waiting
+  let off = false; // switched off since this page was opened
   const hear = (op, ms) =>
     new Promise((done) => {
       waits.set(op, done);
@@ -51,7 +52,8 @@
     if (op === "no") {
       desk = false;
       for (const done of waits.values()) done(false);
-    } else if (op === "moved") astray = true;
+    } else if (op === "off") off = true;
+    else if (op === "moved") astray = true;
     else waits.get(op)?.(true);
   });
   const wide = () => (pixels ? pixels[0] / devicePixelRatio : screen.width),
@@ -295,6 +297,8 @@
       height = width / shape;
     return { x: r.x + (r.width - width) / 2, y: r.y + (r.height - height) / 2, width, height };
   }
+  // The desktop films the window: it can't show what is scrolled out of it.
+  const inSight = (r) => r.x > -2 && r.y > -2 && r.x + r.width < innerWidth + 2 && r.y + r.height < innerHeight + 2;
   function videoIn(root) {
     let best = null,
       most = 100 * 100;
@@ -484,7 +488,7 @@
   const plainly = (player, how) => ((asked = want) ? request.call(player, how) : exit.call(document));
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
-    if (calm() || !(want ? fits(player, video) : video?.isConnected)) {
+    if (off || calm() || !(want ? fits(player, video) && inSight(picture(video)) : video?.isConnected)) {
       home = null;
       return plainly(player, how);
     }

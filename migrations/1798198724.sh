@@ -8,7 +8,8 @@ for browser in chromium brave brave-origin edge; do
   *) flags=$browser-flags.conf ;;
   esac
 
-  if [[ -f $HOME/.config/$flags ]]; then
+  # A flags file in a read-only dotfiles store is its owner's to change.
+  if [[ -f $HOME/.config/$flags && -w $HOME/.config/$flags ]]; then
     omarchy-install-browser-extensions "$browser"
   fi
 done

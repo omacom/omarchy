@@ -41,7 +41,7 @@ User-installed plugins live alongside these conceptually but on disk under
 | Lock screen   | `omarchy.lock`            | `service`               | `lock/Service.qml`                    |
 | Fingerprint   | `omarchy.fingerprint`     | `panel`                 | `panels/fingerprint/Panel.qml`        |
 | OSD           | `omarchy.osd`             | `panel`                 | `osd/Osd.qml`                         |
-| Smooth fullscreen | `omarchy.smooth-fullscreen` | `panel`            | `smooth-fullscreen/SmoothFullscreen.qml` |
+| Smooth fullscreen | `omarchy.smooth-fullscreen` | `service`          | `smooth-fullscreen/SmoothFullscreen.qml` |
 | Polkit agent  | `omarchy.polkit`          | `service`               | `polkit/PolkitAgent.qml`              |
 | Dock          | `omarchy.dock`            | `service`               | `dock/Dock.qml`                       |
 
