@@ -207,11 +207,63 @@ if ! sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
   sudo chattr +C "$SWAP_SUBVOLUME"
 fi
 
+swapfile_physical_start() (
+  set -o pipefail
+  LC_ALL=C sudo btrfs inspect-internal map-swapfile "$1" |
+    awk '/^[[:space:]]*Physical start:[[:space:]]+[0-9]+[[:space:]]*$/ { print $NF }'
+)
+
+# On 16 KiB-page kernels (e.g. aarch64) with a 4 KiB-sector Btrfs root,
+# mkswapfile can allocate an extent off a page boundary, causing swsusp to
+# miss the swap header at resume. Allocate a small spacer if misaligned.
+create_swapfile() (
+  local mem_total_kb page_size physical_start attempt gap lock
+  local lock_dir=/run/omarchy-hibernation-setup
+  local staged="$SWAP_SUBVOLUME/.omarchy-swapfile-new"
+  local -a spacers=("$SWAP_SUBVOLUME"/.omarchy-align-spacer-{1..7})
+
+  mem_total_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
+  page_size=$(getconf PAGESIZE 2>/dev/null || echo 4096)
+  if (( page_size <= 4096 )); then
+    sudo btrfs filesystem mkswapfile -s "$mem_total_kb" "$SWAP_FILE"
+    return
+  fi
+
+  # Keep interrupted allocations out of the path a rerun trusts and serialize
+  # scratch cleanup. The swap subvolume itself may only be readable by root.
+  sudo mkdir -p -m 755 -- "$lock_dir" && exec {lock}<"$lock_dir" && flock -x "$lock" || return 1
+  sudo rm -f -- "$staged" "${spacers[@]}" || return 1
+  if sudo swaplabel "$SWAP_FILE" &>/dev/null; then
+    return 0
+  fi
+  trap 'sudo rm -f -- "$staged" "${spacers[@]}"' EXIT
+
+  for (( attempt = 0; attempt <= ${#spacers[@]}; attempt++ )); do
+    sudo btrfs filesystem mkswapfile -s "$mem_total_kb" "$staged" || return 1
+    if ! physical_start=$(swapfile_physical_start "$staged") || [[ ! $physical_start =~ ^[0-9]+$ ]]; then
+      echo "Could not determine the physical start of $SWAP_FILE" >&2
+      return 1
+    fi
+    if (( physical_start % page_size == 0 )); then
+      sudo rm -f -- "${spacers[@]}" || return 1
+      sudo mv -T --update=none-fail -- "$staged" "$SWAP_FILE" || return 1
+      trap - EXIT
+      return 0
+    fi
+
+    (( attempt < ${#spacers[@]} )) || break
+    gap=$(( page_size - (physical_start % page_size) ))
+    sudo rm -f -- "$staged" && sudo fallocate -l "$gap" "${spacers[attempt]}" || return 1
+  done
+
+  echo "Could not allocate a ${page_size}-byte page-aligned swapfile at $SWAP_FILE" >&2
+  return 1
+)
+
 # Create swapfile
 if ! sudo swaplabel "$SWAP_FILE" &>/dev/null; then
   echo "Creating swapfile in Btrfs subvolume"
-  MEM_TOTAL_KB="$(awk '/MemTotal/ {print $2}' /proc/meminfo)k"
-  sudo btrfs filesystem mkswapfile -s "$MEM_TOTAL_KB" "$SWAP_FILE"
+  create_swapfile || exit 1
 fi
 
 # Add swapfile to fstab

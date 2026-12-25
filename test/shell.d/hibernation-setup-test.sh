@@ -307,6 +307,16 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 ! grep -Fq "$rtmp/swap/swapfile" "$rtmp/fstab" ||
   fail "hibernation remove deletes partial fstab entry" "$(<"$rtmp/fstab")"
 pass "hibernation remove cleans up a partial swapfile and fstab setup"
+
+machine
+: >"$rtmp/swap/.omarchy-swapfile-new"
+env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove cleans up a staged swapfile" "$(<"$rtmp/out")"
+[[ ! -e $rtmp/swap/.omarchy-swapfile-new && ! -s $rtmp/rebuilds ]] ||
+  fail "hibernation remove deletes staged swap without rebuilding" "$(<"$rtmp/out")"
+pass "hibernation remove cleans up an interrupted staged allocation"
+
 machine
 cat >"$rtmp/bin/free" <<'EOF'
 #!/bin/bash
@@ -330,3 +340,103 @@ LC_ALL='' PROMPT_LOG="$rtmp/prompt" SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup ||
 [[ $(<"$rtmp/prompt") == "confirm Use 31Gi on boot drive to make hibernation available?" ]] ||
   fail "hibernation setup reads memory size independently of the user's locale"
 pass "hibernation setup reads memory size independently of the user's locale"
+
+# On 16 KiB-page systems with 4 KiB Btrfs sectors, an unaligned swapfile extent
+# is recreated with a temporary spacer until its physical start is page-aligned.
+mkdir -p "$rtmp/16k/bin" "$rtmp/16k/swap"
+sed -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/16k/swap\"|g" \
+  -e "s|/run/omarchy-hibernation-setup|$rtmp/16k/lock|g" \
+  "$rtmp/setup" >"$rtmp/setup-16k"
+printf '#!/bin/bash\n[[ $1 == PAGESIZE ]] && echo 16384\n' >"$rtmp/16k/bin/getconf"
+printf '#!/bin/bash\n[[ -f $1 && -s $1 ]]\n' >"$rtmp/16k/bin/swaplabel"
+cat >"$rtmp/16k/bin/fallocate" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FALLOCATE_LOG"
+: >"${@: -1}"
+EOF
+cat >"$rtmp/16k/bin/btrfs" <<'EOF'
+#!/bin/bash
+if [[ $1 == filesystem && $2 == mkswapfile ]]; then
+  count=0
+  [[ -f $MK_COUNT ]] && count=$(<"$MK_COUNT")
+  count=$(( count + 1 ))
+  echo "$count" >"$MK_COUNT"
+  printf 'swap\n' >"${@: -1}"
+  exit 0
+fi
+if [[ $1 == inspect-internal && $2 == map-swapfile ]]; then
+  if [[ $3 == -r ]]; then
+    echo 4692364
+    exit 0
+  fi
+  count=$(<"$MK_COUNT")
+  case ${PHYSICAL_LOOKUP:-} in
+    fail) exit 1 ;;
+    empty) exit 0 ;;
+    retry-fail) (( count == 2 )) && exit 1 ;;
+    interrupt) if (( count == 2 )); then kill -KILL -- "-$SETUP_PID"; fi ;;
+  esac
+  if (( count == 1 )); then
+    printf 'Physical start: 76879687680\nResume offset:  4692363\n'
+  else
+    printf 'Physical start: 76879691776\nResume offset:  4692364\n'
+  fi
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$rtmp/16k/bin/"*
+
+setup_16k() {
+  env PATH="$rtmp/16k/bin:$rtmp/bin:$ROOT/bin:$PATH" SYSTEMCTL_LOG="$rtmp/systemctl" SWAP_FILE_PATH="$rtmp/swapfile" \
+    SWAP_SOURCE="/dev/mapper/root[/@]" SWAP_UUID="$uuid" \
+    OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+    DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" REBUILD_RESULT="ok" \
+    MK_COUNT="$rtmp/16k/mkcount" FALLOCATE_LOG="$rtmp/16k/fallocate.log" \
+    setsid --wait bash -c 'export SETUP_PID=$$; exec bash "$@"' _ "$rtmp/setup-16k" --force --no-rebuild >"$rtmp/out" 2>&1
+}
+
+machine
+rm -f "$rtmp/swapfile"
+setup_16k ||
+  fail "16 KiB swapfile alignment retry succeeds" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/16k/mkcount") == "2" ]] ||
+  fail "misaligned 16 KiB swapfile is recreated" "mkcount=$(<"$rtmp/16k/mkcount")"
+[[ $(<"$rtmp/16k/fallocate.log") == "-l 4096 $rtmp/16k/swap/.omarchy-align-spacer-1" ]] ||
+  fail "spacer fills the exact page-alignment gap" "$(<"$rtmp/16k/fallocate.log")"
+[[ ! -e $rtmp/16k/swap/.omarchy-align-spacer-1 ]] ||
+  fail "temporary alignment spacer is removed"
+[[ $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4692364"' ]] ||
+  fail "aligned resume_offset is written to the drop-in" "$(<"$drop_in")"
+pass "16 KiB-page setup aligns a misaligned Btrfs swapfile"
+
+# An unavailable physical mapping must not leave a swapfile that a rerun trusts.
+for lookup in fail empty retry-fail; do
+  machine
+  rm -f "$rtmp/swapfile" "$rtmp/16k/mkcount"
+  if PHYSICAL_LOOKUP="$lookup" setup_16k; then
+    fail "16 KiB setup rejects an unavailable physical mapping ($lookup)" "$(<"$rtmp/out")"
+  fi
+  [[ ! -e $rtmp/swapfile && ! -s $rtmp/fstab && ! -e $drop_in &&
+    ! -e $rtmp/16k/swap/.omarchy-align-spacer-1 &&
+    $(<"$rtmp/out") == *"Could not determine the physical start"* ]] ||
+    fail "unavailable mapping leaves no swapfile, spacer or resume configuration ($lookup)" "$(<"$rtmp/out")"
+  pass "16 KiB setup rejects an unavailable physical mapping ($lookup)"
+done
+
+# Kill setup before it can check the second allocation or clean up its spacer.
+machine
+rm -f "$rtmp/swapfile" "$rtmp/16k/mkcount"
+if (PHYSICAL_LOOKUP=interrupt setup_16k) 2>/dev/null; then
+  fail "interrupted swapfile allocation exits unsuccessfully"
+fi
+[[ ! -e $rtmp/swapfile && ! -s $rtmp/fstab && ! -e $drop_in ]] ||
+  fail "interrupted allocation does not publish unchecked swap" "$(<"$rtmp/out")"
+
+rm -f "$rtmp/16k/mkcount"
+setup_16k || fail "setup retries the interrupted allocation" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/16k/mkcount") == "2" && -s $rtmp/swapfile &&
+  ! -e $rtmp/16k/swap/.omarchy-swapfile-new && ! -e $rtmp/16k/swap/.omarchy-align-spacer-1 &&
+  $(<"$drop_in") == 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=4692364"' ]] ||
+  fail "the retry publishes aligned swap and removes scratch files" "$(<"$rtmp/out")"
+pass "a rerun replaces interrupted allocations before publishing swap"

@@ -11,7 +11,8 @@ SWAP_FILE="$SWAP_SUBVOLUME/swapfile"
 # Check if hibernation is configured (including partial setup or stale resume parameters)
 if ! grep -qs "^HOOKS+=(resume)$" "$MKINITCPIO_CONF" &&
   [[ -z $(omarchy-boot-cmdline get resume) && ! -f $RESUME_REBUILD_PENDING && ! -f $SWAP_FILE ]] &&
-  ! grep -Fq "$SWAP_FILE" /etc/fstab 2>/dev/null; then
+  ! grep -Fq "$SWAP_FILE" /etc/fstab 2>/dev/null &&
+  { [[ ! -d $SWAP_SUBVOLUME ]] || ! sudo test -f "$SWAP_SUBVOLUME/.omarchy-swapfile-new"; }; then
   echo "Hibernation is not set up"
   exit 0
 fi
@@ -39,6 +40,7 @@ if [[ -f $SWAP_FILE ]]; then
   echo "Removing swapfile"
   sudo rm "$SWAP_FILE"
 fi
+sudo rm -f -- "$SWAP_SUBVOLUME/.omarchy-swapfile-new" || exit 1
 
 # Remove swap subvolume
 if sudo btrfs subvolume show "$SWAP_SUBVOLUME" &>/dev/null; then
