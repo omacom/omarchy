@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Ui
 
 // Drags widgets along the real bar through its own pointer handlers, and
 // checks where they land and that each arrives as the very instance that was
@@ -89,15 +90,25 @@ ShellRoot {
   Component {
     id: testWidget
 
-    Rectangle {
-      property var bar: null
-      property string moduleName: ""
-      property var settings: ({})
-      property string fixedEdge: "center"
+    BarWidget {
+      id: testTile
 
       implicitWidth: 30
       implicitHeight: 20
-      color: "steelblue"
+
+      Rectangle {
+        anchors.fill: parent
+        color: "steelblue"
+      }
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: testTile.moduleName === "test.a"
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        onEntered: testTile.bar.showTooltip(testTile, "Bar widget tooltip")
+        onExited: testTile.bar.hideTooltip(testTile)
+      }
       onModuleNameChanged: if (moduleName) root.bump("made", moduleName)
       Component.onDestruction: root.bump("gone", moduleName)
     }
@@ -306,7 +317,27 @@ ShellRoot {
         root.check(root.surface.settle === "" && root.surface.surfaceEdge === "top" && root.surface.surfaceThickness === root.surface.thickness, "a settle whose frames stop finishes at the current thickness: " + root.surface.settle + " " + root.surface.surfaceThickness + " against " + root.surface.thickness)
         root.check(root.settles.join(",") === "clearing,", "with no frames it never reveals, the watchdog finishes it: " + root.settles.join(","))
         root.surface.visible = true
-      }, 300]
+      }, 300],
+      [function() {
+        var widget = root.slotOf("test.a", "left").activeItem
+        tc.mouseMove(widget, widget.width / 2, widget.height / 2)
+      }, 550],
+      [function() {
+        var widget = root.slotOf("test.a", "left").activeItem
+        root.check(root.bar.tooltipShown && root.bar.tooltipTarget === widget, "hovering a BarWidget shows its tooltip on the bar")
+        tc.mouseMove(root.slotOf("test.clock", "center"), 5, 5)
+      }, 150],
+      [function() {
+        root.check(!root.bar.tooltipShown, "leaving a BarWidget hides its tooltip")
+        var widget = root.slotOf("test.a", "left").activeItem
+        tc.mouseMove(widget, widget.width / 2, widget.height / 2)
+      }, 550],
+      [function() {
+        var widget = root.slotOf("test.a", "left").activeItem
+        root.check(root.bar.tooltipShown && root.bar.tooltipTarget === widget, "re-entering a BarWidget restores its tooltip")
+        widget.opacity = 0
+        root.check(!root.bar.tooltipShown, "making a BarWidget transparent clears its tooltip immediately")
+      }, 50]
     ]
     stepper.start()
   }
