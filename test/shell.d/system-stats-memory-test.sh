@@ -119,3 +119,15 @@ out=$(MEMINFO=$meminfo_zram OMARCHY_ZRAM_MM_STAT=$zram_stat MOCK_PROFILE='{"gpus
 [[ $out == *"  Kernel                1.3 GiB   (zram 700 MiB, slab 200 MiB, other 198 MiB)"* ]] || fail "zram kernel breakdown: $out"
 [[ $out == *"Swap used               2.0 GiB   / 8.0 GiB (zram 700 MiB in RAM, 2.9x)"* ]] || fail "zram swap note: $out"
 pass "zram RAM footprint and app-graphical services are accounted cleanly"
+
+# Unified GPU whose rounded memory_gib lands just below MemTotal keeps RAM-only output with no false GPU cap note,
+# and clamps inflated GPUReclaim to remaining physical RAM.
+meminfo_unified=$test_tmp/meminfo-unified
+sed 's/MemTotal:.*/MemTotal:       33558528 kB/' "$meminfo" >"$meminfo_unified"
+out=$(MEMINFO=$meminfo_unified MOCK_PROFILE='{"gpus":[{"vendor":"nvidia","unified":true,"memory_gib":32.0,"sysfs":""}]}' run_mem)
+[[ $out == *"Available for models   28.0 GiB   (27.5 GiB free & cache + 0.5 GiB GPU reclaimable)"* ]] || fail "unified rounded cap: $out"
+meminfo_inflated=$test_tmp/meminfo-inflated
+sed 's/GPUReclaim:.*/GPUReclaim:     12582912 kB/' "$meminfo_unified" >"$meminfo_inflated"
+out=$(MEMINFO=$meminfo_inflated MOCK_PROFILE='{"gpus":[{"vendor":"nvidia","unified":true,"memory_gib":32.0,"sysfs":""}]}' run_mem)
+[[ $out == *"Available for models   30.5 GiB   (27.5 GiB free & cache + 3.0 GiB GPU reclaimable)"* ]] || fail "unified inflated reclaim: $out"
+pass "unified GPU ignores rounding drift when memory_gib equals MemTotal"

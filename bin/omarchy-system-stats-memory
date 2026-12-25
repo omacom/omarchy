@@ -192,6 +192,8 @@ LC_ALL=C awk \
 
     reserve      = mem_free + page_cache + recl_slab - mem_avail; if (reserve < 0) reserve = 0
     free_cache   = mem_avail + pcp_kib
+    max_reclaim  = total - free_cache - reserve; if (max_reclaim < 0) max_reclaim = 0
+    if (gpu_reclaim > max_reclaim) gpu_reclaim = max_reclaim
     ram_avail    = free_cache + gpu_reclaim
     recl_free    = ram_avail + reserve
     used         = total - recl_free; if (used < 0) used = 0
@@ -218,12 +220,14 @@ LC_ALL=C awk \
 
     avail_models = ram_avail
     note = (gpu_reclaim > 0) ? sprintf("(%s free & cache + %s GPU reclaimable)", gib(free_cache), gib(gpu_reclaim)) : ""
+    # omarchy-models profile rounds memory_gib to 0.01 GiB; absorb up to 0.005 GiB + 1 KiB floor drift.
+    gpu_capped = (gpu_cap + 5244 < total)
 
     if (gpu_vendor != "" && gpu_unified == "false") {
       gpu_free = (gpu_free_override != "") ? gpu_free_override + 0 : (gpu_cap > gpu_used ? gpu_cap - gpu_used : 0)
       avail_models = gpu_free
       note = sprintf("VRAM (%s - %s used; %s RAM available)", gib(gpu_cap), gib(gpu_used), gib(ram_avail))
-    } else if (gpu_vendor != "" && gpu_cap > 0 && gpu_cap < total) {
+    } else if (gpu_vendor != "" && gpu_cap > 0 && gpu_capped) {
       if (gpu_vendor == "intel") gpu_used = gpu_active
       gpu_free = (gpu_cap > gpu_used) ? gpu_cap - gpu_used : 0
       avail_models = (gpu_free < ram_avail) ? gpu_free : ram_avail
