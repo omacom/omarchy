@@ -20,7 +20,8 @@ elif omarchy-hw-nvidia; then
         leftover_r580+=("$pkg")
       fi
     done
-    if (( ${#leftover_r580[@]} )); then
+    # A Pascal card still beside the new one needs them.
+    if (( ${#leftover_r580[@]} )) && ! omarchy-hw-nvidia-without-gsp; then
       omarchy-pkg-drop "${leftover_r580[@]}"
     fi
     PACKAGES=(linux-omarchy-nvidia-open nvidia-utils libva-nvidia-driver)

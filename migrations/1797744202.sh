@@ -3,7 +3,8 @@ echo "Switch leftover NVIDIA 580xx packages to the open driver on a GSP GPU"
 # Hardware setup keeps the 580xx family when those packages are already
 # installed. Replacing a Pascal card with a Turing-or-newer GPU leaves that
 # legacy driver in place, and CUDA models then fail to start.
-if ! omarchy-hw-nvidia-gsp; then
+# A Pascal card still beside the new one needs the legacy driver.
+if ! omarchy-hw-nvidia-gsp || omarchy-hw-nvidia-without-gsp; then
   exit 0
 fi
 
