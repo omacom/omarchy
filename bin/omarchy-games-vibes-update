@@ -18,7 +18,11 @@ for game in ~/Games/vibes/*; do
     if changes=$(git -C "$game" status --porcelain=v2 --untracked-files=no) &&
       [[ -n $changes ]] && ! grep -qv '^1 \.D N\.\.\. 120000 120000 000000 ' <<<"$changes"; then
       echo "Retrying without rebase for stripped links..."
-      git -C "$game" pull --no-rebase --ff-only || status=1
+      # Only merge exposes --no-overwrite-ignore. Protect local saves
+      # without blocking unrelated updates when ignored files exist.
+      if ! git -C "$game" fetch || ! git -C "$game" merge --ff-only --no-overwrite-ignore FETCH_HEAD; then
+        status=1
+      fi
     else
       status=1
     fi

@@ -20,11 +20,28 @@ omarchy-games-vibes-install "$repo"
 omarchy-games-vibes-install "$repo" || fail "a clean game can be reinstalled"
 [[ ! -L $games/demo/alias.html ]] || fail "a reinstall kept a repository link"
 git -C "$games/demo" config pull.rebase true
+echo save.json >>"$games/demo/.git/info/exclude"
+echo local >"$games/demo/save.json"
 echo update >"$repo/news"
 git -C "$repo" add news
 git -C "$repo" -c user.name=Test -c user.email=test@example.org commit -qm update
 omarchy-games-vibes-update || fail "a stripped link blocked an update with pull.rebase enabled"
 [[ -f $games/demo/news && ! -L $games/demo/alias.html ]] || fail "the update should arrive without links"
+[[ $(<"$games/demo/save.json") == "local" ]] || fail "an unrelated update changed an ignored save"
+echo shipped >"$repo/save.json"
+git -C "$repo" add save.json
+git -C "$repo" -c user.name=Test -c user.email=test@example.org commit -qm save
+before=$(git -C "$games/demo" rev-parse HEAD)
+result=0
+omarchy-games-vibes-update || result=$?
+[[ $(<"$games/demo/save.json") == "local" ]] || fail "the retry overwrote an ignored save"
+(( result != 0 )) || fail "the retry accepted a collision with an ignored save"
+[[ $(git -C "$games/demo" rev-parse HEAD) == "$before" ]] || fail "the retry advanced past a save collision"
+mv "$games/demo/save.json" "$work/saved"
+omarchy-games-vibes-update || fail "the update should succeed after moving the save aside"
+[[ $(<"$games/demo/save.json") == "shipped" ]] || fail "the incoming file was not installed"
+pass "retrying a game update protects ignored saves"
+
 echo edited >"$games/demo/index.html"
 if omarchy-games-vibes-update; then fail "a local edit bypassed the rebase check"; fi
 [[ $(<"$games/demo/index.html") == "edited" ]] || fail "an update changed a local edit"
