@@ -32,6 +32,22 @@ See the [Secure Boot troubleshooting table](49-security.md#troubleshooting).
 
 Roll back to the snapshot taken just before the update: see [system snapshots](48-system-snapshots.md). If that doesn't fix it, run `omarchy debug`, choose _Upload log_, and share the link in #omarchy-help on [Discord](https://omarchy.org/discord). As a last resort, `omarchy reinstall` puts back every default package and config, and overwrites your own config changes. See [resetting to the defaults](44-dotfiles.md#resetting-to-the-defaults).
 
+### An update stops with "exists in filesystem" file conflicts
+
+Pacman refuses to overwrite files on disk that it does not track, which protects your own files and other packages from being replaced silently. This usually happens after an interrupted package install or update left files behind without finishing the package database entry, or when a file was placed manually under `/usr`.
+
+Start by checking whether any package owns the conflicting path and whether `/var/log/pacman.log` shows an interrupted transaction:
+
+```bash
+pacman -Qo /path/from/error
+tail -n 50 /var/log/pacman.log
+```
+
+- If `pacman -Qo` names another package (or the error says `(owned by ...)`), do not delete the file. Update or remove the conflicting package first, or ask in #omarchy-help on [Discord](https://omarchy.org/discord) if you are unsure.
+- If `pacman -Qo` reports that no package owns the path, inspect it to make sure it is not your own file or data. Move confirmed leftover files aside (for example into a backup directory) rather than deleting blindly, then run `omarchy update` again.
+
+Avoid running `pacman` with a blanket `--overwrite '*'`, which can clobber unrelated files.
+
 ## Logging in
 
 ### My password is rejected at login or sudo

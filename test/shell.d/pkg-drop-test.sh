@@ -200,7 +200,15 @@ if [[ $1 == "-Q" ]]; then
 fi
 if [[ $1 == "-S" ]]; then
   printf '%s\n' "$*" >>"$TEST_TMP/pkg-add-calls"
+  if [[ ${TEST_PACMAN_INTERRUPT:-} == "1" ]]; then
+    echo "error: interrupted package transaction" >&2
+    kill -TERM "$PPID"
+    exit 1
+  fi
   if [[ ${TEST_PACMAN_FAIL:-0} == "1" ]]; then
+    if [[ -n ${TEST_PACMAN_STDERR:-} ]]; then
+      cat "$TEST_PACMAN_STDERR" >&2
+    fi
     exit 1
   fi
   for arg in "$@"; do
@@ -257,6 +265,57 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
   fail "queued services must still be enabled when packages are already installed"
 [[ ! -s $queue_file && ! -s $service_queue ]] || fail "both queues are cleared when packages were already installed"
 pass "flush-packages.sh enables queued services when packages are already installed"
+
+# File conflicts during omarchy-pkg-add (such as interrupted pi-coding-agent
+# leftovers during a migration) preserve pacman's error, fail non-destructively,
+# cap long summaries, and explain how to inspect ownership.
+pi_stray="$test_tmp/pi-stray"
+echo "leftover" >"$pi_stray"
+{
+  echo "error: failed to commit transaction (conflicting files)"
+  echo "pi-coding-agent: $pi_stray exists in filesystem"
+  for i in $(seq 1 11); do
+    echo "pi-coding-agent: /usr/lib/pi-coding-agent/file-$i exists in filesystem"
+  done
+  echo "Errors occurred, no packages were upgraded."
+} >"$test_tmp/pi-conflict.err"
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_PACMAN_FAIL=1 \
+  TEST_PACMAN_STDERR="$test_tmp/pi-conflict.err" \
+  "$ROOT/bin/omarchy-pkg-add" pi-coding-agent >"$test_tmp/pkg-add.out" 2>"$test_tmp/pkg-add.err"; then
+  fail "pkg-add must fail on file conflicts"
+fi
+[[ -f $pi_stray ]] || fail "pkg-add must leave conflicting files untouched"
+grep -qxF "error: failed to commit transaction (conflicting files)" "$test_tmp/pkg-add.err" ||
+  fail "pkg-add must preserve pacman's transaction error" "$(<"$test_tmp/pkg-add.err")"
+grep -qxF "  pi-coding-agent: $pi_stray exists in filesystem" "$test_tmp/pkg-add.err" &&
+  grep -qxF "  ... and 2 more (see the pacman output above)" "$test_tmp/pkg-add.err" &&
+  grep -q "pacman -Qo <path>" "$test_tmp/pkg-add.err" &&
+  grep -q "/var/log/pacman.log" "$test_tmp/pkg-add.err" ||
+  fail "pkg-add explains file conflicts with capped summary and safe checks" "$(<"$test_tmp/pkg-add.err")"
+pass "pkg-add reports non-destructive guidance on file conflicts"
+
+# Non-conflict failures in omarchy-pkg-add keep pacman's stderr with no spurious
+# file-conflict guidance.
+printf 'error: target not found: missing-pkg\n' >"$test_tmp/missing.err"
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_PACMAN_FAIL=1 \
+  TEST_PACMAN_STDERR="$test_tmp/missing.err" \
+  "$ROOT/bin/omarchy-pkg-add" missing-pkg >"$test_tmp/pkg-add.out" 2>"$test_tmp/pkg-add.err"; then
+  fail "pkg-add must fail on missing target"
+fi
+grep -qxF "error: target not found: missing-pkg" "$test_tmp/pkg-add.err" ||
+  fail "pkg-add must preserve non-conflict pacman errors" "$(<"$test_tmp/pkg-add.err")"
+! grep -q "Existing files blocked installing packages" "$test_tmp/pkg-add.err" ||
+  fail "pkg-add must not print file-conflict guidance for unrelated errors" "$(<"$test_tmp/pkg-add.err")"
+pass "pkg-add adds no conflict guidance for non-conflict pacman failures"
+
+interrupted_status=0
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_PACMAN_INTERRUPT=1 \
+  "$ROOT/bin/omarchy-pkg-add" interrupted-pkg >"$test_tmp/pkg-add.out" \
+  2>"$test_tmp/pkg-add.err" || interrupted_status=$?
+(( interrupted_status == 143 )) || fail "interrupted pkg-add reports SIGTERM"
+grep -qxF "error: interrupted package transaction" "$test_tmp/pkg-add.err" ||
+  fail "interrupted pkg-add preserves captured pacman errors" "$(<"$test_tmp/pkg-add.err")"
+pass "interrupted pkg-add preserves captured pacman errors"
 
 # run_logged skips leaves belonging to other platforms at execution time while
 # keeping hardware/all.sh pure run_logged lines so image builds enumerate the
