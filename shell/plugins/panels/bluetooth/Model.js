@@ -1,6 +1,6 @@
 function deviceLabel(device) {
   if (!device) return ""
-  return String(device.deviceName || device.name || "").trim()
+  return String(device.name || "").trim() || String(device.deviceName || "").trim()
 }
 
 function toArray(values) {
@@ -33,9 +33,14 @@ function normalizedAddress(value) {
   return String(value || "").trim().toLowerCase().replace(/[^0-9a-f]/g, "")
 }
 
+function isHumanLabel(value) {
+  return value !== "" && !isUuidLike(value) && !isAddressLike(value)
+}
+
 function hasHumanName(device) {
-  var label = deviceLabel(device)
-  return label !== "" && !isUuidLike(label) && !isAddressLike(label)
+  if (!device) return false
+  return isHumanLabel(String(device.name || "").trim())
+    || isHumanLabel(String(device.deviceName || "").trim())
 }
 
 function nodeProps(node) {
@@ -70,7 +75,8 @@ function bluetoothSinkMatchesDevice(node, device) {
   var text = nodeText(node)
   if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
 
-  var label = deviceLabel(device).toLowerCase()
+  // Keep the hardware-name-first audio match separate from the display label.
+  var label = String(device.deviceName || device.name || "").trim().toLowerCase()
   return label !== "" && text.indexOf(label) !== -1
 }
 
