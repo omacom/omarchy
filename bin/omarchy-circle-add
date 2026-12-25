@@ -224,6 +224,7 @@ if ! circle_valid_host "$CONNECT_ADDR"; then
 fi
 
 circle_fill_self_key
+circle_fill_self_key "$RAW_HOST"
 circle_detect_self_identity "$RAW_HOST"
 if [[ -z $(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG") ]]; then
   echo "omarchy-circle-add: this machine has no SSH key the others could accept." >&2

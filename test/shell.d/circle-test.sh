@@ -12,6 +12,9 @@ export XDG_RUNTIME_DIR="$test_dir/run"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
+# Keep this machine's own Circle plugins and user services out of it.
+export OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$test_dir/no-plugins"
+unset DBUS_SESSION_BUS_ADDRESS
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin"
 chmod 700 "$HOME/.ssh" "$XDG_RUNTIME_DIR"
 
@@ -152,6 +155,7 @@ for (( i=1; i<=\$#; i++ )); do
   if [[ \$arg == "-G" ]]; then
     next=\$((i + 1))
     printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    [[ -z \${MOCK_IDENTITY:-} ]] || printf 'identityfile %s\n' "\$MOCK_IDENTITY"
     if [[ \${MOCK_AGENT_FALLBACK:-0} == 1 ]]; then
       printf 'identityfile %s/.ssh/id_ed25519\n' "\$HOME"
     fi
@@ -515,13 +519,19 @@ grep -q "both Circles have a machine called 'tower'" "$test_dir/clash.err" || fa
 pass "joining two Circles settles their names"
 
 # Each machine picks a route that works from where it is.
-names_merge \
+MOCK_HOST_KEY="$host_c_new" names_merge \
   "$(member away "$host_key_b" 5 '{"via": "tailscale", "tailscale_ip": "100.99.9.9"}')" \
   "$(member shared "$host_c_new" 5 '{"via": "lan", "tailscale_ip": "100.90.162.80"}')" >/dev/null
 jq -e '.peers.away | .via == "lan" and .reach == "local"' "$names_cfg" >/dev/null ||
   fail "a machine on another tailnet is reached over the local network" "$(jq -c .peers.away "$names_cfg")"
 jq -e '.peers.shared | .via == "tailscale" and .reach == "anywhere"' "$names_cfg" >/dev/null ||
   fail "a machine on our tailnet is reached over it" "$(jq -c .peers.shared "$names_cfg")"
+other_ssh_key=$(new_key other_ssh)
+names_merge "$(member nearby "$other_ssh_key" 5)" >/dev/null
+names_merge "$(member nearby "$other_ssh_key" 6 '{"via": "tailscale", "tailscale_ip": "100.90.162.80"}')" >/dev/null
+[[ $(jq -r '.peers.nearby.via' "$names_cfg") == "lan" ]] || fail "a tailnet address with another host key doesn't replace a working route"
+MOCK_HOST_KEY="$other_ssh_key" names_merge "$(member nearby "$other_ssh_key" 7 '{"via": "tailscale", "tailscale_ip": "100.90.162.80"}')" >/dev/null
+[[ $(jq -r '.peers.nearby.via' "$names_cfg") == "tailscale" ]] || fail "a tailnet address with the right host key is used"
 pass "roster routes fit this machine's own networks"
 
 # Hostname twins can swap .local names when they restart.
@@ -546,6 +556,11 @@ if HOME="$keyless_home" XDG_CONFIG_HOME="$keyless_home/.config" run_circle add n
   fail "add refuses without an SSH key here"
 fi
 grep -q "no SSH key" "$test_dir/keyless.err" || fail "add explains the missing SSH key" "$(<"$test_dir/keyless.err")"
+mkdir -p "$keyless_home/keys"
+cp "$test_dir/self" "$keyless_home/keys/workstation"
+HOME="$keyless_home" XDG_CONFIG_HOME="$test_dir/host-key-only" MOCK_IDENTITY="$keyless_home/keys/workstation" run_circle add nyc-a2 >/dev/null ||
+  fail "a key set up for just that host is enough"
+[[ $(jq -r '.self.ssh_pubkey' "$test_dir/host-key-only/omarchy/circle.json") == "$self_key" ]] || fail "the host's own key is shared"
 # A private key is enough; its .pub file can be missing.
 cp "$test_dir/self" "$keyless_home/.ssh/id_ed25519"
 late_roster=$(HOME="$keyless_home" XDG_CONFIG_HOME="$keyless_home/.config" run_circle refresh --merge <<<'{"version":1,"members":{}}')
