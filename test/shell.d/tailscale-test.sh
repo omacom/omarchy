@@ -849,6 +849,15 @@ proxy_for() {
 [[ $(proxy_for mail.gmail.com) == "DIRECT" && $(proxy_for someone.github) == "DIRECT" ]] || fail "bridge proxy rules leave account names alone" "$rules"
 pass "tailscale bridge proxy rules route only each tailnet's own domains"
 
+# Malformed MagicDNS suffixes are ignored rather than interpolated into proxy
+# rules or git config.
+mkdir -p "$bridge_state/bad-magicdns"
+printf 'TAILNET=bad.github\nPORT=1059\nMAGICDNS=evil.ts.net") || true; //\n' >"$bridge_state/bad-magicdns/env"
+rules_bad=$(XDG_STATE_HOME="$send_dir/state" "$ROOT/bin/omarchy-tailscale-bridge" proxy-rules)
+[[ $rules_bad != *'evil.ts.net'* ]] || fail "bridge proxy rules ignore a malformed MagicDNS suffix" "$rules_bad"
+rm -rf "$bridge_state/bad-magicdns"
+pass "tailscale bridge ignores malformed MagicDNS suffixes"
+
 # The rules replace only their own line in a browser's flags, never a proxy
 # someone set by hand.
 mkdir -p "$send_dir/config"
