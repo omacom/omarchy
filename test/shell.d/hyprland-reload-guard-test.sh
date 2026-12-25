@@ -111,6 +111,11 @@ rm -rf "$state_dir"
 OMARCHY_HYPRLAND_RELOAD_GUARD_STATE_DIR="$state_dir" "$ROOT/bin/omarchy-hyprland-reload-guard" paused &&
   fail "reload guard reports itself unpaused before any transaction"
 
+run_root="$test_tmp/no-sessions" run_guard pause
+run_guard paused || fail "monitor recovery can reload during a transaction that started without sessions"
+run_guard resume
+run_guard paused && fail "monitor recovery is still blocked after a transaction without sessions"
+
 mkdir -p "$state_dir"
 OMARCHY_HYPRLAND_RELOAD_GUARD_STATE_DIR="$state_dir" "$ROOT/bin/omarchy-hyprland-reload-guard" paused &&
   fail "an empty state directory is not a paused transaction"

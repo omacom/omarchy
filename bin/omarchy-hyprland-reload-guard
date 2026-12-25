@@ -143,7 +143,6 @@ pause_instance() {
   valid_instance "$runtime_dir" "$signature" || return 0
   # Budget calls capture status in a conditional, so errexit does not protect
   # these writes. Never pause a session before its recovery state is published.
-  install -d -m 0755 "$state_dir" || return 1
   install -d -m 0700 "$state_dir/private" "$state_dir/private/$uid" || return 1
 
   if [[ ! -f $state_file ]]; then
@@ -152,8 +151,6 @@ pause_instance() {
     write_state "$state_file" "$runtime_dir" "$disable_autoreload" "$suppress_errors" || return 1
   fi
 
-  # The monitor watcher needs to see a pause without reading private state.
-  mark_paused || return 1
   hyprctl_ok "$runtime_dir" "$signature" eval \
     'hl.config({ misc = { disable_autoreload = true }, debug = { suppress_errors = true } })' \
     >/dev/null 2>&1 || true
@@ -246,6 +243,9 @@ case "$command" in
     exit 1
     ;;
   pause)
+    # A monitor watcher can start during the update even if no session answers now.
+    install -d -m 0755 "$state_dir"
+    mark_paused
     while IFS=$'\t' read -r runtime_dir signature; do
       with_account_budget "${runtime_dir##*/}" pause_instance "$runtime_dir" "$signature"
     done < <(instances)
