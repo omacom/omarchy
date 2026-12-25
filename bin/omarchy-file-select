@@ -130,8 +130,8 @@ def main():
     GLib.timeout_add_seconds(ANSWER_TIMEOUT_SEC, loop.quit)
     loop.run()
 
-    # The portal reserves 1 for cancellation. A timeout has no response.
-    if response not in (0, 1):
+    # A timeout leaves the chooser unanswered. Treat it like cancellation.
+    if response not in (None, 0, 1):
         return EXIT_CHOOSER_FAILED
 
     for uri in uris:

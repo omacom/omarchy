@@ -51,7 +51,9 @@ bus.get_unique_name.return_value = ":1.2"
 bus.call_sync.return_value.unpack.return_value = ["/request"]
 with patch.object(chooser["Gio"], "bus_get_sync", return_value=bus), \
      patch.object(chooser["GLib"], "MainLoop") as loop, \
-     patch.object(chooser["GLib"], "timeout_add_seconds"):
+     patch.object(chooser["GLib"], "timeout_add_seconds") as timer:
+    loop.return_value.run.side_effect = lambda: timer.call_args.args[1]()
+    assert chooser["main"]() == 1, "an unanswered chooser is not a launch failure"
     for code in (1, 2):
         def respond():
             params = Mock()
