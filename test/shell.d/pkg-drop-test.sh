@@ -66,7 +66,7 @@ printf '#!/bin/bash\nprintf "%%s\\n" "${@: -2}" >"$TEST_TMP/expected"\n' >"$test
 printf '#!/bin/bash\necho "$*" >>"$TEST_TMP/cards"\n' >"$test_tmp/dialog-bin/omarchy-notification-send"
 printf '#!/bin/bash\necho "$*"\n' >"$test_tmp/dialog-bin/omarchy-i18n"
 # The browser extension's files are the system's own, so only the test's go.
-printf '#!/bin/bash\necho "rm $*" >>"$TEST_TMP/asked"\n[[ $* != *"$TEST_TMP"* ]] || exec /usr/bin/rm "$@"\n' >"$test_tmp/dialog-bin/rm"
+printf '#!/bin/bash\necho "ran rm $*" >>"$TEST_TMP/asked"\n[[ $* != *"$TEST_TMP"* ]] || exec /usr/bin/rm "$@"\n' >"$test_tmp/dialog-bin/rm"
 chmod +x "$test_tmp/dialog-bin"/*
 export TEST_TMP="$test_tmp"
 remove_app() {
@@ -95,13 +95,13 @@ else
 
   rc=0
   PACMAN_EXIT=1 remove_app 1Password omarchy-remove-service-1password || rc=$?
-  [[ $rc != 0 && $(<"$test_tmp/asked") != *"rm -f"* && -d $test_tmp/home/.config/1Password ]] ||
+  [[ $rc != 0 && $(<"$test_tmp/asked") != *"ran rm"* && -d $test_tmp/home/.config/1Password ]] ||
     fail "a removal that fails cleans nothing up" "exit $rc: $(<"$test_tmp/asked")"
   pass "a removal that fails cleans nothing up"
 
   remove_app 1Password omarchy-remove-service-1password
   [[ $(grep -c '^/usr/bin/bash -ec ' "$test_tmp/asked") == 1 && ! -d $test_tmp/home/.config/1Password ]] &&
-    grep -A1 '^/usr/bin/pacman -Rns --noconfirm 1password$' "$test_tmp/asked" | grep -q '^rm -f /usr/share/google-chrome/extensions/' ||
+    grep -A1 '^/usr/bin/pacman -Rns --noconfirm 1password$' "$test_tmp/asked" | grep -q '^ran rm -f /usr/share/google-chrome/extensions/' ||
     fail "one password covers a removal and its cleanup" "$(<"$test_tmp/asked")"
   pass "one password covers a removal and its cleanup"
 
