@@ -414,7 +414,7 @@ for image in update rebuild upgrade; do
 done
 rm -rf "$modules/7.2"
 run_sb_sync sync >/dev/null
-[[ ! -e $fallback ]] && ! grep -q '^omarchy-previous' "$test_tmp/store/entries" ||
+[[ ! -e $fallback && ! -L $test_tmp/store/previous/linux-omarchy ]] && ! grep -q '^omarchy-previous' "$test_tmp/store/entries" ||
   fail "no previous entry without its modules" "$(cat "$test_tmp/store/entries")"
 pass "the previous entry only offers a kernel that still has its modules"
 

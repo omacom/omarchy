@@ -887,6 +887,12 @@ render_secure_boot_entries() {
         log "removed $(basename "$file")"
       fi
     done
+    # Release the module pin only after the entry is gone, including any one-shot.
+    if [[ -n $previous && -z $next_prev && ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" && ! -e $BOOT/loader/entries/$(type1_conf_name "$ns" "$previous" previous) ]]; then
+      sync "$BOOT/loader/entries"
+      rm -f "$STORE/previous/$preferred"
+      sync "$STORE/previous"
+    fi
     for file in "$BOOT"/omarchy-"$ns"/*; do
       [[ -e $file ]] || continue
       if [[ -z ${wanted_img[$(basename "$file")]:-} ]]; then
