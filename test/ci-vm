@@ -162,6 +162,7 @@ until ssh_vm '[[ -s ~/rc ]]' 2>/dev/null; do
         echo "test/ci-vm: $report after $(seconds) s"
         last_report=$report
       fi
+      preview_failures "$report" "$state/preview.log" || true
       next_report=$(( $(seconds) + 15 ))
     fi
     sleep 2
