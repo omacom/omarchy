@@ -165,7 +165,7 @@ grep -Fq 'leaving' "$tmpdir/preserve.out" ||
 pass "finish-install preserves a locally managed MCP command"
 
 # Install helper must call the finish step after packaging.
-grep -Eq 'omarchy-1password-finish-install' "$ROOT/bin/omarchy-install-service-1password" ||
+grep -Eq 'omarchy-1password-finish-install' "$ROOT/bin/omarchy-apply-app-setup" ||
   fail "1password install does not run the finish helper"
 pass "1password install runs the finish helper after pkg add"
 
