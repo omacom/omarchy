@@ -3124,7 +3124,7 @@ Panel {
         font.bold: true
       }
 
-      // An account's name reads like its plan, before it: Claude Work · Max 20x.
+      // An account's name reads like its plan, before it: Claude Work · Ultra.
       Text {
         id: sectionAccount
         anchors.left: sectionName.right
@@ -3188,7 +3188,7 @@ Panel {
         }
       }
 
-      // The plan reads as part of the name: Claude Max 20x.
+      // The plan reads as part of the name: Claude Ultra.
       Text {
         id: sectionPlan
         anchors.left: sectionAccount.visible ? sectionAccount.right : sectionName.right

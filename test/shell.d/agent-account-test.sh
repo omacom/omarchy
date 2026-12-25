@@ -215,7 +215,7 @@ echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 pass "a machine with one account launches exactly as before"
 
 list=$(omarchy-agent-account-list claude --json)
-[[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Max 20x","email":"me@example.com","active":true,"primary":true}]' ]] ||
+[[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Ultra","email":"me@example.com","active":true,"primary":true}]' ]] ||
   fail "the existing login is listed as the primary account" "$list"
 pass "the existing login is listed as the primary account"
 

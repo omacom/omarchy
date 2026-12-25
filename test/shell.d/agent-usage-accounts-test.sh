@@ -60,7 +60,7 @@ def claude(routes=None):
 record = claude()
 expect("Claude record lists every registered account with its own plan",
        [{key: account[key] for key in ("id", "active", "plan", "stale")} for account in record["accounts"]],
-       [{"id": "main", "active": False, "plan": "Max 20x", "stale": False},
+       [{"id": "main", "active": False, "plan": "Ultra", "stale": False},
         {"id": "work", "active": True, "plan": "Max 5x", "stale": False},
         {"id": "old", "active": False, "plan": "Max 5x", "stale": True}], record)
 expect("Claude record probes each account with its own sign-in", [account["limits"][0]["percent"] for account in record["accounts"]], [0.97, 0.12, 0.4], record)
@@ -68,6 +68,12 @@ expect("a lapsed account keeps its last-known limits and says why", record["acco
 expect("the record's own limits describe the active account", [record["tierLabel"], record.get("accountName"), record["limits"][0]["percent"]], ["Max 5x", "work@example.com", 0.12], record)
 expect("each account keeps its own limits cache, keyed by subscription",
        [(cache_root() / name).is_file() for name in ("claude-limits.json", "claude-limits-u-work.json")], [True, True])
+
+# Ultra is the personal plan's name. A Team seat can share its rate-limit tier
+# and keeps its own.
+write_json(home() / ".claude" / ".credentials.json", {"claudeAiOauth": {"accessToken": "token-main", "expiresAt": ms_in(3600), "rateLimitTier": "default_claude_max_20x", "subscriptionType": "team"}})
+expect("a Team seat on the 20x tier is not labelled Ultra", claude()["accounts"][0]["plan"], "Team 20x")
+credentials(home() / ".claude", "token-main", ms_in(3600), "default_claude_max_20x")
 
 # A switch moves logins holding the registry lock, so a collection waits for
 # it rather than reading where a login was and then what is there now.

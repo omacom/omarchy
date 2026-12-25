@@ -388,7 +388,7 @@ def oauth_login(claude_dir: Path) -> tuple[str, int, int, str]:
 
 # The credentials carry the tier their token was minted with, and an upgrade
 # does not restamp it: a refresh rewrites the file and keeps the old value, so
-# an account moved to Max 20x keeps reading Max 5x. The CLI's own profile is
+# an account moved to Ultra keeps reading Max 5x. The CLI's own profile is
 # refreshed against the account, so the tier it states there is asked first.
 def profile_tier(claude_dir: Path) -> str:
   account = read_json(profile_path(claude_dir)).get("oauthAccount")
@@ -421,11 +421,15 @@ def profile_path(home: Path) -> Path:
 # runs on `default_claude_max_5x` while paying for Team. Lead with the
 # subscription and keep the multiplier as its qualifier, so Max still reads
 # "Max 5x" and a Team seat reads "Team 5x" rather than passing as Max.
+# Anthropic renamed the personal Max 20x plan to Ultra, but the login and the
+# profile both still spell it max_20x.
 def plan_label(tier: str, subscription: str) -> str:
   plan = subscription[0].upper() + subscription[1:] if subscription else ""
   match = re.search(r"max_(\d+x)", tier, re.IGNORECASE) if tier else None
   if not match:
     return plan
+  if subscription.lower() == "max" and match.group(1).lower() == "20x":
+    return "Ultra"
   return (plan or "Max") + " " + match.group(1)
 
 
