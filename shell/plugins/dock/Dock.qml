@@ -25,6 +25,7 @@ Item {
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
+  readonly property string border: dockConfig.border || defaultDockConfig.border || "surface"
   // Hyprland blurs behind the dock only while its toggle follows a dock that is
   // turned on and may show its shelf, so whatever wrote shell.json, the shell
   // brings it along, from its first start onwards.
