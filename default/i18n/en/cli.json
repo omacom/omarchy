@@ -643,6 +643,7 @@
   "voice.voiceChanged": "Switched to the %1 voice.",
   "voice.voiceSample": "Hi, I'm Omarchy using the %1 voice.",
   "voice.replyInterrupted": "I couldn't finish that reply.",
+  "voice.brainDownloading": "Downloading %1 to answer you on this machine.",
   "voice.brainWarming": "The local voice brain is still getting ready.",
   "voice.brainUnavailable": "No voice brain is available right now.",
   "voice.agentUnavailable": "Sorry, %1 couldn't answer that right now.",
