@@ -27,10 +27,12 @@ for data_dir in "${data_dirs[@]}"; do
   break
 done
 
-# Only a Chromium-based browser stays up this way, and only the browser itself:
-# a wrapper in its place may pick a profile the launchers would never reach.
+# Only a Chromium-based browser stays up this way, and only a command known to
+# start the same browser and profile the launchers do: the browser itself, or
+# its vendor's wrapper (brave-origin, helium-browser). Any other wrapper in its
+# place may pick a profile the launchers would never reach.
 case $(type -P "$browser") in
-/usr/bin/chromium | /usr/bin/google-chrome-stable | /usr/bin/brave | /usr/bin/brave-origin | /usr/bin/microsoft-edge-stable) ;;
+/usr/bin/chromium | /usr/bin/google-chrome-stable | /usr/bin/brave | /usr/bin/brave-origin | /usr/bin/microsoft-edge-stable | /usr/bin/helium-browser) ;;
 *) exit 0 ;;
 esac
 
