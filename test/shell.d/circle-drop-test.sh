@@ -224,5 +224,6 @@ receive_err=$(printf 'CIRCLE-DROP 1\nFILE 1 a.txt\nxEND\n' | "$ROOT/bin/omarchy-
 chmod 700 "$drop_dir"
 [[ $receive_err == "omarchy-circle-receive: Permission denied" ]] || fail "circle-receive explains a folder it can't write" "$receive_err"
 printf 'CIRCLE-DROP 1\nFILE 1 <b>a<&#47;b>\nxEND\n' | PATH="$test_dir/bin:$PATH" "$ROOT/bin/omarchy-circle-receive" nyc-a2 >/dev/null
-grep -Fq -- "--body-text" "$HOME/notice" || fail "circle-receive announces a filename as plain text" "$(<"$HOME/notice")"
+expected=$(omarchy-i18n circle.dropSavedFile '<b>a<&#47;b>' "$drop_dir")
+grep -Fq -- "--body-text $expected" "$HOME/notice" || fail "circle-receive announces a filename as plain text" "$(<"$HOME/notice")"
 pass "circle-receive explains failures and announces plain filenames"
