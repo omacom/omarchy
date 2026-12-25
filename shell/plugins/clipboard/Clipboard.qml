@@ -17,6 +17,8 @@ Item {
   property bool cursorActive: false
   property bool clearConfirmOpen: false
   property var history: []
+  // Whether Hyprland lists a touch screen, read each time the picker opens.
+  property bool touchScreen: false
   property bool historyReady: false
   property bool historyLoaded: false
   property var pendingEntries: []
@@ -51,6 +53,8 @@ Item {
   property int historyLimit: 500
 
   function open(payloadJson) {
+    touchProc.running = false
+    touchProc.running = true
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -456,6 +460,20 @@ Item {
     }
   }
 
+  // A touch screen has no Escape key, so the picker shows a close button
+  // there. Asked once per open, not polled.
+  Process {
+    id: touchProc
+    command: ["hyprctl", "-j", "devices"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try { root.touchScreen = (JSON.parse(text).touch || []).length > 0 }
+        catch (e) { root.touchScreen = false }
+      }
+    }
+  }
+
   Process {
     id: currentProc
     command: [root.captureScript]
@@ -665,7 +683,7 @@ Item {
             id: clearHistoryButton
             visible: root.history.length > 0
             enabled: !root.clearConfirmOpen
-            anchors.right: parent.right
+            anchors.right: closeButton.visible ? closeButton.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
             iconText: "󰆴"
             tooltipText: Commons.I18n.t("clipboard.clearHistory")
@@ -673,6 +691,28 @@ Item {
             hoverColor: Commons.Color.urgent
             fontFamily: root.fontFamily
             onClicked: root.requestClearHistory()
+          }
+
+          MouseArea {
+            id: closeButton
+            visible: root.touchScreen
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(44)
+            height: Math.max(parent.height, Style.space(44))
+            Accessible.role: Accessible.Button
+            Accessible.name: Commons.I18n.t("clipboard.close")
+            onClicked: root.close()
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.centerIn: parent
+              text: String.fromCodePoint(0xF0156)
+              color: root.foreground
+              opacity: 0.58
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.heading
+            }
           }
         }
 
