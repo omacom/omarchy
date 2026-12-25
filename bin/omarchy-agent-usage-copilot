@@ -686,18 +686,22 @@ def ask_quota(token: str) -> dict[str, Any]:
   # Under token-based billing the snapshot counts AI credits directly; only
   # the local store and transcripts count in nano units. GitHub's snapshot
   # (the CLI's CopilotUserResponseQuotaSnapshotsPremiumInteractions) says
-  # what is left, as remaining, quota_remaining or percent_remaining, so the
-  # amount used is the entitlement less that; a credits_used amount is still
-  # read first where one is sent. A limited allowance needs both amounts: one
-  # missing or unreadable would pass for no meter or an untouched allowance
-  # and replace the last good answer, so it is a failed check instead.
+  # what is left, as quota_remaining, remaining or percent_remaining, so the
+  # amount used is the entitlement less that. A positive credits_used is still
+  # read first where one is sent, while a zero or missing credits_used falls
+  # back to remaining fields (preferring fractional quota_remaining over the
+  # truncated integer remaining) so accounts reporting credits_used: 0 with
+  # partial usage don't read as 0%. A limited allowance needs both amounts:
+  # one missing or unreadable would pass for no meter or an untouched
+  # allowance and replace the last good answer, so it is a failed check
+  # instead.
   unlimited = snapshot.get("unlimited") is True
   entitlement = quota_amount(snapshot.get("entitlement"))
   used = quota_amount(snapshot.get("credits_used"))
-  if used is None and entitlement is not None:
-    remaining = quota_amount(snapshot.get("remaining"))
+  if (used is None or used == 0) and entitlement is not None:
+    remaining = quota_amount(snapshot.get("quota_remaining"))
     if remaining is None:
-      remaining = quota_amount(snapshot.get("quota_remaining"))
+      remaining = quota_amount(snapshot.get("remaining"))
     percent_remaining = quota_amount(snapshot.get("percent_remaining"))
     if remaining is not None:
       used = max(0.0, entitlement - remaining)

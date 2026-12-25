@@ -124,6 +124,23 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+
+// Keep fractional usage visible without changing ordinary percentages.
+const Numbers = requireFromRoot('shell/Commons/Numbers.js')
+const formatPercent = source.match(/function formatLimitPercent\([^]*?\n  \}/)
+assert(formatPercent, 'agents panel defines its limit percent formatter')
+const formatLimitPercent = new Function('Commons', formatPercent[0] + '\nreturn formatLimitPercent')
+const fractional = (200 - 199.9) / 200
+for (const [percent, decimal, expected] of [
+  [0, '.', '0'],
+  [fractional, '.', '0.05'],
+  [fractional, ',', '0,05'],
+  [0.005, '.', '1'],
+  [0.42, '.', '42']
+]) {
+  const Commons = { I18n: { formatNumber: (value, decimals) => Numbers.format(value, decimals, decimal, '0') } }
+  assertEqual(formatLimitPercent(Commons)(percent), expected, 'limit usage formats as ' + expected)
+}
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.

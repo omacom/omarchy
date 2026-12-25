@@ -1655,8 +1655,20 @@ Panel {
     return value
   }
 
+  // Whole percentages once a limit reaches 0.5%, so normal rows stay concise;
+  // tiny positive usage keeps enough decimals not to round back to 0%.
+  function formatLimitPercent(percent) {
+    var value = Number(percent) * 100
+    if (!isFinite(value) || value <= 0) return Commons.I18n.formatNumber(0)
+    var whole = Math.round(value)
+    if (whole >= 1) return Commons.I18n.formatNumber(whole)
+    if (value >= 0.1) return Commons.I18n.formatNumber(value, 1)
+    var hundredths = Math.max(0.01, Math.round(value * 100) / 100)
+    return Commons.I18n.formatNumber(hundredths)
+  }
+
   function scopedAllowanceText(scoped, windowTitle) {
-    var percent = Commons.I18n.formatNumber(Math.round(scoped.percent * 100))
+    var percent = formatLimitPercent(scoped.percent)
     var value = String(windowTitle || "")
     if (value === "Session") return Commons.I18n.t("agents.scopedSession").arg(scoped.title).arg(percent)
     if (value === "Weekly") return Commons.I18n.t("agents.scopedWeekly").arg(scoped.title).arg(percent)
@@ -3897,7 +3909,7 @@ Panel {
         var lines = []
         if (compact.window) {
           var windowName = root.windowDisplayTitle(compact.window.title)
-          var used = Commons.I18n.formatNumber(Math.round(compact.window.percent * 100))
+          var used = root.formatLimitPercent(compact.window.percent)
           lines.push(compact.resetMs > 0
             ? Commons.I18n.t("agents.windowUsedResets").arg(windowName).arg(used).arg(root.formatDuration(compact.resetMs))
             : Commons.I18n.t("agents.windowUsed").arg(windowName).arg(used))
