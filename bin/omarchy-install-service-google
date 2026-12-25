@@ -6,36 +6,27 @@ set -e
 
 ICONS="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png"
 
+# Remove > Preinstalls keeps the apps named here, since the user asked for them.
+INSTALLED="$HOME/.local/state/omarchy/google-service-apps"
+mkdir -p "${INSTALLED%/*}"
+
+install_app() {
+  echo "Installing $1..."
+  omarchy-webapp-install "$@"
+  echo "$1" >>"$INSTALLED"
+}
+
 # Omarchy ships the icons given by name alone.
-echo "Installing Gmail..."
-omarchy-webapp-install "Gmail" "https://mail.google.com/" "$ICONS/gmail.png"
-
-echo "Installing Google Calendar..."
-omarchy-webapp-install "Google Calendar" "https://calendar.google.com/" "$ICONS/google-calendar.png"
-
-echo "Installing Google Contacts..."
-omarchy-webapp-install "Google Contacts" "https://contacts.google.com/" google-contacts
-
-echo "Installing Google Docs..."
-omarchy-webapp-install "Google Docs" "https://docs.google.com/document/" "$ICONS/google-docs.png"
-
-echo "Installing Google Drive..."
-omarchy-webapp-install "Google Drive" "https://drive.google.com/" "$ICONS/google-drive.png"
-
-echo "Installing Google Meet..."
-omarchy-webapp-install "Google Meet" "https://meet.google.com/" "$ICONS/google-meet.png"
-
-echo "Installing Google Messages..."
-omarchy-webapp-install "Google Messages" "https://messages.google.com/web/conversations" google-messages
-
-echo "Installing Google Photos..."
-omarchy-webapp-install "Google Photos" "https://photos.google.com/" google-photos
-
-echo "Installing Google Sheets..."
-omarchy-webapp-install "Google Sheets" "https://docs.google.com/spreadsheets/" "$ICONS/google-sheets.png"
-
-echo "Installing Google Slides..."
-omarchy-webapp-install "Google Slides" "https://docs.google.com/presentation/" "$ICONS/google-slides.png"
+install_app "Gmail" "https://mail.google.com/" "$ICONS/gmail.png"
+install_app "Google Calendar" "https://calendar.google.com/" "$ICONS/google-calendar.png"
+install_app "Google Contacts" "https://contacts.google.com/" google-contacts
+install_app "Google Docs" "https://docs.google.com/document/" "$ICONS/google-docs.png"
+install_app "Google Drive" "https://drive.google.com/" "$ICONS/google-drive.png"
+install_app "Google Meet" "https://meet.google.com/" "$ICONS/google-meet.png"
+install_app "Google Messages" "https://messages.google.com/web/conversations" google-messages
+install_app "Google Photos" "https://photos.google.com/" google-photos
+install_app "Google Sheets" "https://docs.google.com/spreadsheets/" "$ICONS/google-sheets.png"
+install_app "Google Slides" "https://docs.google.com/presentation/" "$ICONS/google-slides.png"
 
 # The Google Services launcher becomes the apps it installed.
 rm -f "$HOME/.local/share/applications/Google Services.desktop"

@@ -10,5 +10,7 @@ for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Dri
   fi
 done
 
+rm -f "$HOME/.local/state/omarchy/google-service-apps"
+
 echo ""
 echo "Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides have been removed."

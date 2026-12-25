@@ -38,7 +38,7 @@ Two things to know:
 
 New installs come with a _Google Services_ launcher in the Omarchy menu. Open it and it's replaced by the web apps below.
 
-Select _Install > Service > Google_ to add Gmail, Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_.
+Select _Install > Service > Google_ to add Gmail, Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides as web apps. Remove the bundle with _Remove > Service > Google_, or remove individual apps with _Remove > Web App_. _Remove > Preinstalls_ leaves the bundle in place.
 
 Two of them have hotkeys, which open the site whether or not you've installed the bundle: `Super + Shift + Ctrl + G` for Messages and `Super + Shift + P` for Photos.
 

@@ -31,3 +31,37 @@ install_google || fail "the bundle installs"
 [[ ! -e $offer ]] || fail "the launcher removes itself once the apps are in"
 [[ -f "$launchers/Gmail.desktop" && -f "$launchers/Google Slides.desktop" ]] || fail "the bundle installs"
 pass "the launcher gives way to the apps it installs"
+
+# Remove > Preinstalls, down to the web apps it takes out.
+for command in gum omarchy-tui-remove-all omarchy-restart-hyprctl omarchy-pkg-drop update-desktop-database omarchy-notification-send; do
+  printf '#!/bin/bash\nexit 0\n' >"$stubs/$command"
+done
+chmod +x "$stubs"/*
+
+run_in() {
+  HOME="$test_tmp/$1" PATH="$stubs:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" "$ROOT/bin/$2" >/dev/null
+}
+
+add_webapps() {
+  local dir="$test_tmp/$1/.local/share/applications" app
+  shift
+  mkdir -p "$dir"
+  for app in "$@"; do
+    printf '[Desktop Entry]\nExec=omarchy-launch-webapp https://example.com\n' >"$dir/$app.desktop"
+  done
+}
+
+add_webapps home "Gmail" "Google Photos" "Google Maps" "ChatGPT"
+run_in home omarchy-remove-preinstalls
+[[ -f "$launchers/Gmail.desktop" && -f "$launchers/Google Photos.desktop" ]] || fail "removing preinstalls keeps the Google apps the user installed"
+[[ ! -e "$launchers/Google Maps.desktop" && ! -e "$launchers/ChatGPT.desktop" ]] || fail "removing preinstalls takes out the preinstalled web apps"
+pass "removing preinstalls keeps the Google apps the user installed"
+
+add_webapps existing "Google Photos" "Google Maps"
+run_in existing omarchy-remove-preinstalls
+[[ -z $(ls "$test_tmp/existing/.local/share/applications") ]] || fail "removing preinstalls still takes out Google apps that came preinstalled"
+pass "removing preinstalls still takes out Google apps that came preinstalled"
+
+run_in home omarchy-remove-service-google
+[[ ! -e "$launchers/Gmail.desktop" && ! -e "$test_tmp/home/.local/state/omarchy/google-service-apps" ]] || fail "removing the bundle forgets it"
+pass "removing the bundle forgets it"
