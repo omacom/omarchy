@@ -17,7 +17,7 @@ requests="$XDG_RUNTIME_DIR/omarchy-usb-lock-notices"
 mkdir -p "$requests"
 chmod 700 "$requests"
 exec 9>"$requests/.lock"
-while true; do
+for (( attempt=0; attempt<5; attempt++ )); do
   flock 9
   if [[ ! -e /etc/omarchy/usb-lock.approval || ! -e /etc/omarchy/usb-lock.enabled ]]; then
     omarchy-notification-dismiss "$blocked_title" || true

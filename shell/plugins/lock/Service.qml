@@ -87,10 +87,12 @@ Item {
   property int usbGeneration: 0
   property int usbInFlightGeneration: 0
   property bool usbFailureReported: false
+  property bool usbRetried: false
   readonly property bool usbPolicyReady: usbTarget !== "lock" || usbApplied === "lock"
 
   function requestUsbPolicy(action) {
     usbGeneration++
+    usbRetried = false
     usbTarget = action
     usbApplied = ""
     startUsbPolicy()
@@ -1213,7 +1215,10 @@ Item {
       // a newer lock or authorize devices on a recovered, still-locked screen.
       // Do not retry pkexec authorization and execution failures.
       if (root.usbTarget !== root.usbInFlight) Qt.callLater(root.startUsbPolicy)
-      else if (root.usbApplied !== root.usbTarget && exitCode !== 126 && exitCode !== 127) usbPolicyRetry.restart()
+      else if (root.usbApplied !== root.usbTarget && !root.usbRetried && exitCode !== 126 && exitCode !== 127) {
+        root.usbRetried = true
+        usbPolicyRetry.restart()
+      }
     }
   }
 
@@ -1249,6 +1254,10 @@ Item {
       // Invalidate any old acknowledgement, but leave an inherited policy
       // alone until discovery can request the right transition.
       root.requestUsbPolicy(locked ? "lock" : root.strandedLockResolved ? "unlock" : "")
+      if (!locked && !root.strandedLockResolved) {
+        strandedLockRetryTimer.rearm()
+        root.checkStrandedLock()
+      }
       return "ok"
     }
 

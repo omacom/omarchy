@@ -35,7 +35,7 @@ if [[ -z $warning ]]; then
   omarchy-notification-dismiss "$protection_title" || true
   rm -f "$notices/warning"
 elif [[ ! -f $notices/warning || $(<"$notices/warning") != "$warning" ]]; then
-  omarchy-notification-wait 1
+  omarchy-notification-wait 1 || exit 0
   omarchy-notification-send --urgency critical --glyph 󱐋 "$protection_title" "$warning"
   printf '%s\n' "$warning" >"$notices/warning"
 fi
@@ -43,12 +43,14 @@ pending=$(jq -c 'if .mode=="approval" then [.devices[] | select((.status=="conne
 if [[ $pending == "[]" ]]; then
   omarchy-notification-dismiss "$blocked_title" || true
   rm -f "$notices/current"
-  if [[ $available == "true" ]]; then exit 0; else exit 1; fi
+  if [[ $available == "true" ]]; then exit 0; fi
+  omarchy-notification-wait 1 || exit 0
+  exit 1
 fi
 token=$(printf '%s' "$pending" | sha256sum)
 [[ ! -f $notices/current || $(<"$notices/current") != "$token" ]] || exit 0
 omarchy-notification-dismiss "$blocked_title" || true
-omarchy-notification-wait 1
+omarchy-notification-wait 1 || exit 0
 omarchy-notification-send --urgency critical --glyph 󱐋 "$blocked_title" \
   "$(omarchy-i18n thunderbolt.reviewPending)" \
   --exec omarchy-launch-floating-terminal-with-presentation omarchy-thunderbolt-lock-review

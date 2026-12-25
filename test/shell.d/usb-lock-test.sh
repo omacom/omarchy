@@ -23,6 +23,11 @@ usbguard() {
   if [[ $1 == "append-rule" ]]; then
     [[ $# == 3 && $2 == "--temporary" && $failure != "append" ]] || return 1
     usbguard-rule-parser "$3" >/dev/null || return 1
+    cp "$USB_LOCK_DIR/rules.conf" "$scratch/loaded"
+    case $failure in
+      lost-reply) return 1 ;;
+      reconnect) sed -i 's/^4: allow /7: block /' "$device_inventory_file" ;;
+    esac
     echo 20
     return
   elif [[ $1 == "allow-device" || $1 == "block-device" ]]; then
@@ -38,6 +43,7 @@ usbguard() {
       fi
     done <"$device_inventory_file" >"$scratch/updated"
     mv "$scratch/updated" "$device_inventory_file"
+    if [[ $failure == "interrupted" && $1 == "allow-device" ]]; then kill -TERM "$BASHPID"; fi
     return
   fi
   [[ $1 == "list-devices" ]] || return 1
@@ -312,9 +318,17 @@ for choice in always session; do
       if [[ $failure == "policy" && ${!#} == "$runtime_policy" ]]; then return 1; fi
       command mv "$@"
     }
-    for failure in save policy append; do
+    for failure in save policy append lost-reply reconnect interrupted; do
       if usb_lock_approve "$choice" 4 "$rule" "$generation"; then fail "accepted failed $choice $failure"; fi
-      grep -Fqx "4: $rule" <<<"$(usbguard list-devices --blocked)" || fail "$failure lost the blocked device"
+      if [[ $failure == "reconnect" ]]; then
+        grep -Fqx "7: $rule" "$device_inventory_file" || fail "approval touched the replacement connection"
+        sed -i 's/^7: block /4: block /' "$device_inventory_file"
+      else
+        grep -Fqx "4: $rule" <<<"$(usbguard list-devices --blocked)" || fail "$failure lost the blocked device"
+      fi
+      if [[ $failure == "lost-reply" ]]; then
+        cmp -s "$scratch/loaded" "$runtime_policy" || fail "the daemon retained an unconfirmed live grant"
+      fi
       [[ $(usb_lock_rules) == 'allow id 1111:1111' && $(<"$USB_LOCK_DIR/rules.conf") == $'# approval\nallow id 1111:1111' ]] ||
         fail "$failure changed saved consent or the restart policy"
     done
@@ -407,6 +421,7 @@ const deferred = []
 const state = {
   usbTarget: '', usbApplied: '', usbInFlight: '', usbFailureReported: false,
   usbGeneration: 0, usbInFlightGeneration: 0,
+  strandedLockRetryTimer: {rearm() {state.rearmed = true}}, checkStrandedLock() {state.checked = true},
   omarchyPath: '/test', usbPolicyProc: {running: false}, usbPolicyOutput: {text: ''},
   usbPolicyRetry: {restart() {state.retry = true}, stop() {state.retry = false}}, usbFailureNotice: {running: false},
   Qt: {callLater(fn) {deferred.push(fn)}}, logEvent() {}
@@ -438,6 +453,11 @@ assert(state.retry && state.usbFailureNotice.running && state.usbApplied !== 'lo
 state.startUsbPolicy()
 finish('locked')
 assert(state.usbApplied === 'lock' && !state.usbFailureReported, 'successful retry acknowledges the current lock')
+state.requestUsbPolicy('lock')
+finish('', 1)
+state.startUsbPolicy()
+finish('', 1)
+assert(!state.retry && state.usbApplied !== 'lock', 'a sustained outage stops retries without claiming success')
 for (const exitCode of [126, 127]) {
   state.requestUsbPolicy('lock')
   finish('', 1)
@@ -465,6 +485,7 @@ state.currentlyLocked = () => false
 state.strandedLockResolved = false
 state.refresh()
 assert(!state.usbPolicyProc.running && state.usbTarget === '', 'refresh cannot release a frozen policy during lock discovery')
+assert(state.rearmed && state.checked, 'a refresh retries an inconclusive compositor probe')
 state.strandedLockResolved = true
 state.strandedLock = true
 state.refresh()
@@ -479,7 +500,10 @@ cat >"$scratch/setup-bin/mock" <<'SH'
 case ${0##*/} in
   gum) echo "locked" ;;
   sudo|systemctl) ;;
-  omarchy-pkg-add) touch "$USB_TEST_SETUP/locked" ;;
+  pacman) [[ $* == "-T bolt" ]] ;;
+  omarchy-pkg-add)
+    [[ " $* " != *" bolt "* ]] || exit 1
+    touch "$USB_TEST_SETUP/locked" ;;
   omarchy-shell)
     if [[ $* == "lock refreshUsbPolicy" ]]; then
       [[ -e $USB_TEST_SETUP/locked ]] || exit 1
@@ -500,7 +524,7 @@ case ${0##*/} in
 esac
 SH
 chmod +x "$scratch/setup-bin/mock"
-for name in gum sudo systemctl omarchy-pkg-add omarchy-shell sleep; do ln -s mock "$scratch/setup-bin/$name"; done
+for name in gum sudo systemctl pacman omarchy-pkg-add omarchy-shell sleep; do ln -s mock "$scratch/setup-bin/$name"; done
 USB_TEST_SETUP=$scratch OMARCHY_PATH=$ROOT PATH="$scratch/setup-bin:$PATH" \
   "$ROOT/bin/omarchy-setup-security-usb-lock" >"$scratch/setup-output"
 [[ -e $scratch/refreshed && -e $scratch/pending ]] || fail "setup must refresh and wait for the current screen policy"

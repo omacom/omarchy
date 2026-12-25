@@ -384,34 +384,45 @@ usb_lock_approve() (
   current=$(usbguard list-devices --blocked) || return 1
   grep -Fqx -- "$id: $expected" <<<"$current" || return 1
   [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] || return 1
-  if usbguard allow-device "$expected" &&
-    current=$(usbguard list-devices --allowed) &&
-    grep -Fqx -- "$id: $allowed" <<<"$current" &&
-    [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]] &&
-    mv -fT -- "$consent/next" "$destination" &&
-    mv -fT -- "$policy/rules.conf" "$USB_LOCK_DIR/rules.conf" &&
-    usbguard append-rule --temporary "$portable" >/dev/null; then
-    return 0
-  fi
 
-  # A late publish failure must leave the device available for another review.
-  # Never block a new connection using a recycled numeric ID.
-  if [[ ! -e $policy/rules.conf ]]; then
-    mv -fT -- "$policy/previous" "$USB_LOCK_DIR/rules.conf"
-  fi
-  if [[ ! -e $consent/next ]]; then
-    if [[ -e $consent/previous ]]; then
-      mv -fT -- "$consent/previous" "$destination"
-    else
-      rm -f -- "$destination"
+  usb_lock_same_connection() {
+    current=$(usbguard list-devices --allowed) || return 1
+    grep -Fqx -- "$id: $allowed" <<<"$current" || return 1
+    [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]]
+  }
+
+  usb_lock_rollback_approval() {
+    local reload=0
+    if [[ ! -e $policy/rules.conf ]]; then
+      reload=1
+      mv -fT -- "$policy/previous" "$USB_LOCK_DIR/rules.conf"
     fi
-  fi
-  if usb_lock_require_approval && current=$(usbguard list-devices --allowed) &&
-    grep -Fqx -- "$id: $allowed" <<<"$current" &&
-    [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]]; then
-    usbguard block-device "$allowed"
-  fi
-  return 1
+    if [[ ! -e $consent/next ]]; then
+      if [[ -e $consent/previous ]]; then
+        mv -fT -- "$consent/previous" "$destination"
+      else
+        rm -f -- "$destination"
+      fi
+    fi
+    # Never block a new connection using a recycled numeric ID.
+    if usb_lock_require_approval && usb_lock_same_connection; then
+      usbguard block-device "$allowed" || true
+    fi
+    # A lost append reply can leave a live rule even after the files roll back.
+    if (( reload )) && usb_lock_require_approval; then
+      systemctl restart "$USB_LOCK_SERVICE" && usb_lock_wait_ready
+    fi
+  }
+
+  trap 'usb_lock_rollback_approval; rm -rf -- "$consent" "$policy"' EXIT
+  trap 'exit 1' HUP INT TERM
+  usbguard allow-device "$expected" || return 1
+  usb_lock_same_connection || return 1
+  mv -fT -- "$consent/next" "$destination" || return 1
+  mv -fT -- "$policy/rules.conf" "$USB_LOCK_DIR/rules.conf" || return 1
+  usbguard append-rule --temporary "$portable" >/dev/null || return 1
+  usb_lock_same_connection || return 1
+  trap 'rm -rf -- "$consent" "$policy"' EXIT
 )
 
 usb_lock_list_approved() {
