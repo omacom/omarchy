@@ -182,10 +182,20 @@ record_initcpio_state() {
   fi
 }
 
+# A multi-disk install mirrors the boot ESP on every disk; keep the mirrors
+# in step with the images just published. A failure does not undo the boot
+# rebuild, which is complete on the primary ESP.
+mirror_boot_esps() {
+  local conf=${OMARCHY_BOOT_MIRRORS_CONF:-/etc/omarchy/boot-mirrors.conf}
+  [[ -r $conf ]] || return 0
+  omarchy-boot-mirror sync || echo "omarchy-boot-rebuild: the boot ESP mirrors could not be updated" >&2
+}
+
 case ${1:-} in
 --prebuilt)
   DEFER_ON_PACMAN=1
   rebuild_systemd_boot
+  mirror_boot_esps
   ;;
 --pacman-install)
   mapfile -t kernels < <(pacman_kernels)
@@ -193,12 +203,14 @@ case ${1:-} in
   if ((${#kernels[@]} == 0)); then
     record_initcpio_state
   fi
+  mirror_boot_esps
   ;;
 --pacman-remove)
   # After the transaction: the sync drops the live entries of a kernel that is
   # no longer installed, and an upgraded kernel keeps its published image until
   # the install hook replaces it. A snapshot pinned to an image keeps it.
   omarchy-boot-sync sync
+  mirror_boot_esps
   ;;
 *)
   kernels=()
@@ -222,6 +234,9 @@ case ${1:-} in
   done
   if ((status == 0 && ${#kernels[@]} == 0)); then
     record_initcpio_state
+  fi
+  if ((status == 0)); then
+    mirror_boot_esps
   fi
   exit "$status"
   ;;

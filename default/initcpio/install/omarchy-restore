@@ -5,7 +5,35 @@ build() {
   add_binary btrfs
   add_binary mountpoint
   add_binary tr
+  add_binary awk
+  add_binary sed
+  add_binary sleep
   add_runscript
+
+  # A systemd initramfs never runs mkinitcpio's runtime hooks, so the restore
+  # is installed as a oneshot unit that runs before sysroot.mount, where the
+  # busybox hook wraps the mount handler.
+  if [[ " ${HOOKS[*]} " == *" systemd "* ]]; then
+    add_file - /usr/lib/systemd/system/omarchy-restore.service 644 <<'UNIT'
+[Unit]
+Description=Apply a staged Omarchy snapshot restore
+DefaultDependencies=no
+After=cryptsetup.target systemd-udevd.service
+Before=sysroot.mount
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/hooks/omarchy-restore systemd
+
+[Install]
+WantedBy=initrd-root-fs.target
+UNIT
+    add_symlink \
+      /usr/lib/systemd/system/initrd-root-fs.target.wants/omarchy-restore.service \
+      /usr/lib/systemd/system/omarchy-restore.service
+  fi
 }
 
 help() {

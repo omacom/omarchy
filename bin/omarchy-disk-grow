@@ -1,0 +1,298 @@
+#!/bin/bash
+
+# omarchy:summary=Add a disk to the root Btrfs filesystem and rebalance it
+# omarchy:args=[status|grow] [--yes] [--include-removable] [--profile PROFILE] [--no-balance] [device...]
+# omarchy:requires-sudo=true
+
+# The root is a LUKS-encrypted Btrfs filesystem, possibly spanning disks
+# (the installer's multi-disk layout). "grow" takes blank disks the root does
+# not use, makes an ESP and an encrypted root partition on each, unlocks it
+# with the root's passphrase, adds it to the Btrfs filesystem and balances the
+# chunks to the RAID profile. The ESP joins the boot mirrors, so the new disk
+# can boot the system too.
+#
+# A balance rewrites every chunk, which can take a long time on a full disk;
+# --no-balance only adds the space, for new data.
+#
+# Losing one disk of a RAID0 filesystem loses everything on it: RAID0 is the
+# installer's default for capacity, not redundancy.
+
+set -euo pipefail
+
+CRYPTTAB=${OMARCHY_CRYPTTAB_INITRAMFS:-/etc/crypttab.initramfs}
+CMDLINE=${OMARCHY_KERNEL_CMDLINE_FILE:-/etc/kernel/cmdline}
+BOOT_MIRRORS=${OMARCHY_BOOT_MIRRORS_CONF:-/etc/omarchy/boot-mirrors.conf}
+BOOT_MIRROR=${OMARCHY_BOOT_MIRROR:-/usr/bin/omarchy-boot-mirror}
+ESP_SIZE_B=${OMARCHY_DISK_GROW_ESP_SIZE_B:-2147483648}
+SUDO=()
+if (( EUID != 0 )); then
+  SUDO=(sudo)
+  # One lock for grow and rebuild: two runs must never prepare the same disk.
+  LOCK=${OMARCHY_DISK_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/omarchy-disk.lock}
+else
+  # One lock for grow and rebuild: two runs must never prepare the same disk.
+  LOCK=${OMARCHY_DISK_LOCK:-/run/omarchy-disk.lock}
+fi
+
+ASSUME_YES=0
+INCLUDE_REMOVABLE=no
+PROFILE=""
+BALANCE=1
+ACTION=status
+DEVICES=()
+
+usage() {
+  echo "Usage: omarchy-disk-grow [status|grow] [--yes] [--include-removable] [--profile PROFILE] [--no-balance] [device...]" >&2
+}
+
+die() {
+  echo "omarchy-disk-grow: $*" >&2
+  exit 1
+}
+
+explicit_action=0
+if (( $# > 0 )); then
+  case $1 in
+  status | grow) ACTION=$1; explicit_action=1; shift ;;
+  -h | --help) usage; exit 0 ;;
+  -*) ;;
+  *) ACTION=grow ;;
+  esac
+fi
+option_seen=0
+while (( $# )); do
+  case $1 in
+  --yes) ASSUME_YES=1; option_seen=1; shift ;;
+  --include-removable) INCLUDE_REMOVABLE=yes; option_seen=1; shift ;;
+  --profile) PROFILE=${2:?--profile needs a value}; option_seen=1; shift 2 ;;
+  --profile=*) PROFILE=${1#--profile=}; option_seen=1; shift ;;
+  --no-balance) BALANCE=0; option_seen=1; shift ;;
+  -h | --help) usage; exit 0 ;;
+  -*) usage; exit 2 ;;
+  *) DEVICES+=("$1"); shift ;;
+  esac
+done
+# An option or a device means the action, not just a status screen.
+if (( ! explicit_action )) && (( option_seen || ${#DEVICES[@]} > 0 )); then
+  ACTION=grow
+fi
+
+ROOT_SOURCE=$(findmnt -no SOURCE /) || die "cannot find the root device"
+ROOT_SOURCE=${ROOT_SOURCE%%\[*}
+ROOT_FSTYPE=$(findmnt -no FSTYPE /) || die "cannot find the root filesystem type"
+
+# Whole disks the root already lives on, through LUKS or not.
+root_disks() {
+  local source=$1
+  {
+    lsblk -nsrpo NAME,TYPE "$source" 2>/dev/null || true
+    local dev
+    for dev in "${BTRFS_DEVICES[@]}"; do
+      lsblk -nsrpo NAME,TYPE "$dev" 2>/dev/null || true
+    done
+  } | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
+}
+
+mapfile -t BTRFS_DEVICES < <(
+  "${SUDO[@]}" btrfs filesystem show --raw / 2>/dev/null | sed -n 's/.*path \(.*\)$/\1/p'
+)
+mapfile -t ROOT_DISKS < <(root_disks "$ROOT_SOURCE")
+ROOT_LUKS=$(lsblk -nsrpo NAME,FSTYPE "$ROOT_SOURCE" 2>/dev/null | awk '$2 == "crypto_LUKS" { print $1; exit }')
+
+eligible_disk() {
+  local disk=$1 removable=$2 tran=$3
+  [[ -b $disk || ${OMARCHY_DISK_GROW_TEST:-0} == 1 ]] || return 1
+  [[ " ${ROOT_DISKS[*]} " != *" $disk "* ]] || return 1
+  [[ $(lsblk -bdnro SIZE "$disk" 2>/dev/null) -gt 0 ]] || return 1
+  # Anything with a child (a partition, a holder) is in use.
+  [[ -z $(lsblk -nro NAME "$disk" 2>/dev/null | tail -n +2) ]] || return 1
+  # wipefs sees a partition table, a filesystem, an LVM or RAID member: a
+  # disk that once held data is never taken automatically.
+  [[ -z $("${SUDO[@]}" wipefs --no-act "$disk" 2>/dev/null) ]] || return 1
+  if [[ $INCLUDE_REMOVABLE != yes ]] && [[ $removable == 1 || $tran == usb ]]; then
+    return 1
+  fi
+  return 0
+}
+
+discover_disks() {
+  local disk _type _size removable tran
+  while read -r disk _type _size removable tran; do
+    eligible_disk "$disk" "$removable" "${tran:-}" && echo "$disk"
+  done < <(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN)
+}
+
+if [[ $ACTION == status ]]; then
+  echo "root: $ROOT_SOURCE ($ROOT_FSTYPE)"
+  lsblk -nso NAME,TYPE,FSTYPE,SIZE "$ROOT_SOURCE" 2>/dev/null | sed 's/^/  /' || true
+  echo "btrfs devices:"
+  printf '  %s\n' "${BTRFS_DEVICES[@]:-none}"
+  if [[ -r $BOOT_MIRRORS ]]; then
+    echo "boot mirrors:"
+    sed -n 's/^PARTUUID=/  /p' "$BOOT_MIRRORS"
+  fi
+  echo "blank disks that could be added:"
+  discover_disks | sed 's/^/  /' || true
+  exit 0
+fi
+
+[[ $ROOT_FSTYPE == btrfs ]] || die "the root filesystem is $ROOT_FSTYPE; only Btrfs can span disks"
+
+# One run at a time.
+exec 9>>"$LOCK"
+flock -n 9 || die "another omarchy-disk-grow is running"
+
+if (( ${#DEVICES[@]} == 0 )); then
+  mapfile -t DEVICES < <(discover_disks)
+else
+  # by-id/by-path names are what people type; partition_path needs the real
+  # kernel name below them.
+  resolved_devices=()
+  for disk in "${DEVICES[@]}"; do
+    disk=$(readlink -f "$disk")
+    read -r _name _type _size removable tran <<<"$(lsblk -dbpno NAME,TYPE,SIZE,RM,TRAN "$disk" 2>/dev/null || true)"
+    eligible_disk "$disk" "${removable:-0}" "${tran:-}" ||
+      die "$disk is not a blank disk the root does not use (or pass --include-removable)"
+    resolved_devices+=("$disk")
+  done
+  DEVICES=("${resolved_devices[@]}")
+fi
+(( ${#DEVICES[@]} > 0 )) || die "no blank disk to add (see --include-removable for USB disks)"
+
+# The profile: kept when the filesystem is already redundant, RAID0 otherwise,
+# or whatever the caller asked for.
+if [[ -z $PROFILE ]]; then
+  current=$("${SUDO[@]}" btrfs filesystem df / 2>/dev/null | sed -n 's/^Data, \([A-Za-z0-9]*\):.*/\1/p' | head -n1 | tr 'A-Z' 'a-z')
+  case $current in
+  raid1 | raid1c3 | raid1c4 | raid10) PROFILE=$current ;;
+  *) PROFILE=raid0 ;;
+  esac
+fi
+case $PROFILE in
+raid0 | raid1 | raid1c3 | raid1c4 | raid10 | single) ;;
+*) die "unsupported Btrfs profile $PROFILE" ;;
+esac
+
+# Refuse a profile the disks cannot hold before anything is wiped.
+current_devices=$("${SUDO[@]}" btrfs filesystem show --raw / 2>/dev/null | grep -c 'path ' || true)
+case $PROFILE in
+raid1) min_devices=2 ;;
+raid1c3) min_devices=3 ;;
+raid1c4 | raid10) min_devices=4 ;;
+*) min_devices=1 ;;
+esac
+(( current_devices + ${#DEVICES[@]} >= min_devices )) ||
+  die "$PROFILE needs $min_devices devices; $current_devices present plus ${#DEVICES[@]} new is not enough"
+
+if (( ! ASSUME_YES )); then
+  printf 'Add to the root Btrfs filesystem (%s) and convert its chunks to %s:\n' "$ROOT_SOURCE" "$PROFILE"
+  printf '  %s\n' "${DEVICES[@]}"
+  read -rp "Continue? [y/N] " answer
+  [[ $answer == [yY] ]] || die "nothing changed"
+fi
+
+PASSPHRASE=${LUKS_PASSPHRASE:-}
+if [[ -n $ROOT_LUKS ]]; then
+  if [[ -z $PASSPHRASE ]]; then
+    read -rsp "LUKS passphrase for $ROOT_LUKS: " PASSPHRASE
+    echo
+  fi
+  printf '%s' "$PASSPHRASE" | "${SUDO[@]}" cryptsetup open --test-passphrase --key-file - "$ROOT_LUKS" ||
+    die "that passphrase does not open $ROOT_LUKS"
+fi
+
+key_stdin() {
+  [[ -z $ROOT_LUKS ]] || printf '%s' "$PASSPHRASE"
+}
+
+next_mapper_index() {
+  local n=0
+  while [[ -e /dev/mapper/omarchy_root$n ]] || "${SUDO[@]}" grep -q "^omarchy_root$n " "$CRYPTTAB" 2>/dev/null; do
+    n=$((n + 1))
+  done
+  echo "$n"
+}
+
+partition_path() {
+  local disk=$1 num=$2
+  if [[ $disk == *nvme* || $disk == *mmcblk* || $disk =~ [0-9]$ ]]; then
+    echo "${disk}p${num}"
+  else
+    echo "${disk}${num}"
+  fi
+}
+
+esp_partuuid() {
+  lsblk -dno PARTUUID "$1" 2>/dev/null | tr -d '[:space:]' | tr 'A-Z' 'a-z'
+}
+
+for disk in "${DEVICES[@]}"; do
+  echo "› preparing $disk"
+  root_start_b=$((ESP_SIZE_B + 2 * 1048576))
+  "${SUDO[@]}" parted --script "$disk" mklabel gpt
+  "${SUDO[@]}" parted --script "$disk" mkpart ESP fat32 1MiB "$((ESP_SIZE_B + 1048576))B"
+  "${SUDO[@]}" parted --script "$disk" set 1 esp on
+  "${SUDO[@]}" parted --script "$disk" mkpart OMARCHY_ROOT btrfs "${root_start_b}B" 100%
+  "${SUDO[@]}" partprobe "$disk" 2>/dev/null || true
+  "${SUDO[@]}" udevadm settle --timeout=30 2>/dev/null || true
+
+  esp=$(partition_path "$disk" 1)
+  root_part=$(partition_path "$disk" 2)
+  "${SUDO[@]}" wipefs -af "$esp" "$root_part" >/dev/null
+  esp_uuid=$(esp_partuuid "$esp")
+  # 11 characters is FAT's limit, and the label is unique per ESP.
+  "${SUDO[@]}" mkfs.fat -F32 -n "OMARCHY_${esp_uuid:0:3}" "$esp" >/dev/null
+
+  if [[ -n $ROOT_LUKS ]]; then
+    index=$(next_mapper_index)
+    mapper=omarchy_root$index
+    echo "› encrypting $root_part as $mapper"
+    key_stdin | "${SUDO[@]}" cryptsetup luksFormat --type luks2 --batch-mode --label omarchy-root-extra --key-file - "$root_part" >/dev/null
+    key_stdin | "${SUDO[@]}" cryptsetup open --allow-discards --perf-no_read_workqueue --key-file - "$root_part" "$mapper"
+    uuid=$("${SUDO[@]}" blkid -p -s UUID -o value "$root_part")
+    [[ -n $uuid ]] || die "could not read the LUKS UUID of $root_part"
+
+    echo "› adding /dev/mapper/$mapper to the root filesystem"
+    "${SUDO[@]}" btrfs device add -f "/dev/mapper/$mapper" /
+
+    if ! "${SUDO[@]}" grep -q "^$mapper " "$CRYPTTAB" 2>/dev/null; then
+      if ! "${SUDO[@]}" test -f "$CRYPTTAB"; then
+        echo "# Unlocked before the root filesystem is mounted; see omarchy-disk-grow." |
+          "${SUDO[@]}" tee "$CRYPTTAB" >/dev/null
+      fi
+      echo "$mapper UUID=$uuid none luks,discard,no-read-workqueue,password-cache=yes" |
+        "${SUDO[@]}" tee -a "$CRYPTTAB" >/dev/null
+    fi
+    if "${SUDO[@]}" test -f "$CMDLINE" && ! "${SUDO[@]}" grep -q "rd.luks.name=$uuid=" "$CMDLINE"; then
+      tmp=$(mktemp)
+      "${SUDO[@]}" cat "$CMDLINE" | tr -d '\n' >"$tmp"
+      printf ' rd.luks.name=%s=%s rd.luks.options=%s=discard,no-read-workqueue\n' "$uuid" "$mapper" "$uuid" >>"$tmp"
+      "${SUDO[@]}" cp "$tmp" "$CMDLINE"
+      rm -f "$tmp"
+    fi
+  else
+    echo "› adding $root_part to the root filesystem"
+    "${SUDO[@]}" btrfs device add -f "$root_part" /
+  fi
+
+  esp_uuid=$(esp_partuuid "$esp")
+  if [[ -n $esp_uuid && -x $BOOT_MIRROR ]]; then
+    "${SUDO[@]}" "$BOOT_MIRROR" add "$esp_uuid" || true
+  fi
+done
+
+unset -v PASSPHRASE
+
+status=0
+if (( BALANCE )); then
+  echo "› balancing to $PROFILE (this rewrites every chunk and can take a long time)"
+  "${SUDO[@]}" btrfs balance start "-dconvert=$PROFILE" "-mconvert=$PROFILE" / || status=$?
+fi
+
+# The new volume has joined the root even when the balance failed: its unlock
+# setup must reach the next boot image either way.
+"${SUDO[@]}" omarchy-boot-rebuild || { echo "omarchy-disk-grow: rebuild the boot images before rebooting" >&2; status=1; }
+
+echo "› root filesystem now:"
+"${SUDO[@]}" btrfs filesystem usage / 2>/dev/null | sed -n '1,12p' || df -h /
+exit "$status"
