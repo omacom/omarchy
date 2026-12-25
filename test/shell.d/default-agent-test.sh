@@ -1413,6 +1413,112 @@ printf -v quoted_dir '%q' "$make_dir"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
 
+# Grok Build's per-CLI installer applies the terminal palette through
+# omarchy-install-ai-cli, so installing it after setup still gets the defaults.
+grok_bin="$test_tmp/grok-bin"
+mkdir -p "$grok_bin" "$test_tmp/grok-fresh"
+printf '#!/bin/bash\nexit 0\n' >"$grok_bin/grok"
+printf '#!/bin/bash\nexit 0\n' >"$grok_bin/omarchy-pkg-present"
+chmod +x "$grok_bin/grok" "$grok_bin/omarchy-pkg-present"
+HOME="$test_tmp/grok-fresh" OMARCHY_PATH="$ROOT" PATH="$grok_bin:$ROOT/bin:/usr/bin:/bin" \
+  "$ROOT/bin/omarchy-install-ai-cli" grok || fail "omarchy-install-ai-cli delegates to omarchy-install-ai-cli-grok"
+grok_config="$test_tmp/grok-fresh/.grok/config.toml"
+[[ $(python3 -c 'import sys, tomllib; data = tomllib.load(open(sys.argv[1], "rb")); print(data["ui"]["theme"], data["features"]["terminal_theme"])' "$grok_config") == "terminal True" ]] ||
+  fail "omarchy-install-ai-cli-grok defaults Grok to the terminal palette"
+pass "omarchy-install-ai-cli-grok defaults Grok when its install creates no config"
+
+# The theme helper itself preserves existing settings, honouring GROK_HOME
+# and leaving quoted headings, explicit choices, invalid TOML and symlinked
+# configs untouched (a safe skip where editing would be unsafe).
+(
+  grok_theme_dir=$(mktemp -d)
+  trap 'rm -rf "$grok_theme_dir"' EXIT
+  export HOME="$grok_theme_dir"
+  helper="$ROOT/bin/omarchy-setup-grok-theme"
+  bash "$helper"
+  python3 - <<'PY'
+import os, pathlib, tomllib
+data = tomllib.loads((pathlib.Path(os.environ['HOME']) / '.grok/config.toml').read_text())
+assert data == {'ui': {'theme': 'terminal'}, 'features': {'terminal_theme': True}}
+PY
+  cp "$HOME/.grok/config.toml" "$grok_theme_dir/first"
+  bash "$helper"
+  cmp "$grok_theme_dir/first" "$HOME/.grok/config.toml"
+  pass "fresh Grok defaults use the terminal palette idempotently"
+
+  # GROK_HOME replaces ~/.grok for the Grok CLI, so the defaults belong there and
+  # the default home must stay untouched when it is set.
+  export GROK_HOME="$grok_theme_dir/grok-home"
+  bash "$helper"
+  python3 - <<'PY'
+import os, pathlib, tomllib
+data = tomllib.loads((pathlib.Path(os.environ['GROK_HOME']) / 'config.toml').read_text())
+assert data == {'ui': {'theme': 'terminal'}, 'features': {'terminal_theme': True}}
+PY
+  cmp "$grok_theme_dir/first" "$HOME/.grok/config.toml"
+  unset GROK_HOME
+  pass "GROK_HOME places the Grok defaults the helper writes"
+
+  cat >"$HOME/.grok/config.toml" <<'TOML'
+# preserve comments and all other settings
+[ui]
+compact_mode = true
+[features]
+something_else = false
+TOML
+  bash "$helper"
+  grep -q '# preserve comments' "$HOME/.grok/config.toml"
+  python3 - <<'PY'
+import os, pathlib, tomllib
+data = tomllib.loads((pathlib.Path(os.environ['HOME']) / '.grok/config.toml').read_text())
+assert data['ui'] == {'compact_mode': True, 'theme': 'terminal'}
+assert data['features'] == {'something_else': False, 'terminal_theme': True}
+PY
+  [[ -f $HOME/.grok/config.toml.before-omarchy-terminal-theme ]]
+  pass "existing settings and comments survive with a backup"
+
+  # A valid layout the helper cannot safely edit is left untouched and treated
+  # as a successful skip, so a migration cannot stay pending and block later
+  # ones on it.
+  printf '["ui"]\ncompact_mode = true\n' >"$HOME/.grok/config.toml"
+  cp "$HOME/.grok/config.toml" "$grok_theme_dir/before"
+  bash "$helper"
+  cmp "$grok_theme_dir/before" "$HOME/.grok/config.toml"
+  pass "a quoted table heading skips safely without failing"
+
+  for choice in groknight auto terminal; do
+    printf '[ui]\ntheme = "%s"\n[features]\nterminal_theme = false\n' "$choice" >"$HOME/.grok/config.toml"
+    cp "$HOME/.grok/config.toml" "$grok_theme_dir/before"
+    bash "$helper"
+    cmp "$grok_theme_dir/before" "$HOME/.grok/config.toml"
+  done
+  pass "explicit themes and rollout opt-outs remain unchanged"
+
+  printf 'ui.theme = "rosepine"\n' >"$HOME/.grok/config.toml"
+  cp "$HOME/.grok/config.toml" "$grok_theme_dir/before"
+  bash "$helper"
+  cmp "$grok_theme_dir/before" "$HOME/.grok/config.toml"
+  printf '[ui]\ntheme = [\n' >"$HOME/.grok/config.toml"
+  cp "$HOME/.grok/config.toml" "$grok_theme_dir/before"
+  if bash "$helper" >/dev/null 2>&1; then
+    fail "invalid TOML must fail without replacement"
+  fi
+  cmp "$grok_theme_dir/before" "$HOME/.grok/config.toml"
+  pass "dotted explicit choices and invalid TOML are preserved"
+
+  rm "$HOME/.grok/config.toml"
+  printf '[ui]\ntheme = "custom"\n' >"$grok_theme_dir/dotfiles.toml"
+  cp "$grok_theme_dir/dotfiles.toml" "$grok_theme_dir/dotfiles.before"
+  ln -s "$grok_theme_dir/dotfiles.toml" "$HOME/.grok/config.toml"
+  bash "$helper"
+  [[ -L $HOME/.grok/config.toml ]]
+  cmp "$grok_theme_dir/dotfiles.before" "$grok_theme_dir/dotfiles.toml"
+  rm "$grok_theme_dir/dotfiles.toml"
+  bash "$helper"
+  [[ -L $HOME/.grok/config.toml && ! -e $HOME/.grok/config.toml ]]
+  pass "existing and dangling config symlinks skip successfully without changing user files"
+)
+
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
 # or directly, setting altScreenMode="always" without overwriting user choices
 # and writing through a symlinked dotfiles settings file.
