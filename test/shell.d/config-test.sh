@@ -46,6 +46,7 @@ require_command python3
   # Atomic publication needs a writable directory even if the file is writable.
   # Refuse safely instead of falling back to truncating the live file.
   if (( EUID != 0 )); then
+    printf 'original content\n' >"$TEST_TARGET"
     cp "$TEST_TARGET" "$case_root/before"
     chmod 500 "$case_root/dotfiles"
     status=0
