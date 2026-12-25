@@ -9,7 +9,7 @@ require_platform_fixtures "the composed mkinitcpio HOOKS"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
-for platform in aarch64-apple aarch64-qualcomm aarch64 x86; do
+for platform in aarch64-apple aarch64-qualcomm aarch64-n1x aarch64 x86; do
   fake_platform "$test_tmp/platforms/$platform" "$platform"
 done
 # omarchy-settings without the runtime package: no detector on PATH.
@@ -27,17 +27,20 @@ nvidia_modules="nvidia nvidia_modeset nvidia_uvm nvidia_drm"
 
 # The kernel being built, as modinfo answers for it: KERNEL_MODULES names its
 # modules (thunderbolt, as on x86 and Aurora, unless a case says otherwise) and
-# KERNEL_BUILTINS the ones built in.
+# KERNEL_BUILTINS the ones built in. Like modinfo, it fails when any module
+# asked for is missing.
 cat >"$test_tmp/modinfo" <<'SH'
 #!/bin/bash
-[[ $1 == -k && $2 == "$KERNELVERSION" && $3 == -F && $4 == filename ]] || exit 1
-if [[ " ${KERNEL_MODULES-thunderbolt} " == *" $5 "* ]]; then
-  printf '/usr/lib/modules/%s/kernel/%s.ko.zst\n' "$KERNELVERSION" "$5"
-elif [[ " ${KERNEL_BUILTINS-} " == *" $5 "* ]]; then
-  printf '(builtin)\n'
-else
-  exit 1
-fi
+[[ $1 == -k && $2 == "$KERNELVERSION" && $3 == -F && $4 == filename ]] && (( $# > 4 )) || exit 1
+for module in "${@:5}"; do
+  if [[ " ${KERNEL_MODULES-thunderbolt} " == *" $module "* ]]; then
+    printf '/usr/lib/modules/%s/kernel/%s.ko.zst\n' "$KERNELVERSION" "$module"
+  elif [[ " ${KERNEL_BUILTINS-} " == *" $module "* ]]; then
+    printf '(builtin)\n'
+  else
+    exit 1
+  fi
+done
 SH
 chmod +x "$test_tmp/modinfo"
 # The system's tools, less the boot splash's runtime, which the baseline checks
@@ -96,7 +99,7 @@ compose() {
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
-  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" PATH="$path" "$BASH" -c '
+  KERNELVERSION=6.99.0-test OMARCHY_PROC_ROOT="$fixture/proc" OMARCHY_SYS_ROOT="$fixture/sys" PATH="$path" "$BASH" -c '
     . "$1" || exit 1
     printf "HOOKS=%s\nMODULES=%s\nFILES=%s\n" "${HOOKS[*]}" "${MODULES[*]}" "${FILES[*]}"
   ' -- "$config"
@@ -204,6 +207,25 @@ new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 assert_composed "early nvidia_drm swaps kms for omarchy-kms" x86 \
   "$omarchy_hooks_nvidia" "$nvidia_modules thunderbolt" ""
+
+# nvidia_module.conf early-loads the driver where nvidia.conf is missing, as on
+# a machine that got its NVIDIA GPU or driver after installation.
+new_etc
+KERNEL_MODULES="thunderbolt $nvidia_modules" assert_composed "without nvidia.conf, a kernel with the NVIDIA modules early-loads them" x86 \
+  "$omarchy_hooks_nvidia" "$nvidia_modules thunderbolt" ""
+
+new_etc
+KERNEL_MODULES="thunderbolt nvidia nvidia_modeset nvidia_drm" assert_composed "a kernel with only some NVIDIA modules leaves them out" x86 \
+  "$omarchy_hooks" "thunderbolt" ""
+
+new_etc
+drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
+KERNEL_MODULES="thunderbolt $nvidia_modules" assert_composed "nvidia.conf and nvidia_module.conf list the modules once" x86 \
+  "$omarchy_hooks_nvidia" "$nvidia_modules thunderbolt" ""
+
+new_etc
+KERNEL_MODULES="thunderbolt $nvidia_modules" assert_composed "an N1x laptop is left to install/hardware/n1x.sh" aarch64-n1x \
+  "$omarchy_hooks" "thunderbolt" ""
 
 new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
