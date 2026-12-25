@@ -21,9 +21,9 @@ per local coding model added.
   or accounts to show gets one; local history alone only feeds the hero's
   line. Its mark, name, and plan (the account name or email on hover when known), then a compact line
   per limit window: its meter and the time until it resets (the exact percentage
-  on hover). A model-scoped allowance on the same clock (Claude's Fable weekly
-  limit) is a tick on that window's meter rather than a line of its own; the
-  row's tooltip names it. A lapsed or missing sign-in of an agent the panel
+  on hover). A model-scoped allowance such as Fable Weekly has its own meter.
+  When there is a matching window, the model appears indented underneath it.
+  The fullest visible limit sets the bar icon's warning state. A lapsed or missing sign-in of an agent the panel
   can add (see Adding a subscription; all but Copilot, whose limits are asked
   with `gh`'s sign-in)
   shows a _Sign-in required_ link that signs that account in again from the
@@ -289,7 +289,7 @@ Local stats count `agy`'s history prompts, its conversations (a subagent's conve
 
 ### Kimchi
 
-Kimchi reads `KIMCHI_API_KEY` first, then the key in `~/.config/kimchi/config.json`, and asks the gateway its region names (or `KIMCHI_BASE_URL`), which for a self-hosted login is `<selfHostedUrl>/llm` (or `KIMCHI_SELF_HOSTED_URL`), and with no host saved is nowhere: that key is never sent to the public gateway; its sessions follow `KIMCHI_CODING_AGENT_DIR`. The credits answer says how much remains but not how much was bought, so the balance shows the remaining figure without a funded meter; a spend budget's cap is what may be spent, not what was bought, so it never stands in. Every budget is a limit line that resets when its period ends, titled Monthly or Weekly when the period is one, with each capped provider inside it a tick on that line (or a line of its own in a period of another length). Each endpoint falls back on its own: when one can't be reached, its last answer stays up beside the other's fresh one. A rejected key reads as Sign-in expired; sign in again through Kimchi's own CLI. Sessions on disk without a key wait for one. Only sessions on Kimchi's own gateway routes count here; one run with `--provider openrouter` counts under OpenRouter, and one on a custom provider in `harness/models.json` counts nowhere. Usage other agents send through Kimchi's gateway counts here too: pi and omp sessions and opencode replies on the `kimchi`, `kimchi-dev` or `kimchi-experimental` provider, and Claude Code and Codex as `kimchi claudecode` and `kimchi codex` configure them, whatever the model, Claude and Kimi ones included. `kimchi claude` points only the Claude Code it starts at the gateway, through its environment, so those transcripts can't be told apart and count by their model's name (a `kimi-*` reply under Kimi, say); run `kimchi claudecode` once to have them count here. A self-hosted Kimchi gateway's host isn't recognized as Kimchi's, so Claude Code or Codex sent there counts as through any other gateway. An account out of credits keeps its balance shown and reads as Out of credits in the urgent color, with its help saying the gateway is rate limiting it until it has credits again.
+Kimchi reads `KIMCHI_API_KEY` first, then the key in `~/.config/kimchi/config.json`, and asks the gateway its region names (or `KIMCHI_BASE_URL`), which for a self-hosted login is `<selfHostedUrl>/llm` (or `KIMCHI_SELF_HOSTED_URL`), and with no host saved is nowhere: that key is never sent to the public gateway; its sessions follow `KIMCHI_CODING_AGENT_DIR`. The credits answer says how much remains but not how much was bought, so the balance shows the remaining figure without a funded meter; a spend budget's cap is what may be spent, not what was bought, so it never stands in. Every budget is a limit line that resets when its period ends, titled Monthly or Weekly when the period is one, with each capped provider inside it a row indented under that line (or a row of its own in a period of another length). Each endpoint falls back on its own: when one can't be reached, its last answer stays up beside the other's fresh one. A rejected key reads as Sign-in expired; sign in again through Kimchi's own CLI. Sessions on disk without a key wait for one. Only sessions on Kimchi's own gateway routes count here; one run with `--provider openrouter` counts under OpenRouter, and one on a custom provider in `harness/models.json` counts nowhere. Usage other agents send through Kimchi's gateway counts here too: pi and omp sessions and opencode replies on the `kimchi`, `kimchi-dev` or `kimchi-experimental` provider, and Claude Code and Codex as `kimchi claudecode` and `kimchi codex` configure them, whatever the model, Claude and Kimi ones included. `kimchi claude` points only the Claude Code it starts at the gateway, through its environment, so those transcripts can't be told apart and count by their model's name (a `kimi-*` reply under Kimi, say); run `kimchi claudecode` once to have them count here. A self-hosted Kimchi gateway's host isn't recognized as Kimchi's, so Claude Code or Codex sent there counts as through any other gateway. An account out of credits keeps its balance shown and reads as Out of credits in the urgent color, with its help saying the gateway is rate limiting it until it has credits again.
 
 ### Hermes
 
@@ -390,9 +390,9 @@ It is the exact complement of the provider collectors: a provider id another col
 ## Interactions
 
 - Bar icon: left = panel, right = launch agent, middle = refresh. It turns
-  urgent when any account new sessions use is at 90% of one of its rows, or
-  a prepaid balance is down to its last 10%. A model-scoped allowance drawn
-  as a tick on a row (Antigravity's Claude/GPT Weekly) never lights it.
+  urgent when any account new sessions use is at 90% of one of its visible
+  rows (including model-scoped allowances), or a prepaid balance is down to
+  its last 10%.
 - Panel: the arrows (or `h`/`j`/`k`/`l`) walk a cursor over everything that
   does something, row by row: the hero's button, each line's star, a local
   model's update, share, and play or pause, sparkles (or make icons once
