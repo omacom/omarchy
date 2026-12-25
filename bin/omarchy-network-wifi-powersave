@@ -49,7 +49,7 @@ if [[ -n $lock_file ]]; then
 fi
 
 desired_state() {
-  local has_battery=0 ac_online=0 ps type scope
+  local has_battery=0 ac_online=0 adapter_offline=0 charging=0 discharging=0 ps type scope
 
   shopt -s nullglob
   for ps in "$power_supply_path"/*; do
@@ -61,18 +61,29 @@ desired_state() {
 
     if [[ $type == "Battery" ]]; then
       has_battery=1
+      if [[ -r $ps/status ]]; then
+        case $(<"$ps/status") in
+          Charging) charging=1 ;;
+          Discharging) discharging=1 ;;
+        esac
+      fi
     elif [[ $type == "Mains" || $type == USB* ]]; then
-      if [[ -r $ps/online && $(<"$ps/online") == "1" ]]; then
-        ac_online=1
+      if [[ -r $ps/online ]]; then
+        case $(<"$ps/online") in
+          1) ac_online=1 ;;
+          0) adapter_offline=1 ;;
+        esac
       fi
     fi
   done
   shopt -u nullglob
 
-  if (( ! has_battery || ac_online )); then
-    echo "off"
-  else
+  # Some firmware exposes a battery without an adapter. In that case require
+  # a discharging battery before enabling power save.
+  if (( has_battery && ! ac_online && (adapter_offline || (discharging && ! charging)) )); then
     echo "on"
+  else
+    echo "off"
   fi
 }
 
