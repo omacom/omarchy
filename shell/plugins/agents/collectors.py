@@ -891,7 +891,7 @@ def _pi_key(spec: list, provider: str, path: str) -> tuple:
   return ("line", path, object())
 
 
-def _pi_row(spec: list, timestamp: Any, path: str, provider: str, model: str, tokens: list[int] | None, cost: float, prompts: int) -> tuple[tuple, UsageRow] | None:
+def _pi_row(spec: list, timestamp: Any, path: str, provider: str, model: str, tokens: list[int] | None, cost: float | None, prompts: int) -> tuple[tuple, UsageRow] | None:
   """(dedup key, row) for usage one session line spent, or None."""
   if tokens is None:
     return None
@@ -900,6 +900,9 @@ def _pi_row(spec: list, timestamp: Any, path: str, provider: str, model: str, to
   day = local_day(timestamp)
   if day is None:
     return None
+  # Only a billable row needs a cost. A failed reply still identifies whose prompt it was.
+  if cost is None:
+    raise OverflowError
   return _pi_key(spec, provider, path), UsageRow(day, path, provider, model, *tokens, prompts, cost)
 
 
@@ -975,10 +978,6 @@ def _pi_rows(path: str, lines: list[tuple[int, list]], accept: Accept) -> Iterat
         reference = _pi_reference(provider, model, api)
         if kind == "r":
           context = (provider, model, reference)
-      if cost is None:
-        # A cost that can't be read costs the line its row, though a reply
-        # still says the model the session is on.
-        continue
       counted = _pi_row(spec, timestamp, path, provider, model, tokens, cost, int(kind == "r" and not typed))
       answered: list[tuple] = []
       if kind == "r":

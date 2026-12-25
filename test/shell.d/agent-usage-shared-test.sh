@@ -1602,8 +1602,10 @@ exec {real_rg} "$@"
       tempfile.tempdir = saved_tmp
     check("a scan with no temp directory still answers", ok and not names, json.dumps(sorted(names)))
 
-    def damaged(tag):
+    def damaged(tag, failed=False):
       prompt, reply = exchange(tag, "demo", 900)
+      if failed:
+        reply["message"].update(stopReason="error", usage={"cost": {}})
       reply["message"]["usage"]["cost"]["total"] = 10 ** 400
       return [prompt, reply]
 
@@ -1617,6 +1619,13 @@ exec {real_rg} "$@"
     except OverflowError as exc:
       first, got, complete = [], repr(exc), False
     check("a damaged cost costs only its row", complete and len(first) == 2 and got == [(0, 1), (0, 1), (200, 1)], json.dumps(got))
+
+    failed = idx_work / "failed"
+    write(failed / "failed.jsonl", damaged("failed", failed=True))
+    for scan in ("first", "cached"):
+      rows, complete = index_scan("demo", failed)
+      check(f"a failed reply with a damaged cost still books its prompt on the {scan} scan",
+            complete and [(row.input_tokens, row.prompts) for row in rows] == [(0, 1)])
   finally:
     os.environ["PATH"] = saved_path
     os.environ["XDG_CACHE_HOME"] = saved_cache
