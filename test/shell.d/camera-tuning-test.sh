@@ -251,6 +251,48 @@ run_camera resolution 1080p >/dev/null
 ! run_camera resolution 480p 2>/dev/null || fail "omarchy-camera resolution rejects unsupported presets"
 ! run_camera resolution --live 720p 2>/dev/null || fail "omarchy-camera resolution rejects --live"
 
+# Active stream guard: refuse resolution changes while streaming, allow no-op same preset,
+# and still delegate to omarchy-camera-tuning when idle (including after tuning off).
+OMARCHY_PATH="$ROOT" \
+  OMARCHY_CAMERA_RELAY_ENV="$work/config/omarchy/camera-relay.env" \
+  OMARCHY_CAMERA_TUNING_BIN="$ROOT/bin/omarchy-camera-tuning" \
+  python3 - "$ROOT/bin/omarchy-camera" <<'PY' || fail "omarchy-camera resolution active-stream guard"
+import importlib.machinery, importlib.util, io, sys
+from contextlib import redirect_stdout
+from unittest.mock import patch
+
+loader = importlib.machinery.SourceFileLoader("omarchy_camera", sys.argv[1])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+
+# Active stream + different preset -> refuses without calling persist_raw_updates
+with patch.object(mod, "has_active_clients", return_value=True), \
+     patch.object(mod, "persist_raw_updates") as persist:
+    try:
+        mod.main(["resolution", "720p"])
+        raise AssertionError("expected RuntimeError while stream is active")
+    except RuntimeError as exc:
+        assert "using the camera" in str(exc), exc
+    persist.assert_not_called()
+
+# Active stream + already-active preset -> no-op success without restarting relay
+buf = io.StringIO()
+with patch.object(mod, "has_active_clients", return_value=True), \
+     patch.object(mod, "persist_raw_updates") as persist, \
+     redirect_stdout(buf):
+    assert mod.main(["resolution", "1080p"]) == 0
+    persist.assert_not_called()
+assert buf.getvalue().strip() == "1080p (1920x1080)", buf.getvalue()
+
+# Idle + same preset -> still calls persist_raw_updates (handles tuning-off / retry)
+with patch.object(mod, "has_active_clients", return_value=False), \
+     patch.object(mod, "persist_raw_updates") as persist, \
+     redirect_stdout(io.StringIO()):
+    assert mod.main(["resolution", "1080p"]) == 0
+    persist.assert_called_once_with(["width=1920", "height=1080"])
+PY
+
 # Range validation rejects out-of-bounds values
 ! run_camera brightness 2.0 2>/dev/null || fail "omarchy-camera rejects out-of-range brightness"
 ! run_camera gamma 0.1 2>/dev/null || fail "omarchy-camera rejects out-of-range gamma"

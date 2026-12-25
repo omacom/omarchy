@@ -534,13 +534,13 @@ def main(argv: list[str]) -> int:
             raise UsageError(f"unsupported resolution '{rest[0]}' (expected 720p or 1080p)")
         width, height = preset
         state = read_state()
-        if state["width"] == width and state["height"] == height:
-            if as_json:
-                print(json.dumps(state))
-            else:
-                print(f"{height}p ({width}x{height})")
-            return 0
-        if has_active_clients(state["label"]):
+        if state["installed"] and has_active_clients(state["label"]):
+            if state["width"] == width and state["height"] == height:
+                if as_json:
+                    print(json.dumps(state))
+                else:
+                    print(f"{height}p ({width}x{height})")
+                return 0
             raise RuntimeError(
                 "cannot change camera resolution while an app is using the camera; "
                 "stop the video stream first"
