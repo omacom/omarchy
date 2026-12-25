@@ -2328,15 +2328,6 @@ if [[ -d $legacy_icons_dir ]]; then
   rmdir "$legacy_icons_backup" 2>/dev/null || true
 fi
 
-if [[ -d $root/applications ]]; then
-  find "$root/applications" -maxdepth 1 -type f -name '*.desktop' -exec cp -f {} "$HOME/.local/share/applications/" \;
-fi
-if [[ -f $root/default/alacritty/Alacritty.desktop && ! -f $HOME/.local/share/applications/Alacritty.desktop ]]; then
-  cp "$root/default/alacritty/Alacritty.desktop" "$HOME/.local/share/applications/"
-fi
-if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
-fi
 # A browser chosen on 3.x survives in the mimeapps.list the retire step kept, so
 # fill in Chromium only when that list resolves no browser at all.
 if command -v xdg-settings >/dev/null 2>&1 &&
