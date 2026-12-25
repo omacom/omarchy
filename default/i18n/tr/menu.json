@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekran koruyucu"
+  },
+  "appearance.screensaver.install": {
+    "label": "Kur"
+  },
+  "appearance.screensaver.update": {
+    "label": "Güncelle"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Kaldır"
   }
 }

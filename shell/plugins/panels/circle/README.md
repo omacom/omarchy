@@ -8,7 +8,8 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Left click opens a keyboard-driven panel
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
-- Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions
+- Per-machine buttons, as in the Tailscale panel: plugin actions, its screen in Gliff, its drive in Folio, an SSH terminal, and a menu that copies its names and addresses or removes it
+- Two-click confirmation to remove a machine or leave the Circle
 - Pure plugin host: loads Folio-style JSON manifests from `$OMARCHY_PATH/default/circle/plugins/*.json`, `/usr/share/omarchy/circle/plugins/*.json` (pacman packages), and `~/.config/omarchy/circle/plugins/*.json` (user overrides)
 
 ## Keyboard shortcuts
@@ -16,9 +17,13 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 Inside the panel:
 
 - `j` / `k` or arrows: move cursor
+- `h` / `l` or arrows: move between a machine's buttons
 - `enter` / `space`: open the selected service (e.g. the `~/Circle` folder) or activate the current control
 - `a`: open Add Machine picker
-- `c` / `C`: copy selected machine address or name
+- `g`: open the selected machine's screen in Gliff
+- `f`: open its drive in Folio
+- `o`: open an SSH terminal on it
+- `c` / `n`: copy its address or name
 - `d` then `d`: remove selected machine from Circle
 - `esc`: step back or close
 
@@ -40,7 +45,7 @@ A plugin manifest can declare any combination of:
   "icon": "󰒊",
   "requires": ["omarchy-circle-drop"],
   "order": 10,
-  "shortcut": "f",
+  "shortcut": "s",
   "command": ["omarchy-circle-drop", "%peer%"]
 }
 ```
@@ -49,7 +54,7 @@ A plugin manifest can declare any combination of:
 
 A machine has one name across the Circle. `omarchy circle add` numbers a name that's taken (`omarchy-2`), and `omarchy circle rename <machine> <new-name>` changes it on every machine. The host key says which machine is which, so names can change without setting anything up again. When two machines were given one name while they were apart, the one that had it first keeps it and the other gets a number.
 
-Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key. The machine you add it from has to know about the removal, so a removed machine can't come back by way of one that was off at the time.
+Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key. A machine that hears of its own removal, or leaves, lets go of all the others and ignores their lists until it's added again. The machine you add it from has to know about the removal, so a removed machine can't come back by way of one that was off at the time.
 
 ## Add to the bar
 

@@ -240,7 +240,7 @@ chmod 660 "$test_dir/existing-ok/home/.ssh/authorized_keys"
 HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/existing-ok.calls" \
   PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys \
   >"$test_dir/existing-ok.output" 2>&1 || fail "SSH setup --existing-keys succeeds when authorized_keys is populated"
-[[ $(wc -l <"$test_dir/existing-ok/home/.ssh/authorized_keys") -eq 1 ]] ||
+(( $(wc -l <"$test_dir/existing-ok/home/.ssh/authorized_keys") == 1 )) ||
   fail "--existing-keys must not duplicate keys in authorized_keys"
 [[ $(stat -c %a "$test_dir/existing-ok/home/.ssh") == "700" && $(stat -c %a "$test_dir/existing-ok/home/.ssh/authorized_keys") == "600" ]] ||
   fail "--existing-keys secures existing SSH key permissions"

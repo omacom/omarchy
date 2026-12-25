@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Čuvar zaslona"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instaliraj"
+  },
+  "appearance.screensaver.update": {
+    "label": "Ažuriraj"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Ukloni"
   }
 }

@@ -242,18 +242,26 @@ Item {
     actionProc.running = true
   }
 
-  function copyText(value, label) {
+  function leave() {
+    if (actionProc.running) return
+    root.lastError = ""
+    root._actionErr = ""
+    root._removingName = ""
+    actionProc.command = [binPath("omarchy-circle-leave")]
+    actionProc.running = true
+  }
+
+  // what: "terminal" | "screen" | "files"
+  function openPeer(peer, what) {
+    Util.execArgv([binPath("omarchy-circle-open"), what, peer.name])
+  }
+
+  function copyText(value) {
     var v = String(value || "").trim()
     if (v === "") return
     Quickshell.execDetached(["wl-copy", v])
-    root.actionStatus = I18n.t("circle.copied").arg(label || v)
+    root.actionStatus = I18n.t("circle.copied").arg(v)
     clearStatusTimer.restart()
-  }
-
-  function copyPeer(peer, copyName) {
-    if (!peer) return
-    if (copyName || !peer.address) copyText(peer.name, peer.name)
-    else copyText(peer.address, peer.address)
   }
 
   Timer {
@@ -434,6 +442,11 @@ Item {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
       } else if (root._actionErr.indexOf("still authorized") >= 0) {
         root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
+      } else if (removed !== "" && root._actionErr.indexOf("couldn't be told") >= 0) {
+        root.lastError = I18n.t("circle.notTold").arg(removed)
+      } else if (removed === "") {
+        // It left, but nobody could be told.
+        root.lastError = Model.conciseError(root._actionErr, "")
       }
       root.refresh(root.addPhase !== "idle")
     }

@@ -1669,5 +1669,17 @@
   },
   "setup.network.wifi": {
     "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Screensaver"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instal"
+  },
+  "appearance.screensaver.update": {
+    "label": "Perbarui"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Hapus"
   }
 }

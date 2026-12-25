@@ -34,13 +34,9 @@ function buildPeers(statusData, serviceStates) {
         if (!sp || !sp.name) continue
         var nm = String(sp.name)
         if (!servicePeerInfo[nm]) {
-          servicePeerInfo[nm] = {
-            connected: Boolean(sp.connected === true),
-            status: String(sp.status || "")
-          }
+          servicePeerInfo[nm] = { connected: sp.connected === true }
         } else if (sp.connected === true) {
           servicePeerInfo[nm].connected = true
-          if (sp.status) servicePeerInfo[nm].status = String(sp.status)
         }
       }
     }
@@ -84,8 +80,7 @@ function buildPeers(statusData, serviceStates) {
       tailscaleIp: String(p.tailscale_ip || ""),
       state: state,
       online: online,
-      attention: attention,
-      pluginStatus: svcInfo ? svcInfo.status : ""
+      attention: attention
     })
   }
   out.sort(function(a, b) {
@@ -147,7 +142,7 @@ function actionsForPeer(plugins, peer) {
     var pl = plugins[i]
     if (!pl || pl.available === false) continue
     if (!(pl.command instanceof Array) || pl.command.length === 0) continue
-    if (pl.onlineOnly !== false && !peer.online && peer.state !== "configured") continue
+    if (pl.onlineOnly !== false && !canOpen(peer)) continue
     out.push(pl)
   }
   return out
@@ -169,23 +164,29 @@ function expandPluginCommand(command, peer) {
   return out
 }
 
-function peerMetaText(peer, t) {
+// Whether there's any point in opening something on it. A plain SSH machine says
+// nothing about being there until it's asked.
+function canOpen(peer) {
+  return !!peer && (peer.online || peer.state === "configured")
+}
+
+function peerProblem(peer, t) {
   if (!peer) return ""
   if (peer.state === "host_key_changed") return t("circle.hostKeyChanged")
   if (peer.state === "auth_failed") return t("circle.authFailed")
-  if (peer.state === "offline") {
-    return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
-  }
+  if (peer.state !== "offline" || peer.online) return ""
+  return peer.reach === "local" ? t("circle.lanOnly") : t("circle.offline")
+}
 
-  if (peer.pluginStatus) {
-    return peer.reach === "local" ? t("circle.lanTag") + " · " + peer.pluginStatus : peer.pluginStatus
+function peerMenuOptions(peer) {
+  if (!peer) return []
+  var options = []
+  var values = [peer.name, peer.tailscaleDns, peer.tailscaleIp, peer.lanHost, peer.address]
+  for (var i = 0; i < values.length; i++) {
+    if (values[i] && values.indexOf(values[i]) === i) options.push({ kind: "copy", label: values[i] })
   }
-
-  if (peer.reach === "local") {
-    return peer.address !== "" ? (t("circle.lanTag") + " · " + peer.address) : t("circle.lanOnly")
-  }
-  if (peer.via === "tailscale" && peer.address !== "") return "tailscale · " + peer.address
-  return peer.address !== "" ? peer.address : peer.via
+  options.push({ kind: "remove", label: "" })
+  return options
 }
 
 function heroMetaText(peerCount, onlineCount, t, tn, formatNumber) {
@@ -220,7 +221,9 @@ if (typeof module !== "undefined" && module.exports) {
     servicePlugins: servicePlugins,
     actionsForPeer: actionsForPeer,
     expandPluginCommand: expandPluginCommand,
-    peerMetaText: peerMetaText,
+    canOpen: canOpen,
+    peerProblem: peerProblem,
+    peerMenuOptions: peerMenuOptions,
     heroMetaText: heroMetaText,
     conciseError: conciseError
   }

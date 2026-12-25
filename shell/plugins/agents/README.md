@@ -90,10 +90,11 @@ per local coding model added.
   that subscription, switching to an account first when it isn't the one in use
   (pay-as-you-go providers open OpenCode through `omarchy agent --provider` on
   the model last used there, else most used, else first listed). Claude,
-  ChatGPT, and Antigravity install passwordlessly alongside the CLI under the
-  panel's setup progress bar on first sign-in (outside China) — and on demand
-  with live on-screen display progress if ever missing when clicked; the rest
-  appear once installed. With several
+  ChatGPT, and Antigravity install passwordlessly alongside the CLI on first
+  sign-in (outside China), and on demand if ever missing when clicked, in the
+  same notification as an install from the menu. The panel closes while any
+  agent installs, and comes back for the ones that show a code or take a key;
+  the rest of the desktop apps appear once installed. With several
   accounts, added Claude and Codex accounts launch in isolated `--user-data-dir`
   profiles under `~/.local/state/omarchy/agents/accounts/<provider>/.desktop/`
   (plus `CODEX_HOME` for Codex) so multiple accounts can stay open side by side

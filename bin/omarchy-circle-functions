@@ -155,6 +155,10 @@ circle_detect_self_identity() {
   if [[ -n $probe_host ]]; then
     local cfg opt val id_file="" id_agent=""
     if cfg=$(ssh -G "$probe_host" 2>/dev/null); then
+      # ssh names its default keys too. Those say nothing about this host, unless an agent has them.
+      if [[ $(grep -E '^identity(file|agent) ' <<<"$cfg") == "$(ssh -F none -G "$probe_host" 2>/dev/null | grep -E '^identity(file|agent) ')" ]]; then
+        cfg=$(grep -v '^identityfile ' <<<"$cfg")
+      fi
       while read -r opt val; do
         case "$opt" in
         identityagent)
@@ -204,8 +208,8 @@ circle_detect_self_identity() {
 }
 
 circle_self_host_key() {
-  local f key
-  for f in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /etc/ssh/ssh_host_rsa_key.pub; do
+  local f key dir="${OMARCHY_CIRCLE_HOST_KEY_DIR:-/etc/ssh}"
+  for f in "$dir"/ssh_host_{ed25519,ecdsa,rsa}_key.pub; do
     if [[ -r $f ]] && key=$(circle_canonical_pubkey "$(<"$f")"); then
       printf '%s\n' "$key"
       return 0
@@ -332,6 +336,9 @@ circle_jq_update() {
 # the machines that haven't heard yet brings it back, and neither does a new name
 # or a new SSH key.
 #
+# The same goes for this machine itself. Once it hears that it's out, whether it left
+# or was removed, it lets go of all the others, and stays out until it's added again.
+#
 # .peers is keyed by the name shown here. Two machines can end up wanting the
 # same name while they're apart, so names are settled the same way everywhere:
 # whoever had it first keeps it, and the other one gets a number.
@@ -353,9 +360,10 @@ CIRCLE_JQ_DEFS='
     if ($p.value.host_key // "") == "" then . else .[$p.value.host_key] = ({name: $p.key} + $p.value) end);
   def put_peer($key; $peer): .peers = ([peers_by_key | .[$key] = $peer | to_entries[]] | from_entries);
   # Give every machine its name here, and drop the removed ones.
-  def settle($now):
+  def settle:
     (.removed // {}) as $removed | .self.host_key as $me |
-    (peers_by_key | with_entries(select(.key != $me and (.value.added_at | num) > ($removed[.key] // -1)))) as $peers |
+    ((.self.added_at | num) > ($removed[$me // ""] // -1)) as $member |
+    (peers_by_key | with_entries(select($member and .key != $me and (.value.added_at | num) > ($removed[.key] // -1)))) as $peers |
     ([{key: $me, name: .self.name, at: (.self.named_at | num)}] +
       [$peers | to_entries[] | {key, name: .value.name, at: (.value.named_at | num)}] | sort_by([.at, .key])) as $all |
     ($all | map({(.name): true}) | add) as $wanted |
@@ -383,11 +391,11 @@ circle_change() {
   circle_lock_acquire || return 1
 
   old=$(<"$CIRCLE_CONFIG")
-  if ! circle_jq_update "${@:1:$#-1}" --argjson settle_now "$(date +%s)" "$CIRCLE_JQ_DEFS $filter | settle(\$settle_now)"; then
+  if ! circle_jq_update "${@:1:$#-1}" "$CIRCLE_JQ_DEFS $filter | settle"; then
     circle_lock_release
     return 1
   fi
-  circle_apply || echo "omarchy-circle: SSH access isn't fully up to date yet; the next refresh tries again." >&2
+  CIRCLE_BEFORE="$old" circle_apply || echo "omarchy-circle: SSH access isn't fully up to date yet; the next refresh tries again." >&2
   new=$(<"$CIRCLE_CONFIG")
   circle_lock_release
 
@@ -727,18 +735,23 @@ circle_peer_authorized() {
 circle_sync_authorized_keys() {
   local auth_bin="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
   local wanted have tag key options rc=0
-  wanted=$(jq -r '.peers | to_entries[] | select((.value.ssh_pubkey // "") != "") | "circle:\(.key)\t\(.value.ssh_pubkey)"' "$CIRCLE_CONFIG") || return 1
+  # With the tag each machine had before this change, in case its name and key both changed.
+  wanted=$(jq -r --argjson before "${CIRCLE_BEFORE:-null}" '
+    (($before.peers // {}) | with_entries({key: (.value.host_key // ""), value: .key})) as $had |
+    .peers | to_entries[] | select((.value.ssh_pubkey // "") != "") |
+    "circle:\(.key)\t\(.value.ssh_pubkey)\tcircle:\($had[.value.host_key // ""] // .key)"
+  ' "$CIRCLE_CONFIG") || return 1
   have=$(circle_authorized_entries)
 
   while IFS= read -r tag; do
     [[ -n $tag ]] || continue
     cut -f1 <<<"$wanted" | grep -xF -- "$tag" >/dev/null || "$auth_bin" remove-tag --tag "$tag" >/dev/null || rc=1
   done < <(cut -f1 <<<"$have" | sort -u)
-  while IFS=$'\t' read -r tag key; do
+  while IFS=$'\t' read -r tag key was; do
     [[ -n $tag ]] || continue
     [[ $(awk -F'\t' -v tag="$tag" '$1 == tag { print $2 }' <<<"$have") != "$key" ]] || continue
     # The line can be under an old name, or have the key from before a rekey.
-    options=$(tag="$tag" key="$key" awk -F'\t' '
+    options=$(tag="$was" key="$key" awk -F'\t' '
       $2 == ENVIRON["key"] { known = 1; if (same == "") same = $3 }
       $1 == ENVIRON["tag"] && old == "" { old = $3 }
       END { print (known ? same : old) }
@@ -836,7 +849,7 @@ circle_merge_roster() {
   # we use for it are ours.
   circle_change --argjson in "$raw" --argjson bad "$bad" '
     .self.host_key as $me |
-    .removed = (reduce ($in.removed | to_entries[] | select(.key != $me)) as $r (.removed // {};
+    .removed = (reduce ($in.removed | to_entries[]) as $r (.removed // {};
       .[$r.key] = ([.[$r.key] // 0, $r.value] | max))) |
     reduce ($in.members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
       if $m.host_key == $me then
@@ -855,6 +868,15 @@ circle_merge_roster() {
   '
 }
 
+# Tell a machine that one is out of the Circle, whether that's itself or another.
+# Extra arguments go to ssh.
+circle_send_removal() {
+  local slug="$1" host_key="$2" at="$3"
+  jq -nc --arg hk "$host_key" --argjson at "$at" '{version: 2, members: [], removed: {($hk): $at}}' |
+    timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none "${@:4}" \
+      "$slug" 'omarchy-circle-refresh --merge' >/dev/null 2>&1
+}
+
 # Refresh every few minutes while there are other machines, or keys of removed ones
 # that couldn't be taken out of authorized_keys yet.
 circle_update_refresh_timer() {
@@ -871,14 +893,18 @@ circle_update_refresh_timer() {
   local tmr_src="$OMARCHY_PATH/default/systemd/user/omarchy-circle-refresh.timer"
   [[ -r $svc_src && -r $tmr_src ]] || return 0
 
-  install -d -m 755 "$unit_dir"
+  # Without the timer Circle still works, only not by itself.
+  if ! install -d -m 755 "$unit_dir"; then
+    echo "omarchy-circle: couldn't set up the timer that keeps your Circle up to date." >&2
+    return 0
+  fi
   local reload=0
   if [[ ! -r "$unit_dir/omarchy-circle-refresh.service" ]] || ! cmp -s "$svc_src" "$unit_dir/omarchy-circle-refresh.service"; then
-    install -m 644 "$svc_src" "$unit_dir/omarchy-circle-refresh.service"
+    install -m 644 "$svc_src" "$unit_dir/omarchy-circle-refresh.service" || true
     reload=1
   fi
   if [[ ! -r "$unit_dir/omarchy-circle-refresh.timer" ]] || ! cmp -s "$tmr_src" "$unit_dir/omarchy-circle-refresh.timer"; then
-    install -m 644 "$tmr_src" "$unit_dir/omarchy-circle-refresh.timer"
+    install -m 644 "$tmr_src" "$unit_dir/omarchy-circle-refresh.timer" || true
     reload=1
   fi
   if (( reload )); then
