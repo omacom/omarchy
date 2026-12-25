@@ -177,10 +177,18 @@ const makeScope = () => {
     findRequester: () => {},
     currentPrompt: 'Password:',
     currentSupplementary: '',
+    supplementaryIsError: false,
     responseRequired: true,
     responseVisible: false,
     failed: false,
     errorFlash: false,
+    fingerprintMode: false,
+    fingerprintMismatch: false,
+    fingerprintFeedbackVisible: false,
+    fingerprintConfigured: false,
+    fingerprintErrorText: '',
+    fingerprintFeedbackTimer: { stop: () => {}, restart: () => {} },
+    shakeAnimation: { restart: () => {} },
     passwordInput: { text: 'secret' },
     I18n: { t: key => key === 'polkit.unlockDrive' ? 'Unlock %1' : key },
     refreshLidState: () => {},
@@ -203,6 +211,8 @@ const makeScope = () => {
     extractFn('dismissPolkit', false),
     extractFn('beginFlow'),
     extractFn('cancelRequest'),
+    extractFn('triggerFingerprintMismatch', false),
+    extractFn('handleSupplementaryMessage', false),
     succeededBody,
     cancelledBody,
     `function onAgentActiveChanged(isActive) { ${activeHandler} }`,
@@ -293,6 +303,40 @@ const makeScope = () => {
   s.cancelRevealed = true
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
+}
+{
+  // Fingerprint mismatches stay in fingerprint mode, flash error feedback,
+  // keep the reason up through the next try's prompt, and reset cleanly.
+  const s = makeScope()
+  let feedbackTimerRestarts = 0
+  let shakeRestarts = 0
+  s.fingerprintMode = true
+  s.responseRequired = false
+  s.fingerprintFeedbackTimer = { stop: () => {}, restart: () => { feedbackTimerRestarts += 1 } }
+  s.shakeAnimation = { restart: () => { shakeRestarts += 1 } }
+  s.polkitAgent.flow.supplementaryMessage = 'Failed to match fingerprint'
+  s.polkitAgent.flow.supplementaryIsError = true
+  s.syncFromFlow()
+  s.handleSupplementaryMessage()
+  assertEqual(s.fingerprintMismatch, true, 'fingerprint error sets fingerprintMismatch')
+  assertEqual(s.fingerprintFeedbackVisible, true, 'fingerprint error shows supplementary feedback')
+  assertEqual(s.errorFlash, false, 'fingerprint error does not set errorFlash or leave fingerprintMode')
+  assertEqual(feedbackTimerRestarts, 1, 'fingerprint error restarts feedback timer')
+  assertEqual(shakeRestarts, 1, 'fingerprint error shakes the card')
+
+  s.polkitAgent.flow.supplementaryMessage = 'Place your finger on the fingerprint reader'
+  s.polkitAgent.flow.supplementaryIsError = false
+  s.syncFromFlow()
+  s.handleSupplementaryMessage()
+  assertEqual(s.fingerprintMismatch, true, 'next try prompt leaves the mismatch up')
+  assertEqual(s.fingerprintErrorText, 'Failed to match fingerprint', 'next try prompt keeps the mismatch reason')
+  assertEqual(feedbackTimerRestarts, 1, 'next try prompt does not extend the mismatch')
+
+  s.resetSnapshot()
+  assertEqual(s.fingerprintMismatch, false, 'resetSnapshot clears fingerprintMismatch')
+  assertEqual(s.fingerprintFeedbackVisible, false, 'resetSnapshot clears fingerprintFeedbackVisible')
+  assertEqual(s.supplementaryIsError, false, 'resetSnapshot clears supplementaryIsError')
+  assertEqual(s.fingerprintErrorText, '', 'resetSnapshot clears the mismatch reason')
 }
 JS
 

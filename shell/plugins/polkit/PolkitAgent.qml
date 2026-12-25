@@ -18,7 +18,7 @@ Item {
   property color foreground: Commons.Color.polkit.text
   property color border: Commons.Color.polkit.border
   property color borderError: Commons.Color.polkit.borderError
-  property var borderSpec: Border.surfaceSpec("polkit", errorFlash ? "border-error" : "border", errorFlash ? borderError : border, Math.max(1, Style.space(2)), "border-alpha")
+  property var borderSpec: Border.surfaceSpec("polkit", (errorFlash || fingerprintMismatch) ? "border-error" : "border", (errorFlash || fingerprintMismatch) ? borderError : border, Math.max(1, Style.space(2)), "border-alpha")
   property color scrim: Commons.Color.polkit.scrim
   readonly property int cornerRadius: Style.cornerRadius
   property int contentMargin: Style.spacing.panelPadding
@@ -49,10 +49,18 @@ Item {
   }
   property string currentPrompt: ""
   property string currentSupplementary: ""
+  property bool supplementaryIsError: false
   property bool responseRequired: false
   property bool responseVisible: false
   property bool failed: false
   property bool errorFlash: false
+  // Stays true while a fingerprint mismatch shakes the card without dropping
+  // out of fingerprintMode into the password field.
+  property bool fingerprintMismatch: false
+  property bool fingerprintFeedbackVisible: false
+  // pam_fprintd starts the next try right after a mismatch and replaces the
+  // supplementary message, so the reason is kept here for the whole flash.
+  property string fingerprintErrorText: ""
   // pam_fprintd appears in the polkit PAM stack (a sensor is enrolled).
   property bool fingerprintConfigured: false
   // Lid shut right now — the reader is physically unreachable, so we fall back
@@ -136,10 +144,15 @@ Item {
     clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
+    supplementaryIsError = false
     responseRequired = false
     responseVisible = false
     failed = false
     errorFlash = false
+    fingerprintMismatch = false
+    fingerprintFeedbackVisible = false
+    fingerprintErrorText = ""
+    fingerprintFeedbackTimer.stop()
     submitted = false
     hideCancel()
     passwordInput.text = ""
@@ -152,6 +165,7 @@ Item {
     currentMessage = String(flow.message || "")
     currentPrompt = String(flow.inputPrompt || "")
     currentSupplementary = String(flow.supplementaryMessage || "")
+    supplementaryIsError = !!flow.supplementaryIsError
     responseRequired = !!flow.isResponseRequired
     responseVisible = !!flow.responseVisible
     failed = !!flow.failed
@@ -296,11 +310,39 @@ Item {
     Qt.callLater(refocus)
   }
 
+  function triggerFingerprintMismatch() {
+    fingerprintMismatch = true
+    fingerprintFeedbackVisible = true
+    fingerprintErrorText = currentSupplementary
+    fingerprintFeedbackTimer.restart()
+    shakeAnimation.restart()
+  }
+
+  function handleSupplementaryMessage() {
+    if (!fingerprintMode || currentSupplementary === "") return
+    if (supplementaryIsError) {
+      triggerFingerprintMismatch()
+    } else if (!fingerprintMismatch) {
+      fingerprintFeedbackVisible = true
+      fingerprintFeedbackTimer.restart()
+    }
+  }
+
   Timer {
     id: errorTimer
     interval: 1200
     repeat: false
     onTriggered: root.errorFlash = false
+  }
+
+  Timer {
+    id: fingerprintFeedbackTimer
+    interval: 1200
+    repeat: false
+    onTriggered: {
+      root.fingerprintMismatch = false
+      root.fingerprintFeedbackVisible = false
+    }
   }
 
   SequentialAnimation {
@@ -396,7 +438,10 @@ Item {
 
     function onInputPromptChanged() { root.syncFromFlow() }
     function onResponseVisibleChanged() { root.syncFromFlow() }
-    function onSupplementaryMessageChanged() { root.syncFromFlow() }
+    function onSupplementaryMessageChanged() {
+      root.syncFromFlow()
+      root.handleSupplementaryMessage()
+    }
     function onFailedChanged() { root.syncFromFlow() }
 
     function onAuthenticationFailed() {
@@ -488,7 +533,7 @@ Item {
         text: "\udb80\ude37"
         fontFamily: root.fontFamily
         fontSize: Math.round(root.fieldHeight * 0.7)
-        color: root.errorFlash ? Commons.Color.polkit.textError : root.accent
+        color: (root.errorFlash || root.fingerprintMismatch) ? Commons.Color.polkit.textError : root.accent
       }
 
       Row {
@@ -627,8 +672,10 @@ Item {
           textFormat: Text.PlainText
           width: parent.width
           maximumLineCount: 1
-          text: root.authorizationLabel(root.currentMessage)
-          color: root.foreground
+          text: root.fingerprintMismatch ? PolkitModel.singleLine(root.fingerprintErrorText)
+            : (root.fingerprintFeedbackVisible && root.currentSupplementary !== "") ? PolkitModel.singleLine(root.currentSupplementary)
+            : root.authorizationLabel(root.currentMessage)
+          color: root.fingerprintMismatch ? Commons.Color.polkit.textError : root.foreground
           font.family: root.fontFamily
           font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
