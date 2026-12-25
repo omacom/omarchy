@@ -3606,7 +3606,7 @@ Item {
           var drop = root.moduleDropAtScene(scenePoint, slot)
           root.barDragTarget = drop
           root.moveDragRoom(drop)
-          root.setBarDragRemoveArmed(!drop && root.moduleRemoveDistance(screenPoint) >= root.barDragRemoveDistance)
+          root.setBarDragRemoveArmed(!drop && BarModel.shouldRemoveOnDrag(slot.moduleName, root.moduleRemoveDistance(screenPoint), root.barDragRemoveDistance))
         }
       }
 

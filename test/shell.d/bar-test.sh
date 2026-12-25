@@ -246,6 +246,10 @@ assertEqual(bar.dragDistanceOutside({ x: 1030, y: 66 }, 1000, 26), 50, 'a drag o
 assertEqual(bar.dragDistanceOutside({ x: -20, y: 12 }, 1000, 26), 20, 'a drag off the end of the bar counts too')
 assertEqual(bar.dragDistanceOutside({ x: NaN, y: 12 }, 1000, 26), 0, 'a point with no position is no distance off')
 
+assertEqual(bar.shouldRemoveOnDrag('omarchy.workspaces', 200, 48), false, 'a long drag off the bar returns the workspace switcher')
+assertEqual(bar.shouldRemoveOnDrag('omarchy.clock', 48, 48), true, 'other widgets can still be removed at the threshold')
+assertEqual(bar.shouldRemoveOnDrag('omarchy.clock', 47, 48), false, 'short drags still return other widgets')
+
 // Horizontal bar: indicators in centerBegin, the clock alone in the center box
 // at 340-400, weather in centerEnd, the menu far off in the left section.
 const menuSlot = { id: 'menu' }

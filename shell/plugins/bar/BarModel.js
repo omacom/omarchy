@@ -564,6 +564,11 @@ function removeEntry(config, from, normalizeEntry) {
   return true
 }
 
+// An off-bar drop sends the workspace switcher home at any distance.
+function shouldRemoveOnDrag(id, distance, threshold) {
+  return id !== "omarchy.workspaces" && distance >= threshold
+}
+
 // How far a point sits outside a bar strip `width` by `height` at the
 // origin, in pixels. Zero anywhere over the strip, so a drag along the bar
 // never arms removal; past it, the straight-line distance to the nearest
@@ -773,6 +778,7 @@ if (typeof module !== "undefined") {
     roomLengths: roomLengths,
     moveEntry: moveEntry,
     removeEntry: removeEntry,
+    shouldRemoveOnDrag: shouldRemoveOnDrag,
     dragDistanceOutside: dragDistanceOutside,
     navigationRegions: navigationRegions,
     popoutAlign: popoutAlign,
