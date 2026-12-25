@@ -98,12 +98,12 @@ pass "a screensaver made here, installed from elsewhere, or changed since it was
 [[ $(run omarchy-screensaver-list | head -1) == "terminal-effects" ]] ||
   fail "Terminal Effects is listed first" "$(run omarchy-screensaver-list)"
 
-for name in plasma terminal-effects ../mine; do
+for name in abyss terminal-effects ../mine; do
   if run omarchy-screensaver-remove "$name" >/dev/null; then
     fail "omarchy-screensaver-remove refuses '$name'"
   fi
 done
-[[ -d $ROOT/default/screensavers/plasma && -d $screensavers/mine ]] ||
+[[ -d $ROOT/default/screensavers/abyss && -d $screensavers/mine ]] ||
   fail "a refused removal removes nothing"
 pass "a screensaver Omarchy ships, and a name that climbs out of the folder, cannot be removed"
 

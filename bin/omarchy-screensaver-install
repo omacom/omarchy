@@ -2,7 +2,7 @@
 
 # omarchy:summary=Install a screensaver from a git repository
 # omarchy:args=[git-repo-url]
-# omarchy:examples=omarchy screensaver install https://github.com/example/omarchy-aurora-screensaver.git
+# omarchy:examples=omarchy screensaver install https://github.com/example/omarchy-night-drive-screensaver.git
 
 # A screensaver someone shares is a git repository with its Screensaver.qml at
 # the root, as the omarchy-make-screensaver skill makes them. It's cloned into
