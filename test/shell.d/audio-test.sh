@@ -163,6 +163,13 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   assertEqual(set(1.03, sink, 0.98), 1, 'ordinary panel raises still stop at 100%')
 }
 {
+  const body = read('shell/Commons/UntypedInput.qml').match(/function setVolume\(value\) \{([\s\S]*?)\n  \}/)[1]
+  const set = new Function('value', 'volume', 'known', 'nodeId', 'flush', 'let pendingVolume;' + body + ';return pendingVolume')
+  assertEqual(set(1.35, 1.3, true, 42, () => {}), undefined, 'raising a boosted virtual input skips the wpctl write')
+  assertDeepEqual(set(1.25, 1.3, true, 42, () => {}), ['42', '1.25'], 'lowering a boosted virtual input takes one step')
+  assertEqual(set(1.25, 1.3, false, 43, () => {}), undefined, 'a new virtual input never inherits the previous boost')
+}
+{
   const body = panel.match(/function adjustVolume\(delta\) \{([\s\S]*?)\n  \}/)[1]
   const stream = { audio: { volume: 1.7 } }
   const adjust = new Function('delta', 'focusSection', 'selectedIndex', 'displayAudioStreams', 'nodeFor', 'setOutputVolume', 'setInputVolume', 'outputVolume', 'inputVolume', body)
