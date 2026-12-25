@@ -287,7 +287,15 @@ omarchy-agent-account-dispatch "$harness"
 login_browser() {
   local flags=()
   [[ $provider == "agy" ]] || flags=(--private)
-  browser_dir=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
+  # The wrapper is executed as $BROWSER and as xdg-open. A fixed or mktemp name
+  # in /tmp sits in a directory any other local account can write, so keep it in
+  # the private runtime dir, or the user's state dir when there is no session.
+  local dir=${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy}
+  if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+    mkdir -p -- "$dir" || fail "$(omarchy-i18n agents.homeFailed)"
+    chmod 700 -- "$dir" || fail "$(omarchy-i18n agents.homeFailed)"
+  fi
+  browser_dir=$(mktemp -d "$dir/omarchy-account-browser.XXXXXX") || fail "$(omarchy-i18n agents.homeFailed)"
   browser="$browser_dir/xdg-open"
   # A login run with HOME pointed elsewhere (agy's) still opens the person's
   # own browser, on their own desktop session. Putting the wrapper on PATH as
