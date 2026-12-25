@@ -53,6 +53,12 @@ sink_matching() {
   pactl list sinks short 2>/dev/null | awk -v p="$1" '$2 ~ p {print $2; exit}'
 }
 
+# The channel count from a sink's sample spec ("s32le 4ch 48000Hz").
+sink_channel_count() {
+  pactl list sinks short 2>/dev/null |
+    awk -v s="$1" '$2 == s { for (i = 3; i <= NF; i++) if ($i ~ /^[0-9]+ch$/) { sub(/ch$/, "", $i); print $i; exit } }'
+}
+
 wait_for_sink() {
   local pattern="$1" tries="$2" delay="$3" try found=""
   for ((try = 0; try < tries; try++)); do
@@ -294,7 +300,7 @@ case "$action" in
       exit 0
     }
 
-    unset description sink_pattern
+    unset description sink_pattern sink_channels
     # shellcheck disable=SC1090
     source "$selected/tuning.conf"
 
@@ -328,6 +334,20 @@ case "$action" in
         echo "  omarchy audio tuning on" >&2
       fi
       exit 1
+    fi
+
+    # A tuning can need a channel layout the sink only gets once a driver
+    # package's topology has loaded, while a sink of the same name already
+    # exists before that (the Huawei VGHH-XX's Pro Audio sink is two channels
+    # until the reboot). Its graph would then drop channels, so refuse it.
+    if [[ -n ${sink_channels:-} ]]; then
+      speaker_channels="$(sink_channel_count "$speaker_sink")"
+      if [[ $speaker_channels != "$sink_channels" ]]; then
+        echo "The speaker sink $speaker_sink has ${speaker_channels:-an unknown number of} channels," >&2
+        echo "but this tuning needs $sink_channels. If a speaker package was just installed," >&2
+        echo "reboot first, then run: omarchy audio tuning on" >&2
+        exit 1
+      fi
     fi
 
     if easyeffects_running; then

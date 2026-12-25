@@ -469,6 +469,25 @@ grep -q 'even after restarting WirePlumber' "$tuning_work/err" ||
   fail 'audio-tuning does not blame a missing audio server when PipeWire is running' "$(cat "$tuning_work/err")"
 pass 'audio-tuning distinguishes a missing speaker sink from a stopped audio server'
 
+# A tuning that declares sink_channels refuses a matching sink with another
+# channel count (a speaker package installed but not yet rebooted into).
+tuning_conf="$tuning_root/default/audio/tunings/test-laptop/tuning.conf"
+cp "$tuning_conf" "$tuning_work/tuning.conf.orig"
+printf 'sink_channels=4\n' >>"$tuning_conf"
+if run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 >"$tuning_work/out" 2>"$tuning_work/err"; then
+  fail 'audio-tuning refuses a speaker sink with the wrong channel count' "$(cat "$tuning_work/out")"
+fi
+[[ ! -e $tuning_work/config/pipewire/omarchy-speaker-tuning.conf.d/90-tuning.conf ]] ||
+  fail 'audio-tuning installs nothing for a speaker sink with the wrong channel count'
+grep -q 'has 2 channels' "$tuning_work/err" ||
+  fail 'audio-tuning says how many channels the speaker sink has' "$(cat "$tuning_work/err")"
+cp "$tuning_work/tuning.conf.orig" "$tuning_conf"
+printf 'sink_channels=2\n' >>"$tuning_conf"
+run_tuning_on env AUDIO_SERVER=1 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=1 >"$tuning_work/out" 2>"$tuning_work/err" ||
+  fail 'audio-tuning accepts a speaker sink with the declared channel count' "$(cat "$tuning_work/err")"
+cp "$tuning_work/tuning.conf.orig" "$tuning_conf"
+pass 'audio-tuning checks the speaker sink channel count a tuning declares'
+
 # No audio server at all (e.g. TTY/SSH): never restarts WirePlumber and says so.
 if run_tuning_on env AUDIO_SERVER=0 WP_ACTIVE=1 RECOVER_ON_WP_RESTART=0 >"$tuning_work/out" 2>"$tuning_work/err"; then
   fail 'audio-tuning fails without an audio server' "$(cat "$tuning_work/out")"

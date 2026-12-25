@@ -75,7 +75,10 @@ Only the first *defined* key is consulted, in the order `match_command`,
 defining none never matches.
 
 `sink_pattern` is required whichever method you use, since the graph's target sink
-is substituted from it. The graph must also keep two fixed properties: the sink
+is substituted from it. A tuning whose graph needs a channel layout the sink only gets once
+a driver package has loaded can also set `sink_channels` (say `sink_channels=4`):
+`on` then refuses a matching sink with a different channel count instead of
+linking a graph that would drop channels. The graph must also keep two fixed properties: the sink
 node is named `omarchy_speaker_tuning` (the install checks for that exact name,
 so renaming it silently fails verification), and its output stream sets
 `node.dont-fallback` alongside `node.dont-move`, so WirePlumber cannot link it
