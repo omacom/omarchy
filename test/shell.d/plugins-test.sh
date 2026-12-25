@@ -212,3 +212,23 @@ if (publicManifestMatch) {
 
 assert(errors.length === 0, 'plugin manifests match shell registry contract', errors.join('\n'))
 JS
+
+run_node_test <<'JS'
+const load = requireFromRoot('shell/services/PluginLoad.js')
+
+const url = 'file:///home/user/.config/omarchy/plugins/example/Service.qml'
+let generations = {}
+const seen = []
+for (let attempt = 0; attempt < 2; attempt++) {
+  generations = load.nextServiceGeneration(generations, 'example.service')
+  seen.push(load.componentUrl(url, generations['example.service']))
+}
+assert(seen[0] !== url, 'a service load does not reuse the plain entry URL')
+assert(seen[0] !== seen[1], 'a service that failed to load is retried with a different URL')
+assertEqual(
+  load.nextServiceGeneration(generations, 'other.service')['example.service'],
+  generations['example.service'],
+  'another plugin does not reset this service load count'
+)
+
+JS
