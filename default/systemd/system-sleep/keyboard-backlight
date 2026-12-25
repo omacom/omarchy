@@ -1,20 +1,39 @@
 #!/bin/bash
 
-# Turn off keyboard backlight before hibernate to prevent hang on power-off.
-# The ASUS keyboard controller can block S4 shutdown if LEDs are active.
+# Blank ASUS keyboards for hibernate to avoid an S4 hang. On applespi
+# MacBooks, blank the keyboard for suspend too because the driver leaves it on.
 
+leds_dir=/sys/class/leds
+# /run is in RAM, so it is part of the hibernation image and survives resume.
+state_dir=/run/omarchy-kbd-backlight
 sleep_action=${SYSTEMD_SLEEP_ACTION:-$2}
+umask 077
 
-if [[ $1 == "pre" && $sleep_action == "hibernate" ]]; then
-  device=""
-  for candidate in /sys/class/leds/*kbd_backlight*; do
-    if [[ -e "$candidate" ]]; then
-      device="$(basename "$candidate")"
-      break
+if [[ $1 == "pre" ]]; then
+  for led in "$leds_dir"/asus*kbd_backlight* "$leds_dir/spi::kbd_backlight"; do
+    [[ -f $led/brightness ]] || continue
+    if [[ ${led##*/} != "spi::kbd_backlight" && $sleep_action != "hibernate" ]]; then
+      continue
     fi
+    saved="$state_dir/${led##*/}"
+    if [[ ! -s $saved ]] && ! { mkdir -p "$state_dir" && cat "$led/brightness" >"$saved" && [[ -s $saved ]]; }; then
+      rm -f "$saved"
+      echo "keyboard-backlight: could not save ${led##*/} brightness" >&2
+      [[ ${led##*/} != "spi::kbd_backlight" ]] || continue
+    fi
+    # ASUS must still blank on a failed save to avoid an S4 hang.
+    echo 0 >"$led/brightness"
   done
-
-  if [[ -n "$device" ]]; then
-    brightnessctl -d "$device" set 0 >/dev/null 2>&1
-  fi
+elif [[ $1 == "post" && -d $state_dir ]]; then
+  for saved in "$state_dir"/*; do
+    [[ -f $saved ]] || continue
+    led="$leds_dir/${saved##*/}"
+    if [[ -s $saved && -f $led/brightness ]]; then
+      cat "$saved" >"$led/brightness"
+    fi
+    rm -f "$saved"
+  done
+  rmdir "$state_dir" 2>/dev/null
 fi
+
+exit 0
