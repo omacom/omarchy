@@ -294,6 +294,24 @@ const makeScope = () => {
   s.beginFlow()
   assertEqual(s.cancelRevealed, false, 'preempting an active drive prompt with polkit resets cancelRevealed')
 }
+{
+  // Long commands in the justification chip clamp to a readable column rather
+  // than stretching across the display, while narrower displays still bound it.
+  const widthBody = agentSource.match(/\bwidth:\s*\{\s*\n(\s*var labelWidth\s*=[\s\S]*?)\n      \}/)[1]
+  const chipWidth = (labelWidth, programWidth, panelWidth, labelProgram = 'cmd') => vm.runInContext(
+    `(function() {\n${widthBody}\n})()`,
+    vm.createContext({
+      labelMetrics: { advanceWidth: labelWidth, boundingRect: { width: labelWidth } },
+      programMetrics: { advanceWidth: programWidth, boundingRect: { width: programWidth } },
+      root: { labelProgram },
+      panel: { width: panelWidth },
+      Style: { space: n => n, gapsOut: 16 },
+    })
+  )
+  assertEqual(chipWidth(120, 1600, 3840), 480, 'long command width is capped on wide displays so lines wrap instead of spanning the screen')
+  assertEqual(chipWidth(120, 180, 3840), 204, 'short commands shrink-wrap to their natural width')
+  assertEqual(chipWidth(120, 1600, 400), 368, 'narrow displays bound the chip inside panel gaps')
+}
 JS
 
 # requester.py finds the agent a pkexec prompt comes from in OMARCHY_PROC_ROOT:

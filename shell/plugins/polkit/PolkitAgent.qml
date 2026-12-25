@@ -455,6 +455,8 @@ Item {
       radius: root.cornerRadius
       anchors.centerIn: parent
       anchors.horizontalCenterOffset: root.shakeOffset
+      // Make room above the card when the justification would otherwise leave the screen.
+      anchors.verticalCenterOffset: Math.max(0, justificationChip.height + justificationChip.anchors.bottomMargin - (parent.height - height) / 2)
       color: root.background
       borderSpec: root.borderSpec
       padding: root.contentMargin
@@ -592,6 +594,7 @@ Item {
     }
 
     Rectangle {
+      id: justificationChip
       // Waits for the agent with the mark when its line names it, unless a
       // label is already known.
       visible: !root.requesterPending || PolkitModel.singleLine(root.currentLabel) !== ""
@@ -600,7 +603,8 @@ Item {
         var labelWidth = Math.max(labelMetrics.advanceWidth, labelMetrics.boundingRect.width)
         var programWidth = root.labelProgram !== "" ? Math.max(programMetrics.advanceWidth, programMetrics.boundingRect.width) : 0
         var naturalWidth = Math.ceil(Math.max(labelWidth, programWidth)) + Style.space(24)
-        return panel.width > 0 ? Math.min(naturalWidth, Math.max(0, panel.width - Style.gapsOut * 2)) : naturalWidth
+        var maxWidth = panel.width > 0 ? Math.min(Style.space(480), Math.max(0, panel.width - Style.gapsOut * 2)) : Style.space(480)
+        return Math.min(naturalWidth, maxWidth)
       }
       height: Math.max(Style.space(28), justificationLines.implicitHeight + Style.space(root.labelProgram !== "" ? 16 : 10))
       anchors.horizontalCenter: card.horizontalCenter
@@ -626,20 +630,22 @@ Item {
           id: justificationText
           textFormat: Text.PlainText
           width: parent.width
-          maximumLineCount: 1
+          wrapMode: Text.Wrap
+          maximumLineCount: 4
           text: root.authorizationLabel(root.currentMessage)
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: root.labelProgram !== "" ? Style.font.body : Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
-          elide: root.labelProgram !== "" ? Text.ElideRight : Text.ElideMiddle
+          elide: Text.ElideRight
         }
 
         Text {
           id: programText
           textFormat: Text.PlainText
           width: parent.width
-          maximumLineCount: 1
+          wrapMode: Text.Wrap
+          maximumLineCount: 4
           visible: text !== ""
           text: root.labelProgram
           color: root.foreground
@@ -647,7 +653,7 @@ Item {
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           horizontalAlignment: Text.AlignHCenter
-          elide: Text.ElideMiddle
+          elide: Text.ElideRight
         }
       }
     }
