@@ -245,12 +245,10 @@ download_url() {
 
     # Square, center-cropped thumbnail so the notification preview isn't stretched.
     # From a tenth into the video, since many fade in from black.
-    local preview seconds
+    local preview tenth
     preview="$(mktemp --suffix=.jpg)"
-    seconds=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null) || seconds=""
-    seconds=${seconds%.*}
-    [[ $seconds =~ ^[0-9]{1,9}$ ]] || seconds=0
-    ffmpeg -y -ss "$((10#$seconds * 100))ms" -i "$filepath" -vframes 1 \
+    tenth=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
+    ffmpeg -y -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
       -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
       "$preview" -loglevel quiet 2>/dev/null || true
 
