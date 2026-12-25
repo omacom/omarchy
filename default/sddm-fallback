@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# Use the same password layout order as the boot splash and greetd.
+defaults=/usr/share/omarchy/default
+while IFS='=' read -r key value; do
+  case $key in
+    XKBLAYOUT | XKBVARIANT) export "OMARCHY_SPLASH_$key=$value" ;;
+  esac
+done < <("$defaults/splash/layouts" /etc/vconsole.conf)
+
+exec start-hyprland -- --config "$defaults/sddm-fallback.lua"
