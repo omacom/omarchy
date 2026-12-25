@@ -1,0 +1,5 @@
+# Allow the active local desktop session to access the Qualcomm Hexagon CDSP
+# (NPU) and system DMA heap used by FastRPC / rpcmem (e.g. llama.cpp ggml-hexagon).
+# Keep fastrpc-*-secure and CMA heaps root-only.
+KERNEL=="fastrpc-cdsp", TAG+="uaccess"
+SUBSYSTEM=="dma_heap", KERNEL=="system", TAG+="uaccess"
