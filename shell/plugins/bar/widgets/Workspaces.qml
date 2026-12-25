@@ -99,6 +99,22 @@ BarWidget {
     return ids.concat(guests)
   }
 
+  // This monitor's named workspaces, such as `name:music`, sorted by name.
+  // They have no positive id, so they can't be listed by id like the others.
+  function namedWorkspaces() {
+    var named = []
+    var values = Hyprland.workspaces.values
+
+    for (var i = 0; i < values.length; i++) {
+      var workspace = values[i]
+      if (workspace.id > 0 || workspace.name.startsWith("special:")) continue
+      if (workspace.monitor && workspace.monitor.name === root.monitorName) named.push(workspace)
+    }
+
+    named.sort(function(left, right) { return left.name.localeCompare(right.name) })
+    return named
+  }
+
   function dispatch(expression) {
     Hyprland.dispatch(expression)
   }
@@ -109,6 +125,11 @@ BarWidget {
     } else {
       root.dispatch("hl.dsp.focus({ workspace = \"" + id + "\" })")
     }
+  }
+
+  // A name can hold quotes or backslashes, which JSON escapes the way Lua reads them.
+  function focusNamed(workspace) {
+    root.dispatch("hl.dsp.focus({ workspace = " + JSON.stringify("name:" + workspace.name) + " })")
   }
 
   // A wheel notch moves one entry along the row, and a touchpad adds up its
@@ -122,11 +143,15 @@ BarWidget {
 
     // Holds at either end rather than wrapping, so a touchpad swipe that runs
     // long stops on the last workspace.
-    var ids = root.workspaceIds()
-    var index = ids.indexOf(root.activeWorkspaceId())
+    // Numbered workspaces are listed by id, named ones as themselves.
+    var entries = root.workspaceIds().concat(root.namedWorkspaces())
+    var active = root.monitor ? root.monitor.activeWorkspace : null
+    var index = entries.indexOf(active && active.id > 0 ? active.id : active)
     if (index === -1) return
-    var target = ids[Util.clamp(index - wheel.steps, 0, ids.length - 1)]
-    if (target !== ids[index]) root.focusWorkspace(target)
+    var target = entries[Util.clamp(index - wheel.steps, 0, entries.length - 1)]
+    if (target === entries[index]) return
+    if (typeof target === "number") root.focusWorkspace(target)
+    else root.focusNamed(target)
   }
 
   // The workspace each monitor shows carries its layout: a square tiles, a
@@ -248,7 +273,7 @@ BarWidget {
     id: grid
     anchors.fill: parent
     anchors.rightMargin: root.trailingGap
-    columns: root.vertical ? 1 : root.workspaceIds().length
+    columns: root.vertical ? 1 : -1
     columnSpacing: root.vertical ? 0 : Style.space(1)
     rowSpacing: root.vertical ? Style.space(2) : 0
 
@@ -280,6 +305,37 @@ BarWidget {
           if (shown) root.cycleLayout()
           else root.focusWorkspace(modelData)
         }
+        onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
+      }
+    }
+
+    // A click only focuses, as the layout commands only take numbered workspaces.
+    Repeater {
+      model: root.namedWorkspaces()
+
+      WidgetButton {
+        required property var modelData
+        required property int index
+
+        readonly property bool occupied: modelData.toplevels.values.length > 0
+        readonly property bool shown: root.monitor !== null && root.monitor.activeWorkspace === modelData
+
+        Layout.leftMargin: index === 0 && !root.vertical ? Style.space(6) : 0
+        Layout.topMargin: index === 0 && root.vertical ? Style.space(6) : 0
+
+        bar: root.bar
+        text: shown ? root.modeGlyph(modelData.lastIpcObject ? modelData.lastIpcObject.tiledLayout : "") : modelData.name
+        opacity: occupied || shown ? 1 : 0.5
+        horizontalMargin: 6
+        verticalPadding: 6
+        // As big as a number, or longer for a longer name, which turns sideways
+        // when it doesn't fit across a vertical bar.
+        readonly property real length: labelWidth + scaledHorizontalMargin * 2
+        readonly property bool sideways: root.vertical && length > root.barSize
+        textRotation: sideways ? 90 : 0
+        fixedWidth: root.vertical ? root.barSize : Math.max(Style.space(20), length)
+        fixedHeight: sideways ? length : root.barSize
+        onPressed: function() { root.focusNamed(modelData) }
         onWheelMoved: function(delta) { root.scrollWorkspaces(delta) }
       }
     }
