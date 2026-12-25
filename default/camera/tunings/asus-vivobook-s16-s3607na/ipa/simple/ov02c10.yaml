@@ -1,0 +1,16 @@
+# OV02C10 on the S3607NA. Keep the ASUS black level and automatic white
+# balance. Use a neutral colour matrix before the relay applies its tint.
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4108
+  - Awb:
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [ 1, 0, 0, 0, 1, 0, 0, 0, 1 ]
+  - Adjust:
+  - Agc:
+...

@@ -113,6 +113,21 @@ bash -n "$ROOT/migrations/1795705800.sh" || fail "camera-tuning migration has va
 python3 -m py_compile "$ROOT/bin/omarchy-camera" || fail "omarchy-camera has valid syntax"
 python3 -m py_compile "$ROOT/bin/omarchy-camera-relay-daemon" || fail "omarchy-camera-relay-daemon has valid syntax"
 
+# A model match alone would enable the relay on a tree without a privacy LED.
+s16=asus-vivobook-s16-s3607na
+mkdir -p "$work/omarchy/default/camera/tunings/$s16" "$work/dt/camera36"
+sed "s|^camera_dt_node=.*|camera_dt_node=$work/dt/camera36|" \
+  "$ROOT/default/camera/tunings/$s16/tuning.conf" >"$work/omarchy/default/camera/tunings/$s16/tuning.conf"
+touch "$work/dt/camera36/rotation"
+! MOCK_DT_MATCH=asus,vivobook-s16-s3607na run_tuning match >/dev/null || fail "S16 skips a sensor without a privacy LED"
+rm "$work/dt/camera36/rotation"
+touch "$work/dt/camera36/leds"
+! MOCK_DT_MATCH=asus,vivobook-s16-s3607na run_tuning match >/dev/null || fail "S16 skips a sensor without mount rotation"
+touch "$work/dt/camera36/rotation"
+matched="$(MOCK_DT_MATCH=asus,vivobook-s16-s3607na run_tuning match)"
+[[ $matched == */$s16 ]] || fail "S16 matches the corrected camera tree"
+! MOCK_DT_MATCH=asus,vivobook-s16-s3607qa run_tuning match >/dev/null || fail "S16 X1 skips the X2 camera"
+
 # 2. Non-matching laptop is a clean no-op
 ! MOCK_DT_MATCH="other,board" run_tuning match >/dev/null || fail "match fails on unrelated boards"
 out="$(MOCK_DT_MATCH="other,board" run_tuning on)"
