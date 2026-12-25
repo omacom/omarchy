@@ -87,9 +87,11 @@ KNOWN_LOCAL_PROVIDERS = {
 # those rows are left out: Ollama's cloud-tagged models (cloud_model) and
 # opencode's Antigravity plugin (antigravity_row).
 CLAIMED_PROVIDERS = {
+  "amazon-bedrock", "bedrock",  # bedrock
   "anthropic",  # claude
   "deepseek",  # deepseek
   "devin",  # devin
+  "experiential",  # experiential
   "fireworks", "fireworks-ai",  # fireworks, which counts the whole account
   "kimi-coding", "kimi-code", "kimi-code-plan-global", "kimi-code-plan-cn",  # kimi
   "moonshotai", "moonshotai-cn", "moonshot",  # kimi

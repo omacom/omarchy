@@ -76,18 +76,26 @@ export OMARCHY_AGENT_USAGE_REFRESH_AT=${EPOCHREALTIME/,/.}
 # every core for the whole scan, so they take turns, two at a time.
 max_jobs=2
 
+# Collectors ship with the package. ~/.local/bin may also hold one for an agent
+# the package doesn't ship yet (an enhancement being tried before it lands); a
+# packaged collector wins a shared id, so a local copy never shadows it.
+declare -A collected
 pids=()
-for collector in "$OMARCHY_PATH"/bin/omarchy-agent-usage-*; do
-  [[ -x $collector ]] || continue
-  agent="${collector##*/omarchy-agent-usage-}"
-  [[ $agent == "update" ]] && continue
-  wanted "$agent" || continue
-  # wait -n only frees a slot; each status is read from its own pid below.
-  while (( $(jobs -pr | wc -l) >= max_jobs )); do
-    wait -n
+for dir in "$OMARCHY_PATH/bin" "$HOME/.local/bin"; do
+  for collector in "$dir"/omarchy-agent-usage-*; do
+    [[ -x $collector ]] || continue
+    agent="${collector##*/omarchy-agent-usage-}"
+    [[ $agent == "update" ]] && continue
+    [[ -n ${collected[$agent]:-} ]] && continue
+    collected[$agent]=1
+    wanted "$agent" || continue
+    # wait -n only frees a slot; each status is read from its own pid below.
+    while (( $(jobs -pr | wc -l) >= max_jobs )); do
+      wait -n
+    done
+    collect "$collector" "$agent" &
+    pids+=($!)
   done
-  collect "$collector" "$agent" &
-  pids+=($!)
 done
 
 status=0
