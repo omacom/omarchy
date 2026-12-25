@@ -1,0 +1,11 @@
+[Unit]
+Description=Lift the boot-time power limit on AC on the Lenovo Yoga Pro 9 15N1X11
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 20
+ExecStart=/usr/bin/omarchy-apply-yoga-pro9-n1x-power
+
+[Install]
+WantedBy=multi-user.target

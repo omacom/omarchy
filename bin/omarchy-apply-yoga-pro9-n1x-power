@@ -1,0 +1,55 @@
+#!/bin/bash
+
+# omarchy:summary=Lift the boot-time power limit on AC on the Lenovo Yoga Pro 9 15N1X11
+# omarchy:hidden=true
+
+# Booted with the charger plugged in, the Yoga Pro 9 15N1X11 (83SR, NVIDIA RTX
+# Spark N1X) firmware keeps the SoC on a low power budget until the USB-C
+# contract is negotiated again (see
+# install/hardware/lenovo/fix-yoga-pro9-n1x-power.sh). This sends a UCSI
+# CONNECTOR_RESET to each connector a charger is on, which renegotiates the
+# contract the way a replug does, without touching the cable. On battery it
+# does nothing.
+
+set -euo pipefail
+
+if (( $# > 0 )); then
+  echo "Usage: $(basename "$0")" >&2
+  exit 2
+fi
+
+ucsi_root=${OMARCHY_YOGA_PRO9_N1X_UCSI_DIR:-/sys/kernel/debug/usb/ucsi}
+power_supply_dir=${OMARCHY_YOGA_PRO9_N1X_POWER_SUPPLY_DIR:-/sys/class/power_supply}
+wait_seconds=${OMARCHY_YOGA_PRO9_N1X_WAIT_SECONDS:-30}
+
+shopt -s nullglob
+
+# Power supplies can register after the controller's debugfs command file.
+for (( i = 0; i <= wait_seconds; i++ )); do
+  found=0
+  failed=0
+  for command in "$ucsi_root"/*/command; do
+    controller=${command%/command}
+    prefix=ucsi-source-psy-${controller##*/}
+
+    # The kernel appends the connector number to the controller's device name.
+    for psy in "$power_supply_dir"/"$prefix"*; do
+      connector=${psy##*/"$prefix"}
+      [[ $connector =~ ^[1-9][0-9]*$ && -r $psy/online ]] || continue
+      found=1
+      [[ $(<"$psy/online") == "1" ]] || continue
+
+      # CONNECTOR_RESET (0x03), connector number in bits 16-22, reset type in bit 23.
+      if printf '0x%x\n' $((0x03 | connector << 16 | 1 << 23)) >"$command"; then
+        echo "Requested a USB-C reset on ${controller##*/} connector $connector"
+      else
+        failed=1
+      fi
+    done
+  done
+
+  (( found )) && exit "$failed"
+  (( i < wait_seconds )) && sleep 1
+done
+
+echo "No UCSI controller with registered power supplies; leaving the power budget as it is" >&2
