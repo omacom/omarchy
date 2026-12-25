@@ -217,4 +217,15 @@ check("every account is probed as itself, from a scratch HOME with the keyring o
 check("probing never changes the account's own sign-in",
       json.loads((work / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").read_text())["token"]["access_token"] == "token-work")
 check("no HTTP request of the collector's own", http.requests == [])
+
+empty_usage = json.dumps({"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": []}}})
+machine(agy_script=f"#!/bin/bash\nprintf '%s\\n' '{empty_usage}'\n")
+(home() / "keyring.json").unlink()
+write_json(home() / "keyring-antigravity-unified.json", {
+  "auth_method": "gcp", "id_token_email": "me@example.com", "unified": True,
+  "token": {"access_token": "token-gcp", "refresh_token": "refresh-gcp", "expiry": iso_in(3600)},
+})
+record, http = agy({})
+expect("a GCP sign-in with no tier or quota groups still has a Cloud label",
+       (record["ready"], record["tierLabel"], record["limits"]), (True, "Cloud", []), record)
 PY
