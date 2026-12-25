@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether pam_gnome_keyring should be armed for a user's login keyring
+# omarchy:args=[USER]
+
+user="${1:-${PAM_USER:-}}"
+if [[ -z $user ]]; then
+  exit 1
+fi
+
+home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+if [[ -z $home ]]; then
+  exit 1
+fi
+
+keyrings_dir="$home/.local/share/keyrings"
+login_keyring="$keyrings_dir/login.keyring"
+
+# Do not arm pam_gnome_keyring if login.keyring is missing or empty.
+if [[ ! -s $login_keyring ]]; then
+  exit 1
+fi
+
+# Omarchy's passwordless Default_keyring as the default means a login.keyring
+# beside it is a stray one, so don't arm it and trigger an unlock loop. A user's
+# own default keyring keeps login.keyring working, as it unlocks the others.
+default_file="$keyrings_dir/default"
+if [[ -f $default_file ]]; then
+  default_keyring=$(tr -d '[:space:]' <"$default_file")
+  if [[ $default_keyring == "Default_keyring" ]]; then
+    exit 1
+  fi
+fi
+
+exit 0
