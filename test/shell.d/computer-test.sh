@@ -1811,7 +1811,7 @@ fi
 if ! command -v dbus-run-session >/dev/null; then
   skip "the agent's desktop keeps its settings apart from the person's"
 else
-  if ! output=$(env -u DCONF_PROFILE -u GSETTINGS_BACKEND XDG_CONFIG_HOME="$TMP_ROOT/config" XDG_RUNTIME_DIR="$TMP_ROOT" \
+  if ! output=$(env -u DCONF_PROFILE -u GSETTINGS_BACKEND GIO_USE_VFS=local XDG_CONFIG_HOME="$TMP_ROOT/config" XDG_RUNTIME_DIR="$TMP_ROOT" \
     PYTHONPATH="$ROOT/default/computer" timeout 60 /usr/bin/python3 - 2>&1 <<'PY'
 import os, subprocess
 from pathlib import Path
