@@ -123,6 +123,15 @@ def set_on_battery(value):
   return changed_at
 
 
+def set_device_props(**updates):
+  changed = {}
+  for name, value in updates.items():
+    props[name] = value
+    changed[name] = value
+  bus.emit_signal(None, BATTERY, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                  GLib.Variant("(sa{sv}as)", (DEVICE, changed, [])))
+
+
 def wait_until(predicate, timeout_ms):
   deadline = GLib.get_monotonic_time() + timeout_ms * 1000
 
@@ -214,6 +223,22 @@ ShellRoot {
         if cycle == 0:
           set_on_battery(False)
           assert wait_until(lambda: logged("fixture on battery false"), 1000), "service did not see the reconnect"
+
+      set_on_battery(False)
+      assert wait_until(lambda: logged("fixture on battery false") >= 3, 1000), "service did not see the reconnect"
+      set_device_props(Percentage=GLib.Variant("d", 99.57), State=GLib.Variant("u", 1))
+      assert wait_until(lambda: logged("fixture percentage 100"), 2000), \
+        "service did not observe rounded 100% while charging"
+      marker.write_text("1\n")
+      assert wait_until(lambda: logged("fixture pending true") >= 3, 2000), \
+        "service did not observe the charging top-up"
+      set_device_props(Percentage=GLib.Variant("d", 99.6), State=GLib.Variant("u", 1))
+      assert not wait_until(lambda: len(restorations) > 2 or not marker.exists(), 300), \
+        "top-up ended while still charging below unrounded 100%"
+      set_device_props(State=GLib.Variant("u", 4))
+      assert wait_until(lambda: len(restorations) > 2 and not marker.exists(), 2000), \
+        "stopping charge at rounded 100% did not restore the limit and clear the request"
+      print("charging at 99.57%-99.6% kept top-up active; FullyCharged restored once")
     except Exception:
       print(log_path.read_text(errors="replace")[-5000:], file=sys.stderr)
       raise

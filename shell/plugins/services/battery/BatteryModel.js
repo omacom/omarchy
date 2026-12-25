@@ -37,11 +37,15 @@ function profileAfterRead(current, replyText, signalsAtStart, signalsNow) {
 }
 
 // Re-arm at 100% while plugged in. The service separately debounces unplug.
-function shouldRearmChargeLimit(topUpOnce, device, onBattery) {
-  if (!topUpOnce || onBattery) return false
-  // UPower can report FullyCharged while the limit is holding the battery below full.
-  var level = batteryPercentage(device)
-  return Number.isFinite(level) && level >= 100
+function shouldRearmChargeLimit(topUpOnce, device, onBattery, chargingState) {
+  if (!topUpOnce || onBattery || !device || !device.isPresent) return false
+  var raw = Number(device.percentage)
+  if (!Number.isFinite(raw)) return false
+  // Wait for unrounded 100% while actively charging so batteries at 99.5%-99.9%
+  // keep drawing current; once charging stops, accept rounded 100% while still
+  // ignoring an early FullyCharged reading below full.
+  if (chargingState !== undefined && device.state === chargingState) return raw >= 1
+  return batteryPercentage(device) >= 100
 }
 
 // Usage history for the power panel: one tally per hour the shell saw, keyed
