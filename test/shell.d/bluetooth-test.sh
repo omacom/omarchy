@@ -312,6 +312,74 @@ def write_s(name, value):
     with open(os.path.join(state, name), "w", encoding="utf-8") as fh:
         fh.write(value + "\n")
 
+if len(args) == 2 and args[0] == "--agent":
+    cap = args[1]
+    if not sys.stdin.isatty():
+        print("expected interactive tty for --agent", file=sys.stderr)
+        raise SystemExit(1)
+    mode = os.environ.get("TEST_PAIR_MODE", "confirm")
+    print("[Speaker ABC]> Agent registered", flush=True)
+    waiting_cancel = False
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+            log.write(f"session({cap}): {line}\n")
+        parts = line.split()
+        verb, target = parts[0], (parts[1].upper() if len(parts) > 1 else "")
+        if verb == "quit":
+            raise SystemExit(0)
+        if verb == "cancel-pairing":
+            if waiting_cancel:
+                waiting_cancel = False
+                print("Failed to pair: org.bluez.Error.AuthenticationCanceled", flush=True)
+            continue
+        if verb == "pair" and target == "AA:BB:CC:DD:EE:03":
+            if mode == "fail":
+                print("Failed to pair: org.bluez.Error.AuthenticationFailed", flush=True)
+            elif mode == "confirm_overwrite":
+                sys.stdout.write("[agent] Confirm passkey 562302 (yes/no): \r\x1b[K\rFailed to pair: org.bluez.Error.AuthenticationCanceled\n")
+                sys.stdout.flush()
+            elif mode in ("pin_input", "passkey_input"):
+                prompt = "[agent] Enter PIN code: " if mode == "pin_input" else "[agent] Enter passkey (number in 0-999999): "
+                sys.stdout.write(prompt)
+                sys.stdout.flush()
+                answer = sys.stdin.readline().strip()
+                if answer:
+                    with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+                        log.write(f"session({cap}): prompt_reply={answer}\n")
+                raise SystemExit(0)
+            elif mode in ("passkey_jw", "passkey_mitm") and cap == "DisplayYesNo":
+                waiting_cancel = True
+                print("[agent] Passkey: 654321", flush=True)
+            elif mode == "passkey_mitm" and cap == "NoInputNoOutput":
+                print("Failed to pair: org.bluez.Error.AuthenticationFailed", flush=True)
+            elif mode == "passkey_jw" and cap == "NoInputNoOutput":
+                write_s("speaker_paired", "yes")
+                print("Pairing successful", flush=True)
+            else:
+                sys.stdout.write("[agent] Confirm passkey 562302 (yes/no): ")
+                sys.stdout.flush()
+                answer = sys.stdin.readline().strip()
+                with open(os.path.join(state, "bt.log"), "a", encoding="utf-8") as log:
+                    log.write(f"session({cap}): confirm={answer}\n")
+                if answer == "yes":
+                    write_s("speaker_paired", "yes")
+                    print("Pairing successful", flush=True)
+                else:
+                    print("Failed to pair: org.bluez.Error.AuthenticationRejected", flush=True)
+        elif verb == "trust" and target == "AA:BB:CC:DD:EE:03":
+            if os.environ.get("TEST_FAIL_TRUST") == "1":
+                print("Failed to set trust: org.bluez.Error.Failed", flush=True)
+            else:
+                write_s("speaker_trusted", "yes")
+                print(f"Changing {target} trust succeeded", flush=True)
+        elif verb == "connect" and target == "AA:BB:CC:DD:EE:03":
+            write_s("speaker_connected", "yes")
+            print("Connection successful", flush=True)
+    raise SystemExit(0)
+
 cmd = []
 i = 0
 while i < len(args):
@@ -558,6 +626,65 @@ for blank in "" "   "; do
 done
 pass "bluetooth CLI rejects blank device names before matching"
 
+: >"$BT_STATE_DIR/bt.log"
+status=0
+TEST_PAIR_MODE=fail bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "pair should fail when BlueZ rejects pairing" "got $status"
+[[ $(cat "$BT_STATE_DIR/speaker_trusted") == "no" ]] || fail "failed pair must not trust device"
+! grep -q "connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "failed pair must not connect device" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair does not trust or connect when pairing fails"
+
+: >"$BT_STATE_DIR/bt.log"
+status=0
+TEST_PAIR_MODE=confirm_overwrite bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "overwritten confirm prompt should surface pair failure" "got $status"
+! grep -q "session(DisplayYesNo): yes" "$BT_STATE_DIR/bt.log" || fail "erased confirm prompt must not trigger yes" "$(cat "$BT_STATE_DIR/bt.log")"
+for input_mode in pin_input passkey_input; do
+  : >"$BT_STATE_DIR/bt.log"
+  status=0
+  TEST_PAIR_MODE="$input_mode" bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+  (( status == 1 )) || fail "$input_mode should fail cleanly" "got $status"
+  ! grep -q "prompt_reply=" "$BT_STATE_DIR/bt.log" || fail "$input_mode must close without sending quit into prompt" "$(cat "$BT_STATE_DIR/bt.log")"
+done
+pass "bluetooth CLI pair honors readline overwrites and aborts PIN/passkey input prompts cleanly"
+
+: >"$BT_STATE_DIR/bt.log"
+status=0
+TEST_PAIR_MODE=passkey_mitm bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "non-interactive MITM passkey keyboard should fail fast" "got $status"
+grep -qx "session(DisplayYesNo): cancel-pairing AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "non-interactive passkey cancels DisplayYesNo attempt" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "bluetoothctl --agent NoInputNoOutput" "$BT_STATE_DIR/bt.log" || fail "non-interactive passkey retries once with NoInputNoOutput" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair cancels non-interactive passkey pairing and fails fast for MITM devices"
+
+: >"$BT_STATE_DIR/bt.log"
+out=$(TEST_PAIR_MODE=passkey_jw bt_cli pair "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -qx "bluetoothctl --agent NoInputNoOutput" "$BT_STATE_DIR/bt.log" || fail "Just Works fallback uses NoInputNoOutput" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair falls back to NoInputNoOutput for non-interactive Just Works keyboards"
+
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
+: >"$BT_STATE_DIR/bt.log"
+out=$(bt_cli pair "JBL Go 3" --json)
+python3 - "$out" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+assert d["paired"] is True and d["trusted"] is True and d["connected"] is True, d
+PY
+grep -qx "bluetoothctl --agent DisplayYesNo" "$BT_STATE_DIR/bt.log" || fail "fresh pair uses interactive DisplayYesNo agent" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "session(DisplayYesNo): confirm=yes" "$BT_STATE_DIR/bt.log" || fail "fresh pair confirms SSP passkey prompt" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "session(DisplayYesNo): trust AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "fresh pair trusts in the same session" "$(cat "$BT_STATE_DIR/bt.log")"
+grep -qx "session(DisplayYesNo): connect AA:BB:CC:DD:EE:03" "$BT_STATE_DIR/bt.log" || fail "fresh pair connects in the same session" "$(cat "$BT_STATE_DIR/bt.log")"
+pass "bluetooth CLI pair uses an interactive DisplayYesNo session for pair, trust, and connect"
+
+printf 'no\n' >"$BT_STATE_DIR/speaker_paired"
+printf 'no\n' >"$BT_STATE_DIR/speaker_trusted"
+printf 'no\n' >"$BT_STATE_DIR/speaker_connected"
 status=0
 TEST_FAIL_TRUST=1 bt_cli pair "JBL Go 3" >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "pair should fail when trust fails" "got $status"
