@@ -1,0 +1,194 @@
+#!/bin/bash
+
+# omarchy:group=system
+# omarchy:name=reboot-to
+# omarchy:summary=Reboot once into another OS or UEFI boot entry
+# omarchy:subcommand=list — List available one-shot reboot targets
+# omarchy:subcommand=has-targets — Exit 0 when at least one alternate boot target exists
+# omarchy:subcommand=<target> — Reboot once into a UEFI BootNum, matching label, or macos
+# omarchy:examples=omarchy system reboot-to list | omarchy system reboot-to windows | omarchy system reboot-to 0001
+
+set -euo pipefail
+
+EFIVARS_DIR=${OMARCHY_EFIVARS_DIR:-/sys/firmware/efi/efivars}
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy-system-reboot-to <list | has-targets | target>
+
+Reboot once into another OS or UEFI boot entry without changing the default
+boot order. On UEFI systems this sets BootNext via efibootmgr; on Apple
+Silicon Macs it selects macOS for the next boot via asahi-bless.
+EOF
+}
+
+list_uefi_targets() {
+  local mode=$1
+
+  [[ -d $EFIVARS_DIR ]] || return 0
+  omarchy-cmd-present efibootmgr || return 0
+
+  python3 - "$EFIVARS_DIR" "$mode" <<'PY'
+import glob
+import os
+import re
+import struct
+import sys
+
+base, mode = sys.argv[1], sys.argv[2]
+guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+generic_rx = re.compile(
+    r"^efi\s+(pxe|usb|dvd|cdrom|network|hard\s+drive|internal\s+shell|floppy|optical)\b",
+    re.I,
+)
+
+def read_var(name):
+    path = os.path.join(base, f"{name}-{guid}")
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+current = ""
+raw_cur = read_var("BootCurrent")
+if len(raw_cur) >= 6:
+    current = f"{struct.unpack('<H', raw_cur[4:6])[0]:04X}"
+
+order = []
+raw_order = read_var("BootOrder")
+if len(raw_order) >= 6:
+    payload = raw_order[4:]
+    count = len(payload) // 2
+    order = [f"{n:04X}" for n in struct.unpack(f"<{count}H", payload[: count * 2])]
+
+entries = {}
+for path in sorted(glob.glob(os.path.join(base, f"Boot[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]-{guid}"))):
+    num = os.path.basename(path)[4:8].upper()
+    if num == current:
+        continue
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        continue
+    if len(data) < 12:
+        continue
+    # EFI_LOAD_OPTION: 4-byte efivar attrs + 4-byte load option attrs + 2-byte path len + UTF-16LE label
+    load_attrs = struct.unpack("<I", data[4:8])[0]
+    if (load_attrs & 1) == 0:
+        continue
+    raw_label = data[10:]
+    end = 0
+    while end + 1 < len(raw_label) and (raw_label[end] != 0 or raw_label[end + 1] != 0):
+        end += 2
+    label = raw_label[:end].decode("utf-16le", errors="ignore").replace("\t", " ").replace("\n", " ").strip()
+    if not label or generic_rx.match(label):
+        continue
+    entries[num] = label
+
+ordered_nums = [n for n in order if n in entries]
+ordered_nums.extend(n for n in entries if n not in ordered_nums)
+
+if mode == "has-targets":
+    sys.exit(0 if ordered_nums else 1)
+
+for num in ordered_nums:
+    print(f"{entries[num]}\t{num}\t\tBoot{num}")
+PY
+}
+
+list_targets() {
+  if omarchy-hw-aarch64-apple; then
+    if omarchy-cmd-present asahi-bless; then
+      printf 'macOS\tmacos\t\tapple\n'
+    fi
+  else
+    list_uefi_targets list
+  fi
+}
+
+has_targets() {
+  if omarchy-hw-aarch64-apple; then
+    omarchy-cmd-present asahi-bless
+  else
+    [[ -d $EFIVARS_DIR ]] && omarchy-cmd-present efibootmgr && list_uefi_targets has-targets
+  fi
+}
+
+reboot_macos() {
+  omarchy-hw-aarch64-apple || {
+    echo "Error: macOS one-shot reboot is only supported on Apple Silicon." >&2
+    exit 1
+  }
+  omarchy-cmd-present asahi-bless || {
+    echo "Error: asahi-bless is not installed." >&2
+    exit 1
+  }
+
+  local asahi_bin
+  asahi_bin=$(command -v asahi-bless)
+  local cmd=("$asahi_bin" --next --set-boot-macos --yes)
+  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into macOS once" 2>/dev/null || true
+  omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
+}
+
+reboot_uefi() {
+  local target=$1
+  local target_lower=${target,,}
+  local matched_num="" matched_label=""
+  local label num _cur _hint
+
+  while IFS=$'\t' read -r label num _cur _hint; do
+    [[ -n $num ]] || continue
+    if [[ ${num,,} == "$target_lower" || ${label,,} == *"$target_lower"* ]]; then
+      matched_num=$num
+      matched_label=$label
+      break
+    fi
+  done < <(list_uefi_targets list)
+
+  if [[ -z $matched_num ]]; then
+    echo "Error: No alternate UEFI boot entry matching '$target'." >&2
+    exit 1
+  fi
+
+  local efibootmgr_bin
+  efibootmgr_bin=$(command -v efibootmgr)
+  local cmd=("$efibootmgr_bin" --quiet --bootnext "$matched_num")
+  omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into ${matched_label} once" 2>/dev/null || true
+  omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
+}
+
+action=${1:-}
+if (( $# > 1 )); then
+  usage >&2
+  exit 2
+fi
+
+case $action in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "")
+    usage >&2
+    exit 2
+    ;;
+  list)
+    list_targets
+    ;;
+  has-targets)
+    has_targets
+    ;;
+  macos | macOS)
+    reboot_macos
+    ;;
+  *)
+    if omarchy-hw-aarch64-apple && [[ ${action,,} == *"macos"* ]]; then
+      reboot_macos
+    else
+      reboot_uefi "$action"
+    fi
+    ;;
+esac

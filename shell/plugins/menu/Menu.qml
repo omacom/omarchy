@@ -402,6 +402,24 @@ Item {
       volatile: true,
       actionFor: function(value) { return "omarchy-launch-floating-terminal-with-presentation omarchy-snapshot boot " + Util.shellQuote(value) }
     },
+    // One-shot reboot targets: other UEFI OS/bootloader entries (BootNext) or
+    // macOS on Apple Silicon (asahi-bless). Each pick sets the next boot only.
+    "reboot-targets": {
+      script: "omarchy-system-reboot-to list 2>/dev/null",
+      icon: "\udb81\udfc0",
+      volatile: true,
+      labelFor: function(rawLabel) {
+        return String(rawLabel || "").replace(/\s+Boot\s+Manager$/i, "")
+      },
+      iconFor: function(value, label) {
+        var lower = String(label || "").toLowerCase()
+        if (value === "macos" || lower.indexOf("macos") >= 0 || lower.indexOf("apple") >= 0) return "\uf179"
+        if (lower.indexOf("windows") >= 0) return "\udb80\udf72"
+        if (/(limine|grub|systemd|refind|omarchy|arch|linux|ubuntu|fedora|nixos|debian)/.test(lower)) return "\udb80\udf3d"
+        return "\udb81\udfc0"
+      },
+      actionFor: function(value) { return "omarchy-system-reboot-to " + Util.shellQuote(value) }
+    },
     // Rows carry a fourth field (the English name) so searching "danish"
     // finds the row labeled with its native name; mergeProviderRows turns
     // it into an alias.
@@ -509,7 +527,7 @@ Item {
         id: rowId,
         parent: menuId,
         kind: "action",
-        icon: (value === current) ? "✓" : (spec.icon || ""),
+        icon: (value === current) ? "✓" : (spec.iconFor ? spec.iconFor(value, rawLabel) : (spec.icon || "")),
         label: label,
         title: "",
         target: "",
