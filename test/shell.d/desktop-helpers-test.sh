@@ -102,6 +102,119 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# omarchy-font-size sets only terminal sizes, leaves font families alone, and
+# changes the primary Foot entry without touching fallback sizes.
+printf 'family = "Test"\nsize = 9\n' >"$tmp/dots/alacritty.toml"
+printf 'font-family = "Test"\nfont-size = 9\n' >"$tmp/dots/ghostty.conf"
+printf 'font=Test:size=9\n' >"$tmp/dots/foot.ini"
+printf 'font_family Test\nfont_size 9.0\n' >"$tmp/dots/kitty.conf"
+rm -f "$tmp/home/.config/kitty/kitty.conf"
+ln -s "$tmp/dots/kitty.conf" "$tmp/home/.config/kitty/kitty.conf"
+
+font_sizes() {
+  printf '%s|%s|%s|%s' \
+    "$(sed -n 's/^size = //p' "$tmp/dots/alacritty.toml")" \
+    "$(sed -n 's/^font-size = //p' "$tmp/dots/ghostty.conf")" \
+    "$(sed -n 's/^font_size //p' "$tmp/dots/kitty.conf" | tail -1)" \
+    "$(grep -oP '^font=[^,]*:size=\K[0-9.]+' "$tmp/dots/foot.ini")"
+}
+
+run_font_size() {
+  HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
+    PATH="$tmp/bin:$ROOT/bin:$PATH" omarchy font size "$@"
+}
+
+[[ $(run_font_size) == "9" ]] || fail "omarchy font size reports the stock terminal size" "$(run_font_size)"
+pass "omarchy font size reports the stock terminal size"
+
+run_font_size 12
+[[ $(font_sizes) == "12|12|12.0|12" ]] || fail "omarchy font size sets every terminal" "$(font_sizes)"
+[[ $(run_font_size) == "12" ]] || fail "omarchy font size reads back the new size"
+grep -Fxq 'font-family = "Test"' "$tmp/dots/ghostty.conf" || fail "omarchy font size leaves the Ghostty family alone"
+grep -Fxq 'font=Test:size=12' "$tmp/dots/foot.ini" || fail "omarchy font size leaves the Foot family alone"
+pass "omarchy font size sets only terminal sizes"
+
+run_font_size 08
+[[ $(font_sizes) == "8|8|8.0|8" ]] || fail "reads a leading zero as decimal" "$(font_sizes)"
+pass "omarchy font size reads a leading zero as decimal"
+
+for bad in 5 25 abc 1.5; do
+  if run_font_size "$bad" 2>/dev/null; then
+    fail "omarchy font size rejects $bad"
+  fi
+done
+[[ $(font_sizes) == "8|8|8.0|8" ]] || fail "a rejected size changes nothing" "$(font_sizes)"
+pass "omarchy font size rejects sizes outside 6–24 and non-integers"
+
+run_font_size reset
+[[ $(font_sizes) == "9|9|9.0|9" ]] || fail "reset returns to 9pt" "$(font_sizes)"
+pass "omarchy font size reset returns to 9pt"
+
+# The first comma ends Foot's primary entry; fallback sizes must survive.
+printf 'font=Primary,Fallback:size=10\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font=Primary:size=12,Fallback:size=10' "$tmp/dots/foot.ini" ||
+  fail "adds a primary Foot size without changing the fallback" "$(<"$tmp/dots/foot.ini")"
+printf 'font=Primary:size=9,Fallback:size=10\n' >"$tmp/dots/foot.ini"
+run_font_size 13
+grep -Fxq 'font=Primary:size=13,Fallback:size=10' "$tmp/dots/foot.ini" ||
+  fail "changes only the primary Foot size" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size changes only the primary Foot entry"
+
+# Spaced keys and the bold/italic entries are primary entries too: their
+# existing sizes scale with the rest, but a missing size is only added to
+# the plain font line, since bold/italic inherit it when unset.
+printf 'font = JetBrainsMono Nerd Font:size=9\nfont-bold=JetBrainsMono Nerd Font:style=Bold:size=9\nfont-italic = JetBrainsMono Nerd Font:style=Italic:size=9\nfont-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font = JetBrainsMono Nerd Font:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales a spaced Foot font line" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-bold=JetBrainsMono Nerd Font:style=Bold:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales the Foot bold entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-italic = JetBrainsMono Nerd Font:style=Italic:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales a spaced Foot italic entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font-bold-italic=JetBrainsMono Nerd Font:style=Bold Italic' "$tmp/dots/foot.ini" ||
+  fail "does not invent a size for the Foot bold-italic entry" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size scales spaced and bold/italic Foot entries"
+
+# Only [main] holds Foot font entries: a text binding spelled like one keeps
+# its key name, in both the implicit preamble and an explicit [main] section.
+printf 'font=Test:size=9\n[text-bindings]\nfont=Mod4+F9\n' >"$tmp/dots/foot.ini"
+run_font_size 12
+grep -Fxq 'font=Test:size=12' "$tmp/dots/foot.ini" ||
+  fail "scales the implicit-main Foot entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font=Mod4+F9' "$tmp/dots/foot.ini" ||
+  fail "leaves Foot text bindings alone in the implicit main section" "$(<"$tmp/dots/foot.ini")"
+printf '[colors]\nbackground=000000\n[main]\nfont=Test:size=9\n[text-bindings]\nfont=Mod4+F9\n' >"$tmp/dots/foot.ini"
+run_font_size 13
+grep -Fxq 'font=Test:size=13' "$tmp/dots/foot.ini" ||
+  fail "scales the explicit-main Foot entry" "$(<"$tmp/dots/foot.ini")"
+grep -Fxq 'font=Mod4+F9' "$tmp/dots/foot.ini" ||
+  fail "leaves Foot text bindings alone outside [main]" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font size leaves Foot text bindings alone"
+
+# Reading the size likewise ignores sizes outside [main].
+rm -f "$tmp/home/.config/alacritty/alacritty.toml" "$tmp/home/.config/ghostty/config" "$tmp/home/.config/kitty/kitty.conf"
+printf '[text-bindings]\nfont=Mod4+F9:size=99\n[main]\nfont=Test:size=14\n' >"$tmp/dots/foot.ini"
+[[ $(run_font_size) == "14" ]] || fail "reads the Foot size from [main] only" "$(run_font_size)"
+ln -s "$tmp/dots/alacritty.toml" "$tmp/home/.config/alacritty/alacritty.toml"
+ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
+ln -s "$tmp/dots/kitty.conf" "$tmp/home/.config/kitty/kitty.conf"
+pass "omarchy font size reads the Foot size from [main] only"
+
+printf 'font=Test:size=14\n' >"$tmp/dots/foot.ini"
+HOME="$tmp/home" OMARCHY_PATH="$ROOT" XDG_RUNTIME_DIR="$tmp" \
+  PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$font_name" >/dev/null
+grep -Fxq "font=$font_name:size=14" "$tmp/dots/foot.ini" ||
+  fail "omarchy font set keeps Foot's size" "$(<"$tmp/dots/foot.ini")"
+pass "omarchy font set keeps the Foot size set by omarchy font size"
+
+run_font_size 13
+[[ $(font_sizes) == "13|13|13.0|13" ]] || fail "writes the size through symlinked configs" "$(font_sizes)"
+for link in alacritty/alacritty.toml ghostty/config kitty/kitty.conf foot/foot.ini; do
+  [[ -L "$tmp/home/.config/$link" ]] || fail "keeps $link a symlink"
+done
+pass "omarchy font size writes through symlinked terminal configs"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
