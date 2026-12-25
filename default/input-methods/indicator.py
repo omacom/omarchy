@@ -22,10 +22,10 @@ def call(bus, method, args=None):
 
 def snapshot(bus):
   group = call(bus, "CurrentInputMethodGroup")[0]
-  methods = list(dict.fromkeys(item[0] for item in
-                              call(bus, "InputMethodGroupInfo", GLib.Variant("(s)", (group,)))[1]))
+  layout, items = call(bus, "InputMethodGroupInfo", GLib.Variant("(s)", (group,)))
+  methods = list(dict.fromkeys(item[0] for item in items))
   info = call(bus, "CurrentInputMethodInfo")
-  return {"methods": methods, "current": info[0], "name": info[1], "label": info[4], "language": info[5]}
+  return {"methods": methods, "current": info[0], "name": info[1], "label": info[4], "language": info[5], "layout": layout}
 
 
 def layout_keyboard(keyboards):
@@ -100,9 +100,20 @@ class Indicator:
     following, index = cycle_choice(state, keyboards, step)
     if following is None:
       return
+    # Fcitx translates engine layouts from the group's default layout, which
+    # Omarchy keeps first. Preserve custom groups that use a different base.
+    reset = False
+    if index is None and not following.startswith("keyboard-") and (keyboard := layout_keyboard(keyboards)):
+      layout = keyboard["layout"].split(",")[0]
+      variant = keyboard.get("variant", "").split(",")[0]
+      reset = state["layout"] == (f"{layout}-{variant}" if variant else layout)
+    if index is not None or reset:
+      for command in layout_switches(keyboards, 0 if reset else index):
+        result = subprocess.run(command, check=True, capture_output=True)
+        # Hyprland can print a failure while hyprctl exits successfully.
+        if reset and result.stdout.strip() != b"ok":
+          raise ValueError(result.stdout.decode(errors="replace").strip())
     self.pending = following
-    for command in layout_switches(keyboards, index) if index is not None else []:
-      subprocess.run(command, check=True, capture_output=True)
     self.refresh()
 
   def refresh(self):
