@@ -13,8 +13,11 @@ import "Greetings.js" as Greet
 Rectangle {
   id: row
 
-  required property var modelData
-  required property int index
+  required property string key
+  // The city's place in the list, found by key so the row reads its own city
+  // even in the moment between the order changing and the row moving.
+  readonly property int slot: panel.rowKeys.indexOf(key)
+  readonly property var modelData: panel.zones[slot] || ({ label: "", id: "" })
   // The owning Panel: the row reads its clock, facts and drag state.
   property var panel
 
@@ -23,14 +26,14 @@ Rectangle {
   readonly property color fainter: panel.fainter
   readonly property string fontFamily: panel.fontFamily
 
-  readonly property var rowData: panel.clockRows[index]
+  readonly property var rowData: panel.clockRows[slot]
     || ({ ready: false, label: modelData.label, id: modelData.id })
   readonly property bool ready: rowData.ready
   readonly property var greeting: Greet.greeting(rowData.id, ready ? rowData.hour : 0)
   readonly property bool removable: panel.clockRows.length > 1
-  readonly property bool dragged: panel.dragIndex === index
+  readonly property bool dragged: panel.dragIndex === slot
   readonly property var people: modelData.people || []
-  readonly property bool editingPeople: panel.peopleEditIndex === index
+  readonly property bool editingPeople: panel.peopleEditIndex === slot
 
   // Lightest at midday, darkest at night, so the list dims into the small hours.
   readonly property real dayFill: 0.10
@@ -54,7 +57,7 @@ Rectangle {
   // Hover lifts a row from its own time of day. The picked city takes the
   // brightest lifted fill whatever its time of day, so a night row picked by the
   // arrow keys never reads darker than the daytime rows around it.
-  readonly property bool picked: panel.focusIndex === index && !panel.addSelected
+  readonly property bool picked: panel.focusIndex === slot && !panel.addSelected
   readonly property bool lit: rowHover.hovered || picked
   color: Model.mix(Commons.Color.popups.background, foreground,
     picked ? dayFill + hoverLift : rowHover.hovered ? phaseFill + hoverLift : phaseFill)
@@ -63,26 +66,26 @@ Rectangle {
   // globe's way, then the drag offset.
   transform: [
     Translate {
-      x: Model.knockX(row.index, row.panel.zoom, Style.space(95))
-      y: Model.knockY(row.index, row.panel.zoom, row.panel.knockFall)
+      x: Model.knockX(row.slot, row.panel.zoom, Style.space(95))
+      y: Model.knockY(row.slot, row.panel.zoom, row.panel.knockFall)
     },
     Rotation {
       origin.x: row.width / 2
       origin.y: row.height / 2
-      angle: Model.knockTilt(row.index, row.panel.zoom)
+      angle: Model.knockTilt(row.slot, row.panel.zoom)
     },
     Scale {
       origin.x: row.width / 2
       origin.y: row.height / 2
-      xScale: Model.knockShrink(row.index, row.panel.zoom)
-      yScale: Model.knockShrink(row.index, row.panel.zoom)
+      xScale: Model.knockShrink(row.slot, row.panel.zoom)
+      yScale: Model.knockShrink(row.slot, row.panel.zoom)
     },
     Translate {
-      y: Model.rowShift(row.index, row.panel.dragIndex, row.panel.dragTarget,
+      y: Model.rowShift(row.slot, row.panel.dragIndex, row.panel.dragTarget,
                         row.panel.dragOffset, row.panel.rowPitch)
       // The dragged row follows the pointer one-to-one; the others ease aside.
       Behavior on y {
-        enabled: !row.dragged
+        enabled: !row.dragged && !row.panel.landingRowDrag
         NumberAnimation { duration: Style.duration(130); easing.type: Easing.OutCubic }
       }
     }
@@ -128,14 +131,14 @@ Rectangle {
       if (!armed) {
         if (Math.abs(dy) < Style.space(4)) return
         armed = true
-        row.panel.beginRowDrag(row.index, row.height + row.parent.spacing)
+        row.panel.beginRowDrag(row.slot, row.height + row.parent.spacing)
       }
       row.panel.moveRowDrag(dy)
     }
 
     onReleased: {
       if (armed) row.panel.releaseRowDrag()
-      else row.panel.focusOn(row.index)
+      else row.panel.focusOn(row.slot)
       finish()
     }
     onCanceled: {
@@ -268,7 +271,7 @@ Rectangle {
         Qt.callLater(function() { if (peopleField.visible) peopleField.forceActiveFocus() })
       }
       // Leaving the field keeps what was typed, the way Return does.
-      onEditingFinished: if (row.editingPeople) row.panel.finishPeopleEdit(row.index, text)
+      onEditingFinished: if (row.editingPeople) row.panel.finishPeopleEdit(row.slot, text)
       Keys.onEscapePressed: row.panel.cancelPeopleEdit()
     }
 
@@ -377,7 +380,7 @@ Rectangle {
     opacity: row.removable && (rowHover.hovered || removeButton._hot) ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
-    onClicked: row.panel.removeCityAt(row.index)
+    onClicked: row.panel.removeCityAt(row.slot)
   }
 
   // Beside the ×, or in its corner on the last row, where there is no ×.
@@ -400,7 +403,7 @@ Rectangle {
     opacity: !row.editingPeople && (rowHover.hovered || peopleButton._hot) ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Style.duration(120) } }
-    onClicked: row.panel.startPeopleEdit(row.index)
+    onClicked: row.panel.startPeopleEdit(row.slot)
   }
 
   Column {
