@@ -122,10 +122,6 @@ else
   fi
 fi
 
-# A reload before validation ends, then another after a rollback, would each
-# close every panel. The shell holds plugin reloads until this process exits.
-omarchy-shell -q shell holdPluginReloads "$$"
-
 rc=0
 for id in "${targets[@]}"; do
   update_one "$id" || rc=1

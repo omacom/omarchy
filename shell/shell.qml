@@ -11,7 +11,6 @@ import qs.Commons as Commons
 import "plugins/bar"
 import "services"
 import "services/AuthServiceStore.js" as AuthServiceStore
-import "services/PluginReload.js" as PluginReload
 
 ShellRoot {
   id: shell
@@ -103,95 +102,16 @@ ShellRoot {
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
-  property bool localPluginQmlReloadPending: false
-  property bool localPluginReloadHoldLogged: false
 
   Timer {
     id: localPluginReloadTimer
     interval: 150
-    onTriggered: shell.flushLocalPluginReload()
-  }
-
-  // An engine reload would tear down the session lock, its unlock wake or an
-  // open polkit prompt, so a source edit waits for them. AuthServiceStore
-  // calls resumeHeldPluginReload() when any of them changes.
-  function flushLocalPluginReload() {
-    if (Object.keys(shell.pluginUpdateHolds).length > 0) {
-      if (!shell.pluginUpdateFlushHeld) console.log("Plugin reload waits for omarchy plugin update")
-      shell.pluginUpdateFlushHeld = true
-      return
-    }
-    shell.localPluginQmlReloadPending = PluginReload.flush(
-      shell.localPluginQmlReloadPending,
-      AuthServiceStore.holdsEngineReload(),
-      function() { Quickshell.reload(false) },
-      function() {
-        if (shell.localPluginNeedsReload) {
-          shell.localPluginNeedsReload = false
-          shell.reloadPlugins()
-        } else {
-          shell.rescanPlugins()
-        }
-      })
-    if (!shell.localPluginQmlReloadPending) {
-      shell.localPluginReloadHoldLogged = false
-    } else if (!shell.localPluginReloadHoldLogged) {
-      shell.localPluginReloadHoldLogged = true
-      console.log("Plugin source reload waits for the lock or an authentication prompt")
-    }
-  }
-
-  function resumeHeldPluginReload() {
-    if (shell.localPluginQmlReloadPending && !localPluginReloadTimer.running) shell.requestPluginSourceReload()
-  }
-
-  // Shares the source edits' timer, so an update's own file events and its
-  // closing reloadPlugins call end in one engine reload.
-  function requestPluginSourceReload() {
-    shell.localPluginQmlReloadPending = true
-    localPluginReloadTimer.interval = PluginReload.quietInterval(true)
-    localPluginReloadTimer.restart()
-  }
-
-  // `omarchy plugin update` holds every plugin reload until its process exits,
-  // so a slow validation or a rollback ends in one reload, after it.
-  property var pluginUpdateHolds: ({})
-  property bool pluginUpdateFlushHeld: false
-
-  function holdPluginReloadsFor(pid) {
-    pid = String(pid || "")
-    if (!/^[1-9][0-9]*$/.test(pid)) return "invalid pid"
-    var next = ({})
-    for (var p in shell.pluginUpdateHolds) next[p] = shell.pluginUpdateHolds[p]
-    next[pid] = Date.now()
-    shell.pluginUpdateHolds = next
-    return "ok"
-  }
-
-  Timer {
-    interval: 500
-    repeat: true
-    running: Object.keys(shell.pluginUpdateHolds).length > 0
     onTriggered: {
-      if (pluginUpdateProbe.running) return
-      pluginUpdateProbe.probed = Object.keys(shell.pluginUpdateHolds)
-      pluginUpdateProbe.command = ["bash", "-c", "for p; do [[ -d /proc/$p ]] && echo \"$p\"; done; true", "_"]
-        .concat(pluginUpdateProbe.probed)
-      pluginUpdateProbe.running = true
-    }
-  }
-
-  Process {
-    id: pluginUpdateProbe
-    property var probed: []
-    stdout: StdioCollector {
-      onStreamFinished: {
-        shell.pluginUpdateHolds = PluginReload.liveUpdateHolds(shell.pluginUpdateHolds,
-          pluginUpdateProbe.probed, text.split("\n"), Date.now())
-        if (!shell.pluginUpdateFlushHeld || Object.keys(shell.pluginUpdateHolds).length > 0) return
-        shell.pluginUpdateFlushHeld = false
-        localPluginReloadTimer.interval = PluginReload.quietInterval(shell.localPluginQmlReloadPending)
-        localPluginReloadTimer.restart()
+      if (shell.localPluginNeedsReload) {
+        shell.localPluginNeedsReload = false
+        shell.reloadPlugins()
+      } else {
+        shell.rescanPlugins()
       }
     }
   }
@@ -200,20 +120,6 @@ ShellRoot {
     if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
-    shell.reloadStaleLocalPlugins()
-  }
-
-  // Disabled local plugins whose source changed. This engine may still hold
-  // their old compiled code, so the engine reload waits until one is enabled.
-  property var staleLocalPluginIds: ({})
-
-  function reloadStaleLocalPlugins() {
-    for (var id in shell.staleLocalPluginIds) {
-      if (!shell.pluginRegistry.isEnabled(id)) continue
-      shell.staleLocalPluginIds = ({})
-      shell.requestPluginSourceReload()
-      return
-    }
   }
 
   function applyShellConfig() {
@@ -315,7 +221,6 @@ ShellRoot {
       pluginRegistry.rescan()
     }
     shell._syncServices()
-    AuthServiceStore.setStateListener(shell.resumeHeldPluginReload)
   }
 
   function mutateShellConfig(mutator) {
@@ -1872,14 +1777,14 @@ ShellRoot {
 
   // The watcher names a plugin by its folder, which need not be its manifest
   // id (Superwhisper's superwhisper-panel folder holds superwhisper.panel).
-  function localPluginIdForDir(dirName) {
+  function localPluginLoaded(dirName) {
     var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
     var installed = shell.pluginRegistry.installedPlugins || ({})
     for (var id in installed) {
       var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
-      if (source === dir) return id
+      if (source === dir) return true
     }
-    return ""
+    return false
   }
 
   // Rescan without closing anything: the syncs after the scan add, update and
@@ -1913,26 +1818,18 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
+    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
     shell.pluginRegistry.rescan()
   }
 
   Connections {
     target: shell.pluginRegistry
-    function onLocalPluginChanged(pluginId, qmlSourceChanged) {
-      // An edit to a plugin the shell already runs needs its fresh code, and
-      // compiled QML or JavaScript only refreshes in a new engine; a plugin
-      // that just appeared only needs adding.
-      // A disabled plugin runs nothing, so its edit waits for an enable
-      // instead of closing every panel now.
-      var id = shell.localPluginIdForDir(pluginId)
-      if (id && shell.pluginRegistry.isEnabled(id)) {
+    function onLocalPluginChanged(pluginId) {
+      // An edit to a plugin the shell already runs needs its fresh code; a
+      // plugin that just appeared only needs adding.
+      if (shell.localPluginLoaded(pluginId))
         shell.localPluginNeedsReload = true
-        if (qmlSourceChanged) shell.localPluginQmlReloadPending = true
-      } else if (id && qmlSourceChanged) {
-        shell.staleLocalPluginIds[id] = true
-      }
       console.log("Local plugin changed:", pluginId)
-      localPluginReloadTimer.interval = PluginReload.quietInterval(shell.localPluginQmlReloadPending)
       localPluginReloadTimer.restart()
     }
     function onScanFinished() {
@@ -2269,15 +2166,9 @@ ShellRoot {
       shell.rescanPlugins()
     }
 
-    // Rebuilds every plugin from fresh code, also where the watcher cannot see
-    // the edit: inotifywait does not follow a symlinked plugin directory.
+    // Rebuilds every plugin from fresh code, for an update that kept its manifest.
     function reloadPlugins(): void {
-      shell.requestPluginSourceReload()
-    }
-
-    // `omarchy plugin update` holds plugin reloads until its process exits.
-    function holdPluginReloads(pid: string): string {
-      return shell.holdPluginReloadsFor(pid)
+      shell.reloadPlugins()
     }
 
     function reloadConfig(): string {
