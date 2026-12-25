@@ -94,7 +94,9 @@ const headphonePorts = portsFor(analogPorts[1].name)
 const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
 const volumeOsd = (icon, message, port) => osd.stateForShow(icon, message, '50', '100', '', null, port).icon
 assertEqual(volumeOsd('volume-medium', '', headphonePorts[analog.name]), '󰋋', 'the volume OSD identifies the active headphones')
-assertEqual(volumeOsd('volume-muted', '', headphonePorts[analog.name]), '', 'the volume OSD preserves the mute glyph')
+assertEqual(volumeOsd('volume-muted', '', headphonePorts[analog.name]), '󰟎', 'the volume OSD shows the muted headphone glyph when headphones are muted')
+assertEqual(volumeOsd('volume-muted', '', speakerPorts[analog.name]), '', 'the volume OSD keeps the muted speaker glyph when speakers are muted')
+assertEqual(volumeOsd('volume-muted', 'Muted', headphonePorts[analog.name]), '', 'named mute notifications stay unaffected by port information')
 assertEqual(volumeOsd('volume-high', 'Switched', headphonePorts[analog.name]), '', 'port information leaves named notifications alone')
 assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the selected speaker port uses the speaker glyph')
 assertEqual(audio.sinkGlyph(analog, headphonePorts[analog.name]), '󰋋', 'switching the same sink to headphones changes its glyph')
@@ -158,10 +160,13 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }
   const portSource = { portFor: (node) => headphonePorts[node.name] }
-  assertEqual(outputIcon(undefined, 0, false, sink, audio, portSource), '', 'the bar shows the silent glyph for headphones at zero volume')
-  assertEqual(outputIcon(0, 0.5, false, sink, audio, portSource), '', 'the volume preview shows the silent glyph at zero before the sink updates')
+  const speakerPortSource = { portFor: (node) => speakerPorts[node.name] }
+  assertEqual(outputIcon(undefined, 0, false, sink, audio, portSource), '󰟎', 'the bar shows the muted headphone glyph for headphones at zero volume')
+  assertEqual(outputIcon(0, 0.5, false, sink, audio, portSource), '󰟎', 'the volume preview shows the muted headphone glyph at zero before the sink updates')
   assertEqual(outputIcon(undefined, 0.5, false, sink, audio, portSource), '󰋋', 'audible headphones keep the headphone glyph')
-  assertEqual(outputIcon(undefined, 0.5, true, sink, audio, portSource), '', 'muted headphones keep the mute glyph')
+  assertEqual(outputIcon(undefined, 0.5, true, sink, audio, portSource), '󰟎', 'muted headphones show the muted headphone glyph')
+  assertEqual(outputIcon(undefined, 0, false, sink, audio, speakerPortSource), '', 'speakers at zero volume keep the muted speaker glyph')
+  assertEqual(outputIcon(undefined, 0.5, true, sink, audio, speakerPortSource), '', 'muted speakers keep the muted speaker glyph')
 }
 {
   const body = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
