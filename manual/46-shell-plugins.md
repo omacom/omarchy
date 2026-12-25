@@ -49,7 +49,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-With no id it updates every plugin you added from git. It shows you the diff before applying it, refuses to update if you've got local changes it can't fast-forward past, and rolls back if the new version fails validation.
+With no id it updates every plugin you added from git. It shows you the diff before applying it, refuses to update if you've got local changes it can't fast-forward past, and keeps the installed version if the new one fails validation.
 
 ### Removing
 
@@ -71,7 +71,7 @@ That copies the whole plugin into `~/.config/omarchy/plugins/dhh.clock` (your us
 
 The username prefix keeps your clone's id yours, so sharing it doesn't collide with anyone else's. Anything that referred to `omarchy.clock` is routed to your clone, so nothing else needs updating. And if you make a mess of it, `omarchy plugin remove dhh.clock` puts the built-in back.
 
-Saving a file anywhere under `~/.config/omarchy/plugins/` reloads the plugin automatically, so you can leave the editor open and watch your changes land.
+Saving a QML or JavaScript file under `~/.config/omarchy/plugins/` reloads the plugin automatically, so you can leave the editor open and watch your changes land.
 
 ## Writing your own
 

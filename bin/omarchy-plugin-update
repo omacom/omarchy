@@ -12,6 +12,10 @@ export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -oBatchMode=yes}"
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
 ASSUME_YES=0
 UPDATED_ANY=0
+STAGE=""
+
+trap '[[ -z $STAGE ]] || rm -rf "$STAGE"' EXIT
+trap 'exit 130' INT TERM
 
 fail() {
   echo "omarchy-plugin-update: $*" >&2
@@ -64,16 +68,36 @@ update_one() {
     }
   fi
 
+  # The shell loads merged code at once, so validate it before merging.
+  # A throwaway index keeps the plugin's own index and files out of it, and
+  # unlike git archive it ignores .gitattributes, so these are the files the
+  # merge installs.
+  local unpacked=1 valid=1
+  STAGE=$(mktemp -d) || {
+    echo "omarchy-plugin-update: cannot make a temporary folder to check '$id'; kept the installed version" >&2
+    return 1
+  }
+  GIT_INDEX_FILE=$STAGE/index git -C "$dir" read-tree FETCH_HEAD &&
+    GIT_INDEX_FILE=$STAGE/index git -C "$dir" checkout-index --all --prefix="$STAGE/tree/" || unpacked=0
+  (( ! unpacked )) || omarchy-plugin-validate "$STAGE/tree" || valid=0
+  rm -rf "$STAGE"
+  if (( ! unpacked )); then
+    echo "omarchy-plugin-update: cannot unpack the update of '$id' to check it (is the temporary folder full or read-only?); kept the installed version" >&2
+    return 1
+  fi
+  if (( ! valid )); then
+    echo "omarchy-plugin-update: update of '$id' failed validation; kept the installed version" >&2
+    return 1
+  fi
+
   if ! git -C "$dir" merge --ff-only FETCH_HEAD >/dev/null 2>&1; then
     echo "omarchy-plugin-update: cannot fast-forward '$id'; you have local changes in $dir" >&2
     return 1
   fi
 
-  if ! omarchy-plugin-validate "$dir"; then
-    git -C "$dir" reset --hard ORIG_HEAD >/dev/null
-    echo "omarchy-plugin-update: update of '$id' failed validation; rolled back" >&2
-    return 1
-  fi
+  # A release of data files alone changes no code, and the shell reloads a
+  # plugin when its code or manifest.json changes; touching it reloads this one.
+  touch "$dir/manifest.json"
 
   echo "Updated $id."
   UPDATED_ANY=1
