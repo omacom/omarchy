@@ -91,7 +91,8 @@ glass() {
 
 if [[ $GLASSY == "true" ]]; then
   glass foot.ini '[colors-dark]' \
-    '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' || status=1
+    '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' \
+    '^[[:space:]]*alpha[[:space:]]*=' 'alpha=0.85' || status=1
   # GTK only asks Hyprland for blur under a CSS backdrop-filter, which Ghostty
   # takes as custom CSS and reloads live; its background-blur speaks only KDE's
   # blur protocol.
