@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "தீம்"
   },
+  "appearance.theme.choose": {
+    "label": "தேர்ந்தெடு"
+  },
+  "appearance.theme.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.theme.update": {
+    "label": "புதுப்பி"
+  },
+  "appearance.theme.remove": {
+    "label": "நீக்கு"
+  },
   "appearance.background": {
     "label": "பின்னணி"
   },
   "appearance.font": {
     "label": "எழுத்துரு"
   },
+  "appearance.font.install": {
+    "label": "நிறுவு",
+    "title": "எழுத்துரு நிறுவு"
+  },
   "appearance.top-bar": {
     "label": "மெனு பட்டை"
   },
-  "appearance.top-bar.hide": {
-    "label": "பட்டையை மறை"
-  },
-  "appearance.top-bar.show": {
-    "label": "பட்டையைக் காட்டு"
-  },
   "appearance.top-bar.position": {
-    "label": "பட்டை நிலை"
+    "title": "பட்டை நிலை",
+    "label": "நிலை"
   },
   "appearance.top-bar.background": {
-    "label": "பட்டை பின்னணி"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "ஒளிபுகா பட்டை"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "கண்ணாடி பட்டை"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "தெளிவான பட்டை"
+    "title": "பட்டை பின்னணி",
+    "label": "பின்னணி"
   },
   "appearance.top-bar.indicators": {
-    "label": "பட்டை குறிகாட்டிகள்"
+    "title": "பட்டை குறிகாட்டிகள்",
+    "label": "குறிகாட்டிகள்"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "கடிகாரம்"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "மேல் பட்டை"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "கீழ் பட்டை"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "இடது பட்டை"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "வலது பட்டை"
-  },
   "appearance.windows.corners": {
-    "label": "சாளர மூலைகள்"
+    "title": "சாளர மூலைகள்",
+    "label": "மூலைகள்"
   },
   "appearance.windows.corners.theme": {
-    "label": "தீம் மூலைகள்"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "கூர்மையான மூலைகள்"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "வட்டமான மூலைகள்"
+    "label": "தீம்"
   },
   "appearance.windows.transparency": {
-    "label": "சாளர ஒளிபுகாமை"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "ஒளிபுகா சாளரங்கள்"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "ஒளிபுகும் சாளரங்கள்"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "கண்ணாடி சாளரங்கள்"
+    "title": "சாளர ஒளிபுகாமை",
+    "label": "ஒளிபுகாமை"
   },
   "appearance.branding.screensaver": {
     "label": "திரைசேமிப்பு"
@@ -213,19 +192,8 @@
     "label": "டாக்"
   },
   "appearance.dock.position": {
-    "label": "Dock நிலை"
-  },
-  "appearance.dock.position.top": {
-    "label": "மேல் Dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "கீழ் Dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "இடது Dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "வலது Dock"
+    "title": "Dock நிலை",
+    "label": "நிலை"
   },
   "appearance.workspace-layout": {
     "label": "பணியிட அமைப்பு",
@@ -331,12 +299,9 @@
     "label": "பெறு"
   },
   "trigger.tests.network-speedtest": {
-    "label": "வலையமைப்பு வேக சோதனை"
+    "label": "வலையமைப்பு"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "வட்டு வேக சோதனை"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "உள்ளீடு"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "செருகுநிரல்கள்"
   },
-  "setup.plugin.enable": {
-    "label": "செருகுநிரலை இயக்கு"
-  },
-  "setup.plugin.disable": {
-    "label": "செருகுநிரலை முடக்கு"
-  },
-  "setup.plugin.add": {
-    "label": "செருகுநிரலைச் சேர்"
-  },
-  "setup.plugin.clone": {
-    "label": "செருகுநிரலை நகலெடு"
-  },
   "setup.plugin.remove": {
-    "label": "செருகுநிரலை நீக்கு"
+    "label": "நீக்கு"
   },
   "setup.security": {
     "label": "பாதுகாப்பு"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "திருத்தி"
   },
-  "install.style": {
-    "label": "பாணி"
-  },
-  "install.style.theme": {
-    "label": "தீம்"
-  },
-  "install.style.background": {
-    "label": "பின்னணி"
-  },
-  "install.style.font": {
-    "label": "எழுத்துரு"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "சொல்வதெழுதுதல்"
   },
   "remove.service": {
-    "label": "சேவைகள்",
+    "label": "சேவை",
     "title": "நீக்கு"
   },
   "remove.development": {
     "label": "மேம்பாடு",
     "title": "நீக்கு"
-  },
-  "remove.theme": {
-    "label": "தீம்"
   },
   "remove.gaming": {
     "label": "விளையாட்டு",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox கட்டுப்படுத்திகள் (󰂯)"
+    "label": "Xbox கட்டுப்படுத்திகள்"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "உள்ளமைவு",
     "title": "இயல்புநிலைக்கு மீட்டமை"
   },
-  "update.themes": {
-    "label": "கூடுதல் தீம்கள்"
-  },
   "update.process": {
     "label": "செயல்முறை",
     "title": "மறுதொடக்கம்"
@@ -990,12 +925,6 @@
   },
   "update.hardware.trackpad": {
     "label": "தொடுதளம்"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "சாளர இடைவெளி இயக்கு"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "சாளர இடைவெளி முடக்கு"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-சாளர விகிதம் இயக்கு"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "விசைப் பிணைப்புகள்"
   },
-  "setup.keyboard.inputs": {
-    "label": "விசைப்பலகை உள்ளீடுகள்"
-  },
   "setup.keyboard.input-methods": {
     "label": "உள்ளீட்டு முறைகள்"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "ஐகான்கள்"
   },
-  "install.style.icons": {
-    "label": "ஐகான்கள்"
+  "appearance.cursors.choose": {
+    "label": "தேர்ந்தெடு"
   },
-  "remove.icons": {
-    "label": "ஐகான்கள்"
+  "appearance.cursors.install": {
+    "label": "நிறுவு"
   },
-  "update.icons": {
-    "label": "கூடுதல் ஐகான்கள்"
+  "appearance.cursors.remove": {
+    "label": "நீக்கு"
+  },
+  "appearance.icons.choose": {
+    "label": "தேர்ந்தெடு"
+  },
+  "appearance.icons.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.icons.update": {
+    "label": "புதுப்பி"
+  },
+  "appearance.icons.remove": {
+    "label": "நீக்கு"
   },
   "system.firmware": {
     "label": "BIOS-க்கு மறுதொடக்கம்",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes விளையாட்டு"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes விளையாட்டுகள்"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1377,19 +1309,19 @@
     "title": "நீக்கு"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock தெரிவுநிலை"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "டாக்கைக் காட்டு"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "பயன்பாட்டில் டாக்கை மறை"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "டாக்கை மறை"
-  },
-  "install.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "விளையாட்டு கருவிகள்",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock தெரிவுநிலை",
+    "label": "தெரிவுநிலை"
   },
   "update.config.dock": {
     "label": "டாக்"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "டாக்கை முடக்கு"
   },
   "update.process.browser": {
     "label": "உலாவி"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "சீனா"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock பின்னணி"
-  },
-  "appearance.dock.background.clear": {
-    "label": "தெளிவான Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "கண்ணாடி Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "தானியங்கு Dock"
+    "title": "Dock பின்னணி",
+    "label": "பின்னணி"
   },
   "system.tiny": {
     "label": "Tiny மறுதொடக்கம்",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "GitHub-இல் SSH சாவியை வெளியிடு",
-    "description": "இந்தக் கணினியின் SSH சாவியை உருவாக்கி GitHub-இல் சேர்க்கவும்"
+    "description": "இந்தக் கணினியின் SSH சாவியை உருவாக்கி GitHub-இல் சேர்க்கவும்",
+    "label": "சாவியை GitHub-இல் வெளியிடு"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHub-இல் SSH சாவியை ரத்துசெய்",
-    "description": "இந்தக் கணினி அல்லது தொலைந்த கணினியின் SSH சாவியை GitHub-இலிருந்து நீக்கவும்"
+    "description": "இந்தக் கணினி அல்லது தொலைந்த கணினியின் SSH சாவியை GitHub-இலிருந்து நீக்கவும்",
+    "label": "GitHub-இல் சாவியை ரத்துசெய்"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHub-இலிருந்து SSH சாவிகளை ஒத்திசை",
-    "description": "GitHub-இல் உள்ள SSH சாவிகள் இங்கே உள்நுழைய அனுமதிக்கவும், அங்கு நீக்கப்பட்டவற்றை இங்கும் நீக்கவும்"
+    "description": "GitHub-இல் உள்ள SSH சாவிகள் இங்கே உள்நுழைய அனுமதிக்கவும், அங்கு நீக்கப்பட்டவற்றை இங்கும் நீக்கவும்",
+    "label": "GitHub-இலிருந்து சாவிகளை ஒத்திசை"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSH உள்நுழைவை அனுமதி",
-    "description": "அங்கீகரிக்கப்பட்ட சாவியுடன் பிற கணினிகள் SSH வழியாக இதில் உள்நுழைய அனுமதிக்கவும்"
+    "description": "அங்கீகரிக்கப்பட்ட சாவியுடன் பிற கணினிகள் SSH வழியாக இதில் உள்நுழைய அனுமதிக்கவும்",
+    "label": "உள்நுழைவுகளை அனுமதி"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSH உள்நுழைவை நிறுத்து",
-    "description": "SSH சேவையகத்தை அணைத்து அதன் போர்ட்டை மூடவும்"
+    "description": "SSH சேவையகத்தை அணைத்து அதன் போர்ட்டை மூடவும்",
+    "label": "உள்நுழைவுகளை நிறுத்து"
   },
   "setup.security.ssh.switch": {
-    "label": "SSH-ஐ TPM-க்கு மாற்று",
-    "description": "இந்தக் கணினியின் சாவியை வைத்திருக்கும் TPM agent கொண்டு gcr-இன் SSH agent-ஐ மாற்றவும்"
+    "description": "இந்தக் கணினியின் சாவியை வைத்திருக்கும் TPM agent கொண்டு gcr-இன் SSH agent-ஐ மாற்றவும்",
+    "label": "TPM-க்கு மாறு"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSH Agent-ஐ அணை",
-    "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்"
+    "description": "gcr-இன் SSH agent-ஐ நிறுத்தவும், அப்போது SSH நீங்கள் அமைத்ததைப் பயன்படுத்தும்",
+    "label": "gcr agent-ஐ அணை"
   },
   "appearance.voice-effect": {
     "label": "Omavoice விளைவு"
@@ -1548,22 +1453,233 @@
     "label": "ஆண்"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "வட்டு பூட்டு",
+    "description": "TPM பாதுகாப்பு சிப்பைப் பயன்படுத்தி, இந்த வட்டு இந்த கணினியில் மட்டுமே திறக்கும்படி செய்யவும்"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice மூளை"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice நிறுவு"
+    "label": "நிறுவு"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM ட்யூனிங்",
     "description": "நிறுவப்பட்ட RAM-க்கு zram, reclaim மற்றும் GPU நினைவகத்தை மீண்டும் சரிசெய்க"
   },
-  "install.phone": {
-    "label": "தொலைபேசி"
+  "appearance.background.choose": {
+    "label": "தேர்ந்தெடு"
   },
-  "remove.phone": {
-    "label": "தொலைபேசி"
+  "appearance.background.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.background.loops": {
+    "label": "சுழற்சிகள்",
+    "title": "பின்னணி சுழற்சிகள்"
+  },
+  "appearance.background.loops.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.loops.off": {
+    "label": "முடக்கு"
+  },
+  "appearance.background.loops.auto": {
+    "label": "தானியங்கு"
+  },
+  "appearance.background.intros": {
+    "label": "அறிமுகங்கள்",
+    "title": "பின்னணி அறிமுகங்கள்"
+  },
+  "appearance.background.intros.on": {
+    "label": "இயக்கு"
+  },
+  "appearance.background.intros.off": {
+    "label": "முடக்கு"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "ஊடகம்"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "ஊடகம்",
+    "title": "நீக்கு"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "கர்சர்கள்"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "ஒளிப்புகு"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.dock.background.auto": {
+    "label": "தானியங்கு"
+  },
+  "appearance.dock.background.clear": {
+    "label": "தெளிவான"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.dock.position.top": {
+    "label": "மேல்"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "கீழ்"
+  },
+  "appearance.dock.position.left": {
+    "label": "இடது"
+  },
+  "appearance.dock.position.right": {
+    "label": "வலது"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "காட்டு"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "பயன்பாட்டில் மறை"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "மறை"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "முடக்கு"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "வட்டு"
+  },
+  "setup.keyboard.inputs": {
+    "label": "தளவமைப்புகள்"
+  },
+  "setup.plugin.enable": {
+    "label": "இயக்கு"
+  },
+  "setup.plugin.disable": {
+    "label": "முடக்கு"
+  },
+  "appearance.top-bar.hide": {
+    "label": "மறை"
+  },
+  "appearance.top-bar.show": {
+    "label": "காட்டு"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "ஒளிபுகா"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "கண்ணாடி"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "ஒளிபுகும்"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "மேல்"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "கீழ்"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "இடது"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "வலது"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "இடைவெளியுடன்"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "இடைவெளியின்றி"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "கூர்மையான"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "வட்டமான"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "ஒளிபுகா"
+  },
+  "setup.plugin.add": {
+    "label": "சேர்"
+  },
+  "setup.plugin.clone": {
+    "label": "நகலெடு"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "வன்பொருள்"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "ஒலி"
+  },
+  "setup.hardware.display": {
+    "label": "திரை"
+  },
+  "setup.hardware.power": {
+    "label": "மின்சக்தி"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "திரைசேமிப்பு"
+  },
+  "appearance.screensaver.install": {
+    "label": "நிறுவு"
+  },
+  "appearance.screensaver.update": {
+    "label": "புதுப்பி"
+  },
+  "appearance.screensaver.remove": {
+    "label": "நீக்கு"
   }
 }

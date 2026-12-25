@@ -829,6 +829,22 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       yield endpoint, recipe, api_key
 
 
+# Lightest first. A model whose template can't switch thinking off, such as Muse Glimmer, ignores
+# enable_thinking and otherwise reasons at its server's default effort, seconds before a spoken word.
+_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
+
+def lowest_reasoning_effort(recipe: str, manifest: dict | None = None) -> str:
+  """Return the lightest reasoning effort a local model's chat template takes, as it was set up, or ""."""
+  if manifest is None:
+    manifest = _load_json(local_ai_state_dir() / "models" / f"{Path(recipe).name}.json") or {}
+  setup = manifest.get("recipe") if isinstance(manifest, dict) else None
+  efforts = setup.get("reasoning_efforts") if isinstance(setup, dict) else None
+  if not isinstance(efforts, list):
+    return ""
+  return next((effort for effort in _REASONING_EFFORTS if effort in efforts), "")
+
+
 def discover_local_model() -> tuple[str, str, str] | None:
   """Return (endpoint_v1_url, model_recipe, api_key) for an active local omarchy-models text model."""
   data = _load_json(local_ai_state_dir() / "status.json") or {}
@@ -1168,6 +1184,7 @@ class LocalModelBrain:
     self.allow_preview = allow_preview and not cloud_provider and _is_safe_local_endpoint(base_url)
     self._screen_in_history = False
     self._saw_screen = False
+    self.reasoning_effort = "" if cloud_provider else lowest_reasoning_effort(model)
     self.name = f"api:{cloud_provider}:{model}" if cloud_provider else f"local:{model}"
 
   def _stream_request(
@@ -1187,6 +1204,8 @@ class LocalModelBrain:
     }
     if not self.cloud_provider:
       payload.update(temperature=0.4, cache_prompt=True, chat_template_kwargs={"enable_thinking": False})
+      if self.reasoning_effort:
+        payload["reasoning_effort"] = self.reasoning_effort
     elif self.cloud_provider == "openrouter":
       payload["temperature"] = 0.4
     elif self.cloud_provider == "anthropic":

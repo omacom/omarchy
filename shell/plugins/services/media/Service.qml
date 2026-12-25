@@ -479,7 +479,6 @@ Item {
       icon: MediaModel.volumeOsdIcon(displayedPercent, step.muted),
       message: "",
       value: String(displayedPercent),
-      progressText: I18n.formatNumber(displayedPercent) + "%",
       max: "100",
       duration: ""
     }))

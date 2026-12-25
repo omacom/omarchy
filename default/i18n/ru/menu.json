@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Тема"
   },
+  "appearance.theme.choose": {
+    "label": "Выбрать"
+  },
+  "appearance.theme.install": {
+    "label": "Установить"
+  },
+  "appearance.theme.update": {
+    "label": "Обновление"
+  },
+  "appearance.theme.remove": {
+    "label": "Удалить"
+  },
   "appearance.background": {
     "label": "Фон"
   },
   "appearance.font": {
     "label": "Шрифт"
   },
+  "appearance.font.install": {
+    "label": "Установить",
+    "title": "Установить шрифт"
+  },
   "appearance.top-bar": {
     "label": "Панель меню"
   },
-  "appearance.top-bar.hide": {
-    "label": "Скрыть панель"
-  },
-  "appearance.top-bar.show": {
-    "label": "Показать панель"
-  },
   "appearance.top-bar.position": {
-    "label": "Положение панели"
+    "title": "Положение панели",
+    "label": "Положение"
   },
   "appearance.top-bar.background": {
-    "label": "Фон панели"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Непрозрачная панель"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Стеклянная панель"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Прозрачная панель"
+    "title": "Фон панели",
+    "label": "Фон"
   },
   "appearance.top-bar.indicators": {
-    "label": "Индикаторы панели"
+    "title": "Индикаторы панели",
+    "label": "Индикаторы"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Часы"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Панель сверху"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Панель снизу"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Панель слева"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Панель справа"
-  },
   "appearance.windows.corners": {
-    "label": "Углы окон"
+    "title": "Углы окон",
+    "label": "Углы"
   },
   "appearance.windows.corners.theme": {
-    "label": "Углы темы"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Острые углы"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Скруглённые углы"
+    "label": "Тема"
   },
   "appearance.windows.transparency": {
-    "label": "Прозрачность окон"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Непрозрачные окна"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Прозрачные окна"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Стеклянные окна"
+    "title": "Прозрачность окон",
+    "label": "Прозрачность"
   },
   "appearance.branding.screensaver": {
     "label": "Заставка"
@@ -213,19 +192,8 @@
     "label": "Док"
   },
   "appearance.dock.position": {
-    "label": "Положение дока"
-  },
-  "appearance.dock.position.top": {
-    "label": "Док сверху"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Док снизу"
-  },
-  "appearance.dock.position.left": {
-    "label": "Док слева"
-  },
-  "appearance.dock.position.right": {
-    "label": "Док справа"
+    "title": "Положение дока",
+    "label": "Положение"
   },
   "appearance.workspace-layout": {
     "label": "Раскладка рабочих пространств",
@@ -331,12 +299,9 @@
     "label": "Получить"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Тест скорости сети"
+    "label": "Сеть"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Тест скорости диска"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Ввод"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Плагины"
   },
-  "setup.plugin.enable": {
-    "label": "Включить плагин"
-  },
-  "setup.plugin.disable": {
-    "label": "Выключить плагин"
-  },
-  "setup.plugin.add": {
-    "label": "Добавить плагин"
-  },
-  "setup.plugin.clone": {
-    "label": "Клонировать плагин"
-  },
   "setup.plugin.remove": {
-    "label": "Удалить плагин"
+    "label": "Удалить"
   },
   "setup.security": {
     "label": "Безопасность"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Редактор"
   },
-  "install.style": {
-    "label": "Стиль"
-  },
-  "install.style.theme": {
-    "label": "Тема"
-  },
-  "install.style.background": {
-    "label": "Фон"
-  },
-  "install.style.font": {
-    "label": "Шрифт"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "Диктовка"
   },
   "remove.service": {
-    "label": "Сервисы",
+    "label": "Сервис",
     "title": "Удалить"
   },
   "remove.development": {
     "label": "Разработка",
     "title": "Удалить"
-  },
-  "remove.theme": {
-    "label": "Тема"
   },
   "remove.gaming": {
     "label": "Игры",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Контроллеры Xbox (󰂯)"
+    "label": "Контроллеры Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "Конфигурация",
     "title": "Сбросить по умолчанию"
   },
-  "update.themes": {
-    "label": "Дополнительные темы"
-  },
   "update.process": {
     "label": "Процесс",
     "title": "Перезапуск"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Окна"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Зазоры окон: вкл."
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Зазоры окон: выкл."
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Пропорции 1 окна: вкл."
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Сочетания клавиш"
   },
-  "setup.keyboard.inputs": {
-    "label": "Клавиатурный ввод"
-  },
   "setup.keyboard.input-methods": {
     "label": "Методы ввода"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Значки"
   },
-  "install.style.icons": {
-    "label": "Значки"
+  "appearance.cursors.choose": {
+    "label": "Выбрать"
   },
-  "remove.icons": {
-    "label": "Значки"
+  "appearance.cursors.install": {
+    "label": "Установить"
   },
-  "update.icons": {
-    "label": "Дополнительные значки"
+  "appearance.cursors.remove": {
+    "label": "Удалить"
+  },
+  "appearance.icons.choose": {
+    "label": "Выбрать"
+  },
+  "appearance.icons.install": {
+    "label": "Установить"
+  },
+  "appearance.icons.update": {
+    "label": "Обновление"
+  },
+  "appearance.icons.remove": {
+    "label": "Удалить"
   },
   "system.firmware": {
     "label": "Перезагрузка в BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Игровой вайб"
   },
   "remove.gaming.vibes": {
-    "label": "Игра «Игровой вайб»"
+    "label": "Игровой вайб"
   },
   "update.games": {
     "label": "Игры «Игровой вайб»"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1371,19 +1303,19 @@
     "title": "Удалить"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Видимость Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Показать док"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Скрывать в приложении"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Скрыть док"
-  },
-  "install.gaming.tools": {
-    "label": "Игровые инструменты",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Игровые инструменты",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Видимость Dock",
+    "label": "Видимость"
   },
   "update.config.dock": {
     "label": "Док"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Отключить док"
   },
   "update.process.browser": {
     "label": "Браузер"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "Китайское"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Фон Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Прозрачный Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Стеклянный Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Авто Dock"
+    "title": "Фон Dock",
+    "label": "Фон"
   },
   "system.tiny": {
     "label": "Перезагрузка в Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Опубликовать ключ SSH на GitHub",
-    "description": "Создать ключ SSH этого компьютера и добавить его на GitHub"
+    "description": "Создать ключ SSH этого компьютера и добавить его на GitHub",
+    "label": "Опубликовать ключ на GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Отозвать ключ SSH на GitHub",
-    "description": "Удалить с GitHub ключ SSH этого или утерянного компьютера"
+    "description": "Удалить с GitHub ключ SSH этого или утерянного компьютера",
+    "label": "Отозвать ключ на GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Синхронизировать ключи SSH с GitHub",
-    "description": "Разрешить вход по ключам SSH с GitHub и удалять ключи, удалённые оттуда"
+    "description": "Разрешить вход по ключам SSH с GitHub и удалять ключи, удалённые оттуда",
+    "label": "Синхронизировать ключи с GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "Разрешить вход по SSH",
-    "description": "Разрешить другим компьютерам вход на этот по SSH с авторизованным ключом"
+    "description": "Разрешить другим компьютерам вход на этот по SSH с авторизованным ключом",
+    "label": "Разрешить вход"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Отключить вход по SSH",
-    "description": "Отключить сервер SSH и закрыть его порт"
+    "description": "Отключить сервер SSH и закрыть его порт",
+    "label": "Отключить вход"
   },
   "setup.security.ssh.switch": {
-    "label": "Переключить SSH на TPM",
-    "description": "Заменить SSH-агент gcr на агент TPM, хранящий ключ этого компьютера"
+    "description": "Заменить SSH-агент gcr на агент TPM, хранящий ключ этого компьютера",
+    "label": "Переключить на TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Отключить SSH-агент gcr",
-    "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент"
+    "description": "Отключить SSH-агент gcr, чтобы SSH использовал настроенный вами агент",
+    "label": "Отключить агент gcr"
   },
   "appearance.voice-effect": {
     "label": "Эффект Omavoice"
@@ -1548,22 +1453,233 @@
     "label": "Мужчина"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Блокировка диска",
+    "description": "Открывать диск только на этом компьютере с помощью чипа безопасности TPM"
   },
   "setup.default.voice-brain": {
     "label": "Голосовой мозг Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Установить Omavoice"
+    "label": "Установить"
   },
   "update.hardware.ram-tuning": {
     "label": "Настройка RAM",
     "description": "Перенастроить zram, reclaim и память GPU под установленную RAM"
   },
-  "install.phone": {
-    "label": "Телефон"
+  "appearance.background.choose": {
+    "label": "Выбрать"
   },
-  "remove.phone": {
-    "label": "Телефон"
+  "appearance.background.install": {
+    "label": "Установить"
+  },
+  "appearance.background.loops": {
+    "label": "Зацикливание",
+    "title": "Зацикливание фона"
+  },
+  "appearance.background.loops.on": {
+    "label": "Вкл"
+  },
+  "appearance.background.loops.off": {
+    "label": "Выкл"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Авто"
+  },
+  "appearance.background.intros": {
+    "label": "Заставки",
+    "title": "Фоновые заставки"
+  },
+  "appearance.background.intros.on": {
+    "label": "Вкл"
+  },
+  "appearance.background.intros.off": {
+    "label": "Выкл"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Медиа"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Медиа",
+    "title": "Удалить"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Курсоры"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Скрыть"
+  },
+  "appearance.top-bar.show": {
+    "label": "Показать"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Непрозрачный"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Прозрачный"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Сверху"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Снизу"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Слева"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Справа"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Отступы вкл."
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Отступы выкл."
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Острые"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Скруглённые"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Непрозрачные"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Прозрачный"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Авто"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Прозрачный"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Стеклянный"
+  },
+  "appearance.dock.position.top": {
+    "label": "Сверху"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Снизу"
+  },
+  "appearance.dock.position.left": {
+    "label": "Слева"
+  },
+  "appearance.dock.position.right": {
+    "label": "Справа"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Показывать"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Скрывать при приложении"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Скрывать"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Отключить"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Диск"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Раскладки"
+  },
+  "setup.plugin.enable": {
+    "label": "Включить"
+  },
+  "setup.plugin.disable": {
+    "label": "Отключить"
+  },
+  "setup.plugin.add": {
+    "label": "Добавить"
+  },
+  "setup.plugin.clone": {
+    "label": "Клонировать"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Оборудование"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Звук"
+  },
+  "setup.hardware.display": {
+    "label": "Дисплей"
+  },
+  "setup.hardware.power": {
+    "label": "Питание"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Заставка"
+  },
+  "appearance.screensaver.install": {
+    "label": "Установить"
+  },
+  "appearance.screensaver.update": {
+    "label": "Обновить"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Удалить"
   }
 }

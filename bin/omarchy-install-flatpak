@@ -1,11 +1,10 @@
 #!/bin/bash
 
 # omarchy:summary=Install Flatpak and turn on the document portal its apps open files through
-# omarchy:requires-sudo=true
 
 set -e
 
-omarchy-pkg-add flatpak
+omarchy-pkg-add-curated flatpak
 
 # The document portal stays off until Flatpak is installed
 # (etc/systemd/user/xdg-document-portal.service.d/10-omarchy.conf), and a
