@@ -82,6 +82,14 @@ done
 if [[ $(intent "install nonesuch" 2>/dev/null) == *install* ]]; then
   fail "an unknown name does not fall through to another installer"
 fi
+for sentence in "do not silence notifications" "power" "restart the app" "clipboard"; do
+  if loose=$(intent "$sentence" 2>/dev/null) && [[ $loose =~ shutdown|reboot|notification|menu-share ]]; then
+    fail "a loose sentence does not act: $sentence" "$loose"
+  fi
+done
+printf '{"custom.row":{"label":"Zebra","action":"zebra","aliases":"stripes"}}\n' >"$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
+[[ $(intent "zebra") == "zebra" ]] || fail "a string alias in an extension is accepted"
+rm "$XDG_CONFIG_HOME/omarchy/extensions/omarchy-menu.jsonc"
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -211,6 +219,8 @@ rm "$gpu_bin/nvidia-smi"
 if ! command -v nvidia-smi >/dev/null; then
   [[ $(PATH="$gpu_bin:$PATH" "$ROOT/bin/omarchy-ml-gpu-status") == "40% 4/16G 55°" ]] ||
     fail "rocm-smi output becomes the bar line"
+else
+  skip "rocm-smi parsing: this machine has a real nvidia-smi, which wins"
 fi
 pass "gpu status is one line for the bar"
 
@@ -334,13 +344,14 @@ fi
 SHLIMITS
 printf '#!/bin/bash\necho "PID header"\necho "No KFD PIDs currently running"\n' >"$limits_bin/rocm-smi"
 chmod +x "$limits_bin/"*
-if ! command -v nvidia-smi >/dev/null; then
-  [[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
-    fail "an idle AMD GPU does not hold sleep"
-  printf '#!/bin/bash\nprintf "PID\\tPROCESS NAME\\n4242\\tpython\\n"\n' >"$limits_bin/rocm-smi"
-  [[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
-    fail "an AMD GPU process holds sleep"
-fi
+# An idle NVIDIA stub keeps the AMD checks running on machines with a real one.
+printf '#!/bin/bash\nexit 0\n' >"$limits_bin/nvidia-smi"
+chmod +x "$limits_bin/nvidia-smi"
+[[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == idle ]] ||
+  fail "an idle AMD GPU does not hold sleep"
+printf '#!/bin/bash\nprintf "PID\\tPROCESS NAME\\n4242\\tpython\\n"\n' >"$limits_bin/rocm-smi"
+[[ $(PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||
+  fail "an AMD GPU process holds sleep"
 LIMITS_ROOT="$test_tmp/limits-root" PATH="$limits_bin:$PATH" "$ROOT/bin/omarchy-ml-long-job" limits >/dev/null
 grep -q '^LimitNOFILE=1048576$' "$test_tmp/limits-root/etc/systemd/system/user@.service.d/omarchy-ml.conf" ||
   fail "long jobs raise the open file limit"
