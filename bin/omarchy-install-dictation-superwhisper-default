@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Set up Superwhisper in the background when it is the default dictation backend
+# omarchy:hidden=true
+
+# Superwhisper ships as the default dictation backend, but its per-user setup
+# (service, shortcuts, bar panel) needs a live session. First run calls this,
+# and an upgrade from Omarchy 3 queues it for the next login. Unattended: no
+# settings window, no toast. A machine without the package is left alone, since
+# neither caller can ask for sudo.
+
+set -e
+
+if omarchy-pkg-present superwhisper-bin && [[ $(omarchy-default-dictation 2>/dev/null) == "superwhisper" ]]; then
+  omarchy-install-dictation-superwhisper --background
+fi
