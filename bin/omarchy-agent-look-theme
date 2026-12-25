@@ -81,14 +81,29 @@ bgdir = os.path.join(theme, "backgrounds")
 images = sorted(f for f in os.listdir(bgdir) if not f.startswith("omarchy.") and os.path.isfile(os.path.join(bgdir, f))) if os.path.isdir(bgdir) else []
 if not images:
     problems.append("no backgrounds (besides omarchy.*) in backgrounds/")
+
+# A wallpaper a machine reads slower than the limit is not a broken image, so a
+# timeout gets its own problem, not the unreadable one. Tests shrink the limit
+# with OMARCHY_LOOK_THEME_TIMEOUT; anything unusable keeps 30.
+timeout = 30
+try:
+    timeout = float(os.environ["OMARCHY_LOOK_THEME_TIMEOUT"])
+except (KeyError, ValueError):
+    timeout = 30
+if not 0 < timeout <= 30:
+    timeout = 30
+
 for name in images:
     p = os.path.join(bgdir, name)
     try:
         # Brightness from a sample: every pixel of a 4K wallpaper takes ten seconds.
         info = subprocess.run(["magick", f"{p}[0]", "-format", "%w %h ", "-write", "info:", "-sample", "480x",
                                "-format", "%[fx:mean] %[fx:standard_deviation]", "info:"],
-                              capture_output=True, text=True, timeout=30).stdout.split()
+                              capture_output=True, text=True, timeout=timeout).stdout.split()
         w, h, mean, sd = int(info[0]), int(info[1]), float(info[2]), float(info[3])
+    except subprocess.TimeoutExpired:
+        problems.append(f"backgrounds/{name} took over {timeout:g}s to measure; it may still be a valid image")
+        continue
     except Exception:
         problems.append(f"backgrounds/{name} can't be read as an image")
         continue
