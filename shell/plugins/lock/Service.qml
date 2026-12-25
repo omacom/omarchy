@@ -18,6 +18,10 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property var idleConfig: shell && shell.shellConfig && shell.shellConfig.idle
+    ? shell.shellConfig.idle : ({})
+  // Missing settings keep the existing display blanking behaviour.
+  readonly property bool blankOnLock: idleConfig.blankOnLock !== false
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -55,6 +59,10 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  // Set once runBlank has dimmed the keyboard (and blanked the displays when
+  // blankOnLock is on), until a wake. With blankOnLock off the reader is never
+  // paused, so input checks this too to bring the keyboard backlight back.
+  property bool lockBlanked: false
   // The sleep watch is stopped while paused, so a sleep seen after the
   // pre-suspend lock request is marked here instead.
   property bool fingerprintSleptWhilePaused: false
@@ -236,6 +244,7 @@ Item {
     fingerprintProbeStreak = 0
     fingerprintPaused = false
     fingerprintSleptWhilePaused = false
+    lockBlanked = false
     fingerprintRecheckTimer.stop()
     fingerprintRetryTimer.stop()
     fingerprintReachTimer.stop()
@@ -301,6 +310,7 @@ Item {
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    lockBlanked = false
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
@@ -396,9 +406,13 @@ Item {
     armFingerprintRetry(FingerprintModel.MATCH_RETRY_MS)
   }
 
+  // With the display left on, the lit lock screen still offers the reader, so
+  // it stays armed for the whole lock instead of waiting for a key press.
   function runBlank() {
-    pauseFingerprint()
-    if (!blankProcess.running) blankProcess.running = true
+    if (root.blankOnLock) pauseFingerprint()
+    lockBlanked = true
+    if (!keyboardBlankProcess.running) keyboardBlankProcess.running = true
+    if (root.blankOnLock && !blankProcess.running) blankProcess.running = true
   }
 
   function submitPassword(value) {
@@ -476,7 +490,7 @@ Item {
     var present = FingerprintModel.parseFingerPresent(line)
     if (present === null) return
     if (present && fingerprintAuthenticating && fingerprintMonitoring) {
-      if (fingerprintPaused) runWake()
+      if (fingerprintPaused || lockBlanked) runWake()
       fingerprintScanning = true
       fingerprintScanTimer.restart()
       idleBlankTimer.stop()
@@ -948,7 +962,12 @@ Item {
 
   Process {
     id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+    command: ["omarchy-brightness-display", "off"]
+  }
+
+  Process {
+    id: keyboardBlankProcess
+    command: ["omarchy-brightness-keyboard", "off"]
   }
 
   Timer {
@@ -995,7 +1014,7 @@ Item {
       if (!root.lockRequested) return
       if (isIdle) {
         if (!root.authenticatingPassword && !root.fingerprintHoldsDisplay && !idleBlankTimer.running) root.runBlank()
-      } else if (root.fingerprintPaused) {
+      } else if (root.fingerprintPaused || root.lockBlanked) {
         root.runWake()
       }
     }

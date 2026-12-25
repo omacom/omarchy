@@ -39,7 +39,8 @@ const state = {
   fingerprintLastNudgeMs: 0, fingerprintLastSettleMs: 0,
   fingerprintRetryTimer: timer(), fingerprintResumeTimer: timer(),
   fingerprintScanTimer: timer(), fingerprintRejectTimer: timer(), idleBlankTimer: timer(),
-  wakeProcess: { running: false }, blankProcess: { running: false }, fingerprintPam: { active: false },
+  wakeProcess: { running: false }, blankProcess: { running: false }, keyboardBlankProcess: { running: false },
+  lockBlanked: false, shell: null, fingerprintPam: { active: false },
   isIdle: true
 }
 state.root = state
@@ -51,6 +52,11 @@ state.idleBlankTimer.idleMs = Number(blankTimer.match(/idleMs: (\d+)/)[1])
 state.idleBlankTimer.resumeMs = Number(blankTimer.match(/resumeMs: (\d+)/)[1])
 state.resumeMs = state.idleBlankTimer.resumeMs
 const context = vm.createContext(state)
+// blankOnLock is the real binding from Service.qml, read from state.shell.
+const idleConfigExpr = qml.match(/readonly property var idleConfig: ([\s\S]*?)\n  \/\//)[1]
+const blankOnLockExpr = qml.match(/readonly property bool blankOnLock: ([^\n]+)/)[1]
+Object.defineProperty(state, 'idleConfig', { get() { return vm.runInContext(idleConfigExpr, context) } })
+Object.defineProperty(state, 'blankOnLock', { get() { return vm.runInContext(blankOnLockExpr, context) } })
 for (const name of ['armBlankTimer', 'armFingerprintRetry', 'clearFingerprintScan', 'clearFingerprintReject', 'pauseFingerprint', 'resumeFingerprint', 'nudgeFingerprint', 'runWake', 'runBlank']) {
   const marker = 'function ' + name + '('
   const start = qml.indexOf(marker)
@@ -71,6 +77,7 @@ function input(idle) {
 state.armBlankTimer()
 fireBlankTimer()
 assert(state.fingerprintPaused && state.blankProcess.running, 'the countdown blanks and pauses retries once input is idle')
+assert(state.keyboardBlankProcess.running, 'default lock blanking preserves keyboard brightness behaviour')
 input(false)
 assert(!state.fingerprintPaused && state.wakeProcess.running, 'compositor-only input wakes the paused reader')
 assert(state.fingerprintRetryTimer.running && state.fingerprintRetryTimer.interval === 250, 'compositor-only wake schedules the existing 250 ms retry')
@@ -106,6 +113,29 @@ state.wakeProcess.running = false
 input(false)
 assert(state.fingerprintPaused && !state.wakeProcess.running, 'input after unlocking cannot resume fingerprint')
 assert(!state.lockIdleMonitor.enabled, 'the input monitor is disabled outside the lock')
+
+// runBlank is shared by the five-second timer and the lock idle monitor. Its
+// display action defaults on for old configs, while keyboard dimming remains.
+// A lit lock screen keeps the reader armed, so only blanking pauses it.
+for (const [config, expected] of [[undefined, true], [{}, true], [{ blankOnLock: true }, true], [{ blankOnLock: false }, false]]) {
+  state.shell = config === undefined ? null : { shellConfig: { idle: config } }
+  state.blankProcess.running = false
+  state.keyboardBlankProcess.running = false
+  state.fingerprintPaused = false
+  vm.runInContext('root.runBlank()', context)
+  assertEqual(state.blankProcess.running, expected, `blankOnLock ${JSON.stringify(config)} controls display blanking`)
+  assertEqual(state.fingerprintPaused, expected, `blankOnLock ${JSON.stringify(config)} controls the fingerprint pause`)
+  assert(state.keyboardBlankProcess.running, `blankOnLock ${JSON.stringify(config)} keeps keyboard brightness behaviour`)
+}
+
+// With the display left on the reader never pauses, but the keyboard is still
+// dark, so input the lock view never sees, like a volume key, must wake it.
+state.lockRequested = true
+state.wakeProcess.running = false
+input(true)
+input(false)
+assert(state.wakeProcess.running && !state.lockBlanked, 'input after a blank with blankOnLock false restores the keyboard backlight')
+assert(!state.fingerprintPaused, 'the wake with blankOnLock false leaves the reader armed')
 JS
 
 # Exercise the real PAM message and idle-blank handlers from Service.qml:

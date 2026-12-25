@@ -79,3 +79,9 @@ automatically. If a change somehow fails to apply, force a reload with
 Set `idle.screensaver` and `idle.lock` in `~/.config/omarchy/shell.json`,
 in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
+
+`idle.blankOnLock` (default `true`) controls whether the display turns off
+while the lock screen is idle. Set it to `false` to keep the display on; the
+keyboard backlight still turns off until the next input. The fingerprint
+reader then stays claimed for as long as the screen is locked, so
+a touch unlocks without pressing a key first.

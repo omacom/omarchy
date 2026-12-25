@@ -72,12 +72,13 @@ When you stop using the machine, the screensaver starts after two and a half min
   "version": 1,
   "idle": {
     "screensaver": 150,
-    "lock": 300
+    "lock": 300,
+    "blankOnLock": true
   }
 }
 ```
 
-Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. Save the file and the shell picks up the new timings right away.
+Both numbers are seconds counted from the moment you went idle, not from each other. So with the defaults, the lock screen takes over at five minutes, whether or not the screensaver ran. `blankOnLock` controls whether the display turns off while the lock screen is idle; it defaults to `true`. Set it to `false` to keep the display on while locked; the keyboard backlight still turns off until you press a key, and the fingerprint reader stays ready the whole time, so a touch works without pressing a key first. Save the file and the shell picks up changes right away.
 
 If you dismiss the screensaver before the lock deadline, that counts as activity and the pending lock is cancelled. You don't get locked out for glancing at your machine.
 
@@ -101,6 +102,6 @@ _Install_ below the list adds one from a git repository (`omarchy screensaver in
 
 ### The lock screen
 
-`Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display, resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
+`Super + Ctrl + L` locks the machine. That runs the lock screen from the Omarchy shell, blanks the display (unless `blankOnLock` is `false`), resets your keyboard layout to the first one so you're not typing your password in the wrong alphabet, and, if you have it running, locks 1Password on the way out.
 
 The lock screen takes a password, and it'll take a fingerprint too once you've set one up. That, and the other ways to authenticate, are covered in [hardware authentication](38-hardware-authentication.md).
