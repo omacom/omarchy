@@ -1,0 +1,126 @@
+#!/bin/bash
+
+# omarchy:summary=Unmount a drive and lock it if encrypted
+# omarchy:args=[device|mountpoint]
+# omarchy:examples=omarchy drive unmount | omarchy drive unmount /dev/sda1 | omarchy drive unmount /run/media/user/USB
+
+# Terminal CLI (uses gum choose).
+
+set -euo pipefail
+
+is_system_mountpoint() {
+  case $1 in
+    "/" | "[SWAP]" | "/boot" | /boot/* | "/home" | "/var" | /var/* | "/tmp" | "/etc" | "/usr" | "/nix" | "/.snapshots")
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+list_mounted() {
+  local scope=()
+  local any_device=0
+  if [[ -n ${1:-} ]]; then
+    scope=("$1")
+    any_device=1
+  fi
+
+  lsblk -J -o PATH,SIZE,FSTYPE,LABEL,MOUNTPOINTS,RM,HOTPLUG,TRAN "${scope[@]}" | jq -r --argjson any_device "$any_device" '
+    def is_sys:
+      . == "/" or . == "[SWAP]" or . == "/boot" or startswith("/boot/") or
+      . == "/home" or . == "/var" or startswith("/var/") or
+      . == "/tmp" or . == "/etc" or . == "/usr" or . == "/nix" or . == "/.snapshots";
+    def is_media: startswith("/run/media/") or startswith("/media/") or startswith("/mnt/");
+    def is_ext: (.rm == true) or (.hotplug == true) or ((.tran // "") | IN("usb", "mmc", "thunderbolt"));
+    def visit(ext):
+      .[] |
+      (ext or is_ext) as $ext |
+      ((.mountpoints // []) | map(select(. != null and . != ""))) as $mps |
+      (
+        if ($mps | length > 0) and (($mps | any(is_sys)) | not)
+           and ($any_device == 1 or $ext or ($mps | any(is_media))) then
+          [.path, .size, .fstype, .label, $mps[0]] | map(select(. != null and . != "")) | join("  ")
+        else empty end
+      ),
+      ((.children // []) | visit($ext));
+    (.blockdevices // []) | visit(false)
+  '
+}
+
+pick_device() {
+  local header=$1
+  local list=$2
+  local selected
+
+  selected=$(printf '%s\n' "$list" | gum choose --header "$header") || exit 0
+  [[ -n $selected ]] || exit 0
+  device=$(awk '{print $1}' <<<"$selected")
+}
+
+if (($# == 0)); then
+  candidates=$(list_mounted)
+  [[ -n $candidates ]] || { echo "No mounted drives found." >&2; exit 1; }
+  pick_device "Select drive to unmount:" "$candidates"
+elif [[ -d $1 ]] && { [[ $1 == */* ]] || ! lsblk -dno TYPE "/dev/$1" >/dev/null 2>&1; }; then
+  device=$(findmnt -n -o SOURCE --mountpoint "$1" | head -n1) || { echo "omarchy-drive-unmount: not a mounted drive: $1" >&2; exit 1; }
+  device=${device%%\[*}
+  if [[ $device != /dev/* ]] || ! lsblk -dno TYPE "$device" >/dev/null 2>&1; then
+    echo "omarchy-drive-unmount: not a block device mount: $1 ($device)" >&2
+    exit 1
+  fi
+else
+  device=$1
+  [[ $device == /* ]] || device="/dev/$device"
+  dev_type=$(lsblk -dno TYPE "$device" 2>/dev/null) || { echo "omarchy-drive-unmount: not a block device or mountpoint: $1" >&2; exit 1; }
+  dev_fstype=$(lsblk -dno FSTYPE "$device" 2>/dev/null)
+
+  if [[ $dev_type == "disk" && -z $dev_fstype ]]; then
+    candidates=$(list_mounted "$device")
+    if [[ -n $candidates ]]; then
+      if (($(wc -l <<<"$candidates") == 1)); then
+        device=$(awk '{print $1}' <<<"$candidates")
+      else
+        pick_device "Select mounted partition on $device to unmount:" "$candidates"
+      fi
+    else
+      child=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
+      [[ -n $child ]] || { echo "omarchy-drive-unmount: $device is not mounted." >&2; exit 1; }
+      device=$child
+    fi
+  elif [[ $dev_fstype == "crypto_LUKS" ]]; then
+    child=$(lsblk -nrpo NAME,TYPE "$device" | awk '$2 == "crypt" { print $1; exit }')
+    [[ -n $child ]] || { echo "omarchy-drive-unmount: $device is already locked." >&2; exit 1; }
+    device=$child
+  fi
+fi
+
+mapfile -t mountpoints < <(lsblk -dno MOUNTPOINTS "$device" | awk 'NF')
+
+for mp in "${mountpoints[@]}"; do
+  if is_system_mountpoint "$mp"; then
+    echo "omarchy-drive-unmount: refusing to unmount system mount $mp ($device)" >&2
+    exit 1
+  fi
+done
+
+if ((${#mountpoints[@]} > 1)); then
+  echo "omarchy-drive-unmount: refusing to unmount $device; mounted at multiple locations (${mountpoints[*]})" >&2
+  exit 1
+fi
+
+backing=$(lsblk -nrs -o PATH,FSTYPE "$device" | awk '$2 == "crypto_LUKS" { print $1; exit }')
+
+if ((${#mountpoints[@]} == 0)) && [[ -z $backing ]]; then
+  echo "omarchy-drive-unmount: $device is not mounted." >&2
+  exit 1
+fi
+
+if ((${#mountpoints[@]} == 1)); then
+  udisksctl unmount -b "$device"
+fi
+
+if [[ -n $backing ]]; then
+  udisksctl lock -b "$backing"
+fi
