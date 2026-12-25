@@ -222,11 +222,21 @@ pass "--pick opens the agents panel when none is set"
 : >"$clipboard_log"
 : >"$notification_history"
 OMARCHY_TEST_SHELL_LOG="$test_tmp/shell" omarchy-agent --pick --prompt "Diagnose this crash"
-rm "$mock_bin/omarchy-shell"
 [[ $(<"$clipboard_log") == "Diagnose this crash" ]] || fail "a prompt is kept on the clipboard while an agent is chosen"
 grep -q "Choose an agent for this task" "$notification_history" || fail "choosing an agent for a prompt says where the prompt went"
 [[ ! -s $launch_log ]] || fail "a prompt starts nothing before an agent is chosen"
 pass "a prompt is kept on the clipboard while an agent is chosen"
+
+mkdir -p "${agent_file%/*}"
+printf '%s\n' missing >"$agent_file"
+: >"$test_tmp/shell"
+: >"$clipboard_log"
+OMARCHY_TEST_MISSING_COMMAND=missing OMARCHY_TEST_SHELL_LOG="$test_tmp/shell" \
+  omarchy-agent --pick --prompt "Review this change" || fail "--pick recovers from a missing default without an installer"
+[[ $(<"$test_tmp/shell") == "omarchy.agents open" ]] || fail "--pick opens the agents panel for a missing default"
+[[ $(<"$clipboard_log") == "Review this change" ]] || fail "--pick keeps the prompt when the default is missing"
+rm "$mock_bin/omarchy-shell" "$agent_file"
+pass "--pick opens the agents panel and keeps the prompt when the default is missing"
 
 source "$ROOT/default/bash/aliases"
 [[ $(alias a) == "alias a='omarchy-agent --inline'" ]] ||
