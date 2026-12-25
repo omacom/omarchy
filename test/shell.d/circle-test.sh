@@ -426,6 +426,12 @@ edit_circle "$removed_home/omarchy/circle.json" --arg hk "$host_key_a" '.removed
 XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
 jq -e '.peers["nyc-a2"].added_at == 91' "$removed_home/omarchy/circle.json" >/dev/null || fail "adding goes past the removal known here"
 "$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
+# One that knows it's out can still start over with another machine.
+edit_circle "$removed_home/omarchy/circle.json" '.removed[.self.host_key] = .self.added_at | .peers = {}'
+MOCK_CIRCLE='{"out": 120}' XDG_CONFIG_HOME="$removed_home" run_circle add nyc-a2 >/dev/null 2>&1
+jq -e '.peers["nyc-a2"].added_at == 121' "$removed_home/omarchy/circle.json" >/dev/null ||
+  fail "a machine that left can be in a Circle again" "$(jq -c . "$removed_home/omarchy/circle.json")"
+"$ROOT/bin/omarchy-security-ssh-authorize" remove-tag --tag circle:nyc-a2
 pass "a removed machine can't add itself back"
 
 # Someone can put their own options on a line, and write it with any spacing.
@@ -670,6 +676,66 @@ names_circle rename laptop tower >/dev/null
 names_merge "$(member laptop "$new_twin" 9 "{\"named_at\": $(( later + 50 ))}")" >/dev/null
 jq -e --arg hk "$new_twin" 'all(.peers[]; .host_key != $hk)' "$names_cfg" >/dev/null || fail "a removal survives reuse of the name"
 pass "names and removals follow each machine around the Circle"
+
+# Three machines that reach each other, each with a home and keys of its own.
+mkdir -p "$test_dir/ring-bin"
+cat >"$test_dir/ring-bin/ssh" <<STUB
+#!/bin/bash
+[[ " \$* " != *" -O "* ]] || exit 1
+while [[ \${1:-} == -* ]]; do shift 2; done
+[[ ! -e "$test_dir/ring/\$1/off" ]] || exit 255
+# It only lets in who is in its authorized_keys.
+grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
+"$test_dir/ring-bin/on" "\$1" refresh --merge
+STUB
+cat >"$test_dir/ring-bin/on" <<STUB
+#!/bin/bash
+export HOME="$test_dir/ring/\$1" XDG_RUNTIME_DIR="$test_dir/ring/\$1/run" OMARCHY_CIRCLE_HOST_KEY_DIR="$test_dir/ring/\$1/etc"
+PATH="$test_dir/ring-bin:$test_dir/bin:\$PATH" exec bash "$ROOT/bin/omarchy-circle-\$2" "\${@:3}"
+STUB
+chmod +x "$test_dir/ring-bin"/*
+on() { "$test_dir/ring-bin/on" "$@"; }
+ring_cfg() { printf '%s\n' "$test_dir/ring/$1/.config/omarchy/circle.json"; }
+ring_peers() { jq -c '.peers | keys' "$(ring_cfg "$1")"; }
+ring_keys() { grep -o 'circle:.*' "$test_dir/ring/$1/.ssh/authorized_keys" | sort | xargs; }
+for name in ada bob cleo; do
+  mkdir -p "$test_dir/ring/$name"/{.ssh,run,etc}
+  chmod 700 "$test_dir/ring/$name"/{.ssh,run}
+  ssh-keygen -q -t ed25519 -N "" -C "$name" -f "$test_dir/ring/$name/.ssh/id_ed25519"
+  new_key "ring_$name" >"$test_dir/ring/$name/etc/ssh_host_ed25519_key.pub"
+  on "$name" refresh
+  edit_circle "$(ring_cfg "$name")" --arg name "$name" '.self.name = $name | .self.added_at = 5'
+done
+ring_members=()
+for name in ada bob cleo; do
+  ring_members+=("$(on "$name" refresh --merge < <(roster) | jq -c '.members[0]')")
+done
+for name in ada bob cleo; do roster "${ring_members[@]}" | on "$name" refresh --merge >/dev/null; done
+[[ $(ring_peers ada) == '["bob","cleo"]' && $(ring_keys cleo) == "circle:ada circle:bob" ]] || fail "the test's three machines are in one Circle"
+
+# Whoever is off when a machine leaves hears it from the others.
+touch "$test_dir/ring/cleo/off"
+left=$(on bob leave 2>&1) || fail "a machine can leave" "$left"
+grep -q "Couldn't reach cleo" <<<"$left" || fail "leaving says who doesn't know yet" "$left"
+[[ $(ring_peers bob) == "[]" && -z $(ring_keys bob) ]] || fail "a machine that left lets nobody in" "$(ring_keys bob)"
+[[ $(ring_peers ada) == '["cleo"]' && $(ring_keys ada) == "circle:cleo" ]] || fail "the others stop letting it in" "$(ring_keys ada)"
+rm "$test_dir/ring/cleo/off"
+jq -c '{version: 2, members: [.self | . + {ssh_user: .user}], removed: {}}' "$(ring_cfg cleo)" | on bob refresh --merge >/dev/null
+[[ $(ring_peers bob) == "[]" ]] || fail "one that hasn't heard yet doesn't bring it back" "$(ring_peers bob)"
+on cleo refresh >/dev/null
+[[ $(ring_peers cleo) == '["ada"]' ]] || fail "leaving gets around" "$(ring_peers cleo)"
+
+# A machine that's removed lets go as well, unless it's off.
+on ada remove cleo >/dev/null 2>&1
+[[ $(ring_peers cleo) == "[]" && -z $(ring_keys cleo) ]] || fail "a removed machine lets nobody in" "$(ring_keys cleo)"
+roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg ada)")" "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg cleo)")" | on cleo refresh --merge >/dev/null
+[[ $(ring_peers cleo) == '["ada"]' ]] || fail "adding it again brings it back" "$(ring_peers cleo)"
+touch "$test_dir/ring/cleo/off"
+roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg cleo)")" | on ada refresh --merge >/dev/null
+on ada remove cleo 2>/dev/null | grep -q "omarchy circle leave" || fail "remove says when the machine couldn't be told"
+on cleo leave 2>&1 >/dev/null | grep -q "omarchy circle remove cleo" || fail "leaving alone says how to finish it"
+[[ -z $(ring_keys cleo) ]] || fail "leaving works while nobody can be reached"
+pass "a machine can leave, and a removed one lets go"
 
 # Another add of the same machine finishes while this one is still asking it for its key.
 if MOCK_DURING_PROBE="$test_dir/overlap" MOCK_PEER_KEY="$manual_key" XDG_CONFIG_HOME="$test_dir/overlapping" \

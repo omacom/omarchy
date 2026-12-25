@@ -8,7 +8,7 @@ Native Omarchy bar widget for managing your trusted ring of Circle machines — 
 - Left click opens a keyboard-driven panel
 - Middle click refreshes machine and plugin state
 - One-click Add Machine picker combining online Linux Tailscale peers (`Anywhere`) and local-network Avahi `.local` peers (`LAN only`), plus direct `user@host` SSH input
-- Copy machine addresses, remove machines with two-click confirmation, and run per-machine plugin actions
+- Copy machine addresses, remove machines or leave the Circle with two-click confirmation, and run per-machine plugin actions
 - Pure plugin host: loads Folio-style JSON manifests from `$OMARCHY_PATH/default/circle/plugins/*.json`, `/usr/share/omarchy/circle/plugins/*.json` (pacman packages), and `~/.config/omarchy/circle/plugins/*.json` (user overrides)
 
 ## Keyboard shortcuts
@@ -49,7 +49,7 @@ A plugin manifest can declare any combination of:
 
 A machine has one name across the Circle. `omarchy circle add` numbers a name that's taken (`omarchy-2`), and `omarchy circle rename <machine> <new-name>` changes it on every machine. The host key says which machine is which, so names can change without setting anything up again. When two machines were given one name while they were apart, the one that had it first keeps it and the other gets a number.
 
-Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key. The machine you add it from has to know about the removal, so a removed machine can't come back by way of one that was off at the time.
+Removals are kept by host key too. Only adding the machine again brings it back, not a new name or a new SSH key. A machine that hears of its own removal, or leaves, lets go of all the others and ignores their lists until it's added again. The machine you add it from has to know about the removal, so a removed machine can't come back by way of one that was off at the time.
 
 ## Add to the bar
 

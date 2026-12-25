@@ -133,7 +133,9 @@ Every machine has one name across the whole Circle. If the name is already taken
 
 Every machine in your Circle has SSH access to every other machine in your Circle, and any of them can add another machine to the whole Circle, so only add computers you trust with all the rest. When you add or remove a machine, the others in your Circle get the updated list automatically. Offline members catch up with `omarchy circle refresh` when they come back online.
 
-When you run `omarchy circle remove laptop`, each remaining machine revokes the laptop's Circle SSH key as it gets the update. The laptop gets no notice, even if it's online. It keeps its list of machines and still accepts their Circle SSH keys. If the laptop shows a machine as `reachable`, it can see it on the network. Run `omarchy circle status --refresh` on the laptop to check whether it can still sign in over SSH.
+A machine is in your Circle until it leaves or another machine removes it. Run `omarchy circle leave` on a machine to take it out, or `omarchy circle remove laptop` on any other machine in the Circle. The panel does both. Either way, the machine and the rest of the Circle stop letting each other in. If the laptop is off when you remove it, the others shut it out right away, but it keeps its list and still lets them in until you run `omarchy circle leave` on it.
+
+While a machine is in your Circle, Circle keeps the SSH keys of the others in `~/.ssh/authorized_keys` and puts them back if you delete them. To shut them out, leave the Circle.
 
 Additional capabilities plug in as normal packages installing manifests under `/usr/share/omarchy/circle/plugins/` (or user manifests in `~/.config/omarchy/circle/plugins/`).
 

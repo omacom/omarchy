@@ -208,8 +208,8 @@ circle_detect_self_identity() {
 }
 
 circle_self_host_key() {
-  local f key
-  for f in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /etc/ssh/ssh_host_rsa_key.pub; do
+  local f key dir="${OMARCHY_CIRCLE_HOST_KEY_DIR:-/etc/ssh}"
+  for f in "$dir"/ssh_host_{ed25519,ecdsa,rsa}_key.pub; do
     if [[ -r $f ]] && key=$(circle_canonical_pubkey "$(<"$f")"); then
       printf '%s\n' "$key"
       return 0
@@ -336,6 +336,9 @@ circle_jq_update() {
 # the machines that haven't heard yet brings it back, and neither does a new name
 # or a new SSH key.
 #
+# The same goes for this machine itself. Once it hears that it's out, whether it left
+# or was removed, it lets go of all the others, and stays out until it's added again.
+#
 # .peers is keyed by the name shown here. Two machines can end up wanting the
 # same name while they're apart, so names are settled the same way everywhere:
 # whoever had it first keeps it, and the other one gets a number.
@@ -359,7 +362,8 @@ CIRCLE_JQ_DEFS='
   # Give every machine its name here, and drop the removed ones.
   def settle:
     (.removed // {}) as $removed | .self.host_key as $me |
-    (peers_by_key | with_entries(select(.key != $me and (.value.added_at | num) > ($removed[.key] // -1)))) as $peers |
+    ((.self.added_at | num) > ($removed[$me // ""] // -1)) as $member |
+    (peers_by_key | with_entries(select($member and .key != $me and (.value.added_at | num) > ($removed[.key] // -1)))) as $peers |
     ([{key: $me, name: .self.name, at: (.self.named_at | num)}] +
       [$peers | to_entries[] | {key, name: .value.name, at: (.value.named_at | num)}] | sort_by([.at, .key])) as $all |
     ($all | map({(.name): true}) | add) as $wanted |
@@ -845,7 +849,7 @@ circle_merge_roster() {
   # we use for it are ours.
   circle_change --argjson in "$raw" --argjson bad "$bad" '
     .self.host_key as $me |
-    .removed = (reduce ($in.removed | to_entries[] | select(.key != $me)) as $r (.removed // {};
+    .removed = (reduce ($in.removed | to_entries[]) as $r (.removed // {};
       .[$r.key] = ([.[$r.key] // 0, $r.value] | max))) |
     reduce ($in.members[] | select([.host_key, .ssh_pubkey] - $bad == [.host_key, .ssh_pubkey])) as $m (.;
       if $m.host_key == $me then
@@ -862,6 +866,15 @@ circle_merge_roster() {
         put_peer($m.host_key; $peer)
       end)
   '
+}
+
+# Tell a machine that one is out of the Circle, whether that's itself or another.
+# Extra arguments go to ssh.
+circle_send_removal() {
+  local slug="$1" host_key="$2" at="$3"
+  jq -nc --arg hk "$host_key" --argjson at "$at" '{version: 2, members: [], removed: {($hk): $at}}' |
+    timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none "${@:4}" \
+      "$slug" 'omarchy-circle-refresh --merge' >/dev/null 2>&1
 }
 
 # Refresh every few minutes while there are other machines, or keys of removed ones

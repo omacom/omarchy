@@ -361,7 +361,7 @@ for key in /etc/ssh/ssh_host_ed25519_key.pub /etc/ssh/ssh_host_ecdsa_key.pub /et
 done
 if [ -r "$circle_config" ]; then
   printf 'removed=%s\n' "$(jq -r --arg hk "${2:-}" '.removed[$hk] // empty' "$circle_config" 2>/dev/null)"
-  printf 'circle=%s\n' "$(jq -c '{name: .self.name, named_at: .self.named_at, joined: ((.peers // {}) != {})}' "$circle_config" 2>/dev/null)"
+  printf 'circle=%s\n' "$(jq -c '{name: .self.name, named_at: .self.named_at, joined: ((.peers // {}) != {}), out: .removed[.self.host_key // ""]}' "$circle_config" 2>/dev/null)"
 fi
 ! command -v omarchy-circle-refresh >/dev/null 2>&1 || echo refresh=1
 ts_ip=""
@@ -606,8 +606,11 @@ circle_change \
   (if $cur != null and ($name_given == 0 or $cur.name == $name) then {name: $cur.name, named_at: ($cur.named_at | num)}
    elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
    else {name: $name, named_at: $newest} end) as $named |
+  # Whoever left or was removed can be in a Circle again from here on.
+  del(.removed[.self.host_key // ""]) |
   (if $self_removed > 0 then .self.added_at = ([$self_removed + 1, (.self.added_at | num)] | max) else . end) |
-  ([(if .removed[$host_key] then (.removed[$host_key] | num) + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
+  # It can know that it is out before we do.
+  ([(.removed[$host_key], $theirs.out | if . then num + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
   put_peer($host_key; ($cur // {updated_at: 0}) + {
     via: $via, route: $route, ssh_user: $ssh_user, host_key: $host_key, ssh_pubkey: $pubkey,
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at

@@ -808,6 +808,8 @@
   "circle.copyAddress": "Copy address",
   "circle.removeMachine": "Remove from Circle",
   "circle.removeConfirm": "Remove?",
+  "circle.leave": "Leave Circle",
+  "circle.leaveConfirm": "Leave?",
   "circle.copied": "Copied %1",
   "circle.addFailed": "Couldn't add %1",
   "circle.actionFailed": "Circle action failed",

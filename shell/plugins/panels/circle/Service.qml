@@ -242,6 +242,15 @@ Item {
     actionProc.running = true
   }
 
+  function leave() {
+    if (actionProc.running) return
+    root.lastError = ""
+    root._actionErr = ""
+    root._removingName = ""
+    actionProc.command = [binPath("omarchy-circle-leave")]
+    actionProc.running = true
+  }
+
   function copyText(value, label) {
     var v = String(value || "").trim()
     if (v === "") return
@@ -434,6 +443,9 @@ Item {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
       } else if (root._actionErr.indexOf("still authorized") >= 0) {
         root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
+      } else if (removed === "") {
+        // It left, but nobody could be told.
+        root.lastError = Model.conciseError(root._actionErr, "")
       }
       root.refresh(root.addPhase !== "idle")
     }
