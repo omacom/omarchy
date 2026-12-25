@@ -6,20 +6,26 @@ function clamp(value, min, max) {
 // column to it so the bar keeps its place as the icon changes.
 var widestIcon = ""
 
-function iconFor(name, percent) {
+function iconFor(name, percent, port) {
   var n = String(name || "").toLowerCase()
   if (n === "volume-muted" || n === "volume-mute" || n === "muted" || n === "mute") return ""
+  if (port?.headphones && /^(volume|volume-(low|medium|high))$/.test(n)) return "󰋋"
   if (n === "volume-low") return ""
   if (n === "volume-medium") return ""
   if (n === "volume-high" || n === "volume") return ""
   if (n === "microphone-muted" || n === "microphone-off" || n === "mic-muted" || n === "mic-off") return "󰍭"
   if (n === "microphone" || n === "mic") return "󰍬"
+  if (n === "camera-off" || n === "camera-muted" || n === "camera-disabled") return "󰗟"
+  if (n === "camera" || n === "webcam") return "󰄀"
   if (n === "keyboard") return "󰌌"
   if (n === "brightness" || n === "display") return "󰍹"
   if (n === "touchpad") return "󰟸"
   if (n === "touch" || n === "touchscreen") return "󰝁"
   if (n === "reboot" || n === "restart") return "󰜉"
   if (n === "shutdown" || n === "power" || n === "poweroff") return "󰐥"
+  if (n === "power-profile-power-saver") return "󰌪"
+  if (n === "power-profile-balanced") return "󰊚"
+  if (n === "power-profile-performance") return "󰓅"
   if (n === "logout" || n === "sign-out" || n === "leave") return "󰍃"
   if (n === "media" || n === "player") return "󰝚"
   if (n === "media-source" || n === "player-source") return "󰝚"
@@ -36,13 +42,15 @@ function iconFor(name, percent) {
 
 // fmt(value) writes the percentage in the display language; QML passes
 // I18n.formatNumber, and without it the digits stay as they are.
-function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, fmt) {
+function stateForShow(iconName, rawMessage, rawValue, rawMax, rawDuration, fmt, port) {
   var number = typeof fmt === "function" ? fmt : function(v) { return String(v) }
   var maxValue = Math.max(1, parseInt(rawMax || "100", 10))
   var parsedValue = parseInt(rawValue || "0", 10)
   var hasProgress = rawValue !== "" && !isNaN(parsedValue) && rawMessage === ""
   var value = hasProgress ? clamp(parsedValue, 0, maxValue) : 0
-  var percent = hasProgress ? Math.round(value * 100 / maxValue) : -1
+  // Keep values above maxValue on the label so boosted audio sinks still read
+  // e.g. 125% while the bar stays clamped to maxValue.
+  var percent = hasProgress ? Math.max(0, Math.round(parsedValue * 100 / maxValue)) : -1
   var parsedDuration = parseInt(rawDuration || "1200", 10)
 
   return {
@@ -50,8 +58,8 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
     maxValue: maxValue,
     hasProgress: hasProgress,
     value: value,
-    message: String(rawMessage || (hasProgress ? (rawProgressText || number(percent) + "%") : "")),
-    icon: iconFor(iconName, percent),
+    message: String(rawMessage || (hasProgress ? number(percent) + "%" : "")),
+    icon: iconFor(iconName, percent, hasProgress ? port : undefined),
     duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
   }
 }

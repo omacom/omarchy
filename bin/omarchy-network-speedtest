@@ -6,6 +6,37 @@
 
 client=${OMARCHY_SPEEDTEST_BINARY:-/usr/lib/omarchy/speedtest}
 
+# Opening the network panel triggers a multi-band hardware scan that can run
+# for 15+ seconds on tri-band Wi-Fi 7 radios. Turning scannerEnabled off only
+# stops future sweeps, so abort any in-flight scan on active Wi-Fi interfaces
+# before measuring.
+abort_wifi_scans() {
+  local net_path iw_bin wireless iface
+
+  if (( EUID == 0 )); then
+    net_path=/sys/class/net
+    iw_bin=/usr/bin/iw
+  else
+    net_path=${OMARCHY_NET_PATH:-/sys/class/net}
+    iw_bin=${OMARCHY_IW_BINARY:-/usr/bin/iw}
+  fi
+
+  [[ -x $iw_bin ]] || return 0
+  shopt -s nullglob
+  for wireless in "$net_path"/*/wireless; do
+    iface=${wireless%/wireless}
+    iface=${iface##*/}
+    [[ -r $net_path/$iface/operstate && $(<"$net_path/$iface/operstate") == up ]] || continue
+    [[ $iface =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$ ]] || continue
+    if (( EUID == 0 )); then
+      "$iw_bin" dev "$iface" scan abort >/dev/null 2>&1 || true
+    elif command -v sudo >/dev/null 2>&1; then
+      sudo -n "$iw_bin" dev "$iface" scan abort >/dev/null 2>&1 || true
+    fi
+  done
+  shopt -u nullglob
+}
+
 if (( $# != 1 )) || [[ $1 != "down" && $1 != "up" ]]; then
   echo "Usage: omarchy-network-speedtest [down|up]" >&2
   exit 2
@@ -13,6 +44,7 @@ elif [[ ! -x $client ]]; then
   echo "The speed test client is missing: install the omarchy-speedtest package" >&2
   exit 1
 else
+  abort_wifi_scans
   # The client replaces this script, so the panel stopping it stops the
   # transfers, and checks it still belongs to the panel that started it.
   export OMARCHY_SPEEDTEST_PARENT_PID=$PPID

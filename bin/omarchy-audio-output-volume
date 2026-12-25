@@ -112,4 +112,4 @@ else
   exit 1
 fi
 
-omarchy-osd -i "$icon" -p "${percent:-0}"
+omarchy-osd -i "$icon" -p "${percent:-0}" --audio-sink "$sink"
