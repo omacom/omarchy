@@ -270,14 +270,16 @@ assertEqual(lockCtx.desktopStillPending(dp1), false, 'failed desktop decode does
 bgCtx.backgrounds.instances[0].backgroundFailed = false
 bgCtx.backgrounds.instances[0].backgroundReady = true
 
-// Returning to an overwritten path after switching away bumps desktop reloadVersion so
-// neither desktop nor lock reuses a retained Qt pixmap with stale pixels.
+// Probing a replacement for A must leave the outgoing B alone. Its path
+// can already be gone, and a failed reload would interrupt the reveal.
 const sizeProbeBlock = backgroundQml.match(/Process \{\s*id: sizeProbe[\s\S]*?\n  \}/)[0]
 const sizeProbeExited = sizeProbeBlock.match(/onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
 const probeCtx = {
   path: '/wall/a.webp',
   nativeSizes: {},
   seenPathSignatures: {},
+  displayedBackground: '/wall/b.webp',
+  isVideo: () => false,
   reloadVersion: 0,
   sizeQueue: ['/wall/a.webp'],
   sizeProbeOut: { text: '' },
@@ -292,13 +294,19 @@ assertEqual(probeCtx.reloadVersion, 0, 'first sizeProbe of A keeps reloadVersion
 probeCtx.nativeSizes = {} // pruned after switching away to B
 probeCtx.sizeProbeOut.text = '1920 1080\nsig-2\n'
 probeCtx.runExited(0)
-assertEqual(probeCtx.reloadVersion, 1, 're-probing overwritten A after switch-away bumps desktop reloadVersion')
+assertEqual(probeCtx.reloadVersion, 0, 'probing replaced A does not reload B during the reveal')
 
-// Transient /background-transitions/ snapshots must not grow seenPathSignatures.
-probeCtx.path = '/home/user/.cache/omarchy/background-transitions/next-1234'
-probeCtx.sizeProbeOut.text = '1920 1080\nsig-tmp\n'
-probeCtx.runExited(0)
-assertEqual(probeCtx.seenPathSignatures[probeCtx.path], undefined, 'transient transition snapshot is not retained in seenPathSignatures')
+const commit = backgroundQml.match(/function commitBackground\(path\) \{[\s\S]*?\n  \}/)[0]
+const requestSize = backgroundQml.match(/function requestNativeSize\(path\) \{[\s\S]*?\n  \}/)[0]
+require('vm').runInNewContext(commit + '\n' + requestSize, probeCtx)
+probeCtx.commitBackground(probeCtx.path)
+assertEqual(probeCtx.reloadVersion, 1, 'handoff to replaced A gets a fresh desktop and lock URL')
+assertEqual(probeCtx.nativeSizes[probeCtx.path].signature, 'sig-2', 'handoff uses the probed signature')
+
+// Two themes can also use the very same path for different images.
+probeCtx.commitBackground(probeCtx.path)
+assertEqual(probeCtx.reloadVersion, 2, 'same-path replacement gets a fresh URL')
+assertEqual(probeCtx.sizeQueue[0], probeCtx.path, 'same-path replacement requests fresh dimensions')
 
 // While readlinkProc is refreshing after desktop switched A -> B, unlocked preload defers instead of decoding outgoing A.
 bgCtx.displayedBackground = '/wall/c.webp'

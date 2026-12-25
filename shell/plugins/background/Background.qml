@@ -37,7 +37,6 @@ Item {
   // decode up to cover sourceSize, so a smaller wallpaper would cost the
   // screen's worth of pixels instead of its own.
   property var nativeSizes: ({})
-  property var seenPathSignatures: ({})
   property var sizeQueue: []
   property bool finishingTransition: false
   property int backgroundVersion: 0
@@ -155,8 +154,20 @@ Item {
   }
 
   function setBackground(path, instant) {
-    if (instant) reloadVersion += 1
     transitionBackground("", path, path, instant, instant)
+  }
+
+  // Commit the base only once the reveal covers it. A theme can replace
+  // the file at an unchanged URL, or remove the outgoing path entirely.
+  function commitBackground(path) {
+    if (path === displayedBackground && path && !isVideo(path)) {
+      var known = Object.assign({}, nativeSizes)
+      delete known[path]
+      nativeSizes = known
+      requestNativeSize(path)
+    }
+    displayedBackground = path
+    reloadVersion += 1
   }
 
   function transitionBackground(fromPath, path, finalPath, instant, force) {
@@ -192,7 +203,7 @@ Item {
       oldBackground = ""
       incomingBackground = ""
       preparedBackground = ""
-      displayedBackground = finalPath
+      commitBackground(finalPath)
       revealProgress = 1
       return
     }
@@ -342,11 +353,6 @@ Item {
       var known = Object.assign({}, root.nativeSizes)
       // An unreadable header records 0x0, which decodes at screen size.
       var probedSig = exitCode === 0 ? signature : ""
-      if (probedSig && path.indexOf("/background-transitions/") === -1) {
-        var prevSig = root.seenPathSignatures[path]
-        if (prevSig !== undefined && prevSig !== probedSig) root.reloadVersion += 1
-        root.seenPathSignatures[path] = probedSig
-      }
       known[path] = {
         width: width > 0 ? width : 0,
         height: height > 0 ? height : 0,
@@ -448,8 +454,8 @@ Item {
       if (root.incomingBackground) {
         // After a video was chosen during the reveal, the incoming still
         // stays until OWE takes the background.
-        root.displayedBackground = root.currentBackground && !root.isVideo(root.currentBackground)
-          ? root.currentBackground : root.incomingBackground
+        root.commitBackground(root.currentBackground && !root.isVideo(root.currentBackground)
+          ? root.currentBackground : root.incomingBackground)
         root.finishingTransition = true
       }
       root.revealProgress = 1
