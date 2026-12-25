@@ -239,14 +239,13 @@ chmod +x "$QML_FIXTURE_TMP/bin/pactl"
 run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
 
 # Stands in for the AirPods on one end of a socket pair and drives the helper on the other.
-output=$(python3 - "$ROOT/bin/omarchy-audio-airpods" <<'PY'
-import importlib.machinery, importlib.util, io, json, os, socket, sys, threading, time
+output=$(timeout 60 python3 - "$ROOT/bin/omarchy-audio-airpods" <<'PY'
+import importlib.machinery, importlib.util, json, os, socket, sys, threading
 
 loader = importlib.machinery.SourceFileLoader("airpods", sys.argv[1])
 sys.dont_write_bytecode = True
 airpods = importlib.util.module_from_spec(importlib.util.spec_from_loader("airpods", loader))
 loader.exec_module(airpods)
-airpods.SETTLE_SECONDS = 0.3
 
 battery = airpods.BATTERY + bytes([3, 4, 1, 77, 2, 1, 2, 1, 72, 2, 1, 8, 1, 0, 4, 1])
 assert airpods.parse(battery) == {"battery": {"left": 77, "right": 72}}, "battery"
@@ -257,27 +256,33 @@ print("parsed")
 ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
 stdin, commands = os.pipe()
 sys.stdin = os.fdopen(stdin)
-sys.stdout, real = io.StringIO(), sys.stdout
-follower = threading.Thread(target=airpods.follow, args=(ours,))
-follower.start()
+lines, stdout = os.pipe()
+lines, results = os.fdopen(lines), sys.stdout
+sys.stdout = os.fdopen(stdout, "w")
+threading.Thread(target=airpods.follow, args=(ours,), daemon=True).start()
+
+# Each step waits for the line it causes, so a slow machine cannot reorder them.
+modes = []
+def shown():
+    modes.append(json.loads(lines.readline())["mode"])
 
 def report(mode):
     theirs.send(airpods.LISTENING_MODE + bytes([airpods.MODES[mode], 0, 0, 0]))
-    time.sleep(0.05)
+
+def choose(mode, settle_seconds):
+    airpods.SETTLE_SECONDS = settle_seconds
+    os.write(commands, f"{mode}\n".encode())
+    assert theirs.recv(64)[7] == airpods.MODES[mode], "the mode is sent"
+    shown()
 
 report("anc")
-os.write(commands, b"transparency\n")
-assert theirs.recv(64)[7] == 3, "the mode is sent"
+shown()
+choose("transparency", 60)
 report("anc")
-os.write(commands, b"adaptive\n")
-assert theirs.recv(64)[7] == 4, "the second mode is sent"
+choose("adaptive", 2)
 report("transparency")
-time.sleep(0.4)
-os.close(commands)
-follower.join(2)
-modes = [json.loads(line)["mode"] for line in sys.stdout.getvalue().splitlines()]
-sys.stdout = real
-print(" ".join(modes))
+shown()
+print(" ".join(modes), file=results)
 PY
 )
 
