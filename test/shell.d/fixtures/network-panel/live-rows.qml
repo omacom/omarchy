@@ -181,6 +181,25 @@ ShellRoot {
         cancelBtn.clicked()
         check(panel.passwordSsid === "" && rowMouse.cursorShape === Qt.PointingHandCursor, "clicking Cancel closes the password prompt cleanly")
       }
+      cafe.connected = false
+      panel.selectedIndex = panel.wifiIndexForSsid("Cafe")
+      panel.openPasswordPrompt("Cafe")
+    },
+    function() {
+      var list = panel.testNetworkList
+      list.positionViewAtIndex(panel.wifiIndexForSsid("Cafe"), ListView.Contain)
+      list.forceLayout()
+      const before = list.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
+      check(before !== null, "password delegate exists before the scan")
+      // Queue the prompt scroll, then replace the model before it can run.
+      if (before) before.height += 1
+      NetworkMock.wifi.networks = { values: [home, cafe] }
+      list.forceLayout()
+      const after = list.itemAtIndex(panel.wifiIndexForSsid("Cafe"))
+      check(after !== null && after !== before, "scan replaces the password delegate")
+    },
+    function() {
+      check(panel.passwordSsid === "Cafe", "the scan keeps the password prompt open")
       if (!test.failed) console.log("RESULT pass")
       Qt.quit()
     }
