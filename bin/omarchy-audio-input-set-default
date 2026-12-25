@@ -12,8 +12,11 @@ if [[ -z $node_id || -z $source_name ]]; then
   exit 1
 fi
 
-wpctl set-default "$node_id" 2>/dev/null || true
-pactl set-default-source "$source_name" 2>/dev/null || true
+# Try both defaults, but keep recordings in place if neither accepts the input.
+selected=false
+wpctl set-default "$node_id" 2>/dev/null && selected=true
+pactl set-default-source "$source_name" 2>/dev/null && selected=true
+$selected || exit 1
 
 # A filter's own capture (the input half of a filter chain, loopback or echo
 # canceller, which PipeWire joins to its output by node.link-group) is the

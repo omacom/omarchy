@@ -16,6 +16,7 @@ cat >"$work/bin/wpctl" <<'SH'
 printf 'wpctl %s\n' "$*" >>"$CALLS"
 state=$(cat "$MIC_STATE" 2>/dev/null)
 case "$*" in
+  "set-default "*) exit "${WP_DEFAULT_STATUS:-0}" ;;
   "get-volume @DEFAULT_AUDIO_SOURCE@")
     if [[ -z $state ]]; then
       echo "Translate ID error: '-1' is not a valid ID (returned by default-nodes-api)" >&2
@@ -98,6 +99,7 @@ OUT
     ;;
   "list sources") cat "$SOURCES" ;;
   "list sinks") cat "$SINKS" ;;
+  "set-default-source "*) exit "${PA_SOURCE_STATUS:-0}" ;;
   "list source-outputs") cat "$OUTPUTS" ;;
 esac
 exit 0
@@ -279,6 +281,21 @@ grep -q ' pactl set-default-source virtual_mic$' "$CALLS" || fail 'input set-def
 grep -qx 'C pactl list source-outputs' "$CALLS" || fail 'input set-default reads the recordings in the C locale' "$(calls)"
 [[ $(moved) == "90 91 " ]] || fail 'input set-default moves apps but not a filter'"'"'s own capture' "$(moved)"
 pass 'input set-default moves apps but not a filter'"'"'s own capture'
+
+: >"$CALLS"
+WP_DEFAULT_STATUS=1 PA_SOURCE_STATUS=1 omarchy-audio-input-set-default 113 virtual_mic &&
+  fail 'input set-default fails when neither backend accepts the source' "$(calls)"
+if grep -qE 'pactl (list source-outputs|move-source-output)' "$CALLS"; then
+  fail 'input set-default leaves recordings alone after a failed selection' "$(calls)"
+fi
+pass 'input set-default leaves recordings alone after a failed selection'
+
+for failure in WP_DEFAULT_STATUS PA_SOURCE_STATUS; do
+  : >"$CALLS"
+  env "$failure=1" omarchy-audio-input-set-default 113 virtual_mic
+  [[ $(moved) == "90 91 " ]] || fail "input set-default still moves apps with $failure" "$(calls)"
+done
+pass 'input set-default moves apps when either backend accepts the source'
 
 # Without filters every recording moves, as before, whatever its properties.
 cat >"$OUTPUTS" <<'OUT'
