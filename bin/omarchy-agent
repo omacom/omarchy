@@ -746,7 +746,7 @@ if [[ $use_local == "true" && $local_model != */* ]]; then
     if [[ $inline == "true" ]]; then
       omarchy-models-warmup ${local_model:+"$local_model"} || exit 1
     else
-      exec omarchy-launch-tui --app-id="$app_id" omarchy-agent --inline "${launch_args[@]}"
+      exec omarchy-launch-tui --app-id="$app_id" omarchy-agent-suspend-guard omarchy-agent --inline "${launch_args[@]}"
     fi
   fi
 fi
@@ -858,5 +858,6 @@ if [[ $inline == "true" ]]; then
 else
   # A fixed app-id rather than the default org.omarchy.<binary>, so every agent
   # window shares one class for window rules and themes to single out.
-  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} "${command[@]}"
+  # The guard lets Enter resume a suspended agent in a window without a shell.
+  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} omarchy-agent-suspend-guard "${command[@]}"
 fi
