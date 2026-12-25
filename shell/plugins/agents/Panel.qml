@@ -209,7 +209,7 @@ Panel {
     }
     return rows
   }
-  property int keyRow: 0
+  property int keyRow: -1
   property int keyColumn: 0
   // What the keys act on: the cursor, shown or, while the mouse leads,
   // following it unseen, so Enter and Delete still work on what it's over.
@@ -1107,6 +1107,7 @@ Panel {
     addProcess.write(code.trim() + "\n")
     addNeedsPaste = false
     if (!addKeyEntry) addCheckingCode = true
+    resetKeys()
     root.focusKeys()
   }
 
@@ -1313,9 +1314,12 @@ Panel {
 
   function activateSelection() {
     var target = keyTarget
-    if (!target) refreshNow()
-    else if (target.kind === "add") addStage !== "" ? cancelAdd() : addAccount()
-    else if (target.kind === "instructions") editInstructions()
+    if (!target) {
+      if (indexShown) refreshNow()
+    } else if (target.kind === "add") {
+      if (addStage === "") addAccount()
+      else if (cursorActive || addStage !== "running") cancelAdd()
+    } else if (target.kind === "instructions") editInstructions()
     else if (target.kind === "choice") chooseAddProvider(target.index)
     else if (target.kind === "ownModel") chooseOwnModel(target.index)
     else if (target.kind === "pasteCode") openPasteField()
@@ -1948,7 +1952,7 @@ Panel {
   function resetKeys() {
     cursorActive = false
     pointerActive = false
-    keyRow = 0
+    keyRow = -1
     keyColumn = 0
     Qt.callLater(function() {
       if (!picking) return

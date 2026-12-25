@@ -435,6 +435,7 @@ assertEqual(selectedDefault, '', 'choosing a network model leaves an existing de
 // Claude and Gemini; a later re-prompt brings the field back.
 const writes = []
 let refocused = 0
+const pasteEvents = []
 const pasteState = {
   addProcess: { running: true, write: s => writes.push(s) },
   addNeedsPaste: true,
@@ -452,9 +453,10 @@ const pasteState = {
   addProviderEntry: null,
   reopenSignIn() {},
   setProviderShown() {},
+  resetKeys() { pasteEvents.push('resetKeys') },
   usage: { refreshLimits() {}, enabledProviders: [{}] },
   checkProcess: { running: false },
-  root: { focusKeys() { refocused++ } }
+  root: { focusKeys() { refocused++; pasteEvents.push('focusKeys') } }
 }
 const submitPaste = new Function('with (this) { ' + fn('submitPaste') + '\nreturn submitPaste }').call(pasteState)
 const handleAddLine = new Function('with (this) { ' + fn('handleAddLine') + '\nreturn handleAddLine }').call(pasteState)
@@ -463,6 +465,7 @@ assertDeepEqual(writes, ['secret-code\n'], 'submitting a code sends it to the lo
 assertEqual(pasteState.addNeedsPaste, false, 'submitting a Claude code hides the paste field like Gemini and API keys')
 assertEqual(pasteState.addCheckingCode, true, 'submitting a code enters the checking state')
 assertEqual(refocused, 1, 'submitting a code returns keyboard focus to the panel')
+assertDeepEqual(pasteEvents, ['resetKeys', 'focusKeys'], 'submitting a code resets the key target before returning focus to the panel')
 handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
@@ -702,11 +705,13 @@ assertEqual(secB.renamedTo, 'Side', 'saving a changed rename updates renamedTo')
 // The delete icon on removable rows is keyboard-selectable in left-to-right
 // order, keeps its row engaged, and opens the same delete confirmation on Enter.
 const keyRowsBody = source.match(/readonly property var keyRows: \{([\s\S]*?)\n  \}/)[1]
+const initialKeyRow = Number(source.match(/property int keyRow: (-?\d+)/)[1])
 const evalKeyNav = (opts) => {
   const ctx = Object.assign({
     instructionsShown: true,
     addButtonShown: true,
     picking: false,
+    indexShown: true,
     addStage: '',
     addUrl: '',
     addCheckingCode: false,
@@ -717,11 +722,12 @@ const evalKeyNav = (opts) => {
     starterPrompts: [{ kind: 'web' }],
     starterColumns: 2,
     localActionKinds: { update: 'localUpdate', share: 'localShare', toggle: 'localToggle' },
-    keyRow: 0,
+    keyRow: initialKeyRow,
     keyColumn: 0,
     cursorActive: false,
     pointerActive: false,
     deleteTarget: null,
+    Qt: { callLater() {} },
     clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
     removable: () => true,
     defaultIdFor: () => 'local',
@@ -737,11 +743,12 @@ const evalKeyNav = (opts) => {
     'function computeKeyRows() {' + keyRowsBody + '}',
     fn('lineStop'),
     fn('moveKey'),
+    fn('resetKeys'),
     fn('providerIndexOfKey'),
     fn('lineOf'),
     fn('deleteSelected'),
     fn('activateSelection'),
-    'return { computeKeyRows, moveKey, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
+    'return { computeKeyRows, moveKey, resetKeys, providerIndexOfKey, lineOf, deleteSelected, activateSelection }'
   ].join('\n')
   Object.defineProperty(ctx, 'keyRows', { get() { return fns.computeKeyRows() } })
   Object.defineProperty(ctx, 'keyTarget', {
@@ -788,6 +795,59 @@ assert(!lockedNav.keyRows[1].some(stop => stop.kind === 'providerRemove'), 'prov
 const sectionRemoveBlock = source.match(/id: sectionRemove[\s\S]*?\n        \}/)[0]
 assert(sectionRemoveBlock.includes('hasCursor: root.hasKey("providerRemove", section.providerIndex)'), 'sectionRemove draws the keyboard cursor ring')
 assert(sectionRemoveBlock.includes('root.hoverAt("providerRemove", section.providerIndex)'), 'sectionRemove syncs hover with the keyboard cursor')
+
+// Moving the pointer over empty panel space must not arm hero[0] (instructions
+// or X Cancel), and grazing X while a sign-in is running must not let Enter or
+// Space cancel it unless the keyboard cursor is explicitly on X.
+assertEqual(initialKeyRow, -1, 'keyRow starts unset until a control is hovered or stepped to')
+const emptyHoverEvents = []
+const emptyIndexNav = evalKeyNav({
+  providers: [localStopped],
+  addStage: '',
+  indexShown: true,
+  editInstructions: () => emptyHoverEvents.push('instructions'),
+  cancelAdd: () => emptyHoverEvents.push('cancel'),
+  refreshNow: () => emptyHoverEvents.push('refresh')
+})
+emptyIndexNav.resetKeys()
+assertEqual(emptyIndexNav.keyRow, -1, 'resetKeys clears keyRow to -1')
+emptyIndexNav.pointerActive = true
+assertEqual(emptyIndexNav.keyTarget, null, 'pointer over empty index space leaves keyTarget null')
+emptyIndexNav.activateSelection()
+assertDeepEqual(emptyHoverEvents, ['refresh'], 'activating with no target on the index refreshes instead of opening instructions')
+emptyIndexNav.moveKey(0, 1)
+assertEqual(emptyIndexNav.keyTarget.kind, 'instructions', 'first arrow from unset keyRow still lands on keyRows[0][0]')
+
+const runningEvents = []
+const runningNav = evalKeyNav({
+  instructionsShown: false,
+  addButtonShown: true,
+  indexShown: false,
+  addStage: 'running',
+  editInstructions: () => runningEvents.push('instructions'),
+  cancelAdd: () => runningEvents.push('cancel'),
+  refreshNow: () => runningEvents.push('refresh')
+})
+runningNav.resetKeys()
+runningNav.pointerActive = true
+assertEqual(runningNav.keyTarget, null, 'pointer over empty space while signing in leaves keyTarget null')
+runningNav.activateSelection()
+assertDeepEqual(runningEvents, [], 'activating with no target while signing in does not cancel, refresh, or open instructions')
+
+// Pointer grazed the X button while signing in (keyRow 0, pointerActive only).
+runningNav.keyRow = 0
+runningNav.keyColumn = 0
+runningNav.pointerActive = true
+runningNav.cursorActive = false
+assertEqual(runningNav.keyTarget.kind, 'add', 'grazed X button is at keyRows[0][0]')
+runningNav.activateSelection()
+assertDeepEqual(runningEvents, [], 'grazing X while signing in does not let Enter/Space cancel sign-in')
+
+// Explicitly moving the keyboard cursor onto X still cancels on Enter/Space.
+runningNav.pointerActive = false
+runningNav.cursorActive = true
+runningNav.activateSelection()
+assertDeepEqual(runningEvents, ['cancel'], 'keyboard cursor on X still cancels sign-in on Enter/Space')
 
 // GUI vs CLI launch preference: Claude, Codex, and Antigravity default to GUI
 // on new setups (outside China), and whichever mode was last launched on a
