@@ -911,3 +911,54 @@ EFI_LIST_FAIL=1 run_with_efi_table "$revert_stubs"'state_set phase staged
   ! grep -q -- "--bootorder" "$test_tmp/efi.log" ||
   fail "revert skips BootOrder restore and cleans up when loader_entry was never set" "$(cat "$test_tmp/efi.log")"
 pass "revert still cleans up without touching BootOrder when staging stopped before EFI registration"
+
+# EFI path matching in boot_entry_for and started_our_loader ignores case
+# across locales, including Turkish dotted/dotless I conversions.
+new_esp
+run_boot_entry() {
+  run 'esp_partuuid() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    efibootmgr() {
+      printf '\''Boot0001* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5,0x800,0x100000)/File(\\efi\\systemd\\systemd-bootx64.efi)\n'\''
+    }
+    entry=$(boot_entry_for "\\EFI\\systemd\\systemd-bootx64.efi")
+    [[ $entry == 0001 ]]'
+}
+
+LC_ALL=C run_boot_entry || fail "boot_entry_for matches lowercase loader path in C locale"
+
+tr_locale=""
+if found_tr=$(locale -a 2>/dev/null | grep -iE '^tr_TR\.utf-?8$' | head -1); then
+  tr_locale=$found_tr
+fi
+if [[ -n $tr_locale ]]; then
+  LC_ALL=$tr_locale run_boot_entry || fail "boot_entry_for matches lowercase loader path in Turkish locale"
+  pass "boot_entry_for matches lowercase loader paths in Turkish locale and C"
+else
+  skip "Turkish locale not available for boot_entry_for test"
+fi
+
+new_esp
+run_started_loader() {
+  local img=$1
+  run 'esp_partuuid() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+    efivar_string() {
+      case $1 in
+      LoaderDevicePartUUID) echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5 ;;
+      LoaderImageIdentifier) echo "'"$img"'" ;;
+      esac
+    }
+    started_our_loader'
+}
+
+for img in '\efi\systemd\systemd-bootx64.efi' 'efi\systemd\systemd-bootx64.efi'; do
+  LC_ALL=C run_started_loader "$img" || fail "started_our_loader matches lowercase LoaderImageIdentifier ($img) in C locale"
+done
+
+if [[ -n $tr_locale ]]; then
+  for img in '\efi\systemd\systemd-bootx64.efi' 'efi\systemd\systemd-bootx64.efi'; do
+    LC_ALL=$tr_locale run_started_loader "$img" || fail "started_our_loader matches lowercase LoaderImageIdentifier ($img) in Turkish locale"
+  done
+  pass "started_our_loader matches lowercase LoaderImageIdentifier in Turkish locale and C"
+else
+  skip "Turkish locale not available for started_our_loader test"
+fi
