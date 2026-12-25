@@ -248,6 +248,15 @@ ShellRoot {
         check(!blank.running, "a hold ending during a password check leaves the check holding the display")
         service.authenticatingPassword = false
         check(blank.running, "the password check ending starts the run-up")
+        service.faceAuthenticating = true
+        service.applyFingerprintMonitorLine(root.presentLine)
+        service.applyFingerprintMonitorLine(root.absentLine)
+        check(!blank.running, "lifting a finger leaves the face scan holding the display")
+        service.applyFingerprintMonitorLine(root.presentLine)
+        service.faceAuthenticating = false
+        check(!blank.running, "ending the face scan leaves a finger holding the display")
+        service.applyFingerprintMonitorLine(root.absentLine)
+        check(blank.running, "the last scan ending restarts the countdown")
         service.applyFingerprintMonitorLine(root.presentLine)
         service.lockRequested = false
         service.resetAuthenticationState()

@@ -87,19 +87,35 @@ ShellRoot {
           // slide underneath it. The reserve must exceed the icon's own width
           // (leaving a gap), and the shrunk dots must fit the reserved-clear
           // area even at extreme lengths.
-          root.assertTrue(view.fingerprintReserve > indicator.width,
-            "reserved space exceeds the icon width, got reserve " + view.fingerprintReserve + " vs icon " + indicator.width)
+          var fingerprintReserve = view.authIconReserve
+          root.assertTrue(fingerprintReserve > indicator.width,
+            "reserved space exceeds the icon width, got reserve " + fingerprintReserve + " vs icon " + indicator.width)
 
           view.passwordText = "x".repeat(80)
-          var clearWidth = view.fieldWidth - 2 * view.fingerprintReserve
+          var clearWidth = view.fieldWidth - 2 * view.authIconReserve
           probe.font.pixelSize = Math.max(1, Math.floor(view.passwordDotFontSize * view.passwordDotScale))
           probe.font.letterSpacing = view.passwordDotLetterSpacing * view.passwordDotScale
           probe.text = "●".repeat(80)
           root.assertTrue(probe.advanceWidth <= clearWidth,
             "80 dots stay clear of the fingerprint icon, need " + probe.advanceWidth + "px of " + clearWidth)
 
+          var faceIndicator = findByObjectName(view, "faceIndicator")
+          root.assertTrue(faceIndicator !== null, "face indicator exists in the lock view")
+          if (faceIndicator) {
+            view.faceConfigured = true
+            root.assertTrue(indicator.visible && faceIndicator.visible, "both indicators show when both methods are configured")
+            root.assertTrue(view.authIconReserve > fingerprintReserve + faceIndicator.width,
+              "the face icon has its own reserved space and gap beside the fingerprint icon")
+            clearWidth = view.fieldWidth - 2 * view.authIconReserve
+            probe.font.pixelSize = Math.max(1, Math.floor(view.passwordDotFontSize * view.passwordDotScale))
+            probe.font.letterSpacing = view.passwordDotLetterSpacing * view.passwordDotScale
+            root.assertTrue(probe.advanceWidth <= clearWidth,
+              "80 dots stay clear of both icons, need " + probe.advanceWidth + "px of " + clearWidth)
+            view.faceConfigured = false
+          }
+
           view.fingerprintConfigured = false
-          root.assertTrue(view.fingerprintReserve === 0, "no space is reserved when no sensor is configured")
+          root.assertTrue(view.authIconReserve === 0, "no space is reserved when no sensor is configured")
 
           // An unreachable reader must announce itself instead of silently
           // inviting touches that can never unlock.
@@ -115,7 +131,7 @@ ShellRoot {
             root.assertTrue(notice.visible, "notice appears when the reader is unavailable")
             root.assertTrue(indicator.visible, "icon stays visible when the reader is unavailable")
             root.assertTrue(indicator.text !== workingGlyph, "icon crosses out when the reader is unavailable")
-            root.assertTrue(view.fingerprintReserve > 0, "space stays reserved for the crossed-out icon")
+            root.assertTrue(view.authIconReserve > 0, "space stays reserved for the crossed-out icon")
 
             view.fingerprintUnavailable = false
             root.assertTrue(!notice.visible, "notice clears when the reader recovers")
@@ -246,6 +262,12 @@ ShellRoot {
     }
 
     root.assertTrue(pulse.running, "the icon pulses while the reader matches")
+    view.faceConfigured = true
+    view.faceAuthenticating = true
+    root.assertTrue(placeholder.text === I18n.t("lock.scanning") && pulse.running, "face scanning keeps its prompt while the fingerprint icon pulses")
+    view.faceAuthenticating = false
+    root.assertTrue(placeholder.text === checking, "the field returns to checking while the reader still matches")
+    view.faceConfigured = false
     scanView = view
     scanIndicator = indicator
     scanPulse = pulse
