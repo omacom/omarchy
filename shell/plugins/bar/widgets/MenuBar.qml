@@ -68,8 +68,8 @@ BarWidget {
     var out = [{ mark: true, title: "\ue900", items: [
       { text: t("menuBar.about"), run: function() { root.run("omarchy-launch-about") } },
       null,
-      { text: t("menuBar.omarchyMenu"), run: function() { root.run("omarchy-shell shell summon omarchy.menu '{\"menu\":\"root\"}'") } },
-      { text: t("menuBar.settings"), run: function() { root.run("omarchy-shell shell summon omarchy.menu '{\"menu\":\"setup\"}'") } },
+      { text: t("menuBar.omarchyMenu"), run: function() { root.bar.shell.summon("omarchy.menu", JSON.stringify({ menu: "root" })) } },
+      { text: t("menuBar.settings"), run: function() { root.bar.shell.summon("omarchy.menu", JSON.stringify({ menu: "setup" })) } },
       null,
       { text: t("menuBar.lock"), run: function() { root.run("omarchy-system-lock") } },
       { text: t("menuBar.sleep"), run: function() { root.run("omarchy-system suspend") } },
