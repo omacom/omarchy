@@ -97,7 +97,7 @@ entry_for() {
 root="$test_tmp/shared"
 make_root "$root"
 {
-  printf '### Seller settings\ntimeout: 10\ndefault_entry: 2\n'
+  printf '### Seller settings\ntimeout: 10\ndefault_entry: 2\ninterface_rotation: 90\n'
   omarchy_entry "$OLD_ID"
   windows_entry
   foreign_entry
@@ -111,6 +111,8 @@ conf="$root/boot/limine.conf"
 
 grep -q '^### Shipped template$' "$conf" && ! grep -q 'timeout: 10' "$conf" ||
   fail "global settings start over from the shipped template"
+grep -qx 'interface_rotation: 90' "$conf" && [[ $(grep -c '^interface_rotation:' "$conf") == 1 ]] ||
+  fail "the Limine interface rotation survives the reset"
 [[ $(grep -m1 '^/' "$conf") == "/+Omarchy" ]] ||
   fail "this installation's entry keeps its first position, where default_entry points"
 entry_for "$conf" "$NEW_ID" | grep -q '^/+Omarchy$' ||
@@ -378,7 +380,7 @@ staleness() {
 root="$test_tmp/first-boot"
 make_root "$root"
 {
-  printf 'default_entry: 2\n'
+  printf 'default_entry: 2\ninterface_rotation: 90\n'
   omarchy_entry "$NEW_ID"
   windows_entry
   foreign_entry
@@ -396,6 +398,8 @@ conf="$root/boot/limine.conf"
 ! grep -q 'stalehash' "$conf" || fail "first boot drops this machine's stale kernel entries"
 [[ $(awk '/^\/Windows$/,/bootmgfw/' "$conf") == "$windows_before" ]] ||
   fail "first boot keeps the Windows entry"
+grep -qx 'interface_rotation: 90' "$conf" && [[ $(grep -c '^interface_rotation:' "$conf") == 1 ]] ||
+  fail "first boot keeps the Limine interface rotation"
 entry_for "$conf" "$FOREIGN_ID" | grep -q 'foreignhash' && [[ -f $root/boot/$FOREIGN_ID/marker ]] ||
   fail "first boot keeps another installation's entry and directory"
 pass "a first-boot rebuild keeps other systems' entries and empties only this machine's"
