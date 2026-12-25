@@ -32,7 +32,7 @@ next_sink_json_volume=""
             (.index | tostring),
             .name,
             ((.description // .properties."device.description" // .name) | gsub("[\t\r\n]"; " ")),
-            ((.volume | to_entries[0]?.value.value_percent // "") | sub("%$"; ""))
+            ([.volume[]?.value_percent | strings | capture("^ *(?<percent>[0-9]+)%$").percent | tonumber] | max // 0 | tostring)
           ]
         | map(. + "\u0000") | add
       end
@@ -47,12 +47,21 @@ fi
 # physical sink beneath it, so read the level from whichever sink actually carries
 # it or the OSD contradicts the volume keys.
 next_sink_effective=$(omarchy-audio-output-sink "$next_sink_name")
-vol_line=$(LC_ALL=C timeout 2 pactl get-sink-volume "$next_sink_effective" 2>/dev/null)
-vol_line=${vol_line%%$'\n'*}
-if [[ $vol_line =~ ([0-9]+)% ]]; then
-  next_sink_volume=${BASH_REMATCH[1]}
-else
-  next_sink_volume=${next_sink_json_volume:-0}
+next_sink_volume=${next_sink_json_volume:-0}
+if vol_line=$(LC_ALL=C timeout 2 pactl get-sink-volume "$next_sink_effective" 2>/dev/null); then
+  # As with the volume keys, one silent channel doesn't mute the output.
+  IFS=, read -r -a channels <<<"$vol_line"
+  peak=-1
+  for channel in "${channels[@]}"; do
+    [[ $channel =~ ([0-9]+)% ]] || continue
+    level=${BASH_REMATCH[1]}
+    if (( level > peak )); then
+      peak=$level
+    fi
+  done
+  if (( peak >= 0 )); then
+    next_sink_volume=$peak
+  fi
 fi
 if [[ $(LC_ALL=C timeout 2 pactl get-sink-mute "$next_sink_effective" 2>/dev/null) == *yes ]]; then
   next_sink_is_muted=true
