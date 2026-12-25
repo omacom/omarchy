@@ -96,7 +96,7 @@ cmd_setup() {
   flock -x 8
   if ! is_set_up; then
     echo "Setting up ~/Circle: installing Syncthing and opening port $SYNC_PORT to your tailnet and local network."
-    if ! omarchy-pkg-add syncthing; then
+    if ! omarchy-cmd-present syncthing && ! omarchy-pkg-add syncthing; then
       echo "omarchy-circle-sync: couldn't install Syncthing. Try again after: omarchy update" >&2
       exit 1
     fi

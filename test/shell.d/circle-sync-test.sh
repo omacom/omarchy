@@ -80,8 +80,8 @@ cat >"$test_dir/bin/sudo" <<STUB
 echo "\$*" >>"$test_dir/sudo.log"
 STUB
 printf '#!/bin/bash\n' >"$test_dir/bin/ufw"
-# Syncthing counts as installed, unless there's a no-package file.
-printf '#!/bin/bash\n[[ ! -e %q ]]\n' "$test_dir/no-package" >"$test_dir/bin/omarchy-pkg-add"
+# The executable comes from a provider that conflicts with the named package.
+printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/omarchy-pkg-add"
 # Notifications, terminals and services must not reach the desktop running this.
 for command in systemd-run busctl xdg-open; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
@@ -179,7 +179,7 @@ for attempt in {1..50}; do
 done
 grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle offers setup without waiting for it"
 [[ -d $HOME/Circle ]] && grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "open shows local files while setup is pending"
-run_circle sync setup >/dev/null
+run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
 [[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
 pass "the first machine sets Sync up"
 
@@ -288,7 +288,7 @@ run_circle sync open
 [[ ! -e $sync_home/index-v2 ]] || fail "opening a missing folder while alone resets its index before the next join"
 run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
-touch "$test_dir/no-package"
+ln -s /usr/bin/false "$test_dir/bin/omarchy-cmd-present"
 rm "$test_dir/asked.log"
 run_circle sync setup --notify >/dev/null 2>&1
 grep -q "^busctl .*Notify.*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "a failed install tells you"
