@@ -948,16 +948,15 @@ sanitize_factory_baseline() {
   local factory="$1"
   btrfs property set -ts "$factory" ro false
 
-  if ! scrub_factory_accounts "$factory"; then
+  if ! scrub_factory_accounts "$factory" || ! echo omarchy >"$factory/etc/hostname"; then
     btrfs property set -ts "$factory" ro true
-    fail "could not remove account credentials from the factory baseline (see $LOG_FILE)"
+    fail "could not remove account credentials or hostname from the factory baseline (see $LOG_FILE)"
   fi
   rm -f "$factory"/etc/ssh/ssh_host_*
   rm -f "$factory"/etc/NetworkManager/system-connections/*
   rm -rf "$factory"/var/lib/NetworkManager/* "$factory/var/lib/tailscale" "$factory/var/lib/iwd"
   forget_login "$factory"
   : >"$factory/etc/machine-id"
-  echo omarchy >"$factory/etc/hostname"
 
   btrfs property set -ts "$factory" ro true
 }
