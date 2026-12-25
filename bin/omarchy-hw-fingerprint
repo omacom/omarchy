@@ -31,8 +31,16 @@ if [[ -r $platform_readers ]]; then
   done <"$platform_readers"
 fi
 
-# libfprint drives every reader it supports from userspace over libusb, so a
-# real reader sits there with no kernel driver bound to any of its interfaces.
+# Mica's kernel-bound reader is skipped by the USB vendor scan below.
+# Other boards can expose cros_fp without a supported libfprint driver.
+cros_fp_modalias=/sys/class/misc/cros_fp/device/modalias
+if [[ -r $cros_fp_modalias && $(<"$cros_fp_modalias") == "platform:cros-ec-dev" ]] &&
+  omarchy-hw-match-device-tree "google,mica"; then
+  exit 0
+fi
+
+# Readers that libfprint drives over libusb have no kernel driver bound to
+# their interfaces.
 # The other things these vendors build — Synaptics webcam bridges (usbio-bridge
 # on the Dell XPS 14), touchpads and touchscreens (usbhid), cameras (uvcvideo)
 # — all bind one. Only the vendor-ID guess needs this; a device that names
