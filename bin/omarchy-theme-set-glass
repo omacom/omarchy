@@ -89,14 +89,34 @@ glass() {
   append_block "$file" "#" "" "${section:+$section$'\n'}$lines"
 }
 
+# Honor the last Ghostty theme blur setting, including an explicit opt-out.
+# A no-blur stylesheet overrides shared GTK blur in Glassy mode, while an
+# explicit positive theme blur still needs GTK CSS when Glassy is off.
+ghostty_blur=""
+if [[ -f $THEME_DIR/ghostty.conf ]] && grep -qE '^[[:space:]]*background-blur[[:space:]]*=' "$THEME_DIR/ghostty.conf"; then
+  ghostty_blur=$(awk '
+    /^[[:space:]]*background-blur[[:space:]]*=/ {
+      value = $0
+      sub(/^[^=]*=[[:space:]]*/, "", value)
+      sub(/#.*/, "", value)
+      sub(/[[:space:]]*$/, "", value)
+    }
+    END { print value }
+  ' "$THEME_DIR/ghostty.conf")
+fi
+
 if [[ $GLASSY == "true" ]]; then
   glass foot.ini '[colors-dark]' \
     '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' || status=1
   # GTK only asks Hyprland for blur under a CSS backdrop-filter, which Ghostty
   # takes as custom CSS and reloads live; its background-blur speaks only KDE's
   # blur protocol.
+  ghostty_css="$OMARCHY_PATH/default/gtk/glass.css"
+  if [[ $ghostty_blur == "false" || $ghostty_blur == "0" ]]; then
+    ghostty_css="$OMARCHY_PATH/default/gtk/no-blur.css"
+  fi
   glass ghostty.conf '' \
-    '' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" || status=1
+    '' "gtk-custom-css = $ghostty_css" || status=1
 
   # Glassy used to give these a see-through background of their own as well,
   # which doubled up with the window fade. Glassing them with no settings takes
@@ -115,6 +135,10 @@ else
     while IFS= read -r matched; do
       remove_block "$matched" "#" "" || status=1
     done < <(grep -lF "# omarchy-glass begin" "${candidates[@]}" 2>/dev/null || true)
+  fi
+  if [[ $ghostty_blur == "true" || $ghostty_blur =~ ^[1-9][0-9]*$ ]]; then
+    GLASSY=true glass ghostty.conf '' \
+      '' "gtk-custom-css = $OMARCHY_PATH/default/gtk/glass.css" || status=1
   fi
 fi
 
