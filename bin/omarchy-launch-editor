@@ -6,7 +6,7 @@
 default_editor="$HOME/.local/state/omarchy/defaults/editor"
 
 # --inline waits for the editor; --terminal also keeps it in the calling
-# terminal, so a window editor gives way to vi.
+# terminal, so a window editor gives way to Neovim.
 inline=false
 terminal=false
 case ${1:-} in
@@ -28,9 +28,9 @@ fi
 omarchy-cmd-present "$editor" || editor="nvim"
 
 # A window editor can't open in a terminal, nor in a session without a display
-# (SSH, a TTY), so those edit in vi, which works everywhere.
+# (SSH, a TTY), so those edit in Neovim, which every install has.
 if [[ $terminal == "true" || -z ${WAYLAND_DISPLAY:-} ]] && [[ " $terminal_editors " != *" ${editor##*/} "* ]]; then
-  editor="vi"
+  editor="nvim"
 fi
 
 case "${editor##*/}" in
