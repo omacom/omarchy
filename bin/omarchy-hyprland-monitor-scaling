@@ -4,7 +4,7 @@
 # omarchy:args=[--monitor <name>] [up|down|<scale>]
 # omarchy:examples=omarchy hyprland monitor scaling | omarchy hyprland monitor scaling 1.5 | omarchy hyprland monitor scaling up | omarchy hyprland monitor scaling --monitor DP-2 2
 
-SCALES=(1 1.25 1.5 2 3 4)
+SCALES=(1 1.25 1.33 1.5 2 3 4)
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
 SCALE_LOG="$STATE_DIR/monitors/scaling"
 
