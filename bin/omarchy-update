@@ -10,6 +10,7 @@ set -e
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
+boot_check_pending=0
 sudo_keepalive_dir=""
 source "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-update-keyring-wkd-sync"
 
@@ -95,6 +96,12 @@ cleanup_update() {
   if (( update_stay_awake_stopped == 0 )); then
     omarchy-update-stay-awake stop || status=1
   fi
+  # A failed step or a signal can end the update after the packages are upgraded
+  # and before the boot check. Where the platform has one, say that it has not
+  # run. Resolving it needs no root.
+  if (( boot_check_pending )) && [[ -n $(omarchy-lifecycle-dispatch --resolve update-verify 2>/dev/null) ]]; then
+    echo -e "\e[31m\n$(omarchy-i18n update.bootUnchecked "omarchy update")\e[0m" >&2
+  fi
   exit "$status"
 }
 
@@ -160,6 +167,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   # takes the update with it rather than migrating against what is still on disk.
   ensure_update_authorization
   omarchy-update-system-pkgs
+  boot_check_pending=1
   ensure_update_authorization
   omarchy-update-apple-graphics
 
@@ -215,6 +223,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   fi
   boot_verified=1
   omarchy-update-boot || boot_verified=0
+  boot_check_pending=0
   resume_keyring_wkd_sync
   end_update_authorization
 
