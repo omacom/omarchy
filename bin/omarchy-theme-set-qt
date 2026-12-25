@@ -21,8 +21,7 @@ fi
 
 # Write through a dotfiles symlink rather than replacing it.
 config=$(realpath "$CONFIG")
-if ! jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$config.omarchy-tmp"; then
-  rm -f "$config.omarchy-tmp"
-  exit 1
-fi
-mv "$config.omarchy-tmp" "$config"
+tmp=$(mktemp "$config.omarchy-tmp.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+jq --arg icon_theme "$icon_theme" '.theme.iconTheme = $icon_theme' "$config" >"$tmp"
+mv "$tmp" "$config"
