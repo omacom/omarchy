@@ -51,6 +51,14 @@ omarchy plugin update
 
 With no id it updates every plugin you added from git. It shows you the diff before applying it, refuses to update if you've got local changes it can't fast-forward past, and rolls back if the new version fails validation.
 
+To see which plugins have updates without applying any:
+
+```
+omarchy plugin update --check
+```
+
+`omarchy update` runs the same check when it finishes and tells you which plugins are behind. It never updates them for you. A plugin is someone else's code running inside your shell, so read the diff before you take it.
+
 ### Removing
 
 ```

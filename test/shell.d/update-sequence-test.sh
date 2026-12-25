@@ -42,6 +42,7 @@ steps=(
   omarchy-done
   omarchy-shell
   omarchy-update-available
+  omarchy-plugin-update
   omarchy-update-restart
 )
 
@@ -64,6 +65,17 @@ if [[ ${0##*/} == "omarchy-shell" ]]; then
 fi
 if [[ ${0##*/} == "omarchy-update-analyze-logs" ]]; then
   printf '%s\n' "$*" >"$STEP_LOG.analyze-args"
+fi
+# The plugin check prints a line for each plugin that is behind. With none
+# behind it still prints, and reports that through its exit status alone.
+if [[ $step == "omarchy-plugin-update" ]]; then
+  printf '%s\n' "$*" >"$STEP_LOG.plugin-args"
+  [[ ${FAILING_STEP:-} != "$step" ]] || exit 2
+  if [[ -z ${PLUGIN_UPDATES:-} ]]; then
+    echo "Plugins are up to date."
+    exit 1
+  fi
+  printf '%s\n' "$PLUGIN_UPDATES"
 fi
 [[ ${FAILING_STEP:-} != "$step" ]] || exit 1
 STUB
@@ -116,6 +128,7 @@ expected_steps() {
     omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
+    omarchy-plugin-update \
     omarchy-update-restart
 }
 
@@ -201,6 +214,33 @@ diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
   fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
 grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
 pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+
+# Third-party plugins run inside the shell, so the update never applies one. It
+# asks only whether any is behind, last before the reboot prompt, and says how
+# to review and apply them.
+PLUGIN_UPDATES=$'acme.weather: 2 new commits\nacme.clock: 1 new commit' run_update -y ||
+  fail "an update with plugins behind reports a failure"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "an update with plugins behind runs a different set of steps" "$(cat "$test_tmp/order")"
+[[ $(cat "$test_tmp/steps.plugin-args") == "--check" ]] ||
+  fail "the update asks the plugin updater for more than a check" "$(cat "$test_tmp/steps.plugin-args")"
+grep -qx "  acme.weather: 2 new commits" "$test_tmp/out" && grep -qx "  acme.clock: 1 new commit" "$test_tmp/out" ||
+  fail "the update does not name each plugin that is behind" "$(cat "$test_tmp/out")"
+grep -q "'omarchy plugin update'" "$test_tmp/out" && grep -q "'omarchy restart shell'" "$test_tmp/out" ||
+  fail "the plugin notice does not say how to apply the updates" "$(cat "$test_tmp/out")"
+pass "an update names the plugins that are behind and says how to apply them, applying none"
+
+run_update -y || fail "an update with every plugin current reports a failure"
+! grep -q "omarchy plugin update" "$test_tmp/out" && ! grep -q "up to date" "$test_tmp/out" ||
+  fail "an update with every plugin current shows the plugin notice" "$(cat "$test_tmp/out")"
+pass "an update with every plugin current says nothing about plugins"
+
+FAILING_STEP=omarchy-plugin-update run_update -y ||
+  fail "a plugin check that fails prevents system update completion"
+diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
+  fail "a plugin check that fails skips the reboot prompt" "$(cat "$test_tmp/order")"
+! grep -q "omarchy plugin update" "$test_tmp/out" || fail "a plugin check that fails still shows the plugin notice"
+pass "a plugin check that fails is silent and still finishes the update"
 
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
