@@ -156,19 +156,28 @@ Item {
   Process {
     id: updateProcess
     running: false
-    onExited: {
-      root.rescanAgents()
-      root.reloadRecords()
-      if (root.pendingUpdateKind !== "") {
-        var kind = root.pendingUpdateKind
-        root.pendingUpdateKind = ""
-        root.runUpdate(kind)
-      }
-    }
+    onExited: root.finishUpdate()
 
     stderr: StdioCollector {
       waitForEnd: true
       onStreamFinished: if (text.trim() !== "") console.warn("agents", text.trim())
+    }
+  }
+
+  function finishUpdate() {
+    rescanAgents()
+    reloadRecords()
+    // An update whose records only bumped updatedAt won't emit recordChanged;
+    // still pull remote sync snapshots and re-arm any advised limits retry once
+    // the reloaded files land, without bumping dataRevision.
+    Qt.callLater(function() {
+      scheduleLimitsRetry()
+      scheduleSync()
+    })
+    if (pendingUpdateKind !== "") {
+      var kind = pendingUpdateKind
+      pendingUpdateKind = ""
+      runUpdate(kind)
     }
   }
 
@@ -405,6 +414,53 @@ Item {
     printErrors: false
     onLoaded: root.defaultAgent = text().trim()
     onLoadFailed: root.defaultAgent = ""
+    onFileChanged: reload()
+  }
+
+  // Whether each agent account starts in its GUI or CLI. Remembered per
+  // account (e.g. "claude/main", "claude/work", or "cursor") from its last
+  // launch; defaults to "gui" on new setups and newly added accounts.
+  readonly property string launchModesPath: (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/agents/launch-modes.json"
+  property var launchModes: ({})
+
+  function launchModeKey(provider) {
+    if (!provider || !provider.providerId) return ""
+    var id = String(provider.providerId)
+    if (["claude", "codex", "agy", "grok"].indexOf(id) >= 0) {
+      // A line carries its account only when there are several; an only
+      // account is always "main", as omarchy-agent-account-state keys it.
+      return id + "/" + String((provider.account && provider.account.id) || "main")
+    }
+    return id
+  }
+
+  function launchModeFor(provider) {
+    var key = launchModeKey(provider)
+    return key !== "" && launchModes[key] === "cli" ? "cli" : "gui"
+  }
+
+  function setLaunchMode(provider, mode) {
+    var key = launchModeKey(provider)
+    if (key === "") return
+    var next = mode === "cli" ? "cli" : "gui"
+    var updated = Object.assign({}, launchModes)
+    updated[key] = next
+    launchModes = updated
+    launchModesFile.setText(JSON.stringify(updated, null, 2) + "\n")
+  }
+
+  FileView {
+    id: launchModesFile
+    path: root.launchModesPath
+    watchChanges: true
+    atomicWrites: true
+    printErrors: false
+    onLoaded: {
+      var parsed = {}
+      try { parsed = JSON.parse(text()) } catch (e) { parsed = {} }
+      root.launchModes = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
+    }
+    onLoadFailed: root.launchModes = ({})
     onFileChanged: reload()
   }
 

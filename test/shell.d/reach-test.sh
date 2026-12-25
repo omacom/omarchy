@@ -144,3 +144,27 @@ assertDeepEqual(reach.parseUnitState('ActiveState=inactive\nLoadState=loaded\n')
 assertDeepEqual(reach.parseUnitState('LoadState=not-found\nActiveState=inactive\n'), { installed: false, running: false }, 'reach is not installed')
 assertDeepEqual(reach.parseUnitState(''), { installed: false, running: false }, 'reach reads nothing as not installed')
 JS
+
+require_quickshell "Reach service state"
+qml_fixture_scratch
+cat > "$QML_FIXTURE_TMP/bin/systemctl" <<'SYSTEMCTL'
+#!/bin/bash
+if [[ $2 == "show" ]]; then
+  echo LoadState=loaded
+  echo ActiveState=active
+fi
+SYSTEMCTL
+cat > "$QML_FIXTURE_TMP/bin/reach" <<'REACH'
+#!/bin/bash
+case $1 in
+  status) echo '{"me":"desk","screens":["desk","laptop","mini"]}' ;;
+  arrange)
+    echo "$*" > "$HOME/arrangement"
+    echo '{"ok":true}' > "$OMARCHY_QML_TEST_RESULT"
+    ;;
+esac
+REACH
+chmod +x "$QML_FIXTURE_TMP/bin/"{systemctl,reach}
+run_qml_fixture reach "a retained row leaves Reach off until started and an edit then runs" Ui Commons plugins
+[[ $(<"$QML_FIXTURE_TMP/home/arrangement") == "arrange desk laptop mini spark" ]] || fail "Reach keeps the peer added since the last status file"
+pass "Reach keeps the peer added since the last status file"

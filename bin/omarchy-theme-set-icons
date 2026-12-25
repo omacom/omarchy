@@ -32,6 +32,7 @@
 CURRENT="$HOME/.local/state/omarchy/current"
 THEME="$CURRENT/theme"
 ICONS="$CURRENT/icons"
+MODEL_FALLBACKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agent-local/icons"
 LINKS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 
 shopt -s nullglob
@@ -94,8 +95,12 @@ run_batched mv -f -t "$ICONS" -- "${rendered_svgs[@]}" || exit 1
 for icon in "${rendered_svgs[@]}"; do
   name=${icon##*/}
   drawn[$name]=1
-  # A working icon of the user's own stays; a dangling link at the name goes.
-  [[ -e $LINKS/$name ]] || missing_links+=("$ICONS/$name")
+  # A working icon of the user's own stays; a dangling link or Omarchy's own
+  # local-model fallback link is replaced by the active icon set.
+  if [[ ! -e $LINKS/$name ]] ||
+    [[ -L $LINKS/$name && $(readlink "$LINKS/$name") == "$MODEL_FALLBACKS/$name" ]]; then
+    missing_links+=("$ICONS/$name")
+  fi
 done
 links_changed=0
 if (( ${#missing_links[@]} > 0 )); then
@@ -110,7 +115,11 @@ for icon in "$ICONS"/*.svg; do
   [[ -z ${drawn[$name]:-} ]] || continue
   rm -f "$icon"
   if [[ -L $link && $(readlink "$link") == "$icon" ]]; then
-    rm "$link"
+    if [[ -f $MODEL_FALLBACKS/$name ]]; then
+      ln -sfn "$MODEL_FALLBACKS/$name" "$link"
+    else
+      rm "$link"
+    fi
     links_changed=1
   fi
 done
