@@ -183,10 +183,17 @@ def link_is_full(ip4_conn: str, ip6_conn: str) -> bool:
   return ip4_conn == "full" or ip6_conn == "full"
 
 
-def connected_links_with_dhcp_dns() -> list[tuple[str, list[str], list[str]]]:
+def link_unchecked(ip4_conn: str, ip6_conn: str) -> bool:
+  """A link NetworkManager has no answer for yet. With checks turned off it says full instead."""
+  return ip4_conn == "none" and ip6_conn != "full"
+
+
+def connected_links_with_dhcp_dns(joined: str = "") -> list[tuple[str, list[str], list[str]]]:
   links: list[tuple[str, list[str], list[str]]] = []
   for dev, (_kind, state, ip4_conn, ip6_conn) in device_connectivities().items():
-    if state != "connected" or not link_needs_fallback(ip4_conn, ip6_conn):
+    if state != "connected" or (joined and dev != joined):
+      continue
+    if not link_needs_fallback(ip4_conn, ip6_conn) and not (joined and link_unchecked(ip4_conn, ip6_conn)):
       continue
     info = run_cmd([
       "nmcli",
@@ -256,9 +263,9 @@ def revert_and_reload(devs: list[str]) -> None:
     spawn_detached(["nmcli", "general", "reload", "dns-full"])
 
 
-def fallback_active_links(servers: list[str]) -> None:
+def fallback_active_links(servers: list[str], joined: str = "") -> None:
   changed = False
-  for dev, dhcp_dns, domains in connected_links_with_dhcp_dns():
+  for dev, dhcp_dns, domains in connected_links_with_dhcp_dns(joined):
     if probe_pinned_servers(servers, dev=dev):
       continue
     if apply_dhcp_dns(dev, dhcp_dns, domains):
@@ -375,6 +382,13 @@ def main(argv: list[str]) -> int:
     return 0
 
   pinned = read_pinned_servers()
+
+  # Where a portal drops the pinned servers' answers, NetworkManager's own check
+  # needs up to a minute to give up on them, so ask them as the link comes up.
+  if action == "up":
+    if pinned and valid_iface(iface):
+      fallback_active_links(pinned, joined=iface)
+    return 0
 
   if action == "dns-change":
     if not pinned:

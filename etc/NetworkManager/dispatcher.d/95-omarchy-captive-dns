@@ -8,7 +8,7 @@ iface=${1:-}
 action=${2:-}
 
 case "$action" in
-down | connectivity-change | dns-change) ;;
+up | down | connectivity-change | dns-change) ;;
 *) exit 0 ;;
 esac
 
