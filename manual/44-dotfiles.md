@@ -45,7 +45,7 @@ You can change just about every default from `~/.config`, like the default hotke
 o.rebind("SUPER + SHIFT + O", "Joplin", "joplin-desktop")
 ```
 
-`o.rebind` removes the existing binding before adding its replacement. It takes the same arguments as `o.bind`, including launch helpers and binding options. Use `o.bind` to add a binding, or `hl.unbind` to remove one without replacing it.
+`o.rebind` replaces every event on a shortcut, including bindings created directly with `hl.bind`, and takes the same arguments as `o.bind`, including launch helpers and binding options. `o.bind` on its own adds a binding, or replaces the Omarchy binding already on the same shortcut and event: replacing a release binding keeps its press binding, and vice versa. Use `hl.unbind` to remove a shortcut without replacing it.
 
 ### Starting your own apps with the session
 
