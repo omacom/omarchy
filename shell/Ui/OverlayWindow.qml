@@ -53,9 +53,10 @@ PanelWindow {
   readonly property bool surfaceReady: shown && !remapping && backingWindowVisible
     && width > 1 && height > 1
   // Wait for fullscreen geometry so no smaller opening frame is stretched
-  // across the output.
+  // across the output. Qt and the compositor can round a fractionally
+  // positioned output's logical size one pixel apart.
   readonly property bool geometryReady: backingWindowVisible && !!targetScreen
-    && width === targetScreen.width && height === targetScreen.height
+    && Math.abs(width - targetScreen.width) <= 1 && Math.abs(height - targetScreen.height) <= 1
 
   // Confirm targetMonitor matches the focused monitor on the first reveal of
   // each mapping so equal-logical-size, mixed-scale outputs wait for
