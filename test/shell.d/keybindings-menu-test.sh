@@ -540,6 +540,84 @@ tr -s ' ' <<<"$output" | grep -qF 'SHIFT + XF86MonBrightnessUp → Keyboard brig
 grep -qF 'SHIFT + F2' <<<"$output" && fail "without key names nothing is renamed F2" "$output"
 pass "keybindings menu keeps keysym names without a platform package"
 
+# key-names entries also rename modifier tokens (such as ALT -> OPT on Macs)
+# across normal, code:, mouse:, and static bindings while keeping unlisted
+# modifiers and dispatch metadata unchanged.
+mkdir -p "$platform/mods"
+printf '%s\n' 'XF86MonBrightnessUp F2' >"$platform/mods/key-names"
+platform_root_copy "$ROOT/bin/omarchy-menu-keybindings" "$platform/with-mods" "$platform/mods"
+
+echo '{"str": "us"}' >"$stub_bin/option-kb_layout"
+stub_hyprctl <<BINDS
+$(exec_bind 72 "SUPER ALT + F" "Full width" "hyprctl dispatch fullscreen 1")
+$(exec_bind 8 "ALT + TAB" "Reveal active window on top" "true")
+$(exec_bind 77 "SUPER SHIFT CTRL ALT + C" "All modifiers test" "wtype -M ALT")
+$(exec_bind 72 "SUPER ALT + code:20" "Expand window left" "true")
+$(exec_bind 8 "ALT + mouse:272" "Move window" "true")
+$(exec_bind 8 "ALT + XF86MonBrightnessUp" "Brightness up precise" "omarchy-brightness-display +1%")
+$(exec_bind 69 "SUPER SHIFT CTRL + R" "Unlisted modifiers test" "true")
+BINDS
+
+mods_cache=$tmpdir/cache-mods
+output=$(keybindings "$platform/with-mods" "$mods_cache")
+mods_cache_before=$(printf '%s\n' "$mods_cache"/omarchy/keybindings-*.records)
+tr -s ' ' <<<"$output" | grep -qF 'SUPER ALT + F → Full width' ||
+  fail "modifiers keep their own names before key-names renames them" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SHIFT ALT + L → Copy URL from Web App' ||
+  fail "static bindings keep their own modifier names before key-names renames them" "$output"
+
+printf '%s\n' 'XF86MonBrightnessUp F2' 'ALT OPT' >"$platform/mods/key-names"
+output=$(keybindings "$platform/with-mods" "$mods_cache")
+records=$(env -i PATH="$stub_bin:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$mods_cache" OMARCHY_PATH="$ROOT" \
+  bash "$platform/with-mods" --records)
+mods_cache_after=$(printf '%s\n' "$mods_cache"/omarchy/keybindings-*.records)
+
+[[ -n $mods_cache_before && -n $mods_cache_after && $mods_cache_before != "$mods_cache_after" ]] ||
+  fail "adding ALT OPT to key-names invalidates the keybindings cache key" "before: $mods_cache_before\nafter: $mods_cache_after"
+
+tr -s ' ' <<<"$output" | grep -qF 'SUPER OPT + F → Full width' ||
+  fail "ALT OPT renames SUPER ALT + F to SUPER OPT + F" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'OPT + TAB → Reveal active window on top' ||
+  fail "ALT OPT renames ALT + TAB to OPT + TAB" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SUPER SHIFT CTRL OPT + C → All modifiers test' ||
+  fail "ALT OPT renames SUPER SHIFT CTRL ALT + C to SUPER SHIFT CTRL OPT + C" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SUPER OPT + MINUS → Expand window left' ||
+  fail "ALT OPT renames code: chords (SUPER ALT + code:20 -> SUPER OPT + MINUS)" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'OPT + LEFT MOUSE BUTTON → Move window' ||
+  fail "ALT OPT renames mouse: chords (ALT + mouse:272 -> OPT + LEFT MOUSE BUTTON)" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SHIFT OPT + L → Copy URL from Web App' ||
+  fail "ALT OPT renames static binding SHIFT ALT + L to SHIFT OPT + L" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SHIFT OPT + D → Download Video from Web App' ||
+  fail "ALT OPT renames static binding SHIFT ALT + D to SHIFT OPT + D" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'OPT + F2 → Brightness up precise' ||
+  fail "ALT OPT and keysym renames both apply on the same binding" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SUPER SHIFT CTRL + R → Unlisted modifiers test' ||
+  fail "unlisted modifiers (SUPER, SHIFT, CTRL) stay unchanged" "$output"
+! grep -qF 'ALT' <<<"$output" ||
+  fail "raw ALT no longer leaks into displayed keybindings" "$output"
+
+grep -qP '^SHIFT OPT \+ L +→ Copy URL from Web App\tsendshortcut\tSHIFT ALT,L,$' <<<"$records" ||
+  fail "modifier renaming leaves static L dispatch metadata raw and unmodified" "$records"
+grep -qP '^SHIFT OPT \+ D +→ Download Video from Web App\tsendshortcut\tSHIFT ALT,D,$' <<<"$records" ||
+  fail "modifier renaming leaves static D dispatch metadata raw and unmodified" "$records"
+grep -qP '^SUPER SHIFT CTRL OPT \+ C +→ All modifiers test\texec\twtype -M ALT$' <<<"$records" ||
+  fail "modifier renaming leaves exec dispatch metadata raw and unmodified" "$records"
+
+printf '%s\n' 'XF86MonBrightnessUp F2' 'ALT OPTION' >"$platform/mods/key-names"
+output=$(keybindings "$platform/with-mods" "$mods_cache")
+mods_cache_changed=$(printf '%s\n' "$mods_cache"/omarchy/keybindings-*.records)
+rm -f "$stub_bin/option-kb_layout"
+
+[[ -n $mods_cache_changed && $mods_cache_changed != "$mods_cache_after" ]] ||
+  fail "changing ALT OPT in key-names invalidates the keybindings cache key" "before: $mods_cache_after\nafter: $mods_cache_changed"
+tr -s ' ' <<<"$output" | grep -qF 'SUPER OPTION + F → Full width' ||
+  fail "changing ALT label in key-names updates rendered normal chord modifiers" "$output"
+tr -s ' ' <<<"$output" | grep -qF 'SHIFT OPTION + L → Copy URL from Web App' ||
+  fail "changing ALT label in key-names updates rendered static binding modifiers" "$output"
+
+pass "keybindings menu renames modifiers from key-names across all binding types without touching dispatch"
+
 # The menu learns about Lua-only binds by running the user's hyprland.lua under
 # a stub `hl`. That stub has to survive whatever a config does at load time, or
 # the scan hangs (one user config spun a `lua` at 100% CPU for 27 hours after a
