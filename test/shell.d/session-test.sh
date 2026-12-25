@@ -42,6 +42,7 @@ unescaped=$(systemd-escape --unescape -- "${unit_arg%.scope}")
 printf '%s\n' "${args[@]}" | grep -qx -- '--scope' || fail "defaults to --scope"
 printf '%s\n' "${args[@]}" | grep -qx -- '--slice=app-graphical.slice' || fail "defaults to app-graphical.slice"
 printf '%s\n' "${args[@]}" | grep -qx -- '--property=OOMPolicy=continue' || fail "forwards -p property"
+printf '%s\n' "${args[@]}" | grep -qx -- '--expand-environment=no' || fail "keeps a \$ in arguments instead of expanding it"
 [[ ${args[-3]} == "/usr/bin/google-chrome-stable" && ${args[-1]} == "https://example.com" ]] ||
   fail "preserves command and arguments after --" "${args[*]}"
 

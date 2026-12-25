@@ -2514,7 +2514,7 @@ def execute_desktop_tool(
       unit = f"omarchy-voice-timer-{int(datetime.now().timestamp() * 1000)}"
       launch([
         "systemd-run", "--user", "--quiet", "--collect",
-        f"--on-active={mins}m", f"--unit={unit}",
+        f"--on-active={mins}m", f"--unit={unit}", "--expand-environment=no",
         "omarchy-notification-send", "Omarchy Timer", msg,
       ])
       unit_word = "minute" if mins == 1 else "minutes"

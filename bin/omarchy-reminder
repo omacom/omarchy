@@ -194,7 +194,8 @@ if [[ -n $custom_message ]]; then
   confirmation_title=$(omarchy-i18n --count "$minutes" reminder.customInMinutes "$custom_message" "$minutes")
 fi
 
-systemd-run --user --quiet --collect --on-active="${minutes}m" --unit="$unit" \
+# systemd-run would take a $ in the message for a variable and drop the text.
+systemd-run --user --quiet --collect --expand-environment=no --on-active="${minutes}m" --unit="$unit" \
   bash -c 'omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file"
 
 refresh_indicator

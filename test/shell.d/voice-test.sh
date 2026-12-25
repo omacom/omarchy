@@ -2452,7 +2452,7 @@ for once in (False, True):
        patch("omarchy_voice.brain._launch_detached") as spawn, \
        patch("omarchy_voice.brain.urllib.request.build_opener") as opener, \
        patch.object(RoutedVoiceBrain, "_route_with_confidence", return_value=(
-         "desktop_action", {"action": "set_timer", "minutes": 5}, (0.99, 0.01)
+         "desktop_action", {"action": "set_timer", "minutes": 5, "label": "Pay $$20"}, (0.99, 0.01)
        )) as route, \
        patch.object(LocalModelBrain, "stream_reply", reply), \
        patch("omarchy_voice.engine.is_session_locked", return_value=False), \
@@ -2470,8 +2470,9 @@ for once in (False, True):
       opener.return_value.open.side_effect = urllib.error.HTTPError("", 503, "Loading", {}, None) if error else None
       timer_engine._run_turn(loud, 0, threading.Event())
       state = json.loads(timer_overlay.state_file.read_text())
-      assert state["assistant_text"] == "Timer set for 5 minutes.", state
+      assert state["assistant_text"] == "Timer set for 5 minutes for Pay $$20.", state
       assert spawn.call_args.args[0][:5] == ["systemd-run", "--user", "--quiet", "--collect", "--on-active=5m"]
+      assert spawn.call_args.args[0][6:] == ["--expand-environment=no", "omarchy-notification-send", "Omarchy Timer", "Timer done: Pay $$20"]
     opener.return_value.open.side_effect = None
     opener.return_value.open.return_value = FakeSSEResp([])
     for _ in range(2):

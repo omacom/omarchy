@@ -96,9 +96,10 @@ if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 
+# Arguments can be prompts, file names and links, so a $ in them stays literal.
 exec systemd-run --user --scope \
   --unit="app-${desktop}-${app_id:-app}-$$.scope" \
   --slice=app-graphical.slice \
-  --collect --quiet --same-dir \
+  --collect --quiet --same-dir --expand-environment=no \
   "${properties[@]}" \
   -- "$@"
