@@ -54,7 +54,22 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
 function parseUsage(text) {
   try {
     var parsed = JSON.parse(text)
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+
+    // recordUsage adds to these counters. A saved string would concatenate
+    // with the next sample, so reset only the invalid fields.
+    for (var key in parsed) {
+      var hour = parsed[key]
+      if (!hour || typeof hour !== "object" || Array.isArray(hour)) {
+        delete parsed[key]
+        continue
+      }
+      if (!Number.isInteger(hour.screen) || hour.screen < 0 || hour.screen > 3600) hour.screen = 0
+      if (!Number.isInteger(hour.plugged) || hour.plugged < 0 || hour.plugged > 3600) hour.plugged = 0
+      if (!Number.isFinite(hour.used) || hour.used < 0) delete hour.used
+      if (!Number.isFinite(hour.level) || hour.level < 0 || hour.level > 100) delete hour.level
+    }
+    return parsed
   } catch (e) {
     return {}
   }
