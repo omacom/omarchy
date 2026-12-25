@@ -367,3 +367,45 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# NVIDIA environment selection runs the real hardware detectors against sysfs
+# fixtures without waking runtime-suspended GPUs. Maxwell/Pascal/Volta use the
+# 580xx branch (>= 525), where libva-nvidia-driver's egl backend deadlocks and
+# direct works without GSP.
+nvidia_pci="$tmpdir/nvidia-pci"
+while IFS='|' read -r description expected_env devices; do
+  rm -rf "$nvidia_pci"
+  mkdir -p "$nvidia_pci"
+  slot=0
+  for spec in $devices; do
+    IFS=: read -r vendor device class boot_vga <<<"$spec"
+    device_dir="$nvidia_pci/$slot"
+    mkdir -p "$device_dir"
+    printf '%s\n' "$vendor" >"$device_dir/vendor"
+    printf '%s\n' "$device" >"$device_dir/device"
+    printf '%s\n' "$class" >"$device_dir/class"
+    [[ -n $boot_vga ]] && printf '%s\n' "$boot_vga" >"$device_dir/boot_vga"
+    slot=$((slot + 1))
+  done
+
+  actual_env=$(HOME="$fresh_home" OMARCHY_PATH="$ROOT" OMARCHY_PCI_DEVICES_PATH="$nvidia_pci" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local env = {}
+hl = { env = function(key, value) env[key] = value end }
+require("default.hypr.helpers")
+require("default.hypr.nvidia")
+print(table.concat({ env.NVD_BACKEND or "-", env.LIBVA_DRIVER_NAME or "-", env.__GLX_VENDOR_LIBRARY_NAME or "-", env.GSK_RENDERER or "-" }, " "))
+LUA
+  ) || fail "$description" "lua failed evaluating default/hypr/nvidia.lua"
+  [[ $actual_env == "$expected_env" ]] || fail "$description" "expected $expected_env, got $actual_env"
+  pass "$description"
+done <<'CASES'
+non-NVIDIA GPU sets no NVIDIA env vars|- - - -|0x1002:0x15e7:0x030000:1
+Turing GSP GPU sets direct VA-API and GLX when driving display|direct nvidia nvidia gl|0x10de:0x1f91:0x030000:1
+hybrid Ampere offload keeps VA-API and GLX off iGPU|direct - - gl|0x1002:0x15bf:0x030000:1 0x10de:0x25ac:0x030200:0
+Pascal no-GSP GPU uses direct NVD_BACKEND without forcing LIBVA_DRIVER_NAME|direct - nvidia gl|0x10de:0x1b80:0x030000:1
+Maxwell no-GSP GPU uses direct NVD_BACKEND|direct - nvidia gl|0x10de:0x1340:0x030000:1
+Volta no-GSP GPU uses direct NVD_BACKEND|direct - nvidia gl|0x10de:0x1d81:0x030000:1
+hybrid Intel display with Pascal offload uses direct NVD_BACKEND and keeps GLX off iGPU|direct - - gl|0x8086:0x46a6:0x030000:1 0x10de:0x1b80:0x030000:0
+Kepler unsupported GPU only sets GSK_RENDERER|- - - gl|0x10de:0x1004:0x030000:1
+CASES
