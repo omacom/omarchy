@@ -55,11 +55,16 @@ monitor() {
   # dbus-monitor prints its first line once it is listening, so the first
   # floor is applied then: a profile change before it would be missed
   while IFS= read -r line; do
-    if (( !listening )) || [[ $line == signal* && ($line == *member=PropertiesChanged* || $line == *member=SessionNew*) ]]; then
-      listening=1
+    if [[ $line == signal* && $line == *member=NameOwnerChanged* ]]; then
+      # The daemon exited without a last profile change. Reading the
+      # profile here would start it again through D-Bus activation.
+      apply_floor 0
+    elif (( !listening )) || [[ $line == signal* && ($line == *member=PropertiesChanged* || $line == *member=SessionNew*) ]]; then
       apply_profile_floor
     fi
+    listening=1
   done < <(dbus-monitor --system \
+    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.freedesktop.UPower.PowerProfiles',arg2=''" \
     "type='signal',sender='org.freedesktop.UPower.PowerProfiles',path='/org/freedesktop/UPower/PowerProfiles',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'" \
     "type='signal',sender='org.freedesktop.login1',interface='org.freedesktop.login1.Manager',member='SessionNew'")
 
