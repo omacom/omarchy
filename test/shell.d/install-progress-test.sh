@@ -42,6 +42,7 @@ wait-for-log '--progress|40|' || exit 1
 for pass in nøgler integritet indlæser konflikter plads; do
   printf '( 0/12) %s  [----]   0%%\r(12/12) %s  [####] 100%%\r\n' "$pass" "$pass"
 done
+printf ':: Behandler pakkeændringer...\r\n'
 printf '( 6/12) installerer blender [----]   0%%\r( 6/12) installerer blender [####] 100%%\r\n'
 wait-for-log '--progress|92|' || exit 1
 # Blender, and a dependency with an app of its own.
@@ -96,8 +97,8 @@ kill "$(<"$TEST_LOG.pid")"
 pass "an install ends with its command and shows its note"
 
 : >"$TEST_LOG"
-"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'touch "$TEST_LOG.running"; until grep -q install.waiting "$TEST_LOG"; do sleep 0.05; done; echo one >>"$TEST_LOG.order"' &
-until [[ -e $TEST_LOG.running ]]; do sleep 0.05; done
+"$ROOT/bin/omarchy-install-progress" --foreground One bash -c 'echo running >"$TEST_LOG.running"; wait-for-log install.waiting; echo one >>"$TEST_LOG.order"' &
+wait-for-log running "$TEST_LOG.running" || fail "the first install starts"
 "$ROOT/bin/omarchy-install-progress" --foreground Two bash -c 'echo two >>"$TEST_LOG.order"'
 wait
 [[ $(<"$TEST_LOG.order") == $'one\ntwo' ]] || fail "installs queue" "$(<"$TEST_LOG.order")"

@@ -683,7 +683,11 @@ printf ' %s-1.0  50.0 MiB  25.0 MiB/s 00:02 [#####-----]  50%%\r' "\$1"
 sleep 0.3
 printf ' %s-1.0 100.0 MiB  25.0 MiB/s 00:00 [##########] 100%%\n' "\$1"
 sleep 0.3
+printf '(1/1) checking package integrity [##########] 100%%\n'
+printf ':: Processing package changes...\n'
 printf '(1/1) installing %s [##########] 100%%\n' "\$1"
+printf ':: Running post-transaction hooks...\n'
+sleep 0.3
 case "\$1" in
   claude-desktop) printf '[Desktop Entry]\nName=Claude\nStartupWMClass=com.anthropic.Claude\n' >"$gui_data/applications/com.anthropic.Claude.desktop" ;;
   openai-codex-desktop) printf '[Desktop Entry]\nName=ChatGPT\nStartupWMClass=chatgpt\n' >"$gui_data/applications/chatgpt.desktop" ;;

@@ -3,199 +3,94 @@
 # omarchy:summary=Run a package install on a PTY and stream progress to panel events or OSD
 # omarchy:hidden=true
 
-import errno
-import fcntl
 import os
-import pty
-import re
-import select
 import signal
-import struct
 import subprocess
 import sys
-import termios
 import time
 
-UNITS = {"B": 1, "KB": 1000, "KIB": 1024, "MB": 1000**2, "MIB": 1024**2, "GB": 1000**3, "GIB": 1024**3}
-SPLIT = re.compile(r"\r+|\n+|\x1b\[\d*[EFGH]")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-BAR_END = re.compile(r"\[[^\]]*\]\s+\d+%$")
-DL_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*([KMG]?i?B)/s\s+(?:\d+(?::\d+)+|--:--)\s+\[[^\]]*\]\s+(\d+)%")
-TOTAL_RE = re.compile(r"^\s*\S+\s+\(\d+/\d+\)\s+")
-INST_RE = re.compile(r"^\s*\((\d+)/(\d+)\)\s+.*\[[^\]]*\]\s+(\d+)%")
-BAR_RE = re.compile(r"\[[^\]]*\]\s+(\d+)%")
+sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "omarchy"))
+from pacman_progress import PacmanProgress, follow  # noqa: E402
+
+# Where each stage starts on the display's bar, and how much of it it takes.
+OSD_SCALE = {"starting": (0, 0), "downloading": (5, 70), "verifying": (75, 7), "installing": (82, 16), "finishing": (98, 0)}
+# The panel draws each stage as a bar of its own, and finishing as the end of installing.
+EVENT_SCALE = {"starting": (0, 0), "downloading": (0, 100), "verifying": (0, 100), "installing": (0, 95), "finishing": (98, 0)}
 
 
-def parse_args(argv: list[str]) -> tuple[str, int, int, bool, list[str]]:
-  if len(argv) >= 2 and argv[0] == "--osd" and argv[1] == "--":
-    return "osd", 0, 100, True, argv[2:]
-  if len(argv) >= 5 and argv[0] == "--events" and argv[4] == "--":
-    return "events", int(argv[1]), int(argv[2]), bool(int(argv[3])), argv[5:]
-  sys.stderr.write("Usage: omarchy-pkg-progress (--osd | --events <dl_lo> <dl_hi> <final_stage>) -- <command...>\n")
-  sys.exit(2)
+def quietly(*command: str) -> None:
+  subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
-def main() -> None:
-  mode, dl_lo, dl_hi, final_stage, cmd = parse_args(sys.argv[1:])
-  if not cmd:
-    sys.exit(2)
-
-  last_pct = 0
-  last_sent = 0.0
-  last_event = None
-
-  def show_osd(pct: int, duration: int = 8000, force: bool = False) -> None:
-    nonlocal last_pct, last_sent
-    pct = max(last_pct, min(100, int(pct)))
-    now = time.monotonic()
-    if not force and pct == last_pct and now - last_sent < 4.0:
-      return
-    if not force and pct > last_pct and now - last_sent < 0.25 and pct < 100:
-      return
-    last_pct = pct
-    last_sent = now
-    subprocess.run(
-      ["omarchy-osd", "-i", "󰇚", "-p", str(pct), "-d", str(duration)],
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.DEVNULL,
-      stderr=subprocess.DEVNULL,
-      check=False,
-    )
-
-  def close_osd() -> None:
-    subprocess.run(
-      ["omarchy-shell", "-q", "osd", "close"],
-      stdin=subprocess.DEVNULL,
-      stdout=subprocess.DEVNULL,
-      stderr=subprocess.DEVNULL,
-      check=False,
-    )
-
-  def emit_event(done: int, rate: int, label: str) -> None:
-    nonlocal last_event
-    key = (done, rate, label)
-    if key == last_event:
-      return
-    last_event = key
-    print(f"@@omarchy progress {done} 100 {rate} {label}", flush=True)
-
-  if mode == "osd":
-    show_osd(0, force=True)
-  elif dl_lo == 0:
-    print("@@omarchy progress 0 0 0", flush=True)
-
-  master_fd, slave_fd = pty.openpty()
-  fcntl.ioctl(slave_fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 120, 0, 0))
-  attrs = termios.tcgetattr(slave_fd)
-  attrs[3] &= ~termios.ECHO
-  termios.tcsetattr(slave_fd, termios.TCSANOW, attrs)
-
-  proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave_fd, stderr=slave_fd)
-  os.close(slave_fd)
-
-  def stop(_sig: int, _frame: object) -> None:
-    for fn in (proc.terminate, lambda: os.close(master_fd)):
-      try:
-        fn()
-      except OSError:
-        pass
-    if mode == "osd":
-      try:
-        close_osd()
-      except OSError:
-        pass
-    os._exit(130)
-
-  signal.signal(signal.SIGTERM, stop)
-  signal.signal(signal.SIGINT, stop)
-
-  seen_total = False
-  stage = 0
-  verify_step = 0
+def run_osd(command: list[str]) -> int:
+  progress = PacmanProgress()
   started = time.monotonic()
+  shown, sent = -1, 0.0
 
-  def handle(raw: str) -> None:
-    nonlocal seen_total, stage, verify_step
-    line = ANSI.sub("", raw).strip()
-    if not line:
+  def show(percent: int, duration: int = 8000) -> None:
+    quietly("omarchy-osd", "-i", "󰇚", "-p", str(percent), "-d", str(duration))
+
+  def update() -> float:
+    nonlocal shown, sent
+    now = time.monotonic()
+    # Creeps a little until there is something to follow.
+    creep = min(5, int((now - started) / 2)) if progress.stage == "starting" else 0
+    percent = max(shown, creep, progress.percent(OSD_SCALE))
+    # The display closes by itself, so it is shown again even with nothing new.
+    if now - sent >= (0.25 if percent != shown else 4):
+      show(percent)
+      shown, sent = percent, now
+    return 0.25 if percent != shown else 1
+
+  try:
+    status = follow(command, progress.feed, update)
+  except SystemExit:
+    quietly("omarchy-shell", "-q", "osd", "close")
+    raise
+  if status == 0:
+    show(100, 1200)
+  else:
+    quietly("omarchy-shell", "-q", "osd", "close")
+  return status
+
+
+def run_events(command: list[str], start: int, end: int, final_stage: bool) -> int:
+  progress = PacmanProgress()
+  last = None
+
+  def on_line(line: str) -> None:
+    nonlocal last
+    progress.feed(line)
+    if progress.stage == "starting":
       return
-    if m := DL_RE.search(line):
-      if stage > 1 or ".sig" in line:
-        return
-      if TOTAL_RE.match(line):
-        seen_total = True
-      elif seen_total:
-        return
-      stage = 1
-      pct = int(m.group(3))
-      if mode == "osd":
-        show_osd(5 + pct * 70 // 100)
-      else:
-        rate = int(float(m.group(1).replace(",", ".")) * UNITS.get(m.group(2).upper(), 1))
-        emit_event(min(dl_hi, dl_lo + int(min(100, pct) * (dl_hi - dl_lo) / 100)), rate, "downloading")
-    elif m := INST_RE.match(line):
-      stage = 3
-      i, n, p = int(m.group(1)), max(1, int(m.group(2))), int(m.group(3))
-      if mode == "osd":
-        show_osd(82 + ((i - 1) * 100 + p) * 16 // (n * 100))
-      elif final_stage:
-        emit_event(min(95, int(((i - 1) * 100 + p) * 95 / (n * 100))), 0, "installing")
-      else:
-        emit_event(dl_hi, 0, "downloading")
-    elif stage <= 2 and (m := BAR_RE.search(line)):
-      stage = 2
-      p = int(m.group(1))
-      if mode == "osd":
-        show_osd(75 + (verify_step * 25 + p // 4) * 7 // 100)
-      elif final_stage:
-        emit_event(min(100, verify_step * 25 + p // 4), 0, "verifying")
-      else:
-        emit_event(dl_hi, 0, "downloading")
-      if p >= 100:
-        verify_step = min(3, verify_step + 1)
-    elif stage >= 3 and line.startswith("::"):
-      if mode == "osd":
-        show_osd(98)
-      else:
-        emit_event(98 if final_stage else dl_hi, 0, "installing" if final_stage else "downloading")
+    percent, rate, label = progress.percent(EVENT_SCALE), 0, progress.stage
+    if label == "downloading":
+      percent, rate = start + percent * (end - start) // 100, int(progress.rate)
+    elif not final_stage:
+      # Another package follows, so the bar holds where this one's download ended.
+      percent, label = end, "downloading"
+    elif label == "finishing":
+      label = "installing"
+    if (percent, rate, label) != last:
+      last = percent, rate, label
+      print(f"@@omarchy progress {percent} 100 {rate} {label}", flush=True)
 
-  buf = ""
-  while True:
-    if mode == "osd":
-      ready, _, _ = select.select([master_fd], [], [], 1.0)
-      if not ready:
-        if proc.poll() is not None:
-          break
-        show_osd(min(5, 1 + int((time.monotonic() - started) / 2)) if stage == 0 else last_pct)
-        continue
-    try:
-      chunk = os.read(master_fd, 4096)
-    except OSError as exc:
-      if exc.errno == errno.EIO:
-        break
-      raise
-    if not chunk:
-      break
-    buf += chunk.decode("utf-8", errors="replace")
-    parts = SPLIT.split(buf)
-    for part in parts[:-1]:
-      handle(part)
-    buf = parts[-1]
-    if BAR_END.search(ANSI.sub("", buf).rstrip()):
-      handle(buf)
-      buf = ""
+  if start == 0:
+    print("@@omarchy progress 0 0 0", flush=True)
+  return follow(command, on_line)
 
-  if buf:
-    handle(buf)
-  os.close(master_fd)
-  rc = proc.wait()
-  if mode == "osd":
-    if rc == 0:
-      show_osd(100, duration=1200, force=True)
-    else:
-      close_osd()
-  sys.exit(rc)
+
+def main() -> int:
+  signal.signal(signal.SIGTERM, lambda *_: sys.exit(130))
+  signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
+  match sys.argv[1:]:
+    case ["--osd", "--", *command] if command:
+      return run_osd(command)
+    case ["--events", start, end, final_stage, "--", *command] if command:
+      return run_events(command, int(start), int(end), final_stage != "0")
+  print("Usage: omarchy-pkg-progress (--osd | --events <dl_lo> <dl_hi> <final_stage>) -- <command...>", file=sys.stderr)
+  return 2
 
 
 if __name__ == "__main__":
-  main()
+  sys.exit(main())
