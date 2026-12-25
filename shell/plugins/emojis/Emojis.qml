@@ -19,6 +19,7 @@ Item {
   property int selectedIndex: 0
   property bool cursorActive: false
   property var emojis: []
+  property var symbols: []
   property bool emojisLoaded: false
   property var filteredEmojis: []
 
@@ -74,9 +75,17 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function loadSymbols(raw) {
+    root.symbols = EmojiSearch.parseEmojis(raw)
+    if (root.opened) root.rebuildDisplay()
+  }
+
   function rebuildDisplay() {
     pointerGate.reset()
-    var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, 1000)
+    // Symbols follow the emojis, so scrolling reaches them past the flags
+    // and a search finds € beside 💶.
+    var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, root.emojis.length)
+      .concat(EmojiSearch.filterEmojis(root.symbols, root.filterText, root.symbols.length))
     root.filteredEmojis = out
 
     if (out.length === 0) selectedIndex = 0
@@ -164,6 +173,12 @@ Item {
     path: root.omarchyPath + "/shell/plugins/emojis/emojis.json"
     onLoaded: root.loadEmojis(text())
   }
+
+  FileView {
+    path: root.omarchyPath + "/shell/plugins/emojis/symbols.json"
+    onLoaded: root.loadSymbols(text())
+  }
+
   OverlayWindow {
     id: panel
     shown: root.opened
@@ -303,6 +318,7 @@ Item {
               Text {
                 textFormat: Text.PlainText
                 text: parent.modelData.e
+                color: parent.hasCursor ? root.selectedText : root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.display
                 anchors.centerIn: parent
