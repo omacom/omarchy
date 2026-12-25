@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether the offered packages need Omarchy Quattro
+# omarchy:hidden=true
+
+# Hyprland 0.57 no longer reads hyprland.conf, the only config Omarchy 3 has. Once
+# it is installed, the next login gets Hyprland's own example desktop instead.
+# Someone who holds hyprland back with IgnorePkg keeps getting updates.
+pacman-conf IgnorePkg | grep -qx hyprland && exit 1
+
+version=$(LC_ALL=C pacman -Si hyprland 2>/dev/null | awk '$1 == "Version" { print $3; exit }')
+[[ -n $version ]] && (( $(vercmp "$version" 0.57) >= 0 ))

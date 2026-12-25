@@ -11,6 +11,26 @@ hyprctl dispatch tagwindow +noidle &>/dev/null || true
 # Perform all update steps
 omarchy-update-keyring
 omarchy-update-available-reset
+
+# Installing these packages would take the desktop away, so go to Quattro instead
+if omarchy-update-needs-quattro; then
+  echo
+  gum style --border normal --padding "1 2" \
+    "This update needs Omarchy Quattro" \
+    "" \
+    "• It brings a version of Hyprland that Omarchy 3 can't run on" \
+    "• You cannot downgrade from Quattro, so make sure you have a backup" \
+    "• Until you upgrade, system packages are not updated"
+  echo
+
+  if gum confirm "Upgrade to Omarchy Quattro now?"; then
+    omarchy-upgrade-to-quattro --yes
+  else
+    echo "No system packages were updated. Run the update again when you're ready to upgrade."
+  fi
+  exit
+fi
+
 omarchy-update-system-pkgs
 omarchy-migrate
 omarchy-update-aur-pkgs
