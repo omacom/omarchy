@@ -141,7 +141,8 @@ ShellRoot {
   property var scanView: null
   property var scanIndicator: null
   property var scanPulse: null
-  property bool scanMotion: false
+  property var scanDip: null
+  property var scanMotionOverride: null
 
   // Animations are resources, not visual children, so this walks data.
   function findInData(node, name) {
@@ -195,8 +196,8 @@ ShellRoot {
 
     // `omarchy toggle animations` turns the shell's motion off; the field
     // still says it is checking.
-    scanMotion = Style.reduceMotion
-    Style.reduceMotion = true
+    scanMotionOverride = Style.reduceMotionOverride
+    Style.reduceMotionOverride = true
     root.assertTrue(!pulse.running, "the pulse stays off with animations off")
     root.assertTrue(placeholder.text === checking, "the field still says it is checking with animations off")
 
@@ -216,7 +217,14 @@ ShellRoot {
       view.fingerprintScanning = true
     }
 
-    Style.reduceMotion = false
+    Style.reduceMotionOverride = false
+    // A late async hyprctl startup reply reporting animations:enabled = false
+    // must not clobber the active override or stop the pulse.
+    Style.applyBatchOptionsJson('{"option":"animations:enabled","bool":false}')
+    root.assertTrue(Style.hyprlandReduceMotion === true, "hyprctl batch reply records Hyprland animations:enabled = false")
+    root.assertTrue(Style.reduceMotion === false, "reduceMotionOverride keeps reduceMotion false despite hyprctl animations:enabled = false")
+    root.assertTrue(pulse.running, "the pulse stays running when hyprctl reports animations:enabled = false under an active override")
+
     // A LockView constructed with an existing reject count (subsequent lock or
     // hotplugged monitor) must not fire a phantom dip before viewReady.
     var preloaded = component.createObject(host, {
@@ -242,116 +250,122 @@ ShellRoot {
     scanIndicator = indicator
     scanPulse = pulse
     scanDip = dip
-    pulseTimer.start()
-  }
-
-  property var scanDip: null
-
-  // A few frames into the pulse the icon has faded; stopping the scan then
-  // must draw it whole again, which only the animation's own reset does.
-  Timer {
-    id: pulseTimer
-    interval: 160
-    repeat: false
-    onTriggered: {
-      try {
-        root.assertTrue(root.scanIndicator.opacity < 1, "the pulse has faded the icon, at opacity " + root.scanIndicator.opacity)
-        root.scanView.fingerprintScanning = false
-        root.assertTrue(!root.scanPulse.running, "the pulse stops with the scan")
-        root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once the scan ends, at opacity " + root.scanIndicator.opacity)
-
-        // With animations on, a rejection dips the icon once and holds the
-        // breath for its moment, even with the next finger already matching.
-        if (root.scanDip) {
-          root.scanView.fingerprintRejected = true
-          root.scanView.fingerprintRejectCount += 1
-          root.assertTrue(root.scanDip.running, "a rejected finger dips the icon")
-          dipTimer.start()
-          return
-        }
-      } catch (error) {
-        root.fail("lock fingerprint indicator fixture threw: " + error)
-      }
-      root.finishScan()
-    }
+    // A few frames into the pulse the icon has faded; stopping the scan then
+    // must draw it whole again, which only the animation's own reset does.
+    scanWaitTimer.waitFor(
+      function() { return root.scanIndicator.opacity < 1 },
+      1500,
+      function() { root.afterPulseFade() }
+    )
   }
 
   Timer {
-    id: dipTimer
-    interval: 60
-    repeat: false
+    id: scanWaitTimer
+    property var checkFn: null
+    property var doneFn: null
+    property double deadline: 0
+    interval: 20
+    repeat: true
+    function waitFor(predicate, timeoutMs, callback) {
+      checkFn = predicate
+      doneFn = callback
+      deadline = Date.now() + timeoutMs
+      start()
+    }
     onTriggered: {
       try {
-        root.assertTrue(root.scanIndicator.opacity < 1, "the dip has faded the icon, at opacity " + root.scanIndicator.opacity)
-        root.scanView.fingerprintScanning = true
-        root.assertTrue(root.scanDip.running, "a new scan leaves the dip to finish")
-        root.assertTrue(!root.scanPulse.running, "and the breath waits for the rejection's moment to pass")
-        root.scanView.fingerprintRejected = false
-        root.assertTrue(root.scanPulse.running, "the breath takes over once the rejection passes")
-        root.scanView.fingerprintScanning = false
-        root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once both end, at opacity " + root.scanIndicator.opacity)
-
-        // Back-to-back rejections: the red is still up when the next lands.
-        root.scanView.fingerprintRejected = true
-        root.scanView.fingerprintRejectCount += 1
-        againTimer.start()
-        return
+        const ok = checkFn && checkFn()
+        if (!ok && Date.now() < deadline) return
+        stop()
+        const cb = doneFn
+        checkFn = null
+        doneFn = null
+        if (cb) cb(!!ok)
       } catch (error) {
+        stop()
+        checkFn = null
+        doneFn = null
         root.fail("lock fingerprint indicator fixture threw: " + error)
+        root.finishScan()
       }
-      root.finishScan()
     }
   }
 
-  Timer {
-    id: againTimer
-    interval: 450
-    repeat: false
-    onTriggered: {
-      try {
-        root.assertTrue(!root.scanDip.running && root.scanView.fingerprintRejected, "the first dip has ended with the red still up")
-        root.scanView.fingerprintRejectCount += 1
-        root.assertTrue(root.scanDip.running, "a second rejection while the red still shows dips again")
-        root.scanDip.stop()
-        root.scanView.fingerprintRejected = false
-        root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once the red passes, at opacity " + root.scanIndicator.opacity)
+  function afterPulseFade() {
+    root.assertTrue(root.scanIndicator.opacity < 1, "the pulse has faded the icon, at opacity " + root.scanIndicator.opacity)
+    root.scanView.fingerprintScanning = false
+    root.assertTrue(!root.scanPulse.running, "the pulse stops with the scan")
+    root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once the scan ends, at opacity " + root.scanIndicator.opacity)
 
-        // The breath handing over to a rejection's dip.
-        root.scanView.fingerprintScanning = true
-        handoverTimer.start()
-        return
-      } catch (error) {
-        root.fail("lock fingerprint indicator fixture threw: " + error)
-      }
+    // With animations on, a rejection dips the icon once and holds the
+    // breath for its moment, even with the next finger already matching.
+    if (!root.scanDip) {
       root.finishScan()
+      return
     }
+    root.scanView.fingerprintRejected = true
+    root.scanView.fingerprintRejectCount += 1
+    root.assertTrue(root.scanDip.running, "a rejected finger dips the icon")
+    scanWaitTimer.waitFor(
+      function() { return root.scanDip.running && root.scanIndicator.opacity < 1 },
+      1500,
+      function() { root.afterDipFade() }
+    )
   }
 
-  Timer {
-    id: handoverTimer
-    interval: 160
-    repeat: false
-    onTriggered: {
-      try {
-        root.assertTrue(root.scanIndicator.opacity < 1, "the breath has faded the icon, at opacity " + root.scanIndicator.opacity)
-        root.scanView.fingerprintRejected = true
-        root.scanView.fingerprintRejectCount += 1
-        root.assertTrue(!root.scanPulse.running && root.scanDip.running, "a rejection mid-breath hands over to the dip")
-        root.assertTrue(root.scanIndicator.opacity < 1, "the handover doesn't flash the icon whole, at opacity " + root.scanIndicator.opacity)
-        root.scanDip.stop()
-        root.scanView.fingerprintScanning = false
-        root.scanView.fingerprintRejected = false
-        root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once it all ends, at opacity " + root.scanIndicator.opacity)
-      } catch (error) {
-        root.fail("lock fingerprint indicator fixture threw: " + error)
-      }
-      root.finishScan()
-    }
+  function afterDipFade() {
+    root.assertTrue(root.scanIndicator.opacity < 1, "the dip has faded the icon, at opacity " + root.scanIndicator.opacity)
+    root.scanView.fingerprintScanning = true
+    root.assertTrue(root.scanDip.running, "a new scan leaves the dip to finish")
+    root.assertTrue(!root.scanPulse.running, "and the breath waits for the rejection's moment to pass")
+    root.scanView.fingerprintRejected = false
+    root.assertTrue(root.scanPulse.running, "the breath takes over once the rejection passes")
+    root.scanView.fingerprintScanning = false
+    root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once both end, at opacity " + root.scanIndicator.opacity)
+
+    // Back-to-back rejections: the red is still up when the next lands.
+    root.scanView.fingerprintRejected = true
+    root.scanView.fingerprintRejectCount += 1
+    scanWaitTimer.waitFor(
+      function() { return !root.scanDip.running },
+      1500,
+      function() { root.afterFirstDipEnds() }
+    )
+  }
+
+  function afterFirstDipEnds() {
+    root.assertTrue(!root.scanDip.running && root.scanView.fingerprintRejected, "the first dip has ended with the red still up")
+    root.scanView.fingerprintRejectCount += 1
+    root.assertTrue(root.scanDip.running, "a second rejection while the red still shows dips again")
+    root.scanDip.stop()
+    root.scanView.fingerprintRejected = false
+    root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once the red passes, at opacity " + root.scanIndicator.opacity)
+
+    // The breath handing over to a rejection's dip.
+    root.scanView.fingerprintScanning = true
+    scanWaitTimer.waitFor(
+      function() { return root.scanIndicator.opacity < 1 },
+      1500,
+      function() { root.afterBreathHandoverFade() }
+    )
+  }
+
+  function afterBreathHandoverFade() {
+    root.assertTrue(root.scanIndicator.opacity < 1, "the breath has faded the icon, at opacity " + root.scanIndicator.opacity)
+    root.scanView.fingerprintRejected = true
+    root.scanView.fingerprintRejectCount += 1
+    root.assertTrue(!root.scanPulse.running && root.scanDip.running, "a rejection mid-breath hands over to the dip")
+    root.assertTrue(root.scanIndicator.opacity < 1, "the handover doesn't flash the icon whole, at opacity " + root.scanIndicator.opacity)
+    root.scanDip.stop()
+    root.scanView.fingerprintScanning = false
+    root.scanView.fingerprintRejected = false
+    root.assertTrue(root.scanIndicator.opacity === 1, "the icon is drawn whole once it all ends, at opacity " + root.scanIndicator.opacity)
+    root.finishScan()
   }
 
   function finishScan() {
-    Style.reduceMotion = root.scanMotion
-    root.scanView.destroy()
+    Style.reduceMotionOverride = root.scanMotionOverride
+    if (root.scanView) root.scanView.destroy()
     root.writeResult()
   }
 

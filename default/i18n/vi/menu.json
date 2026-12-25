@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Chủ đề"
   },
+  "appearance.theme.choose": {
+    "label": "Chọn"
+  },
+  "appearance.theme.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.theme.update": {
+    "label": "Cập nhật"
+  },
+  "appearance.theme.remove": {
+    "label": "Gỡ bỏ"
+  },
   "appearance.background": {
     "label": "Hình nền"
   },
   "appearance.font": {
     "label": "Phông chữ"
   },
+  "appearance.font.install": {
+    "label": "Cài đặt",
+    "title": "Cài phông chữ"
+  },
   "appearance.top-bar": {
     "label": "Thanh menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Ẩn thanh"
-  },
-  "appearance.top-bar.show": {
-    "label": "Hiện thanh"
-  },
   "appearance.top-bar.position": {
-    "label": "Vị trí thanh"
+    "title": "Vị trí thanh",
+    "label": "Vị trí"
   },
   "appearance.top-bar.background": {
-    "label": "Nền thanh"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Thanh đặc"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Thanh kính"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Thanh trong"
+    "title": "Nền thanh",
+    "label": "Nền"
   },
   "appearance.top-bar.indicators": {
-    "label": "Chỉ báo thanh"
+    "title": "Chỉ báo thanh",
+    "label": "Chỉ báo"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Đồng hồ"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Thanh trên"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Thanh dưới"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Thanh trái"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Thanh phải"
-  },
   "appearance.windows.corners": {
-    "label": "Góc cửa sổ"
+    "title": "Góc cửa sổ",
+    "label": "Góc"
   },
   "appearance.windows.corners.theme": {
-    "label": "Góc theo chủ đề"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Góc sắc"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Góc bo tròn"
+    "label": "Chủ đề"
   },
   "appearance.windows.transparency": {
-    "label": "Độ mờ cửa sổ"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Cửa sổ đặc"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Cửa sổ trong suốt"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Cửa sổ kính"
+    "title": "Độ mờ cửa sổ",
+    "label": "Độ mờ"
   },
   "appearance.branding.screensaver": {
     "label": "Bảo vệ màn hình"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Vị trí Dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock trên"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock dưới"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock trái"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock phải"
+    "title": "Vị trí Dock",
+    "label": "Vị trí"
   },
   "appearance.workspace-layout": {
     "label": "Bố cục không gian làm việc",
@@ -331,12 +299,9 @@
     "label": "Nhận"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Kiểm tra tốc độ mạng"
+    "label": "Mạng"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Kiểm tra tốc độ đĩa"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Đầu vào"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Plugin"
   },
-  "setup.plugin.enable": {
-    "label": "Bật plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Tắt plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Thêm plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Nhân bản plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Gỡ plugin"
+    "label": "Gỡ bỏ"
   },
   "setup.security": {
     "label": "Bảo mật"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Trình soạn thảo"
   },
-  "install.style": {
-    "label": "Phong cách"
-  },
-  "install.style.theme": {
-    "label": "Chủ đề"
-  },
-  "install.style.background": {
-    "label": "Hình nền"
-  },
-  "install.style.font": {
-    "label": "Phông chữ"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +699,6 @@
     "label": "Phát triển",
     "title": "Gỡ bỏ"
   },
-  "remove.theme": {
-    "label": "Chủ đề"
-  },
   "remove.gaming": {
     "label": "Trò chơi",
     "title": "Gỡ bỏ"
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Tay cầm Xbox (󰂯)"
+    "label": "Tay cầm Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "Cấu hình",
     "title": "Đặt lại về mặc định"
   },
-  "update.themes": {
-    "label": "Chủ đề bổ sung"
-  },
   "update.process": {
     "label": "Tiến trình",
     "title": "Khởi động lại"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Cửa sổ"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Bật khoảng cách cửa sổ"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Tắt khoảng cách cửa sổ"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "Bật tỷ lệ 1 cửa sổ"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Phím tắt"
   },
-  "setup.keyboard.inputs": {
-    "label": "Đầu vào bàn phím"
-  },
   "setup.keyboard.input-methods": {
     "label": "Phương thức nhập"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Biểu tượng"
   },
-  "install.style.icons": {
-    "label": "Biểu tượng"
+  "appearance.cursors.choose": {
+    "label": "Chọn"
   },
-  "remove.icons": {
-    "label": "Biểu tượng"
+  "appearance.cursors.install": {
+    "label": "Cài đặt"
   },
-  "update.icons": {
-    "label": "Biểu tượng thêm"
+  "appearance.cursors.remove": {
+    "label": "Gỡ bỏ"
+  },
+  "appearance.icons.choose": {
+    "label": "Chọn"
+  },
+  "appearance.icons.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.icons.update": {
+    "label": "Cập nhật"
+  },
+  "appearance.icons.remove": {
+    "label": "Gỡ bỏ"
   },
   "system.firmware": {
     "label": "Khởi động lại vào BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1245,19 +1180,19 @@
     "title": "Gỡ bỏ"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1296,25 +1231,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1370,9 +1305,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1410,7 +1342,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "system.snapshots": {
     "label": "Bản chụp"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Hiển thị Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Hiện Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Ẩn khi mở ứng dụng"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Ẩn Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Công cụ game",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Hiển thị Dock",
+    "label": "Hiển thị"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Tắt Dock"
   },
   "update.process.browser": {
     "label": "Trình duyệt"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "Trung Quốc"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Nền Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock trong suốt"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock kính mờ"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock tự động"
+    "title": "Nền Dock",
+    "label": "Nền"
   },
   "system.tiny": {
     "label": "Khởi động lại vào Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Đăng khóa SSH lên GitHub",
-    "description": "Tạo khóa SSH của máy này và thêm vào GitHub"
+    "description": "Tạo khóa SSH của máy này và thêm vào GitHub",
+    "label": "Đăng khóa lên GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Thu hồi khóa SSH trên GitHub",
-    "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub"
+    "description": "Xóa khóa SSH của máy này hoặc của máy đã mất khỏi GitHub",
+    "label": "Thu hồi khóa trên GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Đồng bộ khóa SSH từ GitHub",
-    "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó"
+    "description": "Cho phép các khóa SSH trên GitHub đăng nhập vào máy này và loại bỏ những khóa đã bị xóa ở đó",
+    "label": "Đồng bộ khóa từ GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "Cho phép đăng nhập SSH",
-    "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền"
+    "description": "Cho phép máy khác đăng nhập vào máy này qua SSH bằng khóa đã được ủy quyền",
+    "label": "Cho phép đăng nhập"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Dừng đăng nhập SSH",
-    "description": "Tắt máy chủ SSH và đóng cổng của nó"
+    "description": "Tắt máy chủ SSH và đóng cổng của nó",
+    "label": "Dừng đăng nhập"
   },
   "setup.security.ssh.switch": {
-    "label": "Chuyển SSH sang TPM",
-    "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này"
+    "description": "Thay agent SSH của gcr bằng agent TPM giữ khóa của máy này",
+    "label": "Chuyển sang TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Tắt gcr SSH Agent",
-    "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập"
+    "description": "Dừng agent SSH của gcr để SSH dùng agent bạn tự thiết lập",
+    "label": "Tắt agent gcr"
   },
   "appearance.voice-effect": {
     "label": "Hiệu ứng Omavoice"
@@ -1548,22 +1453,233 @@
     "label": "Nam"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Khóa đĩa",
+    "description": "Chỉ cho phép mở ổ đĩa trên máy này bằng chip bảo mật TPM của máy"
   },
   "setup.default.voice-brain": {
     "label": "Bộ não Omavoice"
   },
   "setup.default.voice.install": {
-    "label": "Cài đặt Omavoice"
+    "label": "Cài đặt"
   },
   "update.hardware.ram-tuning": {
     "label": "Tinh chỉnh RAM",
     "description": "Tinh chỉnh lại zram, bộ nhớ thu hồi và bộ nhớ GPU theo RAM đã lắp"
   },
-  "install.phone": {
-    "label": "Điện thoại"
+  "appearance.background.choose": {
+    "label": "Chọn"
   },
-  "remove.phone": {
-    "label": "Điện thoại"
+  "appearance.background.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.background.loops": {
+    "label": "Lặp lại",
+    "title": "Nền lặp lại"
+  },
+  "appearance.background.loops.on": {
+    "label": "Bật"
+  },
+  "appearance.background.loops.off": {
+    "label": "Tắt"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Tự động"
+  },
+  "appearance.background.intros": {
+    "label": "Mở đầu",
+    "title": "Nền mở đầu"
+  },
+  "appearance.background.intros.on": {
+    "label": "Bật"
+  },
+  "appearance.background.intros.off": {
+    "label": "Tắt"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Đa phương tiện"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Đa phương tiện",
+    "title": "Gỡ bỏ"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Con trỏ"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ẩn"
+  },
+  "appearance.top-bar.show": {
+    "label": "Hiện"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Đục"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Trong suốt"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Trên"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Dưới"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Trái"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Phải"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Bật khoảng hở"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tắt khoảng hở"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Vuông"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Bo tròn"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Đục"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Trong suốt"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Tự động"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Trong suốt"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Kính mờ"
+  },
+  "appearance.dock.position.top": {
+    "label": "Trên"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Dưới"
+  },
+  "appearance.dock.position.left": {
+    "label": "Trái"
+  },
+  "appearance.dock.position.right": {
+    "label": "Phải"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Hiện"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ẩn khi có ứng dụng"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ẩn"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Tắt"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Ổ đĩa"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Bố cục"
+  },
+  "setup.plugin.enable": {
+    "label": "Bật"
+  },
+  "setup.plugin.disable": {
+    "label": "Tắt"
+  },
+  "setup.plugin.add": {
+    "label": "Thêm"
+  },
+  "setup.plugin.clone": {
+    "label": "Nhân bản"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Phần cứng"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Âm thanh"
+  },
+  "setup.hardware.display": {
+    "label": "Màn hình"
+  },
+  "setup.hardware.power": {
+    "label": "Nguồn"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Trình bảo vệ màn hình"
+  },
+  "appearance.screensaver.install": {
+    "label": "Cài đặt"
+  },
+  "appearance.screensaver.update": {
+    "label": "Cập nhật"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Xóa"
   }
 }

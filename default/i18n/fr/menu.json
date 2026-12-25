@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Thème"
   },
+  "appearance.theme.choose": {
+    "label": "Choisir"
+  },
+  "appearance.theme.install": {
+    "label": "Installer"
+  },
+  "appearance.theme.update": {
+    "label": "Mettre à jour"
+  },
+  "appearance.theme.remove": {
+    "label": "Supprimer"
+  },
   "appearance.background": {
     "label": "Arrière-plan"
   },
   "appearance.font": {
     "label": "Police"
   },
+  "appearance.font.install": {
+    "label": "Installer",
+    "title": "Installer une police"
+  },
   "appearance.top-bar": {
     "label": "Barre de menu"
   },
-  "appearance.top-bar.hide": {
-    "label": "Masquer la barre"
-  },
-  "appearance.top-bar.show": {
-    "label": "Afficher la barre"
-  },
   "appearance.top-bar.position": {
-    "label": "Position de la barre"
+    "title": "Position de la barre",
+    "label": "Position"
   },
   "appearance.top-bar.background": {
-    "label": "Fond de la barre"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Barre opaque"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Barre vitrée"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Barre transparente"
+    "title": "Fond de la barre",
+    "label": "Fond"
   },
   "appearance.top-bar.indicators": {
-    "label": "Indicateurs de barre"
+    "title": "Indicateurs de barre",
+    "label": "Indicateurs"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Horloge"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Barre du haut"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Barre du bas"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Barre de gauche"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Barre de droite"
-  },
   "appearance.windows.corners": {
-    "label": "Coins des fenêtres"
+    "title": "Coins des fenêtres",
+    "label": "Coins"
   },
   "appearance.windows.corners.theme": {
-    "label": "Coins du thème"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Coins vifs"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Coins arrondis"
+    "label": "Thème"
   },
   "appearance.windows.transparency": {
-    "label": "Opacité des fenêtres"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Fenêtres opaques"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Fenêtres transparentes"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Fenêtres vitrées"
+    "title": "Opacité des fenêtres",
+    "label": "Opacité"
   },
   "appearance.branding.screensaver": {
     "label": "Écran de veille"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Position du dock"
-  },
-  "appearance.dock.position.top": {
-    "label": "Dock du haut"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Dock du bas"
-  },
-  "appearance.dock.position.left": {
-    "label": "Dock de gauche"
-  },
-  "appearance.dock.position.right": {
-    "label": "Dock de droite"
+    "title": "Position du dock",
+    "label": "Position"
   },
   "appearance.workspace-layout": {
     "label": "Disposition des espaces",
@@ -331,12 +299,9 @@
     "label": "Recevoir"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test débit réseau"
+    "label": "Réseau"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test débit disque"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Entrées"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Plugins"
   },
-  "setup.plugin.enable": {
-    "label": "Activer plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Désactiver plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Ajouter plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Cloner plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Supprimer plugin"
+    "label": "Supprimer"
   },
   "setup.security": {
     "label": "Sécurité"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Éditeur"
   },
-  "install.style": {
-    "label": "Style"
-  },
-  "install.style.theme": {
-    "label": "Thème"
-  },
-  "install.style.background": {
-    "label": "Arrière-plan"
-  },
-  "install.style.font": {
-    "label": "Police"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "Dictée"
   },
   "remove.service": {
-    "label": "Services",
+    "label": "Service",
     "title": "Supprimer"
   },
   "remove.development": {
     "label": "Développement",
     "title": "Supprimer"
-  },
-  "remove.theme": {
-    "label": "Thème"
   },
   "remove.gaming": {
     "label": "Jeux",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Manettes Xbox (󰂯)"
+    "label": "Manettes Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -929,9 +867,6 @@
   "update.config": {
     "label": "Configuration",
     "title": "Réinitialiser par défaut"
-  },
-  "update.themes": {
-    "label": "Thèmes supplémentaires"
   },
   "update.process": {
     "label": "Processus",
@@ -1044,12 +979,6 @@
   "appearance.windows": {
     "label": "Fenêtres"
   },
-  "appearance.windows.gaps-on": {
-    "label": "Espacement fenêtres activé"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Espacement fenêtres désactivé"
-  },
   "appearance.windows.one-window-ratio-on": {
     "label": "Ratio 1 fenêtre activé"
   },
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Raccourcis clavier"
   },
-  "setup.keyboard.inputs": {
-    "label": "Entrées clavier"
-  },
   "setup.keyboard.input-methods": {
     "label": "Méthodes de saisie"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Icônes"
   },
-  "install.style.icons": {
-    "label": "Icônes"
+  "appearance.cursors.choose": {
+    "label": "Choisir"
   },
-  "remove.icons": {
-    "label": "Icônes"
+  "appearance.cursors.install": {
+    "label": "Installer"
   },
-  "update.icons": {
-    "label": "Icônes supplémentaires"
+  "appearance.cursors.remove": {
+    "label": "Supprimer"
+  },
+  "appearance.icons.choose": {
+    "label": "Choisir"
+  },
+  "appearance.icons.install": {
+    "label": "Installer"
+  },
+  "appearance.icons.update": {
+    "label": "Mettre à jour"
+  },
+  "appearance.icons.remove": {
+    "label": "Supprimer"
   },
   "system.firmware": {
     "label": "Redémarrer vers le BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Jeu Game Vibes"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Jeux Game Vibes"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1297,19 @@
     "title": "Supprimer"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Visibilité du Dock"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Afficher le dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Masquer dès une app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Masquer le dock"
-  },
-  "install.gaming.tools": {
-    "label": "Outils de jeu",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Outils de jeu",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Visibilité du Dock",
+    "label": "Visibilité"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Désactiver le dock"
   },
   "update.process.browser": {
     "label": "Navigateur"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "Chine"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Fond du Dock"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Dock transparent"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Dock effet verre"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Dock auto"
+    "title": "Fond du Dock",
+    "label": "Fond"
   },
   "system.tiny": {
     "label": "Redémarrer en Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publier la clé SSH sur GitHub",
-    "description": "Créer la clé SSH de cet ordinateur et l'ajouter à GitHub"
+    "description": "Créer la clé SSH de cet ordinateur et l'ajouter à GitHub",
+    "label": "Publier la clé sur GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Révoquer la clé SSH sur GitHub",
-    "description": "Supprimer de GitHub la clé SSH de cet ordinateur ou d'un ordinateur perdu"
+    "description": "Supprimer de GitHub la clé SSH de cet ordinateur ou d'un ordinateur perdu",
+    "label": "Révoquer la clé sur GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Synchroniser les clés SSH depuis GitHub",
-    "description": "Autoriser ici les clés SSH de GitHub et retirer celles supprimées là-bas"
+    "description": "Autoriser ici les clés SSH de GitHub et retirer celles supprimées là-bas",
+    "label": "Synchroniser les clés depuis GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "Autoriser les connexions SSH",
-    "description": "Permettre à d'autres ordinateurs de se connecter à celui-ci via SSH avec une clé autorisée"
+    "description": "Permettre à d'autres ordinateurs de se connecter à celui-ci via SSH avec une clé autorisée",
+    "label": "Autoriser les connexions"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Arrêter les connexions SSH",
-    "description": "Désactiver le serveur SSH et fermer son port"
+    "description": "Désactiver le serveur SSH et fermer son port",
+    "label": "Arrêter les connexions"
   },
   "setup.security.ssh.switch": {
-    "label": "Passer SSH au TPM",
-    "description": "Remplacer l'agent SSH de gcr par l'agent TPM qui détient la clé de cet ordinateur"
+    "description": "Remplacer l'agent SSH de gcr par l'agent TPM qui détient la clé de cet ordinateur",
+    "label": "Passer au TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Désactiver l'agent SSH gcr",
-    "description": "Arrêter l'agent SSH de gcr pour que SSH utilise celui que vous avez configuré"
+    "description": "Arrêter l'agent SSH de gcr pour que SSH utilise celui que vous avez configuré",
+    "label": "Désactiver l'agent gcr"
   },
   "appearance.voice-effect": {
     "label": "Effet Omavoice"
@@ -1548,10 +1453,11 @@
     "label": "Homme"
   },
   "setup.default.voice.install": {
-    "label": "Installer Omavoice"
+    "label": "Installer"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Verrouillage disque",
+    "description": "Permet d'ouvrir le disque uniquement sur cet ordinateur, grâce à sa puce de sécurité TPM"
   },
   "setup.default.voice-brain": {
     "label": "Cerveau Omavoice"
@@ -1560,10 +1466,220 @@
     "label": "Réglage RAM",
     "description": "Réajuster zram, la récupération et la mémoire GPU selon la RAM installée"
   },
-  "install.phone": {
-    "label": "Téléphone"
+  "appearance.background.choose": {
+    "label": "Choisir"
   },
-  "remove.phone": {
-    "label": "Téléphone"
+  "appearance.background.install": {
+    "label": "Installer"
+  },
+  "appearance.background.loops": {
+    "label": "Boucles",
+    "title": "Boucles d'arrière-plan"
+  },
+  "appearance.background.loops.on": {
+    "label": "Activé"
+  },
+  "appearance.background.loops.off": {
+    "label": "Désactivé"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Intros",
+    "title": "Intros d'arrière-plan"
+  },
+  "appearance.background.intros.on": {
+    "label": "Activé"
+  },
+  "appearance.background.intros.off": {
+    "label": "Désactivé"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Médias"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Médias",
+    "title": "Supprimer"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Curseurs"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Masquer"
+  },
+  "appearance.top-bar.show": {
+    "label": "Afficher"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opaque"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Vitré"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Haut"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bas"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Gauche"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Droite"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Écarts activés"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Écarts désactivés"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Anguleux"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Arrondis"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opaque"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparent"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Vitré"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Vitré"
+  },
+  "appearance.dock.position.top": {
+    "label": "Haut"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bas"
+  },
+  "appearance.dock.position.left": {
+    "label": "Gauche"
+  },
+  "appearance.dock.position.right": {
+    "label": "Droite"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Afficher"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Masquer si appli"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Masquer"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Désactiver"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disque"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Dispositions"
+  },
+  "setup.plugin.enable": {
+    "label": "Activer"
+  },
+  "setup.plugin.disable": {
+    "label": "Désactiver"
+  },
+  "setup.plugin.add": {
+    "label": "Ajouter"
+  },
+  "setup.plugin.clone": {
+    "label": "Cloner"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Matériel"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Écran"
+  },
+  "setup.hardware.power": {
+    "label": "Énergie"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Écran de veille"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installer"
+  },
+  "appearance.screensaver.update": {
+    "label": "Mettre à jour"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Supprimer"
   }
 }
