@@ -58,8 +58,9 @@ run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const panelRoot = { nowMs: Date.now() }
+const usage = { parkedLimits: {} }
 const start = source.indexOf('function windowIsLong')
-const end = source.indexOf('function resetMsFor')
+const end = source.indexOf('function canPark')
 assert(start > 0 && end > start, 'agents panel exposes its limit-window helpers')
 eval(source.slice(start, end).replaceAll('root.nowMs', 'panelRoot.nowMs'))
 
@@ -124,6 +125,117 @@ assertEqual(
   'Opus Monthly',
   'agents panel still judges by a model-scoped window that is a row of its own'
 )
+JS
+
+# Parks silence only spent allowances until their saved reset, never another
+# account or the row's other windows.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
+const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
+const panelRoot = { nowMs: Date.parse('2026-11-05T12:00:00Z') }
+const usage = { parkedLimits: {} }
+eval(['windowIsLong', 'windowSpanMs', 'windowTitle', 'limitWindow', 'limitWindows', 'scopedPart', 'displayWindows',
+  'singleAccount', 'isParked', 'parkKey', 'sameReset', 'resetMsFor', 'canPark', 'bindingWindow', 'rowWindows', 'rowParkable', 'rowParked',
+  'toggleParked'].map(fn).join('\n').replaceAll('root.nowMs', 'panelRoot.nowMs'))
+
+const reset = '2026-12-01T01:00:00+01:00'
+const copilot = { providerId: 'copilot', limits: [{ label: 'Monthly allowance', percent: 1, resetsAt: reset }] }
+const [monthly] = limitWindows(copilot)
+assert(canPark(copilot, monthly), 'a spent limit with a known reset can be parked')
+assertEqual(bindingWindow(copilot).title, 'Monthly', 'a spent limit lights the bar until it is parked')
+usage.parkedLimits = { copilot: { Monthly: reset } }
+assert(isParked(copilot, monthly), 'the parked limit is recognized')
+assertEqual(bindingWindow(copilot), null, 'a parked limit stops lighting the bar')
+
+const codex = { providerId: 'codex', limits: [
+  { label: 'Session (5-hour)', percent: 0.95, resetsAt: '2026-11-05T14:00:00Z' },
+  { label: 'Weekly (7-day)', percent: 1, resetsAt: '2026-11-10T00:00:00Z' }
+] }
+usage.parkedLimits = { codex: { Weekly: '2026-11-10T00:00:00Z' } }
+assertEqual(bindingWindow(codex).title, 'Session', "parking one window leaves the agent's other windows lighting the bar")
+usage.parkedLimits = { copilot: { Monthly: '2026-12-01T00:10:00Z' } }
+assert(isParked(copilot, monthly), 'a reset restated with a few minutes of drift stays parked')
+usage.parkedLimits = { copilot: { Monthly: '2026-12-01T03:00:00Z' } }
+assert(!isParked(copilot, monthly), 'a reset that moved brings the alarm back')
+usage.parkedLimits = { copilot: { Monthly: reset } }
+panelRoot.nowMs = Date.parse('2026-12-01T00:00:01Z')
+const [rolledOver] = limitWindows(copilot)
+assert(!isParked(copilot, rolledOver), 'a park lapses once its reset has passed')
+assertDeepEqual(bindingWindow(copilot), { title: 'Monthly', percent: 0, resetAt: '', scoped: [] }, 'the rolled-over window counts again')
+panelRoot.nowMs = Date.parse('2026-11-05T12:00:00Z')
+const short = { providerId: 'codex', limits: [{ label: '30m window', percent: 0.95, resetsAt: '2026-11-05T12:30:00Z' }] }
+usage.parkedLimits = { codex: { Session: '2026-11-05T12:00:00Z' } }
+panelRoot.nowMs = Date.parse('2026-11-05T12:01:00Z')
+assert(!isParked(short, limitWindows(short)[0]), 'a park on a short window does not carry into the next one')
+assertEqual(bindingWindow(short).title, 'Session', 'the next short window lights the bar again')
+panelRoot.nowMs = Date.parse('2026-11-05T12:00:00Z')
+const nearly = { providerId: 'claude', limits: [{ label: 'Session (5-hour)', percent: 0.95, resetsAt: '2026-11-05T14:00:00Z' }] }
+assert(!canPark(nearly, limitWindows(nearly)[0]), 'a limit short of full keeps its warning')
+const noReset = { providerId: 'grok', limits: [{ label: 'Monthly', percent: 1, resetsAt: '' }] }
+assert(!canPark(noReset, limitWindows(noReset)[0]), 'a limit with no known reset cannot be parked')
+assert(!canPark(noReset, { ...limitWindows(noReset)[0], resetAt: 'unknown' }), 'an invalid reset cannot be parked')
+const accounts = { ...copilot, accounts: [{ id: 'a', active: true, limits: copilot.limits }, { id: 'b', limits: copilot.limits }] }
+assert(!canPark(accounts, monthly), 'an agent with several accounts switches accounts instead')
+usage.parkedLimits = { copilot: { Monthly: reset } }
+assertEqual(bindingWindow(accounts).title, 'Monthly', 'a second account prevents a saved park from hiding the limit')
+const main = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+eval(main.match(/function accountLines\([^]*?\n  \}/)[0])
+for (const line of accountLines([accounts])) {
+  assert(!canPark(line, monthly), 'a split account line does not offer Park')
+  assertEqual(bindingWindow(line).title, 'Monthly', 'a split account line ignores a saved park')
+}
+
+const claude = { providerId: 'claude', limits: [
+  { label: 'Weekly (7-day)', percent: 1, resetsAt: '2026-11-10T00:00:00Z' },
+  { label: 'Fable Weekly', title: 'Fable Weekly', percent: 0.97, resetsAt: '2026-11-10T00:00:00Z' },
+  { label: 'Opus Monthly', title: 'Opus Monthly', percent: 1, resetsAt: '2026-12-01T00:00:00Z' }
+] }
+usage.parkedLimits = { claude: { Weekly: '2026-11-10T00:00:00Z' } }
+assertEqual(bindingWindow(claude).title, 'Opus Monthly', 'another row still counts when Weekly is parked')
+usage.parkedLimits = { claude: { Weekly: '2026-11-10T00:00:00Z', 'Opus Monthly': '2026-12-01T00:00:00Z' } }
+assertEqual(bindingWindow(claude), null, 'a model allowance on its own row parks under its own title')
+const fable = { providerId: 'claude', limits: [
+  { label: 'Weekly (7-day)', percent: 0.6, resetsAt: '2026-11-10T00:00:00Z' },
+  { label: 'Fable Weekly', title: 'Fable Weekly', percent: 1, resetsAt: '2026-11-10T00:00:00Z' }
+] }
+usage.parkedLimits = {}
+const [weeklyRow] = displayWindows(fable)
+assertDeepEqual(rowParkable(fable, weeklyRow).map(w => w.title), ['Fable Weekly'], 'a spent model on a row with room left can be parked')
+usage.parkedLimits = { claude: { 'Fable Weekly': '2026-11-10T00:00:00Z' } }
+assert(isParked(fable, rowWindows(weeklyRow)[1]), 'the spent model is parked on its own')
+fable.limits[0].percent = 0.95
+assertEqual(bindingWindow(fable).title, 'Weekly', "the row's own window still lights the bar")
+const unparked = []
+usage.setLimitParked = (id, title, resetAt, parked) => unparked.push([title, parked])
+toggleParked(fable, displayWindows(fable)[0])
+assertDeepEqual(unparked, [['Fable Weekly', false]], "unparking the row ends the model's park")
+const moved = { providerId: 'claude', limits: [
+  { label: 'Weekly (7-day)', percent: 0.6, resetsAt: '2026-11-08T00:00:00Z' },
+  { label: 'Fable Weekly', title: 'Fable Weekly', percent: 1, resetsAt: '2026-11-10T00:00:00Z' }
+] }
+usage.parkedLimits = { claude: { Weekly: '2026-11-10T00:00:00Z' } }
+unparked.length = 0
+toggleParked(moved, displayWindows(moved)[0])
+assertDeepEqual(unparked, [['Weekly', false]], 'unparking a model removes the row park it inherited')
+JS
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/agents/Main.qml', 'utf8')
+let parkedLimits = { old: { Weekly: '2020-01-01T00:00:00Z' }, codex: { Weekly: '2999-01-01T00:00:00Z' } }
+let saved = ''
+const parkedFile = { setText: text => { saved = text } }
+eval(source.match(/function setLimitParked\([^]*?\n  \}/)[0])
+setLimitParked('copilot', 'Monthly', '2999-12-01T00:00:00Z', true)
+assertDeepEqual(JSON.parse(saved), { codex: { Weekly: '2999-01-01T00:00:00Z' }, copilot: { Monthly: '2999-12-01T00:00:00Z' } }, 'parking saves the reset and drops lapsed parks')
+setLimitParked('copilot', 'Monthly', '', false)
+assertDeepEqual(parkedLimits, { codex: { Weekly: '2999-01-01T00:00:00Z' } }, 'unparking removes the agent once nothing of it is parked')
+eval(source.match(/function endSharedParks\([^]*?\n  \}/)[0])
+parkedLimits = { codex: { Weekly: '2999-01-01T00:00:00Z' }, copilot: { Monthly: '2999-12-01T00:00:00Z' } }
+const agents = [{ record: { id: 'codex', accounts: [{ id: 'main' }, { id: 'work' }] } }, { record: { id: 'copilot' } }]
+endSharedParks()
+assertDeepEqual(JSON.parse(saved), { copilot: { Monthly: '2999-12-01T00:00:00Z' } }, "a second account ends the agent's parks")
 JS
 
 # The saved order keeps agents where they were put, including ones hidden now.
@@ -712,6 +824,7 @@ const evalKeyNav = (opts) => {
     addCheckingCode: false,
     pasteLinkShown: false,
     providers: [],
+    parkEntries: [],
     makesOpenIndex: -1,
     starterShown: false,
     starterPrompts: [{ kind: 'web' }],
@@ -772,6 +885,17 @@ assertEqual(nav.keyTarget.kind, 'providerRemove', 'Left moves from star to delet
 assertEqual(nav.providerIndexOfKey(), 0, 'providerRemove keeps its provider row engaged')
 nav.activateSelection()
 assertEqual(nav.deleteTarget, localStopped, 'activating providerRemove opens delete confirmation for the row')
+
+// A Park stop below the provider must not activate its delete button.
+const spent = { providerId: 'copilot' }
+const month = { title: 'Monthly' }
+let toggled
+const parkNav = evalKeyNav({ providers: [spent], parkEntries: [{ providerIndex: 0, window: month }],
+  toggleParked: (p, w) => { toggled = [p, w] }, cursorActive: true, keyRow: 1 })
+parkNav.moveKey(0, 1)
+assertEqual(parkNav.providerIndexOfKey(), 0, 'Park keeps its provider row engaged')
+parkNav.activateSelection()
+assertDeepEqual(toggled, [spent, month], 'Down then Enter parks the selected allowance')
 
 // Hovering a row and then pressing an arrow keeps the row's active column
 // instead of jumping onto providerRemove at column 0.
