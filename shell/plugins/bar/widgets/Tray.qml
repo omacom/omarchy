@@ -1,7 +1,6 @@
 import Quickshell
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import Quickshell.Services.SystemTray
 import qs.Commons
 import qs.Commons as Commons
@@ -18,6 +17,7 @@ BarWidget {
   property var activeTrayItem: null
   property var activeTrayAnchor: null
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color barForeground: bar && bar.barForeground !== undefined ? bar.barForeground : foreground
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   readonly property var pinnedIds: settings.pinned instanceof Array ? settings.pinned : []
   readonly property var hiddenIds: settings.hidden instanceof Array ? settings.hidden : []
@@ -183,8 +183,7 @@ BarWidget {
   // to recolor to its foreground; detect them by the freedesktop "-symbolic"
   // name suffix so they can be tinted instead of rendered as-is.
   function iconIsSymbolic(icon) {
-    var name = String(icon || "").split("?")[0]
-    return name.slice(-9) === "-symbolic"
+    return TrayModel.iconIsSymbolic(icon)
   }
 
   function trayTooltip(item) {
@@ -584,6 +583,8 @@ BarWidget {
                 width: 16
                 height: 16
                 icon: rowRoot.modelData.icon
+                tintColor: root.foreground
+                probeEnabled: managePopup.visible
               }
 
               Text {
@@ -894,44 +895,6 @@ BarWidget {
     }
   }
 
-  // Renders a tray icon, recoloring symbolic icons to the bar foreground so
-  // they stay visible on any theme (a raw symbolic icon keeps its baked-in
-  // fill and disappears against a matching background).
-  component TrayIcon: Item {
-    id: trayIconRoot
-    required property var icon
-    readonly property bool symbolic: root.iconIsSymbolic(icon)
-
-    Image {
-      id: trayIconImage
-      anchors.fill: parent
-      fillMode: Image.PreserveAspectFit
-      // Decode at physical pixels: IconImage uses the logical size,
-      // which leaves PNG icons upscaled and blurry on HiDPI displays.
-      sourceSize.width: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
-      sourceSize.height: Math.round(Math.min(width, height) * Screen.devicePixelRatio)
-      source: root.trayIconSource(trayIconRoot.icon)
-      // Kept as a hidden layer so the effect can sample it as a texture.
-      visible: !trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
-    }
-
-    // Paint the foreground through the icon's alpha. MultiEffect's colorization
-    // keeps the source's lightness, so a dark fill stayed dark on a dark bar.
-    Rectangle {
-      anchors.fill: trayIconImage
-      color: root.foreground
-      visible: trayIconRoot.symbolic
-      layer.enabled: trayIconRoot.symbolic
-      layer.effect: MultiEffect {
-        maskEnabled: true
-        maskSource: trayIconImage
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1.0
-      }
-    }
-  }
-
   // The tray section's place in the drawer: the bar parents its widgets here.
   // Empty, it takes no room.
   component SectionArea: Item {
@@ -965,6 +928,7 @@ BarWidget {
       width: Style.bar.iconSize
       height: Style.bar.iconSize
       icon: trayItemRoot.modelData.icon
+      tintColor: root.barForeground
     }
 
     MouseArea {

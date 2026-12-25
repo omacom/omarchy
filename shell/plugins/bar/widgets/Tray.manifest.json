@@ -20,6 +20,10 @@
   "omarchy": {
     "clonePaths": [
       {
+        "source": "TrayIcon.qml",
+        "target": "TrayIcon.qml"
+      },
+      {
         "source": "TrayModel.js",
         "target": "TrayModel.js"
       }
