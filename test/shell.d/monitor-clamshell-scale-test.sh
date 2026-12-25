@@ -60,7 +60,24 @@ SH
 
 cat >"$stub_bin/omarchy-hw-clamshell" <<'SH'
 #!/bin/bash
+if [[ -n ${OMARCHY_TEST_CLAMSHELL_FILE:-} ]]; then
+  [[ ${OMARCHY_TEST_LAPTOP_CLOSED:-1} == 0 && -e $OMARCHY_TEST_CLAMSHELL_FILE ]]
+  exit
+fi
 [[ ${OMARCHY_TEST_CLAMSHELL:-false} == "true" ]]
+SH
+
+cat >"$stub_bin/omarchy-hw-laptop-closed" <<'SH'
+#!/bin/bash
+exit "${OMARCHY_TEST_LAPTOP_CLOSED:-1}"
+SH
+
+cat >"$stub_bin/sleep" <<'SH'
+#!/bin/bash
+if [[ ${OMARCHY_TEST_EXTERNAL_RETURNS:-0} == 1 ]]; then
+  : >"$OMARCHY_TEST_CLAMSHELL_FILE"
+fi
+printf 'sleep %s\n' "$*" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
 SH
 
 cat >"$stub_bin/omarchy-hw-external-monitors" <<'SH'
@@ -85,6 +102,9 @@ run_clamshell() {
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
     OMARCHY_TEST_EXTERNAL_CONNECTED="${OMARCHY_TEST_EXTERNAL_CONNECTED:-false}" \
     OMARCHY_TEST_OTHER_OUTPUT="${OMARCHY_TEST_OTHER_OUTPUT:-}" \
+    OMARCHY_TEST_LAPTOP_CLOSED="${OMARCHY_TEST_LAPTOP_CLOSED:-1}" \
+    OMARCHY_TEST_CLAMSHELL_FILE="${OMARCHY_TEST_CLAMSHELL_FILE:-}" \
+    OMARCHY_TEST_EXTERNAL_RETURNS="${OMARCHY_TEST_EXTERNAL_RETURNS:-0}" \
     "$ROOT/bin/omarchy-hyprland-monitor-clamshell"
 }
 
@@ -294,3 +314,29 @@ omarchy_monitor_panel_settings = false
 ]]
 $internal_config"
 rm -f "$settings_file"
+
+# A monitor waking from DPMS can drop HPD for a moment. On a closed laptop,
+# the watcher sees no active external output and would treat the gap as an
+# undock: clearing the clamshell flag, reloading Hyprland, and re-enabling the
+# internal panel. Wait for the connector to settle first.
+clamshell_flag="$state_dir/internal-monitor-clamshell.lua"
+printf '%s\n' "$auto_config" >"$monitor_lua"
+
+printf '%s\n' 'hl.monitor({ output = "eDP-1", disabled = true })' >"$clamshell_flag"
+rm -f "$test_tmp/external-returned"
+: >"$eval_log"
+OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_LAPTOP_CLOSED=0 OMARCHY_TEST_CLAMSHELL=false \
+  OMARCHY_TEST_CLAMSHELL_FILE="$test_tmp/external-returned" OMARCHY_TEST_EXTERNAL_RETURNS=1 \
+  run_clamshell
+[[ -f $clamshell_flag ]] || fail "brief HDMI dropout keeps clamshell mode"
+! grep -Fq 'reload' "$eval_log" || fail "brief HDMI dropout does not reload Hyprland" "$(<"$eval_log")"
+pass "brief HDMI dropout keeps clamshell mode without reloading"
+
+printf '%s\n' 'hl.monitor({ output = "eDP-1", disabled = true })' >"$clamshell_flag"
+rm -f "$test_tmp/external-returned"
+: >"$eval_log"
+OMARCHY_TEST_INTERNAL_DISABLED=true OMARCHY_TEST_LAPTOP_CLOSED=0 OMARCHY_TEST_CLAMSHELL=false \
+  OMARCHY_TEST_CLAMSHELL_FILE="$test_tmp/external-returned" run_clamshell
+[[ ! -f $clamshell_flag ]] || fail "real unplug clears clamshell mode after the wait"
+grep -Fq 'reload' "$eval_log" || fail "real unplug restores the internal panel" "$(<"$eval_log")"
+pass "real unplug clears clamshell mode and restores the internal panel"
