@@ -93,42 +93,50 @@ done
 
 (
   cd "$work/repo"
-  mkdir "$work/repo--dup-one"
-  : >"$mise_log"
-  if ga dup/one >/dev/null 2>&1; then
+  ga plain >/dev/null 2>&1 || exit 1
+  ga nested >/dev/null 2>&1 || exit 1
+  git switch -q -c plain--nested || exit 1
+  if gd >/dev/null 2>&1; then
     exit 1
   fi
-  [[ $PWD == "$work/repo" && ! -s $mise_log ]] || exit 1
-  ! git show-ref --verify --quiet refs/heads/dup/one
-) || fail "ga refuses an existing empty directory"
-pass "ga refuses an existing empty directory"
-
-(
-  cd "$work/repo"
-  ga plain >/dev/null 2>&1 || exit 1
+  git switch -q nested || exit 1
+  git branch -d plain--nested >/dev/null || exit 1
+  gd >/dev/null 2>&1 || exit 1
+  [[ $PWD == "$work/repo" && ! -e $work/repo--plain--nested ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/nested || exit 1
+  cd "$work/repo--plain" || exit 1
   gd >/dev/null 2>&1 || exit 1
   [[ $PWD == "$work/repo" && ! -e $work/repo--plain ]] || exit 1
   ! git show-ref --verify --quiet refs/heads/plain
-) || fail "gd removes an unambiguous plain branch"
-pass "gd removes an unambiguous plain branch"
+) || fail "gd removes nested worktrees only when the branch is unambiguous"
+pass "gd removes nested worktrees only when the branch is unambiguous"
 
-# Another process can take the directory after ga checks it.
 (
   cd "$work/repo"
-  git() {
-    if [[ $1 == "worktree" && $2 == "add" ]]; then
-      mkdir "$work/repo--race-one"
-      touch "$work/repo--race-one/occupied"
-    fi
-    command git "$@"
-  }
+  path="$work/repo--race-one"
+  mkdir "$path" || exit 1
   : >"$mise_log"
   if ga race/one >/dev/null 2>&1; then
     exit 1
   fi
-  [[ $PWD == "$work/repo" && ! -s $mise_log && -f $work/repo--race-one/occupied ]]
-) || fail "ga stays put when another process takes the directory"
-pass "ga stays put when another process takes the directory"
+  [[ $PWD == "$work/repo" && ! -s $mise_log ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/race/one || exit 1
+
+  # Another process can also take the directory after ga checks it.
+  rmdir "$path" || exit 1
+  git() {
+    if [[ $1 == "worktree" && $2 == "add" ]]; then
+      mkdir "$path"
+      touch "$path/occupied"
+    fi
+    command git "$@"
+  }
+  if ga race/one >/dev/null 2>&1; then
+    exit 1
+  fi
+  [[ $PWD == "$work/repo" && ! -s $mise_log && -f $path/occupied ]]
+) || fail "ga refuses both an existing empty directory and a path taken during creation"
+pass "ga refuses both an existing empty directory and a path taken during creation"
 
 # 4. gd aborts when ../$root does not exist without invoking git worktree remove
 mkdir -p "$work/orphan--branch"
