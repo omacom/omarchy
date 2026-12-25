@@ -69,6 +69,15 @@
       ]
     },
     {
+      "path": "docs/gpd-pocket-4-autorotation.md",
+      "description": "Optional accelerometer autorotation for the GPD Pocket 4: opt-in prerequisites (fixed-orientation support from #9160 and the service packaging from omarchy-pkgs #918), sensor-to-transform mapping and calibration offset, and opt-out back to the fixed landscape baseline",
+      "scope": [
+        "bin/omarchy-hw-gpd-pocket-4-rotate",
+        "default/systemd/user/omarchy-gpd-pocket-4-rotate.service",
+        "test/shell.d/gpd-pocket-4-autorotation-test.sh"
+      ]
+    },
+    {
       "path": "docs/passwordless-sudo.md",
       "description": "Grant lifecycle and package ownership for passwordless sudo",
       "scope": [
