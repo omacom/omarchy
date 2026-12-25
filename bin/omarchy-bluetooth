@@ -96,6 +96,13 @@ def bluetooth_service_stopped() -> bool:
     return proc.stdout.strip() in ("inactive", "deactivating", "failed")
 
 
+def require_bluetooth_service() -> None:
+    if bluetooth_service_stopped():
+        raise RuntimeError(
+            "Bluetooth service is stopped (run `omarchy bluetooth start` first)"
+        )
+
+
 def systemctl_bluetooth(action: str) -> None:
     if action == "stop":
         try:
@@ -526,6 +533,7 @@ def cmd_list(args: list[str], as_json: bool) -> int:
             include_unnamed = True
         else:
             raise UsageError(f"unknown option '{tok}'")
+    require_bluetooth_service()
     if connected_only:
         devices = list_devices(include_unnamed=True, filters=["Connected"])
     elif paired_only:
@@ -562,6 +570,7 @@ def cmd_scan(args: list[str], as_json: bool) -> int:
         else:
             raise UsageError(f"unknown option '{tok}'")
 
+    require_bluetooth_service()
     ensure_powered()
     # `bluetoothctl --timeout N scan on` exits cleanly after N seconds of scanning.
     bt_cmd(["--timeout", str(duration), "scan", "on"], timeout=duration + 10, check=True)
@@ -573,6 +582,7 @@ def cmd_device_action(action: str, args: list[str], as_json: bool) -> int:
     pos = strip_double_dash(args)
     if len(pos) != 1:
         raise UsageError(f"Usage: omarchy bluetooth {action} <device>")
+    require_bluetooth_service()
     dev, known_in_bluez = resolve_device(pos[0])
     addr = dev["address"]
     label = dev["label"]
@@ -690,6 +700,7 @@ def main(argv: list[str]) -> int:
     if cmd in ("on", "off", "toggle"):
         if strip_double_dash(rest):
             raise UsageError(f"Usage: omarchy bluetooth {cmd} [--json]")
+        require_bluetooth_service()
         target = ("off" if any_powered() else "on") if cmd == "toggle" else cmd
         run_cmd([power_bin(), target], timeout=15, check=True)
         if target == "off":

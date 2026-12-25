@@ -649,6 +649,18 @@ out=$(bt_cli status)
 grep -q "stopped" <<<"$out" || fail "bluetooth status reports stopped service" "$out"
 ! grep -q "^bluetoothctl " "$BT_STATE_DIR/bt.log" || fail "bluetooth status while stopped does not D-Bus-activate bluetoothd via bluetoothctl" "$(cat "$BT_STATE_DIR/bt.log")"
 
+for stopped_cmd in "list" "list --json" "info AA:BB:CC:DD:EE:01" "scan" "on" "off" "toggle" "connect AA:BB:CC:DD:EE:01" "disconnect AA:BB:CC:DD:EE:01" "pair AA:BB:CC:DD:EE:01" "forget AA:BB:CC:DD:EE:01" "trust AA:BB:CC:DD:EE:01" "untrust AA:BB:CC:DD:EE:01"; do
+  : >"$BT_STATE_DIR/bt.log"
+  rc=0
+  err=$(bt_cli $stopped_cmd 2>&1) || rc=$?
+  (( rc == 1 )) || fail "bluetooth $stopped_cmd while stopped should exit 1" "rc=$rc out=$err"
+  grep -q "Bluetooth service is stopped" <<<"$err" || fail "bluetooth $stopped_cmd while stopped reports stopped service" "$err"
+  ! grep -q "^bluetoothctl " "$BT_STATE_DIR/bt.log" || fail "bluetooth $stopped_cmd while stopped must not wake bluetoothd via bluetoothctl" "$(cat "$BT_STATE_DIR/bt.log")"
+done
+rc=0
+bt_cli list --bogus >/dev/null 2>&1 || rc=$?
+(( rc == 2 )) || fail "bluetooth list --bogus while stopped still exits 2" "got $rc"
+
 : >"$BT_STATE_DIR/bt.log"
 out=$(bt_cli start --json)
 python3 - "$out" <<'PY'
