@@ -98,6 +98,19 @@ class InputMethodTest(unittest.TestCase):
     self.vconsole.write_text("XKBLAYOUT=rs\n")
     self.assertEqual(setup.selection(), ("none", "us"))
 
+  def test_explicit_default_variant_seeds_the_bare_keyboard(self):
+    symbols = self.home / "symbols"
+    symbols.mkdir()
+    (symbols / "ca").write_text('default partial\nxkb_symbols "fr" {};\n\npartial\nxkb_symbols "fr-legacy" {};\n')
+    with patch.object(setup, "XKB_SYMBOLS", symbols):
+      self.vconsole.write_text("XKBLAYOUT=ca\nXKBVARIANT=fr\n")
+      self.seed()
+      self.vconsole.write_text("XKBLAYOUT=ca\nXKBVARIANT=fr-legacy\n")
+      self.assertEqual(setup.selection(), ("none", "ca-fr-legacy"))
+    data = setup.sections((self.config / "fcitx5/profile").read_text())
+    self.assertEqual(data["Groups/0"]["Default Layout"], "ca")
+    self.assertEqual(data["Groups/0/Items/0"]["Name"], "keyboard-ca")
+
   def test_rerun_preserves_custom_multilingual_profile(self):
     self.seed("mozc")
     profile = self.config / "fcitx5/profile"
