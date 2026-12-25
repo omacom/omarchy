@@ -62,6 +62,14 @@ grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
 
+if HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-font-set" "Maple Mon" >/dev/null; then
+  fail "a partial family name must not select a font"
+fi
+grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a partial match changed the current font"
+pass "font selection rejects partial family names before writing configs"
+
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
 mkdir -p "$tmp/list-bin"
