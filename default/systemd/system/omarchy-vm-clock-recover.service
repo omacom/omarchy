@@ -1,0 +1,17 @@
+[Unit]
+Description=Recover Omarchy guest time after VM host suspend
+# The kernel fires OnClockChange user timers (omarchy-clock-resync.timer)
+# automatically once this service steps CLOCK_REALTIME - no extra wiring.
+ConditionPathExists=/sys/class/rtc/rtc0/since_epoch
+After=systemd-timesyncd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/omarchy-vm-clock/vm-clock-recover
+TimeoutStartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_SYS_TIME
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
