@@ -470,3 +470,6 @@ require('vm').runInNewContext(`${refreshHandler}; loadRows`, bgLoadCtx)
 bgLoadCtx.loadRows('/bg/first.png\n/bg/active.png', false)
 assertEqual(bgLoadRoot.initialBackgroundSelection, '/bg/first.png', 'cold background load records initial selection so a late current-background lookup can still jump')
 JS
+
+require_quickshell "image picker touch test"
+run_qml_fixture image-picker-touch "a finger drags the image picker's carousel and a tap still selects" Ui Commons
