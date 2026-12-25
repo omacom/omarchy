@@ -592,11 +592,8 @@ Item {
       }
     }
 
-    // The buttons, as a bar along the card's bottom edge: a hairline above,
-    // equal segments split by hairlines, three to a line, and a short last line
-    // stretched across. Drawn in the card because the surface is clipped. In
-    // an open deck only the card under the pointer, or the keyboard, has them;
-    // otherwise the front card of each deck does.
+    // Draw the bar inside the card because the surface clips it. The last card
+    // reached in each open deck keeps its buttons so the decks below stay put.
     Item {
       id: deedArea
       anchors { left: parent.left; right: parent.right; bottom: parent.bottom

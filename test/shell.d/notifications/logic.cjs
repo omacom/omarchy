@@ -1484,6 +1484,54 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.width, 450)
 }
 
+{ // Moving down from an open stack to what is under it moves nothing under the
+  // pointer: the stacks above stay open, and only what is below makes room.
+  const s = newCapacityScope()
+  const from = (app, ...ids) => ids.map(id => Object.assign(s.fakeNotification(id, app + ' ' + id), { appName: app }))
+  s.admit(...from('Third', 1, 2), ...from('Second', 3), ...from('First', 4, 5, 6))
+  Object.assign(s, { Layout, gap: 6, expanded: false, openDeck: '', openAbove: [],
+    pointerIn: true, keyboardMode: false, actionKeys: {}, deck: { width: 380 },
+    collapseGrace: { stop() {} }, commit: change => change() })
+  runIn(s, 'layoutWith', 'pointerEntered', 'deckOpen', 'hoverAt', 'pointerMoved', 'showActions')
+  for (const row of s.toasts.rows) s.heights[row.key] = 100
+  Object.defineProperty(s, 'layout', { get: () => s.layoutWith(s.expanded, s.openDeck, s.openAbove) })
+  const [first, second, third] = s.layout.decks.map(deck => deck.key)
+  const tops = () => s.layout.decks.map(deck => s.layout.placements[deck.rows[0].key].y)
+  const open = () => [first, second, third].map(s.deckOpen)
+  s.pointerEntered(undefined)
+  assert.deepEqual(open(), [false, false, false], 'reaching the deck opens no stack by itself')
+  s.pointerEntered(first)
+  const last = s.layout.decks[0].rows.at(-1)
+  const pointAt = row => {
+    s.placements = s.layout.placements
+    s.pointerMoved(100, s.placements[row.key].y + 20)
+    s.heights[last.key] = s.showActions(false, s.deckOpen(first), s.hoverKey === last.key, last) ? 135 : 100
+  }
+  pointAt(last)
+  assert.equal(s.heights[last.key], 135, 'the last card shows its buttons')
+  const settled = tops()
+  pointAt(s.layout.decks[1].rows[0])
+  assert.deepEqual(tops(), settled, 'the next card stays where the pointer found it')
+  s.pointerEntered(third)
+  assert.deepEqual(tops(), settled, 'and so does the stack after it')
+  assert.deepEqual(open(), [true, true, true])
+  // Back up: what is below shuts, which moves nothing above it.
+  s.pointerEntered(second)
+  assert.deepEqual(open(), [true, true, false])
+  assert.deepEqual(tops(), settled)
+  pointAt(last)
+  assert.deepEqual(open(), [true, false, false], 'returning to a rear card shuts the decks below')
+  // Shut and entered again, nothing is left over.
+  s.expanded = false; s.openDeck = ''
+  s.pointerEntered(undefined)
+  assert.deepEqual(open(), [false, false, false])
+  s.pointerEntered(first)
+  s.pointerEntered(second)
+  // The keyboard opens one stack at a time, as its cards must fit the screen.
+  s.pointerEntered(second, true)
+  assert.deepEqual(open(), [false, true, false])
+}
+
 { // Dismissing by summary cancels held and queued cards as well as visible ones,
   // so an alert cleared while the deck is held open cannot appear after release.
   const s = newCapacityScope()
