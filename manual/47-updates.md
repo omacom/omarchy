@@ -19,6 +19,18 @@ Omarchy itself is installed as regular pacman packages (pacman is Arch's package
 
 If you're already familiar with Arch, you might be tempted to just run `pacman -Syu` or `yay -Syu` yourself. But then you'd miss the snapshot, migrations, and configuration updates that Omarchy runs together with new packages. That's why Omarchy stops a direct system upgrade and points you to `omarchy update` instead. (If you really know what you're doing, the guard will tell you how to bypass it for a single transaction.)
 
+### AUR packages built from git
+
+AUR packages whose names end in `-git` build from the latest commit of the project's source, but the version listed in the AUR may stay unchanged when new commits land. yay only checks those packages for new commits in its devel mode, which is off by default. Without it, `omarchy update` relies on version updates in the AUR and can leave these packages behind upstream. To have updates rebuild them when their source has moved on, turn devel mode on once:
+
+```bash
+yay -Y --devel --save
+```
+
+Yay saves the setting and `omarchy update` picks it up. To turn devel mode off, run `yay -Y --devel=false --save`.
+
+If you installed a `-git` package outside yay, rebuild it once with `yay -S --rebuild aur/<package>` so yay can track future commits.
+
 ### Rolling back bad updates
 
 If you have a problem after an update, roll the system back to the snapshot taken just before it. Pick _System > Snapshots_ in the Omarchy menu, or hold `Space` while the machine starts, and choose the snapshot from before the update. On older installs that boot with Limine, press any key as Limine starts and pick the snapshot there. See [system snapshots](48-system-snapshots.md) for the full procedure, including what to do when the machine won't start at all.
