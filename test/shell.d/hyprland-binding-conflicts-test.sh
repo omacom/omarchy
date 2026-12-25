@@ -36,6 +36,7 @@ hl = setmetatable({
     opts = opts or {}
     table.insert(bindings, {
       keys = keys,
+      dispatcher = dispatcher,
       description = opts.description or "(no description)",
       release = opts.release == true,
     })
@@ -74,7 +75,7 @@ require("default.hypr.omarchy")
 
 local epilogue = os.getenv("OMARCHY_BINDING_EPILOGUE") or ""
 if epilogue ~= "" then
-  assert(load(epilogue))()
+  assert(load(epilogue))(bindings)
 end
 
 -- X11 keycodes are evdev codes plus 8. Only the rows Omarchy binds by code
@@ -159,6 +160,40 @@ grep -Fq $'SUPER + RETURN\tTerminal' <<<"$bindings" || fail "conflict check sees
 grep -Fq $'SUPER + SHIFT + ALT + A\tGrok' <<<"$bindings" || fail "conflict check sees the preinstalled bindings"
 grep -Fq $'ALT + SPACE\tToggle dictation' <<<"$bindings" || fail "conflict check sees the Voxtype bindings"
 pass "conflict check covers the full default binding set"
+
+scratchpad_probe=$(cat <<'LUA'
+local bindings = ...
+local workspace, windows, dispatched
+hl.get_workspace = function() return workspace end
+hl.get_workspace_windows = function() return windows end
+hl.dsp.workspace.toggle_special = function(name) return name end
+hl.dispatch = function(name) dispatched = name end
+
+local toggle
+for _, binding in ipairs(bindings) do
+  if binding.keys == "SUPER + S" then
+    toggle = binding.dispatcher
+    break
+  end
+end
+assert(type(toggle) == "function", "Super+S checks the scratchpad before toggling")
+toggle()
+assert(dispatched == nil, "an absent scratchpad stays closed")
+workspace, windows = { visible = false }, {}
+toggle()
+assert(dispatched == nil, "an empty hidden scratchpad stays closed")
+windows = {{ floating = true }}
+toggle()
+assert(dispatched == "scratchpad", "a hidden scratchpad with a floating window opens")
+workspace, windows, dispatched = { visible = true }, {}, nil
+local replay = assert(load("return " .. o.bind_expressions[toggle]))()
+replay()
+assert(dispatched == "scratchpad", "the keybindings menu closes an open empty scratchpad")
+LUA
+)
+PATH="$stub_bin:$PATH" list_bindings "$home" "$scratchpad_probe" >/dev/null ||
+  fail "the scratchpad toggle guards opening and allows closing"
+pass "the scratchpad toggle guards opening and allows closing"
 
 duplicates=$(duplicate_signatures <<<"$bindings")
 
