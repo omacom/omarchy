@@ -4,19 +4,24 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-panel="$ROOT/shell/plugins/panels/disk-speedtest/Panel.qml"
+# Run the panel's real line handler: staging samples drive the write dial.
+if command -v node >/dev/null 2>&1; then
+  PANEL="$ROOT/shell/plugins/panels/disk-speedtest/Panel.qml" node <<'JS' || fail "disk speedtest panel feeds staging samples to the write dial"
+const assert = require("assert")
+const source = require("fs").readFileSync(process.env.PANEL, "utf8")
+const fn = source.match(/^  function updateLine\(line\) \{\n[\s\S]*?^  \}$/m)[0]
+const state = new Function(`let phase = "", diskName = "", writeMBps = "", readMBps = ""
+  ${fn}
+  return line => { updateLine(line); return { phase, writeMBps, readMBps } }`)()
 
-grep -Fq 'parts[0] === "write" || parts[0] === "stage"' "$panel" ||
-  fail "disk speedtest panel treats staging samples as write-dial input"
-grep -Fq 'root.phase === "write" || root.phase === "stage"' "$panel" ||
-  fail "disk speedtest panel keeps the write dial live during staging"
-grep -Fq 'phase = ""' "$panel" ||
-  fail "disk speedtest panel starts with no phase so the read dial is not live at 0"
-grep -Fq 'writeMBps = ""' "$panel" ||
-  fail "disk speedtest panel clears the write dial when the read phase starts"
-grep -Fq 'worker_pids+=("$stager")' "$ROOT/bin/omarchy-disk-speedtest" ||
-  fail "disk speedtest tracks the staging subshell so stop kills its writers"
-pass "disk speedtest panel treats staging samples as live write-dial input"
+assert.deepStrictEqual(state("stage 850"), { phase: "stage", writeMBps: "850", readMBps: "" })
+assert.deepStrictEqual(state("read 0"), { phase: "read", writeMBps: "", readMBps: "0" })
+assert.deepStrictEqual(state("write 900"), { phase: "write", writeMBps: "900", readMBps: "0" })
+JS
+  pass "disk speedtest panel treats staging samples as live write-dial input"
+else
+  skip "disk speedtest panel line handling needs node"
+fi
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
@@ -143,6 +148,12 @@ pass "disk speedtest emits ordered stage rates and stops when staging finishes"
   }
   device_sectors() { echo 0; }
   alive_workers() { echo 0; }
+  # Delay the announcement, so one printed after the launch loses the race
+  # to the worker every time.
+  echo() {
+    [[ $1 != "read 0" ]] || /bin/sleep 0.5
+    builtin echo "$@"
+  }
   stop_workers() { wait "${worker_pids[@]}"; }
   run_phase read >"$tmpdir/phase-output"
 )
