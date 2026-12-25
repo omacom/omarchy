@@ -234,7 +234,8 @@ if [[ -z $(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG") ]]; then
   exit 1
 fi
 
-# Scan host key: pin silently on first add (TOFU), refuse loudly if an already-pinned key changed.
+# Pin its host key without asking the first time, by choice: adding a machine takes
+# one click. A key that changed after that is refused loudly.
 SCANNED_HOST_KEY=$(circle_scan_host_key "$CONNECT_ADDR" "$SSH_PORT")
 if [[ -z $SCANNED_HOST_KEY ]] || ! circle_valid_pubkey "$SCANNED_HOST_KEY"; then
   echo "omarchy-circle-add: could not read SSH host key from $CONNECT_ADDR:$SSH_PORT." >&2
@@ -607,8 +608,9 @@ circle_change \
    elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
    else {name: $name, named_at: $newest} end) as $named |
   # Whoever left or was removed can be in a Circle again from here on.
+  ([$self_removed, .removed[.self.host_key // ""] // 0] | max) as $self_out |
   del(.removed[.self.host_key // ""]) |
-  (if $self_removed > 0 then .self.added_at = ([$self_removed + 1, (.self.added_at | num)] | max) else . end) |
+  (if $self_out > 0 then .self.added_at = ([$self_out + 1, (.self.added_at | num)] | max) else . end) |
   # It can know that it is out before we do.
   ([(.removed[$host_key], $theirs.out | if . then num + 1 else 0 end), ($cur.added_at | num)] | max) as $added_at |
   put_peer($host_key; ($cur // {updated_at: 0}) + {
@@ -616,7 +618,7 @@ circle_change \
     identity_file: $id_file, identity_agent: $id_agent, added_at: $added_at
   } + $named + ({ssh_host: $ssh_host, lan_host: $lan_host, tailscale_ip: $ts_ip, tailscale_dns: $ts_dns} | filled) +
     # Where the others can try when it has no address of its own to share.
-    (if $via == "ssh" then {found_at: $ssh_host} else {} end) +
+    (if $via == "ssh" then {found_at: $ssh_host, found_port: $ssh_port} else {} end) +
     (if $via == "ssh" then {ssh_host_port: $ssh_port, ssh_port: $cur.ssh_port} else {ssh_port: $ssh_port} end))
   '
 staged_authorization=0
