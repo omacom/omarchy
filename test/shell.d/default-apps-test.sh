@@ -404,6 +404,16 @@ omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
 
+blocked_editor_home="$test_tmp/blocked-editor"
+mkdir -p "$blocked_editor_home/.local/state/omarchy/defaults/editor"
+if HOME="$blocked_editor_home" XDG_CONFIG_HOME="$blocked_editor_home/.config" XDG_DATA_HOME="$blocked_editor_home/.local/share" \
+  omarchy-default-editor vim >"$test_tmp/blocked-editor.log" 2>&1; then
+  fail "a failed editor write returns an error"
+fi
+[[ ! -e $blocked_editor_home/.config/mimeapps.list ]] ||
+  fail "a failed editor write leaves MIME associations alone"
+pass "a failed editor write leaves MIME associations alone"
+
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.
 mimeapps="$test_home/.config/mimeapps.list"
