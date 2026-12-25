@@ -136,3 +136,28 @@ grep -qF 'omarchy-snapshot create || (($? == 127))' "$ROOT/bin/omarchy-upgrade-t
 grep -qF 'Continuing the upgrade without a snapshot' "$ROOT/bin/omarchy-upgrade-to-quattro" ||
   fail "upgrade continues past a failed snapshot instead of aborting"
 pass "upgrade to quattro survives a failed snapshot without passing it off"
+
+# A stock 3.8.4 install has Snapper without a config, where Omarchy 3's
+# omarchy-snapshot succeeds without taking a snapshot.
+pre_upgrade_snapshot() {
+  bash -euo pipefail -c '
+    configs=$1
+    as_root() { "$@"; }
+    stat() { echo btrfs; }
+    snapper() {
+      if [[ $* == "--csvout list-configs" ]]; then
+        printf "config,subvolume\n$configs"
+      else
+        echo "snapper $*"
+      fi
+    }
+    omarchy-snapshot() { echo "omarchy-snapshot $*"; }
+    eval "$2"
+    create_pre_upgrade_snapshot
+  ' bash "$1" "$(sed -n '/^create_pre_upgrade_snapshot() {$/,/^}$/p' "$ROOT/bin/omarchy-upgrade-to-quattro")"
+}
+[[ $(pre_upgrade_snapshot 'home,/home\n') == $'snapper -c root create-config /\nomarchy-snapshot create' ]] ||
+  fail "upgrade configures Snapper for / before its snapshot"
+[[ $(pre_upgrade_snapshot 'root,/\n') == "omarchy-snapshot create" ]] ||
+  fail "upgrade keeps an existing Snapper config for /"
+pass "upgrade to quattro has a Snapper config for / before its snapshot"
