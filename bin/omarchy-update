@@ -186,6 +186,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   omarchy-update-restart --services-only
 
   omarchy-hook post-update
+  omarchy-invite-fingerprint --post-update || true
   # Optional tool downloads must not skip boot verification or the reboot
   # prompt after system packages have already been upgraded.
   mise_updated=1
