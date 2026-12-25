@@ -526,6 +526,16 @@ fi
 [[ $(omarchy-default-editor) == "$previous_editor" ]] || fail "failed installation preserves the default"
 pass "failed installation preserves the current default"
 
+(
+  export HOME="$test_tmp/alternate-home" XDG_CONFIG_HOME="$test_tmp/alternate-config"
+  mkdir -p "$HOME/.config"
+  touch "$installed_dir/kitty"
+  omarchy-default-terminal kitty || exit 1
+  [[ ! -e $HOME/.config/xdg-terminals.list ]] &&
+    grep -Fxq kitty.desktop "$XDG_CONFIG_HOME/xdg-terminals.list"
+) || fail "terminal selection uses the configured XDG directory"
+pass "terminal selection uses the configured XDG directory"
+
 # Fast-path default terminal query answers directly from xdg-terminals.list
 # without invoking xdg-terminal-exec, and falls back when a desktop-specific
 # list is present.
