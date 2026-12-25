@@ -15,7 +15,7 @@ Usage: omarchy circle drop <peer> [file...]
 
 Streams files (or folders, packed as .tar.gz) over Circle SSH straight into the
 peer's ~/Downloads without overwriting existing files. When called without file
-arguments, opens the system file chooser.
+arguments, opens the system file chooser, which picks files only.
 EOF
 }
 
