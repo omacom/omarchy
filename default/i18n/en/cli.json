@@ -680,6 +680,15 @@
   "webapp.namePlaceholder": "My favorite web app",
   "webapp.removed": "Web app removed",
   "webapp.selectRemove": "Select web app to remove",
+  "wifiRecovery.failedBody": {
+    "one": "The radio driver was reloaded %1 time without recovering. Run: omarchy restart wifi",
+    "other": "The radio driver was reloaded %1 times without recovering. Run: omarchy restart wifi"
+  },
+  "wifiRecovery.failedTitle": "Wi-Fi did not come back",
+  "wifiRecovery.missingBody": "Wi-Fi adapter %1 is still missing after the reload. Reboot or check journalctl --user -u omarchy-wifi-recover.",
+  "wifiRecovery.reloadedBody": "The radio firmware wedged and the driver was reloaded.",
+  "wifiRecovery.reloadedTitle": "Wi-Fi radio reloaded",
+  "wifiRecovery.unloadedBody": "The Wi-Fi driver failed to load. Reboot or run the modprobe command shown by journalctl --user -u omarchy-wifi-recover.",
   "window.noSavedWidth": "No saved width found for %1 on workspace %2",
   "window.restoreWidthHint": "Restore using Super + Home on this workspace.",
   "window.saveWidthHint": "Use Super + Alt + Home to save one for this workspace.",

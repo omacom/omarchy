@@ -1,0 +1,3 @@
+# The watcher may reload one interface. Restarting all radios and changing
+# global rfkill and networking state requires normal authentication.
+%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-restart-wifi ^--interface [A-Za-z0-9_][A-Za-z0-9_.-]*$

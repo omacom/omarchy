@@ -230,6 +230,7 @@ Everything goes through the same sender contract, so the pieces are small:
   after `graphical-session.target`) waits for the server, then sends a
   critical toast whose click opens a terminal running `omarchy-migrate`,
   falling back to printing in the terminal if the hand-off fails.
+- **Wi-Fi recover** — `omarchy-wifi-recover` sends one toast per adapter after reloading its driver if the interface returns. It sends a critical notice when it gives up, if a driver stays unloaded or if the adapter stays missing after a reload. Reboot or check `journalctl --user -u omarchy-wifi-recover` for details, including the `modprobe` command when the driver could not be loaded.
 
 ## Reminders
 

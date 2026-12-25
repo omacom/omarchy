@@ -22,6 +22,7 @@ declare -A expected=(
   [omarchy-locale-generate]="%wheel ALL=(root) NOPASSWD: $(jq -rs 'add | keys | map("/usr/bin/omarchy-locale-generate " + .) | join(", ")' "$registry" "$ROOT/default/i18n/regions.json")"
   [omarchy-network-speedtest]='%wheel ALL=(root) NOPASSWD: /usr/bin/iw ^dev [A-Za-z0-9_][A-Za-z0-9_.-]* scan abort$'
   [omarchy-passwd-tries]='Defaults passwd_tries=10'
+  [omarchy-restart-wifi]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-restart-wifi ^--interface [A-Za-z0-9_][A-Za-z0-9_.-]*$'
   [omarchy-sudo-no-lecture]='Defaults lecture=never'
   [omarchy-sudo-timeout]='Defaults timestamp_timeout=10'
   [omarchy-theme-browser]='%wheel ALL=(root) NOPASSWD: /usr/bin/omarchy-theme-set-browser-policy [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'
@@ -135,6 +136,20 @@ ROWS
 pass "the timezone rule only admits zone names to the timezone setter"
 pass "the Claude extension rule admits the helper with no arguments and nothing else"
 pass "the speed test rule admits only scan abort on valid interface names"
+
+# Both the settings package and the runtime's transitional grant must leave
+# the manual restart behind normal authentication.
+for grant in "$sudoers_dir/omarchy-restart-wifi" "$ROOT/install/helpers/wifi-restart.sudoers"; do
+  if (( have_visudo )); then visudo -cf "$grant" >/dev/null || fail "$grant parses"; fi
+  sudoers_permits "$grant" /usr/bin/omarchy-restart-wifi --interface wlp0s20f3 ||
+    fail "$grant refuses the watcher's targeted restart"
+  for args in "" "--interface" "--interface ../wlan0" "--interface -wlan0" "--interface wlan0 wlan1" "--all"; do
+    if sudoers_permits "$grant" /usr/bin/omarchy-restart-wifi "$args"; then
+      fail "$grant allows a passwordless restart with arguments '$args'"
+    fi
+  done
+done
+pass "only the targeted Wi-Fi restart has a passwordless grant"
 
 # --- Root halves resolve helpers from a trusted PATH ---
 

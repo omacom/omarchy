@@ -338,7 +338,7 @@ JS
 
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
-mkdir -p "$tmpdir/bin"
+mkdir -p "$tmpdir/bin" "$tmpdir/net"
 printf '#!/bin/bash\nexit 0\n' >"$tmpdir/bin/nmcli"
 cat >"$tmpdir/bin/rfkill" <<'SH'
 #!/bin/bash
@@ -348,10 +348,13 @@ if [[ $* == *"--output HARD"* ]]; then
 fi
 SH
 chmod +x "$tmpdir/bin/"*
-PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=unblocked "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 ||
+# The installed entry point elevates and always uses real sysfs. Exercise the
+# same implementation with no bound drivers and only the fixture radio state.
+source "$ROOT/install/helpers/wifi-restart.sh"
+PATH="$tmpdir/bin:$PATH" NET_ROOT="$tmpdir/net" HARD_BLOCKS=unblocked wifi_restart >"$tmpdir/output" 2>&1 ||
   fail "Wi-Fi restart accepts radios without a hard block" "$(cat "$tmpdir/output")"
 status=0
-PATH="$tmpdir/bin:$PATH" HARD_BLOCKS=$'unblocked\nblocked' "$ROOT/bin/omarchy-restart-wifi" >"$tmpdir/output" 2>&1 || status=$?
+PATH="$tmpdir/bin:$PATH" NET_ROOT="$tmpdir/net" HARD_BLOCKS=$'unblocked\nblocked' wifi_restart >"$tmpdir/output" 2>&1 || status=$?
 (( status == 1 )) && grep -q "still hardware-blocked" "$tmpdir/output" ||
   fail "Wi-Fi restart reports a remaining hardware block" "status=$status: $(cat "$tmpdir/output")"
 pass "Wi-Fi restart distinguishes unblocked and hardware-blocked radios"
