@@ -8,6 +8,13 @@ unset PI_CODING_AGENT_DIR OPENCODE_CONFIG_DIR COPILOT_HOME QWEN_HOME MINIMAX_DAT
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# The CPU gates read the host CPU unless pointed at a fixture. These cases
+# are about agent selection, not CPU detection, so pin a CPU that passes the
+# SSE4.2/POPCNT gate instead of running differently on each machine.
+cpuinfo_gate="$test_tmp/cpuinfo-gate"
+printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_gate"
+export OMARCHY_CPUINFO_PATH="$cpuinfo_gate"
+
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
 agent_file="$test_home/.config/omarchy/defaults/agent"
@@ -425,11 +432,19 @@ grep -F "Usage: omarchy-default-agent" "$test_tmp/invalid-output" >/dev/null ||
 pass "default agent rejects unsupported providers without changing the selection"
 
 # --installed answers for one harness, as the launcher migration asks it,
-# without selecting, installing or opening anything.
+# without selecting, installing or opening anything. It reads PATH, not the
+# installer's --check, which also refuses a CPU the harness cannot run on.
 : >"$agent_open_log"
 : >"$terminal_log"
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --installed kilo || fail "--installed reports an installed harness"
-if OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --installed kilo; then
+installed_bin="$test_tmp/installed-bin"
+mkdir -p "$installed_bin"
+printf '#!/bin/bash\nexit 0\n' >"$installed_bin/kilo"
+chmod +x "$installed_bin/kilo"
+PATH="$installed_bin:$PATH" omarchy-default-agent --installed kilo || fail "--installed reports an installed harness"
+missing_bin="$test_tmp/missing-bin"
+mkdir -p "$missing_bin"
+ln -s "$(command -v grep)" "$missing_bin/grep"
+if PATH="$missing_bin" "$ROOT/bin/omarchy-default-agent" --installed kilo; then
   fail "--installed reports a missing harness"
 fi
 [[ $(omarchy-default-agent) == "copilot" && ! -s $agent_open_log && ! -s $terminal_log ]] ||
@@ -1453,6 +1468,7 @@ cpu_mock="$cpu_tmp/mock-bin"
 cpu_home="$cpu_tmp/home"
 cpu_pkg_log="$cpu_tmp/pkg.log"
 cpu_term_log="$cpu_tmp/term.log"
+cpu_notify_log="$cpu_tmp/notify.log"
 mkdir -p "$x86_bin" "$arm_bin" "$cpu_mock" "$cpu_home"
 
 printf '#!/bin/bash\nexit 0\n' >"$x86_bin/omarchy-hw-x86"
@@ -1506,6 +1522,7 @@ printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-launcher"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-account-dispatch"
 printf '#!/bin/bash\nexit 0\n' >"$cpu_mock/omarchy-agent-instructions"
 printf '#!/bin/bash\nexit 1\n' >"$cpu_mock/omarchy-pkg-present"
+printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_notify_log" >"$cpu_mock/omarchy-notification-send"
 chmod +x "$cpu_mock"/*
 
 run_penryn() {
@@ -1516,18 +1533,100 @@ run_penryn() {
 err=$(run_penryn "$ROOT/bin/omarchy-install-ai-cli" claude 2>&1) &&
   fail "omarchy-install-ai-cli claude must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-install-ai-cli claude error mismatch" "$err"
+grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-install-ai-cli should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_pkg_log ]] || fail "omarchy-install-ai-cli must not call omarchy-pkg-add-curated on unsupported CPU"
 
+: >"$cpu_notify_log"
 err=$(run_penryn "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
   fail "omarchy-default-agent --select claude must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-default-agent --select claude error mismatch" "$err"
+grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-default-agent --select should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal on unsupported CPU"
 
+: >"$cpu_notify_log"
 err=$(run_penryn "$ROOT/bin/omarchy-agent" --agent opencode 2>&1) &&
   fail "omarchy-agent --agent opencode must fail on Penryn"
 [[ $err == *"SSE4.2 and POPCNT"* ]] || fail "omarchy-agent --agent opencode error mismatch" "$err"
+grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
+  fail "omarchy-agent on Penryn should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal on unsupported CPU"
+
 pass "install-ai-cli, default-agent, and agent fail cleanly on Penryn without installing"
+
+# A terminal shows the message already; a hidden PTY (stdin=/dev/null) does not.
+if omarchy-cmd-present script; then
+  : >"$cpu_notify_log"
+  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode" /dev/null </dev/null 2>&1 || true)
+  [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
+    fail "omarchy-agent should refuse opencode in a terminal" "$out"
+  [[ ! -s $cpu_notify_log ]] ||
+    fail "omarchy-agent must not notify when its stderr is a terminal" "$(<"$cpu_notify_log")"
+  out=$(script -qec "HOME=$cpu_home OMARCHY_PATH=$ROOT OMARCHY_CPUINFO_PATH=$penryn PATH=$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin $ROOT/bin/omarchy-agent --agent opencode </dev/null" /dev/null </dev/null 2>&1 || true)
+  [[ $out == *"requires an x86-64 CPU with SSE4.2 and POPCNT"* ]] ||
+    fail "omarchy-agent should refuse opencode with stdin redirected" "$out"
+  grep -Fq "Cannot run opencode on this CPU" "$cpu_notify_log" ||
+    fail "omarchy-agent should notify when stdin is not a terminal" "$(<"$cpu_notify_log")"
+  pass "omarchy-agent notifies only when the CPU refusal is hidden"
+else
+  skip "omarchy-agent notifies only when the CPU refusal is hidden (no script command)"
+fi
+
+# Claude runs on Ivy Bridge (SSE4.2 + POPCNT, no AVX2), so every caller
+# allows it: installation, the default agent check, and the launcher.
+run_ivybridge() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+    PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+: >"$cpu_term_log"
+run_ivybridge "$ROOT/bin/omarchy-agent" --agent claude ||
+  fail "omarchy-agent --agent claude must pass on an Ivy Bridge CPU"
+: >"$cpu_notify_log"
+run_ivybridge "$ROOT/bin/omarchy-default-agent" --select claude ||
+  fail "omarchy-default-agent --select claude must pass on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-default-agent --select claude must not notify" "$(<"$cpu_notify_log")"
+: >"$cpu_term_log"
+pass "claude is allowed on an Ivy Bridge CPU through agent and default-agent"
+
+# A packaged claude lives at /usr/bin/claude, which the test can write only as
+# root. Copies of the commands read a fixture system bin holding claude, so an
+# installed copy goes through the same gate as the missing one.
+sys_bin="$cpu_tmp/sys-bin"
+sys_commands="$cpu_tmp/sys-commands"
+mkdir -p "$sys_bin" "$sys_commands"
+printf '#!/bin/bash\nexit 0\n' >"$sys_bin/claude"
+chmod +x "$sys_bin/claude"
+for command in omarchy-install-ai-cli omarchy-default-agent omarchy-agent; do
+  sed -e "s|/usr/bin/|$sys_bin/|g" "$ROOT/bin/$command" >"$sys_commands/$command"
+  chmod +x "$sys_commands/$command"
+done
+run_ivybridge_installed() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+    PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+: >"$cpu_notify_log"
+run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude ||
+  fail "an installed claude must pass --check on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-install-ai-cli --check must not notify" "$(<"$cpu_notify_log")"
+err=$(run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" claude 2>&1) ||
+  fail "installing an existing claude must pass on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "installed claude install must not notify" "$(<"$cpu_notify_log")"
+[[ $err == *"already installed at"* ]] || fail "installed claude install should take the installed branch" "$err"
+run_ivybridge_installed "$sys_commands/omarchy-default-agent" --select claude ||
+  fail "omarchy-default-agent --select claude must pass on an Ivy Bridge CPU"
+: >"$cpu_notify_log"
+run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude ||
+  fail "omarchy-agent --check claude must pass on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-agent --check must not notify" "$(<"$cpu_notify_log")"
+run_ivybridge_installed "$sys_commands/omarchy-default-agent" --installed claude ||
+  fail "--installed reports an installed claude on an Ivy Bridge CPU"
+if HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+  PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" \
+  "$sys_commands/omarchy-install-ai-cli" --check claude; then
+  fail "an installed claude must fail --check on an SSE4.1-only CPU"
+fi
+pass "an installed claude is allowed on Ivy Bridge, refused below SSE4.2, and counts as installed"
 
 cpu_user_bin="$cpu_home/.local/bin"
 mkdir -p "$cpu_user_bin"

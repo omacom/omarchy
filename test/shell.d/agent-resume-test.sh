@@ -7,6 +7,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+# Resume validates the agent through omarchy-agent --check, whose CPU gate
+# reads the host CPU unless given a fixture. Pin a CPU that passes the gate so
+# these cases do not depend on the machine running them.
+cpuinfo_gate="$test_tmp/cpuinfo-gate"
+printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_gate"
+export OMARCHY_CPUINFO_PATH="$cpuinfo_gate"
+
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
 work_dir="$test_home/Work/project"

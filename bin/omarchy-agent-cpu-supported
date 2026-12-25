@@ -1,18 +1,36 @@
 #!/bin/bash
 
 # omarchy:summary=Check whether this CPU supports the instruction set required by a packaged coding agent
-# omarchy:args=<agent>
+# omarchy:args=[--notify] <agent>
 # omarchy:hidden=true
 
 set -euo pipefail
 
+notify=false
+if [[ ${1:-} == "--notify" ]]; then
+  notify=true
+  shift
+fi
+
 agent=${1:-}
 [[ -n $agent ]] || exit 2
+
+# Refusals reach the user in the terminal that shows stderr, and as a
+# notification where a launcher or panel action hides it.
+unsupported() {
+  printf '%s\n' "$1" >&2
+  if [[ $notify == "true" && ( ! -t 0 || ! -t 2 ) ]]; then
+    omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$agent")" \
+      "Cannot run $agent on this CPU" "$1" 2>/dev/null || true
+  fi
+  exit 1
+}
 
 omarchy-hw-x86 || exit 0
 
 case "$agent" in
-  # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT).
+  # Packaged Bun x64 executables target Nehalem (SSE4.2 + POPCNT). Claude and
+  # Pi run on Ivy Bridge without AVX2 (#7881).
   pi | local | claude | opencode | omp | kilo | freebuff | amp | ori) ;;
   *) exit 0 ;;
 esac
@@ -24,6 +42,5 @@ flags=$(awk -F: '/^flags[[:space:]]*:/ { print " " $2 " "; exit }' "$cpuinfo")
 [[ -n $flags ]] || exit 0
 
 if [[ $flags != *" sse4_2 "* || $flags != *" popcnt "* ]]; then
-  echo "$agent requires an x86-64 CPU with SSE4.2 and POPCNT support." >&2
-  exit 1
+  unsupported "$agent requires an x86-64 CPU with SSE4.2 and POPCNT support."
 fi
