@@ -130,7 +130,7 @@ copy_to_clipboard() {
 
 main() {
   local input="" format="" resolution="" search_path=""
-  local type output positional=()
+  local type output dir positional=()
 
   while (( $# > 0 )); do
     case "$1" in
@@ -163,9 +163,14 @@ main() {
   input="${positional[0]:-}"
   format="${positional[1]:-}"
   resolution="${positional[2]:-}"
-  search_path="${search_path:-$HOME/Pictures:$HOME/Videos}"
 
   if [[ -z $input ]]; then
+    if [[ -z $search_path ]]; then
+      for dir in "$HOME/Pictures" "$HOME/Videos"; do
+        [[ -d $dir ]] && search_path="${search_path:+$search_path:}$dir"
+      done
+      [[ -n $search_path ]] || { echo "Neither Pictures nor Videos exists" >&2; return 1; }
+    fi
     input=$(omarchy-menu-file "$(omarchy-i18n transcode.pickInput)" "$search_path" "jpg jpeg png webp gif heic avif mp4 mov m4v mkv webm avi")
   fi
 

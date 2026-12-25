@@ -223,3 +223,12 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+mkdir -p "$tmp/home/Pictures"
+touch "$tmp/home/Pictures/only.png"
+printf '#!/bin/bash\ncat\n' >"$tmp/bin/omarchy-menu-select"
+chmod +x "$tmp/bin/omarchy-menu-select"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-transcode" -- "" jpg low >/dev/null
+[[ -f $tmp/home/Pictures/only-low.jpg ]] || fail "Transcode skipped the only available media directory"
+pass "Transcode offers pictures without a Videos directory"
