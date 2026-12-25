@@ -116,9 +116,11 @@ source "$OMARCHY_INSTALL/user/all.sh"
 # /etc/skel seeds every shipped launcher before the region is known, so a new
 # home starts over from the region's list.
 if (( first_install )); then
+  seeded_launchers=()
   for launcher in "$OMARCHY_PATH"/applications/*.desktop; do
-    rm -f ~/.local/share/applications/"${launcher##*/}"
+    seeded_launchers+=(~/.local/share/applications/"${launcher##*/}")
   done
+  rm -f -- "${seeded_launchers[@]}"
 fi
 omarchy-refresh-applications
 XDG_CURRENT_DESKTOP= xdg-mime default google-chrome.desktop \
