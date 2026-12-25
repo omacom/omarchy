@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove Ollama along with every model it pulled.
+# omarchy:summary=Remove Ollama along with every model it pulled, asking before deleting your keys and history.
 # omarchy:requires-sudo=true
 
 set -e
@@ -13,8 +13,11 @@ sudo systemctl disable --now ollama.service 2>/dev/null || true
 # Whichever acceleration variant is installed provides the same command.
 omarchy-pkg-drop ollama ollama-cuda ollama-rocm ollama-vulkan
 
+# The service's models are downloads a pull brings back. ~/.ollama is the
+# user's: the key that signs them in to ollama.com, the prompt history, and
+# any models pulled while running Ollama by hand.
 sudo rm -rf /var/lib/ollama
-rm -rf "$HOME/.ollama"
+omarchy-remove-data-ask "Ollama" "$HOME/.ollama"
 
 echo ""
-echo "Ollama and its models have been removed."
+echo "Ollama and the models its service pulled have been removed."

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove T3 Code along with its configuration and workspaces.
+# omarchy:summary=Remove T3 Code, asking before deleting its threads and settings.
 # omarchy:requires-sudo=true
 
 set -e
@@ -24,14 +24,17 @@ rm -f \
 update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
 
 # T3 Code drives agents that keep their own state -- ~/.claude.json, ~/.grok,
-# ~/.local/share/opencode -- and those outlive it, so only its own goes.
+# ~/.local/share/opencode -- and those outlive it, so only its own goes: the
+# AppImage and its update cache unasked, the threads and settings if wanted.
 rm -rf \
   "$HOME/.local/share/t3code" \
-  "$HOME/.cache/t3code-updater" \
+  "$HOME/.cache/t3code-updater"
+
+omarchy-remove-data-ask "T3 Code" \
+  "$HOME/.t3" \
   "$HOME/.config/t3code" \
   "$HOME/.config/t3code-v2" \
-  "$HOME/.t3"
-rm -f "$HOME/.config/t3code-flags.conf"
+  "$HOME/.config/t3code-flags.conf"
 
 echo ""
 echo "T3 Code has been removed."

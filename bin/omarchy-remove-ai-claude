@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Remove the Claude desktop app along with its configuration and caches.
+# omarchy:summary=Remove the Claude desktop app and its caches, asking before deleting your sessions and settings.
 # omarchy:requires-sudo=true
 
 # -u so an unset HOME is an error rather than a set of rm -rf paths rooted at /.
@@ -16,9 +16,12 @@ omarchy-pkg-drop claude-desktop
 # Not ~/.claude, ~/.claude.json, or ~/.cache/claude-cli-nodejs: those belong
 # to the Claude Code CLI, which ships in a different package that survives
 # this one. The desktop app keeps its state in its own Electron directories.
-rm -rf \
-  "$HOME/.config/Claude" \
-  "$HOME/.cache/Claude"
+# The cache is only what the app can download again, so it goes unasked.
+rm -rf "$HOME/.cache/Claude"
+
+# ~/.config/Claude is the user's: the sign-in and settings, and every Claude
+# Code session the app has listed.
+omarchy-remove-data-ask "Claude Desktop" "$HOME/.config/Claude"
 
 echo ""
 echo "Claude has been removed."
