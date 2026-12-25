@@ -25,20 +25,20 @@ normal-border-alpha = 1.0
 normal-texture      = "gradient(#ffffff #e4e4e4 #d2d2d2 #f8f8f8)"
 
 hover-cursor-color        = "#000000"
-hover-cursor-fill-alpha   = 0
+hover-cursor-fill-alpha   = 0.12
 hover-cursor-border       = "#8a8a8a"
 hover-cursor-border-width = 1
 hover-cursor-border-alpha = 1.0
 hover-cursor-texture      = "gradient(#ffffff #dbe8fa #b9d3f5 #e8f3ff)"
 
 focus-color        = "#000000"
-focus-fill-alpha   = 0
+focus-fill-alpha   = 0.12
 focus-border       = "#8a8a8a"
 focus-border-width = 1
 focus-border-alpha = 1.0
 focus-texture      = "gradient(#ffffff #dbe8fa #b9d3f5 #e8f3ff)"
 
-selected-color        = "#3b78d8"
+selected-color        = "#000000"
 selected-fill-alpha   = 0.0
 selected-border       = "#2a5aa8"
 selected-border-width = 1

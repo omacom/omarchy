@@ -655,6 +655,9 @@ function M.apply()
     watch()
   end
 
+  -- First, as windows are arranged around the height the theme gives them.
+  titlebars()
+
   if watching then
     arrange(hl.get_windows())
   end
@@ -662,8 +665,6 @@ function M.apply()
   if anything_floats() then
     set_up_floating()
   end
-
-  titlebars()
 end
 
 -- What floating workspaces need on top of the rest of the config: shadows and

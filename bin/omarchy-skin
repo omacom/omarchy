@@ -110,14 +110,19 @@ lay_out() {
   omarchy-hyprland-window-minimize --return-stranded
 }
 
-# Named before the theme is set, which draws the cursors too: those of the
-# desktop being left are out of sight by then.
-name_cursors() {
-  printf '%s\n' "$1" | write "$CURRENT/cursors.name"
+# Icons and cursors are named before the theme is set, which draws them too:
+# those of the desktop being left are out of sight by then.
+name_piece() {
+  printf '%s\n' "$2" | write "$CURRENT/$1.name"
 }
 
-pick_screensaver() {
-  printf '%s\n' "$1" | write "$CURRENT/screensaver.name"
+# Setting the theme already in use would move on to its next wallpaper.
+set_theme() {
+  if [[ $1 == "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]]; then
+    OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set "$1"
+  else
+    omarchy-theme-set "$1"
+  fi
 }
 
 # A font a skin letters the shell with is there only while it is in use.
@@ -215,15 +220,16 @@ cmd_set() {
   link_fonts "$dir"
   printf '%s\n' "$dir" | write "$ACTIVE"
 
-  name_cursors "$(piece "$dir" cursors cursors)"
+  name_piece icons "$(piece "$dir" icons icons)"
+  name_piece cursors "$(piece "$dir" cursors cursors)"
 
   # The theme goes first, as the icons and cursors are drawn in its colors.
-  omarchy-theme-set "$(piece "$dir" theme themes)"
+  set_theme "$(piece "$dir" theme themes)"
   # What it doesn't lay out stays as it was before.
   lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
   omarchy-icons-set "$(piece "$dir" icons icons)"
   omarchy-cursors set "$(piece "$dir" cursors cursors)"
-  pick_screensaver "$(piece "$dir" screensaver screensavers)"
+  name_piece screensaver "$(piece "$dir" screensaver screensavers)"
   workspaces=$(jq -r '.workspaces // "floating"' <<<"$skin")
   omarchy-hyprland-workspace-layout-default "$workspaces" --quiet
   if [[ $dir == "$INSTALLED"/* ]]; then skin_login none; else skin_login "$name"; fi
@@ -249,13 +255,18 @@ leave() {
 
   # Then the skin, as the pieces to bring back are out of sight until it is gone.
   rm -f "$ACTIVE"
-  name_cursors "$(jq -r .cursors <<<"$before")"
+  name_piece icons "$(jq -r .icons <<<"$before")"
+  name_piece cursors "$(jq -r .cursors <<<"$before")"
   theme=$(jq -r .theme <<<"$before")
   background=$(jq -r .background <<<"$before")
-  if omarchy-theme-set "$theme" && [[ -f $background ]]; then omarchy-theme-bg-set "$background"; fi
+  if ! set_theme "$theme"; then
+    omarchy-theme-set tokyo-night
+  elif [[ -f $background ]]; then
+    omarchy-theme-bg-set "$background"
+  fi
   omarchy-icons-set "$(jq -r .icons <<<"$before")" || omarchy-icons-set original
   omarchy-cursors set "$(jq -r .cursors <<<"$before")" || omarchy-cursors set adwaita
-  pick_screensaver "$(jq -r .screensaver <<<"$before")"
+  name_piece screensaver "$(jq -r .screensaver <<<"$before")"
 
   mkdir -p "$LAYOUTS"
   rm -f "$LAYOUTS"/*.lua
@@ -347,7 +358,7 @@ cmd_remove() {
     fail "no installed skin called '$1'"
   fi
 
-  if [[ $(current) == "$INSTALLED/$name" ]]; then leave; fi
+  if [[ $(cat "$ACTIVE" 2>/dev/null) == "$INSTALLED/$name" ]]; then leave; fi
   rm -rf "${INSTALLED:?}/$name"
   echo "Removed $name"
 }

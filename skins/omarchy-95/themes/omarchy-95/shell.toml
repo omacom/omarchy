@@ -23,13 +23,13 @@ normal-border-width = 2
 normal-border-alpha = 1.0
 
 hover-cursor-color        = "#000000"
-hover-cursor-fill-alpha   = 0
+hover-cursor-fill-alpha   = 0.12
 hover-cursor-border       = "bevel(#ffffff #dfdfdf #808080 #000000)"
 hover-cursor-border-width = 2
 hover-cursor-border-alpha = 1.0
 
 focus-color        = "#000000"
-focus-fill-alpha   = 0
+focus-fill-alpha   = 0.12
 focus-border       = "bevel(#ffffff #dfdfdf #808080 #000000)"
 focus-border-width = 2
 focus-border-alpha = 1.0

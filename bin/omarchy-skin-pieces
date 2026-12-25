@@ -7,14 +7,13 @@
 # are the only ones there are. `pieces_from <kind>` leaves the folder of the
 # user's own in USER_PIECES and of Omarchy's in OMARCHY_PIECES, which are then
 # both the skin's. A kind it holds none of is Omarchy's as ever. The kinds
-# are themes, icons, cursors and screensavers.
+# are themes, icons and screensavers; omarchy-cursors does the same for its own.
 pieces_from() {
   local skin=""
 
   USER_PIECES="$HOME/.config/omarchy/$1"
   case $1 in
   screensavers) OMARCHY_PIECES="$OMARCHY_PATH/default/screensavers" ;;
-  cursors) OMARCHY_PIECES="$OMARCHY_PATH/default/cursors/sets" ;;
   *) OMARCHY_PIECES="$OMARCHY_PATH/$1" ;;
   esac
 

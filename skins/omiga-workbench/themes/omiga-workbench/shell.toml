@@ -21,13 +21,13 @@ normal-border-width = 2
 normal-border-alpha = 1.0
 
 hover-cursor-color        = "#ffffff"
-hover-cursor-fill-alpha   = 0
+hover-cursor-fill-alpha   = 0.12
 hover-cursor-border       = "#ffffff"
 hover-cursor-border-width = 2
 hover-cursor-border-alpha = 1.0
 
 focus-color        = "#ffffff"
-focus-fill-alpha   = 0
+focus-fill-alpha   = 0.12
 focus-border       = "#ffffff"
 focus-border-width = 2
 focus-border-alpha = 1.0

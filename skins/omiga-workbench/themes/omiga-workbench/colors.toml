@@ -10,7 +10,7 @@ splash_background = "#0055aa"
 background = "#0055aa"
 dark_background = "#004488"
 darker_background = "#000022"
-lighter_background = "#ffffff"
+lighter_background = "#1a66bb"
 
 foreground = "#ffffff"
 dark_foreground = "#c4d8ee"

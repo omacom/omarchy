@@ -197,6 +197,8 @@ Item {
       height: root.fieldHeight
       anchors.centerIn: parent
       opacity: root.skinned ? 0 : 1
+      // Behind the wallpaper too, or a click on the skin lands in it.
+      z: root.skinned ? -1 : 0
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
@@ -380,7 +382,7 @@ Item {
     Loader {
       id: skin
       anchors.fill: parent
-      active: root.skinFolder !== ""
+      active: root.skinFolder !== "" && root.loadBackground
       source: active ? Util.fileUrl(root.skinFolder + "/Login.qml") : ""
 
       Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }

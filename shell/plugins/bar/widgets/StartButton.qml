@@ -12,7 +12,12 @@ BarWidget {
   implicitWidth: vertical ? barSize : button.implicitWidth
   implicitHeight: barSize
 
-  function open() {
+  readonly property color ink: bar ? bar.barForeground : Commons.Color.bar.text
+  // The bar takes the left button, to drag widgets by, and passes it on here.
+  property int heldButtons: Qt.NoButton
+  readonly property bool held: mouse.pressed || heldButtons !== Qt.NoButton
+
+  function triggerPress(button) {
     if (!root.bar) return
     var shell = root.bar.shell
     var payload = { menu: "root" }
@@ -29,24 +34,24 @@ BarWidget {
     height: root.barSize - Style.space(6)
     radius: Style.cornerRadius
     color: Commons.Color.bar.background
-    borderSpec: mouse.pressed
+    borderSpec: root.held
       ? Border.controlSpecOr("pressed", "normal", Commons.Color.bar.text, Commons.Color.accent)
       : Border.controlSpec("normal", Commons.Color.bar.text, Commons.Color.accent)
-    texture: Border.controlTexture(mouse.pressed ? "pressed" : mouse.containsMouse ? "hover-cursor" : "normal")
+    texture: Border.controlTexture(root.held ? "pressed" : mouse.containsMouse ? "hover-cursor" : "normal")
 
     Row {
       id: content
       anchors.centerIn: parent
       // Held down, what is on the button moves with it.
-      anchors.horizontalCenterOffset: mouse.pressed ? 1 : 0
-      anchors.verticalCenterOffset: mouse.pressed ? 1 : 0
+      anchors.horizontalCenterOffset: root.held ? 1 : 0
+      anchors.verticalCenterOffset: root.held ? 1 : 0
       spacing: Style.space(5)
 
       Text {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "\ue900"
-        color: Commons.Color.bar.text
+        color: root.ink
         font.family: "omarchy"
         font.pixelSize: Style.font.icon
       }
@@ -56,7 +61,7 @@ BarWidget {
         visible: !root.vertical
         textFormat: Text.PlainText
         text: Commons.I18n.t("startButton.label")
-        color: Commons.Color.bar.text
+        color: root.ink
         font.family: Style.font.family
         font.pixelSize: Style.font.body
         font.bold: true
@@ -68,10 +73,7 @@ BarWidget {
     id: mouse
     anchors.fill: parent
     hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
-    onClicked: function(event) {
-      if (event.button === Qt.RightButton) root.bar.run("xdg-terminal-exec")
-      else root.open()
-    }
+    acceptedButtons: Qt.RightButton
+    onClicked: root.bar.run("xdg-terminal-exec")
   }
 }

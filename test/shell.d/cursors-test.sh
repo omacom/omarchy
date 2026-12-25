@@ -54,7 +54,7 @@ for theme in Path(os.environ["ROOT"]).glob("themes/*/colors.toml"):
   assert (light+.05)/(dark+.05) >= 7, theme
   a, b = sorted((luminance(colors["accent"]), luminance(colors["edge"])))
   assert (b+.05)/(a+.05) >= 4.5, theme
-  for folder in STOCK.iterdir():
+  for folder in (*STOCK.iterdir(), *Path(os.environ["ROOT"]).glob("skins/*/cursors/*")):
     # A set drawn in colors of its own has to stand out in those.
     fixed = not any("{{" in art.read_text() for art in folder.glob("*.svg.tpl"))
     cursors = ICONS / render(folder, colors) / "cursors"

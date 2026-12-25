@@ -20,8 +20,8 @@ Item {
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "•".repeat(length)
-  readonly property string note: message !== "" ? message : failed ? (labels.failed || "That password is not right. Please try again.")
-    : checking ? (labels.checking || "Checking…") : ""
+  // While it checks, the barber pole says so.
+  readonly property string note: checking ? "" : message !== "" ? message : failed ? "That password is not right. Please try again." : ""
 
   FontLoader { id: face; source: "fonts/ChicagoFLF.ttf" }
 
@@ -90,7 +90,7 @@ Item {
       }
     }
 
-    Label { x: 40 * root.u; y: 190 * root.u; width: 220 * root.u; wrapMode: Text.WordWrap; text: root.checking ? "" : root.note; color: "#aa1111"; font.pixelSize: Math.round(11 * root.u) }
+    Label { x: 40 * root.u; y: 190 * root.u; width: 220 * root.u; wrapMode: Text.WordWrap; text: root.note; color: "#aa1111"; font.pixelSize: Math.round(11 * root.u) }
 
     // The barber pole, for as long as the password is being checked.
     Rectangle {

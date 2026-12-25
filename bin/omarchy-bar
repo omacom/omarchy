@@ -209,6 +209,7 @@ cmd_defaults() {
   " \
     --slurpfile defaults "$DEFAULTS_FILE" \
     --argjson widgets "$optional_widgets"
+  omarchy-hyprland-window-minimize --return-stranded
   sync_glass || fail "could not change the blur behind the bar"
 }
 

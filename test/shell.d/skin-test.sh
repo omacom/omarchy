@@ -39,7 +39,7 @@ for name in omarchy-icons-set omarchy-hyprland-workspace-layout-default omarchy-
 done
 cat >"$tmp/bin/omarchy-theme-set" <<'SH'
 #!/bin/bash
-echo "$1" >"$HOME/.local/state/omarchy/current/theme.name"
+[[ $1 != "long-gone" ]] && echo "$1" >"$HOME/.local/state/omarchy/current/theme.name"
 SH
 cat >"$tmp/bin/omarchy-icons-set" <<'SH'
 #!/bin/bash
@@ -94,7 +94,7 @@ jq '.dock.pinned += ["omacalc"]' "$tmp/shell.json" >"$HOME/.config/omarchy/shell
 jq '.theme = "long-gone" | .icons = "long-gone"' "$HOME/.local/state/omarchy/skin/before.json" >"$tmp/before.json"
 cp "$tmp/before.json" "$HOME/.local/state/omarchy/skin/before.json"
 omarchy-skin set Omarchy 2>/dev/null || fail "a theme and icons removed since do not keep a skin in use"
-[[ $(omarchy-skin current) == "Omarchy" && $(<"$HOME/icons") == "original" ]] || fail "the original icons stand in for ones removed since"
+[[ $(omarchy-skin current) == "Omarchy" && $(<"$HOME/icons") == "original" && $(<"$state/theme.name") == "tokyo-night" ]] || fail "Omarchy's own theme and icons stand in for ones removed since"
 [[ $(jq -r '.dock | "\(.visibility) \(.pinned | join(","))"' "$HOME/.config/omarchy/shell.json") == "always foot,omacalc" ]] || fail "apps pinned while a skin is on stay pinned"
 echo arcade >"$HOME/icons"
 jq '.dock.pinned = ["foot"]' "$HOME/.config/omarchy/shell.json" >"$tmp/shell.json"

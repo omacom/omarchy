@@ -20,8 +20,8 @@ Item {
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "*".repeat(length)
-  readonly property string note: message !== "" ? message : failed ? (labels.failed || "That password is not right. Please try again.")
-    : checking ? (labels.checking || "Checking…") : ""
+  readonly property string note: checking ? (labels.checking || "Checking…") : message !== "" ? message
+    : failed ? "That password is not right. Please try again." : ""
 
   FontLoader { id: face; source: "fonts/MicroKnight.ttf" }
 
@@ -67,7 +67,7 @@ Item {
       horizontalAlignment: Text.AlignHCenter
       lineHeight: 1.3
       color: "#ff2200"
-      text: "Password Failure.    Press the right keys to continue.\nGuru Meditation #0BADC0DE.0000000" + Math.min(9, root.length)
+      text: "Password Failure.    Press the right keys to continue.\nGuru Meditation #0BADC0DE.00000000"
     }
   }
 
@@ -91,7 +91,7 @@ Item {
     }
 
     Label { x: 24 * root.u; y: 46 * root.u; text: root.user }
-    Label { x: 24 * root.u; y: 72 * root.u; text: root.note !== "" ? root.note : root.labels.prompt || "Please type your password" }
+    Label { x: 24 * root.u; y: 72 * root.u; width: parent.width - 2 * x; elide: Text.ElideRight; text: root.note !== "" ? root.note : root.labels.prompt || "Please type your password" }
 
     Rectangle {
       x: 24 * root.u; y: 102 * root.u; width: parent.width - 2 * x; height: 28 * root.u

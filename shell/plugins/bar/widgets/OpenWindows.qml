@@ -25,13 +25,17 @@ QtObject {
       out.push({
         address: "0x" + String(toplevels[i].address || "").replace(/^0x/, ""),
         appId: String(toplevel.appId || ""),
-        title: String(toplevel.title || toplevel.appId || ""),
         minimized: minimized,
         toplevel: toplevel
       })
     }
     // Oldest first, so a button keeps its place as others come and go.
     return out
+  }
+
+  // Not kept in the list, which would be made anew with every title.
+  function title(window) {
+    return String(window.toplevel.title || window.appId)
   }
 
   function target(window) {

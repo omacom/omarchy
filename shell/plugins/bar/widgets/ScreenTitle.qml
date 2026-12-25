@@ -46,7 +46,7 @@ BarWidget {
     anchors.centerIn: parent
     textFormat: Text.PlainText
     text: Commons.I18n.t("screenTitle.label").arg(root.version).arg(String(root.freeMemory))
-    color: Commons.Color.bar.text
+    color: root.bar ? root.bar.barForeground : Commons.Color.bar.text
     font.family: Style.font.family
     font.pixelSize: Style.font.body
   }

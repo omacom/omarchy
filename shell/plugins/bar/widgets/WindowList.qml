@@ -10,6 +10,8 @@ BarWidget {
   id: root
   moduleName: "omarchy.window-list"
 
+  readonly property color ink: bar ? bar.barForeground : Commons.Color.bar.text
+  readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
   readonly property int maxButtonWidth: Math.max(48, Number(setting("maxWidth", 170)) || 170)
   // What the bar has left for it: this section may run to the middle of the
   // screen and a little past it before it would reach the other side's.
@@ -43,7 +45,18 @@ BarWidget {
         required property var modelData
         readonly property bool focused: !modelData.minimized && modelData.toplevel.activated
         readonly property var entry: DesktopEntries.heuristicLookup(modelData.appId)
-        readonly property bool down: focused || mouse.pressed
+        readonly property bool down: focused || mouse.pressed || heldButtons !== Qt.NoButton
+        readonly property bool tooltipHovered: mouse.containsMouse
+        // The bar takes the left button, to drag widgets by, and passes it on here.
+        property int heldButtons: Qt.NoButton
+
+        function triggerPress(button) {
+          if (focused) root.bar.run("omarchy-hyprland-window-minimize " + Util.shellQuote(modelData.address))
+          else open.bringForward(modelData)
+        }
+
+        Component.onCompleted: if (root.bar) root.bar.registerClickTarget(button)
+        Component.onDestruction: if (root.bar) root.bar.unregisterClickTarget(button)
 
         width: root.buttonWidth
         height: root.barSize - Style.space(6)
@@ -67,15 +80,16 @@ BarWidget {
             width: visible ? Style.font.icon + 2 : 0
             height: width
             sourceSize: Qt.size(32, 32)
-            source: button.entry && button.entry.icon ? Quickshell.iconPath(button.entry.icon, true) : ""
+            source: !button.entry || !button.entry.icon ? ""
+              : root.appLibrary ? root.appLibrary.iconSource(button.entry.icon) : Quickshell.iconPath(button.entry.icon, true)
           }
 
           Text {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, parent.width - icon.width - parent.spacing)
             textFormat: Text.PlainText
-            text: button.modelData.title
-            color: Commons.Color.bar.text
+            text: open.title(button.modelData)
+            color: root.ink
             opacity: button.modelData.minimized ? 0.7 : 1
             font.family: Style.font.family
             font.pixelSize: Style.font.body
@@ -88,13 +102,9 @@ BarWidget {
           id: mouse
           anchors.fill: parent
           hoverEnabled: true
-          acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-          onClicked: function(event) {
-            if (event.button === Qt.MiddleButton) button.modelData.toplevel.close()
-            else if (button.focused) root.bar.run("omarchy-hyprland-window-minimize " + Util.shellQuote(button.modelData.address))
-            else open.bringForward(button.modelData)
-          }
-          onEntered: if (root.bar) root.bar.showTooltip(button, button.modelData.title)
+          acceptedButtons: Qt.MiddleButton
+          onClicked: button.modelData.toplevel.close()
+          onEntered: if (root.bar) root.bar.showTooltip(button, open.title(button.modelData))
           onExited: if (root.bar) root.bar.hideTooltip(button)
         }
       }

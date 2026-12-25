@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -16,8 +17,11 @@ BarWidget {
   moduleName: "omarchy.menu-bar"
 
   readonly property var active: {
+    // A dialog's menu is that of the window it belongs to.
+    var toplevel = ToplevelManager.activeToplevel
+    while (toplevel && toplevel.parent) toplevel = toplevel.parent
     for (var i = 0; i < open.windows.length; i++)
-      if (!open.windows[i].minimized && open.windows[i].toplevel.activated) return open.windows[i]
+      if (!open.windows[i].minimized && open.windows[i].toplevel === toplevel) return open.windows[i]
     return null
   }
   readonly property var entry: active ? DesktopEntries.heuristicLookup(active.appId) : null
@@ -62,6 +66,13 @@ BarWidget {
     if (root.active) Hyprland.dispatch(action.replace("%", open.target(root.active)))
   }
 
+  // As the dock launches it. A copy of this widget has no app library.
+  function newWindow() {
+    var library = root.bar && root.bar.shell ? root.bar.shell.appLibrary : null
+    if (library) library.launch(root.entry.id, root.entry.name)
+    else root.entry.execute()
+  }
+
   function folder(kind) {
     return function() { root.run("xdg-open \"$(xdg-user-dir " + kind + ")\"") }
   }
@@ -99,7 +110,7 @@ BarWidget {
     ] })
 
     out.push({ title: t("menuBar.file"), items: [
-      { text: t("menuBar.newWindow"), enabled: !!root.entry, run: function() { root.entry.execute() } },
+      { text: t("menuBar.newWindow"), enabled: !!root.entry, run: root.newWindow },
       { text: t("menuBar.newTerminal"), run: function() { root.run("xdg-terminal-exec") } },
       null,
       { text: t("menuBar.closeWindow"), enabled: has, run: function() { root.active.toplevel.close() } }
@@ -122,7 +133,7 @@ BarWidget {
       { text: t("menuBar.minimize"), enabled: has, run: root.minimize },
       { text: t("menuBar.zoom"), enabled: has, run: function() { root.onWindow("hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", % })") } }
     ].concat(open.windows.length > 0 ? [null] : [], open.windows.map(function(window) {
-      return { text: window.title, checked: window === root.active, run: function() { open.bringForward(window) } }
+      return { window: window, checked: window === root.active, run: function() { open.bringForward(window) } }
     })) })
     return out
   }
@@ -165,7 +176,7 @@ BarWidget {
           anchors.centerIn: parent
           textFormat: Text.PlainText
           text: heading.menu.title
-          color: heading.down ? Commons.Color.menu.selectedText : Commons.Color.bar.text
+          color: heading.down ? Commons.Color.menu.selectedText : root.bar ? root.bar.barForeground : Commons.Color.bar.text
           font.family: heading.menu.mark ? "omarchy" : Style.font.family
           font.pixelSize: heading.menu.mark ? Style.font.icon : Style.font.body
           font.bold: !!heading.menu.bold
@@ -215,7 +226,7 @@ BarWidget {
               width: parent.width
 
               Repeater {
-                model: heading.down ? heading.menu.items : []
+                model: popup.visible ? heading.menu.items : []
 
                 Item {
                   id: line
@@ -257,7 +268,7 @@ BarWidget {
                     x: Style.space(20)
                     width: Math.min(implicitWidth, line.width - x - Style.space(8))
                     textFormat: Text.PlainText
-                    text: line.modelData ? line.modelData.text : ""
+                    text: !line.modelData ? "" : line.modelData.window ? open.title(line.modelData.window) : line.modelData.text
                     color: line.lit ? Commons.Color.menu.selectedText : Commons.Color.popups.text
                     opacity: line.usable ? 1 : 0.45
                     font.family: Style.font.family

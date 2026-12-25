@@ -20,8 +20,8 @@ Item {
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "•".repeat(length)
-  readonly property string note: message !== "" ? message : failed ? (labels.failed || "That password is not right. Please try again.")
-    : checking ? (labels.checking || "Checking…") : ""
+  readonly property string note: checking ? (labels.checking || "Checking…") : message !== "" ? message
+    : failed ? "That password is not right. Please try again." : ""
 
   component Label: Text {
     textFormat: Text.PlainText
