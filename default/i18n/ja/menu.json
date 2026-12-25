@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "テーマ"
   },
+  "appearance.theme.choose": {
+    "label": "選択"
+  },
+  "appearance.theme.install": {
+    "label": "インストール"
+  },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "削除"
+  },
   "appearance.background": {
     "label": "壁紙"
   },
   "appearance.font": {
     "label": "フォント"
   },
+  "appearance.font.install": {
+    "label": "インストール",
+    "title": "フォントのインストール"
+  },
   "appearance.top-bar": {
     "label": "メニューバー"
   },
-  "appearance.top-bar.hide": {
-    "label": "バーを隠す"
-  },
-  "appearance.top-bar.show": {
-    "label": "バーを表示"
-  },
   "appearance.top-bar.position": {
-    "label": "バーの位置"
+    "title": "バーの位置",
+    "label": "位置"
   },
   "appearance.top-bar.background": {
-    "label": "バーの背景"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "不透明バー"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "ガラス質バー"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "透明バー"
+    "title": "バーの背景",
+    "label": "背景"
   },
   "appearance.top-bar.indicators": {
-    "label": "バー表示"
+    "title": "バー表示",
+    "label": "表示"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "時計"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "上部バー"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "下部バー"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "左バー"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "右バー"
-  },
   "appearance.windows.corners": {
-    "label": "ウィンドウの角"
+    "title": "ウィンドウの角",
+    "label": "角"
   },
   "appearance.windows.corners.theme": {
-    "label": "テーマの角"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "シャープな角"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "丸い角"
+    "label": "テーマ"
   },
   "appearance.windows.transparency": {
-    "label": "ウィンドウ不透明度"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "不透明ウィンドウ"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "透明ウィンドウ"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "ガラス質ウィンドウ"
+    "title": "ウィンドウ不透明度",
+    "label": "不透明度"
   },
   "appearance.branding.screensaver": {
     "label": "スクリーンセーバー"
@@ -213,19 +192,8 @@
     "label": "ドック"
   },
   "appearance.dock.position": {
-    "label": "ドックの位置"
-  },
-  "appearance.dock.position.top": {
-    "label": "上部ドック"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "下部ドック"
-  },
-  "appearance.dock.position.left": {
-    "label": "左ドック"
-  },
-  "appearance.dock.position.right": {
-    "label": "右ドック"
+    "title": "ドックの位置",
+    "label": "位置"
   },
   "appearance.workspace-layout": {
     "label": "ワークスペース配置",
@@ -331,12 +299,9 @@
     "label": "受信する"
   },
   "trigger.tests.network-speedtest": {
-    "label": "ネットワーク速度テスト"
+    "label": "ネットワーク"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "ディスク速度テスト"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "入力"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "プラグイン"
   },
-  "setup.plugin.enable": {
-    "label": "プラグインを有効化"
-  },
-  "setup.plugin.disable": {
-    "label": "プラグインを無効化"
-  },
-  "setup.plugin.add": {
-    "label": "プラグインを追加"
-  },
-  "setup.plugin.clone": {
-    "label": "プラグインを複製"
-  },
   "setup.plugin.remove": {
-    "label": "プラグインを削除"
+    "label": "削除"
   },
   "setup.security": {
     "label": "セキュリティ"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "エディタ"
   },
-  "install.style": {
-    "label": "スタイル"
-  },
-  "install.style.theme": {
-    "label": "テーマ"
-  },
-  "install.style.background": {
-    "label": "壁紙"
-  },
-  "install.style.font": {
-    "label": "フォント"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -758,9 +699,6 @@
     "label": "開発環境",
     "title": "削除"
   },
-  "remove.theme": {
-    "label": "テーマ"
-  },
   "remove.gaming": {
     "label": "ゲーム",
     "title": "削除"
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox コントローラー (󰂯)"
+    "label": "Xbox コントローラー"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "構成",
     "title": "デフォルトにリセット"
   },
-  "update.themes": {
-    "label": "追加テーマ"
-  },
   "update.process": {
     "label": "プロセス",
     "title": "再起動"
@@ -990,12 +925,6 @@
   },
   "update.hardware.trackpad": {
     "label": "トラックパッド"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "ウィンドウ間隔 オン"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "ウィンドウ間隔 オフ"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1ウィンドウ比率 オン"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "キーバインド"
   },
-  "setup.keyboard.inputs": {
-    "label": "キーボード入力"
-  },
   "setup.keyboard.input-methods": {
     "label": "入力メソッド"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "アイコン"
   },
-  "install.style.icons": {
-    "label": "アイコン"
+  "appearance.cursors.choose": {
+    "label": "選択"
   },
-  "remove.icons": {
-    "label": "アイコン"
+  "appearance.cursors.install": {
+    "label": "インストール"
   },
-  "update.icons": {
-    "label": "追加アイコン"
+  "appearance.cursors.remove": {
+    "label": "削除"
+  },
+  "appearance.icons.choose": {
+    "label": "選択"
+  },
+  "appearance.icons.install": {
+    "label": "インストール"
+  },
+  "appearance.icons.update": {
+    "label": "更新"
+  },
+  "appearance.icons.remove": {
+    "label": "削除"
   },
   "system.firmware": {
     "label": "BIOSへ再起動",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes Game"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes Games"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1297,19 @@
     "title": "削除"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock の表示"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "ドックを表示"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "アプリでドックを隠す"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "ドックを隠す"
-  },
-  "install.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "ゲーミングツール",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock の表示",
+    "label": "表示"
   },
   "update.config.dock": {
     "label": "Dock"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "ドックを無効化"
   },
   "update.process.browser": {
     "label": "ブラウザ"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "中国"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock の背景"
-  },
-  "appearance.dock.background.clear": {
-    "label": "クリア Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "ガラス風 Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "自動 Dock"
+    "title": "Dock の背景",
+    "label": "背景"
   },
   "system.tiny": {
     "label": "Tiny で再起動",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "SSHキーをGitHubに登録",
-    "description": "このコンピューターのSSHキーを作成し、GitHubに追加"
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加",
+    "label": "GitHubにキーを公開"
   },
   "setup.security.ssh.revoke": {
-    "label": "GitHubのSSHキーを削除",
-    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除"
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除",
+    "label": "GitHubのキーを失効"
   },
   "setup.security.ssh.sync": {
-    "label": "GitHubからSSHキーを同期",
-    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く"
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く",
+    "label": "GitHubからキーを同期"
   },
   "setup.security.ssh.sshd": {
-    "label": "SSHログインを許可",
-    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする"
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする",
+    "label": "ログインを許可"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "SSHログインを停止",
-    "description": "SSHサーバーを停止してポートを閉じる"
+    "description": "SSHサーバーを停止してポートを閉じる",
+    "label": "ログインを停止"
   },
   "setup.security.ssh.switch": {
-    "label": "SSHをTPMに切り替え",
-    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える"
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える",
+    "label": "TPMに切り替え"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "gcr SSHエージェントをオフ",
-    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する"
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する",
+    "label": "gcrエージェントを停止"
   },
   "appearance.voice-effect": {
     "label": "Omavoice エフェクト"
@@ -1548,10 +1453,11 @@
     "label": "男性"
   },
   "setup.default.voice.install": {
-    "label": "Omavoice をインストール"
+    "label": "インストール"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "ディスクロック",
+    "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice ブレイン"
@@ -1560,10 +1466,220 @@
     "label": "RAMチューニング",
     "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
   },
-  "install.phone": {
-    "label": "Phone"
+  "appearance.background.choose": {
+    "label": "選択"
   },
-  "remove.phone": {
-    "label": "Phone"
+  "appearance.background.install": {
+    "label": "インストール"
+  },
+  "appearance.background.loops": {
+    "label": "ループ",
+    "title": "背景ループ"
+  },
+  "appearance.background.loops.on": {
+    "label": "オン"
+  },
+  "appearance.background.loops.off": {
+    "label": "オフ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "イントロ",
+    "title": "背景イントロ"
+  },
+  "appearance.background.intros.on": {
+    "label": "オン"
+  },
+  "appearance.background.intros.off": {
+    "label": "オフ"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "メディア"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "メディア",
+    "title": "削除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "カーソル"
+  },
+  "appearance.top-bar.hide": {
+    "label": "非表示"
+  },
+  "appearance.top-bar.show": {
+    "label": "表示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "上"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "下"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "間隔あり"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "間隔なし"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "シャープ"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "角丸"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.position.top": {
+    "label": "上"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "下"
+  },
+  "appearance.dock.position.left": {
+    "label": "左"
+  },
+  "appearance.dock.position.right": {
+    "label": "右"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "表示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "アプリで非表示"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "非表示"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "無効化"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ディスク"
+  },
+  "setup.keyboard.inputs": {
+    "label": "レイアウト"
+  },
+  "setup.plugin.enable": {
+    "label": "有効化"
+  },
+  "setup.plugin.disable": {
+    "label": "無効化"
+  },
+  "setup.plugin.add": {
+    "label": "追加"
+  },
+  "setup.plugin.clone": {
+    "label": "クローン"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "ハードウェア"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "オーディオ"
+  },
+  "setup.hardware.display": {
+    "label": "ディスプレイ"
+  },
+  "setup.hardware.power": {
+    "label": "電源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "スクリーンセーバー"
+  },
+  "appearance.screensaver.install": {
+    "label": "インストール"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "削除"
   }
 }

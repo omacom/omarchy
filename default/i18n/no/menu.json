@@ -71,38 +71,42 @@
   "appearance.theme": {
     "label": "Tema"
   },
+  "appearance.theme.choose": {
+    "label": "Velg"
+  },
+  "appearance.theme.install": {
+    "label": "Installer"
+  },
+  "appearance.theme.update": {
+    "label": "Oppdater"
+  },
+  "appearance.theme.remove": {
+    "label": "Fjern"
+  },
   "appearance.background": {
     "label": "Bakgrunn"
   },
   "appearance.font": {
     "label": "Skrifttype"
   },
+  "appearance.font.install": {
+    "label": "Installer",
+    "title": "Installer skrift"
+  },
   "appearance.top-bar": {
     "label": "Menylinje"
   },
-  "appearance.top-bar.hide": {
-    "label": "Skjul linje"
-  },
-  "appearance.top-bar.show": {
-    "label": "Vis linje"
-  },
   "appearance.top-bar.position": {
-    "label": "Plasser linje"
+    "title": "Plasser linje",
+    "label": "Posisjon"
   },
   "appearance.top-bar.background": {
-    "label": "Linjebakgrunn"
-  },
-  "appearance.top-bar.background.opaque": {
-    "label": "Ugjennomsiktig linje"
-  },
-  "appearance.top-bar.background.glassy": {
-    "label": "Glasslinje"
-  },
-  "appearance.top-bar.background.clear": {
-    "label": "Klar linje"
+    "title": "Linjebakgrunn",
+    "label": "Bakgrunn"
   },
   "appearance.top-bar.indicators": {
-    "label": "Linjeindikatorer"
+    "title": "Linjeindikatorer",
+    "label": "Indikatorer"
   },
   "appearance.top-bar.indicators.clock": {
     "label": "Klokke"
@@ -149,41 +153,16 @@
   "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "appearance.top-bar.position.top": {
-    "label": "Øverste linje"
-  },
-  "appearance.top-bar.position.bottom": {
-    "label": "Nederste linje"
-  },
-  "appearance.top-bar.position.left": {
-    "label": "Venstre linje"
-  },
-  "appearance.top-bar.position.right": {
-    "label": "Høyre linje"
-  },
   "appearance.windows.corners": {
-    "label": "Vindushjørner"
+    "title": "Vindushjørner",
+    "label": "Hjørner"
   },
   "appearance.windows.corners.theme": {
-    "label": "Temahjørner"
-  },
-  "appearance.windows.corners.sharp": {
-    "label": "Skarpe hjørner"
-  },
-  "appearance.windows.corners.rounded": {
-    "label": "Avrundede hjørner"
+    "label": "Tema"
   },
   "appearance.windows.transparency": {
-    "label": "Vindusdekning"
-  },
-  "appearance.windows.transparency.opaque": {
-    "label": "Ugjennomsiktige vinduer"
-  },
-  "appearance.windows.transparency.transparent": {
-    "label": "Gjennomsiktige vinduer"
-  },
-  "appearance.windows.transparency.glassy": {
-    "label": "Glassvinduer"
+    "title": "Vindusdekning",
+    "label": "Dekning"
   },
   "appearance.branding.screensaver": {
     "label": "Skjermsparer"
@@ -213,19 +192,8 @@
     "label": "Dock"
   },
   "appearance.dock.position": {
-    "label": "Dockplassering"
-  },
-  "appearance.dock.position.top": {
-    "label": "Øverste dock"
-  },
-  "appearance.dock.position.bottom": {
-    "label": "Nederste dock"
-  },
-  "appearance.dock.position.left": {
-    "label": "Venstre dock"
-  },
-  "appearance.dock.position.right": {
-    "label": "Høyre dock"
+    "title": "Dockplassering",
+    "label": "Plassering"
   },
   "appearance.workspace-layout": {
     "label": "Arbeidsområdeoppsett",
@@ -331,12 +299,9 @@
     "label": "Motta"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Nettverkshastighetstest"
+    "label": "Nettverk"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Diskhastighetstest"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Inndata"
   },
   "setup.region.language": {
@@ -451,20 +416,8 @@
   "setup.plugin": {
     "label": "Programtillegg"
   },
-  "setup.plugin.enable": {
-    "label": "Aktiver plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Deaktiver plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Legg til plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Klon plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Fjern plugin"
+    "label": "Fjern"
   },
   "setup.security": {
     "label": "Sikkerhet"
@@ -512,34 +465,22 @@
   "install.editor": {
     "label": "Redigeringsprogram"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Bakgrunn"
-  },
-  "install.style.font": {
-    "label": "Skrifttype"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -751,15 +692,12 @@
     "label": "Diktering"
   },
   "remove.service": {
-    "label": "Tjenester",
+    "label": "Tjeneste",
     "title": "Fjern"
   },
   "remove.development": {
     "label": "Utvikling",
     "title": "Fjern"
-  },
-  "remove.theme": {
-    "label": "Tema"
   },
   "remove.gaming": {
     "label": "Spill",
@@ -843,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox-kontrollere (󰂯)"
+    "label": "Xbox-kontrollere"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -930,9 +868,6 @@
     "label": "Konfigurasjon",
     "title": "Nullstill til standard"
   },
-  "update.themes": {
-    "label": "Ekstra temaer"
-  },
   "update.process": {
     "label": "Prosess",
     "title": "Omstart"
@@ -999,12 +934,6 @@
   },
   "appearance.windows": {
     "label": "Vinduer"
-  },
-  "appearance.windows.gaps-on": {
-    "label": "Vindusmellomrom på"
-  },
-  "appearance.windows.gaps-off": {
-    "label": "Vindusmellomrom av"
   },
   "appearance.windows.one-window-ratio-on": {
     "label": "1-vindusforhold på"
@@ -1104,9 +1033,6 @@
   "setup.keyboard.keybindings": {
     "label": "Hurtigtaster"
   },
-  "setup.keyboard.inputs": {
-    "label": "Tastaturinndata"
-  },
   "setup.keyboard.input-methods": {
     "label": "Inndatametoder"
   },
@@ -1131,14 +1057,26 @@
   "appearance.icons": {
     "label": "Ikoner"
   },
-  "install.style.icons": {
-    "label": "Ikoner"
+  "appearance.cursors.choose": {
+    "label": "Velg"
   },
-  "remove.icons": {
-    "label": "Ikoner"
+  "appearance.cursors.install": {
+    "label": "Installer"
   },
-  "update.icons": {
-    "label": "Ekstra ikoner"
+  "appearance.cursors.remove": {
+    "label": "Fjern"
+  },
+  "appearance.icons.choose": {
+    "label": "Velg"
+  },
+  "appearance.icons.install": {
+    "label": "Installer"
+  },
+  "appearance.icons.update": {
+    "label": "Oppdater"
+  },
+  "appearance.icons.remove": {
+    "label": "Fjern"
   },
   "system.firmware": {
     "label": "Omstart til BIOS",
@@ -1155,7 +1093,7 @@
     "label": "Game Vibes"
   },
   "remove.gaming.vibes": {
-    "label": "Game Vibes-spill"
+    "label": "Game Vibes"
   },
   "update.games": {
     "label": "Game Vibes-spill"
@@ -1183,9 +1121,6 @@
   },
   "install.ai.cli.crush": {
     "label": "Crush"
-  },
-  "install.ai.cli.cursor": {
-    "label": "Cursor CLI"
   },
   "install.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
@@ -1224,7 +1159,7 @@
     "label": "OpenClaw"
   },
   "install.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "install.ai.desktop.perplexity": {
     "label": "Perplexity"
@@ -1242,25 +1177,25 @@
     "label": "CLI"
   },
   "install.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "install.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "install.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "install.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
   "install.ai.desktop.herdr": {
-    "label": "Herdr Desktop"
+    "label": "Herdr"
   },
   "install.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "install.ai.desktop.lm-studio": {
     "label": "LM Studio"
@@ -1310,9 +1245,6 @@
   "remove.ai.cli.crush": {
     "label": "Crush"
   },
-  "remove.ai.cli.cursor": {
-    "label": "Cursor CLI"
-  },
   "remove.ai.cli.deepseek": {
     "label": "DeepSeek Harness"
   },
@@ -1350,7 +1282,7 @@
     "label": "OpenClaw"
   },
   "remove.ai.desktop.opencode": {
-    "label": "OpenCode Desktop"
+    "label": "OpenCode"
   },
   "remove.cli": {
     "label": "CLI",
@@ -1365,19 +1297,19 @@
     "title": "Fjern"
   },
   "remove.ai.desktop.hermes": {
-    "label": "Hermes Desktop"
+    "label": "Hermes"
   },
   "remove.ai.desktop.amp": {
-    "label": "Amp Desktop"
+    "label": "Amp"
   },
   "remove.ai.desktop.antigravity": {
-    "label": "Antigravity Desktop"
+    "label": "Antigravity"
   },
   "remove.ai.desktop.chatgpt": {
-    "label": "ChatGPT Desktop"
+    "label": "ChatGPT"
   },
   "remove.ai.desktop.claude": {
-    "label": "Claude Desktop"
+    "label": "Claude"
   },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
@@ -1431,30 +1363,11 @@
     "label": "Ladybird"
   },
   "appearance.dock.visibility": {
-    "label": "Dock-synlighet"
-  },
-  "appearance.dock.visibility.always": {
-    "label": "Vis Dock"
-  },
-  "appearance.dock.visibility.first-app": {
-    "label": "Skjul Dock ved app"
-  },
-  "appearance.dock.visibility.hidden": {
-    "label": "Skjul Dock"
-  },
-  "install.gaming.tools": {
-    "label": "Spillverktøy",
-    "description": "MangoHud, Gamescope, GameMode"
-  },
-  "remove.gaming.tools": {
-    "label": "Spillverktøy",
-    "description": "MangoHud, Gamescope, GameMode"
+    "title": "Dock-synlighet",
+    "label": "Synlighet"
   },
   "update.config.dock": {
     "label": "Dokk"
-  },
-  "appearance.dock.visibility.off": {
-    "label": "Deaktiver Dock"
   },
   "update.process.browser": {
     "label": "Nettleser"
@@ -1469,7 +1382,7 @@
   "setup.region.edition.cn": {
     "label": "Kina"
   },
-  "install.style.font.maple": {
+  "appearance.font.install.maple": {
     "label": "Maple Mono CN"
   },
   "install.gaming.epic": {
@@ -1479,16 +1392,8 @@
     "label": "Epic Games"
   },
   "appearance.dock.background": {
-    "label": "Dock-bakgrunn"
-  },
-  "appearance.dock.background.clear": {
-    "label": "Gjennomsiktig Dock"
-  },
-  "appearance.dock.background.glassy": {
-    "label": "Glassaktig Dock"
-  },
-  "appearance.dock.background.auto": {
-    "label": "Automatisk Dock"
+    "title": "Dock-bakgrunn",
+    "label": "Bakgrunn"
   },
   "system.tiny": {
     "label": "Omstart til Tiny",
@@ -1501,32 +1406,32 @@
     "label": "SSH"
   },
   "setup.security.ssh.publish": {
-    "label": "Publiser SSH-nøkkel på GitHub",
-    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub"
+    "description": "Opprett SSH-nøkkelen til denne datamaskinen og legg den til på GitHub",
+    "label": "Publiser nøkkel på GitHub"
   },
   "setup.security.ssh.revoke": {
-    "label": "Tilbakekall SSH-nøkkel på GitHub",
-    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub"
+    "description": "Slett SSH-nøkkelen til denne eller en mistet datamaskin fra GitHub",
+    "label": "Tilbakekall nøkkel på GitHub"
   },
   "setup.security.ssh.sync": {
-    "label": "Synkroniser SSH-nøkler fra GitHub",
-    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der"
+    "description": "La SSH-nøklene på GitHub logge inn her, og fjern dem som er slettet der",
+    "label": "Synkroniser nøkler fra GitHub"
   },
   "setup.security.ssh.sshd": {
-    "label": "Tillat SSH-innlogging",
-    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel"
+    "description": "La andre datamaskiner logge inn på denne via SSH med en godkjent nøkkel",
+    "label": "Tillat innlogging"
   },
   "setup.security.ssh.stop-logins": {
-    "label": "Stopp SSH-innlogging",
-    "description": "Slå av SSH-serveren og lukk porten dens"
+    "description": "Slå av SSH-serveren og lukk porten dens",
+    "label": "Stopp innlogging"
   },
   "setup.security.ssh.switch": {
-    "label": "Bytt SSH til TPM",
-    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen"
+    "description": "Erstatt SSH-agenten til gcr med TPM-agenten som oppbevarer nøkkelen til denne datamaskinen",
+    "label": "Bytt til TPM"
   },
   "setup.security.ssh.gcr-off": {
-    "label": "Slå av gcr SSH-agent",
-    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv"
+    "description": "Stopp SSH-agenten til gcr, slik at SSH bruker en du har satt opp selv",
+    "label": "Slå av gcr-agent"
   },
   "appearance.voice-effect": {
     "label": "Omavoice-effekt"
@@ -1548,10 +1453,11 @@
     "label": "Mann"
   },
   "setup.default.voice.install": {
-    "label": "Installer Omavoice"
+    "label": "Installer"
   },
   "setup.security.tpm": {
-    "label": "TPM"
+    "label": "Disklås",
+    "description": "Gjør at disken bare kan åpnes på denne datamaskinen, ved hjelp av TPM-sikkerhetsbrikken"
   },
   "setup.default.voice-brain": {
     "label": "Omavoice-hjerne"
@@ -1560,10 +1466,220 @@
     "label": "RAM-justering",
     "description": "Juster zram, minnegjenvinning og GPU-minne på nytt for installert RAM"
   },
-  "install.phone": {
-    "label": "Phone"
+  "appearance.background.choose": {
+    "label": "Velg"
   },
-  "remove.phone": {
-    "label": "Phone"
+  "appearance.background.install": {
+    "label": "Installer"
+  },
+  "appearance.background.loops": {
+    "label": "Løkker",
+    "title": "Bakgrunnsløkker"
+  },
+  "appearance.background.loops.on": {
+    "label": "På"
+  },
+  "appearance.background.loops.off": {
+    "label": "Av"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Auto"
+  },
+  "appearance.background.intros": {
+    "label": "Introer",
+    "title": "Bakgrunnsintroer"
+  },
+  "appearance.background.intros.on": {
+    "label": "På"
+  },
+  "appearance.background.intros.off": {
+    "label": "Av"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Medier"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Medier",
+    "title": "Fjern"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Markører"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Skjul"
+  },
+  "appearance.top-bar.show": {
+    "label": "Vis"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Ugjennomsiktig"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Topp"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Bunn"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Høyre"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Mellomrom på"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Mellomrom av"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Skarpe"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Avrundede"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Ugjennomsiktig"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Auto"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Gjennomsiktig"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Glassaktig"
+  },
+  "appearance.dock.position.top": {
+    "label": "Topp"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Bunn"
+  },
+  "appearance.dock.position.left": {
+    "label": "Venstre"
+  },
+  "appearance.dock.position.right": {
+    "label": "Høyre"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Vis"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Skjul ved app"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Skjul"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Deaktiver"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disk"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Tastaturoppsett"
+  },
+  "setup.plugin.enable": {
+    "label": "Aktiver"
+  },
+  "setup.plugin.disable": {
+    "label": "Deaktiver"
+  },
+  "setup.plugin.add": {
+    "label": "Legg til"
+  },
+  "setup.plugin.clone": {
+    "label": "Klon"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Maskinvare"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Lyd"
+  },
+  "setup.hardware.display": {
+    "label": "Skjerm"
+  },
+  "setup.hardware.power": {
+    "label": "Strøm"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Skjermsparer"
+  },
+  "appearance.screensaver.install": {
+    "label": "Installer"
+  },
+  "appearance.screensaver.update": {
+    "label": "Oppdater"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Fjern"
   }
 }

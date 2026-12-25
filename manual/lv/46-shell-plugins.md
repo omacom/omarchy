@@ -1,46 +1,46 @@
 # Apvalka spraudņi
 
-Gandrīz viss, ko redzi uz Omarchy darbvirsmas, ir spraudnis: augšējā josla un katrs logrīks uz tās, paneļi, kas no tās nolaižas, pilnekrāna pārklājumi, piemēram, emocijzīmju atlasītājs un starpliktuves pārvaldnieks, pati Omarchy izvēlne, bloķēšanas ekrāns un fona pakalpojumi, kas seko līdzi tavam akumulatoram un vakarā padara ekrānu siltāku. Tie visi darbojas vienā ilgstoši darbojošā programmā ar nosaukumu `omarchy-shell`, kas veidota uz Quickshell bāzes.
+Gandrīz viss, ko redzat Omarchy darbvirsmā, ir spraudnis: augšējā josla un katrs logrīks tajā, paneļi, kas nolaižas no tās, pilnekrāna pārklājumi, piemēram, emocijzīmju atlasītājs un starpliktuves pārvaldnieks, pati Omarchy izvēlne, bloķēšanas ekrāns un fona pakalpojumi, kas uzrauga jūsu akumulatoru un naktī sasilda jūsu ekrānu. Tie visi darbojas vienā ilgstoši darbojošā programmā ar nosaukumu `omarchy-shell`, kas veidota uz Quickshell.
 
-Tev tas ir svarīgi tāpēc, ka vari izslēgt darbvirsmas daļas, aizstāt tās ar citām, pievienot citu cilvēku veidotus spraudņus vai uzrakstīt savējos, nepieskaroties nevienai Omarchy pirmkoda rindai.
+Jums tas ir svarīgi tāpēc, ka tas nozīmē, ka varat izslēgt darbvirsmas daļas, aizstāt tās, pievienot citu cilvēku veidotus spraudņus vai uzrakstīt savus, nepieskaroties nevienai Omarchy pirmkoda rindiņai.
 
-Ir divu veidu spraudņi:
+Ir divi veidi:
 
-- **Iebūvētie spraudņi** tiek piegādāti kopā ar Omarchy un atrodas `$OMARCHY_PATH/shell/plugins/`. To identifikatori visi sākas ar `omarchy.`, piemēram, `omarchy.clock`, `omarchy.network` un `omarchy.notifications`. Šis priedēklis ir rezervēts, tāpēc neviens cits spraudnis to nevar aizņemt.
-- **Trešo pušu spraudņi** ir viss, ko pievieno pats: tavi eksperimenti vai kaut kas, ko atradi internetā. Tie atrodas `~/.config/omarchy/plugins/` un iegūst ierobežotāku skatu uz apvalku nekā iebūvētie.
+- **Iebūvētie spraudņi** tiek piegādāti kopā ar Omarchy un atrodas `$OMARCHY_PATH/shell/plugins/`. To id visi sākas ar `omarchy.`, piemēram, `omarchy.clock`, `omarchy.network` un `omarchy.notifications`. Šis prefikss ir rezervēts, tāpēc neviens cits spraudnis to nevar pieprasīt.
+- **Trešo pušu spraudņi** ir viss, ko pievienojat paši, jūsu pašu eksperimenti vai kaut kas, ko atradāt tiešsaistē. Tie atrodas `~/.config/omarchy/plugins/` un iegūst ierobežotāku skatu uz apvalku nekā iebūvētie.
 
-## Kā apskatīt, kas tev ir
+## Kā redzēt, kas jums ir
 
 ```
 omarchy plugin list
 ```
 
-Šī komanda izdrukā katru spraudni ar tā identifikatoru, norādi, vai tas ir iespējots, vai tas ir iebūvēts vai trešās puses spraudnis, tā veidus un attēloto nosaukumu. Pievieno `--json`, ja padod to tālāk kaut kam citam.
+Tas izdrukā katru spraudni ar tā id, to, vai tas ir ieslēgts, vai tas ir iebūvēts vai trešās puses, tā veidus un tā attēlojamo nosaukumu. Pievienojiet `--json`, ja padodat to kam citam.
 
 ## Ieslēgšana un izslēgšana
 
-Izmanto _Setup > Plugins_ Omarchy izvēlnē (`Super + Space`), kur ir Enable, Disable, Add, Clone un Remove — katram ir atlasītājs, kas piedāvā tikai tos spraudņus, kuriem attiecīgā darbība ir jēgpilna. Vai arī no termināļa:
+Izmantojiet _Setup > Plugins_ Omarchy izvēlnē (`Super + Space`), kur ir Enable, Disable, Add, Clone un Remove, katram ar atlasītāju, kas piedāvā tikai tos spraudņus, kuriem šai darbībai ir jēga. Vai arī no termināļa:
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Pati josla ir spraudnis bez izslēgta stāvokļa. Vienmēr ir tieši viena josla, tāpēc to aizstāj, iespējojot citu. Kur logrīki atrodas uz joslas, ir aprakstīts [augšējās joslas aprakstā](09-the-top-bar.md).
+Pati josla ir spraudnis bez izslēgta stāvokļa. Vienmēr ir tieši viena josla, tāpēc to aizstājat, ieslēdzot citu. Kur logrīki atrodas joslā, ir aprakstīts [augšējā joslā](09-the-top-bar.md).
 
-## Cita veidota spraudņa pievienošana
+## Cita cilvēka veidota spraudņa pievienošana
 
-Sāc ar [plugins.omarchy.org](https://plugins.omarchy.org) — Omarchy apvalka spraudņu tirdzniecības vietu. Trešās puses spraudnis ir vienkārši git repozitorijs ar `manifest.json` tā saknē, tāpēc to pievieno ar tā URL, izmantojot _Setup > Plugins > Add Plugin_ vai termināli:
+Sāciet vietnē [plugins.omarchy.org](https://plugins.omarchy.org), kas ir Omarchy apvalka spraudņu tirgus. Trešās puses spraudnis ir vienkārši git repozitorijs ar `manifest.json` tā saknē, tāpēc pievienojat to ar tā URL, no _Setup > Plugins > Add_ vai termināļa:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Pirms tas kaut ko dara, tas parāda tev URL un lūdz apstiprinājumu. Uztver to nopietni: spraudnis ir neslēgts kods, kas darbojas tavā darbvirsmā un var piekļūt visam, kam var piekļūt tavs lietotāja konts. Omarchy savus autentifikācijas pakalpojumus tur trešās puses spraudnim nepieejamus, taču tā ir vienīgā siena. Pievieno tikai repozitorijus, kurus esi gatavs darbināt, un izlasi tos, pirms iespējot.
+Pirms tas kaut ko dara, tas parāda jums URL un lūdz apstiprināt. Uztveriet to nopietni: spraudnis ir neslēgts kods, kas darbojas jūsu darbvirsmā ar visu, kam var piekļūt jūsu lietotāja konts. Omarchy savus autentifikācijas pakalpojumus tur ārpus trešās puses spraudņa sasniedzamības, bet tā ir vienīgā siena. Pievienojiet tikai repozitorijus, kurus esat gatavi palaist, un izlasiet tos, pirms tos ieslēdzat.
 
-Spraudņa pievienošana tikai nokopē failus. Tas lejupielādē repozitoriju, pārbauda, vai tas ir derīgs spraudnis, atsaka, ja cits spraudnis jau izmanto to pašu identifikatoru, un pārvieto to uz `~/.config/omarchy/plugins/<id>/`. Tas nekad neko no spraudņa nedarbina, nekad neizpilda instalēšanas āķi un nekad neprasa sudo. Bez `--enable` tas jautā, vai vēlies to ieslēgt jau tagad, un tu vari pateikt nē un vispirms izlasīt kodu.
+Spraudņa pievienošana tikai kopē failus. Tas lejupielādē repozitoriju, pārbauda, vai tas ir derīgs spraudnis, atsaka, ja cits spraudnis jau pieprasa to pašu id, un pārvieto to uz `~/.config/omarchy/plugins/<id>/`. Tas nekad nepalaiž neko no spraudņa, nekad neizpilda instalēšanas āķi un nekad neprasa sudo. Bez `--enable` tas jautā, vai vēlaties to ieslēgt tagad, un varat pateikt nē un vispirms izlasīt kodu.
 
-Lai norādītu, kur joslas logrīkam jāatrodas, dod tam novietojumu: `--section tray`, `--index 2` vai `--before`/`--after` citu logrīku. Tas to uzreiz tur ieslēdz, bez jautāšanas.
+Lai pateiktu, kur joslas logrīks atrodas, norādiet tam izvietojumu: `--section tray`, `--index 2` vai `--before`/`--after` citu logrīku. Tas ieslēdz to tieši tur, nejautājot.
 
 ### Atjaunināšana
 
@@ -49,7 +49,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Bez identifikatora tas atjaunina katru spraudni, ko pievienoji no git. Tas parāda tev izmaiņas pirms to piemērošanas, atsaka atjaunināt, ja tev ir lokālas izmaiņas, kuras tas nevar ātri virzīt uz priekšu, un atgriež iepriekšējo versiju, ja jaunā versija neiztur validāciju.
+Bez id tas atjaunina katru spraudni, ko pievienojāt no git. Tas parāda jums diff pirms tā lietošanas, atsaka atjaunināt, ja jums ir lokālas izmaiņas, kurām tas nevar veikt fast-forward, un atgriež iepriekšējo versiju, ja jaunā versija neiztur validāciju.
 
 ### Noņemšana
 
@@ -57,59 +57,59 @@ Bez identifikatora tas atjaunina katru spraudni, ko pievienoji no git. Tas parā
 omarchy plugin remove acme.weather
 ```
 
-Noņemšana vispirms spraudni atspējo, pēc tam to izdzēš, ja tas nāca no git (repozitorijs joprojām ir tiešsaistē), vai atvieno, ja tā ir simboliskā saite. Ar roku veidota spraudņa mape bez git repozitorija tā vietā, lai to uzreiz izdzēstu, tiek pārvietota uz laika zīmogu saturošu rezerves kopiju spraudņu direktorijā.
+Noņemšana vispirms izslēdz spraudni, pēc tam to izdzēš, ja tas nāca no git (repozitorijs joprojām ir tiešsaistē), vai atvieno to, ja tas ir symlink. Ar roku veidota spraudņa mape bez git repozitorija tiek pārvietota uz dublējumu ar laika zīmogu spraudņu direktorijā, nevis uzreiz izdzēsta.
 
-## Iebūvētā spraudņa klonēšana pārveidošanai
+## Iebūvēta spraudņa klonēšana, lai to pārveidotu
 
-Šī ir mana mīļākā daļa. Ja vēlies mainīt, kā iebūvēts logrīks darbojas, nerediģē failus zem `$OMARCHY_PATH`. Tie pieder pakotnei, un nākamais atjauninājums tos pārrakstīs. Tā vietā klonē to:
+Šī ir mana mīļākā daļa. Ja vēlaties mainīt, kā iebūvēts logrīks darbojas, nerediģējiet failus zem `$OMARCHY_PATH`. Tie pieder pakotnei, un nākamais atjauninājums tos pārrakstīs. Tā vietā klonējiet to:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Tas nokopē visu spraudni uz `~/.config/omarchy/plugins/dhh.clock` (tavs lietotājvārds, ne mans), pārdēvē to par "My Clock", iespējo to un pārslēdz apvalku no iebūvētā uz tavu kopiju, saglabājot esoša joslas logrīka pozīciju un iestatījumus. Pievieno `--edit`, lai jauno direktoriju uzreiz atvērtu tavā `$EDITOR`, ko izvēlnes _Setup > Plugins > Clone Plugin_ izdara tavā vietā.
+Tas kopē visu spraudni uz `~/.config/omarchy/plugins/dhh.clock` (jūsu lietotājvārds, nevis mans), pārdēvē to par „My Clock”, ieslēdz to un pārslēdz apvalku no iebūvētā uz jūsu kopiju, saglabājot esošā joslas logrīka pozīciju un iestatījumus. Pievienojiet `--edit`, lai uzreiz atvērtu jauno direktoriju savā `$EDITOR`, ko izvēlnes _Setup > Plugins > Clone_ dara jūsu vietā.
 
-Lietotājvārda priedēklis saglabā tava klona identifikatoru kā tavējo, tāpēc, daloties ar to, tas nesadursies ne ar vienu citu. Viss, kas atsaucās uz `omarchy.clock`, tiek novirzīts uz tavu klonu, tāpēc nekas cits nav jāatjaunina. Un, ja tu visu sabojā, `omarchy plugin remove dhh.clock` atgriež iebūvēto.
+Lietotājvārda prefikss saglabā jūsu klona id kā jūsu, tāpēc tā kopīgošana nesaduras ne ar vienu citu. Viss, kas atsaucās uz `omarchy.clock`, tiek novirzīts uz jūsu klonu, tāpēc nekas cits nav jāatjaunina. Un, ja jūs to sabojājat, `omarchy plugin remove dhh.clock` atgriež iebūvēto atpakaļ.
 
-Jebkura faila saglabāšana jebkur zem `~/.config/omarchy/plugins/` spraudni automātiski pārlādē, tāpēc vari atstāt redaktoru atvērtu un vērot, kā tavas izmaiņas ieviestas.
+Faila saglabāšana jebkur zem `~/.config/omarchy/plugins/` automātiski pārlādē spraudni, tāpēc varat atstāt redaktoru atvērtu un vērot, kā jūsu izmaiņas nonāk vietā.
 
 ## Sava spraudņa rakstīšana
 
-Spraudnis ir direktorijs ar `manifest.json` un zināmu QML apjomu — valodu, kurā tiek rakstītas Quickshell saskarnes. Manifests deklarē `schemaVersion: 1`, `id`, `name`, `version`, vienu vai vairākus `kinds` un `entryPoints` objektu, kas norāda uz QML failu katram veidam:
+Spraudnis ir direktorijs ar `manifest.json` un kādu QML, valodu, kurā tiek rakstītas Quickshell saskarnes. Manifests deklarē `schemaVersion: 1`, `id`, `name`, `version`, vienu vai vairākus `kinds` un `entryPoints` objektu, kas norāda uz QML failu katram veidam:
 
-| Veids | Kas tas ir |
+| Kind | What it is |
 |------|------------|
-| `bar-widget` | Komponents, ko aktīvā josla var iemest sadaļā |
+| `bar-widget` | Komponents, ko aktīvā josla var ievietot sadaļā |
 | `panel` | Pastāvīgs vai izsaukts peldošs logs |
 | `overlay` | Pilnekrāna pārklājums |
 | `menu` | Izsaukta izvēlnes virsma |
-| `service` | Bezgalvas vientuļnieks bez lietotāja saskarnes |
+| `service` | Bezgalvas singleton bez UI |
 | `bar` | Pilna josla, kas aizstāj iebūvēto |
 
-Spraudnis var vienlaikus deklarēt vairākus veidus: multivides spraudnis ir gan `service`, gan `bar-widget`. Joslas logrīki iegūst papildu `barWidget` bloku ar attēloto nosaukumu, kategoriju, neobligātu `defaultSection` un `allowMultiple`, kas norāda, vai ir jēga uz joslas turēt vairāk nekā vienu šādu logrīku. Lielākā daļa logrīku to iestata uz `false`; atstarpes un indikatori to iestata uz `true`.
+Spraudnis var vienlaikus deklarēt vairākus veidus: multivides spraudnis ir gan `service`, gan `bar-widget`. Joslas logrīki iegūst papildu `barWidget` bloku ar attēlojamo nosaukumu, kategoriju, neobligātu `defaultSection` un `allowMultiple`, kas pasaka, vai ir jēga, ka joslā ir vairāk nekā viens. Lielākā daļa logrīku to iestata uz `false`; starplikas un indikatori to iestata uz `true`.
 
-Pirms kaut ko publicē, pārbaudi to:
+Pirms kaut ko publicējat, pārbaudiet to:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Tas palaiž tās pašas pārbaudes, ko apvalks veic ielādes laikā: shēmas versiju, obligātos laukus, identifikatoru, kas nav rezervēts, ieejas punktus, kas ir droši relatīvi ceļi un patiešām eksistē, ieejas punktu katram veidam, ko esi deklarējis, un to, ka mapē nekur nav simbolisko saišu.
+Tas palaiž tās pašas pārbaudes, ko apvalks veic ielādes laikā: shēmas versiju, nepieciešamos laukus, id, kas nav rezervēts, ieejas punktus, kas ir droši relatīvi ceļi un faktiski pastāv, ieejas punktu katram veidam, ko pieprasījāt, un nekādus symlink nekur mapē.
 
-Spraudņu izstrādei skat. [apvalka atsauci](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) un [pirmās puses spraudņu katalogu](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
+Spraudņu izstrādei skatiet [apvalka atsauci](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) un [pirmās puses spraudņu katalogu](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md).
 
 ### Ko trešo pušu spraudņi var un nevar darīt
 
-- Trešās puses spraudnis iegūst saskarni, kas ierobežota ar tā paša pakalpojumu un dzīves ciklu, bez tiešas piekļuves autentifikācijas pakalpojumiem. Vizuālie spraudņi joprojām koplieto apvalka QML ainu, un viss spraudņa kods darbojas ar piekļuvi visam, kam var piekļūt tavs lietotāja konts.
-- Iebūvētā spraudņa klons saglabā tikai tos konfigurācijas un lietotāja saskarnes izsaukumus, kas bija nepieciešami tā oriģinālam.
-- Aizstājošā josla var rādīt instalētus logrīkus, taču trešās puses logrīkam, kas atkarīgs no sava fona pakalpojuma, tur var būt samazināta funkcionalitāte, jo joslai nav atļauts pieprasīt cita spraudņa dzīvo pakalpojumu. Pārslēdzies atpakaļ uz iebūvēto `omarchy.bar`, ja šādam logrīkam nepieciešams tā pavadošais pakalpojums.
+- Trešās puses spraudnis iegūst saskarni, kas ierobežota līdz tā paša pakalpojumam un dzīves ciklam, bez tiešas piekļuves autentifikācijas pakalpojumiem. Vizuālie spraudņi joprojām koplieto apvalka QML ainu, un viss spraudņu kods darbojas ar visu, kam var piekļūt jūsu lietotāja konts.
+- Iebūvēta spraudņa klons saglabā tikai tos konfigurācijas un UI izsaukumus, kas tā oriģinālam bija nepieciešami.
+- Aizstājoša josla var rādīt instalētus logrīkus, bet trešās puses logrīkam, kas ir atkarīgs no sava fona pakalpojuma, tur var būt samazināta funkcionalitāte, jo joslai nav atļauts pieprasīt cita spraudņa dzīvo pakalpojumu. Pārslēdzieties atpakaļ uz iebūvēto `omarchy.bar`, ja šādam logrīkam ir nepieciešams tā pavadošais pakalpojums.
 
-### Kā tiek glabāts iespējotais stāvoklis
+### Kā tiek glabāts ieslēgtais stāvoklis
 
-Iespējotais stāvoklis dzīvo `~/.config/omarchy/shell.json`. Trešās puses spraudnis ir iespējots tieši tad, kad tā identifikators kaut kur šajā failā parādās: kā joslas izkārtojuma ieraksts, kā ieraksts `plugins[]` vai kā `bar.id`. Iebūvētie spraudņi, kas nav joslas logrīki, darbojas pretēji: tie pēc noklusējuma ir ieslēgti un izslēdzas tikai tad, kad ir uzskaitīti `disabledPlugins[]`.
+Ieslēgtais stāvoklis atrodas `~/.config/omarchy/shell.json`. Trešās puses spraudnis ir ieslēgts tieši tad, kad tā id parādās kaut kur šajā failā: kā joslas izkārtojuma ieraksts, kā ieraksts `plugins[]` vai kā `bar.id`. Iebūvētie spraudņi, kas nav joslas logrīki, darbojas pretēji: tie pēc noklusējuma ir ieslēgti un izslēdzas tikai tad, kad tiek uzskaitīti `disabledPlugins[]`.
 
-## Dalīšanās ar savējo ar pasauli
+## Dalīšanās ar savu spraudni ar pasauli
 
-Kad esi uztaisījis kaut ko, kas tev patīk, ieliec to publiskā git repozitorijā. Tas ir viss izplatīšanas mehānisms: ikviens pēc tam var palaist `omarchy plugin add` pret tavu URL un panākt, ka tas darbojas dažu sekunžu laikā.
+Kad esat izveidojuši kaut ko, kas jums patīk, ievietojiet to publiskā git repozitorijā. Tas ir viss izplatīšanas mehānisms: ikviens pēc tam var palaist `omarchy plugin add` pret jūsu URL un iegūt to darbojošos dažu sekunžu laikā.
 
-Lai palīdzētu cilvēkiem to patiešām atrast, iekļauj to [plugins.omarchy.org](https://plugins.omarchy.org) sarakstā. Tā ir arī pirmā vieta, kur paskatīties, kad domā, vai kāds jau ir uzbūvējis logrīku, ko grasies rakstīt. Pirms sāc, apskati to!
+Lai palīdzētu cilvēkiem to faktiski atrast, uzskaitiet to vietnē [plugins.omarchy.org](https://plugins.omarchy.org). Tā ir arī pirmā vieta, kur skatīties, kad domājat, vai kāds jau ir uzbūvējis logrīku, ko grasāties rakstīt. Pārlūkojiet to, pirms sākat!
