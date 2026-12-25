@@ -247,7 +247,7 @@ ShellRoot {
       blankTimer.stop()
       check(wake.running, "lid wake lights a panel blanked without sleeping")
       check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
-      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+      check(lidBlankRunning && lidBlankInterval === blankTimer.resumeMs, "lid wake re-arms the lock blank timer with the resume countdown")
 
       // Lid open arriving right after resume before fingerprintResumeTimer ticks
       // still applies the resume grace and longer resume blank window.
