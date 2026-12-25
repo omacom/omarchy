@@ -244,4 +244,41 @@ proc.running = false
 scope.onProcExited(1)
 scope.onProcRunningChanged(false)
 assertEqual(scope.textSizePreviewIndex, -1, 'failed text size update clears preview')
+
+// Display mode transitions support Mirror, Extend, and External only, including
+// rapid switches before stateProc refreshes.
+const modeActions = []
+const modeScope = {
+  displayMode: 'extend',
+  pendingDisplayMode: '',
+  mirrorSettle: { restart: () => {} },
+  runAction: (cmd) => { modeActions.push(cmd) },
+}
+vm.createContext(modeScope)
+vm.runInContext([extractFn('setDisplayMode')].join('\n'), modeScope)
+
+modeScope.setDisplayMode('external')
+assertEqual(modeScope.pendingDisplayMode, 'external', 'external mode marks pendingDisplayMode')
+assertDeepEqual(modeActions, [
+  ['omarchy-hyprland-monitor-internal-mirror', 'off'],
+  ['omarchy-hyprland-monitor-internal', 'off'],
+], 'extend -> external clears mirror and disables the internal panel')
+
+// Switching back to Extend immediately before stateProc updates must still
+// queue internal-on even while live flags remain stale.
+modeActions.length = 0
+modeScope.displayMode = 'external'
+modeScope.setDisplayMode('extend')
+assertDeepEqual(modeActions, [
+  ['omarchy-hyprland-monitor-internal-mirror', 'off'],
+  ['omarchy-hyprland-monitor-internal', 'on'],
+], 'rapid external -> extend before refresh queues mirror off and internal on')
+
+modeActions.length = 0
+modeScope.setDisplayMode('mirror')
+assertDeepEqual(modeActions, [['omarchy-hyprland-monitor-internal-mirror', 'on']], 'external -> mirror turns mirror on')
+
+modeActions.length = 0
+modeScope.setDisplayMode('external')
+assertDeepEqual(modeActions, [], 'selecting the active display mode is a no-op')
 JS

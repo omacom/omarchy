@@ -458,6 +458,7 @@
   "monitor.builtInDisplay": "Built-in Display",
   "monitor.display": "Display",
   "monitor.extend": "Extend",
+  "monitor.externalOnly": "External only",
   "monitor.layout": "LAYOUT",
   "monitor.layoutHint": "ctrl+arrows or drag to arrange · r to rotate",
   "monitor.mirror": "Mirror",

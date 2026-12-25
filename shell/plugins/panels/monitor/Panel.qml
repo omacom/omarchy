@@ -30,6 +30,8 @@ Panel {
   property bool internalEnabled: false
   // Omarchy's mirror toggle is on, so Extend can turn it back off.
   property bool mirrorManaged: false
+  // Omarchy's internal-disable toggle is on, so Extend or Mirror can bring it back.
+  property bool internalDisabledManaged: false
   property string monitorScale: ""
   property string displaysJson: ""
   property var displays: []
@@ -53,8 +55,8 @@ Panel {
   //                  to offer.
   //   "refresh"    - the refresh rates its resolution offers, when one is
   //                  faster than 60Hz.
-  //   "mirror"     - Mirror or Extend, when there's a built-in display and an
-  //                  external one to mirror it on.
+  //   "mirror"     - Mirror, Extend, or External only, when there's a built-in
+  //                  display and an external one.
   //   "layout"     - the arrangement of the displays; ctrl+h/j/k/l places
   //                  the shown one left of, below, above or right of the rest.
   // Every section is one row: j/k steps between them, h/l moves a slider or
@@ -113,9 +115,9 @@ Panel {
   // omarchy-hyprland-monitor-internal-mirror sets it up. "on" or "off" while
   // a switch is on its way; Extend keeps the stack until the real layout,
   // with the external back in its own place, comes in.
-  property string pendingMirror: ""
+  property string pendingDisplayMode: ""
   readonly property var layoutDisplays: {
-    if (pendingMirror !== "on") return displays
+    if (pendingDisplayMode !== "mirror") return displays
     var internal = ""
     for (var i = 0; i < displays.length; i++) {
       var display = displays[i]
@@ -175,13 +177,16 @@ Panel {
     }
     return false
   }
-  readonly property bool mirrorEnabled: pendingMirror !== "" ? pendingMirror === "on" : mirroredNow
+  readonly property string actualDisplayMode: (!internalEnabled && internalDisabledManaged) ? "external" : (mirroredNow ? "mirror" : "extend")
+  readonly property string displayMode: pendingDisplayMode !== "" ? pendingDisplayMode : actualDisplayMode
   // omarchy-hyprland-monitor-internal-mirror puts the built-in display's
-  // picture on every external one, so it needs the built-in display on, not
-  // shut in clamshell, and an external one. A mirror set up in
-  // the user's own monitors.lua is theirs to undo, so Extend isn't offered.
-  readonly property bool mirrorAvailable: internalEnabled && externalMonitor !== "" && (!mirrorEnabled || mirrorManaged || pendingMirror !== "")
-  readonly property var mirrorModes: ["mirror", "extend"]
+  // picture on every external one, and omarchy-hyprland-monitor-internal off
+  // disables the built-in display while keeping the external monitor on. When
+  // shut only by clamshell (internalDisabledManaged false), the panel keeps
+  // display modes hidden. A mirror set up in the user's own monitors.lua is
+  // theirs to undo, so switching away isn't offered.
+  readonly property bool mirrorAvailable: internalMonitor !== "" && externalMonitor !== "" && (internalEnabled || internalDisabledManaged || pendingDisplayMode !== "") && (!mirroredNow || mirrorManaged || pendingDisplayMode !== "")
+  readonly property var mirrorModes: ["mirror", "extend", "external"]
 
   function displayGlyph(entry) {
     return entry && entry.builtIn ? "󰌢" : "󰍹"
@@ -258,7 +263,7 @@ Panel {
     if (isSliderSection(section)) return -1
     if (section === "displays") return Math.max(0, currentIndex)
     // The other choice, so arriving shows as it turns bold, and Enter switches.
-    if (section === "mirror") return mirrorEnabled ? 1 : 0
+    if (section === "mirror") return (Math.max(0, mirrorModes.indexOf(displayMode)) + 1) % mirrorModes.length
     return 0
   }
 
@@ -300,7 +305,7 @@ Panel {
 
   function activateCursor() {
     if (focusSection === "mirror" && selectedIndex >= 0 && selectedIndex < mirrorModes.length) {
-      setMirror(mirrorModes[selectedIndex] === "mirror")
+      setDisplayMode(mirrorModes[selectedIndex])
       return
     }
     if (!current) return
@@ -528,11 +533,21 @@ Panel {
     runAction(["omarchy-hyprland-monitor-resolution", "--monitor", name, resolution])
   }
 
-  function setMirror(enabled) {
-    if (enabled === mirrorEnabled) return
-    pendingMirror = enabled ? "on" : "off"
+  function setDisplayMode(mode) {
+    if (mode === displayMode) return
+    pendingDisplayMode = mode
     mirrorSettle.restart()
-    runAction(["omarchy-hyprland-monitor-internal-mirror", enabled ? "on" : "off"])
+    // Always queue the idempotent transitions needed for the target mode so
+    // rapid switches before stateProc refreshes cannot skip an un-reflected step.
+    if (mode === "mirror") {
+      runAction(["omarchy-hyprland-monitor-internal-mirror", "on"])
+    } else if (mode === "extend") {
+      runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
+      runAction(["omarchy-hyprland-monitor-internal", "on"])
+    } else if (mode === "external") {
+      runAction(["omarchy-hyprland-monitor-internal-mirror", "off"])
+      runAction(["omarchy-hyprland-monitor-internal", "off"])
+    }
   }
 
   function setRotation(name, degrees) {
@@ -722,15 +737,16 @@ Panel {
           if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
           else root.rereadState = true
         }
-        // A mirror switch has landed once a read shows it; until then, look
-        // again shortly instead of waiting for the next regular read.
-        if (root.pendingMirror !== "" && !root.actionBusy) {
-          if (root.mirroredNow === (root.pendingMirror === "on")) root.pendingMirror = ""
+        root.mirrorManaged = String(lines[8] || "").trim() === "on"
+        root.internalDisabledManaged = String(lines[9] || "").trim() === "on"
+        // A display mode switch has landed once a read shows it; until then,
+        // look again shortly instead of waiting for the next regular read.
+        if (root.pendingDisplayMode !== "" && !root.actionBusy) {
+          if (root.actualDisplayMode === root.pendingDisplayMode) root.pendingDisplayMode = ""
           else mirrorRecheck.restart()
         }
         // The move has landed once a read after it comes back.
         if (!root.actionBusy) root.pendingRects = null
-        root.mirrorManaged = String(lines[8] || "").trim() === "on"
       }
     }
   }
@@ -770,7 +786,7 @@ Panel {
   Timer {
     id: mirrorSettle
     interval: 6000
-    onTriggered: root.pendingMirror = ""
+    onTriggered: root.pendingDisplayMode = ""
   }
 
   Process {
@@ -1351,6 +1367,7 @@ Panel {
 
                 MirrorLink { mode: "mirror"; modeIndex: 0 }
                 MirrorLink { mode: "extend"; modeIndex: 1 }
+                MirrorLink { mode: "external"; modeIndex: 2 }
               }
             }
 
@@ -1534,12 +1551,12 @@ Panel {
     id: mirrorLink
     property string mode: ""
     property int modeIndex: 0
-    readonly property bool current: root.mirrorEnabled === (mode === "mirror")
+    readonly property bool current: root.displayMode === mode
     readonly property bool picked: root.cursorActive && root.focusSection === "mirror" && root.selectedIndex === modeIndex
     readonly property bool hot: linkMouse.containsMouse || picked
     onPickedChanged: if (picked) root.ensureCursorVisible(mirrorLink)
 
-    text: mode === "mirror" ? Commons.I18n.t("monitor.mirror") : Commons.I18n.t("monitor.extend")
+    text: mode === "mirror" ? Commons.I18n.t("monitor.mirror") : (mode === "external" ? Commons.I18n.t("monitor.externalOnly") : Commons.I18n.t("monitor.extend"))
     textFormat: Text.PlainText
     color: current ? Commons.Color.accent : (hot ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.55))
     font.family: root.bar.fontFamily
@@ -1553,7 +1570,7 @@ Panel {
       anchors.margins: -Style.space(4)
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: root.setMirror(mirrorLink.mode === "mirror")
+      onClicked: root.setDisplayMode(mirrorLink.mode)
       onContainsMouseChanged: if (containsMouse) root.pointAt("mirror", mirrorLink.modeIndex)
     }
   }
