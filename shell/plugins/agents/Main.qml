@@ -124,6 +124,7 @@ Item {
 
   property int refreshIntervalSec: Math.max(30, Number(setting("refreshIntervalSec", 900)))
   property string pendingUpdateKind: ""
+  property var pendingUpdateAgentIds: null
 
   // A fifteen-minute interval can't catch an account crossing its switch
   // threshold, so while any provider with several accounts has its active one
@@ -176,8 +177,10 @@ Item {
     })
     if (pendingUpdateKind !== "") {
       var kind = pendingUpdateKind
+      var agentIds = pendingUpdateAgentIds
       pendingUpdateKind = ""
-      runUpdate(kind)
+      pendingUpdateAgentIds = null
+      runUpdate(kind, agentIds)
     }
   }
 
@@ -197,9 +200,20 @@ Item {
 
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
-      // Collapse queued requests to one full rerun; a forced refresh outranks
-      // the cheaper kinds it might have been queued behind.
-      if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
+      // Keep one rerun with the widest scope and the most complete refresh.
+      var targeted = agentIds && agentIds.length > 0
+      if (pendingUpdateKind === "") {
+        pendingUpdateAgentIds = targeted ? agentIds.slice() : null
+      } else if (!targeted) {
+        pendingUpdateAgentIds = null
+      } else if (pendingUpdateAgentIds) {
+        for (var i = 0; i < agentIds.length; i++) {
+          if (pendingUpdateAgentIds.indexOf(agentIds[i]) < 0) pendingUpdateAgentIds.push(agentIds[i])
+        }
+      }
+
+      if (pendingUpdateKind === "" || kind === "force" || (kind === "normal" && pendingUpdateKind === "limits"))
+        pendingUpdateKind = kind
       return
     }
     updateProcess.command = updateCommand(kind, agentIds)
