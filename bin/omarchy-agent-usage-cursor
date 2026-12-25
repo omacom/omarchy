@@ -48,6 +48,7 @@ from collectors import (  # noqa: E402
   scan_max_age,
   token_lapsed,
   trusted_endpoint,
+  x_subscription_label,
 )
 
 AGENT_ID = "cursor"
@@ -140,12 +141,16 @@ class CursorClient:
     return self.call("GetCurrentPeriodUsage", {})
 
   # None when the plan couldn't be asked, so the last known one stands.
+  # `isMerged` rides beside planInfo in the answer: a merged account is on
+  # The X Subscription, and its planName is that plan's tier.
   def plan_info(self) -> dict[str, Any] | None:
     try:
-      plan = self.call("GetPlanInfo", {}).get("planInfo")
+      answer = self.call("GetPlanInfo", {})
     except CursorError:
       return None
-    return plan if isinstance(plan, dict) else {}
+    plan = answer.get("planInfo")
+    plan = plan if isinstance(plan, dict) else {}
+    return {**plan, "isMerged": answer.get("isMerged") is True}
 
   def aggregations(self, start_millis: int, end_millis: int) -> list[Any]:
     payload = {"startDate": str(start_millis), "endDate": str(end_millis)}
@@ -446,7 +451,7 @@ def scan(api_base_url: str, auth_path: Path, limits_only: bool, state_db: Path |
     print(f"omarchy-agent-usage-cursor: {type(error).__name__}", file=sys.stderr)
     return failed("" if kept else "Cursor limits unavailable", "Cursor's usage check failed.")
 
-  tier = kept_tier if plan is None else str(plan.get("planName") or "")
+  tier = kept_tier if plan is None else x_subscription_label(str(plan.get("planName") or ""), plan.get("isMerged") is True)
   weekly = cache.data.get("weekly") is True if plan is None else weekly_included(plan)
   # The cache only backs later runs; failing to keep it never costs this
   # run's live answer.
