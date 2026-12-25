@@ -158,26 +158,36 @@ Item {
   // Nothing says when a program starts listening, so the kernel's own table is
   // read once a minute, in this process: only a listener that came or went
   // starts a look, which costs nothing while nothing changes. Those on ports
-  // the kernel hands out come and go with every browser and build, and no
-  // server anyone connects to by its port is there. A server that's
+  // the kernel hands out come and go with every browser and build, so one
+  // there counts once it has lasted from one reading to the next, as a
+  // container published on such a port does. A server that's
   // still loading its model holds its port long before it answers, so it's
   // looked for again, less and less often.
   property string listeners: "unread"
+  property var lastListeners: null
   property int discoverRetries: 0
 
-  function listenerKey(tables) {
+  function readListeners(tables) {
     var found = {}
     tables.join("\n").split("\n").forEach(function(row) {
       var fields = row.trim().split(/\s+/)
       if (fields[3] !== "0A") return
       var port = fields[1].split(":").pop()
-      if (parseInt(port, 16) < 32768) found[port + "/" + fields[9]] = true
+      found[port + "/" + fields[9]] = parseInt(port, 16)
     })
-    return Object.keys(found).sort().join(" ")
+    return found
+  }
+
+  // `before` is the reading before this one, or null for the first, which
+  // takes everything as it is.
+  function listenerKey(found, before) {
+    return Object.keys(found).filter(function(id) { return found[id] < 32768 || !before || id in before }).sort().join(" ")
   }
 
   function noteListeners() {
-    var key = listenerKey([tcpFile.text(), tcp6File.text()])
+    var found = readListeners([tcpFile.text(), tcp6File.text()])
+    var key = listenerKey(found, lastListeners)
+    lastListeners = found
     if (key === listeners) return
     listeners = key
     discoverRetry.stop()
