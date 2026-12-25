@@ -10,7 +10,8 @@
 # panel picks up any record that appears here.
 
 USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
-mkdir -p "$USAGE_DIR"
+DAYS_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/days"
+mkdir -p "$USAGE_DIR" "$DAYS_DIR"
 
 flags=()
 only=()
@@ -58,6 +59,17 @@ collect() {
   tmp=$(mktemp "$USAGE_DIR/.$agent.XXXXXX")
   printf '%s\n' "$record" >"$tmp"
   mv "$tmp" "$USAGE_DIR/$agent.json"
+
+  # A record holds only the days its source still reports, a week for some, so
+  # every day a refresh saw is kept in days/<agent> for omarchy year to count.
+  # An account's days (scope "account") include other computers, so they stay out.
+  local days="$DAYS_DIR/$agent" seen
+  seen=$({ [[ -f $days ]] && cat "$days"; jq -r 'select(.ready == true and .scope != "account") | (.activeDates // [])[]' <<<"$record"; } | sort -u)
+  if [[ -n $seen ]]; then
+    tmp=$(mktemp "$DAYS_DIR/.$agent.XXXXXX")
+    printf '%s\n' "$seen" >"$tmp"
+    mv "$tmp" "$days"
+  fi
 }
 
 # Accounts can be signed in to someone else since they were added; the

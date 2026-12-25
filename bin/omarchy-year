@@ -1,0 +1,695 @@
+#!/bin/bash
+
+# omarchy:summary=Draw your year in Omarchy as a card to keep or share
+# omarchy:args=[year] [--image|--save <file.png>]
+# omarchy:examples=omarchy year | omarchy year 2025 | omarchy year --image | omarchy year --save ~/year.png
+
+# Everything on the card is read from this machine, at the moment it is drawn:
+# the package log, the names Omarchy gave your screenshots and recordings, the
+# boots the journal remembers, and the days the agents panel counted. Nothing
+# is collected along the way or sent anywhere. The card is drawn in the current
+# theme, so the same year looks like yours whichever theme you keep.
+
+USAGE="Usage: omarchy-year [year] [--image|--save <file.png>]"
+
+# In a terminal the year is drawn in the theme's colors, in a window of its own
+# on the desktop (--terminal draws it in place); asked for an image, or run from
+# somewhere with no terminal to draw in, it becomes the card to share. --wait is
+# that window, which stays up until a key.
+YEAR=""
+SAVE=""
+MODE=""
+FORCE_HERE=""
+while (( $# > 0 )); do
+  case "$1" in
+  --save)
+    SAVE=${2:?$USAGE}
+    MODE=image
+    shift 2
+    ;;
+  --image) MODE=image; shift ;;
+  --terminal) MODE=terminal FORCE_HERE=1; shift ;;
+  --wait) MODE=wait; shift ;;
+  [0-9][0-9][0-9][0-9])
+    YEAR=$1
+    shift
+    ;;
+  *)
+    echo "$USAGE" >&2
+    exit 1
+    ;;
+  esac
+done
+YEAR=${YEAR:-$(date +%Y)}
+if [[ -z $MODE ]]; then
+  [[ -t 1 ]] && MODE=terminal || MODE=image
+fi
+
+# Asked for from a terminal on the desktop, the year opens in a floating window
+# of its own, the way an update does, sized to hold the whole of it, and the
+# terminal it was asked from is free again. --terminal draws it right here.
+if [[ $MODE == terminal && -z $FORCE_HERE && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  exec omarchy-launch-or-focus-tui --app-id=org.omarchy.year "$(realpath -- "$0")" "$YEAR" --wait
+fi
+
+PACMAN_LOG=${OMARCHY_YEAR_PACMAN_LOG:-/var/log/pacman.log}
+INSTALL_LOG=${OMARCHY_YEAR_INSTALL_LOG:-/var/log/omarchy-install.log}
+THEME_DIR=${OMARCHY_YEAR_THEME_DIR:-$HOME/.local/state/omarchy/current/theme}
+USAGE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage"
+AGENT_DAYS_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/days"
+
+[[ -f ~/.config/user-dirs.dirs ]] && source ~/.config/user-dirs.dirs
+SCREENSHOT_DIR=${OMASNAP_SCREENSHOT_DIR:-${OMARCHY_SCREENSHOT_DIR:-${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots}}
+VIDEO_DIR=${OMARCHY_SCREENRECORD_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}}
+OUTPUT=${SAVE:-${XDG_PICTURES_DIR:-$HOME/Pictures}/omarchy-$YEAR.png}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# ---- The year, one line per thing that happened on a day -------------------
+# Each source writes "YYYY-MM-DD kind" lines into one file, and every count on
+# the card, the heat map included, is read back from it.
+events="$work/events"
+: >"$events"
+
+if [[ -r $PACMAN_LOG ]]; then
+  # [2026-03-04T10:22:11+0330] [ALPM] upgraded foo (1 -> 2)
+  awk -v year="$YEAR" '
+    substr($1, 2, 4) != year { next }
+    { day = substr($1, 2, 10) }
+    $2 == "[PACMAN]" && /starting full system upgrade/ { print day, "update"; next }
+    $2 == "[ALPM]" && $3 == "upgraded" { print day, "upgraded"; next }
+    $2 == "[ALPM]" && $3 == "installed" { print day, "installed" }
+  ' "$PACMAN_LOG" >>"$events"
+fi
+
+# Omarchy names what it captures by the day it was taken, which survives a
+# copy or a sync that rewrites the file's own times.
+capture_days() {
+  local dir=$1 prefix=$2 kind=$3
+  [[ -d $dir ]] || return 0
+  find "$dir" -maxdepth 1 -type f -name "$prefix-$YEAR-[0-9][0-9]-[0-9][0-9]*" -printf '%f\n' 2>/dev/null |
+    sed -nE "s/^$prefix-($YEAR-[0-9]{2}-[0-9]{2}).*/\1 $kind/p" >>"$events"
+}
+capture_days "$SCREENSHOT_DIR" screenshot screenshot
+capture_days "$VIDEO_DIR" screenrecording recording
+capture_days "$VIDEO_DIR" timelapse recording
+
+# Boots the journal still holds, by the day each began. A boot that runs past
+# midnight names two days on its row, and only the first is when it began.
+journalctl --list-boots --no-pager -q 2>/dev/null |
+  awk -v year="$YEAR" 'match($0, /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
+    day = substr($0, RSTART, 10)
+    if (substr(day, 1, 4) == year) print day, "boot"
+  }' >>"$events"
+
+# Days an agent was used, and the agent used on the most of them. The agents
+# panel's record holds only the days its source still reports (a week, for
+# some), so the days every refresh saw are kept beside it, and the two together
+# tell the year. An account's days (scope "account") include other computers.
+agent_days="$work/agents"
+: >"$agent_days"
+declare -A agent_ids=()
+for file in "$USAGE_DIR"/*.json "$AGENT_DAYS_DIR"/*; do
+  [[ -f $file ]] || continue
+  id=${file##*/}
+  agent_ids[${id%.json}]=1
+done
+for id in "${!agent_ids[@]}"; do
+  record="$USAGE_DIR/$id.json"
+  name=""
+  [[ -f $record ]] && name=$(jq -r '.name // empty' "$record" 2>/dev/null)
+  {
+    [[ -f $record ]] && jq -r 'select(.ready == true and .scope != "account") | (.activeDates // [])[]' "$record" 2>/dev/null
+    [[ -f $AGENT_DAYS_DIR/$id ]] && cat "$AGENT_DAYS_DIR/$id"
+  } | awk -v year="$YEAR" -v name="${name:-$id}" 'substr($1, 1, 4) == year && !seen[$1]++ { print $1, name }'
+done >"$agent_days"
+top_agent=$(awk '{ $1 = ""; sub(/^ /, ""); count[$0]++ } END { for (name in count) print count[name] "\t" name }' "$agent_days" |
+  sort -rn | head -n 1 | cut -f 2)
+awk '{ print $1, "agent" }' "$agent_days" | sort -u >>"$events"
+
+count() { awk -v kind="$1" '$2 == kind' "$events" | wc -l; }
+count_days() { awk -v kind="$1" '$2 == kind { print $1 }' "$events" | sort -u | wc -l; }
+
+active_days=$(awk '{ print $1 }' "$events" | sort -u | wc -l)
+updates=$(count_days update)
+upgraded=$(count upgraded)
+installed=$(count installed)
+screenshots=$(count screenshot)
+recordings=$(count recording)
+agent_day_count=$(count_days agent)
+
+# The most days in a row with something on them.
+streak=$(awk '{ print $1 }' "$events" | sort -u | date -f - +%s 2>/dev/null |
+  awk '{ day = int($1 / 86400 + 0.5); run = (day == last + 1) ? run + 1 : 1; if (run > best) best = run; last = day } END { print best + 0 }')
+
+# When this machine became an Omarchy machine: the install log's birth, or the
+# oldest line pacman wrote when the filesystem keeps no birth times.
+since=""
+if [[ -e $INSTALL_LOG ]]; then
+  # Whichever is older, since a filesystem without birth times answers 0 and
+  # one that kept the log through a restore was born after it was written.
+  born=$(stat -c '%W %Y' "$INSTALL_LOG" 2>/dev/null | awk '{ print ($1 > 0 && $1 < $2) ? $1 : $2 }')
+  [[ $born =~ ^[0-9]+$ ]] && since=$(date -d "@$born" +%F)
+fi
+if [[ -z $since && -r $PACMAN_LOG ]]; then
+  since=$(head -n 1 "$PACMAN_LOG" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n 1)
+fi
+
+# ---- Drawing ---------------------------------------------------------------
+color() { omarchy-theme-color --file "$THEME_DIR/colors.toml" "$1" "$2" 2>/dev/null || echo "$2"; }
+BG=$(color background "#121212")
+FG=$(color foreground "#bebebe")
+BRIGHT=$(color bright_foreground "$FG")
+DIM=$(color light_foreground "#8a8a8d")
+ACCENT=$(color accent "#e68e0d")
+SURFACE=$(color lighter_background "#1e1e1e")
+MUTED=$(color muted "#333333")
+SWATCHES=()
+for key in red orange yellow green cyan blue magenta accent; do
+  SWATCHES+=("$(color "$key" "$ACCENT")")
+done
+
+# The login screen's logo: its accent shaded into five bands, light at the top
+# to dark at the bottom (omarchy-theme-logo-colors, default/splash/ui/Logo.qml).
+# The wordmark and the mark take the splash accent the login screen draws them
+# in; the heat map, the big number and the tiles take the same bands from the
+# theme's own accent, so the card and the login screen read as one family.
+bands_from() {
+  local -a rows
+  mapfile -t rows < <(omarchy-theme-logo-colors "$1" 2>/dev/null)
+  if (( ${#rows[@]} == 15 )); then
+    printf '%s\n' "${rows[0]}" "${rows[4]}" "${rows[6]}" "${rows[9]}" "${rows[11]}"
+  else
+    printf '%s\n' "$1" "$1" "$1" "$1" "$1"
+  fi
+}
+mapfile -t LOGO_BANDS < <(bands_from "$(color splash_accent "$ACCENT")")
+mapfile -t BANDS < <(bands_from "$ACCENT")
+
+# On a light background the darkest bands carry the busiest days, and the
+# lightest ones would vanish into it.
+DARK=true
+bg_hex=${BG#\#}
+(( (16#${bg_hex:0:2} * 299 + 16#${bg_hex:2:2} * 587 + 16#${bg_hex:4:2} * 114) / 1000 > 140 )) 2>/dev/null && DARK=false
+if [[ $DARK == true ]]; then
+  HEAT=("${BANDS[3]}" "${BANDS[2]}" "${BANDS[1]}" "${BANDS[0]}")
+else
+  HEAT=("${BANDS[1]}" "${BANDS[2]}" "${BANDS[3]}" "${BANDS[4]}")
+fi
+
+# The 15x15 mark from the shutdown screen (omarchy-theme-set-splash-icon), and
+# which band each of its rows takes.
+MARK=(
+  "###############" "#......#......#" "#.######...##.#" "#.#.........#.#" "#.#.........#.#"
+  "#.#.........#.#" "#.#.........#.#" "###.........#.#" "#.#.........#.#" "#.#.........#.#"
+  "#.#.........#.#" "#.#.........#.#" "#.###########.#" "#......#......#" "########.######"
+)
+MARK_BAND=(0 0 0 0 1 1 2 2 2 3 3 4 4 4 4)
+
+USERNAME=${USER:-$(id -un 2>/dev/null)}
+
+theme_name=$(omarchy-theme-current 2>/dev/null)
+version=$(omarchy-version 2>/dev/null)
+
+FONT=${OMARCHY_YEAR_FONT:-$(fc-match -f '%{family[0]}' monospace 2>/dev/null)}
+FONT=${FONT:-monospace}
+
+LC_TIME_FORMAT=$(omarchy-language locale 2>/dev/null)
+
+esc() {
+  local text=$1
+  text=${text//&/&amp;}
+  text=${text//</&lt;}
+  text=${text//>/&gt;}
+  printf '%s' "$text"
+}
+# In the language's own digits.
+number() { omarchy-i18n --number "$1"; }
+
+since_text=""
+if [[ -n $since ]]; then
+  since_text=$(omarchy-i18n year.since "$(LC_TIME=${LC_TIME_FORMAT:-C} date -d "$since" +'%-d %B %Y' 2>/dev/null || echo "$since")")
+fi
+
+busiest_month_name=""
+if (( active_days > 0 )); then
+  busiest_month=$(awk '{ print substr($1, 6, 2) }' "$events" | sort | uniq -c | sort -rn | awk 'NR == 1 { print $2 }')
+  busiest_month_name=$(LC_TIME=${LC_TIME_FORMAT:-C} date -d "$YEAR-$busiest_month-01" +%B)
+fi
+
+title_text=$(omarchy-i18n year.titleFor "$USERNAME")
+
+agent_text=""
+[[ -n $top_agent ]] && agent_text=$(omarchy-i18n year.mostly "$top_agent")
+
+# ---- In the terminal ---------------------------------------------------------
+# The same year, drawn in the terminal's own cells and the theme's colors: the
+# logo with the year beside it, the days as big digits, a square for every day,
+# and the counts. The picture is one key or one flag away for when it is going
+# somewhere else.
+if [[ $MODE == terminal || $MODE == wait ]]; then
+  export LC_ALL=C.UTF-8
+
+  if [[ -n ${NO_COLOR:-} ]]; then
+    ink() { :; }
+    bold="" reset=""
+  else
+    # A theme color as the escape that paints it, mixed into another by a
+    # fraction when one is given, which is how the heat map gets its shades.
+    ink() {
+      local a=${1#\#} b=${3:-$1} pct
+      b=${b#\#}
+      pct=$(awk -v m="${2:-1}" 'BEGIN { printf "%d", m * 100 + 0.5 }')
+      printf '\e[38;2;%d;%d;%dm' \
+        $(( (16#${a:0:2} * pct + 16#${b:0:2} * (100 - pct)) / 100 )) \
+        $(( (16#${a:2:2} * pct + 16#${b:2:2} * (100 - pct)) / 100 )) \
+        $(( (16#${a:4:2} * pct + 16#${b:4:2} * (100 - pct)) / 100 ))
+    }
+    bold=$'\e[1m' reset=$'\e[0m'
+  fi
+
+  C_ACCENT=$(ink "$ACCENT") C_BRIGHT=$(ink "$BRIGHT") C_FG=$(ink "$FG") C_DIM=$(ink "$DIM") C_MUTED=$(ink "$MUTED")
+
+  # Two cells a week when the terminal has room for them, so the days stand
+  # apart as squares; one when it doesn't. The logo stays out of a window too
+  # short to hold it.
+  term_cols=${COLUMNS:-$(tput cols 2>/dev/null || echo 120)}
+  term_rows=${LINES:-$(tput lines 2>/dev/null || echo 50)}
+  (( term_cols >= 115 )) && STEP=2 || STEP=1
+  WIDTH=$(( STEP == 2 ? 111 : 81 ))
+  SHOW_LOGO=true
+  (( term_rows < 37 )) && SHOW_LOGO=false
+
+  pad() { (( $1 > 0 )) && printf '%*s' "$1" ""; }
+  cols() { printf '%s' "$1" | wc -m; }
+  # A line with its text at the left and the rest at the right of the card.
+  spread() {
+    printf '  %s%s%s%s\n' "$1" "$(pad $(( WIDTH - $3 - $4 )))" "$2" "$reset"
+  }
+
+  # Numbers three cells tall, each stroke two cells wide.
+  big_rows() {
+    local digits=$1 row line i d
+    local -a font=(
+      "█▀█ █ █ ▀▀▀" "▀█   █  ▀▀▀" "▀▀█ █▀▀ ▀▀▀" "▀▀█  ▀█ ▀▀▀" "█ █ ▀▀█   ▀"
+      "█▀▀ ▀▀█ ▀▀▀" "█▀▀ █▀█ ▀▀▀" "▀▀█   █   ▀" "█▀█ █▀█ ▀▀▀" "█▀█ ▀▀█ ▀▀▀"
+    )
+    for row in 0 1 2; do
+      line=""
+      for (( i = 0; i < ${#digits}; i++ )); do
+        d=${digits:i:1}
+        [[ $d == [0-9] ]] || continue
+        line+="$(sed 's/./&&/g' <<<"${font[d]:row*4:3}") "
+      done
+      printf '%s\n' "${line% }"
+    done
+  }
+
+  spaced() { sed 's/./& /g; s/ $//' <<<"$1"; }
+
+  # A line of logo.txt in the login screen's bands. Each text row holds two of
+  # the logo's 19 pixel rows in half blocks, one blank half row above them, so
+  # a full block that spans two bands is drawn as its top half over its bottom.
+  LOGO_BAND_FOR_PIXEL_ROW=(0 0 0 0 0 1 1 2 2 2 2 3 3 3 4 4 4 4 4)
+  band_rgb() {
+    local row=$1 hex
+    (( row < 0 )) && row=0
+    (( row > 18 )) && row=18
+    hex=${LOGO_BANDS[LOGO_BAND_FOR_PIXEL_ROW[row]]#\#}
+    printf '%d;%d;%d' "0x${hex:0:2}" "0x${hex:2:2}" "0x${hex:4:2}"
+  }
+  banded_logo_line() {
+    local n=$1 line=$2 top bottom out="" i ch
+    if [[ -n ${NO_COLOR:-} ]]; then
+      printf '%s' "$line"
+      return
+    fi
+    top=$(band_rgb $(( n * 2 - 1 ))) bottom=$(band_rgb $(( n * 2 )))
+    for (( i = 0; i < ${#line}; i++ )); do
+      ch=${line:i:1}
+      case $ch in
+      "▀") out+=$'\e'"[38;2;${top}m▀" ;;
+      "▄") out+=$'\e'"[38;2;${bottom}m▄" ;;
+      "█")
+        if [[ $top == "$bottom" ]]; then
+          out+=$'\e'"[38;2;${top}m█"
+        else
+          out+=$'\e'"[38;2;${top};48;2;${bottom}m▀"$'\e'"[49m"
+        fi
+        ;;
+      *) out+=$ch ;;
+      esac
+    done
+    printf '%s' "$out"
+  }
+
+  out=$(
+    echo
+    title=${title_text^^}
+    if [[ $SHOW_LOGO == true ]]; then
+      title=$(spaced "$title")
+      # Beside the logo when there is room for the year in big digits, and on
+      # the title line when there isn't.
+      if (( STEP == 2 )); then
+        printf '  %s%s%s\n\n' "$C_DIM" "$title" "$reset"
+      else
+        spread "$C_DIM$title" "$bold$C_BRIGHT$(spaced "$YEAR")" "$(cols "$title")" "$(cols "$(spaced "$YEAR")")"
+        echo
+      fi
+      mapfile -t logo <"$OMARCHY_PATH/logo.txt"
+      mapfile -t year_big < <(big_rows "$YEAR")
+      year_w=$(cols "${year_big[0]}")
+      for i in "${!logo[@]}"; do
+        line="$(banded_logo_line "$i" "${logo[i]}")$reset"
+        if (( STEP == 2 && i >= 4 && i <= 6 )); then
+          line+="$(pad $(( WIDTH - $(cols "${logo[i]}") - year_w )))$bold$C_BRIGHT${year_big[i - 4]}$reset"
+        fi
+        printf '  %s\n' "$line"
+      done
+    else
+      printf '  %s%s %s%s %s%s\n' "$C_DIM" "$title" "$bold$C_ACCENT" "OMARCHY" "$C_BRIGHT" "$YEAR$reset"
+    fi
+    echo
+
+    # Active days, big, with what they mean beside them.
+    mapfile -t hero < <(big_rows "$active_days")
+    side=(
+      "$bold$C_BRIGHT$(omarchy-i18n --count "$active_days" year.activeDays)"
+      "$C_DIM$since_text"
+      "$C_FG$(omarchy-i18n --count "$streak" year.longestStreak "$(number "$streak")")"
+    )
+    if [[ $DARK == true ]]; then
+      hero_ink=("$(ink "${BANDS[0]}")" "$(ink "${BANDS[1]}")" "$(ink "${BANDS[2]}")")
+    else
+      hero_ink=("$(ink "${BANDS[2]}")" "$(ink "${BANDS[3]}")" "$(ink "${BANDS[4]}")")
+    fi
+    for i in 0 1 2; do
+      printf '  %s%s%s   %s%s\n' "$bold${hero_ink[i]}" "${hero[i]}" "$reset" "${side[i]}" "$reset"
+    done
+    echo
+
+    # A column a week, Monday at the top, as on the card.
+    days=$(date -d "$YEAR-12-31" +%j)
+    first=$(date -d "$YEAR-01-01" +%u)
+    today=$(date +%F)
+    awk '{ print $1 }' "$events" | sort | uniq -c | awk '{ print $2, $1 }' >"$work/weights"
+    echo "0000-00-00 0" >>"$work/weights"
+    cuts=$(awk '$2 > 0 { print $2 }' "$work/weights" | sort -n |
+      awk '{ v[NR] = $1 } END { for (q = 1; q <= 3; q++) printf "%s ", NR ? v[int((NR * q + 3) / 4)] : 0; print NR ? v[NR] : 0 }')
+    months=$(for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
+      LC_TIME=${LC_TIME_FORMAT:-C} date -d "2000-$m-01" +%b
+    done | paste -sd '|')
+    shade=("$(ink "$MUTED" 0.8 "$BG")" "$(ink "${HEAT[0]}")" "$(ink "${HEAT[1]}")" "$(ink "${HEAT[2]}")" "$(ink "${HEAT[3]}")" "$(ink "$MUTED" 0.35 "$BG")")
+    for ((i = 0; i < 10#$days; i++)); do echo "$YEAR-01-01 +$i days"; done | date -f - +%F |
+      awk -v first="$first" -v cuts="$cuts" -v months="$months" -v today="$today" -v step="$STEP" \
+        -v shades="$(IFS='|'; echo "${shade[*]}")" -v dim="$C_DIM" -v reset="$reset" '
+        NR == FNR { weight[$1] = $2; next }
+        FNR == 1 { split(cuts, cut, " "); split(months, month, "|"); split(shades, shade, "|") }
+        {
+          slot = FNR - 1 + first - 1
+          col = int(slot / 7); row = slot % 7
+          w = weight[$1] + 0
+          if ($1 > today) s = 6
+          else if (w == 0) s = 1
+          else if (w >= cut[4] || w > cut[3]) s = 5
+          else if (w > cut[2]) s = 4
+          else if (w > cut[1]) s = 3
+          else s = 2
+          cell[row, col] = shade[s] "■"
+          if (col > last) last = col
+          if (substr($1, 9, 2) == "01") label[col + (row ? 1 : 0)] = month[substr($1, 6, 2) + 0]
+        }
+        END {
+          line = ""; at = 0
+          for (c = 0; c <= last; c++) {
+            if (!(c in label) || c * step < at) continue
+            line = line sprintf("%" (c * step - at) "s", "") substr(label[c], 1, 3)
+            at = c * step + length(substr(label[c], 1, 3))
+          }
+          print "  " dim line reset
+          gap = step == 2 ? " " : ""
+          for (r = 0; r < 7; r++) {
+            line = ""
+            for (c = 0; c <= last; c++) line = line ((r, c) in cell ? cell[r, c] : " ") gap
+            print "  " line reset
+          }
+        }' "$work/weights" -
+
+    echo
+    # Under it, the month the year was busiest and how to read the shades.
+    busiest=""
+    [[ -n $busiest_month_name ]] && busiest="$(omarchy-i18n year.busiest) $busiest_month_name"
+    less=$(omarchy-i18n year.less) more=$(omarchy-i18n year.more)
+    legend="$C_DIM$less "
+    for i in 0 1 2 3 4; do legend+="${shade[i]}■ "; done
+    legend+="$C_DIM$more"
+    spread "$C_DIM${busiest:+$(omarchy-i18n year.busiest) $bold$C_BRIGHT$busiest_month_name}" "$legend" \
+      "$(cols "$busiest")" $(( $(cols "$less$more") + 12 ))
+    echo
+
+    # The counts, three to a row, each with its glyph from the card.
+    tiles() {
+      local -a top=() bottom=()
+      local glyph value text sub w=$(( WIDTH / 3 + 1 )) plain
+      while (( $# )); do
+        glyph=$1 value=$2 text=$3 sub=$4
+        shift 4
+        top+=("$C_ACCENT$glyph  $bold$C_BRIGHT$value$reset$(pad $(( w - 3 - $(cols "$value") )))")
+        plain="   $text"
+        if [[ -n $sub ]] && (( $(cols "$plain · $sub") <= w - 1 )); then
+          bottom+=("   $C_FG$text$C_DIM · $sub$reset$(pad $(( w - $(cols "$plain · $sub") )))")
+        else
+          bottom+=("   $C_FG$text$reset$(pad $(( w - $(cols "$plain") )))")
+        fi
+      done
+      printf '  %s\n' "$(IFS=; echo "${top[*]}")" "$(IFS=; echo "${bottom[*]}")"
+    }
+    tiles $'\Uf0453' "$(number "$updates")" "$(omarchy-i18n --count "$updates" year.updates)" "" \
+      $'\Uf03d7' "$(number "$upgraded")" "$(omarchy-i18n --count "$upgraded" year.upgraded)" "" \
+      $'\Uf0415' "$(number "$installed")" "$(omarchy-i18n --count "$installed" year.installed)" ""
+    echo
+    tiles $'\Uf0e51' "$(number "$screenshots")" "$(omarchy-i18n --count "$screenshots" year.screenshots)" "" \
+      $'\Uf044b' "$(number "$recordings")" "$(omarchy-i18n --count "$recordings" year.recordings)" "" \
+      $'\Uf06a9' "$(number "$agent_day_count")" "$(omarchy-i18n --count "$agent_day_count" year.agentDays)" "$top_agent"
+    echo
+
+    # The theme it was drawn in, with its palette.
+    swatch_line=""
+    for color in "${SWATCHES[@]}"; do swatch_line+="$(ink "$color")██ "; done
+    drawn="$(omarchy-i18n year.theme) "
+    spread "$C_DIM$drawn$bold$C_BRIGHT$theme_name" "${swatch_line% }" "$(cols "$drawn$theme_name")" $(( ${#SWATCHES[@]} * 3 - 1 ))
+    printf '  %s%s%s\n' "$C_MUTED" "$(printf '─%.0s' $(seq "$WIDTH"))" "$reset"
+
+    if [[ $MODE == wait ]]; then
+      hint="s  $(omarchy-i18n year.shareHint)    ⏎  $(omarchy-i18n year.closeHint)"
+    else
+      hint="omarchy year --image  $(omarchy-i18n year.shareHint)"
+    fi
+    site="omarchy.org${version:+ · $version}"
+    spread "$C_DIM$hint" "$C_DIM$site" "$(cols "$hint")" "$(cols "$site")"
+  )
+
+  if [[ $MODE == wait ]]; then
+    printf '\e[?25l'
+    clear
+  fi
+  printf '%s\n' "$out"
+
+  if [[ $MODE == wait ]]; then
+    read -rsn 1 key
+    if [[ $key == [sS] ]]; then
+      # Draw the card while the window waits, and say where it went, so the
+      # window doesn't vanish before there is anything to see.
+      printf '\n  %s%s%s' "$C_DIM" "$(omarchy-i18n year.drawing)" "$reset"
+      if card=$("$0" "$YEAR" --image 2>/dev/null | tail -n 1) && [[ -s $card ]]; then
+        printf '\r\e[K  %s✓%s %s%s\n' "$C_ACCENT" "$C_BRIGHT" "$(omarchy-i18n year.saved "${card/#$HOME/\~}")" "$reset"
+      else
+        printf '\r\e[K  %s%s%s\n' "$C_ACCENT" "$(omarchy-i18n year.failed)" "$reset"
+      fi
+      printf '  %s⏎  %s%s' "$C_DIM" "$(omarchy-i18n year.closeHint)" "$reset"
+      read -rsn 1 _
+    fi
+    printf '\e[?25h'
+  fi
+  exit 0
+fi
+
+W=1080
+H=1350
+M=72
+
+# The heat map: a column a week, Monday at the top, each day as bright as how
+# much happened on it compared with the other busy days of the year.
+heatmap() {
+  local x0=$1 y0=$2 pitch=$3 cell=$4 days first today cuts months
+  days=$(date -d "$YEAR-12-31" +%j)
+  first=$(date -d "$YEAR-01-01" +%u)
+  today=$(date +%F)
+  awk '{ print $1 }' "$events" | sort | uniq -c | awk '{ print $2, $1 }' >"$work/weights"
+  # A first line, so the map below still reads an empty year's weights as a file.
+  echo "0000-00-00 0" >>"$work/weights"
+  # Quartiles of the busy days set the shades, so one huge update day doesn't
+  # leave the rest of the year in the dimmest one; the busiest day gets the
+  # brightest whatever the quartiles say.
+  cuts=$(awk '$2 > 0 { print $2 }' "$work/weights" | sort -n |
+    awk '{ v[NR] = $1 } END { for (q = 1; q <= 3; q++) printf "%s ", NR ? v[int((NR * q + 3) / 4)] : 0; print NR ? v[NR] : 0 }')
+  months=$(for m in 01 02 03 04 05 06 07 08 09 10 11 12; do
+    LC_TIME=${LC_TIME_FORMAT:-C} date -d "2000-$m-01" +%b
+  done | paste -sd '|')
+
+  for ((i = 0; i < 10#$days; i++)); do echo "$YEAR-01-01 +$i days"; done | date -f - +%F |
+    awk -v x0="$x0" -v y0="$y0" -v pitch="$pitch" -v cell="$cell" -v first="$first" -v cuts="$cuts" \
+      -v empty="$SURFACE" -v heat="$(IFS='|'; echo "${HEAT[*]}")" -v dim="$DIM" -v font="$FONT" -v months="$months" -v today="$today" '
+      NR == FNR { weight[$1] = $2; next }
+      FNR == 1 { split(cuts, cut, " "); split(months, month, "|"); split(heat, shade, "|") }
+      {
+        slot = FNR - 1 + first - 1
+        col = int(slot / 7); row = slot % 7
+        x = x0 + col * pitch; y = y0 + row * pitch
+        w = weight[$1] + 0
+        op = 1
+        if ($1 > today) { fill = empty; op = 0.35 }
+        else if (w == 0) fill = empty
+        else if (w >= cut[4] || w > cut[3]) fill = shade[4]
+        else if (w > cut[2]) fill = shade[3]
+        else if (w > cut[1]) fill = shade[2]
+        else fill = shade[1]
+        printf "<rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"2\" fill=\"%s\" fill-opacity=\"%s\"/>\n", x, y, cell, cell, fill, op
+        if (substr($1, 9, 2) == "01")
+          printf "<text x=\"%.1f\" y=\"%.1f\" font-family=\"%s\" font-size=\"15\" fill=\"%s\">%s</text>\n", x0 + (col + (row ? 1 : 0)) * pitch, y0 - 12, font, dim, month[substr($1, 6, 2) + 0]
+      }' "$work/weights" -
+}
+
+tile() {
+  local x=$1 y=$2 glyph=$3 value=$4 label=$5 sub=${6:-}
+  local tw=296 th=150
+  cat <<SVG
+<rect x="$x" y="$y" width="$tw" height="$th" fill="$SURFACE" fill-opacity="0.55" stroke="$MUTED" stroke-width="2"/>
+<rect x="$x" y="$y" width="6" height="$th" fill="url(#bands)"/>
+<text x="$((x + tw - 26))" y="$((y + 46))" text-anchor="end" font-family="$FONT" font-size="28" fill="$ACCENT">$glyph</text>
+<text x="$((x + 24))" y="$((y + 78))" font-family="$FONT" font-size="56" font-weight="800" fill="$BRIGHT">$value</text>
+<text x="$((x + 24))" y="$((y + 112))" font-family="$FONT" font-size="20" fill="$FG">$label</text>
+SVG
+  [[ -n $sub ]] && printf '<text x="%d" y="%d" font-family="%s" font-size="17" fill="%s">%s</text>\n' "$((x + 24))" "$((y + 136))" "$FONT" "$DIM" "$sub"
+}
+
+# The wordmark as the login screen draws it: logo.svg cut into the five bands
+# of its 19-row pixel grid, rows 0-4, 5-6, 7-10, 11-13 and 14-18.
+wordmark_svg() {
+  local x=$1 y=$2 scale=$3 i
+  local -a edges=(0 5 7 11 14 19)
+  printf '<clipPath id="wordmark">%s</clipPath>\n' \
+    "$(sed -E 's/<svg[^>]*>//g; s/<\/svg>//g; s/<g[^>]*>//g; s/<\/g>//g' "$OMARCHY_PATH/logo.svg")"
+  printf '<g transform="translate(%s %s) scale(%s)"><g clip-path="url(#wordmark)">' "$x" "$y" "$scale"
+  for i in 0 1 2 3 4; do
+    printf '<rect x="0" y="%d" width="1215" height="%d" fill="%s"/>' \
+      $(( edges[i] * 15 )) $(( (edges[i + 1] - edges[i]) * 15 )) "${LOGO_BANDS[i]}"
+  done
+  printf '</g></g>\n'
+}
+
+# The mark, a square of 15 pixels a side, each row in its band.
+mark_svg() {
+  local x=$1 y=$2 px=$3 row col line
+  for (( row = 0; row < 15; row++ )); do
+    line=${MARK[row]}
+    for (( col = 0; col < 15; col++ )); do
+      [[ ${line:col:1} == "#" ]] &&
+        printf '<rect x="%d" y="%d" width="%d" height="%d" fill="%s"/>' \
+          $(( x + col * px )) $(( y + row * px )) "$px" "$px" "${LOGO_BANDS[MARK_BAND[row]]}"
+    done
+  done
+  echo
+}
+
+# The bands as hard stops down a gradient, for the big number and the tiles.
+band_stops() {
+  local -a edges=(0 5 7 11 14 19) order=(0 1 2 3 4)
+  [[ $DARK == true ]] || order=(1 2 3 4 4)
+  local i
+  for i in 0 1 2 3 4; do
+    printf '<stop offset="%s" stop-color="%s"/><stop offset="%s" stop-color="%s"/>' \
+      "$(awk -v e="${edges[i]}" 'BEGIN { printf "%.3f", e / 19 }')" "${BANDS[order[i]]}" \
+      "$(awk -v e="${edges[i + 1]}" 'BEGIN { printf "%.3f", e / 19 }')" "${BANDS[order[i]]}"
+  done
+}
+
+swatches() {
+  local x=$1 y=$2 i=0 color
+  for color in "${SWATCHES[@]}"; do
+    printf '<rect x="%d" y="%d" width="34" height="34" fill="%s"/>\n' "$((x + i * 42))" "$y" "$color"
+    ((i++))
+  done
+}
+
+svg="$work/year.svg"
+{
+  cat <<SVG
+<svg xmlns="http://www.w3.org/2000/svg" width="$W" height="$H" viewBox="0 0 $W $H">
+<defs>
+  <radialGradient id="glow" cx="0.92" cy="0.04" r="0.75">
+    <stop offset="0" stop-color="$ACCENT" stop-opacity="0.30"/>
+    <stop offset="0.55" stop-color="$ACCENT" stop-opacity="0.05"/>
+    <stop offset="1" stop-color="$ACCENT" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="bands" x1="0" y1="0" x2="0" y2="1">$(band_stops)</linearGradient>
+  <linearGradient id="hero" gradientUnits="userSpaceOnUse" x1="0" y1="322" x2="0" y2="432">$(band_stops)</linearGradient>
+  <pattern id="pixels" width="15" height="15" patternUnits="userSpaceOnUse">
+    <rect width="3" height="3" fill="$FG" fill-opacity="0.05"/>
+  </pattern>
+</defs>
+<rect width="$W" height="$H" fill="$BG"/>
+<rect width="$W" height="$H" fill="url(#pixels)"/>
+<rect width="$W" height="$H" fill="url(#glow)"/>
+<rect x="18" y="18" width="$((W - 36))" height="$((H - 36))" fill="none" stroke="$MUTED" stroke-width="2"/>
+$(mark_svg "$M" 84 3)
+<text x="$((M + 64))" y="112" font-family="$FONT" font-size="22" letter-spacing="6" fill="$DIM">$(esc "${title_text^^}")</text>
+$(wordmark_svg "$M" 136 0.46)
+<text x="$((W - M))" y="258" text-anchor="end" font-family="$FONT" font-size="116" font-weight="800" fill="$BRIGHT">$YEAR</text>
+<text x="$M" y="432" font-family="$FONT" font-size="150" font-weight="800" fill="url(#hero)">$(number "$active_days")</text>
+<text x="$M" y="480" font-family="$FONT" font-size="30" fill="$FG">$(esc "$(omarchy-i18n --count "$active_days" year.activeDays)")</text>
+<text x="$((W - M))" y="432" text-anchor="end" font-family="$FONT" font-size="72" font-weight="800" fill="$BRIGHT">$(number "$streak")</text>
+<text x="$((W - M))" y="480" text-anchor="end" font-family="$FONT" font-size="22" fill="$FG">$(esc "$(omarchy-i18n year.streak)")</text>
+SVG
+  [[ -n $since_text ]] && printf '<text x="%d" y="%d" font-family="%s" font-size="20" fill="%s">%s</text>\n' "$M" 516 "$FONT" "$DIM" "$(esc "$since_text")"
+  heatmap "$M" 588 17.66 13.6
+  tile "$M" 760 $'\Uf0453' "$(number "$updates")" "$(esc "$(omarchy-i18n --count "$updates" year.updates)")"
+  tile 392 760 $'\Uf03d7' "$(number "$upgraded")" "$(esc "$(omarchy-i18n --count "$upgraded" year.upgraded)")"
+  tile 712 760 $'\Uf0415' "$(number "$installed")" "$(esc "$(omarchy-i18n --count "$installed" year.installed)")"
+  tile "$M" 934 $'\Uf0e51' "$(number "$screenshots")" "$(esc "$(omarchy-i18n --count "$screenshots" year.screenshots)")"
+  tile 392 934 $'\Uf044b' "$(number "$recordings")" "$(esc "$(omarchy-i18n --count "$recordings" year.recordings)")"
+  tile 712 934 $'\Uf06a9' "$(number "$agent_day_count")" "$(esc "$(omarchy-i18n --count "$agent_day_count" year.agentDays)")" "$(esc "$agent_text")"
+  cat <<SVG
+<text x="$M" y="1150" font-family="$FONT" font-size="20" fill="$DIM">$(esc "$(omarchy-i18n year.theme)")</text>
+<text x="$M" y="1188" font-family="$FONT" font-size="30" font-weight="700" fill="$BRIGHT">$(esc "$theme_name")</text>
+SVG
+  swatches 672 1160
+  cat <<SVG
+<line x1="$M" y1="1238" x2="$((W - M))" y2="1238" stroke="$MUTED" stroke-width="2"/>
+<text x="$M" y="1282" font-family="$FONT" font-size="20" fill="$FG">${busiest_month_name:+$(esc "$(omarchy-i18n year.busiestMonth "$busiest_month_name")")}</text>
+<text x="$((W - M))" y="1282" text-anchor="end" font-family="$FONT" font-size="20" fill="$DIM">omarchy.org · $(esc "$version")</text>
+</svg>
+SVG
+} >"$svg"
+
+mkdir -p "$(dirname "$OUTPUT")"
+if omarchy-cmd-present rsvg-convert; then
+  rsvg-convert -z 2 "$svg" -o "$OUTPUT" || exit 1
+else
+  magick -density 192 "$svg" "$OUTPUT" || exit 1
+fi
+
+if [[ -n $SAVE ]]; then
+  echo "$OUTPUT"
+  exit 0
+fi
+
+# The clipboard is served by wl-copy, which has to outlive the window the card
+# was asked for from.
+setsid -f wl-copy --type image/png <"$OUTPUT" >/dev/null 2>&1
+omarchy-notification-send "$(omarchy-i18n year.ready "$YEAR")" "$(omarchy-i18n year.readyBody)" \
+  -t 10000 --image "$OUTPUT" \
+  --action "$(omarchy-i18n year.open)" omaview open --with "$OUTPUT"
+setsid -f omaview open "$OUTPUT" </dev/null >/dev/null 2>&1
+echo "$OUTPUT"
