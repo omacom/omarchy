@@ -871,7 +871,7 @@ grep -q "^run codex" "$test_tmp/lazy-log" && fail "a cancelled install never sta
 : >"$test_tmp/lazy-log"
 OMARCHY_TEST_LOGIN_UUID=u-lazy OMARCHY_TEST_LOGIN_EMAIL=lazy@example.com add_lazy Lazy >"$test_tmp/lazy-output" 2>&1 ||
   fail "adding an account installs its CLI first" "$(cat "$test_tmp/lazy-output")"
-[[ $(grep '^@@omarchy \(status\|install\)' "$test_tmp/lazy-output" | head -2) == $'@@omarchy install Installing the Codex CLI…\n@@omarchy status Sign in as the account you\'re adding in the private window that opens.' ]] ||
+[[ $(grep '^@@omarchy \(status\|install\)' "$test_tmp/lazy-output" | head -2) == "@@omarchy install $(omarchy-i18n agents.installingCli Codex)"$'\n'"@@omarchy status $(omarchy-i18n agents.signInPrivate)" ]] ||
   fail "a CLI install is reported before the sign-in" "$(cat "$test_tmp/lazy-output")"
 # Through the packaged helper when it's installed, pacman itself until then.
 [[ $(cat "$test_tmp/lazy-log") == @($'pkexec /usr/bin/omarchy-pkg-add-curated openai-codex\nrun codex login'|$'pkexec /usr/bin/pacman -S --noconfirm --needed -- openai-codex\nrun codex login') ]] ||

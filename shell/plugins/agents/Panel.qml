@@ -1073,8 +1073,9 @@ Panel {
   }
 
   function cancelAdd() {
-    // The More list steps back to the add screen it came from.
-    if (addStage === "more") {
+    // The More list steps back to the add screen it came from, unless
+    // something picked there is already starting.
+    if (addStage === "more" && !addProcess.running) {
       addStage = "pick"
       return
     }
@@ -2190,7 +2191,7 @@ Panel {
       onActivateRequested: root.activateSelection()
       onCloseRequested: {
         if (root.dragIndex >= 0) root.settleProviderDrag(true)
-        else if (root.addStage !== "") root.cancelAdd()
+        else if (root.addStage !== "" || addProcess.running) root.cancelAdd()
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }

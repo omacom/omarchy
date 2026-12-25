@@ -478,6 +478,15 @@ for (const [provider, opened, reopens] of [['claude', true, false], ['codex', tr
   assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addSigningIn], [reopens, 'running', true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
 }
 
+// Backing out right after a pick, before anything shows, still cancels it.
+for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
+  const signals = []
+  const state = { addStage: stage, addProvider: running ? 'deepseek' : '', addReauth: false, addCheckingCode: false,
+    addProcess: { running, signal: s => signals.push(s) }, root: { focusKeys() {} } }
+  new Function('with (this) { ' + fn('cancelAdd') + '\nreturn cancelAdd }').call(state)()
+  assertDeepEqual([state.addStage, state.addProvider, signals], [after, '', running ? [15] : []], 'backing out of "' + stage + '"' + (running ? ' cancels a setup that is starting' : ' steps back to the picker'))
+}
+
 // On a blank-slate machine, starting a local model download keeps AddView up
 // and must not also render a duplicate ProviderSection underneath it. Already-
 // installed models stay on the index across loading, stopping, failure, and
