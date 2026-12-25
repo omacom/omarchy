@@ -286,9 +286,10 @@ def main() -> int:
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
         opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
+        ready = tr("install.readyApps", name) if search else tr("install.ready", name)
         if search:
             opener = ["--exec", "omarchy-shell", "omarchy.dock", "searchApps", search]
-        toast.show("-g", GLYPH_DONE, *picture, tr("install.ready", name), "--body-text", body, *opener)
+        toast.show("-g", GLYPH_DONE, *picture, ready, "--body-text", body, *opener)
     else:
         terminal = "omarchy-launch-floating-terminal-with-presentation"
         toast.show(

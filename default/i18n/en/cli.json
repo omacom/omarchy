@@ -227,6 +227,7 @@
   "install.downloadingSize": "Downloading %1 %2",
   "install.downloadingSpeed": "Downloading %1 %2 at %3 MB/s",
   "install.ready": "%1 is ready",
+  "install.readyApps": "%1 are ready",
   "install.failed": "%1 didn't install",
   "install.retry": "Try again",
   "install.log": "View log",

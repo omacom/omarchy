@@ -113,7 +113,7 @@ pass "an install ends with its command and shows its note"
 
 : >"$TEST_LOG"
 "$ROOT/bin/omarchy-install-progress" --foreground --apps google --icon google-services "Google Services" true
-[[ $(tail -n 1 "$TEST_LOG") == *'|-i|google-services|install.ready Google Services|--body-text|install.launchFromApps|--exec|omarchy-shell|omarchy.dock|searchApps|google|' ]] ||
+[[ $(tail -n 1 "$TEST_LOG") == *'|-i|google-services|install.readyApps Google Services|--body-text|install.launchFromApps|--exec|omarchy-shell|omarchy.dock|searchApps|google|' ]] ||
   fail "a set of apps opens the apps menu searched for them" "$(tail -n 1 "$TEST_LOG")"
 pass "a set of apps opens the apps menu searched for them"
 
