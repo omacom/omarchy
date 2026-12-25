@@ -113,7 +113,7 @@
       () => labelledBy(el),
       () => el.labels && [...el.labels].map(labelText).join(" "),
       () => tag(el) === "input" && ["submit", "button", "reset"].includes(el.type) ? el.value : "",
-      () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText,
+      () => ["input", "textarea", "select"].includes(tag(el)) || el.isContentEditable ? "" : el.innerText ?? (el.matches("text") ? el : el.querySelector("text"))?.textContent,
       () => slotted(el),
       () => el.querySelector?.("img[alt]")?.alt,
       () => beside(el),
@@ -262,6 +262,15 @@
     return [...el.labels].find(box) || el
   }
 
+  // Everything on a page, with what its components and frames hold.
+  function* every(root) {
+    for (const el of root.querySelectorAll("*")) {
+      yield el
+      if (el.shadowRoot) yield* every(el.shadowRoot)
+      else if (inside(el) && box(el)) yield* every(inside(el))
+    }
+  }
+
   function* controls(root) {
     for (const el of root.querySelectorAll("*")) {
       if (el.matches(CONTROLS) || pressable(el)) yield el
@@ -273,7 +282,9 @@
   // Something its page made to be pressed without saying so, as many a ✕ is: it takes the press by itself, or turns the
   // pointer into a hand where what is around it does not. Not what only holds controls, or is held by one.
   const pressable = el => {
-    if (/^(html|body|main|form|label|svg|script|style|option|iframe)$/i.test(el.tagName) || el.ownerSVGElement || el.childElementCount > 8) return false
+    if (/^(html|body|main|form|label|svg|script|style|option|iframe)$/i.test(el.tagName) || el.childElementCount > 8) return false
+    // A picture, or a part of a drawing such as the pin on a map, only where it can be dragged.
+    if (el.matches("img[alt]") || el.ownerSVGElement) return /^(grab|move)$/.test(getComputedStyle(el).cursor) && getComputedStyle(el.parentElement).cursor !== getComputedStyle(el).cursor && !el.parentElement.closest(CONTROLS) && !!name(el)
     if (el.getAttribute("role") === "gridcell") return !el.querySelector(CONTROLS) && !!clean(el.innerText)
     const own = el.hasAttribute("onclick") || el.getAttribute("draggable") === "true", hand = getComputedStyle(el).cursor
     if (!own && (!/^(pointer|grab|move)$/.test(hand) || el.parentElement && getComputedStyle(el.parentElement).cursor === hand)) return false
@@ -420,6 +431,8 @@
   }
 
   const first = el => cut(clean((el.innerText || "").split("\n").map(clean).find(line => /[\p{L}\p{N}]/u.test(line)) || name(el)).replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, ""), 60)
+  // What holds it: at the top of what a component draws by itself, that component's own page.
+  const holder = el => el.parentElement || el.parentNode
   const kin = (a, b) => {
     if (a === b || a.tagName !== b.tagName) return false
     const [p, q] = [a, b].map(e => (e.getAttribute("class") || "").split(/\s+/)), role = a.getAttribute("role")
@@ -429,30 +442,97 @@
   const parted = el => [...el.children].filter(box).map(e => [e, box(e)]).sort(([, p], [, q]) => across(p, q) ? p.left - q.left : p.top - q.top).map(([e]) => e)
   const CELL = "td, [role=gridcell], [role=cell]"
 
+  // The days over a calendar and the hours beside it, or the headings of any table: words that stand in one line, by where
+  // that is.
+  const scales = () => {
+    const over = new Map(), beside = new Map(), add = (to, key, e) => to.set(key, [...(to.get(key) || []), e])
+    for (const el of document.querySelectorAll("main *, body *")) {
+      if (el.childElementCount > 2 || el.closest("nav, header, footer") || el.matches(CONTROLS) || grabs(el)) continue
+      const said = clean(el.innerText), r = said && said.length <= 24 && box(el)
+      if (!r || clean(el.parentElement.innerText) === said) continue
+      add(over, Math.round(r.top), { said, r })
+      add(beside, Math.round(r.left), { said, r })
+    }
+    const lines = all => [...all.values()].filter(line => line.length > 3 && new Set(line.map(e => e.said)).size === line.length)
+    return { over: lines(over), beside: lines(beside) }
+  }
+  // Which of them a thing lies at that was put there by its place alone: where it starts.
+  const placed = (el, { over, beside }) => {
+    const r = box(el), x = r.left + Math.min(8, r.width / 2), y = r.top + Math.min(8, r.height / 2)
+    // The nearest before it in each line, no further off than they are from one another.
+    const last = (lines, start, at, clear) => lines.map(line => {
+      const own = line.filter(e => clear(e.r)).sort((a, b) => a.r[start] - b.r[start]), apart = Math.max(...own.slice(1).map((e, n) => e.r[start] - own[n].r[start]))
+      return own.length > 3 && own.findLast(e => e.r[start] <= at && at - e.r[start] <= apart)
+    }).find(e => e && e.said !== clean(el.innerText))
+    const day = last(over, "left", x, s => s.top < r.top), hour = last(beside, "top", y, s => s.right <= r.left + 4)
+    return [day, hour].filter(Boolean).map(e => e.said)
+  }
+  // Where each thing that can be dragged lies: its row and column, or the list it is in.
+  const lying = things => {
+    const found = new Map(), own = new Map(things.map(el => [el, item(el)]))
+    let all
+    for (const [el, it] of own) {
+      const line = it.closest("tr, [role=row]")
+      let said = it === line ? [] : getComputedStyle(it).position === "absolute" ? placed(it, all ||= scales()) : cell(it)
+      if (!said.length && it !== line) for (let up = it.parentElement; up && up !== document.body; up = up.parentElement) {
+        const heads = [...up.querySelectorAll("h2, h3, h4, h5, h6, [role=heading], header")].filter(h => box(h) && !things.some(e => within(h, own.get(e))) && !within(it, h))
+        if (heads.length) { said = heads.length === 1 && things.some(e => !within(e, up)) ? [first(heads[0])] : []; break }
+      }
+      if (said.length) found.set(el, cut(said.join(", "), 60).replace(/\|/g, "/"))
+    }
+    return new Set(found.values()).size > 1 ? found : new Map()
+  }
+
   // What on the page goes by some words, or by a control's number: a control, a heading with its count behind it, a part
   // that is labelled so, or plain words.
   const called = (said, but) => {
     if (typeof said === "number") return [element(said)].filter(Boolean)
-    const wanted = clean(said).toLowerCase(), found = [[], []]
-    const every = function* (root) {
-      for (const el of root.querySelectorAll("*")) {
-        yield el
-        if (el.shadowRoot) yield* every(el.shadowRoot)
-        else if (inside(el) && box(el)) yield* every(inside(el))
-      }
-    }
+    const wanted = clean(said).toLowerCase(), found = [[], [], []]
     for (const el of every(document)) {
-      if (/^(script|style|option|html|body)$/i.test(el.tagName) || but && within(el, but)) continue
+      if (/^(script|style|option|html|body|title)$/i.test(el.tagName) || but && within(el, but)) continue
+      if ((el.matches("img[alt]") || el.ownerSVGElement) && name(el).toLowerCase() === wanted && box(el)) found[2].push(el)  // a picture, where no words say it
       const label = clean(el.getAttribute("aria-label")), text = label || (el.textContent.length < 400 ? clean(el.innerText ?? "") : "")
       const holds = el.childElementCount && [...el.childNodes].some(n => n.nodeType === 3 && clean(n.textContent))  // words of its own, and other things too
       if (!holds && (!text || text.length > wanted.length + 12)) continue
       const own = holds ? clean([...el.childNodes].map(n => n.nodeType === 3 ? n.textContent : "").join(" ")) : ""  // beside a handle, say
-      const words = text.toLowerCase(), reads = words === wanted || own.toLowerCase() === wanted || clean(el.innerText).toLowerCase() === wanted
+      const words = text.toLowerCase().replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/u, clean(wanted)[0]?.match(/[\p{L}\p{N}]/u) ? "" : "$&"), reads = words === wanted || own.toLowerCase() === wanted || clean(el.innerText).toLowerCase() === wanted
       if (!reads && !(words.startsWith(wanted) && /^[\s\d()/·:.,-]+$/.test(words.slice(wanted.length)))) continue
       if (box(el)) found[reads ? 0 : 1].push(el)
     }
-    const hits = found[0].length ? found[0] : found[1]
+    const hits = found.find(some => some.length) || []
     return hits.filter(el => !hits.some(other => other !== el && within(other, el)))
+  }
+
+  // Two names in one, such as "Tue, 14:00", "Omar / Done" or "2027 > June".
+  const halves = said => [...clean(said).matchAll(/\s*[,/|>\u203a\u2192\u00b7]\s*|\s+(?:on|at|in|for|under|and|x|\u00d7|-|\u2013)\s+|\s+/gi)].map(m => [said.slice(0, m.index), said.slice(m.index + m[0].length)])
+    .filter(two => two.every(Boolean)).sort((a, b) => (b.join("").length < a.join("").length ? 1 : 0) - (b.join("").length > a.join("").length ? 1 : 0))
+  // The place where the row of one name and the column of another cross.
+  const crossed = (said, but) => {
+    if (typeof said === "number") return null
+    for (const two of halves(clean(said))) {
+      const [some, others] = two.map(half => called(half, but))
+      const found = new Map()
+      for (const a of some.slice(0, 6)) for (const b of others.slice(0, 6)) for (const [col, row] of [[a, b], [b, a]]) {
+        const c = box(col), r = box(row)
+        if (!(c.bottom <= r.top + 6 && r.right <= c.left + c.width / 2) || col.ownerDocument !== document || row.ownerDocument !== document) continue
+        const line = row.closest("tr, [role=row]"), head = col.closest("tr, [role=row]")
+        if (line && head && line.children.length === head.children.length && line.closest("table, [role=grid], [role=table]") === head.closest("table, [role=grid], [role=table]")) {
+          found.set(line.children[[...head.children].findIndex(e => within(col, e))], { row, col })
+          continue
+        }
+        bring(row)
+        const x = box(col).left + box(col).width / 2, y = box(row).top + Math.min(box(row).height / 2 + 6, box(row).height - 1)
+        const under = document.elementsFromPoint(x, y), to = under.find(e => e.matches(CELL) || !clean(e.innerText)) || under[0]
+        if (to && to !== document.body && to !== document.documentElement) found.set(to, { row, col })
+      }
+      if (found.size === 1) return [...found].map(([to, by]) => ({ to, ...by }))[0]
+    }
+    return null
+  }
+  // The one empty box in a line of words, as in an exercise to fill in.
+  const blank = el => {
+    const empty = clean(el.innerText) ? [...el.querySelectorAll("*")].filter(e => !e.childElementCount && !clean(e.innerText) && !e.matches("img, svg, svg *, input, select, textarea, button, br, hr, i") && box(e)?.width >= 24 && box(e).height >= 14) : []
+    return empty.length === 1 ? empty[0] : el
   }
 
   // The card or line of a list that a thing on it stands for: what is dragged as one.
@@ -477,6 +557,7 @@
   // The part around a place that the thing dragged is not in, such as one list of a board, or a line of the same list.
   const part = (place, from, how) => {
     let at = place
+    if (how === "to" && !place.childElementCount && !clean(place.innerText) && !place.matches("img, svg, svg *")) return place  // an empty box, by itself
     const cell = how === "to" && !from.matches("tr, [role=row]") && place.closest(CELL)
     if (cell && !within(from, cell)) return cell
     while (at.parentElement && !within(from, at.parentElement)) at = at.parentElement
@@ -490,13 +571,13 @@
     let up = it.parentElement
     while (up && !within(to, up)) up = up.parentElement
     if (!up || up === up.ownerDocument.body) return false
-    const cards = parted(it.parentElement).filter(e => e === it || kin(e, it))
+    const cards = parted(holder(it)).filter(e => e === it || kin(e, it))
     return ![...up.querySelectorAll(to.tagName)].some(e => e !== to && box(e) && !cards.some(card => within(e, card)))
   }
 
   // A line that can be dragged, where no control says so: many have only a mark to hold them by.
   const loose = () => {
-    for (const el of document.querySelectorAll("body *")) {
+    for (const el of every(document.body)) {
       if (!handle(el) || !box(el) || box(el).width > innerWidth / 2) continue
       const it = item(el)
       if (/[\p{L}\p{N}]/u.test(it.innerText || "") && [...it.parentElement.children].some(other => kin(other, it) && box(other))) return first(it)
@@ -506,16 +587,16 @@
   // which parts of the page do is for the browser to say.
   const pulled = holders => {
     const lists = new Set(), found = [], held = new Set(holders), holds = el => held.has(el)
-    for (const el of document.querySelectorAll("body *")) {
+    for (const el of every(document.body)) {
       if (lists.size > 80) break
       const list = el.parentElement
-      if (lists.has(list) || el.childElementCount > 12 || el.matches(CONTROLS) || el.closest("nav, footer, svg, form, [role=navigation], [role=menu], [role=menubar], [role=tablist], [role=toolbar], [role=listbox]")) continue
+      if (!list || lists.has(list) || el.childElementCount > 12 || el.matches(CONTROLS) && role(el) !== "control" || el.closest("nav, footer, svg, form, [role=navigation], [role=menu], [role=menubar], [role=tablist], [role=toolbar], [role=listbox]")) continue
       const said = clean(el.innerText)
       if (!/[\p{L}\p{N}]/u.test(said) || said.length > 160 || !box(el) || ![...list.children].some(other => kin(other, el) && box(other) && clean(other.innerText))) continue
       lists.add(list)
       let up = list
-      while (up && up !== document.body && !holds(up)) up = up.parentElement
-      if (up && up !== document.body || [el, ...el.querySelectorAll("*")].some(holds)) found.push(el)
+      while (up && up !== document.body && !holds(up)) up = up.parentNode || up.host
+      if (up && up !== document.body && up !== document || [el, ...el.querySelectorAll("*")].some(holds)) found.push(el)
     }
     const card = found.find(el => !found.some(other => other !== el && within(other, el)))  // rather than the list it is in
     return card ? first(card) : lists.size ? "" : null
@@ -543,14 +624,15 @@
 
   window.__omarchy = {
     // Take hold of a thing to drag it "to" a place, "before" or "after" another, or "above", "below", "left" or "right" of it: which it is, or why it cannot be.
-    take: (said, place, how) => {
+    // later: whether a place that is not on the page may show once it is held.
+    take: (said, place, how, later = false) => {
       const from = called(said)
       const which = hits => hits.slice(0, 20).map(el => describe(el, true))
       if (from.length !== 1) return { error: from.length ? "several" : "none", what: said, count: from.length, which: which(from) }
       let to = called(place, from[0])
       // The top or the end of the list it is in.
       if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)\b/i.test(place)) {
-        const it = item(from[0]), line = parted(it.parentElement).filter(e => e === it || kin(e, it)), top = /top|start|begin|first/i.test(place)
+        const it = item(from[0]), line = parted(holder(it)).filter(e => e === it || kin(e, it)), top = /top|start|begin|first/i.test(place)
         const end = line.at(top ? 0 : -1)
         if (line.length > 1) [to, how, place] = [[end === it ? line.at(top ? 1 : -2) : end], top ? "before" : "after", null]
       }
@@ -559,7 +641,7 @@
       // Its number in the list it is in.
       const nth = !to.length && how === "to" && (/^(?:the |number |no\.? ?|position |place |#)*(\d+)(?:st|nd|rd|th|\.)?(?: place| position)?$/i.exec(place)?.[1] || ["", "", "second", "third", "fourth", "fifth", "sixth"].indexOf(clean(place).toLowerCase().replace(/^the | place$| position$/g, "")))
       if (nth > 0) {
-        const it = item(from[0]), rest = parted(it.parentElement).filter(e => kin(e, it))
+        const it = item(from[0]), rest = parted(holder(it)).filter(e => kin(e, it))
         if (nth <= rest.length + 1) [to, how, place] = nth <= rest.length ? [[rest[nth - 1]], "before", null] : [[rest.at(-1)], "after", null]
       }
       if (to.length > 1 && how === "to") {
@@ -568,10 +650,23 @@
         if (parts.length === 1 || heads.length === 1) to = parts.length === 1 ? parts : heads
       }
       if (!to.length && called(place).length) return { error: "same" }
+      const cross = !to.length && how === "to" && crossed(place, item(from[0]))
+      if (cross) to = [cross.to]
+      if (!to.length && later) {
+        // Until then it is held over what the first of two names stands for, such as a folder that opens.
+        const via = halves(clean(place)).map(([one]) => called(one, from[0])).find(hits => hits.length === 1)?.[0]
+        const it = item(from[0])
+        state.drag = { it, to: via || it, via, how, said: clean(it.innerText), name: name(from[0]), from: from[0], place, around: it.parentElement, zone: [it.parentElement, it.parentElement, 0], goal: { left: -1e6, top: -1e6 }, later: true, lines: window.__omarchy.lines() }
+        return { item: state.drag.name, place, how, label: "", dragged: name(from[0]), there: false, later: true }
+      }
       if (to.length !== 1) return { error: to.length ? "several" : "none", what: place, count: to.length, which: which(to) }
+      if (how === "to") to = [blank(to[0])]
       if (from[0].ownerDocument !== to[0].ownerDocument) return { error: "apart", what: said, place }
       const it = item(from[0], to[0])
       if (within(to[0], it)) return { error: "same" }
+      // A heading with nothing around it and its list stands for the list right behind it.
+      const list = how === "to" && to[0].matches("h1, h2, h3, h4, h5, h6, [role=heading]") && part(to[0], it, how) === to[0] && to[0].nextElementSibling
+      if (list && it.parentElement && kin(list, it.parentElement)) to = [list]
       // Beside another, on a page where each thing lies wherever it was put: anywhere else that is its turn in the list.
       if (SIDES[how]) {
         const other = item(to[0], it)
@@ -585,21 +680,31 @@
       const drag = state.drag = { it, to: to[0], how, said: clean(it.innerText), name: typeof said === "string" && /[\p{L}\p{N}]/u.test(it.innerText || "") ? first(it) : name(from[0]), from: from[0], place: typeof place === "string" ? place : first(to[0]) }
       const zone = part(to[0], it, how)
       drag.around = it.parentElement
-      while (!within(to[0], drag.around)) drag.around = drag.around.parentElement
-      drag.zone = [zone, zone.parentElement, [...zone.parentElement.children].indexOf(zone)]
-      const beside = item(to[0], it), next = parted(beside.parentElement).filter(e => e !== it && (e === beside || kin(e, beside)))
+      while (!within(to[0], drag.around)) drag.around = drag.around.parentElement || drag.around.getRootNode().host
+      drag.zone = [zone, holder(zone), [...holder(zone).children].indexOf(zone)]
+      const beside = item(to[0], it), next = parted(holder(beside)).filter(e => e !== it && (e === beside || kin(e, beside)))
       drag.flat = next.length > 1 ? across(box(next[0]), box(next[1])) : next[0]?.parentElement === it.parentElement && across(box(next[0]), box(it))
       const goal = box(to[0])
       drag.goal = goal && { left: goal.left + scrollX, top: goal.top + scrollY }
       drag.over = false
       state.drag.next = null
+      drag.turn = 0
+      // Something put on a calendar or a plan by its place alone starts where it is let go: at the day over it, in the line
+      // it is in, or at the hour beside it, on the same day.
+      const lies = box(it), mark = goal && !cross && how === "to" && !kin(to[0], it) && getComputedStyle(it).position === "absolute" && [...to[0].parentElement.children].filter(e => kin(e, to[0]) && box(e))
+      const day = mark && goal.top <= lies.top && mark.filter(e => across(box(e), goal)).length > 2, hour = mark && !day && goal.right <= lies.left + 4 && mark.filter(e => Math.abs(box(e).left - goal.left) < 3).length > 2
+      drag.starts = getComputedStyle(it).position !== "absolute" ? null : cross ? { x: cross.col, y: cross.row } : day ? { x: to[0] } : hour ? { y: to[0] } : null
+      // The lists as they are, to know a copy by, which some leave in place of the thing itself.
+      drag.home = holder(it)
+      drag.lists = [...new Set([holder(beside), zone, holder(zone)])].filter(e => e !== holder(it)).map(e => [e, [...e.children]])
       drag.over = how === "to" && window.__omarchy.landed().there === true && !within(it, zone)
-      return { item: drag.name, place: drag.place, how, label: name(to[0]), dragged: name(from[0]), there: how === "to" ? under(it, to[0]) : window.__omarchy.landed().there }
+      return { item: drag.name, place: drag.place, how, label: name(to[0]), dragged: name(from[0]), there: how === "to" && !drag.starts ? under(it, to[0]) : window.__omarchy.landed().there }
     },
 
     // Where to press to pick it up.
     grip: () => {
-      const { it, from } = state.drag
+      const { it, from, starts } = state.drag
+      state.drag.turn++
       state.drag.stirs = 0  // how much the page did since: whether it noticed that it is held
       state.drag.watch ||= new MutationObserver(all => { state.drag.stirs += all.length })
       state.drag.watch.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "aria-pressed", "aria-grabbed"] })
@@ -611,16 +716,51 @@
       const spots = held === it ? [middle(box(it)), ...[from, it].flatMap(el => { const r = box(el); return r ? [middle(r), { x: r.left + 6, y: r.top + 6 }] : [] })] : [middle(box(held))]
       const clear = spots.find(({ x, y }) => { const hit = at(x, y); return within(hit, it) && (held !== it || !hit.closest("input, select, textarea, button") || hit.closest("button") === it) }) || spots.find(({ x, y }) => within(at(x, y), it))
       const over = at(...Object.values(spots[0]))
+      if (starts && held === it) {
+        const r = box(it), near = { x: r.left + Math.min(14, r.width / 2), y: r.top + Math.min(14, r.height / 2) }
+        if (within(at(near.x, near.y), it)) return state.drag.start = { ...near, native: !!at(near.x, near.y)?.closest("[draggable=true]") }
+      }
       if (clear) return state.drag.start = { ...clear, native: !!at(clear.x, clear.y)?.closest("[draggable=true]") }
       return state.drag.start = { covered: over && !within(it, over) ? cover(over, it) : "" }
     },
 
     stirred: () => state.drag.stirs > 0,
+    // Whether the page asks something, as it may about what was dropped.
+    asks: () => [...document.querySelectorAll(`${DIALOG}`)].filter(box).length,
+
+    // While it is held: whether the place shows by now, what else does, and where to hold it until then.
+    seek: () => {
+      const { it, place, how, via, lines, name: said } = state.drag
+      let to = called(place, it)
+      for (const [one, other] of to.length || !via ? [] : halves(clean(place))) {
+        const under = called(one, it)
+        if (under.length !== 1) continue
+        // What opened below it, as far as the next one like it.
+        const next = [...document.querySelectorAll(tag(under[0]))].filter(e => kin(e, under[0]) && box(e) && box(e).left <= box(under[0]).left + 4 && box(e).top > box(under[0]).top).map(e => box(e).top)
+        to = called(other, it).filter(e => box(e).top >= box(under[0]).top && box(e).top < Math.min(...next, Infinity))
+        if (to.length) break
+      }
+      if (to.length === 1) {
+        const zone = part(to[0], it, how)
+        Object.assign(state.drag, { to: to[0], later: false, zone: [zone, holder(zone), [...holder(zone).children].indexOf(zone)], lists: [], home: holder(it) })
+        return { found: true }
+      }
+      const r = via && box(via)
+      return { found: false, shows: window.__omarchy.lines().filter(line => !lines.includes(line) && line !== said).slice(0, 8), ...(r ? { x: r.left + Math.min(r.width / 2, 60), y: r.top + r.height / 2 } : {}) }
+    },
 
     // Where to let go of it, as the page stands now, which moves its things about meanwhile.
     spot: () => {
-      const { it, to, how, start } = state.drag
+      const { it, to, how, start, starts, turn } = state.drag
       if (!to.isConnected) return { gone: true }
+      if (starts) {
+        if (starts.y) bring(starts.y)
+        const x = starts.x && box(starts.x), y = starts.y && box(starts.y)
+        return { x: x ? x.left + Math.min(14, x.width / 2) : start.x, y: y ? y.top + Math.min(14, y.height - 1) : start.y, scrolled: false }
+      }
+      // Onto a line of its own list, where that did nothing: right below it and further in, which puts it under that one.
+      const above = how === "to" && turn > 1 && [...it.parentElement?.children || []].find(e => e !== it && within(to, e) && kin(e, it))
+      if (above && !across(box(above), box(it))) return { x: start.x + 44, y: box(above).bottom, scrolled: false }
       const seen = r => r && r.top + r.height / 2 > 0 && r.top + r.height / 2 < innerHeight && r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth
       if (SIDES[how]) {
         const own = box(it), put = by => ({ x: start.x - own.left + by.left, y: start.y - own.top + by.top, scrolled: false })
@@ -647,6 +787,7 @@
       } else {
         let other = lie
         if (lie.parentElement !== it.parentElement) for (let up = to; up && up !== lie; up = up.parentElement) if (kin(up, it)) { other = up; break }
+        if (other === lie) other = item(to, it)
         el = other
         const now = line.indexOf(it), then = line.indexOf(other), flat = state.drag.flat
         let late = how === "after"
@@ -679,15 +820,31 @@
       return { ...(other || aim), scrolled, ...(fixed ? { covered: cover(over, lie) } : {}) }
     },
 
+    // Whether a copy of it came to lie in the other list, and it is still where it was, as with what a form is built from.
+    copied: () => {
+      const { it, home, lists } = state.drag
+      if (!lists || !it.isConnected || holder(it) !== home || !box(it)) return false
+      for (const [list, was] of lists) {
+        const now = [...list.children].filter(e => box(e) && !/fixed/.test(getComputedStyle(e).position)), came = now.filter(e => !was.includes(e))
+        if (!list.isConnected || came.length !== 1 || now.length !== was.filter(box).length + 1) continue
+        state.drag.it = came[0]
+        state.drag.said = clean(came[0].innerText)
+        return true
+      }
+      return false
+    },
+
     // Where it came to lie, on a page that may have drawn it anew.
     landed: () => {
-      const drag = state.drag, says = drag.around.isConnected ? clean(drag.around.innerText) : null, there = was => was.isConnected && box(was)
+      const drag = state.drag
+      if (drag.later) return { there: false, order: [], at: [], says: null }
+      const says = drag.around.isConnected ? clean([drag.around, ...drag.around.shadowRoot?.children || []].map(e => e.innerText).join(" ")) : null, there = was => was.isConnected && box(was)
       const again = (was, said) => there(was) && clean(was.innerText) === said ? was : [...document.querySelectorAll(was.tagName)].find(e => box(e) && clean(e.innerText) === said) || (there(was) ? was : null)
       const it = again(drag.it, drag.said), to = drag.to.isConnected && box(drag.to) ? drag.to : called(drag.place, it)[0]
       if (!it || !to) return { there: null, order: [], at: [], says }
       drag.it = it
       drag.to = to
-      const line = parted(it.parentElement).filter(e => e === it || kin(e, it))
+      const line = parted(holder(it)).filter(e => e === it || kin(e, it))
       const order = line.map(first), now = line.indexOf(it), other = line.findIndex(e => e !== it && within(to, e))
       const r = box(it), from = drag.around.isConnected ? drag.around.getBoundingClientRect() : { left: -scrollX, top: -scrollY }  // the page itself may shift, as when an advertisement comes
       const lies = { order, says, at: [Math.round(r.left - from.left), Math.round(r.top - from.top)] }
@@ -701,11 +858,17 @@
       // Some only draw it there, or have what lay there change places with it.
       const over = b => !!b && r.left + r.width / 2 > b.left && r.left + r.width / 2 < b.right && r.top + r.height / 2 > b.top && r.top + r.height / 2 < b.bottom
       const lying = !!place && over(box(place)), swapped = Math.abs(r.left + scrollX - drag.goal.left) + Math.abs(r.top + scrollY - drag.goal.top) < 6
+      if (drag.starts) {
+        const { x, y } = drag.starts, X = x && box(x), Y = y && box(y)
+        return { there: (!X || Math.abs(r.left - X.left) < Math.min(X.width / 2, 20)) && (!Y || Math.abs(r.top - Y.top) < Math.max(Y.height / 2, 12)), ...lies }
+      }
+      const upper = drag.turn > 1 && other >= 0 && now === other + 1 && box(line[other])
+      if (upper && r.left - upper.left >= 12) return { there: true, ...lies }
       return { there: place ? within(it, place) || lying && !drag.over || swapped : null, ...lies }
     },
 
     order: () => ({ site: location.host, shop: cut(clean(document.querySelector("meta[property='og:site_name']")?.content) || location.host), total: orderTotal() }),
-    lines: () => (document.body?.innerText || "").split("\n").map(clean).filter(Boolean),
+    lines: () => window.__omarchy.text(200000).text.split("\n").map(clean).filter(Boolean),
     // Holds a password made for the person, whatever the page turns its field into.
     keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
     holds: (n, text) => element(n)?.value === text,
@@ -800,6 +963,7 @@
             }
           }
         // Found by the row it is in too, as the Delete beside what is looked for.
+        for (const [el, said] of lying(every.filter(e => !typed(e.el) && carries(e.el)).map(e => e.el))) rows.set(el, said)
         if (wanted) out.push(...rest.filter(([el]) => rows.get(el)?.toLowerCase().includes(wanted)))
       }
       // Of a page too long to list, what it is about, and only the start of the menus around it: a shop's closed
@@ -1041,10 +1205,9 @@
 
     text: limit => {
       const squash = s => s.replace(/\n{3,}/g, "\n\n").trim()
-      // innerText leaves out shadow roots, so only the document's own editable text needs masking.
-      const said = el => {
+      const said = (el, root = el?.ownerDocument || document) => {
         let text = squash(el?.innerText || "")
-        for (const field of (el?.ownerDocument || document).querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
+        for (const field of root.querySelectorAll("[contenteditable]:not([contenteditable=false])")) {
           const held = squash(field.innerText || "")
           if (held && secret(field)) text = text.split(held).join("••••")
         }
@@ -1052,7 +1215,10 @@
       }
       let text = said(document.body)
       const framed = doc => [...doc.querySelectorAll("iframe, frame")].filter(el => inside(el) && box(el)).flatMap(el => [said(inside(el).body), ...framed(inside(el))])
-      for (const more of framed(document)) if (more) text += `\n\n${more}`
+      // innerText leaves out what the page's components draw by themselves.
+      const drawn = []
+      for (const el of every(document)) if (el.shadowRoot && box(el)) drawn.push(...[...el.shadowRoot.children].filter(e => !e.matches("style, script, template, slot") && box(e)).map(e => said(e, el.shadowRoot)))
+      for (const more of [...drawn, ...framed(document)]) if (more) text += `\n\n${more}`
       const total = text.length
       // Of a page too long to tell, what it is about comes first, not the menus above it.
       const about = total > limit ? said(document.querySelector("main, [role=main]")) : ""

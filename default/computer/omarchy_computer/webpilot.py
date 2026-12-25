@@ -32,7 +32,7 @@ HOWS = {"before": "before", "above": "above", "after": "after", "below": "below"
 # Told only where there is something to drag, since a small model tries what it reads.
 DRAGS = re.compile(r"\bdrag(?:ging|gable)?\b", re.I)
 DRAG_HINT = ('Things can be dragged here: drag N "name" to "list or place", or before or after or below "other item", or to "top" or to "2", its place in the '
-             'list. If the goal only tells how something stands now, put it where the page says so')
+             'list, or to "row, column" of a table or a calendar, or to "folder / one in it". If the goal only tells how something stands now, put it where the page says so')
 
 WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").replace(
   'window "title"\n', 'password N "name"\nbuy N "name" = "what is bought"\nfind "text"\nopen "address"\nback\n').replace(
@@ -153,6 +153,7 @@ class WebPilot(Pilot):
     self.outcomes = {}  # what the page said after each step that was done, by what the step was, whatever its number was
     self.asked = False  # whether it has been told so when it gave up
     self.drags = False  # whether the page has things to drag
+    self.dragged = None  # the drag just done, and what came of it: done again, two that changed places would change back
     self.perhaps = False  # whether it only listens for a press anywhere, as some that drag do
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
@@ -176,6 +177,7 @@ class WebPilot(Pilot):
     if verb == "password":
       return {**(parse(f"press {rest}") or {}), "verb": "password"}
     if verb == "drag":
+      rest = re.sub(r'(?:\bto\s+)?"(before|above|after|below|under|into)"\s+(?=")', r"\1 ", rest, flags=re.I)
       if not (sides := DRAG.match(rest)):
         return {"verb": verb, "error": 'Write drag N "name" to "place", or before "other item", or after "other item"'}
       return {**_aimed("press", sides[1]), "verb": verb, "how": HOWS.get(sides[2].lower(), "to"), "place": _aimed("press", sides[3])}
@@ -333,6 +335,11 @@ class WebPilot(Pilot):
                      "such as enter in place of fill, another control, or read"
                      + ('. If it is to be moved, write drag "its words" to "place"' if self.drags and step["verb"] == "press" else ""))
     told, sure = self._done_so(step)
+    thing = entry or next((e for e in self.entries.values() if _same(e["name"], step.get("name") or "")), {})
+    if step["verb"] != "drag":
+      self.dragged = self.dragged if step["verb"] in ("read", "find") else None
+    if step["verb"] == "press" and ("draggable" in thing.get("states", []) or self.perhaps and thing.get("role") == "control") and told.startswith("it went through, and nothing"):
+      told += f'. It {"is" if "draggable" in thing.get("states", []) else "may be"} there to be dragged: write drag {_q(thing["name"])} to "place", such as a list, or to "trash" to be rid of it, which may show only once it is held'
     self.outcomes[same] = [*were, self._outcome() if were else None]
     if not self.drags and any("draggable" in e.get("states", []) for e in self.entries.values()):  # drawn only since it was listed
       self.drags = True
@@ -463,7 +470,8 @@ class WebPilot(Pilot):
       # A row laid out without a table has each of its cells on a line, so a short one is told with those beside it.
       said = [line if len(line) > 60 else " / ".join(lines[max(0, i - 1):i + 2]) for i, line in enumerate(lines) if wanted in line.casefold()]
       return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:8]),
-                        *(["To drag what is no control, give its words alone, as the page has them"] if said and self.drags else [])]), False
+                        *(["To drag what is no control, give its words alone, as the page has them"] if said and self.drags else []),
+                        *([f'A place to drag to may show only once something is held: try drag "its words" to {_q(step["text"])}'] if self.drags and not said else [])]), False
     if verb == "shop":
       found = self._act("shop", ["--", step["text"]])
       return found["text"] + ("\nwrite order N x 1 to take one of offer N to its checkout" if found["result"]["offers"] else ""), False
@@ -568,6 +576,10 @@ class WebPilot(Pilot):
           raise
         return f'"{said["name"]}"' if said["name"].isdigit() else said["name"]
     what, place = side({k: step[k] for k in ("n", "name", "row")}), side(step["place"])
+    same = (what, place, step["how"], self.url)
+    if self.dragged and self.dragged[0] == same:
+      raise Repeated(f"That was just done, and is not done again: {self.dragged[1]}. If that is what the goal asks, write done:")
+    self.dragged = None
     try:
       answer = self._act("drag", [" " + what if what.startswith("-") else what, f'--{step["how"]}={place}'])
     except ComputerError as error:
@@ -576,7 +588,11 @@ class WebPilot(Pilot):
       raise ComputerError("\n".join([f"{error}, from first to last on the page", *self._lines(set(self._take(which)))])) from None
     result = answer["result"]
     said = browser.lies(result)
+    if result["there"]:
+      self.dragged = (same, said)
     if result.get("already"):
+      if step["how"] in ("below", "after"):
+        return f"{said}\nTo put it in under that one, as a part of it, write into in place of {step['how']}", False
       return said, True
     told, _ = self._told(answer, {}, (self._state(), "drag", what, place))
     self._caught_up(True)

@@ -373,7 +373,7 @@ class Pilot:
       line += f' = {_q(element["value"])}' + (" and more" if element.get("cut") else "")
     elif "editable" in element.get("states", []):
       line += ' = ""'
-    if twins and (row := self._row(element)):
+    if (twins or "draggable" in states) and (row := self._row(element)):
       line += f" in {_q(row)}"
     return line + (f' [{" ".join(states)}]' if states else "")
 

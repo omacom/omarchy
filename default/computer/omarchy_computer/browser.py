@@ -588,7 +588,7 @@ def _pulled(tab: Tab) -> str | None:
     page = tab.call("Runtime.evaluate", {"expression": "document"})["result"]["objectId"]
     handles.append(page)
     kinds = {}
-    for heard in tab.call("DOMDebugger.getEventListeners", {"objectId": page, "depth": -1})["listeners"]:
+    for heard in tab.call("DOMDebugger.getEventListeners", {"objectId": page, "depth": -1, "pierce": True})["listeners"]:
       kinds.setdefault(heard.get("backendNodeId"), set()).add(heard["type"])
     # Some listen for everything, on behalf of whatever is in them.
     holders = [n for n, of in kinds.items() if n and len(of) < 25 and of & {"mousedown", "pointerdown", "touchstart", "dragstart"}][:40]
@@ -850,7 +850,7 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
     tab.js("window.__omarchy.written(true)", timeout=5)
   until = time.monotonic() + 2
   while True:
-    took = tab.js(f"window.__omarchy.take({json.dumps(numbered(control))}, {json.dumps(numbered(place))}, {json.dumps(how)})")
+    took = tab.js(f"window.__omarchy.take({json.dumps(numbered(control))}, {json.dumps(numbered(place))}, {json.dumps(how)}, {json.dumps(time.monotonic() > until - 1.2)})")
     if took.get("error") != "none" or time.monotonic() > until:
       break
     tab.conn.pump(0.15)  # a page may draw its things only a while after it opened
@@ -874,12 +874,15 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
     confirmation.check("Delete" if discards else took["place"], action=f'Drag {took["item"]} to {took["place"]}')
   # Of the page only the part that holds both: elsewhere an advertisement may come at any time.
   look = "window.__omarchy.landed()"
-  before = tab.js(look)
+  before, asks = tab.js(look), tab.js("window.__omarchy.asks()")
   now = {}
   with tab.drawing():
     for slow in (0, 0.3, 0.6):
       if not _carry(tab, slow, took):
         break  # a dialog opened, or the page went on to another: the report says so
+      if tab.js("window.__omarchy.copied()"):
+        now = {**tab.js(look), "there": True}
+        break
       # On a page that did nothing when it was picked up, there is little to wait for.
       until, last, stirred = time.monotonic() + 0.9, None, tab.js("window.__omarchy.stirred()")
       while True:  # it may still slide into place, or be drawn anew
@@ -889,7 +892,7 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
           break
         last = after
         tab.conn.pump(0.06)
-      if now["there"] or how == "to" and after != before:
+      if now["there"] or how == "to" and after != before or tab.js("window.__omarchy.asks()") > asks:
         break
     else:
       if took.get("covered"):
@@ -945,6 +948,26 @@ def _carry(tab: Tab, slow: float, took: dict) -> bool:
       move(**over)
     tab.conn.pump(0.03 + slow / 3)
     at, goal = dict(over), {}
+    until = time.monotonic() + 2.5
+    while took.get("later"):
+      sought = tab.js("window.__omarchy.seek()", acts=True)
+      if sought["found"]:
+        took["later"] = False
+      elif time.monotonic() > until - (0 if "x" in sought else 1.5):
+        move(**start)
+        if held is not None:
+          tab.input("Input.dispatchDragEvent", {"type": "dragCancel", **start, "data": held})
+          held = None
+        raise NotFound(f'Nothing on the page is called {_q(took["place"])}'
+                       + (f'. While {_q(took["item"])} is held it also shows: {", ".join(map(_q, sought["shows"]))}' if sought["shows"] else ""))
+      else:
+        if "x" in sought:
+          for n in range(1, 5):
+            move(at["x"] + (sought["x"] - at["x"]) * n / 4, at["y"] + (sought["y"] - at["y"]) * n / 4)
+          at = dict(over)
+        else:
+          move(at["x"] + 1, at["y"] + 1)
+        tab.conn.pump(0.1)
     for _ in range(3):
       # What it passes makes room, so where that goes now is no longer where to let go. Unless that did not do.
       # Nor where it took its place among them already, only the wrong one.
@@ -1603,6 +1626,8 @@ def lies(r: dict) -> str:
   place = f'{HOWS[how]} {_q(r[how])}'
   said = (f'{_q(r["dragged"])} is already {place}' if r.get("already") else f'{_q(r["dragged"])} is now {place}' if r["there"]
           else f'{_q(r["dragged"])} was dropped there' if how == "to" else f'{_q(r["dragged"])} was dragged, but is not {place}')
+  if how == "to" and r["sorted"] and r["order"].count(r["dragged"]) == r["order"].count(r[how]) == 1 and abs(side := r["order"].index(r["dragged"]) - r["order"].index(r[how])) == 1:
+    said = f'{_q(r["dragged"])} is now right {"before" if side < 0 else "after"} {_q(r[how])}'
   order = r["order"] if r["there"] or how != "to" or r["sorted"] else []
   return said + (f'. The order there: {", ".join(f"{n}. {what}" for n, what in enumerate(order, 1))}' if 1 < len(order) <= 20 else "")
 
