@@ -353,7 +353,7 @@ CIRCLE_JQ_DEFS='
     if ($p.value.host_key // "") == "" then . else .[$p.value.host_key] = ({name: $p.key} + $p.value) end);
   def put_peer($key; $peer): .peers = ([peers_by_key | .[$key] = $peer | to_entries[]] | from_entries);
   # Give every machine its name here, and drop the removed ones.
-  def settle($now):
+  def settle:
     (.removed // {}) as $removed | .self.host_key as $me |
     (peers_by_key | with_entries(select(.key != $me and (.value.added_at | num) > ($removed[.key] // -1)))) as $peers |
     ([{key: $me, name: .self.name, at: (.self.named_at | num)}] +
@@ -383,7 +383,7 @@ circle_change() {
   circle_lock_acquire || return 1
 
   old=$(<"$CIRCLE_CONFIG")
-  if ! circle_jq_update "${@:1:$#-1}" --argjson settle_now "$(date +%s)" "$CIRCLE_JQ_DEFS $filter | settle(\$settle_now)"; then
+  if ! circle_jq_update "${@:1:$#-1}" "$CIRCLE_JQ_DEFS $filter | settle"; then
     circle_lock_release
     return 1
   fi
