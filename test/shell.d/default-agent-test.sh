@@ -852,6 +852,17 @@ if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" X
   omarchy-agent --gui --check --agent codex >/dev/null 2>&1; then
   fail "--gui rejects --check"
 fi
+if PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --agent claude --model m1 >/dev/null 2>&1; then
+  fail "--gui rejects --model for agents whose CLI takes it"
+fi
+printf '[Desktop Entry]\nName=OpenCode\nStartupWMClass=OpenCode\n' >"$gui_data/applications/ai.opencode.desktop.desktop"
+: >"$gui_app_log"
+: >"$launch_log"
+PATH="$gui_bin:$PATH" XDG_STATE_HOME="$gui_state" XDG_DATA_HOME="$gui_data" XDG_DATA_DIRS="$gui_data" \
+  omarchy-agent --gui --agent opencode --model m1
+[[ $(tr '\0' ' ' <"$gui_app_log") == "-- gtk-launch ai.opencode.desktop.desktop " && ! -s $launch_log ]] ||
+  fail "--gui ignores --model for agents that do not take it" "$(tr '\0' ' ' <"$gui_app_log")"
 
 # --dir also sets the working directory when launching in CLI mode.
 cli_pwd_log="$test_tmp/cli-pwd"

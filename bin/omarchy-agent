@@ -117,8 +117,8 @@ if [[ $force_cli == "true" && $force_gui == "true" ]]; then
   exit 2
 fi
 
-if [[ $force_gui == "true" ]] && { [[ $check_only == "true" || $inline == "true" || $use_local == "true" || -n $provider || -n $session || $continue_last == "true" || -n $model || -n $effort ]]; }; then
-  echo "Cannot combine --gui with CLI-only flags (--inline, --check, --local-model, --provider, --session, --continue, --model, --effort)." >&2
+if [[ $force_gui == "true" ]] && { [[ $check_only == "true" || $inline == "true" || $use_local == "true" || -n $provider || -n $session || $continue_last == "true" ]]; }; then
+  echo "Cannot combine --gui with CLI-only flags (--inline, --check, --local-model, --provider, --session, --continue)." >&2
   exit 2
 fi
 
@@ -193,6 +193,20 @@ if [[ -z $agent ]]; then
   fi
   echo "Choose default agent with: omarchy default agent <name>" >&2
   exit 1
+fi
+
+# --model and --effort apply only to the CLI harnesses that take them
+# (Claude Code, Codex, Antigravity). Other agents open as they would without.
+terminal_only=false
+if [[ -n $model || -n $effort ]]; then
+  case "$agent" in
+    claude | codex | agy) terminal_only=true ;;
+  esac
+fi
+
+if [[ $force_gui == "true" && $terminal_only == "true" ]]; then
+  echo "Cannot combine --gui with --model or --effort for $agent." >&2
+  exit 2
 fi
 
 find_desktop_file() {
@@ -519,12 +533,6 @@ launch_mode_key() {
 # CLI-only flags (--inline, --session, --continue, --local-model, --provider,
 # --cli, or --prompt without --pick) always open in a terminal. So do --model
 # and --effort for the agents that take them, as their desktop apps cannot.
-terminal_only=false
-if [[ -n $model || -n $effort ]]; then
-  case "$agent" in
-    claude | codex | agy) terminal_only=true ;;
-  esac
-fi
 can_use_gui=false
 if [[ $force_gui == "true" ]]; then
   can_use_gui=true
