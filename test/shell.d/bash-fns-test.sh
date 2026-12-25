@@ -89,6 +89,26 @@ git_log="$work/git.log"
 ) || fail "gd aborts when parent root directory is missing without invoking git worktree remove"
 pass "gd aborts when parent root directory is missing without invoking git worktree remove"
 
+check_fip_partial_failure() {
+  "$1" -c '
+    source "$1"
+    ssh() { [[ $* != *"3000:localhost:3000"* ]]; }
+    rc=0
+    output=$(fip example 3000 4000) || rc=$?
+    (( rc != 0 )) && [[ $output == "Forwarding localhost:4000 -> example:4000" ]]
+  ' _ "$ROOT/default/bash/fns/ssh-port-forwarding"
+}
+
+check_fip_partial_failure bash || fail "fip reports a failed port even when the last one succeeds"
+pass "fip reports a failed port even when the last one succeeds"
+
+if command -v zsh >/dev/null 2>&1; then
+  check_fip_partial_failure zsh || fail "fip reports partial forwarding failures in zsh"
+  pass "fip reports partial forwarding failures in zsh"
+else
+  skip "fip reports partial forwarding failures in zsh (zsh unavailable)"
+fi
+
 # 5. lsw preserves source and destination paths containing spaces
 bash -c 'sleep 30; :' rsw-watch "$work/my src dir" "host:/tmp/my dest dir" &
 watch_pid=$!
