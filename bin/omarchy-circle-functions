@@ -561,7 +561,8 @@ circle_find_lan_peer() {
 circle_render_ssh_config() {
   circle_ensure_config
 
-  local tmp slug addr user port via host_key id_file id_agent self_id_file self_id_agent socket_id control_path
+  local tmp slug addr user port via host_key id_file id_agent self_id_file self_id_agent self_pubkey socket_id control_path
+  self_pubkey=$(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG")
   self_id_file=$(jq -r '.self.identity_file // ""' "$CIRCLE_CONFIG")
   self_id_agent=$(jq -r '.self.identity_agent // ""' "$CIRCLE_CONFIG")
 
@@ -614,7 +615,7 @@ circle_render_ssh_config() {
 
     # A connection belongs to one machine at one address, and to the key it was made
     # with. Keep them distinct within OpenSSH's Unix socket path limit.
-    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" "$id_file" "$id_agent" | sha256sum)
+    socket_id=$(printf '%s\n' "$slug" "$addr" "$user" "$port" "$host_key" "$id_file" "$id_agent" "$self_pubkey" | sha256sum)
     control_path="$CIRCLE_RUNTIME_DIR/cm-${socket_id:0:40}"
 
     {
