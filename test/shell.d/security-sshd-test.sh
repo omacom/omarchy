@@ -114,6 +114,8 @@ grep -qxF "PasswordAuthentication no" "$config" || fail "SSH setup disables pass
 grep -qxF "KbdInteractiveAuthentication no" "$config" || fail "SSH setup disables keyboard-interactive authentication"
 grep -qxF "systemctl reload-or-restart sshd.service" "$test_dir/success.calls" || fail "SSH setup starts sshd with the validated config"
 grep -qxF "ufw limit 22/tcp comment omarchy-sshd" "$test_dir/success.calls" || fail "SSH setup opens the SSH port"
+[[ $(grep -m1 -E "^(ufw|systemctl reload) " "$test_dir/success.calls") == "systemctl reload sshd.service" ]] ||
+  fail "a server that's already running stops taking passwords before the port opens" "$(<"$test_dir/success.calls")"
 ! grep -qxF "exposed before hardening" "$test_dir/success.calls" || fail "SSH setup starts sshd and opens the port only after passwords are off"
 grep -qxF "$public_key" "$test_dir/success/home/.ssh/authorized_keys" || fail "SSH setup writes the authorized key"
 grep -q "Password logins are off" <<<"$output" || fail "SSH setup reports hardening after it succeeds"
@@ -247,3 +249,11 @@ HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LO
 grep -q "systemctl reload-or-restart sshd.service" "$test_dir/existing-ok.calls" ||
   fail "--existing-keys enables and starts sshd.service"
 pass "SSH setup --existing-keys hardens and starts sshd using existing authorized_keys"
+
+cp "$test_dir/key" "$test_dir/existing-ok/home/.ssh/authorized_keys"
+: >"$test_dir/private.calls"
+! HOME="$test_dir/existing-ok/home" TEST_ROOT="$test_dir/existing-ok/root" CALL_LOG="$test_dir/private.calls" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-security-sshd" --existing-keys >/dev/null 2>&1 ||
+  fail "SSH setup --existing-keys refuses a private key, which lets nobody in"
+[[ ! -s $test_dir/private.calls ]] || fail "SSH setup changes nothing without a usable key" "$(<"$test_dir/private.calls")"
+pass "SSH setup never takes a private key for an authorized one"
