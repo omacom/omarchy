@@ -29,7 +29,7 @@ IMAGE_DIR="$STATE_DIR/clipboard-images"
 mkdir -p "$IMAGE_DIR"
 chmod 700 "$IMAGE_DIR"
 
-types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
+types=$(timeout -k 1s 2s wl-paste --list-types 2>/dev/null || true)
 
 if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
   [[ -n $source_kind ]] && printf '{"type":"sensitive"}\n'
@@ -41,8 +41,17 @@ trap 'rm -f -- "$tmp"' EXIT
 
 # The clipboard owner streams the copy and can stall without closing its end, so
 # every read is bounded, and a copy cut off at the deadline is dropped, not kept.
+text_raw_limit=$((2 * 1024 * 1024))
+text_char_limit=$((256 * 1024))
+
 read_copy() {
-  timeout 2s "$@" >"$tmp" 2>/dev/null && [[ -s $tmp ]]
+  local limit="$1"
+  shift
+  if (( limit > 0 )); then
+    timeout -k 1s 2s "$@" 2>/dev/null | head -c "$((limit + 1))" >"$tmp"
+  else
+    timeout -k 1s 2s "$@" >"$tmp" 2>/dev/null
+  fi && [[ -s $tmp ]]
 }
 
 emit_image() {
@@ -55,7 +64,7 @@ emit_image() {
   [[ $ext =~ ^[A-Za-z0-9]+$ ]] || return 0
 
   tmp=$(mktemp --tmpdir="$IMAGE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
+  read_copy 0 "$@" || return
 
   hash=$(sha256sum "$tmp" | awk '{print $1}')
   file="$IMAGE_DIR/$hash.$ext"
@@ -79,11 +88,12 @@ emit_image() {
 
 emit_text() {
   tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
+  read_copy "$text_raw_limit" "$@" || return
 
-  perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
+  TEXT_RAW_LIMIT=$text_raw_limit TEXT_CHAR_LIMIT=$text_char_limit perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
     my $raw = <STDIN>;
     exit unless length $raw;
+    exit 2 if length($raw) > $ENV{TEXT_RAW_LIMIT};
 
     my $encoding;
     my $heuristic_encoding = 0;
@@ -123,6 +133,8 @@ emit_text() {
       $text = undef;
     }
     $text = decode("UTF-8", $raw) unless defined $text;
+    my $units = length($text) + (() = $text =~ /[\x{10000}-\x{10FFFF}]/g);
+    exit 2 if $units > $ENV{TEXT_CHAR_LIMIT};
     print "{\"type\":\"text\",\"text\":", encode_json($text), "}\n";
   ' <"$tmp"
 }

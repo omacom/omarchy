@@ -37,6 +37,42 @@ assertDeepEqual(
 
 assertDeepEqual(clipboard.parseHistory(JSON.stringify([' ', '\n', { type: 'text', text: '\t' }])), [], 'clipboard history parser drops whitespace-only text')
 
+const maxTextLength = 256 * 1024
+assertEqual(clipboard.normalizeEntry('x'.repeat(maxTextLength + 1)), null, 'clipboard normalizeEntry rejects oversized text strings')
+assertEqual(clipboard.normalizeEntry({ type: 'text', text: 'x'.repeat(maxTextLength + 1) }), null, 'clipboard normalizeEntry rejects oversized text entries')
+assert(clipboard.normalizeEntry({'__proto__': null, type: 'text', text: 'x'.repeat(maxTextLength)}).text.length === maxTextLength, 'clipboard normalizeEntry keeps text at the entry limit')
+assertDeepEqual(
+  clipboard.parseHistory(JSON.stringify([
+    { type: 'text', text: 'kept' },
+    { type: 'text', text: 'x'.repeat(maxTextLength + 1) },
+    { type: 'image', path: '/tmp/after.png', mime: 'image/png' }
+  ])),
+  [
+    { type: 'text', text: 'kept' },
+    { type: 'image', path: '/tmp/after.png', mime: 'image/png' }
+  ],
+  'clipboard history parser drops legacy oversized text entries'
+)
+
+const historyTextLimit = 1024 * 1024
+const largeEntries = []
+for (let i = 0; i < 4; i++) largeEntries.push({ type: 'text', text: String(i) + 'y'.repeat(240 * 1024) })
+const boundedAdded = clipboard.addEntry(largeEntries, { type: 'text', text: 'new' + 'y'.repeat(240 * 1024) }, 100)
+assert(
+  boundedAdded.length === 4 && boundedAdded[0].text.startsWith('new') &&
+    boundedAdded.reduce((total, entry) => total + entry.text.length, 0) <= historyTextLimit,
+  'clipboard addEntry bounds total stored text length'
+)
+const boundedParsed = clipboard.parseHistory(JSON.stringify([
+  ...largeEntries,
+  { type: 'text', text: '4' + 'y'.repeat(240 * 1024) }
+]))
+assert(
+  boundedParsed.length === 4 &&
+    boundedParsed.reduce((total, entry) => total + entry.text.length, 0) <= historyTextLimit,
+  'clipboard history parser bounds total stored text length'
+)
+
 const history = [
   { type: 'text', text: 'old' },
   { type: 'text', text: 'new' },
@@ -142,6 +178,12 @@ assert(
   'clipboard display rows cap what a huge text entry renders'
 )
 
+const splitEmojiRow = clipboard.displayRows([{ type: 'text', text: 'a'.repeat(8191) + '😀tail' }], '', 50)[0]
+assert(
+  !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(splitEmojiRow.fullText),
+  'clipboard display rows do not split a surrogate pair at the text cap'
+)
+
 const hugeFileList = []
 for (let i = 0; i < 5000; i++) hugeFileList.push('file:///home/dhh/clip-' + i + '.mp4')
 const hugeFileRow = clipboard.displayRows([{ type: 'text', text: hugeFileList.join('\n') + '\n' }], '', 50)[0]
@@ -180,9 +222,44 @@ assertDeepEqual(
 )
 
 const fs = require('fs')
-const { execFileSync } = require('child_process')
+const { execFileSync, spawnSync } = require('child_process')
 const os = require('os')
 const clipboardQml = fs.readFileSync(path.join(root, 'shell/plugins/clipboard/Clipboard.qml'), 'utf8')
+const startupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clipboard-startup-'))
+try {
+  const initProc = clipboardQml.match(/id: initProc\n +command: (\[[\s\S]*?\])\n +onExited: (function\(exitCode\) \{[\s\S]*?\n    \})/)
+  const historyPath = path.join(startupDir, 'history.json')
+  const existingHistory = JSON.stringify([{ type: 'text', text: 'x'.repeat(300 * 1024) }, { type: 'text', text: 'kept' }])
+  fs.writeFileSync(historyPath, existingHistory)
+  fs.writeFileSync(path.join(startupDir, 'pkill'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
+  let retries = 0
+  let warnings = 0
+  const initContext = {
+    root: { historyReady: false, compactRetried: false, historyPath, imageDir: startupDir, compactScript: '/usr/bin/false', sweepScript: '/usr/bin/true' },
+    initRetryTimer: { restart() { retries++ } },
+    console: { warn() { warnings++ } },
+    currentProc: { running: false },
+    textWatchProc: { running: false },
+    imageWatchProc: { running: false }
+  }
+  const vm = require('vm')
+  const [program, ...args] = vm.runInNewContext(initProc[1], initContext)
+  const result = spawnSync(program, args, { env: { ...process.env, PATH: startupDir + ':' + process.env.PATH } })
+  assertEqual(result.status, 1, 'clipboard startup propagates a failed legacy rewrite')
+  const onInitExited = vm.runInNewContext('(' + initProc[2] + ')', initContext)
+  onInitExited(result.status)
+  assertEqual(retries, 1, 'clipboard schedules a retry after the first compaction failure')
+  assertEqual(warnings, 0, 'clipboard waits for the retry before warning about compaction failure')
+  onInitExited(result.status)
+  assertEqual(retries, 1, 'clipboard does not retry a second time')
+  assertEqual(warnings, 1, 'clipboard logs the lasting startup failure')
+  assertEqual(initContext.root.historyReady, false, 'clipboard leaves uncompacted disk entries unavailable')
+  assertEqual(initContext.textWatchProc.running, false, 'clipboard does not start saving over uncompacted history')
+  assertEqual(fs.readFileSync(historyPath, 'utf8') === existingHistory, true, 'clipboard preserves history for a later startup retry')
+} finally {
+  fs.rmSync(startupDir, { recursive: true, force: true })
+}
+
 const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
@@ -248,6 +325,14 @@ assertDeepEqual(
   'clipboard merges pre-load captures onto loaded history without data loss'
 )
 assertEqual(savedWrites.length, 1, 'clipboard persists merged pre-load captures once history loads')
+const savedBeforeOversized = savedWrites.length
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'x'.repeat(256 * 1024 + 1) }))
+assertDeepEqual(
+  ctx.history.map(e => e.text || e.path),
+  ['early-copy', 'persisted'],
+  'clipboard ignores oversized watcher text entries'
+)
+assertEqual(savedWrites.length, savedBeforeOversized, 'clipboard does not persist oversized watcher text entries')
 assertDeepEqual(
   removedCalls[0].slice(-2),
   [`${imageDir}/evicted.png`, '101'],
@@ -487,6 +572,7 @@ SH
 
 cat >"$TMPDIR/bin/wl-paste" <<'SH'
 #!/bin/bash
+[[ -n ${WL_PASTE_IGNORE_TERM:-} ]] && trap '' TERM
 if [[ $1 == "--list-types" ]]; then
   [[ ${WL_PASTE_STALL:-} == "list-types" ]] && sleep 10
   [[ ${WL_PASTE_EMPTY:-} == "1" ]] && exit 1
@@ -531,6 +617,194 @@ pass "clipboard capture records normal text events"
 capture_output=$(printf 'closing app copy' | WL_PASTE_TEXT="stale read" XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
 [[ $capture_output == '{"type":"text","text":"closing app copy"}' ]] || fail "clipboard capture records watched text from stdin"
 pass "clipboard capture records watched text from stdin"
+
+capture_output=$(head -c 262145 /dev/zero | tr '\0' 'a' | XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text)
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture drops watched text past the entry limit" "actual size ${#capture_output}"
+pass "clipboard capture drops watched text past the entry limit"
+
+python3 -c "import sys; sys.stdout.write('😀' * 131073)" >"$TMPDIR/astral-over-limit"
+capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/astral-over-limit")
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture counts astral text in UTF-16 units" "actual size ${#capture_output}"
+pass "clipboard capture counts astral text in UTF-16 units"
+
+head -c 2200000 /dev/zero | tr '\0' 'a' >"$TMPDIR/large-text"
+capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh" text <"$TMPDIR/large-text")
+[[ $capture_output == '{"type":"disarm"}' ]] || fail "clipboard capture bounds the raw text it reads" "actual size ${#capture_output}"
+pass "clipboard capture bounds the raw text it reads"
+
+capture_status=0
+capture_output=$(WL_PASTE_IGNORE_TERM=1 WL_PASTE_STALL=text /usr/bin/timeout -k 1s 5s \
+  env XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  bash -c '"$1" || exit 42' _ "$ROOT/shell/plugins/clipboard/capture.sh") || capture_status=$?
+(( capture_status == 42 )) || fail "clipboard capture kills an owner that ignores TERM" "unexpected snapshot status $capture_status"
+[[ -z $capture_output ]] || fail "clipboard capture kills an owner that ignores TERM" "unexpected snapshot: $capture_output"
+pass "clipboard capture kills an owner that ignores TERM"
+
+compact_dir="$TMPDIR/compact"
+mkdir -p "$compact_dir"
+compact_file="$compact_dir/clipboard-history.json"
+
+check_quarantine() {
+  local scenario="$1"
+  local backups=("$compact_file".corrupt.*)
+  (( ${#backups[@]} == 1 )) || fail "$scenario" "expected one quarantine"
+  [[ ! -e $compact_file && -f ${backups[0]} ]] || fail "$scenario"
+  cmp -s "${backups[0]}" "$compact_dir/before" || fail "$scenario" "quarantined history was changed"
+  rm -f "${backups[0]}"
+  pass "$scenario"
+}
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+entries = [{"type": "text", "text": "x" * (700 * 1024)}]
+entries.extend({"type": "text", "text": f"kept-{i}"} for i in range(500))
+entries.append({"type": "image", "path": "/tmp/after.png", "mime": "image/png"})
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump(entries, stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %a "$compact_file") == "600" ]] || fail "clipboard history compaction preserves owner-only mode"
+[[ $(jq 'length' "$compact_file") == 500 ]] || fail "clipboard history compaction keeps entries within the count limit"
+jq -e '.[0].text == "kept-0" and .[499].text == "kept-499" and (all(.[]; .type == "text"))' "$compact_file" >/dev/null ||
+  fail "clipboard history compaction drops oversized entries and keeps newer entries"
+pass "clipboard history compaction bounds oversized legacy history"
+
+printf 'not a history file but longer than the compaction threshold %s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
+cp "$compact_file" "$compact_dir/before"
+printf '%s\n' 'earlier quarantine' >"$compact_file.corrupt"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+check_quarantine "clipboard history compaction preserves malformed history for recovery"
+[[ $(<"$compact_file.corrupt") == "earlier quarantine" ]] || fail "clipboard history compaction preserves the earlier quarantine"
+pass "clipboard history compaction preserves the earlier quarantine"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump([
+    {"type": "text", "text": "x" * (300 * 1024)},
+    {"type": "text", "text": "kept"}
+  ], stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %a "$compact_file") == "600" ]] || fail "clipboard history compaction rewrites medium files below the old cutoff with owner-only mode"
+[[ $(jq 'length' "$compact_file") == 1 && $(jq -r '.[0].text' "$compact_file") == "kept" ]] ||
+  fail "clipboard history compaction drops an oversized entry from a history smaller than 512 KiB"
+pass "clipboard history compaction covers oversized entries in medium files"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump([{"type": "text", "text": char * (200 * 1024)} for char in "xy"], stream)
+COMPACT_PY
+before_inode=$(stat -c %i "$compact_file")
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(stat -c %i "$compact_file") == "$before_inode" ]] ||
+  fail "clipboard history compaction leaves an already bounded file in place"
+pass "clipboard history compaction leaves an already bounded file in place"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('[{"type":"text","text":"')
+  chunk = "a" * (1024 * 1024)
+  for _ in range(32):
+    stream.write(chunk)
+  stream.write('"},{"type":"text","text":"kept"}]')
+COMPACT_PY
+if ! (ulimit -v $((80 * 1024)); "$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"); then
+  fail "clipboard history compaction skips a huge legacy text entry within bounded memory"
+fi
+[[ $(jq 'length' "$compact_file") == 1 && $(jq -r '.[0].text' "$compact_file") == "kept" ]] ||
+  fail "clipboard history compaction skips a huge legacy text entry and keeps following entries"
+pass "clipboard history compaction skips huge legacy text entries without retaining them"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import json
+import sys
+
+entries = [
+  {"type": "text", "text": "\u0085"},
+  {"type": "text", "text": "\u001c"},
+  {"type": "text", "text": "﻿"},
+  {"type": "text", "text": 12},
+  {"type": ["text"], "text": "array type"},
+  {"type": [], "kind": "text", "text": "empty array type"},
+  {"type": "text", "text": "ok"},
+  {"type": "image", "path": None},
+  {"type": ["text", "x" * 1600000], "text": "nested oversized type"},
+  {"type": "text", "text": ["x" * 1600000]},
+  {"type": "image", "path": "/tmp/a.png", "mime": "", "inode": "123", "gen": 2.0, "capturedAt": "x"},
+  {"type": "image", "path": "/tmp/null.png", "capturedAt": None},
+]
+entries.extend({"type": "text", "text": f"pad-{i}-" + "p" * 1200} for i in range(430))
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  json.dump(entries, stream)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+node - "$compact_file" <<'NODE'
+const fs = require('fs')
+const value = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+const texts = value.slice(0, 5).map(entry => entry.text)
+const expected = ['\u0085', '\u001c', '12', 'array type', 'ok']
+if (JSON.stringify(texts) !== JSON.stringify(expected)) {
+  console.error('expected', JSON.stringify(expected), 'actual', JSON.stringify(texts))
+  process.exit(1)
+}
+const image = value[5]
+if (!image || image.type !== 'image' || image.path !== '/tmp/a.png' || image.mime !== 'image/png'
+  || image.inode !== '123' || image.gen !== 2 || image.capturedAt !== 'x') {
+  console.error('unexpected compacted image entry', JSON.stringify(image))
+  process.exit(1)
+}
+const nullImage = value[6]
+if (!nullImage || nullImage.type !== 'image' || nullImage.path !== '/tmp/null.png'
+  || Object.prototype.hasOwnProperty.call(nullImage, 'capturedAt')) {
+  console.error('unexpected compacted image with null capturedAt', JSON.stringify(nullImage))
+  process.exit(1)
+}
+NODE
+pass "clipboard history compaction matches JavaScript trimming and coercion"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+prefix = '[{"type":"text","text":"x"},'
+obj = '{"type":"image","path":"/tmp/b.png","gen":1e2}]'
+chunk = 1024 * 1024
+pad = chunk - len(prefix) - obj.index("1e2") - 2
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write(prefix + " " * pad + obj)
+COMPACT_PY
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+[[ $(jq -c '.[1]' "$compact_file") == '{"type":"image","path":"/tmp/b.png","mime":"image/png","gen":100}' ]] ||
+  fail "clipboard history compaction parses a number split across its input chunk" "$(jq -c '.[1]' "$compact_file" 2>/dev/null)"
+pass "clipboard history compaction parses a number split across its input chunk"
+
+printf '[{"type":"text","text":"ok"}]%s' "$(head -c 600000 /dev/zero | tr '\0' 'x')" >"$compact_file"
+cp "$compact_file" "$compact_dir/before"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+check_quarantine "clipboard history compaction quarantines JSON with trailing data"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('[{"type":"image","path":"/tmp/a.png","gen":' + "9" * 5000 + '}]' + " " * 400000)
+COMPACT_PY
+cp "$compact_file" "$compact_dir/before"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+check_quarantine "clipboard history compaction quarantines valid JSON its bounded parser cannot read"
+
+python3 - "$compact_file" <<'COMPACT_PY'
+import sys
+with open(sys.argv[1], "w", encoding="utf-8") as stream:
+  stream.write('not json ' + "x" * (13 * 1024 * 1024))
+COMPACT_PY
+cp "$compact_file" "$compact_dir/before"
+"$ROOT/shell/plugins/clipboard/compact.sh" "$compact_file"
+check_quarantine "clipboard history compaction quarantines oversized malformed history without bricking startup"
 
 # The stall scenarios below rely on the timeout stub shortening capture.sh's
 # 2s read bounds; the outer 4s timeout only guards against them not firing.
