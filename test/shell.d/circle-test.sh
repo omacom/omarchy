@@ -716,6 +716,29 @@ done
 for name in ada bob cleo; do roster "${ring_members[@]}" | on "$name" refresh --merge >/dev/null; done
 [[ $(ring_peers ada) == '["bob","cleo"]' && $(ring_keys cleo) == "circle:ada circle:bob" ]] || fail "the test's three machines are in one Circle"
 
+# Gliff and Folio get the machine's address, and its key before they'd have to trust or ask.
+printf '#!/bin/bash\necho "${0##*/} $*"\n' >"$test_dir/ring-bin/gliff"
+cp "$test_dir/ring-bin/gliff" "$test_dir/ring-bin/folio"
+cp "$test_dir/ring-bin/gliff" "$test_dir/ring-bin/omarchy-launch-terminal"
+mv "$test_dir/ring-bin/ssh" "$test_dir/ring-bin/ssh.away"
+ln -s "$(PATH=/usr/bin command -v ssh)" "$test_dir/ring-bin/ssh"
+chmod +x "$test_dir/ring-bin"/{gliff,folio,omarchy-launch-terminal}
+bob_key=$(jq -r '.peers.bob.host_key' "$(ring_cfg ada)")
+edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "lan", lan_host: "bob.local", ssh_user: "bee", ssh_port: 22}'
+on ada refresh --quiet >/dev/null 2>&1 || true
+printf 'other.local ssh-ed25519 AAAA' >"$test_dir/ring/ada/.ssh/known_hosts"
+[[ $(on ada open screen bob) == "gliff bee@bob.local" ]] || fail "opens a machine's screen" "$(on ada open screen bob 2>&1)"
+[[ $(on ada open files bob) == "folio sftp://bee@bob.local/" ]] || fail "opens a machine's files" "$(on ada open files bob 2>&1)"
+[[ $(on ada open terminal bob) == "omarchy-launch-terminal -- ssh -F "*"/ssh_config bob" ]] || fail "opens a terminal on a machine"
+[[ $(<"$test_dir/ring/ada/.ssh/known_hosts") == $'other.local ssh-ed25519 AAAA\n'"bob.local $bob_key" ]] ||
+  fail "its known key is there once, after what was there" "$(<"$test_dir/ring/ada/.ssh/known_hosts")"
+printf 'bob.local %s\n' "$host_b_self" >"$test_dir/ring/ada/.ssh/known_hosts"
+on ada open screen bob >/dev/null
+[[ $(<"$test_dir/ring/ada/.ssh/known_hosts") == "bob.local $host_b_self" ]] || fail "a different key someone trusted already is left for ssh to refuse"
+rm "$test_dir/ring-bin/ssh"
+mv "$test_dir/ring-bin/ssh.away" "$test_dir/ring-bin/ssh"
+pass "a machine's terminal, screen and files open at the address Circle has for it"
+
 # Without Tailscale, machines on one network keep each other up to date.
 edit_circle "$(ring_cfg ada)" '.peers.bob |= . + {via: "tailscale", tailscale_ip: "100.64.0.9", lan_host: "bob.local"}'
 touch "$test_dir/ring/bob/lan-only"
@@ -923,14 +946,14 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 
 const status = {
   peers: [
-    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', state: 'online' }
+    { name: 'nyc-a2', via: 'tailscale', tailscale_ip: '100.121.105.104', tailscale_dns: 'nyc-a2.tail.ts.net', state: 'offline' }
   ]
 }
 const serviceStates = {
   demo: { enabled: true, active: true, peers: [{ name: 'nyc-a2', paired: true, connected: true, status: 'ready' }] }
 }
 const peers = Model.buildPeers(status, serviceStates)
-assertEqual(peers[0].pluginStatus, 'ready', 'buildPeers merges generic active plugin service peer status')
+assertEqual(peers[0].online, true, 'a machine a plugin is connected to counts as online')
 
 const discovered = [
   { name: 'nyc-a2', target: 'nyc-a2', ip: '100.121.105.104', via: 'tailscale', reach: 'anywhere' },
@@ -1199,25 +1222,13 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 const catalog = requireFromRoot('default/i18n/en/shell.json')
 const t = (k) => catalog[k]
 
+assertEqual(Model.peerProblem({ state: 'offline', reach: 'local' }, t), catalog['circle.lanOnly'], 'offline LAN-only machine explains it is LAN only')
+assertEqual(Model.peerProblem({ state: 'offline', reach: 'anywhere' }, t), catalog['circle.offline'], 'offline Anywhere machine shows offline')
+assertEqual(Model.peerProblem({ state: 'offline', online: true }, t), '', 'a machine a plugin is connected to is not offline')
 assertEqual(
-  Model.peerMetaText({ state: 'offline', reach: 'local' }, t),
-  catalog['circle.lanOnly'],
-  'offline LAN-only machine explains it is LAN only'
-)
-assertEqual(
-  Model.peerMetaText({ state: 'offline', reach: 'anywhere' }, t),
-  catalog['circle.offline'],
-  'offline Anywhere machine shows offline'
-)
-assertEqual(
-  Model.peerMetaText({ state: 'configured', reach: 'anywhere', address: '203.0.113.5' }, t),
-  '203.0.113.5',
-  'configured direct-SSH machine shows its address'
-)
-assertEqual(
-  Model.peerMetaText({ state: 'online', reach: 'local', address: 'desktop.local', pluginStatus: 'synced' }, t),
-  `${catalog['circle.lanTag']} · synced`,
-  'plugin status remains visible for a peer without hardware data'
+  Model.peerMenuOptions({ name: 'desk', tailscaleDns: '', tailscaleIp: '100.64.0.5', lanHost: 'desk.local', address: '100.64.0.5' }).map(o => o.label || o.kind).join(' '),
+  'desk 100.64.0.5 desk.local remove',
+  'the copy menu lists each name and address once'
 )
 JS
-pass "Model.js distinguishes LAN-only vs Anywhere in machine row status"
+pass "Model.js says why a machine can't be reached, and what to copy"
