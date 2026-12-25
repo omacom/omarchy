@@ -284,6 +284,6 @@ if (haveMsgfmt) {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 } else {
-  pass('msgfmt not installed; skipping the compiled catalog round trip')
+  console.log('ok - msgfmt not installed; skipping the compiled catalog round trip # SKIP')
 }
 JS
