@@ -159,6 +159,7 @@ for (( i=1; i<=\$#; i++ )); do
   if [[ \$arg == "-G" ]]; then
     next=\$((i + 1))
     printf 'hostname %s\nuser dhh\nport 22\n' "\${!next}"
+    [[ -z \${MOCK_SSH_G:-} ]] || printf '%s\n' "\$MOCK_SSH_G"
     if [[ -n \${MOCK_DEFAULT_IDENTITY:-} ]]; then
       printf 'identityfile %s\n' "\$MOCK_DEFAULT_IDENTITY"
       [[ -z \${MOCK_AGENT:-} || " \$* " == *" -F none "* ]] || printf 'identityagent %s\n' "\$MOCK_AGENT"
@@ -463,12 +464,19 @@ removal "$host_key_b" 200 | merge >/dev/null
 ! grep -q circle:gated "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
 edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
 walled_key=$(new_key walled)
-printf 'from="10.0.0.0/8" %s by-hand\n' "$walled_key" >>"$real_ak"
+printf 'from="10.0.0.0/8" %s\t %s by-hand\n' $walled_key >>"$real_ak"
 roster "$(member walled "$host_key_b" 100 "{\"ssh_pubkey\": \"$walled_key\"}")" | merge >/dev/null
 grep -qxF "from=\"10.0.0.0/8\" $walled_key circle:walled" "$real_ak" || fail "a key keeps the options it had before Circle" "$(<"$real_ak")"
 removal "$host_key_b" 200 | merge >/dev/null
 sed -i '/by-hand$/{/^from=/d}' "$real_ak"
 edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
+# A key copied from one machine to another has each one's own options.
+twin_a=$(new_key twin_a) twin_b=$(new_key twin_b)
+roster "$(member a-twin "$twin_a" 5 "{\"ssh_pubkey\": \"$walled_key\"}")" "$(member b-twin "$twin_b" 5 "{\"ssh_pubkey\": \"$walled_key\"}")" | merge >/dev/null
+sed -i 's|^\(.* circle:a-twin\)$|from="10.0.0.0/8" \1|' "$real_ak"
+run_circle rename b-twin c-twin >/dev/null
+grep -qxF "$walled_key circle:c-twin" "$real_ak" || fail "a renamed machine doesn't get another one's options" "$(<"$real_ak")"
+{ removal "$twin_a" 200 | merge && removal "$twin_b" 200 | merge; } >/dev/null
 pass "options on a key are kept, and odd spacing doesn't hide it"
 
 # When two machines want one name, removing the first gives it to the second.
@@ -567,7 +575,8 @@ jq -e '(.peers | length) == 1 and .peers.workstation.ssh_port == 2222 and .peers
 roster "$(member workstation "$desk_key" 99 '{"ssh_port": 2200}')" | merge >/dev/null
 jq -e '.peers.workstation.ssh_port == 2222' "$cfg" >/dev/null || fail "older details are ignored"
 rekeyed=$(new_key rekeyed)
-roster "$(member workstation "$desk_key" 102 "{\"ssh_pubkey\": \"$rekeyed\"}")" | merge >/dev/null
+roster "$(member workstation "$desk_key" 102 "{\"ssh_pubkey\": \"$rekeyed\", \"ssh_user\": \"J.Doe\"}")" | merge >/dev/null
+[[ $(jq -r .peers.workstation.ssh_user "$cfg") == "J.Doe" ]] || fail "any user name Linux allows can join" "$(jq -c .peers.workstation "$cfg")"
 grep -qxF "$rekeyed circle:workstation" "$real_ak" && [[ $(grep -c "circle:workstation$" "$real_ak") == "1" ]] ||
   fail "a new SSH key replaces the old one"
 edit_circle "$cfg" --arg hk "$host_b_self" '.self.host_key = $hk'
@@ -637,6 +646,12 @@ if MOCK_HOST_KEY="$host_key_b" names_circle add pinned.local >/dev/null 2>"$test
 fi
 grep -q "HOST KEY CHANGED for 'pinned.local'" "$test_dir/taken.err" || fail "add explains the revoked key" "$(<"$test_dir/taken.err")"
 rm "$HOME/.ssh/known_hosts"
+printf 'work-pc %s\n' "$host_key_a" >"$test_dir/work_hosts"
+if MOCK_SSH_G="hostkeyalias work-pc
+userknownhostsfile $test_dir/work_hosts" names_circle add pinned.local >/dev/null 2>"$test_dir/taken.err"; then
+  fail "add refuses a host key that differs from one in the user's own file"
+fi
+grep -q "HOST KEY CHANGED for 'work-pc'" "$test_dir/taken.err" || fail "add finds the pin where ssh does" "$(<"$test_dir/taken.err")"
 if MOCK_OWN_HOST_KEY="$host_key_b" names_circle add 192.168.1.75 >/dev/null 2>"$test_dir/taken.err"; then
   fail "add refuses an address that answers with another machine's host key"
 fi
@@ -704,10 +719,11 @@ cat >"$test_dir/ring-bin/ssh" <<STUB
 #!/bin/bash
 args=" \$* "
 [[ \$args != *" -O "* ]] || exit 1
+config=\$2
 while [[ \${1:-} == -* ]]; do shift 2; done
 [[ ! -e "$test_dir/ring/\$1/off" ]] || exit 255
-[[ ! -e "$test_dir/ring/\$1/moved" ]] || grep -q "HostName 192.168.1.90" "\$HOME/.config/omarchy/circle/ssh_config" || exit 255
-[[ ! -e "$test_dir/ring/\$1/lan-only" || \$args == *" HostName=\$1.local "* ]] || exit 255
+[[ ! -e "$test_dir/ring/\$1/moved" ]] || grep -q "HostName 192.168.1.90" "\$config" || exit 255
+[[ ! -e "$test_dir/ring/\$1/lan-only" ]] || grep -q "HostName \$1.local" "\$config" || exit 255
 # It only lets in who is in its authorized_keys.
 grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
 "$test_dir/ring-bin/on" "\$1" refresh --merge
@@ -768,7 +784,7 @@ printf '#!/bin/bash\necho "$*" >>"%s"\n' "$test_dir/gio.log" >"$test_dir/ring-bi
 out=$(on ada refresh 2>&1)
 grep -q "unmount.*sftp://bob.circle/" "$test_dir/gio.log" || fail "files mounted from where the machine was before are let go"
 [[ $out == *"bob: synced"* ]] || fail "a machine is reached by its local name while Tailscale is off" "$out"
-[[ $(jq -r '.peers.bob.via' "$(ring_cfg ada)") == "tailscale" ]] || fail "the Tailscale route is kept for later"
+grep -q "HostName bob.local" "$test_dir/ring/ada/.config/omarchy/ssh/circle.conf" || fail "its terminal, screen and files open there too while Tailscale is off"
 rm "$test_dir/ring/bob/lan-only"
 
 # Whoever is off when a machine leaves hears it from the others.
@@ -798,7 +814,6 @@ edit_circle "$ada_cfg" --arg gone "$gone_key" --arg extra "$extra_key" '.removed
 on ada refresh >/dev/null 2>&1
 
 # One without an address of its own is tried where the machine that added it found it.
-cp "$test_dir/ring-bin/ssh-keyscan" "$test_dir/ring-bin/ssh-keyscan.away" 2>/dev/null || true
 printf '#!/bin/bash\n[[ "$*" != *"-p 2222 "*" 192.168.1.90" ]] || echo "${!#} %s"\n' "$(jq -r .self.host_key "$(ring_cfg cleo)")" >"$test_dir/ring-bin/ssh-keyscan"
 chmod +x "$test_dir/ring-bin/ssh-keyscan"
 edit_circle "$(ring_cfg ada)" '.peers.cleo |= (del(.lan_host, .tailscale_ip, .ssh_host) | .found_at = "192.168.1.90" | .found_port = 2222)'
@@ -807,7 +822,6 @@ out=$(on ada refresh 2>&1)
 [[ $out == *"cleo: synced"* && $(jq -r '.peers.cleo | [.via, .ssh_host, .ssh_host_port] | join(" ")' "$(ring_cfg ada)") == "ssh 192.168.1.90 2222" ]] ||
   fail "a machine is found where another one added it" "$out $(jq -c .peers.cleo "$(ring_cfg ada)")"
 rm "$test_dir/ring/cleo/moved" "$test_dir/ring-bin/ssh-keyscan"
-[[ ! -e $test_dir/ring-bin/ssh-keyscan.away ]] || mv "$test_dir/ring-bin/ssh-keyscan.away" "$test_dir/ring-bin/ssh-keyscan"
 pass "machines that left add nobody, and ones without an address are found"
 
 # A machine that's removed lets go as well, unless it's off.
@@ -831,6 +845,21 @@ out=$(on ada remove cleo 2>&1 >/dev/null)
 on cleo leave 2>&1 >/dev/null | grep -q "omarchy circle remove cleo" || fail "leaving alone says how to finish it"
 [[ -z $(ring_keys cleo) ]] || fail "leaving works while nobody can be reached"
 pass "a machine can leave, and a removed one lets go"
+
+# Leaving while the others are off gets to them later.
+for name in ada bob; do edit_circle "$(ring_cfg "$name")" '.removed = {} | .peers = {} | .self.added_at = 99999999999'; done
+for pair in "ada bob" "bob ada"; do
+  read -r from to <<<"$pair"
+  roster "$(jq -c '.self | . + {ssh_user: .user}' "$(ring_cfg "$from")")" | on "$to" refresh --merge >/dev/null
+done
+touch "$test_dir/ring/ada/off"
+on bob leave >/dev/null 2>&1
+rm "$test_dir/ring/ada/off"
+[[ $(ring_peers ada) == '["bob"]' ]] || fail "a machine that's off doesn't know yet that another one left" "$(ring_peers ada)"
+on bob refresh >/dev/null
+[[ $(ring_peers ada) == "[]" && -z $(ring_keys ada) ]] || fail "a machine that left tells the others once they're on" "$(ring_peers ada)"
+[[ ! -e $test_dir/ring/bob/.config/omarchy/circle/farewell ]] || fail "it stops telling them once they know"
+pass "leaving reaches machines that were off"
 
 # Another add of the same machine finishes while this one is still asking it for its key.
 if MOCK_DURING_PROBE="$test_dir/overlap" MOCK_PEER_KEY="$manual_key" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/overlapping" \
@@ -881,8 +910,10 @@ mv "$test_dir/bin/tailscale" "$test_dir/tailscale-up"
 printf '#!/bin/bash\necho %s\n' "'{\"BackendState\": \"Stopped\"}'" >"$test_dir/bin/tailscale"
 chmod +x "$test_dir/bin/tailscale"
 names_circle refresh
-[[ $(jq -r '.peers.nearby.via' "$names_cfg") == "tailscale" ]] || fail "a route survives Tailscale being off for a while"
+[[ $(jq -r '.peers.nearby.via' "$names_cfg") == "lan" ]] || fail "a machine is reached over the local network while Tailscale is off"
 mv "$test_dir/tailscale-up" "$test_dir/bin/tailscale"
+MOCK_HOST_KEY="$other_ssh_key" names_circle refresh
+[[ $(jq -r '.peers.nearby.via' "$names_cfg") == "tailscale" ]] || fail "the Tailscale route is back when Tailscale is"
 pass "routes fit this machine's own networks"
 
 # Hostname twins can swap .local names when they restart.
@@ -997,6 +1028,13 @@ OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" "$sshd_omarchy/bin/omarchy-circle-add" cph-spark1 >/dev/null
 grep -q '^from="10.0.0.0/8" .* circle:restricted$' "$real_ak" || fail "adding a machine again keeps the options on its key" "$(<"$real_ak")"
 run_circle remove restricted >/dev/null 2>&1
+hand_key=$(new_key hand)
+printf 'from="10.0.0.0/8" %s by-hand\n' "$hand_key" >>"$real_ak"
+OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 MOCK_PEER_KEY="$hand_key" \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" "$sshd_omarchy/bin/omarchy-circle-add" --name restricted -- cph-spark1 >/dev/null
+grep -qxF "from=\"10.0.0.0/8\" $hand_key circle:restricted" "$real_ak" || fail "SSH setup keeps the options a key had" "$(<"$real_ak")"
+run_circle remove restricted >/dev/null 2>&1
+sed -i '/by-hand$/{/^from=/d}' "$real_ak"
 pass "circle add automatically enables local sshd when inactive, skips when active, and rolls back on failure"
 
 # --- 3. Circle panel Model.js ---

@@ -28,26 +28,18 @@ if ! jq -e '(.peers // {}) != {}' "$CIRCLE_CONFIG" >/dev/null; then
 fi
 
 # Its own side goes first, so stopping this halfway doesn't leave the others let in.
+# What it takes to tell them is kept until one of them knows.
 circle_lock_acquire
 HOST_KEY=$(jq -r '.self.host_key // ""' "$CIRCLE_CONFIG")
 NAME=$(jq -r '.self.name' "$CIRCLE_CONFIG")
 LEFT_AT=$(jq -r --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"' [$now, (.self.added_at | num)] | max' "$CIRCLE_CONFIG")
-mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")
-circle_keep_farewell
-trap 'rm -rf -- "$FAREWELL"' EXIT
+install -d -m 700 "$CIRCLE_FAREWELL"
+cp "$CIRCLE_CONFIG" "$CIRCLE_FAREWELL/"
+printf '%s\n' "$LEFT_AT" >"$CIRCLE_FAREWELL/left_at"
 circle_change --arg hk "$HOST_KEY" --argjson at "$LEFT_AT" '.removed[$hk] = $at'
+heard=1
+missed=$(circle_say_farewell) || heard=0
 circle_update_refresh_timer
-
-# One of the others is enough, as it tells the rest.
-pids=()
-for slug in "${slugs[@]}"; do
-  (circle_use_farewell && circle_send_removal "$slug" "$HOST_KEY" "$LEFT_AT") &
-  pids+=("$!")
-done
-missed=()
-for i in "${!pids[@]}"; do
-  wait "${pids[i]}" || missed+=("${slugs[i]}")
-done
 
 if ! entries=$(circle_authorized_entries) || [[ -n $entries ]]; then
   echo "omarchy-circle-leave: this machine is out of the Circle, but the others' SSH keys could still be in ~/.ssh/authorized_keys." >&2
@@ -56,8 +48,8 @@ if ! entries=$(circle_authorized_entries) || [[ -n $entries ]]; then
 fi
 
 echo "This machine has left its Circle."
-if (( ${#missed[@]} == ${#slugs[@]} )); then
-  echo "The others couldn't be reached. Run 'omarchy circle remove $NAME' on one of them." >&2
-elif (( ${#missed[@]} > 0 )); then
-  echo "Couldn't reach ${missed[*]}. The others pass it on."
+if (( ! heard )); then
+  echo "The others couldn't be reached. This machine tells them once they can be, or run 'omarchy circle remove $NAME' on one of them." >&2
+elif [[ -n $missed ]]; then
+  echo "Couldn't reach ${missed//$'\n'/ }. The others pass it on."
 fi
