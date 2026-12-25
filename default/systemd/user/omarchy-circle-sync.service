@@ -1,11 +1,11 @@
 [Unit]
 Description=Omarchy Circle continuous folder sync (~/Circle)
-After=network-online.target
+# Several machines can change at once, and each change restarts it.
+StartLimitIntervalSec=0
 ConditionPathExists=/usr/bin/syncthing
 ConditionPathExists=%S/omarchy/circle-syncthing/config.xml
 
 [Service]
-Type=simple
 ExecStartPre=/usr/bin/mkdir -p %t/omarchy-circle
 ExecStartPre=/usr/bin/rm -f %t/omarchy-circle/syncthing.sock
 ExecStart=/usr/bin/syncthing serve --home %S/omarchy/circle-syncthing --no-browser --no-upgrade --no-restart
@@ -13,7 +13,6 @@ Restart=on-failure
 RestartSec=5
 # It closes its database first, and Omarchy only gives services a few seconds.
 TimeoutStopSec=20
-SuccessExitStatus=3 4
 
 [Install]
 WantedBy=default.target

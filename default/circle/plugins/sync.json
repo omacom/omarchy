@@ -3,11 +3,8 @@
   "id": "sync",
   "name": "~/Circle",
   "icon": "󰉋",
-  "requires": ["omarchy-circle-sync"],
   "order": 5,
   "service": {
-    "label": "~/Circle",
-    "icon": "󰉋",
     "statusCommand": ["omarchy-circle-sync", "status", "--json"],
     "openCommand": ["omarchy-circle-sync", "open"]
   },

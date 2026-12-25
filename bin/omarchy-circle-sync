@@ -47,13 +47,14 @@ has_peers() {
 
 # Create this machine's Syncthing identity and tell the others its device ID.
 share_identity() {
-  [[ -r $SYNC_HOME/cert.pem ]] || syncthing generate --home "$SYNC_HOME" >/dev/null
-  [[ -s $SYNC_HOME/api.key ]] || (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$SYNC_HOME/api.key")
+  [[ -r $SYNC_HOME/cert.pem ]] || syncthing generate --home "$SYNC_HOME" >/dev/null || return 1
+  [[ -s $SYNC_HOME/api.key ]] || (umask 077 && od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >"$SYNC_HOME/api.key") || return 1
   SYNC_ID=$(syncthing device-id --home "$SYNC_HOME")
   [[ $SYNC_ID =~ $SYNC_ID_PATTERN ]] || return 1
 
   [[ $(jq -r '.self.shared.sync // ""' "$CIRCLE_CONFIG") != "$SYNC_ID" ]] || return 0
-  circle_change --arg id "$SYNC_ID" --argjson now "$(date +%s)" '
+  # Not circle_change, which would run this very command again and wait for it.
+  circle_jq_update --arg id "$SYNC_ID" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"'
     .self.shared.sync = $id | .self.updated_at = ([$now, (.self.updated_at | num) + 1] | max)
   '
 }
@@ -89,22 +90,35 @@ sync_config() {
         <unixSocketPermissions>0600</unixSocketPermissions>
     </gui>
     <options>
-        <listenAddress>tcp://0.0.0.0:\($port)</listenAddress>
+        <listenAddress>tcp://:\($port)</listenAddress>
         <globalAnnounceEnabled>false</globalAnnounceEnabled>
         <localAnnounceEnabled>false</localAnnounceEnabled>
         <relaysEnabled>false</relaysEnabled>
         <natEnabled>false</natEnabled>
         <urAccepted>-1</urAccepted>
-        <autoUpgradeIntervalH>0</autoUpgradeIntervalH>
         <crashReportingEnabled>false</crashReportingEnabled>
-        <startBrowser>false</startBrowser>
     </options>
 </configuration>"
   ' "$CIRCLE_CONFIG"
 }
 
+# One that can't be set up is stopped, since it may still let in a machine that
+# was removed.
+stop_broken() {
+  rm -f -- "$SYNC_HOME/applied.sha256"
+  systemctl --user stop "$SYNC_SERVICE" >/dev/null 2>&1 || true
+  echo "omarchy-circle-sync: couldn't start Syncthing, so ~/Circle isn't syncing." >&2
+  exit 1
+}
+
 # Make Syncthing match circle.json: running while there are other machines, and
-# with just those. Circle runs this whenever its machines change.
+# with just those. Circle runs this whenever its machines change, and every few
+# minutes, so whatever went wrong is put right.
+#
+# Syncthing stops when .stfolder is gone, so a ~/Circle that got deleted or isn't
+# mounted doesn't count as deleting every file on the other machines. It stays that
+# way until --restore, which starts over without the old index and so gets the files
+# back. Syncthing has to be stopped first, or it would see an empty folder.
 cmd_reconcile() {
   local unit_src="$OMARCHY_PATH/default/systemd/user/$SYNC_SERVICE"
   local unit_dst="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$SYNC_SERVICE"
@@ -116,15 +130,18 @@ cmd_reconcile() {
   flock -x 9
 
   if ! has_peers; then
-    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" >/dev/null 2>&1 || true
+    # Without its configuration it can't start again either.
+    rm -f -- "$applied" "$SYNC_HOME/config.xml"
+    [[ ! -e $unit_dst ]] || systemctl --user disable --now "$SYNC_SERVICE" >/dev/null 2>&1 || stop_broken
     return 0
   fi
 
-  if ! share_identity; then
-    echo "omarchy-circle-sync: couldn't set up Syncthing, so ~/Circle isn't syncing." >&2
-    return 1
+  share_identity || stop_broken
+  if [[ ${1:-} == "--restore" && ! -d $SYNC_FOLDER/.stfolder ]]; then
+    systemctl --user stop "$SYNC_SERVICE" >/dev/null 2>&1 || true
+    ! systemctl --user is-active --quiet "$SYNC_SERVICE" || stop_broken
+    rm -rf -- "$SYNC_HOME"/index-v*
   fi
-  # Only a machine that has never synced gets the folder by itself. See restore_folder.
   compgen -G "$SYNC_HOME/index-v*" >/dev/null || install -d -m 755 "$SYNC_FOLDER" "$SYNC_FOLDER/.stfolder"
 
   config=$(sync_config)
@@ -133,39 +150,21 @@ cmd_reconcile() {
     return 0
   fi
 
-  # The checksum is only saved once Syncthing runs with this. One that won't
-  # restart is stopped, since it may still let in a machine that was removed.
   rm -f -- "$applied"
   tmp=$(umask 077 && mktemp "$SYNC_HOME/config.XXXXXX")
   printf '%s\n' "$config" >"$tmp"
   mv "$tmp" "$SYNC_HOME/config.xml"
   install -Dm644 "$unit_src" "$unit_dst"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
-  if ! systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null ||
-    ! systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1; then
-    systemctl --user stop "$SYNC_SERVICE" >/dev/null 2>&1 || true
-    echo "omarchy-circle-sync: couldn't start Syncthing, so ~/Circle isn't syncing." >&2
-    return 1
-  fi
+  systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null &&
+    systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1 || stop_broken
   printf '%s\n' "$checksum" >"$applied"
   circle_notify_shell
 }
 
-# Syncthing stops when .stfolder is gone, so a ~/Circle that got deleted or isn't
-# mounted doesn't count as deleting every file on the other machines. Making it
-# again without the old index gets the files back. Syncthing has to be stopped
-# first, or it would see an empty folder.
-restore_folder() {
-  systemctl --user stop "$SYNC_SERVICE"
-  rm -rf -- "$SYNC_HOME"/index-v*
-}
-
 cmd_open() {
-  circle_ensure_config
-  if has_peers && [[ ! -d $SYNC_FOLDER/.stfolder ]]; then
-    ! compgen -G "$SYNC_HOME/index-v*" >/dev/null || restore_folder
-    cmd_reconcile
-  fi
+  # Its own process, so the file manager doesn't hold on to the lock.
+  "$OMARCHY_PATH/bin/omarchy-circle-sync" reconcile --restore || true
   install -d -m 755 "$SYNC_FOLDER"
   xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &
 }
@@ -219,7 +218,7 @@ cmd_status() {
 case "${1:-status}" in
 status) cmd_status "${2:-}" ;;
 open) cmd_open ;;
-reconcile) cmd_reconcile ;;
+reconcile) cmd_reconcile "${2:-}" ;;
 -h | --help) usage ;;
 *)
   echo "omarchy-circle-sync: unknown subcommand '$1'. Try --help." >&2
