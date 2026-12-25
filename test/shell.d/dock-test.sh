@@ -30,9 +30,14 @@ assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragge
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
 
 assertDeepEqual(
-  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
+  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }, id => id === 'org.gnome.Nautilus'),
   ['chromium', 'org.gnome.Nautilus'],
   'dock pins each desktop id once, without its .desktop suffix'
+)
+assertDeepEqual(
+  dock.pinnedIds({ pinned: ['ai.opencode.desktop', 'foot.desktop'] }, {}, id => id === 'foot'),
+  ['ai.opencode.desktop', 'foot'],
+  'dock keeps a pin whose id itself ends in .desktop, installed or not'
 )
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')
 assertDeepEqual(dock.pinnedIds({ pinned: [] }, { pinned: ['spotify'] }), [], 'dock keeps an emptied pin list empty')
@@ -383,6 +388,15 @@ jq -e '
 ' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock pins and unpins apps once each" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pins and unpins apps through omarchy-dock"
+
+mkdir -p "$TMPDIR/data/applications"
+touch "$TMPDIR/data/applications/ai.opencode.desktop.desktop"
+XDG_DATA_HOME="$TMPDIR/data" omarchy_dock pin ai.opencode.desktop >/dev/null
+[[ $(omarchy_dock pinned | tail -1) == "ai.opencode.desktop" ]] || fail "an app id ending in .desktop is pinned whole" "$(omarchy_dock pinned)"
+rm "$TMPDIR/data/applications/ai.opencode.desktop.desktop"
+omarchy_dock unpin ai.opencode.desktop >/dev/null
+! omarchy_dock pinned | grep -q "ai.opencode" || fail "an app id ending in .desktop is unpinned once its app is gone" "$(omarchy_dock pinned)"
+pass "an app id ending in .desktop is pinned and unpinned whole"
 
 omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
