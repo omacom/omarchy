@@ -120,7 +120,7 @@ function collectKeys(dir, extensions, pattern) {
   walk(dir)
   return found
 }
-const shellKeys = collectKeys(path.join(root, 'shell'), ['.qml', '.js'], /(?:I18n\.tn?|[^a-zA-Z_.]tn?|translator\(tr\))\("([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)"/g)
+const shellKeys = collectKeys(path.join(root, 'shell'), ['.qml', '.js'], /(?:I18n\.(?:tn?|formatDatePattern)|[^a-zA-Z_.]tn?|translator\(tr\))\("([a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+)"/g)
 const unreferencedShell = Object.keys(enShell).filter((key) => !shellKeys.has(key))
 assert(unreferencedShell.length === 0, 'every shell catalog key is referenced', JSON.stringify(unreferencedShell))
 const unknownShell = [...shellKeys].filter((key) => !Object.hasOwn(enShell, key))
@@ -621,6 +621,7 @@ cat >"$fix/shell/Panel.qml" <<'QML'
 Item {
   activeTooltipText: "Allow notifications"
   leftLabel: busy ? "Working" : "Ready now"
+  dateLabel: Commons.I18n.formatDatePattern("clock.dayMonthFormat") + "Show details"
   readonly property var phrases: [
     "Hoarding joules",
     "Braiding packets"
@@ -630,7 +631,7 @@ Item {
 }
 QML
 scan_strings=$(python3 "$ROOT/scripts/i18n-sync.py" --root "$fix" extract-scan | jq -c '[.candidates[].string]')
-assert_bash_equal "$scan_strings" '["Allow notifications","Working","Ready now","Hoarding joules","Braiding packets"]' "extract-scan catches any display property, ternaries, and phrase lists"
+assert_bash_equal "$scan_strings" '["Allow notifications","Working","Ready now","Show details","Hoarding joules","Braiding packets"]' "extract-scan catches display literals beside catalog keys, in ternaries, and in phrase lists"
 
 # Collect trusts nothing from a runner: a sidecar naming another locale is
 # rejected, while an empty patch with a truthful sidecar still advances

@@ -21,7 +21,40 @@ QtObject {
 
   readonly property string language: languageCode(languageFile.text)
   readonly property var localeSettings: parseCatalog(registryFile.text)[root.language] || ({})
-  readonly property string formatLocale: localeSettings.formatLocale || "en-US"
+  readonly property string languageFormatLocale: localeSettings.formatLocale || "en-US"
+  readonly property string formatLocale: regionFormatLocale() || languageFormatLocale
+  readonly property string formatLanguage: languageForFormatLocale(formatLocale)
+  readonly property var formatLocaleSettings: parseCatalog(registryFile.text)[root.formatLanguage] || ({})
+  readonly property string formatZeroDigit: formatLocaleSettings.zeroDigit || "0"
+
+  // Setup > Region > Formats writes LC_TIME apart from the interface language.
+  // Dates follow that locale when it is set, so a Spanish format is not stuck
+  // on English day and month names.
+  function regionFormatLocale() {
+    var lc = String(Quickshell.env("LC_TIME") || "")
+    lc = lc.replace(/\..*$/, "").replace("_", "-")
+    if (!lc || lc === "C" || lc === "POSIX") return ""
+    return lc
+  }
+
+  function languageForFormatLocale(locale) {
+    var registry = parseCatalog(registryFile.text)
+    for (var code in registry) {
+      if (registry[code] && registry[code].formatLocale === locale) return code
+    }
+    var language = String(locale || "").split("-")[0]
+    return registry[language] ? language : root.language
+  }
+
+  function formatDatePattern(key) {
+    var value = root.formatStrings[key]
+    if (typeof value === "string" && value.length > 0) return value
+    return root.englishStrings[key] || key
+  }
+
+  function formatDateNumber(value) {
+    return Numbers.format(value, undefined, ".", root.formatZeroDigit)
+  }
   // From the registry: how numbers are written and which way text runs.
   readonly property string decimal: localeSettings.decimal || "."
   readonly property string zeroDigit: localeSettings.zeroDigit || "0"
@@ -31,6 +64,7 @@ QtObject {
   // also rebuild the maps when a watched catalog changes.
   readonly property var englishStrings: parseCatalog(englishCatalogFile.text)
   readonly property var languageStrings: parseCatalog(languageCatalogFile.text)
+  readonly property var formatStrings: parseCatalog(formatCatalogFile.text)
   readonly property var strings: {
     var merged = ({})
     for (var k in root.englishStrings) merged[k] = root.englishStrings[k]
@@ -93,6 +127,10 @@ QtObject {
 
   property WatchedFile languageCatalogFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/" + root.language + "/shell.json"
+  }
+
+  property WatchedFile formatCatalogFile: WatchedFile {
+    path: root.omarchyPath + "/default/i18n/" + root.formatLanguage + "/shell.json"
   }
 
   property WatchedFile registryFile: WatchedFile {

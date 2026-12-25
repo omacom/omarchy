@@ -66,7 +66,7 @@ def write_json(path, data):
 
 
 class Probe:
-    def __init__(self, language=None, malformed=False, malformed_english=False):
+    def __init__(self, language=None, malformed=False, malformed_english=False, lc_time='C'):
         self.tmp = tempfile.TemporaryDirectory(prefix='omarchy-i18n-startup-')
         self.path = Path(self.tmp.name)
         self.config = self.path / 'config'
@@ -107,6 +107,7 @@ class Probe:
             'XDG_CONFIG_HOME': str(self.path / 'home/.config'), 'XDG_CACHE_HOME': str(self.path / 'cache'),
             'XDG_STATE_HOME': str(self.path / 'state'), 'QT_QPA_PLATFORM': 'offscreen',
             'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion', 'QT_QUICK_BACKEND': 'software',
+            'LC_TIME': lc_time,
         })
         self.process = subprocess.Popen(['quickshell', '--no-color', '-p', str(self.config)],
                                         env=env, stdout=self.log, stderr=subprocess.STDOUT)
@@ -162,6 +163,8 @@ try:
     startup('malformed selected catalogs fall back to English', french_fallback, language='fr\n', malformed=True)
     startup('a malformed English catalog does not hide valid selected translations',
             dict(danish, shellFallback='missing English'), language='da\n', malformed_english=True)
+    startup('Region Formats set the date locale apart from the interface language',
+            dict(english, locale='es-MX'), lc_time='es_MX.UTF-8')
 
     probe = Probe()
     try:
