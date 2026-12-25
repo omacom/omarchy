@@ -434,6 +434,17 @@ expect "a laptop that reports no battery fails" "fail: the laptop reports no bat
 new_root
 expect "a desktop skips the built-in panel" "skip: not a laptop" "$(outcome panel)"
 
+printf '9\n' >"$fake/sys/class/dmi/id/chassis_type"
+output=$(OMARCHY_ACPI_LID_PATH=$fake/proc/acpi/button/lid OMARCHY_INPUT_CLASS_PATH=$fake/sys/class/input \
+  OMARCHY_DMI_CHASSIS_TYPE_PATH=$fake/sys/class/dmi/id/chassis_type "$ROOT/bin/omarchy-hw-laptop" 2>&1) ||
+  fail "a laptop chassis counts without a product name"
+expect "a missing product name is silent" "" "$output"
+printf 'MacBookPro15,1\n' >"$fake/sys/class/dmi/id/product_name"
+expect "a laptop chassis counts even without a lid switch" "fail: no built-in panel connector" "$(outcome panel)"
+printf 'Macmini8,1\n' >"$fake/sys/class/dmi/id/product_name"
+expect "a 2018 Mac mini with a laptop chassis skips the panel" "skip: not a laptop" "$(outcome panel)"
+
+new_root
 make_laptop
 mkdir -p "$fake/sys/class/drm/card1/device" "$fake/sys/class/drm/card1-eDP-1"
 ln -s /sys/bus/pci/drivers/i915 "$fake/sys/class/drm/card1/device/driver"
