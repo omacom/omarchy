@@ -9,7 +9,7 @@ run inside a single long-running Quickshell process (logged in the journal as
 `omarchy-shell`). The `omarchy-shell` command is its IPC client.
 
 ```
-~/.config/omarchy/shell.json             # User overrides: bar, plugins, idle
+~/.config/omarchy/shell.json             # User overrides: bar, plugins, idle, clipboard
 ~/.config/omarchy/plugins/<plugin-id>/   # User-owned shell plugins
 $OMARCHY_PATH/config/omarchy/shell.json  # Canonical defaults
 ```
@@ -79,3 +79,14 @@ automatically. If a change somehow fails to apply, force a reload with
 Set `idle.screensaver` and `idle.lock` in `~/.config/omarchy/shell.json`,
 in seconds since user idle began. Example: "lock after ten minutes" means
 setting `idle.lock` to `600`.
+
+## Clipboard History
+
+Set `clipboard.history` in `~/.config/omarchy/shell.json` to `"memory"` to
+keep the clipboard history out of the home directory: it then lasts until logout, and
+switching moves the existing history over and deletes the copy on disk.
+`clipboard.expireMinutes` drops each entry that many minutes after it was
+copied and clears the clipboard if it still holds it (`0` never expires).
+Unset, memory expires entries after 60 minutes and disk never does. Example:
+"forget copied passwords after 10 minutes" means
+`"clipboard": { "history": "memory", "expireMinutes": 10 }`.

@@ -267,6 +267,7 @@ SCRATCH_ROOT=""
 SCRATCH_HOME=""
 SCRATCH_BIN=""
 SCRATCH_LOG=""
+SCRATCH_RUNTIME=""
 SCRATCH_PID=""
 
 setup_scratch_shell() {
@@ -300,6 +301,25 @@ setup_scratch_shell() {
     chmod +x "$SCRATCH_BIN/$name"
   done
   stub_login_shell "$SCRATCH_BIN"
+
+  # Nor may it take the session's clipboard history: a shell keeping its
+  # history on disk moves one it finds in memory, under the runtime
+  # directory's omarchy/, into its own home. It gets a runtime directory of its
+  # own linking everything else there (the compositor, D-Bus and PipeWire
+  # sockets), kept under /tmp so socket paths stay within sun_path's 108 bytes.
+  SCRATCH_RUNTIME=$(mktemp -d /tmp/ort.XXXXXX)
+  local outer_runtime=${XDG_RUNTIME_DIR:-/run/user/$UID} entry
+  for entry in "$outer_runtime"/* "$outer_runtime"/.[!.]*; do
+    [[ -e $entry || -L $entry ]] || continue
+    [[ ${entry##*/} == omarchy ]] && continue
+    # libpulse refuses a pulse/ directory that is itself a symlink.
+    if [[ ${entry##*/} == pulse && -d $entry && ! -L $entry ]]; then
+      mkdir -m 700 "$SCRATCH_RUNTIME/pulse"
+      [[ -e $entry/native ]] && ln -s "$entry/native" "$SCRATCH_RUNTIME/pulse/native"
+      continue
+    fi
+    ln -s "$entry" "$SCRATCH_RUNTIME/${entry##*/}"
+  done
 }
 
 # An empty scratch HOME, for a cold start: a launch writes session state (the
@@ -322,6 +342,7 @@ scratch_exec() {
   export XDG_CONFIG_HOME="$SCRATCH_HOME/.config"
   export XDG_CACHE_HOME="$SCRATCH_HOME/.cache"
   export XDG_STATE_HOME="$SCRATCH_HOME/.local/state"
+  export XDG_RUNTIME_DIR="$SCRATCH_RUNTIME"
   export PATH="$SCRATCH_BIN:$ROOT/bin:$PATH"
   exec "$@"
 }
@@ -332,11 +353,11 @@ start_scratch_shell() {
 }
 
 scratch_ipc() {
-  OMARCHY_PATH="$SCRATCH_ROOT" "$ROOT/bin/omarchy-shell" "$@"
+  OMARCHY_PATH="$SCRATCH_ROOT" XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" "$ROOT/bin/omarchy-shell" "$@"
 }
 
 scratch_ipc_quiet() {
-  OMARCHY_PATH="$SCRATCH_ROOT" "$ROOT/bin/omarchy-shell" -q "$@"
+  OMARCHY_PATH="$SCRATCH_ROOT" XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" "$ROOT/bin/omarchy-shell" -q "$@"
 }
 
 # Waits until the scratch shell answers IPC, failing with its log when it
@@ -433,13 +454,14 @@ stop_scratch_shell() {
     done
     signal_scratch_leftovers -KILL || true
   fi
-  [[ -n $SCRATCH_ROOT ]] && rm -f "$(shell_ipc_socket "$SCRATCH_ROOT")"
+  [[ -n $SCRATCH_ROOT ]] && rm -f "$(XDG_RUNTIME_DIR="$SCRATCH_RUNTIME" shell_ipc_socket "$SCRATCH_ROOT")"
   return 0
 }
 
 scratch_shell_cleanup() {
   stop_scratch_shell
   [[ -n $SCRATCH_DIR && -d $SCRATCH_DIR ]] && rm -rf "$SCRATCH_DIR"
+  [[ -n $SCRATCH_RUNTIME && -d $SCRATCH_RUNTIME ]] && rm -rf "$SCRATCH_RUNTIME"
   return 0
 }
 

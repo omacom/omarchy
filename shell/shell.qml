@@ -429,6 +429,16 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  // A clone of the clipboard plugin reads its section like the original does,
+  // or a history set to memory would move to disk under the clone.
+  function publicClipboardConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.clipboard") return ({})
+    var clipboard = shell.shellConfig && Util.isPlainObject(shell.shellConfig.clipboard)
+      ? shell.shellConfig.clipboard : ({})
+    return JSON.parse(JSON.stringify(clipboard))
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -693,6 +703,7 @@ ShellRoot {
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
+      clipboardConfig: shell.publicClipboardConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -962,6 +973,7 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.clipboardConfig = shell.publicClipboardConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()

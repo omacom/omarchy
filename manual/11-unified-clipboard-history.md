@@ -33,3 +33,16 @@ _Note that most [coding agents](32-ai.md) will use `Ctrl + V` for pasting images
 You can also search the history just by starting to type:
 
 ![The clipboard history narrowed to one entry by typing "reminder"](images/clipboard-history-search.webp)
+
+### Keeping the history in memory
+
+The history is saved in your home folder, so it is still there after a reboot. If you copy passwords or other secrets, you can keep it in memory instead, so it is never saved in your home folder and is gone when you log out, and have each entry forgotten some minutes after you copied it. Add this to `~/.config/omarchy/shell.json`:
+
+```json
+"clipboard": {
+  "history": "memory",
+  "expireMinutes": 30
+}
+```
+
+The change applies a second after you save, and the history you already have moves along with it. In memory, entries are forgotten after 60 minutes unless you set `expireMinutes`; `0` keeps them until newer copies push them out. When an entry is forgotten, the clipboard is emptied too if it still holds that text.

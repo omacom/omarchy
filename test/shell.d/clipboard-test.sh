@@ -187,11 +187,11 @@ const qmlFns = [
   clipboardQml.match(/function pruneRemovedImages\(previousHistory, nextHistory\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function loadHistory\(raw\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function saveHistory\(\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function addClipboardEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function addClipboardEntry\(entry, reReport\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function inHistory\(key\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function persistEntry\(entry\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function handleWatcherEmpty\(source\) \{[\s\S]*?\n  \}/)[0],
-  clipboardQml.match(/function addClipboardJson\(line\) \{[\s\S]*?\n  \}/)[0],
+  clipboardQml.match(/function addClipboardJson\(line, reReport\) \{[\s\S]*?\n  \}/)[0],
   clipboardQml.match(/function confirmClearHistory\(\) \{[\s\S]*?\n  \}/)[0]
 ].join('\n')
 
@@ -201,6 +201,7 @@ const persistRuns = []
 const ctx = {
   history: [],
   historyLoaded: false,
+  loadedHistoryPath: '/state/clipboard-history.json',
   pendingEntries: [],
   persistableEntry: null,
   expectingPersistedKey: '',
@@ -459,6 +460,27 @@ assertDeepEqual(positioned, [[4, 1, 0]], 'clipboard rebuildDisplay without prese
 scrollCtx.history = [{ type: 'text', text: 'last' }]; scrollCtx.rebuildDisplay(); flush()
 scrollCtx.removeDisplayIndex(0); flush()
 assert(rows.length === 0 && !scrollCtx.cursorActive && positioned.length === 0, 'clipboard removeDisplayIndex skips positioning on empty list')
+
+// With expiry on, the restore's echo is not a new copy: the entry keeps the
+// time it was copied, so closing the app that copied it does not extend it.
+Object.assign(ctx, { history: [], persistableEntry: null, expectingPersistedKey: '', textWatcherEmpty: false, imageWatcherEmpty: false, expireMs: 60000 })
+ctx.persistProc.busy = false
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+ctx.history[0].copiedAt = 1000
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+assertEqual(ctx.history[0].copiedAt, 1000, 'clipboard keeps the age of an entry through its restore echo')
+ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'restored' }))
+assert(ctx.history[0].copiedAt > 1000, 'clipboard restarts the age of an entry copied again')
+
+// The same holds for a report that arrives before the history has loaded.
+Object.assign(ctx, { history: [], historyLoaded: false, pendingEntries: [] })
+ctx.addClipboardEntry({ type: 'text', text: 'reported' }, true)
+ctx.addClipboardEntry({ type: 'text', text: 'copied' }, false)
+ctx.loadHistory(JSON.stringify([{ type: 'text', text: 'reported', copiedAt: 1000 }, { type: 'text', text: 'copied', copiedAt: 1000 }]))
+assertEqual(ctx.history.find(e => e.text === 'reported').copiedAt, 1000, 'clipboard keeps the age of an entry reported before the history loads')
+assertEqual(ctx.history.find(e => e.text === 'copied').copiedAt, undefined, 'clipboard dates anew an entry copied before the history loads')
 JS
 
 TMPDIR=$(mktemp -d)
@@ -898,3 +920,223 @@ printf '[]\n' >"$sweep_hist"
 [[ ! -e $sweep_dir/kept.png && ! -e $sweep_dir/kept-kind.png ]] || fail "clipboard orphan sweep removes aged images after history is cleared"
 [[ $(<"$sweep_dir/recent.png") == "recent" ]] || fail "clipboard orphan sweep still preserves recent images on empty history"
 pass "clipboard orphan sweep cleans aged images when history is empty"
+
+# --history-file points the helpers at a history kept elsewhere (in memory), and
+# text opened from it is written beside that history, not under the state dir.
+mkdir -p "$TMPDIR/memory"
+jq -n '[{type:"text", text:"memory first"}, {type:"text", text:"memory second"}]' >"$TMPDIR/memory/history.json"
+
+WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --history-file "$TMPDIR/memory/history.json" --history-index 1
+[[ $(<"$TMPDIR/copied") == "memory second" ]] || fail "clipboard paste helper reads the history file it is given"
+pass "clipboard paste helper reads the history file it is given"
+
+EDITOR_PATH_OUT="$TMPDIR/editor-path" EDITOR_TEXT_OUT="$TMPDIR/editor-text" HOME="$TMPDIR/home" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-open" --history-file "$TMPDIR/memory/history.json" --history-index 0
+[[ $(<"$TMPDIR/editor-text") == "memory first" ]] || fail "clipboard open helper reads the history file it is given"
+pass "clipboard open helper reads the history file it is given"
+[[ $(<"$TMPDIR/editor-path") == "$TMPDIR"/memory/clipboard-open/clipboard.*.txt ]] || fail "clipboard open helper writes text beside the history file it is given" "$(<"$TMPDIR/editor-path")"
+pass "clipboard open helper writes text beside the history file it is given"
+
+run_node_test <<'JS'
+const clipboard = requireFromRoot('shell/plugins/clipboard/ClipboardHistory.js')
+const minute = 60000
+const plain = value => JSON.parse(JSON.stringify(value))
+
+assertEqual(clipboard.historyInMemory({}), false, 'clipboard history is on disk by default')
+assertEqual(clipboard.historyInMemory({ history: 'memory' }), true, 'clipboard history goes to memory when asked')
+assertEqual(clipboard.historyInMemory({ history: 'Memory' }), false, 'clipboard history storage takes only the documented spelling')
+assertEqual(clipboard.expireMinutes({}), 0, 'clipboard history on disk does not expire by default')
+assertEqual(clipboard.expireMinutes({ history: 'memory' }), 60, 'clipboard history in memory expires after 60 minutes by default')
+assertEqual(clipboard.expireMinutes({ expireMinutes: 15 }), 15, 'clipboard expiry can be set on disk')
+assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: 0 }), 0, 'clipboard expiry can be turned off in memory')
+for (const bad of [-1, 1.5, '30', null, NaN, Infinity])
+  assertEqual(clipboard.expireMinutes({ history: 'memory', expireMinutes: bad }), 60, `clipboard expiry ignores ${String(bad)}`)
+
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'again', copiedAt: 1000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+    { type: 'text', text: 'again' }, 10, 5000, true)),
+  [{ type: 'text', text: 'again', copiedAt: 1000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+  'clipboard keeps the age of an entry whose selection is only reported again'
+)
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'other', copiedAt: 900 }], { type: 'text', text: 'first seen' }, 10, 5000, true)),
+  [{ type: 'text', text: 'first seen', copiedAt: 5000 }, { type: 'text', text: 'other', copiedAt: 900 }],
+  'clipboard dates a reported selection that is not in the history yet'
+)
+assertDeepEqual(
+  plain(clipboard.addEntry([], { type: 'text', text: 'dated' }, 10, 1000)),
+  [{ type: 'text', text: 'dated', copiedAt: 1000 }],
+  'clipboard dates an entry when given the time'
+)
+assertDeepEqual(
+  plain(clipboard.addEntry([{ type: 'text', text: 'again', copiedAt: 1000 }], { type: 'text', text: 'again' }, 10, 5000)),
+  [{ type: 'text', text: 'again', copiedAt: 5000 }],
+  'clipboard restarts the expiry of a text copied again'
+)
+assertDeepEqual(
+  plain(clipboard.parseHistory(JSON.stringify([{ type: 'text', text: 'kept', copiedAt: 1234 }, { type: 'text', text: 'bad', copiedAt: 'soon' }]))),
+  [{ type: 'text', text: 'kept', copiedAt: 1234 }, { type: 'text', text: 'bad' }],
+  'clipboard keeps valid copy times through a reload'
+)
+
+const now = 100 * minute
+const history = [
+  { type: 'text', text: 'fresh', copiedAt: now - minute },
+  { type: 'text', text: 'boundary', copiedAt: now - 30 * minute },
+  { type: 'text', text: 'old', copiedAt: now - 31 * minute },
+  { type: 'text', text: 'future', copiedAt: now + minute },
+  { type: 'text', text: 'undated' }
+]
+assertDeepEqual(
+  plain(clipboard.unexpiredEntries(history, now, 30 * minute)),
+  [{ type: 'text', text: 'fresh', copiedAt: now - minute }, { type: 'text', text: 'undated', copiedAt: now }],
+  'clipboard expiry drops entries at or past the limit and from a clock that moved back, and dates undated ones'
+)
+assertEqual(history[4].copiedAt, undefined, 'clipboard expiry does not change the history it reads')
+assertEqual(clipboard.unexpiredEntries(history, now, 0).length, 5, 'clipboard expiry off keeps every entry')
+
+assertEqual(clipboard.nextExpiryDelay(history.slice(0, 1), now, 30 * minute), 29 * minute, 'clipboard schedules the next expiry')
+assertEqual(clipboard.nextExpiryDelay([{ type: 'text', text: 'undated' }], now, 30 * minute), -1, 'clipboard schedules nothing for undated entries')
+assertEqual(clipboard.nextExpiryDelay(history.slice(0, 1), now, 0), -1, 'clipboard schedules nothing with expiry off')
+
+assertDeepEqual(
+  clipboard.removedTexts(
+    [{ type: 'text', text: 'a' }, { type: 'text', text: 'b' }, { type: 'image', path: '/x.png', mime: 'image/png' }],
+    [{ type: 'text', text: 'a' }]
+  ),
+  ['b'],
+  'clipboard lists only the texts that left the history'
+)
+JS
+
+# clear-expired.sh empties the live clipboard only when it holds an expired text,
+# and neither the live text nor the expired ones reach a command line, where
+# other users could read them.
+expire_bin="$TMPDIR/expire-bin"
+mkdir -p "$expire_bin"
+real_jq=$(command -v jq)
+cat >"$expire_bin/jq" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$TMPDIR/expire-argv"
+exec "$real_jq" "\$@"
+SH
+cat >"$expire_bin/wl-paste" <<SH
+#!/bin/bash
+printf '%s' "live secret"
+SH
+cat >"$expire_bin/wl-copy" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$TMPDIR/expire-copy"
+SH
+chmod +x "$expire_bin/jq" "$expire_bin/wl-paste" "$expire_bin/wl-copy"
+
+PATH="$expire_bin:$PATH" "$ROOT/shell/plugins/clipboard/clear-expired.sh" <<<'["other text"]'
+[[ ! -e $TMPDIR/expire-copy ]] || fail "clipboard expiry leaves a live clipboard that did not expire"
+PATH="$expire_bin:$PATH" "$ROOT/shell/plugins/clipboard/clear-expired.sh" <<<'["live secret"]'
+[[ $(<"$TMPDIR/expire-copy") == "--clear" ]] || fail "clipboard expiry empties a live clipboard that expired"
+pass "clipboard expiry empties the live clipboard only when its text expired"
+! grep -q 'secret\|other text' "$TMPDIR/expire-argv" || fail "clipboard expiry puts clipboard text on a command line" "$(<"$TMPDIR/expire-argv")"
+pass "clipboard expiry keeps clipboard text off command lines"
+
+# init.sh moves a history from the other mode's place only whole: when a copy
+# fails, the source stays as it was, nothing is left half-copied here, and it
+# exits 3. pkill is stubbed so the session's own watchers are left alone.
+init_bin="$TMPDIR/init-bin"
+mkdir -p "$init_bin"
+printf '#!/bin/bash\nexit 1\n' >"$init_bin/pkill"
+# A copy that runs out of room part way: it leaves a partial file and fails.
+real_cp=$(command -v cp)
+cat >"$init_bin/cp" <<SH
+#!/bin/bash
+if [[ \${@: -2:1} == */partial.png ]]; then
+  printf 'par' >"\${@: -1}"
+  exit 1
+fi
+exec "$real_cp" "\$@"
+SH
+chmod +x "$init_bin/pkill" "$init_bin/cp"
+# The disk layout when XDG_STATE_HOME is not ~/.local/state: the history stays
+# under the home, while images and opened text follow XDG_STATE_HOME.
+init_case() {
+  local root="$TMPDIR/init-$1"
+  mkdir -p "$root/home/omarchy" "$root/state/omarchy/clipboard-images" "$root/state/omarchy/clipboard-open" "$root/mem"
+  printf 'png' >"$root/state/omarchy/clipboard-images/pic.png"
+  jq -n --arg path "$root/state/omarchy/clipboard-images/pic.png" \
+    '[{type:"text", text:"kept"}, {type:"image", mime:"image/png", path:$path}]' >"$root/home/omarchy/clipboard-history.json"
+  printf 'opened' >"$root/state/omarchy/clipboard-open/clipboard.abc123.txt"
+  printf '%s\n' "$root"
+}
+init_run() {
+  local root=$1
+  PATH="$init_bin:$PATH" "$ROOT/shell/plugins/clipboard/init.sh" "$root/mem/history.json" "$root/mem/images" \
+    "$ROOT/shell/plugins/clipboard/sweep.sh" "$root/home/omarchy/clipboard-history.json" "$root/state/omarchy/clipboard-images"
+}
+init_source_intact() {
+  local root=$1
+  [[ $(jq -r '.[0].text' "$root/home/omarchy/clipboard-history.json") == "kept" &&
+     $(<"$root/state/omarchy/clipboard-images/pic.png") == "png" ]]
+}
+
+# An image that cannot be written here (a link into a folder that does not
+# exist), after the folder itself was made.
+root=$(init_case images-fail)
+mkdir -p "$root/mem/images"
+ln -s "$root/missing/pic.png" "$root/mem/images/pic.png"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports a failed image copy" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when an image copy fails"
+[[ ! -e $root/mem/history.json ]] || fail "clipboard history move leaves no history here when an image copy fails"
+pass "clipboard history move keeps the source when an image copy fails"
+
+root=$(init_case partial)
+printf 'png' >"$root/state/omarchy/clipboard-images/partial.png"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports an image copy that ran out of room" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when an image copy runs out of room"
+[[ ! -e $root/mem/images/partial.png ]] || fail "clipboard history move removes an image it copied only in part"
+pass "clipboard history move removes an image it copied only in part"
+
+root=$(init_case history-fail)
+mkdir -p "$root/mem/history.json.init-tmp"
+status=0; init_run "$root" 2>/dev/null || status=$?
+[[ $status == 3 ]] || fail "clipboard history move reports a failed history copy" "exit $status"
+init_source_intact "$root" || fail "clipboard history move keeps the source when the history copy fails"
+[[ ! -e $root/mem/history.json && ! -e $root/mem/images/pic.png ]] || fail "clipboard history move leaves nothing half-copied here"
+pass "clipboard history move keeps the source when the history copy fails"
+
+root=$(init_case moved)
+init_run "$root"
+[[ $(jq -r '.[1].path' "$root/mem/history.json") == "$root/mem/images/pic.png" && $(<"$root/mem/images/pic.png") == "png" ]] ||
+  fail "clipboard history move carries the history and its images"
+[[ ! -e $root/home/omarchy/clipboard-history.json && ! -e $root/state/omarchy/clipboard-images ]] || fail "clipboard history move clears the place it left"
+pass "clipboard history move carries the history and its images, and clears the place it left"
+[[ ! -e $root/state/omarchy/clipboard-open ]] || fail "clipboard history move removes text opened from the place it left"
+pass "clipboard history move removes text opened from the place it left"
+
+# No place to keep a history (memory with no runtime directory) is a move that
+# cannot be made: the history on disk stays as it was.
+root=$(init_case no-runtime)
+PATH="$init_bin:$PATH" "$ROOT/shell/plugins/clipboard/init.sh" "" "" "$ROOT/shell/plugins/clipboard/sweep.sh" \
+  "$root/home/omarchy/clipboard-history.json" "$root/state/omarchy/clipboard-images" ||
+  fail "clipboard init with no place to keep a history succeeds"
+init_source_intact "$root" && [[ -e $root/state/omarchy/clipboard-open/clipboard.abc123.txt ]] ||
+  fail "clipboard init with no place to keep a history leaves the history on disk"
+pass "clipboard init with no place to keep a history leaves the history on disk"
+
+# Only a clone of the clipboard plugin is given the clipboard section.
+run_node_test <<'JS'
+const fs = require('fs')
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const source = shellQml.match(/function publicClipboardConfigFor\(manifest\) \{[\s\S]*?\n  \}/)[0]
+const ctx = {
+  Util: { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) },
+  shell: { shellConfig: { version: 1, clipboard: { history: 'memory', expireMinutes: 30 } } }
+}
+require('vm').runInNewContext(source + '\nresult = { clone: publicClipboardConfigFor({ omarchy: { clonedFrom: "omarchy.clipboard" } }), other: publicClipboardConfigFor({ omarchy: { clonedFrom: "omarchy.idle" } }), plain: publicClipboardConfigFor({}) }', ctx)
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.clone)), { history: 'memory', expireMinutes: 30 }, 'a clone of the clipboard plugin gets the clipboard section')
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.other)), {}, 'a clone of another plugin does not get the clipboard section')
+assertDeepEqual(JSON.parse(JSON.stringify(ctx.result.plain)), {}, 'a plugin that is no clone does not get the clipboard section')
+ctx.result.clone.history = 'disk'
+assertEqual(ctx.shell.shellConfig.clipboard.history, 'memory', 'a clone gets a copy of the clipboard section, not the shell config')
+JS

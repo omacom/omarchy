@@ -24,8 +24,10 @@ clear|sensitive)
   ;;
 esac
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
-IMAGE_DIR="$STATE_DIR/clipboard-images"
+# The plugin passes the image directory where the history is kept (on disk or in
+# the session's runtime directory); a copy in flight is staged beside it.
+IMAGE_DIR="${OMARCHY_CLIPBOARD_IMAGE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/clipboard-images}"
+STATE_DIR=$(dirname -- "$IMAGE_DIR")
 mkdir -p "$IMAGE_DIR"
 chmod 700 "$IMAGE_DIR"
 

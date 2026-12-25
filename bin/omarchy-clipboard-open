@@ -2,24 +2,36 @@
 
 # omarchy:summary=Open a clipboard history entry
 # omarchy:group=clipboard
-# omarchy:args=--history-index <index>
+# omarchy:args=[--history-file <path>] --history-index <index>
 # omarchy:hidden=true
 
 history_index=""
 history_path="$HOME/.local/state/omarchy/clipboard-history.json"
+open_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/clipboard-open"
 
 while (( $# > 0 )); do
   case "$1" in
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-open --history-index <index>" >&2
+        echo "Usage: omarchy-clipboard-open [--history-file <path>] --history-index <index>" >&2
         exit 1
       fi
       history_index="$2"
       shift 2
       ;;
+    --history-file)
+      if (( $# < 2 )); then
+        echo "Usage: omarchy-clipboard-open [--history-file <path>] --history-index <index>" >&2
+        exit 1
+      fi
+      # Opened text is written beside the history it came from, so text from a
+      # history kept in memory stays in memory.
+      history_path="$2"
+      open_dir="$(dirname -- "$2")/clipboard-open"
+      shift 2
+      ;;
     *)
-      echo "Usage: omarchy-clipboard-open --history-index <index>" >&2
+      echo "Usage: omarchy-clipboard-open [--history-file <path>] --history-index <index>" >&2
       exit 1
       ;;
   esac
@@ -51,7 +63,6 @@ open_image() {
 open_text() {
   local text="$1"
   local url=""
-  local open_dir=""
   local open_file=""
 
   url=$(grep -Eom1 'https?://[^[:space:]"'\''<>]+' <<<"$text" || true)
@@ -63,7 +74,6 @@ open_text() {
     exec omarchy-launch-browser "$url"
   fi
 
-  open_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/clipboard-open"
   mkdir -p "$open_dir"
   open_file=$(mktemp --tmpdir="$open_dir" clipboard.XXXXXX.txt) || exit 1
   printf '%s' "$text" >"$open_file"

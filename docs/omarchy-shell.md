@@ -162,6 +162,10 @@ string on a miss.
     "screensaver": 150,
     "lock": 300
   },
+  "clipboard": {
+    "history": "memory",
+    "expireMinutes": 30
+  },
   "bar": {
     "id": "omarchy.bar",
     "position": "top",
@@ -198,7 +202,23 @@ Rules:
    First-party non-bar plugins are enabled unless listed in `disabledPlugins[]`.
 6. `barWidget.allowMultiple: true` in the manifest permits multiple instances.
 7. `idle.screensaver` and `idle.lock` are seconds since user idle began.
-8. `version: 1` is required.
+8. `clipboard.history` is `"disk"` (the default) or `"memory"`. On disk the
+   clipboard history lives in `~/.local/state/omarchy` and survives a reboot;
+   in memory it lives in `$XDG_RUNTIME_DIR/omarchy/clipboard`, a tmpfs that
+   systemd-logind removes when the user's last session ends (at shutdown, with
+   lingering enabled), and is never saved under the home directory. Switching
+   moves the history and its images to the new place and removes them from the
+   old one; a move that cannot finish (a full disk or tmpfs) leaves the history
+   where it was, and nothing is recorded until the shell restarts. In memory
+   with no usable `$XDG_RUNTIME_DIR`, no history is kept, and one on disk is
+   left as it is. A
+   `shell.json` that cannot be parsed never switches it, and a shell started
+   with one keeps the history where it already is.
+   `clipboard.expireMinutes` drops an entry that many minutes after it was
+   copied, and empties the clipboard if it still holds that text; `0` keeps
+   entries until the history limit pushes them out. Unset, entries in memory
+   expire after 60 minutes and entries on disk never do.
+9. `version: 1` is required.
 
 The bar's sections run along it in the order `left`, `centerBegin`, `center`, `centerEnd`, `right`. `center` is a box in the middle of the bar whose widgets are centered as one group; `centerBegin` and `centerEnd` hang off its two edges and move out as it grows. An empty box takes no room, so the two meet in the middle of the bar. While a widget is dragged, the other widgets make room for it where it would land, and it gives up its own room unless it would land back there; the box shows as an outline, or a line across the bar when empty, that it can be dropped into or beside, and grows to take in a widget that would land in it. A drop within the bar's thickness of an empty box's middle lands in it. The tray's drawer, which opens while a widget is dragged, holds the tray section the same way: it shows as an outline, or a line when empty, and a drop over it, or within half the bar's thickness of it, lands in it. A layout written from elsewhere during a drag (`omarchy bar move`, a hand edit) that moves widgets about makes the drag let go, and the layout stays as written.
 
