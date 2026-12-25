@@ -91,6 +91,36 @@ assertDeepEqual(
   'reach keeps one tile when another machine is listed twice'
 )
 
+assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', 1), ['a', 'b', 'desk'], 'reach nudges right')
+assertDeepEqual(reach.nudge(['a', 'desk', 'b'], 'desk', 'desk', -1), ['desk', 'a', 'b'], 'reach nudges left')
+assertDeepEqual(reach.nudge(['a', 'desk'], 'desk', 'a', -1), ['a', 'desk'], 'reach keeps a nudge at the edge in place')
+
+assertDeepEqual(reach.moveTo(['a', 'desk', 'b'], 'desk', 'b', 0), ['b', 'a', 'desk'], 'reach drops a tile at an index')
+assertDeepEqual(reach.moveTo(['a', 'desk'], 'desk', 'a', 9), ['desk', 'a'], 'reach clamps a drop index')
+
+assertDeepEqual(reach.remove(['a', 'desk', 'b'], 'desk', 'b'), ['a', 'desk'], 'reach takes a machine out')
+assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'a'), [], 'reach clears a row of one')
+assertDeepEqual(reach.remove(['a', 'desk'], 'desk', 'desk'), ['a', 'desk'], 'reach keeps this machine in its own row')
+
+assertEqual(reach.dropIndex([10, 30, 50], 0, 40), 1, 'reach drops between the tiles it passed')
+assertEqual(reach.dropIndex([10, 30, 50], 0, 60), 2, 'reach drops past the last tile')
+assertEqual(reach.dropIndex([10, 30, 50], 2, 0), 0, 'reach drops before the first tile')
+assertEqual(reach.dropIndex([10, 30, 50], 1, 31), 1, 'reach keeps a tile that barely moved')
+
+assertDeepEqual(
+  reach.tiles(['desk.local', 'laptop', 'desk'], 'desk', peers, []).map((t) => t.name),
+  ['desk', 'laptop'],
+  'reach keeps one tile when this machine is listed under its domain name'
+)
+assertDeepEqual(
+  reach.tiles(['laptop.local', 'laptop', 'desk'], 'desk', peers, ['laptop.local']).map((t) => ({ name: t.name, connected: t.connected })),
+  [
+    { name: 'laptop.local', connected: true },
+    { name: 'desk', connected: true },
+  ],
+  'reach keeps one tile when another machine is listed twice'
+)
+
 // Circle leaves this machine out of its own peer list, and its names need not be
 // Reach's, so a peer sharing this machine's name is another machine.
 const namesake = reach.parseStatus(JSON.stringify({
@@ -137,6 +167,14 @@ assertDeepEqual(
   ['mini', 'desk', 'laptop'],
   'reach trims a machine as it is added, and does not rename this one'
 )
+const panel = require('fs').readFileSync(path.join(root, 'shell/plugins/panels/reach/Panel.qml'), 'utf8')
+const queued = { running: false }
+const editRow = new Function('editProc', 'isBusy', '_pendingToggle', 'arranging',
+  panel.match(/\n  function editRow\([\s\S]*?\n  }\n/)[0] + 'return editRow')(queued, () => false, false, true)
+assertEqual(editRow('   ', 'left'), 'name a machine', 'reach refuses a blank machine name')
+assert(!queued.running, 'reach queues no edit for a blank machine name')
+assertEqual(editRow('mini', 'left'), 'queued', 'reach queues an edit for a named machine')
+
 // Installed and running come from systemd, not from the state file, which is
 // gone after a reboot with Reach turned off.
 assertDeepEqual(reach.parseUnitState('LoadState=loaded\nActiveState=active\n'), { installed: true, running: true }, 'reach is installed and running')

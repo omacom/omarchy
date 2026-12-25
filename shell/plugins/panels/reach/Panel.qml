@@ -175,6 +175,8 @@ Panel {
   function isBusy() { return controlProc.running || editProc.running }
 
   function editRow(name, side) {
+    // A blank name would still send the row back, and clear one this machine isn't in.
+    if (String(name).trim() === "") return "name a machine"
     if (isBusy() || _pendingToggle) return "busy"
     if (!arranging) { refresh(); return "try again" }
     editProc.machine = name
