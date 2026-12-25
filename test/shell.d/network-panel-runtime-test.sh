@@ -133,6 +133,9 @@ chmod +x "$stage/bin/nmcli"
 run_panel "network live rows"
 expected=$'<--wait><20><device><disconnect><dock0>\n<--wait><20><device><connect><dock0>\n<--wait><20><device><disconnect><dock0>\n<--wait><20><device><disconnect><dock0>'
 [[ $(<"$stage/nmcli.log") == "$expected" ]] || fail "Ethernet switch targets only the wired interface" "$(<"$stage/nmcli.log")"
+expected_wifi=$'connect --interface test-wifi -- Guest\ndisconnect -- test-wifi\nconnect --interface test-wifi -- Cafe'
+[[ -f $stage/wifi.log && $(<"$stage/wifi.log") == "$expected_wifi" ]] ||
+  fail "Ethernet switch leaves Wi-Fi untouched without extra omarchy-network-wifi calls" "$([[ -f $stage/wifi.log ]] && cat "$stage/wifi.log" || echo "<missing>")"
 pass "Ethernet switch disconnects, reconnects, and reports failure without disabling Wi-Fi"
 grep -qx "connect --interface test-wifi -- Guest" "$stage/wifi.log" ||
   fail "network panel routes direct connect through omarchy-network-wifi" "$(cat "$stage/wifi.log")"
