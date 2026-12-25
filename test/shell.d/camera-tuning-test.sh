@@ -113,6 +113,28 @@ bash -n "$ROOT/migrations/1795705800.sh" || fail "camera-tuning migration has va
 python3 -m py_compile "$ROOT/bin/omarchy-camera" || fail "omarchy-camera has valid syntax"
 python3 -m py_compile "$ROOT/bin/omarchy-camera-relay-daemon" || fail "omarchy-camera-relay-daemon has valid syntax"
 
+# gst-python maps the frame as a memoryview, including when color tuning is active.
+python3 - "$ROOT/bin/omarchy-camera-relay-daemon" <<'PY' || fail "camera tint and warmth on mapped frames"
+import runpy, sys
+from unittest.mock import Mock, patch
+
+with patch.dict(sys.modules, {"gi": Mock(), "gi.repository": Mock()}):
+    daemon = runpy.run_path(sys.argv[1])
+
+Relay = daemon["LiveCameraRelay"]
+relay = Relay.__new__(Relay)
+relay.width, relay.height = 4, 2
+relay.warmth, relay.tint = 1.0, 0.0
+relay.uv_luts = relay._build_uv_luts()
+frame = memoryview(b"abcdefgh" + bytes([128] * 4))
+for relay.pipe_fmt, chroma in [("NV12", [106, 142, 106, 142]), ("I420", [106, 106, 142, 142])]:
+    sink = Mock()
+    sink.emit.return_value.get_buffer.return_value.map.return_value = True, Mock(size=len(frame), data=frame)
+    relay.appsrc = Mock()
+    relay._on_new_sample(sink)
+    daemon["Gst"].Buffer.new_wrapped.assert_called_with(b"abcdefgh" + bytes(chroma))
+PY
+
 # 2. Non-matching laptop is a clean no-op
 ! MOCK_DT_MATCH="other,board" run_tuning match >/dev/null || fail "match fails on unrelated boards"
 out="$(MOCK_DT_MATCH="other,board" run_tuning on)"
