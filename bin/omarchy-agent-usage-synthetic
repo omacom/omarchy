@@ -191,6 +191,16 @@ def request_window(label, payload, title=None):
   return window
 
 
+def weekly_percent_remaining(payload):
+  # planWeeklyLimit first: Synthetic's own tooling prefers it when both
+  # objects appear, and a plan's figure is the one the account is metered on.
+  for key in ("planWeeklyLimit", "weeklyTokenLimit"):
+    percent = finite(obj(payload.get(key)).get("percentRemaining"))
+    if percent is not None:
+      return percent
+  return None
+
+
 def parse_quotas(payload):
   limits = []
   # The rolling limit and the weekly credits regenerate a little at a time.
@@ -202,12 +212,15 @@ def parse_quotas(payload):
   if remaining is not None and maximum is not None and maximum > 0:
     percent = 1.0 if rolling.get("limited") is True else max(0.0, min(1.0, 1.0 - remaining / maximum))
     limits.append({"label": "Rolling (5h)", "percent": percent, "resetsAt": ""})
-  weekly = finite(obj(payload.get("weeklyTokenLimit")).get("percentRemaining"))
+  # Current plans report the weekly window as planWeeklyLimit, a percentage of
+  # the allowance; weeklyTokenLimit is the older credit-budget spelling of the
+  # same window, so either one is the same meter.
+  weekly = weekly_percent_remaining(payload)
   if weekly is not None:
     limits.append({"label": "Weekly credits", "percent": max(0.0, min(1.0, 1.0 - weekly / 100.0)), "resetsAt": ""})
 
   # The documented bucket. Accounts on the credit system still receive it, at
-  # zero, so it stands in only when neither of those parsed.
+  # zero, so it stands in only when none of those parsed.
   if not limits:
     window = request_window("Subscription requests", payload.get("subscription"))
     if window:
