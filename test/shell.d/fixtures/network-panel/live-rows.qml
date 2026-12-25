@@ -138,7 +138,7 @@ ShellRoot {
     function() {
       check(panel.failureReason === "", "the failure clears once NetworkManager connects that network on its own")
       check(panel.passwordSsid === "", "the reprompt for that network closes with it")
-      // The row's failureTimer clears the error two seconds into a reprompt.
+      // A reprompt keeps its error until the user types.
       panel.openPasswordPrompt("Home")
       home.connected = true
     },

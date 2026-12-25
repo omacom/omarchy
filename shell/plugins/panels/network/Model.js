@@ -425,27 +425,33 @@ function canForgetNetwork(network) {
   return !!(network && network.known && !network.connected)
 }
 
-function networkFailureReason(reason, needsCredentials, reasons, tr) {
+// Why a connect failed, from the CLI's stderr, NetworkManager's
+// ConnectionFailReason (-1 when it sent none) and whether the network uses
+// credentials. `reprompt` reopens the passphrase prompt; `rescan` asks for a
+// fresh scan because the network is gone.
+function connectFailure(stderr, reason, needsCredentials, reasons, tr) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var r = reasons || {}
-  if (needsCredentials && reason === r.NoSecrets) return t("network.passphraseRequired", "Passphrase required")
-  if (needsCredentials && reason === r.WifiAuthTimeout) return t("network.wrongPassword", "Wrong password")
-  if (reason === r.WifiNetworkLost) return t("network.networkLost", "Network lost")
-  if (reason === r.WifiClientDisconnected) return t("network.disconnected", "Disconnected")
-  if (reason === r.WifiClientFailed) return t("network.connectionFailed", "Connection failed")
-  return t("network.failedToConnect", "Failed to connect")
+  var text = String(stderr || "").toLowerCase()
+  function result(kind, message) {
+    return { kind: kind, message: message, reprompt: kind === "password", rescan: kind === "range" }
+  }
+  if (needsCredentials && (text.indexOf("secrets were required") >= 0 || reason === r.NoSecrets || reason === r.WifiAuthTimeout))
+    return result("password", t("network.wrongPassword", "Wrong password"))
+  if (text.indexOf("no network with ssid") >= 0 || reason === r.WifiNetworkLost)
+    return result("range", t("network.outOfRange", "Out of range"))
+  if (text.indexOf("timeout expired") >= 0)
+    return result("timeout", t("network.noResponse", "No response"))
+  if (reason === r.WifiClientFailed || /rejected|refused/.test(text))
+    return result("refused", t("network.connectionRefused", "The network refused the connection"))
+  return result("generic", t("network.failedToConnect", "Failed to connect"))
 }
 
-// Whether a failed connect should reopen the passphrase prompt. NoSecrets
-// means credentials are missing only for a network that actually uses them.
-// An auth timeout on such a network means the saved passphrase is wrong (the
-// same profile a first failed attempt leaves behind as "known"), so the user
-// needs a chance to re-enter it -- connectWithPsk overwrites the stored PSK on
-// submit.
-function shouldRepromptPassphrase(reason, needsCredentials, reasons) {
-  var r = reasons || {}
-  if (!needsCredentials) return false
-  return reason === r.NoSecrets || reason === r.WifiAuthTimeout
+// A WPA passphrase is 8-63 characters; a shorter one is refused by the CLI
+// before it tries the network, so the prompt holds it back.
+function passphraseTooShort(passphrase, isEnterprise) {
+  var length = String(passphrase || "").length
+  return !isEnterprise && length > 0 && length < 8
 }
 
 if (typeof module !== "undefined") {
@@ -480,7 +486,7 @@ if (typeof module !== "undefined") {
     wifiSectionTitle: wifiSectionTitle,
     requiresCredentials: requiresCredentials,
     canForgetNetwork: canForgetNetwork,
-    networkFailureReason: networkFailureReason,
-    shouldRepromptPassphrase: shouldRepromptPassphrase
+    connectFailure: connectFailure,
+    passphraseTooShort: passphraseTooShort
   }
 }
