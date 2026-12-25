@@ -366,7 +366,8 @@ fi
 PROBE
 )
 SELF_LAN_HOST=$(circle_self_lan_host || true)
-circle_valid_host "$SELF_LAN_HOST" || SELF_LAN_HOST=""
+# Over Tailscale it has a way back already, so there's nothing to look up.
+[[ $VIA != "tailscale" ]] && circle_valid_host "$SELF_LAN_HOST" || SELF_LAN_HOST=""
 
 build_probe_ssh_args "$CIRCLE_SELF_IDENTITY_FILE" "$CIRCLE_SELF_IDENTITY_AGENT"
 

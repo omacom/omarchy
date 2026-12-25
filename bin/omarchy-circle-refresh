@@ -60,34 +60,44 @@ exchange_with_peer() {
     "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null
 }
 
-# Exchange with every peer that answers. Sets LEARNED when one told us something new.
+# Exchange with every peer at once, so ones that are off don't hold up the rest.
+# Sets LEARNED when one told us something new.
 exchange_with_peers() {
-  local roster peer_out slug pin
-  local -a slugs
+  local roster peer_out slug pin i
+  local -a slugs=() pins=()
   LEARNED=0
   roster=$(circle_export_roster)
-  mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")
-  for slug in "${slugs[@]}"; do
-    circle_peer_exists "$slug" || continue
-    pin=$(circle_known_hosts_get "$slug")
-    [[ -n $pin ]] || continue
-    if peer_out=$(exchange_with_peer "$slug" "$roster") ||
-      { circle_find_lan_peer "$slug" "$pin" && peer_out=$(exchange_with_peer "$slug" "$roster"); }; then
-      if circle_merge_roster "$slug" "$pin" <<<"$peer_out" 2>/dev/null; then
-        [[ $pin != "$EXPECT_PIN" ]] || EXPECT_PIN=""
-        (( QUIET )) || echo "  $slug: synced"
-        if (( CIRCLE_CHANGED )); then
-          LEARNED=1
-          roster=$(circle_export_roster)
-        fi
-      else
-        (( QUIET )) || echo "  $slug: answered, but its Circle couldn't be read"
-      fi
-    else
+  # The answers can rename machines, so hold on to their host keys.
+  while IFS=$'\t' read -r slug pin; do
+    slugs+=("$slug") pins+=("$pin")
+  done < <(jq -r '.peers | to_entries[] | [.key, .value.host_key] | @tsv' "$CIRCLE_CONFIG")
+  for i in "${!slugs[@]}"; do
+    (exchange_with_peer "${slugs[i]}" "$roster" >"$ANSWERS/$i" || rm -f -- "$ANSWERS/$i") &
+  done
+  wait
+
+  for i in "${!pins[@]}"; do
+    pin="${pins[i]}"
+    slug=$(circle_peer_by_host_key "$pin")
+    [[ -n $slug ]] || continue
+    if [[ -e $ANSWERS/$i ]]; then
+      peer_out=$(<"$ANSWERS/$i")
+    elif ! circle_find_lan_peer "$slug" "$pin" || ! peer_out=$(exchange_with_peer "$slug" "$roster"); then
       (( QUIET )) || echo "  $slug: offline (skipped)"
+      continue
+    fi
+    if circle_merge_roster "$pin" <<<"$peer_out" 2>/dev/null; then
+      [[ $pin != "$EXPECT_PIN" ]] || EXPECT_PIN=""
+      (( ! CIRCLE_CHANGED )) || LEARNED=1
+      (( QUIET )) || echo "  $slug: synced"
+    else
+      (( QUIET )) || echo "  $slug: answered, but its Circle couldn't be read"
     fi
   done
 }
+
+ANSWERS=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/refresh.XXXXXX")
+trap 'rm -rf -- "$ANSWERS"' EXIT
 
 # Go around once more after learning something, so the first peers hear it too.
 exchange_with_peers
