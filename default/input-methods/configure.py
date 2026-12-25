@@ -223,18 +223,71 @@ def font_path(config_home):
   return config_home / "fontconfig/conf.d/50-omarchy-input-method.conf"
 
 
+# The migration compares the original bytes, including the alias order and newlines.
+FONTCONFIG_HEADER = '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n'
+FONTCONFIG_END = "</fontconfig>\n"
+LEGACY_FONT_CONFIG = FONTCONFIG_HEADER + '''<alias><family>sans-serif</family><accept><family>Noto Sans CJK {variant}</family></accept></alias>
+<alias><family>Liberation Sans</family><accept><family>Noto Sans CJK {variant}</family></accept></alias>
+<alias><family>serif</family><accept><family>Noto Serif CJK {variant}</family></accept></alias>
+<alias><family>Liberation Serif</family><accept><family>Noto Serif CJK {variant}</family></accept></alias>
+<alias><family>monospace</family><accept><family>Noto Sans Mono CJK {variant}</family></accept></alias>
+<alias><family>JetBrainsMono Nerd Font</family><accept><family>Noto Sans Mono CJK {variant}</family></accept></alias>
+''' + FONTCONFIG_END
+
+
+def font_config(variant):
+  if variant is None:
+    return FONTCONFIG_HEADER + "\n" + FONTCONFIG_END
+  aliases = LEGACY_FONT_CONFIG.format(variant=variant).removesuffix(FONTCONFIG_END)
+  # Prefer the saved face for Han charset lookups and Pango's untagged Han runs.
+  # Pango uses "xx" when the session language does not use the run's script.
+  rules = ['''<match target="pattern">
+  <test name="charset" compare="not_eq">
+    <minus>
+      <name>charset</name>
+      <charset>
+        <range><int>0x3400</int><int>0x4dbf</int></range>
+        <range><int>0x4e00</int><int>0x9fff</int></range>
+        <range><int>0xf900</int><int>0xfaff</int></range>
+        <range><int>0x20000</int><int>0x2fa1f</int></range>
+        <range><int>0x30000</int><int>0x3347f</int></range>
+      </charset>
+    </minus>
+  </test>
+  <edit name="omarchy_cjk_fallback"><bool>true</bool></edit>
+</match>
+<match target="pattern">
+  <test name="lang" qual="first"><string>xx</string></test>
+  <edit name="omarchy_cjk_fallback"><bool>true</bool></edit>
+</match>''']
+  # Append after the named families and the system's tagged language rules.
+  for generic, face in (("monospace", "Sans Mono"), ("serif", "Serif"), ("", "Sans")):
+    test = f'  <test name="genericfamily"><const>{generic}</const></test>\n' if generic else ""
+    rules.append(f'''<match target="pattern">
+  <test name="omarchy_cjk_fallback"><bool>true</bool></test>
+{test}  <edit name="family" mode="append" binding="strong">
+    <string>Noto {face} CJK {variant}</string>
+  </edit>
+</match>''')
+  return aliases + "\n".join(rules) + "\n" + FONTCONFIG_END
+
+
 def font_set(config_home, variant):
   if variant is not None and variant not in FONT_VARIANTS:
     raise ValueError(f"Unknown CJK variant: {variant}")
-  # Only CJK fallback changes; retain the interface and terminal's Latin font.
-  # No variant still writes the file, so a later language or input method
-  # does not seed over an explicit return to the system's choice.
-  rules = []
-  for families, face in [("sans-serif|Liberation Sans", "Sans"), ("serif|Liberation Serif", "Serif"), ("monospace|JetBrainsMono Nerd Font", "Sans Mono")]:
-    for family in families.split("|"):
-      if variant:
-        rules.append(f'<alias><family>{family}</family><accept><family>Noto {face} CJK {variant}</family></accept></alias>')
-  atomic_write(font_path(config_home), '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n<fontconfig>\n' + "\n".join(rules) + "\n</fontconfig>\n")
+  # Keep an explicit return to the system's choice from being seeded again.
+  atomic_write(font_path(config_home), font_config(variant))
+
+
+def font_refresh(config_home):
+  try:
+    original = font_path(config_home).read_bytes()
+  except FileNotFoundError:
+    return
+  for variant in FONT_VARIANTS:
+    if original == LEGACY_FONT_CONFIG.format(variant=variant).encode():
+      font_set(config_home, variant)
+      return
 
 
 def font_default(config_home, method, variant=None):
@@ -343,6 +396,7 @@ def main():
   parser = argparse.ArgumentParser(description=__doc__)
   commands = parser.add_subparsers(dest="command", required=True)
   commands.add_parser("status")
+  commands.add_parser("refresh-font")
   configure_parser = commands.add_parser("configure")
   mode = configure_parser.add_mutually_exclusive_group(required=True)
   mode.add_argument("--seed", action="store_true")
@@ -355,6 +409,8 @@ def main():
   if args.command == "status":
     method, layout = selection()
     print(json.dumps({"installed_method": method, "layout": layout}))
+  elif args.command == "refresh-font":
+    font_refresh(config_home)
   elif args.command == "font" and args.variant == "default":
     font_set(config_home, None)
   elif args.command == "font" and args.seed:
