@@ -1,0 +1,16 @@
+[Unit]
+Description=Xiaomi THP touch processing (NT36536E)
+After=loa-vendor-import.service loa-modules.service loa-desktop.service
+Wants=loa-desktop.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/loa/thp-run.sh
+ExecStartPost=/usr/lib/loa/thp-wake.sh
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target

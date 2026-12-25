@@ -1,0 +1,1 @@
+ACTION=="add|change", SUBSYSTEM=="i2c", ENV{OF_COMPATIBLE_0}=="xm_subpmic_sc6601a,subpmic_core", ATTR{power/wakeup}="disabled"

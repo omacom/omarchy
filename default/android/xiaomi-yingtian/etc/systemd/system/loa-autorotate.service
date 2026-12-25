@@ -1,0 +1,16 @@
+[Unit]
+Description=Xiaomi Pad 9 Pro Max (yingtian) sensorhub auto-rotation
+After=loa-modules.service loa-desktop.service
+Wants=loa-desktop.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/lib/loa/autorotate-run.sh --prepare
+ExecStart=/usr/lib/loa/autorotate.py
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target

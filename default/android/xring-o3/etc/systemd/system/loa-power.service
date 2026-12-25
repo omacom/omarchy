@@ -1,0 +1,14 @@
+[Unit]
+Description=LoA XRING O3 power profile tuner and 120 Hz DDR floor guard
+After=loa-modules.service dbus.service
+Wants=power-profiles-daemon.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/loa/power-profile.sh monitor
+ExecStopPost=-/usr/bin/omarchy-powerprofiles-floor release
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

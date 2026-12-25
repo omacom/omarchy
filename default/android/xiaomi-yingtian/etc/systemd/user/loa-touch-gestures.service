@@ -1,0 +1,14 @@
+[Unit]
+Description=LOA Multi-Finger Evdev Touch Gestures
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/loa/touch-gestures.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

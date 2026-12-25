@@ -1,0 +1,15 @@
+[Unit]
+Description=LOA Tablet-Mode On-Screen Keyboard Supervisor (Squeekboard/Fcitx5)
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExists=/usr/bin/squeekboard
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/loa/osk-supervisor.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

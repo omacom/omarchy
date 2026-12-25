@@ -1,0 +1,23 @@
+# Android-kernel ARM (Linux on Android) additions, composed after
+# omarchy-base.packages and omarchy-aarch64.packages
+# (omarchy-pkg-defaults aarch64-android).
+#
+# Android vendor Wi-Fi drivers (such as MT6653 gen4m) require NetworkManager +
+# wpa_supplicant rather than iwd.
+wpa_supplicant
+# Wireless configuration and power-save management.
+iw
+# Runtime helpers (autorotation, backlight watch, BT bridge, sleep inhibitor,
+# tablet OSK supervisor, multi-finger touch gestures).
+python
+python-evdev
+# Touchscreen and stylus device discovery and quirks inspection.
+libinput
+# Tablet-mode on-screen keyboard (switched with fcitx5 when docked/detached).
+squeekboard
+# Shared aarch64-android Venus/vtest graphics stack (pairs with any Android
+# vendor Bionic Vulkan ICD via virgl_test_server) and Bionic hardware helpers.
+mesa-venus-android
+vulkan-virtio-android
+virglrenderer-android
+omarchy-android-tools
