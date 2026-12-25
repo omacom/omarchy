@@ -98,9 +98,26 @@ cmd_pinned() {
     --argjson ids "$(printf '%s\n' "${ids[@]}" | jq -R . | jq -s .)"
 }
 
+desktop_file_exists() {
+  local dir dirs
+  local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+  IFS=: read -ra dirs <<<"$data_home:$data_home/flatpak/exports/share:/var/lib/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+  for dir in "${dirs[@]}"; do
+    if [[ -f $dir/applications/$1.desktop ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 desktop_id() {
   (( $# == 1 )) || fail "takes a single desktop id"
   local id="${1%.desktop}"
+  # Keep an exact desktop ID or an existing pin when no shorter entry claims the filename.
+  if [[ -n $id && $1 == *.desktop ]] && ! desktop_file_exists "$id" &&
+    { desktop_file_exists "$1" || jq -e --arg id "$1" --slurpfile defaults "$DEFAULTS_FILE" "$PINNED | index(\$id) != null" "$(source_file)" >/dev/null; }; then
+    id="$1"
+  fi
   [[ -n $id ]] || fail "desktop id must not be empty"
   printf '%s\n' "$id"
 }

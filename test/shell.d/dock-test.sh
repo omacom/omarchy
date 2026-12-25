@@ -37,6 +37,15 @@ assertDeepEqual(
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')
 assertDeepEqual(dock.pinnedIds({ pinned: [] }, { pinned: ['spotify'] }), [], 'dock keeps an emptied pin list empty')
 
+const installed = id => ['org.telegram.desktop', 'org.gnome.Nautilus'].includes(id)
+assertDeepEqual(
+  dock.pinnedIds({ pinned: ['org.telegram.desktop', 'org.telegram.desktop.desktop', 'org.gnome.Nautilus.desktop'] }, {}, installed),
+  ['org.telegram.desktop', 'org.gnome.Nautilus'],
+  'dock reads installed ids ending in .desktop and file-name forms without truncating or duplicating pins'
+)
+assertDeepEqual(dock.pinnedIds({ pinned: ['org.telegram.desktop'] }, {}, () => false), ['org.telegram.desktop'], 'dock keeps the exact id when a pinned app is uninstalled')
+assertEqual(dock.normalizeId('org.telegram.desktop', () => true), 'org.telegram', 'an ambiguous file name keeps its existing normalization')
+
 const app = (key, id, extra) => Object.assign({ key, id, hasEntry: true, workspaceId: 3 }, extra)
 const items = dock.buildItems(['chromium', 'Alacritty'], [
   app('signal', 1),
@@ -311,7 +320,7 @@ mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
 cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
 chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
-omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
+omarchy_dock() { HOME="$home" XDG_DATA_HOME="$home/app data" XDG_DATA_DIRS="$TMPDIR/share" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
 omarchy_dock position left >/dev/null
@@ -386,6 +395,33 @@ omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
+
+telegram_entry="$home/app data/applications/org.telegram.desktop.desktop"
+mkdir -p "${telegram_entry%/*}"
+printf '[Desktop Entry]\nType=Application\nName=Telegram Desktop\n' >"$telegram_entry"
+omarchy_dock pin org.telegram.desktop >/dev/null
+[[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium org.telegram.desktop" ]] ||
+  fail "dock pins an installed id that ends in .desktop"
+omarchy_dock unpin org.telegram.desktop >/dev/null
+[[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
+  fail "dock unpins an installed id that ends in .desktop"
+pass "dock pins and unpins an installed id that ends in .desktop"
+
+omarchy_dock pinned org.telegram.desktop >/dev/null
+[[ $(omarchy_dock pinned) == "org.telegram.desktop" ]] ||
+  fail "dock preserves an installed id ending in .desktop when saving the pin order"
+omarchy_dock pinned org.telegram.desktop.desktop >/dev/null
+[[ $(omarchy_dock pinned) == "org.telegram.desktop" ]] ||
+  fail "dock removes the filename suffix when saving the pin order"
+pass "dock saves an id ending in .desktop with or without its filename suffix"
+
+rm "$telegram_entry"
+omarchy_dock pinned signal org.telegram.desktop >/dev/null
+[[ $(omarchy_dock pinned | paste -sd ' ') == "signal org.telegram.desktop" ]] ||
+  fail "dock preserves the saved id when its app is uninstalled"
+omarchy_dock unpin org.telegram.desktop >/dev/null
+[[ $(omarchy_dock pinned) == "signal" ]] || fail "dock removes the saved id when its app is uninstalled"
+pass "dock preserves and removes a saved id after its app is uninstalled"
 
 (
   home="$TMPDIR/sparse-home"
