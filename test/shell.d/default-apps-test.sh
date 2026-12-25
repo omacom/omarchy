@@ -147,6 +147,7 @@ chmod +x "$mock_bin/omarchy-apply-app-setup"
 for setup_command in \
   omarchy-install-chromium-copy-url \
   omarchy-install-chromium-ytdlp \
+  omarchy-install-chromium-legacy-gpu \
   omarchy-install-video-decode \
   omarchy-install-camera \
   omarchy-theme-set-browser; do
@@ -272,6 +273,8 @@ grep -Fxq 'omarchy-install-chromium-copy-url:' "$setup_log" ||
   fail "Chromium browser installer registers the Copy URL host"
 grep -Fxq 'omarchy-install-chromium-ytdlp:' "$setup_log" ||
   fail "Chromium browser installer registers the yt-dlp host"
+grep -Fxq "omarchy-install-chromium-legacy-gpu:$test_home/.config/chromium-flags.conf" "$setup_log" ||
+  fail "Chromium browser installer applies legacy GPU flags"
 grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
   fail "Chromium browser installer applies the current theme"
 pass "Chromium browser installer restores the complete Omarchy setup"
