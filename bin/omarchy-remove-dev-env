@@ -97,7 +97,21 @@ java)
   ;;
 dotnet)
   echo -e "Removing .NET...\n"
-  mise uninstall dotnet --all
+  # The same shared SDK can appear installed or missing across mise versions.
+  # Only uninstall from mise's default or marked root so user-linked SDKs survive.
+  mise_dotnet_root="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/dotnet-root"
+  dotnet_installs=$(MISE_DOTNET_ISOLATED=true mise ls --json dotnet) || exit 1
+  shared_candidates=$(jq -r '.[].install_path // empty' <<<"$dotnet_installs") || exit 1
+  while IFS= read -r install; do
+    [[ -L $install ]] || continue
+    shared_root=$(readlink -f -- "$install") || continue
+    if [[ -f $shared_root/dotnet && -d $shared_root/sdk/${install##*/} ]] &&
+      [[ $shared_root -ef $mise_dotnet_root || -d $shared_root/.mise-dotnet-shared ]]; then
+      MISE_DOTNET_ISOLATED=false MISE_DOTNET_ROOT="$shared_root" \
+        mise uninstall "dotnet@${install##*/}" || exit 1
+    fi
+  done <<<"$shared_candidates"
+  MISE_DOTNET_ISOLATED=true mise uninstall dotnet --all || exit 1
   mise rm -g dotnet
   ;;
 ocaml)
