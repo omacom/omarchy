@@ -1,0 +1,1006 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+require_command tmux
+require_command script
+require_command gum
+require_command jq
+
+session="$ROOT/bin/omarchy-update-session"
+test_tmp=$(mktemp -d)
+
+# Update sessions detach from their caller, so find what is left of them by the
+# scratch directory in their environment. KILL also ends a stopped tmux server.
+cleanup() {
+  local environ pids
+  for _ in {1..20}; do
+    pids=()
+    while IFS= read -r environ; do
+      environ=${environ#/proc/}
+      pids+=("${environ%/environ}")
+    done < <(grep -lsF "$test_tmp" /proc/[0-9]*/environ)
+    ((${#pids[@]})) || break
+    kill -KILL "${pids[@]}" 2>/dev/null || true
+    sleep 0.05
+  done
+  rm -rf "$test_tmp"
+}
+trap cleanup EXIT
+
+# Nothing here may reach the real system: no user units, no root, no reboot.
+export OMARCHY_UPDATE_NO_SYSTEMD=1
+export XDG_RUNTIME_DIR="$test_tmp/run" XDG_CACHE_HOME="$test_tmp/cache"
+export STUB_LOG="$test_tmp/stub-calls"
+mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CACHE_HOME"
+stub_bin="$test_tmp/bin"
+mkdir "$stub_bin"
+
+# Writes an executable from stdin.
+stub() {
+  { printf '#!/bin/bash\n'; cat; } >"$1"
+  chmod +x "$1"
+}
+
+for name in sudo systemd-run systemctl pacman checkupdates omarchy-system omarchy-shell \
+  omarchy-launch-app omarchy-launch-floating-terminal-with-presentation \
+  omarchy-notification-send omarchy-notification-dismiss omarchy-restart-shell; do
+  stub "$stub_bin/$name" <<'STUB'
+printf '%s %s\n' "${0##*/}" "$*" >>"$STUB_LOG"
+exit 1
+STUB
+done
+export PATH="$stub_bin:$ROOT/bin:$PATH"
+
+# 1. The panel's pure logic (UpdateModel.js)
+run_node_test <<'JS'
+const Model = requireFromRoot('shell/plugins/services/system-update/UpdateModel.js')
+
+assertEqual(Model.STAGES.length, 5, 'five human-readable update stages')
+assertEqual(Model.stripAnsi('\x1b[32m==> Update\x1b[0m\x1b]0;title\x07'), '==> Update', 'stripAnsi removes CSI and OSC sequences')
+
+const parsed = Model.parseTranscriptLines(
+  '\x1b[32m==> Update system packages\x1b[0m\n' +
+  'downloading 10%\rdownloading 50%\r(12/18) upgrading linux\n' +
+  'warning: something minor\n' +
+  'error: failed to commit transaction\n',
+  100
+)
+assertEqual(parsed.length, 4, 'parseTranscriptLines preserves logical lines and collapses CR')
+assertEqual(parsed[0].text, '==> Update system packages', 'heading text cleaned')
+assertEqual(parsed[0].kind, 'heading', 'heading classified')
+assertEqual(parsed[1].text, '(12/18) upgrading linux', 'carriage return progress collapsed to final segment')
+assertEqual(parsed[1].kind, 'step', 'pacman step classified')
+assertEqual(parsed[2].kind, 'warning', 'warning classified')
+assertEqual(parsed[3].kind, 'error', 'error classified')
+assertDeepEqual(
+  Model.parseTranscriptLines('core 10%\rcore 100%\r\nerror: no space left\r\n', 100).map(line => line.text),
+  ['core 100%', 'error: no space left'],
+  'the console shows a progress bar and the error after it as two lines'
+)
+
+const now = 1000
+const full = { fast: false, packageCount: 0, packages: [], diskOk: true }
+const pending = { ...full, packageCount: 2, packages: [{ name: 'linux' }, { name: 'mesa' }] }
+const complete = { status: 'complete', warnings: [], rebootReasons: [] }
+const screens = [
+  ['checking', { runState: null, inspect: null, inspecting: true }, 'while the first check runs'],
+  ['checking', { runState: null, inspect: { ...full, fast: true }, inspecting: true }, 'while the package check runs behind the fast one'],
+  ['check_error', { runState: null, inspect: { ...full, checkError: true }, inspecting: false }, 'when the check failed'],
+  ['check_error', { runState: null, inspect: { ...full, fast: true }, inspecting: false }, 'when only the fast check came back'],
+  ['check_error', { runState: null, inspect: null, inspecting: false }, 'when no check came back'],
+  ['uptodate', { runState: null, inspect: { ...full, aurInstalled: 4 }, inspecting: false }, 'with AUR packages merely installed'],
+  ['ready', { runState: null, inspect: pending, inspecting: false }, 'with packages pending'],
+  ['ready', { runState: null, inspect: { ...pending, checkError: true }, inspecting: true }, 'with known updates, whatever else the check does'],
+  ['blocked', { runState: null, inspect: { ...pending, diskOk: false }, inspecting: false }, 'without the disk space'],
+  ['running', { runState: { status: 'running' }, inspect: { ...pending, diskOk: false }, inspecting: true }, 'during a run, ahead of any check'],
+  ['running', { runState: { status: 'running', initramfsWarning: true } }, 'during a run that has already warned'],
+  ['attention', { runState: { status: 'needs_input', attention: 'conflict' } }, 'while a question waits'],
+  ['external', { runState: { status: 'running', externalCli: true } }, 'for an update in a terminal'],
+  ['failed', { runState: { status: 'failed' } }, 'after a failed run'],
+  ['unsafe', { runState: { status: 'failed', bootUnverified: true } }, 'when the boot files were not verified'],
+  ['unsafe', { runState: { ...complete, initramfsWarning: true, rebootReasons: ['kernel'] } }, 'on an initramfs warning, ahead of a reboot'],
+  ['reboot', { runState: { ...complete, rebootReasons: ['kernel'], warnings: ['aur'] } }, 'when a reboot is due, ahead of warnings'],
+  ['warnings', { runState: { ...complete, warnings: ['migrations'] } }, 'after a run with warnings'],
+  ['done', { runState: complete }, 'after a clean run']
+]
+for (const [mode, inputs, when] of screens) {
+  assertEqual(Model.deriveScreenMode(inputs), mode, `the panel shows "${mode}" ${when}`)
+}
+assertDeepEqual(
+  [...new Set(screens.map(screen => screen[0]))].filter(Model.shouldAcknowledgeOnClose),
+  ['done'],
+  'closing the panel dismisses only a clean finish'
+)
+
+const active = { status: 'running', updatedAt: now }
+assertEqual(Model.isRunStale(active, now + 20), false, 'a run is not stale within 20s of its last heartbeat')
+assertEqual(Model.isRunStale(active, now + 21), true, 'a run that stopped publishing goes stale')
+assertEqual(Model.isRunStale({ ...active, status: 'needs_input' }, now + 21), true, 'a run waiting on an answer can go stale too')
+assertEqual(Model.isRunStale({ ...active, externalCli: true }, now + 999), false, 'a terminal update has no heartbeat to go stale')
+assertEqual(Model.isRunStale({ ...active, status: 'complete' }, now + 999), false, 'a finished run is never stale')
+assertEqual(Model.isRunStale(null, now), false, 'no run is never stale')
+
+const fast = { fast: true, packageCount: 0, packages: [], diskOk: false, diskFreeBytes: 5 }
+const merged = Model.mergeFastInspect({ ...pending, diskFreeBytes: 99 }, fast)
+assertEqual(merged.packageCount, 2, 'a fast check keeps the package list of a full one')
+assertEqual(merged.fast, false, 'a full check stays full after a fast one')
+assertEqual(merged.diskOk === false && merged.diskFreeBytes === 5, true, 'a fast check brings the newer disk reading')
+assertEqual(pending.diskOk, true, 'merging leaves the earlier check alone')
+assertEqual(Model.mergeFastInspect(null, fast), fast, 'a fast check stands in until a full one is back')
+assertEqual(Model.mergeFastInspect({ ...fast, diskOk: true }, fast), fast, 'a newer fast check replaces an older one')
+
+const bar = (run, available = false) => Model.deriveBarStatus(available, run)
+assertEqual(bar(null), 'none', 'bar hidden when idle and no updates')
+assertEqual(bar(null, true), 'available', 'bar shows available when updates exist')
+assertEqual(bar({ status: 'running' }), 'running', 'bar stays visible while running even after clear()')
+assertEqual(bar({ status: 'running', externalCli: true }), 'running', 'bar shows an update running in a terminal')
+assertEqual(bar({ status: 'needs_input', attention: 'conflict' }), 'attention', 'bar shows attention on conflict')
+assertEqual(bar({ ...complete, rebootReasons: ['kernel'] }), 'reboot', 'bar shows reboot when safe and reboot needed')
+assertEqual(bar({ ...complete, rebootReasons: ['kernel'], initramfsWarning: true }), 'failed', 'initramfs warning overrides reboot state')
+assertEqual(bar({ status: 'failed', bootUnverified: true }), 'failed', 'bar shows unverified boot files as a failure')
+assertEqual(bar({ ...complete, warnings: ['aur'] }), 'warnings', 'bar shows warnings for non-fatal issues')
+assertEqual(bar({ ...complete, warnings: ['migrations'] }), 'warnings', 'bar shows migrations left pending')
+assertEqual(bar({ status: 'failed' }), 'failed', 'bar shows failed on failure')
+assertEqual(bar(complete), 'none', 'bar hidden after a clean run')
+assertEqual(bar(complete, true), 'available', 'bar shows updates found since a clean run')
+
+const key = name => name
+assertDeepEqual(Model.warningMeta('migrations', key), { label: 'update.warnMigrations', cmd: '' }, 'pending migrations have their own warning')
+assertDeepEqual(Model.warningMeta('mise', key), { label: 'update.warnMise', cmd: 'omarchy update mise' }, 'a failed tool update offers its retry')
+assertDeepEqual(Model.warningMeta('brand-new', key), { label: 'update.barWarnings', cmd: '' }, 'an unknown warning still has a label')
+
+assertEqual(Model.stageGlyph('running', 3, true), '\u25cf', 'reduceMotion uses static glyph')
+assert(Model.stageGlyph('running', 0, false) !== Model.stageGlyph('running', 1, false), 'animated spinner advances frames')
+assertEqual(Model.formatDuration(45), '45s', 'seconds formatting')
+assertEqual(Model.formatDuration(84), '1m 24s', 'minute+second formatting')
+assertEqual(Model.formatGiB(10 * 1024 * 1024 * 1024), '10.0', 'GiB formatting')
+
+const widths = Model.computePackageColumnWidths([
+  { name: 'linux', old: '6.17.1', new: '6.17.2' },
+  { name: 'quickshell-git', old: '0.2.0-4', new: '0.2.1-1' }
+])
+const row = Model.formatPackageRow({ name: 'linux', old: '6.17.1', new: '6.17.2' }, widths.name, widths.old)
+assert(row.includes('linux') && row.includes('6.17.1') && row.includes('6.17.2'), 'package row formats aligned columns')
+
+const conflictDemo = Model.buildDemoScenario('conflict', now)
+assertEqual(conflictDemo.runState.prompt.kind, 'confirm', 'conflict demo exposes structured confirm prompt')
+const afterReply = Model.applyDemoPromptReply(conflictDemo.runState, conflictDemo.transcriptLines, 'y')
+assertEqual(afterReply.runState.status, 'running', 'demo reply resumes running status')
+assertEqual(afterReply.runState.prompt, null, 'demo reply clears active prompt')
+assertEqual(Model.buildDemoScenario('provider', now).runState.prompt.options.length, 3, 'provider demo includes 3 provider choices')
+assertEqual(Model.buildDemoScenario('migration-prompt', now).runState.prompt.kind, 'gum_confirm', 'migration-prompt demo exposes gum_confirm prompt')
+JS
+
+# 2. Session state outside a run
+"$session" ui-state shown console paused
+ui_json=$(<"$XDG_RUNTIME_DIR/omarchy-update/ui-state.json")
+[[ $(jq -c '[.shown, .view, .followTail]' <<<"$ui_json") == '[true,"console",false]' ]] ||
+  fail "ui-state keeps what the panel had open" "$ui_json"
+[[ $(stat -c %a "$XDG_RUNTIME_DIR/omarchy-update" "$XDG_RUNTIME_DIR/omarchy-update/ui-state.json" | xargs) == "700 600" ]] ||
+  fail "session state is private to the user"
+"$session" clear
+[[ ! -e $XDG_RUNTIME_DIR/omarchy-update/ui-state.json ]] || fail "clear forgets the panel's saved view"
+pass "omarchy-update-session keeps the panel's view privately until it is cleared"
+
+mkdir -m 700 "$test_tmp/link" "$test_tmp/elsewhere"
+ln -s "$test_tmp/elsewhere" "$test_tmp/link/omarchy-update"
+if XDG_RUNTIME_DIR="$test_tmp/link" "$session" status >/dev/null 2>&1; then
+  fail "a symlinked session directory is refused"
+fi
+[[ -z $(ls -A "$test_tmp/elsewhere") ]] || fail "nothing is written through a symlinked session directory"
+pass "omarchy-update-session refuses a symlinked session directory"
+
+# An update in a terminal holds the lock and nothing else.
+exec 9>"$XDG_RUNTIME_DIR/omarchy-update.lock"
+flock -n 9
+printf '%s\n' "$$" >&9
+for _ in 1 2; do
+  status_json=$("$session" status 9>&-)
+done
+[[ $(jq -c '[.status, .externalCli, .attached, .canAttach, .attention, .phase]' <<<"$status_json") == '["running",true,true,false,"none",""]' ]] ||
+  fail "a terminal update is published read-only" "$status_json"
+[[ $(jq -c '[.stages[].status] | unique' <<<"$status_json") == '["pending"]' ]] ||
+  fail "a terminal update claims no progress it cannot see" "$status_json"
+[[ $(jq -r .runId "$XDG_RUNTIME_DIR/omarchy-update/current.json") == "cli-$$" ]] || fail "a terminal update is published for the shell"
+[[ $("$session" start 9>&- | jq -r .status) == "external_running" ]] || fail "start leaves a terminal update alone"
+exec 9>&-
+[[ $("$session" status | jq -r .status) == "idle" && ! -e $XDG_RUNTIME_DIR/omarchy-update/current.json ]] ||
+  fail "a finished terminal update is cleared"
+pass "omarchy-update-session publishes a terminal update while it holds the lock, and clears it after"
+
+# omarchy-update-available uses checkupdates' default database, often at once.
+inspect_bin="$test_tmp/inspect-bin"
+mkdir -p "$inspect_bin" "$test_tmp/no-checkout"
+stub "$inspect_bin/checkupdates" <<'STUB'
+printf '%s\n' "${CHECKUPDATES_DB:-unset}" >"$CHECKUP_LOG"
+[[ -d $CHECKUPDATES_DB ]] || exit 1
+printf 'linux 6.17.1-1 -> 6.17.2-1\nomarchy 4.6.1-1 -> 4.6.2-1\n'
+STUB
+for name in omarchy-channel-current omarchy-version omarchy-done; do
+  stub "$inspect_bin/$name" <<<'echo stable'
+done
+stub "$inspect_bin/omarchy-update-aur-pkgs" <<<'echo some-aur-package'
+inspect_json=$(OMARCHY_PATH="$test_tmp/no-checkout" CHECKUP_LOG="$test_tmp/checkup-db" \
+  PATH="$inspect_bin:$PATH" "$session" inspect)
+checkup_db=$(<"$test_tmp/checkup-db")
+[[ $checkup_db == "$XDG_CACHE_HOME"/* && $checkup_db != "${TMPDIR:-/tmp}/checkup-db-$UID" ]] ||
+  fail "inspect runs checkupdates on a database of its own" "$checkup_db"
+[[ $(jq -c '[.packageCount, .omarchyAvailable, .targetVersion, .aurInstalled, .checkError]' <<<"$inspect_json") == '[2,true,"4.6.2-1",1,false]' ]] ||
+  fail "inspect reports every pending package and Omarchy's own" "$inspect_json"
+pass "inspect lists pending packages from a checkupdates database of its own"
+
+# omarchy-update-ui
+stub "$stub_bin/omarchy-shell" <<'STUB'
+[[ -z ${SHELL_ANSWER:-} ]] || echo "$SHELL_ANSWER"
+[[ -n ${SHELL_ANSWER:-} ]]
+STUB
+stub "$stub_bin/omarchy-launch-floating-terminal-with-presentation" <<<'printf "fallback:%s\n" "$*"'
+for answer in "" unknown; do
+  [[ $(SHELL_ANSWER="$answer" omarchy-update-ui) == "fallback:omarchy-update" ]] ||
+    fail "omarchy-update-ui opens the terminal when the shell answers '$answer'"
+done
+[[ -z $(SHELL_ANSWER=ok omarchy-update-ui) ]] || fail "omarchy-update-ui opens the terminal over the panel"
+pass "omarchy-update-ui falls back to the floating terminal only when the shell did not open the panel"
+
+# 3. Event reducer and prompt parser
+python3 -B - "$session" "$test_tmp" <<'PY'
+import importlib.machinery
+import importlib.util
+from pathlib import Path
+import sys
+
+loader = importlib.machinery.SourceFileLoader("update_session", sys.argv[1])
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("update_session", loader))
+loader.exec_module(mod)
+
+run_dir = Path(sys.argv[2]) / "unit-run"
+run_dir.mkdir(mode=0o700)
+events = run_dir / "events.log"
+transcript = run_dir / "transcript.log"
+
+
+def check(description, ok, detail=""):
+    if not ok:
+        print(detail, f"not ok - {description}", sep="\n", file=sys.stderr)
+        sys.exit(1)
+    print(f"ok - {description}")
+
+
+def reduce(*lines):
+    state = mod.make_initial_state("unit-run", run_dir)
+    events.write_text("".join(f"{line}\n" for line in lines))
+    mod.apply_events_to_state(state, events, 0)
+    return state
+
+
+state = reduce(
+    "stage=prepare", "warn=snapshot", "attention=auth", "attention=auth_ok", "stage=packages",
+    "attention=conflict", "attention=clear", "stage=migrate", "stage=apps", "warn=aur",
+    "stage=verify", "reboot=kernel", "reboot=hyprland", "done",
+)
+stages = {name: stage["status"] for name, stage in state["stages"].items()}
+check(
+    "events end each stage, and mark the one that warned",
+    stages == {"prepare": "done", "packages": "done", "migrate": "done", "apps": "warning", "verify": "done"},
+    stages,
+)
+check(
+    "events collect warnings and reboot reasons",
+    state["warnings"] == ["snapshot", "aur"] and state["rebootReasons"] == ["kernel", "hyprland"],
+    state,
+)
+mod.finalize_state(state, 0)
+check("a run that exits 0 is complete", state["status"] == "complete", state)
+
+state = reduce("stage=migrate", "warn=migrations", "stage=apps")
+check("the migrate stage ends as a warning when migrations stay pending", state["stages"]["migrate"]["status"] == "warning", state)
+
+state = reduce("stage=packages", "attention=conflict")
+check("a conflict event alone asks nothing of the person", (state["status"], state["attention"]) == ("running", "none"), state)
+
+state = reduce("stage=verify", "reboot=kernel", "fail=boot")
+mod.finalize_state(state, 0)
+check("unverified boot files fail the run whatever its exit code", state["status"] == "failed" and state["bootUnverified"], state)
+
+state = mod.make_initial_state("unit-run", run_dir)
+events.write_text("stage=packages\nwarn=a")
+offset = mod.apply_events_to_state(state, events, 0)
+with events.open("a") as fh:
+    fh.write("ur\n")
+mod.apply_events_to_state(state, events, offset)
+check("an event still being written is read once it is whole", state["warnings"] == ["aur"], state)
+
+transcript.write_text("\x1b[32m:: Processing package changes...\x1b[0m\nprogress 10%\r(12/18) upgrading linux\n")
+state["phase"] = "packages"
+mod.update_transcript_fields(state, transcript)
+check(
+    "the transcript gives the package counter and the ticker",
+    state["counter"] == {"current": 12, "total": 18, "action": "upgrading", "pkg": "linux"}
+    and state["ticker"] == "(12/18) upgrading linux",
+    state,
+)
+
+transcript.write_bytes(b"core 10%\rcore 55%\rcore 100%\r\nerror: no space left\r\r\n")
+mod.update_transcript_fields(state, transcript)
+check(
+    "a carriage-return progress bar and the error after it are two lines",
+    state["tailLines"] == ["core 100%", "error: no space left"],
+    state["tailLines"],
+)
+
+
+def parse(*lines, hint="none"):
+    return mod.parse_pane_prompt(list(lines), attention_hint=hint, run_id="r1", seq=1)
+
+
+conflict = parse(
+    "looking for conflicting packages...",
+    ":: hyprutils-git and hyprutils are in conflict. Remove hyprutils? [y/N]",
+    hint="conflict",
+)
+check(
+    "a package conflict is a confirm that defaults to no and warns of the removal",
+    conflict and (conflict["kind"], conflict["source"], conflict["defaultValue"]) == ("confirm", "conflict", "n")
+    and [(o["value"], o["isDefault"], o["destructive"]) for o in conflict["options"]] == [("y", False, True), ("n", True, False)],
+    conflict,
+)
+replace = parse(":: Replace foo with extra/bar? [Y/n]")
+check("a replacement is a confirm that defaults to yes", replace and replace["defaultValue"] == "y" and replace["source"] == "pacman", replace)
+libsecret = parse(":: libsecret-git and libsecret are in conflict. Remove libsecret? [y/N]")
+check("a package named after a secret is still asked about inline", libsecret and libsecret["source"] == "conflict", libsecret)
+
+provider = parse(
+    ":: There are 3 providers available for jack:",
+    ":: Repository extra",
+    "   1) jack2  2) pipewire-jack  3) jack2-dbus",
+    "Enter a number (default=1):",
+)
+check(
+    "a provider choice lists its numbered options",
+    provider and provider["kind"] == "choice"
+    and [(o["value"], o["label"], o["isDefault"]) for o in provider["options"]]
+    == [("1", "jack2", True), ("2", "pipewire-jack", False), ("3", "jack2-dbus", False)],
+    provider,
+)
+long_list = (
+    [":: There are 20 providers available for widget:", ":: Repository core"]
+    + [f"   {n}) pkg-{n}" for n in range(1, 11)]
+    + [":: Repository extra"]
+    + [f"   {n}) pkg-{n}" for n in range(11, 21)]
+    + ["Enter a number (default=1):"]
+)
+long_choice = parse(*long_list)
+check(
+    "a long provider list keeps every option and its repository",
+    long_choice and len(long_choice["options"]) == 20
+    and (long_choice["options"][0]["repo"], long_choice["options"][19]["repo"]) == ("core", "extra"),
+    long_choice,
+)
+
+buttons = ("", "Yes   No", "", "←/→ toggle • enter submit • y Yes • n No")
+gum = parse("Running migration (1786643346)", "Close the browser windows, then continue", *buttons)
+check(
+    "a migration's heading is context for its question, not the question",
+    gum and gum["kind"] == "gum_confirm"
+    and gum["question"] == "Close the browser windows, then continue"
+    and gum["context"] == ["Running migration (1786643346)"],
+    gum,
+)
+polkit = parse("Updating the polkit password rules", "Restart the session now?", *buttons)
+check("a gum confirm is still offered under a line about polkit", polkit and polkit["question"] == "Restart the session now?", polkit)
+
+for description, prompt, hint in (
+    ("sudo's prompt", ["[sudo] password for omarchy:"], "none"),
+    ("sudo's prompt in another language", ["[sudo] Mot de passe de omarchy :"], "none"),
+    ("sudo-rs's prompt", ["[sudo: authenticate] Password:"], "none"),
+    ("any question during authorization", ["Proceed? [y/N]"], "auth"),
+    ("a passphrase", ["Enter passphrase for key:"], "none"),
+    ("a password during a conflict", ["Password:"], "conflict"),
+    ("a password asked for as a question", ["Enter password?"], "none"),
+    ("a fingerprint", ["Place your finger on the fingerprint reader"], "none"),
+    ("a gum password input", ["Enter password", "••••••••", "enter submit"], "none"),
+    ("a gum confirm of a secret", ["Enter PIN:", *buttons], "none"),
+    ("gum's footer without its buttons", ["Pick a browser", "> chromium", "enter submit"], "none"),
+    ("a group selection", [":: There are 2 members in group base-devel:", "   1) autoconf  2) automake", "Enter a selection (default=all):"], "none"),
+    ("a provider list cut short", [":: There are 20 providers available for widget:", "   5) pkg-5  6) pkg-6", "Enter a number (default=1):"], "none"),
+    ("an error ending in a colon", ["error: mirror timed out:"], "none"),
+    ("a question without its answers", ["Did you mean foo?"], "none"),
+):
+    check(f"never offered inline: {description}", parse(*prompt, hint=hint) is None, prompt)
+
+jack = [":: There are 2 providers available for jack:", "   1) jack2  2) pipewire-jack"]
+first, second = parse(*jack, "Enter a number (default=1):"), parse(*jack, "Enter a number (default=2):")
+check("a prompt that differs only in its default is another prompt", first and second and first["sig"] != second["sig"])
+PY
+
+# 4b. Native OS password popup askpass bridge (omarchy-update-askpass)
+python3 - "$ROOT/bin/omarchy-update-askpass" "$test_tmp" <<'PY'
+import os
+import stat
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+askpass = sys.argv[1]
+tmp = Path(sys.argv[2]) / "askpass-test"
+rt = tmp / "run"
+run_dir = rt / "omarchy-update" / "run-ap1"
+fake_omarchy = tmp / "omarchy"
+(fake_omarchy / "bin").mkdir(parents=True)
+run_dir.mkdir(parents=True, mode=0o700)
+os.chmod(rt, 0o700)
+os.chmod(rt / "omarchy-update", 0o700)
+os.chmod(run_dir, 0o700)
+
+ipc_log = tmp / "ipc.log"
+shell_stub = fake_omarchy / "bin" / "omarchy-shell"
+shell_stub.write_text(
+    "#!/bin/bash\n"
+    f"printf '%s\\n' \"$*\" >> {str(ipc_log)!r}\n"
+    "echo ok\n",
+    encoding="utf-8",
+)
+shell_stub.chmod(0o755)
+
+env = os.environ.copy()
+env["XDG_RUNTIME_DIR"] = str(rt)
+env["OMARCHY_PATH"] = str(fake_omarchy)
+env["OMARCHY_UPDATE_RUN_ID"] = "run-ap1"
+env["OMARCHY_UPDATE_ASKPASS_DIR"] = str(run_dir)
+
+# Attempt 1: deliver secret via stdin -> private socket -> stdout
+p1 = subprocess.Popen([askpass], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+req1 = ""
+for _ in range(40):
+    if ipc_log.exists():
+        lines = ipc_log.read_text(encoding="utf-8").splitlines()
+        if lines:
+            parts = lines[0].split()
+            assert parts[:3] == ["omarchy.polkit", "askpass", "run-ap1"]
+            assert parts[4] == "0", f"first attempt should have retry=0, got {parts}"
+            req1 = parts[3]
+            break
+    time.sleep(0.05)
+assert req1, "askpass did not invoke omarchy.polkit askpass"
+sock1 = run_dir / f"askpass-{req1}.sock"
+assert (os.lstat(sock1).st_mode & 0o777) == 0o600, "askpass socket must be 0600"
+
+d1 = subprocess.run([askpass, "--deliver", "run-ap1", req1], env=env, input="s3cr3t-pass\n", text=True, capture_output=True)
+assert d1.returncode == 0, f"deliver failed: {d1.stderr}"
+out1, _ = p1.communicate(timeout=5)
+assert p1.returncode == 0 and out1 == "s3cr3t-pass\n", f"unexpected askpass output: {p1.returncode} {out1!r}"
+
+# Attempt 2: retry=1 and cancel exits non-zero cleanly
+p2 = subprocess.Popen([askpass], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+req2 = ""
+for _ in range(40):
+    lines = ipc_log.read_text(encoding="utf-8").splitlines()
+    if len(lines) >= 2:
+        parts = lines[1].split()
+        assert parts[4] == "1", f"second attempt should have retry=1, got {parts}"
+        req2 = parts[3]
+        break
+    time.sleep(0.05)
+assert req2, "second askpass call did not log"
+c2 = subprocess.run([askpass, "--cancel", "run-ap1", req2], env=env, capture_output=True)
+assert c2.returncode == 0
+out2, _ = p2.communicate(timeout=5)
+assert p2.returncode != 0 and out2 == "", f"cancelled askpass must exit non-zero with empty stdout: {p2.returncode} {out2!r}"
+
+# Invalid tokens must fail closed
+bad = subprocess.run([askpass, "--deliver", "../escape", "req"], env=env, input="x\n", text=True, capture_output=True)
+assert bad.returncode != 0
+PY
+pass "omarchy-update-askpass delivers secrets over 0600 socket, tracks retry, and cancels cleanly"
+
+# 4. The events the update's own scripts emit
+events="$test_tmp/events"
+
+# The whole of omarchy-update, with every command it runs replaced.
+auth_dir="$test_tmp/auth"
+mkdir -p "$auth_dir/bin"
+for name in $(grep -oE 'omarchy-[a-z0-9-]+' "$ROOT/bin/omarchy-update" | sort -u); do
+  stub "$auth_dir/bin/$name" <<<'exit 0'
+done
+stub "$auth_dir/bin/systemctl" <<<'[[ $1 != "is-active" ]]'
+stub "$auth_dir/bin/sudo" <<'STUB'
+if [[ $1 == "-n" ]]; then
+  [[ -e $SUDO_GRANTED ]]
+else
+  [[ $SUDO_ANSWER == "right" ]] && : >"$SUDO_GRANTED"
+fi
+STUB
+authorize() {
+  : >"$events"
+  env OMARCHY_PATH="$auth_dir" PATH="$auth_dir/bin:$PATH" OMARCHY_UPDATE_LOGGED=1 \
+    OMARCHY_UPDATE_LOG_PATH="$auth_dir/log" OMARCHY_UPDATE_EVENTS_FILE="$events" \
+    SUDO_GRANTED="$auth_dir/granted" SUDO_ANSWER="$1" \
+    "$ROOT/bin/omarchy-update" -y >"$auth_dir/out" 2>&1
+}
+if authorize wrong; then
+  fail "an update without authorization stops"
+fi
+[[ $(paste -sd' ' "$events") == "stage=prepare attention=auth attention=clear fail=prepare" ]] ||
+  fail "a refused password takes back the request for one" "$(cat "$events" "$auth_dir/out")"
+pass "a refused password ends the request for one, without claiming it was given"
+authorize right || fail "an authorized update completes" "$(cat "$events" "$auth_dir/out")"
+[[ $(paste -sd' ' "$events") == "stage=prepare attention=auth attention=auth_ok stage=packages stage=migrate stage=apps stage=verify done" ]] ||
+  fail "an update reports its authorization and every stage" "$(cat "$events" "$auth_dir/out")"
+pass "an update reports its authorization and every stage in order"
+
+# The session recognises pacman's questions by their English text.
+pkgs_dir="$test_tmp/pkgs"
+mkdir -p "$pkgs_dir/bin"
+stub "$pkgs_dir/bin/sudo" <<<'exec "$@"'
+stub "$pkgs_dir/bin/systemd-run" <<'STUB'
+while [[ $1 == -* ]]; do shift; done
+exec "$@"
+STUB
+stub "$pkgs_dir/bin/pacman" <<'STUB'
+[[ $1 != "-Q" ]] || exit 1
+if [[ " $* " == *" --noconfirm "* ]]; then
+  echo "error: unresolvable package conflicts detected" >&2
+  exit 1
+fi
+printf 'pacman LC_ALL=%s\n' "${LC_ALL:-}" >>"$OMARCHY_UPDATE_EVENTS_FILE"
+STUB
+resolve_conflict() {
+  : >"$events"
+  env -u OMARCHY_UPDATE_GUI -u OMARCHY_UPDATE_UNATTENDED -u LC_ALL "$@" \
+    PATH="$pkgs_dir/bin:$PATH" OMARCHY_UPDATE_EVENTS_FILE="$events" \
+    script -qec "bash '$ROOT/bin/omarchy-update-system-pkgs'" /dev/null >"$pkgs_dir/out" 2>&1 ||
+    fail "a conflict is put to the person updating" "$(cat "$pkgs_dir/out")"
+}
+for gui in 1 0; do
+  for user_locale in C.UTF-8 ""; do
+    if (( gui )); then
+      expected=C
+    else
+      expected=$user_locale
+    fi
+    resolve_conflict OMARCHY_UPDATE_GUI=$gui LC_ALL="$user_locale"
+    [[ $(paste -sd' ' "$events") == "attention=conflict pacman LC_ALL=$expected attention=clear" ]] ||
+      fail "pacman's questions are in the wrong locale with GUI=$gui LC_ALL='$user_locale'" "$(cat "$events")"
+  done
+done
+pass "pacman asks in English for the panel, and in the user's own locale in a terminal"
+
+# omarchy-migrate, against a pacman lock and migrations of our own.
+migrate_dir="$test_tmp/migrate"
+mkdir -p "$migrate_dir/bin" "$migrate_dir/migrations"
+sed "s#/var/lib/pacman/db\.lck#$migrate_dir/db.lck#" "$ROOT/bin/omarchy-migrate" >"$migrate_dir/bin/omarchy-migrate"
+grep -qF "$migrate_dir/db.lck" "$migrate_dir/bin/omarchy-migrate" || fail "the migration runner under test waits on the test's pacman lock"
+ln -s /usr/bin/true "$migrate_dir/bin/sleep"
+echo 'true' >"$migrate_dir/migrations/100.sh"
+echo 'exit 75' >"$migrate_dir/migrations/200.sh"
+migrate() {
+  rm -rf "$migrate_dir/state"
+  : >"$events"
+  env -u OMARCHY_UPDATE_LOGGED -u OMARCHY_UPDATE_EVENTS_FILE "$@" \
+    OMARCHY_PATH="$migrate_dir" OMARCHY_MIGRATION_STATE="$migrate_dir/state" HOME="$migrate_dir" \
+    PATH="$migrate_dir/bin:$PATH" \
+    bash "$migrate_dir/bin/omarchy-migrate" >"$migrate_dir/out" 2>&1 ||
+    fail "a deferred migration lets the update go on" "$(cat "$migrate_dir/out")"
+}
+migrate OMARCHY_UPDATE_EVENTS_FILE="$events"
+[[ $(<"$events") == "warn=migrations" && -e $migrate_dir/state/100.sh && ! -e $migrate_dir/state/200.sh ]] ||
+  fail "a migration that defers itself is reported" "$(cat "$events" "$migrate_dir/out")"
+migrate
+[[ ! -s $events ]] || fail "omarchy-migrate reports events nobody asked for" "$(cat "$events")"
+: >"$migrate_dir/db.lck"
+migrate OMARCHY_UPDATE_EVENTS_FILE="$events"
+[[ $(<"$events") == "warn=migrations" && ! -e $migrate_dir/state/100.sh ]] ||
+  fail "migrations held back by a running pacman are reported" "$(cat "$events" "$migrate_dir/out")"
+rm "$migrate_dir/db.lck"
+echo 'true' >"$migrate_dir/migrations/200.sh"
+migrate OMARCHY_UPDATE_EVENTS_FILE="$events"
+[[ ! -s $events ]] || fail "migrations that all ran are reported as pending" "$(cat "$events")"
+pass "omarchy-migrate reports migrations left pending, and only to an update that listens"
+
+custom_log="$test_tmp/custom-update.log"
+marker="$XDG_RUNTIME_DIR/omarchy-update/initramfs-warning"
+: >"$events"
+: >"$marker"
+printf 'Updating linux initcpios...\nERROR: mkinitcpio failed\n' >"$custom_log"
+OMARCHY_UPDATE_LOG_PATH="$custom_log" OMARCHY_UPDATE_EVENTS_FILE="$events" omarchy-update-analyze-logs 0 >/dev/null
+[[ $(<"$events") == "warn=initramfs" && -e $marker ]] || fail "analyze-logs reports a failed initramfs build" "$(cat "$events")"
+rm "$marker"
+pass "omarchy-update-analyze-logs reads the run's own log and reports a failed initramfs build"
+
+restart_bin="$test_tmp/restart-bin"
+mkdir "$restart_bin"
+for name in gum pacman pgrep; do
+  stub "$restart_bin/$name" <<<'echo "${0##*/}" >>"$STUB_LOG"; exit 1'
+done
+: >"$events"
+: >"$STUB_LOG"
+PATH="$restart_bin:$PATH" OMARCHY_KERNEL_MODULES_PATH="$test_tmp/no-mods" HOME="$test_tmp" \
+  OMARCHY_UPDATE_GUI=1 OMARCHY_UPDATE_EVENTS_FILE="$events" \
+  omarchy-update-restart --reboot-only >/dev/null
+[[ $(<"$events") == "reboot=kernel" ]] || fail "omarchy-update-restart reports the reboot a new kernel needs" "$(cat "$events")"
+if grep -qE '^(gum|omarchy-system)' "$STUB_LOG"; then
+  fail "omarchy-update-restart asks or reboots by itself under the panel" "$(cat "$STUB_LOG")"
+fi
+pass "omarchy-update-restart reports a due reboot to the panel instead of asking"
+
+# 5. Whole runs: the real session and tmux around a scripted updater. They wait
+# on real timers, so they all run at once, each in a runtime directory of its own.
+live="$test_tmp/live.py"
+cat >"$live" <<'PY'
+import fcntl
+import json
+import os
+import signal
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = os.environ["ROOT"]
+SESSION = f"{ROOT}/bin/omarchy-update-session"
+QUIET = ("running", "none")
+# Prepended to every updater. hold waits for the test to let it go on.
+UPDATER = """#!/bin/bash
+event() { printf '%s\\n' "$1" >>"$OMARCHY_UPDATE_EVENTS_FILE"; }
+hold() { while [[ ! -e $SCENARIO/$1 ]]; do sleep 0.05; done; }
+"""
+
+
+class Live:
+    def __init__(self, updater):
+        self.dir = Path(sys.argv[2])
+        self.root = self.dir / "run/omarchy-update"
+        self.updater = self.dir / "omarchy/bin/omarchy-update"
+        self.updater.parent.mkdir(parents=True)
+        (self.dir / "run").mkdir(mode=0o700)
+        self.env = {
+            **os.environ,
+            "SCENARIO": str(self.dir),
+            "STUB_LOG": str(self.dir / "stub-calls"),
+            "XDG_RUNTIME_DIR": str(self.dir / "run"),
+            "OMARCHY_PATH": str(self.dir / "omarchy"),
+        }
+        self.start(updater)
+
+    def run(self, *cmd):
+        return subprocess.run(cmd, env=self.env, capture_output=True, text=True, timeout=30)
+
+    def session(self, *args):
+        return self.run(SESSION, *args)
+
+    def start(self, updater):
+        self.updater.write_text(UPDATER + updater)
+        self.updater.chmod(0o755)
+        started = json.loads(self.session("start").stdout)
+        assert started["status"] == "started", started
+        self.id = started["runId"]
+        self.sock = self.root / self.id / "tmux.sock"
+
+    def go(self, name):
+        (self.dir / name).touch()
+
+    def state(self):
+        state = json.loads((self.root / "current.json").read_text())
+        assert state["runId"] == self.id, state
+        if state["status"] in ("running", "needs_input"):
+            asking = state["status"] == "needs_input"
+            assert asking == (state["attention"] != "none"), f"status and attention disagree: {state}"
+            assert asking or state["prompt"] is None, f"a prompt while nothing is asked: {state}"
+        return state
+
+    def wait(self, description, ready, timeout=30):
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.state()
+            if ready(state):
+                return state
+            assert time.monotonic() < deadline, f"timed out waiting for {description}: {state}\n{self.screen()}"
+            time.sleep(0.05)
+
+    def wait_shown(self, *shown):
+        return self.wait(f"{shown}", lambda s: (s["status"], s["attention"]) == shown)
+
+    def wait_done(self):
+        state = self.wait("the end of the run", lambda s: s["status"] in ("complete", "failed"))
+        assert (state["status"], state["exitCode"]) == ("complete", 0), state
+        return state
+
+    def stays(self, seconds, *shown):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            state = self.state()
+            assert (state["status"], state["attention"]) == shown, f"expected {shown}: {state}\n{self.screen()}"
+            time.sleep(0.05)
+        return state
+
+    def tmux(self, *args):
+        return self.run("tmux", "-S", str(self.sock), *args).stdout
+
+    def screen(self):
+        try:
+            return self.tmux("capture-pane", "-p", "-t", "omarchy-update")
+        except subprocess.TimeoutExpired:
+            return "(tmux does not answer)"
+
+    def type(self, *keys):
+        self.tmux("send-keys", "-t", "omarchy-update", *keys)
+
+    def reply(self, state, value):
+        return self.session("reply", self.id, state["prompt"]["id"], "--value", value).returncode == 0
+
+    def controllers(self):
+        pids = []
+        for path in Path("/proc").glob("[0-9]*/cmdline"):
+            try:
+                argv = path.read_bytes().split(b"\0")
+            except OSError:
+                continue
+            if b"run" in argv and self.id.encode() in argv:
+                pids.append(int(path.parent.name))
+        return pids
+
+    def kill_controller(self):
+        (pid,) = self.controllers()
+        os.kill(pid, signal.SIGKILL)
+        while self.controllers():
+            time.sleep(0.02)
+
+    def answers(self):
+        return (self.dir / "answers").read_text().split()
+
+
+def password_prompt():
+    live = Live("""
+event stage=packages
+printf '[sudo] password for x: '
+read -rs answer
+printf '\\n'
+[[ $answer == hunter2 ]] || exit 9
+hold silent
+exit 0
+""")
+    state = live.wait_shown("needs_input", "auth")
+    assert state["prompt"] is None, state
+    refused = live.session("reply", live.id, "p-1", "--value", "y")
+    assert refused.returncode != 0 and "Password" in refused.stderr, refused
+    live.type("hunter2", "Enter")
+    live.wait_shown(*QUIET)
+    assert "[sudo] password for x:" in live.screen(), "the answered prompt has left the screen"
+    live.stays(1, *QUIET)
+    live.go("silent")
+    live.wait_done()
+
+
+def conflict():
+    live = Live("""
+event stage=packages
+event attention=conflict
+echo ':: Synchronizing package databases...'
+hold ask
+echo 'looking for conflicting packages...'
+stty -echo
+printf ':: foo-git and foo are in conflict. Remove foo? [y/N] '
+hold read
+read -r answer
+stty echo
+echo
+echo "$answer" >>"$SCENARIO/answers"
+echo 'removing foo...'
+hold transaction
+printf ':: There are 2 providers available for jack:\\n:: Repository extra\\n   1) jack2  2) pipewire-jack\\n'
+printf 'Enter a number (default=1): '
+read -r answer
+echo "$answer" >>"$SCENARIO/answers"
+event attention=clear
+event stage=migrate
+echo 'Running migration (1786643346)'
+if gum confirm 'Close the browser windows, then continue'; then
+  echo confirmed >>"$SCENARIO/answers"
+fi
+event done
+""")
+    live.wait("the conflict event", lambda s: s["eventAttention"] == "conflict")
+    live.stays(1.5, *QUIET)
+    live.go("ask")
+    state = live.wait_shown("needs_input", "conflict")
+    prompt = state["prompt"]
+    assert prompt and prompt["kind"] == "confirm", state
+    assert prompt["question"] == "foo-git and foo are in conflict. Remove foo?", state
+
+    for value in ("y\nrm -rf /", "y;id", "yes", "", "1"):
+        assert not live.reply(state, value), f"replied with {value!r}"
+    assert live.session("reply", live.id, "p-wrong", "--value", "y").returncode != 0, "replied to an unknown prompt"
+    assert json.loads(live.session("start").stdout) == {"runId": live.id, "status": "already_running"}
+    live.session("clear")
+    for path in [live.root, *live.root.rglob("*")]:
+        mode = path.lstat().st_mode
+        if not stat.S_ISSOCK(mode):
+            assert stat.S_IMODE(mode) == (0o700 if path.is_dir() else 0o600), f"{path} is {oct(mode)}"
+
+    # Two clicks before pacman reads either: the second would answer the next question.
+    argv = [SESSION, "reply", live.id, prompt["id"], "--value", "y"]
+    clicks = [subprocess.Popen(argv, env=live.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+    assert sorted(click.wait(30) for click in clicks) == [0, 1], "both of two identical replies were sent"
+    live.go("read")
+
+    live.wait_shown(*QUIET)
+    # Longer than an unanswered prompt takes to be asked again.
+    state = live.stays(3.5, *QUIET)
+    assert state["eventAttention"] == "conflict" and state["ticker"] == "removing foo...", state
+
+    live.go("transaction")
+    state = live.wait_shown("needs_input", "prompt")
+    assert state["prompt"]["kind"] == "choice", state
+    assert not live.reply(state, "3"), "replied with a provider that is not listed"
+    assert live.reply(state, "2")
+
+    state = live.wait("the migration's question", lambda s: s["prompt"] and s["prompt"]["kind"] == "gum_confirm")
+    assert state["prompt"]["question"] == "Close the browser windows, then continue", state
+    assert "Running migration (1786643346)" in state["prompt"]["context"], state
+    assert live.reply(state, "y")
+    live.wait_done()
+    assert live.answers() == ["y", "2", "confirmed"], live.answers()
+
+
+def stalled_tmux():
+    live = Live("""
+"$ROOT/bin/omarchy-update-lock" held || exec "$ROOT/bin/omarchy-update-lock" run "$0" "$@"
+event stage=packages
+echo 'upgrading glibc...'
+hold resumed
+event done
+""")
+    live.wait("the updater's output", lambda s: s["ticker"] == "upgrading glibc...")
+    server = int(live.tmux("display-message", "-p", "#{pid}"))
+    os.kill(server, signal.SIGSTOP)
+    # Long enough for three tmux calls to time out.
+    live.stays(8, *QUIET)
+    with open(live.dir / "run/omarchy-update.lock") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            raise AssertionError("the updater does not hold the update lock")
+        except BlockingIOError:
+            pass
+    os.kill(server, signal.SIGCONT)
+    live.go("resumed")
+    live.wait_done()
+
+
+def initramfs_warning():
+    def reboots():
+        done = live.session("reboot", live.id).returncode
+        log = live.dir / "stub-calls"
+        called = log.exists() and "omarchy-system reboot" in log.read_text()
+        assert called or done != 0, "the reboot was neither refused nor made"
+        return called
+
+    live = Live("event stage=packages; event warn=initramfs; event reboot=kernel; event done")
+    state = live.wait_done()
+    assert state["initramfsWarning"] and state["stages"]["packages"]["status"] == "warning", state
+    assert not reboots(), "rebooted into an initramfs that may be broken"
+    live.session("clear")
+    assert not (live.root / "current.json").exists(), "clear kept a finished run"
+
+    retry = "event stage=packages; echo 'there is nothing to do'; event reboot=kernel; event done"
+    live.start(retry)
+    state = live.wait_done()
+    assert state["initramfsWarning"] and "initramfs" in state["warnings"], f"a retry forgot the warning: {state}"
+    assert not reboots(), "rebooted after a retry that built no initramfs"
+
+    log = live.dir / "log"
+    log.write_text("Updating linux initcpios...\n==> Initcpio image generation successful\n")
+    live.env["OMARCHY_UPDATE_LOG_PATH"] = str(log)
+    live.run(f"{ROOT}/bin/omarchy-update-analyze-logs", "0")
+    assert not reboots(), "a finished run turned safe after the fact"
+
+    live.start(retry)
+    state = live.wait_done()
+    assert not state["initramfsWarning"], f"a successful build did not clear the warning: {state}"
+    assert reboots(), "a safe reboot was refused"
+
+
+def dead_controller():
+    live = Live("""
+hold question
+printf ':: Replace foo with extra/bar? [Y/n] '
+read -r answer
+echo "$answer" >>"$SCENARIO/answers"
+event done
+""")
+    first = live.wait("the updater", lambda s: s["updaterPid"])
+    live.wait("a heartbeat from a silent run", lambda s: s["updatedAt"] >= first["updatedAt"] + 3, timeout=10)
+    live.kill_controller()
+
+    # Every monitor's shell may ask at once.
+    asks = [subprocess.Popen([SESSION, "status"], env=live.env, stdout=subprocess.PIPE) for _ in range(3)]
+    for ask in asks:
+        assert json.loads(ask.communicate(timeout=30)[0])["runId"] == live.id
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        assert len(live.controllers()) == 1, f"controllers: {live.controllers()}"
+        time.sleep(0.05)
+
+    live.go("question")
+    state = live.wait("the prompt", lambda s: s["prompt"])
+    assert live.reply(state, "n")
+    state = live.wait_done()
+    assert live.answers() == ["n"], live.answers()
+    assert state["startedAt"] == first["startedAt"], (first, state)
+    assert state["stages"]["prepare"]["startedAt"] == first["stages"]["prepare"]["startedAt"], (first, state)
+
+
+def missed_ending():
+    live = Live("event stage=packages; hold finish; event warn=aur; event done")
+    live.wait("the packages stage", lambda s: s["phase"] == "packages")
+    live.kill_controller()
+    live.go("finish")
+    deadline = time.monotonic() + 30
+    while "1" not in live.tmux("list-panes", "-t", "omarchy-update", "-F", "#{pane_dead}"):
+        assert time.monotonic() < deadline, "the updater did not finish"
+        time.sleep(0.05)
+    live.session("status")
+    state = live.state()
+    assert (state["status"], state["exitCode"], state["warnings"]) == ("complete", 0, ["aur"]), state
+    assert not live.controllers(), "a finished run got a new controller"
+
+
+def unknown_question():
+    live = Live("""
+event stage=packages
+printf ' linux-6.17.2-1  120.0 MiB  3.4 MiB/s 00:20 [#####-----]  45%%'
+hold loading
+printf '\\r(12/18) upgrading linux                    [#######---]  70%%'
+hold question
+printf '\\nWhich keyboard is this (type its name): '
+read -r answer
+echo "$answer" >>"$SCENARIO/answers"
+event done
+""")
+    live.wait("a download bar", lambda s: "45%" in s["ticker"])
+    live.stays(4, *QUIET)
+    live.go("loading")
+    live.wait("an install bar", lambda s: "70%" in s["ticker"])
+    live.stays(4, *QUIET)
+    live.go("question")
+    state = live.wait_shown("needs_input", "prompt")
+    assert state["prompt"] is None, state
+    live.type("ansi", "Enter")
+    live.wait_done()
+    assert live.answers() == ["ansi"], live.answers()
+
+
+globals()[sys.argv[1]]()
+PY
+
+declare -A runs=(
+  [password_prompt]="a password asked for mid-run needs the terminal, and stops needing it once it is given"
+  [conflict]="only a question on screen needs an answer, and each answer is delivered once"
+  [stalled_tmux]="a run survives a stalled tmux while its updater holds the update lock"
+  [initramfs_warning]="an initramfs warning withholds the reboot until an image is built"
+  [dead_controller]="a run whose controller died gets exactly one new one and goes on"
+  [missed_ending]="a run that ended without its controller is finished by status"
+  [unknown_question]="a question the panel cannot answer goes to the terminal, and a progress bar is not a question"
+)
+declare -A pids=()
+for name in "${!runs[@]}"; do
+  mkdir "$test_tmp/$name"
+  python3 -B "$live" "$name" "$test_tmp/$name" >"$test_tmp/$name.log" 2>&1 &
+  pids[$name]=$!
+done
+failed=0
+for name in "${!runs[@]}"; do
+  if wait "${pids[$name]}"; then
+    pass "${runs[$name]}"
+  else
+    cat "$test_tmp/$name.log" >&2
+    printf 'not ok - %s\n' "${runs[$name]}" >&2
+    failed=1
+  fi
+done
+exit "$failed"

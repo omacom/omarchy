@@ -164,6 +164,10 @@ const makeScope = () => {
     driveDevice: '',
     driveLabel: '',
     driveQueue: [],
+    askpassRunId: '',
+    askpassReqId: '',
+    Util: { execArgv: () => {} },
+    Quickshell: { env: () => '/usr/share/omarchy' },
     submitted: true,
     cancelRevealed: false,
     pointerGate: { reset: () => {} },
@@ -198,6 +202,9 @@ const makeScope = () => {
     extractFn('resetSnapshot'),
     extractFn('syncFromFlow'),
     extractFn('nextDrive'),
+    extractFn('validAskpassToken'),
+    extractFn('beginAskpass'),
+    extractFn('finishAskpass'),
     extractFn('beginDrive'),
     extractFn('driveChecked'),
     extractFn('dismissPolkit', false),
@@ -258,6 +265,25 @@ const makeScope = () => {
   assertEqual(s.currentLabel, 'Unlock Backup', 'delayed polkit teardown preserves the drive label')
   s.driveChecked('/dev/sdb1', 0, '')
   assert(!s.isDialogVisible(), 'successful drive unlock hides the overlay immediately')
+}
+{
+  // Update askpass opens the card, shakes on retry, hides on finish or cancel,
+  // and rejects malformed tokens.
+  const s = makeScope()
+  s.polkitAgent.isActive = false
+  let failFlashes = 0
+  s.triggerFailureFeedback = () => { failFlashes++ }
+  assertEqual(s.beginAskpass('../bad', 'req1', false), 'invalid', 'askpass rejects path-traversal run IDs')
+  assertEqual(s.beginAskpass('run-1', 'req-1', false), 'ok', 'askpass opens the dialog for valid tokens')
+  assert(s.isDialogVisible(), 'askpass makes the polkit overlay visible')
+  assertEqual(s.currentLabel, 'update.authPrompt', 'askpass sets the update authorization heading')
+  assertEqual(s.beginAskpass('run-1', 'req-2', true), 'ok', 'askpass retry updates request ID and keeps card open')
+  assertEqual(failFlashes, 1, 'askpass retry triggers shake/error feedback')
+  s.finishAskpass('run-1')
+  assert(!s.isDialogVisible(), 'finishAskpass dismisses the overlay immediately')
+  assertEqual(s.beginAskpass('run-1', 'req-3', false), 'ok', 'subsequent askpass opens cleanly')
+  s.cancelRequest()
+  assert(!s.isDialogVisible(), 'cancelling askpass dismisses the overlay immediately')
 }
 {
   // Multi-line labels and commands collapse to a single line in the pill,

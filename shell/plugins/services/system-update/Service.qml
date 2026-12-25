@@ -1,7 +1,9 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
 import qs.Commons
+import "UpdateModel.js" as UpdateModel
 
 Item {
   id: root
@@ -21,6 +23,25 @@ Item {
   readonly property bool widgetActive: !!shell && (!shell.pluginRegistry
     || shell.activeBarId !== shell.defaultBarId
     || (!!shell.shellConfig && shell.pluginRegistry.inBar("omarchy.system-update")))
+
+  // Runtime state published by omarchy-update-session under XDG_RUNTIME_DIR.
+  readonly property string runtimeDir: {
+    var base = Quickshell.env("XDG_RUNTIME_DIR") || ""
+    return base ? (base + "/omarchy-update") : ""
+  }
+  readonly property string currentStatePath: runtimeDir ? (runtimeDir + "/current.json") : ""
+  readonly property string uiStatePath: runtimeDir ? (runtimeDir + "/ui-state.json") : ""
+
+  property var runState: null
+  property var savedUiState: null
+  property bool restoredAfterRestart: false
+  property bool startupRestoreAllowed: true
+  property bool reopenAfterAuth: false
+  property bool sawAuthAttention: false
+
+  readonly property string barStatus: UpdateModel.deriveBarStatus(updateAvailable, runState)
+  readonly property bool runActive: UpdateModel.isRunActive(runState)
+  readonly property bool externalCliActive: !!(runState && runState.externalCli === true)
 
   function needsRefresh() {
     if (lastCheckedMs === 0) return true
@@ -45,6 +66,127 @@ Item {
     if (widgetActive) refreshTimer.restart()
   }
 
+  // Forget a finished run. The session keeps an unresolved initramfs warning.
+  function acknowledge() {
+    if (!clearProc.running) clearProc.running = true
+    runState = null
+  }
+
+  // Quickshell queues one more run by itself when the process is already up.
+  function checkStatus() {
+    statusProc.running = true
+  }
+
+  function parseRunState(raw) {
+    // The file still holds the acknowledged run until clearProc has exited.
+    if (clearProc.running) return
+    var text = String(raw || "").trim()
+    if (!text) {
+      root.runState = null
+      return
+    }
+    try {
+      var parsed = JSON.parse(text)
+      if (parsed && typeof parsed === "object" && parsed.status) {
+        root.runState = parsed
+        maybeRestoreOpenPanel()
+        maybeReopenAfterAuth()
+      } else {
+        root.runState = null
+      }
+    } catch (e) {
+      // Partial read during atomic swap is ignored; watcher reloads cleanly.
+    }
+  }
+
+  function parseUiState(raw) {
+    var text = String(raw || "").trim()
+    if (!text) {
+      root.savedUiState = null
+      return
+    }
+    try {
+      var parsed = JSON.parse(text)
+      if (parsed && typeof parsed === "object") {
+        root.savedUiState = parsed
+        maybeRestoreOpenPanel()
+      }
+    } catch (e) {}
+  }
+
+  // Restore an open update card across omarchy-restart-shell so restart-cover
+  // fades straight back into the live update UI with zero flicker. Only runs
+  // during initial startup window so normal mid-run opens never double-trigger.
+  function maybeRestoreOpenPanel() {
+    if (restoredAfterRestart || !startupRestoreAllowed) return
+    if (!shell || typeof shell.summon !== "function") return
+    if (typeof shell.isPluginOpen === "function" && shell.isPluginOpen("omarchy.system-update")) {
+      restoredAfterRestart = true
+      return
+    }
+    if (!runActive || !savedUiState || savedUiState.shown !== true) return
+    // A terminal update always counts as attached, but its log card can come back.
+    if (runState.attached === true && !externalCliActive) return
+    var payload = JSON.stringify({
+      restored: true,
+      view: savedUiState.view || "progress",
+      followTail: savedUiState.followTail !== false
+    })
+    Qt.callLater(function() {
+      if (root.restoredAfterRestart || !root.runActive || !root.shell || typeof root.shell.summon !== "function") return
+      if (typeof root.shell.isPluginOpen === "function" && root.shell.isPluginOpen("omarchy.system-update")) {
+        root.restoredAfterRestart = true
+        return
+      }
+      if (root.shell.summon("omarchy.system-update", payload) === true) {
+        root.restoredAfterRestart = true
+      }
+    })
+  }
+
+  // Re-summon the update card automatically after sudo terminal auth finishes
+  // and detaches, returning the user seamlessly to the GUI Progress view.
+  function maybeReopenAfterAuth() {
+    if (!reopenAfterAuth || !runState) return
+    var att = String(runState.attention || "none")
+    if (att === "auth") {
+      sawAuthAttention = true
+      return
+    }
+    if (sawAuthAttention && runState.attached !== true && runActive) {
+      reopenAfterAuth = false
+      sawAuthAttention = false
+      if (shell && typeof shell.summon === "function") {
+        Qt.callLater(function() {
+          if (root.shell && typeof root.shell.summon === "function")
+            root.shell.summon("omarchy.system-update", "{}")
+        })
+      }
+    } else if (!runActive) {
+      reopenAfterAuth = false
+      sawAuthAttention = false
+    }
+  }
+
+  onShellChanged: maybeRestoreOpenPanel()
+
+  Component.onCompleted: {
+    reloadSessionFiles()
+    startupRestoreWindow.start()
+  }
+
+  Timer {
+    id: startupRestoreWindow
+    interval: 3000
+    repeat: false
+    onTriggered: root.startupRestoreAllowed = false
+  }
+
+  function reloadSessionFiles() {
+    if (currentStatePath !== "") currentStateFile.reload()
+    if (uiStatePath !== "") uiStateFile.reload()
+  }
+
   onWidgetActiveChanged: {
     if (widgetActive && needsRefresh()) refresh()
   }
@@ -61,6 +203,7 @@ Item {
     }
   }
 
+  // Keep updateProc as the first Process child for system-update-service-test.sh.
   Process {
     id: updateProc
     command: ["omarchy-update-available"]
@@ -77,6 +220,83 @@ Item {
         Qt.callLater(root.refresh)
       }
     }
+  }
+
+  FileView {
+    id: currentStateFile
+    path: root.currentStatePath
+    watchChanges: root.currentStatePath !== ""
+    printErrors: false
+    onLoaded: root.parseRunState(text())
+    onFileChanged: reload()
+    onLoadFailed: root.runState = null
+  }
+
+  FileView {
+    id: uiStateFile
+    path: root.uiStatePath
+    watchChanges: root.uiStatePath !== ""
+    printErrors: false
+    onLoaded: root.parseUiState(text())
+    onFileChanged: reload()
+  }
+
+  Process {
+    id: clearProc
+    command: ["omarchy-update-session", "clear"]
+    onExited: currentStateFile.reload()
+  }
+
+  // While a run is active, poll the runtime file lightly as a safety net for
+  // atomic rename notifications that inotify can miss on replaced files, and
+  // have the session recover a run whose controller stopped publishing.
+  property double lastStaleCheckMs: 0
+  Timer {
+    id: activeSyncTimer
+    interval: 600
+    repeat: true
+    running: root.runActive && root.currentStatePath !== ""
+    onTriggered: {
+      currentStateFile.reload()
+      var now = Date.now()
+      if (UpdateModel.isRunStale(root.runState, now / 1000) && Math.abs(now - root.lastStaleCheckMs) >= 10000) {
+        root.lastStaleCheckMs = now
+        root.checkStatus()
+      }
+    }
+  }
+
+  // Has the session reconcile and publish what is really running.
+  Process {
+    id: statusProc
+    command: ["omarchy-update-session", "status"]
+    onExited: currentStateFile.reload()
+  }
+
+  // An update started in a terminal shows up here: omarchy-update-lock writes
+  // its PID on every acquire. preload stays off because only changes count,
+  // and the settle time folds the create and write events into one check.
+  FileView {
+    path: root.runtimeDir ? (root.runtimeDir + ".lock") : ""
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: lockSettleTimer.restart()
+  }
+
+  Timer {
+    id: lockSettleTimer
+    interval: 100
+    onTriggered: root.checkStatus()
+  }
+
+  // Releasing the lock writes nothing, so follow a terminal update to its end.
+  Timer {
+    id: externalReconcileTimer
+    interval: 2000
+    repeat: true
+    running: root.externalCliActive
+    onTriggered: if (!statusProc.running) root.checkStatus()
   }
 
   // Recheck when NetworkManager reports full connectivity only if no check has

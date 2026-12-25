@@ -65,6 +65,10 @@ if [[ $mode == "pending" ]]; then
   fi
 fi
 
+report_left_pending() {
+  [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf 'warn=migrations\n' >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+}
+
 wait_for_pacman_transaction() {
   local lock_file=/var/lib/pacman/db.lck
 
@@ -77,6 +81,7 @@ wait_for_pacman_transaction() {
   done
 
   echo "$(omarchy-i18n update.migrationsDeferred)"
+  report_left_pending
   exit 0
 }
 
@@ -86,7 +91,20 @@ wait_for_pacman_transaction
 # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
 # here before running pending migrations.
 if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && ! sudo -n true 2>/dev/null; then
-  sudo true || exit 1
+  if [[ ${OMARCHY_UPDATE_GUI:-0} == "1" && -n ${SUDO_ASKPASS:-} && -x $SUDO_ASKPASS ]]; then
+    rm -f "${OMARCHY_UPDATE_ASKPASS_DIR:-}/askpass-attempt" 2>/dev/null || true
+    [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_popup" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+    if sudo -A true; then
+      omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
+      [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=auth_ok" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+    else
+      omarchy-shell -q omarchy.polkit askpassDone "${OMARCHY_UPDATE_RUN_ID:-}" || true
+      [[ -z ${OMARCHY_UPDATE_EVENTS_FILE:-} ]] || printf '%s\n' "attention=clear" >>"$OMARCHY_UPDATE_EVENTS_FILE" 2>/dev/null || true
+      exit 1
+    fi
+  else
+    sudo true || exit 1
+  fi
 fi
 
 mkdir -p "$STATE_DIR"
@@ -106,6 +124,7 @@ while IFS=$'\t' read -r name file marker <&3; do
     # pending and holds back the rest of the queue, but the update goes on.
     if (( status == 75 )); then
       echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
+      report_left_pending
       deferred=1
       break
     elif (( status != 0 )); then

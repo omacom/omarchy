@@ -1,10 +1,23 @@
 # Updates
 
-One menu entry keeps everything current: _Update > Omarchy_ in the Omarchy menu (`Super + Space`), or `omarchy update` in the terminal. It updates Omarchy itself and every package on the system, and takes a [snapshot](48-system-snapshots.md) first, so a bad update is never more than a restart away from being undone.
+One menu entry keeps everything current: _Update > Omarchy_ in the Omarchy menu (`Super + Space`), clicking the update icon in the top bar, or running `omarchy update` in a terminal. It updates Omarchy itself and every package on the system, and takes a [snapshot](48-system-snapshots.md) first, so a bad update is never more than a restart away from being undone.
 
-When a new release is out, a circle arrow icon appears to the right of your clock. Click it and the update process will start.
+When a new release is out, a circle arrow icon appears to the right of your clock. Click it to open the System Update panel.
 
 ![The update icon next to the clock in the top bar](images/update-available.webp)
+
+### The System Update panel
+
+Opening _Update > Omarchy_ or clicking the top-bar icon launches Omarchy's built-in System Update panel without needing a terminal window:
+
+- **Pre-flight check:** See how many Omarchy and system packages are pending and their version changes (`p` toggles the package list) before starting, along with disk-space and connectivity checks.
+- **Native authentication:** Press `Enter` on _Update Now_ and authorize in Omarchy's native password dialog. Pressing `Esc` cancels cleanly back to the pre-flight view before anything changes.
+- **Live progress and console:** Follow the update across its five stages (`Prepare`, `Packages`, `Migrate`, `Apps & tools`, `Verify boot`), press `c` at any time to inspect the live console log (`j`/`k` to scroll, `G` to follow), or press `t` to pop out into a real terminal (`Ctrl+Q` returns to the panel).
+- **Inline prompts:** Package conflicts, multi-provider choices, and migration confirmations appear inline with keyboard shortcuts (`y`/`n`, `j`/`k`, `Enter`), defaulting safely on destructive questions. Unrecognized or sensitive prompts hand over to the terminal automatically.
+- **Stay out of your way:** Press `Esc` while an update is running to hide the panel and keep working—the top bar shows live status and alerts you if a prompt needs your answer, and the run continues seamlessly across shell restarts.
+- **Safe finish:** When a kernel or Hyprland update requires a restart, the panel shows why and offers _Reboot Now_ only after boot files pass verification. If verification fails or an initramfs build warns, reboot is withheld and the log is ready to review or retry.
+
+Updates started directly with `omarchy update` in a terminal still work the same way; while one is running, the top bar tracks its progress and opening the panel shows its live log read-only.
 
 ### What an update does
 
