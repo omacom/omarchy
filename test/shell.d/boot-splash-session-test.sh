@@ -84,6 +84,20 @@ for volume in 'home UUID=1' $'home\tUUID=1\tnone\tluks,discard' 'home UUID=1 - n
 done
 pass "a volume without a key file asks for its passphrase"
 
+# The hook reads the theme's colors from the ESP the boot loader started from,
+# which it names in efivarfs as UTF-16 after four bytes of attributes, in upper
+# case where udev's names are lower.
+efivars=$test_tmp/efivars
+mkdir -p "$efivars"
+{
+  printf '\x06\x00\x00\x00'
+  printf '696FF867-14B8-46CF-8D1D-15A64FFB94D9\0' | iconv -f ascii -t utf-16le
+} >"$efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+partition=$(sh -c '. "$1" && loader_partition "$2"' sh "$ROOT/etc/initcpio/hooks/omarchy-splash" "$efivars")
+[[ $partition == /dev/disk/by-partuuid/696ff867-14b8-46cf-8d1d-15a64ffb94d9 ]] ||
+  fail "the boot loader's partition is read from efivarfs" "$partition"
+pass "the boot loader's partition is read from efivarfs"
+
 # stop signals only the splash's own processes, those systemd didn't start: in
 # the root cgroup in the initramfs, and in init.scope in the real root, where
 # systemd moves them. A unit's, such as a seatd.service, are left alone.
