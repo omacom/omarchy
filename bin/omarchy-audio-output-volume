@@ -42,10 +42,6 @@ read_volume() {
   ((peak >= 0))
 }
 
-volume_muted() {
-  [[ $(LC_ALL=C pactl get-sink-mute "$sink" 2>/dev/null) == *yes ]]
-}
-
 case "$action" in
   raise) action="+5" ;;
   lower) action="-5" ;;
@@ -63,9 +59,12 @@ if [[ $action == "mute-toggle" ]]; then
   fi
   printf '%s\n' "$now" >"$debounce_file"
 
-  pactl set-sink-mute "$sink" toggle
-  read_volume || percent=0
-  if volume_muted || ((${percent:-0} == 0)); then
+  pactl set-sink-mute "$sink" toggle || exit 1
+  # A sink can disappear between the toggle and either readback.
+  read_volume || exit 1
+  mute=$(LC_ALL=C pactl get-sink-mute "$sink") || exit 1
+  [[ $mute == "Mute: yes" || $mute == "Mute: no" ]] || exit 1
+  if [[ $mute == "Mute: yes" ]] || ((percent == 0)); then
     icon="volume-muted"
   else
     icon="volume-high"
