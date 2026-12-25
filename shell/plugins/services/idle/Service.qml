@@ -85,7 +85,7 @@ Item {
   function launchScreensaver() {
     root.screensaverStartedThisCycle = true
     screensaverLaunchGraceTimer.restart()
-    runProcess(screensaverProcess, "screensaver", "[[ $(omarchy-shell lock isLocked 2>/dev/null) == \"true\" ]] || omarchy-launch-screensaver")
+    runProcess(screensaverProcess, "screensaver", "[[ $(omarchy-shell lock isLocked 2>/dev/null) == \"true\" ]] || exec omarchy-launch-screensaver")
   }
 
   function lockSystem(reason) {
@@ -95,7 +95,7 @@ Item {
     screensaverLaunchGraceTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
-    runProcess(lockProcess, "lock", "omarchy-system-lock")
+    runProcess(lockProcess, "lock", "exec timeout --kill-after=1s 10s omarchy-system-lock")
   }
 
   function startIdleCycle() {
@@ -321,7 +321,7 @@ Item {
   }
   Process {
     id: screensaverStopProcess
-    command: ["pkill", "-f", "[/]usr/lib/omarchy-screensaver/omarchy-screensaver"]
+    command: [Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-stop-screensaver"]
   }
   Process {
     id: lockProcess
