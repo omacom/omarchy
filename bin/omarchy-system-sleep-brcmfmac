@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# omarchy:summary=Unload Broadcom Wi-Fi for hibernation on MacBookPro12,1, and bring back only what it unloaded
+# omarchy:summary=Unload Broadcom Wi-Fi for hibernation on affected Intel Macs, and bring back only what it unloaded
 # omarchy:args=<pre|post>
 # omarchy:group=system
 # omarchy:hidden=true
