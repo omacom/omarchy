@@ -76,12 +76,15 @@ fi
 
 declare -A THEME_COLORS
 
-# Mix two hex colors into REPLY. Amount may be a fraction (0.30) or percentage (30%).
+# Mix two colors into REPLY. Amount may be a fraction (0.30) or percentage (30%).
 mix_color() {
-  local start="${1#\#}"
-  local end="${2#\#}"
-  local amount="${3%%%}"
+  local start end amount="${3%%%}"
   local scaled=0 int_part frac_part start_r start_g start_b end_r end_g end_b red green blue
+
+  normalize_color "$1"
+  start="${REPLY#\#}"
+  normalize_color "$2"
+  end="${REPLY#\#}"
 
   [[ $start =~ ^[0-9A-Fa-f]{6}$ ]] || start="000000"
   [[ $end =~ ^[0-9A-Fa-f]{6}$ ]] || end="000000"
@@ -132,6 +135,48 @@ alias_theme_color() {
   [[ ${THEME_COLORS[$key]} ]] || THEME_COLORS[$key]="${THEME_COLORS[$fallback]}"
 }
 
+clamp_channel() {
+  local value="$1"
+
+  value="${value#"${value%%[!0]*}"}"
+  if [[ -z $value ]]; then
+    REPLY=0
+  elif (( ${#value} > 3 )); then
+    REPLY=255
+  else
+    REPLY=$((10#$value))
+    (( REPLY > 255 )) && REPLY=255
+  fi
+}
+
+normalize_color() {
+  local color="$1" candidate r g b
+
+  REPLY="$color"
+  candidate="${color#"${color%%[![:space:]]*}"}"
+  candidate="${candidate%"${candidate##*[![:space:]]}"}"
+  if [[ $candidate =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    REPLY="$candidate"
+  elif [[ $candidate =~ ^#[0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${candidate:1:6}"
+  elif [[ $candidate =~ ^0[xX][0-9A-Fa-f]{8}$ ]]; then
+    REPLY="#${candidate:4:6}"
+  elif [[ $candidate =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
+    REPLY="#${BASH_REMATCH[1]}"
+  elif [[ $candidate =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*([0-9]+)[[:space:]]*(,[[:space:]]*([0-9]+([.][0-9]+)?|[.][0-9]+)[[:space:]]*)?\)$ ]]; then
+    clamp_channel "${BASH_REMATCH[1]}"
+    r="$REPLY"
+    clamp_channel "${BASH_REMATCH[2]}"
+    g="$REPLY"
+    clamp_channel "${BASH_REMATCH[3]}"
+    b="$REPLY"
+    printf -v r '%02x' "$r"
+    printf -v g '%02x' "$g"
+    printf -v b '%02x' "$b"
+    REPLY="#$r$g$b"
+  fi
+}
+
 resolve_theme_mode() {
   local bg_hex lum
 
@@ -140,13 +185,381 @@ resolve_theme_mode() {
 
   if [[ -f $COLORS_DIR/light.mode ]]; then
     THEME_COLORS[mode]="light"
-  elif [[ ${THEME_COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
-    bg_hex="${THEME_COLORS[background]#\#}"
-    lum=$(( 16#${bg_hex:0:2} + 16#${bg_hex:2:2} + 16#${bg_hex:4:2} ))
-    (( lum > 382 )) && THEME_COLORS[mode]="light" || THEME_COLORS[mode]="dark"
   else
-    THEME_COLORS[mode]="dark"
+    normalize_color "${THEME_COLORS[background]}"
+    if [[ $REPLY =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+      bg_hex="${REPLY#\#}"
+      lum=$(( 16#${bg_hex:0:2} + 16#${bg_hex:2:2} + 16#${bg_hex:4:2} ))
+      (( lum > 382 )) && THEME_COLORS[mode]="light" || THEME_COLORS[mode]="dark"
+    else
+      THEME_COLORS[mode]="dark"
+    fi
   fi
+}
+
+derive_button_colors() {
+  local key value button_fg button_alt button_bg background_hex
+
+  normalize_color "${THEME_COLORS[button_foreground]}"
+  button_fg="$REPLY"
+  [[ $button_fg =~ ^#[0-9A-Fa-f]{6}$ ]] || button_fg=""
+  normalize_color "${THEME_COLORS[button_alternate_background]}"
+  button_alt="$REPLY"
+  [[ $button_alt =~ ^#[0-9A-Fa-f]{6}$ ]] || button_alt=""
+  normalize_color "${THEME_COLORS[button_background]}"
+  button_bg="$REPLY"
+
+  while IFS=$'\t' read -r key value; do
+    if [[ -n $value ]]; then
+      if [[ -z ${THEME_COLORS[$key]} ]]; then
+        THEME_COLORS["$key"]="$value"
+      elif [[ $key =~ ^button_.*$ && ! ${THEME_COLORS[$key]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+        THEME_COLORS["$key"]="$value"
+      fi
+    fi
+  done < <(awk \
+    -v background="${THEME_COLORS[background]}" \
+    -v foreground="${THEME_COLORS[foreground]}" \
+    -v button_bg="$button_bg" \
+    -v button_fg="$button_fg" \
+    -v button_alt="$button_alt" \
+    -v auto_lift="${BUTTON_AUTO:-0}" \
+    -v mode="${THEME_COLORS[mode]}" \
+    -v accent="${THEME_COLORS[accent]}" \
+    -v blue="${THEME_COLORS[blue]}" \
+    -v magenta="${THEME_COLORS[magenta]}" \
+    -v red="${THEME_COLORS[red]}" \
+    -v yellow="${THEME_COLORS[yellow]}" \
+    -v green="${THEME_COLORS[green]}" '
+    # Qt Fusion buttonColor() lightens the palette button by a gray-derived
+    # factor and drops saturation 25%. Gradients then lighten and darken around
+    # that base, default buttons merge 10% of the highlighted outline before
+    # shading, and dark labels sit on the darkened checked surface. Derive role
+    # colors against every rendered surface, not the palette stops, or button
+    # text drops below 4.5:1 in real widgets.
+    # Accept the palette color forms consumers may write beyond six-digit hex.
+    function normalize(c, parts, n, i, out, v) {
+      sub(/^[ \t]+/, "", c)
+      sub(/[ \t]+$/, "", c)
+      if (c ~ /^#[0-9A-Fa-f]{6}$/) return c
+      if (c ~ /^#[0-9A-Fa-f]{8}$/) return substr(c, 1, 7)
+      if (c ~ /^0[xX][0-9A-Fa-f]{8}$/) return "#" substr(c, 5, 6)
+      if (c ~ /^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$/) return "#" substr(c, index(c, "(") + 1, 6)
+      if (c ~ /^[Rr][Gg][Bb][Aa]?\( *[0-9]+ *, *[0-9]+ *, *[0-9]+ *(, *([0-9]+(\.[0-9]+)?|\.[0-9]+) *)?\)$/) {
+        n = split(substr(c, index(c, "(") + 1), parts, /[,)]/)
+        out = "#"
+        for (i = 1; i <= 3; i++) {
+          v = parts[i] + 0
+          if (v > 255) v = 255
+          out = out sprintf("%02x", v)
+        }
+        return out
+      }
+      return c
+    }
+    function valid(c) { return c ~ /^#[0-9A-Fa-f]{6}$/ }
+    function byte(c, n) { return (index("0123456789abcdef", tolower(substr(c, n, 1))) - 1) * 16 + index("0123456789abcdef", tolower(substr(c, n + 1, 1))) - 1 }
+    function linear(n) { n /= 255; return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ^ 2.4 }
+    function luminance(c) { return 0.2126 * linear(byte(c, 2)) + 0.7152 * linear(byte(c, 4)) + 0.0722 * linear(byte(c, 6)) }
+    function ratio(a, b, la, lb, t) { la = luminance(a); lb = luminance(b); if (la < lb) { t = la; la = lb; lb = t } return (la + 0.05) / (lb + 0.05) }
+    function mix(a, b, p, i, out) {
+      out = "#"
+      for (i = 2; i <= 6; i += 2) out = out sprintf("%02x", int(byte(a, i) * (1 - p) + byte(b, i) * p + 0.5))
+      return out
+    }
+    function clamp_byte(x) { x = int(x + 0.5); if (x < 0) x = 0; if (x > 255) x = 255; return x }
+    function clamp16(x) { if (x < 0) return 0; if (x > 65535) return 65535; return x }
+    function rgb_hex(r, g, b) { return sprintf("#%02x%02x%02x", clamp_byte(r), clamp_byte(g), clamp_byte(b)) }
+    function div257(x) { return int((x + 128) / 257) }
+    function rgb16_hex(r, g, b) { return sprintf("#%02x%02x%02x", div257(r), div257(g), div257(b)) }
+    function hsv_from_rgb16(r, g, b, mx, mn, chroma, h) {
+      mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+      mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+      HSV_H = -1; HSV_S = 0; HSV_V = mx
+      if (mx == mn) return
+      chroma = mx - mn
+      HSV_S = int(chroma / mx * 65535 + 0.5)
+      if (mx == r) {
+        h = (g - b) / chroma
+        if (h < 0) h += 6
+      } else if (mx == g) {
+        h = 2 + (b - r) / chroma
+      } else {
+        h = 4 + (r - g) / chroma
+      }
+      HSV_H = int(h * 6000 + 0.5)
+    }
+    function hsv_from_hex(c) { hsv_from_rgb16(byte(c, 2) * 257, byte(c, 4) * 257, byte(c, 6) * 257) }
+    function rgb_from_hsv16(h, s, v, hue, i, f, p, q, t, r, g, b) {
+      if (s == 0 || h < 0) {
+        r = v; g = v; b = v
+      } else {
+        hue = (h == 36000 ? 0 : h) / 6000
+        i = int(hue); f = hue - i
+        p = v * (1 - s / 65535)
+        if (i % 2) {
+          q = v * (1 - (s / 65535) * f)
+          if (i == 1) { r = q; g = v; b = p }
+          else if (i == 3) { r = p; g = q; b = v }
+          else { r = v; g = p; b = q }
+        } else {
+          t = v * (1 - (s / 65535) * (1 - f))
+          if (i == 0) { r = v; g = t; b = p }
+          else if (i == 2) { r = p; g = v; b = t }
+          else { r = t; g = p; b = v }
+        }
+      }
+      RGB_R = clamp16(int(r + 0.5)); RGB_G = clamp16(int(g + 0.5)); RGB_B = clamp16(int(b + 0.5))
+    }
+    function hsv16_hex(h, s, v) { rgb_from_hsv16(h, s, v); return rgb16_hex(RGB_R, RGB_G, RGB_B) }
+    function qt_lighter16(r, g, b, factor, s, v) {
+      hsv_from_rgb16(r, g, b)
+      s = HSV_S; v = int(factor * HSV_V / 100)
+      if (v > 65535) {
+        s -= v - 65535
+        if (s < 0) s = 0
+        v = 65535
+      }
+      rgb_from_hsv16(HSV_H, s, v)
+    }
+    function qt_lighter_hex(c, factor, s, v) {
+      hsv_from_hex(c)
+      s = HSV_S; v = int(factor * HSV_V / 100)
+      if (v > 65535) {
+        s -= v - 65535
+        if (s < 0) s = 0
+        v = 65535
+      }
+      return hsv16_hex(HSV_H, s, v)
+    }
+    function qt_darker_hex(c, factor) {
+      hsv_from_hex(c)
+      return hsv16_hex(HSV_H, HSV_S, int(HSV_V * 100 / factor))
+    }
+    function hsl_ch16(t3, t1, t2, sixt3) {
+      if (t3 < 0) t3 += 1
+      else if (t3 > 1) t3 -= 1
+      sixt3 = t3 * 6
+      if (sixt3 < 1) return clamp16(int((t1 + (t2 - t1) * sixt3) * 65535 + 0.5))
+      if (t3 * 2 < 1) return clamp16(int(t2 * 65535 + 0.5))
+      if (t3 * 3 < 2) return clamp16(int((t1 + (t2 - t1) * (2 / 3 - t3) * 6) * 65535 + 0.5))
+      return clamp16(int(t1 * 65535 + 0.5))
+    }
+    function hsl16_to_rgb(h8, s8, l8, h, s, l, t1, t2, r, g, b) {
+      if (s8 == 0 || h8 < 0) {
+        r = l8 * 257; g = r; b = r
+      } else if (l8 == 0) {
+        r = 0; g = 0; b = 0
+      } else {
+        h = (h8 % 360) / 360; s = (s8 * 257) / 65535; l = (l8 * 257) / 65535
+        if (l < 0.5) t2 = l * (1 + s)
+        else t2 = l + s - l * s
+        t1 = 2 * l - t2
+        r = hsl_ch16(h + 1 / 3, t1, t2)
+        g = hsl_ch16(h, t1, t2)
+        b = hsl_ch16(h - 1 / 3, t1, t2)
+        if (r == 1) r = 0; if (g == 1) g = 0; if (b == 1) b = 0
+      }
+      RGB_R = r; RGB_G = g; RGB_B = b
+    }
+    function fusion_base(c, r, g, b, gray, factor, h8, s8, v8) {
+      r = byte(c, 2); g = byte(c, 4); b = byte(c, 6)
+      gray = int((r * 11 + g * 16 + b * 5) / 32)
+      factor = 100 + int((180 - gray) / 6)
+      if (factor < 101) factor = 101
+      qt_lighter16(r * 257, g * 257, b * 257, factor)
+      hsv_from_rgb16(RGB_R, RGB_G, RGB_B)
+      h8 = HSV_H < 0 ? -1 : int(HSV_H / 100)
+      s8 = div257(HSV_S); v8 = div257(HSV_V)
+      s8 = int(s8 * 0.75)
+      BASE_H8 = h8; BASE_S8 = s8; BASE_V8 = v8
+      rgb_from_hsv16(h8 < 0 ? -1 : h8 * 100, s8 * 257, v8 * 257)
+      BASE_R16 = RGB_R; BASE_G16 = RGB_G; BASE_B16 = RGB_B
+      return rgb16_hex(BASE_R16, BASE_G16, BASE_B16)
+    }
+    function base_shade_hex(factor, bright, s, v) {
+      s = BASE_S8 * 257; v = BASE_V8 * 257
+      if (bright) {
+        v = int(factor * v / 100)
+        if (v > 65535) {
+          s -= v - 65535
+          if (s < 0) s = 0
+          v = 65535
+        }
+      } else {
+        v = int(v * 100 / factor)
+      }
+      return hsv16_hex(BASE_H8 < 0 ? -1 : BASE_H8 * 100, s, v)
+    }
+    function lighter_from_rgb16(r, g, b, factor, s, v) {
+      hsv_from_rgb16(r, g, b)
+      s = HSV_S; v = int(factor * HSV_V / 100)
+      if (v > 65535) {
+        s -= v - 65535
+        if (s < 0) s = 0
+        v = 65535
+      }
+      rgb_from_hsv16(HSV_H, s, v)
+    }
+    function highlighted_outline(c, h8, s8) {
+      hsv_from_hex(c)
+      rgb_from_hsv16(HSV_H, HSV_S, int(HSV_V * 100 / 125))
+      OUT_R16 = RGB_R; OUT_G16 = RGB_G; OUT_B16 = RGB_B
+      hsv_from_rgb16(OUT_R16, OUT_G16, OUT_B16)
+      if (div257(HSV_V) > 160) {
+        h8 = HSV_H < 0 ? -1 : int(HSV_H / 100)
+        s8 = div257(HSV_S)
+        hsl16_to_rgb(h8, s8, 160)
+        OUT_R16 = RGB_R; OUT_G16 = RGB_G; OUT_B16 = RGB_B
+      }
+      return rgb16_hex(OUT_R16, OUT_G16, OUT_B16)
+    }
+    function merge90(br, bg, bb, ar, ag, ab) {
+      return rgb_hex(int(div257(br) * 90 / 100) + int(div257(ar) * 10 / 100), int(div257(bg) * 90 / 100) + int(div257(ag) * 10 / 100), int(div257(bb) * 90 / 100) + int(div257(ab) * 10 / 100))
+    }
+    function set_surfaces(surface, outline) {
+      fusion_base(surface)
+      SURF_BRIGHT = base_shade_hex(124, 1)
+      SURF_DARK = base_shade_hex(110, 0)
+      outline = highlighted_outline(valid(accent) ? accent : surface)
+      lighter_from_rgb16(OUT_R16, OUT_G16, OUT_B16, 130)
+      outline = merge90(BASE_R16, BASE_G16, BASE_B16, RGB_R, RGB_G, RGB_B)
+      DEF_BRIGHT = qt_lighter_hex(outline, 124)
+      DEF_DARK = qt_darker_hex(outline, 110)
+    }
+    function normal_minimum(c, surface, x, y) {
+      x = ratio(c, surface)
+      y = ratio(c, SURF_BRIGHT); if (y < x) x = y
+      y = ratio(c, SURF_DARK); if (y < x) x = y
+      y = ratio(c, DEF_BRIGHT); if (y < x) x = y
+      y = ratio(c, DEF_DARK); if (y < x) x = y
+      return x
+    }
+    function minimum(c, surface, alternate, x, y) {
+      x = normal_minimum(c, surface)
+      if (alternate != "") {
+        y = ratio(c, alternate); if (y < x) x = y
+      }
+      return x
+    }
+    function button_minimum(c, surface, alternate) {
+      return valid(button_alt) ? normal_minimum(c, surface) : minimum(c, surface, alternate)
+    }
+    function alternate_for(surface, label, alternate) {
+      alternate = mix(surface, label, 0.06)
+      if (ratio(label, alternate) < target) {
+        if (luminance(label) > luminance(surface)) alternate = mix(surface, "#000000", 0.06)
+        else alternate = mix(surface, "#ffffff", 0.06)
+      }
+      return alternate
+    }
+    function alt_for(surface, label) {
+      return valid(button_alt) ? button_alt : alternate_for(surface, label)
+    }
+    function evaluate(surface, raw, raw_min, white_min, black_min, raw_alt, white_alt, black_alt) {
+      set_surfaces(surface)
+      if (valid(button_fg)) {
+        EVAL_LABEL = button_fg
+        EVAL_ALT = alt_for(surface, button_fg)
+        return button_minimum(button_fg, surface, EVAL_ALT)
+      }
+      raw = valid(foreground) ? foreground : (mode == "light" ? "#000000" : "#ffffff")
+      raw_alt = alt_for(surface, raw)
+      raw_min = button_minimum(raw, surface, raw_alt)
+      if (raw_min >= target) {
+        EVAL_LABEL = raw; EVAL_ALT = raw_alt
+        return raw_min
+      }
+      white_alt = alt_for(surface, "#ffffff")
+      white_min = button_minimum("#ffffff", surface, white_alt)
+      black_alt = alt_for(surface, "#000000")
+      black_min = button_minimum("#000000", surface, black_alt)
+      if (white_min >= black_min) {
+        EVAL_LABEL = "#ffffff"; EVAL_ALT = white_alt; return white_min
+      }
+      EVAL_LABEL = "#000000"; EVAL_ALT = black_alt; return black_min
+    }
+    function choose_surface(bg, fg, pct, candidate, m, best_surface, best_label, best_alt, found) {
+      found = 0
+      for (pct = 0; pct <= 15; pct++) {
+        candidate = pct == 0 ? bg : mix(bg, fg, pct / 100)
+        m = evaluate(candidate)
+        if (m >= target) {
+          found = 1; best_surface = candidate; best_label = EVAL_LABEL; best_alt = EVAL_ALT
+        }
+      }
+      if (!found) {
+        evaluate(bg)
+        CHOSEN_LABEL = EVAL_LABEL; CHOSEN_ALT = EVAL_ALT
+        return bg
+      }
+      CHOSEN_LABEL = best_label; CHOSEN_ALT = best_alt
+      return best_surface
+    }
+    function readable(color, label, surface, alternate, i, mixed) {
+      if (!valid(color)) return label
+      if (minimum(color, surface, alternate) >= target) return color
+      if (valid(button_alt) && normal_minimum(color, surface) >= target) return color
+      for (i = 1; i <= 100; i++) {
+        mixed = mix(color, label, i / 100)
+        if (minimum(mixed, surface, alternate) >= target) return mixed
+      }
+      if (valid(button_alt)) {
+        for (i = 1; i <= 100; i++) {
+          mixed = mix(color, label, i / 100)
+          if (normal_minimum(mixed, surface) >= target) return mixed
+        }
+      }
+      return label
+    }
+    BEGIN {
+      background = normalize(background)
+      foreground = normalize(foreground)
+      button_bg = normalize(button_bg)
+      button_fg = normalize(button_fg)
+      button_alt = normalize(button_alt)
+      accent = normalize(accent)
+      blue = normalize(blue)
+      magenta = normalize(magenta)
+      red = normalize(red)
+      yellow = normalize(yellow)
+      green = normalize(green)
+      target = 4.6
+      bg = valid(background) ? background : (mode == "light" ? "#ffffff" : "#000000")
+      fg = valid(foreground) ? foreground : (mode == "light" ? "#000000" : "#ffffff")
+      if (valid(button_bg)) {
+        surface = button_bg
+      } else if (auto_lift && mode != "light") {
+        surface = choose_surface(bg, fg)
+      } else {
+        surface = bg
+      }
+      set_surfaces(surface)
+      if (CHOSEN_LABEL == "") {
+        evaluate(surface)
+        CHOSEN_LABEL = EVAL_LABEL; CHOSEN_ALT = EVAL_ALT
+      } else {
+        set_surfaces(surface)
+      }
+      label = CHOSEN_LABEL; alternate = CHOSEN_ALT
+      inactive = mix(valid(foreground) ? foreground : label, valid(background) ? background : surface, 0.34)
+      # readable() silently returns the label when no mix reaches the target,
+      # so a theme that pins button_foreground near the background would ship
+      # unreadable buttons with no signal. Surface that here instead.
+      if (minimum(label, surface, alternate) < 4.5)
+        print "button_contrast_warning\tbelow 4.5:1 against button_background" > "/dev/stderr"
+      print "button_background\t" surface
+      print "button_foreground\t" label
+      print "button_alternate_background\t" alternate
+      print "button_inactive\t" readable(inactive, label, surface, alternate)
+      print "button_active\t" readable(accent, label, surface, alternate)
+      print "button_link\t" readable(blue, label, surface, alternate)
+      print "button_visited\t" readable(magenta, label, surface, alternate)
+      print "button_negative\t" readable(red, label, surface, alternate)
+      print "button_neutral\t" readable(yellow, label, surface, alternate)
+      print "button_positive\t" readable(green, label, surface, alternate)
+    }
+  ')
 }
 
 parse_colors_file() {
@@ -189,7 +602,7 @@ parse_colors_file() {
 }
 
 resolve_theme_colors() {
-  local key
+  local key button_bg background_hex color_key color_value
 
   # Accept the complete legacy short-name palette before applying ANSI
   # fallbacks or deriving shades. Canonical names take precedence when a theme
@@ -245,6 +658,15 @@ resolve_theme_colors() {
   [[ ${THEME_COLORS[selection_background]} ]] || THEME_COLORS[selection_background]="${THEME_COLORS[selection]}"
   [[ ${THEME_COLORS[selection_foreground]} ]] || THEME_COLORS[selection_foreground]="${THEME_COLORS[bright_foreground]}"
   [[ ${THEME_COLORS[orange]} ]]               || THEME_COLORS[orange]="${THEME_COLORS[yellow]}"
+  for color_key in "${!THEME_COLORS[@]}"; do
+    case $color_key in
+      accent|background|dark_background|darker_background|lighter_background|foreground|dark_foreground|light_foreground|bright_foreground|muted|selection|selection_background|selection_foreground|cursor|red|green|yellow|blue|magenta|cyan|orange|brown|bright_red|bright_green|bright_yellow|bright_blue|bright_magenta|bright_cyan|purple|bright_purple|bg|dark_bg|darker_bg|lighter_bg|fg|dark_fg|light_fg|bright_fg|color[0-9]|color1[0-5]|button_*|icon_mark|active_border_color|active_tab_background)
+        color_value="${THEME_COLORS[$color_key]}"
+        normalize_color "$color_value"
+        [[ $REPLY == "$color_value" ]] || THEME_COLORS["$color_key"]="$REPLY"
+        ;;
+    esac
+  done
   if [[ -z ${THEME_COLORS[brown]} ]]; then mix_color "${THEME_COLORS[orange]}" "#000000" 50%; THEME_COLORS[brown]="$REPLY"; fi
 
   # Auto-derive shades from base accents when not defined and not aliased from colorN
@@ -294,6 +716,27 @@ resolve_theme_colors() {
 
   resolve_theme_mode
   THEME_COLORS[theme_type]="${THEME_COLORS[mode]}"
+
+  # Lift dark-theme buttons so Fusion's checked state stays visible; light
+  # themes keep their background. Dark buttons start at the background;
+  # derive_button_colors picks the strongest foreground mix that keeps every
+  # rendered surface readable.
+  BUTTON_AUTO=0
+  normalize_color "${THEME_COLORS[background]}"
+  background_hex="$REPLY"
+  normalize_color "${THEME_COLORS[button_background]}"
+  button_bg="$REPLY"
+  if [[ -z $button_bg || ! $button_bg =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    if [[ ${THEME_COLORS[mode]} == "light" && $background_hex =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+      THEME_COLORS[button_background]="$background_hex"
+    else
+      THEME_COLORS[button_background]=""
+      BUTTON_AUTO=1
+    fi
+  fi
+  if [[ $OUTPUT == "all" || ${QUERY_KEY:-} == button_* || ${QUERY_FALLBACK:-} == button_* ]]; then
+    derive_button_colors
+  fi
 }
 
 parse_colors_file

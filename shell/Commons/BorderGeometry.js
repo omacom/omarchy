@@ -2,7 +2,8 @@
 
 function clamp(value, min, max) {
   var n = Number(value)
-  if (!isFinite(n)) return min
+  if (isNaN(n)) return min
+  if (!isFinite(n)) return n > 0 ? max : min
   return Math.max(min, Math.min(max, n))
 }
 
@@ -64,7 +65,7 @@ function canonicalColor(value, alpha) {
   m = s.match(/^[Rr][Gg][Bb]\(([0-9]+),([0-9]+),([0-9]+)\)$/)
   if (m) return qmlHexColor(padHex(m[1]) + padHex(m[2]) + padHex(m[3]), a * 255)
 
-  m = s.match(/^[Rr][Gg][Bb][Aa]\(([0-9]+),([0-9]+),([0-9]+),([0-9.]+)\)$/)
+  m = s.match(/^[Rr][Gg][Bb][Aa]\(([0-9]+),([0-9]+),([0-9]+),([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\)$/)
   if (m) return qmlHexColor(padHex(m[1]) + padHex(m[2]) + padHex(m[3]), clampAlpha(m[4]) * a * 255)
 
   m = s.match(/^0x([0-9A-Fa-f]{2})([0-9A-Fa-f]{6})$/)

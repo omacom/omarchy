@@ -23,16 +23,25 @@ REQUIRED = ["mode", "accent", "selection", "muted", "background", "dark_backgrou
             "red", "yellow", "green", "cyan", "blue", "magenta", "bright_red", "bright_yellow", "bright_green",
             "bright_cyan", "bright_blue", "bright_magenta"]
 
+problems = []
 colors = {}
 path = os.path.join(theme, "colors.toml")
 if os.path.exists(path):
-    for line in open(path, encoding="utf-8", errors="replace"):
-        # As omarchy-theme-color reads it: what is between the quotes.
-        m = re.match(r'\s*([a-z_]+)\s*=\s*(?:["\']([^"\']*)["\']|(.*?)\s*$)', line)
-        if m:
-            colors[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
+    raw = subprocess.run(["omarchy-theme-color", "--file", path, "--raw"], capture_output=True, text=True)
+    resolved = subprocess.run(["omarchy-theme-color", "--file", path, "--all"], capture_output=True, text=True)
+    if raw.returncode == 0 and resolved.returncode == 0:
+        normalized = dict(line.split("\t", 1) for line in resolved.stdout.splitlines() if "\t" in line)
+        for line in raw.stdout.splitlines():
+            if "\t" in line:
+                key, value = line.split("\t", 1)
+                colors[key] = normalized.get(key, value)
+        # Derived button roles never appear in colors.toml, so check them
+        # straight from the resolved palette.
+        colors.setdefault("button_background", normalized.get("button_background", ""))
+        colors.setdefault("button_foreground", normalized.get("button_foreground", ""))
+    else:
+        problems.append("colors.toml can't be read")
 
-problems = []
 missing = [k for k in REQUIRED if k not in colors]
 if not os.path.exists(path):
     problems.append("no colors.toml")
@@ -73,6 +82,12 @@ for key, minimum in [("foreground", 7), ("accent", 3), ("dark_foreground", 3), (
             problems.append(f"{key} {c(key)} on background {bg} has contrast {ratio:.1f}:1, under {minimum}:1, so it is hard to read")
 if valid("selection") and contrast(c("foreground"), c("selection")) < 4.5:
     problems.append(f"foreground on selection has contrast {contrast(c('foreground'), c('selection')):.1f}:1, under 4.5:1")
+# The resolver derives button roles to stay readable on Fusion's buttons; a
+# theme that pins button colors near the background still lands below target.
+if valid("button_background") and valid("button_foreground"):
+    ratio = contrast(c("button_foreground"), c("button_background"))
+    if ratio < 4.5:
+        problems.append(f"button_foreground {c('button_foreground')} on button_background {c('button_background')} has contrast {ratio:.1f}:1, under 4.5:1, so Qt buttons are hard to read")
 mode = colors.get("mode", "dark")
 if mode == "dark" and luminance(bg) > 0.2:
     problems.append(f"mode is dark but background {bg} is light")

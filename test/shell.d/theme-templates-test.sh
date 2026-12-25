@@ -30,6 +30,7 @@ untouched={{ mix nope accent 30% }} {{ mix background accent }} {{ unknown_key }
 hypr={{ hypr_gradient hyprland_active_border accent }} {{ hypr_gradient missing_border rgba(00000000) }} {{ hypr_gradient missing_border }}
 start={{ gradient_start hyprland_active_border accent }} {{ gradient_start missing_border 0xff112233 }}
 shell={{ shell_gradient hyprland_active_border accent }}
+button={{ button_background }} {{ button_foreground }}
 EOF
 
 # A user template shadows the built-in of the same name, a file the theme ships
@@ -54,12 +55,227 @@ untouched={{ mix nope accent 30% }} {{ mix background accent }} {{ unknown_key }
 hypr={ colors = { "0xffa8b0c0", "rgb(10,20,300,0.5)", "#ff0000" }, angle = -12.5 } "rgba(00000000)" "missing_border"
 start=#a8b0c0 #112233
 shell=0xffa8b0c0 rgb(10,20,300,0.5) #ff0000 -12.5deg
+button=#222222 #e0e0e0
 EOF
 )
 
 [[ $(<"$next/probe.txt") == "$expected" ]] ||
   fail "theme templates render values, mixes and gradients as before: $(diff <(printf '%s\n' "$expected") "$next/probe.txt")"
 pass "theme templates render values, mixes and gradients as before"
+
+rgba_home="$test_tmp/rgba-home"
+rgba_next="$rgba_home/.local/state/omarchy/current/next-theme"
+rgba_themed="$rgba_home/.config/omarchy/themed"
+mkdir -p "$rgba_next" "$rgba_themed"
+cat >"$rgba_next/colors.toml" <<'EOF'
+mode = "dark"
+accent = "rgba(50, 100, 235, 0.5)"
+background = "0XFF202020"
+foreground = " #f0f0f0 "
+red = "rgb(255, 68, 68)"
+green = "#44cc88aa"
+blue = "0xFF3264EB"
+yellow = "rgb(220, 200, 80)"
+magenta = "rgba(200, 100, 200, 1)"
+cyan = "0xFF44CCCC"
+button_background = "rgba(48,48,48,1)"
+hyprland_inactive_border = "rgba(584e51aa)"
+custom_rgb = "rgb(50, 100, 235)"
+custom_hex = "0XFF112233"
+custom_gradient = "custom_rgb custom_hex 45deg"
+EOF
+huge_digits=$(printf '9%.0s' {1..309})
+printf 'accent={{ accent }} background={{ background }} foreground={{ foreground }} red={{ red }} green={{ green }} blue={{ blue }} yellow={{ yellow }} magenta={{ magenta }} cyan={{ cyan }} dark={{ dark_background }} bright={{ bright_red }} button={{ button_background }} hypr={{ hypr_gradient hyprland_inactive_border rgba(595959aa) }} start={{ gradient_start missing_border rgba(18446744073709551616,2,3,1) }} {{ gradient_start missing_border rgb(08,09,010) }} {{ gradient_start missing_border rgba(1,2,3,1.2.3) }} custom={{ gradient_start custom_rgb accent }} {{ gradient_start custom_hex accent }} {{ gradient_start custom_gradient accent }} huge={{ gradient_start missing_border rgba(%s,2,3,1) }}\n' "$huge_digits" >"$rgba_themed/probe.txt.tpl"
+HOME="$rgba_home" XDG_STATE_HOME="$rgba_home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-theme-set-templates"
+rgba_expected='accent=#3264eb background=#202020 foreground=#f0f0f0 red=#ff4444 green=#44cc88 blue=#3264EB yellow=#dcc850 magenta=#c864c8 cyan=#44CCCC dark=#181818 bright=#ff6969 button=#303030 hypr="rgba(584e51aa)" start=#ff0203 #08090a rgba(1,2,3,1.2.3) custom=#3264eb #112233 #3264eb huge=#ff0203'
+[[ $(<"$rgba_next/probe.txt") == "$rgba_expected" ]] ||
+  fail "non-hex palette colors render normalized template values: $(<"$rgba_next/probe.txt")"
+if unresolved=$(grep -R -l '{{' "$rgba_next"); then
+  fail "non-hex palette colors leave no unresolved template placeholders: $unresolved"
+fi
+pass "theme templates render non-hex palette colors as normalized hex"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const os = require('os')
+const { spawnSync } = require('child_process')
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'button-colors-'))
+process.on('exit', () => fs.rmSync(scratch, { recursive: true, force: true }))
+
+function channels(hex) {
+  return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+}
+function luminance(hex) {
+  const [r, g, b] = channels(hex).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrast(a, b) {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (high + 0.05) / (low + 0.05)
+}
+function resolve(toml) {
+  const file = path.join(scratch, `${toml.length}-colors.toml`)
+  fs.writeFileSync(file, toml)
+  const result = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', file, '--all'], { encoding: 'utf8' })
+  assertEqual(result.status, 0, 'the theme resolver reads the button fixture', result.stderr)
+  return Object.fromEntries(result.stdout.trim().split('\n').map(line => line.split('\t')))
+}
+const buttonRoles = ['button_foreground', 'button_inactive', 'button_active', 'button_link', 'button_visited', 'button_negative', 'button_neutral', 'button_positive']
+function assertSurfaces(name, colors, surfaces) {
+  for (const role of buttonRoles) {
+    for (const [category, surface] of Object.entries(surfaces)) {
+      assert(contrast(colors[role], surface) >= 4.5, `${name} ${role} keeps 4.5:1 on Fusion's ${category} surface ${surface}`, colors[role])
+    }
+  }
+}
+const colors = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\nblue = "#0000ff"\n')
+for (const role of buttonRoles) {
+  for (const surface of ['button_background', 'button_alternate_background']) {
+    assert(contrast(colors[role], colors[surface]) >= 4.5, `${role} keeps 4.5:1 on ${surface}`, colors[role])
+  }
+}
+// Surfaces Qt Fusion paints for these fixtures: checked, gradient ends,
+// hover gradient ends, and default-button highlight merges, measured from
+// each fixture's resolved button background. Raw foreground and accents miss
+// these even when the palette stops pass. The background assertions keep
+// these measurements from going stale.
+const rendered = [
+  {
+    name: 'dark',
+    background: '#44494b',
+    surfaces: {
+      background: '#44494b',
+      alternate: '#4f5456',
+      hover: '#656b6d',
+      checked: '#4a4e50',
+      defaultHover: '#6b7778',
+      defaultChecked: '#4e5758'
+    },
+    colors: resolve('mode = "dark"\naccent = "#7fbbb3"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nred = "#e67e80"\nyellow = "#dbbc7f"\ngreen = "#a7c080"\nblue = "#7fbbb3"\nmagenta = "#d699b6"\n')
+  },
+  {
+    name: 'light',
+    background: '#fafafa',
+    surfaces: {
+      background: '#fafafa',
+      alternate: '#ededed',
+      hover: '#ffffff',
+      checked: '#e5e5e5',
+      defaultHover: '#ffffff',
+      defaultChecked: '#dadde4'
+    },
+    colors: resolve('mode = "light"\naccent = "#3264eb"\nbackground = "#fafafa"\nforeground = "#212121"\nred = "#c900c4"\nyellow = "#026fde"\ngreen = "#4a2fd0"\nblue = "#3264eb"\nmagenta = "#8a4ad7"\n')
+  }
+]
+for (const fixture of rendered) {
+  assertEqual(fixture.colors.button_background, fixture.background, `${fixture.name} fixture keeps its measured button background`)
+  assertSurfaces(fixture.name, fixture.colors, fixture.surfaces)
+}
+const gray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#707070"\nforeground = "#ffffff"\nred = "#ff0000"\n')
+assert(gray.button_foreground === '#000000' && contrast(gray.button_foreground, gray.button_background) >= 4.5, 'a mid-gray lifted button picks a label that stays readable')
+assertSurfaces('mid-gray', gray, {
+  background: '#858585',
+  alternate: '#7d7d7d',
+  hover: '#b0b0b0',
+  checked: '#818181',
+  defaultHover: '#bcafaf',
+  defaultChecked: '#8a8080'
+})
+const midGray = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#4b4b4b"\nforeground = "#ffffff"\nred = "#ff0000"\n')
+assertEqual(midGray.button_background, '#4b4b4b', 'a mid-dark button skips the lift when no label stays readable')
+assertEqual(midGray.button_foreground, '#ffffff', 'a mid-dark button keeps its readable light label')
+assertSurfaces('mid-dark', midGray, {
+  background: '#4b4b4b',
+  alternate: '#565656',
+  hover: '#6d6d6d',
+  checked: '#505050',
+  defaultHover: '#817373',
+  defaultChecked: '#5f5555'
+})
+const unlitGray = resolve('mode = "dark"\naccent = "#82aaff"\nbackground = "#555555"\nforeground = "#ffffff"\nred = "#ff5555"\n')
+assertEqual(unlitGray.button_background, '#555555', 'a dark mid-gray button skips an unreadable lift')
+assertEqual(unlitGray.button_foreground, '#ffffff', 'a dark mid-gray button keeps its readable light label')
+assert(contrast(unlitGray.button_foreground, unlitGray.button_background) >= 4.5, 'a dark mid-gray button keeps normal label contrast')
+const vivid = resolve('mode = "dark"\naccent = "#5ebd79"\nbackground = "#4931b2"\nforeground = "#faf8f4"\n')
+assertEqual(vivid.button_background, '#4931b2', 'a vivid palette with no readable lifted surface keeps its button background')
+assertEqual(vivid.button_foreground, '#ffffff', 'a vivid palette picks its higher-contrast label when no lifted surface can carry 4.5:1')
+assert(contrast('#ffffff', vivid.button_background) > contrast('#000000', vivid.button_background), 'the vivid fallback label is the higher-contrast one')
+const overrideToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#2d353b"\nforeground = "#d3c6aa"\nbutton_alternate_background = "#ffffff"\n'
+const override = resolve(overrideToml)
+assertEqual(override.button_alternate_background, '#ffffff', 'an explicit alternate button background is preserved')
+assert(contrast(override.button_foreground, override.button_background) >= 4.5, 'an explicit alternate background keeps the normal button label readable')
+const explicitWhiteAlt = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_alternate_background = "#ffffff"\n')
+assertEqual(explicitWhiteAlt.button_alternate_background, '#ffffff', 'a white explicit alternate background is preserved')
+assertEqual(explicitWhiteAlt.button_foreground, '#e0e0e0', 'a conflicting alternate override does not replace the readable normal label')
+assert(contrast(explicitWhiteAlt.button_foreground, explicitWhiteAlt.button_background) >= 4.5, 'a conflicting alternate override keeps normal label contrast')
+const baselineButton = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
+const invalidOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "nope"\nbutton_foreground = "not-a-color"\nbutton_alternate_background = "var(--bg)"\nbutton_negative = "var(--red)"\nbutton_positive = "#12"\n')
+for (const key of ['button_background', 'button_foreground', 'button_alternate_background', 'button_negative', 'button_positive']) {
+  assertEqual(invalidOverrides[key], baselineButton[key], `an unsupported ${key} override falls back to its derived color`)
+}
+const explicitOverrides = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "#303030"\nbutton_foreground = "#e0e0e0"\nbutton_alternate_background = "#ffffff"\nbutton_negative = "#ff2222"\n')
+for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
+  assertEqual(explicitOverrides[key], expected, `an explicit ${key} override is preserved`)
+}
+const invalidLight = resolve('mode = "light"\naccent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
+assertEqual(invalidLight.button_background, '#fafafa', 'a light rgba background normalizes to its hex surface instead of inverting dark')
+for (const key of ['button_background', ...buttonRoles]) {
+  assert(/^#[0-9a-f]{6}$/.test(invalidLight[key]), `a light theme with a non-hex background derives a hex ${key}`, invalidLight[key])
+}
+for (const key of buttonRoles) {
+  assert(contrast(invalidLight[key], invalidLight.button_background) >= 4.5, `a light normalized background keeps ${key} readable`, invalidLight[key])
+}
+const altOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "rgba(48,48,48,1)"\nbutton_foreground = "rgb(224, 224, 224)"\nbutton_alternate_background = "0xFF303030"\nbutton_negative = "rgba(255,34,34,1)"\n')
+assertEqual(altOverrideForms.button_background, '#303030', 'an rgba button background override is normalized and honored')
+assertEqual(altOverrideForms.button_foreground, '#e0e0e0', 'an rgb button foreground override is normalized and honored')
+assertEqual(altOverrideForms.button_alternate_background, '#303030', 'a 0xAARRGGBB alternate background override is normalized and honored')
+assertEqual(altOverrideForms.button_negative, '#ff2222', 'an rgba derived button role override is normalized and honored')
+const alphaOverrideForms = resolve('mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nbutton_background = "#303030ff"\nbutton_foreground = "#e0e0e080"\nbutton_alternate_background = "#ffffff00"\nbutton_negative = "#ff2222aa"\n')
+for (const [key, expected] of Object.entries({ button_background: '#303030', button_foreground: '#e0e0e0', button_alternate_background: '#ffffff', button_negative: '#ff2222' })) {
+  assertEqual(alphaOverrideForms[key], expected, `an #rrggbbaa ${key} override is normalized with alpha ignored`)
+}
+const paletteForms = resolve('mode = "dark"\naccent = "rgb(50, 100, 235)"\nbackground = "0XFF202020"\nforeground = " #f0f0f0 "\nred = "rgba(255, 68, 68, 1)"\ngreen = "#44cc88aa"\nblue = "0xFF3264EB"\ncyan = "rgba(18446744073709551616, 2, 3, 1)"\norange = "rgba(0000000005, 00255, 0000, 1)"\nhyprland_active_border = "rgba(33ccffee) rgba(00ff99ee) 45deg"\nhyprland_inactive_border = "rgba(584e51aa)"\n')
+for (const [key, expected] of Object.entries({ accent: '#3264eb', background: '#202020', foreground: '#f0f0f0', red: '#ff4444', green: '#44cc88', blue: '#3264EB', cyan: '#ff0203', orange: '#05ff00' })) {
+  assertEqual(paletteForms[key], expected, `a supported ${key} palette form is normalized to #rrggbb`)
+}
+assertEqual(paletteForms.hyprland_active_border, 'rgba(33ccffee) rgba(00ff99ee) 45deg', 'a gradient border spec keeps its raw colors')
+assertEqual(paletteForms.hyprland_inactive_border, 'rgba(584e51aa)', 'a single-stop border keeps its alpha')
+const malformedAlpha = resolve('mode = "dark"\naccent = "rgba(1,2,3,.)"\nbackground = "#000000"\nforeground = "#ffffff"\n')
+assertEqual(malformedAlpha.accent, 'rgba(1,2,3,.)', 'a malformed rgba alpha is not accepted as a color')
+const vm = require('vm')
+const borderContext = {}
+vm.createContext(borderContext)
+vm.runInContext(fs.readFileSync(path.join(root, 'shell/Commons/BorderGeometry.js'), 'utf8').replace(/^\.pragma library\s*/, ''), borderContext)
+assertEqual(borderContext.canonicalColor('rgba(18446744073709551616,2,3,1)'), '#ff0203', 'BorderGeometry clamps oversized RGB channels')
+assertEqual(borderContext.canonicalColor('rgba(08,09,010,1)'), '#08090a', 'BorderGeometry reads leading-zero channels as decimal')
+assertEqual(borderContext.canonicalColor('rgba(1,2,3,1.2.3)'), 'rgba(1,2,3,1.2.3)', 'BorderGeometry rejects a malformed alpha decimal')
+const hugeDigits = '9'.repeat(309)
+assertEqual(borderContext.canonicalColor(`rgba(${hugeDigits},0,0,1)`), '#ff0000', 'BorderGeometry saturates an overflowing RGB channel')
+assertEqual(borderContext.canonicalColor(`rgba(1,2,3,${hugeDigits})`), '#010203', 'BorderGeometry saturates an overflowing alpha')
+const paletteHex = resolve('mode = "dark"\naccent = "#3264eb"\nbackground = "#202020"\nforeground = "#f0f0f0"\nred = "#ff4444"\ngreen = "#44cc88"\nblue = "#3264EB"\n')
+for (const key of ['dark_background', 'bright_red', 'button_background', 'button_foreground', 'button_negative', 'button_active']) {
+  assertEqual(paletteForms[key], paletteHex[key], `${key} derives from the normalized palette rather than raw non-hex input`)
+}
+const autoLight = resolve('accent = "#3264eb"\nbackground = "rgba(250,250,250,1)"\nforeground = "#212121"\n')
+assertEqual(autoLight.mode, 'light', 'a non-hex light background resolves to light mode')
+assertEqual(autoLight.button_background, '#fafafa', 'a non-hex light background drives automatic light mode')
+for (const key of buttonRoles) {
+  assert(contrast(autoLight[key], autoLight.button_background) >= 4.5, `automatic light mode keeps ${key} readable`, autoLight[key])
+}
+const queryFile = path.join(scratch, 'query-colors.toml')
+const queryToml = 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\nred = "#ff0000"\n'
+fs.writeFileSync(queryFile, queryToml)
+const query = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', queryFile, 'button_foreground'], { encoding: 'utf8' })
+assertEqual(query.status, 0, 'the theme resolver reads a direct button key query', query.stderr)
+assertEqual(query.stdout, `${resolve(queryToml).button_foreground}\n`, 'a direct button key query matches the derived palette')
+const fallbackFile = path.join(scratch, 'fallback-colors.toml')
+fs.writeFileSync(fallbackFile, 'mode = "dark"\naccent = "#ff0000"\nbackground = "#000000"\nforeground = "#e0e0e0"\n')
+for (const key of ['button_foreground', 'button_negative']) {
+  const result = spawnSync(path.join(root, 'bin/omarchy-theme-color'), ['--file', fallbackFile, 'missing', key], { encoding: 'utf8' })
+  assertEqual(result.status, 0, `a missing key resolves a derived ${key} fallback`)
+  assert(/^#[0-9a-f]{6}\n$/.test(result.stdout), `the ${key} fallback is a color rather than a key name`, result.stdout)
+}
+JS
 
 [[ $(<"$next/tabs.txt") == "#4d0000 128,0,128 #a8b0c0" ]] || fail "theme templates resolve function tokens separated by tabs"
 pass "theme templates resolve function tokens separated by tabs"
@@ -94,12 +310,21 @@ icon_role() {
 pass "app icon colors fit each theme's palette"
 
 printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nicon_mark = "#123456"\nred = "rgba(247,118,142,1)"\n' >"$test_tmp/chosen.toml"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/bad-alpha-bare.toml"
 [[ $(icon_role "$test_tmp/chosen.toml" icon_mark) == "#123456" ]] || fail "a theme chooses its own app icon color"
 [[ $(icon_role "$test_tmp/chosen.toml" icon_red) == "#f7768e" ]] || fail "app icons read a color written as rgba()"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "rgba(18446744073709551616, 2, 3, 1)"\n' >"$test_tmp/clamped.toml"
+[[ $(icon_role "$test_tmp/clamped.toml" icon_red) == "#ff0203" ]] || fail "app icons clamp oversized rgba channels"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nred = "rgba(247,118,142,1.2.3)"\n' >"$test_tmp/bad-alpha.toml"
+[[ $(icon_role "$test_tmp/bad-alpha.toml" icon_red) == "$(icon_role "$test_tmp/bad-alpha-bare.toml" icon_red)" ]] || fail "app icons reject a malformed rgba alpha"
 printf 'accent = "0xff7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/argb.toml"
 [[ $(icon_role "$test_tmp/argb.toml" icon_main) == "#7aa2f7" ]] || fail "app icons read a color written as 0xAARRGGBB"
 printf 'accent = "nope"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\n' >"$test_tmp/unreadable.toml"
 [[ -z $("$ROOT/bin/omarchy-theme-color" --file "$test_tmp/unreadable.toml" --all | "$ROOT/bin/omarchy-theme-icon-palette") ]] || fail "app icons are skipped when the accent can't be read as a color"
+printf 'accent = "#7aa2f7"\nbackground = "#1a1b26"\nforeground = "#a9b1d6"\nicon_red = " #ff0000 "\nicon_orange = "0XFFffaa00"\nicon_body = "rgb( 10 , 20 , 30 )"\n' >"$test_tmp/icon-overrides.toml"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_red) == "#ff0000" ]] || fail "app icons trim and normalize a padded color override"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_orange) == "#ffaa00" ]] || fail "app icons normalize an uppercase 0X override"
+[[ $(icon_role "$test_tmp/icon-overrides.toml" icon_body) == "#0a141e" ]] || fail "app icons normalize rgb() override whitespace"
 
 # A theme that sets only its accent, background and foreground still gets
 # paper, text and a highlight that stand apart.
