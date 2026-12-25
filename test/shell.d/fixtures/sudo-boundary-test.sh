@@ -111,7 +111,7 @@ cat >"$SUDO_TEST_ROOT/bin/test-step" <<'STUB'
 set -euo pipefail
 step=${0##*/}
 if [[ $step == "pacman" && ${1:-} == "-Q" ]]; then
-  [[ -n ${SUDO_TEST_PINTA:-} && ${2:-} == "pinta" ]]
+  [[ -n ${2:-} && " ${SUDO_TEST_PACKAGES:-} " == *" $2 "* ]]
   exit $?
 fi
 printf 'step:%s %s\n' "$step" "$*" >>"$SUDO_TEST_LOG"
@@ -161,5 +161,5 @@ chmod +x "$SUDO_TEST_ROOT/bin/systemctl"
 reset_boundary() {
   : >"$SUDO_TEST_LOG"
   /usr/bin/rm -f "$SUDO_TEST_CACHE"
-  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PINTA
+  unset SUDO_TEST_FAIL_STEP SUDO_TEST_SIGNAL_STEP SUDO_TEST_SUDO_FAIL SUDO_TEST_PLATFORM SUDO_TEST_PACKAGES
 }
