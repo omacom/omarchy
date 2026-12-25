@@ -206,6 +206,13 @@ const recordN = (st, key, n, start = T0, step = 1) => { for (let i = 0; i < n; i
     { name: 'Obsidian', id: 'obsidian.desktop', genericName: 'Knowledge Base', keywords: ['notes'] }
   ]
   assertEqual(search.sortedEntries(launcherApps, 'fi')[0].entry.name, 'Files', 'AppSearch: shorter prefix beats without frecency')
+  const mixedApps = launcherApps.concat({ name: 'Tor Browser Launcher Settings', id: 'org.torproject.torbrowser-launcher.settings' }, { name: 'Bitwig Studio', id: 'com.bitwig.BitwigStudio' })
+  assertDeepEqual(search.sortedEntries(mixedApps, 'bwig').map(r => r.entry.name), ['Bitwig Studio'], 'AppSearch: bwig ignores letters scattered across a long name or ID')
+  assertDeepEqual(search.sortedEntries(mixedApps, 'obs').map(r => r.entry.name), ['OBS Studio', 'Obsidian'], 'AppSearch: obs ignores letters scattered across unrelated words')
+  for (const count of [1, 8]) {
+    const recent = recordN(frecency.emptyState(), 'app:obsidian.desktop', count)
+    assertEqual(search.sortedEntries(mixedApps, 'obs', null, { frecency: recent, now: T0 + 10 })[0].entry.name, count === 1 ? 'OBS Studio' : 'Obsidian', `AppSearch: obs after ${count} Obsidian launches`)
+  }
   const fState = recordN(recordN(frecency.emptyState(), 'app:firefox.desktop', 5), 'app:obsidian.desktop', 10)
   const typo = 'firfeox'
   assertDeepEqual(search.sortedEntries(launcherApps, typo).map(r => r.entry.name), ['Firefox'], 'AppSearch: a transposition finds a complete app name')

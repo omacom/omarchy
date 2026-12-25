@@ -1,4 +1,4 @@
-// Junegunn Choi's fzf V2 Smith-Waterman fuzzy matching algorithm.
+// Fuzzy subsequence matching with the scoring rules from Junegunn Choi's fzf.
 // Pure JS for both QML (`import "FuzzyMatch.js" as FuzzyMatch`) and Node tests.
 
 var SCORE_MATCH = 16
@@ -222,12 +222,19 @@ function fuzzyMatch(text, pattern, maxCells) {
   return bestScore > 1 ? bestScore : 1
 }
 
+// Keep short initials. For longer abbreviations, word starts and runs should
+// earn at least one consecutive-letter bonus after paying for the gaps.
+function matchTerm(text, term, maxCells) {
+  var score = fuzzyMatch(text, term, maxCells)
+  return term.length >= 3 && score < term.length * SCORE_MATCH + BONUS_CONSECUTIVE ? -1 : score
+}
+
 function fuzzyMatchTerms(text, query) {
   var terms = uniqueTerms(query)
   if (terms.length === 0) return 0
   var total = 0
   for (var i = 0; i < terms.length; i++) {
-    var score = fuzzyMatch(text, terms[i], MAX_CELLS / terms.length)
+    var score = matchTerm(text, terms[i], MAX_CELLS / terms.length)
     if (score < 0) return -1
     total += score
   }
@@ -270,6 +277,7 @@ if (typeof module !== "undefined") {
     charClassOf: charClassOf,
     bonusFor: bonusFor,
     fuzzyMatch: fuzzyMatch,
+    matchTerm: matchTerm,
     fuzzyMatchTerms: fuzzyMatchTerms,
     oneEdit: oneEdit
   }

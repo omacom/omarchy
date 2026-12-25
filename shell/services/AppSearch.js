@@ -111,9 +111,9 @@ function legacyFuzzyScore(entry, q, fmHelper) {
 }
 
 function bestTermScore(fm, name, idBase, genericName, keywords, commentLower, term) {
-  var best = Math.max(fm.fuzzyMatch(name, term), fm.fuzzyMatch(idBase, term))
-  if (genericName) best = Math.max(best, fm.fuzzyMatch(genericName, term))
-  for (var k = 0; k < keywords.length; k++) best = Math.max(best, fm.fuzzyMatch(keywords[k], term))
+  var best = Math.max(fm.matchTerm(name, term), fm.matchTerm(idBase, term))
+  if (genericName) best = Math.max(best, fm.matchTerm(genericName, term))
+  for (var k = 0; k < keywords.length; k++) best = Math.max(best, fm.matchTerm(keywords[k], term))
   // Substring only on comment prose — never loose cross-sentence subsequence.
   if (best < 0 && commentLower && commentLower.indexOf(term) >= 0) best = 1
   return best
@@ -127,8 +127,11 @@ function modernFuzzyScore(entry, q, fm) {
 
   var directName = nameLower.indexOf(qFolded)
   if (directName === 0) {
+    // Match the menu's seven-point lead for a whole word over a prefix,
+    // scaled to the grid's 1200-point usage range. "obs" starts at OBS Studio.
+    var base = /\s/.test(nameLower.charAt(qFolded.length)) ? 27700 : 27000
     var prefixScore = fm.fuzzyMatchTerms(name, qFolded)
-    return 27000 + Math.min(500, prefixScore > 0 ? prefixScore : 0) - Math.min(100, nameLower.length)
+    return base + Math.min(500, prefixScore > 0 ? prefixScore : 0) - Math.min(100, nameLower.length)
   }
 
   var idBase = entryIdBase(entry)

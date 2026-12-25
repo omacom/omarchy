@@ -625,33 +625,35 @@ function indexFor(items, itemOrder, fuzzyMatch) {
 // skipped, so letters merely scattered through a long name do not match.
 function looseSpeller(fuzzyMatch, words) {
   var letter = fuzzyMatch.SCORE_MATCH + fuzzyMatch.BONUS_BOUNDARY_WHITE
-  var plans = Object.create(null)
+  var slips = Object.create(null)
 
   return function(text, term) {
     if (term.length > text.nameLines.length) return null
-    // One regular expression rules out nearly every row before any scoring.
-    var plan = plans[term] = plans[term] || {
-      letters: new RegExp(term.split("").map(function(ch) {
-        var code = "\\u" + ("000" + ch.charCodeAt(0).toString(16)).slice(-4)
-        return "[^\\n" + code + "]*" + code
-      }).join("")),
-      slips: null
+    // Reject most entries before scoring their names individually.
+    var pos = -1
+    for (var k = 0; k < term.length; k++) {
+      pos = text.nameLines.indexOf(term.charAt(k), pos + 1)
+      if (pos < 0) break
     }
     var best = null
-    for (var i = 0; i < text.names.length && plan.letters.test(text.nameLines); i++) {
+    for (var i = 0; pos >= 0 && i < text.names.length; i++) {
       var initials = i === 0 && term === text.initials
-      var score = fuzzyMatch.fuzzyMatch(text.names[i], term)
+      var score = fuzzyMatch.matchTerm(text.names[i], term)
+      if (!initials && score < 0) continue
       var gap = initials ? 0 : letter * term.length + fuzzyMatch.BONUS_BOUNDARY_WHITE - score
-      if ((!initials && score < term.length * fuzzyMatch.SCORE_MATCH) || (best && best.gap <= gap)) continue
-      var word = text.names[i].split(/\s+/).filter(function(word) { return fuzzyMatch.fuzzyMatch(word, term) >= score })[0]
+      var word = text.names[i].split(/\s+/).find(function(word) { return fuzzyMatch.fuzzyMatch(word, term) >= score })
+      // Crossing into another word can buy an undeserved boundary bonus.
+      // Prefer "rbt" in Reboot over the same letters in "Reboot to BIOS".
+      if (!word && !initials) gap += letter
+      if (best && best.gap <= gap) continue
       best = { name: word || text.names[i], gap: gap, slip: false }
     }
     if (best) return best
 
-    if (!plan.slips) plan.slips = term.length < 4 ? [] : words.filter(function(word) {
+    if (!slips[term]) slips[term] = term.length < 4 ? [] : words.filter(function(word) {
       return fuzzyMatch.oneEdit(term, word) || fuzzyMatch.oneEdit(singular(term), word)
     })
-    var meant = plan.slips.filter(function(word) { return termPrefixesWord(word, text.nameWords) })[0]
+    var meant = slips[term].find(function(word) { return termPrefixesWord(word, text.nameWords) })
     return meant ? { name: meant, gap: letter, slip: true } : null
   }
 }
