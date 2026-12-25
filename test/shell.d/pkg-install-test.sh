@@ -38,19 +38,17 @@ cat >"$TEST_TMP/fzf-input"
 printf '%s\n' bat
 MOCK
 
-cat >"$mock_path/sudo" <<'MOCK'
+cat >"$mock_path/omarchy-sudo-prompt" <<'MOCK'
 #!/bin/bash
 printf '%s\n' "$*" >"$TEST_TMP/pkg-install-command"
 MOCK
-
-: >"$mock_path/omarchy-sudo-keepalive"
 
 cat >"$mock_path/omarchy-show-done" <<'MOCK'
 #!/bin/bash
 exit 0
 MOCK
 
-chmod +x "$mock_path/pacman" "$mock_path/fzf" "$mock_path/sudo" "$mock_path/omarchy-show-done"
+chmod +x "$mock_path/pacman" "$mock_path/fzf" "$mock_path/omarchy-sudo-prompt" "$mock_path/omarchy-show-done"
 
 LANGUAGE=de LC_ALL=en_US.UTF-8 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-install"
 
@@ -58,6 +56,6 @@ LANGUAGE=de LC_ALL=en_US.UTF-8 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" "$RO
   fail "package picker lists installed packages: $(tr '\n' ' ' <"$test_tmp/fzf-input")"
 pass "package picker excludes installed packages with a translated pacman locale"
 
-[[ $(<"$test_tmp/pkg-install-command") == "pacman -S --noconfirm --needed bat" ]] ||
+[[ $(<"$test_tmp/pkg-install-command") == "/usr/bin/pacman -S --noconfirm --needed bat" ]] ||
   fail "package install must pass --needed: $(<"$test_tmp/pkg-install-command")"
 pass "package install passes --needed to skip reinstalling up-to-date packages"
