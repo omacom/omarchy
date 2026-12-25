@@ -127,6 +127,23 @@ rsw_log="$work/rsw.log"
 ) || fail "rsw rejects empty, missing, and non-directory sources without starting a watcher"
 pass "rsw rejects empty, missing, and non-directory sources without starting a watcher"
 
+(
+  export XDG_RUNTIME_DIR="$work/runtime-failure"
+  setsid() { return 1; }
+  if out=$(rsw "$work" host:/tmp/dest); then exit 1; fi
+  [[ -z $out ]]
+) || fail "rsw reports a failed watcher launch"
+pass "rsw reports a failed watcher launch"
+
+(
+  export XDG_RUNTIME_DIR="$work/not-a-dir"
+  : >"$rsw_log"
+  setsid() { printf 'setsid\n' >>"$rsw_log"; }
+  if out=$(rsw "$work" host:/tmp/dest 2>/dev/null); then exit 1; fi
+  [[ -z $out && ! -s $rsw_log ]]
+) || fail "rsw stops when it cannot create its socket directory"
+pass "rsw stops when it cannot create its socket directory"
+
 # 7. rsw accepts root directory paths without stripping / to empty
 (
   export XDG_RUNTIME_DIR="$work/runtime-root"
