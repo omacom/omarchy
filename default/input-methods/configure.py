@@ -110,13 +110,13 @@ def defaults(config_home, fresh=False):
         # Existing lists (including explicitly empty lists) are user choices.
         # A fresh profile has no working IME shortcut to preserve.
         stock_lists = {
-          "Hotkey/ActivateKeys": {"0": "Hangul_Hanja"},
-          "Hotkey/DeactivateKeys": {"0": "Hangul_Romaja"},
-          "Hotkey/EnumerateGroupForwardKeys": {"0": "Super+space"},
-          "Hotkey/EnumerateGroupBackwardKeys": {"0": "Super+Shift+space"},
-          "TriggerKey": {"0": "Super+grave", "1": "Super+semicolon"},
+          "Hotkey/ActivateKeys": ({"0": "Hangul_Hanja"}, {"0": "Henkan"}),
+          "Hotkey/DeactivateKeys": ({"0": "Hangul_Romaja"},),
+          "Hotkey/EnumerateGroupForwardKeys": ({"0": "Super+space"},),
+          "Hotkey/EnumerateGroupBackwardKeys": ({"0": "Super+Shift+space"},),
+          "TriggerKey": ({"0": "Super+grave", "1": "Super+semicolon"},),
         }
-        if fresh and section in existing and section in stock_lists and (key_list(existing[section]) == key_list(stock_lists[section]) or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})):
+        if fresh and section in existing and section in stock_lists and (any(key_list(existing[section]) == key_list(stock) for stock in stock_lists[section]) or (not existing[section] and section in {"Hotkey/ActivateKeys", "Hotkey/DeactivateKeys"})):
           original = re.sub(r"(?ms)^\[" + re.escape(section) + r"\]\s*\n.*?(?=^\[|\Z)", "", original)
           existing.pop(section)
         if section not in existing:
