@@ -368,7 +368,7 @@ CIRCLE_JQ_DEFS='
     .removed = $removed |
     .peers = ([$peers | to_entries[] | {key: $names[.key], value: .value}] | from_entries) |
     if $names[$me] != .self.name then
-      .self.name = $names[$me] | .self.named_at = ([$now, (.self.named_at | num) + 1] | max)
+      .self.name = $names[$me] | .self.named_at = (.self.named_at | num) + 1
     else . end;
 '
 
@@ -907,6 +907,7 @@ circle_tailscale_lookup() {
 
   local q_lower="${query,,}"
   q_lower="${q_lower%.}"
+  [[ -n $q_lower ]] || return 1
 
   jq -ce --arg q "$q_lower" '
     [

@@ -263,15 +263,15 @@ known_peer_at_address() {
       "\(.key)\u001f\(.value.host_key)") // empty
   ' "$CIRCLE_CONFIG"
 }
-if known_peer=$(known_peer_at_address) && [[ -n $known_peer ]]; then
+while known_peer=$(known_peer_at_address) && [[ -n $known_peer ]]; do
   IFS=$'\x1f' read -r known_slug known_key <<<"$known_peer"
   # Hostname twins trade .local names, so it may just have moved to another one.
-  if ! circle_find_lan_peer "$known_slug" "$known_key"; then
+  if ! circle_find_lan_peer "$known_slug" "$known_key" || [[ $(known_peer_at_address) == "$known_peer" ]]; then
     refuse_changed_key "$known_slug" "$known_key"
     echo "If '$known_slug' was reinstalled, run 'omarchy circle remove $known_slug' first. If this is another machine, add it by its IP address." >&2
     exit 1
   fi
-fi
+done
 for host in "$RAW_HOST" "$CONNECT_ADDR"; do
   user_pin=$(circle_conflicting_user_pin "$host" "$SSH_PORT" "$SCANNED_HOST_KEY" "$CONNECT_ADDR")
   if [[ -n $user_pin ]]; then
@@ -593,7 +593,8 @@ circle_change \
   --argjson self_removed "$PROBED_REMOVED" \
   --argjson now "$(date +%s)" \
   '
-  peers_by_key[$host_key] as $cur |
+  # On the LAN by choice, so an address it was added with before must not win.
+  (peers_by_key[$host_key] | if . != null and $via == "lan" then del(.ssh_host, .ssh_host_port) else . end) as $cur |
   ([$now, ($theirs.named_at | num) + 1, ($cur.named_at | num) + 1] | max) as $newest |
   (if $cur != null and ($name_given == 0 or $cur.name == $name) then {name: $cur.name, named_at: ($cur.named_at | num)}
    elif $keep_named_at == 1 then {name: $name, named_at: ($theirs.named_at | num)}
