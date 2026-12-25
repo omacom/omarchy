@@ -713,12 +713,24 @@ Panel {
   property string pairingLocal: ""
   // So does one found running here while it's added.
   property string addingLocal: ""
+  // One whose server wants a key is added in a terminal, and only has its id
+  // once the key has shown what's served: it's known by its server's address.
+  property string addingServer: ""
+
+  function findAddedLine(lines, models, target, server) {
+    return lines.find(function(line) {
+      var id = line.localModel.target
+      return (target !== "" && id === target) || (server !== "" && !!models[id] && models[id].external === true && models[id].server === server)
+    }) || null
+  }
   readonly property var addFailure: localModelsService ? localModelsService.addFailure : null
   onAddFailureChanged: if (addFailure) addingLocal = ""
   onLocalModelLinesChanged: {
-    if (addingLocal !== "" && localModelLines.some(function(line) { return line.localModel.target === addingLocal })) {
-      if (usage.defaultAgent === "") selectLocalDefault(addingLocal)
+    var added = findAddedLine(localModelLines, localModels, addingLocal, addingServer)
+    if (added) {
+      if (usage.defaultAgent === "") selectLocalDefault(added.localModel.target)
       addingLocal = ""
+      addingServer = ""
       if (settingUpLocal === "" && pairingLocal === "" && addStage === "pick") cancelAdd()
     }
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
@@ -1001,6 +1013,7 @@ Panel {
     // key is asked for it in a terminal.
     if (offer.found) {
       if (offer.found.needs_key) {
+        addingServer = String(offer.found.address)
         root.close()
         Util.execArgv(["omarchy-launch-floating-terminal-with-presentation", "omarchy-models add " + Util.shellQuote(offer.target)])
       } else if (localModelsService.addingId === "") {

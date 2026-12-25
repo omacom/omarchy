@@ -224,6 +224,13 @@ assertDeepEqual(builtWithBest.map(line => [line.localModel.target, line.localMod
   [['n', true], ['q', false], ['box/n', false]],
   'local model lines carry best from this machine\'s catalog and never for a network model')
 
+const findAddedLine = new Function(fn('findAddedLine') + '\nreturn findAddedLine')()
+const servedLines = [{ localModel: { target: 'recipe' } }, { localModel: { target: 'ext-vllm-chat' } }]
+const servedModels = { recipe: { server: undefined }, 'ext-vllm-chat': { external: true, server: 'http://127.0.0.1:8000' } }
+assertEqual(findAddedLine(servedLines, servedModels, '', 'http://127.0.0.1:8000').localModel.target, 'ext-vllm-chat', 'a model added with its key in a terminal is known by its server')
+assertEqual(findAddedLine(servedLines, servedModels, 'ext-vllm-chat', '').localModel.target, 'ext-vllm-chat', 'one added from the panel is known by its id')
+assertEqual(findAddedLine(servedLines, servedModels, '', ''), null, 'nothing being added matches no line')
+
 const offerRecommended = new Function(fn('offerRecommended') + '\nreturn offerRecommended')()
 assertEqual(offerRecommended({ host: '', best: true }, 2), true, 'the best model gets the recommended pill when multiple local models are offered')
 assertEqual(offerRecommended({ host: '', best: true }, 1), false, 'a single offered local model gets no recommended pill')
