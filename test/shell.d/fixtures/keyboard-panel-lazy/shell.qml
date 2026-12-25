@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import "tailscale" as Tailscale
 import qs.Ui
 import qs.Commons
 
@@ -149,12 +150,35 @@ ShellRoot {
     Item { id: eagerChild }
   }
 
+  Tailscale.Panel {
+    id: vpn
+    Component.onCompleted: {
+      popup.visible = false
+      popup.contentHeight = 220
+      service.installed = true
+      service.running = true
+      service.peers = [{DisplayName: "First"}, {DisplayName: "Second"}]
+      service.tailnetExitNodes = service.peers
+      open()
+      searchOpen = true
+    }
+  }
+
   Timer {
     interval: 100
     running: true
     onTriggered: {
       test.check(lazy.loadedContent === null && test.builds === 0, "a closed panel has not built its content")
       test.check(lazy.loadedContentHeight === 0, "an unbuilt panel reports no content height")
+
+      vpn.peerList.forceLayout()
+      vpn.setPeerCursor(1)
+      var peer = vpn.peerList.itemAtIndex(1)
+      var card = vpn.popup.loadedContent.parent.parent.parent.parent
+      var top = peer ? peer.mapToItem(card, 0, 0).y : -1
+      test.check(peer && card.interactive && vpn.popup.scrollCursorItem === peer && vpn.peerList.height >= peer.height && top >= 0 && top + peer.height <= card.height,
+        "Tailscale keeps the selected machine in view above the keyboard")
+      vpn.close()
 
       lazy.open = true
       var first = lazy.loadedContent

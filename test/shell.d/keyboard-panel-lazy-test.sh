@@ -56,6 +56,9 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 ln -s "$ROOT/shell/Ui" "$stage/Ui"
 ln -s "$ROOT/shell/Commons" "$stage/Commons"
+cp -r "$ROOT/shell/plugins/panels/tailscale" "$stage/tailscale"
+sed -i '/^  id: root$/a\  property alias popup: panel\n  property alias service: tailscale' "$stage/tailscale/Panel.qml"
+sed -i '/^  function refresh(/a\    return' "$stage/tailscale/Service.qml"
 ROOT="$ROOT" FIXTURE="$SHELL_TEST_DIR/fixtures/keyboard-panel-lazy/shell.qml" STAGE="$stage" node <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(process.env.ROOT + '/shell/plugins/panels/audio/Panel.qml', 'utf8')
