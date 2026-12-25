@@ -1,41 +1,69 @@
-# Kendi temanızı oluşturmak
+# Kendi Temanızı Oluşturmak
 
-Kendi temalarınızı `~/.config/omarchy/themes` konumuna ekleyebilirsiniz. Mevcut temalardan birini temel olarak kopyalayın (`/usr/share/omarchy/themes` konumuna bakın), sonra gönlünüzce ince ayar yapın. Temanız o klasörün içinde olduğu sürece tema seçim menüsüne dahil edilir.
+Bir tema, `~/.config/omarchy/themes` içinde bir klasördür. Kalbi, Omarchy'nin tema uyguladığı her uygulama için uyumlu yapılandırmalara dönüştürdüğü tek bir renk dosyasıdır: `colors.toml`. Temanız o klasörün içinde olduğu sürece tema seçim menüsünde yer alır.
 
-Düzenlemeniz gereken ana dosya `colors.toml` dosyasıdır. Bu dosya, daha sonra terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, Qt uygulamaları, klavye arka aydınlatması, giriş yöntemi, ekran paylaşımı seçici, uygulama simgeleri, çeşitli AI araçları (Claude, Pi, Hermes, T3 Code, Herdr) ve tüm Omarchy kabuğu (üst çubuk, menü, bildirimler, OSD ve kilit ekranı) için yapılandırmalar oluşturmakta kullanılan renk kümesini tanımlar.
+Bir tema oluşturmanın üç yolu vardır:
 
-Dahil edilen Aether uygulamasını da renklerle oynayıp arka planlar aramanıza olanak tanıyan hoş bir GUI arayüzüyle yeni bir tema oluşturmak için kullanabilirsiniz. Uygulama ızgarasından `Super + Alt + Space` ile başlatmanız yeterli.
+- **Bir agent ile.** Agent panelinde _Harika bir şey yap > Tema_ seçeneğini seçin, uygulama başlatıcıdan Theme Studio'yu açın ya da `omarchy studio theme` komutunu çalıştırın ve bir görünümü, bir ruh halini ya da bir yeri tarif edin. Agent'ınız tema üzerinde çalışırken Theme Studio temayı bir masaüstü olarak çizer. Duvar kağıdını penceresiz görmek için masaüstüne tıklayın, dilediğiniz rengi ya da duvar kağıdını kendiniz değiştirin ve beğendiğinizde _Temayı uygula_ seçeneğine basın.
+- **Elle.** Mevcut temalardan birini temel olarak kopyalayın (`/usr/share/omarchy/themes` klasörüne bakın), sonra da keyfinize göre ince ayar yapın.
+- **Aether ile.** Birlikte gelen Aether uygulaması, renklerle oynayabileceğiniz ve arka planlar arayabileceğiniz hoş bir GUI kullanarak yeni bir tema oluşturmanızı sağlar. Onu `Super + Alt + Space` ile uygulamalar ızgarasından başlatın.
 
-### Yüklü bir tema neleri içerebilir
+### `colors.toml` neyi temalandırır
 
-`~/.config/omarchy/themes` içinde kendiniz yazdığınız bir tema dilediğiniz her şeyi içerebilir — bu sizin makineniz ve sizin dosyanız, Omarchy de hepsini uygular.
+İnce ayar yapmanız gereken ana dosya `colors.toml` dosyasıdır. Şunlar için yapılandırmalar üretmekte kullanılan renk kümesini tanımlar:
 
-Başkasının repo'sundan `omarchy theme install` ile yüklediğiniz bir tema, renk olan her şeyi korur ve makinenizde kod çalıştıracak bir avuç dosyayı kaybeder: herhangi bir `.lua` dosyası, terminal yapılandırmaları (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) ve `vscode.json`. Bir temanın `hyprland.lua` dosyası, compositor'ınızın oturum açarken çalıştırdığı Lua'dır, bir terminal yapılandırması terminalinizin başlattığı programı adlandırır ve `vscode.json` yüklenecek bir VSCode uzantısını adlandırır. Birinin temasını yüklemek masaüstünüzün nasıl göründüğünü değiştirmelidir, ne çalıştırdığını asla.
+- Omarchy kabuğunun tamamı (üst çubuk, menü, bildirimler, OSD ve kilit ekranı) ve Hyprland
+- Terminal (Foot/Alacritty/Ghostty/Kitty) ve btop
+- Chrome ve diğer Chromium tarayıcıları
+- Neovim, Helix, VSCode ve Obsidian
+- Qt uygulamaları, uygulama simgeleri, giriş yöntemi ve ekran paylaşımı seçicisi
+- Klavye arka ışığı
+- Birkaç yapay zekâ aracı (Claude, Pi, Hermes, T3 Code, Herdr)
 
-Geriye kalan her şey tema yazarının yazdığı gibi aynen çalışmaya devam eder — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, arka planlar ve önizlemelerin hepsi korunur. Yalnızca düşürülenler makinenizde `colors.toml` dosyasından yeniden oluşturulur.
+### Açık mod
 
-Omarchy ikisini, temanın içinde kendi git repo'su olup olmadığına bakarak ayırt eder; `omarchy theme install` klonladığında geride bıraktığı şey de budur. Böylece yazdığınız tema sizde kalır, internetten çektiğiniz bir tema ise sadece renkler olarak kalır.
+Açık mod teması yapıyorsanız, `colors.toml` dosyanızın en üstüne `mode = "light"` ayarını ekleyin. O zaman tüm uygulamalar için otomatik olarak açık modla eşleştirilir. (Temanızın köküne `light.mode` adlı boş bir dosya bırakmak da işe yarar.)
 
-### Aydınlık mod
+### Açılış ve giriş ekranları
 
-Aydınlık mod teması yapıyorsanız, `colors.toml` dosyanızın en üstüne `mode = "light"` yazın. Böylece tüm uygulamalar için otomatik olarak aydınlık mod ile eşleştirilir. (Temanızın köküne `light.mode` adlı boş bir dosya bırakma şeklindeki eski yöntem de hâlâ çalışır.)
+Açılışta sürücü parolasını soran ekran ve giriş ekranı, Omarchy logosunu temanızın `background` rengi üzerinde `accent` rengiyle çizer; parola alanı `foreground` rengini, yanlış parola ise `red` rengini kullanır. Bunlar için ekstradan bir şey göndermenize gerek yoktur ve bir temanın `unlock.png` ya da `preview-unlock.png` dosyası kullanılmaz. Apple Silicon Mac'lerde sürücü parolası ekranı, tema ne olursa olsun Omarchy'nin varsayılan görünümünü korur.
 
-### Açılış ve oturum açma ekranları
+### Omarchy'nin kapsamadığı uygulamaları temalandırmak
 
-Açılışta sürücü parolasını soran ekran ve oturum açma ekranı, Omarchy logosunu temanızın `background` rengi üzerine `accent` rengiyle çizer; parola alanı `foreground` rengindedir ve yanlış parola için `red` kullanılır. Bunlar için fazladan göndereceğiniz bir şey yoktur: Omarchy artık bir temanın `unlock.png` veya `preview-unlock.png` dosyalarını kullanmıyor. Apple Silicon Mac'lerde sürücü parolası ekranı tema ne olursa olsun Omarchy'nin varsayılan görünümünü korur.
+Yukarıdaki listede olmayan bir uygulama kullanıyorsanız, bir şablonla Omarchy'ye onu nasıl temalandıracağını kendiniz öğretebilirsiniz. `~/.config/omarchy/themed/` klasörüne, ürettiği yapılandırmanın adını artı `.tpl` uzantısını taşıyan bir dosya bırakın ve yapılandırmayı yer tutucular olarak `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` ile `{{ color15 }}` arası değerler ve paletin geri kalanıyla yazın. Temayı her değiştirdiğinizde dosya, o temanın renkleriyle yeniden üretilir.
 
-### Omarchy'nin kapsamadığı uygulamaları temalandırma
+O klasörde kopyalamanız için tamamen açıklamalı bir `alacritty.toml.tpl.sample` dosyası vardır. Kullanabileceğiniz her değişkeni, ayrıca renklerini `#` olmadan ya da ondalık RGB olarak isteyen uygulamalar için `_strip` ve `_rgb` değiştiricilerini listeler. Şablonlarınız Omarchy'nin kendi şablonlarına göre önceliklidir, dolayısıyla bunu yerleşik bir uygulamanın nasıl temalandırılacağını geçersiz kılmak için de kullanabilirsiniz.
 
-O listede olmayan bir uygulama kullanıyorsanız, bir şablonla Omarchy'ye onu kendiniz temalandırmayı öğretebilirsiniz. `~/.config/omarchy/themed/` içine, oluşturduğu yapılandırmanın adını artı `.tpl` uzantısını taşıyan bir dosya bırakın ve yapılandırmayı yer tutucu olarak `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` ile `{{ color15 }}` arası ve paletin geri kalanıyla yazın. Tema değiştirdiğiniz her seferde dosya o temanın renkleriyle yeniden oluşturulur.
+### Temanızı dağıtmak
 
-O klasörde kopyalamanız için tamamen açıklamalı bir `alacritty.toml.tpl.sample` vardır — kullanabileceğiniz her değişkeni, ayrıca renklerini `#` olmadan veya ondalık RGB olarak isteyen uygulamalar için `_strip` ve `_rgb` değiştiricilerini listeler. Şablonlarınız Omarchy'nin kendi şablonlarına göre önceliklidir, dolayısıyla bunu yerleşik bir uygulamanın nasıl temalandırılacağını geçersiz kılmak için de kullanabilirsiniz.
+Temanızı paylaşmak için onu GitHub gibi herkese açık bir git sunucusuna koyun. İnsanlar daha sonra o URL ile Omarchy menüsündeki (`Super + Space`) _Görünüm > Tema > Kur_ yolunu kullanarak temayı kurabilir.
 
-### Temanızı dağıtma
+Depoya `omarchy-[themename]-theme` adını verin; tema kurulduktan sonra tema seçim menüsünde doğru şekilde yalnızca `[themename]` olarak görünür. O `[themename]`, temanın dizin adı hâline gelir, bu yüzden onun için kurallar vardır:
 
-Temanızı başkalarının kullanabilmesi için dağıtmak istiyorsanız, onu GitHub gibi herkese açık bir git sunucusuna koymanız gerekir. Ardından insanlar o URL'yi kullanarak Omarchy menüsünde _Install > Style > Theme_ yoluyla yükleyebilir. `omarchy-[themename]-theme` adlandırma kuralını izlemeniz önerilir, çünkü tema yükleme sonrasında tema seçim menüsünde doğru şekilde yalnızca `[themename]` olarak görünür.
+- Bir harf, bir rakam ya da bir alt çizgi ile başlamalıdır.
+- Geri kalanı harfler, rakamlar, `.`, `_`, `+` ve `-` içerebilir.
+- Büyük harfler sizin için küçük harfe dönüştürülür.
+- Boşluk, tırnak işareti ya da İngilizce olmayan bir karakter gibi diğer her şey kurulum sırasında reddedilir.
 
-Geride kalan o `[themename]` temanın dizin adı olur, dolayısıyla Omarchy'nin güvenle oradan oraya verebileceği bir ad olmalıdır: bir harf, bir rakam veya bir alt çizgi ile başlamalı, geri kalanı harfler, rakamlar, `.`, `_`, `+` ve `-` içerebilir. Büyük harfler sizin için küçük harfe çevrilir, ancak başka herhangi bir şey — bir boşluk, bir tırnak işareti, İngilizce olmayan bir karakter — bir dizin adına dönüştürülmek yerine yükleme sırasında reddedilir. Dolayısıyla `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ve `omarchy-c++-theme` temalarının hepsi sorunsuz yüklenir.
+Yani `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme` ve `omarchy-c++-theme` temalarının hepsi sorunsuz kurulur.
 
-Bir repo'dan yüklendikten sonra, beraberinde gelen herhangi bir `.lua`, terminal yapılandırması veya `vscode.json` dosyasının düşürüleceğini unutmayın, bu yüzden temayı bunların etrafında kurmayın.
+Bir pull request göndererek temanızın [omarchy-site deposu](https://github.com/omacom-io/omarchy-site) üzerinden [ekstra temalar sayfasına](https://omarchy.org/themes/) eklenmesini sağlayabilirsiniz.
 
-[omarchy-site repo'suna](https://github.com/omacom-io/omarchy-site) bir pull request göndererek temanızın [ekstra temalar sayfasına](https://omarchy.org/themes/) eklenmesini sağlayabilirsiniz.
+### Kurulu bir tema neleri içerebilir
+
+Birinin temasını kurmak masaüstünüzün görünümünü değiştirmelidir, çalıştırdığı şeyi asla. Bu yüzden Omarchy iki tür temaya farklı davranır:
+
+- **`~/.config/omarchy/themes` içinde kendiniz yazdığınız bir tema** dilediğiniz her şeyi içerebilir. Makine de dosya da sizindir ve Omarchy hepsini uygular.
+- **`omarchy theme install` ile başkasının deposundan kurulan bir tema**, renk olan her şeyi korur ve makinenizde kod çalıştıracak bir avuç dosyayı kaybeder.
+
+Kurulan bir temadan bırakılanlar ve nedenleri:
+
+| Dosya | Neden bırakılıyor |
+| --- | --- |
+| Herhangi bir `.lua` dosyası | Bir temanın `hyprland.lua` dosyası, dizgi yöneticinizin girişte çalıştırdığı Lua kodudur |
+| Terminal yapılandırmaları (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Bir terminal yapılandırması, terminalinizin başlattığı programı adlandırır |
+| `vscode.json` | Kurulacak bir VSCode uzantısını adlandırır |
+
+Diğer her şey, tema yazarının yazdığı gibi aynen çalışır: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, arka planlar ve önizlemelerin hepsi korunur. Yalnızca bırakılanlar makinenizde `colors.toml` dosyasından yeniden üretilir. Yani bir tema dağıtıyorsanız, temanızı bu dosyalar etrafında kurmayın.
+
+Omarchy iki türü, temanın içinde kendi git deposu olup olmadığına bakarak ayırt eder; bu, `omarchy theme install` komutunun klonlama yaptığında geride bıraktığı şeydir.
