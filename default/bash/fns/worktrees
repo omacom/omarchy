@@ -29,6 +29,12 @@ gd() {
     # Protect against accidentally nuking a non-worktree directory
     if [[ $root != "$worktree" ]]; then
       branch=$(git branch --show-current 2>/dev/null)
+      if [[ -n $branch && ${branch//\//-} != "${worktree#*--}" ]]; then
+        echo "Error: this worktree was made for ${worktree#*--}, but $branch is checked out."
+        echo "Switch back first, or remove it with git worktree remove, which keeps every branch."
+        return 1
+      fi
+
       cd "../$root" || return 1
       git worktree remove "$cwd" --force || return 1
       if [[ -n $branch ]]; then

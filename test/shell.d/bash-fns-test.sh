@@ -71,6 +71,29 @@ pass "ga and gd create and cleanly remove worktrees for branches containing /"
 ) || fail "gd on detached HEAD removes worktree without deleting an unrelated branch"
 pass "gd on detached HEAD removes worktree without deleting an unrelated branch"
 
+# gd leaves everything alone when another branch than the worktree's own is checked out
+(
+  cd "$work/repo"
+  git branch unmerged
+  ga topic >/dev/null 2>&1
+  git switch -q unmerged
+  git commit -q --allow-empty -m "only here"
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  [[ $PWD == "$work/repo--topic" ]] || exit 1
+  git show-ref --verify --quiet refs/heads/unmerged || exit 1
+  git show-ref --verify --quiet refs/heads/topic || exit 1
+
+  # Nor once its own branch goes by another name
+  git branch -m topic renamed
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git show-ref --verify --quiet refs/heads/unmerged
+) || fail "gd refuses to delete a branch the worktree was not made for"
+pass "gd refuses to delete a branch the worktree was not made for"
+
 # 4. gd aborts when ../$root does not exist without invoking git worktree remove
 mkdir -p "$work/orphan--branch"
 git_log="$work/git.log"
