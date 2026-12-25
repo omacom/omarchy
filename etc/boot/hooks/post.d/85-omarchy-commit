@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# A kernel build ends here, with its files and limine.conf in place. The modules
+# pacman unpacked, and on BIOS limine.conf's new hashes, can still wait in memory
+# for 30 seconds. After a power cut in between, Limine stops at a hash that
+# doesn't match, and the kernel has no modules. Put both on disk before the tool
+# says it is done. On vfat only the second sync empties the drive's own cache.
+# This runs before 90-limine-enroll-config because only the last hook's exit
+# code reaches the tool, and a failed signature matters more.
+[[ ${HOOK_CALLER:-} == "limine-mkinitcpio-install" ]] || exit 0
+boot_config=${LIMINE_CONFIG_PATH:-/boot/limine.conf}
+sync -f /usr/lib/modules "$boot_config" && sync "$boot_config"
