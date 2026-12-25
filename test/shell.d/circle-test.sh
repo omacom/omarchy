@@ -1047,7 +1047,7 @@ chmod +x "$test_dir/bin/ssh"
 dual_out=$(run_circle add dual-box.local 2>"$test_dir/dual.err")
 ! grep -q "LAN only" <<<"$dual_out" || fail "dual-homed .local + Tailscale peer graduates to Anywhere" "$dual_out"
 [[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates via to tailscale"
-[[ $(jq -r '.peers["dual-box"].via' "$cfg") == "tailscale" ]] || fail "dual-homed peer graduates reach to anywhere"
+run_circle status --json | jq -e 'any(.peers[]; .name == "dual-box" and .reach == "anywhere")' >/dev/null || fail "dual-homed peer graduates reach to anywhere"
 [[ $(jq -r '.peers["dual-box"].tailscale_dns' "$cfg") == "dual-box.tail.ts.net" ]] ||
   fail "dual-homed peer records the verified Tailscale DNS name"
 grep -qF "has Tailscale SSH enabled" "$test_dir/dual.err" ||
