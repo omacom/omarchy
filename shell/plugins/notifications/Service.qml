@@ -59,6 +59,25 @@ Item {
   // Persisted: nothing on screen says the desktop is quiet, so a reload must not lift it.
   function saveQuiet() { saveSoon("quiet") }
 
+  // Active bar plugins that draw notifications themselves can suppress the
+  // default toast deck while keeping D-Bus ownership, persistence and IPC live.
+  // Keyed by plugin id so shell.qml can release a plugin's claim on unload.
+  property var toastSuppressors: ({})
+  readonly property bool toastsSuppressed: Object.keys(toastSuppressors).length > 0
+
+  function setToastsSuppressed(ownerId, suppressed) {
+    var owner = String(ownerId || "")
+    if (!owner) return
+    var on = !!suppressed
+    if (on === (toastSuppressors[owner] === true)) return
+    var next = ({})
+    for (var existing in toastSuppressors)
+      if (existing !== owner) next[existing] = true
+    if (on) next[owner] = true
+    toastSuppressors = next
+    if (toastsSuppressed) stopKeyboard()
+  }
+
   readonly property int gap: Style.space(6)
 
   // ------------------------------------------------------------- the bar
@@ -329,6 +348,7 @@ Item {
   }
 
   function startKeyboard(key) {
+    if (toastsSuppressed) return false
     var order = keyboardOrder()
     if (!order.length) return false
     keyboardMode = true
@@ -1682,7 +1702,8 @@ Item {
     // What the daemon thinks is true, for scripts to check.
     function probe(): string {
       return JSON.stringify({ toasts: toasts.count,
-        doNotDisturb: service.doNotDisturb, expanded: service.expanded,
+        doNotDisturb: service.doNotDisturb, toastsSuppressed: service.toastsSuppressed,
+        expanded: service.expanded,
         keyboardMode: service.keyboardMode, keyboardKey: service.keyboardKey,
         displays: service.displayNames, focusedDisplay: service.focusedDisplayName,
         targetDisplay: service.targetDisplayName,
@@ -1705,20 +1726,20 @@ Item {
       id: surface
       required property var modelData
       screen: modelData
-      readonly property bool showingNotifications: service.showsOn(String(modelData.name))
+      readonly property bool showingNotifications: !service.toastsSuppressed && service.showsOn(String(modelData.name))
       readonly property var margins: service.marginsFor(String(modelData.name))
       readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
-      visible: !stepAside || hasSomethingToShow
+      visible: !service.toastsSuppressed && (!stepAside || hasSomethingToShow)
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
       // Below the boot cover, which is also an overlay, until it has gone.
       WlrLayershell.layer: service.shell && service.shell.bootIntro && service.shell.bootIntro.startupPending
         ? WlrLayer.Top : WlrLayer.Overlay
-      readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
+      readonly property bool takesKeyboard: !service.toastsSuppressed && service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 

@@ -10,6 +10,7 @@ QtObject {
   property bool enabled: false
   property bool updateAvailable: false
   property bool doNotDisturb: false
+  property bool toastsSuppressed: false
   property var activePlayer: null
   property var sourcePlayers: []
   property bool active: false
@@ -18,6 +19,7 @@ QtObject {
   property var _setIdleEnabled: null
   property var _setNightlight: null
   property var _setDoNotDisturb: null
+  property var _setToastsSuppressed: null
   property var _runAction: null
   property var _playerKey: null
   property var _selectPlayer: null
@@ -33,6 +35,10 @@ QtObject {
 
   function setDoNotDisturb(value) {
     if (serviceId === "omarchy.notifications" && _setDoNotDisturb) _setDoNotDisturb(!!value)
+  }
+
+  function setToastsSuppressed(value) {
+    if (serviceId === "omarchy.notifications" && _setToastsSuppressed) _setToastsSuppressed(!!value)
   }
 
   function runAction(action, showFeedback, playerId) {

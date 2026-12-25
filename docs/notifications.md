@@ -91,6 +91,8 @@ Silenced notifications are recorded in history, so `showHistory` can put them ba
 
 Notifications have no settings of their own. A new deck lands on the focused display and stays there until it empties. Everything else follows the desktop: text size, the theme's outer gap, the locale's time format. Colours come from the theme's `[notifications]` in `shell.toml`, and corners from Hyprland's `decoration:rounding`.
 
+An active replacement bar plugin that renders notifications itself can suppress the default toast deck through `shell.firstPartyServiceFor("omarchy.notifications").setToastsSuppressed(true)` (and read `toastsSuppressed`). While suppressed, the `omarchy-notifications` layer surface stays unmapped and keyboard mode is released, while `NotificationServer`, `live.json`/`history.json`, Do Not Disturb, expiry, and `notifications` IPC keep running. Claims are scoped to the calling bar's plugin id and released automatically when the bar switches, unloads, fails, or its shell facade is revoked.
+
 ## The sender contract
 
 `bin/omarchy-notification-send` is the one way Omarchy code sends
