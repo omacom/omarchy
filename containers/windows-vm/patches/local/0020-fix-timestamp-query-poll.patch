@@ -1,0 +1,193 @@
+diff --git i/hw/display/vmware_vga.c w/hw/display/vmware_vga.c
+index 5d0c689..e6365a9 100644
+--- i/hw/display/vmware_vga.c
++++ w/hw/display/vmware_vga.c
+@@ -478,7 +478,10 @@ struct vmsvga_state_s {
+     uint32_t sync;
+     QEMUBH *fifo_bh;
+     QEMUBH *cb_bh;
++    QEMUBH *query_poll_bh;
+     QEMUTimer *cb_retry_timer;
++    QEMUTimer *query_poll_timer;
++    uint32_t query_poll_delay_ms;
+     struct vmsvga_command_buffer_work_s *cb_prepend_head;
+     struct vmsvga_command_buffer_work_s *cb_prepend_tail;
+     struct vmsvga_command_buffer_work_s *cb_queue_head;
+@@ -11617,6 +11620,11 @@ static void vmsvga_init(DeviceState *dev, struct vmsvga_state_s *s,
+                                     &dev->mem_reentrancy_guard);
+     s->cb_retry_timer = timer_new_ms(
+         QEMU_CLOCK_VIRTUAL, vmsvga3d_command_buffer_retry_timer, s);
++    s->query_poll_bh = qemu_bh_new_guarded(vmsvga3d_query_poll_bh, s,
++                                           &dev->mem_reentrancy_guard);
++    s->query_poll_timer = timer_new_ms(
++        QEMU_CLOCK_VIRTUAL, vmsvga3d_query_poll_timer, s);
++    s->query_poll_delay_ms = 1u;
+ 
+     vmsvga_trace_display_path_reset(s);
+     vmsvga_trace_flight_reset(s);
+@@ -11906,6 +11914,16 @@ static void pci_vmsvga_uninit(PCIDevice *dev)
+         s->chip.fifo_bh = NULL;
+     }
+     vmsvga3d_command_buffer_discard(&s->chip, false, "unrealize");
++    if (s->chip.query_poll_timer != NULL) {
++        timer_del(s->chip.query_poll_timer);
++        timer_free(s->chip.query_poll_timer);
++        s->chip.query_poll_timer = NULL;
++    }
++    if (s->chip.query_poll_bh != NULL) {
++        qemu_bh_cancel(s->chip.query_poll_bh);
++        qemu_bh_delete(s->chip.query_poll_bh);
++        s->chip.query_poll_bh = NULL;
++    }
+     if (s->chip.cb_retry_timer != NULL) {
+         timer_del(s->chip.cb_retry_timer);
+         timer_free(s->chip.cb_retry_timer);
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 1774a26..7023c2c 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -430,6 +430,8 @@ typedef struct vmsvga3d_surface_s {
+     uint32_t trace_vgpu9_last_write_cid;
+ } VMSVGA3DSurface;
+ 
++static void vmsvga3d_query_poll_arm(struct vmsvga_state_s *s, bool reset_backoff);
++
+ /* vmware_vga_vgpu10.c is included below after the legacy command handlers.
+  * SurfaceCopy needs the same vGPU10 resource materializer when either side
+  * has already become D3D11-resident, matching the VirtualBox D3D11 backend.
+@@ -11484,6 +11486,76 @@ static void vmsvga3d_command_buffer_retry_arm(
+     }
+ }
+ 
++static void vmsvga3d_query_poll_cancel(struct vmsvga_state_s *s)
++{
++    if (s != NULL) {
++        if (s->query_poll_timer != NULL) {
++            timer_del(s->query_poll_timer);
++        }
++        if (s->query_poll_bh != NULL) {
++            qemu_bh_cancel(s->query_poll_bh);
++        }
++        s->query_poll_delay_ms = 1u;
++    }
++}
++
++static void vmsvga3d_query_poll_arm(struct vmsvga_state_s *s, bool reset_backoff)
++{
++    int64_t deadline;
++
++    if (s == NULL || s->query_poll_timer == NULL) {
++        return;
++    }
++    if (reset_backoff || s->query_poll_delay_ms == 0u) {
++        s->query_poll_delay_ms = 1u;
++    } else if (s->query_poll_delay_ms > 8u) {
++        s->query_poll_delay_ms = 8u;
++    }
++    deadline = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + s->query_poll_delay_ms;
++    if (reset_backoff) {
++        timer_mod_anticipate(s->query_poll_timer, deadline);
++    } else if (!timer_pending(s->query_poll_timer)) {
++        timer_mod(s->query_poll_timer, deadline);
++    }
++}
++
++static void vmsvga3d_query_poll_bh(void *opaque)
++{
++    struct vmsvga_state_s *s = opaque;
++
++    if (s == NULL || !vmsvga3d_dxvk_d3d11_any_query_pending(s->dxvk)) {
++        if (s != NULL) {
++            s->query_poll_delay_ms = 1u;
++        }
++        return;
++    }
++
++    vmsvga3d_d3d10_process_pending_queries(s, "QTIMER");
++    if (vmsvga3d_dxvk_d3d11_any_query_pending(s->dxvk)) {
++        uint32_t next_ms = s->query_poll_delay_ms < 8u
++                               ? MAX(1u, s->query_poll_delay_ms * 2u)
++                               : 8u;
++        s->query_poll_delay_ms = MIN(next_ms, 8u);
++        if (s->query_poll_timer != NULL) {
++            timer_mod(s->query_poll_timer,
++                      qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) +
++                          s->query_poll_delay_ms);
++        }
++    } else {
++        s->query_poll_delay_ms = 1u;
++    }
++}
++
++static void vmsvga3d_query_poll_timer(void *opaque)
++{
++    struct vmsvga_state_s *s = opaque;
++
++    /* Run guest-memory query writes inside a mem_reentrancy_guard BH. */
++    if (s != NULL && s->query_poll_bh != NULL) {
++        qemu_bh_schedule(s->query_poll_bh);
++    }
++}
++
+ static void vmsvga3d_command_buffer_retry_timer(void *opaque)
+ {
+     struct vmsvga_state_s *s = opaque;
+@@ -11581,6 +11653,11 @@ static bool vmsvga3d_command_buffer_execute_work(
+      * pending D3D11 query, so the common no-query path stays cheap. */
+     if (vmsvga3d_dxvk_d3d11_any_query_pending(s->dxvk)) {
+         vmsvga3d_d3d10_process_pending_queries(s, "CB");
++        if (vmsvga3d_dxvk_d3d11_any_query_pending(s->dxvk)) {
++            vmsvga3d_query_poll_arm(s, false);
++        } else {
++            vmsvga3d_query_poll_cancel(s);
++        }
+     }
+ 
+     /* QUEUE_FULL is only legal as a synchronous submission rejection.
+@@ -11777,6 +11854,7 @@ static void vmsvga3d_command_buffer_discard(struct vmsvga_state_s *s,
+         return;
+     }
+     vmsvga3d_command_buffer_retry_cancel(s);
++    vmsvga3d_query_poll_cancel(s);
+     if (s->cb_bh != NULL) {
+         qemu_bh_cancel(s->cb_bh);
+     }
+diff --git i/hw/display/vmware_vga_vgpu10.c w/hw/display/vmware_vga_vgpu10.c
+index d1a4e52..774d300 100644
+--- i/hw/display/vmware_vga_vgpu10.c
++++ w/hw/display/vmware_vga_vgpu10.c
+@@ -15952,13 +15952,17 @@ static bool vmsvga3d_d3d10_query_end_live(
+         return false;
+     }
+ 
+-    if (entry[3] == SVGADX_QDSTATE_FINISHED) {
+-        return true;
+-    }
+-
+-    if (entry[3] != SVGADX_QDSTATE_ACTIVE &&
+-        entry[3] != SVGADX_QDSTATE_IDLE) {
+-        return false;
++    /* Timestamp queries have no BEGIN, so reusing the same query object
++     * invokes DX_END_QUERY directly while entry[3] is still FINISHED (or
++     * PENDING) from the previous generation. */
++    if (type != SVGA3D_QUERYTYPE_TIMESTAMP) {
++        if (entry[3] == SVGADX_QDSTATE_FINISHED) {
++            return true;
++        }
++        if (entry[3] != SVGADX_QDSTATE_ACTIVE &&
++            entry[3] != SVGADX_QDSTATE_IDLE) {
++            return false;
++        }
+     }
+ 
+     trace_3d = VMVGA_TRACE_LOCAL_ENABLED(VMVGA_TRACE_3D);
+@@ -16031,6 +16035,9 @@ static bool vmsvga3d_d3d10_query_end_live(
+      * the guest query with FAILED. */
+     poll = vmsvga3d_d3d10_query_poll_live(
+         s, cid, command->queryId, "END");
++    if (poll == VMSVGA3D_D3D10_QUERY_POLL_PENDING) {
++        vmsvga3d_query_poll_arm(s, true);
++    }
+ 
+     return poll != VMSVGA3D_D3D10_QUERY_POLL_FAILED;
+ }

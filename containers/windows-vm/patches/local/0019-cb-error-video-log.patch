@@ -1,0 +1,43 @@
+diff --git i/hw/display/vmware_vga_3d.c w/hw/display/vmware_vga_3d.c
+index 22cb7c4..4fcca13 100644
+--- i/hw/display/vmware_vga_3d.c
++++ w/hw/display/vmware_vga_3d.c
+@@ -3417,6 +3417,17 @@ static VMSVGA3DSurface *vmsvga3d_surface_prepare(
+             sid, format, surface_flags, surface->storage_bytes,
+             vmsvga3d_surface_memory_used(state, surface->guest_backed),
+             old_bytes, limit);
++        {
++            static unsigned mem_err_logged = 0;
++            if (mem_err_logged < 20) {
++                fprintf(stderr,
++                        "VMVGA: SURFACE_MEMORY REJECT sid=%u fmt=%u bytes=%zu used=%zu limit=%zu\n",
++                        sid, format, surface->storage_bytes,
++                        vmsvga3d_surface_memory_used(state, surface->guest_backed),
++                        limit);
++                mem_err_logged++;
++            }
++        }
+         vmsvga3d_surface_free(surface);
+         return NULL;
+     }
+@@ -11583,7 +11594,20 @@ static bool vmsvga3d_command_buffer_execute_work(
+         irq_flags |= SVGA_IRQFLAG_COMMAND_BUFFER;
+     }
+     if (status == SVGA_CB_STATUS_COMMAND_ERROR) {
++        static unsigned cb_err_logged = 0;
+         irq_flags |= SVGA_IRQFLAG_ERROR;
++        if (cb_err_logged < 50) {
++            uint32_t bad_cmd = 0;
++            if (work->commands != NULL &&
++                processed + sizeof(bad_cmd) <= work->header.length) {
++                memcpy(&bad_cmd, work->commands + processed, sizeof(bad_cmd));
++                bad_cmd = le32_to_cpu(bad_cmd);
++            }
++            fprintf(stderr,
++                    "VMVGA: CB COMMAND_ERROR ctx=%u cmd=%u offset=%u/%u\n",
++                    work->context, bad_cmd, processed, work->header.length);
++            cb_err_logged++;
++        }
+     }
+ 
+     s->cb_yield_waiting = false;

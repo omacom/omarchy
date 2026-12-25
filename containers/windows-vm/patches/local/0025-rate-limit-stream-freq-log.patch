@@ -1,0 +1,21 @@
+diff --git i/hw/display/vmware_vga_vgpu9.c w/hw/display/vmware_vga_vgpu9.c
+index 18676c4..cdaee2f 100644
+--- i/hw/display/vmware_vga_vgpu9.c
++++ w/hw/display/vmware_vga_vgpu9.c
+@@ -4098,9 +4098,13 @@ VMSVGA3DD3D9AccelResult vmsvga3d_d3d9_runtime_draw_primitives(
+         }
+         if (!vmsvga3d_dxvk_set_stream_frequency(
+                 s->dxvk, i, streams[i].frequency)) {
+-            fprintf(stderr,
+-                    "VMVGA-D3D9-DRAW stream-frequency-rejected stream=%u "
+-                    "frequency=0x%08x\n", i, streams[i].frequency);
++            static unsigned stream_freq_err_logged = 0;
++            if (stream_freq_err_logged < 20) {
++                fprintf(stderr,
++                        "VMVGA-D3D9-DRAW stream-frequency-rejected stream=%u "
++                        "frequency=0x%08x\n", i, streams[i].frequency);
++                stream_freq_err_logged++;
++            }
+             failure_stage = "set-stream-frequency";
+             goto out;
+         }

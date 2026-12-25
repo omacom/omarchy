@@ -1,0 +1,240 @@
+name: Build Windows VM GPU image
+
+# Builds and publishes ghcr.io/omacom/omarchy-windows-vm:<VERSION> (x86_64)
+# together with its complete GPL-2.0-or-later corresponding source image
+# (<VERSION>-source). Tags are immutable versioned releases controlled by
+# containers/windows-vm/VERSION; this workflow never pushes a rolling :latest.
+
+on:
+  push:
+    branches: [quattro]
+    paths:
+      - containers/windows-vm/**
+      - .github/workflows/windows-vm-image.yml
+  pull_request:
+    paths:
+      - containers/windows-vm/**
+      - .github/workflows/windows-vm-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: windows-vm-image-${{ github.event.pull_request.number || 'quattro' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check image version matches omarchy-windows-vm
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < containers/windows-vm/VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+-[0-9]+$ ]] || {
+            echo "::error::Invalid containers/windows-vm/VERSION: $version"
+            exit 1
+          }
+          if grep -Eq '^GPU_IMAGE=' bin/omarchy-windows-vm; then
+            image_ref=$(sed -n 's/^GPU_IMAGE="\([^"]*\)"$/\1/p' bin/omarchy-windows-vm | head -n1)
+            esc_version=${version//./\\.}
+            [[ $image_ref =~ ^ghcr\.io/omacom/omarchy-windows-vm:${esc_version}(@sha256:[0-9a-f]{64})?$ ]] || {
+              echo "::error::bin/omarchy-windows-vm GPU_IMAGE ($image_ref) does not match version $version"
+              exit 1
+            }
+          fi
+      - name: Build and smoke-test candidate image and source archive
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < containers/windows-vm/VERSION)
+          DOCKER_BUILDKIT=1 docker build \
+            --build-arg "IMAGE_VERSION=$version" \
+            --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
+            -t omarchy-windows-vm:candidate \
+            containers/windows-vm
+          DOCKER_BUILDKIT=1 docker build \
+            --target source-archive \
+            --build-arg "IMAGE_VERSION=$version" \
+            --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
+            -t omarchy-windows-vm:candidate-source \
+            containers/windows-vm
+
+  publish:
+    if: github.repository == 'omacom/omarchy' && github.ref == 'refs/heads/quattro' && github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY_IMAGE: ghcr.io/omacom/omarchy-windows-vm
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate release version and immutability
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+          DOCKER_CONFIG: ${{ runner.temp }}/windows-vm-registry-check
+        run: |
+          set -euo pipefail
+          version=$(tr -d '[:space:]' < containers/windows-vm/VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+-[0-9]+$ ]] || {
+            echo "::error::Invalid containers/windows-vm/VERSION: $version"
+            exit 1
+          }
+          if grep -Eq '^GPU_IMAGE=' bin/omarchy-windows-vm; then
+            image_ref=$(sed -n 's/^GPU_IMAGE="\([^"]*\)"$/\1/p' bin/omarchy-windows-vm | head -n1)
+            esc_version=${version//./\\.}
+            esc_registry=${REGISTRY_IMAGE//./\\.}
+            [[ $image_ref =~ ^${esc_registry}:${esc_version}(@sha256:[0-9a-f]{64})?$ ]] || {
+              echo "::error::bin/omarchy-windows-vm GPU_IMAGE ($image_ref) does not match version $version"
+              exit 1
+            }
+          fi
+
+          mkdir -p "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GH_ACTOR" --password-stdin
+
+          # Distinguish "manifest absent" from transient registry/auth errors so
+          # errors never fall through and overwrite an immutable release tag.
+          manifest_exists() {
+            local ref="$1" err
+            if docker manifest inspect "$ref" >/dev/null 2>"$DOCKER_CONFIG/inspect.err"; then
+              return 0
+            fi
+            err=$(<"$DOCKER_CONFIG/inspect.err")
+            if [[ ${err,,} == *"manifest unknown"* || ${err,,} == *"no such manifest"* || ${err,,} == *"name unknown"* || ${err,,} == *"not found"* ]]; then
+              return 1
+            fi
+            echo "::error::Could not check $ref: $err"
+            exit 1
+          }
+
+          bin_exists=0
+          src_exists=0
+          if manifest_exists "$REGISTRY_IMAGE:$version"; then bin_exists=1; fi
+          if manifest_exists "$REGISTRY_IMAGE:${version}-source"; then src_exists=1; fi
+
+          if ((bin_exists && src_exists)); then
+            # Allow workflow-only updates (e.g. Dependabot action bumps) to stay
+            # green on quattro when no build inputs under containers/windows-vm/
+            # changed since the published revision.
+            docker pull -q "$REGISTRY_IMAGE:${version}-source" >/dev/null
+            existing_rev=$(docker image inspect "$REGISTRY_IMAGE:${version}-source" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+            if [[ $GITHUB_EVENT_NAME != "workflow_dispatch" && -n $existing_rev ]] &&
+              git cat-file -e "${existing_rev}^{commit}" 2>/dev/null &&
+              git diff --quiet "$existing_rev" HEAD -- containers/windows-vm/; then
+              echo "::notice::Release $version already matches containers/windows-vm/ at $existing_rev; skipping rebuild."
+              echo "skip=1" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Tags $REGISTRY_IMAGE:$version and ${version}-source already exist; bump containers/windows-vm/VERSION to publish a new build."
+            exit 1
+          fi
+
+          # If a prior run published only one half of the pair, allow recovery
+          # only when the existing tag was built from this exact commit so the
+          # binary and GPL source tags can never diverge.
+          if ((bin_exists || src_exists)); then
+            existing_ref="$REGISTRY_IMAGE:${version}-source"
+            ((bin_exists)) && existing_ref="$REGISTRY_IMAGE:$version"
+            docker pull -q "$existing_ref" >/dev/null
+            existing_rev=$(docker image inspect "$existing_ref" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+            if [[ $existing_rev != "$GITHUB_SHA" ]]; then
+              echo "::error::Partial tag $existing_ref was built from revision ${existing_rev:-unknown}, not $GITHUB_SHA; bump containers/windows-vm/VERSION."
+              exit 1
+            fi
+          fi
+
+          echo "skip=0" >>"$GITHUB_OUTPUT"
+          echo "bin_exists=$bin_exists" >>"$GITHUB_OUTPUT"
+          echo "src_exists=$src_exists" >>"$GITHUB_OUTPUT"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+      - name: Build image and corresponding source archive
+        if: steps.meta.outputs.skip != '1'
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+          if [[ ${{ steps.meta.outputs.src_exists }} != "1" ]]; then
+            DOCKER_BUILDKIT=1 docker build \
+              --target source-archive \
+              --build-arg "IMAGE_VERSION=$version" \
+              --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
+              -t omarchy-windows-vm:candidate-source \
+              containers/windows-vm
+          fi
+          if [[ ${{ steps.meta.outputs.bin_exists }} != "1" ]]; then
+            DOCKER_BUILDKIT=1 docker build \
+              --build-arg "IMAGE_VERSION=$version" \
+              --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
+              -t omarchy-windows-vm:candidate \
+              containers/windows-vm
+          fi
+      - name: Publish source archive and image to GHCR
+        if: steps.meta.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+          DOCKER_CONFIG: ${{ runner.temp }}/windows-vm-registry-auth
+        run: |
+          set -euo pipefail
+          version="${{ steps.meta.outputs.version }}"
+          mkdir -p "$DOCKER_CONFIG"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GH_ACTOR" --password-stdin
+
+          # Always push the corresponding GPL source image before the binary
+          # image so a mid-publish failure can never leave a binary without source.
+          run_tag="$REGISTRY_IMAGE:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          run_source_tag="${run_tag}-source"
+          if [[ ${{ steps.meta.outputs.src_exists }} != "1" ]]; then
+            docker tag omarchy-windows-vm:candidate-source "$run_source_tag"
+            docker push "$run_source_tag"
+          fi
+          if [[ ${{ steps.meta.outputs.bin_exists }} != "1" ]]; then
+            docker tag omarchy-windows-vm:candidate "$run_tag"
+            docker push "$run_tag"
+          fi
+
+          # Fail closed until the GHCR package is publicly pullable so release
+          # tags are never published into a private package end users cannot pull.
+          anonymous_config=$(mktemp -d "$RUNNER_TEMP/windows-vm-anonymous.XXXXXX")
+          if { [[ ${{ steps.meta.outputs.src_exists }} != "1" ]] && ! DOCKER_CONFIG="$anonymous_config" docker manifest inspect "$run_source_tag" >/dev/null 2>&1; } ||
+            { [[ ${{ steps.meta.outputs.bin_exists }} != "1" ]] && ! DOCKER_CONFIG="$anonymous_config" docker manifest inspect "$run_tag" >/dev/null 2>&1; }; then
+            rm -rf "$anonymous_config"
+            echo "::error::Make the omacom/omarchy-windows-vm GHCR package public before publishing release tag $version."
+            exit 1
+          fi
+          rm -rf "$anonymous_config"
+
+          release_tag="$REGISTRY_IMAGE:$version"
+          release_source_tag="${release_tag}-source"
+          if [[ ${{ steps.meta.outputs.src_exists }} != "1" ]]; then
+            docker tag omarchy-windows-vm:candidate-source "$release_source_tag"
+            docker push "$release_source_tag"
+          fi
+          if [[ ${{ steps.meta.outputs.bin_exists }} != "1" ]]; then
+            docker tag omarchy-windows-vm:candidate "$release_tag"
+            docker push "$release_tag"
+          fi
+
+          source_digest=$(docker image inspect "$release_source_tag" --format '{{index .RepoDigests 0}}' 2>/dev/null || printf '%s' "$release_source_tag")
+          {
+            printf '### Windows VM GPU image\n\n'
+            printf -- '- Corresponding GPL source: `%s`\n' "$source_digest"
+            if [[ ${{ steps.meta.outputs.bin_exists }} != "1" ]]; then
+              digest=$(docker image inspect "$release_tag" --format '{{index .RepoDigests 0}}')
+              printf -- '- Image: `%s`\n' "$digest"
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"

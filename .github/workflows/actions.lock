@@ -18,6 +18,8 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/visual-evidence.yml': []
+    '.github/workflows/windows-vm-image.yml':
+        - 'actions/checkout@v7.0.1'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'

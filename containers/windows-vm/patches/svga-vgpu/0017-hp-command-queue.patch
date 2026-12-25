@@ -1,0 +1,297 @@
+vmvga: high-priority command queue (SVGA_CAP_HP_CMD_QUEUE, opt-in)
+
+VMware's 9.17 WDDM driver only runs as WDDM 2.0 on Windows 11 (build
+26300) when it reports the FlipOnVSyncMmIo flip cap; without it dxgkrnl
+refuses the adapter ("Driver reports WDDM version 2.0 or higher but does
+not support FlipOnVSyncMmIo cap", StartAdapter_AddAdapterFailed, Code 43).
+The miniport sets that cap only when its HP queue is on, i.e. the device
+advertises SVGA_CAP_HP_CMD_QUEUE and guestinfo svga.wddm.enableHPQueue is
+TRUE. The driver then submits on command-buffer context 1, which vmvga
+didn't have, so the boot hung.
+
+VMVGA_HP_QUEUE=1 advertises SVGA_CAP_HP_CMD_QUEUE (when command buffers
+are available) and adds SVGA_CB_CONTEXT_1: its own queue limit
+(SVGA_CB_MAX_QUEUED_PER_CONTEXT), serviced ahead of context 0, and valid
+in the device-context START_STOP_CONTEXT and PREEMPT commands. Within a
+context prepended buffers still go first and submission order is kept.
+Unset, the device behaves as before (context 1 is rejected).
+
+With VMVGA_HP_QUEUE=1, VMVGA_CAP2_EXTRA=0x10000 (0013) and guestinfo
+svga.wddm.enableHPQueue=TRUE (0012), Windows 11 runs the adapter as
+WDDM 2.0, DDI 11.3, feature level 11_0.
+
+diff --git a/hw/display/include/svga_reg.h b/hw/display/include/svga_reg.h
+index 183c324..d0537dd 100644
+--- a/hw/display/include/svga_reg.h
++++ b/hw/display/include/svga_reg.h
+@@ -426,7 +426,8 @@ struct SVGAGuestPtr {
+ typedef enum {
+    SVGA_CB_CONTEXT_DEVICE = 0x3f,
+    SVGA_CB_CONTEXT_0      = 0x0,
+-   SVGA_CB_CONTEXT_MAX    = 0x1,
++   SVGA_CB_CONTEXT_1      = 0x1, /* Supported with SVGA_CAP_HP_CMD_QUEUE */
++   SVGA_CB_CONTEXT_MAX    = 0x2,
+ } SVGACBContext;
+ 
+ 
+diff --git a/hw/display/vmware_vga.c b/hw/display/vmware_vga.c
+index eb8c3ee..2fda745 100644
+--- a/hw/display/vmware_vga.c
++++ b/hw/display/vmware_vga.c
+@@ -464,6 +464,7 @@ struct vmsvga_state_s {
+     struct vmsvga_command_buffer_work_s *cb_queue_tail;
+     struct vmsvga_command_buffer_work_s *cb_active_work;
+     uint32_t cb_queue_count;
++    uint32_t cb_queue_count_ctx[SVGA_CB_CONTEXT_MAX];
+     uint32_t cb_queue_depth_max;
+     uint64_t cb_queue_sequence;
+     uint64_t cb_queue_submitted;
+@@ -5317,6 +5318,37 @@ static SVGACBStatus vmsvga_command_buffer_process(
+     struct vmsvga_state_s *s, uint32_t dx_context, const void *commands,
+     uint32_t size, uint32_t *error_offset);
+ 
++/*
++ * High-priority command queue (SVGA_CAP_HP_CMD_QUEUE, command-buffer context 1).
++ * Opt-in with VMVGA_HP_QUEUE=1: context 1 is a second command-buffer queue that
++ * is serviced ahead of context 0, as in VMware's protocol (Linux vmwgfx uses it
++ * for high-priority submissions).  Off by default so guests see the same
++ * capabilities as before.
++ */
++static bool vmsvga_hp_queue_enabled(void)
++{
++    static int parsed;
++    static bool enabled;
++
++    if (!parsed) {
++        const char *env = getenv("VMVGA_HP_QUEUE");
++
++        parsed = 1;
++        enabled = env != NULL && env[0] != '\0' && strcmp(env, "0") != 0;
++        if (enabled) {
++            fprintf(stderr, "VMVGA: high-priority command queue (CB context 1) "
++                    "enabled\n");
++        }
++    }
++    return enabled;
++}
++
++static bool vmsvga_cb_context_valid(uint32_t context)
++{
++    return context == SVGA_CB_CONTEXT_0 ||
++           (context == SVGA_CB_CONTEXT_1 && vmsvga_hp_queue_enabled());
++}
++
+ #include "vmware_vga_gmr.c"
+ #include "vmware_vga_3d.c"
+ 
+@@ -8557,6 +8589,9 @@ static uint32_t vmsvga_get_capabilities(struct vmsvga_state_s *s)
+     } else {
+         caps &= ~SVGA_CAP_CAP2_REGISTER;
+     }
++    if ((caps & SVGA_CAP_COMMAND_BUFFERS) && vmsvga_hp_queue_enabled()) {
++        caps |= SVGA_CAP_HP_CMD_QUEUE;
++    }
+ 
+     return caps;
+ }
+@@ -11636,6 +11671,7 @@ static void vmsvga_init(DeviceState *dev, struct vmsvga_state_s *s,
+     s->cb_queue_head = NULL;
+     s->cb_queue_tail = NULL;
+     s->cb_queue_count = 0;
++    memset(s->cb_queue_count_ctx, 0, sizeof(s->cb_queue_count_ctx));
+     s->cb_queue_depth_max = 0;
+     s->cb_queue_sequence = 0;
+     s->cb_queue_submitted = 0;
+diff --git a/hw/display/vmware_vga_3d.c b/hw/display/vmware_vga_3d.c
+index bc0fbb2..e193bb7 100644
+--- a/hw/display/vmware_vga_3d.c
++++ b/hw/display/vmware_vga_3d.c
+@@ -11478,31 +11478,93 @@ static void vmsvga3d_command_buffer_work_free(
+     g_free(work);
+ }
+ 
++/* First queued work of @context in a list, and its predecessor. */
+ static struct vmsvga_command_buffer_work_s *
+-vmsvga3d_command_buffer_pop(struct vmsvga_state_s *s)
++vmsvga3d_command_buffer_find(struct vmsvga_command_buffer_work_s *head,
++                             uint32_t context,
++                             struct vmsvga_command_buffer_work_s **previous)
+ {
+-    struct vmsvga_command_buffer_work_s *work;
++    struct vmsvga_command_buffer_work_s *prev = NULL;
+ 
+-    if (s->cb_prepend_head != NULL) {
+-        work = s->cb_prepend_head;
+-        s->cb_prepend_head = work->next;
+-        if (s->cb_prepend_head == NULL) {
+-            s->cb_prepend_tail = NULL;
++    for (; head != NULL; prev = head, head = head->next) {
++        if (head->context == context) {
++            break;
+         }
+-    } else {
+-        work = s->cb_queue_head;
+-        if (work == NULL) {
+-            return NULL;
++    }
++    if (previous != NULL) {
++        *previous = prev;
++    }
++    return head;
++}
++
++/*
++ * Next command buffer to run: the high-priority context (SVGA_CB_CONTEXT_1)
++ * goes ahead of context 0; within a context, prepended buffers go first and
++ * the order of submission is kept.
++ */
++static struct vmsvga_command_buffer_work_s *
++vmsvga3d_command_buffer_peek(struct vmsvga_state_s *s,
++                             struct vmsvga_command_buffer_work_s ***head,
++                             struct vmsvga_command_buffer_work_s ***tail,
++                             struct vmsvga_command_buffer_work_s **previous)
++{
++    static const uint32_t order[] = { SVGA_CB_CONTEXT_1, SVGA_CB_CONTEXT_0 };
++    unsigned i;
++
++    for (i = 0; i < ARRAY_SIZE(order); i++) {
++        struct vmsvga_command_buffer_work_s *work;
++
++        if (s->cb_queue_count_ctx[order[i]] == 0) {
++            continue;
+         }
+-        s->cb_queue_head = work->next;
+-        if (s->cb_queue_head == NULL) {
+-            s->cb_queue_tail = NULL;
++        work = vmsvga3d_command_buffer_find(s->cb_prepend_head, order[i],
++                                            previous);
++        if (work != NULL) {
++            if (head != NULL) {
++                *head = &s->cb_prepend_head;
++                *tail = &s->cb_prepend_tail;
++            }
++            return work;
++        }
++        work = vmsvga3d_command_buffer_find(s->cb_queue_head, order[i],
++                                            previous);
++        if (work != NULL) {
++            if (head != NULL) {
++                *head = &s->cb_queue_head;
++                *tail = &s->cb_queue_tail;
++            }
++            return work;
+         }
+     }
++    return NULL;
++}
++
++static struct vmsvga_command_buffer_work_s *
++vmsvga3d_command_buffer_pop(struct vmsvga_state_s *s)
++{
++    struct vmsvga_command_buffer_work_s **head = NULL;
++    struct vmsvga_command_buffer_work_s **tail = NULL;
++    struct vmsvga_command_buffer_work_s *previous = NULL;
++    struct vmsvga_command_buffer_work_s *work;
++
++    work = vmsvga3d_command_buffer_peek(s, &head, &tail, &previous);
++    if (work == NULL) {
++        return NULL;
++    }
++    if (previous != NULL) {
++        previous->next = work->next;
++    } else {
++        *head = work->next;
++    }
++    if (*tail == work) {
++        *tail = previous;
++    }
+ 
+     work->next = NULL;
+     assert(s->cb_queue_count != 0);
++    assert(s->cb_queue_count_ctx[work->context] != 0);
+     s->cb_queue_count--;
++    s->cb_queue_count_ctx[work->context]--;
+     return work;
+ }
+ 
+@@ -11512,8 +11574,8 @@ static bool vmsvga3d_command_buffer_enqueue(
+ {
+     struct vmsvga_command_buffer_work_s *work;
+ 
+-    if (s == NULL || header == NULL || context >= SVGA_CB_CONTEXT_MAX ||
+-        s->cb_queue_count >= SVGA_CB_MAX_QUEUED_PER_CONTEXT) {
++    if (s == NULL || header == NULL || !vmsvga_cb_context_valid(context) ||
++        s->cb_queue_count_ctx[context] >= SVGA_CB_MAX_QUEUED_PER_CONTEXT) {
+         return false;
+     }
+ 
+@@ -11546,6 +11608,7 @@ static bool vmsvga3d_command_buffer_enqueue(
+     }
+ 
+     s->cb_queue_count++;
++    s->cb_queue_count_ctx[context]++;
+     s->cb_queue_depth_max = MAX(s->cb_queue_depth_max, s->cb_queue_count);
+     s->cb_queue_submitted++;
+     s->cb_queue_bytes += header->length - header->offset;
+@@ -11590,6 +11653,7 @@ static uint32_t vmsvga3d_command_buffer_preempt_list(
+             }
+             assert(s->cb_queue_count != 0);
+             s->cb_queue_count--;
++            s->cb_queue_count_ctx[work->context]--;
+             vmsvga3d_command_buffer_write_status(
+                 s, work->header_gpa, SVGA_CB_STATUS_PREEMPTED, 0);
+             VMVGA_TRACE_LOCAL(
+@@ -11615,7 +11679,7 @@ static uint32_t vmsvga3d_command_buffer_preempt_context(
+ {
+     uint32_t preempted = 0;
+ 
+-    if (s == NULL || context >= SVGA_CB_CONTEXT_MAX) {
++    if (s == NULL || !vmsvga_cb_context_valid(context)) {
+         return 0;
+     }
+ 
+@@ -11670,7 +11734,7 @@ static SVGACBStatus vmsvga3d_device_command_buffer_process(
+               command.context =
+                   (SVGACBContext)le32_to_cpu((uint32_t)command.context);
+               offset += sizeof(command);
+-              if (command.context >= SVGA_CB_CONTEXT_MAX) {
++              if (!vmsvga_cb_context_valid(command.context)) {
+                   *error_offset = command_offset;
+                   return SVGA_CB_STATUS_COMMAND_ERROR;
+               }
+@@ -11700,7 +11764,7 @@ static SVGACBStatus vmsvga3d_device_command_buffer_process(
+                   (SVGACBContext)le32_to_cpu((uint32_t)command.context);
+               command.ignoreIDZero = le32_to_cpu(command.ignoreIDZero);
+               offset += sizeof(command);
+-              if (command.context >= SVGA_CB_CONTEXT_MAX) {
++              if (!vmsvga_cb_context_valid(command.context)) {
+                   *error_offset = command_offset;
+                   return SVGA_CB_STATUS_COMMAND_ERROR;
+               }
+@@ -11932,8 +11996,7 @@ static void vmsvga3d_command_buffer_bh(void *opaque)
+         uint32_t work_bytes;
+ 
+         if (work == NULL) {
+-            work = s->cb_prepend_head != NULL ?
+-                       s->cb_prepend_head : s->cb_queue_head;
++            work = vmsvga3d_command_buffer_peek(s, NULL, NULL, NULL);
+             if (work == NULL) {
+                 break;
+             }
+@@ -12219,12 +12282,13 @@ static void vmsvga3d_command_buffer_submit(struct vmsvga_state_s *s,
+     /* The protocol requires queue exhaustion to be reported synchronously and
+      * without an IRQ.  Device-context commands are synchronous and do not
+      * consume a normal rendering queue slot. */
+-    if (context < SVGA_CB_CONTEXT_MAX &&
+-        s->cb_queue_count >= SVGA_CB_MAX_QUEUED_PER_CONTEXT) {
++    if (vmsvga_cb_context_valid(context) &&
++        s->cb_queue_count_ctx[context] >= SVGA_CB_MAX_QUEUED_PER_CONTEXT) {
+         status = SVGA_CB_STATUS_QUEUE_FULL;
+         goto out;
+     }
+-    if (context != SVGA_CB_CONTEXT_DEVICE && context >= SVGA_CB_CONTEXT_MAX) {
++    if (context != SVGA_CB_CONTEXT_DEVICE &&
++        !vmsvga_cb_context_valid(context)) {
+         status = SVGA_CB_STATUS_QUEUE_FULL;
+         goto out;
+     }
