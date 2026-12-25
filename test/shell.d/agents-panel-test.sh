@@ -850,6 +850,20 @@ for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['
 }
 assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default desktop apps only appear once installed')
 
+// The terminal button names the harness it starts, which for Gemini is the
+// Antigravity CLI (agy), not the subscription name the section carries.
+const launchLabels = new Function('lineName', [
+  fn('lineName'),
+  fn('launchLabel'),
+  'return { lineName, launchLabel }'
+].join('\n'))(p => p.providerName)
+assertEqual(launchLabels.launchLabel({ providerId: 'agy', providerName: 'Gemini' }), 'Antigravity CLI',
+  "Gemini's terminal button says it opens the Antigravity CLI")
+assertEqual(launchLabels.launchLabel({ providerId: 'claude', providerName: 'Claude', account: { id: 'work', label: 'Work' } }), 'Claude Work',
+  'a subscription whose name matches its harness keeps its account label')
+assertEqual(launchLabels.launchLabel({ providerId: 'opencode', providerName: 'OpenCode' }), 'OpenCode',
+  "OpenCode's launch button keeps its own name")
+
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
