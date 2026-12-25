@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Commons as Commons
 import Quickshell
@@ -332,7 +333,8 @@ QtObject {
     return (override && override.length > 0) ? override : fontFamily
   }
 
-  readonly property QtObject font: QtObject {
+  readonly property FontTokens font: FontTokens {}
+  component FontTokens: QtObject {
     readonly property string family: root.fontFamily
     readonly property string resolvedFamily: root.resolvedFontFamily
     readonly property string menuFamily: root.menuFontFamily
