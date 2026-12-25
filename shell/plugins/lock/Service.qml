@@ -20,6 +20,9 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   property bool lockRequested: false
+  // Gates the hidden Variants preload so unlock can release its decoded
+  // frame; see finishUnlock(). Re-armed in beginLock().
+  property bool preloadEnabled: true
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
@@ -254,6 +257,8 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    // Re-arm the hidden wallpaper preload for the coming lock.
+    root.preloadEnabled = true
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -268,6 +273,13 @@ Item {
 
   function finishUnlock() {
     if (!root.currentlyLocked()) return
+
+    // Release the hidden wallpaper preload's decoded frame. Without this,
+    // Image { cache: true } retains full-size decodes across lock/unlock
+    // cycles: measured at 14.7 GB of quickshell RSS on a dual-output 5K
+    // setup after prolonged use. Driven through the binding (not an
+    // imperative source assignment) so the preload re-arms on the next lock.
+    root.preloadEnabled = false
 
     lockRequested = false
     pendingSessionLock = false
@@ -807,7 +819,7 @@ Item {
       // already owns this still (or is probing its native dimensions at startup).
       readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
       visible: false
-      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
+      source: (!root.preloadEnabled || desktopOwnsOutput) ? "" : root.lockWallpaperUrl
       sourceSize.width: modelData.width
       sourceSize.height: modelData.height
       fillMode: Image.PreserveAspectCrop
