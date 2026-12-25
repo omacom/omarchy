@@ -105,6 +105,91 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
+test_curated_package_routes() (
+  if (( EUID == 0 )); then
+    skip "curated package authorization requires an unprivileged caller"
+    return
+  fi
+
+  test_tmp="$test_tmp/curated"
+  mkdir -p "$test_tmp/bin"
+
+  # Keep the copied helper away from the system policy and package manager.
+  command="$test_tmp/omarchy-pkg-add-curated"
+  sed -e 's|^list=.*|list=$CURATED_LIST|' \
+    -e 's|-x $packaged|-x $CURATED_HELPER|' \
+    -e 's|/usr/bin/pacman|"$TEST_TMP/bin/pacman"|g' \
+    "$ROOT/bin/omarchy-pkg-add-curated" >"$command"
+  printf '#!/bin/bash\nexit 99\n' >"$test_tmp/bin/pacman"
+  chmod +x "$command"
+
+  for tool in sudo pkexec; do
+    printf '#!/bin/bash\necho "%s $*" >>"$TEST_TMP/log"\n[[ ! -e $TEST_TMP/refused ]] || exit 1\ntouch "$TEST_TMP/installed"\n' "$tool" >"$test_tmp/bin/$tool"
+  done
+  printf '#!/bin/bash\n[[ -e $TEST_TMP/installed ]]\n' >"$test_tmp/bin/omarchy-pkg-present"
+  # pkcheck answers 2 when the session would have to authenticate.
+  printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
+  chmod +x "$test_tmp/bin"/*
+
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export CURATED_LIST="$ROOT/default/omarchy/curated.packages" CURATED_HELPER="$command"
+
+  in_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    script -qec 'exec "$CURATED_HELPER" claude-code' /dev/null </dev/null >/dev/null
+  }
+
+  without_terminal() {
+    rm -f "$test_tmp"/{log,installed}
+    "$command" claude-code </dev/null
+  }
+
+  in_terminal || fail "a curated app installs in a terminal that has to authenticate"
+  [[ $(<"$test_tmp/log") == "sudo /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "a terminal that has to authenticate, as over SSH, gets sudo" "$(<"$test_tmp/log")"
+  grep -Fq "<action id=\"$(<"$test_tmp/action")\">" "$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy" ||
+    fail "polkit is asked about the action the policy defines" "$(<"$test_tmp/action")"
+  pass "a terminal that has to authenticate, as over SSH, gets sudo"
+
+  touch "$test_tmp/refused"
+  if in_terminal; then
+    fail "a refused sudo fails the install"
+  fi
+  rm "$test_tmp/refused"
+  pass "a refused sudo fails the install"
+
+  without_terminal || fail "a curated app installs without a terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "without a terminal pkexec asks in its dialog" "$(<"$test_tmp/log")"
+  pass "without a terminal pkexec asks in its dialog"
+
+  touch "$test_tmp/local"
+  in_terminal || fail "a curated app installs in the machine's own terminal"
+  [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
+    fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
+  pass "the machine's own terminal installs through pkexec, without a password"
+
+  rm -f "$test_tmp"/{log,installed}
+  "$command" steam nmap </dev/null
+  [[ $(<"$test_tmp/log") == "pkexec "*"/pacman -S --noconfirm --needed -- steam nmap" ]] ||
+    fail "a package off the list takes the password for the lot" "$(<"$test_tmp/log")"
+  pass "a package off the list takes the password for the lot"
+
+  # What the privileged half accepts, with the root check answered for it.
+  sed -e 's/EUID == 0/1/' "$command" >"$command-root"
+  printf '#!/bin/bash\necho "pacman $*"\n' >"$test_tmp/bin/pacman"
+  as_root() { bash "$command-root" "$@" 2>/dev/null; }
+  [[ $(as_root steam steam-devices) == "pacman -S --noconfirm --needed -- steam steam-devices" ]] ||
+    fail "the privileged half installs what the list names"
+  for refused in "steam nmap" "#" "Installed" "" "nmap" "steam --root=/tmp" "steam -y"; do
+    # shellcheck disable=SC2086
+    ! as_root $refused >/dev/null || fail "the privileged half refuses what the list does not name" "$refused"
+  done
+  pass "the privileged half installs only what the list names"
+)
+
+test_curated_package_routes
+
 # Failed pacman transactions must leave the queue intact instead of truncating it.
 cat >"$add_bin/pacman" <<'EOF'
 #!/bin/bash
@@ -212,6 +297,7 @@ hw_qcom=$(list_hw_executed "$hw_qcom_bin")
 hw_enum=$(list_hw_enumerated "$hw_x86_bin")
 
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_x86" || fail "x86 execution must skip the Surface Pro 12in leaf"
 ! grep -qx 'hardware/qualcomm/hibernation.sh' <<<"$hw_x86" || fail "x86 execution must skip Qualcomm hibernation leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_x86" || fail "x86 execution must skip GB10 leaves"
 ! grep -qx 'hardware/n1x.sh' <<<"$hw_x86" || fail "x86 execution must skip N1x leaf"
@@ -220,6 +306,8 @@ grep -qx 'hardware/amd/rocm.sh' <<<"$hw_x86" || fail "x86 execution must keep AM
 grep -qx 'hardware/fix-fkeys.sh' <<<"$hw_x86" || fail "x86 execution must keep fix-fkeys.sh"
 grep -qx 'hardware/apple/fix-brcmfmac-supplicant.sh' <<<"$hw_x86" || fail "x86 execution must keep Intel Apple Broadcom leaf"
 grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_enum" || fail "image enumeration on x86 must include ARM leaves"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_enum" || fail "image enumeration must include the Surface Pro 12in leaf"
+grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_qcom" || fail "Qualcomm execution must keep the Surface Pro 12in leaf"
 
 grep -qx 'hardware/n1x.sh' <<<"$hw_n1x" || fail "N1x execution must keep N1x leaf"
 grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execution must keep Dell XPS haptic touchpad leaf"
@@ -227,6 +315,7 @@ grep -qx 'hardware/dell-xps-touchpad-haptics.sh' <<<"$hw_n1x" || fail "N1x execu
 ! grep -qx 'hardware/intel/lpmd.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel leaves"
 ! grep -qx 'hardware/apple/fix-t2.sh' <<<"$hw_n1x" || fail "N1x execution must skip Intel Apple leaves"
 ! grep -qx 'hardware/qualcomm/firmware.sh' <<<"$hw_n1x" || fail "N1x execution must skip Qualcomm leaves"
+! grep -qx 'hardware/microsoft/surface-pro-12.sh' <<<"$hw_n1x" || fail "N1x execution must skip the Surface Pro 12in leaf"
 ! grep -qx 'hardware/gb10/sleep.sh' <<<"$hw_n1x" || fail "N1x execution must skip GB10 leaves"
 ! grep -qx 'hardware/raspberrypi/raspberry-pi-4.sh' <<<"$hw_n1x" || fail "N1x execution must skip Raspberry Pi leaves"
 

@@ -1,100 +1,119 @@
 # Sigurnost
 
-Omarchy sigurnost shvaća iznimno ozbiljno. Ovo je zamišljeno kao operativni sustav koji možete koristiti za _Stvarni posao_ u _Stvarnom svijetu_, gdje gubitak prijenosnog računala ne može dovesti do sigurnosne uzbune. Izravno iz kutije, bez ičega što morate postaviti:
+Omarchy iznimno ozbiljno shvaća sigurnost. Ovo je zamišljeno kao operativni sustav koji možete koristiti za _stvaran posao_ u _stvarnom svijetu_, gdje gubitak prijenosnog računala ne može dovesti do sigurnosne krize. Odmah po instalaciji, bez ikakvog postavljanja s vaše strane:
 
-- **Trenutačni Omarchy ISO šifrira vaš sustav i datoteke.** Koristi LUKS, standardnu Linux enkripciju diska. Lozinka vašeg diska štiti vaše datoteke ako se računalo izgubi ili bude ukradeno. Starije instalacije možda su postavljene bez šifriranja.
+- **Trenutačni Omarchy ISO šifrira vaš sustav i datoteke.** Koristi LUKS, standardnu Linux enkripciju diska. Vaša lozinka za disk štiti vaše datoteke ako izgubite računalo ili vam ga ukradu. Starije instalacije možda su postavljene bez šifriranja.
 - **Vatrozid je uključen.** Sav dolazni promet je blokiran osim onog malog dijela koji kućna mreža treba. Pogledajte [vatrozid](#the-firewall).
-- **Sigurnosne ispravke stižu brzo.** Arch, distribucija na kojoj je Omarchy izgrađen, distribucija je s kontinuiranim izdavanjem, pa je ispravak za bilo koju ranjivost dostupan čim je zapakiran. Pokrenite `omarchy update` i imate ga.
+- **Sigurnosne ispravke stižu brzo.** Arch, distribucija na kojoj je Omarchy izgrađen, rolling je distribucija, pa je ispravak za bilo koju ranjivost dostupan čim je zapakiran. Pokrenite `omarchy update` i imate ga.
 - **Vaš softver dolazi s kratkog popisa izvora.** Pogledajte [odakle dolazi vaš softver](#where-your-software-comes-from).
 
 Ostatak ovog poglavlja odnosi se na ono što možete promijeniti: vaše lozinke, kada ih računalo traži, kako predati računalo drugome i Secure Boot. Za prijavu otiskom prsta i FIDO2 pogledajte [hardversku autentifikaciju](38-hardware-authentication.md).
 
-## Mijenjanje lozinki
+## Promjena vaših lozinki
 
-Šifrirana instalacija ima dvije lozinke: jedna otključava disk pri pokretanju, a druga služi za prijavu i `sudo`. Postavljanje ih čini istima, a _Update > Password_ u Omarchy izborniku (`Super + Space`) mijenja ih obje zajedno, pa ostaju iste. Traži trenutačnu lozinku diska, zatim novu, mijenja lozinku diska, a zatim vašu lozinku za prijavu postavlja da joj odgovara.
+Šifrirana instalacija ima dvije lozinke: jedna otključava disk pri pokretanju, a druga je za prijavu i `sudo`. Postavljanje ih čini istima, a _Ažuriranje > Lozinka_ u Omarchy izborniku (`Super + Space`) mijenja obje zajedno, pa ostaju iste. Traži trenutačnu lozinku diska, zatim novu, mijenja onu diska, a zatim vašu lozinku za prijavu postavlja da joj odgovara.
 
 - Na računalu bez šifriranja diska mijenja samo vašu lozinku za prijavu.
-- Ako se promjena prekine, ponovno pokrenite _Update > Password_. Traži lozinku koja sada otključava disk, dovršava promjenu i vašu lozinku za prijavu postavlja na nju.
+- Ako se promjena prekine, ponovno pokrenite _Ažuriranje > Lozinka_. Traži lozinku koja sada otključava disk, dovršava promjenu i na nju postavlja vašu lozinku za prijavu.
 - Za promjenu lozinke drugog šifriranog diska pokrenite `omarchy drive password` u terminalu.
 
 ## sudo bez lozinke
 
-Ponekad želite da vas `sudo` prestane pitati, najčešće kada AI agent za vas obavlja dugotrajan sustavski posao. _Setup > Security > Passwordless Sudo_ pita koliko dugo dopustiti pristup: **15 minuta**, **1 sat**, **1 dan** ili **Trajno**. Crvena ikona upozorenja pojavljuje se uz ostale pokazatelje u gornjoj traci dok je pristup aktivan. Kliknite je ili ponovno pokrenite naredbu da biste isključili pristup. Možete proslijediti i vlastiti broj minuta (od 1 do 1440) s `omarchy sudo passwordless 30` ili upotrijebiti `omarchy sudo passwordless permanent`.
+Ponekad želite da `sudo` prestane tražiti lozinku, najčešće kad AI agent za vas obavlja dugotrajan sustavni posao. _Postavljanje > Sigurnost > sudo bez lozinke_ to uključuje i ostaje uključeno, i nakon ponovnog pokretanja, dok ga ne isključite. Crvena ikona upozorenja cijelo vrijeme stoji uz ostale pokazatelje u gornjoj traci. Kliknite je ili ponovno pokrenite naredbu da biste isključili sudo bez lozinke. Iz terminala je to `omarchy security passwordless sudo`.
 
-Vremenski ograničen pristup automatski istječe, uključujući odmah nakon nastavka iz obustave koja je prešla rok. Ponovno pokretanje računala završava ga ranije. Trajni pristup preživljava ponovna pokretanja i ostaje omogućen dok ga ne onemogućite.
+Ako naredba prijavi pogrešku autorizacije ili čišćenja, riješite je prije ponovnog pokušaja: pogreška ne znači da je sudo bez lozinke isključen.
 
-Omarchy ažuriranje može vremenski ograničen pristup završiti ranije. A ako naredba prijavi pogrešku autorizacije ili čišćenja, riješite je prije ponovnog pokušaja: pogreška ne znači da je pristup bez lozinke isključen.
+Budite u ovome jasni sami sa sobom: dok je uključeno, sve što radi kao vaš korisnik može učiniti bilo što kao root, a da ga se ne pita. To je cijela poanta, a to je i cijeli rizik.
 
-Budite potpuno svjesni ovoga: dok je uključeno, sve što se izvodi kao vaš korisnik može kao root učiniti bilo što, a da ga se ne pita. To je cijela poanta, a to je i cijeli rizik.
+## Zaključavanje diska
+
+Na računalu sa sigurnosnim čipom TPM 2.0, _Postavljanje > Sigurnost > Zaključavanje diska_ veže vaš šifrirani disk za ovo računalo. I dalje pri pokretanju upisujete istu lozinku diska, ali ona radi samo zajedno s čipom, pa netko tko izvadi disk ili ga kopira ne može ga otvoriti samo lozinkom. Nova instalacija to obično sama uključuje kad računalo to podržava, ali ostavlja isključeno na šifriranom disku koji ste sami pripremili.
+
+Uključivanje vam daje ključ za oporavak, osim ako ga disk već ima. Spremite ga u svoj upravitelj lozinki: otvara disk ako se čip ikada resetira ili zamijeni. Ponovno odaberite Zaključavanje diska da biste ga isključili, što biste trebali učiniti prije premještanja diska na drugo računalo ili zamjene matične ploče. U terminalu `omarchy security tpm` radi isto.
 
 ## Prijava bez lozinke
 
-Neka računala moraju se pokrenuti bez ikoga tko bi upisao lozinku diska: udaljeno računalo, kućni poslužitelj ili ono koje ste predali agentu. _Setup > Security > Passwordless Login_ stavlja ključ koji otključava disk u sliku za pokretanje, pa se računalo pokreće izravno na vašu radnu površinu, za **Sljedeće pokretanje**, **Sljedeća 3 pokretanja** ili **Uvijek**. Buđenje iz spavanja također vas prestaje pitati za lozinku. Ponovno ga pokrenite da biste ga isključili, što uklanja ključ s diska.
+Neka se računala moraju pokrenuti bez ikoga tko bi upisao lozinku diska: udaljeno računalo, kućni poslužitelj ili ono koje ste predali agentu. _Postavljanje > Sigurnost > Prijava bez lozinke_ stavlja ključ koji otključava disk u sliku za pokretanje, pa se računalo pokreće izravno na vašu radnu površinu. Buđenje iz mirovanja također prestaje tražiti vašu lozinku. Ostaje uključeno, s crvenom ikonom upozorenja u gornjoj traci, dok ne kliknete tu ikonu ili ga ponovno ne pokrenete da biste ga isključili, što uklanja ključ s diska.
 
-Dok je uključeno, šifriranje više ne štiti računalo od nekoga tko ga uzme: ključ putuje s njim. Uključite ga samo onoliko koliko vam je potrebno. (Za instalacije takvih računala bez ruku pogledajte [instalacije bez nadzora](06-unattended-installs.md).)
+Dok je uključeno, šifriranje više ne štiti računalo od nekoga tko ga uzme: ključ putuje s njim. Uključite ga samo onoliko dugo koliko vam treba. (Za instalacije takvih računala bez nadzora pogledajte [instalacije bez nadzora](06-unattended-installs.md).)
+
+## SSH ključevi
+
+Svako računalo s TPM-om, sigurnosnim čipom ugrađenim u većinu prijenosnih računala od 2016., može imati vlastiti SSH ključ, vezan za taj čip. Ništa tajno nikada se ne kopira između vaših računala, a gubitak prijenosnog računala znači uklanjanje jednog ključa. Pokrenite `omarchy security ssh key` da biste vidjeli javni ključ ovog računala. Prvi put ga stvara.
+
+Ključ radi bez zaporke ili upita, a njegova je datoteka beskorisna na bilo kojem drugom računalu, pa se ne može kopirati i koristiti drugdje. Program koji radi kao vi na ovom računalu i dalje ga može koristiti dok radi. TPM ključevi su ECDSA, a ne Ed25519, što i GitHub i OpenSSH prihvaćaju.
+
+Računalo bez TPM-a, kao što je Apple Silicon Mac, ne dobiva ključ od Omarchyja. Donesite vlastiti, sa zaporkom.
+
+Da biste ključ koristili između svojih računala, prijavite se s `gh auth login` kako bi se u SSH izborniku prikazali Publish i Revoke.
+
+1. Odaberite _Postavljanje > Sigurnost > SSH > Objavi ključ na GitHub_ na svakom računalu ili pokrenite `omarchy security ssh publish`. Stvara ključ ako ga još nema, kopira ga i otvara GitHubovu stranicu za njegovo dodavanje. Naslovite ga imenom računala kako biste ih mogli razlikovati. To vam također omogućuje `git push` preko SSH-a.
+2. Na računalu na koje se želite prijaviti odaberite _Postavljanje > Sigurnost > SSH > Dopusti prijave_ i odaberite dohvaćanje vaših ključeva s GitHuba.
+3. Kad dodate ili umirovite računalo, odaberite _Postavljanje > Sigurnost > SSH > Sinkroniziraj ključeve s GitHuba_ (ili pokrenite `omarchy security ssh sync`) na onima na koja se prijavljujete. Dodaje ključeve objavljene u međuvremenu i uklanja one koje ste izbrisali s GitHuba. Ključevi koje ste dodali ručno ostaju netaknuti. Svaki račun vezan je za svoj GitHub ID računa, pa ako netko drugi ikada preuzme vaše korisničko ime, sinkronizacija odbija radije nego da pusti njihove ključeve. Nakon preimenovanja vlastitog računa sinkronizirajte novo ime.
+
+Za umirovljenje računala ili odsijecanje onoga koje ste izgubili odaberite _Postavljanje > Sigurnost > SSH > Opozovi ključ na GitHubu_ (ili pokrenite `omarchy security ssh revoke`). Otvara GitHubovu stranicu vaših ključeva i prikazuje otisak ovog računala kako biste mogli izbrisati pravi, a zatim sinkronizirajte kao u koraku 3. Ako izbrišete posljednji ključ na svom GitHub računu, sinkronizacija odbija radije nego da vas zaključa, pa ručno uklonite njegovu `github:` liniju iz `~/.ssh/authorized_keys`.
+
+Ako svaki ključ na sinkroniziranom računu već ima lokalna SSH ograničenja, sinkronizacija bilježi njegov GitHub ID računa u komentaru `# omarchy-ssh-sync` u `~/.ssh/authorized_keys`. Uklonite taj komentar da biste zaustavili sinkronizaciju, a zadržali svoje ograničene ključeve.
+
+GitHub uklanja ključeve koji s njim nisu korišteni godinu dana. Računalo koje se samo ikada prijavljuje na vaša druga računala otpasti će na taj način, a sljedeća sinkronizacija uklanja mu pristup.
 
 ## SSH agent
 
-Ako vaša SSH ključ ima pristupnu frazu, traži se od vas svaki put kada radite `ssh` ili `git push`. SSH agent drži otključani ključ za vas, pa pristupnu frazu upisujete jednom. Omarchy ga ne pokreće izravno iz kutije, ali ga je moguće uključiti u jednom koraku:
+Na računalu s TPM-om Omarchy odmah po instalaciji pokreće SSH agenta: TPM agenta, koji drži ključ ovog računala. Ostali ključevi koje dodate s `ssh-add` idu na OpenSSH-ov vlastiti agent iza njega, pa jedan agent poslužuje oba, a zaporku ključa upisujete jednom po prijavi.
 
-1. Odaberite _Setup > Security > SSH Agent_ u Omarchy izborniku.
-2. Odjavite se i ponovno prijavite, pa svaka aplikacija zna za njega.
+Ako ste prije postavili stariji gcr agent, Omarchy ga je ostavio na miru. Odaberite _Postavljanje > Sigurnost > SSH > Prebaci na TPM_ da biste se prebacili, a zatim se odjavite i ponovno prijavite. Stvara ključ ovog računala, a ako `~/.ssh/config` šalje ssh na gcr, usmjerava tu liniju na TPM agenta i čuva staru datoteku kao `~/.ssh/config.bak`. Pokrenite `ssh-add path/to/private-key` nakon svake prijave da biste otključali ključ koji je gcr otključavao iz vašeg privjeska ključeva.
 
-Prvi put kada upotrijebite ključ s pristupnom frazom, dijaloški okvir traži je od vas, s mogućnošću da je zapamti u vašem prstenu ključeva pa vas se više ne pita.
-
-Da biste ga isključili, odaberite _Remove > Services > SSH Agent_ i odjavite se pa se ponovno prijavite.
-
-Ako za svoje SSH ključeve koristite 1Password, ovo vam ne treba. 1Password ima vlastitog agenta.
+Ako koristite 1Password za SSH, njegova linija `IdentityAgent` u `~/.ssh/config` šalje ssh mimo ključa ovog računala, a `omarchy security ssh key` to i kaže. Uklonite tu liniju da biste koristili TPM ključ ili zadržite oba: `~/.config/systemd/user/ssh-tpm-agent.service.d/10-omarchy.conf` pokazuje kako dopustiti TPM agentu da dosegne i ključeve 1Passworda.
 
 ## Vatrozid
 
-Vatrozid je prema zadanim postavkama uključen i blokira sav dolazni promet, uz nekoliko iznimki:
+Vatrozid je uključen prema zadanim postavkama i blokira sav dolazni promet, uz nekoliko iznimki:
 
-| Dopušteno ulazno | Zašto |
+| Dopušteno unutra | Zašto |
 | --- | --- |
-| Port 53317 | [LocalSend](https://localsend.org/) dijeljenje datoteka |
+| Port 53317 | Dijeljenje datoteka [LocalSend](https://localsend.org/) |
 | Multicast DNS (port 5353) | Omogućuje pisačima i drugim uređajima na vašoj mreži da se međusobno pronađu. Tamo također objavljuje ime vašeg računala. |
-| Ping, DHCP i UPnP otkrivanje | Standardne UFW dozvole, uključujući dobivanje adrese od vašeg usmjerivača |
-| DNS upiti iz Docker spremnika | Prihvaćaju se samo na adresi Docker mosta (172.17.0.1), vlastitom razrješivaču računala, iz privatnih raspona adresa koje Docker daje svojim spremnicima |
+| Ping, DHCP i UPnP otkrivanje | Standardne UFW-ove dozvole, uključujući dobivanje adrese od vašeg usmjerivača |
+| DNS upiti iz Docker spremnika | Prihvaćaju se samo na adresi Docker mosta (172.17.0.1), vlastitom razrješitelju računala, iz privatnih raspona adresa koje Docker daje svojim spremnicima |
 
-Još dvije stvari su zaključane za koje biste mogli očekivati da budu otvorene:
+Još dvije stvari zaključane su, a možda biste očekivali da su otvorene:
 
-- **SSH je isključen** dok ga ne uključite putem _Setup > Security > SSHD_, što autorizira vaš SSH ključ, isključuje prijave lozinkom i tek zatim otvara port 22 (s ograničenjem brzine protiv grubog nasilja).
-- **Docker ne može slučajno otvoriti portove svijetu.** Omarchy koristi postavku [ufw-docker](https://github.com/chaifeng/ufw-docker) kako bi spriječio izlaganje vaših spremnika.
+- **SSH je isključen** dok ga ne uključite putem _Postavljanje > Sigurnost > SSH > Dopusti prijave_, što autorizira vaš SSH ključ, isključuje prijave lozinkom i tek tada otvara port 22 (s ograničenjem brzine protiv brute force napada). _Zaustavi prijave_ u istom izborniku ponovno ga isključuje.
+- **Docker ne može slučajno otvoriti portove svijetu.** Omarchy koristi postavku [ufw-docker](https://github.com/chaifeng/ufw-docker) kako vaši spremnici ne bi bili izloženi.
 
 ## Odakle dolazi vaš softver
 
-Prema zadanim postavkama, Omarchy se oslanja samo na pakete iz Archovih vlastitih repozitorija core/extra/multilib (Arch Linux ARM na ARM računalima) i svog vlastitog Omarchy Package Repository. Softver možete instalirati iz AUR, ali osnovna instalacija to ne čini. Samo nekoliko neobaveznih instalacija, poput preglednika trećih strana, povlači iz AUR.
+Prema zadanim postavkama Omarchy se oslanja samo na pakete iz Archovih vlastitih repozitorija core/extra/multilib (na ARM računalima onih od Arch Linux ARM-a) i vlastitog Omarchy repozitorija paketa. Softver možete instalirati iz AUR-a, ali osnovna instalacija to ne čini. Samo nekoliko opcionalnih instalacija, poput preglednika trećih strana, povlači iz AUR-a.
 
-Omarchyjeva distribucijska infrastruktura (ISO-i, Omarchy paketi, Arch zrcalo) hostirana je na Cloudflare CDN-u, iza njegove DDoS zaštite, što je drži dostupnom. Sve je potpisano, pogledajte [ključeve za potpisivanje](#signing-keys).
+Omarchyjeva distribucijska infrastruktura (ISO-i, Omarchy paketi, Arch zrcalo) hostana je na Cloudflareovom CDN-u, iza njegove DDoS zaštite, što je drži dostupnom. Sve je potpisano, pogledajte [ključeve za potpisivanje](#signing-keys).
 
 ## Predaja računala koje ste već koristili
 
-Ako svoje računalo predajete nekome drugome, ne morate ga ponovno instalirati. Pokrenite _Remove > Factory Reset_ u Omarchy izborniku, upišite `reset` za potvrdu, unesite lozinku za šifriranje diska ako se traži i ponovno pokrenite računalo.
+Ako svoje računalo predajete nekome drugome, ne morate ga ponovno instalirati. Pokrenite _Ukloni > Tvornički reset_ u Omarchy izborniku, upišite `reset` za potvrdu, unesite lozinku za šifriranje diska ako se traži i ponovno pokrenite.
 
-To briše svaki korisnički račun i sve u `/home`, odbacuje sve pakete i promjene sustava koje ste napravili od instalacije i briše identitet računala: mrežne veze, host ključeve i sve. Ono što se ponovno pojavi je čarobnjak za postavljanje s prvog pokretanja, spreman da njegov novi vlasnik unese vlastito ime i lozinku, koja također otključava disk ako je šifriran.
+To briše svaki korisnički račun i sve u `/home`, odbacuje sve pakete i promjene sustava koje ste napravili od instalacije i briše identitet računala: mrežne veze, host ključeve i sve. Ono što se ponovno pokrene čarobnjak je za postavljanje s prvog pokretanja, spreman da novi vlasnik unese vlastito ime i lozinku, koja također otključava disk ako je šifriran.
 
-Tri stvari koje prvo trebate znati:
+Tri stvari koje treba znati unaprijed:
 
-- Djeluje tako da vraća osnovnu [snimku](48-system-snapshots.md) koju instalacijski program napravi, pa je dostupno samo na računalima instaliranim s Omarchy ISO-a.
-- Vraćanje na tvorničke postavke nije sigurno brisanje. Na nešifriranom disku briše vaše datoteke, a na šifriranom mijenja lozinku bez ponovnog šifriranja onoga što je tamo bilo. Ako su podaci bili osjetljivi, upotrijebite postupak sigurnog brisanja proizvođača diska prije ponovne instalacije i predaje računala.
-- Ako ste uključili Secure Boot, [isključite ga](#turn-off-secure-boot) prije vraćanja. Računalo koje je premješteno na systemd-boot za Secure Boot vraća se na svoj izvorni bootloader, pa njegov sljedeći vlasnik postavlja Secure Boot od početka.
+- Radi vraćanjem osnovne [snimke](48-system-snapshots.md) koju instaler snima, pa je dostupno samo na računalima instaliranim s Omarchy ISO-a.
+- Tvornički reset nije sigurno brisanje. Na nešifriranom disku briše vaše datoteke, a na šifriranom mijenja lozinku bez ponovnog šifriranja onoga što je tamo bilo. Ako su podaci bili osjetljivi, koristite postupak sigurnog brisanja proizvođača diska prije ponovne instalacije i predaje računala.
+- Ako ste uključili Secure Boot, [isključite ga](#turn-off-secure-boot) prije reseta. Računalo koje je premješteno na systemd-boot za Secure Boot vraća se na izvorni bootloader, pa njegov sljedeći vlasnik postavlja Secure Boot od početka.
 
 ## Ključevi za potpisivanje
 
-Svaki Omarchy ISO i paket je potpisan, pa možete provjeriti da je ono što ste preuzeli ono što je Omarchy objavio. Javni ključ za sve ISO potpise i pakete Omarchy repozitorija je `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([provjerite na openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Paket `omarchy/omarchy-keyring` također ga sadrži i način je na koji svaka buduća promjena ključa dopire do vašeg računala.
+Svaki Omarchy ISO i paket potpisan je, pa možete provjeriti da je ono što ste preuzeli ono što je Omarchy objavio. Javni ključ za sve potpise ISO-a i pakete Omarchy repozitorija je `40DFB630FF42BCFFB047046CF0134EE680CAC571` ([provjerite na openpgp.org](https://keys.openpgp.org/search?q=pkgs%40omarchy.org)). Paket `omarchy/omarchy-keyring` također ga sadrži i način je na koji svaka buduća promjena ključa stiže na vaše računalo.
 
-Potpis za bilo koje ISO izdanje možete pronaći dodavanjem `.sig` njegovom URL-u, poput `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` ili `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. ISO-i kineskog izdanja umjesto toga počinju s `omarchy-cn`, poput `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
+Potpis za bilo koje ISO izdanje možete pronaći dodavanjem `.sig` na njegov URL, poput `https://iso.omarchy.org/omarchy-x.x.x-x86.iso.sig`, `https://iso.omarchy.org/omarchy-x.x.x-aarch64.iso.sig` ili `https://iso.omarchy.org/omarchy-x.x.x-snapdragon.iso.sig`. ISO-i kineskog izdanja umjesto toga počinju s `omarchy-cn`, poput `https://iso.omarchy.cn/omarchy-cn-x.x.x-x86.iso.sig`.
 
 ## Secure Boot
 
-Secure Boot čini da vaše računalo prije pokretanja provjeri jesu li bootloader (mali program koji pokreće Omarchy) i kernel potpisani, pa se pri pokretanju ne može učitati ništa neovlašteno izmijenjeno. Ne trebate ga za svakodnevnu uporabu, ali neke igre trebaju, poput [Fortnite](23-gaming.md#fortnite).
+Secure Boot čini da vaše računalo prije pokretanja provjeri jesu li bootloader (mali program koji pokreće Omarchy) i kernel potpisani, pa se pri pokretanju ne može učitati ništa neovlašteno izmijenjeno. Ne trebate ga za svakodnevnu uporabu, ali neke ga igre trebaju, poput [Fortnite](23-gaming.md#fortnite).
 
-Radi na većini Intel i AMD PC-ja i na UEFI ARM64 računalima s TPM 2.0, ARM SMMU i potpisanim ARM64 kernelom (`linux-omarchy-efi-signed`, poput podržanih Snapdragon prijenosnih računala). Nije dostupan na Macovima, Raspberry Pi, Steam Decku, HP ZBook Ultra G3a 16 ni ARM računalima bez TPM 2.0 ili upravljanja UEFI Secure Boot ključevima. ZBook treba zaobilazno rješenje za spavanje koje je u sukobu sa Secure Bootom.
+Radi na većini Intel i AMD PC-ja i na UEFI ARM64 računalima s TPM 2.0, ARM SMMU i potpisanim ARM64 kernelom (`linux-omarchy-efi-signed`, kao što su podržana Snapdragon prijenosna računala). Nije dostupan na Macovima, Raspberry Piju, Steam Decku, HP ZBook Ultra G3a 16 ili ARM računalima bez TPM 2.0 ili upravljanja UEFI Secure Boot ključevima. ZBook treba zaobilazno rješenje za mirovanje koje je u sukobu sa Secure Bootom.
 
-Najlakši način da ga postavite je _Setup > Security > Secure Boot_ u Omarchy izborniku (`Super + Space`), što vas vodi kroz sve dolje i ponovno se otvara nakon svakog ponovnog pokretanja. Ako te stavke izbornika nema, Secure Boot nije dostupan na ovoj instalaciji. Koraci u nastavku ista su stvar napravljena ručno.
+Najlakši način postavljanja je _Postavljanje > Sigurnost > Secure Boot_ u Omarchy izborniku (`Super + Space`), koji vas vodi kroz postavljanje i ponovno se otvara nakon svakog ponovnog pokretanja. Ako te stavke izbornika nema, Secure Boot nije dostupan na ovoj instalaciji. Koraci u nastavku isto su to učinjeno ručno. Na MSI pločama također provjerite firmware preset u koraku 4 odjeljka [Uključivanje Secure Boota](#turn-on-secure-boot).
 
-Nekoliko koraka događa se u vašim UEFI postavkama, zaslonu za postavljanje firmvera koji se nekada zvao BIOS. `systemctl reboot --firmware-setup` ponovno pokreće izravno u njega.
+Nekoliko koraka događa se u vašim UEFI postavkama, zaslonu za postavljanje firmwarea koji se nekada zvao BIOS. `systemctl reboot --firmware-setup` ponovno pokreće izravno u njega.
 
 ### Prije nego što počnete
 
@@ -105,13 +124,14 @@ Znajte čega se odričete:
 
 Zatim provjerite svako od ovoga:
 
-- **Windows s BitLockerom?** [Obustavite BitLocker](#windows-and-bitlocker) prije mijenjanja bilo čega u vašim UEFI postavkama.
-- **Ažurno?** Pokrenite `omarchy update` i ponovno pokrenite računalo ako to zatraži.
-- **TPM 2.0 i IOMMU uključeni?** U svojim UEFI postavkama uključite **TPM 2.0**, sigurnosni čip u vašem računalu (često nazvan Intel PTT ili AMD fTPM), i **IOMMU**, koji ograđuje ono što uređaji mogu dosegnuti u memoriji (Intel VT-d ili AMD-Vi).
-- **Možete li izbrisati Secure Boot ključeve?** Vaše UEFI postavke moraju vam to dopustiti. Neka prijenosna računala, poput mnogih Razer Bladea, to ne dopuštaju i još ne mogu koristiti Secure Boot.
-- **Koji bootloader?** Pokrenite `omarchy boot backend`. Ako kaže `limine`, morate koristiti izbornik umjesto koraka u nastavku, jer prvo premješta vaše računalo na systemd-boot, bootloader koji Secure Boot treba. To zahtijeva dva ponovna pokretanja i ne može se poništiti. Premještanje briše vaše starije snimke, a Windows može ispasti iz izbornika za pokretanje, pa se prije početka pobrinite da vlastiti izbornik za pokretanje vašeg računala može pokrenuti Windows.
+- **Windows s BitLockerom?** [Obustavite BitLocker](#windows-and-bitlocker) prije mijenjanja bilo čega u svojim UEFI postavkama.
+- **Ažurirano?** Pokrenite `omarchy update` i ponovno pokrenite ako to od vas traži.
+- **TPM 2.0 i IOMMU uključeni?** U svojim UEFI postavkama uključite **TPM 2.0**, sigurnosni čip u vašem računalu (često nazvan Intel PTT ili AMD fTPM), i **IOMMU**, koji ograđuje što uređaji mogu dosegnuti u memoriji (Intel VT-d ili AMD-Vi).
+- **Možete li očistiti Secure Boot ključeve?** Vaše UEFI postavke moraju vam to dopustiti. Neka prijenosna računala, poput mnogih Razer Bladeova, to ne dopuštaju i još ne mogu koristiti Secure Boot.
+- **I dalje na Limineu s MBR diskom?** Prije nego što se Omarchy može prebaciti na systemd-boot za Secure Boot, disk koji drži vašu EFI particiju sustava mora koristiti GPT. Prebacivanje se zaustavlja prije ikakvih promjena ako pronađe MBR (`dos`).
+- **Koji bootloader?** Pokrenite `omarchy boot backend`. Ako kaže `limine`, morate koristiti izbornik, a ne korake u nastavku, jer prvo premješta vaše računalo na systemd-boot, bootloader koji Secure Boot treba. To zahtijeva dva ponovna pokretanja i ne može se poništiti. Premještanje briše vaše starije snimke, a Windows može otpasti s izbornika za pokretanje, pa provjerite može li vlastiti izbornik za pokretanje vašeg računala pokrenuti Windows prije nego što počnete.
 
-### Uključivanje značajke Secure Boot
+### Uključivanje Secure Boota
 
 1. Provjerite je li vaše računalo spremno.
 
@@ -119,21 +139,23 @@ Zatim provjerite svako od ovoga:
    sudo omarchy boot secure --check
    ```
 
-   Ako ne ispiše ništa, spremni ste. Ako prijavi problem, popravite ga (pogledajte [Rješavanje problema](#troubleshooting)) i ponovno pokrenite provjeru.
+   Ako ne ispisuje ništa, spremni ste. Ako prijavi problem, ispravite ga (pogledajte [Rješavanje problema](#troubleshooting)) i ponovno pokrenite provjeru.
 
-2. Ako ste već postavili Omarchy Secure Boot i zadržali njegove ključeve ili upravljate svojim ključevima s `sbctl`, preskočite na korak 3. Ako se oslanjate na druge prilagođene Secure Boot ključeve, stanite ovdje i provjerite s onim tko upravlja tim ključevima. Njihovo brisanje može spriječiti pokretanje drugog operativnog sustava. U suprotnom, ponovno pokrenite u svoje UEFI postavke s `systemctl reboot --firmware-setup`, izbrišite sve Secure Boot ključeve kako je prikazano u tablici u nastavku, zatim spremite i izađite.
+2. Ako ste već postavili Omarchy Secure Boot i zadržali njegove ključeve ili upravljate svojim ključevima s `sbctl`, preskočite na korak 3. Ako se oslanjate na druge prilagođene Secure Boot ključeve, stanite ovdje i provjerite s onim tko upravlja tim ključevima. Njihovo brisanje može spriječiti pokretanje drugog operativnog sustava. U suprotnom ponovno pokrenite u svoje UEFI postavke s `systemctl reboot --firmware-setup`, očistite sve Secure Boot ključeve kako je prikazano u tablici u nastavku, a zatim spremite i izađite.
 
-3. Natrag u Omarchyju, upišite Secure Boot ključeve:
+3. Natrag u Omarchyju upišite Secure Boot ključeve:
 
    ```bash
    sudo omarchy boot secure enable
    ```
 
-   Na Snapdragon X2 HP OmniBook Ultra 14, ponovno pokrenite izravno u UEFI postavke s `systemctl reboot --firmware-setup` i postavite **Secure Boot** na **Enabled** prije pokretanja Omarchyja. Pri prvom pokretanju neposredno nakon **Clear All Secure Boot Keys**, HP firmver može jednom izbrisati novoupisane ključeve (čak i pri izravnom ulasku u UEFI); ako UEFI i dalje prikazuje **Platform Key: Not Enrolled**, izađite bez spremanja, upišite još jednom, zatim omogućite **Secure Boot** u UEFI-ju. Na drugim modelima ponovno pokrenite normalno.
+   Na Snapdragon X2 HP OmniBook Ultra 14 ponovno pokrenite izravno u UEFI postavke s `systemctl reboot --firmware-setup` i postavite **Secure Boot** na **Enabled** prije pokretanja Omarchyja. Pri prvom pokretanju odmah nakon **Clear All Secure Boot Keys** HP firmware može jednom obrisati novoupisane ključeve (čak i pri izravnom ulasku u UEFI); ako UEFI i dalje prikazuje **Platform Key: Not Enrolled**, izađite bez spremanja, upišite još jednom, a zatim omogućite **Secure Boot** u UEFI-ju. Na drugim modelima ponovno pokrenite normalno.
 
-4. Većina računala nakon ovoga sama uključi Secure Boot. Ako vaše ne, uključite ga u svojim UEFI postavkama. Na ASUS pločama također postavite **OS Type** na **Windows UEFI Mode**.
+4. Većina računala sama uključuje Secure Boot nakon ovoga. Ako vaše ne, uključite ga u svojim UEFI postavkama. Na ASUS pločama također postavite **OS Type** na **Windows UEFI Mode**.
 
-5. Provjerite radi li. Svaki redak trebao bi reći `PASS`:
+   Na MSI pločama, ako vaše UEFI postavke imaju opciju **Secure Boot Preset**, provjerite je li postavljena na **Maximum Security**, čak i ako se Secure Boot automatski uključio. Učinite to prije nastavka BitLockera ako ste ga obustavili. Preset **Hardware/OS Compatibility** može dopustiti komponente za pokretanje koje ne prolaze provjere potpisa.
+
+5. Provjerite radi li. Svaka linija trebala bi reći `PASS`:
 
    ```bash
    sudo omarchy boot secure status
@@ -141,24 +163,24 @@ Zatim provjerite svako od ovoga:
 
 6. Ako ste obustavili BitLocker, pokrenite Windows i [ponovno ga uključite](#windows-and-bitlocker).
 
-### Brisanje ključeva za Secure Boot
+### Brisanje Secure Boot ključeva
 
 Odaberite opciju koja briše **sve** ključeve. Nemojte odabrati **Restore Factory Keys**, **Reset All Keys** ili **Reset BIOS Defaults**. Nazivi izbornika razlikuju se među modelima, pa provjerite priručnik svog računala ako ga ne možete pronaći.
 
 | Marka | Gdje to pronaći |
 |---|---|
-| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: uključite **Custom Mode**, zatim **Delete All Keys**. Ostavite Custom Mode uključen. Ako zaslon nakon toga pri pokretanju ostane crn na stolnom računalu s grafičkom karticom, priključite monitor izravno na matičnu ploču. |
+| **Dell / Alienware** | _Boot Configuration > Secure Boot > Expert Key Management_: omogućite **Custom Mode**, a zatim **Delete All Keys**. Ostavite Custom Mode uključen. Na modelima s InsydeH2O izbornikom _Security_ (kao što je XPS 13 DX13260) postavite **Secure Boot** na **Enabled**, **Select Secure Mode** na **Audit Mode**, a zatim pod _Expert Key Management_ omogućite **Custom Mode** i postavite **Delete all Keys** na **YES**; prihvatite bilo koji potvrdni kod prikazan pri ponovnom pokretanju. Pogledajte [Rješavanje problema](#troubleshooting). Ako zaslon nakon toga pri pokretanju na stolnom računalu s grafičkom karticom ostane crn, priključite monitor u matičnu ploču umjesto toga. |
 | **Lenovo / ThinkPad** | _Security > Secure Boot_: **Clear All Secure Boot Keys**. Na nekim modelima **Reset to Setup Mode** ne briše ih sve. |
-| **ASUS** | _Boot > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, zatim _Key Management > Clear Secure Boot Keys_. |
-| **MSI** | _Settings > Security > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, isključite **Provision Factory Default Keys**, zatim _Key Management > Delete All Secure Boot Variables_. |
-| **Gigabyte / AORUS** | _Boot > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, zatim _Key Management > Reset to Setup Mode_. Odgovorite ne ako ponudi **Reset without saving**. |
-| **ASRock** | _Security > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, zatim _Key Management > Clear Secure Boot Keys_. |
-| **HP / OMEN** | _Security > Secure Boot Configuration_ (ili _Boot Options_ na OmniBooku): **Clear All Secure Boot Keys**, zatim potvrdite pri ponovnom pokretanju. |
+| **ASUS** | _Boot > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, a zatim _Key Management > Clear Secure Boot Keys_. |
+| **MSI** | _Settings > Security > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, isključite **Provision Factory Default Keys**, a zatim _Key Management > Delete All Secure Boot Variables_. |
+| **Gigabyte / AORUS** | _Boot > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, a zatim _Key Management > Reset to Setup Mode_. Odgovorite ne ako ponudi **Reset without saving**. |
+| **ASRock** | _Security > Secure Boot_: postavite **Secure Boot Mode** na **Custom**, a zatim _Key Management > Clear Secure Boot Keys_. |
+| **HP / OMEN** | _Security > Secure Boot Configuration_ (ili _Boot Options_ na OmniBooku): **Clear All Secure Boot Keys**, a zatim potvrdite pri ponovnom pokretanju. |
 | **Framework** | _Security > Secure Boot > Erase all Secure Boot Settings_. Ostavite **Enforce Secure Boot** uključen. |
 
 ### Windows i BitLocker
 
-BitLocker je Windowsova enkripcija diska i može zatražiti svoj ključ za oporavak kada se postavka pokretanja promijeni. Pa ako također koristite Windows s BitLockerom, obustavite ga dok postavljate Secure Boot. (Obustavljanje je ovdje dovoljno. Instaliranje Omarchyja uz Windows je drugačije: za to BitLocker mora biti [potpuno isključen](04-dual-boot-install.md#bitlocker).)
+BitLocker je Windowsova enkripcija diska i može zahtijevati svoj ključ za oporavak kad se postavke pokretanja promijene. Pa ako također koristite Windows s BitLockerom, obustavite ga dok postavljate Secure Boot. (Obustava je ovdje dovoljna. Instaliranje Omarchyja uz Windows je drugačije: za to BitLocker mora biti [potpuno isključen](04-dual-boot-install.md#bitlocker).)
 
 Prvo spremite svoj 48-znamenkasti ključ za oporavak negdje drugdje, a ne na ovom računalu. Zatim, prije mijenjanja bilo kakvih UEFI postavki, otvorite terminal kao administrator u Windowsu i pokrenite:
 
@@ -166,13 +188,13 @@ Prvo spremite svoj 48-znamenkasti ključ za oporavak negdje drugdje, a ne na ovo
 manage-bde -protectors -disable C: -RebootCount 0
 ```
 
-Kada budete spremni ponovno uključiti BitLocker, pokrenite Windows iz vlastitog izbornika za pokretanje vašeg računala i pokrenite ovo u administratorskom terminalu.
+Kad budete spremni ponovno uključiti BitLocker, pokrenite Windows iz vlastitog izbornika za pokretanje svog računala i pokrenite ovo u administratorskom terminalu.
 
 ```powershell
 manage-bde -protectors -enable C:
 ```
 
-### Isključivanje značajke Secure Boot
+### Isključivanje Secure Boota
 
 1. Ako koristite Windows s BitLockerom, [prvo ga obustavite](#windows-and-bitlocker).
 2. Ponovno pokrenite u svoje UEFI postavke s `systemctl reboot --firmware-setup` i postavite **Secure Boot** na **Disabled**.
@@ -186,13 +208,14 @@ manage-bde -protectors -enable C:
 
 ### Rješavanje problema
 
-| Problem | Popravak |
+| Problem | Rješenje |
 |---|---|
-| Provjera spominje DKMS module | DKMS moduli su upravljački programi koje je vaše računalo samo izgradilo i Secure Boot ih ne može učitati. Uklonite paket `-dkms` koji navodi i njegovu preostalu mapu u `/var/lib/dkms` ili ga zamijenite Omarchyjevom potpisanom verzijom, poput `linux-omarchy-nvidia-open` za `nvidia-open-dkms`. Za Xbox kontrolere pokrenite `omarchy install gaming xbox-controllers`. Potpisani upravljački programi trebaju da `linux-omarchy` bude vaš jedini kernel i da ne bude zadržan od ažuriranja. |
-| TPM 2.0 nedostaje | Uključite **TPM 2.0** (Intel PTT ili AMD fTPM) u svojim UEFI postavkama. Ako postoji postavka PCR banke, odaberite **SHA-256**. |
-| IOMMU je nedostupan | Uključite **Intel VT-d** ili **AMD-Vi** u svojim UEFI postavkama. |
-| `iommu.passthrough=0 missing or overridden` | Pokrenite `sudo omarchy boot rebuild` i ponovno pokrenite računalo. |
-| Pogreška `immutable` ključa tijekom upisivanja | Vaš je firmver možda izbrisao samo jedan ključ. Ako postavljate s novim ključevima, upotrijebite opciju koja briše **sve** Secure Boot ključeve. |
+| Provjera spominje DKMS module | DKMS moduli upravljački su programi koje je vaše računalo samo izgradilo, a Secure Boot ih ne može učitati. Uklonite paket `-dkms` koji navodi i njegovu preostalu mapu u `/var/lib/dkms` ili ga zamijenite Omarchyjevom potpisanom verzijom, kao što je `linux-omarchy-nvidia-open` za `nvidia-open-dkms`. Za Xbox kontrolere pokrenite `omarchy install gaming xbox-controllers`. Potpisani upravljački programi trebaju da `linux-omarchy` bude vaš jedini kernel i da nije zadržan od ažuriranja. |
+| Nedostaje TPM 2.0 | Uključite **TPM 2.0** (Intel PTT ili AMD fTPM) u svojim UEFI postavkama. Ako postoji postavka PCR banke, odaberite **SHA-256**. |
+| IOMMU nije dostupan | Uključite **Intel VT-d** ili **AMD-Vi** u svojim UEFI postavkama. |
+| `iommu.passthrough=0 missing or overridden` | Pokrenite `sudo omarchy boot rebuild` i ponovno pokrenite. |
+| Pogreška `immutable` ključa tijekom upisa | Vaš firmware možda je očistio samo jedan ključ. Ako postavljate s novim ključevima, koristite opciju koja briše **sve** Secure Boot ključeve. |
+| Postavljanje vas stalno traži da očistite ključeve ili UEFI nudi samo **Audit Mode** | Na pogođenom Dell firmwareu očistite sve Secure Boot ključeve i odaberite **Audit Mode** u UEFI-ju. Na XPS 13 DX13260 InsydeH2O firmwareu (kartica _Security_) postavite **Secure Boot** na **Enabled**, **Select Secure Mode** na **Audit Mode**, a zatim pod _Expert Key Management_ postavite **Custom Mode** na **Enabled** i **Delete all Keys** na **YES** te prihvatite potvrdni kod prikazan pri ponovnom pokretanju. Provedba Secure Boota ostaje isključena dok je firmware u načinu Audit Mode. Pokrenite Omarchy i otvorite _Postavljanje > Sigurnost > Secure Boot_. Odaberite **Re-enroll Secure Boot keys** ako se ponudi, a zatim potvrdite **Enable Secure Boot now?** i slijedite upute čarobnjaka za ponovno pokretanje. |
 | `SecureBoot=0` nakon ponovnog pokretanja | Uključite **Secure Boot** u svojim UEFI postavkama. Na ASUS pločama također postavite **OS Type** na **Windows UEFI Mode**. |
-| Pogreška `extra signature` | Drugi alat, poput `sbctl sign`, ponovno je potpisao Omarchyjeve datoteke za pokretanje. Pokrenite `sudo omarchy boot secure status` i upotrijebite `sudo sbctl remove-file <path>` za svaku stazu navedenu u retku `sbctl tracking`. Ako pogreška navodi kernel, ponovno ga instalirajte s `sudo pacman -S linux-omarchy`. Ako navodi učitavač, pokrenite `sudo pacman -S systemd-boot-omarchy-signed`. Zatim pokrenite `sudo omarchy boot rebuild`. Nemojte koristiti `sbctl sign` na Omarchyjevim datotekama. |
-| Vraćanje na tvorničke postavke ili vraćanje snimke odbija se pokrenuti | Prvo [isključite Secure Boot](#turn-off-secure-boot). |
+| Pogreška `extra signature` | Drugi alat, kao što je `sbctl sign`, ponovno je potpisao Omarchyjeve datoteke za pokretanje. Pokrenite `sudo omarchy boot secure status` i koristite `sudo sbctl remove-file <path>` za svaku stazu navedenu na liniji `sbctl tracking`. Ako pogreška navodi kernel, ponovno ga instalirajte s `sudo pacman -S linux-omarchy`. Ako navodi loader, pokrenite `sudo pacman -S systemd-boot-omarchy-signed`. Zatim pokrenite `sudo omarchy boot rebuild`. Nemojte koristiti `sbctl sign` na Omarchyjevim datotekama. |
+| Tvornički reset ili vraćanje snimke odbija se pokrenuti | Prvo [isključite Secure Boot](#turn-off-secure-boot). |

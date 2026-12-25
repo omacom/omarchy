@@ -72,12 +72,25 @@ case "$*" in
   "list short sources") printf '%b' "${PA_SOURCES:-}" ;;
   # The same nodes as JSON; a third column is the node's ALSA card.
   "-f json list sinks" | "-f json list sources")
+    [[ -z ${PA_JSON_STATUS:-} ]] || exit "$PA_JSON_STATUS"
+    if [[ -n ${PA_JSON_RAW:-} ]]; then
+      printf '%s' "$PA_JSON_RAW"
+      exit 0
+    fi
     nodes=${PA_SINKS:-}
     [[ $* == *sources ]] && nodes=${PA_SOURCES:-}
     printf '%b' "$nodes" | jq -R 'split("\t") | {name: .[1], properties: {"alsa.card": (.[2] // "")}}' | jq -s .
     ;;
   "-f json list cards") printf '%s' "${PA_CARDS:-[]}" ;;
 esac
+SH
+
+# PipeWire's object graph, including ports of nodes WirePlumber hid from pactl.
+# PW_DUMP_STATUS is its exit when it cannot answer.
+cat >"$stub_bin/pw-dump" <<'SH'
+#!/bin/bash
+[[ -z ${PW_DUMP_STATUS:-} ]] || exit "$PW_DUMP_STATUS"
+printf '%s' "${PW_DUMP:-[]}"
 SH
 
 cat >"$stub_bin/omarchy-hw-software-rendering" <<'SH'
@@ -273,6 +286,94 @@ mkdir -p "$fake/sys/devices/platform/avs_probe_mb.0.auto/sound/card1"
 expect "an HDMI-only AVS machine is skipped, its card found where AVS puts it" "skip: no speaker or headphone output found" "$(outcome audio-output)"
 rm -r "$fake/sys/devices/platform/avs_hdaudio.2"
 expect "AVS's debug probe card does not stand in for a board that never came up" "fail: audio controller 8086:7a50 (snd_soc_avs) has no sound card" "$(outcome audio-output)"
+
+# An Apple Silicon laptop: only a DSP filter may use the speakers and the
+# microphone array, so pactl lists the filter and the ALSA nodes show only as
+# physical PipeWire ports whose parent node is hidden. The speakers' card also
+# has a capture PCM, for their protection.
+pw_node() {
+  jq -nc --argjson id "$1" --arg name "$2" '{id: $id, type: "PipeWire:Interface:Node", info: {props: {"node.name": $name}}}'
+}
+pw_port() {
+  local id=$1 dir=$2 node_id=$3 path=$4 alias=$5 physical=${6:-true} monitor=${7:-false}
+  jq -nc --argjson id "$id" --arg dir "$dir" --argjson node_id "$node_id" --arg path "$path" --arg alias "$alias" \
+    --argjson physical "$physical" --argjson monitor "$monitor" \
+    '{id: $id, type: "PipeWire:Interface:Port", info: {direction: $dir, props: {
+      "node.id": $node_id, "object.path": $path, "port.alias": $alias,
+      "format.dsp": "32 bit float mono audio",
+      "port.physical": $physical, "port.terminal": $physical, "port.monitor": $monitor
+    }}}'
+}
+pw_graph() { printf '%s\n' "$@" | jq -sc .; }
+
+new_root
+make_laptop
+mkdir -p "$fake/sys/class/sound/card0" "$fake/sys/class/sound/card1"
+printf '00-00: hpai : High-Quality Microphone : capture 1\n01-01: Secondary (*) :  : playback 1\n01-02: Speaker Sense (*) :  : capture 1\n' >"$fake/proc/asound/pcm"
+printf ' 0 [AppleJ616HPAI  ]: aop_audio - MacBook Pro J616 HPAI\n 1 [AppleJ616      ]: macaudio - MacBook Pro J616\n' >"$fake/proc/asound/cards"
+dsp_sink='95\taudio_effect.j616-convolver\n'
+dsp_source='134\tomarchy_asahi_mic\n'
+convolver_node=$(pw_node 88 audio_effect.j616-convolver)
+convolver_port=$(pw_port 97 input 88 audio_effect.j616-convolver:playback_0 "MacBook Speakers:playback_FL" null null)
+raw_speaker_0=$(pw_port 75 input 73 alsa:acp:AppleJ616:0:playback:playback_0 "RawSpeakers:playback_AUX0")
+raw_speaker_1=$(pw_port 76 input 73 alsa:acp:AppleJ616:0:playback:playback_1 "RawSpeakers:playback_AUX1")
+raw_speaker_mon=$(pw_port 81 output 73 alsa:acp:AppleJ616:0:playback:monitor_0 "RawSpeakers:monitor_AUX0" null true)
+speaker_graph=$(pw_graph "$convolver_node" "$convolver_port" "$raw_speaker_0" "$raw_speaker_1" "$raw_speaker_mon")
+
+expect "speakers only a DSP filter may use pass, counted once whatever their ports" "pass: 1 in PipeWire behind a DSP (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP=$speaker_graph outcome audio-output)"
+expect "raw PCM hidden speakers tied to a built-in card pass" "pass: 1 in PipeWire behind a DSP (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP=$(pw_graph "$convolver_node" "$(pw_port 75 input 73 alsa:pcm:1:hw:1,1:playback:playback_0 "RawSpeakers:playback_AUX0")") outcome audio-output)"
+expect "a DSP filter with no built-in ALSA speakers behind it fails, HDMI ports or not" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP=$(pw_graph "$convolver_node" "$convolver_port" \
+    "$(pw_port 75 input 73 alsa:acp:HDMI:0:playback:playback_0 "HDMI:playback_FL")" \
+    "$(pw_port 76 input 74 alsa:acp:AppleJ616:0:playback:playback_0 "HDMI 0:playback_FL")") outcome audio-output)"
+expect "a native PipeWire loopback stream named alsa_output.* cannot stand in for built-in speakers" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS='1\tauto_null\n' PW_DUMP=$(pw_graph \
+    "$(pw_node 99 alsa_output.platform-sound.RawSpeakers)" \
+    "$(pw_port 100 input 99 alsa_output.platform-sound.RawSpeakers:input_0 "Fake:input_FL" null null)" \
+    "$(pw_port 101 input 102 alsa_output.fake:playback_0 "Fake:playback_FL" true false)") outcome audio-output)"
+expect "a visible PipeWire node pactl already rejected cannot pass through its ports" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS='73\talsa_output.platform-sound.hdmi-stereo\t1\n' PW_DUMP=$(pw_graph "$(pw_node 73 alsa_output.platform-sound.hdmi-stereo)" "$raw_speaker_0") outcome audio-output)"
+expect "unreadable pactl JSON fails closed rather than falling back to hidden ports" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_JSON_RAW='{not json' PW_DUMP=$speaker_graph outcome audio-output)"
+expect "a failing pactl JSON query fails closed rather than falling back to hidden ports" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_JSON_STATUS=1 PW_DUMP=$speaker_graph outcome audio-output)"
+expect "a PipeWire graph that cannot be read leaves the speakers failed" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP_STATUS=127 PW_DUMP=$speaker_graph outcome audio-output)"
+expect "a PipeWire graph with invalid JSON leaves the speakers failed" "fail: PipeWire has not opened the built-in speaker or headphone output (aop_audio,macaudio)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP='{not json' outcome audio-output)"
+
+# A removable USB card cannot stand in for built-in speakers, even if hidden or
+# given a PCI-path node name.
+mkdir -p "$fake/sys/devices/usb3/3-1/3-1:1.0/sound/card2"
+ln -s "$fake/sys/devices/usb3/3-1/3-1:1.0/sound/card2" "$fake/sys/class/sound/card2"
+ln -s "$fake/sys/devices/usb3/3-1/3-1:1.0" "$fake/sys/devices/usb3/3-1/3-1:1.0/sound/card2/device"
+printf 'removable\n' >"$fake/sys/devices/usb3/3-1/removable"
+printf '02-00: USB Audio : USB Audio : playback 1\n' >>"$fake/proc/asound/pcm"
+printf ' 2 [USBDAC         ]: USB-Audio - Generic USB DAC\n' >>"$fake/proc/asound/cards"
+expect "a removable USB card's hidden ports cannot stand in for a laptop's speakers" "fail: PipeWire has not opened the built-in speaker or headphone output (USB-Audio,aop_audio,macaudio)" \
+  "$(PA_SINKS='60\talsa_output.pci-0000_00_14.0-usb-0_2_1.0.analog-stereo\t2\n' PW_DUMP=$(pw_graph \
+    "$(pw_port 110 input 109 alsa:acp:USBDAC:0:playback:playback_0 "USB DAC:playback_FL")" \
+    "$(pw_port 111 input 112 alsa:pcm:2:hw:2,0:playback:playback_0 "USB DAC:playback_FL")") outcome audio-output)"
+rm "$fake/sys/class/sound/card2"
+printf '00-00: hpai : High-Quality Microphone : capture 1\n01-01: Secondary (*) :  : playback 1\n01-02: Speaker Sense (*) :  : capture 1\n' >"$fake/proc/asound/pcm"
+printf ' 0 [AppleJ616HPAI  ]: aop_audio - MacBook Pro J616 HPAI\n 1 [AppleJ616      ]: macaudio - MacBook Pro J616\n' >"$fake/proc/asound/cards"
+
+# Without card IDs to confirm identity, an ALSA card-ID port fails closed.
+mv "$fake/proc/asound/cards" "$fake/proc/asound/cards.bak"
+expect "a hidden port whose card identity cannot be confirmed fails closed" "fail: PipeWire has not opened the built-in speaker or headphone output (no sound card)" \
+  "$(PA_SINKS=$dsp_sink PW_DUMP=$speaker_graph outcome audio-output)"
+mv "$fake/proc/asound/cards.bak" "$fake/proc/asound/cards"
+
+raw_mic_0=$(pw_port 141 output 140 alsa:acp:AppleJ616HPAI:0:capture:capture_0 "RawMics:capture_AUX0")
+raw_mic_1=$(pw_port 142 output 140 alsa:acp:AppleJ616HPAI:0:capture:capture_1 "RawMics:capture_AUX1")
+mic_filter_node=$(pw_node 120 omarchy_asahi_mic)
+mic_filter_port=$(pw_port 124 output 120 omarchy_asahi_mic:capture_0 "MacBook Microphone:capture_FL" null null)
+expect "a microphone array only a DSP filter may use passes" "pass: 1 in PipeWire behind a DSP (aop_audio,macaudio)" \
+  "$(PA_SOURCES=$dsp_source PW_DUMP=$(pw_graph "$mic_filter_node" "$mic_filter_port" "$raw_speaker_0" "$raw_speaker_mon" "$raw_mic_0" "$raw_mic_1") outcome audio-input)"
+expect "the speakers' ports and their capture PCM do not stand in for the microphone" "fail: PipeWire has not opened the built-in microphone (aop_audio,macaudio)" \
+  "$(PA_SOURCES=$dsp_source PW_DUMP=$(pw_graph "$mic_filter_node" "$mic_filter_port" "$raw_speaker_0" "$raw_speaker_mon") outcome audio-input)"
 
 # Every laptop has speakers and a microphone, whatever bus they are on, and
 # no jack to wait on.
