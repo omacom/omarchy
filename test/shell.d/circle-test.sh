@@ -115,6 +115,15 @@ fi
 exit 1
 STUB
 
+# This machine answers on the local network at 192.168.1.10.
+avahi_socket="$test_dir/avahi.sock"
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$avahi_socket"
+export OMARCHY_CIRCLE_AVAHI_SOCKET="$avahi_socket"
+cat >"$test_dir/bin/ip" <<'STUB'
+#!/bin/bash
+echo '[{"addr_info":[{"local":"192.168.1.10"}]}]'
+STUB
+
 cat >"$test_dir/bin/ssh-keyscan" <<STUB
 #!/bin/bash
 if [[ -n \${MOCK_KEYSCAN_MISMATCH_ADDR:-} && \${!#} == "\$MOCK_KEYSCAN_MISMATCH_ADDR" ]]; then
@@ -151,6 +160,7 @@ case "\${MOCK_SSH_MODE:-probe}" in
 probe)
   cat <<EOF
 pubkey=$peer_key
+back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 EOF
   exit 0
   ;;
@@ -639,6 +649,20 @@ long_socket_path=$(ssh -G -F "$ssh_cfg" "$long_slug" 2>/dev/null | sed -n 's/^co
 (( ${#long_socket_path} + 17 <= 107 )) ||
   fail "OpenSSH can bind the multiplexing socket for a long Circle peer name" "$long_socket_path"
 run_circle remove "$long_slug" >/dev/null
+# A machine with no route back is refused before anything is saved, including when
+# our .local name answers from some other machine over there.
+for back_addr in "" 192.168.7.7; do
+  if MOCK_BACK_ADDR="$back_addr" run_circle add 203.0.113.5 --name far-box >/dev/null 2>"$test_dir/far.err"; then
+    fail "add refuses a machine with no route back (resolved: '$back_addr')"
+  fi
+  grep -q "can't reach this machine back" "$test_dir/far.err" || fail "add explains the missing route back" "$(<"$test_dir/far.err")"
+done
+jq -e '.peers["far-box"] == null' "$cfg" >/dev/null || fail "a refused machine stays out of circle.json"
+! grep -q "circle:far-box" "$real_ak" || fail "a refused machine is not authorized"
+! grep -q "circle-far-box" "$kh" || fail "a refused machine's host key is not pinned"
+run_circle add 203.0.113.5 --name far-box >/dev/null || fail "add accepts an SSH host that can reach us on the local network"
+run_circle remove far-box >/dev/null
+pass "add refuses machines with no route back"
 # Explicit --via ssh must not be rewritten to lan even for a private IP.
 run_circle add 192.168.1.99 --name raw-ssh --via ssh >/dev/null
 [[ $(jq -r '.peers["raw-ssh"].via' "$cfg") == "ssh" ]] || fail "--via ssh preserves ssh transit for private IP"
@@ -669,6 +693,7 @@ cat <<EOF
 pubkey=$peer_key
 lan_host=dual-box.local
 ts_ip=\${MOCK_PEER_TS_IP:-100.64.0.77}
+back_addr=\${MOCK_BACK_ADDR-192.168.1.10}
 EOF
 STUB
 chmod +x "$test_dir/bin/ssh"
@@ -687,6 +712,11 @@ MOCK_PEER_TS_IP=100.64.0.78 run_circle add other-box.local >/dev/null
 [[ $(jq -r '.peers["other-box"].via' "$cfg") == "lan" ]] ||
   fail "add keeps the LAN route for a Tailscale address outside the local peer list"
 pass "add keeps a working LAN route when the peer is outside the local tailnet"
+
+MOCK_BACK_ADDR="" run_circle add tailnet-box --name tailnet-box --via ssh >/dev/null ||
+  fail "add accepts an SSH host that shares our tailnet"
+run_circle remove tailnet-box >/dev/null
+pass "a shared tailnet counts as the route back"
 
 MOCK_KEYSCAN_MISMATCH_ADDR=100.64.0.77 run_circle add mismatch.local >/dev/null
 [[ $(jq -r '.peers["mismatch"].via' "$cfg") == "lan" ]] ||

@@ -44,6 +44,12 @@ circle_valid_via() {
   [[ ${1:-} =~ $CIRCLE_VIA_PATTERN ]]
 }
 
+# The .local name this machine answers to on its local network, if Avahi is running.
+circle_self_lan_host() {
+  [[ -S ${OMARCHY_CIRCLE_AVAHI_SOCKET:-/run/avahi-daemon/socket} ]] || return 1
+  printf '%s.local\n' "$(uname -n | tr '[:upper:]' '[:lower:]')"
+}
+
 circle_is_local_host() {
   local h="${1,,}"
   h="${h%.}"
@@ -496,9 +502,7 @@ circle_export_roster() {
     self_ts_ip=$(jq -r '(.Self.TailscaleIPs // []) | (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // ""' <<<"$ts_json" 2>/dev/null || true)
     self_ts_dns=$(jq -r '(.Self.DNSName // "" | sub("\\.$"; "") | ascii_downcase)' <<<"$ts_json" 2>/dev/null || true)
   fi
-  if [[ -S /run/avahi-daemon/socket ]]; then
-    self_lan="$(uname -n | tr '[:upper:]' '[:lower:]').local"
-  fi
+  self_lan=$(circle_self_lan_host || true)
   self_host_key=$(circle_self_host_key || true)
 
   jq \

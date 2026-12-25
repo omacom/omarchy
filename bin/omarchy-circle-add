@@ -302,12 +302,17 @@ if command -v tailscale >/dev/null 2>&1; then
   ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
 fi
 printf 'ts_ip=%s\n' "$ts_ip"
+if [ -n "${1:-}" ]; then
+  timeout 5 getent ahosts "$1" 2>/dev/null | awk '!seen[$1]++ { print "back_addr=" $1 }'
+fi
 PROBE
 )
+SELF_LAN_HOST=$(circle_self_lan_host || true)
+circle_valid_host "$SELF_LAN_HOST" || SELF_LAN_HOST=""
 
 build_probe_ssh_args "$CIRCLE_SELF_IDENTITY_FILE" "$CIRCLE_SELF_IDENTITY_AGENT"
 
-if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "sh -s -- $SELF_LAN_HOST" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
   probe_ok=0
   # If the preferred TPM key is not yet authorized on this peer, try fallback
   # IdentityFiles configured in ~/.ssh/config for this host.
@@ -318,7 +323,7 @@ if ! PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<
       [[ -r $expanded ]] || continue
       [[ $expanded == "$CIRCLE_SELF_IDENTITY_FILE" || "$expanded.pub" == "$CIRCLE_SELF_IDENTITY_FILE" ]] && continue
       build_probe_ssh_args "$expanded" ""
-      if PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" 'sh -s' <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
+      if PROBE_OUT=$(ssh "${PROBE_SSH_ARGS[@]}" "$SSH_USER@$CONNECT_ADDR" "sh -s -- $SELF_LAN_HOST" <<<"$PROBE_SCRIPT" 2>"$PROBE_DIR/probe.err"); then
         CIRCLE_SELF_IDENTITY_FILE="$expanded"
         CIRCLE_SELF_IDENTITY_AGENT=""
         probe_ok=1
@@ -336,12 +341,14 @@ fi
 PROBED_PUBKEY=""
 PROBED_LAN_HOST=""
 PROBED_TS_IP=""
+PROBED_BACK_ADDRS=()
 
 while IFS='=' read -r k v; do
   case "$k" in
   pubkey) PROBED_PUBKEY="$v" ;;
   lan_host) circle_valid_host "$v" && PROBED_LAN_HOST="$v" ;;
   ts_ip) circle_valid_host "$v" && PROBED_TS_IP="$v" ;;
+  back_addr) PROBED_BACK_ADDRS+=("${v%%%*}") ;;
   esac
 done <<<"$PROBE_OUT"
 
@@ -360,6 +367,29 @@ if [[ $VIA == "lan" && $VIA_OVERRIDE != "lan" && -n $PROBED_TS_IP ]]; then
     TAILSCALE_SSH=$(jq -r '.tailscale_ssh' <<<"$ts_match")
     CONNECT_ADDR="$TAILSCALE_IP"
   fi
+fi
+
+# Every Circle machine must reach every other, so the new machine needs a way back
+# here: a shared tailnet, or this machine's .local name on the same network.
+has_route_back() {
+  [[ $VIA != "tailscale" ]] || return 0
+  if [[ -n $PROBED_TS_IP && -n $(circle_self_tailscale_ip) ]] && circle_tailscale_lookup "$PROBED_TS_IP" >/dev/null; then
+    return 0
+  fi
+
+  # Another machine can hold the same .local name, so check it resolved to us.
+  local addr self_addrs
+  self_addrs=$(ip -json addr show scope global 2>/dev/null | jq -r '.[].addr_info[].local' || true)
+  self_addrs+=$'\n'$(ip -json addr show scope link 2>/dev/null | jq -r '.[].addr_info[].local' || true)
+  for addr in "${PROBED_BACK_ADDRS[@]}"; do
+    grep -qxF -- "$addr" <<<"$self_addrs" && return 0
+  done
+  return 1
+}
+
+if ! has_route_back; then
+  echo "omarchy-circle-add: '$SLUG' can't reach this machine back. Put both on the same tailnet or local network, then add it again." >&2
+  exit 1
 fi
 
 if [[ $TAILSCALE_SSH == "true" ]]; then
@@ -505,9 +535,3 @@ if [[ $REACH == "local" ]]; then
 fi
 echo "Added $SLUG to Circle ($VIA · $CONNECT_ADDR$reach_note)"
 echo "  Host key:    $HOST_KEY_FP"
-if [[ $VIA == "ssh" ]]; then
-  self_ssh_host=$(jq -r '.self.ssh_host // ""' "$CIRCLE_CONFIG")
-  if [[ -z $self_ssh_host ]] && ! circle_self_tailscale_ip >/dev/null 2>&1; then
-    echo "Note: this machine has no Tailscale IP or public ssh_host, so $SLUG may not be able to reach back outside your LAN." >&2
-  fi
-fi
