@@ -33,6 +33,7 @@ SH
 cat >"$mock_bin/omarchy-pkg-drop" <<'SH'
 #!/bin/bash
 printf '%s\n' "$@" >"$OMARCHY_TEST_PKG_LOG"
+exit "${OMARCHY_TEST_PKG_DROP_STATUS:-0}"
 SH
 
 cat >"$mock_bin/mise" <<'SH'
@@ -119,7 +120,7 @@ for package in "${restored[@]}"; do
 done
 pass "every preinstall is shipped in omarchy-base.packages"
 
-for package in omacut monologue omacalc omawrite hype signed; do
+for package in herdr omacut monologue omacalc omawrite hype signed; do
   grep -qxF "$package" <<<"$(printf '%s\n' "${restored[@]}")" ||
     fail "preinstalls cover the Omacom apps" "$package is missing"
 done
@@ -160,7 +161,17 @@ cp "$ROOT/applications/YouTube.desktop" "$launchers/" # as /etc/skel seeds it
 refresh_region() {
   HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
+cp "$ROOT/applications/Herdr.desktop" "$launchers/"
+HOME="$region_home" OMARCHY_TEST_PKG_DROP_STATUS=1 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null && fail "removal reports package failure"
+[[ -f $launchers/Herdr.desktop && ! -e $region_home/.local/state/omarchy/preinstalls-removed ]] || fail "failed removal keeps the launcher and bindings"
+HOME="$region_home" "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+[[ ! -e $launchers/Herdr.desktop ]] || fail "removal drops the Herdr launcher"
 refresh_region
+[[ ! -e $launchers/Herdr.desktop ]] || fail "refresh skips Herdr while it is absent"
+printf '#!/bin/bash\n[[ $1 == herdr ]]\n' >"$refresh_bin/omarchy-cmd-present"
+refresh_region
+[[ -f $launchers/Herdr.desktop ]] || fail "refresh restores the Herdr launcher when installed"
+pass "the Herdr launcher follows the package"
 [[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a region installs the launchers on its list"
 for missing in X "Google Maps" Spotify HEY; do
   [[ ! -e "$launchers/$missing.desktop" ]] || fail "a region installs no launcher its list leaves off" "$missing"

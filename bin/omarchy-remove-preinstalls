@@ -5,16 +5,10 @@
 if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n preinstalls.confirmRemove)"; then
   echo -e "Removing preinstalled Omarchy applications...\n"
 
-  omarchy-webapp-remove-all
-  omarchy-tui-remove-all
-
-  mkdir -p ~/.local/state/omarchy
-  touch ~/.local/state/omarchy/preinstalls-removed
-  omarchy-restart-hyprctl
-
   omarchy-pkg-drop \
     aether \
     cliamp \
+    herdr \
     libreoffice-fresh \
     obsidian \
     omacut \
@@ -24,5 +18,12 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     hype \
     signed \
     fantasi \
-    flowtunes
+    flowtunes || exit 1
+
+  omarchy-webapp-remove-all
+  omarchy-tui-remove-all
+  rm -f ~/.local/share/applications/Herdr.desktop
+  mkdir -p ~/.local/state/omarchy
+  touch ~/.local/state/omarchy/preinstalls-removed
+  omarchy-restart-hyprctl
 fi
