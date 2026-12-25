@@ -744,6 +744,17 @@ PATH="$remove_bin:$PATH" omarchy-agent-account-remove minimax </dev/null >/dev/n
 grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
   fail "removing Fireworks hides it, so a key read elsewhere doesn't bring it back" "$(cat "$OMARCHY_TEST_BAR_LOG")"
 
+cp "$mock_bin/cursor-agent" "$mock_bin/copilot"
+copilot_status=0
+SHELL=/bin/bash script -qec 'omarchy-agent-account-remove --yes --agent copilot' /dev/null </dev/null >"$test_tmp/copilot-remove" ||
+  copilot_status=$?
+(( copilot_status == 1 )) &&
+  grep -Fq '/logout' "$test_tmp/copilot-remove" &&
+  ! grep -Eq '^copilot ' "$OMARCHY_TEST_LOGOUTS" &&
+  ! grep -Fxq 'omarchy.agents showAgent copilot false' "$OMARCHY_TEST_BAR_LOG" ||
+  fail "removing Copilot from a terminal directs manual sign-out without launching or hiding it" "$(cat "$test_tmp/copilot-remove")"
+pass "removing Copilot from a terminal directs manual sign-out"
+
 # Gemini has no logout, so its sign-in is cleared where agy keeps it, and a
 # keyring that won't let it go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
