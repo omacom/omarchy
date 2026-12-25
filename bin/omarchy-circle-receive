@@ -24,7 +24,8 @@ FROM_PEER=$(printf '%s' "$1" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
 DEST_DIR="${OMARCHY_CIRCLE_DROP_DIR:-}"
 if [[ -z $DEST_DIR ]]; then
   DEST_DIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
-  if [[ -z $DEST_DIR || $DEST_DIR == "$HOME" ]]; then
+  # Without a Downloads folder it's the home folder, with a slash.
+  if [[ -z $DEST_DIR || ${DEST_DIR%/} == "${HOME%/}" ]]; then
     DEST_DIR="$HOME/Downloads"
   fi
 fi
@@ -85,19 +86,28 @@ def place_unique(tmp_path, target_dir, name):
         try:
             # Claim the name first, which works on file systems without hard links too.
             os.close(os.open(final_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-            os.replace(tmp_path, final_path)
-            return final_path
         except FileExistsError:
             continue
+        saved.append(final_path)
+        os.replace(tmp_path, final_path)
+        return
     fail(f"could not pick unique filename for {name!r}")
 
 header = stdin.readline(64)
 if header != b"CIRCLE-DROP 1\n":
     fail("invalid or missing CIRCLE-DROP 1 header")
 
+def on_stop(action):
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, action)
+
+# A second signal must not break off the cleanup.
+def stop(*_):
+    on_stop(signal.SIG_IGN)
+    sys.exit(1)
+
 # Nothing shows up in the folder until everything has arrived.
-for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-    signal.signal(sig, lambda *_: sys.exit(1))
+on_stop(stop)
 stage_dir = tempfile.mkdtemp(prefix=".circle-drop-", dir=dest_dir)
 atexit.register(shutil.rmtree, stage_dir, ignore_errors=True)
 
@@ -138,7 +148,16 @@ while True:
 if not received:
     fail("no files received")
 
-saved = [place_unique(tmp_path, dest_dir, name) for tmp_path, name in received]
+# All of them or none, so sending them again doesn't make duplicates.
+on_stop(signal.SIG_IGN)
+saved = []
+try:
+    for tmp_path, name in received:
+        place_unique(tmp_path, dest_dir, name)
+except BaseException:
+    for path in saved:
+        os.unlink(path)
+    raise
 for path in saved:
     print(path)
 PY

@@ -122,6 +122,21 @@ if printf 'CIRCLE-DROP 1\nFILE 5 first.txt\nhelloFILE 9 second.txt\nhel' | "$ROO
 fi
 [[ ! -e $drop_dir/first.txt ]] && ! compgen -G "$drop_dir/.circle-drop-*" >/dev/null || fail "a broken transfer leaves nothing behind"
 
+# Nor does one where only the last file has no name left.
+crowded="$test_dir/crowded"
+mkdir "$crowded"
+(cd "$crowded" && touch full.txt && seq -f 'full (%.0f).txt' 2 9999 | tr '\n' '\0' | xargs -0 touch)
+! printf 'CIRCLE-DROP 1\nFILE 2 first.txt\nhiFILE 2 full.txt\nhiEND\n' |
+  OMARCHY_CIRCLE_DROP_DIR="$crowded" "$ROOT/bin/omarchy-circle-receive" nyc-a2 >/dev/null 2>&1 || fail "circle-receive reports a file it can't save"
+[[ ! -e $crowded/first.txt ]] || fail "a transfer is saved as a whole or not at all"
+rm -r "$crowded"
+
+# Without a Downloads folder, xdg-user-dir gives the home folder.
+printf '#!/bin/bash\necho "$HOME/"\n' >"$test_dir/bin/xdg-user-dir"
+chmod +x "$test_dir/bin/xdg-user-dir"
+printf 'CIRCLE-DROP 1\nFILE 2 home.txt\nhiEND\n' | OMARCHY_CIRCLE_DROP_DIR="" PATH="$test_dir/bin:$PATH" "$ROOT/bin/omarchy-circle-receive" nyc-a2 >/dev/null
+[[ -e $HOME/Downloads/home.txt ]] || fail "circle-receive never saves in the home folder itself"
+
 # Names are limited in bytes, and these take four each.
 long_name=$(printf '🎄%.0s' {1..100})
 for name in "$long_name.txt" "$long_name.txt" "x.$long_name"; do
