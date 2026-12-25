@@ -181,7 +181,7 @@ demo() {
 }
 
 enroll() {
-  local finger=$1 user device hook
+  local finger=$1 user device hook reader_source
   local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
 
   (( EUID == 0 )) || fail not-root
@@ -196,11 +196,12 @@ enroll() {
 
   emit "step packages"
   # Only events go to stdout: anything a command prints there would be read as one.
-  omarchy-hw-fingerprint >&2 || fail no-reader
+  reader_source=$(omarchy-hw-fingerprint --print-source) || fail no-reader
   # libfprint-git conflicts with stock libfprint, which --ask 4 replaces in one
-  # transaction. A reader on a vendor's TOD fork keeps that fork instead.
+  # transaction. Keep a vendor's TOD fork or a driver only fprintd knows.
   libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
-  if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
+  if [[ $reader_source == "fprintd" ]] ||
+    [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
     packages=(fprintd usbutils)
   fi
   if omarchy-pkg-missing "${packages[@]}" >&2; then
