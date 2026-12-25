@@ -474,7 +474,7 @@ class FakeAtspi:
   class EditableText:
     @staticmethod
     def set_text_contents(node, text):
-      node.text = text[: node.keeps]
+      node.text = text[: node.keeps].replace("\n", getattr(node, "newline", "\n"))
       return True
   class Text:
     get_character_count = staticmethod(lambda node: len(node.text))
@@ -491,6 +491,17 @@ try:
   raise AssertionError("a fill the field cut short should fail")
 except ComputerError as e:
   assert "not the text given" in str(e)
+# Qt reports a line break as U+2029: a multi-line fill it took succeeds and lists with its newline, one it
+# flattened into one line still fails.
+field.keeps, field.newline = 1000, "\u2029"
+assert a11y.press("Note", "fake", text="One\nTwo")["filled"]["value"] == "One\nTwo"
+field.newline = " "
+try:
+  a11y.press("Note", "fake", text="One\nTwo")
+  raise AssertionError("a fill the field flattened into one line should fail")
+except ComputerError as e:
+  assert "not the text given" in str(e)
+del field.newline
 # Declining confirmation leaves an editable combo box's text intact.
 city_field = Tree("combo box", "City", text="Bergen")
 city_field.keeps = 1000
