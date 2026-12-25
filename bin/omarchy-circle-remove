@@ -66,10 +66,8 @@ AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
 
 REMOVED_AT=$(jq -r --arg s "$SLUG" --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"' [$now, (.peers[$s].added_at | num)] | max' "$CIRCLE_CONFIG")
 # Its access goes first, so keep what it takes to reach it once more.
-FAREWELL=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/remove.XXXXXX")
+circle_keep_farewell
 trap 'rm -rf -- "$FAREWELL"' EXIT
-sed "s|$CIRCLE_KNOWN_HOSTS|$FAREWELL/known_hosts|" "$CIRCLE_SSH_CONFIG" >"$FAREWELL/ssh_config" 2>/dev/null || true
-cp "$CIRCLE_CONFIG" "$CIRCLE_KNOWN_HOSTS" "$FAREWELL/" 2>/dev/null || true
 
 circle_change --arg hk "$HOST_KEY" --argjson at "$REMOVED_AT" '
   .removed[$hk] = $at
@@ -78,7 +76,7 @@ circle_change --arg hk "$HOST_KEY" --argjson at "$REMOVED_AT" '
 # failure can have left an older key of its behind, too.
 # The others take back its access even if that fails here.
 (
-  CIRCLE_SSH_CONFIG="$FAREWELL/ssh_config" CIRCLE_CONFIG="$FAREWELL/circle.json"
+  circle_use_farewell
   circle_send_removal "$SLUG" "$HOST_KEY" "$REMOVED_AT"
 ) &
 told=$!

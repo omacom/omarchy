@@ -33,11 +33,6 @@ Item {
   readonly property var statusPlugins: servicePluginList.filter(plugin => plugin.service.statusCommand?.length)
   readonly property bool changing: actionProc.running || addProc.running
   readonly property bool busy: changing || statusProc.running || pluginsProc.running || serviceStatusProc.running
-  readonly property int onlinePeerCount: {
-    var n = 0
-    for (var i = 0; i < peers.length; i++) if (peers[i].online) n++
-    return n
-  }
   readonly property bool anyServiceActive: {
     var keys = Object.keys(serviceStates)
     for (var i = 0; i < keys.length; i++) {
@@ -190,6 +185,7 @@ Item {
 
   function openPluginService(plugin) {
     if (!plugin || !plugin.service || !plugin.service.openCommand || plugin.service.openCommand.length === 0) return false
+    if (!serviceState(plugin.id).enabled) return false
     var argv = Model.expandPluginCommand(plugin.service.openCommand, null)
     if (argv.length === 0) return false
     Util.execArgv(argv)
