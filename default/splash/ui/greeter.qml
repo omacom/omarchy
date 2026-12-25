@@ -49,7 +49,7 @@ ShellRoot {
   }
 
   function submit() {
-    if (phase !== "password") return
+    if (phase !== "password" || password.text === "") return
     pending = password.take()
     phase = "progress"
     fakeProgress.restart()
