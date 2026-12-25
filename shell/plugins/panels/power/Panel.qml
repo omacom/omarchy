@@ -23,13 +23,16 @@ Panel {
   property bool cursorActive: false
   readonly property var batteryService: bar && bar.shell && typeof bar.shell.firstPartyServiceFor === "function"
     ? bar.shell.firstPartyServiceFor("omarchy.battery") : null
+  property var batteryDevice: UPower.displayDevice
+  property bool onBatterySource: UPower.onBattery
   readonly property bool showPercentage: setting("showPercentage", false) === true
-  // With the percentage shown the button paints a text block wider than an
-  // icon, so the open-panel mark takes the painted width instead of the
+  // With the percentage or modifier shown the button paints a block wider than a
+  // single icon, so the open-panel mark takes the painted width instead of the
   // icon-sized fraction of the slot the fallback assumes.
-  readonly property real openPanelIndicatorWidth: showPercentage && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorWidth: (showPercentage || button.showModifier) && !button.vertical ? button.paintedContentWidth : 0
+  readonly property real openPanelIndicatorHeight: button.showModifier && button.vertical ? button.paintedContentHeight : 0
   readonly property bool batteryPresent: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return !!(device && device.isPresent)
   }
   readonly property bool chargeLimitSupported: root.batteryInfo.limit_supported === "1"
@@ -48,7 +51,10 @@ Panel {
       Charging: UPowerDeviceState.Charging,
       Discharging: UPowerDeviceState.Discharging,
       FullyCharged: UPowerDeviceState.FullyCharged,
-      PendingCharge: UPowerDeviceState.PendingCharge
+      PendingCharge: UPowerDeviceState.PendingCharge,
+      // Some firmware reports a charge limit as PendingDischarge rather than
+      // PendingCharge while the laptop is connected to AC.
+      PendingDischarge: UPowerDeviceState.PendingDischarge
     }
   }
 
@@ -79,14 +85,19 @@ Panel {
     setProfile(profiles[profileIndex])
   }
 
+  function batteryIconParts() {
+    var device = root.batteryDevice
+    return Model.batteryIconParts(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.activeProfile, root.batteryInfo.threshold)
+  }
+
   function batteryIcon() {
-    var device = UPower.displayDevice
-    return Model.batteryIcon(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    var parts = batteryIconParts()
+    return parts.base + parts.modifier
   }
 
   function modeLabel() {
-    var device = UPower.displayDevice
-    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit)
+    var device = root.batteryDevice
+    return Model.modeLabel(device, root.discharging, upowerStates(), Commons.I18n.t, root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
 
   function profileIcon(name) {
@@ -94,12 +105,12 @@ Panel {
   }
 
   readonly property bool fullyCharged: {
-    var device = UPower.displayDevice
+    var device = root.batteryDevice
     return device && device.isPresent && device.state === UPowerDeviceState.FullyCharged && !root.chargeThresholdActive
   }
   readonly property bool discharging: {
-    var device = UPower.displayDevice
-    return !!(device && device.isPresent && UPower.onBattery)
+    var device = root.batteryDevice
+    return !!(device && device.isPresent && root.onBatterySource)
   }
   // False from the moment external power arrives until the battery has had
   // time to report a charge rate measured with it. Some batteries refresh
@@ -109,6 +120,7 @@ Panel {
     chargeRateFresh = discharging
     if (discharging) chargeRateSettle.stop()
     else chargeRateSettle.restart()
+    refreshBatteryInfo()
   }
   Timer {
     id: chargeRateSettle
@@ -116,21 +128,21 @@ Panel {
     onTriggered: root.chargeRateFresh = true
   }
   readonly property bool chargeThresholdActive: {
-    var device = UPower.displayDevice
-    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit)
+    var device = root.batteryDevice
+    return Model.chargeThresholdActive(device, root.discharging, upowerStates(), root.chargeRateFresh, root.activeChargeLimit, root.batteryInfo.threshold)
   }
   readonly property bool batteryFull: fullyCharged || (!root.discharging && batteryFraction >= 1)
   readonly property bool batteryFlowIdle: batteryFull || chargeThresholdActive
 
   // 0..1 charge level, used by the visual progress bar.
   readonly property real batteryFraction: {
-    var d = UPower.displayDevice
+    var d = root.batteryDevice
     return Model.batteryFraction(d)
   }
 
   readonly property bool charging: {
-    var d = UPower.displayDevice
-    return d && d.isPresent && !UPower.onBattery && !root.batteryFlowIdle
+    var d = root.batteryDevice
+    return d && d.isPresent && !root.onBatterySource && !root.batteryFlowIdle
   }
 
   readonly property color batteryFillColor: {
@@ -461,13 +473,107 @@ Panel {
     }
   }
 
-  BarIconButton {
+  Component.onCompleted: {
+    if (batteryService && batteryService.activePowerProfile)
+      syncActiveProfile(batteryService.activePowerProfile)
+    else
+      syncActiveProfile(profileName(PowerProfiles.profile))
+    refreshBatteryInfo()
+  }
+
+  WidgetButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.batteryIcon()
-    labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    labelVisible: false
+    fontSize: Style.bar.iconFont
     tooltipText: ""
+
+    readonly property var iconParts: root.batteryIconParts()
+    readonly property string baseIcon: iconParts.base
+    readonly property string modifierIcon: iconParts.modifier
+    readonly property string labelText: root.showPercentage && !vertical ? Commons.I18n.formatNumber(Math.round(root.batteryFraction * 100)) + "%" : ""
+    readonly property real visualIconSize: Style.bar.iconSize
+    readonly property real canvasSize: Math.max(visualIconSize, Style.bar.iconCanvas)
+    // The lightning bolt is narrow (aspect ~0.54), so give it a taller box to
+    // match the visual weight of the square/wide modifiers (leaf, speedometer, plus).
+    readonly property real modifierSize: Math.round(visualIconSize * (modifierIcon === "󱐋" ? 0.92 : 0.72))
+    readonly property real modifierGap: Style.space(2)
+    readonly property bool showModifier: modifierIcon !== ""
+    readonly property real labelWidthPart: label.visible ? label.implicitWidth + Style.space(6) : 0
+    readonly property real paintedContentWidth: vertical
+      ? (showModifier ? Math.max(baseGlyph.paintedWidth, modifierGlyph.paintedWidth) : baseGlyph.paintedWidth)
+      : labelWidthPart + baseGlyph.paintedWidth + (showModifier ? modifierGap + modifierGlyph.paintedWidth : 0)
+    readonly property real paintedContentHeight: vertical
+      ? baseGlyph.paintedHeight + (showModifier ? modifierGap + modifierGlyph.paintedHeight : 0)
+      : canvasSize
+
+    hasVisualContent: baseIcon !== "" || labelText !== ""
+    fixedWidth: vertical ? -1 : Math.max(Style.bar.iconSlot, Math.round(paintedContentWidth + (Style.bar.iconSlot - visualIconSize)))
+    fixedHeight: vertical ? Math.max(Style.bar.iconSlot, Math.round(paintedContentHeight + (Style.bar.iconSlot - visualIconSize))) : -1
+
+    Item {
+      id: content
+      x: (button.width - width) / 2
+      y: (button.height - height) / 2
+      width: button.paintedContentWidth
+      height: button.paintedContentHeight
+      scale: button.pressScale
+
+      Text {
+        id: label
+        visible: button.labelText !== ""
+        textFormat: Text.PlainText
+        text: button.labelText
+        font.family: button.fontFamily
+        font.pixelSize: button.fontSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+        x: 0
+        y: parent.height / 2 - (baselineOffset + (figureMetrics.tightBoundingRect.y + figureMetrics.tightBoundingRect.height / 2) / 100)
+        renderType: Text.NativeRendering
+      }
+
+      TextMetrics {
+        id: figureMetrics
+        font.family: label.font.family
+        font.pixelSize: label.font.pixelSize * 100
+        text: "0"
+      }
+
+      OpticalGlyph {
+        id: baseGlyph
+        objectName: "batteryBaseGlyph"
+        width: button.canvasSize
+        height: button.canvasSize
+        x: button.vertical ? (content.width - width) / 2 : button.labelWidthPart - (width - paintedWidth) / 2
+        y: button.vertical ? -(height - paintedHeight) / 2 : 0
+        text: button.baseIcon
+        fontFamily: button.fontFamily
+        fontSize: button.fontSize
+        paintedSize: button.visualIconSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      }
+
+      OpticalGlyph {
+        id: modifierGlyph
+        objectName: "batteryModifierGlyph"
+        visible: button.showModifier
+        width: Math.max(button.modifierSize, 1)
+        height: button.vertical ? Math.max(button.modifierSize, 1) : button.canvasSize
+        x: button.vertical
+          ? (content.width - width) / 2
+          : button.labelWidthPart + baseGlyph.paintedWidth + button.modifierGap - (width - paintedWidth) / 2
+        y: button.vertical
+          ? baseGlyph.paintedHeight + button.modifierGap - (height - paintedHeight) / 2
+          : 0
+        text: button.modifierIcon
+        fontFamily: button.fontFamily
+        fontSize: button.fontSize
+        paintedSize: button.modifierSize
+        color: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      }
+    }
+
     onPressed: function(b) {
       if (!root.batteryPresent) return
       if (b === Qt.RightButton) root.togglePercentage()
