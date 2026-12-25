@@ -502,7 +502,7 @@ cat >"$watch_bin/pi" <<'SH'
 #!/bin/bash
 exec 9>&-
 printf 'launched\n' >>"$AGENT_LAUNCH_LOG"
-while [[ ! -e $AGENT_RELEASE ]]; do sleep 0.02; done
+while [[ -z ${AGENT_NO_WAIT:-} && ! -e $AGENT_RELEASE ]]; do sleep 0.02; done
 exit "${AGENT_TEST_STATUS:-0}"
 SH
 cat >"$watch_bin/omarchy-launch-tui" <<'SH'
@@ -539,7 +539,7 @@ OMARCHY_CRASH_DIAGNOSIS_SECONDS=0 run_watch
 [[ -f $runtime/omarchy/crash-diagnosis/brave ]] || fail "watcher must preserve the session lock inode"
 pass "a live diagnosis stays quiet regardless of elapsed time"
 
-launch_diagnosis
+AGENT_NO_WAIT=1 launch_diagnosis
 (( $(wc -l <"$AGENT_LAUNCH_LOG") == 1 )) || fail "a repeated click must not launch a second agent"
 pass "repeated diagnosis launches share one active session"
 

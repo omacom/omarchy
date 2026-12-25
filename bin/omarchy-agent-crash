@@ -57,5 +57,8 @@ name=${name##*/}
 [[ -n $name && $name != "-" && $name != "." && $name != ".." ]] || name=unknown
 
 # A terminal agent runs under a session guard, so reproductions stay quiet for as
-# long as it does. A desktop app gives no such lifetime to hold on to.
-exec omarchy-agent --pick --diagnosis "$name" --prompt "$prompt"
+# long as it does. A desktop app gives no such lifetime to hold on to. Without a
+# program name there is nothing to tell two crashes apart, so none is guarded.
+guard=()
+[[ $name == "unknown" ]] || guard=(--diagnosis "$name")
+exec omarchy-agent --pick "${guard[@]}" --prompt "$prompt"
