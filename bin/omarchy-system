@@ -37,9 +37,7 @@ case $action in
 esac
 
 # Each action has whole sentences of its own, so a translation can inflect it.
-# Keep literal omarchy-i18n calls inside helpers so they only run when the
-# delayed OSD or a failure notification is actually shown, while staying visible
-# to the static i18n key check.
+# Keep literal omarchy-i18n calls visible to the static i18n key check.
 exit_message() {
   case $action in
     logout) omarchy-i18n system.loggingOut ;;
@@ -133,10 +131,10 @@ exit_session() {
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
-  if [[ $action == "shutdown" ]]; then
+  if [[ $action != "logout" ]]; then
     # Block lid handling explicitly: it ignores high-level sleep inhibitors.
     systemd-inhibit --what=sleep:idle:handle-lid-switch \
-      --who=Omarchy --why="Shutdown in progress" --mode=block \
+      --who=Omarchy --why="$(exit_message)" --mode=block \
       "$0" "$action" --inhibited
   else
     exit_session

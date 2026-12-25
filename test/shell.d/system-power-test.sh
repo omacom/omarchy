@@ -8,7 +8,8 @@ trap 'rm -rf "$test_tmp"' EXIT
 mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls.log"
 mkdir -p "$mock_bin"
-export PATH="$mock_bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
+export PATH="$mock_bin:$ROOT/bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
+export OMARCHY_LANGUAGE_FILE=/dev/null
 export HYPRLAND_INSTANCE_SIGNATURE="test-session"
 export EXPECTED_PATH="$PATH" EXPECTED_OMARCHY_PATH="$OMARCHY_PATH"
 
@@ -87,7 +88,7 @@ case $command in
         [[ -f $CALL_LOG.fade ]] || exit 2
       fi
     fi
-    if [[ $1 == "poweroff" ]]; then
+    if [[ $1 == "poweroff" || $1 == "reboot" ]]; then
       [[ -f $CALL_LOG.inhibited ]] || exit 2
     fi
     touch "$CALL_LOG.poweroff"
@@ -114,6 +115,18 @@ assert_delayed_osd() {
   grep -q '^sleep 2$' "$CALL_LOG" && (( exit_line < osd_line )) || fail "$label shows its OSD only after the exit request"
 }
 
+catalog_text() {
+  jq -er --arg key "$1" '.[$key]' "$ROOT/default/i18n/en/cli.json"
+}
+
+assert_reboot_inhibited() {
+  local reason="$1" inhibit_line state_line
+  inhibit_line=$(grep -nF -- "systemd-inhibit --what=sleep:idle:handle-lid-switch --who=Omarchy --why=$reason --mode=block " "$call_log" | cut -d: -f1)
+  state_line=$(grep -nF 'omarchy-state clear re*-required' "$call_log" | cut -d: -f1)
+  [[ -n $inhibit_line && -n $state_line ]] && (( inhibit_line < state_line )) || fail "reboot acquires lid protection before clearing restart state"
+  [[ ! -f $CALL_LOG.inhibited ]] || fail "reboot releases lid protection after the request"
+}
+
 for action in reboot logout; do
   run_power_command "$action" || fail "$action service is scheduled"
   (( $(wc -l <"$call_log") == 1 )) || fail "$action preparation runs outside the launching terminal"
@@ -122,6 +135,13 @@ for action in reboot logout; do
   PATH=/stale/bin OMARCHY_PATH=/stale/checkout HYPRLAND_INSTANCE_SIGNATURE=stale /bin/bash "$CALL_LOG.worker" || fail "$action worker succeeds"
   [[ -f $CALL_LOG.environment ]] || fail "$action forwards the caller environment over stale manager values"
   grep -q '^timeout 2s omarchy-hyprland-window-close-all --wait$' "$CALL_LOG" || fail "$action waits for application exit with a deadline"
+  if [[ $action == "reboot" ]]; then
+    assert_reboot_inhibited "$(catalog_text system.rebooting)"
+    grep -Fxq 'systemctl reboot --no-wall' "$call_log" || fail "reboot makes the power request"
+  else
+    ! grep -q '^systemd-inhibit ' "$call_log" || fail "logout does not inhibit sleep or lid handling"
+    ! grep -q '^omarchy-state ' "$call_log" || fail "logout preserves restart state"
+  fi
   assert_delayed_osd "$action"
   rm -f "$CALL_LOG.grace"
   BLOCK_WINDOW_CLOSE=true bash "$CALL_LOG.worker" || fail "$action proceeds after the close deadline"
@@ -131,7 +151,9 @@ for action in reboot logout; do
   if FAIL_EXIT=true bash "$CALL_LOG.worker"; then
     fail "$action propagates a rejected exit request"
   fi
-  grep -q "^omarchy-notification-send -u critical ${action^} failed " "$CALL_LOG" || fail "$action reports a rejected exit request"
+  title=$(catalog_text "system.${action}Failed") || fail "read $action failure title"
+  body=$(catalog_text "system.${action}Retry") || fail "read $action failure body"
+  grep -Fxq "omarchy-notification-send -u critical $title $body" "$call_log" || fail "$action reports a rejected exit request"
   ! grep -q '^omarchy-osd ' "$CALL_LOG" || fail "$action shows no OSD when the exit is rejected quickly"
   grep -q '^omarchy-shell -q osd close$' "$CALL_LOG" || fail "$action closes its OSD when the exit is rejected"
   if [[ $action == "logout" ]]; then
@@ -278,6 +300,7 @@ FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 bash "$CALL_LOG.worker" || fail "suppor
 grep -q '^omarchy-shell shell showShutdownCover$' "$CALL_LOG" || fail "firmware reboot shows the shutdown cover"
 ! grep -q '^sleep 2$' "$CALL_LOG" && ! grep -q '^omarchy-osd ' "$CALL_LOG" || fail "firmware reboot skips the delayed OSD when the shutdown cover is shown"
 grep -q '^systemctl reboot --firmware-setup --no-wall$' "$CALL_LOG" || fail "firmware reboot asks for the firmware setup"
+assert_reboot_inhibited "$(catalog_text system.rebootingToFirmware)"
 : >"$call_log"
 rm -f "$CALL_LOG.fade" "$CALL_LOG.grace"
 if FIRMWARE_SETUP=yes SHUTDOWN_COVER_MS=400 FAIL_EXIT=true bash "$CALL_LOG.worker"; then
