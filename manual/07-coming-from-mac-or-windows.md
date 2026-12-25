@@ -26,7 +26,7 @@ Workspaces will feel familiar: they're macOS Spaces or Windows virtual desktops,
 
 ### Copy and paste just work
 
-On the Mac you had Cmd + C everywhere. On Windows you had Ctrl + C everywhere, except the terminal, where it kills your program. Omarchy gives you `Super + C`, `Super + X`, and `Super + V`, and they work everywhere, including the terminal. No separate reflex to learn for the shell.
+On the Mac you had Cmd + C everywhere. On Windows you had Ctrl + C everywhere, except the terminal, where it kills your program. Omarchy uses `Super + C` to copy and `Super + V` to paste in its terminals and desktop apps. `Super + X` cuts to the clipboard outside the terminal.
 
 Windows folks: your Win + V clipboard history lives on `Super + Ctrl + V`, and it holds images as well as text. See [clipboard](11-unified-clipboard-history.md).
 

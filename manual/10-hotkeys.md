@@ -227,7 +227,7 @@ On the China edition, the hotkeys for services that don't work in mainland China
 | `Super + V`           | Paste    |
 | `Super + Ctrl + V`           | Clipboard manager    |
 
-These work everywhere, including the terminal. See [clipboard](11-unified-clipboard-history.md).
+`Super + C` and `Super + V` also work in Omarchy's terminals. See [clipboard](11-unified-clipboard-history.md).
 
 ## Capture
 
