@@ -1,0 +1,6 @@
+# The dconf profile of the agent's own desktop (desktop.py): its apps read the person's settings and save their
+# own in a database of the desktop's. Its bus gets a dconf-service of its own, which on the person's database
+# would keep the settings it first read and write them all back with any change, undoing what the person changed
+# since. The name goes into a D-Bus object path, so it takes no hyphen.
+user-db:omarchy_agent
+user-db:user

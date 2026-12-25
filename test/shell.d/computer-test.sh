@@ -1805,3 +1805,31 @@ PY
   fi
   pass "the agent's desktop relays notifications on a private bus"
 fi
+
+# The agent's desktop reads the person's settings and saves its own apart: on their database, the dconf-service of
+# its bus would undo whatever the person changed since it started.
+if ! command -v dbus-run-session >/dev/null; then
+  skip "the agent's desktop keeps its settings apart from the person's"
+else
+  if ! output=$(env -u DCONF_PROFILE -u GSETTINGS_BACKEND GIO_USE_VFS=local XDG_CONFIG_HOME="$TMP_ROOT/config" XDG_RUNTIME_DIR="$TMP_ROOT" \
+    PYTHONPATH="$ROOT/default/computer" timeout 60 /usr/bin/python3 - 2>&1 <<'PY'
+import os, subprocess
+from pathlib import Path
+from omarchy_computer import desktop
+
+desktop._option = lambda name: ""
+line = desktop._command()
+run = lambda *argv: subprocess.run(argv, capture_output=True, text=True, timeout=20, check=True).stdout.strip()
+run("dbus-run-session", "--", "gsettings", "set", "org.gnome.desktop.interface", "color-scheme", "prefer-light")
+theirs = Path(os.environ["XDG_CONFIG_HOME"], "dconf", "user")
+before = theirs.read_bytes()
+seen = run(*line[:line.index("--") + 1], "sh", "-c", 'gsettings get "$0" color-scheme && gsettings set "$0" cursor-size 30 && '
+           'gsettings reset "$0" enable-animations', "org.gnome.desktop.interface")
+assert seen == "'prefer-light'", seen
+assert theirs.read_bytes() == before, "a setting saved on the agent's desktop rewrote the person's database"
+PY
+  ); then
+    fail "the agent's desktop keeps its settings apart from the person's" "$output"
+  fi
+  pass "the agent's desktop keeps its settings apart from the person's"
+fi
