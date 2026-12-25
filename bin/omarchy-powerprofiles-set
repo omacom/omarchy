@@ -56,7 +56,19 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
   fi
 fi
 
-powerprofilesctl set "$profile" || exit
+powerprofilesctl set "$profile" || {
+  status=$?
+  [[ -z $requested_profile ]] || exit "$status"
+
+  # On resume, the charger change can reach us before polkit sees an active session.
+  read -ra process </proc/$$/stat
+  for attempt in {1..25}; do
+    pkcheck --action-id org.freedesktop.UPower.PowerProfiles.switch-profile --process "$$,${process[21]},$UID" &>/dev/null && break
+    (( $? == 1 )) || break
+    sleep 0.2 || exit
+  done
+  powerprofilesctl set "$profile" || exit
+}
 
 if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit

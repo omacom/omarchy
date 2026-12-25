@@ -16,6 +16,7 @@ if [[ $1 == "list" ]]; then
   printf '  power-saver:\n* balanced:\n  performance:\n'
 elif [[ $1 == "set" ]]; then
   [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  [[ ! -e $POWERPROFILES_DENIED ]] || exit 1
   printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
 elif [[ $1 == "get" ]]; then
   # Each call reports the next profile in the queue
@@ -36,6 +37,20 @@ fi
 EOF
 chmod +x "$tmp_dir/bin/busctl"
 
+cat >"$tmp_dir/bin/pkcheck" <<'EOF'
+#!/bin/bash
+
+[[ -e $POWERPROFILES_DENIED ]] || exit 0
+if [[ -s $POWERPROFILES_DENIED ]]; then
+  rm "$POWERPROFILES_DENIED"
+else
+  echo checked >"$POWERPROFILES_DENIED"
+  exit 1
+fi
+EOF
+chmod +x "$tmp_dir/bin/pkcheck"
+
+export POWERPROFILES_DENIED="$tmp_dir/denied"
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export POWERPROFILES_LOG="$tmp_dir/calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
@@ -49,11 +64,18 @@ pass "power profile stores and applies AC preference"
 [[ $(tail -n 1 "$tmp_dir/calls") == "balanced" ]] || fail "power profile restores AC preference"
 pass "power profile restores AC preference"
 
+: >"$POWERPROFILES_LOG"
+: >"$POWERPROFILES_DENIED"
 if POWERPROFILES_SET_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac performance; then
   fail "power profile reports a failed selection"
 fi
+[[ -e $POWERPROFILES_DENIED && ! -s $POWERPROFILES_DENIED ]] || fail "manual selection does not wait for permission"
 [[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "power profile preserves preference after failed selection"
 pass "power profile persists only successful selections"
+
+"$ROOT/bin/omarchy-powerprofiles-set" ac || fail "power profile waits out a transient denial"
+[[ $(<"$POWERPROFILES_LOG") == "balanced" ]] || fail "power profile restores the saved preference after a denial"
+pass "power profile restores the saved preference after a denial"
 
 "$ROOT/bin/omarchy-powerprofiles-set" battery performance
 [[ $(<"$tmp_dir/state/battery") == "performance" ]] || fail "power profile stores battery preference"
