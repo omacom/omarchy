@@ -333,14 +333,19 @@ case "$channel" in
 esac
 
 # On a finished Omarchy 4 this would only reset the user's shell, bindings and
-# input settings to the defaults. An upgrade that failed halfway and is run again
-# still has the 3.x checkout, or its backup and migrations left to run.
+# input settings to the defaults. The upgrade turns the 3.x checkout into a link
+# to the packaged files, so a retry after a failure still has either the checkout
+# or migrations left to run.
 already_on_quattro() {
   local legacy_root="$target_home/.local/share/omarchy" pending_status=0
 
   package_installed_exact omarchy || package_installed_exact omarchy-dev || return 1
-  [[ ! -d $legacy_root || -L $legacy_root ]] || return 1
-  compgen -G "$legacy_root.omarchy-upgrade-to-quattro.*.bak" >/dev/null || return 0
+  [[ -e $legacy_root || -L $legacy_root ]] || return 0
+
+  case "$(readlink "$legacy_root")" in
+    /usr/share/omarchy | "$target_home/.local/state/omarchy/upgrade-to-quattro-live-omarchy") ;;
+    *) return 1 ;;
+  esac
 
   run_as_user_omarchy omarchy-migrate --pending >/dev/null || pending_status=$?
   (( pending_status == 1 ))

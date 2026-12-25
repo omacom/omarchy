@@ -108,13 +108,21 @@ exercise_already_on_quattro "$already_home" omarchy 0 ||
 if exercise_already_on_quattro "$already_home" none 1; then
   fail "Omarchy 4 upgrade runs where the omarchy package is missing"
 fi
-mkdir "$already_home/.local/share/omarchy.omarchy-upgrade-to-quattro.1.bak"
-exercise_already_on_quattro "$already_home" omarchy-dev 1 ||
-  fail "Omarchy 4 upgrade stops on a machine it already upgraded"
-if exercise_already_on_quattro "$already_home" omarchy 0; then
-  fail "Omarchy 4 upgrade can be run again when it left migrations pending"
+already_root="$already_home/.local/share/omarchy"
+for link in /usr/share/omarchy "$already_home/.local/state/omarchy/upgrade-to-quattro-live-omarchy"; do
+  ln -sfn "$link" "$already_root"
+  exercise_already_on_quattro "$already_home" omarchy-dev 1 ||
+    fail "Omarchy 4 upgrade stops on a machine it already upgraded"
+  if exercise_already_on_quattro "$already_home" omarchy 0; then
+    fail "Omarchy 4 upgrade can be run again when it left migrations pending"
+  fi
+done
+ln -sfn "$already_home/checkout" "$already_root"
+if exercise_already_on_quattro "$already_home" omarchy 1; then
+  fail "Omarchy 4 upgrade runs for a user whose Omarchy 3 checkout is a symlink"
 fi
-mkdir "$already_home/.local/share/omarchy"
+rm "$already_root"
+mkdir "$already_root"
 if exercise_already_on_quattro "$already_home" omarchy 1; then
   fail "Omarchy 4 upgrade runs for a user who still has the Omarchy 3 checkout"
 fi
