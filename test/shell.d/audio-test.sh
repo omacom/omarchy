@@ -78,6 +78,19 @@ assertDeepEqual(audio.availableDevices([mic, headset], jacks, headset), [headset
 
 const nodes = requireFromRoot('shell/Commons/AudioNodesModel.js')
 
+const airpodsPortFor = (vendor, product) => nodes.parseSinkPorts(JSON.stringify([{
+  name: 'bluez_output.renamed', active_port: 'headphone-output', ports: [{ name: 'headphone-output', type: 'Headphones' }],
+  properties: { 'device.vendor.id': vendor, 'device.product.id': product }
+}]))['bluez_output.renamed']
+const airpodsPort = airpodsPortFor('bluetooth:004c', '0x2027')
+const airpodsMaxPort = airpodsPortFor('bluetooth:004c', '0x200a')
+assertDeepEqual(airpodsPort.airpods.modes, ['anc', 'adaptive', 'transparency'], 'AirPods Pro offer their listening modes')
+assertEqual(airpodsPortFor('usb:004c', '0x2027').airpods, null, 'only a Bluetooth product id identifies AirPods')
+assertEqual(airpodsPortFor('bluetooth:004c', '0xffff').airpods, null, 'an unknown product is not AirPods')
+assertEqual(audio.sourceGlyph({}, airpodsPort), '󱡏', 'the AirPods microphone uses the earbuds glyph')
+assertEqual(audio.sourceGlyph({}, airpodsMaxPort), '󰋋', 'AirPods Max keep the headphone glyph')
+assertEqual(audio.sinkGlyph({ name: 'bluez_output.renamed' }, airpodsPort), '󱡏', 'renamed AirPods use the earbuds glyph')
+
 const analog = { name: 'alsa_output.analog-stereo', description: 'Analog Stereo' }
 const analogPorts = [
   { name: 'analog-output-speaker', type: 'Speaker', description: 'Speakers' },
@@ -94,6 +107,7 @@ const headphonePorts = portsFor(analogPorts[1].name)
 const osd = requireFromRoot('shell/plugins/osd/OsdModel.js')
 const volumeOsd = (icon, message, port) => osd.stateForShow(icon, message, '50', '100', '', null, port).icon
 assertEqual(volumeOsd('volume-medium', '', headphonePorts[analog.name]), '󰋋', 'the volume OSD identifies the active headphones')
+assertEqual(volumeOsd('volume-medium', '', airpodsPort), '󱡏', 'the volume OSD identifies AirPods')
 assertEqual(volumeOsd('volume-muted', '', headphonePorts[analog.name]), '', 'the volume OSD preserves the mute glyph')
 assertEqual(volumeOsd('volume-high', 'Switched', headphonePorts[analog.name]), '', 'port information leaves named notifications alone')
 assertEqual(audio.sinkGlyph(analog, speakerPorts[analog.name]), '󰓃', 'the selected speaker port uses the speaker glyph')
@@ -223,3 +237,50 @@ esac
 PACTLSCRIPT
 chmod +x "$QML_FIXTURE_TMP/bin/pactl"
 run_qml_fixture audio-ports "sink events refresh the active port on the same audio output" Commons
+
+# Stands in for the AirPods on one end of a socket pair and drives the helper on the other.
+output=$(python3 - "$ROOT/bin/omarchy-audio-airpods" <<'PY'
+import importlib.machinery, importlib.util, io, json, os, socket, sys, threading, time
+
+loader = importlib.machinery.SourceFileLoader("airpods", sys.argv[1])
+sys.dont_write_bytecode = True
+airpods = importlib.util.module_from_spec(importlib.util.spec_from_loader("airpods", loader))
+loader.exec_module(airpods)
+airpods.SETTLE_SECONDS = 0.3
+
+battery = airpods.BATTERY + bytes([3, 4, 1, 77, 2, 1, 2, 1, 72, 2, 1, 8, 1, 0, 4, 1])
+assert airpods.parse(battery) == {"battery": {"left": 77, "right": 72}}, "battery"
+assert airpods.parse(battery[:12]) == {"battery": {"left": 77}}, "truncated battery"
+assert airpods.parse(b"\x04\x00\x04\x00\x06\x00\x00\x00") == {}, "other packets"
+print("parsed")
+
+ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+stdin, commands = os.pipe()
+sys.stdin = os.fdopen(stdin)
+sys.stdout, real = io.StringIO(), sys.stdout
+follower = threading.Thread(target=airpods.follow, args=(ours,))
+follower.start()
+
+def report(mode):
+    theirs.send(airpods.LISTENING_MODE + bytes([airpods.MODES[mode], 0, 0, 0]))
+    time.sleep(0.05)
+
+report("anc")
+os.write(commands, b"transparency\n")
+assert theirs.recv(64)[7] == 3, "the mode is sent"
+report("anc")
+os.write(commands, b"adaptive\n")
+assert theirs.recv(64)[7] == 4, "the second mode is sent"
+report("transparency")
+time.sleep(0.4)
+os.close(commands)
+follower.join(2)
+modes = [json.loads(line)["mode"] for line in sys.stdout.getvalue().splitlines()]
+sys.stdout = real
+print(" ".join(modes))
+PY
+)
+
+[[ $output == $'parsed\nanc transparency adaptive transparency' ]] || fail "AirPods helper follows modes and battery" "$output"
+pass "AirPods battery and mode packets are parsed"
+pass "a mode shows at once, late reports are held back, and a refusal corrects it"
