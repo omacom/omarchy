@@ -130,14 +130,26 @@ exit_session() {
   fi
 }
 
+shutdown_once() {
+  flock -n -E 75 9
+  local status=$?
+  case $status in
+    0)
+      # Block lid handling explicitly: it ignores high-level sleep inhibitors.
+      systemd-inhibit --what=sleep:idle:handle-lid-switch \
+        --who=Omarchy --why="Shutdown in progress" --mode=block \
+        "$0" "$action" --inhibited 9>&-
+      ;;
+    75) return 0 ;;
+    *) return "$status" ;;
+  esac
+}
+
 if [[ ${2:-} == "--inhibited" ]]; then
   exit_session
 elif [[ ${2:-} == "--execute" ]]; then
   if [[ $action == "shutdown" ]]; then
-    # Block lid handling explicitly: it ignores high-level sleep inhibitors.
-    systemd-inhibit --what=sleep:idle:handle-lid-switch \
-      --who=Omarchy --why="Shutdown in progress" --mode=block \
-      "$0" "$action" --inhibited
+    shutdown_once 9>>"${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-shutdown.lock"
   else
     exit_session
   fi

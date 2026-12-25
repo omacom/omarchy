@@ -9,6 +9,7 @@ mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls.log"
 mkdir -p "$mock_bin"
 export PATH="$mock_bin:$PATH" CALL_LOG="$call_log" OMARCHY_PATH="$ROOT"
+export XDG_RUNTIME_DIR="$test_tmp"
 export HYPRLAND_INSTANCE_SIGNATURE="test-session"
 export EXPECTED_PATH="$PATH" EXPECTED_OMARCHY_PATH="$OMARCHY_PATH"
 
@@ -35,6 +36,10 @@ cat >"$mock_bin/systemd-inhibit" <<'SH'
 printf 'systemd-inhibit %s\n' "$*" >>"$CALL_LOG"
 [[ ${FAIL_INHIBIT:-false} == "true" ]] && exit 17
 while [[ $1 == --* ]]; do shift; done
+if [[ ${DUPLICATE_SHUTDOWN:-false} == "true" ]]; then
+  DUPLICATE_SHUTDOWN=false FAIL_POWEROFF=true /usr/bin/timeout 5s "$1" "$2" --execute ||
+    printf 'duplicate shutdown failed\n' >>"$CALL_LOG"
+fi
 touch "$CALL_LOG.inhibited"
 trap 'rm -f "$CALL_LOG.inhibited"' EXIT
 "$@"
@@ -158,6 +163,12 @@ grep -q '^systemctl poweroff --no-wall$' "$CALL_LOG" || fail "poweroff runs afte
 [[ ! -f $CALL_LOG.inhibited ]] || fail "accepted poweroff releases inhibition"
 ! grep -q '^omarchy-notification-send ' "$CALL_LOG" || fail "successful shutdown sends no failure notification"
 pass "shutdown stays inhibited through preparation and the poweroff request"
+
+run_power_command shutdown || fail "shutdown service is scheduled"
+DUPLICATE_SHUTDOWN=true bash "$CALL_LOG.worker" || fail "the first shutdown succeeds"
+[[ $(grep -c '^systemctl poweroff --no-wall$' "$CALL_LOG") == 1 ]] || fail "overlapping shutdowns request poweroff only once" "$(<"$CALL_LOG")"
+! grep -qE '^omarchy-notification-send |^duplicate shutdown failed$' "$CALL_LOG" || fail "a duplicate shutdown succeeds silently"
+pass "overlapping shutdowns request poweroff only once"
 
 : >"$call_log"
 rm -f "$CALL_LOG.grace" "$CALL_LOG.poweroff"
