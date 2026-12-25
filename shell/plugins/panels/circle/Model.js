@@ -84,6 +84,7 @@ function buildPeers(statusData, serviceStates) {
     var reach = String(p.reach || (via === "lan" ? "local" : "anywhere"))
     out.push({
       name: name,
+      hostKey: String(p.host_key || ""),
       via: via,
       reach: reach,
       address: peerAddress(p),

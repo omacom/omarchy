@@ -48,15 +48,18 @@ circle_change '.' || true
 
 if (( MERGE_STDIN )); then
   circle_merge_roster
-  circle_ensure_refresh_timer
+  circle_update_refresh_timer
   circle_export_roster
   exit 0
 fi
 
+circle_update_refresh_timer
+
 exchange_with_peer() {
   local slug="$1" roster="$2"
+  # ssh notices a dead connection by itself, but not a command that's stuck there.
   # A reused SSH connection cannot check the current host pin.
-  ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none \
+  timeout -k 5 90 ssh -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=5 -o ControlPath=none \
     "$slug" 'omarchy-circle-refresh --merge' <<<"$roster" 2>/dev/null
 }
 
@@ -105,5 +108,8 @@ if (( LEARNED )); then
   QUIET=1
   exchange_with_peers
 fi
+
+# The last other machine can be gone by now.
+circle_update_refresh_timer
 
 [[ -z $EXPECT_PIN ]]

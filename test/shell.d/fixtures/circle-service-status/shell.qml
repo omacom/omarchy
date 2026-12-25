@@ -10,6 +10,7 @@ ShellRoot {
   property bool pluginChecksPassed: false
   property bool checkingRefresh: false
   property bool stalePeerShown: false
+  property bool removedPeer: false
 
   Circle.Service {
     id: circle
@@ -30,10 +31,16 @@ ShellRoot {
     onTriggered: {
       if (circle.busy) return
       if (root.checkingRefresh) {
+        if (!root.removedPeer) {
+          root.removedPeer = true
+          circle.removePeer({ name: "old-peer", hostKey: "ssh-ed25519 OLD" })
+          return
+        }
         stop()
         var freshPeer = circle.peers.find(peer => peer.name === "new-peer")
         result.setText(JSON.stringify({
-          ok: root.pluginChecksPassed && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable",
+          ok: root.pluginChecksPassed && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable" && circle.lastError.indexOf("old-peer") >= 0,
+          lastError: circle.lastError,
           stalePeerShown: root.stalePeerShown,
           peers: circle.peers
         }))

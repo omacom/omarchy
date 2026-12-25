@@ -57,6 +57,16 @@ def first_ipv4(ips):
     return next((ip for ip in ips if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", ip)), ips[0] if ips else "")
 
 
+def ssh_target(name, dns, ip):
+    """The name, unless ~/.ssh/config sends it to some other machine."""
+    try:
+        out = subprocess.run(["ssh", "-G", name], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ip
+    host = next((clean(line[9:]) for line in out.splitlines() if line.startswith("hostname ")), name)
+    return name if host in (name, dns, ip.lower()) else ip
+
+
 tailnet = []
 for node in (ts.get("Peer") or {}).values():
     if not isinstance(node, dict) or node.get("Online") is not True or node.get("ShareeNode") is True:
@@ -69,7 +79,7 @@ for node in (ts.get("Peer") or {}).values():
     short = (dns or host_name).split(".")[0]
     if not short or not ip or ip.lower() in known_addrs or (dns and dns in known_addrs):
         continue
-    tailnet.append({"name": short, "hostName": host_name or short, "target": short, "ip": ip, "port": 22,
+    tailnet.append({"name": short, "hostName": host_name or short, "target": ssh_target(short, dns, ip), "ip": ip, "port": 22,
                     "subtitle": ip, "via": "tailscale", "reach": "anywhere"})
 
 lan = {}

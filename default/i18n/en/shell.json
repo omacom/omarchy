@@ -817,6 +817,7 @@
   "circle.copied": "Copied %1",
   "circle.addFailed": "Couldn't add %1",
   "circle.actionFailed": "Circle action failed",
+  "circle.stillAuthorized": "%1 is out of your Circle, but ~/.ssh/authorized_keys still lets its key in",
   "voice.error": "Voice Error",
   "voice.idle": "Idle",
   "voice.listening": "Listening",
