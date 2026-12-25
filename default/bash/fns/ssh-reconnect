@@ -86,5 +86,8 @@ _ssh_interactive() {
   # cancels a configured command, and some versions emit it when unset.
   local resolved
   resolved=$(command ssh -G "${argv[@]}" 2>/dev/null) || return 1
+  if grep -Eqi '^sessiontype (none|subsystem)$' <<<"$resolved"; then
+    return 1
+  fi
   ! grep -i '^remotecommand ' <<<"$resolved" | grep -qvi '^remotecommand none$'
 }
