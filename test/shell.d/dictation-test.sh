@@ -338,6 +338,12 @@ bindings, installed = {}, false
 dofile(root .. "/default/hypr/bindings/dictation.lua")
 assert(#bindings == 0, "a selected backend that is not installed leaves application keys available")
 assert(not o.dictation_installed(), "personal dictation keys release their keys once the backend is gone")
+hl = { dsp = { global = function(name) return "global " .. name end } }
+bindings, installed = {}, true
+set_selected("hex")
+dofile(root .. "/default/hypr/bindings/dictation.lua")
+assert(binds("F9", "global anomaly.hex:capture"),
+  "Hex's Annotate is bound, since Hyprland fires a portal shortcut only once the config binds it")
 LUA
 pass "Alt + Space toggles dictation and Right Alt records while held, once a backend is installed"
 

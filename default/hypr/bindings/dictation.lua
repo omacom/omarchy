@@ -50,4 +50,11 @@ if o.dictation_installed() then
   for _, key in ipairs(keys) do
     o.bind_hold(key, "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop", hold)
   end
+
+  -- Hex's Annotate is on by default and registers through the shortcuts
+  -- portal, which on Hyprland fires only once the config binds it, whatever
+  -- key Hex's settings show. F9 is Hex's own default for it.
+  if default_dictation() == "hex" then
+    o.bind("F9", "Annotate the screen", hl.dsp.global("anomaly.hex:capture"))
+  end
 end
