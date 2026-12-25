@@ -124,6 +124,7 @@ Item {
 
   property int refreshIntervalSec: Math.max(30, Number(setting("refreshIntervalSec", 900)))
   property string pendingUpdateKind: ""
+  property var pendingUpdateIds: null
 
   // A fifteen-minute interval can't catch an account crossing its switch
   // threshold, so while any provider with several accounts has its active one
@@ -176,8 +177,10 @@ Item {
     })
     if (pendingUpdateKind !== "") {
       var kind = pendingUpdateKind
+      var ids = pendingUpdateIds
       pendingUpdateKind = ""
-      runUpdate(kind)
+      pendingUpdateIds = null
+      runUpdate(kind, ids)
     }
   }
 
@@ -187,6 +190,7 @@ Item {
     if (kind === "limits") command.push("--limits-only")
     var providers = settings && settings.providers ? settings.providers : {}
     for (var id in providers) {
+      if (kind === "force" && agentIds && agentIds.indexOf(id) !== -1) continue
       if (providers[id] && providers[id].enabled === false) command.push("--except", id)
     }
     if (agentIds) {
@@ -197,8 +201,8 @@ Item {
 
   function runUpdate(kind, agentIds) {
     if (updateProcess.running) {
-      // Collapse queued requests to one full rerun; a forced refresh outranks
-      // the cheaper kinds it might have been queued behind.
+      // Keep a single request targeted. Multiple requests share a full rerun.
+      root.pendingUpdateIds = root.pendingUpdateKind === "" ? agentIds || null : null
       if (kind === "force" || root.pendingUpdateKind === "") root.pendingUpdateKind = kind
       return
     }
@@ -213,6 +217,7 @@ Item {
   // another walk over every transcript on disk — the collectors reuse their
   // recent scans in this mode.
   function refreshLimits() { runUpdate("limits") }
+  function refreshProvider(id) { runUpdate("force", id ? [id] : null) }
 
   // ------------------------------------------------------------- providers
 

@@ -130,6 +130,7 @@ Panel {
   // change is made here, one at a time, on the settings as they are now.
   function setProviderShown(id, shown) {
     if (!bar || !bar.shell || id === "") return
+    if (!shown) pendingSignIns = pendingSignIns.filter(provider => provider !== id)
     var current = settings && settings.providers && settings.providers[id]
     if (shown && (!current || current.enabled !== false)) return
     var next = JSON.parse(JSON.stringify(settings || {}))
@@ -974,6 +975,18 @@ Panel {
   property string addStage: ""
   property string addProvider: ""
   property var addChecks: ({})
+  property var pendingAddChecks: ({})
+  property bool recheckQueued: false
+
+  function refreshChecks() {
+    if (checkProcess.running) {
+      recheckQueued = true
+      return
+    }
+    pendingAddChecks = ({})
+    recheckQueued = false
+    checkProcess.running = true
+  }
   property string addStatus: ""
   property string addCode: ""
   property string addUrl: ""
@@ -1012,8 +1025,7 @@ Panel {
     addProvider = ""
     addReauth = false
     addStage = "pick"
-    addChecks = ({})
-    if (!checkProcess.running) checkProcess.running = true
+    refreshChecks()
     // A package upgrade may have brought new models to set up.
     if (localModelsService) localModelsService.refreshLocal()
   }
@@ -1138,17 +1150,20 @@ Panel {
         addResult = tagged[2]
         // A sign-in that finishes goes straight back to the page, where the
         // account shows once its limits arrive.
-        addStage = tagged[1] === "done" ? "" : tagged[1]
         if (tagged[1] === "done") {
-          setProviderShown(addProvider, true)
+          var doneProvider = addProvider
+          var wasEmpty = usage.enabledProviders.length === 0
+          if (wasEmpty && pendingSignIns.indexOf(doneProvider) === -1)
+            pendingSignIns = pendingSignIns.concat(doneProvider)
+          setProviderShown(doneProvider, true)
           addProvider = ""
           addReauth = false
-          usage.refreshLimits()
+          addStage = ""
+          usage.refreshProvider(doneProvider)
           // Nothing to show yet means the sign-in is what counts as set up.
-          if (usage.enabledProviders.length === 0 && !checkProcess.running) {
-            addChecks = ({})
-            checkProcess.running = true
-          }
+          if (wasEmpty) refreshChecks()
+        } else {
+          addStage = tagged[1]
         }
         root.focusKeys()
       }
@@ -1894,7 +1909,9 @@ Panel {
 
   // Always in the bar: on a machine with no agent yet, the panel is where you
   // set one up.
+  property var pendingSignIns: []
   readonly property bool anySignedIn: {
+    if (pendingSignIns.length > 0) return true
     for (var id in addChecks)
       if (addChecks[id] !== "first") return true
     return false
@@ -1980,7 +1997,7 @@ Panel {
       addReauth = false
     }
     resetKeys()
-    if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
+    if (usage.enabledProviders.length === 0) refreshChecks()
     nowMs = Date.now()
     if (panelFlick) panelFlick.contentY = 0
     usage.reloadDefaults()
@@ -2031,6 +2048,13 @@ Panel {
     localDefaultTarget: root.localDefaultTarget
   }
 
+  Connections {
+    target: usage
+    function onEnabledProvidersChanged() {
+      if (usage.enabledProviders.length > 0) root.pendingSignIns = []
+    }
+  }
+
   Process {
     id: checkProcess
     running: false
@@ -2039,9 +2063,16 @@ Panel {
       onRead: function(line) {
         var parts = String(line).trim().split(" ")
         if (parts.length !== 2) return
-        var checks = Object.assign({}, root.addChecks)
-        checks[parts[0]] = parts[1]
-        root.addChecks = checks
+        root.pendingAddChecks[parts[0]] = parts[1]
+      }
+    }
+    onExited: {
+      if (Object.keys(root.pendingAddChecks).length > 0)
+        root.addChecks = root.pendingAddChecks
+      root.pendingAddChecks = ({})
+      if (root.recheckQueued) {
+        root.recheckQueued = false
+        checkProcess.running = true
       }
     }
   }
