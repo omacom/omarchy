@@ -1577,7 +1577,7 @@ apply_user_transition() {
   log "Applying Omarchy quattro user transition"
   [[ -d /usr/share/omarchy ]] || fail "/usr/share/omarchy was not installed."
 
-  run_as_user env \
+  run_as_user_omarchy \
     TARGET_HOME="$target_home" \
     BACKUP_SUFFIX="$backup_suffix" \
     OMARCHY_UPGRADE_YES="$yes" \
@@ -2132,16 +2132,9 @@ if [[ -n ${OMARCHY_USER_EMAIL//[[:space:]]/} ]]; then
   git config --global user.email "$OMARCHY_USER_EMAIL" || true
 fi
 if [[ ! -f $HOME/.XCompose ]]; then
-  cat >"$HOME/.XCompose" <<EOF
-# Run omarchy-restart-xcompose to apply changes
-
-# Include fast emoji access
-include "/usr/share/omarchy/default/xcompose"
-
-# Identification
-<Multi_key> <space> <n> : "$OMARCHY_USER_NAME"
-<Multi_key> <space> <e> : "$OMARCHY_USER_EMAIL"
-EOF
+  # Use the installed version of the setup step. The upgrade script can be
+  # newer than the package, which may still use the original Compose layout.
+  source "$root/install/user/xcompose.sh"
 fi
 
 mkdir -p "$HOME/.config/omarchy/themes" "$HOME/.config/btop/themes"
