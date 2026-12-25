@@ -1,31 +1,36 @@
 #!/bin/bash
 
 # omarchy:summary=Enroll one finger and set up fingerprint authentication, reporting progress as events
-# omarchy:args=status | enroll <finger> | demo <finger> | demo-fail <finger>
+# omarchy:args=status | enroll <finger|next> | demo <finger> | demo-fail <finger>
 # omarchy:hidden=true
 
 # What the fingerprint panel runs. It prints one event per line for the panel
 # to draw, and never asks anything on a terminal.
 #
-#   status             As the user: the reader and the enrolled fingers.
-#   enroll <finger>    As root, through pkexec: everything
-#                      omarchy-security-fingerprint --terminal does, for
-#                      one finger: packages, enrollment, a verifying touch, then
-#                      PAM for sudo, polkit and the lock screen.
-#   demo <finger>      As the user: the same events on a timer, touching
-#                      nothing, to look at the panel.
-#   demo-fail <finger> The same, failing at the package install.
+#   status                As the user: the reader, its capacity, and the enrolled
+#                         fingers.
+#   enroll <finger|next>  As root, through pkexec: everything
+#                         omarchy-security-fingerprint --terminal does, for
+#                         one finger (or the next free finger resolved as root):
+#                         packages, enrollment, a verifying touch, then PAM for
+#                         sudo, polkit and the lock screen.
+#   demo <finger>         As the user: the same events on a timer, touching
+#                         nothing, to look at the panel.
+#   demo-fail <finger>    The same, failing at the package install.
 #
-# Events: step <name>, scan <type>, stages <n>, stage <n>, retry <reason>,
-# enrolled, matched, done, fail <code>, and for status: finger <name>, ready.
+# Events: step <name>, scan <type>, capacity <n>, target <finger>, stages <n>,
+# stage <n>, retry <reason>, enrolled, matched, done, fail <code>, and for
+# status/enroll: finger <name>, ready.
 #
 # A line on stdin (or its end) cancels: once pkexec has made this root, the
 # shell that started it can no longer signal it.
 
 set -uo pipefail
 
-fingers=(left-thumb left-index-finger left-middle-finger left-ring-finger left-little-finger
-  right-thumb right-index-finger right-middle-finger right-ring-finger right-little-finger)
+# Enrollment preference order (matches EnrollmentModel.js): index fingers first,
+# then thumbs, then outward.
+fingers=(right-index-finger left-index-finger right-thumb left-thumb right-middle-finger
+  left-middle-finger right-ring-finger left-ring-finger right-little-finger left-little-finger)
 
 # Steps are also noted on stderr, which the panel keeps as the log it opens
 # when a failure takes more than a line to explain.
@@ -64,6 +69,46 @@ device_property() {
 
 device_string() {
   device_property "$1" "$2" | sed -n 's/^s "\(.*\)"$/\1/p'
+}
+
+device_capacity() {
+  case $1 in
+    # Apple's Secure Enclave caps each user at three Touch ID slots
+    # (SEP_USER_CAPACITY in drivers/soc/apple/bio.rs).
+    "Apple secure enclave fingerprint sensor") echo 3 ;;
+    *) echo "${#fingers[@]}" ;;
+  esac
+}
+
+list_enrolled_fingers() {
+  local listed attempt
+  for attempt in 1 2 3; do
+    if listed=$(LC_ALL=C fprintd-list "$1"); then
+      # fprintd-list visits all readers, but enrollment uses the default reader.
+      awk -v device="$2" '
+        /^Using device / {
+          selected = ($0 == "Using device " device)
+          if (selected) found = 1
+        }
+        selected && /^ - #[0-9]+: [a-z-]+$/ { print $3 }
+        END { if (!found) exit 1 }
+      ' <<<"$listed"
+      return $?
+    fi
+    [[ -z $listed ]] || printf '%s\n' "$listed" >&2
+    if (( attempt < 3 )); then sleep 0.5; fi
+  done
+  return 1
+}
+
+fprintd_journal_cursor() {
+  # A freshly started fprintd may have no journal entries yet.
+  journalctl -n 0 --show-cursor --no-pager 2>/dev/null | sed -n 's/^-- cursor: //p'
+}
+
+fprintd_journal_since() {
+  [[ -n $1 ]] || return 0
+  journalctl -u fprintd.service --after-cursor="$1" --no-pager -o cat 2>/dev/null || true
 }
 
 # Stop on a line from the panel, or when the panel goes away. The reader's own
@@ -131,21 +176,16 @@ stop_stages_watcher() {
 }
 
 status() {
-  local device
+  local device listed finger
   device=$(default_device)
   emit "scan $(device_string "$device" scan-type)"
-  # fprintd isn't installed before the first setup. Where it is, a list that
-  # fails (the daemon still starting) is not an empty one: ask again before
-  # letting the panel pick a finger the reader may already hold.
-  local listed attempt
-  if omarchy-cmd-present fprintd-list; then
-    for attempt in 1 2 3; do
-      if listed=$(fprintd-list "$(id -un)" 2>/dev/null); then
-        sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
-        break
-      fi
-      sleep 0.5
-    done
+  if [[ -n $device ]]; then
+    emit "capacity $(device_capacity "$(device_string "$device" name)")"
+    if omarchy-cmd-present fprintd-list && listed=$(list_enrolled_fingers "$(id -un)" "$device" 2>/dev/null); then
+      while IFS= read -r finger; do
+        [[ -n $finger ]] && emit "finger $finger"
+      done <<<"$listed"
+    fi
   fi
   emit "ready"
 }
@@ -181,8 +221,10 @@ demo() {
 }
 
 enroll() {
-  local finger=$1 user device hook
+  local finger=$1 user device hook name capacity
   local packages=(libfprint-git fprintd usbutils) libfprint_owner duplicate_check=0 attempt status
+  local listed existing candidate journal_cursor="" full_diagnostic
+  local -A enrolled_slots=()
 
   (( EUID == 0 )) || fail not-root
   # pkexec clears the environment, OMARCHY_PATH with it, and root runs only
@@ -223,10 +265,35 @@ enroll() {
     fail no-reader
   fi
   emit "scan $(device_string "$device" scan-type)"
+  name=$(device_string "$device" name)
+  capacity=$(device_capacity "$name")
+  emit "capacity $capacity"
   # Touch ID runs a duplicate check that needs no touch, as an extra first stage.
-  if [[ $(device_string "$device" name) == "Apple secure enclave fingerprint sensor" ]]; then
+  if [[ $name == "Apple secure enclave fingerprint sensor" ]]; then
     duplicate_check=1
   fi
+
+  # When asked for "next", resolve enrolled fingers authoritatively as root so
+  # an unprivileged fprintd-list failure before polkit can never overwrite an
+  # already-enrolled finger or exceed the sensor's hardware slot capacity.
+  if [[ $finger == "next" ]]; then
+    listed=$(list_enrolled_fingers "$user" "$device") || fail enroll
+    while IFS= read -r existing; do
+      [[ -n $existing ]] || continue
+      enrolled_slots[$existing]=1
+      emit "finger $existing"
+    done <<<"$listed"
+    (( ${#enrolled_slots[@]} < capacity )) || fail full
+    finger=""
+    for candidate in "${fingers[@]}"; do
+      if [[ -z ${enrolled_slots[$candidate]:-} ]]; then
+        finger=$candidate
+        break
+      fi
+    done
+    [[ -n $finger ]] || fail full
+  fi
+  emit "target $finger"
 
   emit "step enroll"
   # The stage count is only known while a device is claimed, so ask alongside.
@@ -245,6 +312,9 @@ enroll() {
   # touch, and pam_fprintd can still hold the reader for a moment after it. A
   # claim refused for that is tried again, not reported as a failed scan.
   tool_output=$(mktemp)
+  if (( duplicate_check )); then
+    journal_cursor=$(fprintd_journal_cursor)
+  fi
   for attempt in {1..15}; do
     fprintd-enroll -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | enroll_events "$duplicate_check"
     status=${PIPESTATUS[0]}
@@ -255,7 +325,22 @@ enroll() {
     sleep 1
   done
   stop_stages_watcher
-  (( status == 0 )) || fail enroll
+  if (( status != 0 )); then
+    # Specific results already emitted fail duplicate/full/disconnected above.
+    if grep -qE '^Enroll result: enroll-(duplicate|data-full|disconnected)$' "$tool_output"; then
+      exit 1
+    fi
+    # Touch ID reports full storage as a general error so fprintd keeps
+    # existing prints. Only its specific journal diagnostic identifies a full store.
+    if (( duplicate_check )) && grep -Fxq 'Enroll result: enroll-unknown-error' "$tool_output"; then
+      full_diagnostic=$(fprintd_journal_since "$journal_cursor" | grep -F 'SEP fingerprint slots or host store are full')
+      if [[ -n $full_diagnostic ]]; then
+        printf '%s\n' "$full_diagnostic" >&2
+        fail full
+      fi
+    fi
+    fail enroll
+  fi
 
   # Only a touch that didn't match is worth another try; a reader that went
   # away, or any other error, ends it there.
@@ -291,8 +376,18 @@ if [[ $mode == "status" ]]; then
   exit 0
 fi
 
-if [[ $mode != "enroll" && $mode != "demo" && $mode != "demo-fail" ]] || ! valid_finger "$finger"; then
-  echo "Usage: omarchy-setup-security-fingerprint-enroll status | enroll <finger> | demo <finger> | demo-fail <finger>" >&2
+if [[ $mode == "enroll" ]]; then
+  if [[ $finger != "next" ]] && ! valid_finger "$finger"; then
+    echo "Usage: omarchy-setup-security-fingerprint-enroll status | enroll <finger|next> | demo <finger> | demo-fail <finger>" >&2
+    exit 2
+  fi
+elif [[ $mode == "demo" || $mode == "demo-fail" ]]; then
+  if ! valid_finger "$finger"; then
+    echo "Usage: omarchy-setup-security-fingerprint-enroll status | enroll <finger|next> | demo <finger> | demo-fail <finger>" >&2
+    exit 2
+  fi
+else
+  echo "Usage: omarchy-setup-security-fingerprint-enroll status | enroll <finger|next> | demo <finger> | demo-fail <finger>" >&2
   exit 2
 fi
 

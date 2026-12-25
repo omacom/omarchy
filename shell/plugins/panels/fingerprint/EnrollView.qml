@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
+import "EnrollmentModel.js" as Model
 
 // A big fingerprint on a dark scrim with one status line under it. It arrives
 // as a scratchy transmission, then lights up along its ridges from the core
@@ -46,7 +47,9 @@ Item {
   readonly property string statusText: {
     var swipe = ctl.scanType === "swipe"
     switch (ctl.phase) {
-    case "full": return Commons.I18n.t("fingerprint.allEnrolled")
+    case "full": return ctl.capacity < Model.FINGERS.length
+      ? Commons.I18n.t("fingerprint.failFull")
+      : Commons.I18n.t("fingerprint.allEnrolled")
     case "setup": return Commons.I18n.t("fingerprint.preparing")
     case "enroll":
       if (retryText !== "") return retryText
