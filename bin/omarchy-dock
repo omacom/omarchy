@@ -3,7 +3,10 @@
 # omarchy:summary=Configure the app dock
 # omarchy:group=dock
 # omarchy:subcommand=position [top|bottom|left|right] — Set the dock position, or print it when given none
-# omarchy:subcommand=visibility [always|first-app|hidden|off] — Keep the dock out always, until the workspace has a window, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=visibility [always|first-app|dodge|hidden|off] — Keep the dock out always, until the workspace has a window, dodge overlapping windows, or only while the pointer is at its edge, or turn it off; prints the setting when given none
+# omarchy:subcommand=extend [on|off|toggle] — Extend the dock shelf across the full screen edge; prints on or off when given none
+# omarchy:subcommand=align [center|start|end] — Align dock icons along the edge; prints the setting when given none
+# omarchy:subcommand=icon-size [small|medium|large] — Set the dock icon size; prints the setting when given none
 # omarchy:subcommand=background [auto|glassy|none] — Stand the dock's icons on a glassy shelf that blurs what is behind it: once the workspace has a window, always, or never; prints the setting when given none
 # omarchy:subcommand=pinned [<desktop-id>...] — Set the pinned apps in dock order, or print them
 # omarchy:subcommand=pin <desktop-id> — Keep an app in the dock
@@ -21,11 +24,15 @@ Usage: omarchy dock <command> [args...]
 
   position [top|bottom|left|right]     Dock position; prints the current one
                                        when given none
-  visibility [always|first-app|hidden|off]
+  visibility [always|first-app|dodge|hidden|off]
                                        When the dock is out: always, until the
-                                       workspace has a window, only while the
+                                       workspace has a window, dodging
+                                       overlapping windows, only while the
                                        pointer is at its edge, or never; prints
                                        the setting when given none
+  extend [on|off|toggle]               Extend the dock shelf to screen edges
+  align [center|start|end]             Align dock icons along the edge
+  icon-size [small|medium|large]       Dock icon size preset
   background [auto|glassy|none]        Dock background: glassy stands the
                                        icons on a shelf that blurs what is
                                        behind the dock, none leaves them
@@ -78,7 +85,7 @@ cmd_visibility() {
 
   local visibility="$1"
   (( $# == 1 )) || fail "visibility takes a single value"
-  [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
+  [[ $visibility =~ ^(always|first-app|dodge|hidden|off)$ ]] || fail "visibility must be always, first-app, dodge, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
   [[ $visibility != "off" ]] || restore_minimized
   sync_glass
@@ -159,6 +166,49 @@ cmd_background() {
   sync_glass
 }
 
+cmd_extend() {
+  local current
+  current=$(jq -r 'if .dock.extend == true then "on" else "off" end' "$(source_file)")
+  if (( $# == 0 )); then
+    printf '%s\n' "$current"
+    return
+  fi
+
+  local value="$1"
+  (( $# == 1 )) || fail "extend takes a single value"
+  case "$value" in
+    on | true) value=true ;;
+    off | false) value=false ;;
+    toggle) [[ $current == "on" ]] && value=false || value=true ;;
+    *) fail "extend must be on, off, or toggle" ;;
+  esac
+  commit "$NORMALIZE | .dock.extend = \$extend" --argjson extend "$value"
+}
+
+cmd_align() {
+  if (( $# == 0 )); then
+    jq -r '.dock.align // "center"' "$(source_file)"
+    return
+  fi
+
+  local align="$1"
+  (( $# == 1 )) || fail "align takes a single value"
+  [[ $align =~ ^(center|start|end)$ ]] || fail "align must be center, start, or end"
+  commit "$NORMALIZE | .dock.align = \$align" --arg align "$align"
+}
+
+cmd_icon_size() {
+  if (( $# == 0 )); then
+    jq -r '.dock.iconSize // "medium"' "$(source_file)"
+    return
+  fi
+
+  local size="$1"
+  (( $# == 1 )) || fail "icon-size takes a single value"
+  [[ $size =~ ^(small|medium|large)$ ]] || fail "icon-size must be small, medium, or large"
+  commit "$NORMALIZE | .dock.iconSize = \$size" --arg size "$size"
+}
+
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
   commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
@@ -171,6 +221,9 @@ command="${1:-}"
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
+  extend) cmd_extend "$@" ;;
+  align) cmd_align "$@" ;;
+  icon-size) cmd_icon_size "$@" ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
