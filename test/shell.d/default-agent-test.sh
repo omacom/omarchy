@@ -1413,6 +1413,12 @@ printf -v quoted_dir '%q' "$make_dir"
 [[ ! -s $launch_log ]] || fail "a claude that isn't installed opens no window before it is"
 pass "launching an agent whose CLI isn't installed installs it, then opens it"
 
+# A piped prompt arrives on a descriptor the new terminal won't have.
+printf 'Review this' | OMARCHY_TEST_MISSING_COMMAND=claude omarchy-agent-prompt - >/dev/null 2>&1
+[[ $(tr '\0' ' ' <"$terminal_log") == *'omarchy-agent --prompt Review\ this ' ]] ||
+  fail "the CLI install relaunch keeps a piped prompt" "$(tr '\0' ' ' <"$terminal_log")"
+pass "a piped prompt survives the CLI install relaunch"
+
 # Antigravity CLI's per-CLI installer runs via omarchy-install-ai-cli delegation
 # or directly, setting altScreenMode="always" without overwriting user choices
 # and writing through a symlinked dotfiles settings file.

@@ -89,6 +89,10 @@ while (($#)); do
       ;;
     --prompt-fd)
       prompt=$(cat <&"${2:?--prompt-fd needs a descriptor}")
+      # The descriptor is spent, so a relaunch has to carry the text itself.
+      fd_index=$((${#launch_args[@]} - $#))
+      launch_args[fd_index]=--prompt
+      launch_args[fd_index + 1]=$prompt
       shift 2
       ;;
     --dir)
