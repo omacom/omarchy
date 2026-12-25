@@ -2325,7 +2325,7 @@ Panel {
             }
           }
 
-          // ---------- Make something ----------
+          // ---------- Vibe Studios ----------
           PanelSeparator {
             visible: root.starterShown
             foreground: root.foreground
