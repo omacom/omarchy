@@ -418,7 +418,7 @@ if [[ ${1:-} == "--render" ]]; then
   presized=false
   [[ ${2:-} == "--presized" ]] && presized=true
 
-  printf '\e[?25l'
+  printf '\e]2;%s\a\e[?25l' "$(omarchy-i18n about.title)"
   write_about_config
 
   # A sweep runs for seconds between polls, so it reads this instead. The polling
