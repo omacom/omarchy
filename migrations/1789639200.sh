@@ -18,12 +18,22 @@ as_root() {
   fi
 }
 
-if [[ -e $hook ]] && as_root grep -Fq 'BOOTX64.EFI' "$hook"; then
-  as_root rm -f -- "$hook"
+# Only the overwrite itself counts: a comment, or a copy of the signed binary to
+# the fallback path, mentions the same file. pacman reads only *.hook, so the
+# renamed file keeps anything an administrator added without running it.
+if [[ -e $hook ]] && as_root grep -Eq '^[[:space:]]*Exec[[:space:]]*=.*cp[^;&|]*BOOTX64\.EFI[^;&|]*limine_x64\.efi' "$hook"; then
+  as_root mv -f -- "$hook" "$hook.omarchy-disabled"
 fi
 
 # Re-sign if sbctl is present. On a root-only ESP the invoking user cannot
 # see the file; probe and sign as root.
 if omarchy-cmd-present sbctl && as_root test -f "$efi"; then
-  as_root sbctl sign -s "$efi" >/dev/null 2>&1 || true
+  if ! as_root sbctl sign -s "$efi" >/dev/null 2>&1; then
+    # Under Secure Boot an unsigned binary will not boot, so stay pending.
+    secure_boot="${OMARCHY_SECURE_BOOT_VAR:-/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c}"
+    if [[ -r $secure_boot && $(od -An -t u1 -j4 -N1 "$secure_boot" | tr -d ' ') == "1" ]]; then
+      echo "Could not sign $efi with Secure Boot enabled" >&2
+      exit 1
+    fi
+  fi
 fi

@@ -25,50 +25,39 @@ pass "default early thunderbolt conf documents the opt-out"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
-mkdir -p "$test_tmp/etc/mkinitcpio.conf.d" "$test_tmp/bin" "$test_tmp/src/etc/mkinitcpio.conf.d"
-cp "$conf_src" "$test_tmp/src/etc/mkinitcpio.conf.d/thunderbolt_module.conf"
-cp "$conf_src" "$test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf"
+mkdir -p "$test_tmp/bin"
+opt_out="$test_tmp/zz-no-early-thunderbolt.conf"
 
 cat >"$test_tmp/bin/sudo" <<'STUB'
 #!/bin/bash
 exec "$@"
 STUB
-cat >"$test_tmp/bin/omarchy-cmd-present" <<'STUB'
-#!/bin/bash
-[[ $1 == limine-mkinitcpio ]]
-STUB
-cat >"$test_tmp/bin/limine-mkinitcpio" <<'STUB'
+cat >"$test_tmp/bin/omarchy-boot-rebuild" <<'STUB'
 #!/bin/bash
 printf 'rebuilt\n' >"$TEST_TMP/rebuilt"
-exit 0
 STUB
 chmod +x "$test_tmp/bin"/*
 
-PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_PATH="$test_tmp/src" \
-  OMARCHY_THUNDERBOLT_MKINITCPIO_CONF="$test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf" \
-  TEST_TMP="$test_tmp" \
-  bash "$script" disable
+run_setup() {
+  PATH="$test_tmp/bin:$PATH" OMARCHY_THUNDERBOLT_OPT_OUT_CONF="$opt_out" TEST_TMP="$test_tmp" \
+    bash "$script" "$1" >/dev/null
+}
 
-[[ ! -e $test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf ]] ||
-  fail "disable removes the mkinitcpio drop-in"
-[[ -f $test_tmp/rebuilt ]] || fail "disable rebuilds the initramfs"
-
-pass "disable removes early thunderbolt and rebuilds"
+run_setup disable
+[[ -f $test_tmp/rebuilt ]] || fail "disable rebuilds the boot images"
+(
+  modinfo() { printf '/kernel/drivers/thunderbolt.ko\n'; }
+  MODULES=(btrfs)
+  source "$conf_src"
+  source "$opt_out"
+  [[ ${MODULES[*]} == "btrfs" ]] || fail "the opt-out removes only thunderbolt after the packaged drop-in"
+)
+pass "disable keeps thunderbolt out even with the packaged drop-in present"
 
 rm -f "$test_tmp/rebuilt"
-PATH="$test_tmp/bin:$PATH" \
-  OMARCHY_PATH="$test_tmp/src" \
-  OMARCHY_THUNDERBOLT_MKINITCPIO_CONF="$test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf" \
-  TEST_TMP="$test_tmp" \
-  bash "$script" enable
-
-[[ -f $test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf ]] ||
-  fail "enable restores the mkinitcpio drop-in"
-cmp -s "$conf_src" "$test_tmp/etc/mkinitcpio.conf.d/thunderbolt_module.conf" ||
-  fail "enable restores the current hardware-aware drop-in"
-[[ -f $test_tmp/rebuilt ]] || fail "enable rebuilds the initramfs"
-
+run_setup enable
+[[ ! -e $opt_out ]] || fail "enable removes the opt-out"
+[[ -f $test_tmp/rebuilt ]] || fail "enable rebuilds the boot images"
 pass "enable restores early thunderbolt and rebuilds"
 
 if bash "$script" 2>/dev/null; then

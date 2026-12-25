@@ -108,13 +108,40 @@ for i in "${!prune_from[@]}"; do
   done
 done
 
-tmp=$(mktemp) || exit 1
+# default_entry counts entry lines from 1, so it moves up past every entry
+# removed above it.
+ordinal=0 default_entry="" removed_above=0 default_line=-1
 for i in "${!lines[@]}"; do
-  [[ -n ${pruned[$i]:-} ]] && continue
-  printf '%s\n' "${lines[$i]}"
-done >"$tmp"
+  if [[ ${lines[$i]} =~ ^default_entry:[[:space:]]*([0-9]+)[[:space:]]*$ ]]; then
+    default_entry=${BASH_REMATCH[1]}
+    default_line=$i
+  fi
+done
+for i in "${!lines[@]}"; do
+  trimmed="${lines[$i]#"${lines[$i]%%[![:space:]]*}"}"
+  [[ $trimmed == /* ]] || continue
+  ((ordinal++))
+  if [[ -n $default_entry && -n ${pruned[$i]:-} ]] && (( ordinal < 10#$default_entry )); then
+    ((removed_above++))
+  fi
+done
+if (( removed_above )); then
+  lines[default_line]="default_entry: $((10#$default_entry - removed_above))"
+fi
 
-cat "$tmp" >"$config" && rm -f "$tmp"
+kept=()
+for i in "${!lines[@]}"; do
+  [[ -n ${pruned[$i]:-} ]] || kept+=("${lines[$i]}")
+done
+
+# Write beside the config and rename, so a full ESP or a failed write leaves the
+# live menu as it was.
+tmp=$(mktemp "$config.XXXXXX") || exit 1
+if ! printf '%s\n' "${kept[@]}" >"$tmp" || ! mv -f -- "$tmp" "$config"; then
+  rm -f -- "$tmp"
+  echo "Could not rewrite $config; leaving it alone." >&2
+  exit 1
+fi
 
 for i in "${!prune_from[@]}"; do
   printf 'Removed Limine entry %s (image missing from %s)\n' "${lines[${prune_from[i]}]}" "$esp"

@@ -8,8 +8,9 @@
 set -euo pipefail
 
 action=${1:-}
-conf="${OMARCHY_THUNDERBOLT_MKINITCPIO_CONF:-/etc/mkinitcpio.conf.d/thunderbolt_module.conf}"
-source_conf="${OMARCHY_PATH:-/usr/share/omarchy}/etc/mkinitcpio.conf.d/thunderbolt_module.conf"
+# The packaged drop-in comes back with every omarchy-settings upgrade, so the
+# opt-out is a later drop-in of its own that takes the module out again.
+opt_out="${OMARCHY_THUNDERBOLT_OPT_OUT_CONF:-/etc/mkinitcpio.conf.d/zz-no-early-thunderbolt.conf}"
 
 usage() {
   echo "Usage: omarchy-setup-early-thunderbolt <enable|disable>" >&2
@@ -26,33 +27,24 @@ as_root() {
   fi
 }
 
-rebuild_initramfs() {
-  if omarchy-cmd-present limine-mkinitcpio; then
-    as_root limine-mkinitcpio
-  elif omarchy-cmd-present mkinitcpio; then
-    as_root mkinitcpio -P
-  else
-    echo "Warning: no limine-mkinitcpio/mkinitcpio; rebuild the initramfs manually." >&2
-    return 0
-  fi
-}
-
 case "$action" in
 enable)
-  if [[ ! -f $source_conf ]]; then
-    echo "Error: packaged thunderbolt drop-in missing at $source_conf" >&2
-    exit 1
-  fi
-  as_root install -Dm644 "$source_conf" "$conf"
-  rebuild_initramfs
-  echo "Early thunderbolt module enabled in $conf"
+  as_root rm -f -- "$opt_out"
+  as_root omarchy-boot-rebuild
+  echo "Early thunderbolt module enabled"
   ;;
 disable)
-  if [[ -e $conf ]]; then
-    as_root rm -f -- "$conf"
-  fi
-  rebuild_initramfs
-  echo "Early thunderbolt module disabled (removed $conf)"
+  as_root tee "$opt_out" >/dev/null <<'CONF'
+# Written by omarchy-setup-early-thunderbolt disable.
+_omarchy_modules=()
+for _omarchy_module in "${MODULES[@]}"; do
+  [[ $_omarchy_module == "thunderbolt" ]] || _omarchy_modules+=("$_omarchy_module")
+done
+MODULES=("${_omarchy_modules[@]}")
+unset _omarchy_modules _omarchy_module
+CONF
+  as_root omarchy-boot-rebuild
+  echo "Early thunderbolt module disabled ($opt_out)"
   ;;
 -h | --help | "")
   usage

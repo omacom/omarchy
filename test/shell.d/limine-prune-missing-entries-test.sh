@@ -143,3 +143,23 @@ CONF
 grep -F 'omarchy_linux.efi' "$config" >/dev/null ||
   fail "a branch carrying nested entries is kept" "$(cat "$config")"
 pass "a branch entry carrying nested entries is kept"
+
+boot=$(new_boot default)
+config="$boot/limine.conf"
+touch "$boot/EFI/Linux/omarchy_linux.efi" "$boot/EFI/Linux/windows.efi"
+cat >"$config" <<'CONF'
+default_entry: 2
+
+/Arch Linux (linux)
+    protocol: efi
+    path: boot():/EFI/Linux/gone.efi
+/Omarchy
+    protocol: efi
+    path: boot():/EFI/Linux/omarchy_linux.efi
+/Windows
+    protocol: efi
+    path: boot():/EFI/Linux/windows.efi
+CONF
+"$prune" "$config" "$boot" >/dev/null || fail "pruning above the default succeeds"
+grep -qx 'default_entry: 1' "$config" || fail "the default still selects the same entry" "$(cat "$config")"
+pass "pruning an entry above the default keeps the default on the same entry"
