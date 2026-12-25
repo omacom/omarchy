@@ -432,11 +432,19 @@ grep -F "Usage: omarchy-default-agent" "$test_tmp/invalid-output" >/dev/null ||
 pass "default agent rejects unsupported providers without changing the selection"
 
 # --installed answers for one harness, as the launcher migration asks it,
-# without selecting, installing or opening anything.
+# without selecting, installing or opening anything. It reads PATH, not the
+# installer's --check, which also refuses a CPU the harness cannot run on.
 : >"$agent_open_log"
 : >"$terminal_log"
-OMARCHY_TEST_AGENT_INSTALLED=true omarchy-default-agent --installed kilo || fail "--installed reports an installed harness"
-if OMARCHY_TEST_AGENT_INSTALLED=false omarchy-default-agent --installed kilo; then
+installed_bin="$test_tmp/installed-bin"
+mkdir -p "$installed_bin"
+printf '#!/bin/bash\nexit 0\n' >"$installed_bin/kilo"
+chmod +x "$installed_bin/kilo"
+PATH="$installed_bin:$PATH" omarchy-default-agent --installed kilo || fail "--installed reports an installed harness"
+missing_bin="$test_tmp/missing-bin"
+mkdir -p "$missing_bin"
+ln -s "$(command -v grep)" "$missing_bin/grep"
+if PATH="$missing_bin" "$ROOT/bin/omarchy-default-agent" --installed kilo; then
   fail "--installed reports a missing harness"
 fi
 [[ $(omarchy-default-agent) == "copilot" && ! -s $agent_open_log && ! -s $terminal_log ]] ||
@@ -1563,6 +1571,35 @@ err=$(run_ivybridge "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
 [[ $err == *"needs AVX2"* ]] || fail "omarchy-default-agent claude error should mention AVX2" "$err"
 [[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal for claude without AVX2"
 pass "claude is refused on a CPU without AVX2 through agent and default-agent"
+
+# A packaged claude lives at /usr/bin/claude, which the test can write only as
+# root. Copies of the commands read a fixture system bin holding claude, so an
+# installed copy goes through the same gate as the missing one.
+sys_bin="$cpu_tmp/sys-bin"
+sys_commands="$cpu_tmp/sys-commands"
+mkdir -p "$sys_bin" "$sys_commands"
+printf '#!/bin/bash\nexit 0\n' >"$sys_bin/claude"
+chmod +x "$sys_bin/claude"
+for command in omarchy-install-ai-cli omarchy-default-agent omarchy-agent; do
+  sed -e "s|/usr/bin/|$sys_bin/|g" "$ROOT/bin/$command" >"$sys_commands/$command"
+  chmod +x "$sys_commands/$command"
+done
+run_ivybridge_installed() {
+  HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
+    PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" "$@"
+}
+if run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude; then
+  fail "an installed claude must fail --check on a CPU without AVX2"
+fi
+err=$(run_ivybridge_installed "$sys_commands/omarchy-default-agent" --select claude 2>&1) &&
+  fail "omarchy-default-agent --select claude must fail on a CPU without AVX2"
+[[ $err == *"needs AVX2"* ]] || fail "installed claude --select should mention AVX2" "$err"
+err=$(run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude 2>&1) &&
+  fail "omarchy-agent --check claude must fail on a CPU without AVX2"
+[[ $err == *"needs AVX2"* ]] || fail "installed claude --check should mention AVX2" "$err"
+run_ivybridge_installed "$sys_commands/omarchy-default-agent" --installed claude ||
+  fail "--installed reports an installed claude on a CPU without AVX2"
+pass "an installed claude is refused without AVX2 and still counts as installed"
 
 cpu_user_bin="$cpu_home/.local/bin"
 mkdir -p "$cpu_user_bin"
