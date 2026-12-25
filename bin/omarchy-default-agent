@@ -89,11 +89,22 @@ elif [[ $agent == "pi" || $agent == "local" ]]; then
   agent_present() {
     local location
     location=$(type -aP pi | grep -vFm1 /omarchy/agent-accounts/bin/) || return 1
-    [[ $location != "/usr/bin/pi" && $location != "/bin/pi" ]] || omarchy-agent-cpu-supported "$agent" 2>/dev/null
+    # --installed answers presence alone for the launcher migrations.
+    [[ $checking == "true" || ( $location != "/usr/bin/pi" && $location != "/bin/pi" ) ]] ||
+      omarchy-agent-cpu-supported "$agent" 2>/dev/null
   }
   agent_install() { true; }
 else
-  agent_present() { omarchy-install-ai-cli --check "$agent"; }
+  # --installed answers presence alone, so the launcher migrations keep a
+  # launcher for a harness that is installed even where this CPU cannot run
+  # it. Selecting, installing, and launching still take the CPU gate.
+  agent_present() {
+    if [[ $checking == "true" ]]; then
+      type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ >/dev/null
+    else
+      omarchy-install-ai-cli --check "$agent"
+    fi
+  }
   # omarchy-agent-cpu-supported refuses claude on a CPU without AVX2 (and
   # any packaged agent below its SSE4.2/POPCNT floor), so every caller of the
   # installer (menu, --select, account sign-in) gets the same gate.
