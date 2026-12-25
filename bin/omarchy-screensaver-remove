@@ -2,7 +2,7 @@
 
 # omarchy:summary=Remove a screensaver from ~/.config/omarchy/screensavers
 # omarchy:args=[screensaver]
-# omarchy:examples=omarchy screensaver remove plasma
+# omarchy:examples=omarchy screensaver remove night-drive
 
 SCREENSAVERS="$HOME/.config/omarchy/screensavers"
 

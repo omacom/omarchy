@@ -98,7 +98,7 @@ omarchy branding screensaver <image|text|reset>
 
 ## Screensaver
 
-Terminal Effects, which animates the branding text, is the screensaver until another is picked. Omarchy ships a few more, and others install from git repositories into `~/.config/omarchy/screensavers/`. Making a new one follows the `omarchy-make-screensaver` skill. Turning the idle screensaver off is `omarchy toggle screensaver`, and its timing is `idle.screensaver` in `shell.md`.
+Terminal Effects, which animates the branding text, is the screensaver until another is picked. Omarchy ships one more, `medusa`, and others install from git repositories into `~/.config/omarchy/screensavers/`. Making a new one follows the `omarchy-make-screensaver` skill. Turning the idle screensaver off is `omarchy toggle screensaver`, and its timing is `idle.screensaver` in `shell.md`.
 
 ```bash
 omarchy screensaver list

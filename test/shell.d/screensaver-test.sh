@@ -95,15 +95,25 @@ fi
 [[ $(<"$screensavers/mine/Screensaver.qml") == "mine" ]] || fail "a screensaver made here is left as it was"
 pass "a screensaver made here, installed from elsewhere, or changed since it was cloned is never written over"
 
+# With the real git: one made here and put under git to be shared has nothing
+# to pull from yet.
+git init -q "$screensavers/mine"
+PATH="$ROOT/bin:$PATH" HOME="$home" omarchy-screensaver-update >"$test_tmp/out" 2>&1 ||
+  fail "omarchy-screensaver-update has nothing to fail on in a screensaver made here" "$(cat "$test_tmp/out")"
+if grep -q "mine" "$test_tmp/out"; then
+  fail "omarchy-screensaver-update leaves a screensaver made here alone" "$(cat "$test_tmp/out")"
+fi
+pass "a screensaver made here is not pulled into"
+
 [[ $(run omarchy-screensaver-list | head -1) == "terminal-effects" ]] ||
   fail "Terminal Effects is listed first" "$(run omarchy-screensaver-list)"
 
-for name in plasma terminal-effects ../mine; do
+for name in medusa terminal-effects ../mine; do
   if run omarchy-screensaver-remove "$name" >/dev/null; then
     fail "omarchy-screensaver-remove refuses '$name'"
   fi
 done
-[[ -d $ROOT/default/screensavers/plasma && -d $screensavers/mine ]] ||
+[[ -d $ROOT/default/screensavers/medusa && -d $screensavers/mine ]] ||
   fail "a refused removal removes nothing"
 pass "a screensaver Omarchy ships, and a name that climbs out of the folder, cannot be removed"
 
@@ -111,3 +121,14 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
+
+# What the lock and the idle service stop by its command line.
+pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
+for running in "/bin/bash /usr/share/omarchy/bin/omarchy-screensaver-run medusa" \
+  "quickshell -p /run/user/1000/omarchy-screensaver-run.a1B2c3/shell.qml --no-color"; do
+  grep -qE -- "$pattern" <<<"$running" || fail "a stop reaches '$running'"
+done
+if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-run"; then
+  fail "a stop leaves an editor with the runner open alone"
+fi
+pass "a stop reaches the screensaver and nothing that only names it"

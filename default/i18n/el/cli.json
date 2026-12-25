@@ -231,6 +231,7 @@
   "install.diskSize": "Καταλαμβάνει %1 %2 στον δίσκο σας",
   "install.downloading": "Λήψη",
   "install.downloadingSize": "Λήψη %1 %2",
+  "install.downloadingSpeed": "Λήψη %1 %2 με %3 MB/s",
   "install.failed": "%1 δεν εγκαταστάθηκε",
   "install.log": "Προβολή καταγραφής",
   "install.ready": "%1 είναι έτοιμο",

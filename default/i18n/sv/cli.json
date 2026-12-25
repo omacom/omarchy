@@ -231,6 +231,7 @@
   "install.diskSize": "Tar upp %1 %2 på disken",
   "install.downloading": "Laddar ner",
   "install.downloadingSize": "Laddar ner %1 %2",
+  "install.downloadingSpeed": "Laddar ner %1 %2 i %3 MB/s",
   "install.failed": "%1 installerades inte",
   "install.log": "Visa logg",
   "install.ready": "%1 är redo",

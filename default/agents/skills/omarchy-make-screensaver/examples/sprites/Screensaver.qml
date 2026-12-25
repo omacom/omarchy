@@ -2,10 +2,11 @@ import QtQuick
 import QtQuick.Shapes
 
 // Many things crossing the screen. Each plane is drawn once and then only
-// moved, by animators that run on the render thread, so no code runs per frame.
+// moved, to where the time says it is.
 Rectangle {
   id: root
 
+  property real time: 0
   property var colors: ({})
   readonly property int count: 28
 
@@ -27,12 +28,14 @@ Rectangle {
       readonly property real depth: 0.35 + root.scatter(index, 1) * 0.65
       readonly property real size: root.height * 0.11 * depth
       readonly property real lane: root.height * (0.04 + root.scatter(index, 2) * 0.86)
-      readonly property int crossing: 26000 / depth
+      readonly property real crossing: 26 / depth
       readonly property real head: root.scatter(index, 3)
 
       width: size
       height: size * 0.6
-      y: lane
+      // Each starts partway across, so the screen is full from the first frame.
+      x: (root.width + size) * ((head + root.time / crossing) % 1) - size
+      y: lane + size * 0.25 * (1 - Math.cos(root.time * (0.8 + head * 0.5)))
       z: depth
       opacity: 0.25 + depth * 0.75
 
@@ -55,34 +58,6 @@ Rectangle {
             path: [Qt.point(plane.width * 0.3, plane.height * 0.55), Qt.point(plane.width, plane.height * 0.45), Qt.point(plane.width * 0.38, plane.height), Qt.point(plane.width * 0.3, plane.height * 0.55)]
           }
         }
-      }
-
-      // Each plane starts partway across, so the screen is full from the first
-      // frame, and then crosses it forever.
-      SequentialAnimation {
-        running: true
-
-        XAnimator {
-          target: plane
-          from: -plane.size + (root.width + plane.size) * plane.head
-          to: root.width
-          duration: plane.crossing * (1 - plane.head)
-        }
-        XAnimator {
-          target: plane
-          from: -plane.size
-          to: root.width
-          duration: plane.crossing
-          loops: Animation.Infinite
-        }
-      }
-
-      SequentialAnimation {
-        running: true
-        loops: Animation.Infinite
-
-        YAnimator { target: plane; from: plane.lane; to: plane.lane + plane.size * 0.5; duration: 2600 + plane.head * 2400; easing.type: Easing.InOutSine }
-        YAnimator { target: plane; from: plane.lane + plane.size * 0.5; to: plane.lane; duration: 2600 + plane.head * 2400; easing.type: Easing.InOutSine }
       }
     }
   }

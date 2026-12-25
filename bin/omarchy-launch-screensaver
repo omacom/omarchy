@@ -6,6 +6,10 @@
 native=/usr/lib/omarchy-screensaver/omarchy-screensaver
 screensaver=$(omarchy-screensaver-current)
 
+# Options are Terminal Effects' own, so asking for any asks for it.
+options=("$@")
+[[ ${1:-} == "force" ]] && options=("${@:2}")
+
 held_off() {
   [[ $1 != "force" ]] && { omarchy-toggle-enabled screensaver-off || [[ $(omarchy-shell lock isLocked 2>/dev/null) == "true" ]]; }
 }
@@ -13,7 +17,7 @@ held_off() {
 # Terminal Effects draws itself, and decides for itself whether it may start.
 # It also stands in on a machine with no GPU to draw the others with: drawn on
 # the CPU, they would cost what a screensaver is not allowed to.
-if [[ $screensaver == "terminal-effects" ]] || omarchy-hw-software-rendering; then
+if [[ $screensaver == "terminal-effects" ]] || (( ${#options[@]} > 0 )) || omarchy-hw-software-rendering; then
   exec "$native" "$@"
 elif ! held_off "$1"; then
   # The lock Terminal Effects takes, so only one screensaver of either kind

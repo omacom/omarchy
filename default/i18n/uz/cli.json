@@ -231,6 +231,7 @@
   "install.diskSize": "Diskda %1 %2 joy egallaydi",
   "install.downloading": "Yuklab olinmoqda",
   "install.downloadingSize": "%1 %2 yuklab olinmoqda",
+  "install.downloadingSpeed": "%1 %2 %3 MB/s tezlikda yuklab olinmoqda",
   "install.failed": "%1 oʻrnatilmadi",
   "install.log": "Jurnalni koʻrish",
   "install.ready": "%1 tayyor",

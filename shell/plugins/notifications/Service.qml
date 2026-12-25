@@ -1645,6 +1645,14 @@ Item {
     // Put the last few back on screen.
     function showHistory(): string { service.replayHistory(); return "ok" }
 
+    // Two installs can have the same title while one waits for the other.
+    function dismissId(notificationId: int): string {
+      var key = service.keyForOriginal(notificationId)
+      if (!key) return "none"
+      service.closeToast(key, "dismissed")
+      return "ok"
+    }
+
     // Take cards off the screen by summary substring, used by the first-run
     // notifications once their action has been clicked.
     function dismiss(summary: string): string {

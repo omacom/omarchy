@@ -232,6 +232,7 @@
   "install.diskSize": "Ocupa %1 %2 al disc",
   "install.downloading": "Descarregant",
   "install.downloadingSize": "Descarregant %1 %2",
+  "install.downloadingSpeed": "Descarregant %1 %2 a %3 MB/s",
   "install.failed": "%1 no s'ha instal·lat",
   "install.log": "Mostra el registre",
   "install.ready": "%1 ja està llest",

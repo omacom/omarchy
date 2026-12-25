@@ -232,6 +232,7 @@
   "install.diskSize": "תופס %1 %2 בכונן",
   "install.downloading": "מוריד",
   "install.downloadingSize": "מוריד %1 %2",
+  "install.downloadingSpeed": "מוריד %1 %2 ב-%3 MB/s",
   "install.failed": "%1 לא הותקן",
   "install.log": "הצג יומן",
   "install.ready": "%1 מוכן",

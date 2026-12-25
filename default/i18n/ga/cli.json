@@ -234,6 +234,7 @@
   "install.diskSize": "Ag úsáid %1 %2 ar do thiomántán",
   "install.downloading": "Ag íoslódáil",
   "install.downloadingSize": "Ag íoslódáil %1 %2",
+  "install.downloadingSpeed": "Ag íoslódáil %1 %2 ag %3 MB/s",
   "install.failed": "Níor suiteáladh %1",
   "install.log": "Féach loga",
   "install.ready": "Tá %1 réidh",

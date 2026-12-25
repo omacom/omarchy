@@ -2,13 +2,11 @@
 
 # omarchy:summary=Install a screensaver from a git repository
 # omarchy:args=[git-repo-url]
-# omarchy:examples=omarchy screensaver install https://github.com/example/omarchy-aurora-screensaver.git
+# omarchy:examples=omarchy screensaver install https://github.com/example/omarchy-night-drive-screensaver.git
 
 # A screensaver someone shares is a git repository with its Screensaver.qml at
 # the root, as the omarchy-make-screensaver skill makes them. It's cloned into
 # ~/.config/omarchy/screensavers, named after the repository, picked and shown.
-# omarchy-screensaver-run keeps every screensaver from the network and the home
-# directory, which limits one from a stranger without making it harmless.
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n screensaver.repoPlaceholder)" --header="")
@@ -43,11 +41,7 @@ SCREENSAVER_PATH="$SCREENSAVERS/$NAME"
 # changed since (files edited or added, ignored ones too, changes stashed,
 # commits its remote never saw) is never written over. The quotes keep the URL
 # from being read as a pattern, and a clone git can't read is not vouched for.
-refuse_another_screensaver() {
-  local changes unpushed
-
-  [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]] || return 0
-
+if [[ -e $SCREENSAVER_PATH || -L $SCREENSAVER_PATH ]]; then
   if [[ -L $SCREENSAVER_PATH || $(git -C "$SCREENSAVER_PATH" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
     echo "Error: ~/.config/omarchy/screensavers/$NAME is already a screensaver of yours. Rename or remove it first."
     exit 1
@@ -59,16 +53,11 @@ refuse_another_screensaver() {
     echo "Error: ~/.config/omarchy/screensavers/$NAME has local changes. Remove it first, or keep them somewhere else."
     exit 1
   fi
-}
-
-# One install at a time, so two can't take the same name from each other.
-mkdir -p "$SCREENSAVERS"
-exec 9>"$SCREENSAVERS/.install.lock"
-flock 9
-refuse_another_screensaver
+fi
 
 # The clone is made and checked beside the screensavers before it takes its
 # place, so a failed reinstall leaves the one that was there.
+mkdir -p "$SCREENSAVERS"
 FRESH=$(mktemp -d "$SCREENSAVERS/.install.XXXXXX")
 trap 'rm -rf "$FRESH"' EXIT
 
@@ -82,10 +71,7 @@ if [[ ! -f $FRESH/screensaver/Screensaver.qml ]]; then
   exit 1
 fi
 
-# Asked again, for a screensaver made there while this one downloaded.
-refuse_another_screensaver
 rm -rf "$SCREENSAVER_PATH"
 mv "$FRESH/screensaver" "$SCREENSAVER_PATH"
-exec 9>&-
 
 omarchy-screensaver-set "$NAME"

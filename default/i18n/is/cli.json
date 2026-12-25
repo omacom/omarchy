@@ -231,6 +231,7 @@
   "install.diskSize": "Tekur %1 %2 á drifinu",
   "install.downloading": "Sækir",
   "install.downloadingSize": "Sækir %1 %2",
+  "install.downloadingSpeed": "Sækir %1 %2 á %3 MB/s",
   "install.failed": "%1 var ekki sett upp",
   "install.log": "Skoða annál",
   "install.ready": "%1 er tilbúið",
