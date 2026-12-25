@@ -91,3 +91,36 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+# bin/omarchy-hw-vulkan must probe the loader, not the manifest: a manifest
+# alone passed machines whose driver could not enumerate a device at all.
+ROOT="$ROOT" TEST_TMP="$test_tmp" python3 -I -B - <<'PY' || fail "omarchy-hw-vulkan probes the loader, not the manifest"
+import importlib.machinery
+import importlib.util
+import os
+import tempfile
+from pathlib import Path
+
+path = os.environ["ROOT"] + "/bin/omarchy-hw-vulkan"
+loader = importlib.machinery.SourceFileLoader("hw_vulkan", path)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+detector = importlib.util.module_from_spec(spec)
+loader.exec_module(detector)
+
+assert detector.main(["unexpected-arg"]) == 2
+
+empty = Path(tempfile.mkdtemp(dir=os.environ["TEST_TMP"]))
+with_icd = Path(tempfile.mkdtemp(dir=os.environ["TEST_TMP"]))
+broken_icd = with_icd / "broken.json"
+broken_icd.write_text(
+    '{"file_format_version":"1.0.0","ICD":{"library_path":"/nonexistent-omarchy-vulkan.so","api_version":"1.0.0"}}'
+)
+os.environ["VK_DRIVER_FILES"] = str(broken_icd)
+assert detector.main([], icd_dir=with_icd) == 2
+assert detector.main([], icd_dir=empty) == 1
+
+# A driver found by the loader can work without a packaged manifest.
+detector.physical_device_count = lambda: 1
+assert detector.main([], icd_dir=empty) == 0
+PY
+pass "omarchy-hw-vulkan probes the loader, not the manifest"
