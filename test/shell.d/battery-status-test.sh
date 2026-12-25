@@ -347,6 +347,23 @@ SLEEP
 dual_out=$(OMARCHY_POWER_SUPPLY_PATH="$dual_dir/power" OMARCHY_SLEEP_RUN_DIR="$dual_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$dual_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$dual_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
 grep -Fx $'sleep_standby_hours\t40.0' <<<"$dual_out" >/dev/null || fail "battery status sums remaining energy across dual batteries for standby" "$dual_out"
 
+# A detached system battery must not be counted as energy spent asleep.
+printf '30000000\n' >"$dual_dir/power/BAT0/energy_full"
+printf '30000000\n' >"$dual_dir/power/BAT1/energy_full"
+dual_sleep_env=(
+  "${sleep_env[@]}"
+  OMARCHY_POWER_SUPPLY_PATH="$dual_dir/power"
+  OMARCHY_SLEEP_RUN_DIR="$dual_dir/sleep-run"
+  OMARCHY_SLEEP_STATE_DIR="$dual_dir/sleep-state"
+)
+last_sleep=$(<"$dual_dir/sleep-run/last-sleep")
+env "${dual_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" pre suspend
+printf '0\n' >"$dual_dir/power/BAT1/present"
+printf '11800.00 0.00\n' >"$hwdb_dir/uptime"
+env "${dual_sleep_env[@]}" "$ROOT/default/systemd/system-sleep/omarchy-sleep-stats" post suspend
+[[ $(<"$dual_dir/sleep-run/last-sleep") == "$last_sleep" && ! -e $dual_dir/sleep-state/sleep-history.tsv ]] ||
+  fail "removing a battery during sleep leaves the last measurement and history intact"
+
 # After a reboot clears /run/omarchy/last-sleep, fall back to persistent sleep history.
 rm -f "$hwdb_dir/sleep-run/last-sleep"
 reboot_sleep_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
