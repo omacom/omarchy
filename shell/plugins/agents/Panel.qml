@@ -603,14 +603,19 @@ Panel {
     }
     var localOffers = []
     lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
-    var recipes = (localModelsService ? localModelsService.localRecipes || [] : []).filter(function(recipe) {
-      return recipe.kind === "text" && recipe.available === true
+    var recipes = (localModelsService && localModelsService.recipeOffersReady ? localModelsService.recipeOffers : []).filter(function(recipe) {
+      return recipe.kind === "text" && (recipe.available === true || recipe.setup_blocked_by_vram === true) && recipe.installed !== true
         && !localModelLines.some(function(line) { return line.localModel.target === String(recipe.id) })
     })
-    for (var r = 0; r < recipes.length; r++)
-      localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
-                         host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
-                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
+    for (var r = 0; r < recipes.length; r++) {
+      var recipe = recipes[r]
+      var target = String(recipe.id)
+      var shortfall = recipe.setup_blocked_by_vram === true
+        ? { reason: String(recipe.reason || Commons.I18n.t("localModels.notEnoughMemory")) }
+        : memoryShort(target, recipe.ram_gib != null ? recipe.ram_gib : recipe.memory_gib, null)
+      localOffers.push({ target: target, name: recipe.name || target, vendor: recipe.vendor || "local",
+                         host: "", facts: recipe, recipe: recipe, best: recipe.best === true, shortfall: shortfall })
+    }
     offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
@@ -620,7 +625,11 @@ Panel {
   }
 
   function sortLocalOffers(offers) {
-    return offers.slice().sort(function(a, b) { return (b.best ? 1 : 0) - (a.best ? 1 : 0) })
+    return offers.slice().sort(function(a, b) {
+      var aBlocked = a.shortfall && a.shortfall.reason ? 1 : 0
+      var bBlocked = b.shortfall && b.shortfall.reason ? 1 : 0
+      return aBlocked - bBlocked || (b.best ? 1 : 0) - (a.best ? 1 : 0)
+    })
   }
 
   // A model on this machine that the memory free now can't start: one set up
@@ -638,6 +647,7 @@ Panel {
   }
 
   function memoryShortText(shortfall) {
+    if (shortfall.reason) return shortfall.reason
     if (shortfall.needs < 0 || shortfall.free < 0 || shortfall.needs <= shortfall.free) return Commons.I18n.t("localModels.notEnoughMemory")
     return Commons.I18n.t("agents.memoryShort").arg(Commons.I18n.formatNumber(shortfall.needs, 0))
       .arg(Commons.I18n.formatNumber(shortfall.free, shortfall.free < 10 ? 1 : 0))
@@ -648,7 +658,7 @@ Panel {
   // Local models offered for this machine, excluding a cabled-Spark link offer.
   readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
   readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
-    localModelsService ? localModelsService.localRecipes : null, localModels)
+    localModelsService && localModelsService.recipeOffersReady ? localModelsService.recipeOffers : null, localModels)
 
   function showLocalModelUnavailable(offerCount, recipes, models) {
     if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
@@ -1014,8 +1024,6 @@ Panel {
     addStage = "pick"
     addChecks = ({})
     if (!checkProcess.running) checkProcess.running = true
-    // A package upgrade may have brought new models to set up.
-    if (localModelsService) localModelsService.refreshLocal()
   }
 
   function chooseAddProvider(id) {
@@ -1935,12 +1943,34 @@ Panel {
     resetKeys()
   }
 
+  function refreshModelOffers() {
+    if (opened && picking && localModelsService) {
+      localModelsService.refreshRecipes()
+      localModelsService.readFreeMemory()
+    }
+  }
+
+  Connections {
+    target: root.localModelsService
+    function onRecipeLifecycleKeyChanged() {
+      root.refreshModelOffers()
+    }
+
+    function onRecipeOffersReadyChanged() {
+      if (root.opened && root.picking
+          && root.keyRow >= root.keyRows.length - root.ownModelOffers.length) {
+        // A changing offer list must not move Enter to an unrelated row.
+        root.cursorActive = false
+        root.pointerActive = false
+      }
+    }
+  }
+
   // A first setup ends when the records land, which swaps the rows under the
-  // cursor without any stage change. Free memory is read again each time the
-  // add screen offers models.
+  // cursor without any stage change.
   onPickingChanged: {
     resetKeys()
-    if (picking && localModelsService) localModelsService.readFreeMemory()
+    refreshModelOffers()
   }
 
   // Picking an agent to add starts on the first one, ready for Enter. The
@@ -1978,6 +2008,7 @@ Panel {
       addProvider = ""
       addReauth = false
     }
+    refreshModelOffers()
     resetKeys()
     if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
     nowMs = Date.now()
@@ -2657,6 +2688,8 @@ Panel {
             // the progress bar takes this line's place.
             Text {
               visible: !ownModel.downloading
+              readonly property bool showFullMessage: (ownModel.pairingState && ownModel.pairingState.failed)
+                || !!(ownModel.shortfall && ownModel.shortfall.reason)
               width: parent.width
               text: ownModel.pairingState ? ownModel.pairingState.text
                 : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
@@ -2667,8 +2700,8 @@ Panel {
                 : ownModel.shortfall ? root.urgent : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
-              wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
-              elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
+              wrapMode: showFullMessage ? Text.Wrap : Text.NoWrap
+              elide: showFullMessage ? Text.ElideNone : Text.ElideRight
             }
 
             // The setup or start begun here: installing, downloading, then
