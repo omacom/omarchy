@@ -139,3 +139,41 @@ printf '[Autologin]\nUser=alice\n' >"$tree/usr/lib/sddm/sddm.conf.d/00-vendor.co
 printf 'User=bob\n' >"$tree/etc/sddm.conf.d/10-headerless.conf"
 login --from-sddm
 assert_login "vendor sddm.conf.d autologin carries over and section resets per file" alice alice
+
+# Run the greeter wrapper with a stub compositor that prints its launch environment.
+greeter_bin=$test_tmp/greeter-bin
+greeter_runtime=$test_tmp/greeter-runtime
+mkdir -p "$greeter_bin" "$greeter_runtime"
+sed -e "s|/usr/share/omarchy/default/splash/layouts|$ROOT/default/splash/layouts|" \
+    -e "s|/etc/vconsole.conf|$test_tmp/vconsole.conf|" \
+    "$ROOT/default/splash/greeter" >"$test_tmp/greeter"
+printf 'XKBLAYOUT=us\n' >"$test_tmp/vconsole.conf"
+printf '#!/bin/bash\nshift\nexec "$@"\n' >"$greeter_bin/systemd-cat"
+printf '#!/bin/bash\nexec env\n' >"$greeter_bin/Hyprland"
+chmod +x "$greeter_bin/systemd-cat" "$greeter_bin/Hyprland"
+
+greeter_env() {
+  env -i PATH="$greeter_bin:/usr/bin:/bin" HOME=/ QT_QPA_PLATFORMTHEME=qtengine \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$greeter_runtime/bus" "$@" bash "$test_tmp/greeter" root
+}
+
+launch_env=$(greeter_env "XDG_RUNTIME_DIR=$greeter_runtime")
+private=$greeter_runtime/omarchy-greeter
+[[ -d $private && $(stat -c '%a' "$private") == "700" ]] ||
+  fail "greeter creates a private runtime directory" "$launch_env"
+for expected in "XDG_RUNTIME_DIR=$private" "HOME=$private" "XDG_CONFIG_HOME=$private/config" \
+  "XDG_CACHE_HOME=$private/cache" "XDG_STATE_HOME=$private/state" "XDG_DATA_HOME=$private/data" \
+  "HYPRLAND_NO_SD_VARS=1" "QT_NO_XDG_DESKTOP_PORTAL=1"; do
+  grep -qxF "$expected" <<<"$launch_env" || fail "greeter exports $expected" "$launch_env"
+done
+if grep -Eq '^(DBUS_SESSION_BUS_ADDRESS|QT_QPA_PLATFORMTHEME)=' <<<"$launch_env"; then
+  fail "greeter drops the session bus and Qt platform theme" "$launch_env"
+fi
+pass "greeter isolates its runtime and home from the desktop session"
+
+launch_env=$(greeter_env)
+if ! grep -qx 'HOME=/' <<<"$launch_env" ||
+  grep -Eq '^XDG_(RUNTIME_DIR|CONFIG_HOME|CACHE_HOME|STATE_HOME|DATA_HOME)=' <<<"$launch_env"; then
+  fail "greeter leaves runtime paths unset when there is no runtime directory" "$launch_env"
+fi
+pass "greeter leaves runtime paths unset when there is no runtime directory"
