@@ -172,6 +172,8 @@ main() {
   [[ -n $input ]] || return 1
   [[ -f $input ]] || { echo "File not found: $input" >&2; return 1; }
 
+  # Keep a leading dash out of option parsing in file and the converters.
+  [[ $input != -* ]] || input="./$input"
   type=$(media_type "$input")
 
   if [[ -z $format ]]; then

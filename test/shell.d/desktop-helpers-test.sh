@@ -147,6 +147,16 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+(
+  cd "$tmp/pics"
+  touch -- -photo.png
+  # The converter must get a path, not an option.
+  printf '#!/bin/bash\n[[ $1 != -* ]] || exit 1\ntouch "${!#}"\n' >"$tmp/bin/magick"
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-transcode" -- -photo.png jpg low
+  [[ -f ./-photo-low.jpg ]] || fail "Transcode lost a leading dash"
+)
+pass "Transcode passes leading-dash inputs as paths"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
