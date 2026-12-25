@@ -14,6 +14,10 @@ o.shell_quote = shell_quote
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
 
+-- Firefox-family classes are tagged so their windows are not mistaken for
+-- native Steam games when they inherit SteamGameId from a game launcher.
+o.firefox_browsers = "([fF]irefox(-esr)?|org\\.mozilla\\.firefox|zen|app\\.zen_browser\\.zen|librewolf|io\\.gitlab\\.librewolf-community)"
+
 -- Apps that draw their own header with a close button: those browsers.
 -- Floating workspaces give them no titlebar, except a browser set to use the
 -- system title bar, which then has no frame of its own. Web apps keep theirs,
