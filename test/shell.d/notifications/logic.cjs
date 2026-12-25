@@ -415,6 +415,19 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(s.showActions(false, true, true), true)
 }
 
+{ // Going from the cards to a clear button closes the deck, but what is held stays held.
+  const s = runIn({ pointerIn: false, keyboardMode: false, expanded: true, openDeck: 'a', clearAllHovered: true,
+    released: 0, commit: change => change(), releaseHeld() { this.released++ } }, 'holding')
+  s.service = s
+  const grace = source.match(/id: collapseGrace\n[^]*?onTriggered: (\{[^]*?\n    \})/)[1]
+  vm.runInContext(grace.replace('{', 'function graceOver() {'), s)
+  s.graceOver()
+  assert.deepEqual([s.expanded, s.released], [false, 0], 'nothing new appears under the pointer')
+  s.clearAllHovered = false
+  s.graceOver()
+  assert.equal(s.released, 1, 'it appears once the pointer leaves the button')
+}
+
 { // A cached themed miss must not hide an installed icon, or invent a generic one.
   const toast = fs.readFileSync(load.dir + '/Toast.qml', 'utf8')
   const library = { iconIndex: {}, themeRevision: 0, userIconsPath: '/user/icons/' }
@@ -901,8 +914,8 @@ const summaries = rows => Array.from(rows, row => row.summary)
   other.appName = 'Other'
   s.admit(other, ...[1, 2, 3, 4, 5].map(id => s.fakeNotification(id, 'Card ' + id)))
   Object.assign(s, { Layout, gap: 6, marginsFor: () => ({ top: 10, right: 10 }),
-    Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, keyboardMode: true, keyboardRejected: {} })
-  runIn(s, 'layoutWith', 'reachable', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
+    Quickshell: { screens: [{ name: 'fixture-display', height: 300 }] }, clearAllRoom: 0, keyboardMode: true, keyboardRejected: {} })
+  runIn(s, 'layoutWith', 'reachable', 'deckRoom', 'moveSelection', 'keepSelectionInReach', 'keyboardOrder')
   for (const row of s.toasts.rows) s.heights[row.key] = 100
   Object.defineProperty(s, 'layout', { get: () => s.layoutWith(true, s.openDeck) })
   s.selectCard = key => { s.keyboardKey = key; s.openDeck = Layout.groupKeyFor(s.toasts.get(s.rowIndexFor(key))) }
@@ -1482,6 +1495,22 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.equal(open.placements.a1.width, 220)
   assert.equal(open.placements.a2.width, 380, 'opening a deck restores each card to its own width')
   assert.equal(open.width, 450)
+}
+
+{ // "Clear visible" takes only what can be read: the front of a closed deck, the
+  // whole of an open one, and nothing cut off by the bottom of the screen.
+  const rows = [
+    { key: 'a1', groupKey: 'app:chat' }, { key: 'a2', groupKey: 'app:chat' },
+    { key: 'b1', groupKey: 'app:mail' }, { key: 'c1', groupKey: 'app:news' },
+  ]
+  const lay = opts => Layout.compute(rows, { gap: 10, deckGap: 10, heightOf: () => 100, ...opts })
+  const shut = lay({ expanded: false })            // a 0-100, b 120-220, c 230-330
+  eq(Layout.readable(shut, '', 330), ['a1', 'b1', 'c1'])
+  eq(Layout.readable(shut, '', 329), ['a1', 'b1'])
+  const open = lay({ expanded: true, openDeck: 'app:chat' })
+  eq(Layout.readable(open, 'app:chat', 1000), ['a1', 'a2', 'b1', 'c1'])
+  eq(Layout.readable(open, 'app:chat', 210), ['a1', 'a2'])
+  eq(Layout.readable(shut, '', 50), ['a1'], 'a card taller than the screen can still be cleared')
 }
 
 { // Dismissing by summary cancels held and queued cards as well as visible ones,

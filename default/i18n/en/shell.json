@@ -599,6 +599,8 @@
   "network.wifiBand": "WI-FI BAND",
   "network.wifiBandCurrent": "WI-FI BAND: %1",
   "network.wrongPassword": "Wrong password",
+  "notifications.clearAll": "Clear all (%1)",
+  "notifications.clearVisible": "Clear visible (%1)",
   "notifications.copyCode": "Copy code",
   "notifications.copyThisCode": "Copy %1",
   "notifications.minutesAgo": "%1m",
