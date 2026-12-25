@@ -68,8 +68,8 @@ omarchy security ssh publish           # Add that key to the user's GitHub accou
 omarchy security ssh revoke            # Open GitHub's key page to delete this or a lost machine's key
 omarchy security ssh sync [GITHUB-USER] # Authorize a GitHub account's keys to log in here, dropping ones removed there
 omarchy security sudoless docker
-omarchy security passwordless sudo [MINUTES|permanent]
-omarchy security passwordless login [1|3|always]
+omarchy security passwordless sudo    # On, or off when it is already on
+omarchy security passwordless login   # The same, for the disk password at boot and waking from sleep
 omarchy security password              # Change the login password, and the system disk's with it
 omarchy security secure boot           # Guide through enabling, checking, or disabling UEFI Secure Boot
 omarchy drive password                 # Change another encrypted drive's password
