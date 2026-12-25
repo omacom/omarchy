@@ -46,10 +46,12 @@ for file in "/etc/$flags" "$config/$flags"; do
       case $word in
       --ozone-platform=* | --ozone-platform-hint=* | --password-store=* | \
         --enable-features=* | --disable-features=* | --load-extension=* | \
-        --use-gl=* | --use-angle=* | --skia-graphite-backend=* | \
+        --use-gl=* | --use-angle=* | --skia-graphite-dawn-backend=* | \
         --wayland-text-input-version=* | --proxy-pac-url=* | \
         --no-default-browser-check | --no-first-run | --enable-gpu-rasterization | \
-        --enable-zero-copy | --enable-wayland-ime | --ignore-gpu-blocklist) ;;
+        --enable-zero-copy | --enable-wayland-ime | --ignore-gpu-blocklist | \
+        --enable-skia-graphite | --disable-skia-graphite | \
+        --skia-graphite-vulkan-backend) ;;
       *) exit 1 ;;
       esac
     done

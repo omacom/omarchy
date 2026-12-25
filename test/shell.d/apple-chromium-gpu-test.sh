@@ -36,25 +36,27 @@ printf -- '--enable-features=TouchpadOverscrollHistoryNavigation\n' >"$chrome_co
 chrome_before=$(cat "$chrome_conf")
 
 MOCK_APPLE=0 run_helper
-! grep -Fq 'SkiaGraphite' "$chromium_conf" ||
-  fail "non-Apple host must not add SkiaGraphite"
+! grep -Fq -- '--enable-skia-graphite' "$chromium_conf" ||
+  fail "non-Apple host must not add --enable-skia-graphite"
 ! grep -Fq -- '--use-angle=vulkan' "$chromium_conf" ||
   fail "non-Apple host must not add --use-angle=vulkan"
-! grep -Fq -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" ||
-  fail "non-Apple host must not add --skia-graphite-backend=dawn-vulkan"
+! grep -Fq -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
+  fail "non-Apple host must not add --skia-graphite-dawn-backend=vulkan"
 [[ $(cat "$chrome_conf") == "$chrome_before" ]] ||
   fail "non-Apple host must not modify chrome-flags.conf"
 pass "non-Apple hosts skip Apple Silicon Chromium GPU flags"
 
 # Apple Silicon enables GraphiteDawnVulkan + ANGLE Vulkan in chromium-flags.conf
-# only, never touching chrome-flags.conf.
+# only, never touching chrome-flags.conf or existing --enable-features lines.
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" ||
   fail "Apple Silicon adds --use-angle=vulkan" "$(cat "$chromium_conf")"
-grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" ||
-  fail "Apple Silicon adds --skia-graphite-backend=dawn-vulkan" "$(cat "$chromium_conf")"
-grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation,SkiaGraphite' "$chromium_conf" ||
-  fail "Apple Silicon appends SkiaGraphite to --enable-features" "$(cat "$chromium_conf")"
+grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" ||
+  fail "Apple Silicon adds --enable-skia-graphite" "$(cat "$chromium_conf")"
+grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
+  fail "Apple Silicon adds --skia-graphite-dawn-backend=vulkan" "$(cat "$chromium_conf")"
+grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation' "$chromium_conf" ||
+  fail "existing --enable-features line stays intact" "$(cat "$chromium_conf")"
 [[ $(cat "$chrome_conf") == "$chrome_before" ]] ||
   fail "Apple Silicon must leave chrome-flags.conf untouched" "$(cat "$chrome_conf")"
 pass "Apple Silicon configures GraphiteDawnVulkan and ANGLE Vulkan for Chromium only"
@@ -66,37 +68,52 @@ MOCK_APPLE=1 run_helper
   fail "omarchy-install-apple-chromium-gpu must be idempotent" "$(cat "$chromium_conf")"
 pass "Apple Silicon Chromium GPU setup is idempotent"
 
-# Explicit user --use-angle and --skia-graphite-backend overrides are preserved,
-# and files without a trailing newline or --enable-features get a clean line.
-printf -- '--use-angle=gles-egl\n--skia-graphite-backend=dawn-metal' >"$chromium_conf"
+# Explicit user --use-angle and --skia-graphite-dawn-backend overrides are
+# preserved, and files without a trailing newline get a clean newline first.
+printf -- '--use-angle=gles-egl\n--skia-graphite-dawn-backend=opengles' >"$chromium_conf"
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=gles-egl' "$chromium_conf" &&
   ! grep -Fq -- '--use-angle=vulkan' "$chromium_conf" ||
   fail "user --use-angle override must be preserved" "$(cat "$chromium_conf")"
-grep -Fqx -- '--skia-graphite-backend=dawn-metal' "$chromium_conf" &&
-  ! grep -Fq -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" ||
-  fail "user --skia-graphite-backend override must be preserved" "$(cat "$chromium_conf")"
-grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
-  fail "missing --enable-features line gets --enable-features=SkiaGraphite" "$(cat "$chromium_conf")"
+grep -Fqx -- '--skia-graphite-dawn-backend=opengles' "$chromium_conf" &&
+  ! grep -Fq -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
+  fail "user --skia-graphite-dawn-backend override must be preserved" "$(cat "$chromium_conf")"
+grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" ||
+  fail "--enable-skia-graphite is added cleanly after a file without trailing newline" "$(cat "$chromium_conf")"
+
+# Native Vulkan Graphite backend override is also preserved.
+printf -- '--skia-graphite-vulkan-backend\n' >"$chromium_conf"
+MOCK_APPLE=1 run_helper
+! grep -Fq -- '--skia-graphite-dawn-backend=' "$chromium_conf" &&
+  grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" ||
+  fail "user --skia-graphite-vulkan-backend override must be preserved" "$(cat "$chromium_conf")"
 pass "explicit user ANGLE/Graphite backend overrides and missing trailing newline are handled cleanly"
 
-# Explicit user --disable-features=SkiaGraphite opt-out is respected.
+# Explicit user opt-outs via --disable-skia-graphite or
+# --disable-features=SkiaGraphite are respected.
+printf -- '--enable-features=OverlayScrollbar\n--disable-skia-graphite\n' >"$chromium_conf"
+MOCK_APPLE=1 run_helper
+grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" ||
+  fail "ANGLE Vulkan is still enabled when only Graphite is opted out" "$(cat "$chromium_conf")"
+! grep -Fq -- '--enable-skia-graphite' "$chromium_conf" &&
+  ! grep -Fq -- '--skia-graphite-dawn-backend=' "$chromium_conf" ||
+  fail "Graphite switches must not be added when user passed --disable-skia-graphite" "$(cat "$chromium_conf")"
+
 printf -- '--enable-features=OverlayScrollbar\n--disable-features=Foo,SkiaGraphite,Bar\n' >"$chromium_conf"
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" ||
-  fail "ANGLE Vulkan is still enabled when only SkiaGraphite is opted out" "$(cat "$chromium_conf")"
-! grep -Fq -- '--skia-graphite-backend=' "$chromium_conf" ||
-  fail "Graphite backend must not be added when user disabled SkiaGraphite" "$(cat "$chromium_conf")"
-grep -Fqx -- '--enable-features=OverlayScrollbar' "$chromium_conf" ||
-  fail "SkiaGraphite must not be re-enabled when user disabled it" "$(cat "$chromium_conf")"
-pass "user --disable-features=SkiaGraphite opt-out is respected"
+  fail "ANGLE Vulkan is still enabled when SkiaGraphite is in --disable-features" "$(cat "$chromium_conf")"
+! grep -Fq -- '--enable-skia-graphite' "$chromium_conf" &&
+  ! grep -Fq -- '--skia-graphite-dawn-backend=' "$chromium_conf" ||
+  fail "Graphite switches must not be added when user disabled SkiaGraphite feature" "$(cat "$chromium_conf")"
+pass "user --disable-skia-graphite and --disable-features=SkiaGraphite opt-outs are respected"
 
 # Commented-out flags do not suppress setup.
-printf '# --use-angle=gles-egl\n# --skia-graphite-backend=dawn-metal\n# --enable-features=SkiaGraphite\n--ozone-platform=wayland\n' >"$chromium_conf"
+printf '# --use-angle=gles-egl\n# --skia-graphite-dawn-backend=opengles\n# --enable-skia-graphite\n# --disable-skia-graphite\n--ozone-platform=wayland\n' >"$chromium_conf"
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
+  grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
   fail "commented-out flags must not suppress setup" "$(cat "$chromium_conf")"
 pass "commented-out flags do not suppress Apple Silicon Chromium GPU setup"
 
@@ -106,57 +123,35 @@ printf -- '--enable-features=TouchpadOverscrollHistoryNavigation\n' >"$chrome_co
 rm -f "$chromium_conf"
 ln -s "$chrome_conf" "$chromium_conf"
 MOCK_APPLE=1 run_helper
-! grep -Fq 'SkiaGraphite' "$chrome_conf" &&
-  ! grep -Fq -- '--skia-graphite-backend=' "$chrome_conf" &&
+! grep -Fq -- '--enable-skia-graphite' "$chrome_conf" &&
+  ! grep -Fq -- '--skia-graphite-dawn-backend=' "$chrome_conf" &&
   ! grep -Fq -- '--use-angle=vulkan' "$chrome_conf" ||
   fail "symlinked chromium-flags.conf -> chrome-flags.conf must not be modified" "$(cat "$chrome_conf")"
 rm -f "$chromium_conf"
 ln "$chrome_conf" "$chromium_conf"
 MOCK_APPLE=1 run_helper
-! grep -Fq 'SkiaGraphite' "$chrome_conf" &&
-  ! grep -Fq -- '--skia-graphite-backend=' "$chrome_conf" &&
+! grep -Fq -- '--enable-skia-graphite' "$chrome_conf" &&
+  ! grep -Fq -- '--skia-graphite-dawn-backend=' "$chrome_conf" &&
   ! grep -Fq -- '--use-angle=vulkan' "$chrome_conf" ||
   fail "hardlinked chromium-flags.conf -> chrome-flags.conf must not be modified" "$(cat "$chrome_conf")"
 rm -f "$chromium_conf"
 pass "chromium-flags.conf sharing a target with chrome-flags.conf is never modified"
 
-# Quoted switches/values and switch-like text inside quoted arguments are
-# parsed consistently with /usr/bin/chromium.
-printf '"--use-angle=gles-egl"\n"--skia-graphite-backend=dawn-gl"\n--disable-features="SkiaGraphite"\n' >"$chromium_conf"
+# Quoted switches/values, switch-like text inside quoted arguments, unmatched
+# quotes, and empty/comment-only files are parsed consistently with /usr/bin/chromium.
+printf '"--use-angle=gles-egl"\n"--skia-graphite-dawn-backend=opengles"\n"--disable-skia-graphite"\n' >"$chromium_conf"
 quoted_before=$(cat "$chromium_conf")
 MOCK_APPLE=1 run_helper
 [[ $(cat "$chromium_conf") == "$quoted_before" ]] ||
   fail "quoted overrides and opt-out must be preserved" "$(cat "$chromium_conf")"
 
-printf -- '--user-agent="test --enable-features=Foo value"\n' >"$chromium_conf"
+printf -- '--user-agent="test --enable-skia-graphite --use-angle=gl value"\n' >"$chromium_conf"
 MOCK_APPLE=1 run_helper
-grep -Fqx -- '--user-agent="test --enable-features=Foo value"' "$chromium_conf" &&
+grep -Fqx -- '--user-agent="test --enable-skia-graphite --use-angle=gl value"' "$chromium_conf" &&
   grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
-  fail "switch-like text inside quoted value must not be corrupted" "$(cat "$chromium_conf")"
-
-printf -- '--enable-features="Foo,Bar"\n' >"$chromium_conf"
-MOCK_APPLE=1 run_helper
-grep -Fqx -- '--enable-features=Foo,Bar,SkiaGraphite' "$chromium_conf" ||
-  fail "quoted --enable-features preserves existing features when adding SkiaGraphite" "$(cat "$chromium_conf")"
-quoted_after=$(cat "$chromium_conf")
-MOCK_APPLE=1 run_helper
-[[ $(cat "$chromium_conf") == "$quoted_after" ]] ||
-  fail "quoted --enable-features update must be idempotent" "$(cat "$chromium_conf")"
-
-# Mixed unquoted and quoted --enable-features lines must not mangle the quoted
-# line and must preserve the last effective feature list.
-printf -- '--enable-features=TouchpadOverscrollHistoryNavigation\n--enable-features="OverlayScrollbar"\n' >"$chromium_conf"
-MOCK_APPLE=1 run_helper
-grep -Fqx -- '--enable-features=TouchpadOverscrollHistoryNavigation' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features="OverlayScrollbar"' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features=OverlayScrollbar,SkiaGraphite' "$chromium_conf" ||
-  fail "mixed unquoted/quoted --enable-features lines must not mangle quoted values" "$(cat "$chromium_conf")"
-mixed_after=$(cat "$chromium_conf")
-MOCK_APPLE=1 run_helper
-[[ $(cat "$chromium_conf") == "$mixed_after" ]] ||
-  fail "mixed --enable-features update must be idempotent" "$(cat "$chromium_conf")"
+  grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
+  fail "switch-like text inside quoted value must not suppress setup or be corrupted" "$(cat "$chromium_conf")"
 
 # Unmatched quotes must leave the file completely untouched (no partial writes).
 printf -- '--user-agent="draft\n' >"$chromium_conf"
@@ -169,17 +164,17 @@ MOCK_APPLE=1 run_helper
 : >"$chromium_conf"
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
+  grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
   fail "empty chromium-flags.conf receives Apple Silicon GPU defaults" "$(cat "$chromium_conf")"
 
 printf '# comment only\n\n' >"$chromium_conf"
 MOCK_APPLE=1 run_helper
 grep -Fqx -- '--use-angle=vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--skia-graphite-backend=dawn-vulkan' "$chromium_conf" &&
-  grep -Fqx -- '--enable-features=SkiaGraphite' "$chromium_conf" ||
+  grep -Fqx -- '--enable-skia-graphite' "$chromium_conf" &&
+  grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$chromium_conf" ||
   fail "comment-only chromium-flags.conf receives Apple Silicon GPU defaults" "$(cat "$chromium_conf")"
-pass "quoted flags, mixed feature lines, unmatched quotes, and empty/comment-only files are handled cleanly"
+pass "quoted flags, unmatched quotes, and empty/comment-only files are handled cleanly"
 
 # Read-only chromium-flags.conf (including symlinks to read-only dotfiles)
 # must exit 0 without modifying the file so migrations never stall.
@@ -204,15 +199,16 @@ mkdir -p "$xdg_dir"
 printf -- '--enable-features=OverlayScrollbar\n' >"$xdg_dir/chromium-flags.conf"
 printf -- '--enable-features=OverlayScrollbar\n' >"$xdg_dir/chrome-flags.conf"
 HOME="$test_home" XDG_CONFIG_HOME="$xdg_dir" PATH="$stub_bin:$ROOT/bin:$PATH" MOCK_APPLE=1 "$script"
-grep -Fqx -- '--enable-features=OverlayScrollbar,SkiaGraphite' "$xdg_dir/chromium-flags.conf" &&
-  grep -Fqx -- '--use-angle=vulkan' "$xdg_dir/chromium-flags.conf" &&
-  ! grep -Fq 'SkiaGraphite' "$xdg_dir/chrome-flags.conf" ||
+grep -Fqx -- '--use-angle=vulkan' "$xdg_dir/chromium-flags.conf" &&
+  grep -Fqx -- '--enable-skia-graphite' "$xdg_dir/chromium-flags.conf" &&
+  grep -Fqx -- '--skia-graphite-dawn-backend=vulkan' "$xdg_dir/chromium-flags.conf" &&
+  ! grep -Fq -- '--enable-skia-graphite' "$xdg_dir/chrome-flags.conf" ||
   fail "custom XDG_CONFIG_HOME updates only chromium-flags.conf" "$(cat "$xdg_dir/chromium-flags.conf")"
 
 rm -f "$xdg_dir/chromium-flags.conf"
 ln -s "$xdg_dir/chrome-flags.conf" "$xdg_dir/chromium-flags.conf"
 HOME="$test_home" XDG_CONFIG_HOME="$xdg_dir" PATH="$stub_bin:$ROOT/bin:$PATH" MOCK_APPLE=1 "$script"
-! grep -Fq 'SkiaGraphite' "$xdg_dir/chrome-flags.conf" &&
+! grep -Fq -- '--enable-skia-graphite' "$xdg_dir/chrome-flags.conf" &&
   ! grep -Fq -- '--use-angle=vulkan' "$xdg_dir/chrome-flags.conf" ||
   fail "custom XDG_CONFIG_HOME still enforces Chrome shared-target isolation" "$(cat "$xdg_dir/chrome-flags.conf")"
 pass "custom XDG_CONFIG_HOME is respected for both setup and Chrome isolation"

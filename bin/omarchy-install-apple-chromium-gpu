@@ -51,17 +51,6 @@ append_line() {
   printf '%s\n' "$2" >>"$1"
 }
 
-# Rewrite a single unquoted --enable-features=... line in place without needing
-# write access to the parent directory and without breaking symlinks.
-update_single_enable_features() {
-  local file=$1 tmp rc=0
-  tmp=$(mktemp) || return
-  sed -E 's/^([[:space:]]*--enable-features=[^[:space:]"'\''#]+)([[:space:]]*)$/\1,SkiaGraphite\2/' "$file" >"$tmp" &&
-    cat "$tmp" >"$file" || rc=$?
-  rm -f "$tmp"
-  return "$rc"
-}
-
 feature_list_has() {
   local list=$1 target=$2 item name
   local IFS=,
@@ -73,10 +62,8 @@ feature_list_has() {
 }
 
 has_angle=0
+has_graphite_enable=0
 has_graphite_backend=0
-enable_features_count=0
-last_enable_features=""
-graphite_enabled=0
 graphite_disabled=0
 
 for flag in "${flags[@]+"${flags[@]}"}"; do
@@ -84,17 +71,14 @@ for flag in "${flags[@]+"${flags[@]}"}"; do
   --use-angle=*)
     has_angle=1
     ;;
-  --skia-graphite-backend=*)
-    has_graphite_backend=1
+  --enable-skia-graphite)
+    has_graphite_enable=1
     ;;
-  --enable-features=*)
-    ((enable_features_count += 1))
-    last_enable_features=${flag#--enable-features=}
-    if feature_list_has "$last_enable_features" SkiaGraphite; then
-      graphite_enabled=1
-    else
-      graphite_enabled=0
-    fi
+  --disable-skia-graphite)
+    graphite_disabled=1
+    ;;
+  --skia-graphite-dawn-backend=* | --skia-graphite-vulkan-backend)
+    has_graphite_backend=1
     ;;
   --disable-features=*)
     if feature_list_has "${flag#--disable-features=}" SkiaGraphite; then
@@ -108,21 +92,16 @@ if (( ! has_angle )); then
   append_line "$conf" '--use-angle=vulkan'
 fi
 
-# Respect an explicit user opt-out via --disable-features=...SkiaGraphite.
+# Respect an explicit user opt-out via --disable-skia-graphite or
+# --disable-features=...SkiaGraphite. On Linux, Chromium gates Graphite on the
+# explicit --enable-skia-graphite switch (IsSkiaGraphiteSupportedByDevice
+# rejects --enable-features=SkiaGraphite alone) and selects the Dawn backend via
+# --skia-graphite-dawn-backend=vulkan.
 if (( ! graphite_disabled )); then
-  if (( ! has_graphite_backend )); then
-    append_line "$conf" '--skia-graphite-backend=dawn-vulkan'
+  if (( ! has_graphite_enable )); then
+    append_line "$conf" '--enable-skia-graphite'
   fi
-  if (( ! graphite_enabled )); then
-    if (( enable_features_count == 0 )); then
-      append_line "$conf" '--enable-features=SkiaGraphite'
-    elif (( enable_features_count == 1 )) &&
-      grep -Eq '^[[:space:]]*--enable-features=[^[:space:]"'\''#]+[[:space:]]*$' "$conf"; then
-      update_single_enable_features "$conf"
-    elif [[ -n $last_enable_features ]]; then
-      append_line "$conf" "--enable-features=${last_enable_features},SkiaGraphite"
-    else
-      append_line "$conf" '--enable-features=SkiaGraphite'
-    fi
+  if (( ! has_graphite_backend )); then
+    append_line "$conf" '--skia-graphite-dawn-backend=vulkan'
   fi
 fi
