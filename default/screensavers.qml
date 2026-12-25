@@ -5,12 +5,12 @@ import Quickshell
 import Quickshell.Wayland
 
 // Shows one screensaver, a folder with a Screensaver.qml, on every display until
-// the first key, click, scroll or mouse movement. omarchy-screensaver-run starts
-// it, inside its sandbox.
+// the first key, click, scroll or mouse movement. omarchy-screensaver-run puts
+// it beside the screensaver's folder and starts it.
 ShellRoot {
   id: root
 
-  readonly property url scene: "file://" + Quickshell.env("OMARCHY_SCREENSAVER_SCENE") + "/Screensaver.qml"
+  readonly property url scene: Qt.resolvedUrl("scene/Screensaver.qml")
   readonly property var colors: JSON.parse(Quickshell.env("OMARCHY_SCREENSAVER_PALETTE") || "{}")
   readonly property string branding: Quickshell.env("OMARCHY_SCREENSAVER_BRANDING") || ""
   readonly property string look: Quickshell.env("OMARCHY_SCREENSAVER_LOOK") || ""
@@ -48,8 +48,7 @@ ShellRoot {
       onTriggered: loader.item.time = (Date.now() - began) / 1000
     }
 
-    // Disabled so a screensaver gets no input by accident. One that sets out
-    // to keep it is what the guard outside the sandbox is for.
+    // Disabled, so a screensaver doesn't take the input that dismisses it.
     Loader {
       id: loader
 
@@ -61,7 +60,6 @@ ShellRoot {
         if ("branding" in item) item.branding = root.branding
         if ("time" in item) clock.start()
         scene.shown = true
-        console.log("SCREENSAVER_SHOWN")
       }
       onStatusChanged: {
         if (status === Loader.Error) {

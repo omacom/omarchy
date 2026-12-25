@@ -8,11 +8,11 @@ description: >
 
 A screensaver is a folder, `~/.config/omarchy/screensavers/<name>/`, holding a `Screensaver.qml` and whatever it draws with: fragment shaders (`*.frag`), images, nothing else. Omarchy makes one of it for each display, at that display's size, and shows it until the first key, click, scroll or mouse movement. It's picked under Appearance > Screensaver, beside Terminal Effects, the screensaver Omarchy starts with.
 
-It runs in a sandbox with no network, no sound and none of the user's files: it can read the QML, shaders, images and fonts in its own folder and the fonts installed on the machine. It isn't handed any input, so don't build on keys or the pointer. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
+It isn't handed any input, so don't build on keys or the pointer. Write plain Qt Quick (`import QtQuick`, and `QtQuick.Shapes` or `QtQuick.Particles` when needed), never `Quickshell` or `qs.*` imports.
 
 ## The rule: draw on the GPU, and no more often than it takes
 
-A screensaver is on for hours while nobody watches, on a laptop on battery as often as not. It has to cost next to nothing, and Omarchy holds it to that: one that runs is limited to a fifth of one CPU core, and `omarchy agent look screensaver` fails one that uses more than a tenth.
+A screensaver is on for hours while nobody watches, on a laptop on battery as often as not. It has to cost next to nothing: `omarchy agent look screensaver` fails one that uses more than a tenth of one CPU core.
 
 Declare `property real time: 0` and Omarchy sets it to the seconds since the screensaver was shown, thirty times a second. Everything that moves is worked out from it. The screen is drawn again only when something changes, so that is all the GPU draws, on a display that refreshes at 60 or at 240. Something slow or soft looks as good at 24 or 20: say so with `property int fps: 24`.
 
@@ -109,7 +109,7 @@ The GPU's work counts too, and it is what a battery feels, but the check can't s
 omarchy agent look screensaver <name>
 ```
 
-This runs the screensaver for eight seconds in a window that doesn't take the focus, in its sandbox and the current theme, and prints two pictures (one early, one late), the frames it drew a second, which should be its `fps`, the share of one CPU core it used, and what QML logged: every warning, and every `console.log`. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
+This runs the screensaver for eight seconds in a window that doesn't take the focus, in the current theme, and prints two pictures (one early, one late), the frames it drew a second, which should be its `fps`, the share of one CPU core it used, and what QML logged: every warning, and every `console.log`. `--seconds 20` runs it longer, for something slow. Fix every warning first: a QML warning is nearly always something not showing.
 
 Open both pictures with your tool for viewing images; reading the path is not looking. For each, answer these, fix every no, and look again:
 
@@ -139,4 +139,4 @@ A screensaver is shared as a git repository with its `Screensaver.qml` at the ro
 omarchy screensaver install <git-repo-url>
 ```
 
-One someone else made runs in the same sandbox, cut off from the network and the user's files. That limits it; it does not make a stranger's code safe, so install only from an author the user trusts, as with a plugin.
+One someone else made is code that runs with everything the user's account can reach, as a plugin is, so install only from an author the user trusts.

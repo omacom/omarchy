@@ -5,8 +5,8 @@
 # omarchy:examples=omarchy agent look screensaver medusa | omarchy agent look screensaver medusa --seconds 20
 
 # Runs the screensaver for a few seconds in a window that floats without taking
-# the focus, as omarchy-screensaver-run would run it on every display: in its
-# sandbox, in the current theme. Prints an early and a late picture, so an
+# the focus, as omarchy-screensaver-run would run it on every display, in the
+# current theme. Prints an early and a late picture, so an
 # agent sees that it draws and that it moves, the frames it drew a second, the
 # share of one CPU core it used, and what it logged. Fails when it used more
 # CPU than a screensaver may, which is what tells drawing on the GPU from
@@ -56,6 +56,6 @@ elif [[ -z $cpu ]]; then
   echo "The CPU it used could not be measured, so it cannot be passed." >&2
   exit 1
 elif (( cpu > budget )); then
-  echo "Over budget: a screensaver may use $budget% of one core, and is held to 20% when it runs. Something is being drawn or computed on the CPU every frame." >&2
+  echo "Over budget: a screensaver may use $budget% of one core. Something is being drawn or computed on the CPU every frame." >&2
   exit 1
 fi

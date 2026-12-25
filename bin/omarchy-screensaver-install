@@ -7,8 +7,6 @@
 # A screensaver someone shares is a git repository with its Screensaver.qml at
 # the root, as the omarchy-make-screensaver skill makes them. It's cloned into
 # ~/.config/omarchy/screensavers, named after the repository, picked and shown.
-# omarchy-screensaver-run keeps every screensaver from the network and the home
-# directory, which limits one from a stranger without making it harmless.
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n screensaver.repoPlaceholder)" --header="")

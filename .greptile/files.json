@@ -210,12 +210,12 @@
     },
     {
       "path": "docs/screensavers.md",
-      "description": "How a screensaver is launched, sandboxed, limited and dismissed, and what the host gives it",
+      "description": "How a screensaver is launched, stopped and checked, and what the host gives it",
       "scope": [
         "bin/omarchy-screensaver-*",
         "bin/omarchy-launch-screensaver",
         "bin/omarchy-agent-look-screensaver",
-        "default/screensavers*.qml",
+        "default/screensavers.qml",
         "default/screensavers/**"
       ]
     },
