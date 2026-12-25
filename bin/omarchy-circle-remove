@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Remove a peer from your Circle and revoke its access
-# omarchy:args=<name>
+# omarchy:args=<name>|--host-key <key>
 # omarchy:complete=omarchy-circle-peers
 # omarchy:examples=omarchy circle remove nyc-a2
 
@@ -12,33 +12,49 @@ source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
   cat <<'EOF'
 Usage: omarchy circle remove <name>
+       omarchy circle remove --host-key <key>
 
 Removes a peer from Circle, closes any active SSH ControlMaster socket,
 removes its pinned host key, revokes its circle:<name>
 entry in ~/.ssh/authorized_keys, and warns if the same key fingerprint is still
 authorized under another line (such as github:<user>).
+
+A machine's name can change at any time and its host key can't, so --host-key
+always removes the machine you mean.
 EOF
   exit 0
 fi
 
-if (( $# != 1 )); then
+SLUG=""
+HOST_KEY=""
+if (( $# == 2 )) && [[ $1 == "--host-key" ]]; then
+  HOST_KEY="$2"
+elif (( $# == 1 )); then
+  SLUG="$1"
+else
   echo "Usage: omarchy circle remove <name>" >&2
   exit 2
 fi
 
-SLUG="$1"
+circle_ensure_config
+circle_lock_acquire
+if [[ -n $HOST_KEY ]]; then
+  SLUG=$(circle_peer_by_host_key "$HOST_KEY")
+  if [[ -z $SLUG ]]; then
+    echo "omarchy-circle-remove: that machine is not in Circle." >&2
+    exit 1
+  fi
+fi
 if ! circle_valid_slug "$SLUG"; then
   echo "omarchy-circle-remove: invalid peer name '$SLUG'." >&2
   exit 2
 fi
 
-circle_ensure_config
 if ! circle_peer_exists "$SLUG"; then
   echo "omarchy-circle-remove: peer '$SLUG' is not in Circle." >&2
   exit 1
 fi
 
-circle_lock_acquire
 HOST_KEY=$(jq -r --arg s "$SLUG" '.peers[$s].host_key // ""' "$CIRCLE_CONFIG")
 PEER_KEY=$(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG")
 PEER_KEY_FP=""
@@ -48,7 +64,9 @@ AUTH_BIN="$OMARCHY_PATH/bin/omarchy-security-ssh-authorize"
 circle_change --arg s "$SLUG" --arg hk "$HOST_KEY" --argjson now "$(date +%s)" '
   .removed[$hk] = ([$now, (.peers[$s].added_at | num)] | max)
 '
-if grep -q " circle:${SLUG//./\\.}\$" "$HOME/.ssh/authorized_keys" 2>/dev/null; then
+# Its name can already belong to another machine, but not with this key.
+if [[ -n $PEER_KEY && $(jq -r --arg s "$SLUG" '.peers[$s].ssh_pubkey // ""' "$CIRCLE_CONFIG") != "$PEER_KEY" ]] &&
+  circle_peer_authorized "$SLUG" "$PEER_KEY"; then
   echo "omarchy-circle-remove: $SLUG is out of your Circle, but its SSH key is still in ~/.ssh/authorized_keys." >&2
   echo "Check that the file can be written, then run 'omarchy circle refresh'." >&2
   exit 1

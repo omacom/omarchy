@@ -74,12 +74,15 @@ def load_dir(directory, source):
 
         has_cmd = valid_argv(cmd)
         has_service = isinstance(service, dict)
+        norm_hooks = {}
+        if isinstance(hooks, dict):
+            norm_hooks = {hk: hv for hk, hv in hooks.items() if valid_argv(hv)}
 
         if (
             not isinstance(pid, str) or not id_re.match(pid)
             or not isinstance(name, str) or not name.strip()
             or not isinstance(icon, str) or not icon.strip()
-            or not (has_cmd or has_service)
+            or not (has_cmd or has_service or norm_hooks)
         ):
             sys.stderr.write(f"omarchy-circle-plugins: skipping malformed manifest {path}\n")
             continue
@@ -100,12 +103,6 @@ def load_dir(directory, source):
                 "enableTooltip": str(service.get("enableTooltip") or ""),
                 "disableTooltip": str(service.get("disableTooltip") or ""),
             }
-
-        norm_hooks = {}
-        if isinstance(hooks, dict):
-            for hk, hv in hooks.items():
-                if isinstance(hk, str) and valid_argv(hv):
-                    norm_hooks[hk] = hv
 
         requires = data.get("requires", [])
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
@@ -181,7 +178,8 @@ cmd_list() {
     (
       [
         (if (.service != null) then "service" else empty end),
-        (if ((.command // []) | length) > 0 then ("action: " + (.command | join(" "))) else empty end)
+        (if ((.command // []) | length) > 0 then ("action: " + (.command | join(" "))) else empty end),
+        (if ((.hooks // {}) != {}) then ("hooks: " + (.hooks | keys | join(" "))) else empty end)
       ] | join(", ")
     )
   ] | join("\u001f")' <<<"$payload")

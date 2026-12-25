@@ -78,6 +78,7 @@ Item {
   property string _addErr: ""
   property string _actionErr: ""
   property var _pendingServiceAction: null
+  property string _removingName: ""
   property bool _cancelPending: false
 
   // Watch ~/.config/omarchy/circle.json reactively — zero polling while closed.
@@ -293,7 +294,9 @@ Item {
     if (!peer || actionProc.running) return
     root.lastError = ""
     root._actionErr = ""
-    actionProc.command = [binPath("omarchy-circle-remove"), peer.name]
+    root._removingName = peer.name
+    // Another machine can take over the name before this runs.
+    actionProc.command = [binPath("omarchy-circle-remove"), "--host-key", peer.hostKey]
     actionProc.running = true
   }
 
@@ -479,6 +482,8 @@ Item {
       root.actionStatus = ""
       var pending = root._pendingServiceAction
       root._pendingServiceAction = null
+      var removed = root._removingName
+      root._removingName = ""
       if (pending && root.serviceStates[pending.id] === pending.state) {
         var nextMap = Object.assign({}, root.serviceStates)
         if (code === 0) {
@@ -492,6 +497,8 @@ Item {
       }
       if (code !== 0) {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
+      } else if (removed !== "" && root._actionErr.trim() !== "") {
+        root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
       }
       root.refresh(root.addPhase !== "idle")
     }

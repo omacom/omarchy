@@ -23,7 +23,7 @@ Panel {
   property int peerIndex: 0
   property int candidateIndex: 0
   property bool cursorActive: false
-  property string armedRemoveSlug: ""
+  property string armedRemoveKey: ""
   property string hostDraft: ""
 
   readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
@@ -40,17 +40,17 @@ Panel {
   readonly property string toggleHint: Commons.I18n.t("circle.refreshTooltip")
 
   function disarmRemove() {
-    armedRemoveSlug = ""
+    armedRemoveKey = ""
     removeArmTimer.stop()
   }
 
   function armOrRemove(peer) {
-    if (!peer) return
-    if (armedRemoveSlug === peer.name) {
+    if (!peer || peer.hostKey === "") return
+    if (armedRemoveKey === peer.hostKey) {
       disarmRemove()
       circle.removePeer(peer)
     } else {
-      armedRemoveSlug = peer.name
+      armedRemoveKey = peer.hostKey
       removeArmTimer.restart()
     }
   }
@@ -86,7 +86,7 @@ Panel {
   }
 
   function handleEscape() {
-    if (armedRemoveSlug !== "") {
+    if (armedRemoveKey !== "") {
       disarmRemove()
       return
     }
@@ -166,7 +166,7 @@ Panel {
       }
     } else if (focusSection === "peers") {
       var peer = selectedPeer()
-      if (peer && armedRemoveSlug === peer.name) armOrRemove(peer)
+      if (peer && armedRemoveKey === peer.hostKey) armOrRemove(peer)
     } else if (focusSection === "addTrigger") {
       openAddFlow()
     } else if (focusSection === "candidates") {
@@ -199,7 +199,7 @@ Panel {
     id: removeArmTimer
     interval: 3000
     repeat: false
-    onTriggered: root.armedRemoveSlug = ""
+    onTriggered: root.armedRemoveKey = ""
   }
 
   Service {
@@ -783,7 +783,7 @@ Panel {
     property var peer: null
     property int rowIndex: 0
 
-    readonly property bool isArmed: peer && root.armedRemoveSlug === peer.name
+    readonly property bool isArmed: peer && peer.hostKey !== "" && root.armedRemoveKey === peer.hostKey
     readonly property bool isHot: hasCursor || rowMouse.containsMouse || isArmed
     readonly property bool isJustAdded: peer && circle.justAddedSlug === peer.name
 
