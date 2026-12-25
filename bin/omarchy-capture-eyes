@@ -92,8 +92,14 @@ model_answering() {
   curl -fsS --max-time 2 "$EYES_URL/api/tags" >/dev/null 2>&1
 }
 
+# Ollama lists an untagged model as name:latest.
+model_installed() {
+  curl -fsS --max-time 2 "$EYES_URL/api/tags" 2>/dev/null |
+    jq -e --arg model "$EYES_MODEL" 'any(.models[]?.name; . == $model or . == $model + ":latest")' >/dev/null 2>&1
+}
+
 require_model() {
-  if model_answering; then
+  if model_installed; then
     return 0
   fi
   report "$(omarchy-i18n capture.eyesSetupHint "$EYES_URL")"

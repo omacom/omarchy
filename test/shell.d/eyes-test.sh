@@ -112,6 +112,11 @@ printf '#!/bin/bash\nexit 7\n' >"$eyes_bin/down/curl"
 chmod +x "$eyes_bin/down/curl"
 eyes_err=$(env HOME="$eyes_home" PATH="$eyes_bin/down:$eyes_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-eyes" describe 2>&1 >/dev/null || true)
 [[ $eyes_err == *"omarchy capture eyes setup"* ]] || fail "eyes explains setup when no model answers" "$eyes_err"
+rm -f "$eyes_home/captures"
+if EYES_NO_WINDOW=0 OMARCHY_EYES_MODEL=llava eyes_run describe >/dev/null 2>&1; then
+  fail "eyes needs its model installed"
+fi
+[[ ! -e $eyes_home/captures ]] || fail "eyes captures nothing without its model"
 pass "eyes describes, answers, locates, and stays shut near secrets"
 
 eyes_out=$(eyes_run --region --copy)
