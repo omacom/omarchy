@@ -13,7 +13,7 @@
 # conditionals. Choices saved from the monitor panel still win over a rule for
 # the same monitor.
 #
-# The old file is kept as monitors.lua.bak.<time>. A file with none of those
+# The old file is kept as monitors.lua.bak.<time>.<suffix>. A file with none of those
 # lines is left alone.
 
 monitor_lua="$HOME/.config/hypr/monitors.lua"
@@ -120,20 +120,28 @@ done
 
 (( changed )) || exit 0
 
-backup="$target.bak.$(date +%s)"
-cp -p "$target" "$backup"
+tmp=$(mktemp "$target.XXXXXX") || exit 1
+
+# A full disk can cut either copy short, so the user's file stays as it is until
+# both are whole.
+give_up() {
+  rm -f "$tmp" "$backup"
+  echo "Couldn't write the new monitors.lua, so yours is left as it was" >&2
+  exit 1
+}
+
+backup=$(mktemp "$target.bak.$(date +%s).XXXXXX") || give_up
+cp -p "$target" "$backup" || give_up
 
 # Hyprland reloads on every write, so build the new file beside the real one
-# and rename it into place, through any symlink, in one step. What's kept goes
-# below the template as it was, with the blank lines dropped lines left behind
-# squeezed together.
-tmp=$(mktemp "$target.XXXXXX")
-{
-  cat "$template"
-  if printf '%s\n' "${kept[@]}" | grep -q '[^[:space:]]'; then
-    printf '\n-- Kept from your earlier monitors.lua, which is saved as %s.\n' "${backup##*/}"
-    printf '%s\n' "${kept[@]}" | cat -s | sed -e '/[^[:space:]]/,$!d'
+# and rename it into place, through any symlink, in one step.
+(
+  set -o pipefail
+  cat "$template" || exit 1
+  if [[ ${kept[*]} == *[![:space:]]* ]]; then
+    printf '\n-- Kept from your earlier monitors.lua, which is saved as %s.\n' "${backup##*/}" &&
+      printf '%s\n' "${kept[@]}" | cat -s | sed -e '/[^[:space:]]/,$!d'
   fi
-} >"$tmp"
-chmod --reference="$target" "$tmp"
-mv "$tmp" "$target"
+) >"$tmp" || give_up
+chmod --reference="$target" "$tmp" || give_up
+mv "$tmp" "$target" || give_up
