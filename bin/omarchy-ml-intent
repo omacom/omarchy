@@ -192,9 +192,12 @@ def best_action(query):
       named = words(label)
       # Looking at a power row must not run it, so only "run" may lead into one.
       verbs = {"run"}
-      if not key.startswith("system.") or key in ("system.lock", "system.screensaver"):
+      spare = set()
+      if not key.startswith("system.") or key in ("system.lock", "system.screensaver", "system.about"):
         verbs |= {"open", "show", "start", "set", "change", "choose"}
-      extra = set(wanted) - hay - verbs - FILLER
+        spare = FILLER
+      # Power rows forgive no other word: "will it reboot now?" is a question.
+      extra = set(wanted) - hay - verbs - spare
       if key.startswith("remove.") or not named or not named <= said or extra:
         continue
       if key.startswith("trigger.share.") and "share" not in said:
