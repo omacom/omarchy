@@ -128,6 +128,18 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
 
+# omarchy-transcode puts transparent pictures on white when the format has no transparency.
+if command -v magick >/dev/null; then
+  magick -size 8x8 xc:none "$tmp/clear.png"
+  HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+    "$ROOT/bin/omarchy-transcode" "$tmp/clear.png" jpg low >/dev/null
+  [[ $(magick "$tmp/clear-low.jpg" -format '%[fx:mean]' info:) == 1 ]] ||
+    fail "omarchy-transcode puts a transparent picture on white in a JPG"
+  pass "omarchy-transcode puts a transparent picture on white in a JPG"
+else
+  skip "ImageMagick not installed; skipping transparent pictures"
+fi
+
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
 #!/bin/bash
