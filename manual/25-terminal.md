@@ -22,7 +22,7 @@ Because Tmux is programmable, a single command can build a whole layout. Omarchy
 
 `tdl [agent]` starts a three-way split IDE-like interface with your editor on the left, your chosen [AI agent](32-ai.md) on the right (like `c` for opencode or `cx` for Claude or `codex` for OpenAI), and then a terminal at the bottom.
 
-The editor is whatever `$EDITOR` points to, so pick Neovim (or another terminal editor) under _Setup > Defaults > Editor_ first. Plain, the default on new installs, opens in its own window instead of the pane.
+With Omarchy's default `$EDITOR` setting, the layouts open the terminal editor chosen under _Setup > Defaults > Editor_. If you choose a graphical editor such as Plain, the layouts use a terminal fallback in the left pane. A custom `$EDITOR` command is used as set.
 
 So `tdl c` would start this (or just `ic`):
 
@@ -32,7 +32,7 @@ You can also start a second agent with `tdl c cx` (opencode + claude) (or just `
 
 ![The tdl layout with two agents stacked on the right](images/tmux-tdl2.webp)
 
-There's also `tds`, which starts a four-way square with Neovim top left, a live diff watcher top right, a terminal bottom left, and opencode bottom right. It needs Hunk from _Install > CLI_ and OpenCode from _Install > AI > CLI_.
+There's also `tds`, which starts a four-way square with the editor top left, a live diff watcher top right, a terminal bottom left, and opencode bottom right. It needs Hunk from _Install > CLI_ and OpenCode from _Install > AI > CLI_.
 
 You can also start this layout configuration for every subdirectory in the current directory using `tdlm [agent]`, then navigate using `Alt + 1/2/3/4/5/...`:
 

@@ -91,3 +91,25 @@ check_extra_arg_rejected tdl inside
 check_extra_arg_rejected tdl outside
 check_extra_arg_rejected tdlm inside
 check_extra_arg_rejected tdlm outside
+
+check_editor_command() {
+  local fn="$1" editor_env="$2" expected_call="$3"
+  shift 3
+
+  : >"$calls_log"
+  (
+    export TMUX="fake-tmux" TMUX_PANE="current-pane" EDITOR="$editor_env"
+    omarchy-cmd-missing() { return 1; }
+    set +u
+    "$fn" "$@"
+  )
+
+  grep -qxF "$expected_call" "$calls_log" ||
+    fail "$fn with EDITOR=$editor_env sends $expected_call" "$(cat "$calls_log")"
+  pass "$fn with EDITOR=$editor_env sends $expected_call"
+}
+
+check_editor_command tdl "omarchy-launch-editor --inline" "send-keys -t current-pane omarchy-launch-editor --terminal . C-m" "codex"
+check_editor_command tdl "hx" "send-keys -t current-pane hx . C-m" "codex"
+check_editor_command tds "omarchy-launch-editor --inline" "send-keys -t current-pane -l omarchy-launch-editor --terminal ."
+check_editor_command tds "hx" "send-keys -t current-pane -l hx ."
