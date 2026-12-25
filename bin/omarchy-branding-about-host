@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Fit fastfetch's host description to the About box.
+# omarchy:hidden=true
+
+# The Hardware border spans 54 columns; the PC key and separator take six.
+# Keep fastfetch's native description: some vendors put the model in version.
+export LC_ALL=C.UTF-8
+width=48
+host=$(fastfetch -c none --structure host --logo none --pipe --key-type none) || exit 1
+
+if (( $(printf '%s' "$host" | wc -L) <= width )); then
+  printf '%s\n' "$host"
+else
+  # column truncates at a display-cell boundary, including for wide characters.
+  prefix=$(column --table --separator $'\t' --table-truncate 1 --output-width "$((width - 1))" <<<"$host")
+  printf '%s…\n' "$prefix"
+fi
