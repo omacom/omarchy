@@ -78,16 +78,11 @@ actions can move among similar results in the same submenu. Clearing the
 query restores the configured menu order or the alphabetical app list.
 Select lists and keybindings use fuzzy matching without learning selections.
 
-Both features default to on. Set either option to `false` under `launcher`
-in `~/.config/omarchy/shell.json` to turn it off. Keep your other settings
-if the file already exists. This minimal file turns both features off.
-
-```json
-{
-  "version": 1,
-  "launcher": { "fuzzy": false, "frecency": false }
-}
-```
+Both features default to on. Edit `~/.config/omarchy/shell.json`. If it
+doesn't exist, first copy `$OMARCHY_PATH/config/omarchy/shell.json` there.
+The shell reads the [whole file](omarchy-shell.md#shelljson), so keep
+`"version": 1` and your other settings. In the top-level `launcher` object
+(add it if missing), set `fuzzy` or `frecency` to `false` to turn either off.
 
 Only app and menu IDs, scores and last-use times are saved, in
 `$XDG_STATE_HOME/omarchy/launcher-frecency.json` (normally
