@@ -41,6 +41,10 @@ assertEqual(subscribed(historyOnly), false, 'an agent with only local history ge
 assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a plan earns a section before its limits arrive')
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
+assertEqual(subscribed({ ...historyOnly, signedIn: true }), true, 'a signed-in agent without a metered plan keeps its section')
+const hasData = new Function('numberValue', mainSource.match(/function providerHasData\([^]*?\n  \}/)[0] + '\nreturn providerHasData')(Number)
+assertEqual(hasData({ ...historyOnly, totalPrompts: 0, signedIn: true }), true, 'a signed-in agent shows before its first local stats arrive')
+assertEqual(hasData({ limits: [], accounts: [], balance: null, tierLabel: '', totalPrompts: 1 }), true, 'local history alone still counts toward the summary')
 
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
