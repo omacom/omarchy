@@ -87,6 +87,40 @@ if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
 fi
 pass "Omarchy 4 upgrade cannot finish with pending migrations"
 
+already_body=$(function_body already_on_quattro)
+
+# already_on_quattro HOME INSTALLED PENDING_STATUS
+exercise_already_on_quattro() {
+  local target_home="$1" installed="$2" stub_pending_status="$3"
+
+  (
+    package_installed_exact() { [[ $1 == "$installed" ]]; }
+    run_as_user_omarchy() { return "$stub_pending_status"; }
+    probe() { eval "$already_body"; }
+    probe
+  )
+}
+
+already_home=$(mktemp -d)
+mkdir -p "$already_home/.local/share"
+exercise_already_on_quattro "$already_home" omarchy 0 ||
+  fail "Omarchy 4 upgrade stops on a machine that never ran Omarchy 3"
+if exercise_already_on_quattro "$already_home" none 1; then
+  fail "Omarchy 4 upgrade runs where the omarchy package is missing"
+fi
+mkdir "$already_home/.local/share/omarchy.omarchy-upgrade-to-quattro.1.bak"
+exercise_already_on_quattro "$already_home" omarchy-dev 1 ||
+  fail "Omarchy 4 upgrade stops on a machine it already upgraded"
+if exercise_already_on_quattro "$already_home" omarchy 0; then
+  fail "Omarchy 4 upgrade can be run again when it left migrations pending"
+fi
+mkdir "$already_home/.local/share/omarchy"
+if exercise_already_on_quattro "$already_home" omarchy 1; then
+  fail "Omarchy 4 upgrade runs for a user who still has the Omarchy 3 checkout"
+fi
+rm -rf "${already_home:?}"
+pass "Omarchy 4 upgrade refuses a machine that already runs Omarchy 4, but not a retry"
+
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"
