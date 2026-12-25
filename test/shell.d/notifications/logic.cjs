@@ -74,6 +74,13 @@ assert.equal(
   M.render('Link <https://example.com/a?x=1&y=2>'),
   'Link &lt;<a href="https://example.com/a?x=1&y=2">https://example.com/a?x=1&amp;y=2</a>&gt;',
 )
+{
+  const url = 'https://example.com/search?q=hello!'
+  const link = '<a href="' + url + '">' + url + '</a>'
+  assert.equal(M.render(url), link)
+  assert.equal(M.render('See <' + url + '>.'), 'See &lt;' + link + '&gt;.')
+  assert.equal(M.render('See ' + url), 'See <a href="https://example.com/search?q=hello">https://example.com/search?q=hello</a>!')
+}
 for (const path of ['docs', 'Mercury_(planet)', 'a[1]', 'a{b}']) {
   const url = 'https://example.com/' + path
   assert.equal(M.render('See (' + url + ').'), 'See (<a href="' + url + '">' + url + '</a>).')

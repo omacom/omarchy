@@ -104,10 +104,13 @@ function bareUrl(text) {
 }
 
 function linkify(escaped) {
-  return escaped.replace(/https?:\/\/[^\s<]+/g, function(raw) {
+  var whole = escaped.trim()
+  return escaped.replace(/https?:\/\/[^\s<]+/g, function(raw, offset) {
     // Undo escapeAll once so punctuation never splits an entity such as &amp;.
     var text = decodeOnce(raw)
-    var url = bareUrl(text)
+    // Only guess where prose ends when the message gives no explicit boundary.
+    var close = escaped.endsWith("&lt;", offset) ? text.indexOf(">") : -1
+    var url = close >= 0 ? text.slice(0, close) : raw === whole ? text : bareUrl(text)
     var safe = Security.safeHttpUrl(url)
     return safe ? '<a href="' + safe + '">' + escapeAll(url) + '</a>' + escapeAll(text.slice(url.length)) : raw
   })
