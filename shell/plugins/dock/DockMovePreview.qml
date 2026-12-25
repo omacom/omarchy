@@ -4,6 +4,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "DockModel.js" as DockModel
 
 // Where the dock would land while it is dragged by its apps button: an
 // outline of it on the nearest edge, jumping between edges as the pointer
@@ -51,10 +52,10 @@ PanelWindow {
 
     x: preview.edge === "left" ? keepLeft + gap
       : preview.edge === "right" ? preview.width - keepRight - gap - width
-      : keepLeft + Math.round((preview.width - keepLeft - keepRight - width) / 2)
+      : keepLeft + DockModel.alignOffset(preview.dock ? preview.dock.align : "center", preview.width - keepLeft - keepRight, width, gap)
     y: preview.edge === "top" ? keepTop + gap
       : preview.edge === "bottom" ? preview.height - keepBottom - gap - height
-      : keepTop + Math.round((preview.height - keepTop - keepBottom - height) / 2)
+      : keepTop + DockModel.alignOffset(preview.dock ? preview.dock.align : "center", preview.height - keepTop - keepBottom, height, gap)
     width: preview.vertical ? thickness : length
     height: preview.vertical ? length : thickness
     radius: Style.cornerRadius
