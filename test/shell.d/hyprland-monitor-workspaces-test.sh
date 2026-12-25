@@ -358,6 +358,113 @@ check(o.bind_expressions[m.focus(2, "DP-1")] == "o.workspaces.focus(2, \"DP-1\")
 ' || fail "Super + N acts on the focused monitor's own workspaces"
 pass "Super + N acts on the focused monitor's own workspaces"
 
+run_lua cycle '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+hl.dispatch(m.focus(5))
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 1, "a swipe right on the last of the first five comes round to the first, not " .. shows("eDP-1"))
+hl.dispatch(m.cycle(-1))
+check(shows("eDP-1") == 5, "a swipe left on the first goes round to the last, not " .. shows("eDP-1"))
+
+window("0xa", 7)
+-- On the other monitor. One left on this one is a guest, which the bar lists.
+world.focused = "DP-1"
+window("0xb", 14)
+world.focused = "eDP-1"
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 7, "a workspace past the first five that exists is on the way, not " .. shows("eDP-1"))
+hl.dispatch(m.cycle(1))
+check(shows("eDP-1") == 1, "another monitor'"'"'s workspaces are not, got " .. shows("eDP-1"))
+check(o.bind_expressions[m.cycle(-1)] == "o.workspaces.cycle(-1)", "the menu can replay a swipe")
+' || fail "a three-finger swipe wraps around the workspaces the bar lists"
+pass "a three-finger swipe wraps around the workspaces the bar lists"
+
+run_lua cycle_guest '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+for slot = 1, 10 do window("0x" .. slot, slot) end
+world.focused = "DP-1"
+window("0xb", 12)
+monitor_named("DP-1").active = 12
+world.focused = "eDP-1"
+monitor_named("eDP-1").active = 10
+
+local function bind_count()
+  local count = 0
+  for _ in pairs(o.bind_expressions) do count = count + 1 end
+  return count
+end
+
+local swipe_left = m.cycle(-1)
+local swipe_right = m.cycle(1)
+check(o.bind_expressions[swipe_left] == "o.workspaces.cycle(-1)", "the menu can replay a swipe left")
+check(o.bind_expressions[swipe_right] == "o.workspaces.cycle(1)", "the menu can replay a swipe right")
+
+-- On its own monitor, so the bar does not list it on the laptop.
+swipe_right()
+check(shows("eDP-1") == 1, "a workspace on another monitor is not in the row, got " .. shows("eDP-1"))
+monitor_named("eDP-1").active = 10
+
+unplug("DP-1")
+world.handlers["monitor.removed"]({ name = "DP-1" })
+fire_timers()
+check(world.windows["0xb"].workspace == 12 and on(12) == "eDP-1", "with all ten taken it waits as a guest")
+
+swipe_right()
+check(shows("eDP-1") == 12 and on(12) == "eDP-1" and world.swaps == 0,
+  "a swipe right from the last own workspace reaches the guest, got " .. shows("eDP-1"))
+swipe_right()
+check(shows("eDP-1") == 1, "a swipe right from the guest wraps to the first, got " .. shows("eDP-1"))
+swipe_left()
+check(shows("eDP-1") == 12, "a swipe left from the first wraps to the guest, got " .. shows("eDP-1"))
+swipe_left()
+check(shows("eDP-1") == 10, "a swipe left from the guest returns to the last own workspace, got " .. shows("eDP-1"))
+
+monitor_named("eDP-1").active = 5
+swipe_right()
+check(shows("eDP-1") == 6, "a guest does not jump ahead of workspace 6, got " .. shows("eDP-1"))
+
+local before = bind_count()
+for _ = 1, 8 do
+  swipe_right()
+  swipe_left()
+end
+check(bind_count() == before, "swipes registered new bind expressions, " .. bind_count() .. " from " .. before)
+
+local registered = {}
+hl.gesture = function(spec)
+  registered[spec.fingers .. ":" .. spec.direction] = spec.action
+end
+package.loaded["default.hypr.gestures"] = nil
+require("default.hypr.gestures")
+local gesture_left = registered["3:left"]
+local gesture_right = registered["3:right"]
+check(type(gesture_left) == "function" and type(gesture_right) == "function", "three-finger horizontal gestures are functions")
+check(o.bind_expressions[gesture_left] == "o.workspaces.cycle(-1)", "three-finger left is cycle(-1)")
+check(o.bind_expressions[gesture_right] == "o.workspaces.cycle(1)", "three-finger right is cycle(1)")
+local after = bind_count()
+monitor_named("eDP-1").active = 10
+gesture_right()
+check(shows("eDP-1") == 12, "the gesture reaches the guest, got " .. shows("eDP-1"))
+gesture_right()
+check(shows("eDP-1") == 1, "the gesture wraps from the guest, got " .. shows("eDP-1"))
+for _ = 1, 5 do
+  gesture_left()
+  gesture_right()
+end
+check(bind_count() == after, "gesture swipes registered new bind expressions, " .. bind_count() .. " from " .. after)
+' || fail "a three-finger swipe steps through a visiting guest and registers nothing more"
+pass "a three-finger swipe steps through a visiting guest and registers nothing more"
+
 run_lua reclaim '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
