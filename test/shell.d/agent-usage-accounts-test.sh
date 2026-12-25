@@ -130,6 +130,137 @@ expect("the record says when its limits are kept from an earlier check",
        [record["limitsStale"], record["limitsFetchedAt"], record["limits"][0]["percent"]], [True, hour_ago, 0.42], record)
 PY
 
+# ---------------------------------------------------- claude: sibling tokens
+
+# Once a home's saved Claude token is unusable, a token from omp or pi stands
+# in, but only one Anthropic says belongs to that home's account and
+# organization. Both CLIs are stubbed on PATH and log what they were asked:
+# omp holds two accounts it selects by position, pi a third.
+
+python3 - <<'PY'
+from agent_usage_fixtures import *
+import shutil
+
+sandbox()
+sleep = shutil.which("sleep")
+stubs = Path(os.environ["SANDBOX"]) / "siblings"
+log = stubs / "calls.log"
+stubs.mkdir()
+(stubs / "omp").write_text(f"""#!/bin/bash
+echo "omp $*" >>{log}
+case "$*" in
+  "token anthropic --list") printf '1. a@example.com (Org A)\\n2. b@example.com (Org B)\\n' ;;
+  "token anthropic --account 1") [[ -z ${{SIBLING_STALL:-}} ]] || exec {sleep} 10; echo sk-ant-oat01-a ;;
+  "token anthropic --account 2") echo sk-ant-oat01-b ;;
+  *) exit 1 ;;
+esac
+""")
+(stubs / "pi").write_text(f"""#!/bin/bash
+echo "pi $*" >>{log}
+[[ $* == "auth print-bearer-token --provider anthropic" ]] && echo sk-ant-oat01-p
+""")
+for name in ("omp", "pi"):
+  (stubs / name).chmod(0o755)
+# Only the stubs and the sandbox's own tools: never a developer's real omp.
+os.environ["PATH"] = os.pathsep.join((str(stubs), os.environ["SANDBOX"] + "/tools"))
+
+OWNERS = {
+  "sk-ant-oat01-a": {"account": {"uuid": "user-a"}, "organization": {"uuid": "org-a"}},
+  "sk-ant-oat01-b": {"account": {"uuid": "user-b"}, "organization": {"uuid": "org-b"}},
+  "sk-ant-oat01-p": {"account": {"uuid": "user-p"}, "organization": {"uuid": "org-p"}},
+}
+USED = {"sk-ant-oat01-a": 11.0, "sk-ant-oat01-b": 22.0, "sk-ant-oat01-p": 33.0}
+
+
+def bearer(request):
+  return request.get_header("Authorization").split(" ", 1)[1]
+
+
+def sign_in(home, token, expires, refresh_expires, identity, profile_file=None):
+  write_json(home / ".credentials.json", {"claudeAiOauth": {"accessToken": token, "expiresAt": expires, "refreshTokenExpiresAt": refresh_expires, "subscriptionType": "max"}})
+  user, _, org = identity.partition("/")
+  write_json(profile_file or home / ".claude.json", {"oauthAccount": {"accountUuid": user, "organizationUuid": org}})
+
+
+# The collector run as the panel runs it: the record, the tokens it sent to
+# the usage endpoint, the sibling commands it ran, and how many tokens it
+# showed the profile endpoint.
+def collect_with_siblings(search_seconds=None):
+  log.write_text("")
+  collector = load_collector("claude")
+  if search_seconds is not None:
+    collector.SIBLING_SEARCH_SECONDS = search_seconds
+  routes = {
+    "oauth/profile": lambda request: OWNERS.get(bearer(request), 401),
+    "oauth/usage": lambda request: {"five_hour": {"utilization": USED[bearer(request)]}} if bearer(request) in USED else 401,
+  }
+  with FakeHttp(routes) as http:
+    record = run_main(collector, "--force")
+  probes = [r["headers"]["authorization"].split(" ", 1)[1] for r in http.requests if "oauth/usage" in r["url"]]
+  profile_checks = sum("oauth/profile" in r["url"] for r in http.requests)
+  return record, probes, log.read_text().splitlines(), profile_checks
+
+
+claude = home() / ".claude"
+live_refresh = ms_in(86400)
+
+
+def single(token, expires, refresh_expires, identity):
+  sign_in(claude, token, expires, refresh_expires, identity, home() / ".claude.json")
+  return collect_with_siblings()[:2]
+
+
+# omp's first account belongs to someone else and is passed over for its second.
+record, probes = single("lapsed", 1000, live_refresh, "user-b/org-b")
+expect("a paused home reads live limits with the sibling token that is its own",
+       [probes, record["usageStatusText"], record["limitsStale"], [entry["percent"] for entry in record["limits"]]],
+       [["sk-ant-oat01-b"], "", False, [0.22]], record)
+
+record, probes = single("lapsed", 1000, 1000, "user-p/org-p")
+expect("an expired home borrows pi's token when it is the home's own", [probes, record["usageStatusText"]], [["sk-ant-oat01-p"], ""], record)
+
+# The same account in another organization is another subscription.
+record, probes = single("lapsed", 1000, live_refresh, "user-a/org-b")
+expect("a sibling token for another organization is never borrowed", [probes, record["usageStatusText"]], [[], "Limits paused"], record)
+
+# A token the clock calls live but Anthropic refuses is no better than a lapsed one.
+record, probes = single("revoked", ms_in(3600), live_refresh, "user-b/org-b")
+expect("a refused saved token gives way to the home's own sibling token", [probes, record["usageStatusText"]], [["revoked", "sk-ant-oat01-b"], ""], record)
+
+# A home that doesn't say who it is signed in as can't be matched.
+sign_in(claude, "lapsed", 1000, 1000, "", home() / ".claude.json")
+record, probes, calls, _ = collect_with_siblings()
+expect("a home with no identity never asks a sibling CLI", [probes, record["usageStatusText"], calls], [[], "Sign-in expired", []], record)
+
+# Three lapsed accounts: Main's search runs through omp's accounts to pi,
+# Work's token was checked on the way and is reused, and Other has none, so it
+# keeps its own status and the spent search is not run again for it.
+work = state_home() / "omarchy" / "agents" / "accounts" / "claude" / "work"
+other = work.parent / "other"
+sign_in(claude, "lapsed-main", 1000, 1000, "user-p/org-p", home() / ".claude.json")
+sign_in(work, "lapsed-work", 1000, 1000, "user-b/org-b")
+sign_in(other, "lapsed-other", 1000, 1000, "user-c/org-c")
+registry("claude", [
+  {"id": "main", "label": "Main", "home": "", "primary": True},
+  {"id": "work", "label": "Work", "home": str(work), "primary": False},
+  {"id": "other", "label": "Other", "home": str(other), "primary": False},
+], active="main")
+record, probes, calls, profile_checks = collect_with_siblings()
+expect("each account borrows only its own token, and the siblings are asked once a run",
+       [probes, [[account["id"], account["usageStatusText"]] for account in record["accounts"]], calls, profile_checks],
+       [["sk-ant-oat01-p", "sk-ant-oat01-b"], [["main", ""], ["work", ""], ["other", "Sign-in expired"]],
+        ["omp token anthropic --list", "omp token anthropic --account 1", "omp token anthropic --account 2", "pi auth print-bearer-token --provider anthropic"], 3], record)
+
+# A sibling that hangs costs the run no more than the search's allowance.
+os.environ["SIBLING_STALL"] = "1"
+started = time.monotonic()
+record, probes, calls, _ = collect_with_siblings(search_seconds=1)
+elapsed = time.monotonic() - started
+del os.environ["SIBLING_STALL"]
+expect("a hung sibling costs the run only the search's allowance, and nothing is asked after it",
+       [elapsed < 5, probes, calls], [True, [], ["omp token anthropic --list", "omp token anthropic --account 1"]], record)
+PY
+
 # -------------------------------------------------------------------- codex
 
 home=$(new_home codex)
