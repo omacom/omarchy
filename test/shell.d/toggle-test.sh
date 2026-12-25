@@ -218,3 +218,11 @@ for cmd in \
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
 pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
+
+mkdir -p "$guard_home/.local/state/omarchy"
+touch "$guard_home/.local/state/omarchy/toggles"
+if HOME="$guard_home" GUARD_SIDE_EFFECTS="$side_effects" PATH="$guard_bin:$ROOT/bin:$PATH" omarchy-toggle-theme-sync 2>"$TMPDIR/err"; then
+  fail "a failed theme sync toggle returned success"
+fi
+[[ ! -s $side_effects ]] || fail "a failed theme sync toggle sent a notification"
+pass "theme sync only announces a successful toggle"
