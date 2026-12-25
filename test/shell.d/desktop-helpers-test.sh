@@ -223,3 +223,39 @@ fi
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) ||
   fail "omarchy-hyprland-window-pop does not replay toggles after a partial batch failure" "$(<"$tmp/hyprctl-pop-calls")"
 pass "omarchy-hyprland-window-pop batches dispatches and handles fallback safely"
+
+# omarchy-transcode keeps a video that already has the output's name, and an
+# encode that fails part way is reported and leaves no file behind.
+if command -v ffmpeg >/dev/null; then
+  rm "$tmp/bin/file"
+  cat >"$tmp/bin/omarchy-notification-send" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$tmp/transcode-notices"
+SH
+  mkdir "$tmp/videos"
+  ffmpeg -loglevel error -f lavfi -i testsrc=s=64x36:d=0.2 -pix_fmt yuv420p "$tmp/videos/clip.mp4"
+  printf 'mine' >"$tmp/videos/clip-720p.mp4"
+  transcode_clip() {
+    HOME="$tmp/home" OMARCHY_PATH="$ROOT" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+      "$ROOT/bin/omarchy-transcode" "$tmp/videos/clip.mp4" mp4 "$1" </dev/null >/dev/null 2>&1
+  }
+
+  transcode_clip 720p || fail "omarchy-transcode converts a video whose output name is taken"
+  [[ $(<"$tmp/videos/clip-720p.mp4") == "mine" && -s $tmp/videos/clip-720p-2.mp4 &&
+    $(<"$tmp/wl-copy-out") == "file://$tmp/videos/clip-720p-2.mp4" ]] ||
+    fail "omarchy-transcode keeps the existing video and copies the new one" "$(ls -A "$tmp/videos")"
+  pass "omarchy-transcode gives a repeated video the next free name"
+
+  # A file size limit cuts the encode off the way a full disk does.
+  if (trap '' XFSZ; ulimit -f 1; transcode_clip 1080p); then
+    fail "omarchy-transcode reports an encode that could not be written"
+  fi
+  failed=$(jq -r '."transcode.failed"' "$ROOT/default/i18n/en/cli.json")
+  grep -Fq -- "$failed" "$tmp/transcode-notices" ||
+    fail "omarchy-transcode says a video could not be converted" "$(<"$tmp/transcode-notices")"
+  [[ $(LC_ALL=C ls -A "$tmp/videos") == $'clip-720p-2.mp4\nclip-720p.mp4\nclip.mp4' ]] ||
+    fail "omarchy-transcode leaves nothing behind when an encode fails" "$(ls -A "$tmp/videos")"
+  pass "omarchy-transcode reports a failed encode and leaves nothing behind"
+else
+  skip "ffmpeg not installed; skipping video transcoding"
+fi
