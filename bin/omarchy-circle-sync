@@ -85,7 +85,12 @@ start_setup() {
   fi >/dev/null 2>&1 9>&- || true
 }
 
-cmd_setup() {
+cmd_setup() { # --open: show ~/Circle afterwards, even if setup fails
+  local open=""
+  if [[ ${1:-} == "--open" ]]; then
+    open="open"
+    trap open_folder EXIT
+  fi
   if ! has_peers; then
     echo "omarchy-circle-sync: add a machine to your Circle first." >&2
     exit 1
@@ -117,7 +122,7 @@ cmd_setup() {
     mv "$SYNC_HOME/port-opening" "$SYNC_HOME/port-open"
     exec 9>&-
   fi
-  cmd_reconcile
+  cmd_reconcile "$open"
   # Tell the others this machine is ready, rather than on their next refresh.
   "$OMARCHY_PATH/bin/omarchy-circle-refresh" --quiet || true
   echo "~/Circle now syncs with your other machines."
@@ -228,12 +233,7 @@ cmd_reconcile() (
     return "$disable_status"
   fi
   if ! is_set_up; then
-    if [[ ${1:-} == "open" ]]; then
-      # It lasts until the terminal is closed.
-      omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup" >/dev/null 2>&1 9>&- &
-    else
-      start_setup
-    fi
+    start_setup
     return 0
   fi
 
@@ -258,10 +258,21 @@ cmd_reconcile() (
   circle_notify_shell
 )
 
+# Without the setup lock, which the file manager would hold for as long as it's open.
+open_folder() {
+  setsid xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 8>&- &
+}
+
 cmd_open() {
   mkdir -p "$SYNC_FOLDER"
+  if has_peers && ! is_set_up; then
+    # That terminal asks for a password, so the file manager can't open on top of it
+    # and take the keyboard. It opens when setup is over.
+    omarchy-launch-floating-terminal-with-presentation "omarchy-circle-sync setup --open" >/dev/null 2>&1 &
+    return 0
+  fi
   # Local files stay accessible even if restoring sync fails.
-  trap 'xdg-open "$SYNC_FOLDER" >/dev/null 2>&1 &' EXIT
+  trap open_folder EXIT
   cmd_reconcile open
 }
 
@@ -321,7 +332,7 @@ setup)
   if [[ ${2:-} == "--notify" ]]; then
     "$0" setup || ! has_peers || notify_setup
   else
-    cmd_setup
+    cmd_setup "${2:-}"
   fi
   ;;
 reconcile) cmd_reconcile "${2:-}" ;;

@@ -88,16 +88,10 @@ printf '#!/bin/bash\nexit 1\n' >"$test_dir/bin/omarchy-pkg-add"
 for command in systemd-run busctl xdg-open; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>%q\n' "$command" "$test_dir/asked.log" >"$test_dir/bin/$command"
 done
-# A terminal stays until it's closed, here once ~/Circle has opened.
 cat >"$test_dir/bin/setsid" <<STUB
 #!/bin/bash
-for attempt in {1..30}; do
-  if grep -q "^xdg-open" "$test_dir/asked.log"; then
-    echo "setsid \$*" >>"$test_dir/asked.log"
-    exit
-  fi
-  sleep 0.1
-done
+[[ \$1 != "xdg-open" ]] || exec "\$@"
+echo "setsid \$*" >>"$test_dir/asked.log"
 STUB
 cat >"$test_dir/bin/tailscale" <<'STUB'
 #!/bin/bash
@@ -179,8 +173,17 @@ for attempt in {1..50}; do
   grep -q "^setsid" "$test_dir/asked.log" && break
   sleep 0.1
 done
-grep -q "^setsid .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "opening ~/Circle offers setup without waiting for it"
-[[ -d $HOME/Circle ]] && grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "open shows local files while setup is pending"
+grep -q "^setsid .*omarchy-circle-sync setup --open" "$test_dir/asked.log" || fail "opening ~/Circle offers setup without waiting for it"
+! grep -q "^xdg-open" "$test_dir/asked.log" || fail "no file manager takes the keyboard from the password prompt"
+touch "$test_dir/ufw-fails"
+! run_circle sync setup --open >/dev/null 2>&1 || fail "setup reports a port it couldn't open"
+rm "$test_dir/ufw-fails"
+for attempt in {1..50}; do
+  grep -q "^xdg-open" "$test_dir/asked.log" && break
+  sleep 0.1
+done
+grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "~/Circle opens after setup, even if that failed"
+: >"$test_dir/sudo.log"
 run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
 [[ $(grep -c "^ufw allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "setup opens the port for the tailnet and private networks" "$(<"$test_dir/sudo.log")"
 pass "the first machine sets Sync up"
