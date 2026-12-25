@@ -122,7 +122,7 @@ if (( first_install )); then
 fi
 omarchy-refresh-applications
 
-# Offers the Google web apps, then removes itself. Only here, so a refresh or an
+# Opening it swaps it for the Google web apps. Only here, so a refresh or an
 # upgrade never adds it to a home that already exists.
 if (( first_install )) && omarchy-region-global; then
   cp "$OMARCHY_PATH/default/applications/Google Services.desktop" ~/.local/share/applications/

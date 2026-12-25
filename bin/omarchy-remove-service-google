@@ -1,14 +1,14 @@
 #!/bin/bash
 
-# omarchy:summary=Remove the Gmail and Google Calendar, Contacts, Docs, Drive, Maps, Meet, Messages, Photos, Sheets, and Slides web apps.
+# omarchy:summary=Remove the Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides web apps.
 
 set -e
 
-for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Drive" "Google Maps" "Google Meet" "Google Messages" "Google Photos" "Google Sheets" "Google Slides"; do
+for app in "Gmail" "Google Calendar" "Google Contacts" "Google Docs" "Google Drive" "Google Meet" "Google Messages" "Google Photos" "Google Sheets" "Google Slides"; do
   if [[ -f "$HOME/.local/share/applications/$app.desktop" ]]; then
     omarchy-webapp-remove "$app"
   fi
 done
 
 echo ""
-echo "Gmail and Google Calendar, Contacts, Docs, Drive, Maps, Meet, Messages, Photos, Sheets, and Slides have been removed."
+echo "Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides have been removed."

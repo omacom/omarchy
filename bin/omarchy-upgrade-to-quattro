@@ -237,7 +237,6 @@ refresh_google_launchers() {
     fi
   done <<'LAUNCHERS'
 Contacts|https://contacts.google.com/
-Maps|https://maps.google.com/
 Messages|https://messages.google.com/web/conversations
 Photos|https://photos.google.com/
 LAUNCHERS

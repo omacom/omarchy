@@ -1,14 +1,8 @@
 #!/bin/bash
 
-# omarchy:summary=Install Gmail and Google Calendar, Contacts, Docs, Drive, Maps, Meet, Messages, Photos, Sheets, and Slides as web apps.
-# omarchy:args=[--ask]
+# omarchy:summary=Install Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides as web apps.
 
 set -e
-
-# Google Services in the launcher asks first; declining closes its window.
-if [[ ${1:-} == "--ask" ]]; then
-  gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n google.confirmInstall)" || exit 130
-fi
 
 ICONS="https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png"
 
@@ -28,9 +22,6 @@ omarchy-webapp-install "Google Docs" "https://docs.google.com/document/" "$ICONS
 echo "Installing Google Drive..."
 omarchy-webapp-install "Google Drive" "https://drive.google.com/" "$ICONS/google-drive.png"
 
-echo "Installing Google Maps..."
-omarchy-webapp-install "Google Maps" "https://maps.google.com/" google-maps
-
 echo "Installing Google Meet..."
 omarchy-webapp-install "Google Meet" "https://meet.google.com/" "$ICONS/google-meet.png"
 
@@ -46,8 +37,8 @@ omarchy-webapp-install "Google Sheets" "https://docs.google.com/spreadsheets/" "
 echo "Installing Google Slides..."
 omarchy-webapp-install "Google Slides" "https://docs.google.com/presentation/" "$ICONS/google-slides.png"
 
-# Its launcher has done its job once every app is in.
+# The Google Services launcher becomes the apps it installed.
 rm -f "$HOME/.local/share/applications/Google Services.desktop"
 
 echo ""
-echo "You can now find Gmail and Google Calendar, Contacts, Docs, Drive, Maps, Meet, Messages, Photos, Sheets, and Slides using the app launcher (SUPER + SPACE)"
+echo "You can now find Gmail and Google Calendar, Contacts, Docs, Drive, Meet, Messages, Photos, Sheets, and Slides using the app launcher (SUPER + SPACE)"

@@ -201,7 +201,6 @@
   "gitSetup.intro": "Set the name and email used for your git commits.",
   "gitSetup.namePlaceholder": "Your full name",
   "gitSetup.namePrompt": "Full name> ",
-  "google.confirmInstall": "Do you want to install all the Google web apps?",
   "gpu.enableDedicated": "Enable dedicated GPU and reboot?",
   "gpu.integratedActive": "Running on integrated GPU",
   "gpu.switchToDgpuHint": "Switch to your dedicated GPU in Trigger > Hardware > Switch to dGPU for better gaming performance.",
