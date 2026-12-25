@@ -42,6 +42,7 @@ english = {
     'unknown': 'explicit fallback', 'unknownPlural': 'plural fallback',
     'pluginText': 'Hello Ada', 'pluginPlural': '2 items', 'pluginBase': 'English base',
     'pluginFallback': 'English fallback', 'pluginUnknown': 'plugin fallback',
+    'runtimeSnapshot': 'OmarchySnapshotProbe',
 }
 danish = dict(english, language='da', locale='da-DK', number='13,5', shellText='Hej Ada',
               shellPlural='2 ting', pluginText='Hej Ada', pluginPlural='2 ting')
@@ -66,7 +67,7 @@ def write_json(path, data):
 
 
 class Probe:
-    def __init__(self, language=None, malformed=False, malformed_english=False):
+    def __init__(self, language=None, malformed=False, malformed_english=False, snapshots=None):
         self.tmp = tempfile.TemporaryDirectory(prefix='omarchy-i18n-startup-')
         self.path = Path(self.tmp.name)
         self.config = self.path / 'config'
@@ -75,6 +76,9 @@ class Probe:
         (self.config / 'shell.qml').write_text((root / 'test/shell.d/fixtures/i18n-startup/shell.qml').read_text())
         for name in ('runtime', 'home', 'cache', 'state'):
             (self.path / name).mkdir(mode=0o700)
+        if snapshots:
+            for code, data in snapshots.items():
+                write_json(self.path / 'cache/omarchy/i18n' / f'{code}.json', data)
         self.catalogs = self.path / 'install/default/i18n'
         self.plugin = self.path / 'plugin'
         for code, catalog in [('en', en_catalog), ('da', da_catalog), ('pt-BR', pt_catalog), ('fa', fa_catalog)]:
@@ -237,6 +241,29 @@ try:
         assert not any(message in log for message in ('Argument missing', 'Binding loop', 'TypeError', 'ReferenceError')), log
     finally:
         probe.close()
+
+    snapshots = {
+        'da': {'version': 1, 'catalogs': {'dev.probe': {'OmarchySnapshotProbe': 'Dansk snapshot'}}},
+        'fr': {'version': 1, 'catalogs': {'dev.probe': {'OmarchySnapshotProbe': 'Instantané français'}}},
+    }
+    snap_probe = Probe(language='da\n', snapshots=snapshots)
+    try:
+        da_snap = dict(danish, runtimeSnapshot='Dansk snapshot')
+        result = snap_probe.wait(da_snap)
+        assert result['first'] == da_snap, f"first lookup: {result['first']!r}\n{snap_probe.log_path.read_text()}"
+        write_text(snap_probe.language, 'fr')
+        snap_probe.wait(dict(french_fallback, runtimeSnapshot='Instantané français'))
+        write_text(snap_probe.language, 'pt-BR')
+        snap_probe.wait(portuguese)
+        write_text(snap_probe.language, 'en')
+        snap_probe.wait(english)
+        write_text(snap_probe.language, 'da')
+        snap_probe.wait(da_snap)
+        log = snap_probe.log_path.read_text()
+        assert not any(message in log for message in ('Argument missing', 'Binding loop', 'TypeError', 'ReferenceError')), log
+        print('ok - live language switches load the target runtime snapshot without stale translations', flush=True)
+    finally:
+        snap_probe.close()
 except Exception as error:
     print(f'not ok - initial translations and live catalog updates\n{error}', flush=True)
     raise SystemExit(1)
