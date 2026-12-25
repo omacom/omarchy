@@ -701,7 +701,7 @@ Panel {
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
     if (usage.defaultAgent === "") selectLocalDefault(pairingLocal)
     pairingLocal = ""
-    if (settingUpLocal === "" && addStage === "pick") cancelAdd()
+    if (settingUpLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
   }
 
   // How the pairing is going: under way, or why it failed.
@@ -734,7 +734,7 @@ Panel {
       if (settingUpLocal !== target) return
       settingUpLocal = ""
       if (usage.defaultAgent === "") selectLocalDefault(target)
-      if (pairingLocal === "" && addStage === "pick") cancelAdd()
+      if (pairingLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
     })
   }
 
@@ -1008,7 +1008,7 @@ Panel {
   property bool addPrivate: false
 
   function addAccount() {
-    if (addStage === "running") return
+    if (addProcess.running) return
     addProvider = ""
     addReauth = false
     addStage = "pick"
@@ -1019,6 +1019,7 @@ Panel {
   }
 
   function chooseAddProvider(id) {
+    if (addProcess.running) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
       addMore = tile.more
@@ -1041,10 +1042,13 @@ Panel {
     else startAdd("")
   }
 
+  // What was picked from stays up until the command says what comes first, an
+  // install or the sign-in, so nothing flashes by in between.
   function beginAdd(providerId, isPrivate, isReauth, command) {
+    if (addProcess.running) return
     addProvider = providerId
     addPrivate = isPrivate
-    addStatus = Commons.I18n.t("agents.starting")
+    addStatus = ""
     addCode = ""
     addUrl = ""
     // Claude's login usually finishes on its own once the browser hands back
@@ -1058,7 +1062,6 @@ Panel {
     addReopens = false
     addReauth = isReauth
     addResult = ""
-    addStage = "running"
     addProcess.command = command
     addProcess.running = true
     root.focusKeys()
@@ -1126,6 +1129,7 @@ Panel {
       } else if (tagged[1] === "status") {
         addStatus = tagged[2]
         addSigningIn = true
+        addStage = "running"
         if (addReopens) root.open()
         addReopens = false
       } else {
@@ -1403,7 +1407,7 @@ Panel {
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
-    if (!supportsSignIn(p) || addStage === "running") return
+    if (!supportsSignIn(p) || addProcess.running) return
     beginAdd(p.providerId, p.providerId !== "agy" && !!account && account.primary !== true, true,
       ["omarchy-agent-account-add", "--events", "--reauth",
         account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
@@ -1966,7 +1970,9 @@ Panel {
     makesOpenIndex = -1
   } else {
     deleteTarget = null
-    if (addStage !== "running") {
+    if (addProcess.running && addProvider !== "") {
+      addStage = "running"
+    } else {
       addStage = ""
       addProvider = ""
       addReauth = false
@@ -2044,7 +2050,7 @@ Panel {
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handleAddLine(line) } }
     onExited: {
-      if (root.addStage === "running") {
+      if (root.addProvider !== "" && root.addStage !== "error") {
         root.addCheckingCode = false
         root.addResult = Commons.I18n.t("agents.signInUnfinished")
         root.addStage = "error"

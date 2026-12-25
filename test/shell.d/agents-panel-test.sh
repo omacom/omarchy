@@ -470,12 +470,12 @@ assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking 
 // The panel gets out of the way of an install's notification, and comes back
 // for a sign-in that shows a code, unless it was closed all along.
 for (const [provider, opened, reopens] of [['claude', true, false], ['codex', true, false], ['agy', true, false], ['grok', true, true], ['grok', false, false]]) {
-  Object.assign(pasteState, { addProvider: provider, addSigningIn: false, addReopens: false, addStatus: '' })
+  Object.assign(pasteState, { addProvider: provider, addStage: 'pick', addSigningIn: false, addReopens: false, addStatus: '' })
   Object.assign(pasteState.root, { opened, close() { this.opened = false }, open() { this.opened = true } })
   handleAddLine('@@omarchy install Installing')
-  assertDeepEqual([pasteState.root.opened, pasteState.addSigningIn, pasteState.addStatus], [false, false, 'Installing'], provider + ' installs with the panel closed')
+  assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addStatus], [false, 'pick', 'Installing'], provider + ' goes from the picker to its install, with nothing in between')
   handleAddLine('@@omarchy status Sign in')
-  assertDeepEqual([pasteState.root.opened, pasteState.addSigningIn], [reopens, true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
+  assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addSigningIn], [reopens, 'running', true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
 }
 
 // On a blank-slate machine, starting a local model download keeps AddView up
