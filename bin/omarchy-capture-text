@@ -9,11 +9,11 @@
 cleanup_freeze() {
   [[ -n $PID ]] && kill $PID 2>/dev/null
 }
-trap cleanup_freeze EXIT
 
 capture() {
   hyprpicker -r -z >/dev/null 2>&1 9>&- &
   PID=$!
+  trap cleanup_freeze EXIT
   sleep .1
   SELECTION=$(slurp 2>/dev/null)
 

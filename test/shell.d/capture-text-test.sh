@@ -55,10 +55,14 @@ pass "OCR capture freezes the screen and picks a region"
 
 # Pressing the shortcut again while a capture is under way must not stack
 # another freeze over the first, which whitens the screen a step each time.
+sleep 30 &
+unrelated_pid=$!
 exec 8>"$tmp_dir/run/omarchy-capture-text.lock"
 flock -n 8
-capture_text
+PID=$unrelated_pid capture_text
 exec 8>&-
+kill "$unrelated_pid" 2>/dev/null ||
+  fail "a skipped capture leaves an inherited PID alone"
 ! grep -qx hyprpicker "$TEST_LOG" && ! grep -qx slurp "$TEST_LOG" ||
   fail "a second OCR capture leaves the one under way alone" "$(cat "$TEST_LOG")"
 pass "a second OCR capture leaves the one under way alone"
