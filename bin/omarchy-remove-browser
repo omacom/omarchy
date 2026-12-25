@@ -5,11 +5,16 @@
 # omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
 # omarchy:requires-sudo=true
 
-set_fallback_default_browser() {
-  local current_browser
-  current_browser=$(omarchy-cmd-default-browser)
+# A failed or cancelled package removal stops here, before the default browser
+# moves or the browser's flags and policies go: the browser is still installed.
+set -euo pipefail
 
-  if [[ $current_browser != $1 ]]; then
+# Read before the removal: omarchy-cmd-default-browser only names a browser
+# that is still installed.
+default_browser=$(omarchy-cmd-default-browser || true)
+
+set_fallback_default_browser() {
+  if [[ $default_browser != $1 ]]; then
     return
   fi
 
@@ -21,32 +26,32 @@ set_fallback_default_browser() {
   fi
 }
 
-case $1 in
+case ${1:-} in
 chrome)
   echo "Removing Chrome..."
-  set_fallback_default_browser google-chrome.desktop
   omarchy-pkg-drop google-chrome
+  set_fallback_default_browser google-chrome.desktop
   rm -f ~/.config/chrome-flags.conf
   sudo rm -f /etc/opt/chrome/policies/managed/color.json /etc/opt/chrome/policies/managed/omarchy.json /etc/opt/chrome/policies/recommended/omarchy.json /etc/opt/chrome/policies/managed/omarchy-extensions.json
   ;;
 chromium)
   echo "Removing Chromium..."
-  set_fallback_default_browser chromium.desktop
   omarchy-pkg-drop chromium
+  set_fallback_default_browser chromium.desktop
   rm -f ~/.config/chromium-flags.conf
   sudo rm -f /etc/chromium/policies/managed/color.json /etc/chromium/policies/managed/omarchy.json /etc/chromium/policies/recommended/omarchy.json
   ;;
 edge)
   echo "Removing Edge..."
-  set_fallback_default_browser microsoft-edge.desktop
   omarchy-pkg-drop microsoft-edge-stable-bin
+  set_fallback_default_browser microsoft-edge.desktop
   rm -f ~/.config/microsoft-edge-stable-flags.conf
   sudo rm -f /etc/opt/edge/policies/managed/color.json /etc/opt/edge/policies/managed/omarchy.json /etc/opt/edge/policies/recommended/omarchy.json
   ;;
 brave)
   echo "Removing Brave..."
-  set_fallback_default_browser brave-browser.desktop
   omarchy-pkg-drop brave-bin
+  set_fallback_default_browser brave-browser.desktop
   rm -f ~/.config/brave-flags.conf
 
   if omarchy-pkg-missing brave-origin-bin; then
@@ -55,8 +60,8 @@ brave)
   ;;
 brave-origin)
   echo "Removing Brave Origin..."
-  set_fallback_default_browser brave-origin.desktop
   omarchy-pkg-drop brave-origin-bin
+  set_fallback_default_browser brave-origin.desktop
   rm -f ~/.config/brave-origin-flags.conf
 
   if omarchy-pkg-missing brave-bin; then
@@ -65,18 +70,18 @@ brave-origin)
   ;;
 firefox)
   echo "Removing Firefox..."
-  set_fallback_default_browser firefox.desktop
   omarchy-pkg-drop firefox
+  set_fallback_default_browser firefox.desktop
   ;;
 zen)
   echo "Removing Zen..."
-  set_fallback_default_browser zen.desktop
   omarchy-pkg-drop zen-browser-bin
+  set_fallback_default_browser zen.desktop
   ;;
 ladybird)
   echo "Removing Ladybird..."
-  set_fallback_default_browser org.ladybird.Ladybird.desktop
   omarchy-pkg-drop ladybird-bin
+  set_fallback_default_browser org.ladybird.Ladybird.desktop
   ;;
 *)
   echo "Usage: omarchy-remove-browser <chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>"
