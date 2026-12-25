@@ -95,7 +95,6 @@ omarchy_leaf_platform() {
       hardware/acer/fix-acer-aspire-16-ai-boot.sh | \
       hardware/asus/fix-asus-zenbook-a16-speakers.sh | \
       hardware/asus/fix-asus-zenbook-a16-boot.sh | \
-      hardware/asus/fix-asus-zenbook-a16-nvme.sh | \
       hardware/asus/fix-asus-zenbook-a16-firmware.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-audio.sh | \
       hardware/asus/fix-asus-zenbook-14-ux3480qa-boot.sh | \
