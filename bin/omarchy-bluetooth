@@ -700,10 +700,11 @@ def main(argv: list[str]) -> int:
     if cmd in ("on", "off", "toggle"):
         if strip_double_dash(rest):
             raise UsageError(f"Usage: omarchy bluetooth {cmd} [--json]")
-        require_bluetooth_service()
+        if cmd != "off":
+            require_bluetooth_service()
         target = ("off" if any_powered() else "on") if cmd == "toggle" else cmd
         run_cmd([power_bin(), target], timeout=15, check=True)
-        if target == "off":
+        if target == "off" and not bluetooth_service_stopped():
             wait_powered_off()
         if as_json:
             print(json.dumps(read_status()))
