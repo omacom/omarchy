@@ -824,6 +824,8 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       not isinstance(entry, dict)
       or entry.get("kind", "text") != "text"
       or entry.get("unit") != "active"
+      # Added for agents, from a server Omarchy doesn't run: nobody chose it to hear them.
+      or entry.get("external") is True
     ):
       continue
     endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")

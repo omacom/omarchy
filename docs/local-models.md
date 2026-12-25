@@ -16,11 +16,17 @@ Local models run open models on the machine for the coding agents. The work happ
 
 ## The contract with the package
 
-The agents panel reads two files under `~/.local/state/omarchy/agent-local/`, written atomically by the engine:
+The agents panel reads these files under `~/.local/state/omarchy/agent-local/`, written atomically by the engine:
 
 - `status.json`: `{models: {<recipe>: {...}}, last, ram_total_gib, best}`. Each model has `unit` (`active`, `activating`, `inactive`, `failed`, `deactivating` or `removing`), `since_ms`, `expected_load_seconds`, `expected_stop_seconds`, `expected_remove_seconds`, `fits`, `error`, `vendor`, `observed` (its `ram_used_gib` is what loading the model took), its endpoint, `update` (null, or which of its `image`, `weights` and `settings` the catalog has newer than it was set up with, and its `download_bytes` once sized) and `updating`. `Models.qml` keeps the last valid copy and accepts only those unit states.
 - `list.json`: the recipes as this machine sees them, with `available`, `installed`, `best`, `vendor`, `architecture`, and the measured `memory_gib`, `context` and `decode_tok_s` the + list shows.
 
+- `discovered.json`: models another server on this machine already runs, as `omarchy-models discover` last found them: `{models: {<id>: {name, runtime, runtime_name, vendor, source, container, address, ctx, needs_key, added}}, pending}`. `vendor` is the runtime's id, which names its icon in `shell/plugins/agents/assets/`.
+
+A model added from there is a row in `status.json` too, with `external: true`, an id starting with `ext-`, `runtime_name`, `source` and `container`. Its `endpoint` is the engine's own proxy, which takes the same key and the id as the model name, so whatever reads `status.json` uses it as it uses a recipe. What doesn't apply is starting, stopping, updating and memory: the engine refuses those, and code that would start a stopped model has to check `external` first. Voice leaves these models alone, since they were added for agents.
+
+`Models.qml` looks for them when the shell starts, when the agents panel opens and every 15 seconds while it's open, and otherwise only when a listening port comes, goes or changes hands. Nothing signals that to an unprivileged process, so it reads `/proc/net/tcp` and `/proc/net/tcp6` once a minute, in the shell's own process, and runs `omarchy-models discover --write` only when they differ. What that prints as `fresh` is announced once.
+
 Whether a stopped model fits is the engine's `fits`: a line that doesn't greys out its play button and says there isn't enough memory.
 
-The agents panel acts only through `omarchy-models`: `start <recipe>`, `stop <recipe>`, `share <recipe> [--off]`, `remove <recipe>`, `update --detach <recipe>`, `use --detach <recipe>` (through the service), `network --write` while it's open, `logs <recipe>` then `dismiss <recipe>` in a floating terminal (opening a failed model's logs forgets the failure, so its error leaves the line), and `link setup` in a floating terminal for a cabled DGX Spark. Pairing with another machine is `omarchy models pair`'s alone. The engine's units call `omarchy-models status --write` from their start and stop hooks.
+The agents panel acts only through `omarchy-models`: `start <recipe>`, `stop <recipe>`, `share <recipe> [--off]`, `remove <recipe>`, `update --detach <recipe>`, `use --detach <recipe>` (through the service), `add <id>` for a model found running here (through the service, or in a floating terminal when its server wants a key), `network --write` while it's open, `logs <recipe>` then `dismiss <recipe>` in a floating terminal (opening a failed model's logs forgets the failure, so its error leaves the line), and `link setup` in a floating terminal for a cabled DGX Spark. Pairing with another machine is `omarchy models pair`'s alone. The engine's units call `omarchy-models status --write` from their start and stop hooks.
