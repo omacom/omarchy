@@ -180,6 +180,28 @@ output=$("$CLI" agent look theme "$ROOT/themes/tokyo-night" --out 2>&1) || statu
 (( status == 2 )) || fail "theme preview with a missing output filename exits 2"
 assert_output_contains "theme preview with a missing output filename prints usage" "$output" "Usage: omarchy agent look theme"
 
+make_tmpdir APP_LOOK_DIR
+echo "previous screenshot" >"$APP_LOOK_DIR/preview.png"
+status=0
+"$CLI" agent look app --out "$APP_LOOK_DIR/preview.png" -- "$APP_LOOK_DIR/missing" >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "app preview with a missing program exits 2"
+grep -qxF "previous screenshot" "$APP_LOOK_DIR/preview.png" || fail "a missing program leaves the previous screenshot intact"
+pass "a missing program leaves the previous screenshot intact"
+
+status=0
+output=$("$CLI" agent look app --out "$APP_LOOK_DIR/build/preview.png" -- "$APP_LOOK_DIR/build/app" 2>&1) || status=$?
+(( status == 2 )) || fail "app preview with a missing build directory exits 2"
+assert_output_contains "app preview with a missing build directory suggests building first" "$output" "build it first"
+
+cat >"$APP_LOOK_DIR/app" <<'SH'
+#!/bin/bash
+printf 'P1\n1 1\n0\n' >"$OMARCHY_LOOK_SCREENSHOT"
+SH
+chmod +x "$APP_LOOK_DIR/app"
+(umask 002 && "$CLI" agent look app --out "$APP_LOOK_DIR/preview.png" -- "$APP_LOOK_DIR/app" >/dev/null)
+[[ $(stat -c %a "$APP_LOOK_DIR/preview.png") == "664" ]] || fail "app preview with umask 002 is group writable"
+pass "app preview respects the caller's umask"
+
 output=$("$CLI" menu --help)
 assert_output_contains "menu group includes share fallback route" "$output" "omarchy menu share"
 

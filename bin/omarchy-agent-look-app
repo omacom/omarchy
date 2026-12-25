@@ -67,33 +67,45 @@ if [[ -n $language && ! $language =~ ^[a-z]{2,3}(-[A-Za-z0-9]+)?$ ]]; then
   echo "--language takes a language code, like da or pt-BR" >&2
   exit 2
 fi
-[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
-rm -f "$out"
-log=$(mktemp)
+
+# Report a missing program first when its build directory also holds the screenshot.
+if ! program=$(type -P -- "$1"); then
+  echo "No program $1 here in $PWD: build it first, or cd to the app's directory (each shell command starts in the same place)." >&2
+  exit 2
+fi
+
+# Capture beside the destination so a failed preview leaves the last one intact.
+dir=${TMPDIR:-/tmp}
+if [[ -n $out ]]; then
+  dir=$(dirname -- "$out")
+fi
+shot=$(mktemp --suffix=.png -p "$dir" look-XXXXXX) || exit 1
+log=$(mktemp) || {
+  rm -f -- "$shot"
+  exit 1
+}
+trap 'rm -f -- "$log" "$shot"' EXIT
 
 finish() {
-  magick "$out" -resize '1280x>' "$out"
-  echo "screenshot: $out"
+  magick "$shot" -resize '1280x>' "$shot" || exit 1
+  # Give the finished screenshot the caller's umask instead of mktemp's 0600.
+  chmod =rw -- "$shot" || exit 1
+  if [[ -n $out ]]; then
+    mv -fT -- "$shot" "$out" || exit 1
+  fi
+  trap 'rm -f -- "$log"' EXIT
+  echo "screenshot: ${out:-$shot}"
   if [[ -s $log ]]; then
     echo "program output:"
     head -40 "$log"
   fi
-  rm -f "$log"
   exit 0
 }
-
-# A relative path is relative to here, and a command run from the wrong
-# directory would otherwise be blamed on the app.
-if ! type -P -- "$1" >/dev/null; then
-  echo "No program $1 here in $PWD: build it first, or cd to the app's directory (each shell command starts in the same place)." >&2
-  rm -f "$log"
-  exit 2
-fi
 
 # Only a program carrying the template's hook draws itself offscreen: the
 # built binary, not a script that starts it. Run this way, any other would
 # open a focused window on the user's desktop.
-if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
+if grep -qa OMARCHY_LOOK_SCREENSHOT "$program" 2>/dev/null; then
   home=$HOME
   if [[ -n $theme || -n $language ]]; then
     # What isn't asked for comes from the user's own theme and language.
@@ -106,26 +118,25 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
       cp "$HOME/.config/omarchy/language" "$home/.config/omarchy/language" 2>/dev/null
     fi
   fi
-  # The program is resolved before HOME changes, so a command found through
-  # the user's PATH still runs.
-  program=$(type -P -- "$1")
   # Offscreen, Qt Quick picks its software renderer, which draws no shader
   # effects: Material buttons lose their fill and every shadow disappears,
   # and an agent "fixes" a window that looks fine on screen. The GPU renderer
   # draws them; without a GPU, the software one still shows the rest.
   for backend in rhi software; do
-    HOME=$home QT_QUICK_BACKEND=$backend OMARCHY_LOOK_SCREENSHOT=$out OMARCHY_LOOK_KEYS=$keys OMARCHY_LOOK_SIZE=$size OMARCHY_LOOK_DELAY_MS=$(( after * 1000 )) \
-      QT_QPA_PLATFORM=offscreen timeout -k 5 $(( after + 30 )) "$program" "${@:2}" >"$log" 2>&1 </dev/null
-    [[ -s $out ]] && break
+    if HOME=$home QT_QUICK_BACKEND=$backend OMARCHY_LOOK_SCREENSHOT=$shot OMARCHY_LOOK_KEYS=$keys OMARCHY_LOOK_SIZE=$size OMARCHY_LOOK_DELAY_MS=$(( after * 1000 )) \
+      QT_QPA_PLATFORM=offscreen timeout -k 5 $(( after + 30 )) "$program" "${@:2}" >"$log" 2>&1 </dev/null &&
+      [[ -s $shot ]]; then
+      break
+    fi
+    rm -f -- "$shot"
   done
   [[ $home != "$HOME" ]] && rm -rf "$home"
-  [[ -s $out ]] && finish
+  [[ -s $shot ]] && finish
 fi
 
 # Not a scaffolded app, or one without the hook: capture its window on screen.
 if [[ -n $theme || -n $language ]]; then
   echo "This program can't be shown in another theme or language: --theme and --language need the OMARCHY_LOOK_SCREENSHOT handling in the omarchy-make-app template's main.cpp, and the built binary itself as the command, not a script that starts it." >&2
-  rm -f "$log"
   exit 2
 fi
 if [[ -n $keys ]]; then
@@ -134,7 +145,6 @@ fi
 if ! hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null; then
   echo "The display is off, so the window can't be captured on screen, and this program didn't draw itself offscreen (the omarchy-make-app template's main.cpp does, on OMARCHY_LOOK_SCREENSHOT). It printed:" >&2
   head -40 "$log" >&2
-  rm -f "$log"
   exit 1
 fi
 
@@ -190,18 +200,17 @@ if [[ -z $id ]]; then
   echo "The program opened no window of its own within 15 seconds. It printed:" >&2
   head -40 "$log" >&2
   stop
-  rm -f "$log"
   exit 1
 fi
 
 sleep "$after"
 # The window itself, never its area of the screen: by now that could show
 # another workspace, or a window the user put in front.
-timeout 5 grim -T "$id" "$out"
+status=0
+timeout 5 grim -T "$id" "$shot" || status=$?
 stop
-if [[ ! -s $out ]]; then
+if (( status != 0 )) || [[ ! -s $shot ]]; then
   echo "The window couldn't be captured." >&2
-  rm -f "$log"
   exit 1
 fi
 finish
