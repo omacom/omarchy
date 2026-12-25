@@ -18,9 +18,7 @@ fzf_args=(
 pkg_names=$(pacman -Slq | fzf "${fzf_args[@]}")
 
 if [[ -n $pkg_names ]]; then
-  source omarchy-sudo-keepalive
-
-  # Convert newline-separated selections to space-separated for pacman
-  echo "$pkg_names" | tr '\n' ' ' | xargs sudo pacman -S --noconfirm
+  # Any package can take over the machine, so this always asks for the password.
+  echo "$pkg_names" | tr '\n' ' ' | xargs omarchy-sudo-prompt /usr/bin/pacman -S --noconfirm
   omarchy-show-done $?
 fi

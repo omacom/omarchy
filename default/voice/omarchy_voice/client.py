@@ -15,6 +15,8 @@ import time
 import urllib.parse
 import uuid
 
+from .language import language_code, language_matches, voice_phrase
+
 
 @dataclass(frozen=True)
 class VoiceEndpoint:
@@ -24,6 +26,26 @@ class VoiceEndpoint:
   unit: str
   remote: bool = False
   host: str = ""
+
+
+def _voice_languages(value: object) -> tuple[str, ...]:
+  if isinstance(value, list):
+    return tuple(code for item in value if (code := language_code(item)))
+  return ("en",)
+
+
+def _advertised_languages(value: object) -> dict[str, str]:
+  if not isinstance(value, list):
+    return {}
+  return {code: item for item in value if (code := language_code(item))}
+
+
+def _endpoint_language(language: str, advertised: dict[str, str]) -> str:
+  code = language_code(language)
+  for candidate in (code, code.split("-")[0], *advertised):
+    if candidate in advertised and language_matches((candidate,), code):
+      return advertised[candidate]
+  return language
 
 
 def local_ai_state_dir() -> Path:
@@ -51,6 +73,14 @@ def _load_json(path: Path) -> dict | None:
     return None
 
 
+def installed_voice_languages():
+  for path in (local_ai_state_dir() / "models").glob("*.json"):
+    manifest = _load_json(path) or {}
+    recipe = manifest.get("recipe")
+    if isinstance(recipe, dict) and recipe.get("kind") == "voice":
+      yield _voice_languages(recipe.get("voice_languages"))
+
+
 def _is_safe_local_endpoint(url: str) -> bool:
   parsed = urllib.parse.urlsplit(url)
   return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost") and parsed.port is not None
@@ -71,7 +101,7 @@ def _is_verified_remote_endpoint(url: str, host: str, config_dir: Path) -> bool:
   return parsed.scheme == "https" and actual_host == expected_dns
 
 
-def discover_voice_model() -> VoiceEndpoint | None:
+def discover_voice_model(language: str = "en", *, allow_remote: bool = True) -> VoiceEndpoint | None:
   """Locate an omarchy-local-ai `kind == "voice"` model from status.json or network.json.
 
   Priority:
@@ -92,6 +122,8 @@ def discover_voice_model() -> VoiceEndpoint | None:
     for recipe, entry in models.items():
       if not isinstance(entry, dict) or entry.get("kind") != "voice":
         continue
+      if not language_matches(_voice_languages(entry.get("voice_languages")), language):
+        continue
       unit = str(entry.get("unit") or "")
       if unit in ("installing", "removing"):
         continue
@@ -107,11 +139,16 @@ def discover_voice_model() -> VoiceEndpoint | None:
   if local_active:
     return local_active[0]
 
+  if not allow_remote:
+    return local_stopped[0] if local_stopped else None
+
   network = _load_json(state_dir / "network.json")
   net_models = network.get("models") if network else None
   if isinstance(net_models, dict):
     for full_id, entry in net_models.items():
       if not isinstance(entry, dict) or entry.get("kind") != "voice":
+        continue
+      if not language_matches(_voice_languages(entry.get("voice_languages")), language):
         continue
       if not entry.get("paired") or entry.get("offline") or entry.get("unit") != "active":
         continue
@@ -127,11 +164,10 @@ def discover_voice_model() -> VoiceEndpoint | None:
   return local_stopped[0] if local_stopped else None
 
 
-def ensure_voice_model_running() -> VoiceEndpoint:
+def ensure_voice_model_running(language: str, found: VoiceEndpoint | None) -> VoiceEndpoint:
   """Return an active VoiceEndpoint, starting an installed local voice model if stopped."""
-  found = discover_voice_model()
   if found is None:
-    raise RuntimeError("No voice model is set up yet. Run: omarchy models use best voice")
+    raise RuntimeError(voice_phrase(language, "voice.speechUnavailable", language))
   if found.unit == "active":
     return found
   if found.remote:
@@ -146,7 +182,7 @@ def ensure_voice_model_running() -> VoiceEndpoint:
     msg = (proc.stderr or proc.stdout).strip().splitlines()
     raise RuntimeError(f"Couldn't start voice model {found.recipe}: {msg[-1] if msg else 'failed'}")
 
-  refreshed = discover_voice_model()
+  refreshed = discover_voice_model(language, allow_remote=False)
   if refreshed is None or refreshed.unit != "active":
     raise RuntimeError(f"Voice model {found.recipe} did not become active after start")
   return refreshed
@@ -310,6 +346,10 @@ class _KeepAliveChannel:
       raise RuntimeError(f"voice server request {method} {path} failed: {last_err}")
 
 
+class VoiceServerBusy(RuntimeError):
+  """Voice Lite had no inference slot for the request."""
+
+
 class VoiceAPIClient:
   """Authenticated HTTP client for an omarchy-local-ai voice server.
 
@@ -329,6 +369,10 @@ class VoiceAPIClient:
     self._session_id = uuid.uuid4().hex[:12]
     self._has_vad = False
     self._has_turn = False
+    self.tts_languages = ("en",)
+    self._stt_language_aliases: dict[str, str] = {}
+    self._tts_language_aliases: dict[str, str] = {}
+    self._speech_presets: dict[str, tuple[str, ...]] = {}
     self._energy_vad = EnergyVAD()
 
   @property
@@ -362,7 +406,19 @@ class VoiceAPIClient:
     if isinstance(models, dict):
       self._has_vad = bool(models.get("vad"))
       self._has_turn = bool(models.get("turn"))
-    return props if isinstance(props, dict) else {}
+    if isinstance(props, dict):
+      self.tts_languages = _voice_languages(props.get("tts_languages"))
+      self._stt_language_aliases = _advertised_languages(props.get("stt_languages"))
+      self._tts_language_aliases = _advertised_languages(props.get("tts_languages"))
+      presets = props.get("tts_presets")
+      if isinstance(presets, dict):
+        self._speech_presets = {
+          language_code(code): tuple(voice.strip() for voice in voices if isinstance(voice, str) and voice.strip())
+          for code, voices in presets.items()
+          if language_code(code) and isinstance(voices, list)
+        }
+      return props
+    return {}
 
   def is_speech(self, pcm_s16: bytes, threshold: float = 0.5) -> bool:
     if not self._has_vad:
@@ -418,26 +474,51 @@ class VoiceAPIClient:
       return None
 
   def transcribe(self, pcm_s16: bytes, sample_rate: int = 16000) -> str:
+    return self.transcribe_with_language(pcm_s16, sample_rate)[0]
+
+  def transcribe_with_language(self, pcm_s16: bytes, sample_rate: int = 16000,
+                               language: str = "") -> tuple[str, str]:
     if not pcm_s16:
-      return ""
+      return "", ""
+    params = {"sample_rate": int(sample_rate)}
+    if language:
+      params["language"] = _endpoint_language(language, self._stt_language_aliases)
     status, _, data = self._stt_chan.request(
       "POST",
-      f"/v1/audio/transcriptions?sample_rate={int(sample_rate)}",
+      "/v1/audio/transcriptions?" + urllib.parse.urlencode(params),
       body=pcm_s16,
       headers={"Content-Type": "application/octet-stream"},
     )
     if status != 200:
-      raise RuntimeError(f"STT failed ({status}): {data.decode('utf-8', errors='replace')}")
-    return str(json.loads(data.decode("utf-8", errors="replace")).get("text", "")).strip()
+      detail = data.decode("utf-8", errors="replace")
+      if status == 503:
+        try:
+          busy = json.loads(detail) == {"error": "server busy"}
+        except ValueError:
+          busy = False
+        if busy:
+          raise VoiceServerBusy(f"STT failed ({status}): {detail}")
+      raise RuntimeError(f"STT failed ({status}): {detail}")
+    result = json.loads(data.decode("utf-8", errors="replace"))
+    return str(result.get("text", "")).strip(), language_code(result.get("language"))
 
-  def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.08) -> tuple[bytes, int]:
+  def synthesize(self, text: str, voice: str = "af_heart", speed: float = 1.08,
+                 language: str = "") -> tuple[bytes, int]:
     cleaned = text.strip()
     if not cleaned:
       return b"", 24000
+    code = language_code(language)
+    base_code = code.split("-")[0]
+    presets = self._speech_presets.get(code) or self._speech_presets.get(base_code, ())
+    if base_code not in ("", "en") and language_matches(self.tts_languages, code) and presets:
+      voice = next((preset for preset in presets if preset.casefold() == voice.casefold()), presets[0])
+    payload = {"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}
+    if language:
+      payload["language"] = _endpoint_language(language, self._tts_language_aliases)
     status, headers, data = self._tts_chan.request(
       "POST",
       "/v1/audio/speech",
-      body=json.dumps({"input": cleaned, "voice": voice, "speed": speed, "response_format": "pcm"}).encode("utf-8"),
+      body=json.dumps(payload).encode("utf-8"),
       headers={"Content-Type": "application/json"},
       retry=False,
     )

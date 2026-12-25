@@ -1,0 +1,20 @@
+# Installed by omarchy-hibernation-setup. The hibernation swapfile is noauto in
+# fstab, so the desktop only ever swaps to zram and behaves the same whether or
+# not hibernation is set up. This turns the swapfile on just before the kernel
+# writes its image there, and off again once the machine has resumed. A
+# swapfile that was already on, as it is until the first boot after setup, is
+# left on: logind only allows hibernating without it once it has restarted.
+[Unit]
+Description=Turn the hibernation swapfile on only while hibernating
+Before=systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'swapon --show=NAME --noheadings | grep -qx /swap/swapfile || { swapon -p 0 /swap/swapfile && touch /run/omarchy-hibernate-swap; }'
+ExecStop=/bin/sh -c '[ ! -e /run/omarchy-hibernate-swap ] || { swapoff /swap/swapfile && rm -f /run/omarchy-hibernate-swap; }'
+TimeoutStopSec=5min
+
+[Install]
+RequiredBy=systemd-hibernate.service systemd-hybrid-sleep.service systemd-suspend-then-hibernate.service

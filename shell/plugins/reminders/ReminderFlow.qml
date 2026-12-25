@@ -68,7 +68,7 @@ Item {
 
     var args = ReminderFlowModel.reminderArgs(root.entry.minutes, root.entry.message)
     if (args.length === 0) {
-      Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-notification-send", I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody")])
+      Util.notify(I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody"))
       root.setField("minutes")
       return
     }
