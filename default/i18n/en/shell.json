@@ -536,6 +536,8 @@
   "network.automatic": "AUTOMATIC",
   "network.bandAuto": "Auto",
   "network.bandAutoTooltip": "Let Wi-Fi pick the band",
+  "network.cancelConnect": "Cancel (Esc)",
+  "network.cancelled": "Cancelled",
   "network.connect": "Connect",
   "network.connected": "Connected",
   "network.connecting": "Connecting…",
