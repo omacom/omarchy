@@ -26,10 +26,12 @@ while (($#)); do
   shift
 done
 echo "mkinitcpio $kver" >>"$CALLS"
+[[ ${FAIL_KERNEL:-} != "$kver" ]] || exit 1
 printf 'built for %s\n' "$kver" >"$out"
 SH
 cat >"$test_tmp/bin/omarchy-boot-sync" <<'SH'
 #!/bin/bash
+[[ ${FAIL_SYNC_STEP:-} != "$1" ]] || exit 1
 if [[ $1 == "import" ]]; then
   echo "import $2 $3 $(<"$5")${6:+ signed=$6}" >>"$CALLS"
 else
@@ -107,6 +109,18 @@ rebuild --pacman-install <<<"usr/lib/modules/7.2.1/vmlinuz" ||
 [[ $(<"$test_tmp/calls") == $(printf '%s\n' "mkinitcpio 7.2.1" "import linux-omarchy 7.2.1 built for 7.2.1" sync) ]] ||
   fail "the pacman rebuild imports only the installed version, not the restored running kernel" "$(cat "$test_tmp/calls")"
 pass "the pacman rebuild imports only the installed kernel after a downgrade"
+
+for failure in FAIL_KERNEL=6.12.9 FAIL_SYNC_STEP=import FAIL_SYNC_STEP=sync; do
+  if (
+    export "$failure"
+    rebuild --pacman-install </dev/null
+  ); then
+    fail "a failed pacman rebuild exits successfully ($failure)"
+  fi
+  grep -qx 'omarchy-boot-rebuild: pacman install hook failed' "$test_tmp/out" ||
+    fail "a failed pacman rebuild produces no failure marker ($failure)" "$(<"$test_tmp/out")"
+done
+pass "the pacman rebuild reports build, import and sync failures"
 
 # omarchy-boot-switch install hands its --initramfs options to the rebuild.
 awk '
