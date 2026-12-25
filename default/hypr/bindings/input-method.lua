@@ -24,6 +24,6 @@ o.bind("SUPER + SHIFT + I", "Switch input language back", "omarchy-input-method 
 o.bind("CTRL + SPACE", "Direct input for the terminal prefix", function()
   if active_window_is_terminal() then
     -- Wait for the local controller reply before dispatching the next key.
-    o.shell_succeeds("timeout 0.3 fcitx5-remote --check -c")
+    o.shell_succeeds("timeout -s KILL 0.3 fcitx5-remote --check -c")
   end
 end, { non_consuming = true })
