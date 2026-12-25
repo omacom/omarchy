@@ -539,9 +539,7 @@ QtObject {
     }
   }
 
-  // Resolve the fontconfig alias to a concrete family name. `omarchy font
-  // set <name>` rewrites ~/.config/fontconfig/fonts.conf and restarts the
-  // shell, but rerun on file change anyway so manual edits propagate too.
+  // Watch both the Omarchy drop-in and personal rules for manual edits.
   function resolveFontFamily() {
     if (fcMatchProc.running) {
       fontResolvePending = true
@@ -570,6 +568,17 @@ QtObject {
 
   property FileView fontconfigFile: FileView {
     path: Quickshell.env("HOME") + "/.config/fontconfig/fonts.conf"
+    watchChanges: true
+    preload: false
+    printErrors: false
+    onFileChanged: {
+      reload()
+      root.resolveFontFamily()
+    }
+  }
+
+  property FileView omarchyFontconfigFile: FileView {
+    path: Quickshell.env("HOME") + "/.config/fontconfig/conf.d/50-omarchy-monospace.conf"
     watchChanges: true
     preload: false
     printErrors: false

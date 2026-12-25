@@ -137,7 +137,7 @@ seed)
   # A language with a font of its own starts the install on it, unless one was
   # picked; set before the language, so an interrupted install retries it.
   font=$(font_for "$code")
-  if [[ -n $font && ! -e $HOME/.config/fontconfig/fonts.conf ]]; then
+  if [[ -n $font && ! -e $HOME/.config/fontconfig/fonts.conf && ! -e $HOME/.config/fontconfig/conf.d/50-omarchy-monospace.conf ]]; then
     OMARCHY_FONT_HEADLESS=1 omarchy-font-set "$font" || echo "Could not set $font, the font for $code" >&2
   fi
   echo "$code" >"$language_file"
