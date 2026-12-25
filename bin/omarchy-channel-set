@@ -168,6 +168,10 @@ if [[ -z $dev_checkout && $OMARCHY_PATH != "/usr/share/omarchy" ]]; then
   leaving_dev=1
 fi
 
+# The destination package may not ship the login repair, so read it before the
+# switch replaces this release's files.
+login_repair=$(<"$OMARCHY_PATH/bin/omarchy-channel-login-repair")
+
 if [[ -n $dev_checkout ]]; then
   link_dev_checkout "$dev_checkout"
   export OMARCHY_PATH="$dev_checkout"
@@ -202,4 +206,4 @@ fi
 OMARCHY_UPDATE_UNATTENDED=0 "$OMARCHY_PATH/bin/omarchy-update" -y
 
 # The update can land on a channel that no longer ships greetd's login files.
-"$OMARCHY_PATH/bin/omarchy-channel-login-repair"
+bash -c "$login_repair"
