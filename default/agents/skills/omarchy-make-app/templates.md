@@ -427,7 +427,7 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return palette;
-    static const QRegularExpression entry(R"re(^\s*([a-z0-9_]+)\s*=\s*(["']?)(#[0-9a-fA-F]{6}|light|dark)\2\s*(#.*)?$)re");
+    static const QRegularExpression entry(R"re(^\s*([a-z0-9_]+)\s*=\s*(["']?)(#[0-9a-fA-F]{6}|[Ll][Ii][Gg][Hh][Tt]|[Dd][Aa][Rr][Kk])\2\s*(#.*)?$)re");
     QHash<QString, QString> modes;
     while (!file.atEnd()) {
         const auto match = entry.match(QString::fromUtf8(file.readLine()).trimmed());
@@ -437,7 +437,7 @@ Theme::Palette Theme::readThemeColors(const QString &path) {
         if (value.startsWith('#'))
             palette.colors.insert(key, QColor(value));
         else
-            modes.insert(key, value);
+            modes.insert(key, value.toLower());
     }
     for (const QStringList &names : aliases())
         for (const QString &name : names.mid(1))
@@ -1120,7 +1120,7 @@ private slots:
     void themeReadsThePalette() {
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkpath("theme"));
-        QVERIFY(write(dir.path() + "/theme/colors.toml", "mode = \"light\"\n"
+        QVERIFY(write(dir.path() + "/theme/colors.toml", "mode = \"LIGHT\"\n"
                                                          "theme_type = \"dark\"\n"
                                                          "accent = \"#112233\"\n"
                                                          "bg = #fafafa # paper\n"
