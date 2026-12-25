@@ -1,6 +1,12 @@
 _omarchy_prioritize_agent_accounts_path() {
   local rc=$?
   local dir="$HOME/.local/state/omarchy/agent-accounts/bin"
+  # mise inserts its tools at the first entry of its original PATH. Moving the
+  # dispatcher ahead of a project bin would put that bin on the system side of
+  # this boundary on the next cd. Anchor mise at the next inherited entry.
+  if [[ ${__MISE_ORIG_PATH:-} == "$dir":* ]]; then
+    __MISE_ORIG_PATH=${__MISE_ORIG_PATH#*:}
+  fi
   if [[ $PATH != "$dir":* && $PATH != "$dir" ]]; then
     local p=":$PATH:"
     p="${p//":$dir:"/:}"
