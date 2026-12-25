@@ -10,19 +10,22 @@ set -euo pipefail
 packaged_xcompose="$OMARCHY_PATH/default/xcompose"
 home_xcompose="$HOME/.XCompose.omarchy"
 
-if ! cmp -s "$packaged_xcompose" "$home_xcompose"; then
-  cp "$packaged_xcompose" "$home_xcompose"
-  chmod 644 "$home_xcompose"
+# Publish a complete copy without writing through a link to another file.
+if [[ -L $home_xcompose || ! -f $home_xcompose ]] || ! cmp -s "$packaged_xcompose" "$home_xcompose"; then
+  tmp=$(mktemp "$home_xcompose.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  cp "$packaged_xcompose" "$tmp"
+  chmod 644 "$tmp"
+  mv -fT "$tmp" "$home_xcompose"
 fi
 
-xcompose="$HOME/.XCompose"
-legacy_pattern='^[[:space:]]*include[[:space:]]+"(/usr/share/omarchy/default/xcompose|%H/\.local/share/omarchy/default/xcompose|[^"]*/\.local/share/omarchy/default/xcompose)"[[:space:]]*$'
-if [[ -f $xcompose ]] && grep -Eq "$legacy_pattern" "$xcompose"; then
-  # Follow a user's symlink; replacing the directory entry would disconnect
-  # the compose configuration from their dotfiles.
-  sed -i --follow-symlinks -E \
-    -e 's|^([[:space:]]*include[[:space:]]+")/usr/share/omarchy/default/xcompose("[[:space:]]*)$|\1%H/.XCompose.omarchy\2|' \
-    -e 's|^([[:space:]]*include[[:space:]]+")%H/\.local/share/omarchy/default/xcompose("[[:space:]]*)$|\1%H/.XCompose.omarchy\2|' \
-    -e 's|^([[:space:]]*include[[:space:]]+")[^"]*/\.local/share/omarchy/default/xcompose("[[:space:]]*)$|\1%H/.XCompose.omarchy\2|' \
-    "$xcompose"
+# Respect read-only dotfiles. sed -i also needs to write in the target directory.
+[[ -f $HOME/.XCompose && -w $HOME/.XCompose ]] || exit 0
+xcompose=$(readlink -f "$HOME/.XCompose")
+[[ -w ${xcompose%/*} ]] || exit 0
+
+home_pattern=$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<<"$HOME")
+legacy_pattern='^([[:space:]]*include[[:space:]]+")(/usr/share|(%H|'"$home_pattern"')/\.local/share)/omarchy/default/xcompose("[[:space:]]*)$'
+if grep -Eq "$legacy_pattern" "$xcompose"; then
+  sed -i -E "s@${legacy_pattern//@/\\@}@\\1%H/.XCompose.omarchy\\4@" "$xcompose"
 fi

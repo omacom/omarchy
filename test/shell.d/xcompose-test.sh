@@ -82,3 +82,24 @@ grep -qFx 'include "%H/.XCompose.omarchy"' "$HOME/custom-compose" || fail "compo
 grep -qFx '<Multi_key> <z> <z> : "custom"' "$HOME/custom-compose" || fail "compose repair preserves custom sequences"
 cmp -s "$scratch/package/default/xcompose" "$HOME/.XCompose.omarchy" || fail "compose refresh updates the managed home table"
 pass "compose refresh repairs legacy includes without replacing user content or symlinks"
+
+printf 'keep\n' > "$HOME/personal"
+ln -sfn personal "$HOME/.XCompose.omarchy"
+printf 'include "%s/copy/.local/share/omarchy/default/xcompose"\n' "$HOME" > "$HOME/custom-compose"
+omarchy-refresh-xcompose
+[[ $(<"$HOME/personal") == "keep" ]] || fail "compose refresh overwrote the mirror symlink target"
+cmp -s "$ROOT/default/xcompose" "$HOME/.XCompose.omarchy" || fail "compose refresh did not publish the table"
+grep -Fq '/copy/.local/share/' "$HOME/custom-compose" || fail "compose refresh changed a custom include"
+pass "compose refresh leaves unrelated files and includes alone"
+
+mkdir "$scratch/dotfiles"
+printf 'include "/usr/share/omarchy/default/xcompose"\n' > "$scratch/dotfiles/compose"
+ln -sfn "$scratch/dotfiles/compose" "$HOME/.XCompose"
+chmod 555 "$scratch/dotfiles"
+if [[ ! -w $scratch/dotfiles ]]; then
+  omarchy-refresh-xcompose || fail "read-only dotfiles blocked Compose refresh"
+  pass "read-only dotfiles do not block Compose refresh"
+else
+  skip "read-only dotfiles (the test user can still write to the directory)"
+fi
+chmod 755 "$scratch/dotfiles"
