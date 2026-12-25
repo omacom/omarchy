@@ -95,6 +95,7 @@ function unregister(panel) {
     var wasRunning = running
     running = false
     leader = listeners.length > 0 ? listeners[0] : null
+    if (wasRunning) restoreConfirmed()
     if (leader) {
       if (wasRunning || (leader.pipewireHasMv7 && !state.deviceConnected)) {
         enqueue(["status"], leader)
@@ -146,7 +147,7 @@ function drainNext() {
   execute(pendingCmds.shift())
 }
 
-// Returns true once the microphone's reported state is merged.
+// Returns true when the microphone reported the value the current command set.
 function applySnapshot(raw) {
   var trimmed = String(raw || "").trim()
   if (!trimmed) return false
@@ -163,8 +164,8 @@ function applySnapshot(raw) {
     return false
   }
   var st = data.state
-  var reported = Boolean(st && typeof st === "object")
-  if (reported) {
+  var hasState = Boolean(st && typeof st === "object")
+  if (hasState) {
     // Merge every field that has no newer write waiting in the queue so full
     // preset snapshots are never discarded when a follow-up set is queued.
     for (var i = 0; i < FIELD_MAP.length; i++) {
@@ -178,12 +179,22 @@ function applySnapshot(raw) {
     }
   }
   broadcast()
-  return reported
+  var expected = cmdKey(currentCmd)
+  if (expected === "status") return hasState
+  if (expected === "preset") expected = "mute"
+  return hasState && st[expected] !== null && st[expected] !== undefined
 }
 
 function restoreConfirmed() {
+  // A failed write may still have unmuted the mic. Show it live until it reports
+  // otherwise: a mic wrongly shown as muted is the dangerous mistake.
+  var key = cmdKey(currentCmd)
+  if (key === "mute" || key === "preset") confirmed.micMuted = false
+  // A queued preset shows no values of its own, so only a queued write to the
+  // same control keeps its optimistic value.
+  var queued = pendingCmds.map(cmdKey)
   for (var i = 0; i < FIELD_MAP.length; i++) {
-    if (!hasPendingWrite(FIELD_MAP[i][0])) state[FIELD_MAP[i][1]] = confirmed[FIELD_MAP[i][1]]
+    if (queued.indexOf(FIELD_MAP[i][0]) < 0) state[FIELD_MAP[i][1]] = confirmed[FIELD_MAP[i][1]]
   }
   broadcast()
 }
