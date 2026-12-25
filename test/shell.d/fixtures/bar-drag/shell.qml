@@ -231,10 +231,6 @@ ShellRoot {
         var twins = root.slotsOf("test.twin")
         root.check(twins.length === 2 && twins[0].activeItem === root.firstTwin && twins[1].activeItem === root.secondTwin, "side by side, each twin is still its own instance, in the order they were put")
         root.check(root.countsNow() === root.counts, "still nothing is built again or torn down: " + root.countsNow())
-
-        // A widget that shows itself mid-drag can be dropped beside.
-        root.shown = root.slotOf("test.c", "right").activeItem
-        root.shown.visible = false
       }, 180],
       // A locked bar ignores pointer-driven reorder, and unlocking
       // hot-reloads with the rest of the config.
@@ -247,8 +243,8 @@ ShellRoot {
         root.lift(root.slotsOf("test.twin")[1])
       }, 180],
       [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
+      [function() { root.letGo(root.slotOf("test.c", "right"), 0.8) }, 400],
       [function() {
-        root.letGo(root.slotOf("test.c", "right"), 0.8)
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "a locked bar keeps its layout through a drag: " + JSON.stringify(root.ids("right")))
         host.mutateShellConfig(function(config) { config.bar.locked = false })
       }, 250],
@@ -269,6 +265,11 @@ ShellRoot {
         root.check(JSON.stringify(root.ids("right")) === JSON.stringify(["test.b", "test.twin", "test.twin", "test.c"]), "locking mid-drag leaves the layout untouched: " + JSON.stringify(root.ids("right")))
         host.mutateShellConfig(function(config) { config.bar.locked = false })
       }, 250],
+      // A widget that shows itself mid-drag can be dropped beside.
+      [function() {
+        root.shown = root.slotOf("test.c", "right").activeItem
+        root.shown.visible = false
+      }, 180],
       [function() { root.lift(root.slotOf("test.b", "right")) }, 150],
       [function() { root.shown.visible = true }, 180],
       [function() { root.pointAt(root.slotOf("test.c", "right"), 0.8) }, 180],
