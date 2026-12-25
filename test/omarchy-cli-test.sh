@@ -263,3 +263,22 @@ assert_output_contains "partial metadata command dispatches" "$output" "partial-
 
 output=$("$TMPDIR/omarchy" body metadata test)
 assert_output_contains "body metadata command dispatches by filename" "$output" "body-metadata-ok"
+
+# Hyprland 0.57 dropped hyprland.conf, so an update that offers it goes to Quattro
+cat >"$TMPDIR/pacman" <<'STUB'
+#!/bin/bash
+printf 'Repository      : extra\nName            : hyprland\nVersion         : %s\n' "$OFFERED"
+printf 'Repository      : other\nName            : hyprland\nVersion         : 0.1-1\n'
+STUB
+printf '#!/bin/bash\necho "$IGNORED"\n' >"$TMPDIR/pacman-conf"
+chmod +x "$TMPDIR/pacman" "$TMPDIR/pacman-conf"
+
+needs_quattro() {
+  OFFERED=$1 IGNORED=${2:-} PATH="$TMPDIR:$PATH" omarchy-update-needs-quattro
+}
+
+needs_quattro 0.57.0-1 && needs_quattro 0.100.0-1 || fail "an update offering Hyprland 0.57 or newer needs Quattro"
+if needs_quattro 0.56.2-3 || needs_quattro 0.57.2-2 hyprland; then
+  fail "an update without Hyprland 0.57 needs no Quattro"
+fi
+pass "only an update that installs Hyprland 0.57 or newer needs Quattro"
