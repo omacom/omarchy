@@ -42,12 +42,17 @@ printf '#!/bin/bash\nexit 1\n' >"$test_tmp/absent"
 chmod +x "$test_tmp/absent"
 mkdir -p "$test_tmp/absent-bin"
 cp "$test_tmp/absent" "$test_tmp/absent-bin/omarchy-pkg-present"
-if removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "remove llama.cpp" 2>/dev/null) && [[ $removal == *install* ]]; then
-  fail "asking to remove an absent package never installs it" "$removal"
+if removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "remove llama.cpp" 2>/dev/null); then
+  fail "asking to remove an absent package matches nothing" "$removal"
 fi
 if partial=$(intent "uninstall nonesuch Studio" 2>/dev/null); then
   fail "a partial name never picks another app to remove" "$partial"
 fi
+printf '#!/bin/bash\nexit 0\n' >"$test_tmp/absent-bin/omarchy-pkg-present"
+for sentence in "uninstall google-chrome" "could you uninstall firefox"; do
+  removal=$(PATH="$test_tmp/absent-bin:$PATH" intent "$sentence") && [[ $removal == *remove* ]] ||
+    fail "a removal request finds the installed app: $sentence" "${removal:-}"
+done
 pass "intent launcher maps sentences onto commands that already exist"
 
 notify_dir="$test_tmp/notifications"
@@ -242,17 +247,19 @@ pass "dataset disk layout points caches at the second drive"
 
 printf '[Service]\nEnvironment="OLLAMA_MODELS=%s"\n' "$test_tmp/data/models/ollama" >"$test_tmp/ollama.conf"
 remove_bin="$test_tmp/remove-bin"
-mkdir -p "$remove_bin"
+mkdir -p "$remove_bin" "$test_tmp/data/models/ollama/blobs"
 printf '#!/bin/bash\n[[ $1 == "systemctl" || $* == *" /var/lib/ollama" ]] || exec "$@"\n' >"$remove_bin/sudo"
 printf '#!/bin/bash\nexit 0\n' >"$remove_bin/omarchy-pkg-drop"
 chmod +x "$remove_bin/"*
 OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" PATH="$remove_bin:$PATH" "$ROOT/bin/omarchy-remove-ai-ollama" >/dev/null
 [[ ! -e $test_tmp/data/models/ollama && ! -e $test_tmp/ollama.conf ]] ||
   fail "removing Ollama removes the moved models and its override"
-mkdir -p "$test_tmp/AI/ollama"
+mkdir -p "$test_tmp/AI/ollama/blobs"
+touch "$test_tmp/AI/ollama/Modelfile"
 printf '[Service]\nEnvironment="OLLAMA_MODELS=%s"\n' "$test_tmp/AI/ollama" >"$test_tmp/ollama.conf"
 OMARCHY_OLLAMA_DROPIN="$test_tmp/ollama.conf" PATH="$remove_bin:$PATH" "$ROOT/bin/omarchy-remove-ai-ollama" >/dev/null
-[[ ! -e $test_tmp/AI/ollama ]] || fail "removing Ollama removes models kept under a custom folder"
+[[ ! -e $test_tmp/AI/ollama/blobs && -e $test_tmp/AI/ollama/Modelfile ]] ||
+  fail "removing Ollama clears a custom store without touching other files"
 pass "removing Ollama follows the moved model store"
 
 [[ $(OMARCHY_ML_GPU_BUSY=1 "$ROOT/bin/omarchy-ml-long-job" once) == inhibit ]] ||

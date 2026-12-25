@@ -18,9 +18,11 @@ dropin="${OMARCHY_OLLAMA_DROPIN:-/etc/systemd/system/ollama.service.d/omarchy-mo
 if [[ -f $dropin ]]; then
   store=$(sed -n 's/^Environment="\{0,1\}OLLAMA_MODELS=\([^"]*\)"\{0,1\}$/\1/p' "$dropin")
   store=${store//%%/%}
-  if [[ $store == /*/ollama ]]; then
+  if [[ $store == /* ]]; then
     if [[ -d $store ]]; then
-      sudo rm -rf -- "$store"
+      # Only Ollama's own folders: a chosen store can also hold Modelfiles or GGUFs.
+      sudo rm -rf -- "$store/blobs" "$store/manifests"
+      sudo rmdir -- "$store" 2>/dev/null || echo "Kept the other files in $store."
     else
       echo "Models in $store were not found. If that drive is unplugged, delete them when it is back."
     fi
