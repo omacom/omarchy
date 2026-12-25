@@ -1,0 +1,59 @@
+#!/bin/bash
+source "$(dirname "$0")/base-test.sh"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const style = fs.readFileSync(path.join(root, 'shell/Commons/Style.qml'), 'utf8')
+const context = { cornerRadius: 0, cornerRoundingPower: 2, gapsOut: 0, reduceMotion: false }
+context.root = context
+vm.createContext(context)
+for (const name of ['applyRoundingOption', 'applyRoundingPowerOption', 'applyRoundingPowerJson', 'applyGapsOutOption', 'applyBatchOptionsJson']) {
+  const fn = style.match(new RegExp(`  function ${name}\\([^]*?\\n  \\}`))
+  if (!fn) fail(`Style.qml provides ${name}`)
+  vm.runInContext(fn[0], context)
+}
+for (const power of [1, 1.5, 2, 4, 10]) {
+  context.applyRoundingPowerJson(JSON.stringify({ float: power }))
+  assertEqual(context.cornerRoundingPower, power, `Style accepts rounding power ${power}`)
+}
+for (const [raw, expected] of [['{"float":0}', 1], ['{"float":0.5}', 1], ['{"float":11}', 10]]) {
+  context.applyRoundingPowerJson(raw)
+  assertEqual(context.cornerRoundingPower, expected, `Style clamps out-of-range power ${raw}`)
+}
+for (const raw of ['', 'bad json', '{}', 'null', '{"float":null}', '{"float":"1"}', '{"int":1}']) {
+  context.applyRoundingPowerJson(raw)
+  assertEqual(context.cornerRoundingPower, 10, `Style preserves previous power for ${JSON.stringify(raw)}`)
+}
+context.applyBatchOptionsJson(
+  JSON.stringify({ option: 'decoration:rounding', int: 8 }) + '\n\n' +
+  JSON.stringify({ option: 'decoration:rounding_power', float: 3.5 }) + '\n\n' +
+  JSON.stringify({ option: 'animations:enabled', bool: false })
+)
+assertEqual(context.cornerRadius, 8, 'batch refresh applies rounding')
+assertEqual(context.cornerRoundingPower, 3.5, 'batch refresh applies rounding_power')
+assertEqual(context.reduceMotion, true, 'batch refresh applies animations:enabled')
+
+const geometry = {}
+vm.runInNewContext(
+  fs.readFileSync(path.join(root, 'shell/Commons/BorderGeometry.js'), 'utf8').replace(/^\.pragma library\n/, ''),
+  geometry
+)
+assertEqual(geometry.surfacePath(100, 50, 10, 1),
+  'M 10 0 L 90 0 L 100 10 L 100 40 L 90 50 L 10 50 L 0 40 L 0 10 L 10 0 Z',
+  'power one produces exact chamfers')
+assertEqual(geometry.surfacePath(100, 50, 10), geometry.surfacePath(100, 50, 10, 2),
+  'default power retains circular arc geometry')
+for (const [radius, power, expected] of [[10, 1, 5], [10, 2, 10], [6, 3, 9], [10, 4, 20]]) {
+  assertEqual(geometry.effectiveRadius(radius, power), expected, `power ${power} matches Hyprland's effective radius`)
+}
+assertEqual(geometry.effectiveRadius(10, 0.5), 5, 'out-of-range power clamps to the compositor minimum')
+for (const power of [1.5, 3, 4, 10]) {
+  const boundary = geometry.borderBoundary(0, 0, 100, 50,
+    { tlrx: 10, tlry: 10, trrx: 10, trry: 10, brrx: 10, brry: 10, blrx: 10, blry: 10 }, power)
+  const points = geometry.cornerPoints(boundary, 0)
+  assert(points.every(p => Math.abs(Math.pow((p.x - 90) / 10, power) + Math.pow((10 - p.y) / 10, power) - 1) < 1e-8),
+    `power ${power} samples match Hyprland's superellipse equation`)
+  assert(points.length < 100, `power ${power} has bounded practical geometry size`)
+}
+JS

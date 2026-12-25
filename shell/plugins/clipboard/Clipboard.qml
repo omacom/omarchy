@@ -641,7 +641,7 @@ Item {
         anchors.leftMargin: card.contentLeftInset
         spacing: root.contentSpacing
 
-        Rectangle {
+        CornerRectangle {
           width: parent.width
           height: root.headerHeight
           radius: root.cornerRadius
@@ -704,7 +704,7 @@ Item {
                   onWheel: function(event) { Util.wheelScroll(resultList, event, root.rowHeight * 3) }
                 }
 
-                delegate: Rectangle {
+                delegate: CornerRectangle {
                   id: row
                   required property int index
                   required property string entryType

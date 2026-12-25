@@ -31,6 +31,7 @@ QtObject {
   id: root
 
   property int cornerRadius: 0
+  property real cornerRoundingPower: 2
   property int gapsOut: 5
 
   // ---------------------------------------------------------- state tokens
@@ -428,6 +429,19 @@ QtObject {
     }
   }
 
+  function applyRoundingPowerOption(json) {
+    if (json && typeof json.float === "number" && isFinite(json.float))
+      cornerRoundingPower = Math.max(1, Math.min(json.float, 10))
+  }
+
+  function applyRoundingPowerJson(raw) {
+    try {
+      applyRoundingPowerOption(JSON.parse(raw || "{}"))
+    } catch (e) {
+      // Keep the previous value when Hyprland is unavailable.
+    }
+  }
+
   function applyGapsOutJson(raw) {
     try {
       applyGapsOutOption(JSON.parse(raw || "{}"))
@@ -444,6 +458,7 @@ QtObject {
       try {
         var json = JSON.parse(chunk)
         if (json.option === "decoration:rounding") applyRoundingOption(json)
+        else if (json.option === "decoration:rounding_power") applyRoundingPowerOption(json)
         else if (json.option === "general:gaps_out") applyGapsOutOption(json)
         else if (json.option === "animations:enabled") root.hyprlandReduceMotion = json.bool === false
       } catch (e) {
@@ -517,7 +532,7 @@ QtObject {
 
   property Process hyprctlProc: Process {
     id: hyprctlProc
-    command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled"]
+    command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption decoration:rounding_power ; getoption general:gaps_out ; getoption animations:enabled"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.applyBatchOptionsJson(text)
