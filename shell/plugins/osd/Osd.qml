@@ -22,9 +22,9 @@ Item {
     return OsdModel.iconFor(name, percent)
   }
 
-  function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, audioSink) {
+  function show(iconName, rawMessage, rawValue, rawMax, rawDuration, audioSink) {
     var port = audioSink ? PulseAudio.ports[audioSink] : PulseAudio.defaultPort
-    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, Commons.I18n.formatNumber, port)
+    var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawDuration, Commons.I18n.formatNumber, port)
     if (Commons.OsdState.sessionLocked) {
       next = OsdModel.lockState(next, Commons.I18n.formatNumber)
       if (!next) return
@@ -35,7 +35,7 @@ Item {
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
+      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
       return true
     } catch (e) {
       return false

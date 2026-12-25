@@ -42,13 +42,15 @@ function iconFor(name, percent, port) {
 
 // fmt(value) writes the percentage in the display language; QML passes
 // I18n.formatNumber, and without it the digits stay as they are.
-function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, fmt, port) {
+function stateForShow(iconName, rawMessage, rawValue, rawMax, rawDuration, fmt, port) {
   var number = typeof fmt === "function" ? fmt : function(v) { return String(v) }
   var maxValue = Math.max(1, parseInt(rawMax || "100", 10))
   var parsedValue = parseInt(rawValue || "0", 10)
   var hasProgress = rawValue !== "" && !isNaN(parsedValue) && rawMessage === ""
   var value = hasProgress ? clamp(parsedValue, 0, maxValue) : 0
-  var percent = hasProgress ? Math.round(value * 100 / maxValue) : -1
+  // Keep values above maxValue on the label so boosted audio sinks still read
+  // e.g. 125% while the bar stays clamped to maxValue.
+  var percent = hasProgress ? Math.max(0, Math.round(parsedValue * 100 / maxValue)) : -1
   var parsedDuration = parseInt(rawDuration || "1200", 10)
 
   return {
@@ -56,7 +58,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
     maxValue: maxValue,
     hasProgress: hasProgress,
     value: value,
-    message: String(rawMessage || (hasProgress ? (rawProgressText || number(percent) + "%") : "")),
+    message: String(rawMessage || (hasProgress ? number(percent) + "%" : "")),
     icon: iconFor(iconName, percent, hasProgress ? port : undefined),
     duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
   }

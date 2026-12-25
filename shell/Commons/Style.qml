@@ -362,6 +362,13 @@ QtObject {
       var v = Number(root.barOverrides["notch-height"])
       return (isFinite(v) && v > 0) ? Math.round(v) : 0
     }
+    // Calibrated notch cutout width in logical px, for panels the platform
+    // describes without one or with a wrong one (see BarModel.notchSpan).
+    // 0 means take the description's. Physical alignment, like notchHeight.
+    readonly property int notchWidth: {
+      var v = Number(root.barOverrides["notch-width"])
+      return (isFinite(v) && v > 0) ? Math.round(v) : 0
+    }
     readonly property int iconSlot:       root.barToken("icon-slot",       27)
     readonly property int iconCanvas:     root.barToken("icon-canvas",     16)
     readonly property int iconFont:       root.barToken("icon-font",       13)
@@ -372,7 +379,11 @@ QtObject {
   // Off with Hyprland's own animations, as `omarchy toggle animations` turns
   // them off for machines that render on the CPU. Every shell animation runs
   // for Style.duration(ms), which is then 0, so nothing is drawn in between.
-  property bool reduceMotion: false
+  // Tests can pin reduceMotionOverride (true/false) so the async startup
+  // hyprctl probe cannot overwrite their setting; null follows Hyprland.
+  property bool hyprlandReduceMotion: false
+  property var reduceMotionOverride: null
+  readonly property bool reduceMotion: typeof reduceMotionOverride === "boolean" ? reduceMotionOverride : hyprlandReduceMotion
 
   function duration(ms) {
     return reduceMotion ? 0 : ms
@@ -434,7 +445,7 @@ QtObject {
         var json = JSON.parse(chunk)
         if (json.option === "decoration:rounding") applyRoundingOption(json)
         else if (json.option === "general:gaps_out") applyGapsOutOption(json)
-        else if (json.option === "animations:enabled") root.reduceMotion = json.bool === false
+        else if (json.option === "animations:enabled") root.hyprlandReduceMotion = json.bool === false
       } catch (e) {
         // hyprctl missing / Hyprland not running — leave the previous value.
       }
@@ -468,7 +479,7 @@ QtObject {
       } else if (section === "bar") {
         if (key === "scale-with-font") {
           nextBarScaleWithFont = boolToken(raw, nextBarScaleWithFont)
-        } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height"
+        } else if (key === "size-horizontal" || key === "size-vertical" || key === "notch-height" || key === "notch-width"
           || key === "icon-slot" || key === "icon-canvas" || key === "icon-font"
           || key === "icon-size" || key === "status-slot") {
           var b = parseInt(raw, 10)
