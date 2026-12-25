@@ -362,13 +362,17 @@ run_reboot_to() {
     "$ROOT/bin/omarchy-system-reboot-to" "$@"
 }
 
-# Single-OS UEFI: only BootCurrent + generic hardware entries -> hidden.
+# Single-OS UEFI: only BootCurrent + generic hardware entries (EFI/UEFI:) -> hidden.
 write_efivars \
   "cur:0005" \
-  "order:0005,0000,2001" \
+  "order:0005,0000,2001,2002,2003,2004,2005" \
   "entry:0005:1:Omarchy Boot" \
   "entry:0000:1:EFI Hard Drive (NVMe)" \
-  "entry:2001:1:EFI USB Device"
+  "entry:2001:1:EFI USB Device" \
+  "entry:2002:1:UEFI: PXE IPv4 Intel(R) Ethernet" \
+  "entry:2003:1:UEFI: USB, Partition 1" \
+  "entry:2004:1:UEFI: Built-in EFI Shell" \
+  "entry:2005:1:UEFI: Hard Drive"
 if run_reboot_to has-targets; then
   fail "single-OS UEFI reports no alternate reboot targets"
 fi
@@ -398,6 +402,20 @@ if MOCK_SUDO_FAIL=true run_reboot_to 0001; then
   fail "cancelled polkit prompt propagates failure"
 fi
 ! grep -q '^omarchy-system reboot$' "$rt_log" || fail "failed BootNext never reboots the machine"
+
+# Exact BootNum and exact label beat earlier partial label matches in BootOrder.
+write_efivars \
+  "cur:0005" \
+  "order:0005,0002,0001" \
+  "entry:0005:1:Omarchy Boot" \
+  "entry:0002:1:Windows Boot Manager (old 0001 drive)" \
+  "entry:0001:1:Windows Boot Manager"
+: >"$rt_log"
+run_reboot_to 0001 || fail "exact BootNum match succeeds"
+grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exact BootNum beats earlier label containing 0001" "$(<"$rt_log")"
+: >"$rt_log"
+run_reboot_to "Windows Boot Manager" || fail "exact label match succeeds"
+grep -q 'omarchy-sudo-prompt .* --quiet --bootnext 0001' "$rt_log" || fail "exact label beats earlier partial label match" "$(<"$rt_log")"
 
 # Apple Silicon backend: gated on asahi-bless and runs asahi-bless --next.
 if MOCK_APPLE_SILICON=true MOCK_HAS_ASAHI_BLESS=false run_reboot_to has-targets; then
