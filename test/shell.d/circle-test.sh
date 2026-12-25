@@ -448,6 +448,12 @@ grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_rekeyed circle:fence
 fenced_again=$(new_key fenced_again)
 roster "$(member gated "$host_key_b" 102 "{\"ssh_pubkey\": \"$fenced_again\", \"named_at\": 9999999999}")" | merge >/dev/null
 grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_again circle:gated" "$real_ak" || fail "a new name and key at once keep the options" "$(<"$real_ak")"
+other_key=$(new_key other_gated) other_host=$(new_key other_gated_host)
+roster "$(member gated "$other_host" 5 "{\"ssh_pubkey\": \"$other_key\"}")" | jq --arg hk "$host_key_b" '.removed[$hk] = 150' | merge >/dev/null
+grep -qxF "$other_key circle:gated" "$real_ak" || fail "another machine that gets the name doesn't get the options" "$(<"$real_ak")"
+removal "$other_host" 160 | merge >/dev/null
+edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
+roster "$(member gated "$host_key_b" 102 "{\"ssh_pubkey\": \"$fenced_again\", \"named_at\": 9999999999}")" | merge >/dev/null
 sed -i 's|^\(.*\) circle:gated$|\1\tcircle:gated  |' "$real_ak"
 removal "$host_key_b" 200 | merge >/dev/null
 ! grep -q circle:gated "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"

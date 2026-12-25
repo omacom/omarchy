@@ -798,7 +798,7 @@ circle_sync_authorized_keys() {
   wanted=$(jq -r --argjson before "${CIRCLE_BEFORE:-null}" '
     (($before.peers // {}) | with_entries({key: (.value.host_key // ""), value: .key})) as $had |
     .peers | to_entries[] | select((.value.ssh_pubkey // "") != "") |
-    "circle:\(.key)\t\(.value.ssh_pubkey)\tcircle:\($had[.value.host_key // ""] // .key)"
+    "circle:\(.key)\t\(.value.ssh_pubkey)\tcircle:\(if $before then $had[.value.host_key // ""] // "" else .key end)"
   ' "$CIRCLE_CONFIG") || return 1
   # Rewriting what can't be read would drop the options.
   have=$(circle_authorized_entries) || return 1
