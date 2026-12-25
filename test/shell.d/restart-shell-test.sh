@@ -8,9 +8,11 @@ test_tmp=$(mktemp -d)
 restart_pid_one=""
 restart_pid_two=""
 restart_pid_three=""
+old_launcher=""
 
 cleanup() {
-  [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
+  [[ -n $old_launcher ]] && kill "$old_launcher" 2>/dev/null || true
+  [[ -n $restart_pid_one ]] && kill -KILL "$restart_pid_one" 2>/dev/null || true
   [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
   [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
   rm -rf "$test_tmp"
@@ -125,6 +127,12 @@ case " $* " in
     mv "$OMARCHY_TEST_QS_STATE.next" "$OMARCHY_TEST_QS_STATE"
     ;;
   *' -n -p '*)
+    if [[ -n ${OMARCHY_TEST_UNLISTED_PID_FILE:-} ]]; then
+      printf '%s\n' "$$" >"$OMARCHY_TEST_UNLISTED_PID_FILE"
+      trap '' TERM
+      # Bash blocks opening the FIFO with the same argv as the shell.
+      exec -a quickshell /bin/bash "$@"
+    fi
     printf '%s\n' "${OMARCHY_TEST_TRANSIENT_ENV-unset}" >"$OMARCHY_TEST_QS_ENV_LOG"
     printf '303\n' >"$OMARCHY_TEST_QS_STATE"
     [[ ! -f $strays ]] || cp "$strays" "$strays.at-launch"
@@ -206,6 +214,15 @@ else
   fi
 fi
 SH
+
+cat >"$restart_bin/pgrep" <<'SH'
+#!/bin/bash
+
+# Keep discovery confined to the fixture, including on a live test desktop.
+[[ $* == "-u $UID -x quickshell" && -n ${OMARCHY_TEST_UNLISTED_PID:-} ]] &&
+  printf '%s\n' "$OMARCHY_TEST_UNLISTED_PID"
+SH
+chmod +x "$restart_bin/pgrep"
 
 chmod +x "$restart_bin/qs" "$restart_bin/quickshell" "$restart_bin/hyprctl" "$restart_bin/systemd-cat" "$restart_bin/systemctl" "$restart_bin/busctl"
 
@@ -554,3 +571,45 @@ restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with missing runtime dir still brings up a fresh shell"
 [[ ! -s $cover_log ]] || fail "restart skips the cover when XDG_RUNTIME_DIR cannot be resolved" "$(cat "$cover_log")"
 pass "restart skips the cover when XDG_RUNTIME_DIR does not exist"
+
+# An unregistered shell can ignore TERM. Its real launcher must stand down
+# before the forced exit, or it will bring the old shell back.
+hidden_root="$test_tmp/unregistered worktree"
+mkdir -p "$hidden_root/bin"
+mkfifo "$hidden_root/shell"
+ln -s "$ROOT/bin/omarchy-launch-shell" "$hidden_root/bin/omarchy-launch-shell"
+: >"$restart_state"
+: >"$restart_log"
+: >"$dispatch_log"
+PATH="$restart_bin:$PATH" OMARCHY_PATH="$hidden_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_UNLISTED_PID_FILE="$test_tmp/unlisted.pid" \
+  "$hidden_root/bin/omarchy-launch-shell" &
+old_launcher=$!
+
+deadline=$((SECONDS + 5))
+until [[ -s $test_tmp/unlisted.pid ]]; do
+  (( SECONDS < deadline )) || fail "the unregistered fixture starts"
+  sleep 0.05
+done
+read -r restart_pid_one <"$test_tmp/unlisted.pid"
+while [[ $(tr '\0' ' ' <"/proc/$restart_pid_one/cmdline") != "quickshell -n -p $hidden_root/shell " ]]; do
+  (( SECONDS < deadline )) || fail "the fixture has the launcher's Quickshell arguments"
+  sleep 0.05
+done
+: >"$restart_log"
+
+restart_with_test_display "$runtime_dir" 20 "OMARCHY_TEST_UNLISTED_PID=$restart_pid_one" ||
+  fail "restart succeeds past a TERM-resistant shell missing from the registry"
+if kill -0 "$restart_pid_one" 2>/dev/null; then
+  fail "restart stops the unregistered shell before launching its replacement"
+fi
+restart_pid_one=""
+if kill -0 "$old_launcher" 2>/dev/null; then
+  fail "restart stops the unregistered shell's launcher"
+fi
+wait "$old_launcher"
+old_launcher=""
+[[ $(grep -c '^-n -p ' "$restart_log") == 1 && $(<"$restart_state") == 303 ]] ||
+  fail "restart starts exactly one replacement from the session checkout"
+pass "restart stops a TERM-resistant unregistered shell and its supervising launcher"
