@@ -1,0 +1,28 @@
+command_line:
+  - sensor:
+      name: PowerEdge T410 Health
+      unique_id: poweredge_t410_health
+      command: "python /config/t410-health-data.py"
+      scan_interval: 60
+      value_template: "{{ value_json.status }}"
+      json_attributes:
+        - healthy_disks
+        - ambient_c
+        - max_disk_c
+        - ce_count
+        - ue_count
+        - disk_0
+        - disk_1
+        - disk_2
+        - disk_3
+        - disk_4
+        - disk_5
+
+lovelace:
+  dashboards:
+    server-health:
+      mode: yaml
+      title: Server Health
+      icon: mdi:server
+      show_in_sidebar: true
+      filename: server-health.yaml

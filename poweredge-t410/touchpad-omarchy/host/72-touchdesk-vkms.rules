@@ -1,0 +1,2 @@
+SUBSYSTEM=="drm", KERNELS=="*vkms*", ENV{ID_SEAT}="seat-touchdesk", TAG+="seat"
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{DEVTYPE}=="drm_minor", KERNELS=="*vkms*", GROUP="touchdesk", MODE="0660", SYMLINK+="dri/touchdesk-vkms", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/dev/dri/touchdesk-vkms"

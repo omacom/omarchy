@@ -1,0 +1,68 @@
+--- a/LockView.qml
++++ b/LockView.qml
+@@ -52,6 +52,15 @@
+   signal clearFailureRequested()
+   signal wakeRequested()
+ 
++  // Fading the prompt keeps the stock password field focused for the first key.
++  onWakeRequested: promptTimer.restart()
++  onFailureMessageChanged: if (failureMessage.length > 0) promptTimer.restart()
++
++  Timer {
++    id: promptTimer
++    interval: 10000
++  }
++
+   function forcePasswordFocus() {
+     passwordInput.forceActiveFocus()
+   }
+@@ -149,6 +158,15 @@
+       contrast: -0.08
+     }
+ 
++    Loader {
++      id: statusWall
++      anchors.fill: parent
++      active: root.loadBackground
++      source: Qt.resolvedUrl("StatusWall.qml")
++      enabled: false
++      focus: false
++    }
++
+     MouseArea {
+       anchors.fill: parent
+       hoverEnabled: true
+@@ -158,6 +176,7 @@
+ 
+     BorderSurface {
+       id: inputField
++      opacity: statusWall.status !== Loader.Ready || promptTimer.running || root.authenticatingPassword ? 1 : 0
+       width: root.fieldWidth
+       height: root.fieldHeight
+       anchors.centerIn: parent
+@@ -280,6 +299,7 @@
+     // explanation and the icon only reinforces it.
+     Text {
+       objectName: "fingerprintUnavailableNotice"
++      opacity: inputField.opacity
+       textFormat: Text.PlainText
+       anchors.top: inputField.bottom
+       anchors.topMargin: 18
+--- a/Service.qml
++++ b/Service.qml
+@@ -848,7 +848,7 @@
+ 
+   Process {
+     id: blankProcess
+-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
++    command: ["bash", "-c", "omarchy-brightness-keyboard off"]
+   }
+ 
+   Timer {
+@@ -997,5 +997,6 @@
+     function status(): string {
+       return JSON.stringify({
++        lcarsRevision: "LCARS_BUILD_REVISION",
+         locked: root.currentlyLocked(),
+         requested: root.lockRequested,
+         pending: root.pendingSessionLock,

@@ -1,0 +1,58 @@
+views:
+  - title: PowerEdge T410
+    path: overview
+    cards:
+      - type: entities
+        title: Server status
+        entities:
+          - entity: sensor.poweredge_t410_health
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: healthy_disks
+            name: Disks reporting OK
+            suffix: "/ 6"
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: ambient_c
+            name: Chassis ambient
+            suffix: "°C"
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: max_disk_c
+            name: Warmest disk
+            suffix: "°C"
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: ce_count
+            name: Corrected ECC errors since boot
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: ue_count
+            name: Uncorrected ECC errors since boot
+      - type: entities
+        title: Physical disks
+        entities:
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_0
+            name: PERC disk 0
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_1
+            name: PERC disk 1
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_2
+            name: PERC disk 2
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_3
+            name: PERC disk 3
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_4
+            name: PERC disk 4
+          - type: attribute
+            entity: sensor.poweredge_t410_health
+            attribute: disk_5
+            name: PERC disk 5

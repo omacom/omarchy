@@ -26,6 +26,7 @@ Three documentation trees, split by genre and audience:
 
 # Style
 
+- For T410 READMEs and homelab notes, write like the person running the machine. Lead with what happened, give the numbers or commands, and cut any sentence that just repeats the table.
 - In markdown documents (`plans/`, `docs/`, `manual/`), write full lines — no hard wrapping at 80 columns; break only at structural boundaries like headings and list items
 - Two spaces for indentation, no tabs
 - Use bash 5 conditionals: use `[[ ]]` for string/file tests and `(( ))` for numeric tests

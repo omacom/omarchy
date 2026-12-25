@@ -1,0 +1,5 @@
+model,benchmark,correct,evaluated,percent,wall_s
+qwen2.5-0.5b,winogrande,718,1267,56.6693,287.58
+lfm2.5-1.2b,winogrande,765,1267,60.3788,761.14
+qwen2.5-0.5b,hellaswag,204,400,51.0000,525.54
+lfm2.5-1.2b,hellaswag,242,400,60.5000,1547.99

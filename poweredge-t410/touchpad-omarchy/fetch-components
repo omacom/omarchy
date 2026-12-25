@@ -1,0 +1,51 @@
+#!/bin/bash
+# Run as an ordinary user. Build into the supplied directory.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+mkdir -p "$1"
+cd "$1"
+out=$PWD
+cache=${TOUCHPAD_CACHE:-$out/downloads}
+mkdir -p "$cache" lib
+download() {
+  local url=$1 name=$2 hash=$3
+  if [[ ! -f $cache/$name ]]; then
+    local partial
+    partial=$(mktemp "$cache/.download.XXXXXX")
+    curl --fail --location --retry 2 -o "$partial" "$url"
+    printf '%s  %s\n' "$hash" "$partial" | sha256sum -c -
+    mv "$partial" "$cache/$name"
+  fi
+  printf '%s  %s\n' "$hash" "$cache/$name" | sha256sum -c -
+}
+
+sender=od-sender-x86_64-unknown-linux-gnu
+download "https://github.com/peetzweg/opendisplay/releases/download/v1.33.0/$sender.tar.gz" sender.tar.gz 9d297854701e3a59051f4582b4d9bde82377399eda9b4856f46dee2b6f5a9215
+tar -xzf "$cache/sender.tar.gz" "$sender/od-sender" "$sender/LICENSE" "$sender/THIRD-PARTY-LICENSES.txt"
+cp "$sender/od-sender" od-sender
+
+download https://github.com/user-attachments/files/34879096/OpenDisplay-webOS-0.1.4-install.zip install.zip 93036f4c6fd00d96084996ffb863c56b29c4b0edd2b155f9c5b1badd6f8b0199
+ipk=com.codex.touchpad.opendisplay_0.1.4_armv7.ipk
+unzip -p "$cache/install.zip" "OpenDisplay-webOS-0.1.4/webos-app/dist/$ipk" > "$ipk"
+printf '%s  %s\n' b1711f5952ce9949c1ab9740f2915f055b0ba17044ff7637cf2ea0143a03d296 "$ipk" | sha256sum -c -
+
+revision=a7a1d7fd0af0a0bb0bb5e193eb849078ad9095a6
+download "https://codeload.github.com/jjsullivan5196/wvkbd/tar.gz/$revision" keyboard.tar.gz 073446fb869860c9dac8e0ec52c82ed251ecacf2a283dbce3a36ba7f582d5c13
+tar -xf "$cache/keyboard.tar.gz"
+make -C "wvkbd-$revision" -j2 LAYOUT=deskintl wvkbd-deskintl
+cp "wvkbd-$revision/wvkbd-deskintl" .
+"$here/stage-notices" base notices "$cache/install.zip" "$sender" "wvkbd-$revision"
+tar -cf tablet-notices.tar -C notices receiver musl openssl stunnel
+
+alpine=https://dl-cdn.alpinelinux.org/alpine/v3.22
+component() {
+  local repo=$1 pkg=$2 hash=$3 member=$4
+  download "$alpine/$repo/armv7/$pkg.apk" "$pkg.apk" "$hash"
+  tar -xzOf "$cache/$pkg.apk" "$member" > "lib/${member##*/}"
+}
+component main musl-1.2.5-r13 f6f874092f120ea418d72abf554ac114c4aa34618ae5be84dc7cb3e48e614422 lib/ld-musl-armhf.so.1
+component main libssl3-3.5.10-r0 c21636b9071181a3a0ec0146e622c300e8bf09ec37c980a27e23f802e246bfb3 usr/lib/libssl.so.3
+component main libcrypto3-3.5.10-r0 c8b87c3fff460c099d3773db21c9876a581716d4ead350b9dd712b6290b6bcc0 usr/lib/libcrypto.so.3
+component community stunnel-5.75-r0 db8aa9b7aa62d2cc69e0e1976f183b7fd978aaa2671f0f122cfd49885fb9d7fe usr/bin/stunnel
+chmod 755 lib/ld-musl-armhf.so.1 lib/stunnel
+tar -cf tablet-libs.tar -C lib .

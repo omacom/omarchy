@@ -1,0 +1,31 @@
+{
+  "initial_cached_bytes": 0,
+  "ready_s": 65.57984789801412,
+  "requests": [
+    {
+      "first_output_s": 142.60883035400184,
+      "first_answer_s": 142.60883035400184,
+      "last_answer_s": 151.55465128200012,
+      "end_s": 156.0419958200073,
+      "answer": "323",
+      "finish": "stop",
+      "prompt_tokens": 39,
+      "completion_tokens": 4,
+      "peak_rss_kib": 10741404,
+      "swap_kib": 0
+    },
+    {
+      "first_output_s": 5.447092060989235,
+      "first_answer_s": 5.447092060989235,
+      "last_answer_s": 5.997410548996413,
+      "end_s": 6.266840726981172,
+      "answer": "323",
+      "finish": "stop",
+      "prompt_tokens": 39,
+      "completion_tokens": 4,
+      "peak_rss_kib": 10741420,
+      "swap_kib": 0
+    }
+  ],
+  "final_cached_bytes": 10581266432
+}

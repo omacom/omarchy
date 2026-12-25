@@ -1,0 +1,6 @@
+422da5a8f3a09cb5d2fa6465b3542ed681d8bf5e8c3cf930bdeb9cb80c6734d2  ggml-1.0.0-1-x86_64.pkg.tar.zst
+7503fde8fd5867f9422018fe138d81d1e9e77d133a249d5098e317e5396c6ed3  llama-cpp-1.0.0-1-x86_64.pkg.tar.zst
+5a3e55e478d84d87206309d9ef1da860a383495b9eccc627b991b63d6fe916fa  pure-q4_0.gguf
+bb741ebb106d543e9de114b843a3d3d73d51c74b5801e69da2abde821a0cb3e1  LFM2.5-1.2B-Instruct-QAD-Q4_0.gguf
+d572539320eb2050e858ca34b495bbe2103e3b3f1391a9c3bcdf215b0bb93bd1  hellaswag_val_full.txt
+6726173ef65ffdc4abb0d28b755375d288ffb3eb41633bd833288c411c8ebf7c  winogrande-debiased-eval.csv

@@ -1,0 +1,30 @@
+[Unit]
+Description=Dedicated Omarchy desktop for a paired HP TouchPad
+Requires=dev-dri-touchdesk\x2dvkms.device
+After=dev-dri-touchdesk\x2dvkms.device
+
+[Service]
+WorkingDirectory=/var/lib/touchdesk
+ExecStart=/usr/local/lib/touchpad-omarchy/desktop-session
+EnvironmentFile=/etc/touchpad-omarchy/host.env
+Environment=SEATD_VTBOUND=0 LIBSEAT_BACKEND=seatd AQ_DRM_DEVICES=/dev/dri/touchdesk-vkms
+Environment=LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland
+Environment=HOME=/var/lib/touchdesk USER=touchdesk LOGNAME=touchdesk XDG_RUNTIME_DIR=/run/touchpad-omarchy/wl
+RuntimeDirectory=touchpad-omarchy
+TemporaryFileSystem=/run
+BindPaths=/run/touchpad-omarchy
+BindReadOnlyPaths=-/run/systemd/resolve
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/touchdesk
+DevicePolicy=closed
+DeviceAllow=/dev/dri/touchdesk-vkms rw
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=8
+
+[Install]
+WantedBy=multi-user.target

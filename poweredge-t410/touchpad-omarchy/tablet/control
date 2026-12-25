@@ -1,0 +1,90 @@
+#!/usr/palm/nodejs/node
+// webOS 3.x ships Node 0.4 and a public PalmBus binding. This process runs as nobody.
+var fs = require("fs");
+var command = null;
+var complete = false;
+var pending = "";
+var replied = false;
+var apps = {
+    "launch-desktop": "com.codex.touchpad.opendisplay",
+    "launch-house": "org.touchpadomarchy.houseremote"
+};
+
+// An existing household installation can keep its own paired House Remote card.
+try {
+    var installed = "/media/cryptofs/apps/usr/palm/applications/local.t410.houseremote/appinfo.json";
+    if (fs.statSync(installed).isFile()) apps["launch-house"] = "local.t410.houseremote";
+} catch (ignored) {}
+
+function reply(result) {
+    if (replied) return;
+    replied = true;
+    result.command = command;
+    var bytes = new Buffer(JSON.stringify(result) + "\n", "utf8");
+    fs.writeSync(1, bytes, 0, bytes.length, null);
+    process.exit(result.ok ? 0 : 1);
+}
+
+function status() {
+    var seconds = parseFloat(fs.readFileSync("/proc/uptime", "utf8"));
+    if (!isFinite(seconds)) throw new Error("uptime unavailable");
+    var receiver = false, decoder = false;
+    fs.readdirSync("/proc").forEach(function(pid) {
+        if (!/^[0-9]+$/.test(pid)) return;
+        try {
+            // Linux limits comm to 15 bytes. Confirm each candidate by argv[0].
+            var dir = "/proc/" + pid + "/";
+            var name = fs.readFileSync(dir + "comm", "utf8").trim();
+            if (name !== "opendisplay-web" && name !== "opendisplay-app") return;
+            var path = fs.readFileSync(dir + "cmdline", "binary").split("\0")[0];
+            var exe = path.slice(path.lastIndexOf("/") + 1);
+            if (exe === "opendisplay-webos") receiver = true;
+            if (exe === "opendisplay-appsrc") decoder = true;
+        } catch (ignored) {} // Processes may exit between directory and file reads.
+    });
+    reply({ok:true, uptimeSeconds:Math.floor(seconds), receiverRunning:receiver,
+           decoderRunning:decoder});
+}
+
+function run(line) {
+    if (line !== "status" && !Object.prototype.hasOwnProperty.call(apps, line)) {
+        return reply({ok:false, error:"unknown_command"});
+    }
+    command = line;
+    try {
+        if (command === "status") return status();
+        var bus = require("/usr/palm/nodejs/palmbus.node");
+        var handle = new bus.Handle("", true);
+        var call = handle.call("palm://com.palm.applicationManager/launch",
+                               JSON.stringify({id:apps[command]}));
+        call.addListener("response", function(message) {
+            try {
+                var data = JSON.parse(message.payload());
+                if (data.returnValue !== true || !data.processId) {
+                    return reply({ok:false, error:"launch_rejected"});
+                }
+                reply({ok:true, app:apps[command]});
+            } catch (ignored) {
+                reply({ok:false, error:"manager_reply_invalid"});
+            }
+        });
+    } catch (ignored) {
+        reply({ok:false, error:"operation_unavailable"});
+    }
+}
+
+setTimeout(function(){reply({ok:false, error:"timeout"});}, 5000);
+process.stdin.on("data", function(data) {
+    if (complete) return;
+    if (pending.length + data.length > 24) return reply({ok:false, error:"invalid_frame"});
+    pending += data.toString("binary");
+    var newline = pending.indexOf("\n");
+    if (newline < 0) return;
+    if (newline !== pending.length - 1) return reply({ok:false, error:"invalid_frame"});
+    complete = true;
+    run(pending.slice(0, newline));
+});
+process.stdin.on("end", function(){
+    if (!complete) reply({ok:false, error:"incomplete_frame"});
+});
+process.stdin.resume();

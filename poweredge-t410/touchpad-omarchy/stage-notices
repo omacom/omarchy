@@ -1,0 +1,20 @@
+#!/bin/bash
+# Stage notices only; no network, root privileges or tablet required.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+case ${1:-} in
+  base)
+    [[ $# == 5 ]] || exit 2
+    out=$2; receiver=$3; sender=$4; keyboard=$5
+    mkdir -p "$out"/{od-sender,receiver,wvkbd}
+    cp "$sender"/{LICENSE,THIRD-PARTY-LICENSES.txt} "$out/od-sender/"
+    cp "$keyboard"/{COPYING,COPYING_WESTON,LICENSE} "$out/wvkbd/"
+    for name in LICENSE NOTICE; do
+      unzip -p "$receiver" "OpenDisplay-webOS-0.1.4/$name" > "$out/receiver/$name"
+      test -s "$out/receiver/$name"
+    done
+    cp -R "$here/notices/"{musl,openssl,stunnel} "$out/"
+    ;;
+  tailnet) [[ $# == 2 ]] || exit 2; mkdir -p "$2"; cp -R "$here/notices/tailscale" "$2/" ;;
+  *) exit 2 ;;
+esac

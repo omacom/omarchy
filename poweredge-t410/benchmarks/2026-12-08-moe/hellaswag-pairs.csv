@@ -1,0 +1,4 @@
+model_a,model_b,only_a_correct,only_b_correct,both_correct,both_wrong
+LFM2.5-8B-A1B-Q4_K_M,LFM2.5-24B-A2B-Q4_K_M,7,16,48,29
+LFM2.5-8B-A1B-Q4_K_M,MiniCPM5-15B-A2.5B-Q4_K_M,3,20,52,25
+LFM2.5-24B-A2B-Q4_K_M,MiniCPM5-15B-A2.5B-Q4_K_M,8,16,56,20

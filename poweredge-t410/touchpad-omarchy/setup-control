@@ -1,0 +1,70 @@
+#!/bin/bash
+# Add an operator credential separate from the shared desktop account.
+set -euo pipefail
+umask 077
+project=$(cd -- "$(dirname -- "$0")" && pwd)
+novacom=${NOVACOM:-novacom}
+listing=$("$novacom" -l)
+[[ $(awk 'NF {n++} END {print n+0}' <<<"$listing") == 1 && $listing == *" usb topaz-linux"* ]] ||
+  { echo "Connect the paired, running Wi-Fi TouchPad by USB." >&2; exit 1; }
+device=("$novacom" -d "$(awk 'NF {print $2}' <<<"$listing")")
+sudo install -d -o root -g root -m 755 /run/touchpad-omarchy-install
+sudo touch /run/touchpad-omarchy-install/lock
+sudo chmod 644 /run/touchpad-omarchy-install/lock
+exec 9</run/touchpad-omarchy-install/lock
+flock -n 9 || { echo "Another setup is using this host." >&2; exit 1; }
+conf=/etc/touchpad-omarchy
+source "$project/tablet/setup-common.bash"
+require_receiver_pin "$conf/touchpad-receiver.pem"
+sudo sh -eu <<'SH'
+cd /etc/touchpad-omarchy
+umask 077
+if [ ! -e admin-sender.key ] && [ ! -e admin-sender.pem ]; then
+  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 1825 \
+    -subj /CN=touchpad-operator -addext subjectAltName=DNS:touchpad-operator \
+    -addext 'keyUsage=critical,digitalSignature,keyEncipherment' -addext extendedKeyUsage=clientAuth \
+    -keyout admin-sender.key.new -out admin-sender.pem.new
+  mv admin-sender.key.new admin-sender.key
+fi
+if [ ! -e admin-sender.pem ] && [ -s admin-sender.pem.new ]; then mv admin-sender.pem.new admin-sender.pem; fi
+key_mod=$(openssl rsa -in admin-sender.key -modulus -noout)
+cert_mod=$(openssl x509 -in admin-sender.pem -modulus -noout)
+[ "$key_mod" = "$cert_mod" ]
+chmod 600 admin-sender.key
+chmod 644 admin-sender.pem
+SH
+stage=/var/local/touchdesk/.install
+device_apply <<'SH'
+umask 077; mkdir -p /var/local/touchdesk/.install
+SH
+"${device[@]}" put "file://$stage/operator.pem" < "$conf/admin-sender.pem"
+"${device[@]}" put "file://$stage/control" < "$project/tablet/control"
+"${device[@]}" put "file://$stage/control.conf" < "$project/tablet/control-stunnel.conf"
+"${device[@]}" put "file://$stage/tailnet-job" < "$project/tablet/touchpad-tailnet.conf"
+"${device[@]}" put "file://$stage/control-job" < "$project/tablet/touchpad-control.conf"
+device_apply <<'SH'
+set -e
+cd /var/local/touchdesk
+if [ -f admin-sender.pem ]; then cmp admin-sender.pem .install/operator.pem; fi
+if job_running touchpad-control; then stop touchpad-control; fi
+cp .install/operator.pem admin-sender.pem
+mkdir -p /var/local/touchdesk-control
+chmod 755 /var/local/touchdesk-control
+cp .install/control /var/local/touchdesk-control/control.new
+chmod 644 /var/local/touchdesk-control/control.new
+mv /var/local/touchdesk-control/control.new /var/local/touchdesk-control/control
+cp .install/control.conf control.conf
+cp .install/control-job /var/palm/event.d/.touchpad-control-new
+mv /var/palm/event.d/.touchpad-control-new /var/palm/event.d/touchpad-control
+sleep 1
+start touchpad-control
+if [ -f /var/palm/event.d/touchpad-tailnet ] && ! cmp -s .install/tailnet-job /var/palm/event.d/touchpad-tailnet; then
+  running=0
+  if job_running touchpad-tailnet; then running=1; stop touchpad-tailnet; fi
+  cp .install/tailnet-job /var/palm/event.d/.touchpad-tailnet-new
+  mv /var/palm/event.d/.touchpad-tailnet-new /var/palm/event.d/touchpad-tailnet
+  if [ "$running" = 1 ]; then sleep 1; start touchpad-tailnet; job_running touchpad-tailnet; fi
+fi
+job_running touchpad-control
+SH
+sudo install -m 0755 "$project/host/tabletctl" /usr/local/bin/touchpad-omarchy-ctl

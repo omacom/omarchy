@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Add a post-sample export to an existing PowerEdge health service.
+set -euo pipefail
+if (( $# != 1 || EUID == 0 )); then
+  echo 'Run as the desktop account: ./install /path/to/t410-health.json' >&2
+  exit 2
+fi
+base=$(cd -- "$(dirname -- "$0")" && pwd)
+health=$(realpath -- "$1")
+# Match report.py's restricted reader, not the login shell's extra groups.
+if [[ ! -f $health ]] || ! sudo /usr/bin/setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups -- /usr/bin/test -r "$health"; then
+  echo "The desktop account needs read access to the health JSON without supplementary groups." >&2
+  exit 1
+fi
+systemctl cat t410-home-health.service >/dev/null
+getent group touchdesk >/dev/null
+command -v setfacl >/dev/null
+config=/etc/lcars-t410.json
+dir=/var/lib/touchpad-telemetry
+hook_dir=/etc/systemd/system/t410-home-health.service.d
+if ! sudo test -f "$config" && { sudo test -e "$dir/summary.json" || sudo test -e /usr/local/libexec/touchpad-report; }; then
+  echo 'This host already has a summary collector. Keep the existing owner of summary.json.' >&2
+  exit 1
+fi
+tmp=$(mktemp)
+trap 'rm -f -- "$tmp"' EXIT
+python3 -I - "$(id -un)" "$health" > "$tmp" <<'PY'
+import json, sys
+print(json.dumps({"desktop": sys.argv[1], "health": sys.argv[2]}))
+PY
+if ! sudo test -d "$dir"; then
+  sudo install -d -m 0750 -o root -g touchdesk "$dir"
+fi
+if sudo test -L "$dir" || [[ $(sudo stat -c '%u' "$dir") != 0 ]] || [[ -n $(sudo find "$dir" -maxdepth 0 -perm /022 -print) ]]; then
+  echo 'The telemetry directory must be root-owned and writable only by root.' >&2
+  exit 1
+fi
+sudo setfacl -m "u:$(id -u):--x,g:touchdesk:--x" -- "$dir"
+sudo install -m 0600 "$tmp" "$config"
+sudo install -Dm 0755 "$base/report.py" /usr/local/libexec/lcars-t410-report
+sudo install -Dm 0644 "$base/lcars-t410.conf" "$hook_dir/lcars-t410.conf"
+sudo systemctl daemon-reload
+sudo /usr/local/libexec/lcars-t410-report

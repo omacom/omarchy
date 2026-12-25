@@ -1,0 +1,1 @@
+{"first_output_s": 4.053362889011623, "first_answer_s": null, "last_answer_s": null, "end_s": 74.61664122302318, "answer": "", "finish": "length", "prompt_tokens": 57, "completion_tokens": 512, "item": 82, "turn": 1, "workers": 24, "model": "LFM2.5-24B-A2B-Q4_K_M.gguf", "thinking_off": false, "peak_rss_kib": 14373320, "swap_kib": 0}

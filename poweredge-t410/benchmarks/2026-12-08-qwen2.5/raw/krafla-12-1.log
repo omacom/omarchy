@@ -1,0 +1,28 @@
+krafla 0.10.1, ISA: sse41  (matvec_q8 -> ml_k_matvec_q8_sse41, matvec_q4 -> ml_k_matvec_q4_sse41, quantize_q8 -> ml_k_quantize_q8_sse2)
+op                 shape      ns/iter     GB/s     GOPS
+matvec_q8      768x768          73786     8.99    15.99
+matvec_q8_pk   768x768          66123    10.04    17.84
+matmul_q8_pk   768x768        6261831     0.11    24.11
+matvec_q8     4096x4096       2336068     8.08    14.36
+matvec_q8_pk  4096x4096       1963469     9.61    17.09
+matmul_q8_pk  4096x4096     181931462     0.10    23.61
+matvec_q4      768x768          83657     4.41    14.10
+matvec_q4_pk   768x768          50901     7.24    23.18
+matmul_q4_pk   768x768        4580590     0.08    32.96
+matvec_q4     4096x4096       2910694     3.60    11.53
+matvec_q4_pk  4096x4096       1444571     7.26    23.23
+matmul_q4_pk  4096x4096     129003535     0.08    33.29
+matvec_q8     4864x896         556229     8.81    15.67
+matvec_q8_pk  4864x896         492687     9.95    17.69
+matmul_q8_pk  4864x896       46289817     0.11    24.10
+matvec_q8      896x4864        498458     9.84    17.49
+matvec_q8_pk   896x4864        484677    10.12    17.98
+matmul_q8_pk   896x4864      45921210     0.11    24.30
+matvec_q4     4864x896         624012     4.37    13.97
+matvec_q4_pk  4864x896         376094     7.24    23.18
+matmul_q4_pk  4864x896       33837035     0.08    32.97
+matvec_q4      896x4864        633934     4.30    13.75
+matvec_q4_pk   896x4864        371824     7.33    23.44
+matmul_q4_pk   896x4864      33411548     0.08    33.39
+quantize_q8         4096         3344     4.90        -
+model Qwen2.5-0.5B-Instruct-Q4_0.mlb: prefill 177.3 tok/s, decode 23.73 tok/s (64 tokens each, threads 12, packed 4)
