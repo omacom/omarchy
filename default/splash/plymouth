@@ -62,6 +62,24 @@ unlocked_elsewhere() {
   printf '%s\n' "$1" >"$run/unlocked.new" && mv "$run/unlocked.new" "$run/unlocked"
 }
 
+# Whether the image's vconsole.conf names a console keymap the splash cannot
+# type with (no XKBLAYOUT, and a KEYMAP other than us or @kernel). Checking
+# vconsole.conf directly avoids waiting for the splash to start up and take
+# the VT only to tear it right back down for the console prompt.
+console_keys() {
+  local vconsole=${OMARCHY_SPLASH_VCONSOLE:-/usr/lib/omarchy-splash/vconsole.conf}
+  local layout="" keymap="" line
+  [ -e "$run/console-keys" ] && return 0
+  [ -r "$vconsole" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      XKBLAYOUT=*) layout=${line#XKBLAYOUT=} ;;
+      KEYMAP=*) keymap=${line#KEYMAP=} ;;
+    esac
+  done <"$vconsole"
+  [ -z "$layout" ] && [ -n "$keymap" ] && [ "$keymap" != us ] && [ "$keymap" != @kernel ]
+}
+
 # Waits for the splash to show a window. It may first wait up to 8 seconds
 # for a display, then needs a moment to start sway and Quickshell. There is no
 # file watcher in the initramfs, so it looks every tenth of a second.
@@ -123,7 +141,7 @@ ask_for_password() {
 
   # A console keymap the splash cannot type with (see session) leaves the
   # password to the console, as with Plymouth.
-  if ! wait_ready || [ -e "$run/console-keys" ]; then
+  if console_keys || ! wait_ready; then
     console "$command" "$tries"
     return
   fi

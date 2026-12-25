@@ -165,6 +165,7 @@ write_scale_hint() {
 }
 
 while :; do
+  [ -d "$run" ] && [ ! -e "$run/stopping" ] || exit 0
   write_scale_hint
   export OMARCHY_SPLASH_DRM_DEVICES="$devices"
   /usr/lib/omarchy-splash/omarchy-splashd
