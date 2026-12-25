@@ -99,13 +99,24 @@ grep -Fx $'cycles\t0' <<<"$(cycles_output)" >/dev/null || fail "a battery's 0 cy
 printf '148\n' >"$surface_dir/cycle-count"
 grep -Fx $'cycles\t148' <<<"$(cycles_output)" >/dev/null || fail "the Surface EC's cycle count replaces the battery's 0"
 rm "$tmp_dir/power/CMB0/cycle_count"
-grep -Fx $'cycles\t148' <<<"$(cycles_output)" >/dev/null || fail "the Surface EC's cycle count stands in for a missing one"
+mkdir "$tmp_dir/power/BAT1"
+printf '360\n' >"$tmp_dir/power/BAT1/cycle_count"
+grep -Fx $'cycles\t148' <<<"$(cycles_output)" >/dev/null || fail "another battery's count must not displace the Surface EC's"
 printf '212\n' >"$tmp_dir/power/CMB0/cycle_count"
 grep -Fx $'cycles\t212' <<<"$(cycles_output)" >/dev/null || fail "a battery's own cycle count wins over the Surface EC's"
 printf '0\n' >"$tmp_dir/power/CMB0/cycle_count"
 printf 'unknown\n' >"$surface_dir/cycle-count"
 grep -Fx $'cycles\t0' <<<"$(cycles_output)" >/dev/null || fail "an unreadable Surface EC count is ignored"
-rm -r "$surface_dir" "$tmp_dir/power/CMB0/cycle_count"
+rm -r "$surface_dir" "$tmp_dir/power/CMB0"
+missing_cycles=$(cycles_output)
+! grep -q $'^cycles\t' <<<"$missing_cycles" || fail "a missing native battery never borrows another battery's count" "$missing_cycles"
+
+# With no native path, keep the BAT* fallback only for one possible pack.
+sed -i '/native-path:          CMB0/d' "$tmp_dir/bin/upower"
+grep -Fx $'cycles\t360' <<<"$(cycles_output)" >/dev/null || fail "a single BAT device supplies a missing native path"
+mkdir "$tmp_dir/power/BAT0"
+ambiguous_cycles=$(cycles_output)
+! grep -q $'^cycles\t' <<<"$ambiguous_cycles" || fail "two BAT devices are ambiguous even if only one has a count" "$ambiguous_cycles"
 pass "battery status takes the Surface EC's cycle count when the battery reports none"
 
 # An 80% hold threshold doesn't trip while the battery is still below it.

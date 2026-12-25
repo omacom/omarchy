@@ -232,9 +232,16 @@ if [[ $shell_output == "true" ]]; then
   fi
   [[ -n $health ]] && printf 'health\t%s\n' "${health}%"
 
+  # A missing reading on the selected battery says nothing about the
+  # other packs. Only guess a BAT device when UPower supplied no path.
+  cycle_sources=("$battery_path")
+  if [[ -z $native_path ]]; then
+    cycle_sources=("$power_supply_path"/BAT*)
+  fi
   cycles=""
-  [[ ! -r $battery_path/cycle_count ]] || cycles=$(<"$battery_path/cycle_count")
-  [[ -n $cycles ]] || cycles=$(cat "$power_supply_path"/BAT*/cycle_count 2>/dev/null | head -1)
+  if (( ${#cycle_sources[@]} == 1 )); then
+    cycles=$(read_sysfs_number "${cycle_sources[0]}/cycle_count" || true)
+  fi
   # The Surface Pro 11's battery manager firmware keeps no count and reads 0;
   # the Surface EC has it, and microsoft-surface-pro-11-support writes it here.
   if [[ -z $cycles || $cycles == "0" ]]; then
