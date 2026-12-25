@@ -37,7 +37,6 @@ Item {
   property string filterText: ""
   // The group of themes that is open, if one is.
   property string group: ""
-  // Resets of filterText reach the search line; its edits come back through updateFilter.
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   readonly property string activeFilterText: filterInput.effectiveText
   onActiveFilterTextChanged: {
@@ -227,10 +226,6 @@ Item {
         return
       }
     }
-  }
-
-  function updateFilter(nextFilterText) {
-    filterText = nextFilterText
   }
 
   // Opens a group, or leaves it with "", and selects path if it's there.
@@ -1182,7 +1177,7 @@ Item {
           opacity: 0
           font.pixelSize: Style.font.title
           horizontalAlignment: TextInput.AlignHCenter
-          onTextChanged: if (text !== root.filterText) root.updateFilter(text)
+          onTextChanged: if (text !== root.filterText) root.filterText = text
         }
 
         Text {
