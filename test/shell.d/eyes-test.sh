@@ -91,6 +91,8 @@ eyes_out=$(eyes_run ask "what does this error mean")
 [[ $eyes_out == *"cannot find that file"* ]] || fail "eyes answers a question about the screen" "$eyes_out"
 eyes_out=$(eyes_run locate "the export button")
 [[ $eyes_out == *"$("$ROOT/bin/omarchy-i18n" capture.eyesScreenPosition 62 31)"* ]] || fail "eyes locates an element as a screen position" "$eyes_out"
+# The catalog string carries both placeholders only if both coordinates show up.
+[[ $eyes_out == *62* && $eyes_out == *31* ]] || fail "eyes reports both coordinates" "$eyes_out"
 eyes_out=$(eyes_run describe --copy)
 grep -q "error dialog" "$eyes_home/clipboard.txt" || fail "eyes copies its answer on request"
 
