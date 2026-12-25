@@ -52,6 +52,10 @@ A plugin manifest can declare any combination of:
 }
 ```
 
+## Names
+
+A machine has one name across the Circle. `omarchy circle add` numbers a name that's taken (`omarchy-2`), and `omarchy circle rename <machine> <new-name>` changes it on every machine. The host key says which machine is which, so names can change without setting anything up again.
+
 ## Add to the bar
 
 This widget ships as first-party plugin `omarchy.circle`. Add it with `omarchy plugin enable omarchy.circle`, then place it with `omarchy bar move omarchy.circle` if desired.

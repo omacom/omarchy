@@ -55,7 +55,7 @@ if (( now <= cur_ts )); then
 fi
 
 circle_jq_update --arg s "$SLUG" --argjson ts "$now" '
-  .peers[$s] = {removed: true, updated_at: $ts}
+  .peers[$s] = {removed: true, updated_at: $ts, host_key: (.peers[$s].host_key // "")}
 '
 
 circle_render_ssh_config
