@@ -413,6 +413,10 @@ rm -f "$region_file"
 recording_dir="$tmp_dir/recordings"
 mkdir -p "$recording_dir"
 
+# The cases below exercise KMS capture, whatever capabilities this machine's
+# gsr-kms-server carries. The capability fallback has its own cases further down.
+export OMARCHY_SCREENRECORD_USE_KMS=true
+
 # Nothing is recording yet, whatever else runs on the machine.
 cat >"$stub_bin/omarchy-capture-screenrecording-process" <<'SH'
 #!/bin/bash
@@ -645,8 +649,51 @@ grep -Fxq -- '-o' "$wf_args" && grep -Fxq DP-1 "$wf_args" && grep -Fxq 48000 "$w
   fail "the wf-recorder recording is the one recorded as started"
 pass "wf-recorder records when gpu-screen-recorder cannot start"
 
+# A KMS helper without CAP_SYS_ADMIN would make gpu-screen-recorder ask for root.
+# With wf-recorder installed it records the focused monitor without a picker,
+# and gpu-screen-recorder is not started at all.
+cat >"$stub_bin/getcap" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$stub_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_GSR_ARGS"
+for i in "$@"; do
+  [[ -n ${take_next:-} ]] && { : >"$i"; break; }
+  [[ $i == "-o" ]] && take_next=1
+done
+sleep 5
+SH
+chmod +x "$stub_bin/getcap" "$stub_bin/gpu-screen-recorder"
+
+record_without_caps() {
+  local run="$tmp_dir/$1"
+  mkdir -p "$run/recordings"
+  OMARCHY_SCREENRECORD_USE_KMS=false XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" \
+    OMARCHY_TEST_GSR_ARGS="$run/gsr-args" OMARCHY_TEST_WF_ARGS="$run/wf-args" OMARCHY_TEST_WF_PID="$run/wf-pid" \
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1
+  pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+  pkill -f "$stub_bin/wf-recorder" 2>/dev/null || true
+}
+
+record_without_caps caps-wf
+grep -Fxq DP-1 "$tmp_dir/caps-wf/wf-args" || fail "wf-recorder records the focused monitor without the capability"
+[[ ! -e $tmp_dir/caps-wf/gsr-args ]] || fail "gpu-screen-recorder is not started without the capability"
+pass "wf-recorder takes over when the KMS helper has no capability"
+
 # Without wf-recorder, a recorder that cannot start leaves nothing behind.
 rm "$stub_bin/wf-recorder"
+record_without_caps caps-portal
+[[ $(<"$tmp_dir/caps-portal/gsr-args") == *$'-w\nportal\n'* ]] ||
+  fail "without the capability or wf-recorder, recording goes through the portal" "$(<"$tmp_dir/caps-portal/gsr-args")"
+pass "recording goes through the portal when the KMS helper has no capability"
+rm "$stub_bin/getcap"
+cat >"$stub_bin/gpu-screen-recorder" <<'SH'
+#!/bin/bash
+echo "gsr error: unknown gpu vendor" >&2
+exit 1
+SH
 none_runtime="$tmp_dir/none-runtime"
 none_recordings="$tmp_dir/none-recordings"
 mkdir -p "$none_runtime" "$none_recordings"

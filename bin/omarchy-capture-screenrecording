@@ -15,8 +15,9 @@
 # start.
 #
 # When gsr-kms-server lacks CAP_SYS_ADMIN (Omarchy strips it; see #8245), the
-# KMS path would otherwise fall back to pkexec as full root. Prefer the portal
-# backend in that case unless OMARCHY_SCREENRECORD_USE_KMS=true forces KMS.
+# KMS path would otherwise fall back to pkexec as full root. In that case use
+# wf-recorder where it is installed, and the portal backend otherwise, unless
+# OMARCHY_SCREENRECORD_USE_KMS=true forces KMS.
 #
 # Env: OMARCHY_SCREENRECORD_DEBUG=true appends the recorder's stderr (and the
 # picker target it was launched with) to $XDG_RUNTIME_DIR/omarchy-screenrecord.log
@@ -384,15 +385,23 @@ start_screenrecording() {
   local target
   local use_portal=false
 
-  # Prefer portal when the KMS helper has no CAP_SYS_ADMIN: without it,
-  # gpu-screen-recorder falls back to pkexec as full root (#8245). Opt into
-  # KMS anyway with OMARCHY_SCREENRECORD_USE_KMS=true (after restoring the
-  # capability), or force portal with OMARCHY_SCREENRECORD_USE_PORTAL=true.
+  local skip_gsr=false
+
+  # Without CAP_SYS_ADMIN on the KMS helper, gpu-screen-recorder's KMS capture
+  # falls back to pkexec as full root (#8245). wf-recorder needs no privilege and
+  # keeps the monitor and region targets, so use it where installed, else the
+  # portal. Opt into KMS anyway with OMARCHY_SCREENRECORD_USE_KMS=true (after
+  # restoring the capability), or force portal with
+  # OMARCHY_SCREENRECORD_USE_PORTAL=true.
   if [[ ${OMARCHY_SCREENRECORD_USE_PORTAL:-false} == "true" ]]; then
     use_portal=true
   elif [[ ${OMARCHY_SCREENRECORD_USE_KMS:-false} != "true" ]] &&
     omarchy-cmd-present gpu-screen-recorder && ! gsr_kms_has_sys_admin; then
-    use_portal=true
+    if omarchy-cmd-present wf-recorder; then
+      skip_gsr=true
+    else
+      use_portal=true
+    fi
   fi
 
   # Portal covers HDR, external-GPU monitors, and window capture. KMS avoids
@@ -428,6 +437,7 @@ start_screenrecording() {
 
   for backend in $(recorder_backends); do
     [[ $backend == "wf-recorder" && $target == "portal" ]] && continue
+    [[ $backend == "gpu-screen-recorder" && $skip_gsr == "true" ]] && continue
     echo "===== $(date '+%F %T') args: $* backend: $backend target: $target =====" >>"$LOG_FILE"
 
     if [[ $backend == "wf-recorder" ]]; then
