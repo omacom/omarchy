@@ -7,6 +7,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import browser, offers, workspace
+from .commitment import adds
 from .errors import ComputerError
 from .pilot import PROMPT, Declined, Pilot, Repeated, find_model, parse
 from .pilot import QUOTED, _aimed, _q, _same, _unquote, _unremarked
@@ -24,11 +25,12 @@ WEB_JOINED = re.compile(r'[.!?\u2026:]\s*((?:open|find)\s+"[^"]*"|(?:password|bu
 
 # One side of a drag: a control's number, its name, or both.
 SIDE = rf'(?:\d+(?:\s+[a-z ]*?{QUOTED})?|[a-z ]*?{QUOTED})(?:\s+in\s+{QUOTED})?'
-DRAG = re.compile(rf'^({SIDE})\s+(?:to\s+)?(to|into|onto|in|on|before|above|after|below|under|behind)\s+({SIDE})$', re.I | re.S)
-HOWS = {"before": "before", "above": "before", "after": "after", "below": "after", "under": "after", "behind": "after"}
+DRAG = re.compile(rf'^({SIDE})\s+(?:to\s+)?(?:the\s+)?(to|into|onto|in|on|before|above|after|below|under|behind|left of|right of)\s+({SIDE})$', re.I | re.S)
+HOWS = {"before": "before", "above": "above", "after": "after", "below": "below", "under": "below", "behind": "after", "left of": "left", "right of": "right"}
 # Told only where there is something to drag, since a small model tries what it reads.
 DRAGS = re.compile(r"\bdrag(?:ging|gable)?\b", re.I)
-DRAG_HINT = 'Things can be dragged here: drag N "name" before "other item", or after it, or to a list or place, as in drag N "name" to "top"'
+DRAG_HINT = ('Things can be dragged here: drag N "name" to "list or place", or before or after or below "other item", or to "top" or to "2", its place in the '
+             'list. If the goal only tells how something stands now, put it where the page says so')
 
 WEB_PROMPT = PROMPT.replace("You operate an app window", "You work a web page").replace(
   'window "title"\n', 'password N "name"\nbuy N "name" = "what is bought"\nfind "text"\nopen "address"\nback\n').replace(
@@ -137,10 +139,16 @@ class WebPilot(Pilot):
     self.dialog = None  # one of the browser's own that waits for an answer
     self.answer = None  # what to write in it
     self.filled = None  # the field filled in last
+    self.held = {}  # what each field was filled in with
     self.ends = {}  # how often a page came with more at its end
     self.behind = []  # the tabs that links have opened others from
+    self.drawn = ""  # the page's text when last listed
     self.read = ""  # the page's text when last read
+    self.sought = None  # what the step before looked for, and what was found
+    self.outcomes = {}  # what the page said after each step that was done, by what the step was, whatever its number was
+    self.asked = False  # whether it has been told so when it gave up
     self.drags = False  # whether the page has things to drag
+    self.perhaps = False  # whether it only listens for a press anywhere, as some that drag do
     self.partial, self.unlisted = False, []  # whether the listing left some out, and controls that came since
 
   def _entries(self) -> dict:
@@ -170,6 +178,8 @@ class WebPilot(Pilot):
       if not (which := OFFER.match(rest)):
         return {"verb": verb, "error": "Write order N x how many, with the number of an offer"}
       return {"verb": verb, "offer": which[1], "quantity": which[2] or "1", "text": rest}
+    if verb == "find" and (one := re.match(QUOTED, rest)):
+      rest = one[0]  # with where it is behind it, say
     try:
       return {"verb": verb, "text": _unquote(rest)}
     except ValueError as error:
@@ -238,14 +248,33 @@ class WebPilot(Pilot):
       lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
     if page.get("truncated"):
       lines.append('The page has more controls: write find "text" for one not shown')
-    text = page["text"] if "text" in page else self._text()
+    text = self.drawn = page["text"] if "text" in page else self._text()
     self.drags = bool(page.get("drags") or any("draggable" in e.get("states", []) for e in self.entries.values()) or DRAGS.search(text))
     if self.drags:
       lines.append(DRAG_HINT + (f', by its words, such as {_q(page["drags"])}' if page.get("drags") else ""))
+    self.perhaps = page.get("drags") == ""
+    if self.perhaps and not self.drags:
+      lines.append('If something is to be moved here, try: drag "its words" to "place"')
     self.unwelcome = (urlsplit(self.url).hostname or "This page") if len(text) < 1500 and UNWELCOME.search(text) else None
     if words := self._news(text):
       lines += ["it says:", *words]
     return "\n".join(lines)
+
+  def _another_way(self) -> str | None:
+    if self.unwelcome or self.url == "about:blank":
+      return None
+    if not self.steps and self._text() != self.drawn:  # it was listed before it had drawn itself
+      return self._look("the page shows more now:")
+    if self.asked or any(s["step"].startswith("drag") for s in self.steps):
+      return None
+    self.asked = True
+    if self.drags:
+      return 'Things can be dragged here, whatever controls there are: if something is to be moved, write drag "its words" to "place". If that is not it, ask again'
+    if not self.perhaps:  # said of a page that drags nothing, it only leads a small model astray
+      return None
+    self.drags = True
+    return ('If something is to be moved or put in order, things here may be dragged though the page does not say so: write drag "its words" to '
+            '"place", or before or after "other item". If that is not it, ask again')
 
   def begin(self, url: str | None = None) -> None:
     page = self._act("open", [url])["result"] if url else None
@@ -286,11 +315,31 @@ class WebPilot(Pilot):
         raise ComputerError("That only sends an email address to a newsletter: it makes no account and starts no trial. Look for "
                             'another button for those. If the goal asks for the newsletter, write buy N "name" = "the newsletter"') from None
       if error.details.get("purchase"):
-        raise ComputerError("That spends money. If the goal asks to buy, go through the cart and checkout, and there write "
-                            'buy N "name" = "what is bought". If not, find a way past it') from None
+        raise ComputerError("That spends or moves money. If it is the last step of what the goal asks, such as placing the order or approving the "
+                            'transfer, write buy N "name" = "what is bought or paid": the person then approves it. If not, find a way past it') from None
       raise
 
   def _do(self, step: dict) -> tuple:
+    entry = self.entries.get(step.get("n") or 0) or {}
+    same = (step["verb"], entry.get("name") or step.get("name"), entry.get("role"), str(entry.get("trail")), str(step.get("text")), self.url)
+    were = self.outcomes.get(same, [])
+    if step["verb"] in ("press", "fill", "enter", "choose") and len(were) > 1 and were[-1] == were[-2]:
+      raise Repeated("That was done several times now, and each time the page came to say the same: it does not get further. Try something else, "
+                     "such as enter in place of fill, another control, or read"
+                     + ('. If it is to be moved, write drag "its words" to "place"' if self.drags and step["verb"] == "press" else ""))
+    told, sure = self._done_so(step)
+    self.outcomes[same] = [*were, self._outcome() if were else None]
+    if not self.drags and any("draggable" in e.get("states", []) for e in self.entries.values()):  # drawn only since it was listed
+      self.drags = True
+      told = f"{told}\n{DRAG_HINT}".strip()
+    return told, sure
+
+  def _outcome(self) -> int:
+    now = self.runner.run("controls", ["--all", "--limit", "5000"])
+    held = [(c["name"], c.get("value"), c.get("states")) for c in (now["result"].get("controls", []) if now["ok"] else [])]
+    return hash((self._text(), str(held)))
+
+  def _done_so(self, step: dict) -> tuple:
     if self.unwelcome and step["verb"] not in ("open", "back", "shop", "read"):
       raise Declined(f"{self.unwelcome} says it does not allow AI agents, so nothing more was done there. The person can go on there themselves")
     try:
@@ -300,6 +349,7 @@ class WebPilot(Pilot):
           told, sure = told + lost, False
         if step["verb"] == "fill" and step.get("text"):
           self.filled = next((n for n, e in self.entries.items() if n == step.get("n") or step.get("n") is None and _same(e["name"], step.get("name") or "")), None)
+          self.held[self.filled] = step["text"]
       except ComputerError as error:  # the one it knows by that name is put away, and another may be in its place
         if step.get("n") is not None or not GONE.search(str(error)) or not self._caught_up(True, step.get("name")):
           raise
@@ -350,6 +400,8 @@ class WebPilot(Pilot):
       raise Repeated("reading again shows nothing new: take a step with one of the controls, or write done: or ask:")
     if verb == "window":
       raise ComputerError("This is a web page: work on it, or write open with an address")
+    if verb != "find":
+      self.sought = None
     if self.dialog:
       if verb != "press" or (step.get("name") or "").casefold() not in ("ok", "cancel"):
         if self.dialog.get("type") == "prompt" and verb == "fill":
@@ -374,14 +426,26 @@ class WebPilot(Pilot):
     if verb in ("open", "back"):
       return self._look("now on page", self._act(verb, [step["text"]] if verb == "open" else [])["result"]), False
     if verb == "find":
-      found = self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"]
+      # Asked for once more, it is another one that is wanted, further on.
+      again = self.sought and self.sought[0] == step["text"]
+      seen = self.sought[1] if again else set()
+      while True:
+        found = [c for c in self._act("controls", ["--all", "--limit", "40", "--find", step["text"]])["result"]["controls"] if (c["name"], str(c.get("trail"))) not in seen]
+        if found or not again or not self._further():
+          break
+      if found:
+        self.sought = (step["text"], seen | {(c["name"], str(c.get("trail"))) for c in found})
+      if again and not found:
+        raise Repeated(f'The page has no more with {_q(step["text"])} than what you were shown')
       if found:
         return "\n".join(self._lines(set(self._take(found)))), False
       if self._further():
         return self._step(step)
       wanted = step["text"].casefold()
-      said = [line for raw in self._text().splitlines() if wanted in (line := " ".join(raw.split())).casefold()]
-      return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:5]),
+      lines = [line for raw in self._text().splitlines() if (line := " ".join(raw.split()))]
+      # A row laid out without a table has each of its cells on a line, so a short one is told with those beside it.
+      said = [line if len(line) > 60 else " / ".join(lines[max(0, i - 1):i + 2]) for i, line in enumerate(lines) if wanted in line.casefold()]
+      return "\n".join([f'no control on the page holds {_q(step["text"])}', *(f"but it says: {_q(line[:200])}" for line in said[:8]),
                         *(["To drag what is no control, give its words alone, as the page has them"] if said and self.drags else [])]), False
     if verb == "shop":
       found = self._act("shop", ["--", step["text"]])
@@ -404,6 +468,10 @@ class WebPilot(Pilot):
     n, states = entry["n"], set(entry.get("states", []))
     if "disabled" in states and verb != "buy":  # which may wait for the card that buy fills in
       entry = self._fresh(n) or entry  # often only until the fields before it are filled in
+      if "disabled" in entry.get("states", []) and browser.read_on(n):
+        time.sleep(0.3)
+        entry = self._fresh(n) or entry
+        states = set(entry.get("states", []))
       if "disabled" in entry.get("states", []):
         raise ComputerError(f'{n} {_q(entry["name"])} is disabled')
       if step.get("name") and not _same(entry["name"], step["name"]):
@@ -440,7 +508,7 @@ class WebPilot(Pilot):
         return self._pick(n, step["text"]), True
       if note := filled["result"].get("note"):
         raise ComputerError(note)
-      came = self._came(n, 0.8 if entry["role"] == "combo box" and "editable" in states or verb == "choose" else 0.4 if entry.get("suggests") else 0)
+      came = self._came(n, 0.8 if entry["role"] == "combo box" and "editable" in states or verb == "choose" else 0.9 if entry.get("suggests") else 0)
       # A field that offers what fits what is typed there takes only one of those.
       offered = [e for e in came if e["role"] in OFFERED and begins(e["name"].casefold(), step["text"].casefold())]
       if verb == "choose" and "editable" in states and (picked := [e for e in offered if _same(e["name"], step["text"])] or offered)[1:] == [] and picked:
@@ -448,6 +516,8 @@ class WebPilot(Pilot):
         self._fresh(n)
         return f'{n} = {_q(picked[0]["name"])}', True
       return "\n".join([f'{n} = {_q(step["text"])}', *self._lines({e["n"] for e in came})[:40]]), not came
+    if verb == "buy" and adds(entry["name"]):
+      verb = "press"
     if verb == "buy":
       self.say("  waiting for your approval on the desktop")
       return self._told(self._act("press", [str(n), "--confirm", f'--about={step["text"]}']), entry,
@@ -465,7 +535,7 @@ class WebPilot(Pilot):
       except ComputerError:
         if said["name"] is None or said["row"] or sum(_same(e["name"], said["name"]) for e in self.entries.values()) > 1:
           raise
-        return said["name"]
+        return f'"{said["name"]}"' if said["name"].isdigit() else said["name"]
     what, place = side({k: step[k] for k in ("n", "name", "row")}), side(step["place"])
     try:
       answer = self._act("drag", [" " + what if what.startswith("-") else what, f'--{step["how"]}={place}'])
@@ -532,9 +602,16 @@ class WebPilot(Pilot):
   def _emptied(self, n: int | None) -> str:
     """A field filled in before that lost what it was given once it was left, as one does that wants a choice made."""
     was, self.filled = self.filled, None
-    if was and was != n and (now := self._fresh(was)) and now.get("value") == "" and "editable" in now.get("states", []):
-      return f'\n{was} {_q(now["name"])} is empty again: fill it and press what it offers, or write enter in place of fill'
-    return ""
+    empty = lambda k: (now := self._fresh(k)) and now.get("value") == "" and "editable" in now.get("states", [])
+    if not was or was == n or not empty(was):
+      return ""
+    # One that took an address or a tag shows it beside the field, which is then empty for the next.
+    said = self._text().casefold()
+    lost = [k for k, text in self.held.items() if k and k != n and (k == was or empty(k)) and text.casefold() not in said]
+    if was not in lost:
+      return ""
+    names = ", ".join(f'{k} {_q(self.entries[k]["name"])}' for k in lost)
+    return f'\n{names} {"are" if lost[1:] else "is"} empty again: fill {"each" if lost[1:] else "it"} and press what it offers, or write enter in place of fill'
 
   def _caught_up(self, forget: bool, name: str | None = None) -> bool:
     """Take the page as it is now, which may have drawn more since it was listed, or the same anew. Whether it had. A

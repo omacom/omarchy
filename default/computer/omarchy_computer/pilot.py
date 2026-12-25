@@ -332,6 +332,9 @@ class Pilot:
 
   _parse = staticmethod(parse)
 
+  def _another_way(self) -> str | None:
+    """What it may not have thought of, told once before it gives up."""
+
   # What the window holds, as last listed.
 
   def _entries(self) -> dict:
@@ -774,6 +777,9 @@ class Pilot:
           self.pressed_on = True
           results.append("That is yours to decide: if the goal calls for it, do it, and put right what you did wrong. If only the person "
                          "can say, ask again")
+          return reply, results, None, False, sure
+        if step["verb"] == "ask" and (way := self._another_way()):
+          results.append(way)
           return reply, results, None, False, sure
         if step["verb"] == "ask":
           return reply, results, (False, step["text"] or "The model needs you"), False, sure

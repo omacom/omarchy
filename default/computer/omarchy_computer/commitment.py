@@ -142,6 +142,22 @@ ORDINARY = {_words(word) for word in ("submit|finish|done|allow|replace|replace 
                                       "close|quit|leave|apply|weiter").split("|")}
 
 
+# How to pay is chosen before anything is paid.
+PAYS_HOW = re.compile(r"(?:pay|billed?|bill me) (?:yearly|annually|monthly|weekly|quarterly|per (?:month|year)|by the (?:month|year)|by|with|in|on|at|later)\b")
+CHOICES = ("checkbox", "radio", "switch", "menuitemradio", "option", "tab")
+ADDS = re.compile(r"(?:add|put|move)(?: \w+){0,3} (?:to|in|into)(?: (?:the|my|your))? (?:cart|basket|bag|trolley)$")
+
+
+def chooses(label: str, role: str) -> bool:
+  """Whether a press on it only chooses how to pay, as the switch between paying by the month and by the year does."""
+  return role in CHOICES and bool(PAYS_HOW.match(_words(label)))
+
+
+def adds(label: str) -> bool:
+  """Whether it puts something in a shop's cart, which buys nothing yet."""
+  return bool(ADDS.match(_words(label)))
+
+
 def answers(label: str, dialog: bool, text: str = "") -> bool:
   """Whether a label answers the text around it, which is a dialog's or only what stands nearby. An ordinary word
   such as Replace answers what stands nearby only if that asks a question about it."""

@@ -1358,7 +1358,7 @@ html("<form class=newsletter><input type=email placeholder=you@example.com><butt
 pilot = webpilot.WebPilot(None, "Sign up")
 pilot.begin()
 assert [e["name"] for e in pilot.entries.values() if "newsletter" in e.get("states", [])] == ["you@example.com", "Subscribe"], pilot.entries
-for entry, words in zip([e for e in pilot.entries.values() if e["name"] == "Subscribe"], ("only sends an email address", "spends money")):
+for entry, words in zip([e for e in pilot.entries.values() if e["name"] == "Subscribe"], ("only sends an email address", "spends or moves money")):
   try:
     pilot._do(webpilot.parse(f'press {entry["n"]} "Subscribe"'))
     raise AssertionError("a press on Subscribe must not go through by itself")
@@ -1500,6 +1500,60 @@ for height in (30, 170):  # all in view, and with a way to scroll
   assert "1. Four, 2. Two, 3. One, 4. Three" in pilot._do(pilot._parse('drag "One" after "Two"'))[0]
   assert "already" in pilot._do(pilot._parse('drag "One" before "Three"'))[0]
   assert "1. One, 2. Four" in pilot._do(pilot._parse('drag "One" to "top"'))[0]
+# A line of a table is dragged as one, wherever its cells are pressed, and its order is the one that is seen; what hangs in a
+# cell goes to another cell; and a tile that lies wherever it was put goes beside another.
+pilot, seen = told("""<table id=t>""" + "".join(f"<tr><td class=grip>=</td><td>{c}</td><td>{n}</td></tr>" for n, c in enumerate(("Teas", "Tins", "Oils"))) + """</table><script>let d; t.onmousedown = e => { if (e.target.matches('.grip')) d = e.target.parentElement; e.preventDefault() }
+onmousemove = e => { const o = document.elementFromPoint(e.clientX, e.clientY)?.closest('tr'); if (d && o && o != d) o.rowIndex > d.rowIndex ? o.after(d) : o.before(d) }; onmouseup = () => { d = null }</script>""")
+said, _ = pilot._do(pilot._parse('drag "Oils" before "Teas"'))
+assert said.startswith('"Oils') and "1. Oils" in said and "2. Teas" in said, said
+pilot, seen = told("""<style>td{width:90px;height:60px;position:relative}.draggable{position:absolute;bottom:0}</style><table><tr><td>1<div class=draggable>Dentist</div><td>2<tr><td>3<td>4</table><script>let d; onmousedown = e => { d = e.target.closest('.draggable'); e.preventDefault() }
+onmouseup = e => { const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('td'); if (d && c) c.append(d); d = null }</script>""")
+assert "is now in" in pilot._do(pilot._parse('drag "Dentist" to "4"'))[0] and "4\nDentist" in run("read")["text"], run("read")["text"]
+pilot, seen = told("""<style>.tile{position:absolute;width:100px;height:60px;cursor:move}</style>""" + "".join(f"<div class=tile style='left:{x}px;top:{y}px'>{c}</div>" for c, x, y in (("Sales", 0, 0), ("Returns", 220, 0), ("Weather", 0, 80)))
+  + """<script>let d, x, y; onmousedown = e => { d = e.target.closest('.tile'); if (d) { x = e.clientX - d.offsetLeft; y = e.clientY - d.offsetTop } e.preventDefault() }; onmousemove = e => { if (d) { d.style.left = e.clientX - x + 'px'; d.style.top = e.clientY - y + 'px' } }; onmouseup = () => { d = null }</script>""")
+assert 'now below "Returns"' in pilot._do(pilot._parse('drag "Weather" below "Returns"'))[0]
+# Where nothing shows that a list can be dragged, it is told of by what the list listens for, and its place can be a number.
+pilot, seen = told(SORTS.replace("%d", "30").replace("<i class=handle>::</i> ", "").replace(".closest('.handle')?.parentElement", ".closest('li')").replace("onmousedown = e =>", "document.querySelector('ul').onmousedown = e =>"))
+assert 'such as "One"' in seen, seen
+assert "1. One, 2. Four, 3. Two" in pilot._do(pilot._parse('drag "Four" to "2"'))[0]
+# How to pay is chosen freely, and OK says yes to what is asked beside it, not to a newsletter at the foot of the page. A
+# button that comes back with a new number each time and does nothing is not pressed for ever, and one that counts is.
+html("<label><input type=checkbox role=switch>Pay yearly</label>")
+run("press", "Pay yearly")
+html("""<div><p>New name</p><button onclick="document.title='renamed'">OK</button></div><footer><form><input type=email aria-label=Email><button>Subscribe</button></form></footer>""")
+run("press", "OK")
+assert run("read")["title"] == "renamed"
+html("<button>Pay yearly</button>")
+try:
+  run("press", "Pay yearly")
+  raise AssertionError("a button that pays must ask")
+except ComputerError as error:
+  assert "confirmation" in str(error), error
+pilot, seen = told("""<div id=b></div><input id=q value=0 aria-label=Count><script>const draw = () => { b.innerHTML = '<button>Size 9</button>'; b.firstChild.onclick = draw }; draw(); q.insertAdjacentHTML('afterend', '<button onclick="q.value++">More</button>')</script>""")
+for _ in range(6):
+  pilot._do(pilot._parse('press "More"'))
+try:
+  for _ in range(6):
+    pilot._do(pilot._parse('press "Size 9"'))
+  raise AssertionError("it must not go on for ever")
+except ComputerError as error:
+  assert "several times" in str(error) or "already done" in str(error), error
+# Terms that must be read to their end first are, and what is looked for again is looked for further on.
+pilot, seen = told("""<form><div id=t style='height:60px;overflow:auto'><p style='height:400px'>Terms</p></div><label><input type=checkbox id=c disabled>I agree</label></form><script>t.onscroll = () => { c.disabled = false }</script>""")
+assert "is on" in pilot._do(pilot._parse('check "I agree" on'))[0]
+# An address that became a tag beside its field was taken, while dates that a picker threw away were not, both of them. A
+# text keeps its lines, and words that are no control are told with the cells beside them.
+pilot, seen = told("""<span id=tags></span><input id=to aria-label=To><button>Next</button><script>to.onblur = () => { tags.textContent += to.value; to.value = '' }</script>""")
+pilot._do(pilot._parse('fill "To" = "bo@example.com"'))
+assert "empty again" not in pilot._do(pilot._parse('press "Next"'))[0]
+pilot, seen = told("""<input id=a aria-label=From><input id=b aria-label=Until><button onclick="a.value = b.value = ''">Ask</button>""")
+for line in ('fill "From" = "1 May"', 'fill "Until" = "2 May"'):
+  pilot._do(pilot._parse(line))
+assert '"From"' in (lost := pilot._do(pilot._parse('press "Ask"'))[0]) and '"Until" are empty again' in lost, lost
+html("<div contenteditable aria-label=File style='white-space:pre'><div>port: 80</div><div>  host: a</div></div><div><p>11.02.2025</p><p>Nordlys</p><p>-160.20</p></div>")
+assert next(c for c in run("controls")["controls"] if c["name"] == "File")["value"] == "port: 80\n  host: a"
+pilot, seen = told("<div><p>11.02.2025</p><p>Nordlys</p><p>-160.20</p></div><button>Next</button>")
+assert "11.02.2025 / Nordlys / -160.20" in pilot._do(pilot._parse('find "Nordlys"'))[0]
 # Nothing is claimed of a page that does not drag, what is thrown away is asked about, and a check for a person stays theirs.
 html("<ul><li>Milk</li><li>Bread</li></ul><p>Trash</p><p id=ad></p><script>setInterval(() => { ad.textContent = 'Ad ' + performance.now() }, 100)</script><button>Slide to complete the puzzle</button><button>Slide to pay</button><p>Slot</p>")
 for args, says in ((("Milk", "--after", "Bread"), "did not move"), (("Milk", "--to", "Trash"), "confirmation"), (("Slide to pay", "--to", "Slot"), "confirmation"), (("Slide to complete the puzzle", "--to", "Slot"), "only the person"), (("Eggs", "--to", "Trash"), "Nothing on the page")):
