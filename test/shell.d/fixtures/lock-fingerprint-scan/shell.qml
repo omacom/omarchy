@@ -32,12 +32,11 @@ ShellRoot {
     return null
   }
 
-  // The process that wakes the displays.
-  function wakeProcess(service) {
+  function displayProcess(service, name) {
     var objects = service.data || []
     for (var i = 0; i < objects.length; i++) {
       var command = objects[i].command
-      if (command && String(command).indexOf("omarchy-system-wake") !== -1) return objects[i]
+      if (command && String(command).indexOf(name) !== -1) return objects[i]
     }
     return null
   }
@@ -115,13 +114,17 @@ ShellRoot {
       check(service.fingerprintAuthenticating, "the attempt runs on through the blank")
 
       // A finger landing while the displays are blanked wakes the panel and
-      // shows the scan, holding the blank countdown that runWake armed; a
+      // shows the scan without shortening the wake countdown. A
       // finger outside the lock's own attempt must not wake a blanked panel.
-      var wake = wakeProcess(service)
+      var wake = displayProcess(service, "omarchy-system-wake")
+      var blankProcess = displayProcess(service, "omarchy-brightness-display off")
       var blankForWake = idleBlank(service)
-      if (wake) wake.command = ["true"]
-      check(wake !== null && wake.command.length === 1 && wake.command[0] === "true", "the wake's command is a stand-in before a dark touch wakes it")
-      if (wake && wake.command[0] === "true") {
+      check(wake && blankProcess && blankForWake, "blank and wake are wired to the display processes and countdown")
+      if (wake && blankProcess && blankForWake) {
+        wake.command = ["true"]
+        blankProcess.command = ["true"]
+        blankForWake.stop()
+        service.runBlank()
         service.fingerprintAuthenticating = false
         service.applyFingerprintMonitorLine(root.presentLine)
         check(!wake.running && service.fingerprintPaused && !service.fingerprintScanning, "a finger outside the lock's attempt does not wake a blanked panel")
@@ -129,9 +132,12 @@ ShellRoot {
         service.applyFingerprintMonitorLine(root.presentLine)
         check(wake.running && !service.fingerprintPaused, "a finger landing while blanked wakes the displays")
         check(service.fingerprintScanning, "a finger landing while blanked starts the scan")
-        if (blankForWake) check(!blankForWake.running, "a wake from a touch keeps the blank countdown held while scanning")
+        check(blankForWake.running && blankForWake.interval === 30000, "a touch from blank allows time for the display to light")
+        blankForWake.armedAt -= 1000
+        var wakeDeadline = blankForWake.armedAt + blankForWake.interval
         service.clearFingerprintScan()
-        if (blankForWake) blankForWake.stop()
+        check(blankForWake.armedAt + blankForWake.interval === wakeDeadline, "lifting the finger preserves the wake deadline")
+        blankForWake.stop()
       }
 
       // Stopping gdbus on unlock is asynchronous, so a line already in the
