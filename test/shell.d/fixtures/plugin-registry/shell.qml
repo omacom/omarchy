@@ -213,6 +213,12 @@ ShellRoot {
       "file:///run/user/test/omarchy-plugin-reload-1/r1/third.keep-panel/Panel.qml",
       "entryPointUrl maps UI-only keepLoaded local plugins through the active reload alias so edits hot-reload"
     )
+    keepLoadedPanelManifest.entryPoints.service = "Service.qml"
+    root.assertEqual(
+      registry.entryPointUrl(keepLoadedPanelManifest, "panel"),
+      "file:///run/user/test/omarchy-plugin-reload-1/r1/third.keep-panel/Panel.qml",
+      "entryPointUrl ignores a service entry point that kinds leave out"
+    )
     root.assertEqual(
       registry.entryPointUrl(registry.installedPlugins["omarchy.first-widget"], "barWidget"),
       "file:///first/widgets/clock/Widget.qml",

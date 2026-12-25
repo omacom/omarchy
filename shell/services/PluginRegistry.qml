@@ -164,7 +164,7 @@ QtObject {
     // keepLoaded plugins (panel/overlay without a service) still use the fresh
     // reload alias so edits hot-reload cleanly.
     if (!manifest.__isFirstParty && reloadAliasDir && isWithinDir(base, pluginsDir)
-        && !(manifest.keepLoaded === true && manifest.entryPoints && manifest.entryPoints.service)) {
+        && !(manifest.keepLoaded === true && manifest.kinds.indexOf("service") !== -1 && manifest.entryPoints.service)) {
       var pluginsBase = String(pluginsDir || "").replace(/\/+$/, "")
       resolved = reloadAliasDir + resolved.slice(pluginsBase.length)
     }
