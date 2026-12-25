@@ -7,6 +7,7 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
 
   omarchy-webapp-remove-all
   omarchy-tui-remove-all
+  rm -f "$HOME/.local/share/applications/Game Vibes.desktop" || exit 1
 
   mkdir -p ~/.local/state/omarchy
   touch ~/.local/state/omarchy/preinstalls-removed
