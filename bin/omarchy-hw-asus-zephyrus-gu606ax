@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# omarchy:summary=Detect ASUS ROG Zephyrus G16 GU606AX laptops on Intel Panther Lake.
+
+omarchy-hw-match "gu606ax" && omarchy-hw-intel-ptl
