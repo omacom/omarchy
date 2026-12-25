@@ -22,6 +22,18 @@ If that keyfile is missing or refused, you're asked for the password as usual.
 
 Double-clicking follows sensible defaults: pictures, videos, and music open in Omaview, PDFs in Document Viewer, Markdown in Omawrite, and plain text in your editor, Plain unless you pick another under _Setup > Defaults > Editor_.
 
+#### Views, sorting, search, and navigation
+
+Files offers three layouts depending on what you're working with: columns for browsing through nested folders and previewing the selected item, a list for scanning filenames and details, and a grid for browsing images and other files by thumbnail. Switch directly with `Ctrl + 1` (columns), `Ctrl + 2` (list), or `Ctrl + 3` (grid). The view button at the bottom of the sidebar cycles through them.
+
+Make thumbnails or rows bigger with `Ctrl + =`, smaller with `Ctrl + -`, or return to the default size with `Ctrl + 0`. Files remembers the main pane's view and zoom between launches.
+
+The sort button at the bottom of the sidebar offers Name, Kind, Newest, Oldest, and Size. `Ctrl + S` moves to the next sort order, `Ctrl + Shift + S` moves to the previous one, and `Ctrl + Alt + S` toggles folders first.
+
+Start typing a filename to filter the current view. Press `/` to search the folder and its subfolders. Use `ext:jpg,png` to limit results to those filename extensions. `Ctrl + H` reveals hidden files, and `F5` refreshes the folder.
+
+For moving files between directories, `Ctrl + Alt + N` splits the window into two panes. `Tab` and `Shift + Tab` move between the sidebar, panes and file details when available. `Ctrl + P` pins or unpins a folder in the sidebar. It acts on the selected folder, or the folder you're viewing if no folder is selected. Press `?` in Files to see the keyboard shortcut guide.
+
 #### Other computers, network shares, and phones
 
 Machines on your [Tailscale](36-networking.md#tailscale) network show up in the sidebar of Files by themselves, and open over SFTP. That's the easiest way to reach your own computers.
