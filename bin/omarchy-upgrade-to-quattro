@@ -14,7 +14,7 @@ url=https://raw.githubusercontent.com/omacom/omarchy/refs/heads/quattro/bin/omar
 upgrade=$(mktemp)
 trap 'rm -f "$upgrade"' EXIT
 
-if ! curl -fsSL --retry 3 -o "$upgrade" "$url"; then
+if ! curl -fsSL --retry 3 -o "$upgrade" "$url" || [[ ! -s $upgrade ]] || ! bash -n "$upgrade"; then
   echo "Could not download the Quattro upgrade. Nothing was changed. Check your connection and try again." >&2
   exit 1
 fi
