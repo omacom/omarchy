@@ -258,9 +258,13 @@ refuse_changed_key() {
 # either a changed machine or a different one that took over the address.
 norm_host() { local host="${1,,}"; printf '%s\n' "${host%.}"; }
 known_peer_at_address() {
-  jq -r --arg hk "$SCANNED_HOST_KEY" --arg addr "$(norm_host "$CONNECT_ADDR")" --arg raw "$(norm_host "$RAW_HOST")" '
+  jq -r --arg hk "$SCANNED_HOST_KEY" --arg addr "$(norm_host "$CONNECT_ADDR")" --arg raw "$(norm_host "$RAW_HOST")" --argjson port "$SSH_PORT" '
     first(.peers | to_entries[] | select(.value.host_key != $hk and
-      ([.value | .tailscale_ip, .tailscale_dns, .lan_host, .ssh_host | . // "" | ascii_downcase | rtrimstr(".")] | any(. == $addr or . == $raw))) |
+      # One address can lead to several machines, each at a port of its own.
+      ([.value | (.ssh_port // 22) as $own |
+        if $own == $port then .tailscale_ip, .tailscale_dns, .lan_host else empty end,
+        if (.ssh_host_port // $own) == $port then .ssh_host else empty end |
+        . // "" | ascii_downcase | rtrimstr(".")] | any(. == $addr or . == $raw))) |
       "\(.key)\u001f\(.value.host_key)") // empty
   ' "$CIRCLE_CONFIG"
 }

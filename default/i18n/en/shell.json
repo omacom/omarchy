@@ -791,8 +791,6 @@
   "circle.someOnline": "%1 online",
   "circle.offline": "offline",
   "circle.lanOnly": "LAN only",
-  "circle.authFailed": "auth failed",
-  "circle.hostKeyChanged": "Host key changed",
   "circle.emptyTitle": "No machines in your Circle yet",
   "circle.emptySubtitle": "Add a machine to connect over SSH",
   "circle.addMachine": "Add machine",

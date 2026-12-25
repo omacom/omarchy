@@ -27,16 +27,21 @@ if ! jq -e '(.peers // {}) != {}' "$CIRCLE_CONFIG" >/dev/null; then
   exit 0
 fi
 
+# Its own side goes first, so stopping this halfway doesn't leave the others let in.
+circle_lock_acquire
 HOST_KEY=$(jq -r '.self.host_key // ""' "$CIRCLE_CONFIG")
 NAME=$(jq -r '.self.name' "$CIRCLE_CONFIG")
 LEFT_AT=$(jq -r --argjson now "$(date +%s)" "$CIRCLE_JQ_DEFS"' [$now, (.self.added_at | num)] | max' "$CIRCLE_CONFIG")
 mapfile -t slugs < <(jq -r '.peers | keys[]' "$CIRCLE_CONFIG")
+circle_keep_farewell
+trap 'rm -rf -- "$FAREWELL"' EXIT
+circle_change --arg hk "$HOST_KEY" --argjson at "$LEFT_AT" '.removed[$hk] = $at'
+circle_update_refresh_timer
 
-# The others go first, since this machine can't reach them afterwards. One of them is
-# enough, as it tells the rest.
+# One of the others is enough, as it tells the rest.
 pids=()
 for slug in "${slugs[@]}"; do
-  circle_send_removal "$slug" "$HOST_KEY" "$LEFT_AT" &
+  (circle_use_farewell && circle_send_removal "$slug" "$HOST_KEY" "$LEFT_AT") &
   pids+=("$!")
 done
 missed=()
@@ -44,8 +49,6 @@ for i in "${!pids[@]}"; do
   wait "${pids[i]}" || missed+=("${slugs[i]}")
 done
 
-circle_change --arg hk "$HOST_KEY" --argjson at "$LEFT_AT" '.removed[$hk] = $at'
-circle_update_refresh_timer
 if ! entries=$(circle_authorized_entries) || [[ -n $entries ]]; then
   echo "omarchy-circle-leave: this machine is out of the Circle, but the others' SSH keys could still be in ~/.ssh/authorized_keys." >&2
   echo "Check that the file can be read and written, then run 'omarchy circle refresh'." >&2

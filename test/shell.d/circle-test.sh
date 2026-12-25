@@ -448,6 +448,12 @@ grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_rekeyed circle:fence
 fenced_again=$(new_key fenced_again)
 roster "$(member gated "$host_key_b" 102 "{\"ssh_pubkey\": \"$fenced_again\", \"named_at\": 9999999999}")" | merge >/dev/null
 grep -qxF "from=\"10.0.0.0/8\",command=\"echo a b\" $fenced_again circle:gated" "$real_ak" || fail "a new name and key at once keep the options" "$(<"$real_ak")"
+other_key=$(new_key other_gated) other_host=$(new_key other_gated_host)
+roster "$(member gated "$other_host" 5 "{\"ssh_pubkey\": \"$other_key\"}")" | jq --arg hk "$host_key_b" '.removed[$hk] = 150' | merge >/dev/null
+grep -qxF "$other_key circle:gated" "$real_ak" || fail "another machine that gets the name doesn't get the options" "$(<"$real_ak")"
+removal "$other_host" 160 | merge >/dev/null
+edit_circle "$cfg" --arg hk "$host_key_b" 'del(.removed[$hk])'
+roster "$(member gated "$host_key_b" 102 "{\"ssh_pubkey\": \"$fenced_again\", \"named_at\": 9999999999}")" | merge >/dev/null
 sed -i 's|^\(.*\) circle:gated$|\1\tcircle:gated  |' "$real_ak"
 removal "$host_key_b" 200 | merge >/dev/null
 ! grep -q circle:gated "$real_ak" || fail "a removal finds the key whatever its spacing" "$(<"$real_ak")"
@@ -803,8 +809,14 @@ pass "machines that left add nobody, and ones without an address are found"
 # A machine that's removed lets go as well, unless it's off.
 edit_circle "$(ring_cfg ada)" '.peers.cleo |= del(.ssh_host, .found_at) + {via: "tailscale", tailscale_ip: "100.64.0.10", lan_host: "cleo.local"}'
 touch "$test_dir/ring/cleo/lan-only"
+# Cleo only knows that ada was out once, not that it was added again.
+ada_host_key=$(jq -r .self.host_key "$(ring_cfg ada)")
+edit_circle "$(ring_cfg ada)" '.self.added_at = 7'
+edit_circle "$(ring_cfg cleo)" --arg ada "$ada_host_key" --argjson spare "$(member spare "$(new_key spare)" 5)" '.removed[$ada] = 6 | .peers = {$spare}'
+echo "$(cut -d' ' -f1,2 "$test_dir/ring/ada/.ssh/id_ed25519.pub") by-hand" >>"$test_dir/ring/cleo/.ssh/authorized_keys"
 on ada remove cleo >/dev/null 2>&1
 rm "$test_dir/ring/cleo/lan-only"
+sed -i '/by-hand$/d' "$test_dir/ring/cleo/.ssh/authorized_keys"
 [[ $(ring_peers cleo) == "[]" && -z $(ring_keys cleo) ]] || fail "a removed machine lets nobody in" "$(ring_keys cleo)"
 roster "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg ada)")" "$(jq -c '.self | . + {ssh_user: .user, added_at: 99999999998}' "$(ring_cfg cleo)")" | on cleo refresh --merge >/dev/null
 [[ $(ring_peers cleo) == '["ada"]' ]] || fail "adding it again brings it back" "$(ring_peers cleo)"
@@ -1249,6 +1261,9 @@ pass "a shared tailnet counts as the route back"
 
 MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.90.162.80 run_circle add 192.168.1.50:2222 --name forwarded --via ssh >/dev/null ||
   fail "the tailnet uses the machine's SSH port behind a forwarded port"
+MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.90.162.80 MOCK_HOST_KEY="$host_key_b" MOCK_PEER_KEY="$manual_key" run_circle add 192.168.1.50:2223 --name forwarded-too --via ssh >/dev/null ||
+  fail "one address can lead to another machine at another port"
+run_circle remove forwarded-too >/dev/null
 run_circle remove forwarded >/dev/null
 
 if MOCK_BACK_ADDR="" MOCK_PEER_TS_IP=100.121.105.104 run_circle add foreign-box --name foreign-box --via ssh >/dev/null 2>&1; then
@@ -1266,7 +1281,7 @@ const Model = requireFromRoot('shell/plugins/panels/circle/Model.js')
 const catalog = requireFromRoot('default/i18n/en/shell.json')
 const t = (k) => catalog[k]
 
-assertEqual(Model.peerProblem({ state: 'offline', reach: 'local' }, t), catalog['circle.lanOnly'], 'offline LAN-only machine explains it is LAN only')
+assertEqual(Model.peerProblem({ state: 'configured', reach: 'local' }, t), catalog['circle.lanOnly'], 'unseen LAN-only machine explains it is LAN only')
 assertEqual(Model.peerProblem({ state: 'offline', reach: 'anywhere' }, t), catalog['circle.offline'], 'offline Anywhere machine shows offline')
 assertEqual(Model.peerProblem({ state: 'offline', online: true }, t), '', 'a machine a plugin is connected to is not offline')
 assertEqual(
