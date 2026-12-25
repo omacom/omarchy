@@ -56,6 +56,15 @@ nest_dir() {
   # A link points the data somewhere the user chose; leave it as it is.
   [[ ! -L $path ]] || return 0
 
+  # Both leftovers next to a plain directory mean power was lost between the
+  # renames and the daemon made a new one. Put the data back and keep the rest.
+  if [[ -d $old && -d $tmp ]] && ! is_subvol "$path"; then
+    local aside="$path.omarchy-recreated-$(date +%s)"
+    as_root mv "$path" "$aside"
+    as_root mv "$old" "$path"
+    echo "Restored $path from an interrupted run; what was made there since is in $aside"
+  fi
+
   if is_subvol "$path"; then
     as_root rm -rf --one-file-system "$old"
     return 0

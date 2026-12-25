@@ -78,3 +78,14 @@ grep -F "subvolume create $test_tmp/root/var/lib/.omarchy-nest-docker" "$BTRFS_L
 [[ -f $test_tmp/root/var/lib/containerd/blob ]] ||
   fail "nesting containerd keeps the existing blob data"
 pass "nesting Docker moves the existing data into the new subvolumes"
+
+data="$test_tmp/root/var/lib/docker"
+mv "$data" "$test_tmp/root/var/lib/.omarchy-old-docker"
+mkdir "$test_tmp/root/var/lib/.omarchy-nest-docker" "$data"
+: >"$data/recreated"
+"$helper" >/dev/null
+[[ -f $data/layer && ! -e $data/recreated ]] ||
+  fail "a recreated directory does not strand the Docker data"
+compgen -G "$data.omarchy-recreated-*/recreated" >/dev/null ||
+  fail "what the daemon made is kept aside"
+pass "an interrupted swap recovers after the daemon recreates the directory"
