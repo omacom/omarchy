@@ -102,6 +102,20 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# A failed clipboard write must not announce that the QR code was copied.
+mkdir "$tmp/qr-bin"
+for cmd in hyprpicker grim slurp zbarimg; do
+  printf '#!/bin/bash\necho sample\n' >"$tmp/qr-bin/$cmd"
+done
+printf '#!/bin/bash\ncat >/dev/null\nexit 1\n' >"$tmp/qr-bin/wl-copy"
+printf '#!/bin/bash\ntouch "$HOME/notified"\n' >"$tmp/qr-bin/omarchy-notification-send"
+chmod +x "$tmp/qr-bin/"*
+if HOME="$tmp/home" PATH="$tmp/qr-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-capture-qr"; then
+  fail "QR capture should fail when wl-copy fails"
+fi
+[[ ! -e $tmp/home/notified ]] || fail "QR capture claimed a failed copy succeeded"
+pass "QR capture reports clipboard failure without a success notification"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
