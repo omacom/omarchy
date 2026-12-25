@@ -3320,6 +3320,7 @@ Panel {
         PanelToolTip {
           visible: planHover.hovered && sectionPlan.visible && section.accountName !== ""
           text: section.accountName
+          translate: false
         }
       }
 

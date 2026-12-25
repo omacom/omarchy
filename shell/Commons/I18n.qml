@@ -279,15 +279,23 @@ QtObject {
   // snapshot would then be read from, and written to, the wrong file.
   property string cachePath: ""
 
-  // The path is set by _applyLanguage, which then reads the file itself:
-  // blockAllReads makes text() synchronous at startup and on every
-  // language switch, so each snapshot is in place before the next frame
-  // and always lands in the registry for the language it belongs to. A
+  // The path is set by _applyLanguage: blockLoading makes the initial
+  // startup read synchronous so the first frame is already translated,
+  // while live language switches disable blocking and apply the snapshot
+  // in onLoaded so a slow cache mount cannot block the QML thread. A
   // missing file reads as empty: English until a source registers.
+  property string _cacheTargetPath: ""
+
   property FileView cacheFile: FileView {
-    blockAllReads: true
+    blockLoading: true
     atomicWrites: true
     printErrors: false
+    onLoaded: {
+      if (root.cachePath && path === root.cachePath && root._cacheTargetPath === root.cachePath) {
+        root._cacheTargetPath = ""
+        root._loadCache(text())
+      }
+    }
   }
 
   function _loadCache(raw) {
@@ -319,16 +327,22 @@ QtObject {
   property bool _applied: false
 
   function _applyLanguage() {
+    var initial = !root._applied
     root.cacheWriteTimer.stop()
-    if (root._applied) {
+    if (!initial) {
       root._registry = Model.createRegistry()
       root.revision++
+      root.cacheFile.blockLoading = false
     }
     root._applied = true
     root.cachePath = root.candidates.length > 0 ? root.cacheDir + "/" + root.language + ".json" : ""
+    root._cacheTargetPath = root.cachePath
     if (root.cacheFile.path !== root.cachePath) root.cacheFile.path = root.cachePath
     else if (root.cachePath) root.cacheFile.reload()
-    if (root.cachePath) root._loadCache(root.cacheFile.text())
+    if (initial && root.cachePath) {
+      root._cacheTargetPath = ""
+      root._loadCache(root.cacheFile.text())
+    }
     root._reloadSystemCatalogs()
   }
 

@@ -261,7 +261,7 @@ try:
         snap_probe.wait(da_snap)
         log = snap_probe.log_path.read_text()
         assert not any(message in log for message in ('Argument missing', 'Binding loop', 'TypeError', 'ReferenceError')), log
-        print('ok - live language switches read the target runtime snapshot synchronously', flush=True)
+        print('ok - live language switches load the target runtime snapshot without stale translations', flush=True)
     finally:
         snap_probe.close()
 except Exception as error:
