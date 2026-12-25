@@ -9,11 +9,11 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 # The CPU gates read the host CPU unless pointed at a fixture. These cases
-# are about agent selection, not CPU detection, so pin a CPU with AVX2 and
-# SSE4.2/POPCNT instead of running differently on each machine.
-cpuinfo_avx2="$test_tmp/cpuinfo-avx2"
-printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_avx2"
-export OMARCHY_CPUINFO_PATH="$cpuinfo_avx2"
+# are about agent selection, not CPU detection, so pin a CPU that passes the
+# SSE4.2/POPCNT gate instead of running differently on each machine.
+cpuinfo_gate="$test_tmp/cpuinfo-gate"
+printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_gate"
+export OMARCHY_CPUINFO_PATH="$cpuinfo_gate"
 
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
@@ -1512,20 +1512,14 @@ done
 pass "Penryn (SSE4.1 only) rejects packaged Bun agents and allows non-Bun agents"
 
 for agent in "${bun_agents[@]}"; do
-  if [[ $agent == "claude" ]]; then
-    err=$(PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" 2>&1) &&
-      fail "Ivy Bridge (no AVX2) must reject claude"
-    [[ $err == *"needs AVX2"* ]] || fail "Ivy Bridge claude should mention AVX2" "$err"
-  else
-    PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
-      fail "Ivy Bridge (SSE4.2 + POPCNT) must allow $agent"
-  fi
+  PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$ivybridge" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
+    fail "Ivy Bridge (SSE4.2 + POPCNT) must allow $agent"
   PATH="$x86_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$haswell" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
     fail "Haswell+ must allow $agent"
   PATH="$arm_bin:$ROOT/bin:/usr/bin:/bin" OMARCHY_CPUINFO_PATH="$penryn" "$ROOT/bin/omarchy-agent-cpu-supported" "$agent" ||
     fail "non-x86 host must allow $agent"
 done
-pass "Ivy Bridge rejects claude without AVX2, Haswell+, and non-x86 hosts allow all packaged Bun agents"
+pass "Ivy Bridge, Haswell+, and non-x86 hosts allow all packaged Bun agents"
 
 printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_pkg_log" >"$cpu_mock/omarchy-pkg-add-curated"
 printf '#!/bin/bash\necho "$@" >>"%s"\n' "$cpu_term_log" >"$cpu_mock/omarchy-launch-floating-terminal-with-presentation"
@@ -1584,22 +1578,21 @@ else
   skip "omarchy-agent notifies only when the CPU refusal is hidden (no script command)"
 fi
 
-# Claude's AVX2 requirement holds for an existing /usr/bin/claude too, and for
-# every caller: installation, the default agent check, and the launcher.
+# Claude runs on Ivy Bridge (SSE4.2 + POPCNT, no AVX2), so every caller
+# allows it: installation, the default agent check, and the launcher.
 run_ivybridge() {
   HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
     PATH="$x86_bin:$cpu_mock:$ROOT/bin:/usr/bin:/bin" "$@"
 }
 : >"$cpu_term_log"
-err=$(run_ivybridge "$ROOT/bin/omarchy-agent" --agent claude 2>&1) &&
-  fail "omarchy-agent --agent claude must fail on a CPU without AVX2"
-[[ $err == *"needs AVX2"* ]] || fail "omarchy-agent claude error should mention AVX2" "$err"
-[[ ! -s $cpu_term_log ]] || fail "omarchy-agent must not open floating terminal for claude without AVX2"
-err=$(run_ivybridge "$ROOT/bin/omarchy-default-agent" --select claude 2>&1) &&
-  fail "omarchy-default-agent --select claude must fail on a CPU without AVX2"
-[[ $err == *"needs AVX2"* ]] || fail "omarchy-default-agent claude error should mention AVX2" "$err"
-[[ ! -s $cpu_term_log ]] || fail "omarchy-default-agent must not open floating terminal for claude without AVX2"
-pass "claude is refused on a CPU without AVX2 through agent and default-agent"
+run_ivybridge "$ROOT/bin/omarchy-agent" --agent claude ||
+  fail "omarchy-agent --agent claude must pass on an Ivy Bridge CPU"
+: >"$cpu_notify_log"
+run_ivybridge "$ROOT/bin/omarchy-default-agent" --select claude ||
+  fail "omarchy-default-agent --select claude must pass on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "omarchy-default-agent --select claude must not notify" "$(<"$cpu_notify_log")"
+: >"$cpu_term_log"
+pass "claude is allowed on an Ivy Bridge CPU through agent and default-agent"
 
 # A packaged claude lives at /usr/bin/claude, which the test can write only as
 # root. Copies of the commands read a fixture system bin holding claude, so an
@@ -1617,28 +1610,28 @@ run_ivybridge_installed() {
   HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$ivybridge" \
     PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" "$@"
 }
-if run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude; then
-  fail "an installed claude must fail --check on a CPU without AVX2"
-fi
 : >"$cpu_notify_log"
-run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude || true
+run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" --check claude ||
+  fail "an installed claude must pass --check on an Ivy Bridge CPU"
 [[ ! -s $cpu_notify_log ]] || fail "omarchy-install-ai-cli --check must not notify" "$(<"$cpu_notify_log")"
-err=$(run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" claude 2>&1) &&
-  fail "installing an existing claude must fail on a CPU without AVX2"
-[[ $err == *"needs AVX2"* ]] || fail "installed claude install should mention AVX2" "$err"
-grep -Fq "Cannot run claude on this CPU" "$cpu_notify_log" ||
-  fail "installed claude install should notify when its stderr is hidden" "$(<"$cpu_notify_log")"
-err=$(run_ivybridge_installed "$sys_commands/omarchy-default-agent" --select claude 2>&1) &&
-  fail "omarchy-default-agent --select claude must fail on a CPU without AVX2"
-[[ $err == *"needs AVX2"* ]] || fail "installed claude --select should mention AVX2" "$err"
+err=$(run_ivybridge_installed "$sys_commands/omarchy-install-ai-cli" claude 2>&1) ||
+  fail "installing an existing claude must pass on an Ivy Bridge CPU"
+[[ ! -s $cpu_notify_log ]] || fail "installed claude install must not notify" "$(<"$cpu_notify_log")"
+[[ $err == *"already installed at"* ]] || fail "installed claude install should take the installed branch" "$err"
+run_ivybridge_installed "$sys_commands/omarchy-default-agent" --select claude ||
+  fail "omarchy-default-agent --select claude must pass on an Ivy Bridge CPU"
 : >"$cpu_notify_log"
-err=$(run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude 2>&1) &&
-  fail "omarchy-agent --check claude must fail on a CPU without AVX2"
-[[ $err == *"needs AVX2"* ]] || fail "installed claude --check should mention AVX2" "$err"
+run_ivybridge_installed "$sys_commands/omarchy-agent" --check --agent claude ||
+  fail "omarchy-agent --check claude must pass on an Ivy Bridge CPU"
 [[ ! -s $cpu_notify_log ]] || fail "omarchy-agent --check must not notify" "$(<"$cpu_notify_log")"
 run_ivybridge_installed "$sys_commands/omarchy-default-agent" --installed claude ||
-  fail "--installed reports an installed claude on a CPU without AVX2"
-pass "an installed claude is refused without AVX2 and still counts as installed"
+  fail "--installed reports an installed claude on an Ivy Bridge CPU"
+if HOME="$cpu_home" OMARCHY_PATH="$ROOT" OMARCHY_CPUINFO_PATH="$penryn" \
+  PATH="$sys_bin:$x86_bin:$cpu_mock:$sys_commands:$ROOT/bin:/usr/bin:/bin" \
+  "$sys_commands/omarchy-install-ai-cli" --check claude; then
+  fail "an installed claude must fail --check on an SSE4.1-only CPU"
+fi
+pass "an installed claude is allowed on Ivy Bridge, refused below SSE4.2, and counts as installed"
 
 cpu_user_bin="$cpu_home/.local/bin"
 mkdir -p "$cpu_user_bin"

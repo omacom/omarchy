@@ -8,11 +8,11 @@ test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
 # Resume validates the agent through omarchy-agent --check, whose CPU gate
-# reads the host CPU unless given a fixture. Pin a CPU with AVX2 so these
-# cases do not depend on the machine running them.
-cpuinfo_avx2="$test_tmp/cpuinfo-avx2"
-printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_avx2"
-export OMARCHY_CPUINFO_PATH="$cpuinfo_avx2"
+# reads the host CPU unless given a fixture. Pin a CPU that passes the gate so
+# these cases do not depend on the machine running them.
+cpuinfo_gate="$test_tmp/cpuinfo-gate"
+printf 'flags\t\t: fpu sse sse2 ssse3 sse4_1 sse4_2 cx16 popcnt lahf_lm pni avx f16c bmi1 bmi2 lzcnt movbe xsave avx2\n' >"$cpuinfo_gate"
+export OMARCHY_CPUINFO_PATH="$cpuinfo_gate"
 
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
