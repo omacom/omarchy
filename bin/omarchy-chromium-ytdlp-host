@@ -259,8 +259,8 @@ download_url() {
     # From a tenth into the video, since many fade in from black.
     local preview tenth
     preview="$(mktemp --suffix=.jpg)"
-    tenth=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
-    ffmpeg -y -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
+    tenth=$(ffprobe -v error -protocol_whitelist file,pipe -show_entries format=duration -of csv=p=0 "$filepath" 2>/dev/null | awk '{ printf "%.3f", $1 / 10 }') || tenth=""
+    ffmpeg -y -protocol_whitelist file,pipe -ss "${tenth:-0}" -i "$filepath" -vframes 1 \
       -vf "crop='min(iw,ih)':'min(iw,ih)',scale=256:256" -q:v 2 \
       "$preview" -loglevel quiet 2>/dev/null || true
 
