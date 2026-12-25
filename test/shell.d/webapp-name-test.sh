@@ -180,6 +180,12 @@ HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
   fail "tui remove deletes both launcher and fallback icon for punctuation-only names"
 pass "tui install and remove guard against path traversal, key injection, and icon clobbering"
 
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
+  "$ROOT/bin/omarchy-tui-install" "PercentTui" "watch date +%H:%M" float icon >/dev/null
+grep -Fxq 'Exec=xdg-terminal-exec --app-id=TUI.float -e watch date +%%H:%%M' "$apps_dir/PercentTui.desktop" ||
+  fail "tui install keeps a percent sign in the command" "$(cat "$apps_dir/PercentTui.desktop")"
+pass "tui install keeps a percent sign in the command"
+
 # TUI install rejects dot-prefixed names, refuses symlinked launchers before
 # touching icons, and cleanly replaces an existing normal launcher.
 if HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
