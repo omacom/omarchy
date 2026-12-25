@@ -2,8 +2,8 @@
 
 # omarchy:summary=Add a shell plugin from git
 # omarchy:group=plugin
-# omarchy:args=[git-url] [--enable] [--yes]
-# omarchy:examples=omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
+# omarchy:args=[git-url] [--enable] [placement] [--yes]
+# omarchy:examples=omarchy plugin add https://github.com/acme/omarchy-weather.git --enable | omarchy plugin add https://github.com/acme/omarchy-weather.git --section tray --yes
 # omarchy:alias=omarchy plugin install
 
 set -euo pipefail
@@ -39,6 +39,7 @@ select_bar_widget_placement() {
   local id="$1"
   local section
   local default_section
+  (( ${#ENABLE_PLACEMENT[@]} == 0 )) || return 0
   interactive || return 0
   (( ASSUME_YES )) && return 0
 
@@ -68,12 +69,29 @@ while (( $# > 0 )); do
     enable_after=true
     shift
     ;;
+  --section | --index | --before | --after)
+    # A placement is where to enable the plugin, so it implies --enable; the
+    # values are checked here so a typo refuses before anything is cloned.
+    [[ -n ${2:-} ]] || fail "$1 requires a value"
+    case "$1" in
+    --section)
+      [[ $2 =~ ^(left|centerBegin|center|centerEnd|tray|right)$ ]] ||
+        fail "section must be left, centerBegin, center, centerEnd, tray, or right"
+      ;;
+    --index)
+      [[ $2 =~ ^[0-9]+$ ]] || fail "index must be a non-negative integer"
+      ;;
+    esac
+    ENABLE_PLACEMENT+=("$1" "$2")
+    enable_after=true
+    shift 2
+    ;;
   --yes | -y)
     ASSUME_YES=1
     shift
     ;;
   -h | --help)
-    echo "Usage: omarchy plugin add [git-url] [--enable] [--yes]"
+    echo "Usage: omarchy plugin add [git-url] [--enable] [--section <section>] [--index <n>] [--before|--after <widget-id>] [--yes]"
     exit 0
     ;;
   -*)
@@ -86,6 +104,9 @@ while (( $# > 0 )); do
     ;;
   esac
 done
+
+[[ ! " ${ENABLE_PLACEMENT[*]} " =~ " --before " || ! " ${ENABLE_PLACEMENT[*]} " =~ " --after " ]] ||
+  fail "use only one of --before or --after"
 
 if [[ -z $url ]]; then
   interactive ||

@@ -1,0 +1,90 @@
+#!/usr/bin/python3 -I
+
+# omarchy:summary=Render the themed Omarchy shutdown icon PNG
+# omarchy:args=<accent> <output>
+# omarchy:hidden=true
+
+import os
+import re
+import struct
+import subprocess
+import sys
+import zlib
+
+MASK = (
+    "###############",
+    "#......#......#",
+    "#.######...##.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "###.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.#.........#.#",
+    "#.###########.#",
+    "#......#......#",
+    "########.######",
+)
+BLOCK_SIZE = 12
+
+
+def png_chunk(tag: bytes, data: bytes) -> bytes:
+  return (
+      struct.pack(">I", len(data))
+      + tag
+      + data
+      + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+  )
+
+
+def render_png(accent_hex: str) -> bytes:
+  # The logo colors command beside this one: when sudo runs this from /usr/bin
+  # with a pinned PATH, that is the packaged copy, and in a test the checkout's.
+  logo_colors = os.path.join(os.path.dirname(os.path.realpath(__file__)), "omarchy-theme-logo-colors")
+  row_colors = subprocess.run(
+      [logo_colors, accent_hex], capture_output=True, text=True, check=True
+  ).stdout.split()
+  size = len(MASK) * BLOCK_SIZE
+  black = b"\x00\x00\x00"
+  rows = []
+  for row_index, pattern in enumerate(MASK):
+    color = bytes.fromhex(row_colors[row_index].lstrip("#"))
+    scanline = b"\x00" + b"".join(
+        (color if ch == "#" else black) * BLOCK_SIZE for ch in pattern
+    )
+    rows.extend([scanline] * BLOCK_SIZE)
+
+  ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+  return (
+      b"\x89PNG\r\n\x1a\n"
+      + png_chunk(b"IHDR", ihdr)
+      + png_chunk(b"IDAT", zlib.compress(b"".join(rows), 9))
+      + png_chunk(b"IEND", b"")
+  )
+
+
+def main() -> int:
+  if len(sys.argv) != 3:
+    print("Usage: omarchy-theme-set-splash-icon <accent> <output>", file=sys.stderr)
+    return 1
+
+  accent_hex = sys.argv[1].lstrip("#").lower()
+  output_path = sys.argv[2]
+
+  if not re.fullmatch(r"[0-9a-f]{6}", accent_hex):
+    print(
+        f"omarchy-theme-set-splash-icon: expected six hex digits, got '{sys.argv[1]}'",
+        file=sys.stderr,
+    )
+    return 1
+
+  with open(output_path, "wb") as fh:
+    fh.write(render_png(accent_hex))
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())
