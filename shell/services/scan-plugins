@@ -1,6 +1,9 @@
 #!/usr/bin/perl
 use strict;
 use warnings;
+use Digest::MD5 'md5_hex';
+use File::Find;
+use Time::HiRes 'stat';
 
 # Fast plugin manifest scanner for PluginRegistry.qml.
 # Preserves the exact line-counted framing protocol so untrusted third-party
@@ -9,10 +12,38 @@ use warnings;
 #   <exact manifest lines>
 #   === EOM ===
 
-my ($first_party_dir, $third_party_dir) = @ARGV;
+my ($first_party_dir, $third_party_dir, $link_dir, @keep) = @ARGV;
+
+# The path PluginRegistry.qml loads a local plugin's code through: a symlink to /
+# named after the plugin's folder and a hash that changes with its code files.
+# A plugin whose path is in @keep stays on it.
+# Hidden folders (.git, .venv, .cache) are skipped; node_modules is not.
+sub code_dir {
+  my ($dir, $name) = @_;
+  return $dir if !defined $link_dir || grep { $_ eq $dir } @keep;
+
+  my ($link) = map { m{^(\Q$link_dir/$name\E-[0-9a-f]{32})\Q$dir\E$} } @keep;
+  if (!$link) {
+    my @code;
+    find({ no_chdir => 1, wanted => sub {
+      $File::Find::prune = 1 if -d && m{/\.[^/]+$};
+      push @code, join ':', $_, (stat)[1, 10] if m{/([^/.][^/]*\.(qml|m?js)|qmldir)$} || $_ eq "$dir/manifest.json";
+    } }, "$dir/");
+    $link = "$link_dir/$name-" . md5_hex(join "\0", sort @code);
+  }
+
+  if (!-l $link) {
+    mkdir $link_dir;
+    if (opendir my $dh, $link_dir) {
+      unlink map { "$link_dir/$_" } grep { /^\Q$name\E-[0-9a-f]{32}$/ } readdir $dh;
+    }
+    symlink '/', $link or return $dir;
+  }
+  return "$link$dir";
+}
 
 sub emit_manifest {
-  my ($kind, $manifest) = @_;
+  my ($kind, $manifest, $name) = @_;
   return unless -r $manifest && -f $manifest;
 
   my $sub;
@@ -39,6 +70,7 @@ sub emit_manifest {
     @lines = split /\n/, $raw, -1;
   }
 
+  $sub = code_dir($sub, $name) if defined $name;
   printf "===%s::%d::%s===\n", $kind, scalar(@lines), $sub;
   for my $line (@lines) {
     print "$line\n";
@@ -98,7 +130,7 @@ if (defined $third_party_dir && length $third_party_dir && -d $third_party_dir) 
       my $sub = "$dir/$entry";
       next unless -d $sub;
       my $manifest = "$sub/manifest.json";
-      emit_manifest('thirdparty', $manifest) if -f $manifest;
+      emit_manifest('thirdparty', $manifest, $entry) if -f $manifest;
     }
   }
 }

@@ -20,7 +20,7 @@ Item {
   property bool startupSettled: sessionConsumed || startupNoIntro
   property bool startupPending: !sessionConsumed
   property bool startupMediaReady: false
-  readonly property bool desktopReady: !host || (!host.pluginReloading && (!host.pluginRegistry || !host.pluginRegistry.scanning) && (!("bar" in host) || !!host.bar))
+  readonly property bool desktopReady: !host || ((!host.pluginRegistry || !host.pluginRegistry.scanning) && (!("bar" in host) || !!host.bar))
   property bool checked: false
   property string themeToken: ""
   property string transitionToken: ""
