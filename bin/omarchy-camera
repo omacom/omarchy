@@ -302,6 +302,38 @@ def find_loopback_device(card_label: str) -> str | None:
     return None
 
 
+def has_active_clients(card_label: str) -> bool:
+    dev_path = find_loopback_device(card_label)
+    if not dev_path:
+        return False
+    try:
+        fd = os.open(dev_path, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        sub = struct.pack(
+            "III5I",
+            V4L2_EVENT_PRI_CLIENT_USAGE,
+            0,
+            V4L2_EVENT_SUB_FL_SEND_INITIAL,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+        fcntl.ioctl(fd, VIDIOC_SUBSCRIBE_EVENT, sub)
+        event_buf = bytearray(136)
+        fcntl.ioctl(fd, VIDIOC_DQEVENT, event_buf)
+        if struct.unpack_from("I", event_buf, 0)[0] == V4L2_EVENT_PRI_CLIENT_USAGE:
+            return struct.unpack_from("I", event_buf, 8)[0] > 0
+        return False
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
 def parse_watch_command(line: str, defaults: dict[str, float]) -> dict[str, float]:
     tokens = line.strip().split()
     if not tokens:
@@ -501,6 +533,18 @@ def main(argv: list[str]) -> int:
         if preset is None:
             raise UsageError(f"unsupported resolution '{rest[0]}' (expected 720p or 1080p)")
         width, height = preset
+        state = read_state()
+        if state["width"] == width and state["height"] == height:
+            if as_json:
+                print(json.dumps(state))
+            else:
+                print(f"{height}p ({width}x{height})")
+            return 0
+        if has_active_clients(state["label"]):
+            raise RuntimeError(
+                "cannot change camera resolution while an app is using the camera; "
+                "stop the video stream first"
+            )
         persist_raw_updates([f"width={width}", f"height={height}"])
         if as_json:
             print(json.dumps(read_state()))
