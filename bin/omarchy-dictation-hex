@@ -49,7 +49,7 @@ stop() {
   text=$(hex dictation stop --print 2>"${error:-/dev/stderr}")
   result=$?
   if (( result == 0 )); then
-    omarchy-clipboard-paste-text --universal "$text"
+    omarchy-clipboard-paste-text --universal --sensitive -- "$text"
   elif (( result == no_speech || result == not_running )) || hex_idle; then
     # Nothing heard, Hex not running, or Hex confirms nothing is recording.
     result=0

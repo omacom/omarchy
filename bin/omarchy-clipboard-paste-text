@@ -2,12 +2,13 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal] [--sensitive] [--copy-only] [--history-index <index>|[--] <text>]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
 use_shift_insert=false
 use_universal=false
+use_sensitive=false
 copy_only=false
 history_index=""
 text=""
@@ -22,17 +23,25 @@ while (( $# > 0 )); do
       use_universal=true
       shift
       ;;
+    --sensitive)
+      use_sensitive=true
+      shift
+      ;;
     --copy-only)
       copy_only=true
       shift
       ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--sensitive] [--copy-only] [--history-index <index>|[--] <text>]" >&2
         exit 1
       fi
       history_index="$2"
       shift 2
+      ;;
+    --)
+      shift
+      break
       ;;
     *)
       break
@@ -60,7 +69,11 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
-  printf '%s' "$text" | wl-copy
+  if [[ $use_sensitive == "true" ]]; then
+    printf '%s' "$text" | wl-copy --sensitive
+  else
+    printf '%s' "$text" | wl-copy
+  fi
 fi
 
 if [[ $copy_only == "true" ]]; then
