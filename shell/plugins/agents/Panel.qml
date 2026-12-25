@@ -753,7 +753,7 @@ Panel {
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
     // Stopped, and too big for the memory free now.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: String(model.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
@@ -3326,7 +3326,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1
