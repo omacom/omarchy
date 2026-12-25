@@ -200,6 +200,12 @@ function o.rebind(keys, description, dispatcher, options)
 end
 
 function o.launch(command)
+  -- Like Hyprland, skip leading whitespace and end the rule at the first "]".
+  local prefix, rest = command:match("^%s*(%[[^%]]*%])%s*(%S.*)$")
+  if prefix then
+    return prefix .. " omarchy-launch-app -- " .. rest
+  end
+
   return "omarchy-launch-app -- " .. command
 end
 
