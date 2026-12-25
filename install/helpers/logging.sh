@@ -105,6 +105,7 @@ omarchy_leaf_platform() {
       hardware/asus/fix-asus-zenbook-a14-ux3407na-camera.sh | \
       hardware/asus/fix-asus-proart-pz13-speakers.sh | \
       hardware/asus/vivobook-s14.sh | \
+      hardware/asus/fix-asus-vivobook-14-x1407qa-boot.sh | \
       hardware/asus/fix-asus-vivobook-s15-boot.sh | \
       hardware/asus/fix-asus-vivobook-s16-boot.sh | \
       hardware/hp/fix-hp-omnibook-3-16-ct0-boot.sh | \
