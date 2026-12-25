@@ -309,7 +309,7 @@ chmod +x "$mock_bin/basename" "$mock_bin/cp" "$mock_bin/mkdir" "$mock_bin/chmod"
 )
 
 hook_argv=$(<"$hook_calls")
-expected_hook_argv=$'basename <--> <--help>\ncp <--> <--help> <'"$hook_home"'/.config/omarchy/hooks/post-update.d/literal-hook>'
+expected_hook_argv=$'basename <--> <--help>\ncp <-T> <--> <--help> <'"$hook_home"'/.config/omarchy/hooks/post-update.d/literal-hook>'
 [[ $hook_argv == $expected_hook_argv ]] ||
   fail "hook-install treats its source file as an operand" "$hook_argv"
 pass "hook-install treats its source file as an operand"
