@@ -53,6 +53,7 @@ generate)
   : >"\$home_dir/cert.pem"
   ;;
 device-id)
+  [[ ! -e "$test_dir/identity-fails" ]] || exit 1
   echo "$self_st_id"
   ;;
 esac
@@ -208,6 +209,14 @@ run_circle refresh >/dev/null
 [[ $(run_circle sync status --json | jq -r .summary) == "starting…" ]] || fail "status doesn't say up to date before Syncthing has answered"
 pass "a removed machine can't stay connected"
 
+touch "$test_dir/identity-fails"
+! run_circle sync reconcile 2>/dev/null || fail "reconcile reports a failed identity lookup"
+[[ ! -e $test_dir/running && ! -e $st_cfg ]] || fail "an old roster can't start again at login after setup fails"
+rm "$test_dir/identity-fails"
+run_circle sync reconcile
+[[ -e $test_dir/running && -s $st_cfg ]] || fail "Sync recovers when the identity is available again"
+pass "failed setup retires the previous roster"
+
 cat >"$test_dir/bin/curl" <<STUB
 #!/bin/bash
 case "\${!#}" in
@@ -245,6 +254,10 @@ run_circle remove nyc-a2 >/dev/null 2>&1
 touch "$test_dir/sudo-free"
 run_circle sync reconcile
 [[ ! -e $sync_home/port-open && $(grep -c "^ufw --force delete allow in .*port 22737" "$test_dir/sudo.log") == "4" ]] || fail "the port closes with the last machine" "$(<"$test_dir/sudo.log")"
+touch "$sync_home/index-v2"
+mv "$HOME/Circle" "$HOME/old"
+run_circle sync open
+[[ ! -e $sync_home/index-v2 ]] || fail "opening a missing folder while alone resets its index before the next join"
 run_circle add nyc-a2 >/dev/null 2>&1
 grep -q "^systemd-run .*omarchy-circle-sync setup" "$test_dir/asked.log" || fail "without a password it sets itself up"
 rm "$test_dir/bin/syncthing"

@@ -164,8 +164,8 @@ sync_config() {
 # One that can't be set up is stopped, since it may still let in a machine that
 # was removed.
 stop_broken() {
-  rm -f -- "$SYNC_HOME/applied.sha256"
   systemctl --user stop "$SYNC_SERVICE" >/dev/null 2>&1 || true
+  rm -f -- "$SYNC_HOME/applied.sha256" "$SYNC_HOME/config.xml"
   echo "omarchy-circle-sync: couldn't start Syncthing, so ~/Circle isn't syncing." >&2
   exit 1
 }
@@ -189,6 +189,12 @@ cmd_reconcile() (
   install -d -m 700 "$SYNC_HOME" "$CIRCLE_RUNTIME_DIR"
   exec 9>"$SYNC_HOME/.lock"
   flock -x 9
+  trap '(( $? == 0 )) || stop_broken' EXIT
+
+  if [[ ${1:-} == "open" && ! -e $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
+    systemctl --user stop "$SYNC_SERVICE"
+    rm -rf -- "$SYNC_HOME"/index-v*
+  fi
 
   if ! has_peers; then
     # The unit needs config.xml, so it can't start again even if disabling it fails.
@@ -205,11 +211,7 @@ cmd_reconcile() (
     return 0
   fi
 
-  share_identity || stop_broken
-  if [[ ${1:-} == "open" && ! -e $SYNC_FOLDER/.stfolder ]] && compgen -G "$SYNC_HOME/index-v*" >/dev/null; then
-    systemctl --user stop "$SYNC_SERVICE" || stop_broken
-    rm -rf -- "$SYNC_HOME"/index-v*
-  fi
+  share_identity
   compgen -G "$SYNC_HOME/index-v*" >/dev/null || mkdir -p "$SYNC_FOLDER/.stfolder"
 
   config=$(sync_config)
@@ -224,8 +226,8 @@ cmd_reconcile() (
   mv "$tmp" "$SYNC_HOME/config.xml"
   install -Dm644 "$unit_src" "$unit_dst"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
-  systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null &&
-    systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1 || stop_broken
+  systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null
+  systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1
   printf '%s\n' "$checksum" >"$applied"
   circle_notify_shell
 )
