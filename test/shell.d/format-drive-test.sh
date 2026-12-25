@@ -146,3 +146,46 @@ grep -q '^omarchy-drive-select ' "$PICKER_LOG" ||
   fail "iso2sd opens the drive picker when input is valid and no drive is given" "$(cat "$PICKER_LOG")"
 [[ ! -s $SUDO_LOG ]] || fail "iso2sd does not call sudo when picker returns a non-block path" "$(cat "$SUDO_LOG")"
 pass "iso2sd refuses a non-block path from the drive picker without calling sudo"
+
+# A drive with files on it is mounted when plugged in. It must be unmounted
+# before anything is written to it, and left alone if it can't be.
+if [[ -b $device ]]; then
+  export MOUNT_STATE="$work/mounted"
+
+  cat >"$work/bin/lsblk" <<'SH'
+#!/bin/bash
+[[ -e $MOUNT_STATE ]] || exit 0
+if [[ $* == *NAME* ]]; then
+  printf '/dev/sdz \n/dev/sdz1 /run/media/me/My\\x20Stick\n'
+else
+  printf '\n/run/media/me/My\\x20Stick\n'
+fi
+SH
+
+  cat >"$work/bin/omarchy-drive-unmount" <<'SH'
+#!/bin/bash
+printf 'unmount %s\n' "$*" >>"$SUDO_LOG"
+[[ -z ${DRIVE_BUSY:-} ]] && rm "$MOUNT_STATE"
+SH
+  chmod +x "$work/bin/omarchy-drive-unmount"
+  ln -s "$(type -P awk)" "$(type -P rm)" "$work/bin/"
+  unset -f awk rm omarchy-drive-unmount
+
+  for command in run_format run_iso2sd; do
+    args=("$device" POC)
+    if [[ $command == "run_iso2sd" ]]; then args=("$work/sample.iso" "$device"); fi
+
+    : >"$SUDO_LOG"
+    touch "$MOUNT_STATE"
+    "$command" "${args[@]}"
+    (( rc == 0 )) && [[ $(head -n1 "$SUDO_LOG") == "unmount /dev/sdz1" ]] && grep -q '^dd ' "$SUDO_LOG" ||
+      fail "$command unmounts a mounted drive before writing to it" "$(cat "$SUDO_LOG" "$work/err")"
+
+    : >"$SUDO_LOG"
+    touch "$MOUNT_STATE"
+    DRIVE_BUSY=1 "$command" "${args[@]}"
+    (( rc != 0 )) && [[ $(cat "$SUDO_LOG") == "unmount /dev/sdz1" ]] ||
+      fail "$command writes nothing to a drive that can't be unmounted" "$(cat "$SUDO_LOG")"
+  done
+  pass "format-drive and iso2sd unmount a drive before writing to it, or leave it alone"
+fi
