@@ -19,6 +19,7 @@ export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_NOTIFY=1
 # Adding a machine must not set up SSH on the one running this.
 export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
+export OMARCHY_CIRCLE_SYSTEM_PLUGINS_DIR="$test_dir/no-plugins"
 unset XDG_CACHE_HOME
 
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin" "$test_dir/downloads"
@@ -69,7 +70,10 @@ if [[ \${MOCK_SSH_MODE:-add} == "refuse" ]]; then
   exit 1
 fi
 if [[ \${MOCK_SSH_MODE:-add} == "drop" ]]; then
-  exec "$ROOT/bin/omarchy-circle-receive" dhh-laptop
+  sender=\$(jq -r .self.name "$XDG_CONFIG_HOME/omarchy/circle.json")
+  [[ \$1 == "-F" && \$2 == "$XDG_CONFIG_HOME/omarchy/circle/ssh_config" && \$3 == "-T" && \$4 == "nyc-a2" &&
+    \$5 == "omarchy-circle-receive \$sender" ]] || exit 1
+  exec "$ROOT/bin/omarchy-circle-receive" "\$sender"
 fi
 cat <<EOF
 pubkey=$peer_key
@@ -84,7 +88,7 @@ run_circle() {
 
 # Built-in drop.json is loaded by omarchy circle plugins.
 pl_json=$(run_circle plugins --json)
-jq -e 'any(.[]; .id == "drop" and (.command | length) > 0)' <<<"$pl_json" >/dev/null ||
+jq -e --arg drop "$ROOT/bin/omarchy-circle-drop" 'any(.[]; .id == "drop" and .command == [$drop, "%peer%"])' <<<"$pl_json" >/dev/null ||
   fail "circle plugins loads built-in drop.json" "$pl_json"
 pass "circle plugins loads built-in drop.json"
 
@@ -150,20 +154,50 @@ printf 'plain file\n' >"$test_dir/--"
 pass "Drop archives dash-prefixed folders independently and handles a file named --"
 
 # The reason has to come through, also when the other side stops halfway a big file.
-cat >"$test_dir/bin/omarchy-notification-send" <<STUB
+truncate -s 5M "$test_dir/large"
+! error=$(MOCK_SSH_MODE=refuse run_circle drop nyc-a2 "$test_dir/large" 2>&1) || fail "Drop reports a failed transfer"
+[[ $error == "omarchy-circle-drop: failed to send to nyc-a2: No space left on device" ]] || fail "Drop says why the other side refused" "$error"
+pass "Drop reports the SSH failure"
+
+cat >"$test_dir/bin/omarchy-file-select" <<'STUB'
 #!/bin/bash
-printf '%s\n' "\$*" >>"$test_dir/notified"
+[[ -z ${PICK_STATUS:-} ]] || exit "$PICK_STATUS"
+if [[ $* == *"--null"* ]]; then
+  printf '%s\0' "${PICK_FILE:-$HOME/gone}"
+else
+  echo "${PICK_FILE:-$HOME/gone}"
+fi
 STUB
-printf '#!/bin/bash\nprintf "%%s\\n" "$MOCK_PICKED"\n' >"$test_dir/bin/omarchy-file-select"
-chmod +x "$test_dir/bin"/*
-head -c 5000000 /dev/zero >"$test_dir/big.bin"
-! output=$(MOCK_SSH_MODE=refuse run_circle drop nyc-a2 "$test_dir/big.bin" 2>&1) || fail "Drop fails when the other side refuses"
-[[ $output == "omarchy-circle-drop: failed to send to nyc-a2: No space left on device" ]] || fail "Drop says why the other side refused" "$output"
-from_panel() { # what the file chooser returns, peer
-  : >"$test_dir/notified"
-  OMARCHY_CIRCLE_NO_NOTIFY="" MOCK_PICKED="$1" MOCK_SSH_MODE=refuse run_circle drop "$2" >/dev/null 2>&1
-}
-! from_panel "$test_dir/big.bin" nyc-a2 && grep -q "No space left" "$test_dir/notified" || fail "a refused drop from the panel says why"
-! from_panel "$test_dir/gone.txt" nyc-a2 && grep -q "file not found" "$test_dir/notified" || fail "a file that's gone is reported in the panel"
-! from_panel "$test_dir/big.bin" removed-box && grep -q "not in Circle" "$test_dir/notified" || fail "a machine that's gone is reported in the panel"
-pass "Drop always says why it failed"
+cat >"$test_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+echo "$@" >"$HOME/notice"
+STUB
+chmod +x "$test_dir/bin/omarchy-"{file-select,notification-send}
+unset OMARCHY_CIRCLE_NO_NOTIFY
+PICK_STATUS=1 run_circle drop nyc-a2
+[[ ! -e $HOME/notice ]] || fail "Cancelling the file chooser stays quiet"
+if PICK_STATUS=2 run_circle drop nyc-a2; then
+  fail "Drop reports a chooser that failed to open"
+fi
+[[ -s $HOME/notice ]] || fail "Drop notifies when the chooser fails"
+if run_circle drop nyc-a2 >/dev/null 2>&1; then
+  fail "Drop refuses a vanished selection"
+fi
+grep -Fq "$HOME/gone" "$HOME/notice" || fail "Drop identifies a vanished selection"
+! PICK_FILE="$test_dir/large" MOCK_SSH_MODE=refuse run_circle drop nyc-a2 >/dev/null 2>&1 && grep -q "No space left" "$HOME/notice" ||
+  fail "a refused drop from the panel says why"
+! run_circle drop gone-box >/dev/null 2>&1 && grep -q "not in Circle" "$HOME/notice" || fail "a machine that's gone is reported in the panel"
+pass "from the panel, Drop always says why it failed"
+
+picked="$test_dir/"$'one\ntwo.txt'
+printf 'selected\n' >"$picked"
+PICK_FILE="$picked" MOCK_SSH_MODE=drop run_circle drop nyc-a2 >/dev/null
+cmp "$picked" "$drop_dir/one_two.txt" || fail "Drop keeps a newline in a selection within one path"
+pass "Drop sends a selection containing a newline"
+
+(
+  umask 077
+  printf 'CIRCLE-DROP 1\nFILE 1 private.txt\nxEND\n' | OMARCHY_CIRCLE_NO_NOTIFY=1 "$ROOT/bin/omarchy-circle-receive" nyc-a2 >/dev/null
+)
+[[ $(stat -c %a "$drop_dir/private.txt") == "600" ]] || fail "Drop respects the receiver's umask"
+pass "Drop respects the receiver's umask"

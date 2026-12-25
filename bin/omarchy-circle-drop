@@ -58,10 +58,10 @@ circle_peer_exists "$PEER" || fail "peer '$PEER' is not in Circle."
 
 if (( GUI_PICKED )); then
   status=0
-  picked=$(omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple) || status=$?
+  mapfile -d '' -t FILES < <(omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple --null)
+  wait "$!" || status=$?
   (( status <= 1 )) || fail "the file chooser closed unexpectedly." "$(omarchy-i18n share.chooserClosed)"
-  [[ -n $picked ]] || exit 0
-  mapfile -t FILES <<<"$picked"
+  (( ${#FILES[@]} )) || exit 0
 fi
 
 # Packed folders can be big, so keep them on disk rather than in memory.
@@ -76,7 +76,7 @@ trap 'exit 143' TERM
 SEND_PATHS=()
 SEND_NAMES=()
 for item in "${FILES[@]}"; do
-  [[ -e $item ]] || fail "file not found: $item"
+  [[ -e $item ]] || fail "file not found: $item" "$(omarchy-i18n share.pathMissing "$item")"
   if [[ -d $item ]]; then
     absolute_path=$(realpath -- "$item")
     base=$(basename -- "$absolute_path")
@@ -86,7 +86,7 @@ for item in "${FILES[@]}"; do
     SEND_NAMES+=("$base.tar.gz")
   elif [[ -f $item ]]; then
     SEND_PATHS+=("$item")
-    SEND_NAMES+=("$(basename -- "$item")")
+    SEND_NAMES+=("${item##*/}")
   else
     fail "unsupported file type: $item"
   fi
@@ -109,6 +109,8 @@ count = int(sys.argv[1])
 paths = sys.argv[2:2 + count]
 names = sys.argv[2 + count:]
 
+# When SSH closes the pipe its error is the one to report.
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 out = sys.stdout.buffer
 out.write(b"CIRCLE-DROP 1\n")
 for path, name in zip(paths, names):
