@@ -202,11 +202,22 @@ function layoutBounds(rects) {
   return bounds
 }
 
-// Shift the layout so it starts at 0x0, as Hyprland's own does.
-function normalizeLayout(rects) {
-  var bounds = layoutBounds(rects)
+// A laptop's own panel, by connector name.
+function isBuiltIn(name) {
+  return /^(eDP|LVDS|DSI)-/.test(name)
+}
+
+// Shift the layout so the built-in display sits at 0x0. A laptop then saves
+// the same position at every desk, and each desk's displays save theirs
+// around it, negative if need be. With the lid closed (hasBuiltIn, but no
+// built-in display in the layout) the displays stay where they are rather
+// than shifting onto the laptop's spot; a desktop starts at 0x0 as
+// Hyprland's own layout does.
+function normalizeLayout(rects, hasBuiltIn) {
+  var builtIn = rects.filter(function(rect) { return isBuiltIn(rect.name) })[0]
+  var anchor = builtIn || (hasBuiltIn ? { x: 0, y: 0 } : layoutBounds(rects))
   return rects.map(function(rect) {
-    return { name: rect.name, x: rect.x - bounds.x, y: rect.y - bounds.y, w: rect.w, h: rect.h }
+    return { name: rect.name, x: rect.x - anchor.x, y: rect.y - anchor.y, w: rect.w, h: rect.h }
   })
 }
 
@@ -230,7 +241,7 @@ function alignAlong(pos, size, start, length, snap) {
 // Where a display dropped with its corner at (x, y) lands: against a side of
 // one of the others, at the spot nearest the drop that overlaps nothing.
 // Returns the whole layout, normalized, or null when nothing fits.
-function dropDisplay(rects, name, x, y, snap) {
+function dropDisplay(rects, name, x, y, snap, hasBuiltIn) {
   var all = copyRects(rects)
   var moving = null
   var others = []
@@ -264,11 +275,11 @@ function dropDisplay(rects, name, x, y, snap) {
   }
   if (!best) return null
 
-  return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
+  return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }), hasBuiltIn)
 }
 
 // Move a display to one side of all the others, centered along it.
-function placeDisplay(rects, name, side) {
+function placeDisplay(rects, name, side, hasBuiltIn) {
   var all = copyRects(rects)
   var moving = null
   for (var i = 0; i < all.length; i++)
@@ -283,7 +294,7 @@ function placeDisplay(rects, name, side) {
     : side === "right" ? { x: bounds.right, y: centerY }
     : side === "above" ? { x: centerX, y: bounds.y - moving.h }
     : { x: centerX, y: bounds.bottom }
-  return dropDisplay(all, name, point.x, point.y, Infinity)
+  return dropDisplay(all, name, point.x, point.y, Infinity, hasBuiltIn)
 }
 
 // Whether two layouts put every display in the same place.
@@ -303,7 +314,7 @@ function sameLayout(a, b) {
 // else its connector.
 function displayTitle(display, builtInLabel) {
   var name = String((display && display.name) || "")
-  if (/^(eDP|LVDS|DSI)-/.test(name)) return builtInLabel || "Built-in Display"
+  if (isBuiltIn(name)) return builtInLabel || "Built-in Display"
   var model = String(display.model || "").trim()
   if (model && !/^(0x)?[0-9a-f]+$/i.test(model)) return model
   return String(display.make || "").trim() || name

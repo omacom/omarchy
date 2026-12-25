@@ -303,6 +303,37 @@ run_rotate 180
   fail "monitor rotate keeps an older line's settings" "actual: $(<"$settings_file")"
 pass "monitor rotate adds a rotation to an older saved line"
 
+# A laptop's built-in display stays put when a monitor beside it changes size:
+# DP-1 to its left grows from 100 to 200 across, so DP-1 grows leftward instead
+# of pushing the laptop off the 0x0 it is saved at at every desk.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":-100,"y":0,"width":100,"height":100,"scale":1},{"name":"eDP-1","x":0,"y":0,"width":100,"height":100,"scale":1}]' \
+  run_layout --resized DP-1 100x100 1 200x100 1 200x100@60
+grep -F 'hl.monitor({ output = "DP-1", mode = "200x100@60", position = "-200x0", scale = 1 })' "$eval_out" >/dev/null ||
+  fail "monitor layout grows a monitor away from the built-in display" "actual: $(<"$eval_out")"
+grep -F 'hl.monitor({ output = "eDP-1", position = "0x0" })' "$eval_out" >/dev/null ||
+  fail "monitor layout keeps the built-in display at its place" "actual: $(<"$eval_out")"
+pass "monitor layout keeps the built-in display in place when a neighbour resizes"
+
+# With the laptop pinned, DP-1 between DP-3 and the laptop grows leftward, so
+# DP-3 moves left out of its way first, before DP-1 grows into its spot.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-3","x":-200,"y":0,"width":100,"height":100,"scale":1},{"name":"DP-1","x":-100,"y":0,"width":100,"height":100,"scale":1},{"name":"eDP-1","x":0,"y":0,"width":100,"height":100,"scale":1}]' \
+  run_layout --resized DP-1 100x100 1 200x100 1 200x100@60
+grep -F 'hl.monitor({ output = "DP-3", position = "-300x0" }) hl.monitor({ output = "DP-1", mode = "200x100@60", position = "-200x0", scale = 1 })' "$eval_out" >/dev/null ||
+  fail "monitor layout moves a neighbour away from the pinned laptop first" "actual: $(<"$eval_out")"
+pass "monitor layout orders moves away from a pinned built-in display"
+
+# Distance counts only along the way a screen moves: the portrait screen sits
+# nearer sideways but far up, and the screen beyond it on the right must move
+# out first or the portrait one lands on it.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":1920,"height":1080,"scale":1},{"name":"DP-2","x":1920,"y":-2760,"width":2160,"height":3840,"scale":1},{"name":"DP-3","x":4080,"y":0,"width":1920,"height":1080,"scale":1}]' \
+  run_layout --resized DP-1 1920x1080 1 2560x1440 1 2560x1440@60
+grep -F 'hl.monitor({ output = "DP-3", position = "4720x0" }) hl.monitor({ output = "DP-2", position = "2560x-2760" })' "$eval_out" >/dev/null ||
+  fail "monitor layout moves the screen in the way first, by distance along the move" "actual: $(<"$eval_out")"
+pass "monitor layout orders staggered screens by distance along their move"
+
 # Two screens stacked on the left of a tall one: shrinking the top-left one
 # would pull the tall one left and the lower one up onto each other, so the one
 # that can go back does, and nothing overlaps.

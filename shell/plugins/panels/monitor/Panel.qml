@@ -25,6 +25,8 @@ Panel {
   property int pendingBrightnessPercent: 0
   property bool brightnessSetQueued: false
   property string internalMonitor: ""
+  // A laptop, lid open or not: its built-in display anchors the layout.
+  readonly property bool hasBuiltIn: internalMonitor !== ""
   property string externalMonitor: ""
   property string focusedMonitor: ""
   property bool internalEnabled: false
@@ -511,7 +513,7 @@ Panel {
     var next = queuedActions[0]
     queuedActions = queuedActions.slice(1)
     var rects = next.layout()
-    if (rects && !Model.sameLayout(rects, Model.normalizeLayout(Model.copyRects(layoutRects)))) {
+    if (rects && !Model.sameLayout(rects, Model.normalizeLayout(Model.copyRects(layoutRects), hasBuiltIn))) {
       pendingRects = rects
       actionProc.command = layoutCommand(rects)
       actionProc.running = true
@@ -580,7 +582,7 @@ Panel {
   function placeShown(side) {
     if (!current || !layoutMovable) return
     var name = current.name
-    applyLayout(function() { return Model.placeDisplay(layoutRects, name, side) })
+    applyLayout(function() { return Model.placeDisplay(layoutRects, name, side, hasBuiltIn) })
   }
 
   function closeRotateMenu() {
@@ -597,7 +599,7 @@ Panel {
   // and is worked out again then, from the sizes that command left.
   function applyLayout(place) {
     var rects = place()
-    if (!rects || Model.sameLayout(rects, Model.normalizeLayout(Model.copyRects(layoutRects)))) return
+    if (!rects || Model.sameLayout(rects, Model.normalizeLayout(Model.copyRects(layoutRects), hasBuiltIn))) return
     pendingRects = rects
     if (actionBusy) queuedActions = queuedActions.concat([{ layout: place }])
     else runAction(layoutCommand(rects))
@@ -1707,7 +1709,7 @@ Panel {
             screenRect.dragX = 0
             screenRect.dragY = 0
             var snap = Style.space(8) / map.ratio
-            if (moved) root.applyLayout(function() { return Model.dropDisplay(root.layoutRects, name, x, y, snap) })
+            if (moved) root.applyLayout(function() { return Model.dropDisplay(root.layoutRects, name, x, y, snap, root.hasBuiltIn) })
             else root.selectDisplay(name)
           }
           onCanceled: {
