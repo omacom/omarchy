@@ -1105,10 +1105,13 @@ pass "a first sign-in installs the CLI and desktop app together, in the install 
   fi
   kill "$session"; wait "$session" 2>/dev/null || true
 
+  mkdir -p "$test_tmp/other-codex-home"
+
   # A registry that can't be saved leaves the next primary's login in its own
   # home as well, so trying again still finds it.
-  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
-import importlib.machinery, importlib.util, json, os
+  STATE="$ROOT/bin/omarchy-agent-account-state" OTHER_HOME="$test_tmp/other-codex-home" python3 - <<'PY' || fail "a failed save while promoting keeps the next primary's login"
+import importlib.machinery, importlib.util, json, os, pwd, subprocess
+from pathlib import Path
 loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
 spec = importlib.util.spec_from_loader(loader.name, loader)
 state = importlib.util.module_from_spec(spec)
@@ -1117,15 +1120,31 @@ loader.exec_module(state)
 def broken_save(provider, registry):
   raise OSError("disk full")
 state.save = broken_save
-try:
-  state.remove("codex", "main")
-except OSError:
-  pass
-else:
-  raise SystemExit("remove should fail when the registry can't be saved")
+# Popen waits for exec, so /proc already names the running session.
+with subprocess.Popen(["codex", "30"], executable="sleep", env={"HOME": os.environ["OTHER_HOME"]}) as session:
+  try:
+    shared_home = Path(os.environ["OTHER_HOME"]) / ".codex"
+    shared_home.symlink_to(state.primary_home("codex"))
+    assert session.pid in state.primary_users("codex"), "a shared Codex home keeps its login"
+    shared_home.unlink()
+    state.remove("codex", "main")
+  except OSError:
+    pass
+  else:
+    raise SystemExit("remove should fail when the registry can't be saved")
+  finally:
+    session.terminate()
 side = state.accounts_root() / "codex" / "side" / "auth.json"
 assert side.is_file(), "the next primary's own home keeps its login"
 assert json.loads(side.read_text())["tokens"]["account_id"] == "c-side"
+
+# Codex uses the login home when HOME is absent.
+os.environ["HOME"] = pwd.getpwuid(os.getuid()).pw_dir
+with subprocess.Popen(["codex", "30"], executable="sleep", env={}) as session:
+  try:
+    assert session.pid in state.primary_users("codex"), "a default-home Codex session keeps its login"
+  finally:
+    session.terminate()
 PY
   omarchy-agent-account-remove codex main </dev/null >/dev/null
   [[ $(jq -r .tokens.account_id "$HOME/.codex/auth.json") == c-side && ! -e $accounts/codex/side ]] ||
