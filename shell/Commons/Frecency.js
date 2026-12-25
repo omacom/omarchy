@@ -102,25 +102,23 @@ function boost(state, key, nowSeconds, maxBoost) {
   return Math.min(maxBoost, Math.round(Math.log1p(decayed) * (maxBoost / Math.log1p(30))))
 }
 
-function emptyStore() {
+function makeStore(ready, loaded, dirty, state, pending) {
   return {
-    ready: false,
-    loaded: false,
-    dirty: false,
-    state: emptyState(),
-    pending: []
+    ready: Boolean(ready),
+    loaded: Boolean(loaded),
+    dirty: Boolean(dirty),
+    state: state || emptyState(),
+    pending: Array.isArray(pending) ? pending.slice() : []
   }
+}
+
+function emptyStore() {
+  return makeStore(false, false, false, emptyState(), [])
 }
 
 function storeMarkReady(store) {
   var s = store || emptyStore()
-  return {
-    ready: true,
-    loaded: Boolean(s.loaded),
-    dirty: Boolean(s.dirty),
-    state: s.state || emptyState(),
-    pending: Array.isArray(s.pending) ? s.pending.slice() : []
-  }
+  return makeStore(true, s.loaded, s.dirty, s.state, s.pending)
 }
 
 function storeRecord(store, key, nowSeconds) {
@@ -131,21 +129,9 @@ function storeRecord(store, key, nowSeconds) {
   var nextState = recordUse(s.state, k, now)
   if (!s.loaded) {
     var nextPending = Array.isArray(s.pending) ? s.pending.concat([{ key: k, now: now }]) : [{ key: k, now: now }]
-    return {
-      ready: Boolean(s.ready),
-      loaded: false,
-      dirty: Boolean(s.dirty),
-      state: nextState,
-      pending: nextPending
-    }
+    return makeStore(s.ready, false, s.dirty, nextState, nextPending)
   }
-  return {
-    ready: Boolean(s.ready),
-    loaded: true,
-    dirty: true,
-    state: nextState,
-    pending: []
-  }
+  return makeStore(s.ready, true, true, nextState, [])
 }
 
 function storeCompleteLoad(store, textOrNull) {
@@ -153,16 +139,8 @@ function storeCompleteLoad(store, textOrNull) {
   if (!s.ready || s.loaded) return s
   var merged = textOrNull == null ? emptyState() : parseState(textOrNull)
   var pending = Array.isArray(s.pending) ? s.pending : []
-  for (var i = 0; i < pending.length; i++) {
-    merged = recordUse(merged, pending[i].key, pending[i].now)
-  }
-  return {
-    ready: true,
-    loaded: true,
-    dirty: pending.length > 0,
-    state: merged,
-    pending: []
-  }
+  for (var i = 0; i < pending.length; i++) merged = recordUse(merged, pending[i].key, pending[i].now)
+  return makeStore(true, true, pending.length > 0, merged, [])
 }
 
 function storeCanFlush(store) {
@@ -171,13 +149,7 @@ function storeCanFlush(store) {
 
 function storeMarkFlushed(store) {
   var s = store || emptyStore()
-  return {
-    ready: Boolean(s.ready),
-    loaded: Boolean(s.loaded),
-    dirty: false,
-    state: s.state || emptyState(),
-    pending: Array.isArray(s.pending) ? s.pending.slice() : []
-  }
+  return makeStore(s.ready, s.loaded, false, s.state, s.pending)
 }
 
 if (typeof module !== "undefined") {
