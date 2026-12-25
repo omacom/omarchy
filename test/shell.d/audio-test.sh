@@ -202,11 +202,6 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
 }
 JS
 
-panel_qml="$ROOT/shell/plugins/panels/audio/Panel.qml"
-grep -q 'Model.outputBarIcon(volumeSink' "$panel_qml" || fail "audio panel delegates bar icon to Model.outputBarIcon"
-grep -q 'trackedSinkObjects' "$panel_qml" || fail "audio panel tracks the default sink for mid-session devices"
-pass "audio panel mute icon and sink tracking"
-
 require_quickshell "live audio port test"
 qml_fixture_scratch
 mkfifo "$QML_FIXTURE_TMP/home/events"

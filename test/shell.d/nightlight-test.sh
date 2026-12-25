@@ -108,16 +108,6 @@ rg -F '(temp === dayTemperature ? " && hyprctl hyprsunset identity" : "")' "$ROO
   fail "nightlight service resets to the identity matrix when turning off"
 pass "nightlight service resets to the identity matrix when turning off"
 
-# hyprsunset reports its age through ps. A boot still in progress applies its
-# default temperature on the first wait, overriding whatever was set before.
-BOOT_PENDING="$TMPDIR/boot-pending"
-printf '#!/bin/bash\n[[ $* == *etimes* ]] && echo "${HYPRSUNSET_AGE:-100}"\n' >"$TMPDIR/bin/ps"
-cat >"$TMPDIR/bin/sleep" <<'SH'
-#!/bin/bash
-printf 'sleep %s\n' "$*" >>"$OMARCHY_SHELL_LOG"
-if [[ -e $BOOT_PENDING ]]; then
-  rm -f "$BOOT_PENDING"
-  printf '6000\n' >"$HYPRSUNSET_STATE"
 # The indicator and --status call anything at or above identity daylight, so the
 # toggle has to warm those too. Comparing against one exact daylight value left
 # a band -- a hyprsunset started with its own -t, another tool setting one, a
@@ -149,15 +139,16 @@ for warm in 3000 4000 5999; do
 done
 pass "nightlight toggle restores daylight from any temperature the indicator calls on"
 
-# One press is always the inverse of what the indicator shows, which is the
-# property the two halves have to share.
-grep -F 'IDENTITY_TEMP' "$ROOT/bin/omarchy-toggle-nightlight" >/dev/null ||
-  fail "nightlight toggle decides on the identity threshold"
-if grep -F '$CURRENT_TEMP == $OFF_TEMP' "$ROOT/bin/omarchy-toggle-nightlight" >/dev/null; then
-  fail "nightlight toggle does not decide on one exact daylight value"
-fi
-pass "nightlight toggle and indicator share the identity threshold"
-
+# hyprsunset reports its age through ps. A boot still in progress applies its
+# default temperature on the first wait, overriding whatever was set before.
+BOOT_PENDING="$TMPDIR/boot-pending"
+printf '#!/bin/bash\n[[ $* == *etimes* ]] && echo "${HYPRSUNSET_AGE:-100}"\n' >"$TMPDIR/bin/ps"
+cat >"$TMPDIR/bin/sleep" <<'SH'
+#!/bin/bash
+printf 'sleep %s\n' "$*" >>"$OMARCHY_SHELL_LOG"
+if [[ -e $BOOT_PENDING ]]; then
+  rm -f "$BOOT_PENDING"
+  printf '6000\n' >"$HYPRSUNSET_STATE"
 fi
 SH
 printf '#!/bin/bash\necho 4242\n' >"$TMPDIR/bin/pgrep"

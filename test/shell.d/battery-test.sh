@@ -130,3 +130,70 @@ assert(battery.shouldSaveUsage(at(1, 3590), 30, { at: at(2, 10), level: 30 }, fa
 assert(battery.shouldSaveUsage(at(1, 30), 30, { at: at(1, 40), level: 30 }, true), 'usage saves when forced by power or screen change')
 
 JS
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/services/battery/Service.qml'), 'utf8')
+const state = { lowBatteryClearPending: false }
+const persisted = { notifiedLowBattery: false }
+const dismissal = { running: false, command: [] }
+let next = { notifiedLowBattery: false, notify: false }
+let warnings = 0
+const context = vm.createContext({ root: state, persisted, clearWarningProcess: dismissal, UPower: {}, UPowerDeviceState: {}, batteryThreshold: 10, BatteryModel: { shouldWarnLowBattery: () => next, isDischarging: () => !next.charging }, sendLowBatteryWarning: () => warnings++ })
+for (const name of ['checkBattery', 'clearLowBatteryWarning']) {
+  const match = qml.match(new RegExp('function ' + name + '\\(([^)]*)\\) \\{([\\s\\S]*?)\\n  \\}'))
+  assert(match, name + ' exists')
+  state[name] = vm.runInContext('(function(' + match[1] + ') {' + match[2] + '})', context)
+  context[name] = state[name]
+}
+state.checkBattery()
+assertEqual(dismissal.running, false, 'AC startup without a warning does not dismiss anything')
+next = { notifiedLowBattery: true, notify: true, level: 5 }
+state.checkBattery()
+assertEqual(warnings, 1, 'low battery sends warning')
+next = { notifiedLowBattery: false, notify: false }
+state.checkBattery()
+assertDeepEqual(dismissal.command, ['omarchy-battery-low', '--dismiss'], 'leaving low battery invokes dismissal from checkBattery')
+assertEqual(state.lowBatteryClearPending, true, 'notification insertion race retains dismissal intent')
+dismissal.command = []
+state.checkBattery()
+assertDeepEqual(dismissal.command, [], 'busy dismissal process is not overwritten')
+dismissal.running = false
+state.checkBattery()
+assertEqual(dismissal.running, true, 'next poll retries dismissal after busy or silently timed-out process')
+next = { notifiedLowBattery: true, notify: true, level: 5 }
+state.checkBattery()
+assertEqual(state.lowBatteryClearPending, false, 'new low-battery episode cancels old dismissal intent')
+assertEqual(warnings, 1, 'new warning waits for the in-flight dismissal')
+assertEqual(persisted.notifiedLowBattery, false, 'deferred warning remains eligible for the exit-handler recheck')
+dismissal.running = false
+state.checkBattery()
+assertEqual(warnings, 2, 'new warning is sent after dismissal finishes')
+dismissal.running = false
+next = { notifiedLowBattery: true, notify: false, level: 5, charging: true }
+dismissal.command = []
+state.checkBattery()
+assertDeepEqual(dismissal.command, ['omarchy-battery-low', '--dismiss'], 'plugging in below the threshold dismisses the warning')
+for (let i = 0; i < 5; i++) {
+  dismissal.running = false
+  state.checkBattery()
+}
+assertEqual(state.lowBatteryClearPending, false, 'dismissal stops after a few attempts')
+assertEqual(dismissal.running, false, 'no further dismissal runs while charging')
+JS
+
+dismiss_tmp=$(mktemp -d)
+trap 'rm -rf "$dismiss_tmp"' EXIT
+cat >"$dismiss_tmp/omarchy-notification-dismiss" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@"
+SH
+chmod +x "$dismiss_tmp/omarchy-notification-dismiss"
+printf '%s\n' da >"$dismiss_tmp/language"
+title=$(jq -r '."battery.lowTitle"' "$ROOT/default/i18n/da/cli.json")
+dismissed=$(PATH="$dismiss_tmp:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_LANGUAGE_FILE="$dismiss_tmp/language" bash "$ROOT/bin/omarchy-battery-low" --dismiss)
+[[ $dismissed == "$title" ]] ||
+  fail "battery warning dismisses the translated CLI title" "expected [$title], got [$dismissed]"
+pass "battery warning dismisses the translated CLI title"

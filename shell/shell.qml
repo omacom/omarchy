@@ -299,7 +299,7 @@ ShellRoot {
     }
     // Clones of the built-in bar know these properties. Independently
     // authored bars may have a different property contract.
-    var metadata = manifest && manifest.metadata
+    var metadata = manifest && manifest.omarchy
     if (manifest && (manifest.id === shell.defaultBarId || (metadata && metadata.clonedFrom === shell.defaultBarId)))
       loader.setSource(url, barInitialProperties(manifest))
     else

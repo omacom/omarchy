@@ -19,6 +19,8 @@ Item {
   // after omarchy-powerprofiles-set (which asks for it over IPC) recovers.
   property string activePowerProfile: ""
   property bool lowBatteryClearPending: false
+  property bool lowBatteryWarningShown: false
+  property int lowBatteryClearAttempts: 0
   property bool powerProfileReadPending: false
   property int powerProfileSignals: 0
   property int powerProfileReadSignals: 0
@@ -99,17 +101,32 @@ Item {
     var state = BatteryModel.shouldWarnLowBattery(UPower.displayDevice, UPowerDeviceState.Discharging, batteryThreshold, persisted.notifiedLowBattery)
     var wasNotified = persisted.notifiedLowBattery
     persisted.notifiedLowBattery = state.notifiedLowBattery
-    if (state.notifiedLowBattery) root.lowBatteryClearPending = false
-    else if (wasNotified) root.lowBatteryClearPending = true
+    // The latch holds while charging below the threshold, but the warning
+    // itself is stale as soon as the battery stops discharging.
+    if (state.notifiedLowBattery && BatteryModel.isDischarging(UPower.displayDevice, UPowerDeviceState.Discharging)) {
+      root.lowBatteryWarningShown = true
+      root.lowBatteryClearPending = false
+    } else if (root.lowBatteryWarningShown || (wasNotified && !state.notifiedLowBattery)) {
+      root.lowBatteryWarningShown = false
+      root.lowBatteryClearPending = true
+      root.lowBatteryClearAttempts = 3
+    }
     if (state.notify) {
       // Let an in-flight dismissal finish before posting a new warning.
       // Leave the latch unset so its exit handler can recheck current power.
       if (clearWarningProcess.running) persisted.notifiedLowBattery = false
       else sendLowBatteryWarning(state.level)
     }
-    // Dismissal can precede notification insertion or time out silently. Keep
-    // retrying on the existing poll until a new low-battery episode starts.
-    if (root.lowBatteryClearPending) clearLowBatteryWarning()
+    // Dismissal can precede notification insertion or time out silently, so
+    // retry it a few times on the existing poll.
+    if (root.lowBatteryClearPending && !clearWarningProcess.running) {
+      if (root.lowBatteryClearAttempts > 0) {
+        root.lowBatteryClearAttempts--
+        clearLowBatteryWarning()
+      } else {
+        root.lowBatteryClearPending = false
+      }
+    }
   }
 
   function sendLowBatteryWarning(level) {
