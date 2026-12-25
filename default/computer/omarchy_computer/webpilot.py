@@ -357,6 +357,8 @@ class WebPilot(Pilot):
     try:
       try:
         told, sure = self._step(step)
+        if (step["verb"] in ("read", "key") or step["verb"] == "press" and told.startswith("it went through, and nothing")) and self._puzzled():
+          raise ComputerError("a puzzle", person=True)
         pressed = step.get("n") or next((n for n, e in self.entries.items() if step.get("name") and _same(e["name"], step["name"])), None)
         if lost := self._emptied(pressed):
           told, sure = told + lost, False
@@ -371,10 +373,14 @@ class WebPilot(Pilot):
         told, self.runner.alerts = "\n".join([*(f"the page said: {_q(said)}" for said in self.runner.alerts), told]), []
       return told, sure
     except ComputerError as error:
-      if not error.details.get("person"):
+      if not error.details.get("person") and not self._puzzled():
         raise
       self._handed()
       return self._look("the person answered the check, now on page"), False
+
+  def _puzzled(self) -> bool:
+    now = self.runner.run("controls", [])
+    return bool(now["ok"] and now["result"].get("puzzle"))
 
   def _handed(self) -> None:
     """Have the person answer the site's check that one is there, and return once it is out of the way."""
@@ -383,17 +389,21 @@ class WebPilot(Pilot):
       self.runner.run("tab", [str(tab["n"]) for tab in self.runner.run("tabs", [])["result"]["tabs"] if tab.get("current")])
     title = f"{workspace.agent()[1]} needs you"
     workspace._notify(title, f"{urlsplit(self.url).hostname or 'The site'} wants to know a person is there. Answer its check, and the task goes on by itself.", "Show")
-    deadline, passed = time.monotonic() + PERSON_WAIT, 0
+    deadline, passed, laid, before = time.monotonic() + PERSON_WAIT, 0, False, self._outcome()
     try:
       while time.monotonic() < deadline:
         time.sleep(1)
         now = self.runner.run("controls", ["--all", "--limit", "5000"])
         if not now["ok"]:
           continue  # between two pages
+        laid = laid or now["result"].get("puzzle")
         checks = [c for c in now["result"]["controls"] if browser.is_human_check(c["name"])]
         # Ticked, it often stands a moment longer while the site makes up its mind.
-        passed = passed + (1 if checks else 3) if all("checked" in c.get("states", []) for c in checks) else 0
+        passed = passed + (1 if checks else 3) if not now["result"].get("puzzle") and all("checked" in c.get("states", []) for c in checks) else 0
         if passed >= 6:
+          # A puzzle left alone for a minute or two goes away by itself.
+          if laid and not now["result"].get("solved") and now["result"]["url"].split("#")[0] == self.url and self._outcome() == before:
+            raise Declined(f"{urlsplit(self.url).hostname or 'The site'} asks for a puzzle to be solved by a person, and it closed without an answer. It was not finished: ask again when the person is there to answer it")
           return
     finally:
       subprocess.run(["omarchy-notification-dismiss", title], capture_output=True, timeout=10)

@@ -240,6 +240,20 @@
     return !!card && card.querySelector(CONTROLS) === el
   }
 
+  // Where a site checks that a person is there: a puzzle laid over the page, or a box to tick. It is another site's, and says
+  // nothing here: of one kind only the frame can be seen, of the other only the place it stands in and the field for its answer.
+  const personal = () => {
+    const seen = el => el && el.offsetWidth >= 250 && el.offsetHeight >= 50 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box(el) && el.getBoundingClientRect().bottom > 0
+    const frames = [...every(document)].filter(el => el.matches("iframe") && /(hcaptcha|recaptcha|arkoselabs|funcaptcha|challenges\.cloudflare)/i.test(`${el.src} ${el.title}`) && !el.closest(".grecaptcha-badge"))
+    return [...frames, ...[...document.getElementsByName("cf-turnstile-response")].map(el => el.parentElement)].filter(seen)
+  }
+  const answered = () => ["h-captcha-response", "g-recaptcha-response", "cf-turnstile-response"].some(name => [...document.getElementsByName(name)].some(el => el.value))
+  // Whether nothing goes on without it. A box beside fields still to fill in can wait, and may tick itself meanwhile.
+  const puzzle = () => {
+    const there = personal()
+    return there.some(el => el.offsetHeight >= 250) || there.length > 0 && !answered()
+      && ![...every(document)].some(el => el.matches("input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button]), textarea") && !el.value && !/-response$/.test(el.name) && box(el))
+  }
   const box = el => {
     const r = el.getBoundingClientRect()
     if (r.width < 1 || r.height < 1) return null
@@ -984,7 +998,7 @@
         if (rows.get(el)) d.trail = [`row:${rows.get(el)}`]
         return d
       })
-      return { ...window.__omarchy.page(), controls: out, above, below, truncated, ...(all && !out.some(e => e.states?.includes("draggable")) ? { drags: loose() || null } : {}) }
+      return { ...window.__omarchy.page(), controls: out, above, below, truncated, ...(puzzle() ? { puzzle: true } : {}), ...(answered() ? { solved: true } : {}), ...(all && !out.some(e => e.states?.includes("draggable")) ? { drags: loose() || null } : {}) }
     },
 
     // All of a page at once, as it is told to a model.
@@ -1145,6 +1159,12 @@
       const el = active()
       return !!el && (secret(el) || ["iframe", "frame", "embed", "object"].includes(tag(el)))
     },
+
+    // Whether a press there, or a key now, would answer for the person.
+    checksPerson: (x, y) => personal().some(el => {
+      const r = el.getBoundingClientRect()
+      return x === undefined ? el.contains(document.activeElement) : x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+    }),
 
     // Whether a new password belongs here: not the one an account has already, a code or a card number.
     takesNewPassword: n => {

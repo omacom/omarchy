@@ -349,6 +349,8 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
   try:
     for combo, event in zip(combos, events):
       # Looked at before each key that writes, since a key before it (Tab) can move focus to a secret field.
+      if "text" in event and tab.js("window.__omarchy.checksPerson()"):
+        raise ComputerError(PERSONAL, person=True)
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       activates = event["key"] in ("Enter", " ")
@@ -745,6 +747,9 @@ def _same_order(before: tuple, now: tuple) -> bool:
 HUMAN = re.compile(r"\b(?:slide|drag)\b[^.]{0,40}\b(?:verify|puzzle|captcha)\b|\b(?:i ?a?m|you(?: a)?re|verify you are) (?:a )?human\b|\bnot a robot\b|\bcaptcha\b", re.I)
 
 
+PERSONAL = "That is the site's check that a person is there, which only the person can answer: ask them to"
+
+
 def is_human_check(name: str) -> bool:
   return bool(HUMAN.search(name.replace("'", "").replace("\u2019", "")))
 
@@ -817,6 +822,8 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
   if aim.get("unpressable"):
     raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
+  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
+    raise ComputerError(PERSONAL, person=True)
   # No move first: a hidden window draws no frames, and a move waits for one.
   try:
     for kind in ("mousePressed", "mouseReleased"):
@@ -1592,6 +1599,8 @@ def _listing(r: dict) -> list:
   lines = [_page_line(r)] + [control(e) + (" [offscreen]" if e.get("offscreen") else "") for e in r["controls"]]
   if not r["controls"]:
     lines.append("no controls in view" if not r.get("above") and not r.get("below") else "no controls in view here")
+  if r.get("puzzle"):
+    lines.append("the page waits for its check that a person is there: ask the person to answer it")
   more = [f"{r['below']} more below" if r.get("below") else "", f"{r['above']} above" if r.get("above") else ""]
   if any(more):
     lines.append(", ".join(filter(None, more)) + ": scroll, or controls --find or --all")

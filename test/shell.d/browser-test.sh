@@ -1221,6 +1221,41 @@ for ticks in (True, False):
   told_person.assert_called_once()
   dismissed.assert_called_once()
 assert "checked" not in run("controls")["controls"][0].get("states", [])
+# So is a puzzle that a site lays over its page, of which only the frame can be seen.
+html("""<title>Join</title><button onclick="const f = document.createElement('iframe'); f.title = 'hCaptcha challenge'; f.style = 'position:fixed;inset:0;width:400px;height:600px'; document.body.append(f)">Join</button>""")
+def person_solves(*_):
+  solving = browser.Tab(browser.Connection(start=False))
+  solving.js("document.querySelector('iframe').remove() || (document.body.innerHTML = '<button>Welcome</button>')")
+  solving.conn.sock.close()
+pilot = webpilot.WebPilot(None, "Join")
+pilot.begin()
+with patch.object(webpilot.workspace, "_notify", side_effect=person_solves) as told_person, patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.subprocess, "run"):
+  said, _ = step('press "Join"')
+  said = said if "Welcome" in said else step('press "Join"')[0]
+assert '"Welcome"' in said and told_person.call_count == 1, said
+# Nor is a box to tick answered that a site seals off, by a press on what holds it or a key once it has the focus.
+html("""<title>Verify</title><div onclick="0" style="cursor:pointer;width:300px">Verifying<div><div id=box style="width:300px;height:70px"></div><input type=hidden name=cf-turnstile-response></div></div>
+<script>const root = box.attachShadow({mode: 'closed'}); root.innerHTML = '<input type=checkbox style="width:290px;height:60px">'; root.firstChild.onchange = () => document.title = 'Ticked'; root.firstChild.focus()</script>""")
+sealed = run("controls")
+assert sealed["puzzle"], sealed
+for args in [("key", "space")] + [("press", str(c["n"])) for c in sealed["controls"]]:
+  try:
+    run(*args)
+    raise AssertionError(f"{args} may answer for the person")
+  except ComputerError as error:
+    assert error.details.get("person"), error
+assert run("read")["title"] == "Verify"
+# One that went away unanswered is not taken for answered.
+html("""<title>Join</title><button onclick="const f = document.createElement('iframe'); f.title = 'hCaptcha challenge'; f.style = 'position:fixed;inset:0;width:400px;height:600px'; document.body.append(f); setTimeout(() => f.remove(), 4000)">Join</button>""")
+pilot = webpilot.WebPilot(None, "Join")
+pilot.begin()
+with patch.object(webpilot.workspace, "_notify"), patch.object(webpilot, "PERSON_WAIT", 20), patch.object(webpilot.subprocess, "run"):
+  try:
+    for _ in range(2):
+      step('press "Join"')
+    raise AssertionError("an unanswered puzzle was taken for answered")
+  except webpilot.Declined as declined:
+    assert "closed without an answer" in str(declined)
 
 # A page is worked as soon as it stands, however long a picture on it takes, but one still empty is waited for; and the
 # menu it shares with the page before is told once.
