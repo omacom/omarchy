@@ -1,0 +1,7 @@
+[Unit]
+Description=Refresh Omarchy's GPU memory cap after amdgpu loads
+RequiresMountsFor=/boot /efi /var/lib/omarchy
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-apply-gpu-memory --rebuild

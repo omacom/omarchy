@@ -74,10 +74,16 @@ Item {
       elide: tooLong ? Text.ElideRight : Text.ElideNone
       color: button.hot ? Commons.Color.notifications.text : Qt.darker(Commons.Color.notifications.text, 1.15)
       font.family: Style.font.family
-      font.pixelSize: Style.font.body
+      font.pixelSize: normalLabelMetrics.advanceWidth > room ? Math.min(Style.font.bodySmall, Style.font.body) : Style.font.body
     }
   }
 
+  TextMetrics {
+    id: normalLabelMetrics
+    font.family: Style.font.family
+    font.pixelSize: Style.font.body
+    text: button.labelText
+  }
   TextMetrics { id: labelMetrics; font: label.font; text: button.labelText }
 
   MouseArea {

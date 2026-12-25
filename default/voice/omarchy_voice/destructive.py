@@ -300,7 +300,9 @@ def _command_action(name: str, args: list[str], stdin_supplied: bool = False) ->
   if name in {"omarchy", "omarchy-system"}:
     if name == "omarchy" and args[:1] == ["system"]:
       args = args[1:]
-    if args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help"}.intersection(args):
+    if args[:1] == ["bios"]:
+      args = ["firmware", *args[1:]]
+    if args and args[0] in _OMARCHY_SYSTEM_ACTIONS and not {"-h", "--help", "--supported"}.intersection(args):
       return Action(args[0])
   if name.startswith("omarchy-system-") and name.removeprefix("omarchy-system-") in _OMARCHY_SYSTEM_ACTIONS:
     return None if help_only else Action(name.removeprefix("omarchy-system-"))

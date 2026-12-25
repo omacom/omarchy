@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set, remove or show a named group of kernel command line parameters
-# omarchy:args=set NAME PARAMS... | unset NAME | get NAME
+# omarchy:args=set NAME PARAMS... | unset NAME | get NAME [limine|systemd-boot]
 # omarchy:examples=omarchy-boot-cmdline set fred fred=on | omarchy-boot-cmdline unset fred
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
@@ -18,7 +18,7 @@ LIMINE_DIR=${OMARCHY_BOOT_LIMINE_DROPINS:-/etc/limine-entry-tool.d}
 CMDLINE_DIR=${OMARCHY_BOOT_CMDLINE_DIR:-/etc/cmdline.d}
 
 usage() {
-  echo "Usage: omarchy-boot-cmdline set NAME PARAMS... | unset NAME | get NAME" >&2
+  echo "Usage: omarchy-boot-cmdline set NAME PARAMS... | unset NAME | get NAME [limine|systemd-boot]" >&2
   exit 2
 }
 
@@ -58,8 +58,10 @@ unset)
   rm -f "$LIMINE_DIR/$name.conf" "$CMDLINE_DIR/$name.conf"
   ;;
 get)
-  (($# == 0)) || usage
-  if [[ -f $CMDLINE_DIR/$name.conf && ${backends[*]} == *systemd-boot* ]]; then
+  backend=${1:-}
+  (($# <= 1)) && [[ -z $backend || $backend == "limine" || $backend == "systemd-boot" ]] || usage
+  if [[ $backend == "systemd-boot" || (-z $backend && -f $CMDLINE_DIR/$name.conf && ${backends[*]} == *systemd-boot*) ]]; then
+    [[ -f $CMDLINE_DIR/$name.conf ]] || exit 0
     { grep -v '^[[:space:]]*#' "$CMDLINE_DIR/$name.conf" || true; } | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
     echo
   elif [[ -f $LIMINE_DIR/$name.conf ]]; then

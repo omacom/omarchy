@@ -265,7 +265,13 @@ printf 'busctl %s\n' "$*" >>"$CALL_LOG"
 printf 's "%s"\n' "${FIRMWARE_SETUP:-yes}"
 SH
 chmod +x "$mock_bin/busctl"
-run_power_command firmware || fail "firmware reboot service is scheduled"
+for action in bios firmware; do
+  : >"$call_log"
+  "$ROOT/bin/omarchy" system "$action" || fail "$action schedules a BIOS reboot"
+  grep -q 'omarchy-system firmware --execute$' "$call_log" || fail "$action uses the BIOS reboot worker"
+done
+pass "bios and firmware route to the same BIOS reboot worker"
+
 if FIRMWARE_SETUP=no bash "$CALL_LOG.worker"; then
   fail "firmware reboot fails without firmware setup support"
 fi
