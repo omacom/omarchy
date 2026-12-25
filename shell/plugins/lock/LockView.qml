@@ -24,6 +24,8 @@ Item {
   property string failureMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
+  // The compositor has confirmed the lock.
+  property bool secure: false
   property bool loadBackground: true
   property string passwordText: ""
   property bool syncingPasswordText: false
@@ -88,6 +90,16 @@ Item {
   // and forcing focus onto it would not stick until the check ends.
   function restorePasswordFocus() {
     if (inputEnabled && passwordInput.enabled && !passwordInput.activeFocus) forcePasswordFocus()
+  }
+
+  // A screen reader finds only a password field here, so it is told that this
+  // is the lock, and why a password failed. Every display draws this view; the
+  // one with the keyboard speaks.
+  readonly property bool speaks: secure && inputEnabled && Window.active
+  onSpeaksChanged: speak()
+  onFailureMessageChanged: if (failureMessage.length > 0) speak()
+  function speak() {
+    if (speaks) root.Accessible.announce(failureMessage || Commons.I18n.t("lock.lockedSpoken"), Accessible.Assertive)
   }
 
   onPasswordTextChanged: syncPasswordText()

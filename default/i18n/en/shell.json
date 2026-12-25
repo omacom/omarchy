@@ -435,6 +435,7 @@
   "lock.checking": "Checking…",
   "lock.enterPassword": "Enter Password",
   "lock.fingerprintUnavailable": "Fingerprint reader unavailable",
+  "lock.lockedSpoken": "Locked. Type your password, then press Return.",
   "media.mediaSource": "Media source",
   "media.next": "Next",
   "media.nothingPlaying": "Nothing playing",
