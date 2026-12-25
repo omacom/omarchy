@@ -655,4 +655,29 @@ STUB
 chmod +x "$usage_dir/bin/systemctl"
 s2idle_usage_out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 grep -q 'Deep sleep.*0.25 W.*S0ix 95%' <<<"$s2idle_usage_out" || fail "battery-usage computes s2idle S0ix residency from total_hw_sleep delta" "$s2idle_usage_out"
+
+# The battery lost energy before a PPS or SPR AVS charger was connected during sleep.
+mkdir "$usage_dir/power/PD"
+printf 'USB_PD\n' >"$usage_dir/power/PD/type"
+cat >"$usage_dir/bin/systemctl" <<STUB
+#!/bin/bash
+[[ \$1 == "suspend" ]] || exit 1
+printf '15400.00 0.00\n' >"$usage_dir/uptime"
+printf '39250000\n' >"$usage_dir/power/BAT0/energy_now"
+printf 'Not charging\n' >"$usage_dir/power/BAT0/status"
+printf '%s\n' "\$PD_ONLINE" >"$usage_dir/power/PD/online"
+printf '5\n' >"$usage_dir/suspend_stats/success"
+STUB
+for online in 2 3; do
+  printf '11800.00 0.00\n' >"$usage_dir/uptime"
+  printf '39500000\n' >"$usage_dir/power/BAT0/energy_now"
+  printf 'Discharging\n' >"$usage_dir/power/BAT0/status"
+  printf '0\n' >"$usage_dir/power/PD/online"
+  printf '4\n' >"$usage_dir/suspend_stats/success"
+  pd_usage=$(env "${usage_env[@]}" PD_ONLINE="$online" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
+  grep -q 'external power was connected' <<<"$pd_usage" || fail "battery-usage misses USB-PD online=$online on resume" "$pd_usage"
+  if grep -q 'Standby from full' <<<"$pd_usage"; then
+    fail "battery-usage estimates standby on USB-PD online=$online" "$pd_usage"
+  fi
+done
 pass "omarchy-battery-usage measures load, deep sleep, and standby from full"

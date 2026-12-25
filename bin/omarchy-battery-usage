@@ -298,14 +298,17 @@ is_on_external_power() {
     [[ -r $supply/type && -r $supply/online ]] || continue
     s_type=$(<"$supply/type")
     s_online=$(<"$supply/online")
-    [[ $s_online == "1" ]] || continue
-    if [[ $s_type == "Mains" ]]; then
+    if [[ $s_type == "Mains" && $s_online == "1" ]]; then
       return 0
-    elif [[ ( $s_type == "USB" || $s_type == "Wireless" ) && $battery_discharging == "false" ]]; then
-      if [[ ! -r $supply/scope || $(<"$supply/scope") != "Device" ]]; then
-        return 0
-      fi
     fi
+    [[ $battery_discharging == "false" ]] || continue
+    [[ -r $supply/scope && $(<"$supply/scope") == "Device" ]] && continue
+
+    # TCPM reports fixed voltage (1), PPS (2) or SPR AVS (3) even at the charge limit.
+    case "$s_type" in
+      USB | USB_*) [[ $s_online == [123] ]] && return 0 ;;
+      Wireless) [[ $s_online == "1" ]] && return 0 ;;
+    esac
   done
 
   return 1
