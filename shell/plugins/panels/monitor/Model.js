@@ -117,17 +117,19 @@ function resolutionOptions(availableModes, width, height) {
   return options.reverse()
 }
 
-// Short pill label: the names people know (4K, 1440p), else the height.
+// Short pill label: use familiar names for common modes and include the width
+// for non-16:9 modes so they don't collide with a same-height 16:9 resolution.
 function resolutionLabel(resolution) {
   var match = /^(\d+)x(\d+)$/.exec(String(resolution))
   if (!match) return String(resolution)
   var w = Number(match[1])
   var h = Number(match[2])
-  if (h >= 4320) return "8K"
-  if (w >= 6000) return "6K"
-  if (w >= 5120 && h >= 2880) return "5K"
-  if (w >= 5120 && h >= 2160) return "5K2K"
-  if (w >= 3840 && h >= 2160) return "4K"
+  if (w === 7680 && h === 4320) return "8K"
+  if (w === 6016 && h === 3384) return "6K"
+  if (w === 5120 && h === 2880) return "5K"
+  if (w === 5120 && h === 2160) return "5K2K"
+  if (w === 3840 && h === 2160) return "4K"
+  if (w * 9 !== h * 16) return w + "×" + h
   return h + "p"
 }
 
