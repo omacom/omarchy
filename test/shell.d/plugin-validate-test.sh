@@ -115,3 +115,17 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# A plugin under development is often linked into the plugins folder from its
+# working copy. The link is the folder itself, not something inside it, so it is
+# judged by what it contains: a clean checkout passes, a symlink inside does not.
+dir=$(write_plugin "linked" '["bar"]' '{"bar": "Bar.qml"}')
+ln -s "$dir" "$TMPDIR/linked-link"
+validate "$TMPDIR/linked-link" >/dev/null || fail "validate accepts a plugin folder that is itself a symlink"
+pass "validate accepts a plugin folder that is itself a symlink"
+
+ln -s /etc/passwd "$dir/Escape.qml"
+output=$(validate "$TMPDIR/linked-link") && fail "validate refuses a symlink inside a linked plugin folder" "$output"
+grep -qF "symlinks are not allowed inside a plugin folder: $TMPDIR/linked-link/Escape.qml" <<<"$output" \
+  || fail "validate names the symlink inside a linked plugin folder" "$output"
+pass "validate refuses a symlink inside a linked plugin folder"
