@@ -60,13 +60,13 @@ trap finish EXIT
 if (( ${#FILES[@]} == 0 )); then
   GUI_PICKED=1
   status=0
-  picked=$(omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple) || status=$?
+  mapfile -d '' -t FILES < <(omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple --null)
+  wait "$!" || status=$?
   if (( status > 1 )); then
     err_msg=$(omarchy-i18n share.chooserClosed)
     exit 1
   fi
-  [[ -n $picked ]] || exit 0
-  mapfile -t FILES <<<"$picked"
+  (( ${#FILES[@]} )) || exit 0
 fi
 
 # Packed folders can be big, so keep them on disk rather than in memory.
@@ -94,7 +94,7 @@ for item in "${FILES[@]}"; do
     SEND_NAMES+=("$base.tar.gz")
   elif [[ -f $item ]]; then
     SEND_PATHS+=("$item")
-    SEND_NAMES+=("$(basename -- "$item")")
+    SEND_NAMES+=("${item##*/}")
   else
     echo "omarchy-circle-drop: unsupported file type: $item" >&2
     exit 1

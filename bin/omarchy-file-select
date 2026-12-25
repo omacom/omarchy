@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Pick files with the desktop file chooser
-# omarchy:args=[--title <title>] [--multiple] [--directory] [--extensions "<ext ext...>"]
+# omarchy:args=[--title <title>] [--multiple] [--null] [--directory] [--extensions "<ext ext...>"]
 # omarchy:examples=omarchy file select --title "Send with Tailscale" --multiple | omarchy file select --title "Pick image" --extensions "png svg" | omarchy file select --title "Share folder" --directory
 
 # Python rather than bash, alone among the commands here, because the portal
@@ -48,6 +48,7 @@ def main():
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--title", default=None)
     parser.add_argument("--multiple", action="store_true")
+    parser.add_argument("--null", action="store_true")
     parser.add_argument("--directory", action="store_true")
     parser.add_argument("--extensions", default="")
     args, unknown = parser.parse_known_args()
@@ -126,7 +127,7 @@ def main():
     loop.run()
 
     for uri in uris:
-        print(GLib.filename_from_uri(uri)[0])
+        print(GLib.filename_from_uri(uri)[0], end="\0" if args.null else "\n")
 
     return 0 if uris else EXIT_NOTHING_PICKED
 

@@ -171,7 +171,11 @@ pass "Drop reports the SSH failure"
 cat >"$test_dir/bin/omarchy-file-select" <<'STUB'
 #!/bin/bash
 [[ -z ${PICK_STATUS:-} ]] || exit "$PICK_STATUS"
-echo "$HOME/gone"
+if [[ $* == *"--null"* ]]; then
+  printf '%s\0' "${PICK_FILE:-$HOME/gone}"
+else
+  echo "${PICK_FILE:-$HOME/gone}"
+fi
 STUB
 cat >"$test_dir/bin/omarchy-notification-send" <<'STUB'
 #!/bin/bash
@@ -190,3 +194,9 @@ if run_circle drop nyc-a2 >/dev/null 2>&1; then
 fi
 grep -Fq "$HOME/gone" "$HOME/notice" || fail "Drop identifies a vanished selection"
 pass "Drop reports a vanished selection"
+
+picked="$test_dir/"$'one\ntwo.txt'
+printf 'selected\n' >"$picked"
+PICK_FILE="$picked" MOCK_SSH_MODE=drop run_circle drop nyc-a2 >/dev/null
+cmp "$picked" "$drop_dir/one_two.txt" || fail "Drop keeps a newline in a selection within one path"
+pass "Drop sends a selection containing a newline"
