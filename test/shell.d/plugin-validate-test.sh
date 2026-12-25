@@ -115,3 +115,23 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# Package-managed plugins (such as superwhisper-panel) and dotfiles checkouts
+# can live behind a symlinked plugin root folder. The root symlink is allowed,
+# while any symlink inside the plugin folder is still rejected.
+dir=$(write_plugin "symlink-target" '["panel"]' '{"panel": "Panel.qml"}')
+ln -s "$dir" "$TMPDIR/symlink-root"
+validate "$TMPDIR/symlink-root" >/dev/null \
+  || fail "validate accepts a symlinked plugin root folder with no internal symlinks"
+pass "validate accepts a symlinked plugin root folder with no internal symlinks"
+
+ln -s "$dir/Panel.qml" "$dir/Escape.qml"
+output=$(validate "$dir") && fail "validate refuses a symlink inside a plugin folder" "$output"
+grep -qF "symlinks are not allowed inside a plugin folder" <<<"$output" \
+  || fail "validate explains why an internal symlink is rejected" "$output"
+pass "validate refuses a symlink inside a plugin folder"
+
+output=$(validate "$TMPDIR/symlink-root") && fail "validate refuses an internal symlink reached through a symlinked root" "$output"
+grep -qxF "omarchy-plugin-validate: symlinks are not allowed inside a plugin folder: $TMPDIR/symlink-root/Escape.qml" <<<"$output" \
+  || fail "validate names the internal symlink reached through a symlinked root" "$output"
+pass "validate refuses an internal symlink reached through a symlinked root"
