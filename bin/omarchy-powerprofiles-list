@@ -8,10 +8,16 @@ if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
   exit 1
 fi
 
-powerprofilesctl list 2>/dev/null |
+set -o pipefail
+
+# Callers include menus that consume stdout even when the command fails.
+profiles=$(powerprofilesctl list 2>/dev/null |
   awk -v with_state="${1:+1}" '/^\s*[* ]\s*[a-zA-Z0-9-]+:$/ {
     active = ($1 == "*") ? 1 : 0
     gsub(/^[*[:space:]]+|:$/, "")
     print $0 (with_state ? "\t" active : "")
   }' |
-  tac
+  tac) || exit 1
+
+[[ -n $profiles ]] || exit 1
+printf '%s\n' "$profiles"

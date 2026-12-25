@@ -93,6 +93,10 @@ if [[ $1 == "list" ]]; then
   if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
     exit 0
   fi
+  if [[ ${POWERPROFILES_LIST_FAIL:-0} == "1" ]]; then
+    printf '  performance:\n'
+    exit 1
+  fi
   for p in performance balanced power-saver; do
     if [[ $p == "$active" ]]; then
       printf '* %s:\n' "$p"
@@ -149,6 +153,15 @@ if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; th
   fail "cycle fails when no profiles are available"
 fi
 pass "power profile cycle fails cleanly when no profiles are available"
+
+calls=$(<"$POWERPROFILES_LOG")
+if POWERPROFILES_EMPTY=1 "$ROOT/bin/omarchy-powerprofiles-set" battery ||
+  POWERPROFILES_LIST_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" ac ||
+  POWERPROFILES_LIST_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-cycle" 2>/dev/null; then
+  fail "restore and cycle reject empty or failed listings"
+fi
+[[ $(<"$POWERPROFILES_LOG") == "$calls" ]] || fail "unavailable listing changed the profile"
+pass "power profiles stay unchanged after empty or failed listings"
 
 mkdir -p "$tmp_dir/blocked/ac"
 if OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/blocked" "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then
