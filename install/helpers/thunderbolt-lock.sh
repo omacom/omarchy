@@ -13,7 +13,9 @@ TB_DOMAIN=org.freedesktop.bolt1.Domain
 TB_PATH=/org/freedesktop/bolt
 TB_APPROVAL=/etc/omarchy/usb-lock.approval
 TB_TRUST_JQ='def trusted($state): $state.trusted[.Uid] == {Uid,Name,Vendor,Secure} and
-  ((.Secure | not) or (.Stored and (.Key | IN("have","new"))));'
+  ((.Secure | not) or (.Stored and (.Key | IN("have","new"))));
+  def domain_permits($domains): .Domain as $uid |
+    .Policy != "iommu" or any($domains[]; .Uid == $uid and .IOMMU == true);'
 
 tb_fail() { printf '%s\n' "$*" >&2; return 1; }
 
@@ -341,7 +343,8 @@ tb_lock_reconcile() {
       runtime=$(jq -c --argjson identity "$identity" '.failed += [$identity] | .failed |= unique' <<<"$runtime") || return 1
     fi
   done < <(jq -c --argjson state "$state" --argjson runtime "$runtime" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
-    .devices | sort_by(.SysfsPath | length)[] |
+    .domains as $domains | .devices | sort_by(.SysfsPath | length)[] |
+    select(domain_permits($domains)) |
     select((.Status | IN("connected","auth-error")) and (.AuthFlags | contains("nopcie") | not)) |
     . as $d |
     select(all(($runtime.failed // [])[];
@@ -403,8 +406,8 @@ tb_lock_change() {
     if [[ -e $TB_APPROVAL ]]; then
       if [[ $mode != "approval" ]]; then
         state=$(tb_state) || return 1
-        next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" '
-          [$inventory.devices[] | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
+        next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
+          [$inventory.devices[] | select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
             $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
               (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
           $runtime | .mode="approval" | .failed=[] |

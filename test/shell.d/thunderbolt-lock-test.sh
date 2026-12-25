@@ -93,6 +93,19 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   check '.devices[1].Status=="authorized" and .devices[2].Status=="connected"' "$T/inventory"
   check '.trusted.dock!=null and .trusted.manual==null' "$TB_RUNTIME/policy.json"
   pass 'default runtime trust requires successful admission and preserves independent manual restrictions'
+
+  add restricted
+  edit '.devices[3] |= (.Domain="host" | .Stored=true | .Policy="iommu") | .domains[0].IOMMU=false'
+  tb_lock_publish
+  check '.devices[3].Status=="connected"' "$T/inventory"
+  edit '.domains[0].IOMMU=true'
+  tb_lock_publish
+  check '.devices[3].Status=="authorized"' "$T/inventory"
+  tb_lock_change lock
+  edit '.devices[3].Status="connected" | .domains[0].IOMMU=false'
+  tb_lock_publish
+  check '.devices[3].Status=="connected"' "$T/inventory"
+  pass 'IOMMU consent requires protection on the current domain even for a known dock'
 )
 (
   mkdir "$T/secure-temporary"
