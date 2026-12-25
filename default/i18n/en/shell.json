@@ -783,6 +783,8 @@
   "voice.error": "Voice Error",
   "voice.idle": "Idle",
   "voice.listening": "Listening",
+  "voice.micMissing": "No microphone",
+  "voice.micMuted": "Mic muted",
   "voice.speaking": "Speaking",
   "voice.confirmDirectory": "In %1",
   "voice.tasks": {

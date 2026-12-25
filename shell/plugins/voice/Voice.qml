@@ -21,7 +21,7 @@ Item {
 
   property bool opened: false
   property string phase: "idle"
-  readonly property string label: VoiceModel.labelForPhase(root.phase, Commons.I18n.t)
+  readonly property string label: VoiceModel.labelForState(root.phase, root.micState, Commons.I18n.t)
   property int bgTasks: 0
   property string caption: ""
   property string replyText: ""
@@ -48,6 +48,7 @@ Item {
   // frames aren't swallowed, and back to 0 as it zooms out. The window stays
   // mapped until the zoom out finishes. Effects scale and fade by it.
   property real presence: root.opened && panel.contentRevealed ? 1.0 : 0.0
+  readonly property bool activeHud: root.opened || root.presence > 0
 
   Behavior on presence {
     NumberAnimation {
@@ -64,14 +65,30 @@ Item {
   readonly property bool captionIsReply: root.phase === "speaking" || root.phase === "error"
   readonly property bool hasCaption: root.caption !== ""
 
+  // ── Microphone ─────────────────────────────────────────────────────────────
+  readonly property var defaultSource: Pipewire.defaultAudioSource
+  readonly property bool hasPipewireNodes: !!(Pipewire.nodes && Pipewire.nodes.values.length > 0)
+  // PipeWireAEC creates omarchy_voice_aec_source as an Audio/Source, which
+  // WirePlumber can promote to defaultAudioSource when no real microphone exists.
+  readonly property bool micMissing: root.activeHud && root.hasPipewireNodes
+    && (!root.defaultSource || String(root.defaultSource.name || "") === "omarchy_voice_aec_source")
+  // A virtual source is untyped in Quickshell, so its mute state comes through
+  // wpctl via UntypedInput (same as Microphone.qml and audio/Panel.qml).
+  readonly property bool micMuted: root.activeHud && !root.micMissing && !!root.defaultSource
+    && (Commons.UntypedInput.active
+      ? (Commons.UntypedInput.known && Commons.UntypedInput.muted)
+      : (!!root.defaultSource.audio && root.defaultSource.audio.muted))
+  readonly property string micState: root.micMissing ? "missing" : (root.micMuted ? "muted" : "ready")
+  readonly property bool micBlocked: root.phase === "listening" && root.micState !== "ready"
+
   // ── Voice Level ────────────────────────────────────────────────────────────
   // 0 to 1: how loudly the user speaks into the default microphone, so effects
   // can pulse with their voice. Only measured while listening: while the HUD
   // speaks, the microphone would hear its own voice. Rises at once with each
   // syllable and falls back over a few frames, like the recording indicator.
-  readonly property bool hearing: root.animate && root.phase === "listening"
-  readonly property var microphone: root.hearing && Pipewire.defaultAudioSource && Pipewire.defaultAudioSource.audio
-    ? Pipewire.defaultAudioSource
+  readonly property bool hearing: root.animate && root.phase === "listening" && !root.micBlocked
+  readonly property var microphone: root.hearing && root.defaultSource && root.defaultSource.audio
+    ? root.defaultSource
     : null
   property real voiceLevel: 0
   // The room's own noise in decibels: drops at once to any quieter moment and
@@ -137,8 +154,8 @@ Item {
     }
   }
 
-  // Bound, because a node's audio stays empty until it is.
-  PwObjectTracker { objects: root.hearing && Pipewire.defaultAudioSource ? [Pipewire.defaultAudioSource] : [] }
+  // Bound while the HUD is shown, because a node's audio stays empty until it is.
+  PwObjectTracker { objects: root.activeHud && root.defaultSource ? [root.defaultSource] : [] }
 
   PwNodePeakMonitor {
     node: root.microphone
@@ -147,7 +164,7 @@ Item {
   }
 
   // ── Shared Palette ─────────────────────────────────────────────────────────
-  readonly property color phaseColor: root.phase === "error" ? Commons.Color.urgent : Commons.Color.accent
+  readonly property color phaseColor: (root.phase === "error" || root.micBlocked) ? Commons.Color.urgent : Commons.Color.accent
   readonly property color glowCool: root.shifted(root.phaseColor, -0.13, 0.02)
   readonly property color glowWarm: root.shifted(root.phaseColor, 0.14, 0.0)
   readonly property color ink: Commons.Color.popups.text
@@ -174,7 +191,7 @@ Item {
 
   property real clock: 0.35
   readonly property real turn: 2 * Math.PI * root.clock
-  property real listening: root.phase === "listening" ? 1.0 : 0.0
+  property real listening: (root.phase === "listening" && !root.micBlocked) ? 1.0 : 0.0
   property real thinking: root.phase === "thinking" ? 1.0 : 0.0
   property real speaking: root.phase === "speaking" ? 1.0 : 0.0
   readonly property real resting: Math.max(0.0, 1.0 - root.listening - root.thinking - root.speaking)
@@ -306,7 +323,7 @@ Item {
 
   OverlayWindow {
     id: panel
-    shown: root.opened || root.presence > 0
+    shown: root.activeHud
     shownKeyboardFocus: root.confirmation ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-voice"
     mask: Region {
