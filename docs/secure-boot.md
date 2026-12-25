@@ -35,6 +35,8 @@ When `secure_boot=enabled` is set in `/var/lib/omarchy/boot/state`, `omarchy-boo
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-previous.conf` | Previous verified signed image (`Omarchy (previous)`) when a distinct retained image exists | Preserved across kernel updates for rollback |
 | `$BOOT/loader/entries/omarchy-<ns>-<image>-snapshot-N.conf` | Read-only snapshot entries (`noresume` appended) | Generated from pinned signed images |
 
+The menu lists these entries in the order a UKI's profiles have (see Titles and order in [`docs/boot.md`](boot.md)). `systemd-boot` lists entries by `sort-key`, lowest first, so every entry carries `sort-key omarchy-<n>`, where `<n>` is 9999999 minus the entry's order, as seven digits. The order is the number a UKI profile carries as `IMAGE_VERSION`: the live system (1000000) comes first, then any other installed kernels (999999 downward), `Omarchy (previous)` (900000; it has no UKI profile), Tiny Omarchy (500000), the snapshots by number, newest first, and last a pending restore's entries and `Before restore` (0). `version` stays the kernel version. Without a `sort-key` the loader would order the entries by file name, highest first, and an image's name ends in a hash.
+
 Every Type 1 entry generated under `secure_boot=enabled` carries these kernel command-line switches automatically (defined as `SECURE_BOOT_SWITCHES` in `bin/omarchy-boot-sync`):
 
 - `lockdown=integrity` — enforces Linux kernel integrity lockdown.
