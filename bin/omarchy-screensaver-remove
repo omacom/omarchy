@@ -8,10 +8,10 @@ SCREENSAVERS="$HOME/.config/omarchy/screensavers"
 
 if [[ -z $1 ]]; then
   screensavers=()
-  for screensaver in "$SCREENSAVERS"/*; do
-    if [[ -f $screensaver/Screensaver.qml || -f $screensaver/screensaver.wasm ]]; then
-      screensavers+=("${screensaver##*/}")
-    fi
+  for scene in "$SCREENSAVERS"/*/Screensaver.qml; do
+    [[ -f $scene ]] || continue
+    screensaver=${scene%/Screensaver.qml}
+    screensavers+=("${screensaver##*/}")
   done
 
   if (( ${#screensavers[@]} > 0 )); then

@@ -10,34 +10,10 @@ held_off() {
   [[ $1 != "force" ]] && { omarchy-toggle-enabled screensaver-off || [[ $(omarchy-shell lock isLocked 2>/dev/null) == "true" ]]; }
 }
 
-# WebAssembly screensavers are the folders with no Screensaver.qml.
-is_module() {
-  local folder
-
-  for folder in "$HOME/.config/omarchy" "$OMARCHY_PATH/default"; do
-    folder+="/screensavers/$screensaver"
-    [[ -f $folder/Screensaver.qml ]] && return 1
-    [[ -f $folder/screensaver.wasm ]] && return 0
-  done
-
-  return 1
-}
-
 # Terminal Effects draws itself, and decides for itself whether it may start.
-# It also stands in on a machine with no GPU to draw the QML ones with: drawn on
-# the CPU, they would cost what a screensaver is not allowed to. A module is
-# drawn on the CPU everywhere, and costs the same there.
-if [[ $screensaver == "terminal-effects" ]]; then
-  exec "$native" "$@"
-elif is_module; then
-  # The native screensaver shows it too, and takes the lock itself.
-  if ! held_off "$1"; then
-    omarchy-screensaver-run "$screensaver"
-    if (( $? == 1 )); then
-      exec "$native" "$@"
-    fi
-  fi
-elif omarchy-hw-software-rendering; then
+# It also stands in on a machine with no GPU to draw the others with: drawn on
+# the CPU, they would cost what a screensaver is not allowed to.
+if [[ $screensaver == "terminal-effects" ]] || omarchy-hw-software-rendering; then
   exec "$native" "$@"
 elif ! held_off "$1"; then
   # The lock Terminal Effects takes, so only one screensaver of either kind

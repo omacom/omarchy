@@ -4,9 +4,8 @@
 # omarchy:args=<screensaver> [--look <dir> [seconds]]
 # omarchy:hidden=true
 
-# A screensaver is a folder with a Screensaver.qml or a screensaver.wasm, in
-# ~/.config/omarchy/screensavers or among the ones Omarchy ships. A WebAssembly
-# one is run by the native screensaver. A QML one runs in a sandbox with the display and the
+# A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
+# or among the ones Omarchy ships. It runs in a sandbox with the display and the
 # GPU but no network, no home directory and no sound, limited in the CPU and
 # memory it may use, and it is stopped from outside when the user comes back.
 # docs/screensavers.md says what that does and does not hold. --look runs it in
@@ -40,43 +39,13 @@ fi
 if [[ ! $name =~ ^[a-z0-9][a-z0-9-]*$ || ! $seconds =~ ^[0-9]+$ ]] || (( seconds < 5 )); then
   echo "Usage: omarchy-screensaver-run <screensaver> [--look <dir> [seconds]], with at least 5 seconds" >&2
   exit 1
-fi
-
-source=""
-for folder in "$HOME/.config/omarchy" "$OMARCHY_PATH/default"; do
-  folder+="/screensavers/$name"
-  if [[ -f $folder/Screensaver.qml || -f $folder/screensaver.wasm ]]; then
-    source=$folder
-    break
-  fi
-done
-
-if [[ -z $source ]]; then
+elif [[ -f $HOME/.config/omarchy/screensavers/$name/Screensaver.qml ]]; then
+  source="$HOME/.config/omarchy/screensavers/$name"
+elif [[ -f $OMARCHY_PATH/default/screensavers/$name/Screensaver.qml ]]; then
+  source="$OMARCHY_PATH/default/screensavers/$name"
+else
   echo "No screensaver called $name" >&2
   exit 1
-fi
-
-# A module can reach nothing but its own memory, so it needs no sandbox: the
-# native screensaver shows it, limits it and hears the user come back.
-if [[ ! -f $source/Screensaver.qml ]]; then
-  native=/usr/lib/omarchy-screensaver/omarchy-screensaver
-  module=(--module "$source/screensaver.wasm" --colors "$(omarchy-theme-color --all)")
-
-  if [[ -n $look ]]; then
-    "$native" "${module[@]}" --look "$look" --seconds "$seconds" || exit 1
-    for picture in early late; do
-      magick "$look/$picture.ppm" "$look/$picture.png" && rm "$look/$picture.ppm"
-    done
-    exit
-  fi
-
-  # Whoever starts this has decided that a screensaver may show. Any failure,
-  # one from a native screensaver too old to know modules included, is a
-  # screensaver that could not be shown.
-  "$native" "${module[@]}" force
-  status=$?
-  (( status > 0 && status < 128 )) && status=1
-  exit $status
 fi
 
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/screensavers"
