@@ -58,11 +58,57 @@ qml_matches "$shell_qml" 'target\.shell *= *shell\.pluginShellFor\( *manifest *\
   fail "full-bar plugins receive a scoped shell facade"
 qml_matches "$shell_qml" 'entrySettings: *shell\.pluginEntrySettings\( *key *\)' ||
   fail "scoped shell facades do not receive their own entry settings"
-qml_matches "$shell_qml" 'shellApi\.entrySettings *= *shell\.pluginEntrySettings\(' ||
-  fail "scoped shell entry settings do not refresh with shell config"
 qml_matches "$plugin_shell_api" 'property +var +entrySettings' ||
   fail "PluginShellApi does not expose entrySettings"
 pass "third-party entry points receive scoped shell facades"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+
+function qmlFunction(name) {
+  const match = source.match(new RegExp('\\n  function ' + name + '\\([\\s\\S]*?\\n  }\\n'))
+  if (!match) fail('shell.qml has no ' + name)
+  return match[0]
+}
+
+const api = {}
+const host = {
+  shellConfig: { plugins: [{ id: 'acme.widget', nested: { count: 1 } }] },
+  pluginRegistry: {
+    installedPlugins: {},
+    resolveEnabledId: id => id,
+    findEntryLocation: (config, id) => {
+      const index = config.plugins.findIndex(entry => entry.id === id)
+      return { found: index >= 0, kind: 'plugin', index }
+    }
+  },
+  prunePluginApis: () => {},
+  publicPluginManifest: manifest => manifest,
+  publicBarConfig: () => ({}),
+  publicIdleConfigFor: () => ({})
+}
+const sync = new Function(
+  'shell', '_pluginRegistryApis', '_pluginBarWidgetRegistryApis', '_pluginShellApis',
+  '_pluginShellApiDescriptors', '_pluginBarEntryShellApis',
+  qmlFunction('pluginEntrySettings') + qmlFunction('syncPluginApis') +
+  'shell.pluginEntrySettings = pluginEntrySettings; return syncPluginApis'
+)(host, {}, {}, { key: api }, { key: { pluginId: 'acme.widget' } }, {})
+
+sync()
+assert(
+  api.entrySettings.nested.count === 1 && !('id' in api.entrySettings),
+  'scoped facade reads its own entry settings without the id'
+)
+api.entrySettings.nested.count = 2
+assert(
+  host.shellConfig.plugins[0].nested.count === 1,
+  'mutating entry settings leaves the host config alone'
+)
+host.shellConfig = { plugins: [{ id: 'acme.widget', nested: { count: 3 } }] }
+sync()
+assert(api.entrySettings.nested.count === 3, 'a config update refreshes the same facade')
+JS
 
 if qml_matches "$plugin_shell_api" 'function +pluginShellForId\('; then
   fail "replacement-bar facade exposes a generic plugin-shell factory"
