@@ -83,14 +83,27 @@ run_panel() {
   fi
 }
 
+# wait_for_browser_log: the portal action starts the browser stub detached, so
+# it can finish after the fixture exits. Wait up to five seconds for its
+# arguments, since the append redirection can create an empty log first.
+wait_for_browser_log() {
+  local tries=0
+  until [[ -s $stage/browser.log ]] || (( tries >= 50 )); do
+    sleep 0.1
+    (( ++tries ))
+  done
+}
+
 stage_panel captive-portal
 run_panel "network portal"
+wait_for_browser_log
 [[ -f $stage/browser.log ]] || fail "portal action launches the browser"
 [[ $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] || fail "portal opens exactly one fixed HTTP URL"
 pass "network portal, recovery, disabled checks, outage, disconnect, keyboard navigation, and browser argv work in QML"
 
 stage_panel multi-nic-portal
 NETWORK_TEST_PORTAL_IFACE=eth1 run_panel "network multi-NIC portal"
+wait_for_browser_log
 [[ -f $stage/browser.log && $(<"$stage/browser.log") == "http://ping.omacom.io/nm-check.txt" ]] ||
   fail "multi-NIC portal action launches the captive portal URL" "$(cat "$stage/browser.log" 2>/dev/null || true)"
 pass "network panel surfaces sign-in when a second link reports portal under global Limited state"
