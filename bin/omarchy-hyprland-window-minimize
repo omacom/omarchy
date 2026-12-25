@@ -7,9 +7,15 @@
 # workspace, and the dock brings them back.
 if [[ -n ${1:-} ]]; then
   ADDRESS=$1
-  WORKSPACE=$(hyprctl clients -j | jq -r --arg address "$ADDRESS" 'first(.[] | select(.address == $address) | .workspace.id) // empty')
+  read -r WORKSPACE WORKSPACE_NAME < <(hyprctl clients -j | jq -r --arg address "$ADDRESS" '
+    first(.[] | select(.address == $address) | "\(.workspace.id // "-") \(.workspace.name // "")") // empty')
 else
-  read -r ADDRESS WORKSPACE < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "")"')
+  read -r ADDRESS WORKSPACE WORKSPACE_NAME < <(hyprctl activewindow -j | jq -r '"\(.address // "") \(.workspace.id // "-") \(.workspace.name // "")"')
+fi
+
+# A reload can leave the store on screen without a new focus event.
+if [[ -n $ADDRESS && $WORKSPACE_NAME == "special:minimized" ]]; then
+  exec omarchy-dock hide-minimized
 fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1

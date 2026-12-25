@@ -57,15 +57,47 @@ cmd_position() {
   commit "$NORMALIZE | .dock.position = \$position" --arg position "$position"
 }
 
-# Minimized windows wait for the dock to bring them back, so with it turned off
-# they return to the workspaces they left.
+# With the dock off, return windows to their origin or the active workspace.
 restore_minimized() {
-  local address workspace
+  local clients address workspace fallback
+  clients=$(hyprctl clients -j 2>/dev/null) || return 0
   while read -r address workspace; do
-    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
-  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
+    if [[ -z $workspace ]]; then
+      fallback=${fallback:-$(hyprctl activeworkspace -j 2>/dev/null | jq -er '(.id | select(. > 0)) // 1')} || fallback=1
+      workspace=$fallback
+    fi
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null || continue
+  done < <(jq -r '.[]
     | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[1-9][0-9]*$")) | sub("^omarchy-minimized-from-"; "")) // "")"' <<<"$clients")
+
+  # A failed move must not hide the remaining windows with no dock to retrieve them.
+  hide_minimized true
+}
+
+hide_minimized() {
+  local only_empty=$1
+  hyprctl eval "
+    local focused = hl.get_active_monitor()
+    if not focused then return end
+    for _, monitor in ipairs(hl.get_monitors()) do
+      local special = monitor.active_special_workspace
+      if special and special.name == 'special:minimized' then
+        if $only_empty and #hl.get_workspace_windows(special.name) > 0 then return end
+        local cursor
+        if monitor.name ~= focused.name then
+          cursor = hl.get_cursor_pos()
+          hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+        end
+        hl.dispatch(hl.dsp.workspace.toggle_special('minimized'))
+        if cursor then
+          hl.dispatch(hl.dsp.focus({ monitor = focused.name }))
+          hl.dispatch(hl.dsp.cursor.move({ x = cursor.x, y = cursor.y }))
+        end
+        break
+      end
+    end
+  " >/dev/null
 }
 
 # A shell.json from before this setting said autohide, which hid the dock
@@ -171,6 +203,13 @@ command="${1:-}"
 case "$command" in
   position) cmd_position "$@" ;;
   visibility) cmd_visibility "$@" ;;
+  hide-minimized)
+    if [[ $(cmd_visibility) == "off" ]]; then
+      restore_minimized
+    else
+      hide_minimized false
+    fi
+    ;;
   background) cmd_background "$@" ;;
   sync-glass) sync_glass || fail "could not change the blur behind the dock" ;;
   pinned) cmd_pinned "$@" ;;
