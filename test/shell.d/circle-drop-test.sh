@@ -17,6 +17,8 @@ export OMARCHY_PATH="$ROOT"
 export OMARCHY_CIRCLE_NO_SHELL_NOTIFY=1
 export OMARCHY_CIRCLE_NO_TIMER=1
 export OMARCHY_CIRCLE_NO_NOTIFY=1
+# Adding a machine must not set up SSH on the one running this.
+export OMARCHY_CIRCLE_NO_SSHD_CHECK=1
 unset XDG_CACHE_HOME
 
 mkdir -p "$HOME/.ssh" "$XDG_RUNTIME_DIR" "$test_dir/bin" "$test_dir/downloads"

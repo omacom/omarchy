@@ -199,6 +199,6 @@ notify_received() {
   omarchy-notification-send -g "󰒊" "$title" "$body" >/dev/null 2>&1 || true
 }
 
-if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] && omarchy-cmd-present omarchy-notification-send; then
+if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]]; then
   notify_received || true
 fi
