@@ -923,3 +923,14 @@ assertEqual(cliNav.keyTarget.kind, 'providerLaunch', 'Down lands on the terminal
 cliNav.moveKey(-1, 0)
 assertEqual(cliNav.keyTarget.kind, 'providerDesktop', 'Left moves from terminal to desktop app button')
 JS
+
+require_quickshell "Agents reset-time layout"
+qml_fixture_scratch
+usage="$QML_FIXTURE_TMP/home/.local/state/omarchy/agents/usage"
+mkdir -p "$usage"
+printf 'de\n' >"$QML_FIXTURE_TMP/language"
+printf '{"id":"layout","name":"Layout check","ready":true,"limits":[{"label":"Session","percent":0.42,"resetsAt":"%s"},{"label":"Weekly","percent":0.73,"resetsAt":"%s"}]}\n' \
+  "$(date -u -d '+19 hours +40 minutes' +%FT%TZ)" "$(date -u -d '+1 day +22 hours' +%FT%TZ)" >"$usage/layout.json"
+
+OMARCHY_LANGUAGE_FILE="$QML_FIXTURE_TMP/language" \
+  run_qml_fixture agents-reset-time "German reset times fit, and narrow rows keep their meters" Ui Commons plugins
