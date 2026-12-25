@@ -113,9 +113,18 @@ if grep -qa OMARCHY_LOOK_SCREENSHOT "$(type -P -- "$1")" 2>/dev/null; then
   # effects: Material buttons lose their fill and every shadow disappears,
   # and an agent "fixes" a window that looks fine on screen. The GPU renderer
   # draws them; without a GPU, the software one still shows the rest.
+  #
+  # The GPU renderer reaches OpenGL through X, and Qt aborts when it can't, as
+  # in a sandbox without the display. A core size limit of 1 byte is the
+  # kernel's sign not to hand a crash to systemd-coredump (0 still does), so
+  # that try raises no crash notification. An app that is itself broken crashes
+  # again on the software try, which reports it.
   for backend in rhi software; do
-    HOME=$home QT_QUICK_BACKEND=$backend OMARCHY_LOOK_SCREENSHOT=$out OMARCHY_LOOK_KEYS=$keys OMARCHY_LOOK_SIZE=$size OMARCHY_LOOK_DELAY_MS=$(( after * 1000 )) \
-      QT_QPA_PLATFORM=offscreen timeout -k 5 $(( after + 30 )) "$program" "${@:2}" >"$log" 2>&1 </dev/null
+    (
+      [[ $backend == "rhi" ]] && prlimit --pid "$BASHPID" --core=1: 2>/dev/null
+      HOME=$home QT_QUICK_BACKEND=$backend OMARCHY_LOOK_SCREENSHOT=$out OMARCHY_LOOK_KEYS=$keys OMARCHY_LOOK_SIZE=$size OMARCHY_LOOK_DELAY_MS=$(( after * 1000 )) \
+        QT_QPA_PLATFORM=offscreen timeout -k 5 $(( after + 30 )) "$program" "${@:2}" >"$log" 2>&1 </dev/null
+    )
     [[ -s $out ]] && break
   done
   [[ $home != "$HOME" ]] && rm -rf "$home"
