@@ -145,7 +145,7 @@ ShellRoot {
       mockShell.shellConfig = ({ version: 1, rev: 1 })
       assertTrue(service.widgetActive, "widgetActive becomes true when added to bar")
 
-      var widgetComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system-update/BarWidget.qml", Component.PreferSynchronous)
+      var widgetComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system_update/BarWidget.qml", Component.PreferSynchronous)
       assertTrue(widgetComp.status === Component.Ready, "BarWidget.qml loads: " + widgetComp.errorString())
       widgetA = widgetComp.createObject(host, { bar: mockBar })
       widgetB = widgetComp.createObject(host, { bar: mockBar })
@@ -270,7 +270,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
-    var serviceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system-update/Service.qml", Component.PreferSynchronous)
+    var serviceComp = Qt.createComponent("file://" + rootPath + "/shell/plugins/services/system_update/Service.qml", Component.PreferSynchronous)
     assertTrue(serviceComp.status === Component.Ready, "Service.qml loads: " + serviceComp.errorString())
     if (serviceComp.status !== Component.Ready) {
       finish()

@@ -99,7 +99,7 @@ Item {
   }
 
   function scriptPath(name) {
-    return omarchyPath + "/shell/plugins/image-picker/" + name
+    return omarchyPath + "/shell/plugins/image_picker/" + name
   }
 
   function focusPicker() {

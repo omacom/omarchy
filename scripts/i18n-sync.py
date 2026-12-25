@@ -279,7 +279,7 @@ def scan_candidates(root):
 
     for path in sorted((root / "shell").rglob("*.qml")):
         rel = path.relative_to(root).as_posix()
-        if "dev-gallery" in rel or rel in allowed_files:
+        if rel.startswith("shell/plugins/dev_gallery/") or rel in allowed_files:
             continue
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if re.search(r"I18n\.tn?\(", line) or IGNORE_MARK in line or line.lstrip().startswith("//"):

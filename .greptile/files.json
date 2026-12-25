@@ -265,7 +265,7 @@
         "shell/plugins/agents/**",
         "bin/omarchy-agent*",
         "bin/omarchy-models",
-        "shell/plugins/local-models/**"
+        "shell/plugins/local_models/**"
       ]
     },
     {
