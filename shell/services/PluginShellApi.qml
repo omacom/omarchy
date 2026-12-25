@@ -27,6 +27,12 @@ QtObject {
   property var _isOpen: null
   property var _updateSettings: null
   property var _mutateBarConfig: null
+  property var _answerProviderEntries: null
+
+  // Menu plugins only: the enabled answer providers as { id, url } pairs.
+  function answerProviderEntries() {
+    return _answerProviderEntries ? _answerProviderEntries() : []
+  }
 
   function serviceFor(id) {
     return _serviceLookup ? _serviceLookup(String(id || "")) : null

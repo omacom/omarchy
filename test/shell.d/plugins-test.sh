@@ -9,6 +9,7 @@ const fs = require('fs')
 
 const pluginsDir = path.join(root, 'shell/plugins')
 const kindEntryPoints = {
+  'answers': 'answers',
   'bar': 'bar',
   'bar-widget': 'barWidget',
   'menu': 'menu',
