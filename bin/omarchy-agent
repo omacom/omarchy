@@ -738,11 +738,20 @@ fi
 # minute or so, and omarchy-models-warmup puts on a show for it there. So
 # a launch from outside a terminal reruns itself inside one. A model on a
 # paired machine is that machine's to start.
+overlay=()
 if [[ $use_local == "true" && $local_model != */* ]]; then
   local_state=$(omarchy-models status --json 2>/dev/null | jq -r --arg recipe "$local_model" '
     (if $recipe == "" then .last // "" else $recipe end) as $recipe
-    | .models[$recipe] // empty | "\(.unit)/\(.sub_state)"' 2>/dev/null)
-  if [[ -n $local_state && $local_state != "active/running" ]]; then
+    | .models[$recipe] // empty
+    | if .external then "external/\(.runtime_name)" else "\(.unit)/\(.sub_state)" end' 2>/dev/null)
+  if [[ $local_state == external/* ]]; then
+    # One Omarchy doesn't run can't be started here, only found to be down.
+    mapfile -t overlay < <(omarchy-models overlay pi "$local_model" 2>&1)
+    if [[ ${overlay[0]:-} == *"isn't running" ]]; then
+      omarchy-notification-send -u critical "$(omarchy-i18n agents.servedStopped)" "$(omarchy-i18n agents.servedStoppedBody "${local_state#external/}")"
+      exit 1
+    fi
+  elif [[ -n $local_state && $local_state != "active/running" ]]; then
     if [[ $inline == "true" ]]; then
       omarchy-models-warmup ${local_model:+"$local_model"} || exit 1
     else
@@ -754,7 +763,7 @@ fi
 # A local model points pi at the model `omarchy models use` runs, through a
 # launch-time overlay Omarchy owns, never by editing pi's own config.
 if [[ $use_local == "true" ]]; then
-  mapfile -t overlay < <(omarchy-models overlay pi ${local_model:+"$local_model"})
+  (( ${#overlay[@]} )) || mapfile -t overlay < <(omarchy-models overlay pi ${local_model:+"$local_model"})
   if (( ${#overlay[@]} != 3 )); then
     omarchy-notification-send -u critical "$(omarchy-i18n agents.localMissing)" "$(omarchy-i18n agents.localMissingBody)"
     exit 1

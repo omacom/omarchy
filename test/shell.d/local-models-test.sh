@@ -63,6 +63,15 @@ assertDeepEqual(parseClients('{"models":{"m":2,"idle":0,"odd":"3","half":1.5}}')
 for (const raw of ['{', 'null', '[]', '{"models":[]}'])
   assertDeepEqual(parseClients(raw), {}, 'an unreadable count file counts nobody: ' + raw)
 
+// Only a listener that came, went or restarted is a reason to look for models: not a
+// connection, nor the ports the kernel hands to browsers and builds.
+const listenerKey = new Function(main.match(/function listenerKey\([^]*?\n  \}/)[0] + '\nreturn listenerKey')()
+const socket = (port, state, inode) => ` 0: 0100007F:${port} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000 1000 0 ${inode} 1 0 100 0 0 10 0\n`
+const listening = listenerKey(['header\n' + socket('1F40', '0A', 7), 'header\n'])
+assertEqual(listenerKey(['header\n' + socket('1F40', '0A', 7) + socket('1F40', '01', 8) + socket('B000', '0A', 9), 'header\n']), listening, 'connections and handed-out ports start no look for models')
+assert(listenerKey(['header\n' + socket('1F40', '0A', 10), 'header\n']) !== listening, 'a server restarted on its port is looked at again')
+assert(listenerKey(['header\n', 'header\n']) !== listening, 'a server that stopped is noticed')
+
 // A failed setup's line is the reason's first line, not the noise above it
 // or the remedy below it.
 const errorMessage = new Function(main.match(/function errorMessage\([^]*?\n  \}/)[0] + '\nreturn errorMessage')()

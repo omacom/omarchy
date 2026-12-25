@@ -201,7 +201,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const source = fs.readFileSync(root + '/shell/plugins/agents/Panel.qml', 'utf8')
 const fn = name => source.match(new RegExp('function ' + name + '\\([^]*?\\n  \\}'))[0]
-const build = new Function(fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
+const build = new Function(fn('serverName') + fn('buildLocalModelLines') + '\nreturn buildLocalModelLines')()
 const targets = (models, setups, network) => build(models, setups, network, []).map(line => line.localModel.target)
 assertDeepEqual(targets({
   q: { recipe: 'q', kind: 'text', unit: 'inactive' },
@@ -264,6 +264,9 @@ assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle']
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', shared: true }, false), ['share', 'toggle'], 'a running shared model can always stop sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', shared: true }, true), ['toggle'], 'a stopped model is not offered for sharing')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'installing' }, true), [], 'a model being set up offers nothing yet')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'active', external: true }, true), ['share'], 'a model Omarchy does not run can be shared but never stopped')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true, shared: true }, true), ['share'], 'one that is gone can still stop being shared')
+assertDeepEqual(localActions({ recipe: 'm', unit: 'inactive', external: true }, true), [], 'one that is gone offers no start')
 const stale = { image: true, weights: false, settings: false }
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active', update: stale }, true), ['update', 'share', 'toggle'], 'a model the catalog has moved on from offers its update')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'activating', update: stale }, true), ['toggle'], 'a model that is loading does not offer its update')

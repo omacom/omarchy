@@ -787,7 +787,7 @@ def discover_router_model() -> tuple[str, str, str] | None:
   models = status.get("models") if status else None
   if isinstance(models, dict):
     for recipe, entry in models.items():
-      if not isinstance(entry, dict) or entry.get("unit") != "active" or not _is_router_recipe(recipe, entry):
+      if not isinstance(entry, dict) or entry.get("unit") != "active" or entry.get("external") is True or not _is_router_recipe(recipe, entry):
         continue
       endpoint = str(entry.get("endpoint") or "").strip().rstrip("/")
       if _is_safe_local_endpoint(endpoint):
@@ -821,6 +821,8 @@ def active_local_models(data: dict) -> Iterator[tuple[str, str, str]]:
       not isinstance(entry, dict)
       or entry.get("kind", "text") != "text"
       or entry.get("unit") != "active"
+      # Added for agents, from a server Omarchy doesn't run: nobody chose it to hear them.
+      or entry.get("external") is True
       or _is_router_recipe(recipe, entry)
     ):
       continue
