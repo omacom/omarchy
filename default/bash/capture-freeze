@@ -12,9 +12,16 @@ hide_cursor() {
   [[ $(hyprctl getoption cursor:invisible -j 2>/dev/null | jq -r '.bool') == "false" ]] || return 0
   CURSOR_HIDDEN_BY_CAPTURE=true
   hyprctl eval 'hl.config({ cursor = { invisible = true } })' >/dev/null 2>&1
-  # Let the compositor present a frame without the pointer.
-  sleep 0.3
+  # Hyprland's cursor ticker checks visibility every 500 ms. Allow a frame after that tick.
+  sleep 0.55
 }
+
+# Restore as soon as grim finishes, even if decoding the image takes seconds.
+capture_pixels() (
+  trap restore_cursor EXIT
+  hide_cursor
+  grim -g "$1" -
+)
 
 cleanup_freeze() {
   restore_cursor

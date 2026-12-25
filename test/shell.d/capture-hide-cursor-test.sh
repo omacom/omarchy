@@ -28,7 +28,7 @@ chmod +x "$test_tmp"/*
 
 # Join the background picker stub at the settle point so its log entry is ordered.
 sleep() {
-  [[ -z $! ]] || wait "$!"
+  [[ -z $! ]] || wait "$!" 2>/dev/null
   echo "sleep $1" >>"$CALLS"
 }
 export -f sleep
@@ -37,9 +37,9 @@ hidden='hl.config({ cursor = { invisible = true } })'
 shown='hl.config({ cursor = { invisible = false } })'
 for mode in text qr region; do
   script="$ROOT/bin/omarchy-capture-$mode"
-  expected=$(printf '%s\n' "$hidden" "sleep 0.3" hyprpicker "sleep .1" "$shown" slurp)
+  expected=$(printf '%s\n' "$hidden" "sleep 0.55" hyprpicker "sleep .1" "$shown" slurp)
   if [[ $mode != "region" ]]; then
-    expected+=$'\n'$(printf '%s\n' "$hidden" "sleep 0.3" grim "$shown")
+    expected+=$'\n'$(printf '%s\n' "$hidden" "sleep 0.55" grim "$shown")
   fi
 
   : >"$CALLS"
