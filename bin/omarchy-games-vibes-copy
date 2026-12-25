@@ -34,7 +34,9 @@ if [[ -e $vibes/$name || -L $vibes/$name ]]; then
 fi
 
 mkdir -p "$vibes"
-# Follow a linked game directory, but leave links inside the game alone.
-cp -rH "$source" "$vibes/$name"
+# Follow a linked game directory, but keep links inside it. Leave out the
+# repository so updates never pull into the copy or strip its asset links.
+mkdir "$vibes/$name"
+find -H "$source" -mindepth 1 -maxdepth 1 ! -name .git -exec cp -r -t "$vibes/$name" -- {} +
 chmod -R u+w "$vibes/$name"
 echo "Copied $game to ~/Games/vibes/$name"

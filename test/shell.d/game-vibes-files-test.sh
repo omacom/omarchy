@@ -50,11 +50,15 @@ omarchy-games-vibes-update || fail "a game without an upstream should not be pul
 [[ -L $games/mine/link ]] || fail "an update changed a local game"
 pass "updating games leaves local repositories alone"
 
-ln -s "$games/mine" "$games/linked"
+git clone -q "$repo" "$work/checkout"
+ln -s index.html "$work/checkout/link"
+ln -s "$work/checkout" "$games/linked"
 omarchy-games-vibes-copy linked copy
 [[ ! -L $games/copy && -L $games/copy/link ]] || fail "copy the game directory but preserve links inside it"
+omarchy-games-vibes-update
+[[ -L $games/copy/link && ! -e $games/copy/.git ]] || fail "an update treated the copy as a clone"
 echo changed >"$games/copy/index.html"
-[[ $(<"$games/mine/index.html") == "mine" ]] || fail "editing a copy changed its source"
+[[ $(<"$work/checkout/index.html") == "original" && -d $work/checkout/.git ]] || fail "editing a copy changed its source"
 pass "a linked game gets an independent copy"
 
 printf '#!/bin/bash\ntouch "$HOME/notified"\n' >"$work/bin/omarchy-notification-send"
