@@ -1828,7 +1828,8 @@ class DefaultAgentBrain:
 
     def _cancel_watchdog() -> None:
       while not done_ev.wait(timeout=0.15) and proc.poll() is None:
-        limit = 180 if yielded_any or used_tool else 30
+        # What it does with a tool may wait for the person, as a website's check or an approval does.
+        limit = 15 * 60 if used_tool else 180 if yielded_any else 30
         if (cancel_check and cancel_check()) or time.monotonic() - started >= limit:
           _kill_proc_group(signal.SIGTERM)
           if not done_ev.wait(timeout=1.0) and proc.poll() is None:
