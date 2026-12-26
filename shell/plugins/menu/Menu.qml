@@ -103,8 +103,8 @@ Item {
   onFilterTextChanged: if (filterInput.text !== filterText) filterInput.text = filterText
   property int selectedIndex: 0
   property bool cursorActive: false
-  // Rows with a `alt:` stand-in show and run it while this holds.
-  property bool altHeld: false
+  // Rows with an `alt:` or `ctrl:` stand-in show and run it while held.
+  property int heldModifiers: 0
   property int requestSerial: 0
   property int applySerial: 0
   property var items: ({})
@@ -119,7 +119,10 @@ Item {
   readonly property var appLibrary: root.shell ? root.shell.appLibrary : null
   property bool deleteConfirmOpen: false
   property var deleteTarget: null
-  onOpenedChanged: if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+  onOpenedChanged: {
+    heldModifiers = 0
+    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+  }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
   // singleton), so consumers can drop them straight into a Rectangle.
@@ -147,9 +150,8 @@ Item {
   property int dividerHeight: Style.space(17)
   property bool searchDivider: false
   property int layoutSerial: 0
-  // Menus whose rows carry long labels get the wide card.
-  readonly property var wideMenus: ({ "trigger.capture.screenrecord": true, "appearance.font": true, "update.kernel": true })
-  property int cardWidth: Math.min(root.dmenuActive ? Style.space(root.dmenuWidth) : (root.wideMenus[root.activeMenu] === true ? Style.space(520) : Style.space(300)), panel.width - Style.gapsOut * 2)
+  readonly property var menuWidths: ({ "trigger.capture.screenrecord": 520, "appearance.font": 520, "update.kernel": 520, "setup.security.ssh": 360 })
+  property int cardWidth: Math.min(Style.space(root.dmenuActive ? root.dmenuWidth : (root.menuWidths[root.activeMenu] || 300)), panel.width - Style.gapsOut * 2)
   property int visibleRowsHeight: root.dmenuActive ? dmenuRowListHeight(layoutSerial, filterText) : rowListHeight(layoutSerial, filterText, searchDivider)
   property int cardHeight: root.dmenuActive
     ? Math.min(contentMargin * 2 + headerHeight + (mode === "input" ? 0 : contentSpacing + visibleRowsHeight), panel.height - Style.gapsOut * 2)
@@ -370,6 +372,18 @@ Item {
         return value
       },
       actionFor: function(value) { return "omarchy-powerprofiles-set autodetect " + Util.shellQuote(value) }
+    },
+    // Terminal Effects is the screensaver Omarchy draws itself; the rest are
+    // named after their folders, as themes are.
+    "screensavers": {
+      script: "current=$(omarchy-screensaver-current); omarchy-screensaver-list | while read -r s; do printf '%s\\t%s\\t%s\\n' \"$s\" \"$s\" \"$current\"; done",
+      icon: "\udb84\udd04",
+      volatile: true,
+      labelFor: function(value) {
+        if (value === "terminal-effects") return Commons.I18n.t("menu.screensaverTerminalEffects")
+        return value.split("-").map(function(word) { return word.charAt(0).toUpperCase() + word.slice(1) }).join(" ")
+      },
+      actionFor: function(value) { return "omarchy-screensaver-set " + Util.shellQuote(value) }
     },
     // Kernel names are package names, the same in every language.
     "kernels": {
@@ -633,8 +647,8 @@ Item {
   // A disabled row earns its place in the submenu it belongs to, where the
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
-  function matchesQuery(entry, query) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
+  function matchesQuery(entry, query, activeMenu) {
+    return MenuModel.matchesQuery(root.items, entry, query, root.isVisible(entry) && !root.isDisabled(entry), activeMenu)
   }
 
   function searchScore(entry, query) {
@@ -776,7 +790,7 @@ Item {
         var entry = root.item(root.itemOrder[i])
         if (!entry || entry.id === "root") continue
         if (!root.isDescendantOf(entry.id, active)) continue
-        if (!root.matchesQuery(entry, query)) continue
+        if (!root.matchesQuery(entry, query, active)) continue
 
         var detail = root.isSnapshotRow(entry.id) && entry.description ? entry.description : root.parentPathFor(entry.id)
         var row = root.displayRow(entry, detail, root.searchScore(entry, query))
@@ -963,14 +977,22 @@ Item {
       filterText = ""
       if (root.appLibrary) root.appLibrary.launch(appId, label)
     } else {
-      var variant = root.altHeld ? root.altVariantFor(row.itemId) : null
+      var variant = root.heldVariantFor(row.itemId)
       if (variant) root.applySelected(variant.id, variant.action)
       else root.applySelected(row.itemId, row.action)
     }
   }
 
-  function altVariantFor(id) {
-    return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, root.item(id))
+  // The stand-in for a row under the modifier held now: Alt first, then Ctrl.
+  function heldVariantFor(id) {
+    var entry = root.item(id)
+    if (root.heldModifiers & Qt.AltModifier) {
+      var alt = MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "alt")
+      if (alt) return alt
+    }
+    if (root.heldModifiers & Qt.ControlModifier)
+      return MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "ctrl")
+    return null
   }
 
   function requestDeleteSelected() {
@@ -996,7 +1018,7 @@ Item {
     root.deleteTarget = null
     if (!target) return
     // The menu stays open: the app drops out of the list once it is gone, and
-    // only an uninstall that needs a terminal closes it.
+    // only an uninstall that asks for a password closes it.
     deleteConfirm.selectedIndex = 1
     root.disarmPointer()
     Qt.callLater(function() { filterInput.forceActiveFocus() })
@@ -1023,11 +1045,9 @@ Item {
     if (root.dmenuActive) root.finishRequest(null)
     opened = false
     filterText = ""
-    altHeld = false
   }
 
   function openExistingMenu(initialMenu) {
-    altHeld = false
     requestSerial += 1
     mode = "menu"
     requestActive = false
@@ -1098,7 +1118,6 @@ Item {
   }
 
   function openKeybindings() {
-    altHeld = false
     requestSerial += 1
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
@@ -1529,11 +1548,15 @@ Item {
 
         // Focus is on filterInput, which forwards every key here first.
         Keys.onReleased: function(event) {
-          if (event.key === Qt.Key_Alt) root.altHeld = false
+          root.heldModifiers = event.modifiers
+            & ~(event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
+            & ~(event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
         }
 
         Keys.onPressed: function(event) {
-          root.altHeld = event.key === Qt.Key_Alt || (event.modifiers & Qt.AltModifier) !== 0
+          root.heldModifiers = event.modifiers
+            | (event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
+            | (event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
 
           if (root.deleteConfirmOpen) {
             // Swallow the rest too, or it would type into the search line behind the dialog.
@@ -1720,8 +1743,9 @@ Item {
               // Faded: the row is here to say the software is already
               // installed, not to be picked.
               opacity: row.disabled ? 0.4 : 1
-              // The entry standing in for this row while Alt is held.
-              readonly property var altVariant: root.altHeld && row.kind === "action" ? root.altVariantFor(row.itemId) : null
+              // The entry standing in for this row while Alt or Ctrl is held.
+              readonly property var altVariant: (root.heldModifiers & (Qt.AltModifier | Qt.ControlModifier)) && row.kind === "action"
+                ? root.heldVariantFor(row.itemId) : null
               radius: root.cornerRadius
               color: row.hasCursor ? root.selectedBackground : "transparent"
               borderSpec: row.hasCursor ? root.selectedBorderSpec : Border.none()
@@ -1816,7 +1840,9 @@ Item {
                   opacity: root.isSnapshotRow(row.itemId) ? 0.85 : 0.52
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.bodySmall
-                  elide: Text.ElideRight
+                  // The end of a path says which Off or Install this is, so
+                  // a long one loses its start.
+                  elide: row.kind === "dmenu" || root.isSnapshotRow(row.itemId) ? Text.ElideRight : Text.ElideLeft
                 }
               }
 
@@ -1865,7 +1891,7 @@ Item {
                 }
                 onClicked: function(mouse) {
                   if (row.disabled) return
-                  root.altHeld = (mouse.modifiers & Qt.AltModifier) !== 0
+                  root.heldModifiers = mouse.modifiers
                   root.cursorActive = true
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))

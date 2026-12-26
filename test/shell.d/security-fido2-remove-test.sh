@@ -4,7 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
-remove="$ROOT/bin/omarchy-remove-security-fido2"
+remove="$ROOT/bin/omarchy-security-fido2"
 
 test_tmp=$(mktemp -d)
 stub_bin="$test_tmp/bin"
@@ -81,7 +81,7 @@ invoke_remove() {
   : >"$calls"
   TEST_AUTHDIR="$authdir" TEST_LOG="$calls" \
     PATH="$stub_bin:$ROOT/bin:$PATH" \
-    bash "$remove_copy" </dev/null >/dev/null
+    bash "$remove_copy" --disable </dev/null >/dev/null
 }
 
 # The ordinary case: a real directory holding a registration.

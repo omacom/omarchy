@@ -7,7 +7,7 @@
 set -e
 
 echo "Installing GeForce NOW..."
-omarchy-pkg-add flatpak
+omarchy-install-flatpak
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

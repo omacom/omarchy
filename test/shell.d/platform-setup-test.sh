@@ -110,7 +110,7 @@ case "$1:$2" in
   mark:first-run-user) touch "$FIRST_RUN_MARKER" ;;
 esac
 SH
-for helper in omarchy-provision-user omarchy-hook-install omarchy-notification-wait; do
+for helper in omarchy-provision-user omarchy-hook-install omarchy-theme-set-splash omarchy-notification-wait; do
   printf '#!/bin/bash\nexit 0\n' >"$first_bin/$helper"
 done
 chmod +x "$first_bin"/*

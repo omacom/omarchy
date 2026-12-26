@@ -19,8 +19,7 @@ cat >"$mock_bin/omarchy-notification-send" <<'SH'
 printf '%s\n' "$*" >>"$OMARCHY_TEST_NOTIFICATIONS"
 SH
 
-# Guard against any package install during sign-in, ahead of every PATH the
-# tests use, so nothing real installs and we can assert the log stays empty.
+# Guard against any real package install during sign-in tests.
 pkg_bin="$test_tmp/pkg-bin"
 export OMARCHY_TEST_PKG_LOG="$test_tmp/pkg-log"
 mkdir -p "$pkg_bin"
@@ -28,6 +27,7 @@ printf '#!/bin/bash\necho "pkexec $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/pk
 printf '#!/bin/bash\necho "pkg-add $*" >>"$OMARCHY_TEST_PKG_LOG"\n' >"$pkg_bin/omarchy-pkg-add"
 printf '#!/bin/bash\nexit 1\n' >"$pkg_bin/omarchy-pkg-present"
 printf '#!/bin/bash\nexit 0\n' >"$pkg_bin/omarchy-region-global"
+printf '#!/bin/bash\n[[ $1 != -Si || -z ${OMARCHY_TEST_NOT_BUILT:-} ]]\n' >"$pkg_bin/pacman"
 chmod +x "$pkg_bin"/*
 
 # The CLIs report which home they were started in, and a login writes the
@@ -119,21 +119,69 @@ printf '#!/bin/bash\necho "$(basename "$0") $*" >>"$OMARCHY_TEST_LOGOUTS"\n' >"$
 cp "$mock_bin/cursor-agent" "$mock_bin/muse"
 # The keyring holds an entry while its file exists, and can be made to refuse
 # or to be unreachable, which it says on stderr as the real one does.
+# The keyring holds an entry per username while its file exists, and can be
+# made unreachable or to keep what it's told to clear, saying so as the real
+# one does. Like the real one, it's out of reach with the session bus disabled.
 cat >"$mock_bin/secret-tool" <<'SH'
 #!/bin/bash
-if [[ -e $OMARCHY_TEST_KEYRING.broken ]]; then
+if [[ -e $OMARCHY_TEST_KEYRING.broken || ${DBUS_SESSION_BUS_ADDRESS:-} == "disabled:" ]]; then
   echo "secret-tool: Cannot autolaunch D-Bus without X11 \$DISPLAY" >&2
   exit 1
 fi
-case $1 in
-lookup) [[ -e $OMARCHY_TEST_KEYRING ]] ;;
-clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$OMARCHY_TEST_KEYRING" ;;
+cmd=$1
+shift
+user=""
+while (( $# > 1 )); do
+  [[ $1 == "username" ]] && user=$2
+  shift
+done
+slot="$OMARCHY_TEST_KEYRING.${user:-default}"
+# "<pass> <fail>" in .flaky lets that many lookups through, then fails that
+# many more, then the keyring recovers.
+if [[ $cmd == "lookup" && -s $OMARCHY_TEST_KEYRING.flaky ]]; then
+  read -r pass left <"$OMARCHY_TEST_KEYRING.flaky"
+  if (( pass > 0 )); then
+    echo "$((pass - 1)) $left" >"$OMARCHY_TEST_KEYRING.flaky"
+  elif (( left > 0 )); then
+    echo "0 $((left - 1))" >"$OMARCHY_TEST_KEYRING.flaky"
+    echo "secret-tool: Timeout was reached" >&2
+    exit 1
+  fi
+fi
+case $cmd in
+lookup) [[ -e $slot ]] && cat "$slot" ;;
+store) cat >"$slot" ;;
+clear) [[ -e $OMARCHY_TEST_KEYRING.stuck ]] || rm -f "$slot" ;;
 esac
+SH
+
+# agy signs in to the keyring when it can reach one, else to a file in its
+# HOME, opening its page through xdg-open as the real one does, and writes
+# what agy 1.6 does: the account's email beside its token, no id_token.
+cat >"$mock_bin/xdg-open" <<'SH'
+#!/bin/bash
+printf 'unexpected xdg-open %s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
+exit 1
+SH
+
+cat >"$mock_bin/agy" <<'SH'
+#!/bin/bash
+[[ $1 == "login" ]] || exit 0
+# Real agy invokes xdg-open directly rather than $BROWSER.
+[[ ${DBUS_SESSION_BUS_ADDRESS:-} == "disabled:" ]] && xdg-open "https://accounts.google.com/o/oauth2/auth"
+[[ -n ${OMARCHY_TEST_LOGIN_UUID:-} ]] || exit 1
+payload=$(printf '{"auth_method":"consumer","id_token_email":"%s","token":{"access_token":"at-%s","refresh_token":"rt-%s"}}' "${OMARCHY_TEST_LOGIN_EMAIL:-agy@example.com}" "$OMARCHY_TEST_LOGIN_UUID" "$OMARCHY_TEST_LOGIN_UUID")
+# Like agy 1.6, it saves to a file of its own name, beside the older one.
+if ! printf '%s' "$payload" | secret-tool store --label="Antigravity CLI OAuth" service gemini username antigravity 2>/dev/null; then
+  mkdir -p "$HOME/.gemini/antigravity-cli"
+  printf '%s' "$payload" >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token-unified"
+fi
 SH
 
 cat >"$mock_bin/omarchy-launch-browser" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TEST_BROWSER_LOG"
+printf '%s\n' "$HOME" >>"$OMARCHY_TEST_BROWSER_LOG.home"
 SH
 
 chmod +x "$mock_bin"/*
@@ -332,7 +380,7 @@ pass "use moves the chosen login into ~/.claude, so running sessions follow"
 [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "codex stays on its primary until switched"
 # A dispatcher exists only while its CLI is installed: no claude command before
 # Claude Code is.
-dispatchers="$HOME/.local/share/omarchy/agent-accounts/bin"
+dispatchers="$HOME/.local/state/omarchy/agent-accounts/bin"
 # Only the mocks, never a real agent CLI the machine running the test has: its
 # own commands come from a copy of /usr/bin without them.
 system_bin="$test_tmp/system-bin"
@@ -357,6 +405,16 @@ PATH=$cli_only_path omarchy-agent-account-dispatch grok
 [[ -x $dispatchers/grok ]] || fail "installing a CLI gives it a dispatcher"
 pass "a dispatcher exists only while its CLI is installed"
 
+# An install upgraded from Omarchy 3 has ~/.local/share/omarchy as a link into
+# root's package tree, so dispatchers stay out of it.
+mkdir -p "$test_tmp/package-tree" "$HOME/.local/share"
+ln -sT "$test_tmp/package-tree" "$HOME/.local/share/omarchy"
+PATH=$cli_only_path omarchy-agent-account-dispatch
+[[ -z $(ls -A "$test_tmp/package-tree") ]] ||
+  fail "dispatchers stay out of the linked package tree" "$(ls -A "$test_tmp/package-tree")"
+rm "$HOME/.local/share/omarchy"
+pass "dispatchers stay out of the linked package tree"
+
 # Started through its dispatcher, the CLI is the one past it on PATH, and the
 # dispatchers stay first for whatever the agent runs, once.
 [[ $(PATH="$dispatchers:$PATH" "$dispatchers/claude" --version) == "claude home=default args=--version" ]] ||
@@ -365,6 +423,23 @@ agent_path=$(PATH="$dispatchers:$PATH:$dispatchers" OMARCHY_TEST_SHOW_PATH=1 "$d
 [[ $agent_path == "$dispatchers:"* && :${agent_path#"$dispatchers:"}: != *":$dispatchers:"* ]] ||
   fail "an agent's own subprocesses dispatch too" "$agent_path"
 pass "account dispatch follows the active account"
+
+# Another home's dispatchers on PATH, its name ending in a slash or not, are
+# never taken for the CLI.
+foreign="$test_tmp/other-home/.local/share/omarchy/agent-accounts/bin"
+mkdir -p "$foreign"
+cp "$dispatchers"/{claude,grok} "$foreign/"
+[[ $(PATH="$foreign/:$foreign:$cli_only_path" timeout 10 "$foreign/claude" --version) == "claude home=default args=--version" ]] ||
+  fail "another home's dispatcher runs the real CLI"
+mv "$mock_bin/grok" "$test_tmp/grok-aside"
+if PATH="$foreign/:$foreign:$cli_only_path" omarchy-install-ai-cli --check grok; then
+  fail "another home's dispatcher doesn't make its CLI installed"
+fi
+PATH="$foreign/:$foreign:$cli_only_path" omarchy-agent-account-dispatch grok
+[[ ! -e $dispatchers/grok ]] || fail "another home's dispatcher doesn't get a CLI a dispatcher"
+mv "$test_tmp/grok-aside" "$mock_bin/grok"
+PATH=$cli_only_path omarchy-agent-account-dispatch grok
+pass "another home's dispatchers are never taken for the CLI"
 
 [[ $(OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent --inline) == "claude home=default args=--permission-mode auto" ]] ||
   fail "omarchy-agent starts Claude in ~/.claude"
@@ -673,7 +748,8 @@ grep -qx 'omarchy.agents showAgent fireworks false' "$OMARCHY_TEST_BAR_LOG" ||
 # keyring that won't let it go fails the removal, hiding nothing.
 mkdir -p "$HOME/.gemini/antigravity-cli"
 echo '{}' >"$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
-touch "$OMARCHY_TEST_KEYRING" "$OMARCHY_TEST_KEYRING.stuck"
+echo '{}' >"$OMARCHY_TEST_KEYRING.antigravity"
+touch "$OMARCHY_TEST_KEYRING.stuck"
 : >"$OMARCHY_TEST_BAR_LOG"
 if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " false$" "$OMARCHY_TEST_BAR_LOG"; then
   fail "a keyring that keeps Gemini's sign-in fails the removal and hides nothing"
@@ -687,7 +763,7 @@ if omarchy-agent-account-remove gemini </dev/null >/dev/null 2>&1 || grep -q " f
 fi
 rm "$OMARCHY_TEST_KEYRING.broken"
 omarchy-agent-account-remove gemini </dev/null >/dev/null
-[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING ]] ||
+[[ ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token && ! -e $OMARCHY_TEST_KEYRING.antigravity ]] ||
   fail "removing Gemini clears agy's keyring entry and token file"
 pass "removing a sign-in without accounts forgets it where its CLI keeps it"
 
@@ -731,7 +807,7 @@ pass "an added account that can't be selected says so"
 lazy_data="$test_tmp/lazy-mise"
 lazy_bin="$test_tmp/lazy-bin"
 lazy_pkexec="$test_tmp/lazy-pkexec"
-lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/share/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
+lazy_path="$lazy_pkexec:$pkg_bin:$HOME/.local/state/omarchy/agent-accounts/bin:$lazy_bin:$ROOT/bin:$system_bin"
 mkdir -p "$lazy_bin" "$lazy_pkexec"
 for helper in omarchy-notification-send omarchy-agent-usage-update omarchy-default-agent omarchy-launch-browser; do
   ln -s "$mock_bin/$helper" "$lazy_bin/$helper"
@@ -795,62 +871,13 @@ grep -q "^run codex" "$test_tmp/lazy-log" && fail "a cancelled install never sta
 : >"$test_tmp/lazy-log"
 OMARCHY_TEST_LOGIN_UUID=u-lazy OMARCHY_TEST_LOGIN_EMAIL=lazy@example.com add_lazy Lazy >"$test_tmp/lazy-output" 2>&1 ||
   fail "adding an account installs its CLI first" "$(cat "$test_tmp/lazy-output")"
-[[ $(grep '^@@omarchy \(status\|progress\)' "$test_tmp/lazy-output" | head -3) == $'@@omarchy status Installing the Codex CLI…\n@@omarchy progress 0 0 0\n@@omarchy status Sign in as the account you\'re adding in the private window that opens.' ]] ||
+[[ $(grep '^@@omarchy \(status\|install\)' "$test_tmp/lazy-output" | head -2) == "@@omarchy install $(omarchy-i18n agents.installingCli Codex)"$'\n'"@@omarchy status $(omarchy-i18n agents.signInPrivate)" ]] ||
   fail "a CLI install is reported before the sign-in" "$(cat "$test_tmp/lazy-output")"
 # Through the packaged helper when it's installed, pacman itself until then.
 [[ $(cat "$test_tmp/lazy-log") == @($'pkexec /usr/bin/omarchy-pkg-add-curated openai-codex\nrun codex login'|$'pkexec /usr/bin/pacman -S --noconfirm --needed -- openai-codex\nrun codex login') ]] ||
   fail "the CLI's package is installed before its login runs" "$(cat "$test_tmp/lazy-log")"
 grep -qx "@@omarchy done Added Lazy (lazy@example.com)." "$test_tmp/lazy-output" ||
   fail "a sign-in after an install finishes as usual" "$(cat "$test_tmp/lazy-output")"
-
-# When pacman draws progress bars on the stdout PTY, install_cli translates
-# downloading, verification, extraction, and hooks into monotonic progress
-# events while keeping stdin off the terminal for graphical polkit.
-rm -f "$lazy_bin/codex"
-cat >"$lazy_pkexec/pkexec" <<SH
-#!/bin/bash
-if [[ -t 0 || ! -t 1 ]]; then
-  echo "expected stdin non-tty and stdout tty" >&2
-  exit 2
-fi
-printf ':: Retrieving packages...\r\n'
-printf ' openai-codex-0.172.0-1-x86_64.pkg.tar.zst.sig   119.0 B   1.2 KiB/s 00:00 [######] 100%%\r\n'
-printf ' openai-codex-0.172.0-1-x86_64   45.0 MiB  18.0 MiB/s 00:05 [---C      ]  25%%\r'
-sleep 0.1
-printf ' openai-codex-0.172.0-1-x86_64  180.0 MiB  20.0 MiB/s 00:00 [##########] 100%%\r\n'
-printf 'checking keys in keyring          [##########] 100%%\r\n'
-printf 'checking package integrity        [#####-----]  50%%\r'
-sleep 0.1
-printf 'checking package integrity        [##########] 100%%\r\n'
-printf ':: Processing package changes...\r\n'
-printf '(1/1) installing openai-codex     [#####-----]  50%%\r'
-sleep 0.1
-printf '(1/1) installing openai-codex     [##########] 100%%\r\n'
-printf ':: Running post-transaction hooks...\r\n'
-printf '(1/2) Updating desktop file MIME type database...\r\n'
-printf '(2/2) Updating icon theme caches...\r\n'
-ln -s "$lazy_bin/mise" "$lazy_bin/codex"
-SH
-chmod +x "$lazy_pkexec/pkexec"
-OMARCHY_TEST_LOGIN_UUID=u-prog OMARCHY_TEST_LOGIN_EMAIL=prog@example.com add_lazy Prog >"$test_tmp/lazy-progress" 2>&1 ||
-  fail "a CLI install streams pacman progress over a stdout PTY" "$(cat "$test_tmp/lazy-progress")"
-python3 - "$test_tmp/lazy-progress" <<'PY' || fail "pacman progress lines map to downloading, verifying, and installing events" "$(cat "$test_tmp/lazy-progress")"
-import sys
-events = []
-for line in open(sys.argv[1]):
-  if line.startswith("@@omarchy progress "):
-    parts = line.strip().split()
-    events.append((int(parts[2]), int(parts[3]), int(parts[4]), parts[5] if len(parts) > 5 else ""))
-dl = [e for e in events if e[3] == "downloading"]
-ver = [e for e in events if e[3] == "verifying"]
-inst = [e for e in events if e[3] == "installing"]
-assert len(dl) >= 2, f"expected download updates: {events}"
-assert dl[0][0] < dl[0][1] and dl[0][2] > 15_000_000, f"expected partial download with rate (ignoring .sig): {dl}"
-assert dl[-1][0] == dl[-1][1] and dl[-1][0] > dl[0][0], f"expected download completion: {dl}"
-assert ver and ver[-1][0] > ver[0][0] and ver[-1][2] == 0, f"expected verifying progress: {ver}"
-assert inst and inst[-1][0] > inst[0][0] and inst[-1][0] >= 95, f"expected extraction + hooks progress: {inst}"
-PY
-pass "a CLI install streams real download, verification, and install progress"
 
 # Installed, by Omarchy or some other way: it signs in directly.
 : >"$test_tmp/lazy-log"
@@ -864,7 +891,7 @@ OMARCHY_TEST_LOGIN_UUID=u-lazy-3 OMARCHY_TEST_LOGIN_EMAIL=lazy3@example.com \
   PATH="$lazy_path:$lazy_data/shims" MISE_DATA_DIR="$lazy_data" omarchy-agent-account-add --events codex Mised </dev/null >>"$test_tmp/lazy-again" 2>&1 ||
   fail "a CLI from the user's own mise signs in directly" "$(cat "$test_tmp/lazy-again")"
 rm "$lazy_data/shims/codex"
-grep -q "^@@omarchy progress" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
+grep -q "^@@omarchy install" "$test_tmp/lazy-again" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-again")"
 grep -q "^pkexec" "$test_tmp/lazy-log" && fail "an installed CLI isn't installed again" "$(cat "$test_tmp/lazy-log")"
 pass "a missing CLI is installed, with a way to cancel, before its sign-in"
 
@@ -877,6 +904,7 @@ rm -f "$accounts/claude/events/.credentials.json"
 OMARCHY_TEST_LOGIN_UUID=u-events OMARCHY_TEST_LOGIN_EMAIL=events@example.com \
   omarchy-agent-account-add --events --reauth events claude </dev/null >"$test_tmp/reauth-output"
 grep -qx "@@omarchy done Signed in to Claude again." "$test_tmp/reauth-output" || fail "--reauth reports the sign-in" "$(cat "$test_tmp/reauth-output")"
+grep "ready again" "$notifications" | grep -qv -- "--exec" || fail "--reauth of an account sessions don't use offers no click to start the agent" "$(cat "$notifications")"
 [[ -s $accounts/claude/events/.credentials.json ]] || fail "--reauth signs in to the account's own home"
 [[ $(omarchy-agent-account-list claude --json | jq '.[0].accounts | length') == "$before" ]] || fail "--reauth adds no account"
 grep -qx -- "--private https://claude.com/oauth/authorize" "$OMARCHY_TEST_BROWSER_LOG" || fail "--reauth of an added account uses a private window"
@@ -985,19 +1013,52 @@ omarchy-agent-account-state refresh claude
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
-# Signing in never installs desktop apps on its own, whether from a terminal
-# or from the panel (--events).
-(
-  export HOME="$test_tmp/events-first-home" XDG_STATE_HOME="$test_tmp/events-first-state"
-  mkdir -p "$HOME/.codex"
-  OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com \
-    omarchy-agent-account-add --events codex </dev/null >"$test_tmp/events-first-output"
-  grep -qx "@@omarchy done Signed in to Codex." "$test_tmp/events-first-output" ||
-    fail "a panel first sign-in reports done" "$(cat "$test_tmp/events-first-output")"
-)
-[[ ! -s $OMARCHY_TEST_PKG_LOG ]] ||
-  fail "signing in does not install desktop apps" "$(cat "$OMARCHY_TEST_PKG_LOG" 2>/dev/null)"
-pass "signing in does not install desktop apps"
+# A first sign-in for Claude, Codex, and Gemini installs the desktop app along
+# with the CLI, in one transaction followed in the install notification, before
+# the browser opens. Where the app isn't built, the CLI installs by itself.
+for not_built in "" 1; do
+  : >"$test_tmp/lazy-log"
+  : >"$notifications"
+  rm -f "$lazy_bin/codex"
+  cat >"$lazy_pkexec/pkexec" <<SH
+#!/bin/bash
+echo "pkexec \$*" >>"$test_tmp/lazy-log"
+ln -s "$lazy_bin/mise" "$lazy_bin/codex"
+SH
+  (
+    export HOME="$test_tmp/first-home$not_built" XDG_STATE_HOME="$test_tmp/first-state$not_built" OMARCHY_TEST_NOT_BUILT=$not_built
+    export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+    mkdir -p "$HOME/.codex" "$XDG_DATA_HOME/applications"
+    [[ -n $not_built ]] || touch "$XDG_DATA_HOME/applications/chatgpt.desktop"
+    OMARCHY_TEST_LOGIN_UUID=acct-fast OMARCHY_TEST_LOGIN_EMAIL=fast@example.com add_lazy >"$test_tmp/first-output" 2>&1
+  ) || fail "a panel first sign-in installs and signs in" "$(cat "$test_tmp/first-output")"
+  packages="openai-codex openai-codex-desktop"
+  [[ -z $not_built ]] || packages="openai-codex"
+  grep '^pkexec' "$test_tmp/lazy-log" | grep -qE -- " $packages\$" && [[ $(grep -c '^pkexec' "$test_tmp/lazy-log") == 1 ]] ||
+    fail "a first sign-in installs $packages at once" "$(cat "$test_tmp/lazy-log")"
+  grep -qF -- "$(omarchy-i18n install.title Codex)" "$notifications" ||
+    fail "a panel install is followed in the install notification" "$(cat "$notifications")"
+  [[ $(grep -cF -- "$(omarchy-i18n install.ready Codex)" "$notifications") == 1 ]] || fail "only the sign-in says the agent is ready" "$(cat "$notifications")"
+  grep -qx "@@omarchy done $(omarchy-i18n agents.signedIn Codex)" "$test_tmp/first-output" ||
+    fail "a panel first sign-in completes after installing" "$(cat "$test_tmp/first-output")"
+  pinned=$(HOME="$test_tmp/first-home$not_built" omarchy-dock pinned)
+  if [[ -z $not_built ]]; then
+    grep -qx "chatgpt" <<<"$pinned" || fail "a first sign-in keeps the desktop app in the dock" "$pinned"
+    # Taken out of the dock, it stays out when another account is added.
+    (
+      export HOME="$test_tmp/first-home" XDG_STATE_HOME="$test_tmp/first-state"
+      export XDG_DATA_HOME="$HOME/.local/share" XDG_DATA_DIRS="$test_tmp/no-data"
+      omarchy-dock unpin chatgpt
+      OMARCHY_TEST_LOGIN_UUID=acct-second OMARCHY_TEST_LOGIN_EMAIL=second@example.com add_lazy Second >"$test_tmp/second-output" 2>&1 ||
+        fail "a second account signs in" "$(cat "$test_tmp/second-output")"
+      ! omarchy-dock pinned | grep -qx "chatgpt" || fail "a second account leaves the dock alone"
+    ) || exit 1
+  else
+    ! grep -qx "chatgpt" <<<"$pinned" || fail "an app that isn't installed isn't put in the dock" "$pinned"
+  fi
+done
+pass "a first sign-in keeps the desktop app in the dock, and only then"
+pass "a first sign-in installs the CLI and desktop app together, in the install notification"
 
 # ------------------------------------------------------------ removing the primary
 
@@ -1090,3 +1151,215 @@ PY
   [[ $(omarchy-agent-account-exec codex) == "codex home=default args=" ]] || fail "Codex sessions start in ~/.codex as the new primary"
 )
 pass "any account can be removed, the primary handing its role on"
+
+# ------------------------------------------------------------- Gemini (agy)
+
+# Gemini keeps one sign-in per machine, in the keyring. An added account signs
+# in with HOME set to its own home and the keyring out of reach, through the
+# normal browser opened as the person; switching moves sign-ins in and out of
+# the keyring and agy's file, and only while no agy runs.
+(
+  export HOME="$test_tmp/agy-home" XDG_STATE_HOME="$test_tmp/agy-state" OMARCHY_TEST_KEYRING="$test_tmp/agy-keyring"
+  mkdir -p "$HOME"
+  accounts="$XDG_STATE_HOME/omarchy/agents/accounts"
+  live_file="$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
+  keyring="$OMARCHY_TEST_KEYRING.antigravity"
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  : >"$OMARCHY_TEST_BROWSER_LOG.home"
+
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy first" ]] || fail "a machine without Gemini adds its first account"
+  OMARCHY_TEST_LOGIN_UUID=g-main OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add agy </dev/null >/dev/null
+  grep -q at-g-main "$keyring" && [[ ! -s $OMARCHY_TEST_BROWSER_LOG ]] || fail "the first Gemini account signs in to the keyring, in the normal browser"
+  [[ $(omarchy-agent-account-add --check | grep '^agy ') == "agy additional" ]] || fail "a signed-in Gemini adds another account next"
+  pass "the first Gemini account signs in where agy always looks"
+
+  OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Work </dev/null >"$test_tmp/agy-add" 2>&1 ||
+    fail "adding a second Gemini account" "$(cat "$test_tmp/agy-add")"
+  grep -qx -- "https://accounts.google.com/o/oauth2/auth" "$OMARCHY_TEST_BROWSER_LOG" && grep -qx "$HOME" "$OMARCHY_TEST_BROWSER_LOG.home" ||
+    fail "an added Gemini account signs in through the normal browser opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
+  # Like any added account, it's the one agy uses next.
+  grep -q at-g-work "$keyring" && grep -q at-g-work "$live_file" || fail "the added Gemini account is seated in the keyring and agy's file"
+  grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" && ! compgen -G "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token*" >/dev/null ||
+    fail "Main waits in its own home while Work is seated, and Work's sign-in is kept in one place"
+  grep -qx "Gemini now uses Work." "$test_tmp/agy-add" || fail "adding says agy now uses the new account" "$(cat "$test_tmp/agy-add")"
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts | map(.label + "=" + .email) | join(",")') == "Main=main@example.com,Work=work@example.com" ]] ||
+    fail "both Gemini accounts are listed" "$(omarchy-agent-account-list agy --json)"
+  [[ -z $(omarchy-agent-account-state home agy) && ! -e $OMARCHY_TEST_KEYRING.antigravity-unified ]] ||
+    fail "agy still starts in the person's own HOME, and no keyring entry agy doesn't use appears"
+  pass "an added Gemini account signs in through the normal browser and becomes the one agy uses"
+
+  : >"$OMARCHY_TEST_BROWSER_LOG"
+  : >"$OMARCHY_TEST_BROWSER_LOG.home"
+  OMARCHY_TEST_LOGIN_UUID=g-main OMARCHY_TEST_LOGIN_EMAIL=main@example.com omarchy-agent-account-add --reauth :primary agy </dev/null >/dev/null
+  grep -qx -- "https://accounts.google.com/o/oauth2/auth" "$OMARCHY_TEST_BROWSER_LOG" && grep -qx "$HOME" "$OMARCHY_TEST_BROWSER_LOG.home" ||
+    fail "renewing the primary Gemini account signs in through the normal browser opened as the person" "$(cat "$OMARCHY_TEST_BROWSER_LOG" "$OMARCHY_TEST_BROWSER_LOG.home")"
+  grep -q at-g-work "$keyring" || fail "renewing the primary Gemini account leaves the seated account alone"
+  pass "renewing the primary Gemini account opens the normal browser"
+
+  if OMARCHY_TEST_LOGIN_UUID=g-work OMARCHY_TEST_LOGIN_EMAIL=work@example.com omarchy-agent-account-add agy Again </dev/null >/dev/null 2>&1; then
+    fail "the same Google account isn't added twice"
+  fi
+  grep -q at-g-work "$keyring" || fail "a refused duplicate leaves the seated sign-in alone"
+  pass "the same Google account isn't added twice"
+
+  # A running agy read its sign-in when it started and keeps it, so the switch
+  # goes ahead, but the account it may still be on can't be removed under it.
+  (exec -a agy sleep 30) &
+  running=$!
+  # Ready once the child runs as agy, not after a guess at how long that takes.
+  for _ in {1..100}; do
+    [[ $(tr '\0' ' ' </proc/$running/cmdline 2>/dev/null) == agy* ]] && break
+    sleep 0.05
+  done
+  [[ $(tr '\0' ' ' </proc/$running/cmdline) == agy* ]] || fail "the stand-in agy never started"
+  said=$(omarchy-agent-account-use agy main 2>&1) || fail "a running agy doesn't hold a Gemini switch back: $said"
+  [[ $said == *"$(jq -r '."agents.runningKeepTheirs"' "$OMARCHY_PATH/default/i18n/en/cli.json")"* ]] || fail "a switch past a running agy says running sessions keep their account"
+  for gone in main work; do
+    if omarchy-agent-account-remove agy "$gone" </dev/null >/dev/null 2>&1; then
+      fail "no Gemini account is removed while an agy may still use it ($gone)"
+    fi
+  done
+  kill "$running" 2>/dev/null; wait "$running" 2>/dev/null || true
+  [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] || fail "a refused removal keeps the account"
+  pass "a running agy lets a Gemini switch through, but no removal of an account it may be on"
+
+  grep -q at-g-main "$keyring" && grep -q at-g-main "$live_file" && grep -q at-g-work "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "switching seats Main in the keyring and agy's file, and parks Work in its own home"
+  omarchy-agent-account-use agy work >/dev/null
+  grep -q at-g-work "$keyring" || fail "switching back seats Work"
+  pass "switching Gemini accounts moves sign-ins in and out of agy's one place"
+
+  # A keyring that can't be asked, or that holds two different sign-ins, says
+  # nothing sure about the seated one, so no switch overwrites it.
+  # With no file beside it, a keyring that times out and then recovers must
+  # not read as no sign-in.
+  mv "$live_file" "$test_tmp/agy-live-file"
+  for flaky in "0 1" "1 1"; do
+    echo "$flaky" >"$OMARCHY_TEST_KEYRING.flaky"
+    if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+      fail "a keyring that can't be asked stops a Gemini switch ($flaky)"
+    fi
+  done
+  rm -f "$OMARCHY_TEST_KEYRING.flaky"
+  mv "$test_tmp/agy-live-file" "$live_file"
+  echo '{"token":{"refresh_token":"rt-other"}}' >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  if omarchy-agent-account-use agy main >/dev/null 2>&1; then
+    fail "two different Gemini sign-ins in the keyring stop a switch"
+  fi
+  rm "$OMARCHY_TEST_KEYRING.antigravity-unified"
+  grep -q at-g-work "$keyring" && grep -q at-g-main "$accounts/agy/.primary/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "a stopped Gemini switch keeps both sign-ins"
+  pass "a keyring that can't be read surely stops a Gemini switch, losing nothing"
+
+  # Entries agy's two versions signed in to the same account each, with their
+  # own tokens, are one account: the switch goes ahead and keeps the fresher.
+  jq -c '.token.refresh_token = "rt-g-work-again" | .token.access_token = "at-g-work-fresh" | .token.expiry = 4102444800 | .tier_display_name = "Google AI Ultra"' "$keyring" >"$OMARCHY_TEST_KEYRING.antigravity-unified"
+  [[ $(omarchy-agent-account-list agy --json | jq -r '.[0].accounts[] | select(.active) | .email + " " + .plan') == "work@example.com Ultra" ]] ||
+    fail "both entries for one account read as that account, with the plan agy names" "$(omarchy-agent-account-list agy --json)"
+  omarchy-agent-account-use agy main >/dev/null || fail "two entries for the same Gemini account don't stop a switch"
+  grep -q at-g-work-fresh "$accounts/agy/work/.gemini/antigravity-cli/antigravity-oauth-token" ||
+    fail "the fresher of two entries for the same account is the one kept"
+  omarchy-agent-account-use agy work >/dev/null
+  pass "two entries for the same Gemini account switch as one, keeping the fresher"
+
+  # A Claude account named agy before Gemini had accounts is still the one
+  # `remove agy` means while Claude is the default.
+  mkdir -p "$accounts/claude/agy"
+  jq -n --arg home "$accounts/claude/agy" '{active: "main", accounts: [{id: "main", label: "Main", home: "", primary: true}, {id: "agy", label: "Agy", home: $home, primary: false}]}' >"$accounts/claude.json"
+  OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-remove agy </dev/null >/dev/null
+  [[ ! -e $accounts/claude/agy ]] && [[ $(omarchy-agent-account-state registry agy | jq '.accounts | length') == 2 ]] ||
+    fail "remove agy forgets the default agent's account of that name, not Gemini's"
+  pass "an account named agy is still removed by its name"
+
+  # Removing the seated account seats the other first.
+  omarchy-agent-account-remove agy work </dev/null >/dev/null
+  [[ ! -e $accounts/agy/work ]] && grep -q at-g-main "$keyring" || fail "removing the seated Gemini account seats the other first"
+  omarchy-agent-account-remove agy </dev/null >/dev/null
+  [[ ! -e $keyring && ! -e $live_file ]] || fail "removing the last Gemini account signs agy out here"
+  pass "Gemini accounts are removed like any other"
+
+  # Multi-account desktop profile metadata, in-use guard, and promotion.
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$HOME/.claude" "$XDG_CONFIG_HOME/Claude" "$accounts/claude/work" "$accounts/claude/.desktop/work"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  echo '{"oauthAccount":{"accountUuid":"u-work","emailAddress":"work@example.com"}}' >"$accounts/claude/work/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"work"}}' >"$accounts/claude/work/.credentials.json"
+  echo "main-profile" >"$XDG_CONFIG_HOME/Claude/marker"
+  echo "work-profile" >"$accounts/claude/.desktop/work/marker"
+  jq -n --arg home "$accounts/claude/work" \
+    '{active:"work", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"},{id:"work",label:"Work",home:$home,primary:false,email:"work@example.com"}]}' \
+    >"$accounts/claude.json"
+
+  [[ $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') == "" ]] ||
+    fail "primary Claude account uses the app's default desktop profile"
+  [[ $(omarchy-agent-account-state desktop claude work | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "added Claude account gets its own desktop profile under .desktop/"
+
+  python3 -c 'import time; time.sleep(30)' "--user-data-dir=$accounts/claude/.desktop/work" &
+  desktop_holder=$!
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account whose desktop profile is open is refused"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Claude's real process joins its command line into one string.
+  (exec -a "claude-desktop --user-data-dir=$accounts/claude/.desktop/work" sleep 30) &
+  desktop_holder=$!
+  sleep 0.2
+  if omarchy-agent-account-remove claude work </dev/null >/dev/null 2>&1; then
+    kill "$desktop_holder" 2>/dev/null || true
+    fail "removing an account is refused while its desktop app has a joined command line"
+  fi
+  kill "$desktop_holder" 2>/dev/null || true
+  wait "$desktop_holder" 2>/dev/null || true
+
+  # Renaming pins the desktop profile and migrates per-account launch mode keys.
+  # Promoting Day to primary keeps its own isolated desktop profile intact and
+  # never deletes or overwrites ~/.config/Claude.
+  printf '{"claude/main":"cli","claude/work":"cli"}\n' >"$XDG_STATE_HOME/omarchy/agents/launch-modes.json"
+  omarchy-agent-account-rename claude work Day >/dev/null
+  [[ $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" ]] ||
+    fail "renaming an account preserves its desktop profile path"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli","claude/day":"cli"}' ]] ||
+    fail "renaming an account migrates its per-account launch mode" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+  omarchy-agent-account-use claude day >/dev/null
+  ln -s "localhost-$$" "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  if omarchy-agent-account-remove claude main </dev/null >/dev/null 2>&1; then
+    fail "removing primary refuses while its default desktop profile is open"
+  fi
+  rm -f "$XDG_CONFIG_HOME/Claude/SingletonLock"
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && $(omarchy-agent-account-state desktop claude day | jq -r '.desktopDir') == "$accounts/claude/.desktop/work" && $(<"$accounts/claude/.desktop/work/marker") == "work-profile" ]] ||
+    fail "promoting an account preserves ~/.config/Claude and keeps the successor on its own desktop profile"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{"claude/main":"cli"}' ]] ||
+    fail "removing down to one account migrates its launch mode back to the single-account key" "$(cat "$XDG_STATE_HOME/omarchy/agents/launch-modes.json")"
+
+  mv "$accounts/claude/.desktop/work" "$test_tmp/parked-work-profile"
+  OMARCHY_TEST_LOGIN_UUID=u-new-work OMARCHY_TEST_LOGIN_EMAIL=new-work@example.com \
+    omarchy-agent-account-add claude Work </dev/null >/dev/null
+  new_work=$(omarchy-agent-account-state registry claude | jq -r '.accounts[] | select(.label == "Work") | .id')
+  new_work_profile=$(omarchy-agent-account-state desktop claude "$new_work" | jq -r '.desktopDir')
+  [[ -n $new_work && -n $new_work_profile && $new_work_profile != "$accounts/claude/.desktop/work" ]] ||
+    fail "reusing a renamed account's original label gets a separate desktop profile"
+  omarchy-agent-account-remove claude "$new_work" </dev/null >/dev/null
+  mv "$test_tmp/parked-work-profile" "$accounts/claude/.desktop/work"
+
+  # Removing the last account removes its Omarchy-managed desktop profile, or
+  # isolates a default-profile account so a future sign-in never inherits the
+  # forgotten account's ~/.config/Claude while keeping ~/.config/Claude intact.
+  omarchy-agent-account-remove claude day </dev/null >/dev/null
+  [[ ! -e $accounts/claude/.desktop/work ]] ||
+    fail "removing the last account removes its Omarchy-managed desktop profile"
+  [[ $(jq -c '.' "$XDG_STATE_HOME/omarchy/agents/launch-modes.json") == '{}' ]] ||
+    fail "removing the last renamed account clears the single-account launch mode"
+  jq -n '{active:"main", seated:"main", accounts:[{id:"main",label:"Main",home:"",primary:true,email:"main@example.com"}]}' >"$accounts/claude.json"
+  echo '{"oauthAccount":{"accountUuid":"u-main","emailAddress":"main@example.com"}}' >"$HOME/.claude.json"
+  echo '{"claudeAiOauth":{"refreshToken":"main"}}' >"$HOME/.claude/.credentials.json"
+  omarchy-agent-account-remove claude main </dev/null >/dev/null
+  [[ $(<"$XDG_CONFIG_HOME/Claude/marker") == "main-profile" && -n $(omarchy-agent-account-state desktop claude main | jq -r '.desktopDir') ]] ||
+    fail "forgetting the last default-profile account preserves ~/.config/Claude and detaches future sign-ins to a fresh isolated profile"
+  pass "desktop profile metadata, in-use guard, launch mode migration, and primary promotion work for multi-account GUIs"
+)
