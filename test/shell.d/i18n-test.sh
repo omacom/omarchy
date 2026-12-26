@@ -451,7 +451,8 @@ assert_bash_equal "$(plural ru power.rate 13.1)" "13,1 Вт" "a number argument 
 assert_bash_equal "$(plural fa --count 2 files.count 13.5)" "۱۳٫۵ files" "a number argument takes the language's digits, with the English entry as fallback"
 assert_bash_equal "$(plural ru power.rate 10.0.0.1)" "10.0.0.1 Вт" "an argument that is not a plain number passes through"
 assert_bash_equal "$(plural ru --number 13.1) $(plural fa --number 13.5)" "13,1 ۱۳٫۵" "omarchy-i18n --number writes one number in the language"
-assert_bash_equal "$(plural en power.rate --foo) | $(plural en power.rate -n)" "--foo W | -n W" "an argument that starts with a dash is text, not a jq option"
+# Force plural selection through jq even when the catalog fits the fast path.
+assert_bash_equal "$(plural en --count 1 files.count --foo) | $(plural en --count 2 files.count -n)" "--foo file | -n files" "an argument that starts with a dash is text, not a jq option"
 if plural en --count many files.count 2>/dev/null; then
   fail "omarchy-i18n rejects a non-numeric count"
 else
