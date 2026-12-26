@@ -229,6 +229,9 @@ DESKTOP
     echo 'echo repaired >>"$TEST_LOG"' >"$test_dir/migrations/200-later.sh"
     runner="$ROOT/bin/omarchy-migrate"
     transfer="$OMARCHY_MIGRATION_STATE/docker-transfer"
+    if ONCE_CHECK=0 "$test_dir/bin/omarchy-migrate-docker" --update >"$test_dir/output" 2>&1; then
+      fail "a direct update invocation claimed deferral without a queued transfer"
+    fi
     touch "$transfer"
     rm "$launcher"
     for scenario in 'BLOCKER=bind' 'BLOCKER=custom' 'WINDOWS_CHECK=69' 'ONCE_CHECK=0' \

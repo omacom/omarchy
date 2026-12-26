@@ -12,6 +12,12 @@ if (( $# > 1 )) || { (( $# == 1 )) && [[ $mode != "--keep-networks" && $mode != 
   exit 2
 fi
 
+transfer_request="${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/docker-transfer"
+if [[ $mode == "--update" && ! -f $transfer_request ]]; then
+  echo "No Docker transfer is queued. For a manual transfer, run omarchy migrate docker." >&2
+  exit 1
+fi
+
 # Only the update runner can leave a known manual transfer queued. Never
 # classify a command's exit status as a deferral after preflight.
 manual_transfer() {
@@ -259,5 +265,5 @@ if [[ -f $HOME/.local/share/applications/windows-vm.desktop ]]; then
     "$HOME/.local/share/applications/windows-vm.desktop"
 fi
 
-rm -f -- "${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/docker-transfer"
+rm -f -- "$transfer_request"
 echo "Podman is ready. Existing Docker storage remains on disk for recovery."
