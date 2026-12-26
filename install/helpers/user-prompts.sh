@@ -57,15 +57,26 @@ user_helper() {
   shift 6
   mine=$(user_input "$(omarchy-i18n users.yourPassword)" --password) || return 1
   id=$(user_say -p -g "$glyph" "$doing" "$(omarchy-i18n users.working)")
-  # Tried alone first: a typo would have sudo try the lines after it too, and
-  # soon lock the account. Without wheel, sudo doesn't ask.
-  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | sudo -k -S -p '' true 2>/dev/null; then
-    user_problem ${id:+-r "$id"} "$failed" "$(omarchy-i18n users.wrongPassword)"
-    return 1
-  elif output=$(printf '%s\n' "$mine" "$mine" "$new" | sudo -k -S -p '' omarchy-user-helper "$@" 2>&1); then
+  if output=$(user_as_root "$mine" "$new" "$@" 2>&1); then
     user_say ${id:+-r "$id"} -g "$glyph" "$done" "$body"
   else
     user_problem ${id:+-r "$id"} "$failed" "$(tail -n 1 <<<"$output")"
     return 1
   fi
+}
+
+# An administrator's password is tried alone first: after a typo sudo would try
+# the lines after it too, and soon lock the account. For anyone else sudo
+# doesn't ask.
+user_as_root() {
+  local mine=$1 new=$2 status=0
+  shift 2
+  sudo -k
+  if [[ " $(id -nG) " == *" wheel "* ]] && ! printf '%s\n' "$mine" | sudo -S -p '' -v; then
+    omarchy-i18n users.wrongPassword
+    return 1
+  fi
+  printf '%s\n' "$mine" "$mine" "$new" | sudo -S -p '' omarchy-user-helper "$@" || status=$?
+  sudo -k
+  return "$status"
 }
