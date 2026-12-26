@@ -124,14 +124,14 @@ cat > "$test_tmp/curl" <<'STUB'
 case "${!#}" in
   'https://wttr.in/Amsterdam?format=j1')
     echo '{"current_condition":[{"weatherCode":"113"}],"weather":[{"astronomy":[{"sunrise":"07:00 AM","sunset":"06:00 PM"}]}]}' ;;
-  'https://wttr.in/Amsterdam?format=%25T') echo "$CITY_TIME" ;;
+  'https://wttr.in/Amsterdam?format=%25T') echo "$CITY_TIME"; exit "${CLOCK_STATUS:-0}" ;;
   *) exit 1 ;;
 esac
 STUB
 cat > "$test_tmp/date" <<'STUB'
 #!/bin/bash
-if [[ $1 == +%s ]]; then
-  exec /usr/bin/date -u -d "2026-01-01 $UTC_TIME" +%s
+if [[ $1 == "+%s" || $1 == "+%H%M" ]]; then
+  exec /usr/bin/date -u -d "2026-01-01 $UTC_TIME" "$1"
 fi
 exec /usr/bin/date "$@"
 STUB
@@ -142,6 +142,9 @@ weather_icon() {
 [[ $(weather_icon 06:00 06:59:00+0100) == "" && $(weather_icon 17:00 17:59:00+0100) == "" ]] ||
   fail "a cached city clock does not delay sunrise or sunset"
 pass "a cached city clock does not delay sunrise or sunset"
-[[ $(weather_icon 23:30 06:59:00+0800) == "" && $(weather_icon 00:30 17:59:00-0630) == "" ]] ||
+[[ $(weather_icon 23:30 06:59:00+0800) == "" && $(weather_icon 00:15 17:59:00-0630) == "" && $(weather_icon 00:30 17:59:00-0630) == "" ]] ||
   fail "weather icon handles fractional offsets and midnight rollover"
 pass "weather icon handles fractional offsets and midnight rollover"
+[[ $(CLOCK_STATUS=18 weather_icon 17:00 17:59:00+0100) == "" ]] ||
+  fail "weather icon falls back to host time when the clock transfer fails"
+pass "weather icon falls back to host time when the clock transfer fails"
