@@ -34,6 +34,8 @@
         "vibe": { "enabled": true },
         "qwen": { "enabled": true },
         "opencode": { "enabled": true },
+        "opencode-other": { "enabled": true },
+        "pi-other": { "enabled": true },
         "zai": { "enabled": true },
         "ollama": { "enabled": true },
         "minimax": { "enabled": true },
