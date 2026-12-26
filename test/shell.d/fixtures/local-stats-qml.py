@@ -19,6 +19,16 @@ assert spec is not None and spec.loader is not None
 c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 
+catalog = json.loads((ROOT/'default/i18n/en/shell.json').read_text())
+
+def label(key, *args, count=None):
+  text = catalog['agents.router.' + key]
+  if count is not None:
+    text = text['one' if count == 1 else 'other']
+  for index, arg in enumerate(args, 1):
+    text = text.replace('%' + str(index), str(arg))
+  return text
+
 with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   fixture = Path(directory)
   for name in ('r', 'h', 'b', 'out'):
@@ -48,18 +58,23 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   model.update(metricsState='available', kvCacheTokens=None)
   live = {'observedAt': now, 'staleAfterSec': 30, 'status': '1 loaded model(s) · 1 processing', 'models': [model]}
   record = ledger.record(now, live)
-  cases = [{'name': 'processing', 'record': record, 'expect': ['fixture-model · processing', 'Generation 20 tok/s · prompt 10 tok/s', 'Active 1 · queued 2', '314 observed tokens', 'Sampled 5s'], 'absent': ['PRIVATE_PROMPT_SENTINEL']}]
+  processing = 'fixture-model · ' + label('processing')
+  observed = label('observed', 314, 295, 19, count=314)
+  sampled = label('sampled', 5)
+  cases = [{'name': 'processing', 'record': record, 'expect': [processing, label('loaded', 1, 1, count=1),
+      label('generation', 20) + ' · ' + label('prompt', 10), label('requests', 1, 2, 1), observed, sampled], 'absent': ['PRIVATE_PROMPT_SENTINEL']}]
   engine = copy.deepcopy(record)
   engine['localLive']['models'][0].update(generationTokPerSec=None, promptTokPerSec=None, rateWindowSec=None,
       engineRates={'prompt': 130.5, 'generation': 12.4}, slotsState='unavailable')
-  cases.append({'name': 'engine', 'record': engine, 'expect': ['Generation 12.4 tok/s', 'prompt 130.5 tok/s', 'Engine averages', 'not current-task'], 'absent': ['Sampled 5s', 'waiting for stable']})
+  averages = label('averages') + '\n' + label('generation', 12.4) + ' · ' + label('prompt', 130.5)
+  cases.append({'name': 'engine', 'record': engine, 'expect': [averages], 'absent': [sampled, label('waiting')]})
   mixed = copy.deepcopy(record)
   mixed['localLive']['models'][0].update(promptTokPerSec=None, engineRates={'prompt': 130.5, 'generation': 99})
-  cases.append({'name': 'mixed', 'record': mixed, 'expect': ['Generation 20 tok/s', 'Sampled 5s', 'prompt 130.5 tok/s', 'Engine averages'], 'absent': ['99 tok/s']})
+  cases.append({'name': 'mixed', 'record': mixed, 'expect': [label('generation', 20), sampled, label('prompt', 130.5), label('averages')], 'absent': [label('generation', 99)]})
   idle = copy.deepcopy(record)
   idle['localLive']['models'][0].update(state='idle', activeRequests=0, generationTokPerSec=None, promptTokPerSec=None)
   idle['localLive']['status'] = '1 loaded model(s) · 0 processing'
-  cases.append({'name': 'idle', 'record': idle, 'expect': ['fixture-model · idle', '314 observed tokens'], 'absent': ['tok/s']})
+  cases.append({'name': 'idle', 'record': idle, 'expect': ['fixture-model · ' + label('idle'), observed], 'absent': ['tok/s']})
   def missing_metadata(port, path):
     if path == '/models':
       return json.dumps({'data': [{'id': 'fixture-model', 'status': {'value': 'loaded'}}]})
@@ -74,23 +89,25 @@ with tempfile.TemporaryDirectory(prefix='lq-') as directory:
   assert 'activity unknown' in missing['usageStatusText'].splitlines()[0]
   assert '0 processing' not in missing['usageStatusText']
   assert 'PRIVATE_ERROR_SENTINEL' not in json.dumps(missing)
-  cases.append({'name': 'missing-metrics', 'record': missing, 'expect': [missing['localLive']['status'], '--metrics required', 'activity unknown', 'KV occupancy unavailable'], 'absent': ['0 tok/s', '0 processing', 'PRIVATE_ERROR_SENTINEL']})
+  cases.append({'name': 'missing-metrics', 'record': missing, 'expect': [missing['localLive']['status'], '--metrics required', 'activity unknown', label('occupancy', label('unavailable'))], 'absent': ['0 tok/s', '0 processing', 'PRIVATE_ERROR_SENTINEL']})
   partial = copy.deepcopy(record)
   partial['calendarWeek']['legacySamplesUnknown'] = True
-  cases.append({'name': 'partial-week', 'record': partial, 'expect': ['Monday ', 'Partial coverage · 1/', 'Legacy sample counts unknown', 'cached input excluded'], 'absent': []})
+  week = partial['calendarWeek']
+  cases.append({'name': 'partial-week', 'record': partial, 'expect': [label('thisWeek', week['startDate'], week['timezone']),
+      label('coverage', 1, week['elapsedDays'], count=week['elapsedDays']), label('legacySamples'), label('caveat')], 'absent': []})
   long = copy.deepcopy(record)
   long['localLive']['models'][0]['model'] = '日本 <b>literal</b> ' + 'LongAliasWithoutBreaks'*10
   cases.append({'name': 'long-label', 'record': long, 'expect': [long['localLive']['models'][0]['model']], 'absent': []})
   stale = copy.deepcopy(engine)
   stale['localLive']['observedAt'] = now-100
-  cases.append({'name': 'stale', 'record': stale, 'expect': ['Live telemetry stale or unavailable', '314 observed tokens'], 'absent': ['tok/s', 'fixture-model · processing']})
+  cases.append({'name': 'stale', 'record': stale, 'expect': [label('stale'), observed], 'absent': ['tok/s', processing]})
   unknown = ledger.record(now, 'Activation pending')
   unknown['calendarWeek'].update(inputTokens=None, outputTokens=None, totalTokens=None, recordedDays=0, samples=0, lastSampleAt=None)
-  cases.append({'name': 'unknown-history', 'record': unknown, 'expect': ['History unavailable (not zero usage)', 'Live telemetry stale or unavailable'], 'absent': ['0 observed tokens']})
+  cases.append({'name': 'unknown-history', 'record': unknown, 'expect': [label('noHistory'), label('stale')], 'absent': [label('observed', 0, 0, 0, count=0)]})
   ledger.db.close()
-  state = fixture/'h/state/omarchy/local-router/agents'
-  state.mkdir(parents=True)
-  (state/'local.json').write_text(json.dumps(record))
+  # The first publication creates the directories after the shell has started.
+  (fixture/'first.json').write_text(json.dumps(unknown))
+  (fixture/'second.json').write_text(json.dumps(record))
   usage = fixture/'h/state/omarchy/agents/usage'
   usage.mkdir(parents=True)
   (usage/'local.json').write_text(json.dumps({'id': 'local', 'schemaVersion': 1, 'hasPromptStats': True, 'totalSessions': 1, 'todayTotalTokens': 53}))
@@ -140,7 +157,7 @@ ShellRoot {
         id: hero
         x: 24; y: 24; width: parent.width - 48
         title: "Agents"
-        meta: "Local · llama.cpp router"
+        meta: ROUTER_TITLE
         foreground: "#eeeeee"
         fontFamily: "sans-serif"
       }
@@ -155,8 +172,31 @@ ShellRoot {
     }
   }
   Timer {
-    interval: 350; running: true; repeat: false
+    interval: 100; running: true; repeat: true
+    property int attempts: 0
+    property int publication: 0
     onTriggered: {
+      if (++attempts > 30) {
+        console.error("Missed router publication " + publication)
+        Qt.exit(1)
+        return
+      }
+      if (publication === 0) {
+        if (usage.routerStats) throw new Error("Unexpected initial router observation")
+        Quickshell.execDetached(["bash", "-ec", "mkdir -p /f/h/state/omarchy/local-router/agents; mv /f/first.json /f/h/state/omarchy/local-router/agents/local.json"])
+        publication++
+        return
+      }
+      if (!usage.routerStats) return
+      if (publication === 1) {
+        if (usage.routerStats.calendarWeek.totalTokens !== null) throw new Error("First router observation")
+        Quickshell.execDetached(["mv", "/f/second.json", "/f/h/state/omarchy/local-router/agents/local.json"])
+        publication++
+        return
+      }
+      if (usage.routerStats.calendarWeek.totalTokens !== 314) return
+      stop()
+      console.log("LOCAL_ROUTER_WATCH_PASS")
       var ids = usage.enabledProviders.map(function(p) { return p.providerId }).sort()
       if (JSON.stringify(ids) !== '["grok","local"]') throw new Error("Native admission: " + JSON.stringify(ids))
       var local = usage.enabledProviders.filter(function(p) { return p.providerId === "local" })[0]
@@ -184,7 +224,6 @@ ShellRoot {
         if (stats.text.indexOf(fixture.absent[j]) >= 0) throw new Error("Unexpected " + fixture.name + ": " + fixture.absent[j])
       console.log("LOCAL_RENDER " + JSON.stringify({name:fixture.name,text:stats.text,width:stats.width,height:stats.height,contentWidth:stats.contentWidth,contentHeight:stats.contentHeight,lineCount:stats.lineCount,truncated:stats.truncated,windowHeight:window.height,implicitHeight:window.implicitHeight}))
       if (stats.wrapMode !== Text.Wrap) throw new Error("Wrap ordinary words intact and split only oversized aliases")
-      if (fixture.name === "engine" && stats.text.indexOf("Engine averages (not current-task)\\nGeneration 12.4 tok/s · prompt 130.5 tok/s") < 0) throw new Error("Engine rates must share a separate line")
       if (stats.textFormat !== Text.PlainText || stats.truncated || stats.lineCount < 2 || stats.contentWidth > stats.width + 1 || stats.y + stats.contentHeight > window.height - 24 + 1) throw new Error("Native text clipped/markup")
       if (!card.grabToImage(function(image) {
         if (!image.saveToFile("/f/out/" + fixture.name + ".png")) throw new Error("Capture failed")
@@ -194,7 +233,7 @@ ShellRoot {
     }
   }
 }
-'''.replace('CASES', json.dumps(cases)).replace('MANIFEST', json.dumps(manifest)).replace('FIXTURE_NOW', str((now+1)*1000)))
+'''.replace('ROUTER_TITLE', json.dumps(label('title'))).replace('CASES', json.dumps(cases)).replace('MANIFEST', json.dumps(manifest)).replace('FIXTURE_NOW', str((now+1)*1000)))
   argv = ['bwrap', '--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '--symlink', 'usr/bin', '/bin', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64', '--proc', '/proc', '--dev', '/dev', '--ro-bind', '/etc/fonts', '/etc/fonts', '--ro-bind', str(ROOT), '/repo', '--bind', str(fixture), '/f', '--chdir', '/f', '--clearenv']
   environment = {'HOME': '/f/h', 'XDG_CONFIG_HOME': '/f/h/config', 'XDG_STATE_HOME': '/f/h/state', 'XDG_CACHE_HOME': '/f/h/cache', 'XDG_RUNTIME_DIR': '/f/r', 'OMARCHY_PATH': '/repo', 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/f/no-bus', 'PATH': '/f/b:/usr/bin', 'QT_QPA_PLATFORM': 'offscreen', 'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion', 'QT_QUICK_CONTROLS_STYLE': 'Basic', 'QSG_RHI_BACKEND': 'software', 'QT_QUICK_BACKEND': 'software'}
   for key, value in environment.items(): argv += ['--setenv', key, value]
@@ -207,6 +246,7 @@ ShellRoot {
     raise AssertionError('Native fixture did not naturally complete') from exc
   print('QML exit:', run.returncode)
   print(run.stdout + run.stderr)
+  assert (fixture/'h/state/omarchy/local-router/agents/local.json').is_file(), 'Router fixture not published'
   assert run.returncode == 0, 'native QML process failed'
   output = run.stdout + run.stderr
   assert 'LOCAL_QML_RENDER_PASS' in output and 'LOCAL_NATIVE_ADMISSION_AND_CATALOG_PASS' in output

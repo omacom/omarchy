@@ -15,6 +15,8 @@ The filename-derived CLI route is `agent local stats` (three words). Direct `oma
 
 The panel reads the optional router file independently of the native `usage/local.json` transcript collector. `providers.local-router.enabled` controls the read-only engine section and `providers.local.enabled` continues to control native Local usage. Only the transcript collector contributes to the normal summary and device sync. The engine section has no account actions, ignores account data and never starts inference. The two sources may describe the same tokens, so they must not be added together.
 
+While the panel is visible, it watches for the first publication and follows atomic replacements. Closing the panel or disabling `local-router` stops the watch. The visible sample ages without rereading the file. Once a sample exceeds its freshness limit (capped at 30 seconds), the panel drops live activity, rates and context but keeps the recorded history. The collector's `--interval` is independent of this limit.
+
 ## Observation semantics
 
 - The router is loopback `127.0.0.1:8080`, associated with `llama-router.service`. Only `/models`, `/metrics` and `/slots` are permitted. Redirects, proxies and authentication discovery are disabled.

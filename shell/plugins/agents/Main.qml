@@ -18,18 +18,30 @@ Item {
 
   // The optional router observer is not a usage provider. It may measure
   // the same work as a transcript, so never admit it to accounts or sync.
-  readonly property var routerStats: providerEnabled("local-router") ? routerObservation(routerFile.record) : null
-  Agent {
-    id: routerFile
-    agentId: "local"
-    path: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/omarchy/local-router/agents/local.json"
+  property bool panelVisible: true
+  readonly property string routerDir: panelVisible && providerEnabled("local-router")
+    ? (Quickshell.env("XDG_STATE_HOME") || home + "/.local/state") + "/omarchy/local-router" : ""
+  readonly property var routerStats: {
+    if (!routerDir || !routerFile.text) return null
+    try { return routerObservation(JSON.parse(routerFile.text)) } catch (e) { return null }
   }
 
-  Timer {
-    interval: 5000
-    running: root.providerEnabled("local-router")
-    repeat: true
-    onTriggered: routerFile.reload()
+  WatchedFile {
+    id: routerFile
+    path: root.routerDir ? root.routerDir + "/agents/local.json" : ""
+  }
+
+  // Before the first publication even agents/ can be missing. Follow its
+  // parent until WatchedFile can watch the snapshot's own directory.
+  FileView {
+    path: !routerFile.text ? root.routerDir : ""
+    watchChanges: true
+    preload: false
+    printErrors: false
+    onFileChanged: {
+      reload()
+      routerFile.reread()
+    }
   }
 
   function routerObservation(record) {
