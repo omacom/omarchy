@@ -258,6 +258,12 @@ assertEqual(
   'dependency installation keeps its titled meter'
 )
 
+assertEqual(
+  localMeter({ unit: 'inactive', fits: false, fit_reason: 'Needs 48 GiB memory (only 21.0 GiB free)' }, false).title,
+  'Needs 48 GiB memory (only 21.0 GiB free)',
+  'a stopped model that does not fit says how much memory it is short'
+)
+
 const localActions = new Function(fn('localActions') + '\nreturn localActions')()
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, true), ['share', 'toggle'], 'a running model can be shared and stopped')
 assertDeepEqual(localActions({ recipe: 'm', unit: 'active' }, false), ['toggle'], 'without Tailscale set up, sharing is not offered')
@@ -859,14 +865,14 @@ assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay
 assertEqual(freshGui.usage.launchModeKey({ providerId: 'claude', accounts: [{ id: 'work' }] }), 'claude/main',
   'an only account is keyed as main')
 
-// Clicking GUI remembers gui for that account and delegates to omarchy-agent --gui.
+// Clicking GUI remembers gui for that account and delegates to omarchy-agent-desktop.
 freshGui.launchDesktop({ providerId: 'codex' })
 assertDeepEqual(freshGui.modeCalls, [['codex/main', 'gui']], 'launching desktop app remembers gui preference for that account')
-assertDeepEqual(freshGui.execCalls, [['omarchy-agent', '--gui', '--agent', 'codex']],
-  'GUI launch delegates to omarchy-agent --gui')
+assertDeepEqual(freshGui.execCalls, [['omarchy-agent-desktop', 'codex']],
+  'GUI launch delegates to omarchy-agent-desktop')
 freshGui.launchDesktop({ providerId: 'claude', account: { id: 'work', active: false } })
-assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent', '--gui', '--agent', 'claude', '--account', 'work'],
-  'multi-account GUI launch forwards --account to omarchy-agent')
+assertDeepEqual(freshGui.execCalls[1], ['omarchy-agent-desktop', 'claude', '--account', 'work'],
+  'multi-account GUI launch forwards --account to omarchy-agent-desktop')
 
 // Clicking CLI switches only that specific account to cli, leaving other
 // accounts and providers on gui; make prompts and CLI-only providers change nothing.
