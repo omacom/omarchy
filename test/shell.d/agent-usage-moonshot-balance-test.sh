@@ -263,7 +263,7 @@ base_url = "http://localhost:8000/v1"
 provider = "moon"
 model = "kimi-k2"
 """)
-record, _ = moonshot()
+record, _ = moonshot(500, ())
 expect("Moonshot counts no Kimi Code requests once the route is self-hosted",
        [record["todayTotalTokens"], record["todayPrompts"]], [0, 0], record)
 
