@@ -427,9 +427,10 @@ def _list_desktop_apps(app_dirs: list[Path] | None = None) -> list[tuple[str, st
           if not in_entry:
             continue
           key, _, value = line.partition("=")
-          if key.strip() == "Name" and not name:
+          key = key.strip()
+          if key == "Name" and not name:
             name = value.strip()
-          elif key.strip() in ("NoDisplay", "Hidden") and value.strip() == "true":
+          elif key in ("NoDisplay", "Hidden") and value.strip() == "true":
             hidden = True
             break
       except OSError:
@@ -743,7 +744,8 @@ def try_local_reflex(
 
   # Instant browser / terminal / editor / files / URL / installed desktop app launch.
   if m := re.fullmatch(r"(?:open|launch|start|new)\s+(?:the\s+(?:app|application)\s+|the\s+|a\s+|my\s+)?(.+)", cleaned, re.IGNORECASE):
-    target = m.group(1).strip().lower()
+    url_target = m.group(1).strip()
+    target = url_target.lower()
     if target in _BUILTIN_APP_LAUNCHERS:
       if match_only:
         return ""
@@ -752,7 +754,6 @@ def try_local_reflex(
       return f"Opening {label}."
 
     private = False
-    url_target = m.group(1).strip()
     if _PRIVATE_SUFFIX_RE.search(url_target):
       private = True
       url_target = _PRIVATE_SUFFIX_RE.sub("", url_target).strip()
