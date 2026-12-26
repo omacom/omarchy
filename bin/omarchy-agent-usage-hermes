@@ -185,9 +185,9 @@ def scan(path, owner):
       # Counts from disk are untrusted: a negative, non-finite, absurdly
       # large or non-numeric value counts as nothing.
       counts = [number(count) for count in counts]
-      if sum(counts):
-        rows["usage", session_id, model, provider, url, mode, task] = UsageRow(
-          sessions[session_id][0], key(session_id), str(provider or ""), str(model or "hermes"), *counts, prompts=0)
+      rows["usage", session_id, model, provider, url, mode, task] = UsageRow(
+        sessions[session_id][0], key(session_id), str(provider or ""), str(model or "hermes"), *counts, prompts=0
+      ) if sum(counts) else None
 
     # A prompt from the future is no day's yet.
     today = date_string(datetime.now())

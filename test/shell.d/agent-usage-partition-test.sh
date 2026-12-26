@@ -1074,6 +1074,7 @@ for provider, url, owner in HERMES_ROUTES:
   conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?, ?)", (tag, f"h-{tag}", now, provider, url))
   conn.execute(usage_sql, (tag, f"h-{tag}", provider, url, tokens))
   conn.executemany(prompt_sql, ((tag, now), (tag, now + 0.01)))
+  conn.execute(usage_sql, (tag, f"zero-{tag}", provider, url, 0))
 conn.commit()
 conn.close()
 
@@ -1082,6 +1083,8 @@ profile = hermes / "profiles" / "work" / "state.db"
 profile.parent.mkdir(parents=True)
 shutil.copyfile(hermes / "state.db", profile)
 conn = sqlite3.connect(profile)
+# The first copy owns a matching row even when it recorded no tokens.
+conn.execute("UPDATE session_model_usage SET input_tokens = 100 WHERE model LIKE 'zero-%'")
 provider, url, owner = HERMES_ROUTES[0]
 tag, tokens = cell("hermes", "another model in the copied session", owner)
 conn.execute(usage_sql, (hermes_sessions[provider], f"h-{tag}", provider, url, tokens))
