@@ -328,6 +328,10 @@ PanelWindow {
       focusPrimed = false
       beginFocusPrime()
       if (focusTarget) focusTarget.forceActiveFocus()
+      // If the backing window is already visible (reopening during close fade),
+      // onBackingWindowVisibleChanged won't re-fire, so request content here.
+      if (root.backingWindowVisible && root.content && !contentLoader.active)
+        contentRequested = true
       // First open builds the lazy content after the surface maps, so
       // focusTarget does not exist yet. openingKeys holds Qt focus until it
       // appears and closes on Escape; it is forced synchronously in
