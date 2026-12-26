@@ -18,7 +18,7 @@ SUPPORTED_EXTENSIONS = {
 class TranscodeAction(GObject.GObject, Nautilus.MenuProvider):
     def _launch_transcode(self, paths):
         wrapper = shutil.which("omarchy-launch-floating-terminal-with-presentation")
-        binary = shutil.which("omarchy-media-transcode")
+        binary = shutil.which("omarchy-transcode")
         if not wrapper or not binary:
             return
 
@@ -79,7 +79,7 @@ class TranscodeAction(GObject.GObject, Nautilus.MenuProvider):
     def _tools_available(self):
         return bool(
             shutil.which("omarchy-launch-floating-terminal-with-presentation")
-            and shutil.which("omarchy-media-transcode")
+            and shutil.which("omarchy-transcode")
         )
 
     def get_file_items(self, *args):
