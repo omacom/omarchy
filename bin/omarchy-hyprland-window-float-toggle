@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle a window between floating and tiling
+# omarchy:args=[window-address]
+# omarchy:hidden=true
+
+# The active window when given no address. A dispatch that fails changed
+# nothing, so it says nothing either.
+if [[ -n ${1:-} ]]; then
+  hyprctl dispatch "hl.dsp.window.float({ action = \"toggle\", window = \"address:$1\" })" >/dev/null || exit 1
+else
+  hyprctl dispatch 'hl.dsp.window.float({ action = "toggle" })' >/dev/null || exit 1
+fi
+
+# When titlebars only appear on floating windows, tiling one removes its
+# button. Explain Super + T the first time; with titlebars on all windows the
+# button remains available, so nothing needs explaining.
+HINTED="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/window-tile-hinted"
+
+if [[ ! -e $HINTED ]] && [[ $(omarchy-hyprland-window-titlebars) == "floating" ]] &&
+  id=$(omarchy-notification-send -p -g 󱂬 "$(omarchy-i18n window.tiled)" "$(omarchy-i18n window.tiledHint)") &&
+  [[ $id =~ ^[0-9]+$ ]]; then
+  mkdir -p "$(dirname "$HINTED")" && touch "$HINTED"
+fi

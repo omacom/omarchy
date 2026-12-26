@@ -1,0 +1,5 @@
+-- Draw no titlebars at all, on floating or tiled windows.
+--
+-- This file is the flag itself: workspace-modes.lua reads it when it sets the
+-- titlebars up and disables the plugin. Removing the file returns the bars to
+-- floating windows only.
