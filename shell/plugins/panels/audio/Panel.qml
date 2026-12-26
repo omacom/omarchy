@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
+import "../../../Commons/AudioNodesModel.js" as AudioModel
 import "Model.js" as Model
 
 Panel {
@@ -227,8 +228,10 @@ Panel {
   // would otherwise report "input unmuted" forever, leaving the hero switch
   // able to mute but never to unmute.
   readonly property bool hasOutput: !!(volumeSink && volumeSink.audio)
-  // The panel can still show the previous output while the server resolves the new one.
+  // A DSP can change physical outputs without changing its own name.
+  readonly property bool resolvingVolumeSink: volumeSinkResolveTimer.running || volumeSinkProc.running || volumeSinkRequest !== volumeSinkGeneration
   readonly property bool canChangeOutput: hasOutput && !!PulseAudio.defaultSink && volumeSinkName === volumeSink.name
+    && (!resolvingVolumeSink || !!AudioModel.pickVolumeTarget(PulseAudio.defaultSink))
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")

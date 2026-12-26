@@ -410,8 +410,8 @@ assertEqual(
   'the panel shows the display sink, not the cached default'
 )
 const panel = read('shell/plugins/panels/audio/Panel.qml')
-const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink',
-  'return ' + panel.match(/readonly property bool canChangeOutput: (.*)/)[1])
+const canChange = new Function('hasOutput', 'PulseAudio', 'volumeSinkName', 'volumeSink', 'resolvingVolumeSink', 'AudioModel',
+  'return (' + panel.match(/readonly property bool canChangeOutput: ([\s\S]*?)\n  readonly property bool hasInput/)[1] + ')')
 const setVolume = new Function('v', 'volumeSink', 'outputVolume', 'canChangeOutput',
   panel.match(/function setOutputVolume\(v\) \{([\s\S]*?)\n  \}/)[1])
 const toggleMute = new Function('volumeSink', 'canChangeOutput',
@@ -423,7 +423,10 @@ const changed = new Function('state', 'resolveVolumeSink',
 const shown = { name: earbuds.name, audio: { volume: 0.35, muted: false } }
 const state = { volumeSinkName: shown.name }
 const mic = { audio: { muted: false } }
-const writable = (sink) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown)
+const writable = (sink, pending = false) => canChange(true, { defaultSink: sink }, state.volumeSinkName, shown, pending, nodes)
+assert(!writable(dsp, true), 'a DSP reroute protects the previous physical output until the lookup returns')
+assert(writable(dsp), 'a DSP can control its resolved physical output')
+assert(writable(shown, true), 'an unrelated graph change cannot stall a hardware output')
 toggleAll(shown, writable(null), true, false, true, mic, true)
 assert(mic.audio.muted && !shown.audio.muted, 'the master switch can mute input without touching the previous output')
 changed(state, () => {})
