@@ -75,9 +75,23 @@ mkdir -p "$poison_bin" "$trusted_root_bin"
 
 # The runtime copy pins to this isolated root path. It contains every bare
 # command the exercised helper needs, but deliberately no fprintd-list.
-for helper in grep rm tee install rmdir dirname mktemp chmod ln; do
+for helper in grep rm tee install rmdir dirname mktemp chmod cmp stat; do
   ln -s "/usr/bin/$helper" "$trusted_root_bin/$helper"
 done
+
+# Publish the competing policy only after this helper has staged its own.
+cat >"$trusted_root_bin/ln" <<'EOF'
+#!/bin/bash
+case ${COMPETITOR:-} in
+  complete) /usr/bin/cp -p "$2" "$3" ;;
+  private) /usr/bin/cp "$2" "$3"; chmod 600 "$3" ;;
+  symlink) /usr/bin/ln -s "$2" "$3" ;;
+  incomplete) echo '#%PAM-1.0' > "$3" ;;
+  denied) exit 1 ;;
+esac
+exec /usr/bin/ln "$@"
+EOF
+chmod +x "$trusted_root_bin/ln"
 
 export TEST_ATTACK_ARGS="$attack_args"
 export TEST_ATTACK_MARKER="$attack_marker"
@@ -252,6 +266,19 @@ choice alice initial
 check_unlock alice False
 check_unlock bob True
 pass "screen unlock is per account and first setup respects an opt-out"
+
+rm "$fingerprint_pam"
+COMPETITOR=complete run_as_root "$patched_helper" "a second opt-in accepts the winning installation" --keep-password
+check_unlock bob True
+for competitor in denied private symlink incomplete; do
+  rm -f "$fingerprint_pam"
+  if COMPETITOR="$competitor" OMARCHY_INSTALL_USER="$target_user" \
+    "${root_runner[@]}" /bin/bash "$patched_helper" --keep-password >"$test_tmp/link-error" 2>&1; then
+    fail "a failed publication cannot claim success: $competitor"
+  fi
+done
+[[ $(<"$fingerprint_pam") == '#%PAM-1.0' ]] || fail "a competing policy was overwritten"
+pass "concurrent opt-in accepts only a complete fingerprint service"
 
 echo 'auth required custom_reader.so' > "$fingerprint_pam"
 check_unlock carol True

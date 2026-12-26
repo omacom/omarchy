@@ -78,7 +78,20 @@ auth       required                    pam_fprintd.so
 account    include                     system-local-login
 EOF
     as_root chmod 644 "$staged"
-    as_root ln -T "$staged" "$fingerprint_pam"
+    if ! error=$(as_root ln -T "$staged" "$fingerprint_pam" 2>&1); then
+      # Another account can win the link between our existence check and ln.
+      # Only its complete service counts as a successful installation.
+      if [[ ! -f $fingerprint_pam || -L $fingerprint_pam ]] || ! cmp -s "$staged" "$fingerprint_pam"; then
+        echo "$error" >&2
+        exit 1
+      fi
+    fi
+  fi
+  # The lock client reads the service as the user, not as this root helper.
+  if [[ ! -f $fingerprint_pam || -L $fingerprint_pam || $(stat -c %a "$fingerprint_pam") != *[4567] ]] ||
+    ! grep -Eq '^[[:space:]]*-?auth[[:space:]]+[^#[:space:]]+[[:space:]]+[^#[:space:]]+' "$fingerprint_pam"; then
+    echo "Cannot use the fingerprint PAM service at $fingerprint_pam." >&2
+    exit 1
   fi
 elif [[ ${1:-} == "--keep-password" ]]; then
   echo "Could not confirm fingerprint enrollment; keeping the existing configuration." >&2

@@ -270,7 +270,6 @@ if unshare -Ur true >/dev/null 2>&1; then
   SUDO_UID=1000 sudo_user=alice expected=alice
   mkdir -p "$test_tmp/home/.local/share/omarchy"
   names="$test_tmp/home/.local/share/omarchy/fingerprint-names.sqlite3"
-  touch "$lock_opt_out" "${lock_opt_out%-off}-on" "$names"
   # Save a real label, then enter sudo with no hint of its custom data home.
   HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/data" PYTHONPATH="$ROOT/default/fingerprint" python3 -B - <<'PY'
 from names import Names
@@ -278,6 +277,17 @@ names = Names("reader")
 names.sync(["right-thumb"])
 names.rename("right-thumb", "Work")
 PY
+  # First cleanup finds the custom mount read-only. A later sudo invocation
+  # has no XDG_DATA_HOME, so it needs the same registration to retry.
+  chmod 555 "$test_tmp/data/omarchy"
+  direct_user=alice run_remove || fail "a label cleanup failure should not stop removal"
+  if (( EUID == 0 )); then
+    chown -R 0:0 "$test_tmp"
+  fi
+  chmod 755 "$test_tmp/data/omarchy"
+  [[ -f $test_tmp/data/omarchy/fingerprint-names.sqlite3 ]] &&
+    grep -q 'Could not remove the local fingerprint settings' "$output" || fail "read-only label cleanup was not reported"
+  touch "$lock_opt_out" "${lock_opt_out%-off}-on" "$names"
   mkdir -p "$test_tmp/fprint/alice"
   run_root || fail "root through sudo resolves numeric SUDO_UID" "$(cat "$output"; cat "$log")"
   [[ ! -e $test_tmp/fprint/alice ]] || fail "root through sudo deletes the caller's files"
