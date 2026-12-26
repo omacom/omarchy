@@ -8,7 +8,9 @@ detector="$ROOT/bin/omarchy-hw-intel-ipu3"
 leaf="$ROOT/install/hardware/intel/ipu3-camera.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
-mkdir -p "$test_tmp/bin"
+export HOME="$test_tmp"
+mkdir -p "$test_tmp/bin" "$HOME/.config"
+touch "$HOME/.config/"{chrome,chromium}-flags.conf
 
 pci="$test_tmp/pci"
 
@@ -52,9 +54,13 @@ cat >"$test_tmp/bin/omarchy-hw-surface" <<'SH'
 [[ ${TEST_IS_SURFACE:-yes} == yes ]]
 SH
 
-cat >"$test_tmp/bin/omarchy-hw-intel-ipu3" <<'SH'
+cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
-[[ ${TEST_HAS_IPU3:-yes} == yes ]]
+case ${!#} in
+  pipewire) echo pipewire ;;
+  libcamera) [[ -n ${TEST_PROVIDER:-} ]] && echo "$TEST_PROVIDER" ;;
+  *) exit 1 ;;
+esac
 SH
 
 cat >"$test_tmp/bin/omarchy-pkg-add" <<'SH'
@@ -70,21 +76,27 @@ run_leaf() {
     CALL_LOG="$call_log" \
     OMARCHY_PATH="$ROOT" \
     TEST_IS_SURFACE="${1-yes}" \
-    TEST_HAS_IPU3="${2-yes}" \
+    OMARCHY_PCI_DEVICES_PATH="$pci" \
     bash -euo pipefail -c 'source "$1"' bash "$leaf"
 }
 
+make_pci_device 0000:00:05.0 ipu3-imgu
 run_leaf || fail "the leaf sets up the camera on an IPU3 Surface"
 grep -q 'pkg-add libcamera pipewire-libcamera gst-plugin-libcamera' "$call_log" ||
   fail "the leaf installs the libcamera stack" "$(<"$call_log")"
-grep -q 'WebRtcPipeWireCamera' "$call_log" &&
-  fail "the leaf does not enable the Chromium PipeWire camera flag" "$(<"$call_log")"
+[[ ! -s $HOME/.config/chrome-flags.conf && ! -s $HOME/.config/chromium-flags.conf ]] ||
+  fail "the leaf leaves browser flags alone"
 pass "the leaf installs the libcamera stack on an IPU3 Surface"
 
-run_leaf no yes || fail "the leaf no-ops on IPU3 hardware that is not a Surface"
+TEST_PROVIDER=libcamera-git run_leaf || fail "the leaf respects an alternative libcamera provider"
+[[ -s $call_log ]] && fail "the leaf does not mix stock plugins with a different libcamera provider" "$(<"$call_log")"
+pass "the leaf preserves an alternative libcamera provider"
+
+run_leaf no || fail "the leaf no-ops on IPU3 hardware that is not a Surface"
 [[ -s $call_log ]] && fail "the leaf no-ops on IPU3 hardware that is not a Surface" "$(<"$call_log")"
 pass "the leaf no-ops on IPU3 hardware that is not a Surface"
 
-run_leaf yes no || fail "the leaf no-ops on a Surface without IPU3"
+make_pci_device 0000:00:05.0 intel-ipu6
+run_leaf || fail "the leaf no-ops on a Surface without IPU3"
 [[ -s $call_log ]] && fail "the leaf no-ops on a Surface without IPU3" "$(<"$call_log")"
 pass "the leaf no-ops on a Surface without IPU3"
