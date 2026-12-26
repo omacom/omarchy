@@ -1536,7 +1536,7 @@ def _agent_event(agent_id: str, event: dict, streamed: bool) -> tuple[str, bool]
       delta = chunk.get("delta") or {}
       block = chunk.get("content_block") or {}
       if chunk.get("type") == "content_block_stop":  # what it said before a tool is said while the tool runs
-        return "\n" if streamed else "", False
+        return "\n\n" if streamed else "", False
       return delta.get("text", "") if delta.get("type") == "text_delta" else "", block.get("type") == "tool_use"
     if event.get("type") == "assistant":
       blocks = (event.get("message") or {}).get("content") or []

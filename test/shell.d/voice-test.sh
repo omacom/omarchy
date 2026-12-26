@@ -2294,7 +2294,7 @@ try:
       {"event": "result", "result": {"status": "SUCCESS", "response": "Gemini says hello."}},
     ],
   }
-  cli_replies = {"claude": "Claude says hello.\nDone.", "agy": "Gemini says hello."}
+  cli_replies = {"claude": "Claude says hello.\n\nDone.", "agy": "Gemini says hello."}
   for cli, events in cli_events.items():
     record = tmp / f"{cli}-stdin.txt"
     stub = agent_bin / cli
@@ -2684,7 +2684,7 @@ with patch.object(preferred, "_status", return_value=voice_status), \
     del voice_status["models"]["voice-pick"]
     preferred._attempts.clear()
     preferred._warm_models()
-    told.assert_called_once_with("Getting Omi ready…", "Downloading voice-pick to answer you on this machine.")
+    told.assert_called_once_with(voice_phrase("en", "voice.settingUp"), voice_phrase("en", "voice.brainDownloading", "voice-pick"))
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
