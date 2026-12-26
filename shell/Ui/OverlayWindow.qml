@@ -138,7 +138,19 @@ PanelWindow {
     }
     if (shown) Hyprland.refreshMonitors()
   }
-  onDevicePixelRatioChanged: if (shown) Hyprland.refreshMonitors()
+  onDevicePixelRatioChanged: {
+    if (shown) Hyprland.refreshMonitors()
+    // A scale change while showing makes strictReady false; drop hasRevealed
+    // so the overlay hides until the new scale is ready instead of keeping a
+    // wrong-size frame visible (observed 45 ms mismatch at 2x).
+    if (shown && !remapping && !scaleReady) hasRevealed = false
+  }
+
+  // A geometry change while showing makes strictReady false; drop hasRevealed
+  // so the overlay hides until the new size is ready instead of keeping a
+  // previously revealed frame visible on a resized output.
+  onWidthChanged: if (shown && !remapping && !geometryReady) hasRevealed = false
+  onHeightChanged: if (shown && !remapping && !geometryReady) hasRevealed = false
 
   // When a monitor disconnects while showing, the compositor closes this layer
   // surface. Remap once on the next turn so the compositor places it on a live
