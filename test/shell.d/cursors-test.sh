@@ -11,6 +11,8 @@ stock="$ROOT/default/cursors/sets"
 user="$HOME/.config/omarchy/cursors"
 mkdir -p "$state/theme" "$tmp/bin"
 cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
+printf '#!/bin/bash\ncat "$HOME/session" 2>/dev/null\n' >"$tmp/bin/systemctl"
+chmod +x "$tmp/bin/systemctl"
 
 omarchy-theme-set-cursors
 [[ $(omarchy-cursors current) == "Adwaita" && ! -e $state/cursors.theme ]] || fail "no pick leaves the desktop alone"
@@ -162,3 +164,205 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/hyprctl"
 ! OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub omarchy-cursors set Kite || fail "a failed live update is reported"
 grep -q "cursor-theme $(<"$state/cursors.theme")" "$HOME/calls" || fail "one failing client doesn't stop the rest"
 pass "live settings and newly launched apps get the rendered cursor"
+
+for cmd in hyprctl omarchy-notification-send; do
+  printf '#!/bin/bash\necho "${0##*/} $* $XCURSOR_SIZE" >>"$HOME/calls"\n' >"$tmp/bin/$cmd"
+done
+chmod +x "$tmp/bin/"*
+live() {
+  : >"$HOME/calls"
+  OMARCHY_THEME_HEADLESS=0 HYPRLAND_INSTANCE_SIGNATURE=stub DBUS_SESSION_BUS_ADDRESS=stub DISPLAY=:stub XCURSOR_SIZE=24 "$@"
+}
+called() {
+  grep -Fq -- "$1" "$HOME/calls" || fail "$2" "$(<"$HOME/calls")"
+}
+drawn() {
+  PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$icons/$(<"$state/cursors.theme")/cursors/${1:-default}" <<'PY'
+import sys
+from pathlib import Path
+from render import picture, table
+with Path(sys.argv[1]).open("rb") as f:
+  print(*(f"{size}:{w}x{h}+{x}+{y}@{delay}" for size, offset in table(f) for w, h, x, y, delay, _ in [picture(f, offset)]))
+PY
+}
+omarchy-cursors set Kite
+[[ $(XCURSOR_SIZE= omarchy-cursors size) == 24 ]] || fail "the size starts at 24"
+live omarchy-cursors size 40
+theme=$(<"$state/cursors.theme")
+[[ $(omarchy-cursors size) == 40 && $(omarchy-cursors current) == "Kite" ]] || fail "a size is saved and keeps the pick"
+[[ $(drawn) == *"40:40x40"*"80:80x80"* ]] || fail "a set is drawn at the size picked and for a 2x screen" "$(drawn)"
+called "hyprctl setcursor $theme 40" "Hyprland gets the size"
+called "hl.env('XCURSOR_SIZE', '40')" "apps Hyprland starts get the size"
+called "gsettings set org.gnome.desktop.interface cursor-size 40" "GTK gets the size"
+called "--env=XCURSOR_SIZE=40" "Flatpak gets the size"
+printf '#!/bin/bash\necho "launched $XCURSOR_SIZE $HYPRCURSOR_SIZE" >>"$HOME/calls"\n' >"$tmp/bin/systemd-run"
+XCURSOR_SIZE=24 HYPRCURSOR_SIZE=24 omarchy-launch-app -- true
+called "launched 40 40" "newly launched apps get the size"
+live omarchy-theme-set-cursors
+called "hyprctl setcursor $theme 40" "a theme switch keeps the saved size"
+rm "$repo/link"
+fixture
+omarchy-cursors install "$repo" 2>/dev/null
+[[ $(drawn) == *"40:40x40"*"80:80x80"* ]] || fail "a newly installed set is drawn at the saved size" "$(drawn)"
+omarchy-cursors remove test
+live omarchy-cursors size 24
+live omarchy-theme-set-cursors
+[[ $(XCURSOR_SIZE=64 omarchy-cursors size) == 24 ]] || fail "24 is remembered like any other size"
+pass "a cursor size is drawn, saved and given to everything that shows a cursor"
+
+for size in 11 129 048 32.5 large -32 '32")' "4 0"; do
+  ! live omarchy-cursors size "$size" 2>/dev/null || fail "size '$size' is refused"
+  [[ $(omarchy-cursors size) == 24 && ! -s $HOME/calls ]] || fail "a refused size changes nothing"
+done
+echo '99"); os.exit() --' >"$state/cursors.size"
+[[ $(XCURSOR_SIZE=32 omarchy-cursors size) == 32 ]] || fail "a damaged saved size is ignored"
+printf '#!/bin/bash\necho 9000\n' >"$tmp/bin/omarchy-menu-input"
+chmod +x "$tmp/bin/omarchy-menu-input"
+! live omarchy-cursors size custom 2>/dev/null || fail "a typed size is checked"
+called "omarchy-notification-send" "a refused typed size is explained"
+omarchy-cursors size 40
+printf '#!/bin/bash\necho default\n' >"$tmp/bin/omarchy-menu-input"
+! live omarchy-cursors size custom 2>/dev/null || fail "only a number can be typed"
+[[ $(omarchy-cursors size) == 40 ]] || fail "a refused typed size changes nothing"
+printf '#!/bin/bash\necho 56\n' >"$tmp/bin/omarchy-menu-input"
+live omarchy-cursors size custom
+[[ $(omarchy-cursors size) == 56 ]] || fail "a typed size is used"
+for set in Arcade Kite; do
+  omarchy-cursors set "$set"
+  omarchy-cursors size 12
+  [[ $(drawn) == "12:12x12"*"24:24x24"* ]] || fail "$set is drawn at the smallest size" "$(drawn)"
+done
+mkdir "$user/thin"
+echo 'default = [4, 4]' >"$user/thin/cursors.toml"
+echo '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="none" stroke="{{ body }}" stroke-width="2" d="M4 4 L4 20"/></svg>' >"$user/thin/default.svg.tpl"
+omarchy-cursors size 12
+omarchy-cursors set Thin || fail "thin artwork that works at the usual sizes works at a small size"
+omarchy-cursors set Kite
+rm -r "$user/thin"
+pass "only sizes from 12 to 128 are accepted"
+
+omarchy-cursors size 40
+live omarchy-cursors size default
+[[ ! -e $state/cursors.size ]] || fail "Default forgets the size picked"
+called "hyprctl reload" "Default reads the person's own size again"
+called "omarchy-cursors refresh" "Hyprland applies its own size"
+printf 'XCURSOR_SIZE=32\nHYPRCURSOR_SIZE=32\n' >"$HOME/session"
+[[ $(XCURSOR_SIZE=40 omarchy-cursors size) == 32 ]] || fail "a leftover size in an old terminal is ignored"
+live omarchy-cursors refresh
+called "hyprctl setcursor $(<"$state/cursors.theme") 32" "Default applies the person's own size"
+XCURSOR_SIZE=40 HYPRCURSOR_SIZE=40 omarchy-launch-app -- true
+called "launched 32 32" "newly launched apps get the person's own size"
+rm "$HOME/session"
+omarchy-cursors size 40
+echo bad >"$state/cursors.name"
+! live omarchy-cursors size default 2>/dev/null || fail "Default needs a cursor it can use"
+[[ $(omarchy-cursors size) == 40 && ! -s $HOME/calls ]] || fail "a failed Default changes nothing"
+echo kite >"$state/cursors.name"
+omarchy-cursors size 12
+pass "Default goes back to the person's own size"
+
+if command -v lua >/dev/null; then
+  login_env() {
+    (cd "$ROOT" && lua - <<'LUA'
+package.path = "./?.lua;" .. package.path
+local env = {}
+local reloaded = {}
+hl = setmetatable({ env = function(name, value) env[name] = value end, on = function(event, run) if event == "config.reloaded" then table.insert(reloaded, run) end end }, { __index = function() return function() end end })
+package.preload["default.hypr.nvidia"] = function() end
+require("default.hypr.envs")
+if os.getenv("OWN_SIZE") then
+  hl.env("XCURSOR_SIZE", os.getenv("OWN_SIZE"))
+  hl.env("HYPRCURSOR_SIZE", os.getenv("OWN_SIZE"))
+end
+for _, run in ipairs(reloaded) do run() end
+print(env.XCURSOR_SIZE, env.HYPRCURSOR_SIZE)
+LUA
+    )
+  }
+  [[ $(login_env) == $'12\t12' ]] || fail "login restores the size" "$(login_env)"
+  [[ $(OWN_SIZE=32 login_env) == $'12\t12' ]] || fail "a picked size wins over the person's own"
+  for damaged in '99"); os.exit() --' 11 200 ""; do
+    echo "$damaged" >"$state/cursors.size"
+    [[ $(login_env) == $'24\t24' ]] || fail "login ignores a damaged size" "$(login_env)"
+    [[ $(OWN_SIZE=32 login_env) == $'32\t32' ]] || fail "the person's own size counts when none is picked"
+  done
+  pass "login restores a valid size only"
+else
+  skip "lua is not installed"
+fi
+
+PYTHONPATH="$ROOT/default/cursors" /usr/bin/python -B - "$icons/Small/cursors" <<'PY'
+import struct, sys
+from pathlib import Path
+folder = Path(sys.argv[1])
+folder.mkdir(parents=True)
+def cursor(images):
+  head, body = struct.pack("<4sIII", b"Xcur", 16, 0x10000, len(images)), b""
+  for size, x, y, delay, pixel in images:
+    head += struct.pack("<III", 0xfffd0002, size, 16+12*len(images)+len(body))
+    body += struct.pack("<9I", 36, 0xfffd0002, size, 1, size, size, x, y, delay) + pixel*size*size
+  return head + body
+red, blue = b"\0\0\xff\xff", b"\xff\0\0\xff"
+(folder/"left_ptr").write_bytes(cursor([(32, 8, 4, 0, red), (48, 13, 5, 0, blue)]))
+(folder/"wait").write_bytes(cursor([(32, 16, 16, 50, red), (32, 16, 16, 70, blue)]))
+(folder/"arrow").symlink_to("left_ptr")
+(folder/"notes.txt").write_text("not a cursor")
+PY
+before=$(cd "$icons/Small" && find . -type f -exec sha256sum {} + | sort)
+omarchy-cursors size 24
+omarchy-cursors set Small
+omarchy-cursors size 64
+[[ $(drawn left_ptr) == "32:32x32+8+4@0 48:48x48+13+5@0 64:64x64+16+8@0 128:128x128+32+16@0" ]] || fail "a scaled copy has the theme's own sizes, the size picked, its double and moved hotspots" "$(drawn left_ptr)"
+[[ $(drawn wait) == "32:32x32+16+16@50 32:32x32+16+16@70 64:64x64+32+32@50 64:64x64+32+32@70 128:"*"@50 128:"*"@70" ]] || fail "a scaled copy keeps its animation" "$(drawn wait)"
+copy="$icons/$(<"$state/cursors.theme")"
+[[ -L $copy/cursors/arrow && ! -e $copy/cursors/notes.txt ]] || fail "a scaled copy keeps aliases and only cursors"
+[[ $(omarchy-cursors current) == "Small" && $(omarchy-cursors list | grep -c Small) == 1 ]] || fail "a scaled copy stays out of the list"
+[[ $(cd "$icons/Small" && find . -type f -exec sha256sum {} + | sort) == "$before" ]] || fail "the original theme is not changed"
+touch -d @1 "$copy/cursors/left_ptr"
+omarchy-theme-set-cursors
+[[ $(stat -c %Y "$copy/cursors/left_ptr") == 1 ]] || fail "a scaled copy is reused"
+for size in 40 41 42; do
+  omarchy-cursors size "$size"
+done
+[[ $(find "$icons" -maxdepth 2 -name .omarchy-scaled | wc -l) == 2 && -d $icons/$(<"$state/cursors.theme") ]] || fail "only the current and previous scaled copies are kept"
+grep -qx "Inherits=Small,Adwaita" "$icons/$(<"$state/cursors.theme")/index.theme" || fail "a scaled copy takes missing shapes from its original"
+OMARCHY_THEME_HEADLESS=1 omarchy-cursors size default
+[[ $(<"$state/cursors.theme") == "Small" ]] || fail "Default outside the session leaves no scaled copy for the next login"
+mv "$icons/Small" "$tmp/Small"
+omarchy-cursors size 42 || fail "a size can be picked after the cursor theme is uninstalled"
+[[ $(omarchy-cursors size) == 42 && $(<"$state/cursors.name") == "Small" && $(drawn) == *" 42:"* ]] || fail "an uninstalled theme falls back to Adwaita and keeps the pick"
+mv "$tmp/Small" "$icons/Small"
+omarchy-cursors set Adwaita
+[[ $(drawn) == *" 42:"*" 84:"* ]] || fail "Adwaita is scaled too" "$(drawn)"
+omarchy-cursors size 24
+[[ $(<"$state/cursors.theme") == "Adwaita" ]] || fail "a theme that has the size is used as it is"
+cp "$icons/Small/cursors/left_ptr" "$icons/Small/cursors/broken"
+truncate -s 200 "$icons/Small/cursors/broken"
+live omarchy-cursors set Small 2>/dev/null
+live omarchy-cursors size 48 2>/dev/null
+[[ $(<"$state/cursors.theme") == "Small" && $(omarchy-cursors size) == 48 ]] || fail "a theme that can't be scaled is used as it is"
+called "omarchy-notification-send" "a theme that can't be scaled is explained"
+/usr/bin/python - "$icons/Small/cursors/broken" <<'PY'
+import struct, sys
+w = 1024
+with open(sys.argv[1], "wb") as f:
+  f.write(struct.pack("<4sIII", b"Xcur", 16, 0x10000, 4096) + struct.pack("<III", 0xfffd0002, 32, 16+12*4096)*4096)
+  f.write(struct.pack("<9I", 36, 0xfffd0002, 32, 1, w, w, 0, 0, 0) + bytes(4*w*w))
+PY
+(ulimit -v 2000000 && omarchy-cursors size 47 2>"$tmp/huge.err")
+[[ $(<"$state/cursors.theme") == "Small" ]] && grep -q "can't be scaled: Oversized" "$tmp/huge.err" || fail "a cursor that repeats a huge picture is refused" "$(<"$tmp/huge.err")"
+[[ -z $(find "$icons" -maxdepth 1 -name 'tmp*') ]] || fail "a failed copy leaves nothing behind"
+pass "installed themes are scaled to the size picked without changing them"
+
+rm "$state"/cursors.{name,theme}
+live omarchy-cursors size 32
+[[ ! -e $state/cursors.name && ! -e $state/cursors.theme ]] || fail "a size alone picks no cursor"
+called "cursor-size 32" "a size alone still applies"
+live omarchy-theme-set-cursors
+called "cursor-size 32" "login applies a size alone"
+! grep -q "XCURSOR_THEME\|cursor-theme\|Xcursor.theme" "$HOME/calls" || fail "a size alone leaves the cursor theme alone" "$(<"$HOME/calls")"
+live omarchy-cursors size default
+live omarchy-cursors refresh
+[[ ! -e $state/cursors.size && ! -e $state/cursors.theme ]] || fail "Default alone picks no cursor"
+called "cursor-size 24" "Default alone still applies"
+pass "a size works without a cursor picked in Omarchy"

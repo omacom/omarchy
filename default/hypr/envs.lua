@@ -3,19 +3,38 @@ local paths = require("default.hypr.paths")
 -- Gum styling in ANSI palette colors, so it follows the terminal's theme.
 require("default.hypr.gum")
 
--- Cursor size.
-hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_SIZE", "24")
+-- Restore the chosen cursor before clients inherit the session environment.
+local function cursor_choice(name)
+  local file = io.open(paths.home .. "/.local/state/omarchy/current/cursors." .. name, "r")
+  if not file then return "" end
+  local value = file:read("*l") or ""
+  file:close()
+  return value
+end
 
--- Restore the chosen cursor theme before clients inherit the session environment.
-local cursor_file = io.open(paths.home .. "/.local/state/omarchy/current/cursors.theme", "r")
-if cursor_file then
-  local theme = cursor_file:read("*l") or ""
-  cursor_file:close()
-  if #theme <= 100 and theme:match("^%w[%w%._%+%-]*$") then
-    hl.env("XCURSOR_THEME", theme)
-    hl.env("HYPRCURSOR_THEME", theme)
+local picked_size = cursor_choice("size")
+if not picked_size:match("^[1-9]%d%d?$") or tonumber(picked_size) < 12 or tonumber(picked_size) > 128 then
+  picked_size = nil
+end
+
+local function set_cursor_size(size)
+  hl.env("XCURSOR_SIZE", size)
+  hl.env("HYPRCURSOR_SIZE", size)
+end
+set_cursor_size(picked_size or "24")
+
+hl.on("config.reloaded", function()
+  if picked_size then
+    set_cursor_size(picked_size)
+  else
+    hl.exec_cmd("dbus-update-activation-environment --systemd XCURSOR_SIZE HYPRCURSOR_SIZE")
   end
+end)
+
+local cursor_theme = cursor_choice("theme")
+if #cursor_theme <= 100 and cursor_theme:match("^%w[%w%._%+%-]*$") then
+  hl.env("XCURSOR_THEME", cursor_theme)
+  hl.env("HYPRCURSOR_THEME", cursor_theme)
 end
 
 -- Force all apps to use Wayland.

@@ -21,7 +21,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-provision-first-run")
   end
 
-  if home and regular_file_exists(home .. "/.local/state/omarchy/current/cursors.name") then
+  local cursor_choice = home and home .. "/.local/state/omarchy/current/cursors."
+  if cursor_choice and (regular_file_exists(cursor_choice .. "name") or regular_file_exists(cursor_choice .. "size")) then
     hl.exec_cmd("omarchy-theme-set-cursors")
   end
 

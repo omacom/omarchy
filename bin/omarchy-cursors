@@ -4,9 +4,10 @@
 # omarchy:subcommand=list [--user] — List available cursor sets, or only your own
 # omarchy:subcommand=current [--id] — Show the current cursor set
 # omarchy:subcommand=set <name> — Apply a cursor set
+# omarchy:subcommand=size [12-128|default] — Show or set the cursor size, or go back to your own
 # omarchy:subcommand=install [git-repo-url] — Install a cursor set from a git repository
 # omarchy:subcommand=remove [name] — Remove a cursor set of your own
-# omarchy:examples=omarchy cursors set Kite | omarchy cursors install https://github.com/example/omarchy-example-cursors.git
+# omarchy:examples=omarchy cursors set Kite | omarchy cursors size 32 | omarchy cursors install https://github.com/example/omarchy-example-cursors.git
 
 # The menu also uses `switcher`, and omarchy-theme-set-cursors uses `refresh`.
 # One lock covers the selection, rendering, publication and live handoff.
@@ -23,10 +24,11 @@ import tempfile
 
 sys.path.insert(0, os.path.join(os.environ["OMARCHY_PATH"], "default", "cursors"))
 
-from render import CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette, preview, render, require
+from render import ADWAITA, CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette, preview, render, require, scale
 
 CHOICE = CURRENT / "cursors.name"
 ACTIVE = CURRENT / "cursors.theme"
+SIZE = CURRENT / "cursors.size"
 # Where libXcursor and Hyprland look for cursor themes, first match wins.
 ROOTS = (ICONS, HOME/".icons", Path("/usr/local/share/icons"), Path("/usr/share/icons"))
 # Installed theme names reach hyprctl, Lua and the environment: keep them plain.
@@ -76,6 +78,24 @@ def current():
       return name
   return "adwaita"
 
+def valid_size(text):
+  return re.fullmatch("[1-9][0-9]{1,2}", text) and 12 <= int(text) <= 128
+
+def saved_size():
+  if not SIZE.is_symlink() and SIZE.is_file() and SIZE.stat().st_size <= 4:
+    text = SIZE.read_text(errors="replace").strip()
+    if valid_size(text):
+      return int(text)
+
+def session_size():
+  session = subprocess.run(["systemctl", "--user", "show-environment"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+  own = re.search("^XCURSOR_SIZE=(.*)$", session, re.MULTILINE)
+  size = own[1] if own else os.getenv("XCURSOR_SIZE", "")
+  return size if re.fullmatch("[1-9][0-9]{0,2}", size) else 24
+
+def cursor_size():
+  return str(saved_size() or session_size())
+
 def find(arg, names):
   names = {key(name): name for name in names}
   require(key(arg) in names, "Unknown cursor set")
@@ -90,16 +110,24 @@ def folder(name):
   if name != "adwaita":
     return (STOCK if (STOCK/name).is_dir() else USER) / name
 
+def headless():
+  return "1" in (os.getenv("OMARCHY_THEME_HEADLESS"), os.getenv("OMARCHY_THEME_OFFLINE"))
+
+def notify(title, text):
+  if not headless():
+    subprocess.run(["omarchy-notification-send", "-g", "󰇀", ask(*title.split()), ask(*text.split())])
+
 # Tell the running session. One client failing doesn't keep the rest from hearing.
-def apply(theme):
-  if "1" in (os.getenv("OMARCHY_THEME_HEADLESS"), os.getenv("OMARCHY_THEME_OFFLINE")):
+def apply(theme=None):
+  if headless():
     return
   # The name reaches hyprctl eval and the environment, so keep it plain.
-  require(THEME.fullmatch(theme), "Invalid cursor theme name")
-  size = os.getenv("XCURSOR_SIZE", "")
-  if not re.fullmatch("[1-9][0-9]{0,2}", size):
-    size = "24"
-  cursor = {"XCURSOR_THEME": theme, "XCURSOR_SIZE": size, "HYPRCURSOR_THEME": theme, "HYPRCURSOR_SIZE": size}
+  require(theme is None or THEME.fullmatch(theme), "Invalid cursor theme name")
+  size = cursor_size()
+  cursor = {"XCURSOR_THEME": theme, "HYPRCURSOR_THEME": theme} if theme else {}
+  cursor |= {"XCURSOR_SIZE": size, "HYPRCURSOR_SIZE": size}
+  resources = f"Xcursor.theme: {theme}\n" if theme else ""
+  resources += f"Xcursor.size: {size}\n"
   failed = []
 
   def tell(*command, **options):
@@ -110,16 +138,17 @@ def apply(theme):
 
   if os.getenv("HYPRLAND_INSTANCE_SIGNATURE"):
     quiet = {"stdout": subprocess.DEVNULL}
-    tell("hyprctl", "eval", f"hl.env('XCURSOR_THEME', '{theme}'); hl.env('HYPRCURSOR_THEME', '{theme}')", **quiet)
-    tell("hyprctl", "setcursor", theme, size, **quiet)
+    tell("hyprctl", "eval", "; ".join(f"hl.env('{k}', '{v}')" for k, v in cursor.items()), **quiet)
+    tell("hyprctl", "setcursor", theme or "", size, **quiet)
 
   if os.getenv("DBUS_SESSION_BUS_ADDRESS"):
     tell("dbus-update-activation-environment", "--systemd", *cursor)
     tell("gsettings", "set", "org.gnome.desktop.interface", "cursor-size", size)
-    tell("gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme)
+    if theme:
+      tell("gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", theme)
 
   if os.getenv("DISPLAY") and shutil.which("xrdb"):
-    tell("xrdb", "-merge", input=f"Xcursor.theme: {theme}\nXcursor.size: {size}\n")
+    tell("xrdb", "-merge", input=resources)
 
   # Flatpak already exposes the data home's icons read-only under /run/host.
   if shutil.which("flatpak"):
@@ -127,7 +156,7 @@ def apply(theme):
     search = []
     if "XCURSOR_PATH=" not in overrides:
       search = ["--env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons:/app/share/icons:/usr/share/icons"]
-    tell("flatpak", "override", "--user", f"--env=XCURSOR_THEME={theme}", f"--env=XCURSOR_SIZE={size}", *search)
+    tell("flatpak", "override", "--user", *(f"--env={k}={v}" for k, v in cursor.items() if k.startswith("X")), *search)
 
   require(not failed, f"Could not update the cursor through {', '.join(dict.fromkeys(failed))}")
 
@@ -135,18 +164,49 @@ def publish(theme):
   write(ACTIVE, theme)
   apply(theme)
 
-def resolve(name):
-  if name == "adwaita":
-    return "Adwaita"
-  if name in own():
-    return render(folder(name), palette(CURRENT/"theme"))
-  require(name in installed(), "Cursor theme is no longer installed")
-  return name
+def resolve(name, size=None):
+  wanted = saved_size() if size is None else size
+  if name != "adwaita" and name in own():
+    return render(folder(name), palette(CURRENT/"theme"), wanted or 24)
+  themes = {"Adwaita": ADWAITA} if name == "adwaita" else installed()
+  name = "Adwaita" if name == "adwaita" else name
+  require(name in themes, "Cursor theme is no longer installed")
+  try:
+    return scale(name, themes[name], wanted) if wanted else name
+  except INVALID as e:
+    print(f"{name} can't be scaled: {e}", file=sys.stderr)
+    if size:
+      notify("omarchy-i18n cursors.notScaled", "omarchy-i18n cursors.closestSize")
+    return name
 
 def pick(name, theme=None):
   theme = theme or resolve(name)
   write(CHOICE, name)
   publish(theme)
+
+def usable(name):
+  return name if name in own() or name in installed() else "adwaita"
+
+def use_own_size():
+  theme = resolve(usable(current()), 0) if CHOICE.is_file() else None
+  SIZE.unlink(missing_ok=True)
+  if theme:
+    write(ACTIVE, theme)
+  if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and not headless():
+    subprocess.run(["omarchy-restart-hyprctl"])
+    subprocess.run(["hyprctl", "eval", "hl.exec_cmd('dbus-update-activation-environment --systemd XCURSOR_SIZE HYPRCURSOR_SIZE; omarchy-cursors refresh')"],
+                   stdout=subprocess.DEVNULL, check=True)
+
+def resize(text):
+  if text == "default":
+    return use_own_size()
+  require(valid_size(text), "The size must be a whole number from 12 to 128, or default")
+  theme = resolve(usable(current()), int(text)) if CHOICE.is_file() else None
+  write(SIZE, text)
+  if theme:
+    publish(theme)
+  else:
+    apply()
 
 def switcher():
   cache = Path(os.getenv("XDG_CACHE_HOME") or Path.home()/".cache") / "omarchy/cursors-selector"
@@ -207,7 +267,7 @@ def install(url):
       (stage/filename.decode()).write_bytes(subprocess.check_output([*git, "cat-file", "blob", oid]))
     with lock():
       require(not (USER/name).exists() and not (USER/name).is_symlink(), "Cursor set already exists")
-      theme = render(stage, palette(CURRENT/"theme"))
+      theme = render(stage, palette(CURRENT/"theme"), saved_size() or 24)
       stage.rename(USER/name)
       pick(name, theme)
 
@@ -218,6 +278,8 @@ def lock():
   return handle
 
 def refresh():
+  if not CHOICE.is_file():
+    return apply()
   try:
     theme = resolve(current())
   except INVALID:
@@ -232,15 +294,26 @@ def ask(*command):
 def ask_url():
   return ask("gum", "input", "--placeholder=" + ask(*"omarchy-i18n cursors.repoPlaceholder".split()), "--header=")
 
+def ask_size():
+  text = ask("omarchy-menu-input", ask(*"omarchy-i18n cursors.sizePrompt".split())).strip()
+  if text and not valid_size(text):
+    notify("omarchy-i18n cursors.sizeUnchanged", "omarchy-i18n cursors.sizeRange")
+    return ""
+  return text
+
 def ask_remove():
   names = [label(name) for name in sets(USER)]
   require(names, "No extra cursor sets installed")
   return ask("omarchy-menu-select", ask(*"omarchy-i18n cursors.removeExtraTitle".split()), *names, "--", "--width", "520", "--maxheight", "520")
 
 def main(action, arg=""):
-  require(action in ("list", "current", "set", "install", "remove", "switcher", "refresh"), f"Unknown command: {action}")
+  require(action in ("list", "current", "set", "size", "install", "remove", "switcher", "refresh"), f"Unknown command: {action}")
   if not arg and action in ("install", "remove"):
     arg = ask_url() if action == "install" else ask_remove()
+    if not arg:
+      sys.exit(1)
+  if action == "size" and arg == "custom":
+    arg = ask_size()
     if not arg:
       sys.exit(1)
 
@@ -249,6 +322,11 @@ def main(action, arg=""):
       print(label(name))
   elif action == "current":
     print(current() if arg == "--id" else label(current()))
+  elif action == "size" and not arg:
+    print(cursor_size())
+  elif action == "size":
+    with lock():
+      resize(arg)
   elif action == "switcher":
     switcher()
   elif action == "install":
@@ -268,7 +346,7 @@ def main(action, arg=""):
           pick("kite")
 
 try:
-  require(2 <= len(sys.argv) <= 3, "Usage: omarchy cursors list|current|set|install|remove [name]")
+  require(2 <= len(sys.argv) <= 3, "Usage: omarchy cursors list|current|set|size|install|remove [name]")
   main(*sys.argv[1:])
 except INVALID as e:
   sys.exit(f"omarchy cursors: {e}")
