@@ -1,45 +1,69 @@
-# Paggawa ng sarili mong tema
+# Paggawa ng Sarili Mong Tema
 
-Maaari kang magdagdag ng sarili mong mga tema sa `~/.config/omarchy/themes`. Kopyahin mo lang ang isa sa mga umiiral bilang base (tingnan ang `/usr/share/omarchy/themes`), pagkatapos ay i-tweak ayon sa gusto mo. Basta't nasa loob ng folder na iyon ang tema mo, isasama ito sa menu ng pagpili ng tema.
+Ang tema ay isang folder sa `~/.config/omarchy/themes`. Ang puso nito ay isang file ng mga kulay, ang `colors.toml`, na ginagawang magkakatugmang mga config ng Omarchy para sa bawat app na binibigyang-tema nito. Hangga't nasa loob ng folder na iyon ang iyong tema, kasama ito sa menu ng pagpili ng tema.
 
-Ang pangunahing file na kailangan mong i-tweak ay `colors.toml`. Tinutukoy niyon ang hanay ng kulay na ginagamit pagkatapos para gumawa ng mga konpigurasyon para sa terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, at ang buong shell ng Omarchy (bar sa itaas, menu, notipikasyon, OSD, at lock screen).
+May tatlong paraan para gumawa ng isa:
 
-Maaari mo ring gamitin ang kasamang aplikasyong Aether para gumawa ng bagong tema gamit ang isang magandang GUI interface para paglaruan ang mga kulay at maghanap ng mga background. Simulan mo lang ito mula sa app grid sa `Super + Alt + Space`.
+- **Gamit ang isang agent.** Piliin ang _Vibe Studios > Theme_ sa panel ng mga agent, buksan ang Theme Studio mula sa app launcher, o patakbuhin ang `omarchy studio theme`, at ilarawan ang isang hitsura, isang pakiramdam, o isang lugar. Iguguhit ng Theme Studio ang tema bilang isang desktop habang ginagawa ito ng iyong agent. I-click ang desktop para makita ang wallpaper nang walang mga window, baguhin mo mismo ang anumang kulay o wallpaper, at pindutin ang _Apply theme_ kapag nagustuhan mo na ito.
+- **Gamit ang kamay.** Kopyahin ang isa sa mga umiiral nang tema bilang batayan (tingnan sa `/usr/share/omarchy/themes`), pagkatapos ay bagu-baguhin ito ayon sa gusto mo.
+- **Gamit ang Aether.** Hinahayaan ka ng kasamang Aether application na gumawa ng bagong tema gamit ang isang kaaya-ayang GUI para paglaruan ang mga kulay at maghanap ng mga background. Simulan ito mula sa grid ng mga app sa `Super + Alt + Space`.
 
-### Ano ang maaaring lamanin ng isang naka-install na tema
+### Ano ang binibigyang-tema ng colors.toml
 
-Ang temang isinulat mo mismo sa `~/.config/omarchy/themes` ay maaaring maglaman ng anumang gusto mo — makina mo ito at file mo ito, at inilalapat ng Omarchy ang lahat nito.
+Ang pangunahing file na kailangan mong baguhin ay ang `colors.toml`. Tinutukoy nito ang hanay ng mga kulay na ginagamit para bumuo ng mga configuration para sa:
 
-Ang temang ini-install mo mula sa repo ng iba gamit ang `omarchy theme install` ay pinapanatili ang lahat ng nauugnay sa kulay, at nawawala ang iilang file na magpapatakbo ng code sa makina mo: anumang file na `.lua`, ang mga config ng terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), at `vscode.json`. Ang `hyprland.lua` ng isang tema ay Lua na pinapatakbo ng compositor mo sa pag-login, ang config ng terminal ay nagpapangalan sa programang sisimulan ng terminal mo, at ang `vscode.json` ay nagpapangalan sa extension ng VSCode na i-i-install. Ang pag-install ng tema ng iba ay dapat magbago sa hitsura ng desktop mo, hindi kailanman sa pinapatakbo nito.
+- Ang buong shell ng Omarchy (bar sa itaas, menu, mga notification, OSD, at lock screen) at Hyprland
+- Ang terminal (Foot/Alacritty/Ghostty/Kitty) at btop
+- Chrome at iba pang mga browser na Chromium
+- Neovim, Helix, VSCode, at Obsidian
+- Mga Qt na app, mga icon ng app, ang input method, at ang tagapili ng pagbabahagi ng screen
+- Ang backlight ng keyboard
+- Ilang tool na AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
-Ang lahat ng iba pa ay gumagana pa rin nang eksakto tulad ng isinulat ng may-akda ng tema — ang `btop.theme`, `chromium.theme`, `helix.toml`, `icons.theme`, `shell.toml`, ang mga background at ang mga preview ay pawang pinapanatili. Tanging ang naalis lamang ang muling binubuo mula sa `colors.toml` sa makina mo.
+### Maliwanag na mode
 
-Pinag-iiba ng Omarchy ang dalawa batay sa kung ang tema ay may sarili nitong git repo sa loob nito, na siyang iniiwan ng `omarchy theme install` kapag nagko-clone ito. Kaya ang temang isinulat mo ay nananatiling sa iyo, at ang isa na hinila mo mula sa internet ay nananatiling mga kulay lamang.
+Kung gumagawa ka ng temang maliwanag na mode, itakda ang `mode = "light"` sa itaas ng iyong `colors.toml`. Pagkatapos, awtomatiko itong ipapares sa light mode para sa lahat ng app. (Gumagana rin ang paglalagay ng walang lamang file na tinatawag na `light.mode` sa root ng iyong tema.)
 
-### Light mode
+### Mga screen sa boot at pag-login
 
-Kung gumagawa ka ng tema para sa light mode, itakda ang `mode = "light"` sa itaas ng `colors.toml` mo. Pagkatapos ay awtomatiko itong ipapares sa light mode para sa lahat ng app. (Ang lumang paraan ng paghulog ng walang laman na file na tinatawag na `light.mode` sa root ng tema mo ay gumagana pa rin.)
+Ang screen na humihingi ng password ng drive sa boot, at ang screen sa pag-login, ay gumuguhit ng logo ng Omarchy sa kulay na `accent` ng iyong tema sa `background` nito, na ang field ng password ay nasa `foreground` nito at `red` para sa maling password. Wala nang karagdagang kailangang isama para sa mga ito, at hindi ginagamit ang `unlock.png` o `preview-unlock.png` ng isang tema. Sa mga Apple Silicon Mac, pinananatili ng screen ng password ng drive ang default na hitsura ng Omarchy anuman ang tema.
 
-### Mga kulay ng icon
+### Pagbibigay-tema sa mga app na hindi sakop ng Omarchy
 
-Kung gusto mong itugma ang kulay ng mga icon ng file manager sa tema mo, magdagdag ng file na tinatawag na `icons.theme` na may pangalan ng hanay ng icon na gusto mong gamitin. Bilang default, ang mga opsyon ay: `Yaru Yaru-blue Yaru-dark Yaru-magenta Yaru-olive Yaru-prussiangreen Yaru-purple Yaru-red Yaru-sage Yaru-wartybrown Yaru-yellow`.
+Kung gumagamit ka ng app na wala sa listahan sa itaas, maaari mong turuan ang Omarchy na bigyang-tema ito mismo gamit ang isang template. Maglagay ng file sa `~/.config/omarchy/themed/` na ipinangalan sa config na nabubuo nito kasama ang extension na `.tpl`, at isulat ang config na may `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` hanggang `{{ color15 }}`, at ang iba pa ng palette bilang mga placeholder. Tuwing magpapalit ka ng tema, muling nabubuo ang file gamit ang mga kulay ng temang iyon.
 
-### Larawan para sa unlock
+May isang `alacritty.toml.tpl.sample` na may kumpletong mga komento sa folder na iyon na maaari mong kopyahin. Inililista nito ang bawat variable na maaari mong gamitin, kasama ang mga modifier na `_strip` at `_rgb` para sa mga app na gusto ang kanilang mga kulay nang walang `#` o bilang decimal na RGB. Mas inuuna ang iyong mga template kaysa sa sariling mga template ng Omarchy, kaya maaari mo rin itong gamitin para baguhin kung paano binibigyang-tema ang isang built-in na app.
 
-Ang mga temang may kasamang larawang `unlock.png` at `preview-unlock.png` ay ililista sa ilalim ng _Estilo > I-unlock_. Ang `unlock.png` mo ay mas mainam na maging isang transparent na png. At maaari mong gawin ang preview image gamit ang `omarchy plymouth preview`.
+### Pagbabahagi ng iyong tema
 
-### Pag-tema ng mga app na hindi sakop ng Omarchy
+Para ibahagi ang iyong tema, ilagay ito sa isang pampublikong git server, tulad ng GitHub. Pagkatapos, mai-install ito ng mga tao gamit ang _Appearance > Theme > Install_ sa menu ng Omarchy (`Super + Space`) gamit ang URL na iyon.
 
-Kung gumagamit ka ng app na wala sa listahang iyon, maaari mong turuan ang Omarchy na i-tema ito nang sarili mo gamit ang isang template. Maghulog ng file sa `~/.config/omarchy/themed/` na pinangalanan ayon sa config na binubuo nito kasama ang extension na `.tpl`, at isulat ang config gamit ang `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` hanggang `{{ color15 }}`, at ang natitirang palette bilang mga placeholder. Tuwing magpapalit ka ng tema, muling binubuo ang file gamit ang mga kulay ng temang iyon.
+Pangalanan ang repo na `omarchy-[themename]-theme`, at ang tema ay maayos na ipapakita bilang `[themename]` lang sa menu ng pagpili ng tema pagkatapos ng pag-install. Ang `[themename]` na iyon ay nagiging pangalan ng directory ng tema, kaya may mga panuntunan para dito:
 
-May isang ganap na nakakomentong `alacritty.toml.tpl.sample` sa folder na iyon na maaari mong kopyahin — inililista nito ang bawat variable na maaari mong gamitin, kasama ang mga modifier na `_strip` at `_rgb` para sa mga app na gusto ang kanilang mga kulay nang walang `#` o bilang decimal na RGB. Ang iyong mga template ay nangunguna kaysa sa mga template ng Omarchy mismo, kaya maaari mo rin itong gamitin para i-override kung paano tine-tema ang isang built-in na app.
+- Dapat itong magsimula sa isang titik, isang digit, o isang underscore.
+- Ang natitira ay maaaring maglaman ng mga titik, mga digit, `.`, `_`, `+`, at `-`.
+- Ang mga malaking titik ay ginagawang maliliit na titik para sa iyo.
+- Anumang iba pa, tulad ng isang espasyo, isang panipi, o isang karakter na hindi Ingles, ay tinatanggihan sa oras ng pag-install.
 
-### Pamamahagi ng tema mo
+Kaya maayos na nai-install ang `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, at `omarchy-c++-theme`.
 
-Kung gusto mong ipamahagi ang tema mo para magamit ito ng iba, kailangan mo itong ilagay sa isang pampublikong git server, tulad ng GitHub. Pagkatapos ay mai-install ito ng mga tao gamit ang _I-install > Estilo > Tema_ sa menu ng Omarchy gamit ang URL na iyon. Inirerekomenda na sundin mo ang kumbensyon ng pagbibigay-pangalan na `omarchy-[themename]-theme`, dahil ang tema ay lalabas nang tama bilang `[themename]` lamang sa menu ng pagpili ng tema pagkatapos ng pag-install.
+Maaari mong ipadagdag ang iyong tema sa [pahina ng mga karagdagang tema](https://omarchy.org/themes/) sa pamamagitan ng pagpapadala ng pull request sa [repo ng omarchy-site](https://github.com/omacom-io/omarchy-site).
 
-Ang natitirang `[themename]` na iyon ay nagiging pangalan ng direktoryo ng tema, kaya kailangan itong isa na ligtas na maipapasa-pasa ng Omarchy: dapat itong magsimula sa isang titik, isang digit, o isang underscore, at ang natitira ay maaaring maglaman ng mga titik, digit, `.`, `_`, `+`, at `-`. Ang mga malalaking titik ay ginagawang maliit para sa iyo, pero anumang iba pa — isang espasyo, isang quote, isang character na hindi Ingles — ay tinatanggihan sa oras ng pag-install imbes na gawing pangalan ng direktoryo. Kaya ang `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, at `omarchy-c++-theme` ay pawang mai-install nang maayos.
+### Ano ang maaaring laman ng isang naka-install na tema
 
-Tandaan na kapag na-install na ito mula sa isang repo, ang anumang `.lua`, config ng terminal o `vscode.json` na kasama nito ay aalisin, kaya huwag mong buuin ang tema sa paligid ng mga iyon.
+Dapat baguhin ng pag-install ng tema ng ibang tao kung ano ang hitsura ng iyong desktop, hindi kung ano ang pinapatakbo nito. Kaya magkaiba ang pagtrato ng Omarchy sa dalawang uri ng tema:
 
-Maaari mong ipadagdag ang tema mo sa [pahina ng mga dagdag na tema](https://omarchy.org/themes/) sa pamamagitan ng pagpapadala ng pull request sa [repo ng omarchy-site](https://github.com/omacom-io/omarchy-site).
+- **Isang temang ikaw mismo ang sumulat** sa `~/.config/omarchy/themes` ay maaaring maglaman ng anumang gusto mo. Makina mo ito at file mo ito, at inilalapat ng Omarchy ang lahat ng ito.
+- **Isang temang naka-install mula sa repo ng ibang tao** gamit ang `omarchy theme install` ay pinananatili ang lahat ng bagay na tungkol sa kulay, at nawawala ang iilang file na magpapatakbo ng code sa iyong makina.
+
+Ano ang tinatanggal mula sa isang naka-install na tema, at bakit:
+
+| File | Bakit ito tinatanggal |
+| --- | --- |
+| Anumang `.lua` na file | Ang `hyprland.lua` ng isang tema ay Lua na pinapatakbo ng iyong compositor sa pag-login |
+| Ang mga config ng terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Pinapangalanan ng isang config ng terminal ang programang sinisimulan ng iyong terminal |
+| `vscode.json` | Pinapangalanan nito ang isang extension ng VSCode na i-i-install |
+
+Lahat ng iba pa ay gumagana pa rin nang eksakto kung paano ito isinulat ng may-akda ng tema: ang `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, ang mga background at ang mga preview ay lahat pinananatili. Ang tinanggal lang ang muling nabubuo mula sa `colors.toml` sa iyong makina. Kaya kung nagbabahagi ka ng tema, huwag itong buuin sa paligid ng mga file na iyon.
+
+Nakikilala ng Omarchy ang pagkakaiba ng dalawang uri sa kung may sarili bang git repo sa loob nito ang tema, na siyang iniiwan ng `omarchy theme install` kapag nag-clone ito.

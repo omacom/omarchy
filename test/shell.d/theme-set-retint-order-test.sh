@@ -178,6 +178,7 @@ wait
 for command in omarchy-theme-set-browser omarchy-hook; do
   grep -qx "$command" "$log" || fail "OMARCHY_THEME_WAIT=1 returns only after $command" "$(cat "$log")"
 done
+! grep -qx 'omarchy-restart-opencode' "$log" || fail "a theme switch leaves running OpenCode sessions alone"
 grep -q 'Theme retint failed: omarchy-theme-set-vscode' "$test_tmp/stderr" || fail "a waited-for failure is named on stderr"
 ! grep -q '^notify: ' "$log" || fail "a waited-for failure is not also a notification"
 pass "OMARCHY_THEME_WAIT=1 waits for every retint and reports failures on stderr"
