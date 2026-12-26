@@ -418,10 +418,10 @@ local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserve
 local tall = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
 tall.monitor = shorter
 require("default.hypr.workspace-layouts")
-state().subscriptions["window.move_to_monitor"][1](tall)
+state().subscriptions["workspace.move_to_monitor"][1]({ id = 1 }, shorter)
 assert(tall.size.y <= 1152 - 26 - 30, "a tall floating window kept a size that does not fit the shorter monitor: " .. tostring(tall.size.y))
 assert(tall.at.y >= 26 + 30, "a floating window titlebar stayed above the shorter monitor: " .. tostring(tall.at.y))
-' TITLEBARS_INSTALLED=1; then
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
   fail "a floating window is fitted to a shorter monitor"
 fi
 pass "a floating window is fitted to a shorter monitor"

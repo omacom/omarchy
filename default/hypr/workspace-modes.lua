@@ -42,6 +42,7 @@ local watching = false
 -- Set up once per config load, on the first floating workspace.
 local floating_ready = false
 local set_up_floating
+local fit_floating_window
 local cascade = 0
 local open_rules = 0
 
@@ -395,6 +396,7 @@ local function watch()
   hl.on("window.move_to_workspace", function(window, workspace)
     hl.timer(function()
       arrange({ window }, workspace)
+      fit_floating_window(window)
     end, { type = "oneshot", timeout = 1 })
   end)
 
@@ -417,7 +419,7 @@ local function coord(value, key, index)
   return value[key] or value[index]
 end
 
-local function fit_floating_window(window)
+fit_floating_window = function(window)
   if not window or not window.floating or (window.fullscreen or 0) ~= 0 then
     return
   end
@@ -465,9 +467,21 @@ local function fit_floating_window(window)
   end
 end
 
-hl.on("window.move_to_monitor", function(window)
+-- Hyprland has no window.move_to_monitor event. A workspace landing on another
+-- monitor is the compositor signal that its floating windows may now be too
+-- tall for the destination.
+hl.on("workspace.move_to_monitor", function(workspace, monitor)
   hl.timer(function()
-    fit_floating_window(window)
+    local id = workspace and workspace.id
+    if not id then
+      return
+    end
+    for _, window in ipairs(hl.get_workspace_windows(tostring(id))) do
+      if monitor then
+        window.monitor = monitor
+      end
+      fit_floating_window(window)
+    end
   end, { type = "oneshot", timeout = 1 })
 end)
 
