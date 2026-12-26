@@ -7,8 +7,7 @@
 var listeners = []
 var leader = null
 var pendingCmds = []
-var currentCmd = null
-var running = false
+var currentKey = ""
 
 var state = {
   deviceConnected: false,
@@ -92,12 +91,12 @@ function register(panel) {
 function unregister(panel) {
   listeners = listeners.filter(function(p) { return p !== panel })
   if (leader === panel) {
-    var wasRunning = running
-    running = false
+    var interrupted = currentKey
+    currentKey = ""
     leader = listeners.length > 0 ? listeners[0] : null
-    if (wasRunning) restoreConfirmed()
+    if (interrupted) restoreConfirmed(interrupted)
     if (leader) {
-      if (wasRunning || (leader.pipewireHasMv7 && !state.deviceConnected)) {
+      if (interrupted || (leader.pipewireHasMv7 && !state.deviceConnected)) {
         enqueue(["status"], leader)
       } else if (pendingCmds.length > 0) {
         drainNext()
@@ -126,14 +125,13 @@ function hasPendingWrite(key) {
 }
 
 function execute(args) {
-  running = true
-  currentCmd = args
+  currentKey = cmdKey(args)
   leader.execCli(args)
 }
 
 function enqueue(args, runner) {
   if (!leader) leader = runner
-  if (running) {
+  if (currentKey) {
     var slot = cmdKey(args)
     pendingCmds = pendingCmds.filter(function(c) { return cmdKey(c) !== slot })
     pendingCmds.push(args)
@@ -143,12 +141,12 @@ function enqueue(args, runner) {
 }
 
 function drainNext() {
-  if (!leader || running || pendingCmds.length === 0) return
+  if (!leader || currentKey || pendingCmds.length === 0) return
   execute(pendingCmds.shift())
 }
 
 // Returns true when the microphone reported the value the current command set.
-function applySnapshot(raw) {
+function applySnapshot(raw, expected) {
   var trimmed = String(raw || "").trim()
   if (!trimmed) return false
   var data
@@ -159,36 +157,28 @@ function applySnapshot(raw) {
   }
   state.deviceConnected = Boolean(data.connected)
   state.deviceError = data.error ? String(data.error) : ""
-  if (!state.deviceConnected) {
-    broadcast()
-    return false
-  }
   var st = data.state
-  var hasState = Boolean(st && typeof st === "object")
-  if (hasState) {
-    // Merge every field that has no newer write waiting in the queue so full
-    // preset snapshots are never discarded when a follow-up set is queued.
-    for (var i = 0; i < FIELD_MAP.length; i++) {
-      var key = FIELD_MAP[i][0]
-      var prop = FIELD_MAP[i][1]
-      var kind = FIELD_MAP[i][2]
-      if (st[key] === null || st[key] === undefined) continue
-      confirmed[prop] = kind === "bool" ? Number(st[key]) !== 0 : Number(st[key])
-      if (hasPendingWrite(key)) continue
-      state[prop] = confirmed[prop]
-    }
+  if (!state.deviceConnected || !st || typeof st !== "object") return false
+
+  // Merge every field that has no newer write waiting in the queue so full
+  // preset snapshots are never discarded when a follow-up set is queued.
+  for (var i = 0; i < FIELD_MAP.length; i++) {
+    var key = FIELD_MAP[i][0]
+    var prop = FIELD_MAP[i][1]
+    var kind = FIELD_MAP[i][2]
+    if (st[key] === null || st[key] === undefined) continue
+    confirmed[prop] = kind === "bool" ? Number(st[key]) !== 0 : Number(st[key])
+    if (hasPendingWrite(key)) continue
+    state[prop] = confirmed[prop]
   }
-  broadcast()
-  var expected = cmdKey(currentCmd)
-  if (expected === "status") return hasState
+
   if (expected === "preset") expected = "mute"
-  return hasState && st[expected] !== null && st[expected] !== undefined
+  return expected === "status" || (st[expected] !== null && st[expected] !== undefined)
 }
 
-function restoreConfirmed() {
+function restoreConfirmed(key) {
   // A failed write may still have unmuted the mic. Show it live until it reports
   // otherwise: a mic wrongly shown as muted is the dangerous mistake.
-  var key = cmdKey(currentCmd)
   if (key === "mute" || key === "preset") confirmed.micMuted = false
   // A queued preset shows no values of its own, so only a queued write to the
   // same control keeps its optimistic value.
@@ -200,12 +190,14 @@ function restoreConfirmed() {
 }
 
 function finishExec(raw) {
-  var wasStatus = cmdKey(currentCmd) === "status"
-  running = false
-  if (!applySnapshot(raw)) {
-    restoreConfirmed()
+  var key = currentKey
+  currentKey = ""
+  if (applySnapshot(raw, key)) {
+    broadcast()
+  } else {
+    restoreConfirmed(key)
     // The write may still have reached the microphone, so read it back once.
-    if (state.deviceConnected && !wasStatus && !hasPendingWrite("status")) pendingCmds.push(["status"])
+    if (state.deviceConnected && key !== "status" && !hasPendingWrite("status")) pendingCmds.push(["status"])
   }
   drainNext()
 }
