@@ -49,6 +49,13 @@ for (const power of [1, 3]) {
   assert(inner.startsWith('M ') && !inner.includes('NaN') && inner !== geometry.surfacePath(100, 50, 10, power),
     `power ${power} fill can stop at a translucent border's inner edge`)
 }
+// 100x24 leaves no room for the chamfer correction. The last border covers everything.
+for (const [width, height, radius, power, inset] of [[100, 50, 10, 1, 2], [100, 50, 10, 3, 2], [100, 24, 11, 1, 3]]) {
+  const corner = geometry.surfacePath(width, height, radius, power, inset).split(' ').slice(1, 3).join(' ')
+  const hole = geometry.borderPaths(width, height, radius, { top: inset, right: inset, bottom: inset, left: inset }, power)[0].split('Z M ')[1]
+  assert(hole.includes(corner), `power ${power} fill meets the hole in a ${inset}px border on ${width}x${height}`)
+}
+assertEqual(geometry.surfacePath(20, 20, 4, 1, 10), '', 'a border that covers the surface leaves no fill')
 assertEqual(geometry.surfacePath(100, 50, 10), geometry.surfacePath(100, 50, 10, 2),
   'default power retains circular arc geometry')
 for (const [radius, power, expected] of [[10, 1, 5], [10, 2, 10], [6, 3, 9], [10, 4, 20]]) {
