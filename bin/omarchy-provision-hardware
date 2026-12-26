@@ -10,10 +10,10 @@
 # retires the image's build manifest, so from then on this machine is itself.
 # Steps run in order and each one that succeeds leaves the queue, so a failure
 # stops the run and the next run resumes at that step. Once the queue is empty
-# the initramfs is rebuilt if any step changed its configuration or asked for
-# the rebuild, and the service is disabled. With nothing deferred this does
-# nothing. A failed step, or a failure to make the pacman keyring the build
-# asked for, exits 75 (it stays queued for the next run); anything else that
+# the initramfs is rebuilt for this machine, or if any step changed its
+# configuration or asked for a rebuild, and the service is disabled. With
+# nothing deferred this does nothing. A failed step or pacman keyring setup
+# exits 75 (it stays queued for the next run); anything else that
 # stops the run, such as an untrusted manifest or queue, exits 1.
 
 set -euo pipefail
@@ -54,6 +54,8 @@ work_present || exit 0
 
 if omarchy_image_manifest_present; then
   omarchy_image_read_manifest || exit 1
+  # Keep the rebuild owed if the run stops after retiring the manifest.
+  : >"$omarchy_image_boot_rebuild"
   mv -f "$omarchy_image_manifest" "$omarchy_image_manifest.booted" || fail "could not retire $omarchy_image_manifest"
   live_platform=$(omarchy-hw-platform) || live_platform=unknown
   echo "First boot of an image built for $omarchy_image_platform, on $live_platform hardware"
@@ -142,15 +144,21 @@ while (( ${#remaining[@]} )); do
   omarchy_image_write_queue "${remaining[@]}" || fail "could not update $omarchy_image_queue"
 done
 
-if [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) != "$(<"$omarchy_image_initramfs_baseline")" ]]; then
+# Even if the request was lost, this image owes a rebuild until one lands.
+image_boot_owed() {
+  [[ -e $omarchy_image_manifest.booted && ! -e $omarchy_image_boot_image_rebuilt ]]
+}
+
+if image_boot_owed || [[ -e $omarchy_image_boot_rebuild || $(initramfs_inputs) != "$(<"$omarchy_image_initramfs_baseline")" ]]; then
   echo "Rebuilding the initramfs for the deferred hardware setup"
   if [[ $(omarchy-boot-backend) == none ]]; then
     mkinitcpio -P </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
   else
-    omarchy-boot-rebuild </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
+    omarchy-boot-rebuild --verify-limine </dev/null >>"$OMARCHY_INSTALL_LOG_FILE" 2>&1
   fi || fail "Initramfs rebuild failed (see $OMARCHY_INSTALL_LOG_FILE); the next run retries it"
   # The new image must be on disk before the queue that owes it is cleared.
   sync || fail "could not flush the rebuilt initramfs to disk"
+  : >"$omarchy_image_boot_image_rebuilt"
 fi
 rm -f "$omarchy_image_initramfs_baseline" "$omarchy_image_boot_rebuild"
 
