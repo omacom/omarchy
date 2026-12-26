@@ -1478,7 +1478,9 @@ for asks, tells in (("alert('Hello')", 'the page said: "Hello"'), ("confirm('Sta
     assert "Go on" in pilot._do(pilot._parse('press "OK"'))[0]
 pilot, _ = told("<button onclick=\"setTimeout(() => alert('Saved'), 900)\">Save</button><button onclick=\"document.title = 'on'\">Go on</button>")
 pilot._do(pilot._parse('press "Save"'))
-time.sleep(1)
+tab = browser.Tab(browser.Connection(start=False))
+assert until(tab.dialog), "no alert came"
+tab.conn.sock.close()
 assert pilot._do(pilot._parse('press "Go on"'))[0].startswith('the page said: "Saved"') and run("read")["title"] == "on"
 pilot, _ = told("<button onclick=\"document.title = confirm('Leave the list?') ? 'left' : 'stayed'\">Leave</button>")
 assert 'press "Cancel"' in pilot._do(pilot._parse('press "Leave"'))[0]
