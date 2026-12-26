@@ -82,8 +82,8 @@ function availableScales(scales, width, height) {
 // The obvious resolutions for a display, smallest first so the row reads like a
 // slider: its native one, then the smaller modes with the same shape down to
 // 1080p, so nothing comes out stretched. Odd legacy and tiled modes stay out,
-// and the list stops at a handful. The current resolution always shows, so the
-// panel can mark it.
+// and the list stops at a handful. Advertised UHD stays selectable beside
+// cinema 4K, and the current resolution always shows so the panel can mark it.
 var RESOLUTION_LIMIT = 5
 var RESOLUTION_MIN_HEIGHT = 1080
 
@@ -105,15 +105,17 @@ function resolutionOptions(availableModes, width, height) {
 
   var native = all[0]
   var aspect = native.w / native.h
+  // A display can advertise both cinema and UHD 4K. Keep UHD available after
+  // switching to the wider mode, whose aspect ratio would otherwise hide it.
+  var keepUhd = native.w === 4096 && native.h === 2160 && sizes["3840x2160"]
   var options = all.filter(function(size) {
     return size.h >= RESOLUTION_MIN_HEIGHT && Math.abs(size.w / size.h - aspect) < 0.01
-  }).slice(0, RESOLUTION_LIMIT).map(function(size) { return size.w + "x" + size.h })
+  }).slice(0, keepUhd ? RESOLUTION_LIMIT - 1 : RESOLUTION_LIMIT).map(function(size) { return size.w + "x" + size.h })
+  if (keepUhd) options.push("3840x2160")
 
   var current = Number(width) + "x" + Number(height)
-  if (sizes[current] && options.indexOf(current) < 0) {
-    options.push(current)
-    options.sort(function(a, b) { return sizes[b].w * sizes[b].h - sizes[a].w * sizes[a].h })
-  }
+  if (sizes[current] && options.indexOf(current) < 0) options.push(current)
+  options.sort(function(a, b) { return sizes[b].w * sizes[b].h - sizes[a].w * sizes[a].h })
   return options.reverse()
 }
 
@@ -126,6 +128,8 @@ function resolutionLabel(resolution) {
   if (h >= 4320) return "8K"
   if (w >= 6000) return "6K"
   if (w >= 5120 && h >= 2880) return "5K"
+  if (w >= 5120 && h >= 2160) return "5K2K"
+  if (w === 4096 && h === 2160) return "DCI 4K"
   if (w >= 3840 && h >= 2160) return "4K"
   return h + "p"
 }
@@ -308,19 +312,39 @@ function displayTitle(display, builtInLabel) {
   return String(display.make || "").trim() || name
 }
 
-// tr is an optional translate(key, english) from the QML side (I18n.t);
-// without it the English text stands, which is what the Node tests assert.
-function brightnessName(percent, tr) {
-  var t = typeof tr === "function" ? tr : function(key, english) { return english }
-  var p = Math.round(percent)
-  if (p >= 95) return t("monitor.level.sunBlast", "Sun blast")
-  if (p >= 80) return t("monitor.level.solarFlare", "Solar flare")
-  if (p >= 65) return t("monitor.level.goldenHour", "Golden hour")
-  if (p >= 45) return t("monitor.level.evenDay", "Even day")
-  if (p >= 30) return t("monitor.level.softGlow", "Soft glow")
-  if (p >= 20) return t("monitor.level.lampLight", "Lamp light")
-  if (p >= 10) return t("monitor.level.candlelit", "Candlelit")
-  return t("monitor.level.nightOwl", "Night owl")
+// What the display is: its mode, its refresh rate, and its pixel density, as in
+// "1920×1200 · 60 Hz · 161 ppi". The density comes from the physical size in mm
+// the display's EDID reports, and is left out when that size can't be trusted:
+// none at all (projectors, VMs, and EDIDs that only give an aspect ratio), a
+// size whose shape doesn't match the mode's (the two axes then disagree on the
+// density), or a TV's made-up figure (outside 50-600 ppi).
+// fmt is an optional formatNumber(value, decimals) from the QML side
+// (I18n.formatNumber); without it plain digits stand.
+function displaySpecs(display, fmt) {
+  var format = typeof fmt === "function" ? fmt : function(value) { return String(value) }
+  var parts = []
+  if (!display) return ""
+
+  var width = Number(display.width)
+  var height = Number(display.height)
+  if (width > 0 && height > 0) parts.push(format(width) + "×" + format(height))
+
+  var refresh = Math.round(Number(display.refreshRate))
+  if (refresh > 0) parts.push(format(refresh) + " Hz")
+
+  var ppi = pixelDensity(width, height, Number(display.physicalWidth), Number(display.physicalHeight))
+  if (ppi > 0) parts.push(format(ppi) + " ppi")
+
+  return parts.join(" · ")
+}
+
+function pixelDensity(width, height, physicalWidth, physicalHeight) {
+  if (!(width > 0 && height > 0 && physicalWidth > 0 && physicalHeight > 0)) return 0
+  var across = width / (physicalWidth / 25.4)
+  var down = height / (physicalHeight / 25.4)
+  if (Math.abs(across - down) / Math.max(across, down) > 0.1) return 0
+  var ppi = Math.round((across + down) / 2)
+  return ppi >= 50 && ppi <= 600 ? ppi : 0
 }
 
 function parseDisplays(raw) {
@@ -360,7 +384,7 @@ if (typeof module !== "undefined") {
     dropDisplay: dropDisplay,
     placeDisplay: placeDisplay,
     sameLayout: sameLayout,
-    brightnessName: brightnessName,
+    displaySpecs: displaySpecs,
     parseDisplays: parseDisplays
   }
 }

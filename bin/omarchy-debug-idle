@@ -3,7 +3,7 @@
 # omarchy:summary=Show idle, screensaver, and lock diagnostics
 # omarchy:group=debug
 # omarchy:args=[log-lines]
-# omarchy:examples=omarchy debug idle | omarchy-debug-idle 400
+# omarchy:examples=omarchy-debug-idle | omarchy-debug-idle 400
 
 lines=${1:-200}
 if [[ ! $lines =~ ^[0-9]+$ ]]; then
@@ -49,7 +49,7 @@ hyprctl clients -j 2>/dev/null \
 section "Screensaver detector"
 if hyprctl layers -j 2>/dev/null | jq -e '[.. | objects | select(.namespace? == "org.omarchy.screensaver")] | length > 0' >/dev/null; then
   echo "running-layer"
-elif pgrep -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver' >/dev/null; then
+elif pgrep -f '[/]usr/lib/omarchy-screensaver/omarchy-screensaver|^(/bin/bash|quickshell -p) [^ ]*/omarchy-screensaver-run' >/dev/null; then
   echo "running-process"
 elif omarchy-toggle-enabled screensaver-off; then
   echo "disabled"
