@@ -46,16 +46,20 @@ FIELDS_JS = r"""(() => {
 
 # Its characters are drawn as dots, so a screenshot shows none of them.
 MASK_JS = """(window.__omarchyCard || []).forEach(el => { el.__omarchySecret = true; el.style.setProperty("-webkit-text-security", "disc", "important") })"""
-CLEAR_JS = """(window.__omarchyCard || []).forEach(el => { if (el.tagName !== "SELECT") { el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })) } })"""
+# Only what was filled in is put back, as it was.
+CLEAR_JS = """(window.__omarchyCard || []).forEach(el => { if (el.__omarchyWas === undefined) return
+  if (el.tagName === "SELECT") el.selectedIndex = el.__omarchyWas; else el.value = el.__omarchyWas
+  delete el.__omarchyWas; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })) })"""
 # Typed in the same breath as the field is seen to have focus, so the page cannot move focus in between.
 TYPE_JS = """(() => { const el = window.__omarchyCard?.[%d]; if (!el?.isConnected) return false
+  el.__omarchyWas ??= el.value
   el.__omarchySecret = true; el.style.setProperty("-webkit-text-security", "disc", "important")
   el.focus(); el.select?.(); let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement
   return a === el && document.execCommand("insertText", false, %s) })()"""
 CHOOSE_JS = """(() => { const el = window.__omarchyCard?.[%d], wanted = %s
   const at = [...(el?.options || [])].findIndex(o => !o.disabled && wanted.some(w => o.value.trim() === w || o.text.trim() === w || o.text.trim().startsWith(w + " ")))
   if (at < 0) return false
-  el.selectedIndex = at; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); return true })()"""
+  el.__omarchyWas ??= el.selectedIndex; el.selectedIndex = at; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); return true })()"""
 HOLDS_JS = """(() => { const v = window.__omarchyCard?.[%d]?.value ?? ""; return %s.includes(%s) })()"""
 
 
@@ -116,7 +120,7 @@ class Place:
 
   def __init__(self, tab, session: str, frame: str, url: str):
     self.tab, self.session, self.frame, self.url = tab, session, frame, url
-    self.context = self.call("Page.createIsolatedWorld", {"frameId": frame, "worldName": "omarchy-card"})["executionContextId"]
+    self.context = self.call("Page.createIsolatedWorld", {"frameId": frame, "worldName": tab.world})["executionContextId"]
     self.fields = self.js(FIELDS_JS)
 
   @property
@@ -141,8 +145,10 @@ def _frames(tree: dict):
 
 def mask(tab) -> None:
   """Draw as dots what the page's card fields hold, also in one the page put in place of the field that was filled."""
-  for place in places(tab, filled=True):
-    place.js(MASK_JS)
+  found = places(tab, filled=True)
+  if any(f["kind"] in ("number", "code") for place in found for f in place.fields):  # a year alone is any form's
+    for place in found:
+      place.js(MASK_JS)
 
 
 def places(tab, filled: bool = False) -> list:
@@ -190,9 +196,9 @@ class Payment:
     top = tab.frame()
     for place in self.places:
       where = urlsplit(place.url)
-      if not place.host and place.frame != top:
-        raise ComputerError("The page takes the card in a frame that does not say whose it is, so it gets none: ask the person to pay there")
-      if place.host and where.scheme != "https" and where.hostname not in LOCAL:
+      if not place.host:
+        raise ComputerError(f'The page takes the card in a {"page" if place.frame == top else "frame"} that does not say whose it is, so it gets none: ask the person to pay there')
+      if where.scheme != "https" and where.hostname not in LOCAL:
         raise ComputerError("The page takes a card without https, so it gets none")
     if "number" not in kinds:
       raise ComputerError("The page asks for the security code of a card the site has on file: ask the person to fill it in")

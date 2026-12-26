@@ -1116,7 +1116,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
     body = {"/own": "<title>Shop</title>" + fields + tell + pay, "/frame": fields + tell,
             "/shop": f"<title>Shop</title><iframe src='http://localhost:{port}/frame'></iframe>" + pay,
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
-            "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + tell + pay,
+            "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1166,7 +1166,7 @@ with patch.object(card, "saved", return_value=CARD), answer():
   except ComputerError as error:
     assert "did not take the card's expiry" in str(error), error
 picky = browser.Tab(browser.Connection(start=False))
-assert not picky.js("[...document.querySelectorAll('input')].some(i => i.value)"), "a card was left on the page"
+assert picky.js("[...document.querySelectorAll('input')].map(i => i.value).join('')") == "Ann", "a card was left on the page, or what the person wrote was not"
 picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242>')")
 run("screenshot")
 assert picky.js("getComputedStyle(document.getElementById('again')).webkitTextSecurity") == "disc"

@@ -170,6 +170,8 @@ def _opened(conn: Connection, before: set, waited: bool = False) -> list:
 class Tab:
   """The current tab, through the helper's session for it and an isolated world of the agent's own."""
 
+  world = WORLD
+
   def __init__(self, conn: Connection, target: dict | None = None, navigating: bool = False):
     self.conn = conn
     choose = False
@@ -740,11 +742,16 @@ def _standing(tab: Tab) -> set:
   return {CLOCK.sub("", line) if COUNTDOWN.search(line) else line for line in tab.js("window.__omarchy.lines()")}
 
 
-def _same_order(before: tuple, now: tuple) -> bool:
+# What a checkout says of a card until it is filled in.
+ON_CARD = re.compile(r"\b(?:card|cvc|cvv|security code|expir\w*|required|enter|incomplete|invalid)\b", re.I)
+
+
+def _same_order(before: tuple, now: tuple, filled: bool = False) -> bool:
   """Whether an order still stands as the person approved it. A line that is new since, such as a chat's greeting, is no
   change to it, but one that is gone may be the product or the address."""
   told = lambda target: target and {k: v for k, v in target.items() if k not in ("text", "question")}
-  return told(before[0]) == told(now[0]) and before[1] == now[1] and before[2] <= now[2]
+  return told(before[0]) == told(now[0]) and before[1] == now[1] and not [
+    line for line in before[2] - now[2] if not (filled and ON_CARD.search(line))]
 
 
 # A site's check that nobody but a person is there. Saying so for them would be untrue.
@@ -808,8 +815,9 @@ def _buy(tab: Tab, n: int, confirmation, ready, about: str) -> dict:
     if ready is not None:
       ready()
     aim, what, label = _ready(tab, n)
-    if what["name"] != before["name"] or tab.js("window.__omarchy.order()") != order:
-      raise ComputerError("The page changed the action or its total, so nothing was pressed. List its controls again")
+    if not _same_order(approved, _committing(tab, n), filled=payment.pays):
+      raise ComputerError("The page changed the action, its total or the order, so nothing was pressed. List its controls again")
+    _pressable(tab, aim, label)
   except BaseException:
     payment.undo()
     raise
@@ -825,12 +833,7 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
       else:
         tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
     return what
-  if aim.get("hidden") or aim.get("offscreen"):
-    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
-  if aim.get("unpressable"):
-    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
-  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
-    raise ComputerError(PERSONAL, person=True)
+  _pressable(tab, aim, label)
   # No move first: a hidden window draws no frames, and a move waits for one.
   try:
     for kind in ("mousePressed", "mouseReleased"):
@@ -841,6 +844,15 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     if not _gone(tab):
       raise  # else the press closed the tab before its release, as a popup closing on mousedown does
   return what
+
+
+def _pressable(tab: Tab, aim: dict, label: str) -> None:
+  if aim.get("hidden") or aim.get("offscreen"):
+    raise ComputerError(f"{label} is not shown on the page, so it cannot be pressed")
+  if aim.get("unpressable"):
+    raise ComputerError(f"{label} does not take a press at its middle, which would land on what holds it instead")
+  if tab.js(f"window.__omarchy.checksPerson({aim['x']}, {aim['y']})"):
+    raise ComputerError(PERSONAL, person=True)
 
 
 # What is dropped there is thrown away.
