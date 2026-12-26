@@ -522,6 +522,19 @@ done
 jq -n '{dock: {visibility: "always"}, disabledPlugins: ["omarchy.dock"], bar: {position: "top"}}' >"$home/.config/omarchy/shell.json"
 minimize --return-stranded
 grep -qF 'workspace = "3"' "$TMPDIR/hyprctl.log" || fail "minimized windows return when the dock is disabled"
+mkdir -p "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
+echo '{"id":"me.dock","omarchy":{"clonedFrom":"omarchy.dock"}}' >"$home/.config/omarchy/plugins/me.dock/manifest.json"
+echo '{"id":"me.list","omarchy":{"clonedFrom":"omarchy.window-list"}}' >"$home/.config/omarchy/plugins/me.list/manifest.json"
+for config in '{"disabledPlugins":["omarchy.dock"],"plugins":[{"id":"me.dock"}]}' '{"dock":{"visibility":"off"},"bar":{"layout":{"left":[{"id":"me.list"}]}}}'; do
+  : >"$TMPDIR/hyprctl.log"
+  echo "$config" >"$home/.config/omarchy/shell.json"
+  minimize --return-stranded
+  [[ ! -s $TMPDIR/hyprctl.log ]] || fail "a clone of the dock or the window list keeps minimized windows" "$config"
+done
+rm -r "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
+rm "$home/.config/omarchy/shell.json"
+minimize --return-stranded
+[[ ! -s $TMPDIR/hyprctl.log ]] || fail "the default dock keeps minimized windows without a shell.json"
 cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
 pass "minimized windows nothing can bring back return to their workspaces"
 
