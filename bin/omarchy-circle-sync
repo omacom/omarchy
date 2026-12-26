@@ -175,7 +175,8 @@ share_identity() {
   '
 }
 
-# Print Syncthing's configuration for the machines in circle.json.
+# Print Syncthing's configuration for the machines in circle.json. Without their names,
+# since a new one would restart it.
 sync_config() {
   jq -r --arg me "$SYNC_ID" --arg id_pattern "$SYNC_ID_PATTERN" --arg folder "$SYNC_FOLDER" \
     --arg socket "$SYNC_SOCKET" --arg api_key "$(<"$SYNC_HOME/api.key")" --argjson port "$SYNC_PORT" '
@@ -185,7 +186,6 @@ sync_config() {
     (.self | listed) as $self_listed |
     ([.peers | to_entries[] | {
         id: (.value.shared.sync | strings | select(test($id_pattern) and . != $me)),
-        name: .key,
         listed: (.value | listed),
         # Syncthing tries them all, and checks the device ID of whoever answers.
         hosts: ([.value | .lan_host, .tailscale_ip, .ssh_host | strings | select(. != "")] | unique)
@@ -197,9 +197,9 @@ sync_config() {
             <param key=\"cleanoutDays\" val=\"30\"></param>
         </versioning>
     </folder>",
-    @html "    <device id=\"\($me)\" name=\"\(.self.name)\" compression=\"metadata\"></device>",
+    @html "    <device id=\"\($me)\" compression=\"metadata\"></device>",
     ($peers[] |
-      @html "    <device id=\"\(.id)\" name=\"\(.name)\" compression=\"metadata\">",
+      @html "    <device id=\"\(.id)\" compression=\"metadata\">",
       # Two machines that dial each other at the same moment both fail, again and
       # again. So only the one with the higher ID dials, and the other one listens,
       # or the other way around when only the higher one can be found by everyone.
@@ -271,7 +271,8 @@ cmd_reconcile() (
     rm -f -- "$applied" "$SYNC_HOME/config.xml" "$SYNC_HOME/asked"
     local disable_status=0
     # Not by its unit, which over SSH can seem to be missing when XDG_CONFIG_HOME differs.
-    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user disable --now "$SYNC_SERVICE" || disable_status=$?
+    # Nobody has to wait for it to stop, which can take it ten seconds.
+    [[ ! -e $SYNC_HOME/cert.pem ]] || systemctl --user disable --now --no-block "$SYNC_SERVICE" || disable_status=$?
     # Without free sudo the port stays open, with nothing listening on it.
     if [[ -e $SYNC_HOME/port-open || -e $SYNC_HOME/port-opening ]] && sudo_is_free; then
       mark_port_changing

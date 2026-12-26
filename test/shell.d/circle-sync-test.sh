@@ -235,21 +235,21 @@ pass "Sync is on as soon as there's another machine"
 shares nyc-a2 "$host_key" 5 "$peer_st_id" >/dev/null
 python3 -c 'import sys, xml.etree.ElementTree as t; t.parse(sys.argv[1])' "$st_cfg" || fail "config.xml is valid XML" "$(<"$st_cfg")"
 grep -q 'version="51"' "$st_cfg" || fail "config.xml uses Syncthing 2 version 51" "$(<"$st_cfg")"
-grep -q "<device id=\"$peer_st_id\" name=\"nyc-a2\"" "$st_cfg" || fail "config.xml includes the other machine" "$(<"$st_cfg")"
+grep -q "<device id=\"$peer_st_id\" compression=" "$st_cfg" || fail "config.xml includes the other machine" "$(<"$st_cfg")"
 grep -q "<address>tcp://100.121.105.104:22737</address>" "$st_cfg" || fail "config.xml has the other machine's address" "$(<"$st_cfg")"
 higher_id="ZZZZZZZ-3333333-4444444-5555555-6666666-7777777-AAAAAAA-BBBBBBB"
 shares nyc-a2 "$host_key" 6 "$higher_id" >/dev/null
-grep -A1 "<device id=\"$higher_id\" name=\"nyc-a2\"" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
+grep -A1 "<device id=\"$higher_id\" compression=" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
   fail "only one machine of a pair dials the other" "$(<"$st_cfg")"
 jq '.self |= del(.lan_host, .tailscale_ip)' "$cfg" >"$cfg.new"
 mv "$cfg.new" "$cfg"
 run_circle sync reconcile
-grep -A1 "<device id=\"$higher_id\" name=" "$st_cfg" | grep "<address>tcp://100.121.105.104:22737</address>" >/dev/null ||
+grep -A1 "<device id=\"$higher_id\" compression=" "$st_cfg" | grep "<address>tcp://100.121.105.104:22737</address>" >/dev/null ||
   fail "a machine the others have no address for dials them instead" "$(<"$st_cfg")"
 jq '.self.lan_host = "self.local" | .peers["nyc-a2"] |= (del(.tailscale_ip) | .lan_host = "192.168.1.50")' "$cfg" >"$cfg.new"
 mv "$cfg.new" "$cfg"
 shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
-grep -A1 "<device id=\"$peer_st_id\" name=" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
+grep -A1 "<device id=\"$peer_st_id\" compression=" "$st_cfg" | grep "<address>dynamic</address>" >/dev/null ||
   fail "a machine added by its IP address dials, since only this one knows it" "$(<"$st_cfg")"
 shares nyc-a2 "$host_key" 7 "$peer_st_id" >/dev/null
 for setting in globalAnnounceEnabled localAnnounceEnabled relaysEnabled natEnabled; do
@@ -258,8 +258,10 @@ done
 grep -q "<unixSocketPermissions>0600</unixSocketPermissions>" "$st_cfg" || fail "config.xml locks API to 0600 Unix socket"
 pass "Syncthing only talks to the Circle's machines"
 
+: >"$test_dir/systemctl.log"
 run_circle rename nyc-a2 tower >/dev/null
-grep -q "<device id=\"$peer_st_id\" name=\"tower\"" "$st_cfg" || fail "a renamed machine keeps syncing under its new name" "$(<"$st_cfg")"
+grep -q "<device id=\"$peer_st_id\"" "$st_cfg" && ! grep -q restart "$test_dir/systemctl.log" ||
+  fail "a new name doesn't restart Syncthing, which can take ten seconds" "$(<"$test_dir/systemctl.log")"
 run_circle rename tower nyc-a2 >/dev/null
 pass "renaming a machine keeps it syncing"
 
