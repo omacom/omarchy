@@ -1340,6 +1340,14 @@ from omarchy_computer import mail
 with patch.object(mail, "wait", return_value={"code": "482913", "from": "hi@notely.so", "subject": "Your code"}):
   told = run("confirm-email")
 assert run("read")["title"] == "Right" and "482913" not in str(told), told
+# A mailed link that did not open is still waited for, and can be tried again.
+with patch.object(mail, "wait", return_value={"link": "http://127.0.0.1:9/confirm", "from": "hi@notely.so", "subject": "Confirm"}), patch.object(mail, "used") as used:
+  try:
+    run("confirm-email")
+    raise AssertionError("a link that does not open confirms nothing")
+  except ComputerError as error:
+    assert "the link in the mail" in str(error) or "127.0.0.1:9" not in str(error), error
+  assert not used.called
 # Some call the one password of their sign-up the current one, which only their words tell from signing in.
 for button, title, takes in (("Sign up with Email", "Sign up free", True), ("Log in", "Sign up free", False), ("Sign up", "Welcome back", False)):
   html(f"<title>{title}</title><form><input type=password aria-label=Password autocomplete=current-password><button>{button}</button></form>")
@@ -1358,6 +1366,13 @@ with patch.object(mail, "account", return_value={"kind": "hey", "address": "ida@
     raise AssertionError("a made-up name was filled in")
   except ComputerError as error:
     assert "made up" in str(error), error
+  step('fill "First name" = "Ida"\n')
+  # Someone else's address in the goal is not the person's, but the person's own name is never made up.
+  pilot = webpilot.WebPilot(None, "Sign me up with ida@example.com")
+  assert "Ida Holm" in pilot._person()
+  pilot = webpilot.WebPilot(None, "Sign up bo@example.com")
+  assert not pilot._person()
+  pilot.begin()
   step('fill "First name" = "Ida"\n')
   step('fill "Workspace name" = "Bakery"')
 assert [c["value"] for c in run("controls")["controls"]] == ["Ida", "Bakery"]

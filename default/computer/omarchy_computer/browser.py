@@ -1141,8 +1141,8 @@ def _confirm_email(tab: Tab, timeout: float) -> dict:
     else:
       with contextlib.suppress(ComputerError, Interrupted):
         tab.js("window.__omarchy.settle(200, 2000)", timeout=5, acts=True)
-  mail.used(host)
-  return found
+    mail.used(host)
+  return {**found, "host": host}
 
 
 def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
@@ -1550,6 +1550,7 @@ def _run(verb: str, a, url: str | None):
         came = _run("open", a, found["link"])[0]
       except ComputerError as error:
         raise ComputerError(str(error).replace(found["link"], "the link in the mail")) from None
+      mail.used(found["host"])  # only now, so that one that did not open can be tried again
       return {**came, **({"url": mail.hushed(came["url"])} if "url" in came else {}), "confirmed": "link"}, a.json
     return {"confirmed": "code", "from": found["from"]}, a.json
   if verb in ("press", "type", "key", "drag"):
