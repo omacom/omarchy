@@ -1219,6 +1219,28 @@ func TestDisappearingLoginDoesNotPanic(t *testing.T) {
 	}
 
 	// Race in seat(): credentials vanish between hasLogin and takeLogin under lock.
+	// Hold the final lock in claudeLocks() and wait until seat() acquires the first
+	// lock (proving it passed hasLogin and is blocked in acquireLockDirs) before
+	// removing credentials and releasing the final lock.
+	waitLockAndDrop := func(firstLock, blockingLock, credPath string) <-chan bool {
+		done := make(chan bool, 1)
+		go func() {
+			deadline := time.Now().Add(5 * time.Second)
+			for !pathExists(firstLock) {
+				if time.Now().After(deadline) {
+					_ = os.Remove(blockingLock)
+					done <- false
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			_ = os.Remove(credPath)
+			_ = os.Remove(blockingLock)
+			done <- true
+		}()
+		return done
+	}
+
 	seedClaude(t, filepath.Join(home, ".claude"), "u-main", "main@example.com", "tok-main", "default_claude_max_20x")
 	pending, err := beginLogin("claude", "Work", 0)
 	if err != nil {
@@ -1230,19 +1252,19 @@ func TestDisappearingLoginDoesNotPanic(t *testing.T) {
 	}
 
 	workHome := filepath.Join(accountsRoot(), "claude", "work")
-	lockPath := filepath.Join(workHome, ".oauth_refresh.lock")
-	if err := os.Mkdir(lockPath, 0o755); err != nil {
+	firstLock := filepath.Join(primaryHome("claude"), ".oauth_refresh.lock")
+	accountLock := claudeAccountFile(primaryHome("claude")) + ".lock"
+	if err := os.Mkdir(accountLock, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		time.Sleep(150 * time.Millisecond)
-		_ = os.Remove(filepath.Join(workHome, ".credentials.json"))
-		_ = os.Remove(lockPath)
-	}()
+	seatDone := waitLockAndDrop(firstLock, accountLock, filepath.Join(workHome, ".credentials.json"))
 
 	reg := loadRegistry("claude")
 	work := findAccount(reg, "work")
 	holders, err := seat("claude", reg, work)
+	if !<-seatDone {
+		t.Fatal("seat() did not reach lock wait before timeout")
+	}
 	if err != nil {
 		t.Fatalf("expected seat to return nil when source login vanishes under lock, got %v", err)
 	}
@@ -1262,17 +1284,15 @@ func TestDisappearingLoginDoesNotPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedClaude(t, rePending, "u-main", "main@example.com", "tok-new", "default_claude_max_20x")
-	primLock := filepath.Join(primaryHome("claude"), ".oauth_refresh.lock")
-	if err := os.Mkdir(primLock, 0o755); err != nil {
+	if err := os.Mkdir(accountLock, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	go func() {
-		time.Sleep(150 * time.Millisecond)
-		_ = os.Remove(filepath.Join(rePending, ".credentials.json"))
-		_ = os.Remove(primLock)
-	}()
+	reloginDone := waitLockAndDrop(firstLock, accountLock, filepath.Join(rePending, ".credentials.json"))
 	if _, err := reloginAccount("claude", "main", rePending); err == nil {
 		t.Fatal("expected reloginAccount to fail when pending credentials vanish under lock")
+	}
+	if !<-reloginDone {
+		t.Fatal("reloginAccount() did not reach lock wait before timeout")
 	}
 	if oauth := claudeOAuth(primaryHome("claude")); oauth["accessToken"] != "tok-main" {
 		t.Fatalf("primary token was modified despite vanished relogin credentials: %v", oauth)
