@@ -196,16 +196,18 @@
     "label": "Posisyon"
   },
   "appearance.workspace-layout": {
-    "label": "Layout ng Workspace",
+    "label": "Layout ng Workspace"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Default na Layout ng Workspace"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Pag-tile"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Pag-scroll"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Lumulutang"
   },
   "trigger.toggle": {

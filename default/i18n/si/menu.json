@@ -196,16 +196,18 @@
     "label": "පිහිටුම"
   },
   "appearance.workspace-layout": {
-    "label": "වැඩබිම් සැකැස්ම",
+    "label": "වැඩබිම් සැකැස්ම"
+  },
+  "appearance.workspace-layout.default": {
     "title": "පෙරනිමි වැඩබිම් සැකැස්ම"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "ටයිල් කිරීම"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "අනුචලනය"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "පාවෙන"
   },
   "trigger.toggle": {

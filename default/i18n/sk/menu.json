@@ -196,16 +196,18 @@
     "label": "Poloha"
   },
   "appearance.workspace-layout": {
-    "label": "Rozloženie plôch",
+    "label": "Rozloženie plôch"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Predvolené rozloženie plôch"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Dlaždice"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Posúvanie"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Plávajúce"
   },
   "trigger.toggle": {

@@ -196,16 +196,18 @@
     "label": "ตำแหน่ง"
   },
   "appearance.workspace-layout": {
-    "label": "เค้าโครงพื้นที่งาน",
+    "label": "เค้าโครงพื้นที่งาน"
+  },
+  "appearance.workspace-layout.default": {
     "title": "เค้าโครงพื้นที่งานเริ่มต้น"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "เรียงหน้าต่าง"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "เลื่อน"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "ลอย"
   },
   "trigger.toggle": {

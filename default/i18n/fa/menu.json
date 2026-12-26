@@ -196,16 +196,18 @@
     "label": "موقعیت"
   },
   "appearance.workspace-layout": {
-    "label": "چیدمان فضای کاری",
+    "label": "چیدمان فضای کاری"
+  },
+  "appearance.workspace-layout.default": {
     "title": "چیدمان پیش‌فرض فضای کاری"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "کاشی‌کاری"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "پیمایش"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "شناور"
   },
   "trigger.toggle": {

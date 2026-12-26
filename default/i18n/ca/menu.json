@@ -196,16 +196,18 @@
     "label": "Posició"
   },
   "appearance.workspace-layout": {
-    "label": "Disposició dels espais",
+    "label": "Disposició dels espais"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Disposició per defecte dels espais"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Mosaic"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Desplaçament"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flotant"
   },
   "trigger.toggle": {

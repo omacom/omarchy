@@ -196,16 +196,18 @@
     "label": "Posição"
   },
   "appearance.workspace-layout": {
-    "label": "Layout da área de trabalho",
+    "label": "Layout da área de trabalho"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Layout padrão da área de trabalho"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Mosaico"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Rolagem"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flutuante"
   },
   "trigger.toggle": {

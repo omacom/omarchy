@@ -196,16 +196,18 @@
     "label": "Vị trí"
   },
   "appearance.workspace-layout": {
-    "label": "Bố cục không gian làm việc",
+    "label": "Bố cục không gian làm việc"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Bố cục không gian làm việc mặc định"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Xếp ô"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Cuộn"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Nổi"
   },
   "trigger.toggle": {

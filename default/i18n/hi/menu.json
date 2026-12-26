@@ -196,16 +196,18 @@
     "label": "स्थिति"
   },
   "appearance.workspace-layout": {
-    "label": "वर्कस्पेस लेआउट",
+    "label": "वर्कस्पेस लेआउट"
+  },
+  "appearance.workspace-layout.default": {
     "title": "डिफ़ॉल्ट वर्कस्पेस लेआउट"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "टाइलिंग"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "स्क्रॉलिंग"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "फ़्लोटिंग"
   },
   "trigger.toggle": {

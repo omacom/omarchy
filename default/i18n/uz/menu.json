@@ -196,16 +196,18 @@
     "label": "Joylashuv"
   },
   "appearance.workspace-layout": {
-    "label": "Ish maydoni tartibi",
+    "label": "Ish maydoni tartibi"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Standart ish maydoni tartibi"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Mozaika"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Siljitish"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Suzuvchi"
   },
   "trigger.toggle": {

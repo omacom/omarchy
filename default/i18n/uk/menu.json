@@ -196,16 +196,18 @@
     "label": "Положення"
   },
   "appearance.workspace-layout": {
-    "label": "Схема робочого простору",
+    "label": "Схема робочого простору"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Типова схема робочого простору"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Мозаїка"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Прокручування"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Плаваючі"
   },
   "trigger.toggle": {

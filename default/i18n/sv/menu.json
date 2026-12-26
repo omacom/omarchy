@@ -196,16 +196,18 @@
     "label": "Placering"
   },
   "appearance.workspace-layout": {
-    "label": "Arbetsytelayout",
+    "label": "Arbetsytelayout"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Standardlayout för arbetsyta"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Kakling"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Rullning"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flytande"
   },
   "trigger.toggle": {

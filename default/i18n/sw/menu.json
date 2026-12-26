@@ -196,16 +196,18 @@
     "label": "Nafasi"
   },
   "appearance.workspace-layout": {
-    "label": "Mpangilio wa nafasi ya kazi",
+    "label": "Mpangilio wa nafasi ya kazi"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Mpangilio chaguomsingi wa nafasi ya kazi"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Vigae"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Kusogeza"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Kuelea"
   },
   "trigger.toggle": {

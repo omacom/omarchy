@@ -196,16 +196,18 @@
     "label": "Suíomh"
   },
   "appearance.workspace-layout": {
-    "label": "Leagan amach oibre",
+    "label": "Leagan amach oibre"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Leagan amach réamhshocraithe"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Tíliú"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Scrollú"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Foluaineach"
   },
   "trigger.toggle": {

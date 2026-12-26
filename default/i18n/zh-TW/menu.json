@@ -196,16 +196,18 @@
     "label": "位置"
   },
   "appearance.workspace-layout": {
-    "label": "工作區配置",
+    "label": "工作區配置"
+  },
+  "appearance.workspace-layout.default": {
     "title": "預設工作區配置"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "平鋪"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "捲動"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "浮動"
   },
   "trigger.toggle": {

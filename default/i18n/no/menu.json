@@ -196,16 +196,18 @@
     "label": "Plassering"
   },
   "appearance.workspace-layout": {
-    "label": "Arbeidsområdeoppsett",
+    "label": "Arbeidsområdeoppsett"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Standard arbeidsområdeoppsett"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Flislegging"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Rulling"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Flytende"
   },
   "trigger.toggle": {

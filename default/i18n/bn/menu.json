@@ -196,16 +196,18 @@
     "label": "অবস্থান"
   },
   "appearance.workspace-layout": {
-    "label": "ওয়ার্কস্পেস লেআউট",
+    "label": "ওয়ার্কস্পেস লেআউট"
+  },
+  "appearance.workspace-layout.default": {
     "title": "ডিফল্ট ওয়ার্কস্পেস লেআউট"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "টাইলিং"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "স্ক্রলিং"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "ভাসমান"
   },
   "trigger.toggle": {

@@ -196,16 +196,18 @@
     "label": "جگہ"
   },
   "appearance.workspace-layout": {
-    "label": "ورک اسپیس لے آؤٹ",
+    "label": "ورک اسپیس لے آؤٹ"
+  },
+  "appearance.workspace-layout.default": {
     "title": "طے شدہ ورک اسپیس لے آؤٹ"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "ٹائلنگ"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "اسکرولنگ"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "تیرتا"
   },
   "trigger.toggle": {

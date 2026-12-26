@@ -196,16 +196,18 @@
     "label": "Položaj"
   },
   "appearance.workspace-layout": {
-    "label": "Raspored radnog prostora",
+    "label": "Raspored radnog prostora"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Zadani raspored radnog prostora"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Popločavanje"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Pomicanje"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Plutanje"
   },
   "trigger.toggle": {

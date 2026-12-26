@@ -196,16 +196,18 @@
     "label": "위치"
   },
   "appearance.workspace-layout": {
-    "label": "워크스페이스 레이아웃",
+    "label": "워크스페이스 레이아웃"
+  },
+  "appearance.workspace-layout.default": {
     "title": "기본 워크스페이스 레이아웃"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "타일링"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "스크롤"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "플로팅"
   },
   "trigger.toggle": {

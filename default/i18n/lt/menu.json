@@ -196,16 +196,18 @@
     "label": "Padėtis"
   },
   "appearance.workspace-layout": {
-    "label": "Darbo srities išdėstymas",
+    "label": "Darbo srities išdėstymas"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Numatytasis darbo srities išdėstymas"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Plytelės"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Slinkimas"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Plūduriuojantys"
   },
   "trigger.toggle": {

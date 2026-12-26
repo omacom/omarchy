@@ -196,16 +196,18 @@
     "label": "Posisi"
   },
   "appearance.workspace-layout": {
-    "label": "Tata Letak Ruang Kerja",
+    "label": "Tata Letak Ruang Kerja"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Tata Letak Ruang Kerja Bawaan"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Ubin"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Gulir"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Melayang"
   },
   "trigger.toggle": {

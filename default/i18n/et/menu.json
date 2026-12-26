@@ -196,16 +196,18 @@
     "label": "Asukoht"
   },
   "appearance.workspace-layout": {
-    "label": "Tööala paigutus",
+    "label": "Tööala paigutus"
+  },
+  "appearance.workspace-layout.default": {
     "title": "Vaikimisi tööala paigutus"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "Plaaditud"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "Kerimine"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "Ujuv"
   },
   "trigger.toggle": {

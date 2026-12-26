@@ -196,16 +196,18 @@
     "label": "位置"
   },
   "appearance.workspace-layout": {
-    "label": "ワークスペース配置",
+    "label": "ワークスペース配置"
+  },
+  "appearance.workspace-layout.default": {
     "title": "既定のワークスペース配置"
   },
-  "appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.default.dwindle": {
     "label": "タイル型"
   },
-  "appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.default.scrolling": {
     "label": "スクロール型"
   },
-  "appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.default.floating": {
     "label": "フロート型"
   },
   "trigger.toggle": {
