@@ -1876,7 +1876,7 @@ for typed, reads, same in (("1500", "1,500.00", True), ("DK5000400440116243", "D
   assert (browser._bare(typed) == browser._bare(reads)) == same, (typed, reads)
 
 # A hidden page draws while a command waits on it, or what slides in never gets there.
-html("""<button onclick="const f = () => { at -= 100; d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
+html("""<button onclick="const start = performance.now(); const f = () => { at = Math.max(0, 3000 - 6 * (performance.now() - start)); d.style.left = at + 'px'; if (at > 0) requestAnimationFrame(f) }; requestAnimationFrame(f)">Cart</button>
 <script>let at = 3000</script><div id=d style="position:fixed;top:60px;left:3000px"><button onclick="if (at === 0) document.title='Paid'">Checkout</button></div>""")
 run("press", "Cart")
 run("press", "Checkout")
