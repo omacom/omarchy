@@ -119,8 +119,11 @@ on)
     echo "Couldn't turn Tiny on, so not rebooting" >&2
     exit 1
   fi
-  if [[ -f $runtime_dir/omarchy-cloud-headless ]]; then
-    exec systemctl --user restart omarchy-cloud-headless.service
+  if is_cloud; then
+    if [[ -f $runtime_dir/omarchy-cloud-headless ]]; then
+      exec systemctl --user restart omarchy-cloud-headless.service
+    fi
+    exit 0
   fi
   exec omarchy-system reboot
   ;;
@@ -135,6 +138,7 @@ off)
       rm -f "$runtime"
       exec systemctl --user restart omarchy-cloud-headless.service
     fi
+    exit 0
   fi
   # Run in Tiny, it reboots into the desktop; from the desktop it only takes
   # back a Tiny that hasn't started yet.

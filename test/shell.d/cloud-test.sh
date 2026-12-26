@@ -307,4 +307,17 @@ SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/
   fail "omarchy-system-tiny on clears cloud-full and arms tiny on Cloud"
 grep -qx "systemctl --user restart omarchy-cloud-headless.service" "$session_log" ||
   fail "omarchy-system-tiny on restarts omarchy-cloud-headless.service live" "$(cat "$session_log")"
+
+# When headless is stopped on a Cloud VM (profile=cloud, no runtime marker), tiny on/off must never reboot the VM.
+stopped_run="$test_tmp/stopped-run"
+cloud_prof="$test_tmp/cloud-profile"
+mkdir -p "$stopped_run"
+printf 'cloud\n' >"$cloud_prof"
+: >"$session_log"
+SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$stopped_run" \
+  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" on
+SESSION_LOG="$session_log" HOME="$headless_home" XDG_STATE_HOME="$headless_home/.local/state" XDG_RUNTIME_DIR="$stopped_run" \
+  OMARCHY_CLOUD_PROFILE="$cloud_prof" PATH="$session_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-system-tiny" off
+! grep -q 'omarchy-system reboot' "$session_log" ||
+  fail "omarchy-system-tiny on/off must not reboot a Cloud VM when headless service is stopped" "$(cat "$session_log")"
 pass "Cloud Tiny/Full switching, notifications, lock, and logout restart work cleanly"
