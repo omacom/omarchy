@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Add, change and delete the people who use this computer, as root
-# omarchy:args=add NAME [--admin] | password NAME | delete NAME [--delete-home]
+# omarchy:args=add NAME [--admin] | password [NAME] | delete NAME [--delete-home]
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 
@@ -243,10 +243,11 @@ delete() {
 }
 
 case "${1:-} $#" in
+  "password 1") ;;
   "add 2" | "password 2" | "delete 2") ;;
   "add 3") [[ $3 == "--admin" ]] || fail "Unknown option: $3" ;;
   "delete 3") [[ $3 == "--delete-home" ]] || fail "Unknown option: $3" ;;
-  *) fail "Usage: omarchy-user-helper add NAME [--admin] | password NAME | delete NAME [--delete-home]" ;;
+  *) fail "Usage: omarchy-user-helper add NAME [--admin] | password [NAME] | delete NAME [--delete-home]" ;;
 esac
 (( EUID == 0 )) && [[ ${SUDO_UID:-0} != "0" ]] || fail "Run this through sudo."
 caller_uid=$SUDO_UID
@@ -258,6 +259,14 @@ mine=${input[-2]} new=${input[-1]}
 
 exec {lock}>/run/lock/omarchy-user.lock
 flock "$lock"
+own=false
+if [[ $* == "password" ]]; then
+  # Anyone may run this one, and it tells whether a password is someone's, so
+  # it is slow to guess with.
+  sleep 2
+  own=true
+  set -- password "$caller"
+fi
 grep -qx -- "$caller" < <(password_of "$mine") || fail "That isn't your password."
 disk=""
 # Until someone is added here, the disk's keys are none of ours.
@@ -265,6 +274,7 @@ if [[ $1 == "add" || -e $PEOPLE ]]; then
   disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
 fi
 if [[ -n $disk ]]; then
+  ! $own || fail "Your password opens the disk too, so an administrator changes it."
   cryptsetup isLuks --type luks2 "$disk" || fail "This disk's encryption (LUKS1) can't tell people apart."
   # A platform that checks the disk's key slots at boot allows only the owner's.
   # Exit 3 is a machine without a boot package, where nothing checks them.
