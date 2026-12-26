@@ -91,9 +91,12 @@ if [[ $exec_line =~ (^|[[:space:]])(\$TERMINAL|xdg-terminal-exec)[[:space:]].*-e
 fi
 
 if is_user_desktop_file; then
-  display_name="${entry_name:-$desktop_name}"
-  rm -f -- "$desktop_file"
-  update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+  if [[ $desktop_name == "factory-desktop" ]]; then
+    uninstall omarchy-remove-ai-factory
+  else
+    rm -f -- "$desktop_file"
+    update-desktop-database -- "${desktop_file%/*}" &>/dev/null || true
+  fi
   exit 0
 fi
 
