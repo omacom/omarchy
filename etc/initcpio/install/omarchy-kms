@@ -99,16 +99,29 @@ _omarchy_kms_modprobe_file_enables_xe() {
   return 1
 }
 
-_omarchy_kms_xe_configured() {
-  local etc_root=$1 file line dir name
+_omarchy_kms_modprobe_enables_xe() {
+  local dir file name
   local -A seen_modprobe_conf=()
-  local -a modprobe_dirs=()
-  shift
-  if (( $# )); then
-    modprobe_dirs=("$@")
-  else
-    modprobe_dirs=("$etc_root/modprobe.d")
-  fi
+
+  for dir in "$@"; do
+    [[ -d $dir ]] || continue
+    for file in "$dir"/*.conf; do
+      [[ -e $file && ! -d $file ]] || continue
+      name=${file##*/}
+      [[ -z ${seen_modprobe_conf[$name]:-} ]] || continue
+      seen_modprobe_conf[$name]=1
+      [[ -f $file && -r $file ]] || continue
+      if _omarchy_kms_modprobe_file_enables_xe "$file"; then
+        return 0
+      fi
+    done
+  done
+
+  return 1
+}
+
+_omarchy_kms_xe_configured() {
+  local etc_root=$1 config_root=$2 file line
 
   for file in "$etc_root/kernel/cmdline" "$etc_root"/cmdline.d/*.conf; do
     [[ -f $file && -r $file ]] || continue
@@ -129,26 +142,20 @@ _omarchy_kms_xe_configured() {
     done <"$file"
   done
 
-  for dir in "${modprobe_dirs[@]}"; do
-    [[ -d $dir ]] || continue
-    for file in "$dir"/*.conf; do
-      [[ -e $file && ! -d $file ]] || continue
-      name=${file##*/}
-      [[ -z ${seen_modprobe_conf[$name]:-} ]] || continue
-      seen_modprobe_conf[$name]=1
-      [[ -f $file && -r $file ]] || continue
-      if _omarchy_kms_modprobe_file_enables_xe "$file"; then
-        return 0
-      fi
-    done
-  done
+  if (( EUID != 0 )) && [[ -n ${OMARCHY_ETC_ROOT:-} && -z ${OMARCHY_KMS_ROOT:-} ]]; then
+    _omarchy_kms_modprobe_enables_xe "$etc_root/modprobe.d"
+    return
+  fi
 
-  return 1
+  # mkinitcpio's modconf copies only these two directories. A host-only mask
+  # must not hide an xe opt-in that will be active in the image.
+  _omarchy_kms_modprobe_enables_xe "$etc_root/modprobe.d" "$config_root/usr/lib/modprobe.d" ||
+    _omarchy_kms_modprobe_enables_xe "$etc_root/modprobe.d" "$config_root/run/modprobe.d" \
+      "$config_root/usr/local/lib/modprobe.d" "$config_root/usr/lib/modprobe.d" "$config_root/lib/modprobe.d"
 }
 
 build() {
   local major minor sys_root=/sys etc_root=/etc config_root='' exclude='nouveau|nova'
-  local -a modprobe_dirs=()
 
   if (( EUID != 0 )); then
     if [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
@@ -163,22 +170,10 @@ build() {
     fi
   fi
 
-  if (( EUID == 0 )) || [[ -n ${OMARCHY_KMS_ROOT:-} || -z ${OMARCHY_ETC_ROOT:-} ]]; then
-    modprobe_dirs=(
-      "$etc_root/modprobe.d"
-      "$config_root/run/modprobe.d"
-      "$config_root/usr/local/lib/modprobe.d"
-      "$config_root/usr/lib/modprobe.d"
-      "$config_root/lib/modprobe.d"
-    )
-  else
-    modprobe_dirs=("$etc_root/modprobe.d")
-  fi
-
   if [[ -n ${_autodetect_cache[*]+x} ]] &&
     _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
     ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe" &&
-    ! _omarchy_kms_xe_configured "$etc_root" "${modprobe_dirs[@]}"; then
+    ! _omarchy_kms_xe_configured "$etc_root" "$config_root"; then
     exclude='nouveau|nova|xe'
   fi
 

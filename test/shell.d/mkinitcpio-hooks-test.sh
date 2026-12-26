@@ -438,6 +438,12 @@ printf 'options xe \\\n  force_probe=9a60\n' >"$kms_root/usr/lib/modprobe.d/xe.c
 assert_omarchy_kms_filter "omarchy-kms keeps xe when /usr/lib/modprobe.d configures xe force_probe" \
   "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' autodetect "" "$kms_root"
 
+mkdir -p "$kms_root/run/modprobe.d"
+ln -s /dev/null "$kms_root/run/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when a runtime mask is absent from the initramfs" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' autodetect "" "$kms_root"
+rm -f "$kms_root/run/modprobe.d/xe.conf"
+
 mkdir -p "$kms_root/etc/modprobe.d"
 ln -s /dev/null "$kms_root/etc/modprobe.d/xe.conf"
 assert_omarchy_kms_filter "omarchy-kms excludes unbound xe when /etc/modprobe.d masks /usr/lib/modprobe.d with /dev/null" \
