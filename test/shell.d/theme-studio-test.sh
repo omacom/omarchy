@@ -71,6 +71,78 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 
 const [, , root, themes, candidates] = process.argv;
+// Exercise the shared deck with responses we can deliver after a selection changes.
+{
+  const nodes = {};
+  const document = {
+    getElementById(id) {
+      return nodes[id] ??= {
+        style: {}, classList: { add() {}, toggle() {} },
+        addEventListener(event, handler) { this[event] = handler; },
+      };
+    },
+  };
+  const requests = [];
+  const page = new Function('BOOT', 'studio', 'document', 'window', 'matchMedia', 'setInterval', 'setTimeout', 'fetch',
+    fs.readFileSync(path.join(root, 'default/studio/studio.js'), 'utf8') + `
+    return { chatOf, open(key) { activeItem = key; }, loadModelsForAgent, sendPrompt };`);
+  const deck = page({ token: 'test', agents: [{ id: 'a' }, { id: 'b' }] },
+    { kind: 'theme', update() {}, emptyChat: () => '' }, document, { addEventListener() {} },
+    () => ({}), () => {}, () => {}, (url, opts) => new Promise((resolve, reject) => {
+      requests.push({ body: JSON.parse(opts.body || 'null'), reject,
+        reply(data) { resolve({ ok: true, json: async () => data }); } });
+    }));
+
+  deck.open('tea');
+  deck.chatOf('tea').messages.push({ role: 'user', text: 'tea' });
+  deck.chatOf('tea').queue.push({ text: 'pending' });
+  deck.chatOf('sky').messages.push({ role: 'user', text: 'sky' });
+  const reset = nodes['btn-reset-chat'].click;
+  const offline = reset();
+  requests.shift().reject(new Error('offline'));
+  await offline;
+  assert.equal(deck.chatOf('tea').messages[0].text, 'tea');
+  assert.equal(deck.chatOf('tea').queue[0].text, 'pending');
+  assert.ok(nodes['toast-text'].textContent);
+
+  const retry = reset();
+  deck.open('sky');
+  requests.shift().reply({ ok: true });
+  await retry;
+  assert.equal(deck.chatOf('tea').messages.length, 0);
+  assert.equal(deck.chatOf('tea').queue.length, 0);
+  assert.equal(deck.chatOf('sky').messages[0].text, 'sky');
+
+  const models = id => ({ models: [{ id, label: id }] });
+  const first = deck.loadModelsForAgent('a');
+  const refresh = deck.loadModelsForAgent('a');
+  requests.pop().reply(models('new'));
+  await refresh;
+  requests.pop().reply(models('old'));
+  await first;
+  assert.equal(nodes['model-select'].value, 'new');
+  await deck.loadModelsForAgent('a');
+  assert.equal(nodes['model-select'].value, 'new');
+
+  nodes['agent-select'].change({ target: { value: 'b' } });
+  const loading = requests.shift();
+  const input = nodes['prompt-input'];
+  input.value = 'draft';
+  nodes['send-btn'].click();
+  deck.sendPrompt('quick prompt');
+  assert.equal(input.value, 'draft');
+  assert.equal(requests.length, 0);
+  assert.equal(deck.chatOf('sky').queue.length, 0);
+  loading.reply(models('b-only'));
+  await new Promise(resolve => setImmediate(resolve));
+  input.keydown({ key: 'Enter', isComposing: true, preventDefault: assert.fail });
+  assert.equal(input.value, 'draft');
+  assert.equal(requests.length, 0);
+  input.keydown({ key: 'Enter', preventDefault() {} });
+  const { body } = requests.shift();
+  assert.deepEqual([body.agent, body.model, body.prompt], ['b', 'b-only', 'draft']);
+}
+
 const theme = path.join(themes, 'tea-house');
 const server = spawn(process.execPath, [path.join(root, 'default/studio/theme-server.mjs'), '--ready-file', '/dev/stdout', '--no-idle-exit'], {
   stdio: ['ignore', 'pipe', 'inherit'],

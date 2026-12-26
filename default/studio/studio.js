@@ -30,7 +30,8 @@
   })();
 
   const modelsByAgent = new Map();
-  let selectedModel = '';
+  const modelRequests = new Map();
+  let selectedModel = ''; // null while loading, empty string for the agent's default
   let preferredModel = BOOT.initialModel
     ? { agent: BOOT.initialAgent || '', model: BOOT.initialModel }
     : null;
@@ -41,7 +42,9 @@
 
   function renderModelSelect(agent, entry, loading = false) {
     const sel = $('model-select');
+    $('send-btn').disabled = !agent || loading;
     if (loading) {
+      selectedModel = null;
       sel.innerHTML = `<option value="">Loading…</option>`;
       sel.disabled = true;
       return;
@@ -85,8 +88,11 @@
     }
     if (cached) renderModelSelect(agent, cached);
     else renderModelSelect(agent, null, true);
+    const request = api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
+    modelRequests.set(agent, request);
     try {
-      const data = await api('GET', `/api/models?agent=${encodeURIComponent(agent)}`);
+      const data = await request;
+      if (modelRequests.get(agent) !== request) return;
       const entry = { models: Array.isArray(data.models) ? data.models : [], defaultModel: data.defaultModel || '' };
       if (entry.models.length) {
         modelsByAgent.set(agent, entry);
@@ -104,7 +110,9 @@
       }
       if (selectedAgent === agent) renderModelSelect(agent, entry);
     } catch {
-      if (selectedAgent === agent) renderModelSelect(agent, null);
+      if (modelRequests.get(agent) === request && selectedAgent === agent) renderModelSelect(agent, null);
+    } finally {
+      if (modelRequests.get(agent) === request) modelRequests.delete(agent);
     }
   }
 
@@ -161,6 +169,7 @@
           if (data.agent) BOOT.agent = data.agent;
           if (changed || !AGENTS.length) {
             modelsByAgent.clear();
+            modelRequests.clear();
             populateAgentSelect();
             studio.update();
             renderChat();
@@ -499,7 +508,7 @@
   }
 
   async function sendPrompt(explicitText) {
-    if (!activeItem || !AGENTS.length) return;
+    if (!activeItem || !AGENTS.length || selectedModel === null) return;
     const input = $('prompt-input');
     const text = (explicitText ?? input.value).trim();
     if (!text) return;
@@ -552,7 +561,7 @@
     for (const chip of document.querySelectorAll('.idea-chip')) chip.disabled = !hasAgent;
 
     const sendBtn = $('send-btn');
-    sendBtn.disabled = !hasAgent;
+    sendBtn.disabled = !hasAgent || selectedModel === null;
     sendBtn.textContent = chat?.running ? 'Queue ↵' : (isNew ? 'Create ↵' : studio.sendLabel);
     renderQueue();
   }
@@ -565,6 +574,7 @@
     }
     if (ev.type === 'models:changed' && ev.agent) {
       modelsByAgent.delete(ev.agent);
+      modelRequests.delete(ev.agent);
       if (selectedAgent === ev.agent) loadModelsForAgent(ev.agent);
       return;
     }
@@ -711,9 +721,16 @@
   });
   $('btn-stop').addEventListener('click', stopAgent);
   $('btn-reset-chat').addEventListener('click', async () => {
-    if (!activeItem) return;
-    await api('POST', '/api/vibe/reset', target(activeItem)).catch(() => {});
-    chats.set(activeItem, { messages: [], queue: [], running: false, currentTurn: null });
+    const key = activeItem;
+    if (!key) return;
+    try {
+      await api('POST', '/api/vibe/reset', target(key));
+    } catch (err) {
+      showToast(`Could not reset chat: ${err.message}. Try again.`);
+      return;
+    }
+    chats.delete(key);
+    if (activeItem !== key) return;
     renderChat();
     renderQueue();
   });
@@ -766,6 +783,7 @@
     promptInput.style.height = Math.min(140, promptInput.scrollHeight) + 'px';
   });
   promptInput.addEventListener('keydown', e => {
+    if (e.isComposing) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       sendPrompt();
