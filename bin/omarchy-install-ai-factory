@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Install the Factory desktop app from its official installer
+
+set -euo pipefail
+
+if (( EUID == 0 )); then
+  echo "Run this command as your desktop user, without sudo." >&2
+  exit 1
+fi
+
+# Factory's own installer puts the app in ~/.local/share/factory-desktop with a
+# launcher in ~/.local/bin and a desktop entry. The app updates itself from then
+# on. Downloaded whole before it runs, so a dropped connection can never run
+# half a script.
+installer=$(mktemp)
+trap 'rm -f "$installer"' EXIT
+curl -fsSL --retry 3 https://downloads.factory.ai/factory-desktop/install.sh -o "$installer"
+sh "$installer"
+
+# Factory's installer writes Icon= as an absolute path, which bypasses the
+# active icon set. Install the bundled icon into hicolor for Original and
+# switch the desktop entry to the icon name so themed icon sets apply.
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+desktop_file="$data_home/applications/factory-desktop.desktop"
+icon_src="$data_home/factory-desktop/current/resources/icon.png"
+icon_dir="$data_home/icons/hicolor"
+if [[ -f $icon_src && -f $desktop_file ]]; then
+  install -Dm644 "$icon_src" "$icon_dir/512x512/apps/factory-desktop.png"
+  sed -i 's|^Icon=.*|Icon=factory-desktop|' "$desktop_file"
+  gtk-update-icon-cache "$icon_dir" &>/dev/null || true
+  update-desktop-database "$data_home/applications" &>/dev/null || true
+fi
+omarchy-theme-set-icons || true
+
+echo "Opening Factory..."
+setsid uwsm-app -- "$HOME/.local/bin/factory-desktop" >/dev/null 2>&1 &
+
+echo ""
+echo "Factory has been installed. It updates itself."

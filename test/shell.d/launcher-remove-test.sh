@@ -112,6 +112,33 @@ pass "launcher remove deletes user-owned desktop files"
 (( ${#lines[@]} == 3 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
 pass "launcher remove does not notify for user-owned desktop files"
 
+cat >"$tmp_dir/data/applications/factory-desktop.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=Factory
+Exec=/home/example/.local/bin/factory-desktop
+DESKTOP
+
+factory_output="$("$ROOT/bin/omarchy-remove-launcher-entry" factory-desktop.desktop Factory)"
+
+for _ in {1..50}; do
+  grep -q '^remove::Factory ' "$TEST_LOG" && break
+  sleep 0.1
+done
+
+mapfile -t lines <"$TEST_LOG"
+
+[[ $factory_output == "terminal" ]] || fail "launcher remove announces Factory uninstall in terminal" "$factory_output"
+pass "launcher remove announces Factory uninstall in terminal"
+
+[[ ${lines[3]:-} == "remove::Factory omarchy-remove-ai-factory" ]] || fail "launcher remove dispatches Factory uninstall helper" "${lines[3]:-}"
+pass "launcher remove dispatches Factory uninstall helper"
+
+[[ -f $tmp_dir/data/applications/factory-desktop.desktop ]] || fail "launcher remove leaves Factory desktop file for its uninstaller"
+pass "launcher remove leaves Factory desktop file for its uninstaller"
+
+(( ${#lines[@]} == 4 )) || fail "launcher remove logs only the expected Factory uninstall command" "$(printf '%s\n' "${lines[@]}")"
+pass "launcher remove logs only the expected Factory uninstall command"
+
 # Traversal or option-shaped desktop IDs must be rejected before resolving paths.
 cat >"$tmp_dir/data/escaped.desktop" <<'DESKTOP'
 [Desktop Entry]

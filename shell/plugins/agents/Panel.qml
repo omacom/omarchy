@@ -1240,6 +1240,7 @@ Panel {
     claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
     codex: { id: "chatgpt", name: "ChatGPT", installable: true },
     cursor: { id: "cursor" },
+    droid: { id: "factory-desktop" },
     grok: { id: "grok-bot" },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },

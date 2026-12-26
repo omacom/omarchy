@@ -1051,6 +1051,9 @@
   "install.ai.desktop.claude": {
     "label": "Claude"
   },
+  "install.ai.desktop.factory": {
+    "label": "Factory"
+  },
   "install.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
@@ -1378,6 +1381,9 @@
   },
   "remove.ai.desktop.claude": {
     "label": "Claude"
+  },
+  "remove.ai.desktop.factory": {
+    "label": "Factory"
   },
   "remove.dictation.hex": {
     "label": "Hex"
