@@ -110,7 +110,9 @@ BarWidget {
   }
 
   function focusWorkspace(id) {
-    if (root.blockOf(id) === root.block) {
+    // Global mode's tags are workspace ids themselves: the slot helper
+    // would resolve the slot inside this monitor's real block instead.
+    if (!root.globalWorkspaces && root.blockOf(id) === root.block) {
       root.dispatch("o.workspaces.focus(" + root.slotOf(id) + ", \"" + root.monitorName + "\")")
     } else {
       root.dispatch("hl.dsp.focus({ workspace = \"" + id + "\" })")
