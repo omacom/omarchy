@@ -353,6 +353,8 @@ func TestNegativeMaxSnapshotsAndLoaderDefaultParser(t *testing.T) {
 	top := filepath.Join(tmp, "top")
 	esp := filepath.Join(tmp, "esp")
 	os.MkdirAll(filepath.Join(store, "images/img1"), 0o755)
+	os.WriteFile(filepath.Join(store, "images/img1/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/img1/initramfs.img"), []byte("i"), 0o644)
 	os.WriteFile(filepath.Join(store, "images/img1/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
 	os.MkdirAll(filepath.Join(top, "@/.snapshots/1/snapshot"), 0o755)
 	os.MkdirAll(filepath.Join(top, "@/.snapshots/2/snapshot"), 0o755)
@@ -1757,5 +1759,420 @@ func TestRestoreCommitDefersWhenBootedRootNotBtrfsSubvolume(t *testing.T) {
 	}
 	if !IsRegularFile(journal) {
 		t.Fatal("restore journal must remain intact for the next boot")
+	}
+}
+
+func TestRootKernelsIgnoresUnownedEmptyPkgbase(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	root := filepath.Join(top, "@")
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.1-leftover"), 0o755)
+	os.MkdirAll(filepath.Join(root, "usr/lib/modules/7.2-owned"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "EFI/Linux"), 0o755)
+	os.MkdirAll(filepath.Join(esp, "loader"), 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.1-leftover/pkgbase"), []byte(""), 0o644)
+	os.WriteFile(filepath.Join(root, "usr/lib/modules/7.2-owned/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2-owned\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\n"), 0o644)
+	os.WriteFile(filepath.Join(esp, "EFI/Linux/omarchy-01234567-live.efi"), []byte("uki"), 0o644)
+	os.WriteFile(filepath.Join(esp, "loader/loader.conf"), []byte("default omarchy-01234567-live.efi\n"), 0o644)
+
+	var errBuf bytes.Buffer
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		TestMode:      true,
+		Stdout:        io.Discard,
+		Stderr:        &errBuf,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				if name == "pacman" {
+					target := args[len(args)-1]
+					if strings.Contains(target, "7.2-owned") {
+						return CmdResult{ExitCode: 0}
+					}
+					return CmdResult{ExitCode: 1}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+
+	kernels, incomplete, err := s.RootKernels(root)
+	if err != nil {
+		t.Fatalf("RootKernels failed: %v", err)
+	}
+	if incomplete {
+		t.Fatal("unowned leftover module tree with empty pkgbase must NOT set incomplete=true")
+	}
+	if len(kernels) != 1 || kernels[0].Pkgbase != "linux-omarchy" || kernels[0].Kver != "7.2-owned" {
+		t.Fatalf("unexpected kernels: %+v", kernels)
+	}
+	if errBuf.Len() != 0 {
+		t.Fatalf("unexpected stderr warning for unowned leftover pkgbase: %q", errBuf.String())
+	}
+	if err := s.CmdVerify(); err != nil {
+		t.Fatalf("CmdVerify failed despite healthy owned kernel: %v (stderr=%q)", err, errBuf.String())
+	}
+}
+
+func TestBrokenCurrentLinkPrunedAndIgnoredEvenWhenIncomplete(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(filepath.Join(store, "images/lts"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/nomanifest"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/6.6"), 0o755)
+	os.MkdirAll(esp, 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	// Empty pkgbase on 7.2 causes incomplete=true; 6.6 is healthy linux-lts.
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte(""), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/6.6/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+	os.WriteFile(filepath.Join(store, "images/lts/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/lts/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/lts/manifest"), []byte("PKGBASE=linux-lts\nKVER=6.6\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+	// Broken links: dangling target and image dir without manifest.
+	os.Symlink("../images/gone", filepath.Join(store, "current/linux-omarchy"))
+	os.Symlink("../images/nomanifest", filepath.Join(store, "current/linux-zen"))
+	os.Symlink("../images/lts", filepath.Join(store, "current/linux-lts"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\n"), 0o644)
+
+	var errBuf bytes.Buffer
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		UKIConfig:     filepath.Join(tmp, "uki.conf"),
+		HWIDs:         filepath.Join(tmp, "hwids"),
+		EFIVarsDir:    filepath.Join(tmp, "efivars"),
+		MaxSnapshots:  6,
+		EFIArch:       "x64",
+		TestMode:      true,
+		Stdout:        io.Discard,
+		Stderr:        &errBuf,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+
+	if got := s.currentImage("linux-omarchy"); got != "" {
+		t.Fatalf("dangling current/linux-omarchy must return empty image, got %q", got)
+	}
+	if got := s.currentImage("linux-zen"); got != "" {
+		t.Fatalf("manifest-less current/linux-zen must return empty image, got %q", got)
+	}
+	pref, err := s.PreferredKernel(s.LiveRoot())
+	if err != nil {
+		t.Fatalf("PreferredKernel failed: %v", err)
+	}
+	if pref != "linux-lts" {
+		t.Fatalf("PreferredKernel must ignore broken links and pick linux-lts, got %q", pref)
+	}
+
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("CmdSync failed with broken current/* links and incomplete=true: %v", err)
+	}
+	if IsSymlink(filepath.Join(store, "current/linux-omarchy")) {
+		t.Fatal("dangling current/linux-omarchy link should have been pruned even when incomplete=true")
+	}
+	if IsSymlink(filepath.Join(store, "current/linux-zen")) {
+		t.Fatal("manifest-less current/linux-zen link should have been pruned even when incomplete=true")
+	}
+	if s.currentImage("linux-lts") != "lts" {
+		t.Fatalf("healthy current/linux-lts was disturbed: got %q", s.currentImage("linux-lts"))
+	}
+	if !FileNonEmpty(filepath.Join(esp, "EFI/Linux/omarchy-01234567-lts.efi")) {
+		t.Fatal("healthy linux-lts UKI was not published")
+	}
+}
+
+func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
+	t.Run("commits when restored kernel modules exist even if pacman -Qo fails", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		commitRoot := filepath.Join(tmp, "commit-root")
+
+		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/restored"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/old"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/6.12.20"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/6.12.20/pkgbase"), []byte("linux-lts\n"), 0o644)
+
+		for _, img := range []struct{ name, kver string }{{"restored", "7.1"}, {"old", "7.2"}} {
+			d := filepath.Join(store, "images", img.name)
+			os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE=linux-omarchy\nKVER="+img.kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		os.Symlink("../images/old", filepath.Join(store, "current/linux-omarchy"))
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=8\nSTAGED_UUID=restored-uuid\nIMAGE=restored\nBACKUP=@backup-1\nPREVIOUS_IMAGE=old\n"), 0o644)
+
+		var outBuf bytes.Buffer
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    commitRoot,
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &outBuf,
+			Stderr:        io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "btrfs":
+						if slices.Contains(args, "show") {
+							return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+						}
+					case "pacman":
+						// Only 6.12.20 is reported owned in commitRoot; restored 7.1 fails pacman -Qo.
+						target := args[len(args)-1]
+						if strings.Contains(target, "6.12.20") {
+							return CmdResult{ExitCode: 0}
+						}
+						return CmdResult{ExitCode: 1}
+					case "ukify":
+						for _, a := range args {
+							if out, ok := strings.CutPrefix(a, "--output="); ok {
+								os.WriteFile(out, []byte("uki"), 0o644)
+							}
+						}
+					case "df":
+						return CmdResult{Stdout: "Avail\n1073741824\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+
+		if err := s.CmdRestoreCommit(); err != nil {
+			t.Fatalf("CmdRestoreCommit stalled on unowned restored kernel: %v", err)
+		}
+		if strings.TrimSpace(outBuf.String()) != "restored: 8" {
+			t.Fatalf("unexpected stdout: %q", outBuf.String())
+		}
+		if !IsRegularFile(filepath.Join(store, "restore/done-1")) {
+			t.Fatal("expected done-1 journal")
+		}
+		if s.currentImage("linux-omarchy") != "restored" {
+			t.Fatalf("expected current/linux-omarchy -> restored, got %q", s.currentImage("linux-omarchy"))
+		}
+	})
+
+	t.Run("prunes stale other current link whose kver dir is absent even when incomplete=true", func(t *testing.T) {
+		tmp := t.TempDir()
+		store := filepath.Join(tmp, "store")
+		top := filepath.Join(tmp, "top")
+		esp := filepath.Join(tmp, "esp")
+		commitRoot := filepath.Join(tmp, "commit-root")
+
+		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
+		os.MkdirAll(filepath.Join(store, "current"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/restored"), 0o755)
+		os.MkdirAll(filepath.Join(store, "images/lts-new"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/6.12.20"), 0o755)
+		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/9.9-empty"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/7.1"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/6.12.20"), 0o755)
+		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/9.9-empty"), 0o755)
+		os.MkdirAll(esp, 0o755)
+
+		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+		for _, r := range []string{filepath.Join(top, "@"), commitRoot} {
+			os.WriteFile(filepath.Join(r, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+			os.WriteFile(filepath.Join(r, "usr/lib/modules/6.12.20/pkgbase"), []byte("linux-lts\n"), 0o644)
+			os.WriteFile(filepath.Join(r, "usr/lib/modules/9.9-empty/pkgbase"), []byte(""), 0o644)
+		}
+
+		for _, img := range []struct{ name, pkgbase, kver string }{
+			{"restored", "linux-omarchy", "7.1"},
+			{"lts-new", "linux-lts", "6.12.30"},
+		} {
+			d := filepath.Join(store, "images", img.name)
+			os.WriteFile(filepath.Join(d, "vmlinuz"), []byte("k"), 0o644)
+			os.WriteFile(filepath.Join(d, "initramfs.img"), []byte("i"), 0o644)
+			os.WriteFile(filepath.Join(d, "manifest"), []byte("PKGBASE="+img.pkgbase+"\nKVER="+img.kver+"\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+		}
+		os.Symlink("../images/lts-new", filepath.Join(store, "current/linux-lts"))
+		os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-lts\n"), 0o644)
+		os.WriteFile(filepath.Join(store, "restore/journal"), []byte("TX=1\nSTATE=swapped\nSOURCE=8\nSTAGED_UUID=restored-uuid\nIMAGE=restored\nBACKUP=@backup-1\nPREVIOUS_IMAGE=lts-new\n"), 0o644)
+
+		var outBuf bytes.Buffer
+		s := &Syncer{
+			Store: store, ESP: esp, Boot: esp, Top: top,
+			MachineIDFile: filepath.Join(tmp, "machine-id"),
+			UKIConfig:     filepath.Join(tmp, "uki.conf"),
+			HWIDs:         filepath.Join(tmp, "hwids"),
+			EFIVarsDir:    filepath.Join(tmp, "efivars"),
+			SleepConfDir:  filepath.Join(tmp, "sleep.conf.d"),
+			CommitRoot:    commitRoot,
+			MaxSnapshots:  6,
+			EFIArch:       "x64",
+			TestMode:      true,
+			Stdout:        &outBuf,
+			Stderr:        io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					switch name {
+					case "btrfs":
+						if slices.Contains(args, "show") {
+							return CmdResult{Stdout: "\tUUID: restored-uuid\n"}
+						}
+					case "pacman":
+						return CmdResult{ExitCode: 0}
+					case "ukify":
+						for _, a := range args {
+							if out, ok := strings.CutPrefix(a, "--output="); ok {
+								os.WriteFile(out, []byte("uki"), 0o644)
+							}
+						}
+					case "df":
+						return CmdResult{Stdout: "Avail\n1073741824\n"}
+					}
+					return CmdResult{}
+				},
+			},
+		}
+
+		if err := s.CmdRestoreCommit(); err != nil {
+			t.Fatalf("CmdRestoreCommit failed: %v", err)
+		}
+		if IsSymlink(filepath.Join(store, "current/linux-lts")) {
+			t.Fatal("stale current/linux-lts (6.12.30) must be pruned when only 6.12.20 exists, even with incomplete=true")
+		}
+		if pref, err := s.stateGet("preferred"); err != nil || pref != "linux-omarchy" {
+			t.Fatalf("preferred should switch to restored linux-omarchy, got %q err=%v", pref, err)
+		}
+		if def := s.loaderDefaultFile(); def != "omarchy-01234567-restored.efi" {
+			t.Fatalf("loader default should be restored UKI, got %q", def)
+		}
+	})
+}
+
+func TestBootableSnapshotsSkipsImageMissingInitramfs(t *testing.T) {
+	tmp := t.TempDir()
+	store := filepath.Join(tmp, "store")
+	top := filepath.Join(tmp, "top")
+	esp := filepath.Join(tmp, "esp")
+	os.MkdirAll(filepath.Join(store, "images/live"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/bad-subvolid"), 0o755)
+	os.MkdirAll(filepath.Join(store, "images/missing-initrd"), 0o755)
+	os.MkdirAll(filepath.Join(store, "current"), 0o755)
+	os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.2"), 0o755)
+	os.MkdirAll(esp, 0o755)
+
+	os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
+	os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.2/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+
+	// Healthy image.
+	os.WriteFile(filepath.Join(store, "images/live/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/live/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+	// Invalid subvolid= image.
+	os.WriteFile(filepath.Join(store, "images/bad-subvolid/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/bad-subvolid/initramfs.img"), []byte("i"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/bad-subvolid/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvolid=256,subvol=@ rw\n"), 0o644)
+
+	// Broken image missing initramfs.img.
+	os.WriteFile(filepath.Join(store, "images/missing-initrd/vmlinuz"), []byte("k"), 0o644)
+	os.WriteFile(filepath.Join(store, "images/missing-initrd/manifest"), []byte("PKGBASE=linux-omarchy\nKVER=7.2\nCMDLINE=root=UUID=1 rootflags=subvol=@ rw\n"), 0o644)
+
+	os.Symlink("../images/live", filepath.Join(store, "current/linux-omarchy"))
+	os.WriteFile(filepath.Join(store, "state"), []byte("preferred=linux-omarchy\nsigning=off\n"), 0o644)
+
+	for _, snap := range []struct{ num, img string }{
+		{"3", "bad-subvolid"},
+		{"2", "missing-initrd"},
+		{"1", "live"},
+	} {
+		dir := filepath.Join(top, "@/.snapshots", snap.num)
+		os.MkdirAll(filepath.Join(dir, "snapshot"), 0o755)
+		os.WriteFile(filepath.Join(dir, "omarchy-boot-image"), []byte(snap.img+"\n"), 0o644)
+	}
+
+	s := &Syncer{
+		Store: store, ESP: esp, Boot: esp, Top: top,
+		MachineIDFile: filepath.Join(tmp, "machine-id"),
+		UKIConfig:     filepath.Join(tmp, "uki.conf"),
+		HWIDs:         filepath.Join(tmp, "hwids"),
+		EFIVarsDir:    filepath.Join(tmp, "efivars"),
+		MaxSnapshots:  1,
+		EFIArch:       "x64",
+		TestMode:      true,
+		Stdout:        io.Discard,
+		Stderr:        io.Discard,
+		Runner: &fakeRunner{
+			handler: func(_ []string, name string, args ...string) CmdResult {
+				switch name {
+				case "ukify":
+					for _, a := range args {
+						if out, ok := strings.CutPrefix(a, "--output="); ok {
+							os.WriteFile(out, []byte("uki"), 0o644)
+						}
+					}
+				case "df":
+					return CmdResult{Stdout: "Avail\n1073741824\n"}
+				}
+				return CmdResult{}
+			},
+		},
+	}
+
+	if err := s.CmdSync(); err != nil {
+		t.Fatalf("CmdSync failed on snapshot missing initramfs.img: %v", err)
+	}
+	entries, err := os.ReadFile(filepath.Join(store, "entries"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(entries)
+	if !strings.Contains(text, "snapshot-1\t") {
+		t.Fatalf("healthy snapshot-1 was crowded out by broken snapshot-2:\n%s", text)
+	}
+	if strings.Contains(text, "snapshot-2\t") || strings.Contains(text, "snapshot-3\t") {
+		t.Fatalf("unbootable snapshot-2 or snapshot-3 should not be published:\n%s", text)
 	}
 }

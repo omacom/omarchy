@@ -152,11 +152,12 @@ if grep -Eq '^(sudo|gum|reboot)' "$log_file"; then
 fi
 pass "dev link aborts before writing system config when Go core build fails without fallback"
 
-# omarchy-update-dev rebuilds Go cores after fast-forwarding a dev checkout.
+# omarchy-update-dev rebuilds Go cores on every update when go is available (even no-op pulls).
 printf '#!/bin/bash\necho "$*"\n' >"$stub_bin/omarchy-i18n"
 chmod +x "$stub_bin/omarchy-i18n"
 git_remote="$test_tmp/remote.git"
 git_work="$test_tmp/work-checkout"
+git_pusher="$test_tmp/pusher-checkout"
 git init --bare -q "$git_remote"
 git clone -q "$git_remote" "$git_work" 2>/dev/null
 mkdir -p "$git_work/bin" "$git_work/cmd/omarchy-boot"
@@ -166,27 +167,76 @@ git -C "$git_work" config user.name Test
 git -C "$git_work" add -A
 git -C "$git_work" commit -q -m init
 git -C "$git_work" push -q -u origin HEAD
+git clone -q "$git_remote" "$git_pusher" 2>/dev/null
+git -C "$git_pusher" config user.email test@example.com
+git -C "$git_pusher" config user.name Test
 
-printf '#!/bin/bash\n[[ $1 == "build" && $PWD == */cmd/omarchy-boot ]] && touch "${@: -2:1}"\n' >"$stub_bin/go"
+push_remote_commit() {
+  local msg="$1"
+  printf '%s\n' "$msg" >>"$git_pusher/cmd/omarchy-boot/go.mod"
+  git -C "$git_pusher" add -A
+  git -C "$git_pusher" commit -q -m "$msg"
+  git -C "$git_pusher" push -q origin HEAD
+}
+
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-boot ]]; then printf "#!/bin/bash\\necho built-v1\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
 chmod +x "$stub_bin/go"
 OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
-[[ -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev rebuilds Go cores after fast-forward"
-pass "omarchy-update-dev rebuilds Go cores after fast-forward"
+[[ -x $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev builds Go cores"
+pass "omarchy-update-dev builds Go cores"
 
+# Even on a no-op pull (HEAD unchanged), rebuild when go is available (e.g. after manual git pull).
+printf '#!/bin/bash\nif [[ $1 == "build" && $PWD == */cmd/omarchy-boot ]]; then printf "#!/bin/bash\\necho built-v2\\n" >"${@: -2:1}"; chmod +x "${@: -2:1}"; fi\n' >"$stub_bin/go"
+chmod +x "$stub_bin/go"
+OMARCHY_PATH="$git_work" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+[[ $("$git_work/bin/omarchy-boot-core") == "built-v2" ]] ||
+  fail "omarchy-update-dev rebuilds Go cores on a no-op pull when go is available" "$("$git_work/bin/omarchy-boot-core")"
+pass "omarchy-update-dev rebuilds Go cores on a no-op pull when go is available"
+
+# If build fails on a no-op pull and an executable checkout core exists, keep it and succeed.
 printf '#!/bin/bash\nexit 1\n' >"$stub_bin/go"
-OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
-[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure"
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-keep.err"
+[[ -x $git_work/bin/omarchy-boot-core && $("$git_work/bin/omarchy-boot-core") == "built-v2" ]] ||
+  fail "omarchy-update-dev keeps existing executable core when HEAD did not change"
+pass "omarchy-update-dev keeps existing executable core when HEAD did not change"
+
+# If HEAD changed and build fails with a packaged fallback on secure_path, drop stale core and warn.
+push_remote_commit "advance-for-fallback"
+OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-fallback.err"
+[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core on rebuild failure after HEAD change"
 grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-boot-core" "$test_tmp/update-fallback.err" >/dev/null ||
   fail "omarchy-update-dev warns on fallback" "$(cat "$test_tmp/update-fallback.err")"
 pass "omarchy-update-dev drops stale Go core and falls back when packaged core exists"
 
-touch "$git_work/bin/omarchy-boot-core"
-OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err" ||
-  fail "omarchy-update-dev continues when rebuild fails without a packaged core so package updates can supply one" "$(cat "$test_tmp/update-nofallback.err")"
-[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core when continuing without fallback"
-grep -F "Warning: couldn't build omarchy-boot-core" "$test_tmp/update-nofallback.err" >/dev/null ||
-  fail "omarchy-update-dev warns when continuing without a packaged core" "$(cat "$test_tmp/update-nofallback.err")"
-pass "omarchy-update-dev drops stale Go core, warns, and continues when no packaged core exists yet"
+# Off-secure_path OMARCHY_SYSTEM_BIN_DIR fallback is rejected when HEAD changes.
+printf '#!/bin/bash\nexit 0\n' >"$git_work/bin/omarchy-boot-core"
+chmod +x "$git_work/bin/omarchy-boot-core"
+push_remote_commit "advance-for-offpath"
+if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-with-core" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-offpath.err"; then
+  fail "omarchy-update-dev rejects a packaged core outside sudo secure_path"
+fi
+[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core when rejecting off-secure_path fallback"
+pass "omarchy-update-dev rejects a packaged Go core outside sudo's secure_path"
+
+# If HEAD changed (or no checkout core exists) and build fails without packaged fallback, abort with guidance.
+printf '#!/bin/bash\nexit 0\n' >"$git_work/bin/omarchy-boot-core"
+chmod +x "$git_work/bin/omarchy-boot-core"
+push_remote_commit "advance-for-nofallback"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"; then
+  fail "omarchy-update-dev must exit non-zero when HEAD changed, rebuild failed, and no packaged fallback exists"
+fi
+[[ ! -e $git_work/bin/omarchy-boot-core ]] || fail "omarchy-update-dev drops stale Go core when aborting without fallback"
+grep -F "Error: couldn't build omarchy-boot-core" "$test_tmp/update-nofallback.err" >/dev/null ||
+  fail "omarchy-update-dev explains missing Go core fallback" "$(cat "$test_tmp/update-nofallback.err")"
+grep -F "omarchy dev unlink" "$test_tmp/update-nofallback.err" >/dev/null ||
+  fail "omarchy-update-dev suggests installing go or running omarchy dev unlink" "$(cat "$test_tmp/update-nofallback.err")"
+pass "omarchy-update-dev drops stale Go core and aborts when no packaged core exists"
+
+# Even on a no-op pull, missing checkout core + failed build + no packaged fallback must exit non-zero.
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-missing-core.err"; then
+  fail "omarchy-update-dev must exit non-zero when no checkout core or packaged fallback exists"
+fi
+pass "omarchy-update-dev aborts on no-op pull when neither checkout nor packaged core exists"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')

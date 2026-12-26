@@ -204,8 +204,8 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 			want:  "0001,0003",
 		},
 		{
-			name:  "Windows plus inactive Limine plus Linux Boot Manager",
-			table: "BootOrder: 0001,0002,0004,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n",
+			name:  "Windows plus inactive Limine plus systemd-boot Linux Boot Manager",
+			table: "BootOrder: 0001,0002,0004,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\systemd\\systemd-bootx64.efi)\nBoot0003* Omarchy Boot\n",
 			want:  "0001,0002,0004,0003",
 		},
 	}
@@ -219,6 +219,16 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 	goodTable := "BootOrder: 0001,0002,0003\nBoot0001* Windows Boot Manager\nBoot0002* Limine\nBoot0003* Omarchy Boot\n"
 	if got, err := FilterBootOrder(goodTable, "0001,0002,0003", "0003", true); err != nil || got != "0001,0002,0003" {
 		t.Fatalf("expected active Limine alongside Windows to pass: got %q err=%v", got, err)
+	}
+
+	// Active Limine labeled "Linux Boot Manager" (not pointing to \EFI\systemd\) is accepted as fallback.
+	limineLabeledTable := "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n"
+	if got, err := FilterBootOrder(limineLabeledTable, "0001,0004,0003", "0003", true); err != nil || got != "0001,0004,0003" {
+		t.Fatalf("expected Limine labeled Linux Boot Manager to be accepted as fallback: got %q err=%v", got, err)
+	}
+	plainLinuxBootMgrTable := "BootOrder: 0004,0003\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n"
+	if got, err := FilterBootOrder(plainLinuxBootMgrTable, "0004,0003", "0003", true); err != nil || got != "0004,0003" {
+		t.Fatalf("expected plain Linux Boot Manager fallback to be accepted: got %q err=%v", got, err)
 	}
 
 	// RegisterTrial refuses to arm BootNext when only Windows Boot Manager survives.

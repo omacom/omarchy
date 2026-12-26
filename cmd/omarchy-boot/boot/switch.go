@@ -240,7 +240,6 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 		"/efi/microsoft/",
 		"bootmgfw.efi",
 		"systemd-boot",
-		"linux boot manager",
 		"omarchy boot",
 		`\efi\systemd\`,
 		"/efi/systemd/",

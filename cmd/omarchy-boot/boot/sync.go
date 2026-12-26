@@ -300,12 +300,45 @@ func (s *Syncer) imageSignedVmlinuz(image string) string {
 	return filepath.Join(dir, "vmlinuz")
 }
 
-func (s *Syncer) currentImage(pkgbase string) string {
-	link := filepath.Join(s.Store, "current", pkgbase)
-	if target, err := os.Readlink(link); err == nil {
-		return filepath.Base(target)
+func (s *Syncer) hasValidManifest(image string) bool {
+	if image == "" || image == "." || image == ".." {
+		return false
 	}
-	return ""
+	dir := s.imageDir(image)
+	if !IsDir(dir) {
+		return false
+	}
+	f, err := os.Open(filepath.Join(dir, "manifest"))
+	if err != nil {
+		return false
+	}
+	st, err := f.Stat()
+	_ = f.Close()
+	return err == nil && st.Mode().IsRegular()
+}
+
+func (s *Syncer) currentImage(pkgbase string) string {
+	if pkgbase == "" {
+		return ""
+	}
+	link := filepath.Join(s.Store, "current", pkgbase)
+	target, err := os.Readlink(link)
+	if err != nil {
+		return ""
+	}
+	img := filepath.Base(target)
+	if !s.hasValidManifest(img) {
+		return ""
+	}
+	linkSt, err := os.Stat(link)
+	if err != nil || !linkSt.IsDir() {
+		return ""
+	}
+	dirSt, err := os.Stat(s.imageDir(img))
+	if err != nil || !dirSt.IsDir() || !os.SameFile(linkSt, dirSt) {
+		return ""
+	}
+	return img
 }
 
 func (s *Syncer) previousImage(pkgbase string) string {
@@ -400,7 +433,7 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
 	}
 
 	var all, owned []KernelInfo
-	emptyPkgbase := 0
+	emptyAll, emptyOwned := 0, 0
 	for _, entry := range entries {
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
@@ -417,32 +450,41 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
 		if !st.Mode().IsRegular() {
 			continue
 		}
+		pacArgs := []string{"--root", root}
+		if trimmed != "" {
+			pacArgs = append(pacArgs, "--dbpath", trimmed+"/var/lib/pacman")
+		}
+		pacArgs = append(pacArgs, "-Qo", "--", filepath.Join(dir, "modules.builtin"))
+		isOwned := s.Runner.Run("pacman", pacArgs...).ExitCode == 0
+
 		raw, err := os.ReadFile(pkgbaseFile)
 		if err != nil {
 			return nil, false, err
 		}
 		pkgbase := strings.TrimSpace(string(raw))
 		if pkgbase == "" {
-			s.warn("skipping empty pkgbase in %s", pkgbaseFile)
-			emptyPkgbase++
+			emptyAll++
+			if isOwned {
+				s.warn("skipping empty pkgbase in %s", pkgbaseFile)
+				emptyOwned++
+			}
 			continue
 		}
 		kver := entry.Name()
 		info := KernelInfo{Pkgbase: pkgbase, Kver: kver}
 		all = append(all, info)
-
-		pacArgs := []string{"--root", root}
-		if trimmed != "" {
-			pacArgs = append(pacArgs, "--dbpath", trimmed+"/var/lib/pacman")
-		}
-		pacArgs = append(pacArgs, "-Qo", "--", filepath.Join(dir, "modules.builtin"))
-		if s.Runner.Run("pacman", pacArgs...).ExitCode == 0 {
+		if isOwned {
 			owned = append(owned, info)
 		}
 	}
 	chosen := owned
-	if len(chosen) == 0 {
+	emptyPkgbase := emptyOwned
+	if len(chosen) == 0 && emptyOwned == 0 {
 		chosen = all
+		emptyPkgbase = emptyAll
+		if emptyPkgbase > 0 {
+			s.warn("skipping %d empty pkgbase file(s) in %s", emptyPkgbase, modulesDir)
+		}
 	}
 	if len(chosen) == 0 && emptyPkgbase > 0 {
 		return nil, true, fmt.Errorf("no valid kernels found in %s (skipped %d empty pkgbase file(s))", modulesDir, emptyPkgbase)
@@ -461,7 +503,7 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if preferred != "" && IsSymlink(filepath.Join(s.Store, "current", preferred)) {
+	if preferred != "" && s.currentImage(preferred) != "" {
 		return preferred, nil
 	}
 	currentDirExists := IsDir(filepath.Join(s.Store, "current"))
@@ -471,14 +513,14 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	}
 	var candidates []string
 	for _, k := range kernels {
-		if IsSymlink(filepath.Join(s.Store, "current", k.Pkgbase)) || !currentDirExists {
+		if s.currentImage(k.Pkgbase) != "" || !currentDirExists {
 			candidates = append(candidates, k.Pkgbase)
 		}
 	}
 	if incomplete && currentDirExists {
 		if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
 			for _, e := range entries {
-				if IsSymlink(filepath.Join(s.Store, "current", e.Name())) && !slices.Contains(candidates, e.Name()) {
+				if s.currentImage(e.Name()) != "" && !slices.Contains(candidates, e.Name()) {
 					candidates = append(candidates, e.Name())
 				}
 			}
@@ -496,6 +538,26 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 }
 
 func (s *Syncer) pruneCurrent(root string) error {
+	entries, err := os.ReadDir(filepath.Join(s.Store, "current"))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	var validLinks []string
+	for _, e := range entries {
+		link := filepath.Join(s.Store, "current", e.Name())
+		if !IsSymlink(link) {
+			continue
+		}
+		if s.currentImage(e.Name()) == "" {
+			_ = os.Remove(link)
+			s.warn("removing broken current/%s link", e.Name())
+			continue
+		}
+		validLinks = append(validLinks, e.Name())
+	}
 	kernels, incomplete, err := s.RootKernels(root)
 	if err != nil {
 		return err
@@ -511,21 +573,10 @@ func (s *Syncer) pruneCurrent(root string) error {
 	for _, k := range kernels {
 		installed[k.Pkgbase] = true
 	}
-	entries, err := os.ReadDir(filepath.Join(s.Store, "current"))
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	for _, e := range entries {
-		link := filepath.Join(s.Store, "current", e.Name())
-		if !IsSymlink(link) {
-			continue
-		}
-		if !installed[e.Name()] {
-			_ = os.Remove(link)
-			s.log("%s is no longer installed; its live entry goes", e.Name())
+	for _, name := range validLinks {
+		if !installed[name] {
+			_ = os.Remove(filepath.Join(s.Store, "current", name))
+			s.log("%s is no longer installed; its live entry goes", name)
 		}
 	}
 	return nil
@@ -787,6 +838,13 @@ func (s *Syncer) snapshotCmdline(num int) (img, snapCmd string, ok bool, err err
 	if img == "" || !IsDir(s.imageDir(img)) {
 		return "", "", false, nil
 	}
+	imgDir := s.imageDir(img)
+	if !FileNonEmpty(filepath.Join(imgDir, "vmlinuz")) ||
+		!FileNonEmpty(filepath.Join(imgDir, "initramfs.img")) ||
+		!s.hasValidManifest(img) {
+		s.warn("skipping snapshot %d: image %s is missing vmlinuz, initramfs.img, or manifest", num, img)
+		return "", "", false, nil
+	}
 	imgCmd, err := s.imageGet(img, "CMDLINE")
 	if err != nil {
 		return "", "", false, err
@@ -1000,7 +1058,10 @@ func (s *Syncer) CmdSync() error {
 				if img == "" {
 					continue
 				}
-				kver, _ := s.imageGet(img, "KVER")
+				kver, err := s.imageGet(img, "KVER")
+				if err != nil {
+					continue
+				}
 				liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
 				seen[e.Name()] = true
 			}
@@ -2218,14 +2279,6 @@ func (s *Syncer) CmdRestoreCommit() error {
 		return err
 	}
 
-	kernels, incomplete, err := s.RootKernels(s.CommitRoot)
-	if err != nil {
-		return fmt.Errorf("could not discover installed kernels in %s: %w", s.CommitRoot, err)
-	}
-	if len(kernels) == 0 {
-		return fmt.Errorf("no installed kernels found in %s; refusing to update current boot images", s.CommitRoot)
-	}
-
 	pkgbase, err := s.imageGet(image, "PKGBASE")
 	if err != nil {
 		return err
@@ -2234,13 +2287,18 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err != nil {
 		return err
 	}
+	if pkgbase == "" || restoredKver == "" || !IsDir(filepath.Join(s.CommitRoot, "usr/lib/modules", restoredKver)) {
+		return fmt.Errorf("restored kernel %s %s not found in %s; refusing to update current boot images", pkgbase, restoredKver, s.CommitRoot)
+	}
+
+	kernels, incomplete, err := s.RootKernels(s.CommitRoot)
+	if err != nil {
+		return fmt.Errorf("could not discover installed kernels in %s: %w", s.CommitRoot, err)
+	}
 
 	installedSet := make(map[string]bool, len(kernels))
 	for _, k := range kernels {
 		installedSet[k.Pkgbase+" "+k.Kver] = true
-	}
-	if !installedSet[pkgbase+" "+restoredKver] {
-		return fmt.Errorf("restored kernel %s %s not found in %s; refusing to update current boot images", pkgbase, restoredKver, s.CommitRoot)
 	}
 	if err := AtomicSymlink("../images/"+image, filepath.Join(s.Store, "current", pkgbase)); err != nil {
 		return err
@@ -2249,31 +2307,36 @@ func (s *Syncer) CmdRestoreCommit() error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if !incomplete {
-		for _, e := range entries {
-			if e.Name() == pkgbase {
-				continue
-			}
-			link := filepath.Join(s.Store, "current", e.Name())
-			target, err := os.Readlink(link)
-			if err != nil {
-				continue
-			}
-			imgName := filepath.Base(target)
-			imgKver, err := s.imageGet(imgName, "KVER")
-			if err != nil {
-				return err
-			}
-			if !installedSet[e.Name()+" "+imgKver] {
-				_ = os.Remove(link)
-			}
+	for _, e := range entries {
+		if e.Name() == pkgbase {
+			continue
+		}
+		link := filepath.Join(s.Store, "current", e.Name())
+		if !IsSymlink(link) {
+			continue
+		}
+		imgName := s.currentImage(e.Name())
+		if imgName == "" {
+			_ = os.Remove(link)
+			continue
+		}
+		imgKver, err := s.imageGet(imgName, "KVER")
+		if err != nil {
+			return err
+		}
+		if imgKver == "" || !IsDir(filepath.Join(s.CommitRoot, "usr/lib/modules", imgKver)) {
+			_ = os.Remove(link)
+			continue
+		}
+		if !incomplete && len(kernels) > 0 && !installedSet[e.Name()+" "+imgKver] {
+			_ = os.Remove(link)
 		}
 	}
 	pref, err := s.stateGet("preferred")
 	if err != nil {
 		return err
 	}
-	if !IsSymlink(filepath.Join(s.Store, "current", pref)) {
+	if s.currentImage(pref) == "" {
 		if err := s.stateSet("preferred", pkgbase); err != nil {
 			return err
 		}
