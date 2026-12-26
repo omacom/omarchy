@@ -578,6 +578,8 @@ if stripped[:2] == ["connection", "show"]:
             print("wpa-psk")
             raise SystemExit(0)
         if field == "802-11-wireless.band":
+            if os.environ.get("TEST_BAND_READ_ERROR"):
+                raise SystemExit(7)
             if uid == "55555555-5555-5555-5555-555555555555":
                 print("bg")
             else:
@@ -932,6 +934,16 @@ PY
 printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
+if out=$(TEST_IW_SSID=Quattro TEST_BAND_READ_ERROR=1 band_cli 2>/dev/null); then
+  fail "a failed band lookup must not report automatic selection" "$out"
+fi
+[[ -z $out ]] || fail "a failed query emitted partial band data" "$out"
+if TEST_IW_SSID=Quattro TEST_BAND_READ_ERROR=1 wifi_cli band --json 2>/dev/null; then
+  fail "Wi-Fi CLI hid the band read error"
+fi
+out=$(TEST_DUAL_WIFI=1 TEST_BAND_READ_ERROR=1 wifi_cli status wlan1 --json)
+jq -e 'has("band_selected") and .band_selected == null and .band == "2.4"' <<<"$out" >/dev/null ||
+  fail "a failed saved-band lookup leaves the current band visible" "$out"
 TEST_IW_SSID=Quattro band_cli 5
 grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"

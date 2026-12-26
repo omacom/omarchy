@@ -320,8 +320,7 @@ def read_band_info_for(iface: str, ssid: str, freq_mhz: int | None, con_uuid: st
         sel_proc = run_cmd(
             ["nmcli", "-e", "no", "-g", "802-11-wireless.band", "connection", "show", "uuid", con_uuid]
         )
-        if sel_proc.returncode == 0:
-            selected = band_from_nm(sel_proc.stdout)
+        selected = band_from_nm(sel_proc.stdout) if sel_proc.returncode == 0 else None
 
     bands: set[str] = set()
     if current:
@@ -346,10 +345,8 @@ def omarchy_bin(name: str) -> str:
 
 
 def read_band_info() -> dict:
-    proc = run_cmd([omarchy_bin("omarchy-network-band")])
+    proc = run_cmd([omarchy_bin("omarchy-network-band")], check=True)
     info = {"current": "", "selected": "auto", "available": []}
-    if proc.returncode != 0:
-        return info
     for line in proc.stdout.splitlines():
         if "\t" not in line:
             continue
