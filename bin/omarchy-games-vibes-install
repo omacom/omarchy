@@ -38,8 +38,30 @@ GAME_PATH="$HOME/Games/vibes/$GAME_NAME"
 # game made here, or one from somewhere else, is never written over. The
 # quotes keep the URL from being read as a pattern.
 refuse_another_game() {
-  if [[ -e $GAME_PATH && $(git -C "$GAME_PATH" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
+  [[ -e $GAME_PATH || -L $GAME_PATH ]] || return 0
+  if [[ -L $GAME_PATH || ! -d $GAME_PATH/.git || $(git -C "$GAME_PATH" config --get remote.origin.url 2>/dev/null) != "$REPO_URL" ]]; then
     echo "Error: ~/Games/vibes/$GAME_NAME is already a game of yours. Rename or remove it first."
+    exit 1
+  fi
+
+  # Linked worktrees keep their indexes and refs inside this clone.
+  if [[ -d $GAME_PATH/.git/worktrees ]]; then
+    echo "Error: ~/Games/vibes/$GAME_NAME has linked worktrees. Remove them before reinstalling." >&2
+    exit 1
+  fi
+
+  # Replacing a clone also discards ignored files, stashes and local commits.
+  # The installer strips symlinks. In porcelain v2, .D with mode 120000
+  # in both HEAD and the index is just an unstaged deletion of a link.
+  local changes unpushed stashes
+  if ! changes=$(
+    set -o pipefail
+    git -C "$GAME_PATH" status --ignored --porcelain=v2 --untracked-files=all |
+      sed '/^1 \.D N\.\.\. 120000 120000 000000 /d'
+  ) || [[ -n $changes ]] ||
+    ! unpushed=$(git -C "$GAME_PATH" rev-list -1 HEAD --branches --not --remotes) || [[ -n $unpushed ]] ||
+    ! stashes=$(git -C "$GAME_PATH" stash list) || [[ -n $stashes ]]; then
+    echo "Error: ~/Games/vibes/$GAME_NAME has local changes. Keep them somewhere else before reinstalling." >&2
     exit 1
   fi
 }
@@ -71,8 +93,8 @@ fi
 
 # Asked again, for a game made or copied there while this one downloaded.
 refuse_another_game
-rm -rf "$GAME_PATH"
-mv "$FRESH/game" "$GAME_PATH"
+rm -rf "$GAME_PATH" || exit 1
+mv -T "$FRESH/game" "$GAME_PATH" || exit 1
 # The game is in place: let the next install go ahead while this one is played.
 exec 9>&-
 

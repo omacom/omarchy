@@ -2,14 +2,98 @@
 
 # omarchy:summary=Update the Game Vibes games installed from git repositories
 
+fetch_tip() {
+  git -C "$game" fetch -- "$remote" "$ref" || return 1
+  tip=$(git -C "$game" rev-parse --verify FETCH_HEAD) || return 1
+  fork=$(git -C "$game" merge-base --fork-point '@{upstream}' HEAD) || fork=
+}
+
+# Pull can overwrite ignored saves. Compare complete paths and both kinds
+# of file/directory collision, keeping filenames NUL-delimited throughout.
+check_saves() (
+  set -o pipefail
+  {
+    git -C "$game" ls-files --others --ignored --exclude-standard -z || exit 1
+    printf '\0'
+    git -C "$game" ls-tree -r --name-only -z "$tip" || exit 1
+
+    # Rebase can write a save path in one local commit and delete it in the next.
+    rebase=$(git -C "$game" config --type=bool-or-str --get "branch.$branch.rebase" ||
+      git -C "$game" config --type=bool-or-str --get pull.rebase || echo false)
+    if [[ $rebase != "false" ]] && ! git -C "$game" merge-base --is-ancestor "$tip" HEAD; then
+      git -C "$game" log -z --format= --name-only --no-renames --diff-filter=AMT "$tip..HEAD" ${fork:+"^$fork"} --
+    fi
+  } | LC_ALL=C awk -v RS='\0' '
+    !length { incoming = 1; next }
+    !incoming {
+      sub(/\/$/, "")
+      saves[$0] = 1
+      while (sub(/\/[^/]+$/, "")) dirs[$0] = 1
+      next
+    }
+    $0 in dirs { exit 1 }
+    {
+      do { if ($0 in saves) exit 1 } while (sub(/\/[^/]+$/, ""))
+    }
+  '
+)
+
+# Pull only the commit checked for collisions. After an upstream rewrite,
+# rebase also needs the old fork point in the source branch's reflog.
+pull_game() (
+  if [[ -z $tip ]]; then
+    git -C "$game" pull
+  elif [[ -n $fork ]] && ! git -C "$game" merge-base --is-ancestor "$fork" "$tip"; then
+    pin="refs/heads/omarchy-vibes-$BASHPID-$RANDOM"
+    git -C "$game" update-ref --create-reflog "$pin" "$fork" "" || exit 1
+    trap 'git -C "$game" update-ref -d "$pin" "$fork"' EXIT
+    git -C "$game" update-ref "$pin" "$tip" "$fork" || exit 1
+    trap 'git -C "$game" update-ref -d "$pin" "$tip"' EXIT
+    git -C "$game" pull . "$pin"
+  else
+    git -C "$game" pull . "$tip"
+  fi
+)
+
 # Only the games that came from a clone. A symlinked game is someone's working
 # copy, and a game made here has no repository to pull from.
 status=0
 
 for game in ~/Games/vibes/*; do
   [[ ! -L $game && -d $game/.git ]] || continue
+  branch=$(git -C "$game" symbolic-ref --quiet --short HEAD) || continue
+  ref=$(git -C "$game" config --get "branch.$branch.merge") || continue
+  remote=$(git -C "$game" config --get "branch.$branch.remote") || remote=origin
   echo "Updating: $(basename "$game")"
-  git -C "$game" pull || status=1
+  # Fetch ahead of the pull only when there are ignored files to protect.
+  tip=
+  if ! ignored=$(git -C "$game" ls-files --others --ignored --exclude-standard --directory); then
+    status=1
+    continue
+  fi
+  if [[ -n $ignored ]]; then
+    if ! fetch_tip || ! check_saves; then
+      echo "Error: Cannot safely update $game. Check the upstream and ignored files." >&2
+      status=1
+      continue
+    fi
+  fi
+  if ! pull_game; then
+    # The installer strips tracked links. Rebase refuses those unstaged
+    # deletions even for a fast-forward. Retry only when they are the
+    # entire tracked diff, leaving local edits and conflicts alone.
+    if changes=$(git -C "$game" status --porcelain=v2 --untracked-files=no) &&
+      [[ -n $changes ]] && ! grep -qv '^1 \.D N\.\.\. 120000 120000 000000 ' <<<"$changes"; then
+      echo "Retrying without rebase for stripped links..."
+      if [[ -z $tip ]] && ! fetch_tip; then
+        status=1
+      elif ! git -C "$game" merge --ff-only --no-overwrite-ignore "$tip"; then
+        status=1
+      fi
+    else
+      status=1
+    fi
+  fi
   # Even a pull that fails can bring in the repository's symlinks.
   find "$game" -type l -delete
 done
