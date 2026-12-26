@@ -5,40 +5,55 @@
 
 set -o pipefail
 
+# Tests may point the system paths at a scratch root, but never as real root.
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_MACBOOK81_S3_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_MACBOOK81_S3_TEST_ROOT%/}
+fi
+
 SPI=0000:00:15.4
-SPI_DRIVER=/sys/bus/pci/drivers/pxa2xx_spi_pci
-RUN=/run/omarchy-macbook81-s3
-LPSS=/usr/local/lib/omarchy/macbook81-s3/lpss.py
+SPI_DEVICE=$TEST_ROOT/sys/bus/pci/devices/$SPI
+SPI_DRIVER=$TEST_ROOT/sys/bus/pci/drivers/pxa2xx_spi_pci
+RUN=$TEST_ROOT/run/omarchy-macbook81-s3
+LPSS=$TEST_ROOT/usr/local/lib/omarchy/macbook81-s3/lpss.py
+MEM_SLEEP=$TEST_ROOT/sys/power/mem_sleep
 
 log() { logger -t omarchy-macbook81-s3 -- "$*"; }
 
-[[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == "MacBook8,1" ]] || exit 0
+[[ $(cat "$TEST_ROOT/sys/class/dmi/id/product_name" 2>/dev/null) == "MacBook8,1" ]] || exit 0
 case "${2:-}" in suspend|hybrid-sleep|suspend-then-hibernate) ;; *) exit 0 ;; esac
-[[ -r /sys/power/mem_sleep ]] && grep -Fq '[deep]' /sys/power/mem_sleep || exit 0
 
-# This hook is intended for the PIO workaround from omacom/omarchy#9735.
-if ! grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' /proc/cmdline; then
-  log 'SPI PIO workaround is absent; falling back to s2idle'
-  [[ ${1:-} != pre ]] || echo s2idle > /sys/power/mem_sleep || true
-  exit 0
+# Only pre decides whether to act. Once it has taken the keyboard down, post
+# brings it back whatever the sleep mode says by then.
+if [[ ${1:-} == "pre" ]]; then
+  # Left by a sleep whose post never ran.
+  rm -f "$RUN/prepared"
+  [[ -r $MEM_SLEEP ]] && grep -Fq '[deep]' "$MEM_SLEEP" || exit 0
+
+  # This hook is intended for the PIO workaround from omacom/omarchy#9735.
+  if ! grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' "$TEST_ROOT/proc/cmdline"; then
+    log 'SPI PIO workaround is absent; falling back to s2idle'
+    echo s2idle > "$MEM_SLEEP" || true
+    exit 0
+  fi
 fi
 
-spi_ok() { grep -Fq 'Apple SPI Keyboard' /proc/bus/input/devices 2>/dev/null; }
+spi_ok() { grep -Fq 'Apple SPI Keyboard' "$TEST_ROOT/proc/bus/input/devices" 2>/dev/null; }
 
 case "${1:-}" in
   pre)
     mkdir -p "$RUN"
-    rm -f "$RUN/prepared" "$RUN/spi.regs"
+    rm -f "$RUN/spi.regs"
     if ! modprobe -r applespi; then
       log 'Cannot unload applespi before S3; falling back to s2idle'
-      echo s2idle > /sys/power/mem_sleep || true
+      echo s2idle > "$MEM_SLEEP" || true
       exit 0
     fi
-    if [[ -L /sys/bus/pci/devices/$SPI/driver ]]; then
+    if [[ -L $SPI_DEVICE/driver ]]; then
       if ! echo "$SPI" > "$SPI_DRIVER/unbind"; then
         log 'SPI unbind failed; falling back to s2idle'
         modprobe applespi || true
-        echo s2idle > /sys/power/mem_sleep || true
+        echo s2idle > "$MEM_SLEEP" || true
         exit 0
       fi
     fi
@@ -46,14 +61,14 @@ case "${1:-}" in
       log 'Cannot snapshot LPSS registers; falling back to s2idle'
       echo "$SPI" > "$SPI_DRIVER/bind" 2>/dev/null || true
       modprobe applespi || true
-      echo s2idle > /sys/power/mem_sleep || true
+      echo s2idle > "$MEM_SLEEP" || true
       exit 0
     fi
     if ! touch "$RUN/prepared"; then
       log 'Cannot mark prepared state; falling back to s2idle'
       echo "$SPI" > "$SPI_DRIVER/bind" 2>/dev/null || true
       modprobe applespi || true
-      echo s2idle > /sys/power/mem_sleep || true
+      echo s2idle > "$MEM_SLEEP" || true
       exit 0
     fi
     log 'S3 LPSS context saved'
@@ -65,9 +80,9 @@ case "${1:-}" in
     setpci -s "${SPI#0000:}" COMMAND.w=0006 || log 'setpci failed'
     if ! python3 "$LPSS" restore "$SPI" "$RUN/spi.regs" 2>&1 | logger -t omarchy-macbook81-s3; then
       log 'SPI LPSS restore failed; switching to s2idle until next reboot'
-      echo s2idle > /sys/power/mem_sleep || true
+      echo s2idle > "$MEM_SLEEP" || true
     fi
-    if [[ ! -L /sys/bus/pci/devices/$SPI/driver ]]; then
+    if [[ ! -L $SPI_DEVICE/driver ]]; then
       echo "$SPI" > "$SPI_DRIVER/bind" || log 'SPI rebind failed'
     fi
     modprobe applespi || log 'applespi reload failed'
@@ -80,7 +95,7 @@ case "${1:-}" in
       log 'applespi OK after deep S3'
     else
       log 'applespi did not return; switching to s2idle until next reboot'
-      echo s2idle > /sys/power/mem_sleep || true
+      echo s2idle > "$MEM_SLEEP" || true
     fi
     ;;
 esac

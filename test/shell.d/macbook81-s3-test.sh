@@ -236,3 +236,123 @@ rm "$mem_sleep"
 mkdir "$mem_sleep"
 refuses_disable "a sleep mode it cannot change" "s2idle"
 pass "disable keeps the hook when it cannot leave deep sleep"
+
+# --- The sleep hook --------------------------------------------------------------
+
+# The kernel's side of the hook: unbinding drops the driver link, and applespi
+# finds its keyboard only on a bound controller whose registers are back.
+stub modprobe <<'SH'
+echo "modprobe $*" >>"$TEST_LOG"
+if [[ $1 == "-r" ]]; then
+  [[ $FAIL != "unload" ]] || exit 1
+  : >"$MACHINE/proc/bus/input/devices"
+else
+  [[ $FAIL != "reload" ]] || exit 1
+  [[ ! -s $SPI_DRIVER/bind ]] || ln -sfn "$SPI_DRIVER" "$SPI_DEVICE/driver"
+  if [[ -L $SPI_DEVICE/driver && ! -e $MACHINE/registers-lost ]]; then
+    echo 'N: Name="Apple SPI Keyboard"' >"$MACHINE/proc/bus/input/devices"
+  fi
+fi
+SH
+stub python3 <<'SH'
+[[ ! -s $SPI_DRIVER/unbind ]] || rm -f "$SPI_DEVICE/driver"
+bound=unbound
+[[ ! -L $SPI_DEVICE/driver ]] || bound=bound
+echo "lpss $2 $3 $bound" >>"$TEST_LOG"
+[[ $FAIL != "$2" ]] || exit 1
+if [[ $2 == "save" ]]; then echo registers >"$4"; else rm "$MACHINE/registers-lost"; fi
+SH
+stub touch <<'SH'
+[[ $FAIL != "mark" ]] || exit 1
+exec /usr/bin/touch "$@"
+SH
+stub setpci <<'SH'
+echo "setpci $*" >>"$TEST_LOG"
+SH
+stub logger <<'SH'
+[[ $* == *" -- "* ]] || cat >/dev/null
+SH
+stub sleep </dev/null
+
+run_hook() {
+  PATH="$test_tmp/bin:$PATH" OMARCHY_MACBOOK81_S3_TEST_ROOT="$machine" "$hook_source" "$1" "${2:-suspend}" 2>/dev/null
+}
+keyboard_works() { grep -q "Apple SPI Keyboard" "$machine/proc/bus/input/devices"; }
+
+suspended_machine() {
+  new_machine
+  run_hook pre
+  [[ -e $machine/run/omarchy-macbook81-s3/prepared ]] || fail "pre saves the controller" "$(cat "$TEST_LOG")"
+  # Deep sleep: the controller loses its registers.
+  : >"$machine/registers-lost"
+}
+
+suspended_machine
+run_hook post
+[[ $(cat "$TEST_LOG") == "modprobe -r applespi
+lpss save $spi unbound
+setpci -s 00:15.4 COMMAND.w=0006
+lpss restore $spi unbound
+modprobe applespi" ]] || fail "the controller is saved and restored while unbound, in order" "$(cat "$TEST_LOG")"
+keyboard_works && [[ $(cat "$mem_sleep") == "s2idle [deep]" ]] ||
+  fail "the keyboard returns and deep sleep stays selected" "$(cat "$mem_sleep")"
+pass "the keyboard returns after deep sleep"
+
+for failure in unload unbind save mark; do
+  new_machine
+  FAIL=$failure
+  if [[ $failure == "unbind" ]]; then
+    rm "$SPI_DRIVER/unbind"
+    mkdir "$SPI_DRIVER/unbind"
+  fi
+  run_hook pre
+  [[ $(cat "$mem_sleep") == "s2idle" ]] || fail "a failed $failure falls back to s2idle" "$(cat "$mem_sleep")"
+  keyboard_works || fail "a failed $failure leaves the keyboard working" "$(cat "$TEST_LOG")"
+  : >"$TEST_LOG"
+  run_hook post
+  [[ ! -s $TEST_LOG ]] || fail "nothing is restored after a failed $failure" "$(cat "$TEST_LOG")"
+done
+pass "a failure before sleep falls back to s2idle with the keyboard working"
+
+for failure in restore bind reload; do
+  suspended_machine
+  FAIL=$failure
+  if [[ $failure == "bind" ]]; then
+    rm "$SPI_DRIVER/bind"
+    mkdir "$SPI_DRIVER/bind"
+  fi
+  run_hook post
+  [[ $(cat "$mem_sleep") == "s2idle" ]] || fail "a failed $failure switches to s2idle" "$(cat "$mem_sleep")"
+  [[ $(tail -n 1 "$TEST_LOG") == "modprobe applespi" ]] ||
+    fail "a failed $failure still tries to bring the keyboard back" "$(cat "$TEST_LOG")"
+done
+pass "a failure after sleep switches to s2idle"
+
+suspended_machine
+echo "[s2idle] deep" >"$mem_sleep"
+run_hook post
+keyboard_works || fail "what pre took down comes back even if the sleep mode changed meanwhile" "$(cat "$TEST_LOG")"
+pass "what pre took down comes back even if the sleep mode changed meanwhile"
+
+# A post that never ran leaves its marker behind. It must not reset the
+# controller under a bound driver after a later s2idle sleep.
+new_machine
+echo "[s2idle] deep" >"$mem_sleep"
+mkdir "$machine/run/omarchy-macbook81-s3"
+: >"$machine/run/omarchy-macbook81-s3/prepared"
+run_hook pre
+run_hook post
+[[ ! -s $TEST_LOG ]] || fail "an s2idle sleep is left alone" "$(cat "$TEST_LOG")"
+pass "an s2idle sleep is left alone"
+
+new_machine
+echo "root=/dev/mapper/root rw" >"$machine/proc/cmdline"
+run_hook pre
+[[ ! -s $TEST_LOG && $(cat "$mem_sleep") == "s2idle" ]] ||
+  fail "without the SPI PIO workaround the hook only selects s2idle" "$(cat "$TEST_LOG" "$mem_sleep")"
+new_machine
+echo "MacBook9,1" >"$machine/sys/class/dmi/id/product_name"
+run_hook pre
+[[ ! -s $TEST_LOG && $(cat "$mem_sleep") == "s2idle [deep]" ]] ||
+  fail "another model is left alone" "$(cat "$TEST_LOG" "$mem_sleep")"
+pass "the hook leaves other models and unprepared kernels alone"
