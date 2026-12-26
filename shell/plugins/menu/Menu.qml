@@ -195,18 +195,18 @@ Item {
         return
       }
       if (root.shell) {
-        if (typeof root.shell.recordOverlayTargetWindow === "function")
-          root.shell.recordOverlayTargetWindow(summon.id, targetWindowAddress)
-        if (root.shell.summon(summon.id, summon.payload)) return
+        var payload = Commons.Util.withTargetWindow(summon.payload, targetWindowAddress)
+        if (root.shell.summon(summon.id, payload)) return
       }
     }
 
     var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
-    if (root.shell && typeof root.shell.recordOverlayTargetWindow === "function") {
-      if (targetOverlay)
-        root.shell.recordOverlayTargetWindow(targetOverlay, targetWindowAddress)
-      else
-        root.shell.recordOverlayTargetWindow("", null)
+    if (targetOverlay && targetWindowAddress !== null && targetWindowAddress !== undefined) {
+      Util.execDetached(command, {
+        OMARCHY_TARGET_WINDOW: String(targetWindowAddress),
+        OMARCHY_TARGET_WINDOW_PLUGIN: targetOverlay
+      })
+      return
     }
 
     Util.execDetached(command)

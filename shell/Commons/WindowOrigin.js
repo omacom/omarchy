@@ -54,10 +54,71 @@ function originAddress(activeToplevel, focusedWorkspace, focusedMonitor, activeS
   return normalizeAddress(activeToplevel.address)
 }
 
+function withTargetWindow(payloadJson, targetWindowAddress, targetWindowPlugin) {
+  var raw = String(payloadJson || "")
+  if (targetWindowAddress === null || targetWindowAddress === undefined) return raw
+
+  var obj
+  if (!raw.trim()) {
+    obj = {}
+  } else {
+    try {
+      var parsed = JSON.parse(raw)
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return raw
+      obj = {}
+      for (var k in parsed) {
+        if (Object.prototype.hasOwnProperty.call(parsed, k)) obj[k] = parsed[k]
+      }
+    } catch (e) {
+      return raw
+    }
+  }
+
+  var rawAddr = String(targetWindowAddress)
+  obj._targetWindowAddress = rawAddr === "" ? "" : normalizeAddress(rawAddr)
+  if (targetWindowPlugin) obj._targetWindowPlugin = String(targetWindowPlugin)
+  return JSON.stringify(obj)
+}
+
+function extractTargetWindow(payloadJson) {
+  var raw = String(payloadJson || "")
+  if (raw.indexOf("_targetWindowAddress") < 0) {
+    return { hasTarget: false, targetWindowAddress: "", targetWindowPlugin: "", payload: raw }
+  }
+
+  try {
+    var parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Object.prototype.hasOwnProperty.call(parsed, "_targetWindowAddress")) {
+      return { hasTarget: false, targetWindowAddress: "", targetWindowPlugin: "", payload: raw }
+    }
+    var rawAddr = String(parsed._targetWindowAddress || "")
+    var addr = rawAddr === "" ? "" : normalizeAddress(rawAddr)
+    var plugin = typeof parsed._targetWindowPlugin === "string" ? parsed._targetWindowPlugin : ""
+    var rest = {}
+    var hasRest = false
+    for (var k in parsed) {
+      if (!Object.prototype.hasOwnProperty.call(parsed, k)) continue
+      if (k === "_targetWindowAddress" || k === "_targetWindowPlugin") continue
+      rest[k] = parsed[k]
+      hasRest = true
+    }
+    return {
+      hasTarget: true,
+      targetWindowAddress: addr,
+      targetWindowPlugin: plugin,
+      payload: hasRest ? JSON.stringify(rest) : "{}"
+    }
+  } catch (e) {
+    return { hasTarget: false, targetWindowAddress: "", targetWindowPlugin: "", payload: raw }
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     normalizeAddress: normalizeAddress,
     parseSpecialEvent: parseSpecialEvent,
-    originAddress: originAddress
+    originAddress: originAddress,
+    withTargetWindow: withTargetWindow,
+    extractTargetWindow: extractTargetWindow
   }
 }

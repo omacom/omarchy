@@ -87,6 +87,74 @@ assertEqual(
   '',
   'WindowOrigin rejects special workspace window once activespecial clears it even if lastIpcObject is stale'
 )
+assertDeepEqual(
+  origin.extractTargetWindow(origin.withTargetWindow('{"menu":"root"}', 'ABCD', 'omarchy.emojis')),
+  { hasTarget: true, targetWindowAddress: '0xabcd', targetWindowPlugin: 'omarchy.emojis', payload: '{"menu":"root"}' },
+  'WindowOrigin round-trips target window metadata without altering payload fields'
+)
+assertDeepEqual(
+  origin.extractTargetWindow(origin.withTargetWindow('{}', '')),
+  { hasTarget: true, targetWindowAddress: '', targetWindowPlugin: '', payload: '{}' },
+  'WindowOrigin preserves an explicit empty target window for empty workspaces'
+)
+assertDeepEqual(
+  origin.extractTargetWindow('{"menu":"root"}'),
+  { hasTarget: false, targetWindowAddress: '', targetWindowPlugin: '', payload: '{"menu":"root"}' },
+  'WindowOrigin leaves ordinary summon payloads untouched'
+)
+
+// Cancelling a queued overlay summon before its Loader finishes must drop both
+// the queued payload and its captured origin address so a later summon from
+// another window never receives the cancelled window's address.
+const vm = require('vm')
+const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+let currentOrigin = '0xaaaa'
+const openedCalls = []
+const shellCtx = {
+  startupDeferring: false,
+  deferredStartupTimer: { running: false },
+  openPanelIds: {},
+  pendingPayloads: {},
+  panelLoaders: {},
+  isBarWidgetPanelPlugin: () => false,
+  invokeIfLoaded() {},
+  activeOriginWindowAddress: () => currentOrigin,
+  extractTargetWindow: payloadJson => origin.extractTargetWindow(payloadJson),
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.emojis': {}, 'local.clipboard': {} },
+    resolveEnabledId: id => id === 'omarchy.clipboard' ? 'local.clipboard' : id,
+    isEnabled: () => true
+  }
+}
+shellCtx.shell = shellCtx
+for (const fn of ['summon', 'hide', 'deliverIfLoaded']) {
+  const m = shellQml.match(new RegExp(`  function ${fn}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))
+  assert(m, `shell.qml defines ${fn}()`)
+  vm.runInNewContext(m[0], shellCtx)
+}
+shellCtx.summon('omarchy.emojis', '{}')
+shellCtx.hide('omarchy.emojis')
+currentOrigin = '0xbbbb'
+shellCtx.summon('omarchy.emojis', '{}')
+const emojiItem = { targetWindowAddress: null, open(p) { openedCalls.push({ target: this.targetWindowAddress, payload: p }) } }
+shellCtx.panelLoaders['omarchy.emojis'] = { item: emojiItem }
+shellCtx.deliverIfLoaded('omarchy.emojis')
+assertDeepEqual(
+  openedCalls,
+  [{ target: '0xbbbb', payload: '{}' }],
+  'hide() before load drops the cancelled window address along with its payload'
+)
+// Request-carried target window survives arbitrary wrapper delay and resolves clones.
+openedCalls.length = 0
+currentOrigin = '0xcccc'
+const clipItem = { targetWindowAddress: null, open(p) { openedCalls.push({ target: this.targetWindowAddress, payload: p }) } }
+shellCtx.panelLoaders['local.clipboard'] = { item: clipItem }
+shellCtx.summon('omarchy.clipboard', origin.withTargetWindow('{}', '0x1111', 'omarchy.clipboard'))
+assertDeepEqual(
+  openedCalls,
+  [{ target: '0x1111', payload: '{}' }],
+  'summon carries explicit request target window through clone resolution'
+)
 
 const parsed = menu.parseMenuJsonc(`
 {
@@ -598,3 +666,33 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# Wrapper commands launched from Menu.qml forward OMARCHY_TARGET_WINDOW via
+# omarchy-shell directly inside the summon/toggle request (no TTL window).
+mkdir -p "$select_tmp/shell-stub/bin" "$select_tmp/shell-stub/runtime"
+touch "$select_tmp/shell-stub/runtime/wayland-0"
+cat >"$select_tmp/shell-stub/bin/qs" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$@" >"$QS_ARGS_OUT"
+EOF
+chmod +x "$select_tmp/shell-stub/bin/qs"
+
+XDG_RUNTIME_DIR="$select_tmp/shell-stub/runtime" WAYLAND_DISPLAY=wayland-0 \
+  OMARCHY_PATH="$ROOT" PATH="$select_tmp/shell-stub/bin:$PATH" \
+  QS_ARGS_OUT="$select_tmp/qs-default.out" \
+  OMARCHY_TARGET_WINDOW="0xbeef" OMARCHY_TARGET_WINDOW_PLUGIN="omarchy.clipboard" \
+  "$ROOT/bin/omarchy-shell" shell toggle omarchy.clipboard >/dev/null
+got_payload=$(tail -n 1 "$select_tmp/qs-default.out")
+jq -e '._targetWindowAddress == "0xbeef" and ._targetWindowPlugin == "omarchy.clipboard"' <<<"$got_payload" >/dev/null ||
+  fail "omarchy-shell forwards OMARCHY_TARGET_WINDOW in default toggle payload" "$got_payload"
+pass "omarchy-shell forwards OMARCHY_TARGET_WINDOW in toggle requests"
+
+XDG_RUNTIME_DIR="$select_tmp/shell-stub/runtime" WAYLAND_DISPLAY=wayland-0 \
+  OMARCHY_PATH="$ROOT" PATH="$select_tmp/shell-stub/bin:$PATH" \
+  QS_ARGS_OUT="$select_tmp/qs-custom.out" \
+  OMARCHY_TARGET_WINDOW="" OMARCHY_TARGET_WINDOW_PLUGIN="omarchy.emojis" \
+  "$ROOT/bin/omarchy-shell" shell summon omarchy.emojis '{"filter":"smile"}' >/dev/null
+got_payload=$(tail -n 1 "$select_tmp/qs-custom.out")
+jq -e '.filter == "smile" and ._targetWindowAddress == "" and ._targetWindowPlugin == "omarchy.emojis"' <<<"$got_payload" >/dev/null ||
+  fail "omarchy-shell preserves existing JSON fields and empty target window" "$got_payload"
+pass "omarchy-shell preserves custom JSON fields and empty target window"

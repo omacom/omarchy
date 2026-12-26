@@ -1319,10 +1319,6 @@ ShellRoot {
     return true
   }
 
-  property string recentOverlayTargetPlugin: ""
-  property string recentOverlayTargetWindow: ""
-  property double recentOverlayTargetAt: 0
-  property var pendingTargetWindows: ({})
   property var activeSpecialByMonitor: ({})
   property var hasLiveActiveWindow: null
 
@@ -1355,17 +1351,8 @@ ShellRoot {
     )
   }
 
-  function recordOverlayTargetWindow(pluginId, address) {
-    var id = pluginId ? shell.pluginRegistry.resolveEnabledId(String(pluginId)) : ""
-    if (!id || address === null || address === undefined) {
-      recentOverlayTargetPlugin = ""
-      recentOverlayTargetWindow = ""
-      recentOverlayTargetAt = 0
-      return
-    }
-    recentOverlayTargetPlugin = id
-    recentOverlayTargetWindow = String(address)
-    recentOverlayTargetAt = Date.now()
+  function extractTargetWindow(payloadJson) {
+    return Commons.Util.extractTargetWindow(payloadJson)
   }
 
   function summon(pluginId, payloadJson) {
@@ -1393,33 +1380,26 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true
     }
-    var targetAddr = ""
-    if (shell.recentOverlayTargetPlugin === id && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
-      targetAddr = String(shell.recentOverlayTargetWindow || "")
-    } else if (typeof shell.activeOriginWindowAddress === "function") {
-      targetAddr = shell.activeOriginWindowAddress()
-    }
-    shell.recentOverlayTargetPlugin = ""
-    shell.recentOverlayTargetWindow = ""
-    shell.recentOverlayTargetAt = 0
-    var nextTargets = ({})
-    var currentTargets = shell.pendingTargetWindows || ({})
-    for (var t in currentTargets) nextTargets[t] = Array.isArray(currentTargets[t]) ? currentTargets[t].slice() : []
-    var targetQueue = nextTargets[id] || []
-    targetQueue.push(targetAddr)
-    nextTargets[id] = targetQueue
-    shell.pendingTargetWindows = nextTargets
+    var extracted = typeof shell.extractTargetWindow === "function"
+      ? shell.extractTargetWindow(payloadJson)
+      : { hasTarget: false, targetWindowAddress: "", targetWindowPlugin: "", payload: payloadJson || "" }
+    var targetMatchesPlugin = extracted.hasTarget && (
+      !extracted.targetWindowPlugin || shell.pluginRegistry.resolveEnabledId(extracted.targetWindowPlugin) === id
+    )
+    var targetAddr = targetMatchesPlugin
+      ? extracted.targetWindowAddress
+      : (typeof shell.activeOriginWindowAddress === "function" ? shell.activeOriginWindowAddress() : "")
 
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]
     next[id] = true
     openPanelIds = next
 
-    // Stash payload so the Loader.onLoaded handler can hand it to open().
+    // Stash payload and captured origin together so hide() cancels both.
     var pending = ({})
     for (var p in pendingPayloads) pending[p] = pendingPayloads[p].slice()
     var queue = pending[id] || []
-    queue.push(payloadJson || "")
+    queue.push({ payload: extracted.payload || "", targetWindowAddress: targetAddr })
     pending[id] = queue
     pendingPayloads = pending
 
@@ -1437,6 +1417,7 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
@@ -1486,7 +1467,6 @@ ShellRoot {
     panelEntryModel.clear()
     panelLoaders = ({})
     pendingPayloads = ({})
-    pendingTargetWindows = ({})
     openPanelIds = ({})
   }
 
@@ -1495,13 +1475,15 @@ ShellRoot {
     if (!loader || !loader.item) return
     var queue = pendingPayloads[pluginId]
     if (!Array.isArray(queue) || queue.length === 0) return
-    var targets = Array.isArray(pendingTargetWindows[pluginId]) ? pendingTargetWindows[pluginId] : []
     if (typeof loader.item.open === "function") {
       for (var i = 0; i < queue.length; i++) {
+        var entry = queue[i]
+        var hasEnvelope = entry !== null && typeof entry === "object"
+        var payload = hasEnvelope ? String(entry.payload || "") : String(entry || "")
         if ("targetWindowAddress" in loader.item) {
-          loader.item.targetWindowAddress = i < targets.length ? targets[i] : ""
+          loader.item.targetWindowAddress = hasEnvelope ? String(entry.targetWindowAddress || "") : ""
         }
-        try { loader.item.open(queue[i]) } catch (e) {
+        try { loader.item.open(payload) } catch (e) {
           console.warn("plugin " + pluginId + " open() threw:", e)
         }
       }
@@ -1509,9 +1491,6 @@ ShellRoot {
     var next = ({})
     for (var k in pendingPayloads) if (k !== pluginId) next[k] = pendingPayloads[k].slice()
     pendingPayloads = next
-    var nextTargets = ({})
-    for (var t in pendingTargetWindows) if (t !== pluginId) nextTargets[t] = pendingTargetWindows[t].slice()
-    pendingTargetWindows = nextTargets
   }
 
   function invokeIfLoaded(pluginId, method, arg) {
