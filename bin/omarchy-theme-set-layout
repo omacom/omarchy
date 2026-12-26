@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Set the default workspace layout the current theme asks for
+# omarchy:hidden=true
+
+# The user's default comes back with the next theme that asks for none. One picked
+# while the theme's was on is theirs, and stays.
+STATE="$HOME/.local/state/omarchy/theme-layout"
+DEFAULT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts/default.lua"
+
+wanted=$(cat "$HOME/.local/state/omarchy/current/theme/unpacked/layout" 2>/dev/null)
+wanted=${wanted/tiling/dwindle}
+applied="" before=""
+[[ -f $STATE ]] && read -r applied before <"$STATE"
+[[ $wanted == "$applied" ]] && exit 0
+
+saved=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
+[[ -n $applied && $saved == "$applied" ]] || before=${saved:-none}
+
+if [[ -n $wanted ]]; then
+  omarchy-hyprland-workspace-layout-default "$wanted" --quiet || exit 1
+  mkdir -p "${STATE%/*}"
+  echo "$wanted $before" >"$STATE"
+elif [[ $before == "none" ]]; then
+  omarchy-hyprland-workspace-layout-default dwindle --quiet || exit 1
+  rm -f "$DEFAULT_FILE" "$STATE"
+  omarchy-restart-hyprctl
+else
+  [[ $before == "$saved" ]] || omarchy-hyprland-workspace-layout-default "$before" --quiet || exit 1
+  rm -f "$STATE"
+fi

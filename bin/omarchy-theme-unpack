@@ -23,8 +23,10 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import unicodedata
 
 MODES = ("light", "dark")
+HUES = ("background", "foreground", "accent", "red", "green", "yellow", "blue", "magenta", "cyan")
 CHOSEN_MODE = os.path.expanduser("~/.local/state/omarchy/theme-mode")
 OMARCHY_PATH = os.environ.get("OMARCHY_PATH") or os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
@@ -168,7 +170,8 @@ ANIMATIONS = {
     **dict.fromkeys(("workspaces", "workspacesIn", "workspacesOut", "specialWorkspace", "specialWorkspaceIn",
                      "specialWorkspaceOut"), rf"fade|{SLIDE}"),
     **dict.fromkeys(("layers", "layersIn", "layersOut"), rf"fade|{SLIDE}|{POPIN}"),
-    **dict.fromkeys(("borderangle", "glowangle", "shadowangle"), "loop|once"),
+    # Hyprland also takes loop here, which draws every frame for as long as it is on.
+    **dict.fromkeys(("borderangle", "glowangle", "shadowangle"), "once"),
     **dict.fromkeys(("global", "border", "fade", "fadeIn", "fadeOut", "fadeSwitch", "fadeShadow", "fadeDim",
                      "fadeLayers", "fadeLayersIn", "fadeLayersOut", "fadePopups", "fadePopupsIn", "fadePopupsOut",
                      "fadeDpms", "fadeGlow", "monitorAdded", "zoomFactor"), None),
@@ -278,7 +281,7 @@ def shell_value(value):
           "has characters that can't be used here")
     if value.startswith("bevel(") or value.startswith("stripes("):
         value = re.sub(r"[a-z_0-9]+", lambda match: palette.get(match[0], match[0]) if match.start() else match[0], value)
-    elif all(part in palette or re.fullmatch(rf"{COLOR}|{ANGLE}", part) for part in value.split()):
+    elif all(part in palette or re.fullmatch(rf"{COLOR}|{ANGLE}|[a-z]+", part) for part in value.split()):
         value = " ".join(palette.get(part, part) for part in value.split())
     elif re.fullmatch(r"[a-z_]+\.[a-z_]+", value):
         value = value.replace("_", "-")
@@ -310,6 +313,7 @@ def merge(base, over):
     return merged
 
 
+LAYOUT = text("tiling|scrolling|floating", '"tiling", "scrolling" or "floating"')
 MODE = text("light|dark", '"light" or "dark"')
 LINE = text(r"[^\x00-\x1f]*", "a line of text")
 THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
@@ -338,14 +342,13 @@ def load(path):
     preferred = theme.get("mode") or table(document.get("colors", {}), "colors").get("mode")
     if preferred not in MODES:
         preferred = None
-    # A shared palette is that of the mode the theme says it is in, or of the
-    # one mode that has none of its own.
+    # A shared palette is that of the mode the theme says it is in, of the one
+    # mode that has none of its own, or of the one its background shows.
     if document.get("colors"):
-        if preferred and preferred not in modes:
+        if not preferred:
+            preferred = MODES[1 - MODES.index(modes[0])] if len(modes) == 1 else mode_of(document["colors"])
+        if preferred not in modes:
             modes.append(preferred)
-        elif not preferred and len(modes) == 1:
-            modes.append(MODES[1 - MODES.index(modes[0])])
-            preferred = modes[1]
     try:
         with open(CHOSEN_MODE, encoding="utf-8") as file:
             chosen = file.read().strip()
@@ -353,6 +356,20 @@ def load(path):
         chosen = None
     mode = next((mode for mode in (chosen, preferred, *modes) if mode in modes), None)
     return merge(document, variants[mode]) if mode else document, mode, [m for m in modes if m != mode]
+
+
+# A palette color as templates need it, as some apps take nothing but #rrggbb.
+# Borders are Hyprland's, and may be see-through.
+def plain(key, value):
+    if key.startswith("hyprland_") or not re.fullmatch(COLOR, value):
+        return value
+    return "#" + re.search(r"[0-9A-Fa-f]{6}", value)[0]
+
+
+# As omarchy-theme-color tells it.
+def mode_of(colors):
+    background = plain("", str(colors.get("background") or colors.get("bg") or ""))
+    return "light" if background.startswith("#") and sum(bytes.fromhex(background[1:])) > 382 else "dark"
 
 
 def colors_toml(document, mode):
@@ -363,7 +380,7 @@ def colors_toml(document, mode):
         if not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
-            lines.append(f'{key} = "{value}"')
+            lines.append(f'{key} = "{plain(key, value)}"')
         else:
             warn(f"colors.{key} must be a color")
     # omarchy-theme-color checks these and gives each terminal its own line.
@@ -409,14 +426,32 @@ def pick_backgrounds(directory, mode):
         return
     picked = f"{directory}/backgrounds.picked"
 
-    def copy(folder, ignore=None):
-        shutil.copytree(folder, picked, ignore=ignore, copy_function=shutil.copyfile,
-                        ignore_dangling_symlinks=True, dirs_exist_ok=True)
-    copy(source, lambda folder, names: MODES if folder == source else ())
-    if os.path.isdir(f"{source}/{mode}"):
-        copy(f"{source}/{mode}")
+    def skipped(folder, names):
+        return [name for name in names
+                if folder == source and name in MODES or not os.path.exists(os.path.join(folder, name))]
+    for folder in (source, f"{source}/{mode}"):
+        if os.path.isdir(folder):
+            shutil.copytree(folder, picked, ignore=skipped, copy_function=shutil.copyfile, dirs_exist_ok=True)
     os.remove(source) if os.path.islink(source) else shutil.rmtree(source)
     os.rename(picked, source)
+
+
+# Text or a picture the theme ships, as the text About and the screensaver show.
+# It is printed in a terminal, so only what draws something gets through.
+def branding(directory, name, limits):
+    def parse(value):
+        file = text(r"[\w-][\w .-]*(?:/[\w-][\w .-]*)*", "the name of a file in the theme")(value)
+        source, target = f"{directory}/{file}", f"{directory}/unpacked/{name}.txt"
+        check(os.path.isfile(source), "names a file the theme doesn't have")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if file.lower().endswith((".png", ".svg")):
+            result = subprocess.run(["omarchy-media-ascii", source, target, *limits], stdout=subprocess.DEVNULL)
+            check(result.returncode == 0, "names a picture that can't be drawn as text")
+            return
+        with open(source, encoding="utf-8", errors="replace") as art:
+            drawn = art.read(65536).expandtabs()
+        write(target, "".join(c for c in drawn if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf", "Cs")))
+    return parse
 
 
 def neovim(section):
@@ -444,12 +479,16 @@ def unpack(directory, untrusted):
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
     palette = read_colors(colors, "--all")
-    pick_backgrounds(directory, palette["mode"])
+    missing = [name for name in HUES if not palette.get(name)]
+    if missing:
+        warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
+    pick_backgrounds(directory, mode)
 
-    section = table(document.get("hyprland", {}), "hyprland")
+    section = dict(table(document.get("hyprland", {}), "hyprland"))
     # Terminals only ask for blur. Hyprland draws it, and has it off.
     if table(document.get("terminal", {}), "terminal").get("blur") is True:
         section = merge({"blur": {"enabled": True}}, section)
+    layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
     borders, lines = hyprland(section)
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
@@ -480,7 +519,18 @@ def unpack(directory, untrusted):
             red, green, blue = (int(re.search(r"\(([0-9A-Fa-f]{6})", value)[1][at:at + 2], 16) for at in (0, 2, 4))
             write(f"{directory}/{file}", f"#{red:02x}{green:02x}{blue:02x}\n" if name == "keyboard" else f"{red},{green},{blue}\n")
 
-    known = {"colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser"}
+    # What stands in for the user's own pick while the theme is on.
+    cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
+    for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout"))):
+        if value:
+            os.makedirs(f"{directory}/unpacked", exist_ok=True)
+            write(f"{directory}/unpacked/{file}", value + "\n")
+    checked(document.get("branding", {}), {
+        "about": branding(directory, "about", ("--width", "54", "--height", "26")),
+        "screensaver": branding(directory, "screensaver", ()),
+    }, "branding")
+
+    known = {"branding", "cursors", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser"}
     for name in sorted(set(document) - known):
         warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 

@@ -518,3 +518,33 @@ toggle
 grep -q "set to tiling" "$notification_log" && ! grep -q "dwindle" "$notification_log" ||
   fail "the notification calls dwindle tiling" "$(cat "$notification_log")"
 pass "the notification calls dwindle tiling"
+
+# A theme's default layout, over the user's while it is on.
+theme_home="$tmpdir/theme-home"
+theme_state="$theme_home/.local/state/omarchy"
+default_file="$theme_state/workspace-layouts/default.lua"
+mkdir -p "$theme_state/current/theme/unpacked" "$theme_state/workspace-layouts" "$tmpdir/theme-bin"
+cat >"$tmpdir/theme-bin/omarchy-hyprland-workspace-layout-default" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$HOME/calls"
+printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$HOME/.local/state/omarchy/workspace-layouts/default.lua"
+EOF
+printf '#!/bin/bash\n' >"$tmpdir/theme-bin/omarchy-restart-hyprctl"
+chmod +x "$tmpdir/theme-bin"/*
+
+theme_layout() {
+  rm -f "$theme_state/current/theme/unpacked/layout"
+  [[ -z $1 ]] || echo "$1" >"$theme_state/current/theme/unpacked/layout"
+  HOME="$theme_home" XDG_STATE_HOME="$theme_home/.local/state" PATH="$tmpdir/theme-bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-layout"
+}
+default_is() { [[ $(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$default_file" 2>/dev/null) == "$1" ]]; }
+pick() { printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$default_file"; }
+
+theme_layout "" && [[ ! -e $theme_home/calls ]] || fail "a theme without a layout changes nothing"
+theme_layout floating && default_is floating && [[ $(<"$theme_home/calls") == "floating --quiet" ]] || fail "a theme sets its layout"
+theme_layout floating && [[ $(wc -l <"$theme_home/calls") == 1 ]] || fail "refreshing a theme leaves the layout alone"
+theme_layout "" && [[ ! -e $default_file ]] || fail "no default comes back as none"
+pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
+theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
+
+pass "a theme's default layout stands in for the user's"

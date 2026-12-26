@@ -437,6 +437,8 @@ else
 fi
 
 # A theme.toml is the whole theme, so it takes the place of the files it covers.
+# What it unpacks has been checked, so a theme can't bring that folder itself.
+rm -rf "$NEXT_THEME_PATH/unpacked"
 if [[ -f $NEXT_THEME_PATH/theme.toml ]]; then
   unpack_options=()
   theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME" && unpack_options=(--untrusted)
@@ -578,6 +580,7 @@ visible_theme_commands=(
 # backlight. Nothing on screen waits for these.
 other_theme_commands=(
   omarchy-theme-set-cursors
+  omarchy-theme-set-layout
   omarchy-theme-set-gnome
   omarchy-theme-set-qt
   omarchy-theme-set-pi

@@ -400,6 +400,10 @@ color = "nonsense"
 speed = 2
 curve = "linear"
 style = "popin"
+[hyprland.animations.borderangle]
+speed = 30
+curve = "linear"
+style = "loop"
 [hyprland.animations.windows]
 speed = 0
 curve = "linear"
@@ -412,7 +416,7 @@ menus = "evil"
 TOML
 sed -i '/^\[shell\]$/,$d' "$whole/theme.toml"
 set_theme whole || fail "a theme.toml with mistakes still applies" "$(cat "$test_tmp/stderr")"
-for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.windows terminal.command shell.menu.text; do
+for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.borderangle hyprland.animations.windows terminal.command shell.menu.text; do
   grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 grep -q 'gaps_in = 7' "$(staged hyprland.lua)" || fail "settings beside a mistake still apply"
@@ -434,7 +438,7 @@ done
 pass "a theme.toml that can't be read leaves the current theme on"
 
 mkdir -p "$themes/own"
-printf '[light.colors]\nbackground = "#ffffff"\nforeground = "#000000"\naccent = "#0000ff"\n[neovim]\nplugin = "folke/tokyonight.nvim"\ncolorscheme = "tokyonight"\noptions = { style = "day", list = [1, 2] }\n[vscode]\ntheme = "Rosé Pine"\nextension = "mvllow.rose-pine"\n' >"$themes/own/theme.toml"
+printf '[light.colors]\nbackground = "#ffffff"\nforeground = "#000000"\naccent = "#0000ff"\nred = "#a00000"\ngreen = "#00a000"\nyellow = "#a0a000"\nblue = "#0000a0"\nmagenta = "#a000a0"\ncyan = "#00a0a0"\n[neovim]\nplugin = "folke/tokyonight.nvim"\ncolorscheme = "tokyonight"\noptions = { style = "day", list = [1, 2] }\n[vscode]\ntheme = "Rosé Pine"\nextension = "mvllow.rose-pine"\n' >"$themes/own/theme.toml"
 set_theme own || fail "a theme with only a light mode applies" "$(cat "$test_tmp/stderr")"
 [[ $(mode_of) == "light" && ! -s $test_tmp/stderr ]] || fail "a theme with one mode is in it"
 grep -q 'style = "day"' "$(staged neovim.lua)" && lua -e "assert(loadfile('$(staged neovim.lua)'))" || fail "the user's own theme picks its Neovim plugin"
@@ -493,6 +497,55 @@ grep -q 'blur = { enabled = false }' "$(staged hyprland.lua)" || fail "a theme's
 [[ $(<"$test_tmp/set-calls") == "set 0" ]] || fail "a wallpaper drawn from the colors changes with the mode" "$(cat "$test_tmp/set-calls")"
 
 pass "a drawn wallpaper follows the mode"
+
+# Colors as templates need them, a mode told by the background, and gradients
+# that mix palette names with others.
+rm -r "$themes/own"; mkdir -p "$themes/own/assets" "$themes/own/backgrounds/light"
+echo day >"$themes/own/assets/day.png"
+ln -s ../../assets/day.png "$themes/own/backgrounds/light/day.png"
+hues='red = "#f52a65"\ngreen = "#587539"\nyellow = "#8c6c3e"\nblue = "#2e7de9"\nmagenta = "#9854f1"\ncyan = "#007197"\n'
+printf '[colors]\nbackground = "rgb(e1e2e7)"\nforeground = "#3760bfff"\naccent = "#2e7de9"\n'"$hues"'[light.terminal]\nopacity = 0.9\n[shell.menu]\nbackground = "accent white 45deg"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a light palette without a mode applies" "$(cat "$test_tmp/stderr")"
+[[ ! -s $test_tmp/stderr ]] || fail "a whole palette is no mistake" "$(cat "$test_tmp/stderr")"
+grep -qx 'background=e1e2e7' "$(staged foot.ini)" && grep -qx 'foreground = "#3760bf"' "$(staged colors.toml)" || fail "palette colors reach every app as #rrggbb" "$(cat "$(staged colors.toml)")"
+grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" || fail "a mode told by the background has its own settings"
+in_shell menu background "#2e7de9 white 45deg" || fail "palette names work beside other colors" "$(grep '^background' "$(staged shell.toml)")"
+[[ $(<"$(staged backgrounds/day.png)") == "day" ]] || fail "a wallpaper linked from within the theme is kept"
+sed -i '/^red/d' "$themes/own/theme.toml"
+set_theme own && grep -q 'leaves out red,' "$test_tmp/stderr" || fail "a color terminals need is asked for" "$(cat "$test_tmp/stderr")"
+
+pass "a palette may be written in any of the documented ways"
+
+# --- Branding, cursors and the layout, in place of the user's while it is on ---
+
+printf '\n[branding]\nabout = "assets/logo.txt"\nscreensaver = "assets/logo.svg"\n[cursors]\nname = "Monolith"\n[hyprland]\nlayout = "floating"\n' >>"$themes/own/theme.toml"
+printf 'LOGO \033]0;evil\007\033[31m\342\200\256\n\342\226\210 \356\234\262\n' >"$themes/own/assets/logo.txt"
+echo '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="20" y="20" width="160" height="60"/></svg>' >"$themes/own/assets/logo.svg"
+set_theme own || fail "a theme with branding applies" "$(cat "$test_tmp/stderr")"
+[[ $(<"$(staged unpacked/about.txt)") == $'LOGO ]0;evil[31m\n\u2588 \ue732' ]] || fail "only what draws something is taken from a logo" "$(cat -v "$(staged unpacked/about.txt)")"
+[[ -s $(staged unpacked/screensaver.txt) && $(<"$(staged unpacked/cursors)") == "Monolith" && $(<"$(staged unpacked/layout)") == "floating" ]] || fail "a picture becomes text, and picks are staged" "$(cat "$test_tmp/stderr")"
+
+branding_of() {
+  HOME="$home" OMARCHY_PATH="$ROOT" bash "$ROOT/bin/omarchy-branding-file" "$1"
+}
+own_branding="$home/.config/omarchy/branding"
+mkdir -p "$own_branding"
+cp "$ROOT/icon.txt" "$own_branding/about.txt"
+[[ $(branding_of about) == "$(staged unpacked/about.txt)" ]] || fail "a theme's logo shows in place of Omarchy's" "$(branding_of about)"
+echo mine >"$own_branding/about.txt"
+[[ $(branding_of about) == "$own_branding/about.txt" ]] || fail "the user's own logo comes first"
+set_theme tokyo-night && [[ $(branding_of screensaver) == "$ROOT/logo.txt" ]] || fail "a theme's branding goes with it"
+rm -r "$own_branding"
+
+sed -i 's|assets/logo.txt|../../../secret|; s|assets/logo.svg|assets/none.txt|; s|"floating"|"spiral"|' "$themes/own/theme.toml"
+mkdir -p "$themes/own/unpacked"; printf '\033[31mraw\n' >"$themes/own/unpacked/about.txt"
+set_theme own || fail "mistakes in branding leave the rest" "$(cat "$test_tmp/stderr")"
+for setting in branding.about branding.screensaver hyprland.layout; do
+  grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
+done
+[[ ! -e $(staged unpacked/about.txt) ]] || fail "a theme can't bring unchecked branding"
+
+pass "a theme brings its branding, cursors and layout"
 
 # The terminals' settings, and Glassy over them.
 (source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")

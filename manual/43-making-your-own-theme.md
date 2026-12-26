@@ -70,7 +70,7 @@ Omarchy tells the two kinds apart by whether the theme has its own git repo insi
 
 ## One file for the whole theme
 
-A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' gaps, corners, shadows and animations, and the bar, menu and panels. Then only the wallpapers and the preview sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
+A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' layout, gaps, corners, shadows and animations, the bar, menu and panels, the mouse cursors, and the logo in About. Then only the pictures sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
 
 ```toml
 [theme]
@@ -86,11 +86,13 @@ opacity = 0.92
 background = "#1a1b26"
 foreground = "#a9b1d6"
 accent = "#7aa2f7"
+# and the rest of the palette
 
 [light.colors]
 background = "#e1e2e7"
 foreground = "#3760bf"
 accent = "#2e7de9"
+# and the rest of the palette
 ```
 
 Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).

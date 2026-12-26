@@ -88,15 +88,25 @@ blur = true
 [shell.menu]
 selected_background = "accent"
 
+[branding]
+about = "logo.svg"
+
+[cursors]
+name = "Monolith"
+
 [dark.colors]
 background = "#1a1b26"
 foreground = "#a9b1d6"
 accent = "#7aa2f7"
+magenta = "#bb9af7"
+# and the rest of the palette
 
 [light.colors]
 background = "#e1e2e7"
 foreground = "#3760bf"
 accent = "#2e7de9"
+magenta = "#9854f1"
+# and the rest of the palette
 
 [light.terminal]
 opacity = 0.98
@@ -106,20 +116,30 @@ opacity = 0.98
 | --- | --- |
 | `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
 | `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) |
-| `[hyprland]` | `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
+| `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
 | `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
 | `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
-| `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style` |
+| `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
 | `[terminal]` | `opacity` (0 to 1), `blur`, `blur_radius` (0 to 64), for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
+| `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
+| `[cursors]` | `name`, a cursor set to use |
 | `[neovim]` | `plugin`, `colorscheme` and `options`, for a theme of your own |
 | `[vscode]` | `theme` and `extension`, for a theme of your own |
 
-A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`.
+A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`. The palette itself loses its alpha, as most apps take only `#rrggbb`.
 
 Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` in `[theme]` says which to start in. One with a single palette just has `[colors]` and needs no `mode`, as its background tells. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
+
+### In place of the user's own
+
+The layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
+
+- **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. A default the user picks while the theme is on stays theirs.
+- **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
+- **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
 
 ### Terminals
 
