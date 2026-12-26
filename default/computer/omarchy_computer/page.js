@@ -646,7 +646,7 @@
       if (from.length !== 1) return { error: from.length ? "several" : "none", what: said, count: from.length, which: which(from) }
       let to = called(place, from[0])
       // The top or the end of the list it is in.
-      if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)\b/i.test(place)) {
+      if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)( of (the |its )?list)?$/i.test(place.trim())) {
         const it = item(from[0]), line = parted(holder(it)).filter(e => e === it || kin(e, it)), top = /top|start|begin|first/i.test(place)
         const end = line.at(top ? 0 : -1)
         if (line.length > 1) [to, how, place] = [[end === it ? line.at(top ? 1 : -2) : end], top ? "before" : "after", null]
@@ -701,8 +701,6 @@
       drag.flat = next.length > 1 ? across(box(next[0]), box(next[1])) : next[0]?.parentElement === it.parentElement && across(box(next[0]), box(it))
       const goal = box(to[0])
       drag.goal = goal && { left: goal.left + scrollX, top: goal.top + scrollY }
-      drag.over = false
-      state.drag.next = null
       drag.turn = 0
       // Something put on a calendar or a plan by its place alone starts where it is let go: at the day over it, in the line
       // it is in, or at the hour beside it, on the same day.
@@ -1098,14 +1096,8 @@
         && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" && (el.relList.contains("noreferrer") ? "noreferrer" : el.relList.contains("opener") ? "popup=0" : "noopener") } : null
     },
 
-    // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.
-    mark: (n, role, name) => {
-      const el = element(n)
-      if (el) el.__omarchySaid = `${role}\n${name}`  // what was matched, so a swap since then is caught
-    },
-
-    // Record the controls actually printed in a change report, leaving unprinted ones at their last shown label.
-    markAll: items => {
+    // Record the controls told of, leaving others at their last shown label.
+    said: items => {
       for (const [n, role, name] of items) {
         const el = element(n)
         if (el) el.__omarchySaid = `${role}\n${name}`

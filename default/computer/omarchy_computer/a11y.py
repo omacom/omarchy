@@ -960,21 +960,14 @@ def activation_target(window: dict, enter: bool, check_fields: bool = False):
     if enter and state.contains(Atspi.StateType.EDITABLE):
       ancestor = next((path[:depth] for depth in range(len(path) - 1, -1, -1)
                        if parents.get(path[:depth]) in APPROVAL_SCOPES), None)
-      if ancestor is not None:
-        for action_path, action, action_role in target.walk():
-          if action_path[:len(ancestor)] == ancestor and action_role in ("button", "push button"):
-            label = _label(action)
-            if consequence(label, lambda: _question(target, action)):
-              path, node, role, name = action_path, action, action_role, label
-              break
-      else:
-        # No form around it, as in many a chat window: a Send button right beside the field says what Enter does.
-        beside = focused[:-2] if len(focused) > 2 else focused[:-1]
-        for action_path, action, action_role in target.walk():
-          if action_path[:len(beside)] == beside and action_role in ("button", "push button"):
-            if consequence(_label(action)) == SENDS:
-              path, node, role, name = action_path, action, action_role, _label(action)
-              break
+      # With no form around it, as in many a chat window, a Send button right beside the field says what Enter does.
+      near = ancestor if ancestor is not None else focused[:-2] if len(focused) > 2 else focused[:-1]
+      for action_path, action, action_role in target.walk():
+        if action_path[:len(near)] == near and action_role in ("button", "push button"):
+          label = _label(action)
+          if consequence(label, lambda: _question(target, action)) if ancestor is not None else consequence(label) == SENDS:
+            path, node, role, name = action_path, action, action_role, label
+            break
     question = _question(target, node) if bare(name) else ""
     return name, focused, path, role, _approval_fields(target, node) if check_fields else None, question
   return None
@@ -1041,8 +1034,7 @@ def focus_for_keys(window: dict, typing: bool = False) -> None:
     if _focus_node(node):
       deadline = time.monotonic() + 0.3
       while time.monotonic() < deadline:
-        states = _safe(_fresh(node).get_state_set)
-        if states is not None and states.contains(Atspi.StateType.FOCUSED):
+        if _focused(node):
           return
         time.sleep(0.02)
     if typing:
@@ -1246,8 +1238,7 @@ def press(control: str, window: str | None = None, role: str | None = None, text
       def still_focused():
         if ready is not None:
           ready()
-        states = _safe(_fresh(node).get_state_set)
-        if states is None or not states.contains(Atspi.StateType.FOCUSED):
+        if not _focused(node):
           raise _FocusMoved()
         if recheck_approval is not None:
           recheck_approval()
@@ -1531,8 +1522,7 @@ def _await_focus(node, name: str) -> None:
   """Wait for the clicked field to take keyboard focus, so select-all and typing cannot land elsewhere."""
   deadline = time.monotonic() + 1.0
   while True:
-    states = _safe(_fresh(node).get_state_set)
-    if states is not None and states.contains(atspi().StateType.FOCUSED):
+    if _focused(node):
       return
     if time.monotonic() >= deadline:
       raise ComputerError(f'Clicked "{name}" but it did not take keyboard focus, so nothing was typed')
