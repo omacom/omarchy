@@ -98,20 +98,41 @@ pass "omarchy-font-set escapes special characters and preserves symlinked config
 # Headless, as install sets a language's font, it writes the configs and signals,
 # restarts and notifies nothing.
 mkdir -p "$tmp/headless-bin" "$tmp/headless-home/.config/ghostty" "$tmp/headless-home/.config/kitty"
-printf '#!/bin/bash\necho "Maple Mono NF CN"\n' >"$tmp/headless-bin/fc-list"
+# Give the bundled font the install family so real fc-list can distinguish it from a prefix.
+cat >"$tmp/fonts.conf" <<XML
+<fontconfig>
+  <dir>$ROOT/default/fonts/omarchy</dir>
+  <cachedir>$tmp</cachedir>
+  <match target="scan">
+    <edit name="family" mode="assign_replace"><string>Maple Mono NF CN</string></edit>
+  </match>
+</fontconfig>
+XML
 for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; do
   printf '#!/bin/bash\necho "%s $*" >>"%s"\n' "$cmd" "$tmp/headless-session.log" >"$tmp/headless-bin/$cmd"
 done
 chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
 printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
-HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
+set_headless_font() {
+  HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 FONTCONFIG_FILE="$tmp/fonts.conf" \
+    PATH="$tmp/headless-bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "$1"
+}
+
+set_headless_font "Maple Mono NF CN"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
   grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
   fail "a headless font set writes the terminal configs and the monospace default"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
 pass "omarchy-font-set headless writes the font and touches no session"
+
+if set_headless_font "Maple Mon" >/dev/null; then
+  fail "a partial family name must not select a font"
+fi
+grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
+  fail "a partial match changed the current font"
+pass "font selection rejects partial family names before writing configs"
 
 # The picker lists dual-width fonts (spacing 90), as Maple Mono NF CN reports,
 # beside single-width ones, each once.
