@@ -3,15 +3,42 @@
 # omarchy:summary=Returns a list of all the available power profiles on the system.
 # omarchy:args=[--active-state]
 
+set -o pipefail
+
 if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
   echo "Usage: omarchy-powerprofiles-list [--active-state]" >&2
   exit 1
 fi
 
-powerprofilesctl list 2>/dev/null |
-  awk -v with_state="${1:+1}" '/^\s*[* ]\s*[a-zA-Z0-9-]+:$/ {
-    active = ($1 == "*") ? 1 : 0
-    gsub(/^[*[:space:]]+|:$/, "")
-    print $0 (with_state ? "\t" active : "")
-  }' |
+raw=$(powerprofilesctl list 2>/dev/null) || exit
+
+printf '%s\n' "$raw" |
+  awk -v with_state="${1:+1}" '
+    function emit() {
+      if (name != "" && (!has_driver || has_real_driver)) {
+        print name (with_state ? "\t" active : "")
+      }
+      name = ""
+      active = 0
+      has_driver = 0
+      has_real_driver = 0
+    }
+    /^[[:space:]]*[* ][[:space:]]*[a-zA-Z0-9-]+:$/ {
+      emit()
+      active = ($1 == "*") ? 1 : 0
+      name = $0
+      gsub(/^[*[:space:]]+|:$/, "", name)
+      next
+    }
+    name != "" && /^[[:space:]]*(CpuDriver|PlatformDriver|Driver):[[:space:]]*/ {
+      has_driver = 1
+      driver = $0
+      sub(/^[^:]+:[[:space:]]*/, "", driver)
+      sub(/[[:space:]]+$/, "", driver)
+      if (driver != "" && driver != "placeholder") {
+        has_real_driver = 1
+      }
+    }
+    END { emit() }
+  ' |
   tac

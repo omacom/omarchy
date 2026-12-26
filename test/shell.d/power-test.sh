@@ -13,9 +13,16 @@ assertEqual(power.selectProfileIndex(1, 1, ['balanced', 'performance']), 1, 'pow
 
 assertDeepEqual(power.parseKeyValue('time\t2:00\nenergy\t42\n'), { time: '2:00', energy: '42' }, 'power parses key-value output')
 assertDeepEqual(
-  power.parseProfiles('power-saver\t0\nbalanced\t1\nperformance\t0\n', 5),
+  power.parseProfiles('power-saver\t0\nbalanced\t1\nperformance\t0\n', 5, 0),
   { profiles: ['power-saver', 'balanced', 'performance'], activeProfile: 'balanced', profileIndex: 2 },
   'power parses profile output and clamps selection'
+)
+
+assertEqual(power.parseProfiles('', 2, 1), null, 'power keeps the last list on lookup failure')
+assertDeepEqual(
+  power.parseProfiles('', 2, 0),
+  { profiles: [], activeProfile: '', profileIndex: 0 },
+  'power clears a previous selection after a successful empty lookup'
 )
 
 assert(power.profileIcon('performance').length > 0, 'power maps profile icons')
@@ -102,6 +109,10 @@ assert(power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '64%' }), 'power flag
 assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power does not flag healthy S0ix residency')
 assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
 
+assertEqual(power.refreshFocus('', true, false, 0), 'limit', 'power focuses the charge limit when it loads without profiles')
+assertEqual(power.refreshFocus('profile', false, false, 0), '', 'power drops focus when the last profile disappears')
+assertEqual(power.refreshFocus('topup', true, true, 3), 'topup', 'power keeps a visible top-up focused across refreshes')
+
 assertDeepEqual(
   power.moveFocus('profile', 1, 0, -1, true, false, 3),
   { focusRow: 'limit', profileIndex: 1 },
@@ -131,6 +142,16 @@ assertDeepEqual(
   power.moveFocus('profile', 0, 0, 1, false, false, 3),
   { focusRow: 'profile', profileIndex: 1 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
+)
+assertDeepEqual(
+  power.moveFocus('limit', 0, 0, 1, true, false, 0),
+  { focusRow: 'limit', profileIndex: 0 },
+  'power keeps keyboard focus on charge limit when no power profiles exist'
+)
+assertDeepEqual(
+  power.moveFocus('profile', 0, 0, 1, false, false, 0),
+  { focusRow: '', profileIndex: 0 },
+  'power clears keyboard focus when neither charge limit nor power profiles exist'
 )
 const hour = 3600
 const now = 500 * hour + 120
