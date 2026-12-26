@@ -44,15 +44,21 @@ while (( $# )); do
     *) echo "$usage" >&2; exit 2 ;;
   esac
 done
-[[ -n $out ]] || out=$(mktemp --suffix=.png -p "${TMPDIR:-/tmp}" look-XXXXXX)
 entry=$(jq -r '.entryPoints.barWidget // empty' "$plugin/manifest.json" 2>/dev/null)
 if [[ -z $entry ]]; then
   echo "$plugin/manifest.json has no entryPoints.barWidget" >&2
   exit 1
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d) || exit 1
+converted=""
+cleanup() {
+  rm -rf "$work"
+  if [[ -n $converted ]]; then
+    rm -f -- "$converted"
+  fi
+}
+trap cleanup EXIT
 mkdir -p "$work/config"
 for item in "$OMARCHY_PATH"/shell/*; do
   [[ $(basename "$item") == "shell.qml" ]] || ln -s "$item" "$work/config/$(basename "$item")"
@@ -163,7 +169,23 @@ if [[ ! -s $work/shot.png ]]; then
   [[ -n $problems ]] && echo "$problems" >&2
   exit 1
 fi
-magick "$work/shot.png" -resize '200%' "$out"
+destination=${TMPDIR:-/tmp}
+suffix=.png
+if [[ -n $out ]]; then
+  destination=$(dirname -- "$out")
+  [[ ${out##*/} == *.* ]] && suffix=".${out##*.}"
+fi
+converted=$(mktemp --suffix="$suffix" -p "$destination" look-XXXXXX) || exit 1
+if ! magick "$work/shot.png" -resize '200%' "$converted" || [[ ! -s $converted ]]; then
+  echo "Could not convert the widget screenshot." >&2
+  exit 1
+fi
+if [[ -n $out ]]; then
+  mv -fT -- "$converted" "$out" || exit 1
+else
+  out=$converted
+fi
+converted=""
 read -r size implicit < <(grep -oE 'PREVIEW_SAVED [0-9]+x[0-9]+ [0-9]+x[0-9]+' "$work/log" | cut -d' ' -f2-)
 echo "screenshot: $out"
 echo "widget: $size, shown at 2x on a strip of bar"
