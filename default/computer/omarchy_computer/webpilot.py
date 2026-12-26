@@ -353,9 +353,13 @@ class WebPilot(Pilot):
       told = f"{told}\n{DRAG_HINT}".strip()
     return told, sure
 
-  def _outcome(self) -> int:
+  def _every(self) -> list | None:
+    """All the page's controls as they are now, or None where it does not say, as between two pages."""
     now = self.runner.run("controls", ["--all", "--limit", "5000"])
-    held = [(c["name"], c.get("value"), c.get("states")) for c in (now["result"].get("controls", []) if now["ok"] else [])]
+    return now["result"]["controls"] if now["ok"] else None
+
+  def _outcome(self) -> int:
+    held = [(c["name"], c.get("value"), c.get("states")) for c in self._every() or []]
     return hash((self._text(), str(held)))
 
   def _done_so(self, step: dict) -> tuple:
@@ -630,8 +634,7 @@ class WebPilot(Pilot):
         break
       self._act(verb, args)
       self._came(n)
-      now = self.runner.run("controls", ["--all", "--limit", "5000"])["result"]["controls"]
-      if field := next((c for c in now if {"focused", "editable"} <= set(c.get("states", []))), None):
+      if field := next((c for c in self._every() or [] if {"focused", "editable"} <= set(c.get("states", []))), None):
         self._take([field])
         self._act("press", [str(field["n"]), f"--text={text}", "--enter"])
         self._caught_up(True)
@@ -695,14 +698,14 @@ class WebPilot(Pilot):
   def _caught_up(self, forget: bool, name: str | None = None) -> bool:
     """Take the page as it is now, which may have drawn more since it was listed, or the same anew. Whether it had. A
     number stays known when it is gone, so that a step which gives it is told so."""
-    now = self.runner.run("controls", ["--all", "--limit", "5000"])
-    there = {c["n"] for c in now["result"]["controls"]} if now["ok"] else set(self.entries)
+    now = self._every()
+    there = set(self.entries) if now is None else {c["n"] for c in now}
     gone = [n for n in self.entries if n not in there] if forget else []
     for n in gone:
       del self.entries[n]
     self._fresh(0)
     # Of a page too long to be told whole, only what is looked for.
-    named = [c for c in now["result"].get("controls", []) if name and _same(c["name"], name)] if now["ok"] and self.partial else []
+    named = [c for c in now or [] if self.partial and name and _same(c["name"], name)]
     return bool(self._take(self.unlisted) or self._take(named) or gone)
 
   def _came(self, n: int, wait: float = 0) -> list:
@@ -725,8 +728,7 @@ class WebPilot(Pilot):
 
   def _fresh(self, n: int, there: bool = False) -> dict | None:
     """A control as it reads now, or was when it is gone unless it has to be there."""
-    now = self.runner.run("controls", ["--all", "--limit", "5000"])
-    controls = now["result"].get("controls", []) if now["ok"] else []
+    controls = self._every() or []
     self._take([c for c in controls if c["n"] in self.entries])
     named = [c for c in controls if c["n"] not in self.entries and (c["name"] or c.get("trail") or "editable" in c.get("states", []))]
     self.unlisted = [] if self.partial else named
@@ -751,8 +753,8 @@ class WebPilot(Pilot):
       return self._look("now on page", changes), False
     lines = self._lines(set(self._take(changes.get("new", []))) - {acted.get("n")})[:60]
     gone = changes.get("gone", [])
-    present = self.runner.run("controls", ["--all", "--limit", "5000"])
-    present = {c["n"] for c in present["result"]["controls"]} if present["ok"] else set(self.entries)
+    present = self._every()
+    present = set(self.entries) if present is None else {c["n"] for c in present}
     left = [self.entries.pop(e["n"]) for e in gone if e["n"] in self.entries and e["n"] not in present and e["n"] != acted.get("n")]
     if left:
       lines.append("gone: " + ", ".join(_q(e["name"]) for e in left[:12]))
