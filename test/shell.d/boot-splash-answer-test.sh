@@ -89,3 +89,9 @@ unlock_with right "$people"
   fail "the password that unlocks a disk several people have keys to reaches the login, for root alone"
 ! compgen -G "$run/pw.*" >/dev/null || fail "no copy of a password is left behind"
 pass "only a disk several people have keys to hands its password to the login"
+
+# The text console doesn't read the password, so the login screen has to ask.
+printf 'right' | TOKENS=$people PATH="$test_tmp/bin:$PATH" timeout 10 \
+  bash "$test_tmp/answer" --console cryptsetup open --type luks /dev/fake root >/dev/null 2>&1 || true
+[[ -e $test_tmp/unlock && ! -s $test_tmp/unlock ]] || fail "a text console unlock leaves the login screen to ask"
+pass "a text console unlock leaves the login screen to ask"

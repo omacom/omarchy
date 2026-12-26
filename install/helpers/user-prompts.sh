@@ -54,15 +54,13 @@ user_new_password() {
 
 # Asks for the caller's own password, runs omarchy-user-helper with the
 # arguments after $2, and says $1 when it worked or why it didn't. $2 is the new
-# password, or empty. sudo takes the first line for itself, unless it asks for
-# no password.
+# password, or empty. The first line is for sudo, which may not need it.
 user_helper() {
-  local done=$1 new=$2 mine output ask=()
+  local done=$1 new=$2 mine output
   shift 2
   mine=$(user_input "$(omarchy-i18n users.yourPassword)" --password) || return 1
   user_say "$(omarchy-i18n users.working)"
-  sudo -k -n true 2>/dev/null || ask=("$mine")
-  if output=$(printf '%s\n' "${ask[@]}" "$mine" "$new" | sudo -k -S -p '' omarchy-user-helper "$@" 2>&1); then
+  if output=$(printf '%s\n' "$mine" "$mine" "$new" | sudo -k -S -p '' omarchy-user-helper "$@" 2>&1); then
     user_say "$done"
   else
     user_problem "$(omarchy-i18n users.notChanged)" "$(tail -n 1 <<<"$output")"

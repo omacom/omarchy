@@ -253,6 +253,10 @@ if [ "$console_mode" = 1 ]; then
       has_bare=${probe#* }
     fi
   fi
+  # The password isn't read here, so the login screen has to ask whose it was.
+  if [ -n "$device" ] && several_people "$device"; then
+    : >"$unlock"
+  fi
   [ -n "$token_id" ] || exec_console_plain "$@"
 
   pw=""
