@@ -415,7 +415,7 @@ Item {
         var lower = String(label || "").toLowerCase()
         if (value === "macos" || lower.indexOf("macos") >= 0 || lower.indexOf("mac os") >= 0 || lower.indexOf("apple") >= 0) return "\uf179"
         if (lower.indexOf("windows") >= 0) return "\udb80\udf72"
-        if (/(limine|grub|systemd|refind|omarchy|arch|linux|ubuntu|fedora|nixos|debian)/.test(lower)) return "\udb80\udf3d"
+        if (/(limine|grub|systemd|refind|omarchy|arch|cachy|endeavour|manjaro|garuda|bazzite|steam|linux|ubuntu|pop|mint|elementary|zorin|kali|fedora|nobara|silverblue|opensuse|suse|nixos|debian|gentoo|void|alpine|rocky|alma|centos|rhel|slackware|solus|freebsd|openbsd|netbsd|dragonfly|bsd)/.test(lower)) return "\udb80\udf3d"
         return "\udb81\udfc0"
       },
       actionFor: function(value) { return "omarchy-system-reboot-to " + Util.shellQuote(value) }
