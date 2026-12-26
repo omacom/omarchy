@@ -43,7 +43,7 @@ if [[ -d $backgrounds/light || -d $backgrounds/dark || $current_background == */
   apply=(omarchy-theme-set "$theme")
 fi
 
-if ! "${apply[@]}"; then
+if ! "${apply[@]}" || [[ $(omarchy-theme-color mode) != "$mode" ]]; then
   [[ -n $previous ]] && echo "$previous" >"$CHOSEN_MODE" || rm "$CHOSEN_MODE"
   exit 1
 fi

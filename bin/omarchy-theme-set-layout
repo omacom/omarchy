@@ -25,10 +25,6 @@ if [[ -z $applied || $(default_in "$LAYOUTS") != "$applied" ]]; then
 fi
 
 own=$(default_in "$STATE/own")
-if [[ -z $wanted ]]; then
-  # Layouts picked for single workspaces while the theme was on are theirs too.
-  find "$LAYOUTS" -name '[0-9]*.lua' -exec cp -t "$STATE/own" {} +
-fi
 omarchy-hyprland-workspace-layout-default "${wanted:-${own:-dwindle}}" --quiet || exit 1
 
 if [[ -n $wanted ]]; then

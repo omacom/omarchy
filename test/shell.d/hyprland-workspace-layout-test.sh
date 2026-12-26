@@ -550,8 +550,8 @@ theme_layout "" && [[ ! -e $default_file ]] || fail "no default comes back as no
 layouts=${default_file%/*}
 echo busy >"$layouts/1.lua"; echo empty >"$layouts/3.lua"
 theme_layout floating && [[ ! -e $layouts/3.lua ]] && echo now >"$layouts/1.lua" && theme_layout tiling && theme_layout "" || fail "themes with layouts follow each other"
-[[ $(<"$layouts/3.lua") == "empty" && $(<"$layouts/1.lua") == "now" && ! -e $theme_state/theme-layout ]] || fail "layouts saved for empty workspaces come back"
-theme_layout floating && BUSY=3 theme_layout "" && [[ $(<"$layouts/3.lua") == "empty" ]] || fail "a saved layout comes back to a workspace in use too"
+[[ $(<"$layouts/3.lua") == "empty" && $(<"$layouts/1.lua") == "busy" && ! -e $theme_state/theme-layout ]] || fail "layouts saved for empty workspaces come back"
+theme_layout floating && BUSY=3 theme_layout tiling && theme_layout floating && BUSY=3 theme_layout "" && [[ $(<"$layouts/3.lua") == "empty" ]] || fail "a saved layout comes back to a workspace in use too"
 rm "$layouts"/[13].lua
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"

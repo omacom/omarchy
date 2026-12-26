@@ -376,6 +376,8 @@ set_theme whole && [[ $(mode_of) == "light" ]] || fail "the chosen mode is remem
 mode_of dark || fail "omarchy-theme-mode goes back"
 cp "$whole/theme.toml" "$test_tmp/whole.toml"; echo '[' >>"$whole/theme.toml"
 ! mode_of light && [[ $(<"$home/.local/state/omarchy/theme-mode") == "dark" ]] || fail "a switch that fails isn't remembered"
+sed 's/^\[light\.colors\]/[dark.colors]/' "$test_tmp/whole.toml" >"$whole/theme.toml"
+! mode_of light && [[ $(<"$home/.local/state/omarchy/theme-mode") == "dark" ]] || fail "a mode the theme has lost isn't remembered"
 cp "$test_tmp/whole.toml" "$whole/theme.toml"
 
 pass "omarchy theme mode switches a theme between light and dark"
@@ -486,7 +488,7 @@ grep -q '\["blur"\] = { \["enabled"\] = false }' "$(staged hyprland.lua)" || fai
   mkdir -p "$test_tmp/stub"
   printf '#!/bin/bash\necho "set ${OMARCHY_THEME_SKIP_BACKGROUND:-0}" >>"%s"\n' "$test_tmp/set-calls" >"$test_tmp/stub/omarchy-theme-set"
   chmod +x "$test_tmp/stub/omarchy-theme-set"
-  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$test_tmp/stub:$ROOT/bin:$PATH" omarchy-theme-mode light || true # The stub applies nothing.
 )
 [[ $(<"$test_tmp/set-calls") == "set 0" ]] || fail "a wallpaper drawn from the colors changes with the mode" "$(cat "$test_tmp/set-calls")"
 
