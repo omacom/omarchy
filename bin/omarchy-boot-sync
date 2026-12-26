@@ -340,6 +340,22 @@ prune_current() {
   done
 }
 
+refresh_stored_kernel() {
+  local src=$1 dst=$2 dir free need tmp
+  cmp -s "$src" "$dst" 2>/dev/null && return 0
+  dir=$(dirname "$dst")
+  free=$(df --output=avail -B1 "$dir" | tail -1)
+  need=$(($(stat -c %s "$src") + 8 * 1024 * 1024))
+  ((free > need)) || die "$dir has $((free / 1024 / 1024)) MB free, $((need / 1024 / 1024)) MB needed; keeping $dst"
+  tmp="$dir/.$(basename "$dst").new"
+  rm -f "$tmp"
+  cp --reflink=auto "$src" "$tmp" || { rm -f "$tmp"; die "could not stage $dst"; }
+  cmp -s "$src" "$tmp" || { rm -f "$tmp"; die "staged copy of $dst did not match $src"; }
+  sync "$tmp" 2>/dev/null || true
+  mv -f "$tmp" "$dst"
+  sync "$dir" 2>/dev/null || true
+}
+
 cmd_import() {
   (($# == 4 || $# == 5)) || die "usage: import PKGBASE KVER VMLINUZ INITRAMFS [SIGNED_VMLINUZ]"
   local pkgbase=$1 kver=$2 vmlinuz=$3 initramfs=$4 signed_vmlinuz=${5:-} cmdline hash image dir
@@ -378,23 +394,9 @@ cmd_import() {
     mv "$dir.new" "$dir"
     sync "$(dirname "$dir")" 2>/dev/null || true
   else
-    local refreshed=0
-    if ! cmp -s "$vmlinuz" "$dir/vmlinuz" 2>/dev/null; then
-      rm -f "$dir/.vmlinuz.new"
-      cp --reflink=auto "$vmlinuz" "$dir/.vmlinuz.new"
-      sync "$dir/.vmlinuz.new" 2>/dev/null || true
-      mv -f "$dir/.vmlinuz.new" "$dir/vmlinuz"
-      refreshed=1
-    fi
-    if [[ -n $signed_vmlinuz ]] && ! cmp -s "$signed_vmlinuz" "$dir/vmlinuz.efi.signed" 2>/dev/null; then
-      rm -f "$dir/.vmlinuz.efi.signed.new"
-      cp --reflink=auto "$signed_vmlinuz" "$dir/.vmlinuz.efi.signed.new"
-      sync "$dir/.vmlinuz.efi.signed.new" 2>/dev/null || true
-      mv -f "$dir/.vmlinuz.efi.signed.new" "$dir/vmlinuz.efi.signed"
-      refreshed=1
-    fi
-    if ((refreshed)); then
-      sync "$dir" 2>/dev/null || true
+    refresh_stored_kernel "$vmlinuz" "$dir/vmlinuz"
+    if [[ -n $signed_vmlinuz ]]; then
+      refresh_stored_kernel "$signed_vmlinuz" "$dir/vmlinuz.efi.signed"
     fi
   fi
 
