@@ -350,6 +350,7 @@ pass "omarchy agent browser parses, relays and keeps its helper to this user"
 # What confirms an address is found in the mail of the site it was given to, and nothing else is taken for it.
 PYTHONPATH="$ROOT/default/computer" python3 - <<'PY'
 import contextlib, os, socketserver, threading, time
+from unittest.mock import patch
 from omarchy_computer import mail
 from omarchy_computer.errors import ComputerError
 
@@ -361,6 +362,9 @@ for host, sender, subject, body, want in (
     ("app.boardly.co.uk", "team@boardly.co.uk", "Confirm your address", link("https://click.mailer.example/x1", "Confirm my email"), {"link": "https://click.mailer.example/x1"}),
     ("boardly.com", "team@boardly.com", "Verify your email", link("https://app.boardly.com/t/1", "Get started"), {"link": "https://app.boardly.com/t/1"}),
     ("boardly.com", "team@boardly.com", "Your sign-in code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "<div><a href='/login'>Log in</a> Your verification code: 482913</div>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "Sign in with this code: 482913", None),
+    ("boardly.com", "team@boardly.com", "Your code", "To sign in, enter code 482913", None),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is 482913.</p><table><tr><td>500 Main Street</td><td>94107</td></tr></table>", {"code": "482913"}),
     ("boardly.com", "team@boardly.com", "Confirm your email address", link("https://boardly.com/login", "Log in") + link("https://boardly.com/start", "Continue") + link("https://boardly.com/c/1", "Confirm my email"), {"link": "https://boardly.com/c/1"}),
     ("boardly.com", "team@boardly.com", "Ten things to try", link("https://example.com/guide", "Get started with boards"), None),
@@ -419,6 +423,8 @@ def refused(what, says):
     raise AssertionError(says)
 refused(lambda: mail.wait("notely.so"), "Nothing is expected")
 mail._keep("agent-email", kept)
+for invalid in (float("inf"), float("nan"), -1):
+  refused(lambda: mail.wait("notely.so", invalid), "--timeout")
 refused(lambda: mail.wait("notely.so"), "Nothing is expected")
 mail.filled("www.notely.so", "someone@example.com", time.time())
 refused(lambda: mail.wait("notely.so"), "Nothing is expected")
@@ -455,6 +461,10 @@ Server.mails[:] = [(time.time() + 1, raw("Your code", "<p>Your code:</p><b>48291
 mail._keep("agent-email", {**kept, "port": bridge.server_address[1]})
 mail._password = lambda _kept: "secret"
 assert mail.wait("notely.so", 1)["code"] == "482913"
+with patch.object(mail.shutil, "which", return_value="hey"), patch.object(mail.Hey, "recent", return_value=[]), patch.object(mail.subprocess, "run") as hey:
+  hey.return_value.returncode, hey.return_value.stdout = 0, '{"data":{"authenticated":true}}'
+  mail.use("hey", "other@example.com", "Other", "", 0)
+assert not mail.expected("notely.so"), "a different mailbox inherited the last sign-up"
 PY
 pass "omarchy agent email finds only what confirms the address it gave"
 
@@ -1384,6 +1394,16 @@ from omarchy_computer import webpilot
 html(ORDER.replace("<table>", "<input type=checkbox aria-label=Terms onchange=\"document.body.insertAdjacentHTML('beforeend', '<button>Extra</button>')\"><table>"))
 pilot = webpilot.WebPilot(None, "Buy 2 packs of batteries")
 pilot.begin()
+assert pilot._parse("Mail has been sent") is None
+assert pilot._parse("mail")["verb"] == "mail"
+stopped = webpilot.WebPilot(None, "Stop before confirming the email")
+with patch.object(stopped, "_act") as act:
+  try:
+    stopped._step(stopped._parse("mail"))
+    raise AssertionError("mail went past the requested stopping point")
+  except ComputerError as error:
+    assert "stop before confirming" in str(error), error
+  act.assert_not_called()
 assert pilot._parse('Now the password.password 4 "Password"')["verb"] == "password", "a step behind a remark must run"
 assert pilot._parse('Password made - now the other one.password 4 "Password again"')["n"] == 4, "a remark that starts with a step's word is not that step"
 def step(line):

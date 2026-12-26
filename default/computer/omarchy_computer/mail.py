@@ -12,6 +12,7 @@ import getpass
 import html.parser
 import imaplib
 import json
+import math
 import os
 import re
 import shutil
@@ -40,7 +41,7 @@ TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
 BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
-OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious", re.I)
+OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in(?:,? (?:enter|use|with)(?: (?:the|this|your))?(?: verification)?)? (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious", re.I)
 MONEY = re.compile(r"\b(?:payment|transfer|purchase)", re.I)
 
 
@@ -292,6 +293,8 @@ def _leads(link: str, own: str) -> str | None:
 
 def wait(host: str, timeout: float = 120) -> dict:
   """The confirmation a site sent since the person's address was filled in there: {"code" or "link", "from", "subject"}."""
+  if not math.isfinite(timeout) or timeout < 0:
+    raise Usage("Give a finite, non-negative number of seconds for --timeout")
   asked = _kept("agent-email-waits").get(site(host))
   if not asked or time.time() - asked > LASTS:
     raise ComputerError(f"Nothing is expected from {site(host)}: the agent's browser has not filled in {account().get('address', 'the address')} there just now")
@@ -352,6 +355,8 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> None:
     _forget()
     if subprocess.run(["secret-tool", "store", f"--label=Mail of {address}, for your agent", "application", "omarchy-agent-email", "user", address, "host", host], input=password, text=True).returncode:
       raise ComputerError("The password could not be saved in the keyring")
+  if kept != account():
+    _state("agent-email-waits").unlink(missing_ok=True)
   _keep("agent-email", kept)
 
 
