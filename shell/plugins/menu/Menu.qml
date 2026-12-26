@@ -17,8 +17,6 @@ Item {
   property var manifest: null
   property var targetWindowAddress: null
 
-  onOpenedChanged: if (!opened) root.targetWindowAddress = null
-
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
   property string pendingInitialMenu: "root"
@@ -124,7 +122,11 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
-    if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
+    if (!opened) {
+      deleteConfirmOpen = false
+      deleteTarget = null
+      targetWindowAddress = null
+    }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
   // Each color already includes its alpha companion (composed in the
