@@ -188,7 +188,7 @@ class WebPilot(Pilot):
         return {"verb": verb, "error": 'Write drag N "name" to "place", or before "other item", or after "other item"'}
       return {**_aimed("press", sides[1]), "verb": verb, "how": HOWS.get(sides[2].lower(), "to"), "place": _aimed("press", sides[3])}
     if verb == "mail":
-      return {"verb": verb, "text": ""}
+      return None if rest else {"verb": verb, "text": ""}
     if verb == "order":
       if not (which := OFFER.match(rest)):
         return {"verb": verb, "error": "Write order N x how many, with the number of an offer"}
@@ -490,6 +490,8 @@ class WebPilot(Pilot):
       except ComputerError:  # the first page of a tab that a link opened: what is before it is in the other one
         return self._look("back in the first tab, on page", self._act("tab", [self.behind.pop()])["result"]), False
     if verb == "mail":
+      if STOPS.search(self.goal):
+        raise ComputerError("The goal says to stop before confirming the address. Leave the mail to the person")
       self.say("  waiting for the site's mail")
       self.fetched = True
       came = self._act("confirm-email", [])["result"]
