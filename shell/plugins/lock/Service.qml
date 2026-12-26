@@ -55,6 +55,8 @@ Item {
   // While the lock has the displays off no new attempt starts, so the reader
   // isn't held awake all night; any wake starts it again.
   property bool fingerprintPaused: false
+  // When input last started a wake, or 0 when a blank may have undone it.
+  property double wokeAtMs: 0
   // The sleep watch is stopped while paused, so a sleep seen after the
   // pre-suspend lock request is marked here instead.
   property bool fingerprintSleptWhilePaused: false
@@ -307,6 +309,21 @@ Item {
     nudgeFingerprint()
   }
 
+  // Every key, click and pointer move on the lock surface. A wake starts some
+  // forty processes, so one that input started in the last few seconds stands
+  // for the input that follows it, unless the displays blanked since.
+  function wakeForInput() {
+    var sinceWakeMs = Date.now() - wokeAtMs
+    if (sinceWakeMs >= 0 && sinceWakeMs < idleBlankTimer.idleMs) {
+      if (lockRequested) armBlankTimer()
+      nudgeFingerprint()
+    } else {
+      // A wake or blank already running can miss or undo this one, so it doesn't count.
+      wokeAtMs = wakeProcess.running || blankProcess.running ? 0 : Date.now()
+      runWake()
+    }
+  }
+
   // An attempt already running is left to finish under its own timeouts, so
   // a slow claim still completes; only the next one waits for a wake.
   function pauseFingerprint() {
@@ -398,6 +415,7 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
+    wokeAtMs = 0
     if (!blankProcess.running) blankProcess.running = true
   }
 
@@ -405,7 +423,7 @@ Item {
     var password = String(value || "")
     if (!lockRequested || authenticatingPassword || password.length === 0) return
 
-    runWake()
+    wakeForInput()
     pendingPassword = password
     failureMessage = ""
     authenticatingPassword = true
@@ -648,7 +666,7 @@ Item {
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onClearFailureRequested: root.failureMessage = ""
-        onWakeRequested: root.runWake()
+        onWakeRequested: root.wakeForInput()
       }
 
     }
