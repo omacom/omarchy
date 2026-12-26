@@ -23,7 +23,8 @@
 # aborts on others such as Apple Silicon's), wf-recorder records instead when
 # it is installed. wf-recorder encodes on the CPU and captures one audio
 # device, so desktop and microphone audio together go through a temporary null
-# sink. Portal capture and --resolution are gpu-screen-recorder only.
+# sink. Use --resolution=1280x720 to limit the output or --resolution=0x0
+# for native pixels. Portal capture requires gpu-screen-recorder.
 
 DESKTOP_AUDIO="false"
 MICROPHONE_AUDIO="false"
@@ -81,14 +82,11 @@ small | medium | large) ;;
 esac
 
 # --status only answers whether our recording runs, for the bar and the menu, so
-# it needs no recordings directory and never notifies.
+# it skips looking up the recordings directory. Only a start checks that the
+# directory exists (below), so a running recording stays stoppable.
 if [[ $STATUS != "true" ]]; then
   [[ -f ~/.config/user-dirs.dirs ]] && source ~/.config/user-dirs.dirs
   OUTPUT_DIR="${OMARCHY_SCREENRECORD_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}}"
-  if [[ ! -d $OUTPUT_DIR ]]; then
-    omarchy-notification-send -u critical "$(omarchy-i18n capture.noRecordingDir "$OUTPUT_DIR")"
-    exit 1
-  fi
 fi
 
 start_webcam_overlay() {
@@ -313,21 +311,48 @@ wf_audio_cleanup() {
 # Launches wf-recorder for the given picker target, backgrounded, with REC_PID set.
 launch_wf_recorder() {
   local target=$1 filename=$2
-  local geom_args=()
+  local geom_args=() monitor="" x=0 y=0
 
   case $target in
   monitor:*)
-    geom_args=(-o "${target#monitor:}")
+    monitor=${target#monitor:}
+    geom_args=(-o "$monitor")
     ;;
   region:*)
     # region:WxH+X+Y (logical coords) -> wf-recorder -g "X,Y WxH" (same space).
     [[ ${target#region:} =~ ^([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+)$ ]] || return 1
-    geom_args=(-g "${BASH_REMATCH[3]},${BASH_REMATCH[4]} ${BASH_REMATCH[1]}x${BASH_REMATCH[2]}")
+    x=${BASH_REMATCH[3]} y=${BASH_REMATCH[4]}
+    geom_args=(-g "$x,$y ${BASH_REMATCH[1]}x${BASH_REMATCH[2]}")
     ;;
   *)
     return 1
     ;;
   esac
+
+  # wf-recorder runs the filter before rotating the picture. Match a
+  # region by its logical origin, even on an unfocused, scaled monitor.
+  if [[ -n $RESOLUTION && $RESOLUTION != "0x0" ]]; then
+    [[ $RESOLUTION =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] || return 1
+    local width=${RESOLUTION%x*} height=${RESOLUTION#*x} rotated
+    [[ $width != "1" && $height != "1" ]] || return 1
+    rotated=$(hyprctl monitors -j | jq -er --arg name "$monitor" --argjson x "$x" --argjson y "$y" '
+      first(.[] | ((.transform // 0) % 2) as $rot |
+        select(if $name != "" then .name == $name else
+          (.mirrorOf // "none") == "none" and .x <= $x and .y <= $y and
+          ($x - .x) * (.scale // 1) < (if $rot == 1 then .height else .width end) and
+          ($y - .y) * (.scale // 1) < (if $rot == 1 then .width else .height end)
+        end) | $rot)
+    ') || return 1
+    if ((rotated)); then
+      local swap=$width
+      width=$height
+      height=$swap
+    fi
+    # Cap both axes with one scale factor. Round down to even dimensions,
+    # keeping at least two pixels since FFmpeg treats zero as native size.
+    local factor="min(1,min($width/iw,$height/ih))"
+    geom_args+=(-F "scale='max(2,2*trunc(iw*$factor/2))':'max(2,2*trunc(ih*$factor/2))'")
+  fi
 
   local audio_args=() dev
   dev=$(wf_audio_device)
@@ -664,6 +689,11 @@ fi
     if screenrecording_active; then
       stop_screenrecording
     elif [[ $STOP_RECORDING == "true" ]]; then
+      exit 1
+    elif [[ ! -d $OUTPUT_DIR ]]; then
+      # Only a start needs the directory: a running recorder holds its file open
+      # and has to stay stoppable after the directory is renamed or removed.
+      omarchy-notification-send -u critical "$(omarchy-i18n capture.noRecordingDir "$OUTPUT_DIR")"
       exit 1
     else
       rm -f "$CANCEL_FILE"

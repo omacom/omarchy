@@ -282,6 +282,8 @@ hl = setmetatable({
 require("default.hypr.helpers")
 hl.config({ animations = { enabled = true }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
 require("default.hypr.software-rendering")
+omarchy_default_bindings = false
+require("default.hypr.tiny").apply()
 require("default.hypr.toggles")
 print(string.format("animations=%s blur=%s shadow=%s", tostring(values.animations.enabled),
   tostring(values.decoration.blur.enabled), tostring(values.decoration.shadow.enabled)))
@@ -299,6 +301,7 @@ reset_session
 expect_config "animations=true blur=false shadow=false" "a GPU session keeps Omarchy's defaults"
 for toggle in bar-glassy dock-glassy window-glassy; do
   expect_config "animations=true blur=true shadow=false" "a GPU session keeps $toggle blur" "$toggle"
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= expect_config "animations=false blur=false shadow=false" "Tiny keeps blur off with $toggle" "$toggle"
   expect_config "animations=false blur=false shadow=false" "Animations Off wins over $toggle" no-animations "$toggle"
 done
 pass "Glassy toggles in a GPU session respect the Animations Off flag"
