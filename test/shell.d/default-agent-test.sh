@@ -1006,6 +1006,15 @@ PATH="$no_desktop_bin:$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" X
   omarchy-agent --pick --agent claude 2>/dev/null
 [[ -s $launch_log && ! -s $gui_app_log ]] || fail "--pick opens a terminal when there is no desktop app"
 
+# Desktop launches run the launch hook too.
+gui_hook="$HOME/.config/omarchy/hooks/agent-launch"
+mkdir -p "${gui_hook%/*}"
+printf 'printf "%%s\\n" "$1" >"%s"\n' "$test_tmp/gui-hook" >"$gui_hook"
+PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \
+  omarchy-agent-desktop codex
+rm -f "$gui_hook"
+[[ $(cat "$test_tmp/gui-hook" 2>/dev/null) == "codex" ]] || fail "a desktop launch runs the agent-launch hook"
+
 # Codex Work launches ChatGPT with both CODEX_HOME and --user-data-dir.
 : >"$gui_app_log"
 PATH="$multi_bin:$gui_bin:$PATH" XDG_STATE_HOME="$multi_state" XDG_DATA_HOME="$multi_data" XDG_DATA_DIRS="$multi_data" \

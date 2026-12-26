@@ -47,6 +47,7 @@ if [[ -n $launch_dir ]]; then
     exit 1
   fi
   launch_dir=$(CDPATH="" cd -- "$launch_dir" >/dev/null && pwd) || exit 1
+  cd -- "$launch_dir" || exit 1
 fi
 
 [[ -n $agent ]] || agent=$(omarchy-default-agent)
@@ -58,6 +59,17 @@ fi
 no_desktop_app() {
   echo "$1" >&2
   exit 3
+}
+
+run_launch_hook() {
+  # Notification hooks run without terminal IO and cannot indefinitely delay launch.
+  (
+    timeout --kill-after=1s 5s bash -c 'trap "sleep 2" TERM; OMARCHY_HOOK_REPORT_STATUS=1 omarchy-hook "$@"' bash agent-launch "$agent" "$PWD" </dev/null >/dev/null 2>&1
+    hook_status=$?
+    if (( hook_status != 0 )); then
+      printf 'agent-launch hook failed or timed out (status %s)\n' "$hook_status" | logger --tag omarchy-agent-hook || true
+    fi
+  ) </dev/null 2>/dev/null || true
 }
 
 find_desktop_file() {
@@ -308,6 +320,7 @@ if [[ $agent == "claude" || $agent == "codex" ]]; then
     [[ -n $desktop_dir ]] && app_cmd=(chatgpt "--user-data-dir=$desktop_dir")
   fi
   env_cmd+=(OMARCHY_AGENT_ACCOUNT="$account_id")
+  run_launch_hook
   exec "${env_cmd[@]}" omarchy-launch-app -- "${app_cmd[@]}" "${url_args[@]}"
 elif [[ $agent == "agy" ]]; then
   if (( ${#matches[@]} > 0 )) && [[ -n ${matches[0]} ]]; then
@@ -348,6 +361,7 @@ elif [[ $agent == "agy" ]]; then
       [[ -z $prompt_url ]] && exit 0
     fi
   fi
+  run_launch_hook
   exec env OMARCHY_AGENT_ACCOUNT="$account_id" OMARCHY_AGENT_ACCOUNT_EMAIL="$account_email" \
     omarchy-launch-app -- gtk-launch "$desktop_id.desktop" "${url_args[@]}"
 else
@@ -355,6 +369,7 @@ else
     focus_window "${matches[0]%%$'\t'*}"
     exit 0
   else
+    run_launch_hook
     exec omarchy-launch-app -- gtk-launch "$desktop_id.desktop"
   fi
 fi
