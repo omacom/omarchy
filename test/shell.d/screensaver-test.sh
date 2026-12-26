@@ -79,6 +79,12 @@ install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git" ||
   fail "an installed screensaver becomes the one shown" "$(run omarchy-screensaver-current)"
 pass "a screensaver installs under its repository's name and is picked"
 
+if run omarchy-screensaver-set $'medusa\nunknown' >/dev/null; then
+  fail "a multiline argument cannot select a screensaver"
+fi
+[[ $(run omarchy-screensaver-current) == "night-drive" ]] || fail "a rejected selection keeps the previous screensaver"
+pass "a multiline argument leaves the selected screensaver alone"
+
 if install_screensaver "https://elsewhere.example/omarchy-night-drive-screensaver.git"; then
   fail "omarchy-screensaver-install refuses to replace a screensaver from another repository"
 fi
@@ -121,6 +127,15 @@ run omarchy-screensaver-remove night-drive >/dev/null || fail "omarchy-screensav
 [[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
   fail "Terminal Effects is shown again once the picked screensaver is removed" "$(run omarchy-screensaver-current)"
 pass "removing the picked screensaver brings back Terminal Effects"
+
+printf 'mine\nmedusa\n' >"$home/.local/state/omarchy/current/screensaver.name"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "a selection with multiple names falls back to Terminal Effects"
+
+printf 'mine\n\n' >"$home/.local/state/omarchy/current/screensaver.name"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "a selection with extra blank lines falls back to Terminal Effects"
+pass "a multiline selection falls back to Terminal Effects"
 
 # What the lock and the idle service stop by its command line.
 pattern=$(sed -n "s/^screensaver='\(.*\)'$/\1/p" "$ROOT/bin/omarchy-system-lock")
