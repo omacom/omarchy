@@ -1015,7 +1015,8 @@ order_tab.conn.sock.close()
 # Something swapped at the same price is another order, and so is another time of day.
 html(ORDER.replace("<table>", "<p id=item>Batteries AA</p><p id=when>Departure 10:30</p><table>"))
 order_tab = browser.Tab(browser.Connection(start=False))
-for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'"):
+for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "document.getElementById('when').innerText = 'Departure 18:45'",
+               "document.getElementById('when').insertAdjacentHTML('afterend', '<p>Renews at $30/month</p>')"):
   with answer(script):
     try:
       run(*buy)
@@ -1118,6 +1119,7 @@ class Shop(http.server.BaseHTTPRequestHandler):
             "/shop": f"<title>Shop</title><iframe src='http://localhost:{port}/frame'></iframe>" + pay,
             "/srcdoc": "<title>S</title><iframe srcdoc='<input autocomplete=cc-number>'></iframe>" + pay,
             "/picky": "<title>Picky</title>" + fields.replace('placeholder="MM / YY"', "oninput=\"this.value=''\"") + "<input autocomplete=cc-name value=Ann>" + tell + pay,
+            "/whole": "<title>Whole</title><form onsubmit='return false'>" + fields.replace("autocomplete=cc-exp", "autocomplete=cc-name") + "<select autocomplete=cc-exp-month><option>Month<option>03<option>04</select><select autocomplete=cc-exp-year><option>Year<option>2039</select>" + tell + pay + "</form>",
             "/two": "<title>Two</title>" + fields + f"<iframe src='http://localhost:{port}/frame'></iframe>" + pay}.get(self.path, "")
     self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(("<!doctype html>" + body).encode())
 shop = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Shop)
@@ -1157,6 +1159,13 @@ for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than
       raise AssertionError("no card should be filled in")
     except ComputerError as error:
       assert words in str(error) and not approve.called, error
+# What the card fills in beside its number is no change to the order.
+paid.clear()
+run("open", f"http://{at}/whole")
+assert until(lambda: typed() == 5), typed()
+with patch.object(card, "saved", return_value=CARD), answer():
+  run(*pay)
+assert until(lambda: paid) and paid[0][1:] == ["Ida Holm", "737"], paid
 # A card the page does not take is not left in it, and one that is shown again in a plain field is drawn as dots.
 run("open", f"http://{at}/picky")
 assert until(lambda: typed() == 3), typed()
@@ -1168,9 +1177,9 @@ with patch.object(card, "saved", return_value=CARD), answer():
     assert "did not take the card's expiry" in str(error), error
 picky = browser.Tab(browser.Connection(start=False))
 assert picky.js("[...document.querySelectorAll('input')].map(i => i.value).join('')") == "Ann", "a card was left on the page, or what the person wrote was not"
-picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242>')")
+picky.js("document.body.insertAdjacentHTML('afterbegin', '<input id=again autocomplete=cc-number value=4242424242424242><input id=review readonly name=card-number value=4242424242424242>')")
 run("screenshot")
-assert picky.js("getComputedStyle(document.getElementById('again')).webkitTextSecurity") == "disc"
+assert picky.js("['again', 'review'].map(id => getComputedStyle(document.getElementById(id)).webkitTextSecurity)") == ["disc", "disc"]
 picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.

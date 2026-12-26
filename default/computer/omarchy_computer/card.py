@@ -30,7 +30,7 @@ FIELDS_JS = r"""(() => {
     for (const el of root.querySelectorAll("*")) {
       if (el.shadowRoot) walk(el.shadowRoot)
       if (!el.matches("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]), select")) continue
-      if (!shown(el) || el.matches(":disabled, [readonly]")) continue
+      if (!shown(el)) continue
       const mark = (el.getAttribute("autocomplete") || "").split(/\s+/).find(w => w.startsWith("cc-"))
       const words = mark ? [mark] : [[...(el.labels || [])].map(l => l.innerText).join(" "), el.getAttribute("aria-label"), el.name, el.id, el.placeholder]
       const said = words.filter(Boolean).map(w => w.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, mark ? "-" : " "))
@@ -40,7 +40,7 @@ FIELDS_JS = r"""(() => {
   }
   walk(document)
   window.__omarchyCard = found.map(f => f.el)
-  return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: el.tagName === "SELECT" || !el.value,
+  return found.map(({ el, kind }, i) => ({ i, kind, select: el.tagName === "SELECT", empty: !el.matches(":disabled, [readonly]") && (el.tagName === "SELECT" || !el.value),
     long: /yyyy/i.test(el.placeholder || "") || (kind === "year" && el.maxLength === 4) }))
 })()"""
 

@@ -60,9 +60,9 @@
     tag(el) === "textarea" || el.isContentEditable || ["textbox", "searchbox", "spinbutton"].includes(el.getAttribute("role"))
 
   // Every word the page uses for a field, not only the one shown as its name, and ids split at their capitals.
-  const secret = el => {
+  const secret = (el, marked = true) => {
     if (!typed(el) && tag(el) !== "select") return false
-    if (el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
+    if (marked && el.__omarchySecret || el.type === "password" || SECRET_FILL.test(el.getAttribute("autocomplete") || "")) return true
     const said = [el.getAttribute("aria-label"), labelledBy(el), el.labels && [...el.labels].map(labelText).join(" "),
                   el.getAttribute("name"), el.id, el.getAttribute("placeholder"), el.getAttribute("title")]
       .join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
@@ -404,13 +404,14 @@
     const fields = new Set([...(form?.elements || []), ...(container ? controls(container) : [el])])
     const values = []
     for (const field of fields) {
-      if (secret(field) || field.matches("input[type=hidden], input[type=file]")) continue
+      const was = field.__omarchyWas  // before the person's card was filled in
+      if (secret(field, was === undefined) || field.matches("input[type=hidden], input[type=file]")) continue
       if (field.matches("input[type=checkbox], input[type=radio]")) {
         values.push([number(field), field.value, field.checked])
       } else if (tag(field) === "select") {
-        values.push([number(field), [...field.selectedOptions].map(o => o.value)])
+        values.push([number(field), was === undefined ? [...field.selectedOptions].map(o => o.value) : [field.options[was]?.value].filter(v => v !== undefined)])
       } else if (typed(field)) {
-        values.push([number(field), field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
+        values.push([number(field), was ?? field.value ?? field.getAttribute("aria-valuenow") ?? field.textContent])
       }
     }
     const action = (el.hasAttribute("formaction") ? el.formAction : form?.action) || el.closest("a[href]")?.href || ""
