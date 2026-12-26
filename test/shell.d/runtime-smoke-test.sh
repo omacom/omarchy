@@ -1123,7 +1123,17 @@ cat >"$widget_panel_dir/Panel.qml" <<'QML'
 import QtQuick
 
 Item {
-  function open(payloadJson) { console.log("widget-panel open") }
+  property var shell
+  property var pluginRegistry
+  function open(payloadJson) { console.log("widget-panel open", payloadJson) }
+  Component.onDestruction: {
+    const api = shell
+    const registry = pluginRegistry
+    Qt.callLater(function() {
+      if (!registry.entryPointUrl(registry.manifest, "panel"))
+        api.summon("acme.widget-panel", '{"tag":"queued"}')
+    })
+  }
   function close() { console.log("widget-panel close") }
 }
 QML
@@ -1141,7 +1151,7 @@ widget_panel_refused=0
 summon_widget_panel() {
   [[ $(scratch_ipc shell summon "$widget_panel_id" '{}' 2>/dev/null || true) == "ok" ]] || widget_panel_refused=$((widget_panel_refused + 1))
 }
-# The old panel's close() starts the gap, so the last summon lands in it.
+# Exercise IPC until close. Only the panel itself sends the tagged summon in the gap.
 for _ in {1..200}; do
   grep -q "widget-panel close" "$SCRATCH_LOG" && break
   summon_widget_panel
@@ -1152,9 +1162,9 @@ grep -q "widget-panel close" "$SCRATCH_LOG" ||
 (( widget_panel_refused == 0 )) ||
   fail_with_log "a summon while a widget-and-panel plugin reloads is kept ($widget_panel_refused refused)"
 for _ in {1..40}; do
-  grep -q "widget-panel edited open" "$SCRATCH_LOG" && break
+  grep -qF 'widget-panel edited open {"tag":"queued"}' "$SCRATCH_LOG" && break
   sleep 0.1
 done
-grep -q "widget-panel edited open" "$SCRATCH_LOG" ||
+grep -qF 'widget-panel edited open {"tag":"queued"}' "$SCRATCH_LOG" ||
   fail_with_log "a summon while a widget-and-panel plugin reloads opens the new panel"
 pass "a widget-and-panel plugin is closed and summoned correctly while it reloads"
