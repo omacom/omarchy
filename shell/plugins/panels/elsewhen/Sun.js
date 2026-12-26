@@ -5,11 +5,6 @@
 // Sunrise and sunset for a place on its own day, from the globe's own
 // subsolarPoint so the strip and the terminator cannot disagree.
 
-var DEG = Math.PI / 180
-
-// Refraction plus the sun's radius, the figure published sunrise tables use.
-var HORIZON = -0.833
-
 function wrap180(deg) {
   return ((deg + 540) % 360) - 180
 }
@@ -31,53 +26,60 @@ function localMidnightMs(ms, offsetMinutes) {
   return Math.floor(local / 86400000) * 86400000 - offsetMinutes * 60000
 }
 
-// Sunrise and sunset for the local day containing `ms`, as instants and as
-// minutes from local midnight. The minutes may fall outside 0..1440 for a zone
-// far from its own sun. `kind` is "normal", "midnightSun" or "polarNight".
+// Split the civil day at solar noon and the neighbouring solar midnights.
+// Each half-cycle has at most one crossing. In particular, a sunset after
+// midnight belongs to the previous solar day, whose length can differ sharply
+// from today's near the end of midnight sun.
 function sunTimes(lat, lon, ms, offsetMinutes) {
   var midnight = localMidnightMs(ms, offsetMinutes)
+  var end = midnight + 86400000
   var noon = solarNoonMs(lon, midnight + 43200000)
-  var dec = Solar.subsolarPoint(noon).lat
+  var times = { kind: "normal", noonMs: noon, riseMs: null, setMs: null,
+                riseMinutes: null, setMinutes: null, dayMinutes: 0, spans: [] }
 
-  var cosH = (Math.sin(HORIZON * DEG) - Math.sin(lat * DEG) * Math.sin(dec * DEG))
-           / (Math.cos(lat * DEG) * Math.cos(dec * DEG))
+  function lit(t) { return Solar.isDaylight(lat, lon, Solar.subsolarPoint(t)) }
 
-  if (cosH <= -1)
-    return { kind: "midnightSun", noonMs: noon, riseMs: null, setMs: null,
-             riseMinutes: null, setMinutes: null, dayMinutes: 1440 }
-  if (cosH >= 1)
-    return { kind: "polarNight", noonMs: noon, riseMs: null, setMs: null,
-             riseMinutes: null, setMinutes: null, dayMinutes: 0 }
-
-  var halfDayMs = Math.acos(cosH) / DEG / 15 * 3600000
-  var riseMs = noon - halfDayMs
-  var setMs = noon + halfDayMs
-
-  return {
-    kind: "normal",
-    noonMs: noon,
-    riseMs: riseMs,
-    setMs: setMs,
-    riseMinutes: (riseMs - midnight) / 60000,
-    setMinutes: (setMs - midnight) / 60000,
-    dayMinutes: (setMs - riseMs) / 60000
+  function addSpan(start, stop) {
+    times.spans.push({ x0: (start - midnight) / 86400000, x1: (stop - midnight) / 86400000 })
+    times.dayMinutes += (stop - start) / 60000
   }
+
+  var left = midnight
+  var light = lit(left)
+  var start = midnight
+  var bounds = [noon - 43200000, noon, noon + 43200000, end]
+  for (var i = 0; i < bounds.length; i++) {
+    var right = bounds[i]
+    if (right <= midnight || right > end) continue
+    if (lit(right) !== light) {
+      // The globe's subsolar point resolves UTC time to whole seconds.
+      var high = right
+      while (high - left > 1000) {
+        var mid = (left + high) / 2
+        if (lit(mid) === light) left = mid
+        else high = mid
+      }
+      if (light) {
+        addSpan(start, high)
+        times.setMs = high
+        times.setMinutes = (high - midnight) / 60000
+      } else {
+        start = high
+        times.riseMs = high
+        times.riseMinutes = (high - midnight) / 60000
+      }
+      light = !light
+    }
+    left = right
+  }
+  if (light) addSpan(start, end)
+  if (times.dayMinutes === 1440) times.kind = "midnightSun"
+  if (times.dayMinutes === 0) times.kind = "polarNight"
+  return times
 }
 
-// The lit parts of a 24-hour strip as 0..1 spans. The day is also drawn a day
-// either side, so a sunset past midnight lights the start of the bar too.
 function litSpans(times) {
-  if (!times) return []
-  if (times.kind === "polarNight") return []
-  if (times.kind === "midnightSun") return [{ x0: 0, x1: 1 }]
-
-  var out = []
-  for (var shift = -1440; shift <= 1440; shift += 1440) {
-    var a = Math.max(0, Math.min(1440, times.riseMinutes + shift))
-    var b = Math.max(0, Math.min(1440, times.setMinutes + shift))
-    if (b > a) out.push({ x0: a / 1440, x1: b / 1440 })
-  }
-  return out
+  return times ? times.spans : []
 }
 
 // Where an event's tick goes, or null when it falls off this bar.
@@ -87,14 +89,11 @@ function eventMark(minutes) {
   return minutes / 1440
 }
 
-// Daylight at `minutes`, read from the same three days litSpans draws.
+// The marker reads the same spans as the strip.
 function litAt(times, minutes) {
-  if (!times) return false
-  if (times.kind === "midnightSun") return true
-  if (times.kind === "polarNight") return false
-  for (var shift = -1440; shift <= 1440; shift += 1440)
-    if (minutes >= times.riseMinutes + shift && minutes < times.setMinutes + shift)
-      return true
+  var spans = litSpans(times)
+  for (var i = 0; i < spans.length; i++)
+    if (minutes / 1440 >= spans[i].x0 && minutes / 1440 < spans[i].x1) return true
   return false
 }
 
