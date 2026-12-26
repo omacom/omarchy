@@ -131,7 +131,7 @@ BarWidget {
       { text: t("menuBar.newWindow"), enabled: !!root.entry, run: root.newWindow },
       { text: t("menuBar.newTerminal"), run: function() { root.run("xdg-terminal-exec") } },
       null,
-      { text: t("menuBar.closeWindow"), enabled: has, run: function() { root.active.toplevel.close() } }
+      { text: t("menuBar.closeWindow"), enabled: has, run: function() { ToplevelManager.activeToplevel.close() } }
     ] })
     out.push({ title: t("menuBar.edit"), items: [
       { text: t("menuBar.undo"), enabled: edits, run: root.send("o.send_app_shortcut('CTRL', 'Z')") },
@@ -290,7 +290,7 @@ BarWidget {
 
                   Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    x: Style.space(5)
+                    x: line.LayoutMirroring.enabled ? line.width - width - Style.space(5) : Style.space(5)
                     visible: !!line.modelData && !!line.modelData.checked
                     textFormat: Text.PlainText
                     text: "✓"
@@ -301,8 +301,8 @@ BarWidget {
                   Text {
                     id: text
                     anchors.verticalCenter: parent.verticalCenter
-                    x: Style.space(20)
-                    width: Math.min(implicitWidth, line.width - x - Style.space(8))
+                    x: line.LayoutMirroring.enabled ? line.width - width - Style.space(20) : Style.space(20)
+                    width: Math.min(implicitWidth, line.width - Style.space(28))
                     textFormat: Text.PlainText
                     text: !line.modelData ? "" : line.modelData.window ? open.title(line.modelData.window) : line.modelData.text
                     color: line.lit ? Commons.Color.menu.selectedText : Commons.Color.popups.text

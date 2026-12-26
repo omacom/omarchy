@@ -14,9 +14,8 @@ BarWidget {
   readonly property color ink: bar ? bar.barForeground : Commons.Color.bar.text
   readonly property var appLibrary: bar && bar.shell ? bar.shell.appLibrary : null
   readonly property int maxItemWidth: Math.max(48, Number(setting("maxWidth", 180)) || 180)
-  // What the bar has left for it: this section may run to the middle of the
-  // screen and a little past it before it would reach the other side's.
-  readonly property real room: root.QsWindow.window ? root.QsWindow.window.width * 0.4 : 800
+  // About what a section has beside the menu and workspaces, clear of the clock.
+  readonly property real room: root.QsWindow.window ? root.QsWindow.window.width * 0.3 : 600
   readonly property real share: Math.floor(room / Math.max(1, open.windows.length)) - row.spacing
 
   visible: !vertical && open.windows.length > 0

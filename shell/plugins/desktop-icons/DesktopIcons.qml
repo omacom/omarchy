@@ -24,10 +24,10 @@ Item {
     disk: { label: Commons.I18n.t("desktopIcons.disk"), icon: "drive-harddisk", run: "xdg-open /" },
     home: { label: Commons.I18n.t("desktopIcons.home"), icon: "user-home", run: "xdg-open \"$HOME\"" },
     documents: { label: Commons.I18n.t("desktopIcons.documents"), icon: "folder-documents", run: "xdg-open \"$(xdg-user-dir DOCUMENTS)\"" },
-    network: { label: Commons.I18n.t("desktopIcons.network"), icon: "network-workgroup", panel: "omarchy.network" },
+    network: { label: Commons.I18n.t("desktopIcons.network"), icon: "network-workgroup", panel: "omarchy.network", menu: "setup.network" },
     terminal: { label: Commons.I18n.t("desktopIcons.terminal"), icon: "omarchy-terminal", run: "omarchy-launch-terminal" },
     browser: { label: Commons.I18n.t("desktopIcons.browser"), icon: "omarchy-browser", run: "omarchy-launch-browser" },
-    settings: { label: Commons.I18n.t("desktopIcons.settings"), icon: "preferences-system", panel: "omarchy.menu", payload: { menu: "setup" } },
+    settings: { label: Commons.I18n.t("desktopIcons.settings"), icon: "preferences-system", menu: "setup" },
     trash: { label: Commons.I18n.t("desktopIcons.trash"), icon: "user-trash", run: "trash=\"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files\"; mkdir -p \"$trash\" && xdg-open \"$trash\"" }
   })
   // Each is a name from the list above, or { id, label } to call it something else.
@@ -38,8 +38,8 @@ Item {
 
   function open(id) {
     var target = known[id]
-    if (target.panel) shell.toggle(target.panel, JSON.stringify(target.payload || {}))
-    else Util.execDetached(target.run)
+    if (target.run) Util.execDetached(target.run)
+    else if (!target.panel || !shell.toggle(target.panel, "{}")) shell.toggle("omarchy.menu", JSON.stringify({ menu: target.menu }))
   }
 
   Variants {
