@@ -18,8 +18,8 @@ LOCAL = ("localhost", "127.0.0.1", "::1")
 
 # The card fields a document shows, kept for filling where they are empty and for hiding what they hold. A site's own mark for a field comes before its words.
 FIELDS_JS = r"""(() => {
-  const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?value|card.?verification/i],
-    ["month", /cc-exp-month|exp\w*.{0,6}month|\bmonth\b|\bmm\b(?!\s*\/)/i], ["year", /cc-exp-year|exp\w*.{0,6}year|\byear\b|^yy(?:yy)?$/i],
+  const KINDS = [["number", /cc-number|card.?(?:number|no\b)|\bccn(?:um)?\b/i], ["code", /cc-csc|\bcv[cv]2?\b|\bcsc\b|security.?code|verification.?(?:code|value)/i],
+    ["month", /cc-exp-month|(?:exp\w*|card|cc).{0,6}month|^(?:month|mm)\b(?!\s*\/)/i], ["year", /cc-exp-year|(?:exp\w*|card|cc).{0,6}year|^(?:year\b|yy(?:yy)?$)/i],
     ["expiry", /cc-exp\b|expir|\bexp\b|mm\s*\/\s*yy/i], ["name", /cc-name|name.?on.?(?:the.?)?card|card.?holder/i]]
   const shown = el => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el)
@@ -34,7 +34,7 @@ FIELDS_JS = r"""(() => {
       const mark = (el.getAttribute("autocomplete") || "").split(/\s+/).find(w => w.startsWith("cc-"))
       const words = mark ? [mark] : [[...(el.labels || [])].map(l => l.innerText).join(" "), el.getAttribute("aria-label"), el.name, el.id, el.placeholder]
       const said = words.filter(Boolean).map(w => w.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, mark ? "-" : " "))
-      if (!mark && said.some(w => /\b(gift|loyalty|rewards?|birth\w*|dob)\b/i.test(w))) continue
+      if (!mark && said.some(w => /\b(gift|loyalty|rewards?)\b/i.test(w))) continue
       const kind = KINDS.find(([, pattern]) => said.some(w => pattern.test(w)))?.[0]
       if (kind) found.push({ el, kind })
     }
@@ -231,9 +231,10 @@ class Payment:
     if not self.pays:
       return
     same = lambda p: (p.frame, p.url, [f["kind"] for f in p.fields])
-    now = [same(p) for p in places(self.tab)]
-    if sorted(map(str, now)) != sorted(str(same(p)) for p in self.places):
+    now = places(self.tab)
+    if sorted(str(same(p)) for p in now) != sorted(str(same(p)) for p in self.places):
       raise ComputerError("The page changed its card fields during confirmation, so no card was filled in")
+    self.places = now  # which one is which may have moved
     if self.wallet:
       self.card = self.wallet.card()
     for place in self.places:
