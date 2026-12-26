@@ -109,6 +109,8 @@ NEGATED = re.compile(r"^(?:ne pas|no|nao|non|ala|nie|ne|nu(?= (?:sterge|stergeti
 # Placing an order is more than placing: what spends is looked for before what sends.
 PHRASES = [(loss, ELSEWHERE[loss]) for loss in (ERASES, SPENDS, SENDS)]
 SPACED = [(re.compile(rf"^(?:{(some := _phrases(text))})(?!\w)|(?<!\w)(?:{some})$"), loss) for loss, text in PHRASES]
+# Unsaved changes are named with a no that says nothing of what is done to them.
+UNSAVED_ONES = re.compile(r"(?<!\w)(?:nicht|niet|ikke|inte) (?:gespeichert\w*|opgeslagen|gemte?|lagrede|sparade?) ")
 UNSAVED = re.compile("|".join(rf"(?<!\w){re.escape(p)}(?!\w)" for p in sorted({
   _words(p) for line in ELSEWHERE[ERASES].split("\n") for p in line.split("|") if p.strip()}) if NEGATED.search(p)))
 JOINED = [(re.compile(_phrases(text)), loss) for loss, text in UNSPACED.items()]
@@ -190,9 +192,11 @@ def consequence(label: str, question=None) -> str | None:
 
 
 def _loss(words: str) -> str | None:
+  words = UNSAVED_ONES.sub("", words)
   what = re.split(r" (?:to|for) ", words)[0]  # Send message to Help Desk is no page of help
   for pattern, loss in ENGLISH:
-    if pattern.match(words) and not (loss != ERASES and INFORMATION.search(what)):
+    # Send options is a menu, while Send message history sends it.
+    if pattern.match(words) and not (loss != ERASES and INFORMATION.search(what) and not (loss == SENDS and len(what.split()) > 2)):
       return loss
   for pattern, loss in JOINED:
     if any(not DONE[0].search(words[:m.start()]) and not DONE[1].search(words[m.end():]) for m in pattern.finditer(words)) and not (loss != ERASES and UNSPACED_INFORMATION.search(words)):
