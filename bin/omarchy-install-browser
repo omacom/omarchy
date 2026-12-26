@@ -60,6 +60,7 @@ chromium)
 
   omarchy-apply-app-setup chromium
   copy_chromium_flags ~/.config/chromium-flags.conf
+  omarchy-install-apple-chromium-gpu
   omarchy-theme-set-browser
   omarchy-lifecycle-dispatch post-install chromium
   announce_browser_installed "Chromium"
