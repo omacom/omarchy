@@ -378,3 +378,141 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Waking from a blank in clamshell on a hybrid NVIDIA laptop cycles DPMS so
+# the HDMI link retrains, and reloads once if an enabled output comes back
+# modeless. The state file keeps a plain wake from cycling a lit display.
+wake_bin="$test_tmp/wake-bin"
+mkdir -p "$wake_bin"
+for spec in \
+  omarchy-hw-clamshell:WAKE_CLAMSHELL \
+  omarchy-hw-hybrid-gpu:WAKE_HYBRID \
+  omarchy-hw-nvidia:WAKE_NVIDIA \
+  omarchy-hyprland-reload-guard:WAKE_PAUSED \
+  omarchy-hyprland-monitor-modeless:WAKE_MODELESS; do
+  printf '#!/bin/bash\n[[ ${%s:-0} == 1 ]]\n' "${spec#*:}" >"$wake_bin/${spec%%:*}"
+done
+
+cat >"$wake_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
+cat >"$wake_bin/omarchy-restart-hyprctl" <<SH
+#!/bin/bash
+printf 'omarchy-restart-hyprctl\n' >>"$call_log"
+SH
+
+cat >"$wake_bin/sleep" <<SH
+#!/bin/bash
+printf 'sleep %s\n' "\$*" >>"$call_log"
+SH
+
+cat >"$wake_bin/hyprctl" <<SH
+#!/bin/bash
+case "\$1" in
+  monitors) printf '%s\n' "\${WAKE_MONITORS:-[]}" ;;
+  dispatch | reload) printf 'hyprctl %s\n' "\$*" >>"$call_log" ;;
+esac
+SH
+
+chmod +x "$wake_bin"/*
+
+run_wake() {
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$wake_bin:$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
+}
+
+mkdir -p "$drm_dir/card1-HDMI-A-1" "$drm_dir/card1/device"
+echo connected >"$drm_dir/card1-HDMI-A-1/status"
+blanked_state="$runtime_dir/omarchy-brightness-display.blanked"
+monitors_lit='[{"name":"HDMI-A-1","disabled":false,"dpmsStatus":true,"width":1920,"height":1080}]'
+
+# Having an NVIDIA card does not mean it drives the dock.
+echo 0x8086 >"$drm_dir/card1/device/vendor"
+for output in DP-1 HDMI-A-1; do
+  run_wake off
+  : >"$call_log"
+  WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 \
+    WAKE_MONITORS="${monitors_lit/HDMI-A-1/$output}" run_wake on
+  [[ ! -s $call_log ]] || fail "wake leaves integrated $output lit" "$(<"$call_log")"
+done
+echo 0x10de >"$drm_dir/card1/device/vendor"
+pass "a dock on the integrated GPU stays lit"
+
+run_wake off
+: >"$call_log"
+WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 \
+  WAKE_MONITORS='[{"name":"HDMI-A-1","disabled":true},{"name":"DP-1","disabled":false,"dpmsStatus":true}]' run_wake on
+[[ ! -s $call_log ]] || fail "wake ignores disabled HDMI" "$(<"$call_log")"
+[[ ! -e $blanked_state ]] || fail "wake clears the blank state with disabled HDMI"
+pass "wake ignores disabled HDMI"
+
+# The off step records the blank that the on step can act on.
+: >"$call_log"
+run_wake off
+[[ -f $blanked_state ]] || fail "display off records the blank for wake"
+grep -Fq 'hyprctl dispatch hl.dsp.dpms({ action = "disable" })' "$call_log" || \
+  fail "display off dispatches DPMS disable" "$(<"$call_log")"
+pass "display off records the blank for wake"
+
+# A wake after a clamshell blank cycles DPMS off then on.
+: >"$call_log"
+WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 WAKE_MODELESS=0 \
+  WAKE_MONITORS="$monitors_lit" run_wake on
+expected='hyprctl dispatch hl.dsp.dpms({ action = "disable", monitor = "HDMI-A-1" })
+sleep 2
+hyprctl dispatch hl.dsp.dpms({ action = "enable" })
+sleep 1'
+[[ $(<"$call_log") == "$expected" ]] || \
+  fail "clamshell wake cycles DPMS after a blank" "$(<"$call_log")"
+[[ ! -e $blanked_state ]] || fail "clamshell wake clears the blank state"
+pass "clamshell wake cycles DPMS after a blank"
+
+# An enabled output with no mode after the cycle gets one config reload.
+: >"$call_log"
+run_wake off
+: >"$call_log"
+WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 WAKE_MODELESS=1 \
+  WAKE_MONITORS="$monitors_lit" run_wake on
+[[ $(tail -n 1 "$call_log") == "omarchy-restart-hyprctl" ]] || \
+  fail "clamshell wake reloads a modeless output" "$(<"$call_log")"
+pass "clamshell wake reloads a modeless output"
+
+run_wake off
+: >"$call_log"
+WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 WAKE_MODELESS=1 WAKE_PAUSED=1 \
+  WAKE_MONITORS="$monitors_lit" run_wake on
+[[ $(<"$call_log") == "$expected" ]] || fail "wake respects a paused reload" "$(<"$call_log")"
+pass "wake respects a paused reload"
+
+# A plain wake with no blank behind it leaves a lit display alone.
+: >"$call_log"
+WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 WAKE_MODELESS=0 \
+  WAKE_MONITORS="$monitors_lit" run_wake on
+[[ ! -s $call_log ]] || fail "plain wake does not cycle a lit display" "$(<"$call_log")"
+pass "plain wake does not cycle a lit display"
+
+# A blank outside clamshell, or on hardware other than hybrid NVIDIA, keeps
+# the existing enable path instead of cycling.
+for guard in WAKE_CLAMSHELL=0 WAKE_HYBRID=0 WAKE_NVIDIA=0 "WAKE_MONITORS=${monitors_lit/HDMI-A-1/eDP-1}"; do
+  : >"$call_log"
+  run_wake off
+  : >"$call_log"
+  env WAKE_CLAMSHELL=1 WAKE_HYBRID=1 WAKE_NVIDIA=1 \
+    WAKE_MODELESS=0 WAKE_MONITORS="$monitors_lit" "$guard" \
+    CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$wake_bin:$mock_bin:$ROOT/bin:$PATH" "$brightness_display" on
+  [[ ! -s $call_log ]] || fail "blank wake uses the plain path with $guard" "$(<"$call_log")"
+  [[ ! -e $blanked_state ]] || fail "plain wake clears the blank state with $guard"
+done
+pass "blank wake outside clamshell or hybrid NVIDIA takes the plain path"
+
+# Without the cycle, a dark display still gets its single DPMS enable.
+: >"$call_log"
+run_wake off
+: >"$call_log"
+WAKE_CLAMSHELL=0 WAKE_MONITORS='[{"name":"eDP-1","disabled":false,"dpmsStatus":false,"width":1920,"height":1080}]' run_wake on
+[[ $(<"$call_log") == 'hyprctl dispatch hl.dsp.dpms({ action = "enable" })' ]] || \
+  fail "plain wake still enables a dark display" "$(<"$call_log")"
+pass "plain wake still enables a dark display"
