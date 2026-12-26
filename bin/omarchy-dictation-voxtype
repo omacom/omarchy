@@ -4,11 +4,20 @@
 # omarchy:args=<start|stop|toggle>
 
 case "${1:-}" in
-  start|toggle) voxtype record "$1" ;;
+  start)
+    omarchy-voxtype-local wake &>/dev/null &
+    voxtype record start
+    ;;
+  toggle)
+    omarchy-voxtype-local wait || true
+    omarchy-voxtype-local wake &>/dev/null &
+    voxtype record toggle
+    ;;
   stop)
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
       exit 0
     else
+      omarchy-voxtype-local wait || true
       voxtype record stop
     fi
     ;;
