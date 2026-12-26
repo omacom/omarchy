@@ -137,16 +137,41 @@ function probeCommand(ids, withLocal) {
 
 // Scrubbing can cross a DST transition. Bash's built-in time formatter
 // reads all zones at one instant without spawning a date process per row.
-function scrubCommand(ids, ms) {
-  var script = 'at=$1; shift; for z; do TZ="$z" printf "%s|%(%Z|%z)T\\n" "$z" "$at"; done'
-  return ["bash", "-c", script, "bash", String(Math.floor(ms / 1000))].concat(ids)
+function scrubCommand(ids, ms, zone, presentOffset) {
+  // For a drag, check the offset again at the corrected instant. If the
+  // correction crosses back, the requested minute is in a spring gap.
+  // Find the first real minute after it, including for half-hour jumps.
+  var script = `
+at=$1; zone=$2; present=$3; shift 3
+offset() {
+  TZ="$zone" printf -v z '%(%z)T' "$1"
+  minutes=$((10#\${z:1:2} * 60 + 10#\${z:3:2}))
+  if [[ $z == -* ]]; then minutes=$((-minutes)); fi
 }
-
-// Arrow keys move by elapsed hours. Pointer drags choose a wall time,
-// so compensate once if the tentative instant crossed a clock change.
-function dragCorrection(id, present, sampled) {
-  if (!id || !present[id] || !sampled[id]) return 0
-  return present[id].offsetMinutes - sampled[id].offsetMinutes
+delta=0
+if [[ -n $zone ]]; then
+  offset "$at"
+  sampled=$minutes
+  delta=$((present - sampled))
+  if ((delta)); then
+    offset "$((at + delta * 60))"
+    if ((minutes != sampled)); then
+      lo=$((delta < 0 ? delta : 0))
+      hi=$((delta > 0 ? delta : 0))
+      while ((hi - lo > 1)); do
+        mid=$((lo + (hi - lo) / 2))
+        offset "$((at + mid * 60))"
+        if ((minutes == (sampled < present ? sampled : present))); then lo=$mid; else hi=$mid; fi
+      done
+      delta=$hi
+    fi
+    at=$((at + delta * 60))
+  fi
+fi
+echo "$delta"
+for z; do TZ="$z" printf "%s|%(%Z|%z)T\\n" "$z" "$at"; done`
+  return ["bash", "-c", script, "bash", String(Math.floor(ms / 1000)),
+    presentOffset == null ? "" : zone, String(presentOffset || 0)].concat(ids)
 }
 
 // "-0700" -> -420, or null.
@@ -1359,7 +1384,6 @@ if (typeof module !== "undefined") {
     regionalName: regionalName,
     probeCommand: probeCommand,
     scrubCommand: scrubCommand,
-    dragCorrection: dragCorrection,
     parseOffset: parseOffset,
     parseProbe: parseProbe,
     localZoneFromProbe: localZoneFromProbe,

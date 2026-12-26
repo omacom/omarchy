@@ -315,7 +315,10 @@ Panel {
       if (root.scrubMinutes === 0) return
       if (scrubProc.running) { restart(); return }
       scrubProc.ms = root.requestedMs
-      scrubProc.command = Model.scrubCommand(root.zoneIds, scrubProc.ms)
+      scrubProc.zone = root.dragZone
+      var present = root.probe[scrubProc.zone]
+      scrubProc.command = Model.scrubCommand(root.zoneIds, scrubProc.ms, scrubProc.zone,
+        present ? present.offsetMinutes : null)
       scrubProc.running = true
     }
   }
@@ -323,20 +326,18 @@ Panel {
   Process {
     id: scrubProc
     property double ms: 0
+    property string zone: ""
     stdout: StdioCollector {
       onStreamFinished: {
         if (root.scrubMinutes === 0) return
         var minute = Math.floor(scrubProc.ms / 60000)
-        var sample = Model.parseProbe(text)
-        if (minute === root.scrubMinute && root.dragZone !== "") {
-          var correction = Model.dragCorrection(root.dragZone, root.probe, sample)
-          root.dragZone = ""
-          if (correction !== 0) {
-            root.scrubMinutes += correction
-            return
-          }
-        }
-        root.shifted = { minute: minute, ms: scrubProc.ms, probe: sample }
+        if (minute !== root.scrubMinute || scrubProc.zone !== root.dragZone) return
+        var correction = Number(text.split("\n")[0])
+        if (!isFinite(correction)) return
+        root.dragZone = ""
+        root.scrubMinutes += correction
+        if (root.scrubMinutes !== 0)
+          root.shifted = { minute: root.scrubMinute, ms: root.requestedMs, probe: Model.parseProbe(text) }
       }
     }
   }
@@ -349,6 +350,8 @@ Panel {
     var parts = Model.zoneParts(nowMs, probe[rowData.id].offsetMinutes)
     dragZone = rowData.id
     scrubMinutes = Model.scrubDeltaMinutes(fraction, parts.hour * 60 + parts.minute)
+    // A different row can request the same minute with a different offset.
+    if (scrubMinutes !== 0 && !scrubSample.running) scrubSample.start()
   }
 
   function beginScrub(rowData, fraction) {
