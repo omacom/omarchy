@@ -32,9 +32,10 @@ fi
 
 echo "$mode" >"$CHOSEN_MODE"
 
-# A theme with wallpapers for each mode changes to one of the new mode's.
+# A theme with wallpapers for one mode may not have the current one in the other.
 theme=$(<"$HOME/.local/state/omarchy/current/theme.name")
-if [[ -d $(omarchy-theme-dir "$theme")/backgrounds/$mode ]]; then
+backgrounds="$(omarchy-theme-dir "$theme")/backgrounds"
+if [[ -d $backgrounds/light || -d $backgrounds/dark ]]; then
   omarchy-theme-set "$theme"
 else
   omarchy-theme-refresh

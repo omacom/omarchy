@@ -40,7 +40,7 @@ if lines:
         if m:
             colors[m.group(1)] = m.group(2) if m.group(2) is not None else m.group(3)
 
-missing = [k for k in REQUIRED if k not in colors]
+missing = [k for k in REQUIRED if k not in colors and not (k == "mode" and path.endswith("theme.toml"))]
 if not os.path.exists(path):
     problems.append("no colors.toml")
 elif missing:

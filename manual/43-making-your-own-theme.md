@@ -73,6 +73,7 @@ Omarchy tells the two kinds apart by whether the theme has its own git repo insi
 A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' gaps, corners, shadows and animations, and the bar, menu and panels. Then only the wallpapers and the preview sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
 
 ```toml
+[theme]
 mode = "dark"
 
 [hyprland]

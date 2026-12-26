@@ -63,6 +63,8 @@ The helper holds the theme-switch staging lock while it reads and publishes, so 
 A theme can be one `theme.toml`, light and dark included, with only its graphics beside it: `backgrounds/`, `preview.png` and the like. `omarchy-theme-set` has `omarchy-theme-unpack` check it and write the files described below, so nothing that reads those has to know about it. When a theme has one, every file Omarchy would otherwise generate comes from it alone, and a `colors.toml`, `shell.toml` or `hyprland.lua` beside it is ignored. A theme that should also work on an older Omarchy can ship both.
 
 ```toml
+[theme]
+name = "Tokyo Night"
 mode = "dark"
 
 [hyprland]
@@ -102,6 +104,7 @@ opacity = 0.98
 
 | Section | What it sets |
 | --- | --- |
+| `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
 | `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) |
 | `[hyprland]` | `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
@@ -116,7 +119,7 @@ opacity = 0.98
 
 A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from `[colors]`.
 
-Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` says which to start in. One with a single palette just has `[colors]`. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
+Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` in `[theme]` says which to start in. One with a single palette just has `[colors]` and needs no `mode`, as its background tells. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
 
 ### Terminals
 

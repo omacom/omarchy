@@ -310,17 +310,33 @@ def merge(base, over):
     return merged
 
 
+MODE = text("light|dark", '"light" or "dark"')
+LINE = text(r"[^\x00-\x1f]*", "a line of text")
+THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
+
+
+# The palette of a theme that keeps it in colors.toml and only the rest here.
+def colors_beside(path):
+    file = os.path.join(os.path.dirname(path), "colors.toml")
+    if not os.path.isfile(file):
+        return {}
+    return read_colors(file, "--raw") | {"mode": read_colors(file, "--all").get("mode")}
+
+
 def load(path):
     try:
         with open(path, "rb") as file:
             document = tomllib.load(file)
     except (OSError, ValueError) as error:
         sys.exit(f"theme.toml: {error}")
+    theme = checked(document.pop("theme", {}), THEME, "theme")
     variants = {mode: table(document.pop(mode, {}), mode) for mode in MODES}
-    modes = [mode for mode in MODES if variants[mode].get("colors")]
-    preferred = document.pop("mode", None)
-    if preferred not in (None, *MODES):
-        warn('mode must be "light" or "dark"')
+    modes = [mode for mode in MODES if table(variants[mode].get("colors", {}), f"{mode}.colors")]
+    if not modes and not document.get("colors"):
+        document["colors"] = colors_beside(path)
+    # colors.toml has its mode among the colors, so one pasted in works too.
+    preferred = theme.get("mode") or table(document.get("colors", {}), "colors").get("mode")
+    if preferred not in MODES:
         preferred = None
     # A shared palette is that of the mode the theme says it is in, or of the
     # one mode that has none of its own.
@@ -339,10 +355,12 @@ def load(path):
     return merge(document, variants[mode]) if mode else document, mode, [m for m in modes if m != mode]
 
 
-def colors_toml(document, mode, borders):
+def colors_toml(document, mode):
     lines = [f'mode = "{mode}"'] if mode else []
     for key, value in table(document.get("colors", {}), "colors").items():
-        if key == "mode" or not re.fullmatch(KEY, key):
+        if key == "mode":
+            continue
+        if not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
             lines.append(f'{key} = "{value}"')
@@ -356,7 +374,7 @@ def colors_toml(document, mode, borders):
             lines.append(f"terminal_{key} = {lua(value)}")
         else:
             warn(f"terminal.{key} must be {'true or false' if key == 'blur' else 'a number'}")
-    return "\n".join(lines + [f'{key} = "{value}"' for key, value in borders.items()]) + "\n"
+    return "\n".join(lines) + "\n"
 
 
 # A theme may be kept elsewhere and linked in, and a link is replaced, never
@@ -368,29 +386,37 @@ def write(path, content):
         file.write(content)
 
 
-def resolve_palette(path):
-    output = subprocess.check_output(["omarchy-theme-color", "--file", path, "--all"], text=True, stderr=subprocess.DEVNULL)
+def read_colors(path, which):
+    output = subprocess.check_output(["omarchy-theme-color", "--file", path, which], text=True, stderr=subprocess.DEVNULL)
     return dict(line.split("\t", 1) for line in output.splitlines() if "\t" in line)
 
 
 # Everything Omarchy generates, it generates from theme.toml alone.
-def remove_older_files(directory, keep_colors):
+def remove_older_files(directory):
     generated = {os.path.basename(path)[:-4] for path in glob.glob(f"{OMARCHY_PATH}/default/themed/*.tpl")}
     generated |= {os.path.basename(path) for path in glob.glob(f"{directory}/shell.*.toml")}
-    generated |= {"vscode.json", "light.mode"} | (set() if keep_colors else {"colors.toml"})
+    generated |= {"vscode.json", "light.mode", "colors.toml"}
     for name in generated:
         if os.path.lexists(f"{directory}/{name}"):
             os.remove(f"{directory}/{name}")
 
 
 # backgrounds/light and backgrounds/dark, for wallpapers that suit one of them.
+# The folder may be a link to the user's own, so the pick is made in a copy.
 def pick_backgrounds(directory, mode):
-    for variant in MODES:
-        source = f"{directory}/backgrounds/{variant}"
-        if os.path.isdir(source):
-            if variant == mode:
-                shutil.copytree(source, f"{directory}/backgrounds", dirs_exist_ok=True)
-            os.remove(source) if os.path.islink(source) else shutil.rmtree(source)
+    source = f"{directory}/backgrounds"
+    if not any(os.path.isdir(f"{source}/{variant}") for variant in MODES):
+        return
+    picked = f"{directory}/backgrounds.picked"
+
+    def copy(folder, ignore=None):
+        shutil.copytree(folder, picked, ignore=ignore, copy_function=shutil.copyfile,
+                        ignore_dangling_symlinks=True, dirs_exist_ok=True)
+    copy(source, lambda folder, names: MODES if folder == source else ())
+    if os.path.isdir(f"{source}/{mode}"):
+        copy(f"{source}/{mode}")
+    os.remove(source) if os.path.islink(source) else shutil.rmtree(source)
+    os.rename(picked, source)
 
 
 def neovim(section):
@@ -411,21 +437,19 @@ def neovim(section):
 def unpack(directory, untrusted):
     global palette
     document, mode, _ = load(f"{directory}/theme.toml")
-    colors = f"{directory}/colors.toml"
-    has_colors = bool(document.get("colors"))
-    if not has_colors and not os.path.isfile(colors):
+    if not document.get("colors"):
         sys.exit("theme.toml: has no [colors]")
-    remove_older_files(directory, keep_colors=not has_colors)
-    pick_backgrounds(directory, mode)
+    remove_older_files(directory)
 
-    if has_colors:
-        write(colors, colors_toml(document, mode, {}))
-    palette = resolve_palette(colors)
+    colors = f"{directory}/colors.toml"
+    write(colors, colors_toml(document, mode))
+    palette = read_colors(colors, "--all")
+    pick_backgrounds(directory, palette["mode"])
 
-    section = table(document.get("hyprland", {}), "hyprland")
-    borders, lines = hyprland(section)
-    if has_colors and borders:
-        write(colors, colors_toml({"colors": document["colors"], "terminal": document.get("terminal", {})}, mode, borders))
+    borders, lines = hyprland(table(document.get("hyprland", {}), "hyprland"))
+    if borders:
+        with open(colors, "a", encoding="utf-8") as file:
+            file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
     if lines:
         write(f"{directory}/theme.hyprland.lua", "\n".join(["", "-- From theme.toml", *lines, ""]))
     if lines := shell(table(document.get("shell", {}), "shell")):
@@ -452,9 +476,9 @@ def unpack(directory, untrusted):
             red, green, blue = (int(re.search(r"\(([0-9A-Fa-f]{6})", value)[1][at:at + 2], 16) for at in (0, 2, 4))
             write(f"{directory}/{file}", f"#{red:02x}{green:02x}{blue:02x}\n" if name == "keyboard" else f"{red},{green},{blue}\n")
 
-    known = {"name", "author", "description", "colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser"}
+    known = {"colors", "hyprland", "terminal", "shell", "neovim", "vscode", "keyboard", "browser"}
     for name in sorted(set(document) - known):
-        warn(f"unknown section [{name}]")
+        warn(f"unknown section [{name}]" if isinstance(document[name], dict) else f"{name} is outside a section")
 
 
 palette = {}
@@ -463,7 +487,7 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if len(args) == 2 and args[0] == "--colors":
         document, mode, _ = load(args[1])
-        sys.stdout.write(colors_toml(document, mode, {}))
+        sys.stdout.write(colors_toml(document, mode))
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))

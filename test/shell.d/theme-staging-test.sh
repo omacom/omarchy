@@ -246,6 +246,7 @@ touch "$whole/backgrounds/light/day.png" "$whole/backgrounds/dark/night.png" "$w
 write_colors "$whole/colors.toml"
 printf '[menu]\ntext = "#%s"\n' "0ldf11" >"$whole/shell.toml"
 cat >"$whole/theme.toml" <<'TOML'
+[theme]
 name = "Whole"
 mode = "dark"
 
@@ -364,6 +365,9 @@ mode_of toggle || fail "omarchy-theme-mode switches to the other mode" "$(cat "$
 grep -qx 'background = "#fafafa"' "$(staged colors.toml)" && grep -qx 'accent = "#7aa2f7"' "$(staged colors.toml)" || fail "a mode's colors go over the shared ones"
 grep -q 'rounding = 4,' "$(staged hyprland.lua)" && grep -q 'gaps_out = { top = 56' "$(staged hyprland.lua)" || fail "any section can differ by mode"
 [[ -f $(staged backgrounds/day.png) && ! -e $(staged backgrounds/night.png) && $(readlink "$state/background") == */theme/backgrounds/day.png ]] || fail "wallpapers follow the mode" "$(readlink "$state/background")"
+mode_of dark && rm -r "$whole/backgrounds/light" && ln -sfn "$state/theme/backgrounds/night.png" "$state/background"
+mode_of light || fail "a mode without wallpapers of its own applies"
+[[ -f $(readlink "$state/background") ]] || fail "a mode without wallpapers of its own takes a shared one" "$(readlink "$state/background")"
 set_theme tokyo-night && ! mode_of light || fail "a theme with one mode refuses the other"
 grep -q "Tokyo Night has no light mode" "$test_tmp/stderr" || fail "a missing mode is named" "$(cat "$test_tmp/stderr")"
 set_theme whole && [[ $(mode_of) == "light" ]] || fail "the chosen mode is remembered"
@@ -373,10 +377,13 @@ pass "omarchy theme mode switches a theme between light and dark"
 
 touch "$test_tmp/untouched"
 cat >"$whole/theme.toml" <<TOML
+mode = "light"
 [colors]
 background = "#101010"
 foreground = "#eeeeee"
 accent = "#7aa2f7"
+[theme]
+mode = "dim"
 [future]
 key = 1
 [hyprland]
@@ -404,7 +411,7 @@ menus = "evil"
 TOML
 sed -i '/^\[shell\]$/,$d' "$whole/theme.toml"
 set_theme whole || fail "a theme.toml with mistakes still applies" "$(cat "$test_tmp/stderr")"
-for setting in "\[future\]" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.windows terminal.command shell.menu.text; do
+for setting in "\[future\]" theme.mode "mode is outside a section" hyprland.exec hyprland.inactive_opacity hyprland.rounding hyprland.active_border hyprland.shadow.range hyprland.shadow.color hyprland.animations.workspaces hyprland.animations.windows terminal.command shell.menu.text; do
   grep -q "$setting" "$test_tmp/stderr" || fail "the mistake in $setting is reported" "$(cat "$test_tmp/stderr")"
 done
 grep -q 'gaps_in = 7' "$(staged hyprland.lua)" || fail "settings beside a mistake still apply"
@@ -446,6 +453,28 @@ set_theme own || fail "a theme with links applies" "$(cat "$test_tmp/stderr")"
 [[ ! -L $(staged colors.toml) && ! -e $(staged backgrounds/dark) ]] || fail "a theme's links are replaced"
 
 pass "a theme.toml never writes through a link"
+
+# Wallpapers in a linked folder, with the same name shared and for one mode, and
+# a palette that says nothing about its mode.
+rm -r "$themes/own"/{backgrounds,colors.toml,shell.toml}
+echo shared >"$test_tmp/dotfiles/night.png"
+echo dark >"$test_tmp/dotfiles/dark/night.png"
+ln -s "$test_tmp/dotfiles" "$themes/own/backgrounds"
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a palette without a mode applies" "$(cat "$test_tmp/stderr")"
+[[ $(mode_of) == "dark" && $(<"$(staged backgrounds/night.png)") == "dark" ]] || fail "a palette's own brightness picks its wallpapers"
+[[ $(<"$test_tmp/dotfiles/night.png") == "shared" && $(<"$test_tmp/dotfiles/dark/night.png") == "dark" ]] || fail "linked wallpapers are left alone"
+
+pass "wallpapers for a mode are picked without touching the originals"
+
+# The palette in colors.toml, and the rest in theme.toml.
+write_colors "$themes/own/colors.toml"
+printf '[terminal]\nopacity = 0.8\n[hyprland]\nactive_border = "accent"\n' >"$themes/own/theme.toml"
+set_theme own || fail "a theme.toml takes its palette from colors.toml" "$(cat "$test_tmp/stderr")"
+grep -qx 'background_opacity 0.8' "$(staged kitty.conf)" && grep -q '^hyprland_active_border = ' "$(staged colors.toml)" || fail "terminals and borders apply over colors.toml" "$(cat "$(staged colors.toml)")"
+[[ ! -s $test_tmp/stderr ]] || fail "a palette in colors.toml is no mistake" "$(cat "$test_tmp/stderr")"
+
+pass "theme.toml can leave the palette in colors.toml"
 
 # The terminals' settings, and Glassy over them.
 (source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")
