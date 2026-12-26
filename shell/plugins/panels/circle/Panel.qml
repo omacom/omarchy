@@ -194,9 +194,11 @@ Panel {
 
   function sectionsList() {
     var list = []
-    if (circle.peers.length > 0) list.push("leave")
-    if (circle.servicePluginList.length > 0) list.push("services")
-    if (circle.peers.length > 0) list.push("peers")
+    if (circle.peers.length > 0) {
+      list.push("leave")
+      if (circle.servicePluginList.length > 0) list.push("services")
+      list.push("peers")
+    }
     if (reach && reach.visible) {
       list.push("reach")
       if (reach.arranging && reach.tiles.length > 1) list.push("desk")
@@ -521,7 +523,7 @@ Panel {
 
           // 2. Plugin service rows (e.g. ~/Circle sync, future Build / Models)
           Column {
-            visible: circle.servicePluginList.length > 0
+            visible: circle.servicePluginList.length > 0 && circle.peers.length > 0
             width: parent.width
             spacing: Style.space(4)
 
@@ -581,7 +583,10 @@ Panel {
                 spacing: Style.space(8)
 
                 AboutRow { iconText: "󰢹"; text: Commons.I18n.t("circle.aboutScreen") }
+                AboutRow { iconText: "󰍽"; text: Commons.I18n.t("circle.aboutReach") }
                 AboutRow { iconText: "󰉋"; text: Commons.I18n.t("circle.aboutFiles") }
+                AboutRow { iconText: "󰒊"; text: Commons.I18n.t("circle.aboutDrop") }
+                AboutRow { iconText: "󰓦"; text: Commons.I18n.t("circle.aboutSync") }
                 AboutRow { iconText: "󰞷"; text: Commons.I18n.t("circle.aboutTerminal") }
                 AboutRow { iconText: "󰖟"; text: Commons.I18n.t("circle.aboutNetwork") }
               }
