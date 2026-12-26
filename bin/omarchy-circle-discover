@@ -9,22 +9,22 @@ source "$OMARCHY_PATH/bin/omarchy-circle-functions"
 
 circle_ensure_config
 
-TS_JSON="{}"
-if ts_out=$(circle_tailscale_status_json); then
-  TS_JSON="$ts_out"
-fi
-
-AVAHI_OUT=$(timeout 2 avahi-browse -rtkp _ssh._tcp 2>/dev/null || true)
+circle_load_tailscale
 
 SELF_KEY=$(circle_self_host_key || true)
 
-python3 - "$CIRCLE_CONFIG" "$SELF_KEY" "$TS_JSON" "$AVAHI_OUT" <<'PY'
+python3 - "$CIRCLE_CONFIG" "$SELF_KEY" <(printf '%s' "$CIRCLE_TS_JSON") <<'PY'
 import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
-cfg_path, self_key, ts_raw, avahi_raw = sys.argv[1:5]
+cfg_path, self_key, ts_path = sys.argv[1:4]
+
+# Listens for a second, so look at the tailnet meanwhile.
+avahi = subprocess.Popen(["timeout", "2", "avahi-browse", "-rtkp", "_ssh._tcp"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
 
 
 def load(raw):
@@ -49,7 +49,8 @@ peers = [p for p in (cfg.get("peers") or {}).values() if isinstance(p, dict)]
 known_keys = {p.get("host_key") for p in peers} | {self_key}
 known_addrs = {clean(p.get(k)) for p in [*peers, cfg.get("self") or {}] for k in ("tailscale_ip", "tailscale_dns", "ssh_host", "lan_host")} - {""}
 
-ts = load(ts_raw)
+with open(ts_path, encoding="utf-8") as fh:
+    ts = load(fh.read())
 
 
 def first_ipv4(ips):
@@ -58,7 +59,9 @@ def first_ipv4(ips):
 
 
 def ssh_target(name, dns, ip):
-    """The name, unless ~/.ssh/config sends it to some other machine."""
+    """The name, unless it has none in DNS or ~/.ssh/config sends it to some other machine."""
+    if not dns:
+        return ip
     try:
         out = subprocess.run(["ssh", "-G", name], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -79,11 +82,28 @@ for node in (ts.get("Peer") or {}).values():
     short = (dns or host_name).split(".")[0]
     if not short or not ip or ip.lower() in known_addrs or (dns and dns in known_addrs):
         continue
-    tailnet.append({"name": short, "hostName": host_name or short, "target": ssh_target(short, dns, ip) if dns else ip, "ip": ip, "port": 22,
+    tailnet.append({"name": short, "hostName": host_name or short, "target": ip, "dns": dns, "ip": ip, "port": 22,
                     "subtitle": ip, "via": "tailscale", "reach": "anywhere"})
 
+
+def host_key(c):
+    if "%" in c["ip"] or c["ip"].lower().startswith("fe80:"):
+        return None
+    try:
+        out = subprocess.run(["ssh-keyscan", "-T", "2", "-p", str(c["port"]), "-t", "ed25519", c["ip"]],
+                             capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return next((" ".join(line.split()[1:3]) for line in out.splitlines() if not line.startswith("#") and len(line.split()) >= 3), None)
+
+
+# One ssh-keyscan for each machine, since it's slow with many at once.
+pool = ThreadPoolExecutor(32)
+keys = pool.map(host_key, tailnet)
+targets = pool.map(lambda c: ssh_target(c["name"], c.pop("dns"), c["ip"]), tailnet)
+
 lan = {}
-for line in avahi_raw.splitlines():
+for line in avahi.communicate()[0].splitlines():
     parts = line.split(";")
     if parts[0] != "=" or len(parts) < 9 or parts[1] == "lo":
         continue
@@ -101,30 +121,15 @@ for line in avahi_raw.splitlines():
 
 # Names repeat, but every machine has its own host key. It shows which ones are
 # already here and which turned up on both networks.
-found = tailnet + sorted(lan.values(), key=lambda c: c["name"])
-scans = {}
-for port in {c["port"] for c in found}:
-    hosts = [c["ip"] for c in found if c["port"] == port and "%" not in c["ip"] and not c["ip"].lower().startswith("fe80:")]
-    if hosts:
-        scans[port] = subprocess.Popen(["ssh-keyscan", "-T", "2", "-p", str(port), "-t", "ed25519", *hosts],
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-keys = {}
-for port, scan in scans.items():
-    try:
-        out, _ = scan.communicate(timeout=5)
-    except subprocess.TimeoutExpired:
-        scan.kill()
-        out, _ = scan.communicate()
-    for line in out.splitlines():
-        fields = line.split()
-        if len(fields) >= 3 and not line.startswith("#"):
-            address = fields[0].removeprefix("[").removesuffix(f"]:{port}")
-            keys[(address, port)] = f"{fields[1]} {fields[2]}"
+lan = sorted(lan.values(), key=lambda c: c["name"])
+for c, target in zip(tailnet, targets):
+    c["target"] = target
+keys = [*keys, *pool.map(host_key, lan)]
 
 candidates = []
 seen = set(known_keys)
-for c in found:
-    key = keys.get((c["ip"], c.pop("port")))
+for c, key in zip(tailnet + lan, keys):
+    del c["port"]
     if key and key in seen:
         continue
     if key:

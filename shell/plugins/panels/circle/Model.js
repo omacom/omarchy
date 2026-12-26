@@ -128,7 +128,7 @@ function servicePlugins(plugins) {
   var out = []
   for (var i = 0; i < plugins.length; i++) {
     var pl = plugins[i]
-    if (pl && pl.available !== false && pl.service) out.push(pl)
+    if (pl && pl.service) out.push(pl)
   }
   return out
 }
@@ -138,7 +138,7 @@ function actionsForPeer(plugins, peer) {
   var out = []
   for (var i = 0; i < plugins.length; i++) {
     var pl = plugins[i]
-    if (!pl || pl.available === false) continue
+    if (!pl) continue
     if (!(pl.command instanceof Array) || pl.command.length === 0) continue
     if (pl.onlineOnly !== false && !canOpen(peer)) continue
     out.push(pl)

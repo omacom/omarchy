@@ -33,30 +33,10 @@ Item {
   readonly property var statusPlugins: servicePluginList.filter(plugin => plugin.service.statusCommand?.length)
   readonly property bool changing: actionProc.running || addProc.running
   readonly property bool busy: changing || statusProc.running || pluginsProc.running || serviceStatusProc.running
-  readonly property bool anyServiceActive: {
-    var keys = Object.keys(serviceStates)
-    for (var i = 0; i < keys.length; i++) {
-      var st = serviceStates[keys[i]]
-      if (st && (st.active === true || st.enabled === true)) return true
-    }
-    return false
-  }
-  readonly property bool anyServiceBusy: {
-    var keys = Object.keys(serviceStates)
-    for (var i = 0; i < keys.length; i++) {
-      var st = serviceStates[keys[i]]
-      if (st && st.busy === true) return true
-    }
-    return false
-  }
-  readonly property bool anyServiceError: {
-    var keys = Object.keys(serviceStates)
-    for (var i = 0; i < keys.length; i++) {
-      var st = serviceStates[keys[i]]
-      if (st && st.error === true) return true
-    }
-    return false
-  }
+  readonly property var _states: Object.values(serviceStates).filter(Boolean)
+  readonly property bool anyServiceActive: _states.some(st => st.active === true || st.enabled === true)
+  readonly property bool anyServiceBusy: _states.some(st => st.busy === true)
+  readonly property bool anyServiceError: _states.some(st => st.error === true)
   readonly property string statusText: {
     if (!loaded) return "Checking…" // i18n: ignore
     return selfName + ": " + peers.length + " peers" // i18n: ignore

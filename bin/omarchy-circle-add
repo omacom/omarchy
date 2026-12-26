@@ -42,36 +42,21 @@ while (( $# > 0 )); do
     shift
     SLUG="${1:-}"
     ;;
-  --name=*)
-    SLUG="${1#--name=}"
-    ;;
   --user)
     shift
     SSH_USER="${1:-}"
-    ;;
-  --user=*)
-    SSH_USER="${1#--user=}"
     ;;
   --port)
     shift
     SSH_PORT="${1:-}"
     ;;
-  --port=*)
-    SSH_PORT="${1#--port=}"
-    ;;
   --via)
     shift
     VIA_OVERRIDE="${1:-}"
     ;;
-  --via=*)
-    VIA_OVERRIDE="${1#--via=}"
-    ;;
   --pubkey)
     shift
     PEER_PUBKEY_OVERRIDE="${1:-}"
-    ;;
-  --pubkey=*)
-    PEER_PUBKEY_OVERRIDE="${1#--pubkey=}"
     ;;
   -h | --help)
     usage
@@ -158,6 +143,8 @@ if ssh_g=$(ssh -G "$RAW_HOST" 2>/dev/null); then
     esac
   done <<<"$ssh_g"
 fi
+
+circle_load_tailscale
 
 # Auto-detect Tailscale, local network (.local / RFC1918), or direct SSH.
 VIA="ssh"
@@ -383,7 +370,7 @@ fi
 ! command -v omarchy-circle-refresh >/dev/null 2>&1 || echo refresh=1
 ts_ip=""
 if command -v tailscale >/dev/null 2>&1; then
-  ts_ip=$(tailscale ip -4 2>/dev/null | head -n1 || true)
+  ts_ip=$(timeout 3 tailscale ip -4 2>/dev/null | head -n1 || true)
 fi
 printf 'ts_ip=%s\n' "$ts_ip"
 # A router can forward a different port to the one sshd accepted here.

@@ -70,33 +70,33 @@ exchange_where_found() {
 }
 
 # Exchange with every peer at once, so ones that are off don't hold up the rest.
-# Sets LEARNED when one told us something new.
+# Sets LEARNED when one told us something new, and remembers which didn't answer.
+declare -A OFFLINE=()
 exchange_with_peers() {
-  local roster peer_out slug pin i
-  local -a slugs=() pins=()
+  local roster slug pin i
+  local -a pins=()
   LEARNED=0
   roster=$(circle_export_roster)
   # The answers can rename machines, so hold on to their host keys.
   while IFS=$'\t' read -r slug pin; do
-    slugs+=("$slug") pins+=("$pin")
+    [[ -z ${OFFLINE[$pin]:-} ]] || continue
+    {
+      circle_exchange "$slug" "$roster" ||
+        { circle_find_lan_peer "$slug" "$pin" && circle_exchange "$slug" "$roster"; } ||
+        exchange_where_found "$slug" "$roster" "$pin" || rm -f -- "$ANSWERS/${#pins[@]}"
+    } >"$ANSWERS/${#pins[@]}" &
+    pins+=("$pin")
   done < <(jq -r '.peers | to_entries[] | [.key, .value.host_key] | @tsv' "$CIRCLE_CONFIG")
-  for i in "${!slugs[@]}"; do
-    (circle_exchange "${slugs[i]}" "$roster" >"$ANSWERS/$i" || rm -f -- "$ANSWERS/$i") &
-  done
   wait
 
   for i in "${!pins[@]}"; do
     pin="${pins[i]}"
     slug=$(circle_peer_by_host_key "$pin")
     [[ -n $slug ]] || continue
-    if [[ -e $ANSWERS/$i ]]; then
-      peer_out=$(<"$ANSWERS/$i")
-    elif ! { circle_find_lan_peer "$slug" "$pin" && peer_out=$(circle_exchange "$slug" "$roster"); } &&
-      ! peer_out=$(exchange_where_found "$slug" "$roster" "$pin"); then
+    if [[ ! -e $ANSWERS/$i ]]; then
+      OFFLINE[$pin]=1
       (( QUIET )) || echo "  $slug: offline (skipped)"
-      continue
-    fi
-    if circle_merge_roster "$pin" <<<"$peer_out" 2>/dev/null; then
+    elif circle_merge_roster "$pin" <"$ANSWERS/$i" 2>/dev/null; then
       [[ $pin != "$EXPECT_PIN" ]] || EXPECT_PIN=""
       (( ! CIRCLE_CHANGED )) || LEARNED=1
       (( QUIET )) || echo "  $slug: synced"

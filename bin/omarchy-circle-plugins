@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=List installed Circle plugins
-# omarchy:args=[--json] [--all]
+# omarchy:args=[--json]
 # omarchy:examples=omarchy circle plugins | omarchy circle plugins --json
 
 set -euo pipefail
@@ -15,7 +15,7 @@ USER_DIR="$CIRCLE_DIR/plugins"
 
 usage() {
   cat <<'EOF'
-Usage: omarchy circle plugins [--json] [--all]
+Usage: omarchy circle plugins [--json]
 
 Lists Circle plugins installed by packages or user manifests:
   1. $OMARCHY_PATH/default/circle/plugins/*.json  (shipped with Omarchy)
@@ -24,14 +24,11 @@ Lists Circle plugins installed by packages or user manifests:
 
 Options:
   --json   Emit machine-readable JSON array
-  --all    Include plugins whose required binaries are not installed
 EOF
 }
 
 load_plugins_json() {
-  local include_all="${1:-0}"
-
-  python3 - "$BUILTIN_DIR" "$SYSTEM_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" "$include_all" <<'PY'
+  python3 - "$BUILTIN_DIR" "$SYSTEM_DIR" "$USER_DIR" "$OMARCHY_PATH/bin" <<'PY'
 import glob
 import json
 import os
@@ -39,8 +36,7 @@ import re
 import shutil
 import sys
 
-builtin_dir, system_dir, user_dir, omarchy_bin, include_all_raw = sys.argv[1:6]
-include_all = include_all_raw == "1"
+builtin_dir, system_dir, user_dir, omarchy_bin = sys.argv[1:5]
 id_re = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 search_path = omarchy_bin + os.pathsep + os.environ.get("PATH", "")
 
@@ -98,7 +94,9 @@ def load_dir(directory, source):
         requires = data.get("requires", [])
         if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
             requires = []
-        available = all(shutil.which(req, path=search_path) is not None for req in requires)
+        if not all(shutil.which(req, path=search_path) for req in requires):
+            by_id.pop(pid, None)
+            continue
         shortcut = data.get("shortcut", "")
         shortcut = shortcut.lower() if isinstance(shortcut, str) and len(shortcut) == 1 else ""
         order = data.get("order", 50) if isinstance(data.get("order"), int) else 50
@@ -107,8 +105,6 @@ def load_dir(directory, source):
             "id": pid,
             "name": name.strip(),
             "icon": icon.strip(),
-            "requires": requires,
-            "available": available,
             "onlineOnly": bool(data.get("onlineOnly", True)),
             "order": order,
             "shortcut": shortcut,
@@ -125,19 +121,16 @@ if os.path.realpath(system_dir) != os.path.realpath(builtin_dir):
 load_dir(user_dir, "user")
 
 plugins = sorted(by_id.values(), key=lambda p: (p["order"], p["id"]))
-if not include_all:
-    plugins = [p for p in plugins if p["available"]]
 
 print(json.dumps(plugins))
 PY
 }
 
 cmd_list() {
-  local json_out=0 include_all=0
+  local json_out=0
   while (( $# > 0 )); do
     case "$1" in
     --json) json_out=1 ;;
-    --all) include_all=1 ;;
     -h | --help) usage; exit 0 ;;
     *)
       echo "omarchy-circle-plugins: unknown option '$1'. Try --help." >&2
@@ -148,7 +141,7 @@ cmd_list() {
   done
 
   local payload
-  payload=$(load_plugins_json "$include_all")
+  payload=$(load_plugins_json)
   if (( json_out )); then
     printf '%s\n' "$payload"
     exit 0
@@ -181,7 +174,7 @@ cmd_list() {
 cmd_reconcile() {
   local payload i
   local -a argv
-  payload=$(load_plugins_json 0)
+  payload=$(load_plugins_json)
   for i in $(jq -r 'to_entries[] | select(.value.hooks.reconcile) | .key' <<<"$payload"); do
     mapfile -d '' -t argv < <(jq -j --argjson i "$i" '.[$i].hooks.reconcile[] + "\u0000"' <<<"$payload")
     PATH="$OMARCHY_PATH/bin:$PATH" "${argv[@]}" &
@@ -191,7 +184,7 @@ cmd_reconcile() {
 
 case "${1:-list}" in
 list) shift || true; cmd_list "$@" ;;
---json | --all) cmd_list "$@" ;;
+--json) cmd_list "$@" ;;
 --reconcile) cmd_reconcile ;;
 -h | --help) usage ;;
 *)

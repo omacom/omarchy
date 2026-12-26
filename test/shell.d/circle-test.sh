@@ -321,6 +321,21 @@ grep -q "nyc-a2.*reachable.*tailscale.*100.121.105.104" <<<"$st_table" ||
   fail "status human table preserves columns when latency_ms is null" "$st_table"
 pass "status reports fast Tailscale presence hints and clean table without SSH probes"
 
+# A tailnet with hundreds of machines, and a Tailscale that's stopped and takes its time to say so.
+mkdir -p "$test_dir/big-bin" "$test_dir/stopped-bin"
+"$test_dir/bin/tailscale" status --json | jq '.Peer += ([range(600) | {key: "n\(.)", value: {HostName: "n\(.)", DNSName: "n\(.).tail.ts.net.", TailscaleIPs: ["100.65.\(. / 250 | floor).\(. % 250)"], OS: "android", Online: true}}] | from_entries)' >"$test_dir/big.json"
+printf '#!/bin/bash\ncat %q\n' "$test_dir/big.json" >"$test_dir/big-bin/tailscale"
+printf '#!/bin/bash\nexec sleep 20\n' >"$test_dir/stopped-bin/tailscale"
+chmod +x "$test_dir"/{big,stopped}-bin/tailscale
+big_circle() { PATH="$test_dir/big-bin:$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-$1" "${@:2}"; }
+big_circle discover | jq -e 'any(.[]; .name == "cph-spark1")' >/dev/null || fail "machines are found on a big tailnet"
+big_circle refresh 2>"$test_dir/big.err" >/dev/null
+[[ ! -s $test_dir/big.err ]] || fail "a refresh works on a big tailnet" "$(<"$test_dir/big.err")"
+SECONDS=0
+PATH="$test_dir/stopped-bin:$test_dir/bin:$PATH" bash "$ROOT/bin/omarchy-circle-refresh" >/dev/null 2>&1
+(( SECONDS < 10 )) || fail "a stopped Tailscale doesn't hold up a refresh" "${SECONDS}s"
+pass "a big tailnet and a stopped Tailscale are no trouble"
+
 jq '.peers["nyc-a2"] |= (.tailscale_dns = "" | .tailscale_ip = "100.121.105.200")' "$cfg" >"$cfg.tmp" && mv "$cfg.tmp" "$cfg"
 st_hint=$(run_circle status --json)
 [[ $(jq -r '.peers[0].state' <<<"$st_hint") == "offline" ]] ||
@@ -1063,13 +1078,12 @@ assertEqual(candidates.length, 2, 'filterDiscoveredCandidates omits machines alr
 assertEqual(candidates[0].name, 'cph-spark1', 'filterDiscoveredCandidates keeps remaining candidates')
 
 const plugins = [
-  { id: 'demo', name: 'Demo', icon: 'f', available: true, command: [], service: { statusCommand: [] } },
-  { id: 'sample', name: 'Sample', icon: 'x', onlineOnly: true, available: true, command: ['/usr/bin/sample', '%peer%'], service: null },
-  { id: 'missing', name: 'Missing', icon: 'z', onlineOnly: true, available: false, command: ['nope'], service: null }
+  { id: 'demo', name: 'Demo', icon: 'f', command: [], service: { statusCommand: [] } },
+  { id: 'sample', name: 'Sample', icon: 'x', onlineOnly: true, command: ['/usr/bin/sample', '%peer%'], service: null }
 ]
-assertEqual(Model.servicePlugins(plugins).length, 1, 'servicePlugins returns available plugins declaring a service row')
+assertEqual(Model.servicePlugins(plugins).length, 1, 'servicePlugins returns plugins declaring a service row')
 const actsOnline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', sshUser: 'dhh', online: true })
-assertEqual(actsOnline.length, 1, 'actionsForPeer filters by command and availability')
+assertEqual(actsOnline.length, 1, 'actionsForPeer filters by command')
 assertEqual(actsOnline[0].id, 'sample', 'actionsForPeer includes matching plugin')
 const actsOffline = Model.actionsForPeer(plugins, { name: 'nyc-a2', address: '100.121.105.104', online: false, state: 'offline' })
 assertEqual(actsOffline.length, 0, 'actionsForPeer hides onlineOnly plugins when peer is offline')
@@ -1114,9 +1128,6 @@ pl_json=$(run_circle plugins --json)
   fail "circle plugins loads available user plugins and hides unavailable ones" "$pl_json"
 [[ $(jq -r 'map(select(.id == "custom"))[0].command[0]' <<<"$pl_json") == "$test_dir/bin/omarchy-circle-custom" ]] ||
   fail "circle plugins resolves user actions from PATH" "$pl_json"
-pl_all=$(run_circle plugins --json --all)
-[[ $(jq -r 'map(select(.source == "user") | .id) | join(",")' <<<"$pl_all") == "sample,custom,uninstalled" ]] ||
-  fail "circle plugins --all includes unavailable plugins" "$pl_all"
 
 # Package-installed plugins in system dir load cleanly.
 sys_plugins="$test_dir/sys-plugins"

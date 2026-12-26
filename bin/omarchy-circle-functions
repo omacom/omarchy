@@ -113,12 +113,13 @@ circle_sanitize_slug() {
 
 # Read a machine's SSH host key without connecting to an account on it.
 circle_scan_host_key() {
-  local address="$1" port="${2:-22}" line
-  line=$(ssh-keyscan -T 5 -p "$port" -t ed25519 "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
-  if [[ -z $line ]]; then
-    line=$(ssh-keyscan -T 5 -p "$port" -t ecdsa,rsa "$address" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
-  fi
-  printf '%s\n' "$line"
+  local types key start=$SECONDS
+  for types in ed25519 ecdsa,rsa; do
+    key=$(ssh-keyscan -T 5 -p "${2:-22}" -t "$types" "$1" 2>/dev/null | awk 'NF >= 3 && $1 !~ /^#/ { print $2 " " $3; exit }')
+    # One that didn't answer at all won't answer about other kinds of keys either.
+    [[ -z $key ]] && (( SECONDS - start < 4 )) || break
+  done
+  printf '%s\n' "$key"
 }
 
 circle_ensure_dirs() {
@@ -471,7 +472,7 @@ circle_peer_address() {
 # the key that's set up for that host in ~/.ssh/config.
 circle_update_self() {
   circle_ensure_config
-  local pubkey ts_json ts_ip="" ts_dns="" lan_host
+  local pubkey ts_ip="" ts_dns="" lan_host
   pubkey=$(jq -r '.self.ssh_pubkey // ""' "$CIRCLE_CONFIG")
   CIRCLE_SELF_PUBKEY=""
   CIRCLE_SELF_IDENTITY_FILE=""
@@ -480,10 +481,11 @@ circle_update_self() {
     circle_detect_self_identity
     [[ -n $CIRCLE_SELF_PUBKEY || -z ${1:-} ]] || circle_detect_self_identity "$1"
   fi
-  if ts_json=$(circle_tailscale_status_json); then
-    ts_ip=$(circle_self_tailscale_ip "$ts_json" || true)
-    ts_dns=$(jq -r '(.Self.DNSName // "" | sub("\\.$"; "") | ascii_downcase)' <<<"$ts_json" 2>/dev/null || true)
-  fi
+  circle_load_tailscale
+  IFS=$'\x1f' read -r ts_ip ts_dns < <(jq -r '.Self // {} | [
+    (.TailscaleIPs // [] | (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // ""),
+    (.DNSName // "" | rtrimstr(".") | ascii_downcase)
+  ] | join("\u001f")' <<<"$CIRCLE_TS_JSON") || true
   lan_host=$(circle_self_lan_host || true)
   circle_valid_host "$lan_host" || lan_host=""
 
@@ -518,12 +520,13 @@ circle_update_self() {
 # or on none, so nobody else's route is any use. Tailscale works from anywhere, so
 # it wins where both machines are on one tailnet, but not while it's off here.
 circle_choose_routes() {
-  local ts_json routes slug via ts_host port key fallback was scanned
-  ts_json=$(circle_tailscale_status_json) || ts_json="{}"
+  local routes slug via ts_host port key fallback was scanned
+  circle_load_tailscale
 
-  routes=$(jq -r --argjson ts "$ts_json" '
+  # Not as an argument, which a big tailnet doesn't fit in.
+  routes=$(jq -r --slurpfile ts <(printf '%s' "$CIRCLE_TS_JSON") '
     def s: . // "";
-    ([$ts.Peer // {} | .[] | . as $n | (.TailscaleIPs // [])[] | {key: ., value: {online: ($n.Online == true)}}] | from_entries) as $nodes |
+    ([$ts[0].Peer // {} | .[] | . as $n | (.TailscaleIPs // [])[] | {key: ., value: {online: ($n.Online == true)}}] | from_entries) as $nodes |
     .peers | to_entries[] | .key as $slug | .value |
     (.tailscale_ip | s) as $ip |
     (if (.ssh_host | s) != "" then "ssh" elif (.lan_host | s) != "" then "lan" else "" end) as $other |
@@ -601,42 +604,16 @@ circle_render_ssh_config() {
 
   while IFS=$'\x1f' read -r slug via addr user port host_key id_file id_agent; do
     [[ -n $slug ]] || continue
-    if ! circle_valid_slug "$slug"; then
-      echo "omarchy-circle: refusing invalid peer slug '$slug' in $CIRCLE_CONFIG" >&2
-      rm -f -- "$tmp"
-      return 1
-    fi
-    if ! circle_valid_via "$via"; then
-      echo "omarchy-circle: refusing invalid transit '$via' for peer '$slug'" >&2
+    if ! { circle_valid_slug "$slug" && circle_valid_via "$via" && circle_valid_user "$user" && circle_valid_port "$port"; } ||
+      { [[ -n $addr ]] && ! circle_valid_host "$addr"; } || [[ $id_file$id_agent == *[$'\n\r']* ]]; then
+      echo "omarchy-circle: refusing invalid peer '$slug' in $CIRCLE_CONFIG: $user@$addr:$port over $via" >&2
       rm -f -- "$tmp"
       return 1
     fi
     [[ -n $addr ]] || continue
-    if ! circle_valid_host "$addr"; then
-      echo "omarchy-circle: refusing invalid host '$addr' for peer '$slug'" >&2
-      rm -f -- "$tmp"
-      return 1
-    fi
-    if ! circle_valid_user "$user"; then
-      echo "omarchy-circle: refusing invalid user '$user' for peer '$slug'" >&2
-      rm -f -- "$tmp"
-      return 1
-    fi
-    if ! circle_valid_port "$port"; then
-      echo "omarchy-circle: refusing invalid port '$port' for peer '$slug'" >&2
-      rm -f -- "$tmp"
-      return 1
-    fi
 
     [[ -n $id_file ]] || id_file="$self_id_file"
     [[ -n $id_agent ]] || id_agent="$self_id_agent"
-
-    # Reject control characters / newlines in paths before writing ssh_config.
-    if [[ $id_file == *$'\n'* || $id_file == *$'\r'* || $id_agent == *$'\n'* || $id_agent == *$'\r'* ]]; then
-      echo "omarchy-circle: refusing unsafe identity path for peer '$slug'" >&2
-      rm -f -- "$tmp"
-      return 1
-    fi
 
     # A connection belongs to one machine at one address, and to the key it was made
     # with. Keep them distinct within OpenSSH's Unix socket path limit.
@@ -1024,25 +1001,19 @@ circle_update_refresh_timer() {
   systemctl --user enable --now omarchy-circle-refresh.timer >/dev/null 2>&1 || true
 }
 
-# Fetch Tailscale status JSON once if tailscale is installed and connected.
-circle_tailscale_status_json() {
-  if ! omarchy-cmd-present tailscale; then
-    return 1
-  fi
-  tailscale status --json 2>/dev/null | jq -ce 'select((.BackendState // "Running") == "Running")' 2>/dev/null
+# Tailscale's status in CIRCLE_TS_JSON, or nothing while it's off. Asked once per command,
+# since a stopped one takes many seconds to say so.
+circle_load_tailscale() {
+  [[ -z ${CIRCLE_TS_JSON+set} ]] || return 0
+  CIRCLE_TS_JSON=$(timeout 2 tailscale status --json 2>/dev/null | jq -ce 'select((.BackendState // "Running") == "Running")' 2>/dev/null) || CIRCLE_TS_JSON=""
 }
 
 # Match a query against Tailscale peers by IP, FQDN, MagicDNS short name, or hostname.
 # Several machines can have one hostname, so that only counts when it's the only one.
 # Prints a single compact JSON object if matched, returns 1 otherwise.
 circle_tailscale_lookup() {
-  local query="$1"
-  local ts_json="${2:-}"
-  if [[ -z $ts_json ]]; then
-    ts_json=$(circle_tailscale_status_json) || return 1
-  fi
-
-  local q_lower="${query,,}"
+  circle_load_tailscale
+  local q_lower="${1,,}"
   q_lower="${q_lower%.}"
   [[ -n $q_lower ]] || return 1
 
@@ -1066,18 +1037,7 @@ circle_tailscale_lookup() {
         tailscale_ssh: (((.sshHostKeys // []) | length) > 0)
       }
     ] | sort_by(.rank) | select(length > 0 and (.[0].rank < 3 or length == 1)) | .[0] | del(.rank)
-  ' <<<"$ts_json" 2>/dev/null
-}
-
-circle_self_tailscale_ip() {
-  local ts_json="${1:-}"
-  if [[ -z $ts_json ]]; then
-    ts_json=$(circle_tailscale_status_json) || return 1
-  fi
-  jq -r '
-    (.Self.TailscaleIPs // []) |
-    (map(select(test("^[0-9]+\\."))) | .[0]) // .[0] // empty
-  ' <<<"$ts_json" 2>/dev/null
+  ' <<<"$CIRCLE_TS_JSON" 2>/dev/null
 }
 
 # Have the plugins match circle.json. A stuck one must not hold up the machine list,
