@@ -115,6 +115,7 @@
       "scope": [
         "test/skin",
         "bin/omarchy-skin*",
+        "bin/omarchy-pieces",
         "etc/sudoers.d/omarchy-skin-login"
       ]
     },

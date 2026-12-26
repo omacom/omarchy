@@ -13,10 +13,10 @@
 # A skin is a folder that holds everything it needs: themes, icon sets,
 # cursor sets and screensavers of its own, the lock and login screen's look, and
 # a skin.json saying which of them to start with and how the bar, the dock
-# and the desktop are laid out. While one is on, its pieces are the only ones to
-# pick from (omarchy-skin-pieces). Setting one first keeps what it is about
-# to replace, once: going from one skin to another keeps the desktop from
-# before the first. docs/skins.md has more.
+# and the desktop are laid out. While one is on, its folder is linked where
+# omarchy-pieces looks, so its pieces are the only ones to pick from. Setting one
+# first keeps what it is about to replace, once: going from one skin to another
+# keeps the desktop from before the first. docs/skins.md has more.
 
 # The menu also uses `switcher`.
 
@@ -26,6 +26,7 @@ source omarchy-shell-config
 
 CURRENT="$HOME/.local/state/omarchy/current"
 ACTIVE="$CURRENT/skin"
+PIECES="$CURRENT/pieces"
 STATE="$HOME/.local/state/omarchy/skin"
 BEFORE="$STATE/before.json"
 LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
@@ -67,20 +68,24 @@ label() {
   if [[ $(slug "$name") == "${1##*/}" ]]; then echo "$name"; else echo "${1##*/}"; fi
 }
 
-# The piece of a kind a skin starts with: the one it names, or its first.
-# One that holds none of a kind gets the one from before, so nothing is left
-# over from another skin.
+# The piece of a kind a skin starts with.
 piece() {
-  local dir="$1" kind="$2" folder="$3" name
-  name=$(jq -r --arg kind "$kind" '.[$kind] // empty' "$dir/skin.json")
-  if [[ ! -d $dir/$folder && -z $name ]]; then
-    jq -r --arg kind "$kind" '.[$kind] // empty' <<<"$4"
-    return
-  fi
-  [[ -n $name ]] || name=$(find "$dir/$folder" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)
-  [[ -n $name && -d $dir/$folder/$name ]] || fail "missing $kind '$name' in ${dir##*/}"
-  [[ $kind != "screensaver" || -f $dir/$folder/$name/Screensaver.qml ]] || fail "missing Screensaver.qml in $name"
-  echo "$name"
+  jq -r --arg kind "$2" '.[$kind] // empty' "$1/skin.json" 2>/dev/null
+}
+
+# Every skin has all of these, so nothing after this asks whether one is there.
+check() {
+  local dir="$1" file kind name
+  for file in skin.json preview.png Login.qml; do
+    [[ -f $dir/$file ]] || fail "the skin has no $file"
+  done
+  for file in theme:themes/NAME/colors.toml icons:icons/NAME cursors:cursors/NAME screensaver:screensavers/NAME/Screensaver.qml; do
+    kind=${file%%:*}
+    name=$(piece "$dir" "$kind")
+    file=${file#*:}
+    [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -e $dir/${file/NAME/$name} ]] || fail "the skin's $kind '$name' isn't in it"
+  done
+  [[ $(piece "$dir" workspaces) =~ ^(|dwindle|floating|scrolling)$ ]] || fail "the skin has an unknown workspace layout"
 }
 
 # Through a file of this run's own, so nothing reads it half written.
@@ -114,7 +119,6 @@ lay_out() {
     | if \$p.dock then .dock = \$p.dock else del(.dock) end
     | if \$pinned then .dock.pinned = \$pinned else del(.dock.pinned?) end
     | if \$p.desktop then .desktop = \$p.desktop else del(.desktop) end" --slurpfile parts <(printf '%s' "$1")
-  omarchy-hyprland-window-minimize --return-stranded
 }
 
 # Icons and cursors are named before the theme is set, which draws them too:
@@ -235,7 +239,7 @@ cmd_relay() {
 }
 
 cmd_set() {
-  local entering=false name dir skin before theme icons cursors screensaver workspaces title
+  local entering=false name dir skin before theme icons cursors workspaces title
   name=$(slug "${1:-}")
 
   if [[ $name == "omarchy" ]]; then
@@ -243,31 +247,24 @@ cmd_set() {
     return
   fi
 
-  if ! dir=$(folder "$name") || ! jq -e 'type == "object"' "$dir/skin.json" &>/dev/null; then
-    fail "no skin called '${1:-}'; omarchy skin list names them"
-  fi
-
+  dir=$(folder "$name") || fail "no skin called '${1:-}'; omarchy skin list names them"
+  check "$dir"
   skin=$(<"$dir/skin.json")
-  workspaces=$(jq -r '.workspaces // "floating"' <<<"$skin")
-  [[ $workspaces =~ ^(dwindle|floating|scrolling)$ ]] || fail "unknown workspace layout '$workspaces'"
+  theme=$(piece "$dir" theme)
+  icons=$(piece "$dir" icons)
+  cursors=$(piece "$dir" cursors)
+  workspaces=$(piece "$dir" workspaces)
 
   # A snapshot still here is of a desktop that has yet to come back.
-  if [[ -s $BEFORE ]]; then
-    before=$(<"$BEFORE")
-  else
-    before=$(snapshot) || fail "could not keep the desktop as it is, so nothing was changed"
+  if [[ ! -s $BEFORE ]]; then
+    before=$(snapshot) && write "$BEFORE" <<<"$before" || fail "could not keep the desktop as it is, so nothing was changed"
   fi
-
-  theme=$(piece "$dir" theme themes "$before") || exit 1
-  icons=$(piece "$dir" icons icons "$before") || exit 1
-  cursors=$(piece "$dir" cursors cursors "$before") || exit 1
-  screensaver=$(piece "$dir" screensaver screensavers "$before") || exit 1
-  [[ -s $BEFORE ]] || write "$BEFORE" <<<"$before" || fail "could not save the desktop, so nothing was changed"
 
   [[ $(current) == "$dir" ]] || entering=true
   cover
   # Another skin's theme by the same name is another theme.
-  [[ $(current) == "$dir" || ! -d $dir/themes || $theme != "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]] || rm -f "$CURRENT/theme.name"
+  [[ $(current) == "$dir" || $theme != "$(cat "$CURRENT/theme.name" 2>/dev/null)" ]] || rm -f "$CURRENT/theme.name"
+  ln -sfnT "$dir" "$PIECES" || fail "could not link the skin's pieces"
   link_fonts "$dir"
   printf '%s\n' "$dir" | write "$ACTIVE" || fail "could not save the active skin"
 
@@ -278,11 +275,10 @@ cmd_set() {
   set_theme "$theme" || exit 1
   # What it doesn't lay out stays as it was before.
   lay_out "$(jq --slurpfile before "$BEFORE" '$before[0].shell + .' <<<"$skin")"
-  # One kept from before the skin may have been removed since.
-  omarchy-icons-set "$icons" || omarchy-icons-set original || exit 1
-  omarchy-cursors set "$cursors" || omarchy-cursors set adwaita || exit 1
-  name_piece screensaver "$screensaver" || exit 1
-  omarchy-hyprland-workspace-layout-default "$workspaces" --quiet || exit 1
+  omarchy-icons-set "$icons" || exit 1
+  omarchy-cursors set "$cursors" || exit 1
+  name_piece screensaver "$(piece "$dir" screensaver)" || exit 1
+  omarchy-hyprland-workspace-layout-default "${workspaces:-floating}" --quiet || exit 1
   # That leaves workspaces with windows as they were, and a tiled one has no
   # titlebar. The snapshot has the layouts to go back to.
   if [[ $entering == "true" ]] && compgen -G "$LAYOUTS/[0-9]*.lua" >/dev/null; then
@@ -302,7 +298,7 @@ cmd_set() {
 leave() {
   local before theme background
   if [[ ! -s $BEFORE ]]; then
-    rm -f "$ACTIVE"
+    rm -f "$ACTIVE" "$PIECES"
     echo "No skin is in use."
     return
   fi
@@ -316,7 +312,7 @@ leave() {
   lay_out "$(jq .shell <<<"$before")"
 
   # Then the skin, as the pieces to bring back are out of sight until it is gone.
-  rm -f "$ACTIVE"
+  rm -f "$ACTIVE" "$PIECES"
   name_piece icons "$(jq -r .icons <<<"$before")"
   name_piece cursors "$(jq -r .cursors <<<"$before")"
   theme=$(jq -r .theme <<<"$before")
@@ -374,13 +370,13 @@ cmd_install() {
   # "none" is the login screen without a skin, and "omarchy" is no skin.
   if [[ -z $name || $name == "none" || $name == "omarchy" ]]; then
     fail "$url has no skin.json with a usable name at its root, so it isn't an Omarchy skin"
-  elif [[ ! -f $fresh/skin/preview.png ]]; then
-    fail "$url has no preview.png at its root, which the skin is picked by"
   elif [[ -e $PACKAGED/$name ]]; then
     fail "Omarchy already comes with a skin called '$name'"
   elif [[ -e $INSTALLED/$name ]]; then
     fail "'$name' is already installed; run omarchy skin update, or remove it first"
   fi
+
+  check "$fresh/skin"
 
   mv "$fresh/skin" "$INSTALLED/$name"
   "$0" set "$name"

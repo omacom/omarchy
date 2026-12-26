@@ -14,13 +14,13 @@ A skin turns the whole desktop into another computer: Omarchy 95, Omiga Workbenc
 └── screensavers/<name>/          a Screensaver.qml and its shaders
 ```
 
-A skin may hold several of each. Each one Omarchy ships has a repository and a package of its own, both by the same name, such as [omarchy-95-skin](https://github.com/omacom/omarchy-95-skin). A release there, tagged with the date, is picked up by omarchy-pkgs. Those repositories are laid out like any other skin's, with the intros and loops of a theme's wallpapers beside them as in [theming.md](theming.md).
+A skin has all of that but the fonts, and may hold several of each. One that lacks a piece is refused when it is installed or set, so nothing else has to do without. Each one Omarchy ships has a repository and a package of its own, both by the same name, such as [omarchy-95-skin](https://github.com/omacom/omarchy-95-skin). A release there, tagged with the date, is picked up by omarchy-pkgs. Those repositories are laid out like any other skin's, with the intros and loops of a theme's wallpapers beside them as in [theming.md](theming.md).
 
-While one is on, its pieces are the only ones there are: the theme, icon, cursor and screensaver commands and pickers show and set just those, and the others are back when it is left. `bin/omarchy-skin-pieces` is where all of them learn which folders to look in. A kind a skin holds none of stays Omarchy's.
+While one is on, its pieces are the only ones there are: the theme, icon, cursor and screensaver commands and pickers show and set just those, and the others are back when it is left. That is one link, `~/.local/state/omarchy/current/pieces`, to the skin's folder. The commands know nothing of skins: they take the folders to look in from `bin/omarchy-pieces`, which are the user's and Omarchy's own unless that link leads somewhere.
 
 ## `skin.json`
 
-Only `name` is required, and its slug names the folder. The `preview.png` beside it is required too, as it is what the picker shows. `theme`, `icons`, `cursors` and `screensaver` say which piece to start with, or it is the first of its kind. `description` is a line about it, and `greeting` (`title` and `body`) is the notification it opens with. `workspaces` is the default workspace layout, `floating` unless it says otherwise, since a titlebar only shows on a floating window. Windows already open take it too, and go back when the skin is left. `bar`, `dock` and `desktop` replace those parts of the user's `shell.json` whole, and one left out stays the user's. Pinned dock apps are the exception and stay the user's own.
+`name` is required, and its slug names the folder. So are `theme`, `icons`, `cursors` and `screensaver`, which say which piece to start with. `description` is a line about it, and `greeting` (`title` and `body`) is the notification it opens with. `workspaces` is the default workspace layout, `floating` unless it says otherwise, since a titlebar only shows on a floating window. Windows already open take it too, and go back when the skin is left. `bar`, `dock` and `desktop` replace those parts of the user's `shell.json` whole, and one left out stays the user's. Pinned dock apps are the exception and stay the user's own.
 
 ## Setting one, and leaving it
 
@@ -36,7 +36,7 @@ Picking another of the skin's own themes, icons, cursors or screensavers doesn't
 
 None of this is on in stock Omarchy, and any theme or `shell.json` can use it.
 
-- Bar widgets: `omarchy.start-button`, `omarchy.window-list`, `omarchy.menu-bar` and `omarchy.screen-title`. `label` renames the start button. With a window list or a menu bar on the bar, windows can be minimized without the dock.
+- Bar widgets: `omarchy.start-button`, `omarchy.window-list`, `omarchy.menu-bar` and `omarchy.screen-title`. `label` renames the start button. With a window list or a menu bar on the bar, windows can be minimized without the dock. `shell/Commons/MinimizedWindows.qml` counts what can bring them back, and returns them to their workspaces when the last of it goes.
 - Desktop icons: `"desktop": { "side": "left", "icons": ["computer", "trash"] }` in `shell.json`, drawn by `shell/plugins/desktop-icons/`, which lists the names it knows and what each opens. `{ "id": "trash", "label": "Regret Bin" }` calls one something else. The pictures come from the icon set, so a set without `skin-<name>.svg` shows none. With `"list": { "title": …, "footer": …, "font": … }` beside them they are lines of text instead, each line its label.
 - Beveled borders, textures and shell lettering in `shell.toml`, and `titlebars.lua`. See [theming.md](theming.md#period-surfaces).
 
@@ -49,7 +49,7 @@ The login screen runs before anyone has signed in, so an installed skin leaves i
 ## Adding one
 
 1. Make a repository laid out as the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use, and one that letters the shell is named by `file` under `[font]` in `shell.toml`.
-2. Run `./test/skin <folder>` from a checkout of Omarchy. It checks a skin the way Omarchy ships them, which is more than installing one asks for: every piece named and there, a `Login.qml` and a greeting.
+2. Run `./test/skin <folder>` from a checkout of Omarchy. It checks a skin the way Omarchy ships them, which is more than installing one asks for: a greeting, icons for the desktop, bar widgets there are, and cursors that stand out.
 3. Push it, and anyone can install it.
 
 Draw the artwork from scratch: the originals belong to their makers.

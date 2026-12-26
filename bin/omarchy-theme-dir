@@ -16,19 +16,18 @@ if [[ $theme == .* || $theme == */* ]]; then
   exit 1
 fi
 
-source omarchy-skin-pieces
-pieces_from themes
+source omarchy-pieces
 
 # A folder of exactly the given name wins, so a hand-made "My Theme" or "Gruvbox" is reachable;
 # otherwise the name omarchy-theme-list shows (Tokyo Night) is turned back into its folder (tokyo-night).
-if [[ ! -d $USER_PIECES/$theme && ! -d $OMARCHY_PIECES/$theme ]]; then
+if [[ ! -d $PIECES/themes/$theme && ! -d $STOCK_PIECES/themes/$theme ]]; then
   theme=$(tr '[:upper:]' '[:lower:]' <<< "$theme" | tr ' ' '-')
 fi
 
-if [[ -d $USER_PIECES/$theme ]]; then
-  echo "$USER_PIECES/$theme"
-elif [[ -d $OMARCHY_PIECES/$theme ]]; then
-  echo "$OMARCHY_PIECES/$theme"
+if [[ -d $PIECES/themes/$theme ]]; then
+  echo "$PIECES/themes/$theme"
+elif [[ -d $STOCK_PIECES/themes/$theme ]]; then
+  echo "$STOCK_PIECES/themes/$theme"
 else
   echo "Theme '$theme' does not exist" >&2
   exit 1
