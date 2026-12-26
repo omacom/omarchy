@@ -88,6 +88,9 @@ func TestPiSessionsForkDedupAndSnapshot(t *testing.T) {
 }
 
 func TestOpenCodeV1AndV2(t *testing.T) {
+	if findSystemTool("/usr/bin/sqlite3", "sqlite3") == "" {
+		t.Skip("sqlite3 not installed")
+	}
 	home := setupIsolatedHome(t)
 	nowMs := time.Now().UnixMilli()
 	dbPath := filepath.Join(home, ".local", "share", "opencode", "opencode.db")
@@ -194,6 +197,9 @@ func TestCodexRolloutsZstdAndRouting(t *testing.T) {
 		}},
 	})
 
+	if findSystemTool("/usr/bin/zstd", "zstd") == "" {
+		t.Skip("zstd not installed")
+	}
 	// Compress a second rollout with zstd to verify .jsonl.zst reading!
 	zstRaw := filepath.Join(home, "tmp-r2.jsonl")
 	writeJSONL(t, zstRaw, []any{

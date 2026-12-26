@@ -677,6 +677,9 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 
 // 15. SQLite -noinit ignores ~/.sqliterc AND OpenCode schema introspection failure -> complete=false.
 func TestSQLiteNoInitAndOpenCodeSchemaErrorIncomplete(t *testing.T) {
+	if findSystemTool("/usr/bin/sqlite3", "sqlite3") == "" {
+		t.Skip("sqlite3 not installed")
+	}
 	home := setupIsolatedHome(t)
 	// Write a hostile ~/.sqliterc that would break JSON output if -noinit weren't passed.
 	if err := os.WriteFile(filepath.Join(home, ".sqliterc"), []byte(".mode list\n.headers off\nSELECT 'GARBAGE';\n"), 0o644); err != nil {
