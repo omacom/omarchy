@@ -80,10 +80,11 @@ done
 wait "$policy_pid" || failed=1
 
 # Refresh each running browser in parallel, so one slow launch doesn't
-# serialize the rest.
+# serialize the rest. The policy is already on disk, so a browser that never
+# returns can be killed: it picks the color up on its next launch.
 refresh_pids=()
 for command in "${browsers_to_refresh[@]}"; do
-  "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
+  timeout -k 2s 10s "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
   refresh_pids+=("$!")
 done
 

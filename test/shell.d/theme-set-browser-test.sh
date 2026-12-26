@@ -130,3 +130,16 @@ refreshed=$(sort "$refresh_log" | tr '\n' ' ')
 [[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
   fail "setter refreshes exactly the running browsers (got: $refreshed)"
 pass "setter refreshes exactly the running browsers"
+
+# A browser that ignores TERM and never returns doesn't hold up the theme, and
+# the browsers after it still get their refresh.
+printf '#!/bin/bash\ntrap "" TERM\nwhile true; do sleep 0.1; done\n' >"$browser_bin/chromium"
+printf '{"BrowserThemeColor": "#ff0000"}\n' >"$policy_tmp/color.json"
+rm -f "$refresh_log"
+HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" \
+  timeout -k 1s 20s bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null ||
+  fail "setter gives up on a browser that never returns"
+[[ $(sort "$refresh_log" | tr '\n' ' ') == "brave brave-origin google-chrome " ]] ||
+  fail "setter refreshes the other browsers when one never returns" "$(<"$refresh_log")"
+pass "setter gives up on a browser that never returns"
