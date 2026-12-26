@@ -58,27 +58,33 @@ resolve_theme_ref() {
   fi
 }
 
+# Spaces between RGB channels belong to one stop, not the stop list.
+compact_gradient_channels() {
+  local part
+  REPLY="$1"
+
+  while [[ $REPLY =~ \([0-9.,[:space:]]*[[:space:]][0-9.,[:space:]]*\) ]]; do
+    part=${BASH_REMATCH[0]}
+    REPLY=${REPLY//"$part"/"${part//[[:space:]]/}"}
+  done
+}
+
 resolve_gradient_color() {
   trim "$1"
   if [[ -n $REPLY && -n ${THEME_COLORS[$REPLY]:-} ]]; then
-    REPLY="${THEME_COLORS[$REPLY]}"
+    compact_gradient_channels "${THEME_COLORS[$REPLY]}"
   fi
 }
 
 parse_gradient() {
-  local spec="$1"
   local part
   local -a parts
 
   GRADIENT_COLORS=()
   GRADIENT_ANGLE=""
 
-  # Spaces between RGB channels belong to one stop, not the stop list.
-  while [[ $spec =~ \([^()]*[[:space:]][^()]*\) ]]; do
-    part=${BASH_REMATCH[0]}
-    spec=${spec//"$part"/${part//[[:space:]]/}}
-  done
-  read -ra parts <<<"$spec"
+  compact_gradient_channels "$1"
+  read -ra parts <<<"$REPLY"
   for part in "${parts[@]}"; do
     [[ -n $part ]] || continue
 
