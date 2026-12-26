@@ -7,6 +7,34 @@ const S = load('Security'), M = load('Markup'), D = load('Detect'), Store = load
 const Layout = load('Layout'), Delivery = load('Delivery'), Icons = load('Icons')
 const snap = (n, key = 'k') => Store.snapshot(n, key, { Normal: 1 })
 
+function newNotificationDesktop() {
+  const service = runIn(newCapacityScope(), 'windowsForSource', 'raiseUrgent')
+  const windows = [], commands = []
+  service.Hyprland.toplevels = { values: windows }
+  service.Hyprland.dispatch = command => commands.push(command)
+
+  function openWindow(wmClass, pid) {
+    const id = (windows.length + 1).toString(16)
+    windows.push({ lastIpcObject: { class: wmClass, pid, address: '0x' + id } })
+    return id
+  }
+
+  function clickNotification({ senderPid, ...fields }) {
+    const notification = Object.assign(service.fakeNotification(1), fields)
+    if (senderPid) notification.hints = { 'sender-pid': senderPid }
+    // Quickshell dismisses a non-resident notification without waiting for the app to raise its window.
+    notification.actions = [{ identifier: 'default', invoke: () => notification.dismiss() }]
+    service.admit(notification)
+    service.activate(service.newestLive())
+  }
+
+  function expectFocusOn(id) {
+    assert.deepEqual(commands, ['hl.dsp.focus({window = hl.get_window("address:0x' + id + '")})'])
+  }
+  function expectNoFocusChange() { assert.deepEqual(commands, []) }
+  return { openWindow, clickNotification, markUrgent: service.raiseUrgent, expectFocusOn, expectNoFocusChange }
+}
+
 // ---------------------------------------------------------------- URL policy
 // Hosts a WHATWG parser reads as IPv4. Node's URL proves each canonicalisation
 // is real before the policy is checked to refuse it.
@@ -556,6 +584,7 @@ function newCapacityScope() {
       replace(properties) {
         const changed = Object.keys(properties).filter(field => n[field] !== properties[field])
         Object.assign(n, properties)
+        if (properties.hints) n.desktopEntry = properties.hints['desktop-entry'] || ''
         for (const field of changed) n[field + 'Changed'].emit()
       },
     }
@@ -567,6 +596,50 @@ function newCapacityScope() {
   return s
 }
 const summaries = rows => Array.from(rows, row => row.summary)
+
+{ // When two windows share a desktop entry, focus the one that responds to the click.
+  const desktop = newNotificationDesktop()
+  desktop.openWindow('org.omarchy.agent')
+  const sender = desktop.openWindow('org.omarchy.agent')
+
+  // Some apps (e.g. Ghostty) omit appName but provide desktopEntry.
+  desktop.clickNotification({ appName: '', desktopEntry: 'org.omarchy.agent' })
+  desktop.markUrgent(sender)
+  desktop.expectFocusOn(sender)
+}
+
+{ // Claude sends no PID, and its app name alone does not match its window's class.
+  const desktop = newNotificationDesktop()
+  const claude = desktop.openWindow('com.anthropic.Claude')
+
+  desktop.clickNotification({ appName: 'Claude', desktopEntry: 'com.anthropic.Claude' })
+  desktop.markUrgent(claude)
+  desktop.expectFocusOn(claude)
+}
+
+{ // When no window matches the sender PID, fall back to the desktop entry.
+  const desktop = newNotificationDesktop()
+  const obsidian = desktop.openWindow('md.obsidian.Obsidian', 41)
+  const notifySendPid = 42
+
+  // A script sends a reminder via notify-send and asks Obsidian to raise its window on click.
+  desktop.clickNotification({ appName: 'Daily reminder', desktopEntry: 'md.obsidian.Obsidian', senderPid: notifySendPid })
+  desktop.markUrgent(obsidian)
+  desktop.expectFocusOn(obsidian)
+}
+
+{ // The sender PID identifies the right Firefox profile even when another matches the app name.
+  const desktop = newNotificationDesktop()
+  const personal = desktop.openWindow('firefox', 41)
+  // Firefox launched with --name firefox-work --class firefox-work still sends "firefox".
+  const work = desktop.openWindow('firefox-work', 42)
+
+  desktop.clickNotification({ appName: 'Firefox', desktopEntry: 'firefox', senderPid: 42 })
+  desktop.markUrgent(personal)
+  desktop.expectNoFocusChange()
+  desktop.markUrgent(work)
+  desktop.expectFocusOn(work)
+}
 
 { // Step aside for fullscreen windows, but not merely maximised ones.
   const s = newCapacityScope()
@@ -1106,7 +1179,7 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(lasts('omarchy-action', 0, 0, true), 0)
 }
 
-{ // Non-text updates refresh the snapshot too: urgency, and the sender-pid hint.
+{ // Non-text updates refresh the snapshot too, including urgency and sender identity.
   const s = newCapacityScope()
   const n = s.fakeNotification(1, 'Unchanged text')
   s.admit(n)
@@ -1114,9 +1187,10 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   s.drainCallLater()
   assert.equal(s.toasts.get(0).urgency, 2)
   assert.equal(s.toasts.get(0).duration, 0)
-  n.replace({ hints: { 'sender-pid': 1234 } })
+  n.replace({ hints: { 'sender-pid': 1234, 'desktop-entry': 'org.gnome.Fractal' } })
   s.drainCallLater()
   assert.equal(s.toasts.get(0).senderPid, 1234)
+  assert.equal(s.toasts.get(0).desktopEntry, 'org.gnome.Fractal')
   assert.equal(s.toasts.count, 1)
 }
 

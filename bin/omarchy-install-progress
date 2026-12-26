@@ -1,13 +1,14 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Run an install in the background and show its progress in a notification
-# omarchy:args=[--open <desktop-id>] [--] <display-name> <command> [args...]
+# omarchy:args=[--open <desktop-id>] [--apps <search>] [--icon <name>] [--] <display-name> <command> [args...]
 # omarchy:hidden=true
 
 """Run an install without a terminal, with one notification that follows it.
 
 The notification carries a progress bar read from pacman's output and ends as
-"Blender is ready", which opens it when clicked, or as "Blender didn't install" with Try
+"Blender is ready", which opens it when clicked (or, for a set of apps, the apps
+menu searched for them with --apps), or as "Blender didn't install" with Try
 again, View log and Terminal. Installs queue behind one another, since pacman
 runs one transaction at a time.
 
@@ -222,13 +223,14 @@ def main() -> int:
     if quiet:
         args = args[1:]
     original = list(args)
-    desktop_id = ""
-    if args[:1] == ["--open"]:
-        desktop_id, args = (args[1] if len(args) > 1 else ""), args[2:]
+    options = {"--open": "", "--apps": "", "--icon": ""}
+    while args[:1] and args[0] in options:
+        options[args[0]], args = (args[1] if len(args) > 1 else ""), args[2:]
+    desktop_id, search, icon = options.values()
     if args[:1] == ["--"]:
         args = args[1:]
     if len(args) < 2 or not args[0] or not args[1]:
-        print("Usage: omarchy-install-progress [--open <desktop-id>] [--] <display-name> <command> [args...]", file=sys.stderr)
+        print("Usage: omarchy-install-progress [--open <desktop-id>] [--apps <search>] [--icon <name>] [--] <display-name> <command> [args...]", file=sys.stderr)
         return 2
     name, command = args[0], args[1:]
 
@@ -278,13 +280,16 @@ def main() -> int:
             toast.close()
             return 0
         size = packages.size()
-        body = note or (tr("install.diskSize", *shown_size(size)) if size else "")
-        icon = packages.desktop_icon(desktop_id) if desktop_id else ""
+        body = note or (tr("install.launchFromApps") if search else tr("install.diskSize", *shown_size(size)) if size else "")
+        icon = icon or (packages.desktop_icon(desktop_id) if desktop_id else "")
         # An entry names its icon, or gives the file outright.
         file = icon if icon.startswith("/") else packages.icon_file(icon) if icon else ""
         picture = [*(["--image", file] if file else []), *(["-i", icon] if icon and icon != file else [])]
         opener = ["--exec", "omarchy-launch-app", "--", "gtk-launch", desktop_id] if desktop_id else []
-        toast.show("-g", GLYPH_DONE, *picture, tr("install.ready", name), "--body-text", body, *opener)
+        ready = tr("install.readyApps", name) if search else tr("install.ready", name)
+        if search:
+            opener = ["--exec", "omarchy-shell", "omarchy.dock", "searchApps", search]
+        toast.show("-g", GLYPH_DONE, *picture, ready, "--body-text", body, *opener)
     else:
         terminal = "omarchy-launch-floating-terminal-with-presentation"
         toast.show(
