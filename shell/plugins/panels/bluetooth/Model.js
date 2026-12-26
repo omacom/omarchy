@@ -63,15 +63,26 @@ function nodeText(node) {
   ].join(" ").toLowerCase()
 }
 
-function bluetoothSinkMatchesDevice(node, device) {
+function bluetoothSinkMatchesDevice(node, device, addressOnly) {
   if (!node || !node.isSink || node.isStream || !device) return false
 
   var address = normalizedAddress(device.address)
   var text = nodeText(node)
-  if (address !== "" && normalizedAddress(text).indexOf(address) !== -1) return true
+  var props = nodeProps(node)
+  var explicit = props["api.bluez5.address"] || props["bluez5.address"]
+  if (address && explicit) return normalizedAddress(explicit) === address
+  var embedded = text.match(/(?:[0-9a-f]{2}[:_-]){5}[0-9a-f]{2}/)
+  if (address && embedded) return normalizedAddress(embedded[0]) === address
+  if (addressOnly) return false
 
   var label = deviceLabel(device).toLowerCase()
   return label !== "" && text.indexOf(label) !== -1
+}
+
+// An exact address wins even if a name-only match appears earlier.
+function bluetoothAudioSink(sinks, device) {
+  return sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device, true) })
+    || sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device) }) || null
 }
 
 function sortedByLabel(devices) {
@@ -209,6 +220,7 @@ if (typeof module !== "undefined") {
     nodeProps: nodeProps,
     nodeText: nodeText,
     bluetoothSinkMatchesDevice: bluetoothSinkMatchesDevice,
+    bluetoothAudioSink: bluetoothAudioSink,
     sortedByLabel: sortedByLabel,
     deviceRow: deviceRow,
     deviceLists: deviceLists,

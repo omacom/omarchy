@@ -104,6 +104,12 @@ assert(
   bluetooth.bluetoothSinkMatchesDevice(bluetoothSink, { address: 'AA:BB:CC:DD:EE:FF', name: 'JBL Go 3' }),
   'bluetooth matches audio sinks by device address'
 )
+const buds = { name: 'Buds', address: 'AA:BB:CC:DD:EE:FF' }
+const named = { isSink: true, ready: true, description: 'Buds' }
+const other = { ...named, properties: { 'api.bluez5.address': '11:22:33:44:55:66' } }
+assertEqual(bluetooth.bluetoothAudioSink([other], buds), null, 'a conflicting address rules out a matching name')
+assert(bluetooth.bluetoothAudioSink([named, other, bluetoothSink], buds) === bluetoothSink,
+  'an exact address wins over an earlier name match')
 assert(
   bluetooth.bluetoothSinkMatchesDevice(
     {
