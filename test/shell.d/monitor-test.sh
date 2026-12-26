@@ -113,6 +113,17 @@ const strip = ['A', 'B', 'C'].map((name, i) => ({ name, x: i * 1920, y: 0, w: 19
 assertEqual(monitor.dropDisplay(strip, 'B', 0, 1080, 100), null, 'moving the middle screen cannot strand C')
 assert(monitor.dropDisplay(strip, 'C', 0, 1080, 100), 'moving an end screen keeps a connected layout')
 
+const gap = strip.map(rect => ({ ...rect, x: rect.name === 'A' ? 0 : rect.x + 480 }))
+for (const [dx, dy] of [[0, -1080], [0, 1080], [1920, 300]]) {
+  const moved = monitor.dropDisplay(gap, 'C', gap[1].x + dx, dy, 100)
+  assertDeepEqual(
+    moved && [moved[2].x - moved[1].x, moved[2].y - moved[1].y],
+    [dx, dy],
+    `a gap elsewhere allows C to move to ${dx},${dy} relative to B`
+  )
+}
+assertEqual(monitor.dropDisplay(gap, 'C', 0, 1080, 100), null, 'C cannot abandon B to join A across a gap')
+
 const separated = strip.map((rect, i) => ({ ...rect, x: i * 3000 }))
 const partial = monitor.placeDisplay(separated, 'B', 'left')
 assert(partial && partial[1].x + partial[1].w === partial[0].x, 'a first move can join two of three isolated screens')

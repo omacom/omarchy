@@ -283,12 +283,12 @@ function dropDisplay(rects, name, x, y, snap) {
   }
   if (!best) return null
 
-  // Only connections through the moved display can change. Allow a partial
-  // repair if it joins groups without losing any previously reachable screen.
+  // Only connections through the moved display can change. Existing gaps
+  // can remain as long as every previously reachable screen stays reachable.
   var after = reachableDisplays(best, others)
   if (after.length < others.length) {
     var before = reachableDisplays(moving, others)
-    if (after.length <= before.length || before.some(function(rect) { return after.indexOf(rect) === -1 })) return null
+    if (before.some(function(rect) { return after.indexOf(rect) === -1 })) return null
   }
   return normalizeLayout(all.map(function(rect) { return rect.name === name ? best : rect }))
 }
