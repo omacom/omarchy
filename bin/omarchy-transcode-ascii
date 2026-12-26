@@ -101,11 +101,6 @@ if [[ ! -f $image_path ]]; then
   exit 1
 fi
 
-if [[ $image_path -ef $output_path ]]; then
-  echo "The output must be a different file from the input image." >&2
-  exit 1
-fi
-
 if [[ $mode == "braille" ]]; then
   pixel_width=$((width * 2))
   pixel_height=$((height * 4))
@@ -244,5 +239,10 @@ if [[ ! -s $tmp_output ]]; then
 fi
 
 mkdir -p "$(dirname "$output_path")"
+if [[ $image_path -ef $output_path ]]; then
+  echo "The output must be a different file from the input image." >&2
+  exit 1
+fi
+
 cp "$tmp_output" "$output_path"
 echo "Wrote ASCII art to $output_path"
