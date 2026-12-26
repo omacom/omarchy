@@ -66,6 +66,8 @@ What gets dropped from an installed theme, and why:
 
 Everything else still works exactly as the theme author wrote it: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, the backgrounds and the previews are all kept. Only what was dropped gets regenerated from `colors.toml` on your machine. So if you're distributing a theme, don't build it around those files. Put the same looks in a `theme.toml` instead, and they work for everyone who installs it.
 
+Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.
+
 ## One file for the whole theme
 
 A `theme.toml` can hold everything: the colors, how see-through terminals are, the windows' gaps, corners, shadows and animations, and the bar, menu and panels. Then only the wallpapers and the preview sit beside it, and the older files are ignored. It can hold a light and a dark version of the theme too:
@@ -91,5 +93,3 @@ accent = "#2e7de9"
 ```
 
 Switch between them with `omarchy theme mode light` and `omarchy theme mode dark`. [Every setting is listed here](https://github.com/omacom/omarchy/blob/quattro/docs/theming.md#themetoml).
-
-Omarchy tells the two kinds apart by whether the theme has its own git repo inside it, which is what `omarchy theme install` leaves behind when it clones.

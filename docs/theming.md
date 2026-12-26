@@ -3,8 +3,8 @@
 Omarchy themes live under `themes/<name>/` in the source tree (installed at
 `/usr/share/omarchy/themes/<name>/`), with optional user themes under
 `~/.config/omarchy/themes/<name>/`. A theme normally starts with a
-`colors.toml`; Omarchy generates the active theme files from
-`default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
+[`theme.toml`](#themetoml) or just a `colors.toml`; Omarchy generates the active
+theme files from `default/themed/*.tpl` when `omarchy-theme-set <name>` runs.
 
 Beyond `colors.toml` and hand-written config overrides, a first-party theme can ship `backgrounds/` (users overlay their own via `~/.config/omarchy/backgrounds/<name>/`; the active image is the `~/.local/state/omarchy/current/background` symlink), `preview.png` for the theme switcher, `keyboard.rgb`, and a `light.mode` marker file.
 
@@ -29,7 +29,7 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 
 1. Copy the first-party theme from `themes/<name>/`.
 2. Overlay `~/.config/omarchy/themes/<name>/`, in full when the user wrote it and filtered when it came from a git repo, naming anything it dropped on stderr.
-3. If needed, generate `colors.toml` from `alacritty.toml`.
+3. With a `theme.toml`, let `omarchy-theme-unpack` write `colors.toml` and the rest from it. Otherwise, if needed, generate `colors.toml` from `alacritty.toml`.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
@@ -118,7 +118,15 @@ A color is `#rrggbb`, `#rrggbbaa`, `rgb(rrggbb)`, `rgba(rrggbbaa)` or a key from
 
 Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over them, whichever section it is. A theme has a mode when it has colors for it, and `mode` says which to start in. One with a single palette just has `[colors]`. Wallpapers for one mode go in `backgrounds/light/` or `backgrounds/dark/`, and the others are used in both. `omarchy theme mode light` switches, and the choice holds for every theme that has both.
 
-A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML, or has no colors, is refused and the current theme stays.
+### Terminals
+
+`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets, including `1.0`, adds to the fade Glassy puts on the whole window. `blur_radius` defaults to 20, and terminals that can only turn blur on or off ignore it. Ghostty's blur goes through GTK CSS, which needs GTK 4.24, and `blur = false` also turns off the blur Glassy would add there. Foot reads blur only at launch, so a change to it shows in new windows.
+
+Templates get these as `terminal_opacity`, `terminal_blur` and `terminal_blur_radius`, which resolve to `1.0`, `false` and `0` when unset.
+
+### Checks
+
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML is refused and the current theme stays, and so is one without colors, unless there is a `colors.toml` beside it to take them from.
 
 All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
 
@@ -144,13 +152,10 @@ What this does not cover: a theme distributed as an archive rather than a git re
 
 ## `colors.toml`
 
-`colors.toml` provides the palette keys and shared terminal appearance settings used by templates. Color keys are grouped semantic-first: accent/selection/muted, then the backgrounds, then the foregrounds, then the named colors:
+`colors.toml` provides the palette keys used by templates. They are grouped semantic-first: accent/selection/muted, then the backgrounds, then the foregrounds, then the named colors:
 
 ```toml
 mode = "dark"
-terminal_opacity = 0.95
-terminal_blur = true
-terminal_blur_radius = 20
 
 accent = "#7aa2f7"
 selection = "#292e42"
@@ -169,14 +174,6 @@ bright_foreground = "#c0caf5"
 red = "#f7768e"
 blue = "#7aa2f7"
 ```
-
-`terminal_opacity` accepts a decimal from `0.0` (transparent) through `1.0` (opaque). `terminal_blur` accepts `true` or `false`. When blur is enabled, `terminal_blur_radius` accepts an integer from `0` through `64` and defaults to `20` if omitted or invalid. Omarchy maps these shared values to Alacritty, Foot, Ghostty, and Kitty; terminals that only expose a blur toggle ignore the radius.
-
-Omitted or invalid opacity and blur declarations do not emit theme overrides; invalid values produce a warning. This preserves the existing terminal and Appearance > Window Transparency behavior: Glassy applies its fade at the window level without adding a second terminal background opacity. A valid explicit theme opacity (including `1.0`) is preserved and composes with that window fade. Choosing Opaque removes Glassy's additions but does not remove an explicit theme opacity. Foot retains its upstream `blur=yes` default when blur is undeclared or invalid, so terminals launched while opaque are ready for Glassy; an explicit `terminal_blur = false` emits exactly one `blur=no` setting instead. Ghostty reads the theme file after `~/.config/ghostty/config`, so explicitly declared theme settings override its user configuration; omitted settings do not.
-
-On Hyprland with GTK 4.24 or newer, Glassy and an explicit enabled theme blur declaration enable Ghostty blur through GTK CSS rather than Ghostty's KDE-only `background-blur` option. A theme declaration works with Glassy off and does not enable blur for other GTK apps. An explicit blur opt-out (or a zero blur radius) selects a Ghostty-only no-blur stylesheet that also cancels the shared GTK backdrop filter; omitted or invalid declarations retain Glassy's blur, and other GTK apps are unaffected. Hyprland's compositor blur settings control the GTK blur appearance.
-
-Running Foot windows receive the generated opacity on every theme switch; reopening is not necessary for opacity. Foot reads blur only at launch, so changing its blur setting requires reopening the terminal. Other terminals follow their normal configuration-reload behavior. Custom templates using the scalar `terminal_opacity`, `terminal_blur` and `terminal_blur_radius` values still receive their resolved defaults (`1.0`, `false` and `0` when blur is off); the stock templates use conditional, terminal-specific config lines to distinguish an omitted declaration from an explicit default.
 
 Any key can be referenced from a template with `{{ key }}`. The foundational
 shell palette is loaded from:

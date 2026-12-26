@@ -359,7 +359,11 @@ def colors_toml(document, mode, borders):
     return "\n".join(lines + [f'{key} = "{value}"' for key, value in borders.items()]) + "\n"
 
 
+# A theme may be kept elsewhere and linked in, and a link is replaced, never
+# written through.
 def write(path, content):
+    if os.path.lexists(path):
+        os.remove(path)
     with open(path, "w", encoding="utf-8") as file:
         file.write(content)
 
@@ -375,7 +379,7 @@ def remove_older_files(directory, keep_colors):
     generated |= {os.path.basename(path) for path in glob.glob(f"{directory}/shell.*.toml")}
     generated |= {"vscode.json", "light.mode"} | (set() if keep_colors else {"colors.toml"})
     for name in generated:
-        if os.path.isfile(f"{directory}/{name}"):
+        if os.path.lexists(f"{directory}/{name}"):
             os.remove(f"{directory}/{name}")
 
 
@@ -386,7 +390,7 @@ def pick_backgrounds(directory, mode):
         if os.path.isdir(source):
             if variant == mode:
                 shutil.copytree(source, f"{directory}/backgrounds", dirs_exist_ok=True)
-            shutil.rmtree(source)
+            os.remove(source) if os.path.islink(source) else shutil.rmtree(source)
 
 
 def neovim(section):

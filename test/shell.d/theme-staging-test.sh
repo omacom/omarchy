@@ -434,5 +434,18 @@ jq -e '.name == "Rosé Pine" and .extension == "mvllow.rose-pine"' "$(staged vsc
 
 pass "the user's own theme.toml can pick editor plugins"
 
+# As a dotfile manager links them in.
+mkdir -p "$test_tmp/dotfiles/dark" "$themes/own/backgrounds"
+touch "$test_tmp/dotfiles/dark/night.png"
+echo untouched >"$test_tmp/dotfiles/colors.toml"
+ln -s "$test_tmp/dotfiles/colors.toml" "$themes/own/colors.toml"
+ln -s "$test_tmp/dotfiles/gone" "$themes/own/shell.toml"
+ln -s "$test_tmp/dotfiles/dark" "$themes/own/backgrounds/dark"
+set_theme own || fail "a theme with links applies" "$(cat "$test_tmp/stderr")"
+[[ $(<"$test_tmp/dotfiles/colors.toml") == "untouched" && ! -e $test_tmp/dotfiles/gone && -f $test_tmp/dotfiles/dark/night.png ]] || fail "nothing is written through a theme's links"
+[[ ! -L $(staged colors.toml) && ! -e $(staged backgrounds/dark) ]] || fail "a theme's links are replaced"
+
+pass "a theme.toml never writes through a link"
+
 # The terminals' settings, and Glassy over them.
 (source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")
