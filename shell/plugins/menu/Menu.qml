@@ -711,7 +711,7 @@ Item {
     }
     var query = root.filterText.trim().toLowerCase()
     var terms = root.mode === "keybindings"
-      ? (query.match(/"[^"]*"?|[^"\s]+/g) || []).map(token => token.replace(/"/g, ""))
+      ? (query.match(/"[^"]*"?|\S+/g) || []).map(token => token.replace(/^"([^"]*)"?$/, "$1"))
       : [query]
     for (var i = 0; i < root.dmenuOptions.length; i++) {
       // An option is "<label>", "<glyph>\t<label>", or
