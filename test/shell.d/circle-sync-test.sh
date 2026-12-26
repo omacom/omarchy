@@ -317,6 +317,9 @@ run_circle sync status --json | jq -e --arg busy "$(text syncBusy)" '.summary ==
   fail "it isn't up to date while another machine is still getting files from here"
 sed -i 's/"needItems":1/"needItems":0/' "$test_dir/bin/curl"
 [[ $(run_circle sync status --json | jq -r .summary) == "$(text syncUpToDate)" ]] || fail "it's up to date once everyone has everything"
+mv "$HOME/Circle" "$test_dir/moved"
+run_circle sync status --json | jq -e .error >/dev/null || fail "a missing ~/Circle isn't up to date"
+mv "$test_dir/moved" "$HOME/Circle"
 pass "peer status reports the connection separately from pending files"
 
 # Removing its package doesn't stop a Syncthing that's running.

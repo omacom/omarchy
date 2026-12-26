@@ -338,6 +338,8 @@ cmd_status() {
   if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
     running=true
     db=$(api_get "/rest/db/status?folder=circle")
+    # Syncthing only finds out that the folder is gone the next time it looks through it.
+    [[ -e $SYNC_FOLDER/.stfolder ]] || db='{"state":"error"}'
     connections=$(api_get "/rest/system/connections")
     # What the others still have to get from here, before this one can be switched off.
     for id in $(jq -r '.connections // {} | to_entries[] | select(.value.connected == true) | .key' <<<"$connections"); do
