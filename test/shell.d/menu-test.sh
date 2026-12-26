@@ -685,6 +685,13 @@ JS
   "$font" list --font copy.ttf | grep -E '^U\+E001 .*fixture'
   grep -F 'U+E001' README.md
   cp copy.ttf saved.ttf
+  for path in 'L5 5L10 0Z' 'M0 0L10 10Z'; do
+    echo "<svg viewBox='0 0 10 10'><path d='$path'/></svg>" >invalid.svg
+    if "$font" add invalid invalid.svg --font copy.ttf; then
+      fail "dev font added a glyph for invalid outline $path"
+    fi
+    cmp saved.ttf copy.ttf
+  done
   for slot in E001 0041 110000; do
     if "$font" add duplicate mark.svg --font copy.ttf --codepoint "$slot"; then
       fail "dev font accepted occupied or invalid slot $slot"

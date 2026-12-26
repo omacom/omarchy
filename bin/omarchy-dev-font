@@ -277,8 +277,9 @@ def contours_from_svg(path_d, view):
                     pts.append((q[0], q[1], False))
                     pts.append((end[0], end[1], True))
                 cursor = p
+        pts = clean(pts)
         if len(pts) > 2:
-            contours.append(clean(pts))
+            contours.append(pts)
     return orient(contours)
 
 
@@ -597,9 +598,13 @@ def svg_contours(svg, location):
     if len(paths) != 1:
         sys.exit('%s: expected a single <path>, found %d — flatten the mark to '
                  'one monochrome path first' % (location, len(paths)))
-    if not paths[0].get('d'):
-        sys.exit('%s: missing path data' % location)
-    return contours_from_svg(paths[0].get('d'), view)
+    path = paths[0].get('d', '').lstrip()
+    if not path.startswith(('M', 'm')):
+        sys.exit('%s: expected a path starting with moveto' % location)
+    contours = contours_from_svg(path, view)
+    if not contours:
+        sys.exit('%s: path has no usable contours' % location)
+    return contours
 
 
 def default_font():
