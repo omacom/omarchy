@@ -430,6 +430,8 @@ Server.mails.clear()
 began = time.monotonic()
 refused(lambda: mail.wait("notely.so", 1), "No mail from")
 assert time.monotonic() - began < 2, "it waited for longer than it was told"
+threading.Timer(0.5, lambda: Server.mails.append((time.time(), raw("Your code", "<p>Your code:</p><b>482913</b>")))).start()
+assert mail.wait("notely.so", 2)["code"] == "482913", "a short wait must last as long as it was told"
 mail._password = lambda _kept: "wrong"
 refused(lambda: mail.wait("notely.so", 1), "did not let the agent in")
 # Proton's Bridge may speak TLS from the start on the same port.

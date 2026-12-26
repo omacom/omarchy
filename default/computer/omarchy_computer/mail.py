@@ -277,10 +277,10 @@ def wait(host: str, timeout: float = 120) -> dict:
         return {**found, "from": sender, "subject": subject}
       if site(sender.rpartition("@")[2]) == site(host):
         others.add(subject)
-    if until - time.monotonic() < 3:  # no time for another look
+    if (left := until - time.monotonic()) <= 0:
       raise ComputerError(f"No mail from {site(host)} with a code or a link to confirm came within {round(timeout)} s"
                           + (f'. It did send: {", ".join(sorted(others)[:3])}' if others else ". It may be in the spam folder"))
-    time.sleep(3)
+    time.sleep(min(3, left))
 
 
 def used(host: str) -> None:
