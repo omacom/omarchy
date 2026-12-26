@@ -531,7 +531,8 @@ Item {
 
       property int readyFrames: 0
       readonly property var displayedResolution: displayedResolver
-      readonly property bool backgroundReady: displayedResolver.ready && lastDisplayedCanonical === root.displayedBackground && base.ready && readyFrames >= 2
+      readonly property bool backgroundReady: displayedResolver.ready && lastDisplayedCanonical === root.displayedBackground
+        && lastDisplayedVersion === root.displayedVersion && base.ready && readyFrames >= 2
       onBackgroundReadyChanged: root.maybeFinishTransition()
       readonly property bool backgroundFailed: base.failed || (displayedResolver.ready && !displayedResolver.resolvedPath)
 
@@ -598,7 +599,14 @@ Item {
       property bool incomingResponsive: false
 
       function lockIncoming(path, fillMode, backdropMode, tint, fx, fy, responsive) {
-        if (incomingAbandoned || incomingLockedVersion === root.backgroundVersion) return
+        // A raw SVG snapshot cannot decode in WallpaperImage. Leave the lock
+        // free for its bounded raster, or keep that raster decoding.
+        if (incomingAbandoned || !path || /\.svg$/i.test(path)) return
+        if (incomingLockedVersion === root.backgroundVersion) {
+          // Between deadlines a snapshot can rescue a stalled variant, or a
+          // late variant a broken snapshot. Never replace a ready frame.
+          if (!incomingFallbackTried || maskReady || incomingPath === path || incomingFrame.status === Image.Ready) return
+        }
         incomingLockedVersion = root.backgroundVersion
         root.requestNativeSize(path)
         incomingPath = path
@@ -636,7 +644,6 @@ Item {
           return
         }
         incomingFallbackTried = true
-        incomingLockedVersion = -1
         lockSnapshotFallback()
         incomingFallbackTimer.restart()
       }
@@ -706,18 +713,30 @@ Item {
             // A failed SVG resolution has no Qt image to emit a decode error.
             root.recoverBackground(canonicalPath)
           } else if (ready && resolvedPath !== "") {
-            root.requestNativeSize(resolvedPath, resolvedPath !== canonicalPath && resolvedPath === panel.lastDisplayedPath)
-            panel.lastDisplayedCanonical = canonicalPath
-            panel.lastDisplayedPath = resolvedPath
-            panel.lastDisplayedVersion = refreshToken
-            panel.lastDisplayedFill = fill
-            panel.lastDisplayedBackdrop = backdrop
-            panel.lastDisplayedFillColor = fillColor
-            panel.lastDisplayedFocalX = focalX
-            panel.lastDisplayedFocalY = focalY
-            panel.lastDisplayedResponsive = responsiveRaster
+            root.requestNativeSize(resolvedPath)
           }
           root.maybeFinishTransition()
+        }
+
+        // Even after the reveal deadline, keep the old source until the new
+        // one can load. An empty source during the probe would clear it.
+        readonly property bool sizedResolution: ready && resolvedPath !== "" && root.nativeSizes[resolvedPath] !== undefined
+        onSizedResolutionChanged: {
+          if (!sizedResolution) return
+          if (resolvedPath !== canonicalPath && resolvedPath === panel.lastDisplayedPath)
+            root.requestNativeSize(resolvedPath, true)
+          // Publish the new identity last: a synchronous ready signal from
+          // the old base would release the incoming layer and prune its size.
+          panel.readyFrames = 0
+          panel.lastDisplayedPath = resolvedPath
+          panel.lastDisplayedFill = fill
+          panel.lastDisplayedBackdrop = backdrop
+          panel.lastDisplayedFillColor = fillColor
+          panel.lastDisplayedFocalX = focalX
+          panel.lastDisplayedFocalY = focalY
+          panel.lastDisplayedResponsive = responsiveRaster
+          panel.lastDisplayedVersion = refreshToken
+          panel.lastDisplayedCanonical = canonicalPath
         }
       }
 
@@ -769,6 +788,7 @@ Item {
         focalY: panel.lastDisplayedFocalY
         responsiveRaster: panel.lastDisplayedResponsive
         cached: true
+        retainWhileLoading: !panel.maskReady
         constrainDecode: true
         decodeSize: panel.decodeSize(panel.lastDisplayedPath)
         onFailedChanged: if (failed) panel.recoverDisplayedImage()
