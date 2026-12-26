@@ -550,6 +550,7 @@ esac
 
 # A crash diagnosis holds its program's guard for as long as the agent runs.
 if [[ -n $diagnosis ]]; then
+  title=${title:-$agent}
   command=(omarchy-agent-crash-session "$diagnosis" "${command[@]}")
 fi
 
