@@ -76,6 +76,64 @@ run_app -- "" 2>/dev/null || rc=$?
 rc=0
 run_app 2>/dev/null || rc=$?
 [[ $rc == "2" ]] || fail "rejects missing command with exit 2" "rc=$rc"
+
+xdg_home="$test_tmp/xdg-home"
+xdg_sys="$test_tmp/xdg-sys"
+mkdir -p "$xdg_home/applications" "$xdg_sys/applications"
+
+check_oom_policy() {
+  local expected=$1 arg
+  local -a args policies=()
+  shift
+  XDG_DATA_HOME="$xdg_home" XDG_DATA_DIRS="$xdg_sys" run_app "$@"
+  mapfile -d '' -t args <"$run_log"
+  for arg in "${args[@]}"; do
+    [[ $arg == --property=OOMPolicy=* ]] && policies+=("$arg")
+  done
+  [[ ${policies[*]} == "${expected:+--property=OOMPolicy=$expected}" ]] ||
+    fail "expected OOMPolicy=${expected:-unset} for $*" "${args[*]}"
+}
+
+cat >"$xdg_sys/applications/foot.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Foot
+Exec=foot
+Terminal=false
+  Categories = System;TerminalEmulator;
+DESKTOP
+check_oom_policy continue -- gtk-launch -- foot.desktop
+check_oom_policy continue -- gtk-launch foot
+check_oom_policy stop -p OOMPolicy=stop -- gtk-launch -- foot.desktop
+
+cat >"$xdg_sys/applications/btop.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=btop
+Exec=btop
+Terminal=true
+Categories=System;Monitor;
+DESKTOP
+check_oom_policy continue -- gtk-launch -- btop.desktop
+
+cat >"$xdg_sys/applications/browser.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Browser
+Exec=browser
+Terminal=false
+Categories=Network;WebBrowser;NotTerminalEmulator;
+
+[Desktop Action Terminal]
+Name=Decoy
+Categories=TerminalEmulator;
+DESKTOP
+check_oom_policy "" -- gtk-launch -- browser.desktop
+
+# The user's override shadows the system terminal entry.
+cp "$xdg_sys/applications/browser.desktop" "$xdg_home/applications/foot.desktop"
+check_oom_policy "" -- gtk-launch -- foot.desktop
+
 pass "omarchy-launch-app names scopes cleanly, forwards properties, and rejects empty commands"
 
 # 2. omarchy-system-session start, finalize, stop, cleanup-env
