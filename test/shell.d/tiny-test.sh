@@ -280,6 +280,29 @@ assert any(bytes.fromhex("c0c0c0") in row for row in rows[logo[-1] + 1:]), "TINY
 PY
 pass "Tiny's background draws the logo in the shutdown icon's bands on the theme"
 
+HOME="$test_tmp" XDG_RUNTIME_DIR="$test_tmp/run" OMARCHY_TINY=1 WAYLAND_DISPLAY=wayland-test \
+  python3 -I - "$ROOT/bin/omarchy-theme-set-tiny" <<'PY' || fail "Tiny replaces only this session's background after startup"
+import os, runpy, signal, sys
+from unittest.mock import patch
+
+main = runpy.run_path(sys.argv[1])["main"]
+with patch.dict(main.__globals__, render=lambda *args: b"image", theme_color=lambda key: "#112233"), \
+    patch("subprocess.run") as find, patch("subprocess.Popen") as launch, patch("time.sleep"), patch("os.kill") as kill:
+  find.return_value.stdout = "123 456"
+  launch.return_value.poll.return_value = 1
+  assert main() != 0
+  kill.assert_not_called()
+
+  launch.return_value.poll.return_value = None
+  kill.side_effect = [PermissionError(), None]
+  assert main() == 0
+  args = find.call_args.args[0]
+  assert args[args.index("-u") + 1] == str(os.geteuid())
+  assert args[args.index("--env") + 1] == "WAYLAND_DISPLAY=wayland-test"
+  kill.assert_called_with(456, signal.SIGTERM)
+PY
+pass "Tiny replaces only this session's background after startup"
+
 # Tiny runs no notification server, so a notification is dropped quietly
 # instead of failing the command that sent it.
 printf '#!/bin/bash\necho "busctl $*" >>"$LOG"\nexit 1\n' >"$mock_bin/busctl"
