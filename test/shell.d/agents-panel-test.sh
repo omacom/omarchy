@@ -850,21 +850,14 @@ for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['
 }
 assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default desktop apps only appear once installed')
 
-// The terminal button names the harness it starts, which for Gemini is the
-// Antigravity CLI (agy), not the subscription name the section carries.
-const launchLabels = new Function('lineName', [
-  fn('lineName'),
-  fn('launchLabel'),
-  'return { lineName, launchLabel }'
-].join('\n'))(p => p.providerName)
-assertEqual(launchLabels.launchLabel({ providerId: 'agy', providerName: 'Gemini' }), 'Antigravity CLI',
-  "Gemini's terminal button says it opens the Antigravity CLI")
-assertEqual(launchLabels.launchLabel({ providerId: 'agy', providerName: 'Gemini', account: { id: 'work', label: 'Work' } }), 'Antigravity CLI Work',
-  "a Gemini account's terminal button names the Antigravity CLI and the account")
-assertEqual(launchLabels.launchLabel({ providerId: 'claude', providerName: 'Claude', account: { id: 'work', label: 'Work' } }), 'Claude Work',
-  'a subscription whose name matches its harness keeps its account label')
-assertEqual(launchLabels.launchLabel({ providerId: 'opencode', providerName: 'OpenCode' }), 'OpenCode',
-  "OpenCode's launch button keeps its own name")
+const lineName = new Function(fn('lineName') + '\nreturn lineName')()
+const gemini = { providerId: 'agy', providerName: 'Gemini' }
+const work = { id: 'work', label: 'Work' }
+assertEqual(lineName(gemini, true), 'Antigravity CLI', 'the Gemini terminal button names the CLI it starts')
+assertEqual(lineName({ ...gemini, account: work }, true), 'Antigravity CLI Work', 'the terminal tooltip keeps the Gemini account it will open')
+assertEqual(lineName({ ...gemini, account: work }), 'Gemini Work', 'other actions keep the subscription name')
+assertEqual(lineName({ providerId: 'claude', providerName: 'Claude', account: work }, true), 'Claude Work', 'Claude keeps its account label')
+assertEqual(lineName({ providerId: 'opencode', providerName: 'OpenCode' }, true), 'OpenCode', 'OpenCode keeps its own name')
 
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')

@@ -1216,20 +1216,12 @@ Panel {
   }
 
   // A line's name: the agent's, and its account's when it's one of several.
-  function lineName(line) {
+  function lineName(line, forLaunch) {
     if (!line) return ""
     if (line.localModel) return line.localModel.host ? line.providerName + " " + line.localModel.host : line.providerName
-    return line.account ? line.providerName + " " + String(line.account.label || line.account.id || "") : line.providerName
-  }
-
-  // The terminal button names the harness it starts, not the subscription,
-  // where the two differ: the Gemini section's terminal button opens the
-  // Antigravity CLI (agy), not a Gemini application.
-  function launchLabel(line) {
-    if (!line) return ""
-    if (line.providerId === "agy")
-      return line.account ? "Antigravity CLI " + String(line.account.label || line.account.id || "") : "Antigravity CLI"
-    return lineName(line)
+    // Gemini is the subscription. Its terminal button starts the Antigravity CLI.
+    var name = forLaunch && line.providerId === "agy" ? "Antigravity CLI" : line.providerName
+    return line.account ? name + " " + String(line.account.label || line.account.id || "") : name
   }
 
   // The line whose sparkles were opened into its four make icons; folded
@@ -3258,7 +3250,7 @@ Panel {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.launches(section.provider) && (!section.prefersGui || section.engaged)
             iconText: "󰞷"
-            tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.launchLabel(section.provider))
+            tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider, true))
             foreground: root.foreground
             fontFamily: root.fontFamily
             hasCursor: root.hasKey("providerLaunch", section.providerIndex)
