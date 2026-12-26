@@ -183,3 +183,56 @@ pass "plain terminal launch resolves xdg-terminals.list directly, falls back for
 [[ $(OMARCHY_TEST_TINY=1 run_launch) == "PWD=$work_dir OPTS=-p OOMPolicy=continue ARGS=foot" ]] ||
   fail "Tiny terminal launch also uses omarchy-launch-app with OOMPolicy=continue" "$(cat "$launch_out")"
 pass "Tiny terminal launch uses omarchy-launch-app with OOMPolicy=continue"
+
+# On an empty workspace (or window with non-positive pid), helpers.lua passes
+# --dir=$HOME so Super+Return skips omarchy-cmd-terminal-cwd and hyprctl.
+require_command lua
+lua_cmds=$(HOME="/tmp/my 'home' dir" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local cmds = {}
+local active = nil
+hl = {
+  get_active_window = function() return active end,
+  exec_cmd = function(cmd) table.insert(cmds, cmd) end,
+}
+require("default.hypr.helpers")
+local launch = o.launch_terminal()
+
+active = nil
+launch()
+active = { pid = 0 }
+launch()
+active = { pid = -1 }
+launch()
+active = { pid = 4242 }
+launch()
+
+for _, c in ipairs(cmds) do print(c) end
+LUA
+)
+  expected=$(cat <<'EXP'
+omarchy-launch-terminal --dir='/tmp/my '\''home'\'' dir'
+omarchy-launch-terminal --dir='/tmp/my '\''home'\'' dir'
+omarchy-launch-terminal --dir='/tmp/my '\''home'\'' dir'
+omarchy-launch-terminal --pid=4242
+EXP
+)
+[[ $lua_cmds == "$expected" ]] ||
+  fail "helpers.lua passes --dir=\$HOME when no window has a positive pid" "actual:\n$lua_cmds\nexpected:\n$expected"
+pass "helpers.lua passes --dir=\$HOME on empty workspaces and --pid when a window is focused"
+
+empty_home_cmd=$(HOME="" OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local cmds = {}
+hl = {
+  get_active_window = function() return nil end,
+  exec_cmd = function(cmd) table.insert(cmds, cmd) end,
+}
+require("default.hypr.helpers")
+o.launch_terminal()()
+print(cmds[1])
+LUA
+)
+[[ $empty_home_cmd == "omarchy-launch-terminal" ]] ||
+  fail "helpers.lua omits --dir when HOME is empty" "actual: $empty_home_cmd"
+pass "helpers.lua omits --dir when HOME is empty"

@@ -212,14 +212,20 @@ o.bind_commands = {}
 o.bind_expressions = {}
 
 -- Hand the launcher the focused window's pid, which it would otherwise ask
--- Hyprland for, to open the new terminal in that terminal's directory.
+-- Hyprland for, to open the new terminal in that terminal's directory. On an
+-- empty workspace pass $HOME directly so the launcher skips querying Hyprland.
 function o.launch_terminal()
   local function launch()
     local window = hl.get_active_window()
-    if window and window.pid then
+    if window and window.pid and window.pid > 0 then
       hl.exec_cmd("omarchy-launch-terminal --pid=" .. window.pid)
     else
-      hl.exec_cmd("omarchy-launch-terminal")
+      local home = os.getenv("HOME")
+      if home and home ~= "" then
+        hl.exec_cmd("omarchy-launch-terminal --dir=" .. shell_quote(home))
+      else
+        hl.exec_cmd("omarchy-launch-terminal")
+      end
     end
   end
 
