@@ -4,8 +4,11 @@
 # omarchy:args=[theme-name]
 # omarchy:examples=omarchy theme remove "My Theme"
 
+source omarchy-skin-pieces
+refuse_in_skin
+
 if [[ -z $1 ]]; then
-  mapfile -t extra_themes < <(find ~/.config/omarchy/themes -mindepth 1 -maxdepth 1 -type d ! -xtype l -printf '%f\n')
+  mapfile -t extra_themes < <(omarchy-theme-list --user)
 
   if (( ${#extra_themes[@]} > 0 )); then
     mapfile -t extra_themes < <(printf '%s\n' "${extra_themes[@]}" | sort)

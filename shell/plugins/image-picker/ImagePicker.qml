@@ -15,7 +15,6 @@ Item {
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
-  property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
   property string imageRows: ""
   property string loadedImageRows: ""
@@ -514,6 +513,7 @@ Item {
   }
 
   function refreshExtraThemes() {
+    extraThemeNames = []
     if (extraThemesProc.running) { extraThemesProc.queued = true; return }
     extraThemesProc.running = true
   }
@@ -664,7 +664,7 @@ Item {
   Process {
     id: extraThemesProc
     property bool queued: false
-    command: ["find", root.userThemesPath, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "!", "-xtype", "l", "-printf", "%f\n"]
+    command: [root.omarchyPath + "/bin/omarchy-theme-list", "--user"]
     stdout: StdioCollector {
       onStreamFinished: root.extraThemeNames = ImagePickerModel.parseThemeNames(String(text || ""))
     }

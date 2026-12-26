@@ -132,6 +132,9 @@ omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "a skin installs from
 [[ $(offered) == "beige charcoal Bits Hand drift" ]] || fail "only a skin's own pieces are offered while it is on" "$(offered)"
 [[ $(omarchy-theme-dir beige) == "$HOME/.config/omarchy/skins/tiny-computer-2-0/themes/beige" && -e $HOME/.local/share/fonts/omarchy-skin/tiny.otf ]] || fail "a skin's themes and fonts are its own"
 ! omarchy-theme-install "$repo" >/dev/null 2>&1 || fail "nothing is installed among pieces a skin hides"
+mkdir -p "$HOME/.config/omarchy/themes/charcoal"
+[[ -z $(omarchy-theme-list --user) ]] || fail "the picker offers no personal theme for deletion under a skin"
+! omarchy-theme-remove charcoal >/dev/null 2>&1 && [[ -d $HOME/.config/omarchy/themes/charcoal ]] || fail "removing a skin theme would delete the user's namesake"
 ! omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "an installed skin is not written over"
 
 mkdir "$repo/themes/avocado"
@@ -150,6 +153,7 @@ chmod +x "$tmp/bin/omarchy-theme-bg-next"
 omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1
 [[ -e $HOME/next-background ]] || fail "a wallpaper an update took away is replaced"
 omarchy-skin set Omarchy >/dev/null 2>&1
+[[ $(omarchy-theme-list --user) == "charcoal" ]] && omarchy-theme-remove charcoal >/dev/null || fail "leaving the skin makes the personal theme removable again"
 echo '{"name":"Tiny Computer 2.0","theme":"plaid"}' >"$skin/skin.json"
 ! omarchy-skin set "Tiny Computer 2.0" >/dev/null 2>&1 && [[ $(desktop) == "$start" && $(omarchy-skin current) == "Omarchy" ]] || fail "a skin that names a theme it lacks changes nothing"
 
