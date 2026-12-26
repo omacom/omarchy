@@ -234,6 +234,23 @@ write_output_conf() {
   chmod 0644 /run/omarchy-splash-scale
 }
 
+# seatd-launch returns before its seatd has let go of the seat. A seatd that
+# exits cleanly unlinks its socket, but stop kills it with SIGKILL, and the
+# root-owned /run/seatd.sock it leaves behind is then tried by the desktop's
+# libseat, which cannot open it as the user and logs an error before logind.
+# A second seatd also refuses to start while the first's socket is there.
+stop_seatd() {
+  i=0
+  while [ ! -e "$run/stopping" ] && pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if pidof seatd >/dev/null; then
+    killall -9 seatd
+  fi
+  rm -f /run/seatd.sock
+}
+
 # seatd puts the console into graphics mode and turns its keyboard off, so
 # keys typed into the prompt never reach the tty behind it.
 #
@@ -250,23 +267,17 @@ while :; do
   rm -f "$run/ready"
   if [ -e "$run/stopping" ] || [ -e "$run/dismissed" ] || [ "$devices" != "$firmware" ]; then
     [ -e "$run/dismissed" ] && rm -f /run/omarchy-splash-scale
+    stop_seatd
     exit "$status"
   fi
   wait_native 30
-  [ -n "$native_connected" ] || { [ -z "$firmware" ] && [ -n "$native" ]; } || exit "$status"
-  # seatd-launch returns before its seatd has let go of the seat, and a second
-  # seatd refuses to start while the first's socket is there.
-  i=0
-  while [ ! -e "$run/stopping" ] && pidof seatd >/dev/null && [ "$i" -lt 30 ]; do
-    sleep 0.1
-    i=$((i + 1))
-  done
+  [ -n "$native_connected" ] || { [ -z "$firmware" ] && [ -n "$native" ]; } || {
+    stop_seatd
+    exit "$status"
+  }
+  stop_seatd
   # stop, if it came during those waits, found no sway to end.
   [ ! -e "$run/stopping" ] || exit "$status"
-  if pidof seatd >/dev/null; then
-    killall -9 seatd
-    rm -f /run/seatd.sock
-  fi
   devices=$native
   export WLR_DRM_DEVICES="$devices"
   echo "omarchy-splash: the GPU's own driver took the display; drawing on $devices"

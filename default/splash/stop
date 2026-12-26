@@ -25,6 +25,18 @@ signal_splash() {
   done
 }
 
+# Whether the splash's own seatd is still around, and not a seatd.service of
+# the system's own, which systemd started in a unit's cgroup.
+splash_seatd_running() {
+  local pid
+  for pid in $(pidof seatd); do
+    case $(sed -n 's/^0:://p' "/proc/$pid/cgroup" 2>/dev/null) in
+      "" | "/" | "/init.scope") return 0 ;;
+    esac
+  done
+  return 1
+}
+
 # The session only once: a pid recorded at boot can belong to anything else by
 # the time this runs again (an emergency shell after the real root's stop, say).
 session=$(cat "$run/session.pid" 2>/dev/null)
@@ -64,6 +76,16 @@ if [ -n "$session" ] && [ "$(cat "/proc/$session/comm" 2>/dev/null)" = session ]
 fi
 # Whatever of the splash outlived its session.
 signal_splash KILL quickshell sway seatd seatd-launch
+i=0
+while splash_seatd_running && [ "$i" -lt 30 ]; do
+  sleep 0.1
+  i=$((i + 1))
+done
+# A seatd killed with SIGKILL cannot unlink its socket; remove the splash's
+# leftover, but never the socket of a seatd.service of the system's own.
+if ! pidof seatd >/dev/null; then
+  rm -f /run/seatd.sock
+fi
 if [ -e "$run/shm" ]; then
   umount /dev/shm && rmdir /dev/shm
   rm -f "$run/shm"
