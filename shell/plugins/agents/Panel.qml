@@ -1232,8 +1232,8 @@ Panel {
   }
 
   // The desktop app a subscription has: the terminal button starts the coding
-  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
-  // before their package is installed (outside China) and install passwordlessly
+  // agent, this opens the app. Claude, Codex, Antigravity, and OpenCode are offered
+  // even before their package is installed (outside China) and install passwordlessly
   // on first launch; the rest show once installed.
   readonly property var desktopApps: ({
     agy: { id: "antigravity", name: "Antigravity", installable: true },
@@ -1243,7 +1243,7 @@ Panel {
     grok: { id: "grok-bot" },
     grokbot: { id: "grok-bot" },
     hermes: { id: "hermes-desktop" },
-    opencode: { id: "ai.opencode.desktop" }
+    opencode: { id: "ai.opencode.desktop", name: "OpenCode", installable: true }
   })
 
   function desktopFor(provider) {

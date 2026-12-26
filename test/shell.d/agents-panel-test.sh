@@ -847,7 +847,7 @@ const evalLaunch = (opts) => {
 }
 
 const freshGui = evalLaunch({})
-for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity']]) {
+for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['agy', 'Antigravity'], ['opencode', 'OpenCode']]) {
   const p = { providerId }
   const app = freshGui.desktopFor(p)
   assert(app && app.entry === null && app.name === name && app.installable === true,

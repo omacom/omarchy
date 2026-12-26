@@ -266,6 +266,7 @@ case "$provider" in
 claude) desktop_package=claude-desktop ;;
 codex) desktop_package=openai-codex-desktop ;;
 agy) desktop_package=antigravity ;;
+opencode) desktop_package=opencode-desktop ;;
 esac
 need_desktop=false
 # The desktop apps aren't built for every platform, and the CLI does without.
