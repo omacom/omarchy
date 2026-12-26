@@ -7,7 +7,9 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -247,13 +249,17 @@ def ask(message: str, wait: bool = False, timeout: float = 600.0) -> dict:
   # Only a showing that starts after the ask counts, then its hiding: a workspace already up that the person
   # puts away may not have been looked at for this.
   deadline, hidden_since, seen = time.monotonic() + timeout, shown_on() is None, False
-  while time.monotonic() < deadline:
-    shown = shown_on() is not None
-    if not shown:
-      if seen:
-        return {**result, "answered": True}
-      hidden_since = True
-    elif hidden_since:
-      seen = True
-    time.sleep(0.5)
+  signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # an agent that is stopped waits for nobody any more
+  try:
+    while time.monotonic() < deadline:
+      shown = shown_on() is not None
+      if not shown:
+        if seen:
+          return {**result, "answered": True}
+        hidden_since = True
+      elif hidden_since:
+        seen = True
+      time.sleep(0.5)
+  finally:
+    subprocess.run(["omarchy-notification-dismiss", f"{agent()[1]} needs you"], capture_output=True, timeout=10)
   return {**result, "answered": False, "seen": seen}
