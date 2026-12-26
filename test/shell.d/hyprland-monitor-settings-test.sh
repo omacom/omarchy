@@ -83,6 +83,19 @@ check(#applied == 1 and applied[1].output == "eDP-1" and applied[1].scale == 1.6
 ' || fail "monitor settings reapply only what differs when a monitor arrives"
 pass "monitor settings reapply only what differs when a monitor arrives"
 
+# The external output still reports itself as mirrored during the reload that
+# removes its mirror rule. Restore its saved layout when Extend takes effect.
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { is_mirror = true, scale = 1, x = 2560, y = 0 })
+load_module()
+check(#applied == 0, "leaves the mirror settings alone while loading")
+monitors[1].is_mirror = false
+if handlers["config.reloaded"] then handlers["config.reloaded"]() end
+check(#applied == 1 and applied[1].output == "DP-2" and applied[1].position == "0x0" and applied[1].scale == 2,
+  "restores the saved layout when the mirror becomes an extended output")
+' || fail "monitor settings restore the extended layout after leaving Mirror"
+pass "monitor settings restore the extended layout after leaving Mirror"
+
 # GDK_SCALE follows the lowest scale, saved or running, rounded to a whole
 # number and never below 1.
 run_lua '

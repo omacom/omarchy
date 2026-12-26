@@ -149,7 +149,7 @@ run_session_start 0 "llvmpipe (LLVM 21.1.0, 128 bits)" false
 [[ $(cat "$marker") == "llvmpipe (LLVM 21.1.0, 128 bits)" ]] || fail "a CPU-rendered session is marked with its renderer"
 grep -Fxq "hyprctl reload" "$log" || fail "marking the session reloads Hyprland" "$(cat "$log")"
 grep -Fq "logger -t omarchy Hyprland renders on the CPU (llvmpipe (LLVM 21.1.0, 128 bits)), so animations" "$log" || fail "the journal says why animations are off" "$(cat "$log")"
-grep -Fq "notify --app-name Software Rendering -g 󰘚 -u normal -t 30000 Animations off without a GPU No GPU in use, so animations, blur and shadows are off." "$log" || fail "a notification says why animations are off" "$(cat "$log")"
+grep -Fq "notify --app-name Software Rendering -g 󰘚 Animations off without a GPU No GPU in use, so animations, blur and shadows are off." "$log" || fail "a notification says why animations are off" "$(cat "$log")"
 pass "a session that renders on the CPU is marked, reloaded and explained"
 
 run_session_start 0 "llvmpipe (LLVM 21.1.0, 128 bits)" false
@@ -282,6 +282,8 @@ hl = setmetatable({
 require("default.hypr.helpers")
 hl.config({ animations = { enabled = true }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
 require("default.hypr.software-rendering")
+omarchy_default_bindings = false
+require("default.hypr.tiny").apply()
 require("default.hypr.toggles")
 print(string.format("animations=%s blur=%s shadow=%s", tostring(values.animations.enabled),
   tostring(values.decoration.blur.enabled), tostring(values.decoration.shadow.enabled)))
@@ -299,6 +301,7 @@ reset_session
 expect_config "animations=true blur=false shadow=false" "a GPU session keeps Omarchy's defaults"
 for toggle in bar-glassy dock-glassy window-glassy; do
   expect_config "animations=true blur=true shadow=false" "a GPU session keeps $toggle blur" "$toggle"
+  OMARCHY_TINY=1 OMARCHY_TINY_BATTERY= expect_config "animations=false blur=false shadow=false" "Tiny keeps blur off with $toggle" "$toggle"
   expect_config "animations=false blur=false shadow=false" "Animations Off wins over $toggle" no-animations "$toggle"
 done
 pass "Glassy toggles in a GPU session respect the Animations Off flag"
