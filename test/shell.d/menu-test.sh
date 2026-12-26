@@ -664,6 +664,38 @@ print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.4
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
 JS
 
+# Exercise the editor against copies, including the default it must leave alone.
+(
+  OMARCHY_PATH=$(mktemp -d)
+  export OMARCHY_PATH
+  trap 'rm -rf "$OMARCHY_PATH"' EXIT
+  cd "$OMARCHY_PATH"
+  font="$ROOT/bin/omarchy-dev-font"
+  default=default/fonts/omarchy/omarchy.ttf
+  mkdir -p default/fonts/omarchy
+  cp "$ROOT/$default" "$default"
+  cp "$default" copy.ttf
+  echo "# Icons" >README.md
+  echo "<svg viewBox='0 0 10 10'><path d='M0 0H10V10ZL0 10L5 9Z'/></svg>" >mark.svg
+  "$font" --font copy.ttf add fixture mark.svg --codepoint U+E001 >/dev/null
+  cmp "$default" "$ROOT/$default"
+  "$font" list --font copy.ttf | grep -E '^U\+E001 .*fixture'
+  grep -F 'U+E001' README.md
+  cp copy.ttf saved.ttf
+  for slot in E001 0041 110000; do
+    if "$font" add duplicate mark.svg --font copy.ttf --codepoint "$slot"; then
+      fail "dev font accepted occupied or invalid slot $slot"
+    fi
+    cmp saved.ttf copy.ttf
+  done
+  printf '\xff' >README.md
+  if "$font" add unreadable mark.svg --font copy.ttf; then
+    fail "dev font ignored an invalid README"
+  fi
+  cmp saved.ttf copy.ttf
+  pass "dev font imports SVG into the selected private-use slot and preserves the font on failure"
+)
+
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
 # (including UTF-8, tabs, dash-prefixed options, multi-select, and dimensions).
 select_tmp=$(mktemp -d)
