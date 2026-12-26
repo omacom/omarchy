@@ -1,6 +1,7 @@
 #!/bin/bash
 
 source "$(dirname "$0")/base-test.sh"
+source "$(dirname "$0")/agents-core.sh"
 
 require_command jq
 

@@ -160,3 +160,33 @@ fi
 grep -F 'Usage: omarchy dev unlink [--no-reboot]' "$test_tmp/invalid.err" >/dev/null ||
   fail "dev unlink explains valid arguments" "$(cat "$test_tmp/invalid.err")"
 pass "dev unlink rejects unknown arguments"
+
+if command -v go >/dev/null; then
+  go_checkout=$(make_checkout go-checkout)
+  mkdir -p "$go_checkout/cmd/omarchy-sample"
+  cat >"$go_checkout/cmd/omarchy-sample/go.mod" <<'GOMOD'
+module omarchy-sample
+
+go 1.27
+GOMOD
+  cat >"$go_checkout/cmd/omarchy-sample/main.go" <<'GO'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("sample-core-ok") }
+GO
+
+  run_dev link "$go_checkout" --no-reboot >/dev/null
+  [[ -x $go_checkout/bin/omarchy-sample-core && $("$go_checkout/bin/omarchy-sample-core") == "sample-core-ok" ]] ||
+    fail "dev link builds cmd/*/go.mod cores into bin/<name>-core"
+  pass "dev link builds cmd/*/go.mod cores into bin/<name>-core"
+
+  printf 'package main\nfunc main() { broken( }\n' >"$go_checkout/cmd/omarchy-sample/main.go"
+  run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail.err"
+  [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
+    fail "dev link removes a stale bin/<name>-core when rebuilding fails"
+  grep -F "couldn't build omarchy-sample-core" "$test_tmp/go-fail.err" >/dev/null ||
+    fail "dev link warns when a Go core fails to build" "$(cat "$test_tmp/go-fail.err")"
+  pass "dev link removes stale Go cores on build failure"
+fi
