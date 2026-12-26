@@ -91,10 +91,13 @@ def plan_output(src: Path, args: argparse.Namespace, output_path: Path | None, o
       raise RuntimeError(f"--in-place requires a .webp, .png, or .jpg/.jpeg file (got {src.name})")
     if explicit_fmt and explicit_fmt != src_fmt:
       raise RuntimeError(f"--in-place cannot change format of {src.name} to {explicit_fmt}; omit --in-place or use -o")
-    return src, src_fmt
+    return src.resolve(), src_fmt
 
   if output_path and not output_is_dir:
-    dst_fmt = explicit_fmt or EXT_TO_FORMAT.get(output_path.suffix.lower()) or src_fmt or "webp"
+    out_ext_fmt = EXT_TO_FORMAT.get(output_path.suffix.lower())
+    if explicit_fmt and out_ext_fmt and explicit_fmt != out_ext_fmt:
+      raise RuntimeError(f"--format {explicit_fmt} conflicts with output file extension {output_path.suffix}")
+    dst_fmt = explicit_fmt or out_ext_fmt or src_fmt or "webp"
     return output_path, dst_fmt
 
   fmt = explicit_fmt or src_fmt or "webp"
@@ -116,15 +119,10 @@ def _file_identity(path: Path) -> tuple[int, int, int, int]:
 
 
 def verify_decoded_image(path: str, fmt: str) -> None:
-  magick = shutil.which("magick")
-  identify = shutil.which("identify")
-  if magick:
-    cmd = [magick, "-regard-warnings", path, "null:"]
-  elif identify:
-    cmd = [identify, "-regard-warnings", path]
-  else:
-    return
-  res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+  try:
+    res = subprocess.run(["magick", "-regard-warnings", path, "null:"], capture_output=True, text=True, timeout=60)
+  except FileNotFoundError as err:
+    raise RuntimeError("magick (ImageMagick) is required to verify upscaled images") from err
   if res.returncode != 0:
     raise RuntimeError(f"Upscale server returned a corrupt {fmt} image")
 
@@ -154,11 +152,22 @@ def atomic_write(dst: Path, data: bytes, fmt: str, expected_stat: tuple[int, int
     raise
 
 
+def sniff_input_image(path: Path) -> bool:
+  try:
+    with open(path, "rb") as handle:
+      head = handle.read(16)
+  except OSError:
+    return False
+  return any(valid_image_bytes(head, fmt) for fmt in ("png", "jpg", "webp"))
+
+
 def validate_batch_plans(plans: list[tuple[Path, Path, str]], in_place: bool) -> None:
   src_reals = [src.resolve() for src, _, _ in plans]
   src_set = set(src_reals)
   seen_dsts: set[Path] = set()
   for (src, dst, _), src_real in zip(plans, src_reals):
+    if not sniff_input_image(src):
+      raise RuntimeError(f"Unsupported image file: {src} (expected PNG, JPEG, or WebP)")
     dst_real = dst.resolve()
     if dst_real in seen_dsts:
       raise RuntimeError(f"Multiple inputs map to the same output path: {dst}")
