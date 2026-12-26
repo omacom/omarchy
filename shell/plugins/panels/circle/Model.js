@@ -174,6 +174,18 @@ function peerProblem(peer, t) {
   return peer.state === "offline" ? t("circle.offline") : ""
 }
 
+// A line from omarchy-circle-usage: "<CPU %> <available KB>".
+function parseUsage(line) {
+  var match = /^(\d+) (\d+)$/.exec(line)
+  return match ? { cpu: Number(match[1]), memoryLeft: Number(match[2]) / 1024 / 1024 } : null
+}
+
+function usageText(usage, separator, t, formatNumber) {
+  if (!usage) return ""
+  return t("circle.cpu").arg(formatNumber(usage.cpu)) + separator
+    + t("circle.memoryLeft").arg(formatNumber(usage.memoryLeft, usage.memoryLeft < 10 ? 1 : 0))
+}
+
 function peerMenuOptions(peer) {
   if (!peer) return []
   var options = []
@@ -222,6 +234,8 @@ if (typeof module !== "undefined" && module.exports) {
     expandPluginCommand: expandPluginCommand,
     canOpen: canOpen,
     peerProblem: peerProblem,
+    parseUsage: parseUsage,
+    usageText: usageText,
     peerMenuOptions: peerMenuOptions,
     heroMetaText: heroMetaText,
     conciseError: conciseError

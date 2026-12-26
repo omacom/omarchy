@@ -16,6 +16,7 @@ Item {
   property var candidates: []
   property var plugins: []
   property var serviceStates: ({})
+  property var usage: ({}) // by machine name, with this one under ""
   property bool loaded: false
   property bool watching: false // the panel is open
 
@@ -151,6 +152,14 @@ Item {
     serviceStatusProc.running = true
   }
 
+  function setUsage(name, line) {
+    var next = Object.assign({}, root.usage)
+    var parsed = Model.parseUsage(line)
+    if (parsed) next[name] = parsed
+    else delete next[name]
+    root.usage = next
+  }
+
   function actionsForPeer(peer) {
     return Model.actionsForPeer(root.plugins, peer)
   }
@@ -262,6 +271,35 @@ Item {
     repeat: true
     running: (root.anyServiceBusy || root.watching && root.statusPlugins.length > 0) && !serviceStatusProc.running
     onTriggered: root.pollServicePlugins()
+  }
+
+  // Each machine tells how busy it is while the panel is open. One that's asleep doesn't
+  // hold up the others, and is tried again in case it wakes up.
+  Variants {
+    model: root.watching && root.peers.length > 0 ? [""].concat(root.peers.map(peer => peer.name)) : []
+
+    Scope {
+      id: machine
+      required property string modelData
+
+      Process {
+        id: usageProc
+        running: true
+        command: [root.binPath("omarchy-circle-usage")].concat(machine.modelData || [])
+        stdout: SplitParser {
+          onRead: line => root.setUsage(machine.modelData, line)
+        }
+        onExited: root.setUsage(machine.modelData, "")
+      }
+
+      Timer {
+        interval: 10000
+        running: !usageProc.running
+        onTriggered: usageProc.running = true
+      }
+
+      Component.onDestruction: root.setUsage(modelData, "")
+    }
   }
 
   Process {

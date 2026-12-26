@@ -1411,10 +1411,30 @@ const t = (k) => catalog[k]
 assertEqual(Model.peerProblem({ state: 'configured', reach: 'local' }, t), catalog['circle.lanOnly'], 'unseen LAN-only machine explains it is LAN only')
 assertEqual(Model.peerProblem({ state: 'offline', reach: 'anywhere' }, t), catalog['circle.offline'], 'offline Anywhere machine shows offline')
 assertEqual(Model.peerProblem({ state: 'offline', online: true }, t), '', 'a machine a plugin is connected to is not offline')
+const withArg = (k) => ({ arg: (v) => catalog[k].replace('%1', v) })
+const rounded = (n, decimals) => n.toFixed(decimals || 0)
+assertEqual(Model.usageText(Model.parseUsage('12 19398656'), ' · ', withArg, rounded), 'CPU 12% · 19 GB RAM left', 'a machine says how busy it is and how much memory it has left')
+assertEqual(Model.usageText(Model.parseUsage('0 3355443'), ' · ', withArg, rounded), 'CPU 0% · 3.2 GB RAM left', 'the last few gigabytes have a decimal')
+assertEqual(Model.usageText(Model.parseUsage('Welcome to desk'), ' · ', withArg, rounded), '', 'anything else a machine prints is no usage')
 assertEqual(
   Model.peerMenuOptions({ name: 'desk', tailscaleDns: '', tailscaleIp: '100.64.0.5', lanHost: 'desk.local', address: '100.64.0.5' }).map(o => o.label || o.kind).join(' '),
   'desk 100.64.0.5 desk.local remove',
   'the copy menu lists each name and address once'
 )
 JS
-pass "Model.js says why a machine can't be reached, and what to copy"
+pass "Model.js says why a machine can't be reached, how busy it is, and what to copy"
+
+# What it asks goes through the other machine's login shell, whichever that is.
+mkdir "$test_dir/usage-bin"
+cat >"$test_dir/usage-bin/ssh" <<'STUB'
+#!/bin/bash
+exec "$LOGIN_SHELL" -c "${@: -1}"
+STUB
+chmod +x "$test_dir/usage-bin/ssh"
+for shell in sh bash zsh fish; do
+  command -v "$shell" >/dev/null || continue
+  answer=$(LOGIN_SHELL=$shell PATH="$test_dir/usage-bin:$PATH" OMARCHY_PATH="$ROOT" "$ROOT/bin/omarchy-circle-usage" desk | head -n1) || true
+  [[ $answer =~ ^([0-9]+)\ ([0-9]+)$ ]] && (( BASH_REMATCH[1] <= 100 && BASH_REMATCH[2] > 0 )) ||
+    fail "a machine with $shell says how busy it is" "$answer"
+done
+pass "a machine says how busy it is and how much memory it has left, whatever its login shell"

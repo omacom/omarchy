@@ -11,6 +11,7 @@ ShellRoot {
   property bool sawError: false
   property bool errorGone: false
   property bool stalePeerShown: false
+  property var openUsage: ({})
 
   Circle.Service {
     id: circle
@@ -42,13 +43,25 @@ ShellRoot {
       } else if (root.step === 2) {
         root.errorGone = !circle.anyServiceError
         circle.removePeer({ name: "old-peer", hostKey: "ssh-ed25519 OLD" })
+        circle.applyLocalConfigSnapshot('{"peers":{"new-peer":{},"asleep":{}}}')
+        circle.watching = true
+      } else if (root.step === 3) {
+        if (!circle.usage[""] || !circle.usage["new-peer"]) return
+        root.openUsage = circle.usage
+        circle.watching = false
+      } else if (root.step < 8) {
+        // Time for what was asking to stop.
       } else {
         stop()
         var freshPeer = circle.peers.find(peer => peer.name === "new-peer")
         result.setText(JSON.stringify({
           ok: root.sawBusy && root.sawError && root.errorGone && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable"
             && circle.lastError.includes(I18n.t("circle.stillAuthorized").arg("old-peer"))
-            && circle.lastError.includes(I18n.t("circle.notTold").arg("old-peer")),
+            && circle.lastError.includes(I18n.t("circle.notTold").arg("old-peer"))
+            && JSON.stringify(root.openUsage["new-peer"]) === '{"cpu":8,"memoryLeft":9.5}' && !root.openUsage["asleep"]
+            && Object.keys(circle.usage).length === 0,
+          openUsage: root.openUsage,
+          usage: circle.usage,
           sawBusy: root.sawBusy,
           sawError: root.sawError,
           errorGone: root.errorGone,

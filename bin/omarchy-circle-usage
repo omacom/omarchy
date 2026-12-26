@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Keep printing how busy a Circle machine's CPU is and how much memory it has left
+# omarchy:args=[machine]
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+# Prints "<CPU %> <available KB>" until nobody reads it. It has to run on machines with any
+# version of Omarchy and any login shell, so it's one quoted awk that needs nothing else.
+program='BEGIN {
+  while ((getline < "/proc/stat") > 0) {
+    close("/proc/stat")
+    idle = $5; total = 0
+    for (i = 2; i <= NF; i++) total += $i
+    while ((getline < "/proc/meminfo") > 0) if ($1 == "MemAvailable:") left = $2
+    close("/proc/meminfo")
+    if (total > before) {
+      if (before) { printf "%d %d\n", 100 * (1 - (idle - idled) / (total - before)) + 0.5, left; fflush() }
+      idled = idle
+    }
+    system(before ? "sleep 3" : "sleep 1")
+    before = total
+  }
+}'
+
+if (( $# == 0 )); then
+  exec awk "$program"
+else
+  exec ssh -n -F "$CIRCLE_SSH_CONFIG" -o BatchMode=yes -- "$1" "exec awk '$program'"
+fi
