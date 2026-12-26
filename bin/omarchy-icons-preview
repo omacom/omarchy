@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Draw a preview image of an icon set
-# omarchy:args=<icon-set-dir> <preview.png> [theme-dir]
+# omarchy:args=[--sample] <icon-set-dir> <preview.png> [theme-dir]
 # omarchy:hidden=true
 
 # A sheet of every icon in the set, drawn in a theme's colors on its background,
@@ -9,6 +9,14 @@
 # and crops what is left over at the sides, so the icons keep to the middle. The sets Omarchy ships keep theirs as
 # preview.png, drawn in Tokyo Night; the picker draws one in the current theme
 # for a set that came without.
+
+# Six rows of nine fill the picker. Keep drawing the full sheet when
+# regenerating the previews shipped with Omarchy.
+limit=0
+if [[ ${1:-} == "--sample" ]]; then
+  limit=54
+  shift
+fi
 
 SET_DIR="${1:-}"
 PREVIEW="${2:-}"
@@ -21,7 +29,7 @@ COLUMNS=9
 ICON=176
 
 if [[ ! -d $SET_DIR || -z $PREVIEW ]]; then
-  echo "Usage: omarchy-icons-preview <icon-set-dir> <preview.png> [theme-dir]" >&2
+  echo "Usage: omarchy-icons-preview [--sample] <icon-set-dir> <preview.png> [theme-dir]" >&2
   exit 1
 fi
 
@@ -36,15 +44,18 @@ mkdir "$work/set" "$work/svg" "$work/png"
 # As omarchy-theme-set-icons reads a set: its drawings as they are and its
 # templates in the theme's colors, with the symlinks of a set cloned from a git
 # repo left out and those of a set the user wrote kept.
-for icon in "$SET_DIR"/*.svg "$SET_DIR"/*.svg.tpl; do
-  [[ -f $icon ]] || continue
-  [[ -L $icon && -e $SET_DIR/.git ]] && continue
-  cp "$icon" "$work/set/"
-done
+stage_icons() {
+  local dest=$1 icon
+  shift
+  for icon; do
+    [[ -f $icon ]] || continue
+    [[ -L $icon && -e $SET_DIR/.git ]] && continue
+    printf '%s\0' "$icon"
+  done | xargs -0 -r cp -t "$dest" --
+}
 
-for icon in "$work/set"/*.svg; do
-  mv "$icon" "$work/svg/"
-done
+stage_icons "$work/svg" "$SET_DIR"/*.svg
+stage_icons "$work/set" "$SET_DIR"/*.svg.tpl
 omarchy-theme-set-templates --icons "$THEME" "$work/svg" "$work/set"
 
 icons=()
@@ -52,6 +63,7 @@ for icon in "$work/svg"/*.svg; do
   name=${icon##*/}
   if rsvg-convert -w "$ICON" -h "$ICON" "$icon" -o "$work/png/${name%.svg}.png" 2>/dev/null; then
     icons+=("$work/png/${name%.svg}.png")
+    (( ${#icons[@]} == limit )) && break
   fi
 done
 

@@ -15,8 +15,13 @@ CACHE_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/icons-selector"
 preview_dir="$CACHE_PATH/previews"
 drawn_dir="$CACHE_PATH/drawn"
 
+# A second click while drawing must not clear the first picker's previews
+# or start a second draw of the same set.
+mkdir -p "$drawn_dir"
+exec 7>"$CACHE_PATH/draw.lock"
+flock -n 7 || exit 1
 rm -rf "$preview_dir"
-mkdir -p "$preview_dir" "$drawn_dir"
+mkdir -p "$preview_dir"
 
 find_preview() {
   local set_path="$1"
@@ -40,9 +45,8 @@ drawn_stamp() {
 
   {
     cat "$CURRENT/theme/colors.toml" 2>/dev/null
-    for icon in "$set_path"/*.svg "$set_path"/*.svg.tpl; do
-      stat -Lc '%n %s %Y' "$icon" 2>/dev/null
-    done
+    find -L "$set_path" -maxdepth 1 -type f ! -name '.*' \( -name '*.svg' -o -name '*.svg.tpl' \) \
+      -printf '%f %s %T@\0' 2>/dev/null | sort -z
     [[ -e $set_path/.git ]] && echo cloned
   } | sha256sum | cut -d' ' -f1
 }
@@ -57,7 +61,7 @@ while read -r set_name; do
 
     if [[ ! -f $drawn || $(cat "$drawn.stamp" 2>/dev/null) != "$stamp" ]]; then
       rm -f "$drawn" "$drawn.stamp"
-      if omarchy-icons-preview "$USER_SETS_PATH/$set_name" "$drawn"; then
+      if omarchy-icons-preview --sample "$USER_SETS_PATH/$set_name" "$drawn"; then
         printf '%s\n' "$stamp" >"$drawn.stamp"
       fi
     fi
@@ -75,4 +79,5 @@ for preview in "$preview_dir/$current".*; do
   selected="$preview"
 done
 
+exec 7>&-
 exec omarchy-menu-images --print-name --show-labels --filterable --selected "$selected" "$preview_dir"
