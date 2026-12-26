@@ -62,7 +62,7 @@ PROBE_MIN_INTERVAL_SECONDS = 15
 
 # The scan cache's envelope. A file of another version, or another shape, is
 # a miss: rescanned and rewritten, never a crash or a garbage record.
-SCAN_CACHE_VERSION = 3  # Session ownership is independent of resumed usage.
+SCAN_CACHE_VERSION = 2
 # How many days, today last, a record's spend covers.
 SPEND_DAYS = 30
 STATS_KEYS = ("todayPrompts", "todayTotalTokens", "recentDays", "activeDates", "modelUsage")

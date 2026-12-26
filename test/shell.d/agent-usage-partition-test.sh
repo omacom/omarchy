@@ -53,8 +53,9 @@ ln -s "$(command -v rg)" "$WORK/bin/rg"
 # port nothing listens on, so a collector that does reach for the network
 # fails at once instead of talking to a real service.
 run_collector() {
-  local home="$1" id="$2" out="$3" status=0
+  local home="$1" id="$2" out="$3" status=0 mode=--force
   shift 3
+  if [[ ${1:-} == --limits-only ]]; then mode=$1; shift; fi
   env -i \
     HOME="$home" \
     PATH="$WORK/bin" \
@@ -71,7 +72,7 @@ run_collector() {
     HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 \
     ALL_PROXY=http://127.0.0.1:9 \
     "$@" \
-    "$TIMEOUT" --kill-after=5 "$COLLECTOR_TIMEOUT" "$ROOT/bin/omarchy-agent-usage-$id" --force \
+    "$TIMEOUT" --kill-after=5 "$COLLECTOR_TIMEOUT" "$ROOT/bin/omarchy-agent-usage-$id" "$mode" \
     >"$out.json" 2>"$out.err" || status=$?
   echo "$status" >"$out.status"
 }
@@ -1178,6 +1179,27 @@ pass "a copied Hermes prompt is counted by only one collector after the session 
 local_sessions=$(python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["todaySessions"], r["totalSessions"])' <"$WORK/hermes-local.json")
 [[ $local_sessions == "1 1" ]] || fail "a resumed copy does not claim the original session" "Local sessions today and total: $local_sessions, expected 1 1"
 pass "a resumed copy does not claim the original session"
+
+# Both readers can have a fresh scan from before copies shared a session ID.
+for id in hermes local; do
+  python3 - "$HARNESS_HOME/.cache/omarchy/agent-usage/$id-scan-"*.json <<'PY'
+import json, sys
+from pathlib import Path
+path, = map(Path, sys.argv[1:])
+cached = json.loads(path.read_text())
+cached.pop("hermesSessionKey", None)
+cached["stats"]["todayTotalTokens"] *= 2
+path.write_text(json.dumps(cached))
+PY
+  run_collector "$HARNESS_HOME" "$id" "$WORK/reopened-$id" --limits-only
+  [[ $(<"$WORK/reopened-$id.status") == 0 ]] || fail "$id failed to reopen the scan"
+  python3 - "$WORK/harness-results/$id.json" "$WORK/reopened-$id.json" <<'PY' || fail "$id should ignore a scan with duplicated Hermes usage"
+import json, sys
+before, after = (json.load(open(path))["todayTotalTokens"] for path in sys.argv[1:])
+assert before == after > 0, (before, after)
+PY
+done
+pass "Hermes and Local ignore scans that counted copied sessions twice"
 
 # ------------------------------------------- Claude Code sent to Model Studio
 

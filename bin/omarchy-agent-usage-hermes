@@ -210,10 +210,10 @@ def harness_sources():
   return [path.resolve() for path in state_paths()]
 
 
-# What harness_rows() decided owners under, for cached_scan(match=...):
-# nothing beyond the databases, which record every route themselves.
+# Hermes and Local both read these sessions. Neither can reuse a scan
+# that counted each profile's copy as a separate session.
 def harness_match():
-  return {}
+  return {"hermesSessionKey": "id"}
 
 
 def scan_all(paths, owner):
@@ -260,7 +260,7 @@ def cached_stats(paths, max_age):
     unreadable.extend(missed)
     return stats, not missed
 
-  stats = cached_scan(AGENT_ID, [path.resolve() for path in paths], max_age, scan_all)
+  stats = cached_scan(AGENT_ID, [path.resolve() for path in paths], max_age, scan_all, match=harness_match())
   return stats, unreadable
 
 
