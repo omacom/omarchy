@@ -23,7 +23,6 @@ for arg in "$@"; do
   printf '\t%s' "$arg" >>"$OMARCHY_DOCKER_DBS_LOG"
 done
 printf '\n' >>"$OMARCHY_DOCKER_DBS_LOG"
-# Record the env file path and confirm the password is not a process argument.
 for arg in "$@"; do
   if [[ $arg == *PASSWORD=* || $arg == *requirepass* ]]; then
     echo "password leaked into docker arguments: $arg" >&2
@@ -40,16 +39,13 @@ export PATH="$stub_bin:$PATH"
 
 unshare -r bash "$ROOT/bin/omarchy-apply-app-setup" mysql >/dev/null
 
-creds="$test_tmp/home/.config/omarchy/docker-dbs/mysql.env"
-# unshare -r maps the caller to root, so credentials land under /root unless HOME is used.
-# The helper writes to the caller home from PKEXEC_UID/SUDO_UID, else /root.
-if [[ ! -f $creds ]]; then
-  creds="/root/.config/omarchy/docker-dbs/mysql.env"
-fi
-
-# The user-namespace root home may not be writable as the outer user. Check the docker log instead.
+creds="$HOME/.config/omarchy/docker-dbs/mysql.env"
+[[ -f $creds ]] || fail "mysql setup writes a credential file" "$creds"
+grep -Eq '^MYSQL_ROOT_PASSWORD=.+$' "$creds" ||
+  fail "mysql credential file contains a generated password" "$(cat "$creds")"
+[[ $(stat -c '%a' "$creds") == 600 ]] ||
+  fail "mysql credential file is mode 600" "$(stat -c '%a' "$creds")"
 [[ -s $log ]] || fail "mysql setup invoked docker" "$(cat "$log")"
-grep -Fq $'--env-file' "$log" || fail "mysql setup passes credentials through an env file" "$(cat "$log")"
-grep -Fq 'MYSQL_ROOT_PASSWORD=' "$log" && fail "mysql password appeared in the docker log" "$(cat "$log")"
+grep -Fq -- '--env-file' "$log" || fail "mysql setup passes credentials through an env file" "$(cat "$log")"
 grep -Fq 'MYSQL_ALLOW_EMPTY_PASSWORD' "$log" && fail "mysql setup still allows an empty password" "$(cat "$log")"
 pass "mysql setup keeps the generated password out of docker arguments"

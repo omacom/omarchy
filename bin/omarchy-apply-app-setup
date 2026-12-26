@@ -132,12 +132,17 @@ setup_xbox_controllers() {
 # passed through that file, never as a docker command argument.
 caller_home() {
   local uid=${PKEXEC_UID:-${SUDO_UID:-}}
-  local home
 
   if [[ $uid =~ ^[0-9]+$ ]] && (( uid != 0 )); then
-    home=$(getent passwd "$uid" | cut -d: -f6)
+    getent passwd "$uid" | cut -d: -f6
+    return
   fi
-  printf '%s\n' "${home:-/root}"
+  # Direct root, including the user-namespace test harness, keeps the caller's HOME.
+  if [[ -n ${HOME:-} && $HOME != /root ]]; then
+    printf '%s\n' "$HOME"
+    return
+  fi
+  printf '%s\n' /root
 }
 
 generate_secret() {
@@ -179,11 +184,10 @@ run_database() {
 start_database() {
   local name=$1
   shift
-  local stage file
-  local -a staged
-  mapfile -t staged < <(stage_database_creds "$name" "$@")
-  stage=${staged[0]}
-  file=${staged[1]}
+  local stage file staged
+  staged=$(stage_database_creds "$name" "$@")
+  stage=${staged%%$'\n'*}
+  file=${staged#*$'\n'}
   if ! run_database --env-file "$stage" "${DATABASE_ARGS[@]}"; then
     echo "Setup did not complete; candidate credentials retained at $stage (mode 600)." >&2
     return 1
