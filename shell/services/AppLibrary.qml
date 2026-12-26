@@ -25,7 +25,7 @@ Item {
   // Used as a fallback for icons that Qt's themed lookup misses because they were
   // installed after this process started (its icon cache never re-scans). Refreshed
   // whenever the app list changes, so newly installed apps get their icon live.
-  property var iconIndex: ({})
+  property var iconIndex: null
   property var pendingIconIndex: ({})
   property bool iconRescanQueued: false
   property bool desktopEntryRescanQueued: false
@@ -98,8 +98,11 @@ Item {
       if (value.charAt(0) === "/") return Util.fileUrl(value)
       // Prefer the context-limited app/device index. An unconstrained themed
       // lookup can resolve an app name such as "zoom" to an action icon instead.
+      // Until the first scan is in there is no icon: every app would fall back
+      // to a themed lookup, and one on the image thread while another runs here
+      // crashes KIconLoader.
       var found = indexedUrl(value)
-      if (found) return found
+      if (found || !root.iconIndex) return found
       return Quickshell.iconPath(value, true)
     }
     var candidates = Array.isArray(icon) ? icon : [icon]
@@ -107,6 +110,7 @@ Item {
       var resolved = lookup(candidates[i])
       if (resolved.length > 0) return resolved
     }
+    if (!root.iconIndex) return ""
     return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
   }
 
@@ -135,11 +139,14 @@ Item {
   function launch(desktopId, name) {
     var id = String(desktopId || "")
     if (!id) return
-    root.beginLaunchFeedback(name)
+    // An entry that installs something, such as Google Services, shows its own
+    // progress and opens no window to wait for.
+    var entry = DesktopEntries.byId(id)
+    if (!entry || (entry.command || [])[0] !== "omarchy-install-progress") root.beginLaunchFeedback(name)
     // A terminal app goes through Omarchy's TUI launcher, which names its
     // terminal window after the command (org.omarchy.nvim), so the dock and
     // titlebars can tell Neovim from the terminal it runs in.
-    var command = root.terminalCommand(DesktopEntries.byId(id))
+    var command = root.terminalCommand(entry)
     if (command.length > 0) {
       Util.execArgv(["omarchy-launch-tui"].concat(command))
       return
@@ -384,7 +391,7 @@ Item {
       // Theme switches redraw existing icon files in place; only rescan the
       // icon tree when the link-change revision advances (or if an older writer
       // omitted it, or the index has not been populated yet).
-      if (linksRev === "" || linksRev !== root.lastLinksRevision || Object.keys(root.iconIndex).length === 0) {
+      if (linksRev === "" || linksRev !== root.lastLinksRevision || Object.keys(root.iconIndex || {}).length === 0) {
         root.lastLinksRevision = linksRev
         root.refreshIcons()
       }

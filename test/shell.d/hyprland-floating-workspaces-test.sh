@@ -41,7 +41,7 @@ for command in omarchy-notification-send omarchy-bar omarchy-shell; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"$FAKE/commands.log"\n' "$command" >"$stub_dir/$command"
 done
 # -p prints the notification's id, or nothing where it was dropped (NOTIFY_ID=).
-printf '[[ $1 == -p ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
+printf '[[ " $* " == *" -p "* ]] && echo "${NOTIFY_ID-7}"\nexit 0\n' >>"$stub_dir/omarchy-notification-send"
 chmod +x "$stub_dir"/*
 
 run() {
@@ -767,6 +767,25 @@ assert(toggle_button and toggle_button.action == "omarchy-hyprland-window-float-
   fail "titlebars load when a workspace floats and follow the theme"
 fi
 pass "titlebars load when a workspace floats and follow the theme"
+
+mkdir -p "$home_dir/.config/omarchy"
+for visibility in off hidden; do
+  printf '{"dock":{"visibility":"%s"}}\n' "$visibility" >"$home_dir/.config/omarchy/shell.json"
+  run env OMARCHY_PATH="$ROOT" omarchy-dock sync-glass
+  if ! run_lua '
+require("default.hypr.workspace-layouts")
+local buttons = {}
+for _, button in ipairs(state().buttons) do
+  buttons[button.shape] = true
+end
+assert(buttons.close and buttons.tile and buttons.maximize, "other titlebar buttons are missing")
+assert((buttons.minimize == true) == (os.getenv("DOCK_VISIBILITY") ~= "off"), "minimize does not follow dock visibility")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1 DOCK_VISIBILITY="$visibility"; then
+    fail "titlebar minimize follows dock visibility"
+  fi
+done
+rm -f "$home_dir/.config/omarchy/shell.json" "$state_home/omarchy/toggles/hypr/dock-glassy.lua"
+pass "titlebar minimize follows dock visibility"
 
 # Every floating window gets a titlebar, so titlebars are on with no workspace
 # floating, and keyed to a tag every window carries rather than the mode's. A

@@ -1,32 +1,32 @@
-# FAQ
+# Pogosta vprašanja
 
-Kratki odgovori na vprašanja, ki jih ljudje zastavljajo v prvih tednih, s povezavo do poglavja, v katerem je celotna zgodba. Če je nekaj pokvarjeno in ne neznano, glejte [Odpravljanje težav](50-troubleshooting.md).
+Kratki odgovori na vprašanja, ki jih ljudje zastavljajo v prvih tednih, s povezavo do poglavja, v katerem je celotna zgodba. Če je nekaj pokvarjeno, ne pa neznano, glejte [Odpravljanje težav](50-troubleshooting.md).
 
 ## Prvi dan
 
 ### Kako odprem meni ali zaženem aplikacijo?
 
-Pritisnite `Super + Space`. To odpre meni Omarchy, ki je tudi zaganjalnik aplikacij: začnite tipkati ime aplikacije in pritisnite `Enter`. `Super + Alt + Space` prikaže vse aplikacije v mreži. Glejte [okna in delovni prostori](08-navigation.md).
+Pritisnite `Super + Space`. To odpre meni Omarchy, ki je tudi zaganjalnik aplikacij: začnite vnašati ime aplikacije in pritisnite `Enter`. `Super + Alt + Space` prikaže vse aplikacije kot mrežo. Glejte [okna in delovni prostori](08-navigation.md).
 
 ### Kako zaprem okno?
 
-`Super + W`. Za premikanje, spreminjanje velikosti in vse ostalo glejte [okna in delovni prostori](08-navigation.md).
+`Super + W`. Glejte [okna in delovni prostori](08-navigation.md) za premikanje, spreminjanje velikosti in ostalo.
 
-### Kako vidim vse bližnjice na tipkovnici?
+### Kako si ogledam vse bližnjice na tipkovnici?
 
-`Super + K` prikaže vse glavne na zaslonu. Za celoten pregled glejte [bližnjice na tipkovnici](10-hotkeys.md).
+`Super + K` prikaže vse glavne na zaslonu. Glejte [bližnjice na tipkovnici](10-hotkeys.md) za celoten pregled.
 
 ### Kako namestim aplikacijo?
 
-V meniju Omarchy izberite _Namesti > Paket_ in vnesite njeno ime. Če je tam ni, poskusite _Namesti > AUR_. Glejte [nameščanje in odstranjevanje programske opreme](17-other-packages.md).
+Izberite _Namesti > Paket_ v meniju Omarchy in vnesite njeno ime. Če je tam ni, poskusite _Namesti > AUR_. Glejte [nameščanje in odstranjevanje programske opreme](17-other-packages.md).
 
 ### Kako se znebim vse dodatne programske opreme?
 
-Če nočete programov, kot sta Obsidian ali LibreOffice, ali katere koli druge prednameščene stvari, jo lahko zelo enostavno odstranite:
+Če ne želite programov, kot sta Obsidian ali LibreOffice, ali katere koli druge vnaprej nameščene stvari, jo lahko zelo enostavno odstranite:
 
-- **En paket naenkrat:** zaženite _Odstrani > Paket_, da vidite vsak nameščeni paket. S `Tab` izberite vse, ki jih želite odstraniti, nato z `Return` odstranite vse izbrane.
-- **Spletne aplikacije:** z _Odstrani > Spletna aplikacija_ odstranite vse prednameščene spletne aplikacije, ki jih nočete.
-- **Vse naenkrat:** zaženite _Odstrani > Prednameščeno_, da v enem zamahu pometete vse prednameščene dodatke (spletne aplikacije, TUI-je in izbirne aplikacije). Bližnjice na tipkovnici, ki so jih zaganale, izginejo z njimi, tako da vam ostane čist list vezav, ki ga lahko zapolnite s svojimi pod _Nastavitve > Tipkovnica > Vezave tipk_.
+- **En paket naenkrat:** zaženite _Odstrani > Paket_, da si ogledate vsak nameščeni paket. Z `Tab` izberite katerega koli, ki ga želite odstraniti, nato z `Return` odstranite vse, kar ste izbrali.
+- **Spletne aplikacije:** uporabite _Odstrani > Spletna aplikacija_, da odstranite katero koli vnaprej nameščeno spletno aplikacijo, ki je ne želite.
+- **Vse naenkrat:** zaženite _Odstrani > Vnaprej nameščeno_, da v enem zamahu pometete vse vnaprej nameščene dodatke (spletne aplikacije, TUI-je in izbirne aplikacije). Bližnjice na tipkovnici, ki so jih zagnale, izginejo z njimi, tako da vam ostane čist list vezav, ki ga lahko zapolnite s svojimi pod _Nastavitve > Tipkovnica > Vezave tipk_.
 
 ### Kako razveljavim posodobitev, ki je šla narobe?
 
@@ -34,21 +34,21 @@ Znova zaženite sistem v posnetek, ki ga je Omarchy naredil pred posodobitvijo. 
 
 ### Kako spremenim svoje geslo?
 
-_Posodobi > Geslo_ v meniju Omarchy skupaj spremeni vaše prijavno geslo in geslo diska. Glejte [varnost](49-security.md#changing-your-passwords).
+_Posodobi > Geslo_ v meniju Omarchy skupaj spremeni vaše geslo za prijavo in geslo za disk. Glejte [varnost](49-security.md#changing-your-passwords).
 
-### Kako poganjam Omarchy poleg Windows?
+### Kako zaženem Omarchy poleg Windows?
 
-Glejte [dvojni zagon z Windows](04-dual-boot-install.md). Če želite Windows namesto tega poganjati znotraj Omarchy, glejte [Windows VM](24-windows-vm.md).
+Glejte [dvojni zagon z Windows](04-dual-boot-install.md). Če želite Windows namesto tega zagnati znotraj Omarchyja, glejte [Windows VM](24-windows-vm.md).
 
 ## Tipkovnica, ura in regija
 
 ### Kako preklapljam med postavitvami tipkovnice?
 
-V meniju Omarchy pod _Nastavitve > Tipkovnica > Vnosi s tipkovnico_ izberite želene postavitve, nato pritisnite `Super + I` za kroženje med njimi in `Super + Shift + I` za nazaj. Zgornja vrstica prikazuje vašo trenutno postavitev, ko jih imate več kot eno, preklopite pa lahko tudi s klikom nanjo. Glejte [Tipkovnica, miška, sledilna ploščica](35-keyboard-mouse-trackpad.md).
+Izberite postavitve, ki jih želite, pod _Nastavitve > Tipkovnica > Postavitve_ v meniju Omarchy, nato pritisnite `Super + I` za kroženje med njimi in `Super + Shift + I` za nazaj. Zgornja vrstica prikazuje vašo trenutno postavitev, ko jih imate več kot eno, nanjo pa lahko tudi kliknete za preklop. Glejte [Tipkovnica, miška, sledilna ploščica](35-keyboard-mouse-trackpad.md).
 
-### Kako spremenim obliko ure na 12-urno?
+### Kako spremenim format ure na 12-urni?
 
-Z desnim klikom na uro v zgornji vrstici krožite med običajnimi oblikami, vključno z 12-urnimi. Obliko lahko nastavite tudi neposredno:
+Z desno tipko miške kliknite uro v zgornji vrstici, da krožite med običajnimi formati, vključno z 12-urnimi. Format lahko nastavite tudi neposredno:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
@@ -58,36 +58,36 @@ To bo prikazalo nedelja 10:55 AM.
 
 ### Kako spremenim svoj časovni pas?
 
-V meniju Omarchy zaženite _Nastavitve > Regija > Časovni pas_ in izberite s seznama. Če je časovni pas pravi, a je ura sama zašla, _Posodobi > Čas_ za vas znova zažene sinhronizacijo časa.
+Zaženite _Nastavitve > Regija > Časovni pas_ v meniju Omarchy in izberite s seznama. Če je časovni pas pravilen, a je ura sama zamaknjena, _Posodobi > Čas_ znova zažene sinhronizacijo časa za vas.
 
 ## Omrežje in diski
 
 ### Kako spremenim svoj DNS, delim svoj Wi-Fi ali preverim hitrost svoje povezave?
 
-DNS je pod _Nastavitve > Omrežje > DNS_, _Nastavitve > Omrežje > Koda QR_ prikaže kodo, ki jo lahko telefon skenira, da se pridruži vašemu Wi-Fi, _Sproži > Test hitrosti > Test hitrosti omrežja_ pa izmeri vašo povezavo. Glejte [omrežje](36-networking.md).
+DNS je pod _Nastavitve > Omrežje > DNS_, _Nastavitve > Omrežje > Koda QR_ prikaže kodo, ki jo lahko telefon skenira, da se pridruži vašemu Wi-Fi-ju, _Sproži > Preizkus hitrosti > Omrežje_ pa izmeri vašo povezavo. Glejte [omrežje](36-networking.md).
 
 ### Kako preverim, kako hiter je moj disk?
 
-_Sproži > Test hitrosti > Test hitrosti diska_ izmeri trenutno hitrost branja in pisanja na vašem pogonu ali `omarchy disk speedtest` iz terminala.
+_Sproži > Preizkus hitrosti > Disk_ izmeri hitrost branja in pisanja v živo na vašem pogonu ali `omarchy disk speedtest` iz terminala.
 
 ## Tiskalniki in zasloni
 
 ### Kako dodam tiskalnik?
 
-Tiskanje je nastavljeno in deluje takoj po namestitvi, a tiskalniki v omrežju se ne pojavijo sami od sebe, zato vsakega dodate sami:
+Tiskanje je nastavljeno in deluje takoj po namestitvi, vendar se tiskalniki v omrežju ne pojavijo sami od sebe, zato vsakega dodate sami:
 
-1. Iz mreže aplikacij (`Super + Alt + Space`) odprite _Nastavitve tiskanja_.
-2. Izberite _Dodaj_ in mu dajte trenutek, da poišče. Tiskalnik, priklopljen prek USB, in večino omrežnih tiskalnikov najde namesto vas.
-3. Če vašega ni na seznamu, izberite _Omrežni tiskalnik > Internet Printing Protocol (ipp)_ in vnesite njegov naslov. Zaslon tiskalnika ali njegova spletna stran vam bo povedala, kaj to je, običajno nekaj, kot je `192.168.1.50`, s čakalno vrsto `ipp/print`.
-4. Izberite _Naprej_ in izberite gonilnik. Sodobni tiskalnik najbolje deluje s profilom _IPP Everywhere_ brez gonilnika, starejši pa želi gonilnik lastnega modela.
+1. Odprite _Nastavitve tiskanja_ iz mreže aplikacij (`Super + Alt + Space`).
+2. Izberite _Dodaj_ in mu dajte trenutek za iskanje. Tiskalnik, priključen prek USB-ja, in večina omrežnih tiskalnikov bo najdenih namesto vas.
+3. Če vašega ni na seznamu, izberite _Omrežni tiskalnik > Internet Printing Protocol (ipp)_ in vnesite njegov naslov. Zaslon tiskalnika ali njegova spletna stran vam bo povedala, kaj to je, običajno nekaj takega kot `192.168.1.50` s čakalno vrsto `ipp/print`.
+4. Izberite _Naprej_ in izberite gonilnik. Sodobni tiskalnik najbolje deluje na profilu _IPP Everywhere_ brez gonilnika, starejši pa želi lastni gonilnik modela.
 
-Z desnim klikom na tiskalnik in izbiro _Nastavi kot privzeto_ izberete, po katerem bodo aplikacije segle najprej, z _Lastnosti_ pa nastavite velikost papirja, obojestransko tiskanje in kakovost.
+Z desno tipko miške kliknite tiskalnik in izberite _Nastavi kot privzeto_, da izberete, po katerem bodo vaše aplikacije najprej segle, ter _Lastnosti_, da nastavite velikost papirja, dvostransko tiskanje in kakovost.
 
-Tiskanje v datoteko PDF deluje povsem brez kakršnega koli tiskalnika.
+Tiskanje v datoteko PDF deluje brez kakršnega koli tiskalnika.
 
-### Kako spravim zvočnike + spletno kamero na mojem Apple Studio Display do delovanja?
+### Kako dosežem, da zvočniki + spletna kamera delujejo na mojem Apple Studio Displayju?
 
-Mislili bi si, da mora vse delovati že ob priklopu prek USB-C, a žal ni tako. Rešitev, ki sem jo našel za zanesljivo delovanje, je uporaba [kabla WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Nato zvočniki in spletna kamera delujejo kot po maslu.
+Pomislili bi, da bi moralo vse delovati že samo s priklopom USB-C, a žal ni tako. Rešitev, za katero sem ugotovil, da deluje zanesljivo, je uporaba [kabla WJESOG DisplayPort + USB-A => USB-C](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tedaj zvočniki in spletna kamera delujejo kot po maslu.
 
 Nadzor svetlosti za zaslone Apple (tako Studio kot XDR) je vgrajen, na običajnih tipkah za svetlost na tipkovnici. Glejte [monitorji](34-monitors.md#apple-displays).
 
@@ -95,12 +95,12 @@ Nadzor svetlosti za zaslone Apple (tako Studio kot XDR) je vgrajen, na običajni
 
 ### Kako spremenim, kam se shranjujejo posnetki zaslona ali snemanja zaslona?
 
-Shranjeni posnetki zaslona privzeto gredo v `~/Pictures/Screenshots`. Za uporabo drugega imenika dodajte to v datoteko pod `~/.config/uwsm/env.d/` (kot je `~/.config/uwsm/env.d/capture`):
+Shranjeni posnetki zaslona privzeto gredo v `~/Pictures/Screenshots`. Za uporabo drugega imenika dodajte to v datoteko pod `~/.config/uwsm/env.d/` (na primer `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 ```
 
-Enako lahko storite za snemanja zaslona z uporabo `OMARCHY_SCREENRECORD_DIR`.
+Enako lahko naredite za snemanja zaslona z uporabo `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap, orodje za posnetke zaslona, samodejno ustvari svoj imenik za posnetke zaslona. Imenik za snemanje zaslona ustvarite sami, nato za uveljavitev katere koli spremembe znova zaženite Omarchy.
+Omasnap, orodje za posnetke zaslona, samodejno ustvari svoj imenik za posnetke zaslona. Imenik za snemanje zaslona ustvarite sami, nato znova zaženite Omarchy, da katera koli od sprememb začne veljati.
