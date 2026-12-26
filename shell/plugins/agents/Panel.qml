@@ -1203,7 +1203,10 @@ Panel {
   readonly property bool starterAgentReady: localModelRunning || localModelStopped || providers.some(function(p) {
     return harnessFor(p) !== "" && !signedOut(p)
   })
-  readonly property bool starterShown: indexShown && starterAgentReady
+  // showStarters turns them off for good, for a quieter panel. A false set
+  // without --json lands as the string "false", so that counts too.
+  readonly property bool startersEnabled: String(setting("showStarters", true)) !== "false"
+  readonly property bool starterShown: startersEnabled && indexShown && starterAgentReady
 
   function startPrompt(kind) {
     root.close()

@@ -422,6 +422,7 @@ top-level keys can be set with
 | Key | Default | What it does |
 |---|---|---|
 | `refreshIntervalSec` | `900` | How often the usage records regenerate |
+| `showStarters` | `true` | `false` hides the _Vibe Studios_ section |
 | `syncMode` | `"Off"` | `"On"` writes this machine's snapshot and merges the others |
 | `syncDir` | `""` | A folder synced by Syncthing, Dropbox, rsync, … |
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |
@@ -431,6 +432,7 @@ Numbers need `--json`, or they land in `shell.json` as strings:
 
 ```bash
 omarchy bar set omarchy.agents refreshIntervalSec 300 --json
+omarchy bar set omarchy.agents showStarters false --json
 omarchy bar set omarchy.agents syncDir '~/Sync/agent-usage'
 ```
 
