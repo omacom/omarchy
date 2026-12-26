@@ -262,10 +262,17 @@ LOGIND_ACTION=suspend CALL_LOG="$call_log" POLICY_COMMAND="$policy" PATH="$mock_
 pass "a terminal asks through sudo"
 
 : >"$call_log"
-run_policy default >"$scenario_dir/output"
+run_policy default >"$scenario_dir/output" 2>&1
 [[ ! -e $dropin && $(<"$call_log") == $'pkexec default\nreload systemd-logind' ]] ||
   fail "default removes the override and reloads logind" "calls: $(<"$call_log")"
+[[ $(<"$scenario_dir/output") == "Active lid action on external power: ignore" ]] ||
+  fail "default adds no note when the shipped action is active" "$(<"$scenario_dir/output")"
 pass "default removes the override and reloads logind"
+LOGIND_ACTION=suspend run_policy default >"$scenario_dir/output" 2>"$scenario_dir/errors" ||
+  fail "default succeeds when another logind setting keeps suspend active"
+[[ $(<"$scenario_dir/output") == "Active lid action on external power: suspend" && $(<"$scenario_dir/errors") == *"another logind setting"* ]] ||
+  fail "default points at the other logind setting" "$(<"$scenario_dir/errors")"
+pass "default succeeds but points at another setting that keeps suspend active"
 if LOGIND_ACTION=hibernate run_policy suspend >"$scenario_dir/output" 2>&1; then
   fail "a later logind drop-in must not produce a false success"
 fi

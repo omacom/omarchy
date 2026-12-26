@@ -86,4 +86,7 @@ printf 'Active lid action on external power: %s\n' "$effective"
 if [[ $action == "suspend" && $configured != "suspend" ]]; then
   echo "Saved the suspend override, but another logind setting takes precedence." >&2
   exit 1
+elif [[ $action == "default" && $effective != "ignore" ]]; then
+  # Not a failure: default only promises to remove Omarchy's own override.
+  echo "Omarchy's override is off, but another logind setting still controls the lid. To find it: systemd-analyze cat-config systemd/logind.conf" >&2
 fi
