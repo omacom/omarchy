@@ -62,6 +62,7 @@ recovered="$test_tmp/recovered.json"
 events="$test_tmp/events"
 modeless_lock="$test_tmp/omarchy-monitor-modeless.lock"
 hyprctl_fail="$test_tmp/hyprctl-fails"
+query_marker="$test_tmp/query-started"
 
 # The monitor list lives in a file so a reload can "fix" it mid-run.
 cat >"$fake_bin/hyprctl" <<'SH'
@@ -71,6 +72,11 @@ cat >"$fake_bin/hyprctl" <<'SH'
 if [[ ${1:-} == "monitors" && ${2:-} == "all" && ${3:-} == "-j" ]]; then
   [[ -f $OMARCHY_TEST_HYPRCTL_FAIL_FLAG ]] && exit 4
   cat "$OMARCHY_TEST_MONITORS_FILE"
+  if [[ -e ${OMARCHY_TEST_SLOW_QUERY_FLAG:-/nonexistent} ]]; then
+    : >"$OMARCHY_TEST_QUERY_MARKER"
+    /usr/bin/sleep 1.5
+    rm -f "$OMARCHY_TEST_SLOW_QUERY_FLAG"
+  fi
 elif [[ ${1:-} == "reload" ]]; then
   printf 'reload\n' >>"$OMARCHY_TEST_RELOAD_LOG"
   [[ -f $OMARCHY_TEST_RECOVERED_MONITORS ]] &&
@@ -180,6 +186,8 @@ start_watcher() {
   OMARCHY_TEST_RECOVERED_MONITORS="$recovered" \
   OMARCHY_TEST_GUARD_PAUSED="${1:-0}" \
   OMARCHY_TEST_HYPRCTL_FAIL_FLAG="$hyprctl_fail" \
+  OMARCHY_TEST_SLOW_QUERY_FLAG="${slow_query_flag:-/nonexistent}" \
+  OMARCHY_TEST_QUERY_MARKER="$query_marker" \
     setsid "$ROOT/bin/omarchy-hyprland-monitor-watch" &
   watch_pid=$!
 
@@ -257,26 +265,30 @@ pass "recovery keeps asking after the compositor could not answer"
 
 stop_watcher
 
-# An event landing while a worker is on its way out must not be dropped: it is
-# the last one that will ever come for this state.
+# Hold the first healthy query after it has captured its snapshot. The reload
+# leaves the monitor at 0x0 while this worker still owns the recovery lock.
 printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$monitors_file"
-rm -f "$recovered"
+printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$recovered"
+slow_query_flag="$test_tmp/slow-query"
+query_marker="$test_tmp/query-started"
+touch "$slow_query_flag"
 start_watcher
 
-# The healthy startup worker has to be gone before the lock stands in for one on
-# its way out, or it would hold it here and loop on the 0x0 state below instead.
-flock -w 5 "$modeless_lock" -c true || fail "the startup worker released the recovery lock"
-
-flock "$modeless_lock" -c 'sleep 0.5' &
-lock_holder=$!
-sleep 0.1
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ -e $query_marker ]] && break
+  sleep 0.02
+done
+[[ -e $query_marker ]] || fail "the slow healthy query captured its snapshot"
 
 printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
-printf 'configreloaded>>\n' >&"$events_fd"
-wait "$lock_holder" 2>/dev/null || true
+for (( event = 0; event < 8; event++ )); do
+  printf 'configreloaded>>\n' >&"$events_fd"
+done
 
-await_reloads 1 || fail "a trigger contending with the recovery lock is not dropped"
-pass "a trigger contending with the recovery lock is not dropped"
+await_reloads 1 || fail "the last echoed trigger survives a healthy query longer than the lock timeout"
+(( $(reloads) == 1 )) ||
+  fail "echoed configreloaded events coalesce behind the slow healthy query" "$(<"$reload_log")"
+pass "echoed events coalesce behind the slow healthy query and preserve the last trigger"
 
 stop_watcher
 
