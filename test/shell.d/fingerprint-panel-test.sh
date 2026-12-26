@@ -25,6 +25,7 @@ assertEqual(model.parseEvent('scan sideways').value, '', 'an unknown scan type n
 
 // Only failures with a sentence of their own stay on the panel.
 assertEqual(model.failureKind('no-match'), 'line', 'a failed verify is explained on the panel')
+assertEqual(model.failureKind('touch-id'), 'line', 'a Touch ID error without a journal diagnostic stays on the panel')
 assertEqual(model.failureKind('packages'), 'log', 'a failed install opens the log')
 assertEqual(model.failureKind('stopped'), 'log', 'an unexpected stop opens the log')
 assertEqual(model.failureKind('something-new'), 'log', 'a failure the panel has no sentence for opens the log')
@@ -42,3 +43,7 @@ assertEqual(model.suggestFinger(model.FINGERS), '', 'ten enrolled fingers leave 
 JS
 
 pass "fingerprint panel event model"
+
+python3 -B "$ROOT/test/shell.d/fixtures/fingerprint-setup/sudo-test.py"
+dbus-run-session -- python3 -B "$ROOT/test/shell.d/fixtures/fingerprint-setup/management-test.py"
+pass "manage individual saved prints on the claimed reader"

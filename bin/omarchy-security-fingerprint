@@ -1,10 +1,15 @@
 #!/bin/bash
 
 # omarchy:summary=Set up fingerprint authentication for sudo, polkit, and lock screen, or remove it
-# omarchy:args=[--terminal|--active|--disable]
+# omarchy:args=[--terminal|--manage|--active|--disable]
 # omarchy:requires-sudo=true
 
 set -e
+
+if (( EUID == 0 )); then
+  export PATH=/usr/bin:/bin
+  export OMARCHY_PATH=/usr/share/omarchy
+fi
 
 # On the desktop the setup is the full-screen fingerprint panel, which does
 # all of this in the background behind one authorization prompt. --terminal,
@@ -20,17 +25,41 @@ if [[ -z ${1:-} ]]; then
 fi
 
 
-# A property of fprintd's default reader, such as its name or scan-type ("press"
-# for a sensor that takes separate touches, "swipe" for one that reads a moving
-# finger). Empty when fprintd can't be asked.
-fingerprint_reader() {
-  local device
-  device=$(busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
-    net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null) || return 0
-  device=${device#o \"}
-  device=${device%\"}
-  busctl --system get-property net.reactivated.Fprint "$device" net.reactivated.Fprint.Device "$1" 2>/dev/null |
-    sed -n 's/^s "\(.*\)"$/\1/p'
+# fprintd-list can exit 1 even for NoEnrolledPrints. Require an explicit
+# answer for every advertised reader, not just the absence of print rows.
+# The only saved slot we can resume is our own pending one on the default reader.
+check_fingerprint_readers() {
+  local status=$1 device=$2 header line path result count i
+  local -a devices
+  local -A seen
+  (( status == 0 || status == 1 )) || return 1
+  read -r header && [[ $header =~ ^found\ ([1-9][0-9]*)\ devices$ ]] || return 1
+  count=${BASH_REMATCH[1]}
+  for (( i = 0; i < count; i++ )); do
+    read -r line && [[ $line =~ ^Device\ at\ (/net/reactivated/Fprint/Device/[0-9]+)$ ]] || return 1
+    path=${BASH_REMATCH[1]}
+    [[ ! -v seen[$path] ]] || return 1
+    seen[$path]=1
+    devices+=("$path")
+  done
+  for path in "${devices[@]}"; do
+    read -r line && [[ $line == "Using device $path" ]] && read -r result || return 1
+    if [[ $result == "User $fingerprint_user has no fingers enrolled for "?*"." ]]; then
+      if [[ $path == "$device" ]]; then
+        reader=${result#"User $fingerprint_user has no fingers enrolled for "}
+        reader=${reader%.}
+      fi
+      continue
+    fi
+    # Only the default reader can have a print, so any other reader must report empty.
+    (( status == 0 || count > 1 )) && [[ $path == "$device" && -f $pending &&
+      $result == "Fingerprints for user $fingerprint_user on "?*" ("*"):" ]] || return 1
+    read -r line && [[ $line == "- #0: $finger" ]] || return 1
+    reader=${result#"Fingerprints for user $fingerprint_user on "}
+    reader=${reader% (*):}
+    resume=true
+  done
+  [[ -n $device && -v seen[$device] ]] && ! read -r line
 }
 
 # fprintd's own lines that carry nothing for the owner; anything else it
@@ -66,7 +95,12 @@ enroll_progress() {
       enroll-data-full) echo "  ✗ The reader has no room for another fingerprint." ;;
       enroll-disconnected) echo "  ✗ The reader was disconnected." ;;
       enroll-failed | enroll-unknown-error)
-        echo "  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going." ;;
+        if (( duplicate_check )) && [[ $line == "Enroll result: enroll-unknown-error" ]]; then
+          echo "  ✗ Touch ID couldn't save the print. Check whether all three slots are in use across accounts."
+        else
+          echo "  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going."
+        fi
+        ;;
       *) echo "  ${line#Enroll result: }" ;;
     esac
   done
@@ -76,7 +110,7 @@ enroll_progress() {
 # fprintd-verify suffixes each result with " (done)" or " (not done)"; a
 # result that isn't done is a retry, whatever its name.
 verify_progress() {
-  local again=$1 line
+  local again=$1 line result=
   while IFS= read -r line; do
     if [[ $line != "Verify result: "* ]]; then
       fprintd_chatter "$line" || echo "  $line"
@@ -93,6 +127,7 @@ verify_progress() {
       esac
       continue
     fi
+    result=$line
     case ${line% (*)} in
       verify-match) echo "  ✓ Matched." ;;
       verify-no-match) echo "  ✗ No match." ;;
@@ -100,9 +135,16 @@ verify_progress() {
       *) echo "  ✗ The check stopped (${line% (*)})." ;;
     esac
   done
+  [[ $result == "verify-match (done)" ]]
 }
 
 setup_fingerprint() {
+  resolve_fingerprint_user
+  # Keep the pending setup and lock choice in the invoking account, even if
+  # the whole command was started through sudo. Never write there as root.
+  if (( EUID == 0 )) && [[ -v SUDO_UID && $SUDO_UID != "0" ]]; then
+    exec sudo -H -u "#$SUDO_UID" -- /usr/bin/env OMARCHY_PATH=/usr/share/omarchy /usr/bin/omarchy-security-fingerprint --terminal
+  fi
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
@@ -159,7 +201,7 @@ setup_fingerprint() {
     enable_hook=
   fi
   if [[ -n $enable_hook ]]; then
-    if ! sudo omarchy-lifecycle-dispatch enable-fingerprint; then
+    if ! sudo /usr/bin/omarchy-lifecycle-dispatch enable-fingerprint; then
       echo -e "\e[31mThe fingerprint sensor was not turned on, so nothing was enrolled.\e[0m"
       exit 1
     fi
@@ -167,74 +209,115 @@ setup_fingerprint() {
     authenticate "Confirm it's you again."
   fi
 
-  echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
+  # A just-installed fprintd can still be starting. As in the panel, give it
+  # up to ten attempts, but don't retry authorization or listing failures.
+  local listing status attempt device scan_type reader finger=right-index-finger resume=false
+  local pending="$HOME/.local/state/omarchy/fingerprint-setup-pending"
+  for attempt in {1..10}; do
+    status=0
+    listing=$(LC_ALL=C sudo /usr/bin/fprintd-list "$fingerprint_user" 2>&1) || status=$?
+    if (( status != 1 || attempt == 10 )) || [[ $listing != *"Could not activate remote peer 'net.reactivated.Fprint'"* ]]; then
+      break
+    fi
+    sleep 0.5
+  done
+  device=$(busctl --system call net.reactivated.Fprint /net/reactivated/Fprint/Manager \
+    net.reactivated.Fprint.Manager GetDefaultDevice 2>/dev/null) || device=
+  device=${device#o \"}
+  device=${device%\"}
+  if ! check_fingerprint_readers "$status" "$device" <<<"$listing"; then
+    if grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<<"$listing"; then
+      echo "You already have saved fingerprints. Use omarchy-security-fingerprint --manage to add another." >&2
+    else
+      echo "Could not check saved fingerprints: $listing" >&2
+    fi
+    exit 1
+  fi
+
+  scan_type=$(busctl --system get-property net.reactivated.Fprint "$device" net.reactivated.Fprint.Device scan-type 2>/dev/null || true)
+  if [[ -f $pending && $(<"$pending") != "$reader" ]]; then
+    echo "Reconnect the reader used for setup and try again." >&2
+    exit 1
+  fi
+  if [[ $resume == true ]]; then
+    echo -e "\e[32m\nLet's finish setting up your saved right index finger.\e[0m"
+  else
+    # External deletion can leave a pending setup even after every reader
+    # explicitly reported empty. Never enroll a second time without asking.
+    if [[ -f $pending ]]; then
+      local answer
+      echo "The fingerprint awaiting verification is no longer on this reader." >&2
+      read -r -p "Start a new enrollment? [y/N] " answer && [[ $answer == [yY] ]] || exit 1
+      rm -- "$pending"
+    fi
+    echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
+  fi
   # A press sensor needs a touch for each sample; a swipe sensor a moving finger.
   # When fprintd can't say which, the prompts name neither. Each line stays short,
   # since the setup terminal wraps a long one mid-word.
-  case $(fingerprint_reader scan-type) in
-    press)
+  case $scan_type in
+    's "press"')
       start="Touch the sensor." again="Keep lifting your finger and touching the sensor."
-      echo -e "Touch the sensor, lift your finger and touch it again.\nKeep going until it says Enrolled. A step can take a few touches.\n"
+      instructions="Touch the sensor, lift your finger and touch it again.\nKeep going until it says Enrolled. A step can take a few touches."
       ;;
-    swipe)
+    's "swipe"')
       start="Swipe your finger across the sensor." again="Swipe it again."
-      echo -e "Keep moving the finger around on sensor until it says Enrolled.\n"
+      instructions="Keep moving the finger around on sensor until it says Enrolled."
       ;;
     *)
       start="Touch or swipe the sensor." again="Touch or swipe it again."
-      echo -e "Touch or swipe the sensor, and keep going until it says Enrolled.\nA step can take a few tries.\n"
+      instructions="Touch or swipe the sensor, and keep going until it says Enrolled.\nA step can take a few tries."
       ;;
   esac
 
-  # fprintd runs a duplicate check before enrolling on a reader that identifies,
-  # which D-Bus doesn't say. Touch ID does, and its check needs no touch while
-  # nothing is enrolled; any other reader's first stage counts, touched or not.
-  # The name is the driver's full_name in libfprint/drivers/aurora/aurora.c, which
-  # omarchy-pkgs adds to libfprint-git in pkgbuilds/libfprint-git/aurora-apple-sep.patch.
-  # If it changes there, Touch ID shows one step early.
-  duplicate_check=0
-  if [[ $(fingerprint_reader name) == "Apple secure enclave fingerprint sensor" ]]; then
-    duplicate_check=1
-  fi
-  # The filters only print; the exit status is fprintd's.
-  sudo fprintd-enroll "$USER" | enroll_progress "$again" "$duplicate_check"
-  enroll_status=${PIPESTATUS[0]}
-  if (( enroll_status == 0 )); then
-    echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"
-
-    # Verify
-    echo -e "\nNow let's verify that it's working correctly. $start\n"
-    fprintd-verify | verify_progress "$again"
-    verify_status=${PIPESTATUS[0]}
-    if (( verify_status == 0 )); then
-      # PAM comes last, once a print is enrolled and verified. Detection only
-      # proves a reader is there, not that libfprint can drive it — an Elan MOC
-      # sensor outside the elanmoc table gets this far and then fails to enroll.
-      # Editing the stacks up front would leave those machines pointing at
-      # pam_fprintd with nothing to match.
-      omarchy-apply-fingerprint-pam
-      "$OMARCHY_PATH/bin/omarchy-apply-lock"
-      if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]]; then
-        echo "Fingerprint enrollment succeeded, but lock-screen configuration could not be confirmed. Run omarchy-apply-lock and try again." >&2
-        exit 1
-      fi
-      echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
-      echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
-    else
-      echo -e "\e[31m\nVerification failed. You may want to try enrolling again.\e[0m"
+  if [[ $resume == false ]]; then
+    echo -e "$instructions\n"
+    # Touch ID's duplicate check needs no touch when nothing is enrolled.
+    # The name is the full_name in libfprint/drivers/aurora/aurora.c.
+    local duplicate_check=0
+    if [[ $reader == "Apple secure enclave fingerprint sensor" ]]; then
+      duplicate_check=1
+    fi
+    mkdir -p "${pending%/*}"
+    sudo /usr/bin/fprintd-enroll -f "$finger" "$fingerprint_user" | enroll_progress "$again" "$duplicate_check"
+    if (( PIPESTATUS[0] != 0 )); then
+      echo -e "\e[31m\nEnrollment failed. Please try again.\e[0m"
       exit 1
     fi
-  else
-    echo -e "\e[31m\nEnrollment failed. Please try again.\e[0m"
+    printf '%s\n' "$reader" > "$pending"
+    echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"
+  fi
+
+  # A console or SSH session may not have a polkit agent. Verify under the
+  # same authorization, and require both a completed match and a clean exit.
+  echo -e "\nNow let's verify that it's working correctly. $start\n"
+  if ! (set -o pipefail; sudo /usr/bin/fprintd-verify -f "$finger" "$fingerprint_user" | verify_progress "$again"); then
+    echo -e "\e[31m\nVerification failed. Run omarchy-security-fingerprint --terminal to verify your saved print again.\e[0m"
     exit 1
+  fi
+
+  # PAM comes last, once a print is enrolled and verified.
+  omarchy-apply-fingerprint-pam
+  sudo /usr/bin/omarchy-apply-lock --keep-password
+  if [[ ! -f /etc/pam.d/omarchy-lock-fingerprint ]]; then
+    echo "Fingerprint enrollment succeeded, but lock-screen configuration could not be confirmed. Open fingerprint management to enable screen unlock." >&2
+    exit 1
+  fi
+  /usr/bin/python3 -I "$OMARCHY_PATH/default/fingerprint/lock.py" initial
+  rm -f -- "$pending"
+  echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
+  if omarchy-toggle-enabled lock-fingerprint-off; then
+    echo "You can use your fingerprint for sudo and polkit. Fingerprint screen unlock is off."
+  else
+    echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
   fi
 }
 
 remove_pam_config() {
   # Remove from sudo (both the fingerprint module and its clamshell gate)
-  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed' /etc/pam.d/sudo; then
+  if grep -Eq 'pam_fprintd\.so|omarchy-hw-laptop-closed|^# omarchy: restore fingerprint sudo here$' /etc/pam.d/sudo; then
     echo "Removing fingerprint authentication from sudo..."
-    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' /etc/pam.d/sudo
+    sudo sed -i -e '/pam_fprintd\.so/d' -e '/omarchy-hw-laptop-closed/d' -e '/^# omarchy: restore fingerprint sudo here$/d' /etc/pam.d/sudo
   fi
 
   # Remove from polkit (both the fingerprint module and its clamshell gate)
@@ -311,10 +394,31 @@ remove_fingerprint() {
 
   sudo rm -rf -- "/var/lib/fprint/$fingerprint_user"
 
+  # Resolve all user-controlled locations only after dropping privileges.
+  # sudo need not preserve XDG_DATA_HOME: Names records custom directories.
+  local -a as_owner=()
+  if (( EUID == 0 )); then
+    as_owner=(sudo -H -u "#${SUDO_UID:-0}" --)
+  fi
+  "${as_owner[@]}" /bin/sh -c '
+    state="$HOME/.local/state/omarchy"
+    status=0
+    for dir in "$state"/fingerprint-data/*; do
+      [ -L "$dir" ] || continue
+      /usr/bin/rm -f -- "$dir/fingerprint-names.sqlite3" && /usr/bin/rm -f -- "$dir" || status=1
+    done
+    /usr/bin/rm -f -- "$HOME/.local/share/omarchy/fingerprint-names.sqlite3" \
+      "$state/fingerprint-setup-pending" "$state/toggles/lock-fingerprint-on" "$state/toggles/lock-fingerprint-off" || status=1
+    if [ -n "${XDG_DATA_HOME:-}" ]; then
+      /usr/bin/rm -f -- "$XDG_DATA_HOME/omarchy/fingerprint-names.sqlite3" || status=1
+    fi
+    exit "$status"
+  ' || echo "Could not remove the local fingerprint settings." >&2
+
   # A platform that turned its reader on for setup turns it off again. Failing to
   # doesn't stop the removal, but the owner is told the reader may stay on.
   if ! disable_hook=$(omarchy-lifecycle-dispatch --resolve disable-fingerprint) ||
-    { [[ -n $disable_hook ]] && ! sudo omarchy-lifecycle-dispatch disable-fingerprint; }; then
+    { [[ -n $disable_hook ]] && ! sudo /usr/bin/omarchy-lifecycle-dispatch disable-fingerprint; }; then
     echo -e "\e[33mThe fingerprint reader may still be turned on at the next boot.\e[0m"
   fi
 
@@ -325,11 +429,12 @@ remove_fingerprint() {
 }
 
 case "${1:-}" in
+--manage) exec omarchy-shell shell summon omarchy.fingerprint '{"manage":true}' ;;
 --active) grep -q pam_fprintd.so /etc/pam.d/sudo ;;
 --disable) remove_fingerprint ;;
 "" | --terminal) setup_fingerprint ;;
 *)
-  echo "Usage: omarchy-security-fingerprint [--terminal|--active|--disable]" >&2
+  echo "Usage: omarchy-security-fingerprint [--terminal|--manage|--active|--disable]" >&2
   exit 2
   ;;
 esac

@@ -13,8 +13,29 @@ scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/bin"
 export CALL_LOG="$scratch/calls"
+export HOME="$scratch/home"
 export PATH="$scratch/bin:$ROOT/bin:$PATH"
+unset SUDO_UID
+export ACCOUNT=$(/usr/bin/id -un)
+export USER=spoofed
+device=/net/reactivated/Fprint/Device
+one="found 1 devices
+Device at $device/0
+Using device $device/0"
+two="found 2 devices
+Device at $device/0
+Device at $device/1
+Using device $device/0"
+empty="User $ACCOUNT has no fingers enrolled for Some USB reader."
+saved="Fingerprints for user $ACCOUNT on Some USB reader (press):
+ - #0: right-index-finger"
+export DEFAULT_LIST="$one
+$empty"
 
+cat > "$scratch/bin/sleep" <<'STUB'
+#!/bin/bash
+[[ $1 == 0.5 ]] || exec /usr/bin/sleep "$@"
+STUB
 cat > "$scratch/bin/omarchy-hw-fingerprint" <<'STUB'
 #!/bin/bash
 exit "${HARDWARE_STATUS:-0}"
@@ -24,8 +45,21 @@ cat > "$scratch/bin/sudo" <<'STUB'
 case "$1" in
   -n) exit "${SUDO_CACHED:-1}" ;;
   -v) echo "sudo authenticated" >> "$CALL_LOG"; exit "${SUDO_V_STATUS:-0}" ;;
-  pacman | fprintd-enroll) exec "$@" ;;
-  omarchy-lifecycle-dispatch) echo "dispatch ${*:2}" >> "$CALL_LOG"; exit "${ENABLE_STATUS:-0}" ;;
+  pacman) exec "$@" ;;
+  /usr/bin/fprintd-enroll | /usr/bin/fprintd-verify)
+    [[ ${*:2} == "-f right-index-finger $ACCOUNT" ]] || exit 99
+    exec "${1##*/}" "${@:2}" ;;
+  /usr/bin/omarchy-lifecycle-dispatch) echo "dispatch ${*:2}" >> "$CALL_LOG"; exit "${ENABLE_STATUS:-0}" ;;
+  /usr/bin/fprintd-list)
+    [[ $2 == "$ACCOUNT" ]] || exit 99
+    echo list >> "$CALL_LOG"
+    if (( $(grep -cx list "$CALL_LOG") <= ${STARTING:-0} )); then
+      echo "Impossible to get devices: Could not activate remote peer 'net.reactivated.Fprint'"
+      exit 1
+    fi
+    echo "${SAVED-${DEFAULT_LIST/Some USB reader/${READER_NAME:-Some USB reader}}}"
+    exit "${LIST_STATUS:-0}" ;;
+  /usr/bin/omarchy-apply-lock) shift; exec omarchy-apply-lock "$@" ;;
   sed) printf 'pam %s\n' "$*" >> "$CALL_LOG" ;;
   tee) printf 'pam %s\n' "$*" >> "$CALL_LOG"; cat >/dev/null ;;
   *) echo "Unexpected privileged call: $*" >> "$CALL_LOG"; exit 99 ;;
@@ -69,17 +103,15 @@ STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
+printf '%s\n' "${VERIFY_OUTPUT-Verify result: verify-match (done)}"
 exit "${VERIFY_STATUS:-1}"
 STUB
-# fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
-# its name; with SCAN_TYPE unset, fprintd doesn't answer. Never the host's own fprintd.
+# fprintd on D-Bus: with SCAN_TYPE unset, the scan type is unknown. Never ask the host.
 cat > "$scratch/bin/busctl" <<'STUB'
 #!/bin/bash
-[[ -n ${SCAN_TYPE:-} ]] || exit 1
 case "$*" in
-  *GetDefaultDevice*) echo 'o "/net/reactivated/Fprint/Device/0"' ;;
-  *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"$SCAN_TYPE\"" ;;
-  *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device name"*) echo "s \"${READER_NAME:-Some USB reader}\"" ;;
+  *GetDefaultDevice*) [[ -z ${NO_DEVICE:-} ]] || exit 1; echo 'o "/net/reactivated/Fprint/Device/0"' ;;
+  *"/net/reactivated/Fprint/Device/0 net.reactivated.Fprint.Device scan-type"*) echo "s \"${SCAN_TYPE:-}\"" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -95,9 +127,10 @@ chmod +x "$scratch/bin/"*
 
 cat > "$scratch/bin/omarchy-apply-lock" <<'STUB'
 #!/bin/bash
+[[ $* == "--keep-password" ]] || exit 2
 echo apply-lock >> "$CALL_LOG"
 if [[ ${LOCK_SETUP_UNKNOWN:-0} != "1" ]]; then
-  touch "$TEST_LOCK_PAM"
+  echo 'auth required pam_fprintd.so' > "$TEST_LOCK_PAM"
 fi
 STUB
 chmod +x "$scratch/bin/omarchy-apply-lock"
@@ -122,8 +155,13 @@ STUB
 chmod +x "$scratch/bin/omarchy-apply-fingerprint-pam"
 
 export TEST_LOCK_PAM="$scratch/omarchy-lock-fingerprint"
+mkdir -p "$scratch/default/fingerprint"
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/default/fingerprint/lock.py" > "$scratch/default/fingerprint/lock.py"
 setup_script="$scratch/omarchy-security-fingerprint"
-sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
+sed -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" \
+  -e "s|^  export PATH=.*|  export PATH=$scratch/bin:$ROOT/bin:/usr/bin|" \
+  -e "s|^  export OMARCHY_PATH=.*|  export OMARCHY_PATH=$scratch|" \
+  "$ROOT/bin/omarchy-security-fingerprint" > "$setup_script"
 chmod +x "$setup_script"
 
 run_setup() {
@@ -152,6 +190,30 @@ run_setup
 assert_installs "a fresh machine installs libfprint-git, fprintd and usbutils"
 grep -qx enroll "$CALL_LOG" || fail "installation is followed by enrollment"
 pass "a fresh machine installs libfprint-git and reaches enrollment"
+
+second="$two
+$empty
+Using device $device/1"
+SAVED="$second
+$saved" run_setup
+! grep -qx enroll "$CALL_LOG" && grep -q -- '--manage' "$scratch/output" ||
+  fail "the terminal setup protects prints on a non-default reader"
+for listing in "" "$second" "$second
+ListEnrolledFingers failed: PermissionDenied" "$one
+User someone-else has no fingers enrolled for USB." "$DEFAULT_LIST
+unexpected"; do
+  SAVED="$listing" run_setup
+  ! grep -qx enroll "$CALL_LOG" || fail "an inconclusive terminal listing cannot start first enrollment" "$listing"
+done
+NO_DEVICE=1 run_setup
+! grep -qx enroll "$CALL_LOG" || fail "no default device can be confirmed"
+STARTING=10 run_setup
+! grep -qx enroll "$CALL_LOG" && (( $(grep -cx list "$CALL_LOG") <= 10 )) ||
+  fail "service activation retries must stop before enrolling on an unavailable daemon"
+STARTING=1 LIST_STATUS=1 SAVED="$second
+User $ACCOUNT has no fingers enrolled for USB." run_setup
+grep -qx enroll "$CALL_LOG" || fail "explicitly empty readers after activation can enroll even on exit 1"
+pass "terminal setup waits for activation and requires a complete empty list across readers"
 
 INSTALLED=$'libfprint\nfprintd\nusbutils' run_setup
 assert_installs "installed stock libfprint is replaced in the same transaction"
@@ -218,7 +280,7 @@ INSTALLED=$'libfprint-git\nfprintd\nusbutils' RESOLVE_STATUS=2 ENROLL_STATUS=0 V
 pass "a platform without the hook runs nothing as root for it, and one that can't be told sets up as before"
 
 rm -f "$TEST_LOCK_PAM"
-if OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 LOCK_SETUP_UNKNOWN=1 \
+if HOME="$scratch/unconfirmed" OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 LOCK_SETUP_UNKNOWN=1 \
   "$setup_script" --terminal > "$scratch/output" 2>&1; then
   fail "an inconclusive lock installer cannot report successful lock setup"
 fi
@@ -227,6 +289,16 @@ if grep -q 'Perfect!\|You can use your fingerprint' "$scratch/output"; then
   fail "inconclusive setup does not promise fingerprint unlock"
 fi
 pass "an inconclusive lock installer cannot report successful lock setup"
+
+lock_opt_out="$scratch/home/.local/state/omarchy/toggles/lock-fingerprint-off"
+mkdir -p "${lock_opt_out%/*}"
+touch "$lock_opt_out"
+HOME="$scratch/home" OMARCHY_PATH="$scratch" ENROLL_STATUS=0 VERIFY_STATUS=0 \
+  "$setup_script" --terminal > "$scratch/output" 2>&1 || fail "enrollment succeeds with fingerprint screen unlock off"
+[[ -f $lock_opt_out ]] && grep -Fq "Fingerprint screen unlock is off." "$scratch/output" &&
+  ! grep -Fq "lock screen (Super + Ctrl + L)" "$scratch/output" ||
+  fail "setup preserves and reports the screen unlock preference" "$(cat "$scratch/output")"
+pass "terminal setup reports when fingerprint screen unlock is off"
 
 # A press sensor, such as a Mac's Touch ID, takes a touch per sample, so setup
 # says to lift and touch again; a swipe sensor keeps the moving-finger
@@ -255,7 +327,7 @@ pass "each scan type gets its own instruction, and an unnamed one is told to tou
 # can't say which, so a press reader is never told to swipe.
 check_verify_prompt() {
   : > "$CALL_LOG"
-  INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=$1 ENROLL_STATUS=0 VERIFY_STATUS=1 \
+  HOME="$scratch/check-${1:-unknown}" INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=$1 ENROLL_STATUS=0 VERIFY_STATUS=1 \
     OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 || true
   grep -qF "Now let's verify that it's working correctly. $2" "$scratch/output" ||
     fail "a ${1:-unnamed} sensor is asked to verify with: $2" "$(cat "$scratch/output")"
@@ -277,7 +349,7 @@ INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press READER_NAME='Apple
 expected=$'  ✓ Step 1 done. Keep lifting your finger and touching the sensor.
   That one didn\'t read. Keep lifting your finger and touching the sensor.
   ✓ Step 2 done. Keep lifting your finger and touching the sensor.
-  ✗ Enrollment stopped. If you stopped before it said Enrolled, run this again and keep going.'
+  ✗ Touch ID couldn\'t save the print. Check whether all three slots are in use across accounts.'
 [[ $(grep -E '^  ' "$scratch/output") == "$expected" ]] ||
   fail "enrollment results read as instructions, counting steps after the duplicate check" "$(cat "$scratch/output")"
 ! grep -q 'Enroll result:' "$scratch/output" || fail "no raw fprintd result reaches the owner" "$(cat "$scratch/output")"
@@ -294,6 +366,40 @@ fi
 grep -qx verify "$CALL_LOG" && ! grep -Eq '^(pam |apply-lock$|Unexpected privileged call)' "$CALL_LOG" ||
   fail "a failed verify leaves PAM and the lock screen alone" "$(cat "$CALL_LOG")"
 pass "a failed verify fails setup, leaving PAM and the lock screen alone"
+
+grep -q -- '--terminal' "$scratch/output" || fail "verification failure explains how to resume from a terminal"
+run_setup <<<"n"
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a missing pending print must not cause a second enrollment"
+ENROLL_STATUS=0 VERIFY_STATUS=1 run_setup <<<"y"
+grep -qx enroll "$CALL_LOG" && grep -qx verify "$CALL_LOG" ||
+  fail "an explicitly empty reader can start over after the owner confirms deletion"
+export SAVED="$one
+$saved"
+SAVED="$second
+$saved" run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "retry cannot use another reader's slot"
+SAVED="${SAVED/Some USB reader/Other reader}" run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a replacement reader cannot resume an old setup"
+SAVED="${SAVED/right-index-finger/right-thumb}" run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "retry cannot use a different finger"
+LIST_STATUS=1 run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "exit 1 needs an explicit empty reader"
+LIST_STATUS=1 SAVED="$two
+$saved
+Using device $device/1
+User $ACCOUNT has no fingers enrolled for USB." VERIFY_STATUS=1 run_setup
+grep -qx verify "$CALL_LOG" && ! grep -qx enroll "$CALL_LOG" || fail "an empty second reader must not block retry on the default reader"
+VERIFY_STATUS=0 VERIFY_OUTPUT='Verify result: verify-no-match (done)' run_setup
+grep -qx verify "$CALL_LOG" && ! grep -qx enroll "$CALL_LOG" || fail "retry needs a fresh match without re-enrollment"
+: > "$CALL_LOG"
+OMARCHY_PATH="$scratch" VERIFY_STATUS=0 "$setup_script" --terminal > "$scratch/output" 2>&1 ||
+  fail "a saved terminal enrollment can finish over SSH" "$(cat "$scratch/output")"
+[[ $(grep -E '^(enroll|verify|pam apply|apply-lock|shell .*)$' "$CALL_LOG") == $'verify\npam apply\napply-lock' && -f $lock_opt_out ]] ||
+  fail "a fresh match finishes setup in place without resetting the unlock choice" "$(cat "$CALL_LOG")"
+VERIFY_STATUS=0 run_setup
+! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "completed setup cannot be resumed or reset"
+unset SAVED
+pass "only pending terminal setup can verify its saved right index and finish once"
 
 # The verify step's results, in fprintd-verify's own format (each with " (done)"
 # or " (not done)"), through the functions setup uses.
@@ -408,3 +514,70 @@ OMARCHY_PATH="$scratch" "$setup_script" > "$scratch/output" 2>&1 < /dev/null ||
 [[ $(<"$CALL_LOG") == $'shell shell summon omarchy.fingerprint\nterminal omarchy-security-fingerprint --terminal' ]] ||
   fail "setup without the panel or a terminal opens the terminal setup and nothing else" "$(cat "$CALL_LOG")"
 pass "setup opens a floating terminal when it has neither the panel nor a terminal"
+
+# Existing lock PAM can outlive an unplugged reader. Keep initial platform
+# setup reachable until fprintd can offer a reader to the management panel.
+helper="$scratch/omarchy-setup-security-fingerprint-enroll"
+sed "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" "$ROOT/bin/omarchy-setup-security-fingerprint-enroll" > "$helper"
+touch "$TEST_LOCK_PAM"
+NO_DEVICE=1 bash "$helper" status > "$scratch/status"
+grep -qx ready "$scratch/status" && ! grep -qx configured "$scratch/status" ||
+  fail "a disconnected reader leaves initial fingerprint setup available"
+SCAN_TYPE=press bash "$helper" status > "$scratch/status"
+grep -qx configured "$scratch/status" || fail "a configured reader with no prints opens management"
+pass "fingerprint management requires a connected reader when no fingers are saved"
+
+# Keep pkexec's trusted PATH in production. In this private copy every command
+# that talks to the sensor, installs packages or writes PAM is a fixture.
+if (( EUID == 0 )) || unshare -Ur true 2>/dev/null; then
+  as_root=()
+  (( EUID == 0 )) || as_root=(unshare -Ur)
+  sed -i "s|^    export PATH=.*|    export PATH=$scratch/bin:$ROOT/bin:/usr/bin|;s|^    export OMARCHY_PATH=.*|    export OMARCHY_PATH=$scratch|" "$helper"
+  # Authorize against private stacks only, ignoring a dev-linked path.
+  mkdir -p "$scratch"/{pam,dev/default/fingerprint}
+  sed "s|/etc/pam.d/|$scratch/pam/|g; s|/usr/lib/pam.d/|$scratch/vendor/|g" \
+    "$ROOT/default/fingerprint/sudo_pam.py" > "$scratch/default/fingerprint/sudo_pam.py"
+  printf 'raise SystemExit(99)\n' > "$scratch/dev/default/fingerprint/sudo_pam.py"
+  printf 'auth include system-auth\n' > "$scratch/pam/sudo"
+  cp "$scratch/pam/sudo" "$scratch/pam/polkit-1"
+  authorize() {
+    PKEXEC_UID=0 OMARCHY_PATH="$scratch/dev" "${as_root[@]}" bash "$helper" "$@"
+  }
+  authorize enable-sudo
+  grep -q 'pam_fprintd.so' "$scratch/pam/sudo" && ! grep -q 'pam_fprintd.so' "$scratch/pam/polkit-1" ||
+    fail "sudo authorization changes only the packaged helper's sudo stack"
+  authorize disable-sudo
+  authorize enable-system-prompts
+  ! grep -q 'pam_fprintd.so' "$scratch/pam/sudo" && grep -q 'pam_fprintd.so' "$scratch/pam/polkit-1" ||
+    fail "system prompts do not undo the sudo preference"
+  : > "$CALL_LOG"
+  authorize enable-lock
+  [[ $(<"$CALL_LOG") == apply-lock ]] || fail "screen authorization runs only the fingerprint installer"
+  pass "individual authorizations stay on the packaged entrypoint and change only their own service"
+  printf 'import sys\nsys.exit(4)\n' > "$scratch/default/fingerprint/manage.py"
+  mkfifo "$scratch/cancel"
+  exec {panel}<>"$scratch/cancel"
+  : > "$CALL_LOG"
+  PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+    "${as_root[@]}" bash "$helper" enroll right-index-finger <&"$panel" > "$scratch/initial" 2>&1
+  grep -qx configured "$scratch/initial" && [[ ! -s $CALL_LOG ]] ||
+    fail "a saved reader goes back to management without verification or PAM changes" "$(cat "$scratch/initial")"
+  run_resume() {
+    : > "$CALL_LOG"
+    PKEXEC_UID=0 SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+      "${as_root[@]}" bash "$helper" enroll right-index-finger --resume <&"$panel" > "$scratch/resume" 2>&1
+  }
+  if VERIFY_OUTPUT='Verify result: verify-no-match (done)' VERIFY_STATUS=1 run_resume; then
+    fail "an unmatched saved finger cannot finish setup"
+  fi
+  grep -qx 'fail no-match' "$scratch/resume" && ! grep -Eq '^(enroll|pam apply|apply-lock)$' "$CALL_LOG" ||
+    fail "retry leaves both the saved print and authentication settings alone after a mismatch"
+  VERIFY_OUTPUT='Verify result: verify-match (done)' VERIFY_STATUS=0 run_resume ||
+    fail "retry verifies the saved finger" "$(cat "$scratch/resume")"
+  [[ $(<"$CALL_LOG") == $'verify\npam apply\napply-lock' ]] && grep -qx done "$scratch/resume" ||
+    fail "a fresh match finishes first setup without enrolling twice" "$(cat "$CALL_LOG")"
+
+  pass "a failed first setup verifies the saved print before completing authentication"
+else
+  skip "testing first-setup recovery needs root or an unprivileged user namespace"
+fi
