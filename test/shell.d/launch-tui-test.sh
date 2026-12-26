@@ -84,7 +84,14 @@ cat >"$test_tmp/bin/omarchy-launch-tui" <<STUB
 #!/bin/bash
 printf '%s\0' "\$@" >"$test_tmp/tui-argv"
 STUB
-chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/omarchy-launch-webapp" "$test_tmp/bin/omarchy-launch-tui"
+cat >"$test_tmp/bin/systemd-run" <<STUB
+#!/usr/bin/python3
+import os, sys
+with open("$test_tmp/units", "a") as units: print(sys.argv[3], file=units)
+command = sys.argv[sys.argv.index("--") + 1:]
+os.execvp(command[0], command)
+STUB
+chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/omarchy-launch-webapp" "$test_tmp/bin/omarchy-launch-tui" "$test_tmp/bin/systemd-run"
 
 marker="$test_tmp/injected"
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
@@ -110,6 +117,18 @@ mapfile -d '' -t tui_args <"$test_tmp/tui-argv"
 [[ ${#tui_args[@]} == 3 && ${tui_args[0]} == "zsh" && ${tui_args[1]} == "-c" && ${tui_args[2]} == "fastfetch; read -k 1" ]] ||
   fail "launch-or-focus-tui preserves legacy single-string commands" "${tui_args[*]}"
 pass "launch-or-focus-tui preserves multi-arg spaces without eval and keeps legacy single-string commands"
+
+# The user's own command needs a scope as well, or a kernel OOM kill of the app
+# ends the session. Here it's a script without a #! line, named after its app.
+printf 'exec omarchy-launch-app -- printf %%s "$1"' >"$test_tmp/printf"
+chmod +x "$test_tmp/printf"
+for command in "-- ./printf 'a b'" "\"./printf 'a b'\""; do
+  : >"$test_tmp/units"
+  output=$(cd "$test_tmp" && PATH="$test_tmp/bin:$ROOT/bin:$PATH" bash -c "omarchy-launch-or-focus some-window $command" 2>&1) || true
+  [[ $output == "a b" && $(sort -u "$test_tmp/units" | wc -l) == 2 ]] ||
+    fail "launch-or-focus gives the user's own command a scope: $command" "$output $(cat "$test_tmp/units")"
+done
+pass "launch-or-focus gives the user's own command a scope"
 
 cat >"$test_tmp/bin/omarchy-launch-app" <<STUB
 #!/bin/bash
