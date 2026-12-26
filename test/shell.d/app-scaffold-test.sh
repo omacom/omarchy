@@ -18,9 +18,15 @@ reject() {
 }
 
 reject test
+reject preinstall
 reject cards "   "
 reject cards Flash Cards
 reject cards --no-buid
 (cd "$tmp" && mkdir valid && cd valid && python3 "$scaffold" flash-cards "Flash Cards" --no-build)
 [[ -x $tmp/valid/bin/test && -f $tmp/valid/share/flash-cards.desktop ]] || fail "missing starter files"
+for label in "-40°C" "-h"; do
+  dir=$(mktemp -d "$tmp/XXXXXX")
+  (cd "$dir" && python3 "$scaffold" temp-converter "$label" --no-build)
+  grep -Fxq "Name=$label" "$dir/share/temp-converter.desktop" || fail "lost display name $label"
+done
 pass "app scaffolding validates arguments before writing a project"

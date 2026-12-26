@@ -18,11 +18,16 @@ parser = argparse.ArgumentParser(description="Write an Omarchy starter app in th
 parser.add_argument("name")
 parser.add_argument("display", nargs="?", metavar="Display Name")
 parser.add_argument("--no-build", action="store_true")
-args = parser.parse_intermixed_args()
+# A single dash can start a display name, including "-h" or "-40°C".
+argv = sys.argv[1:]
+words = [arg for arg in argv if arg != "--no-build"]
+if len(words) == 2 and re.match(r"^-[^-]", words[1]) and not words[0].startswith("-"):
+    argv = (["--no-build"] if "--no-build" in argv else []) + ["--", *words]
+args = parser.parse_intermixed_args(argv)
 name = args.name
 if not re.fullmatch(r"[a-z][a-z0-9-]*", name):
     parser.error("use a lowercase letter followed by lowercase letters, digits or dashes")
-if name in {"all", "clean", "help", "install", "test"}:
+if name in {"all", "clean", "help", "install", "preinstall", "test"}:
     parser.error(f"{name} is a reserved CMake target")
 display = args.display if args.display is not None else name.replace("-", " ").title()
 if not display.strip():
