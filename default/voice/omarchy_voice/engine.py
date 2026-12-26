@@ -476,7 +476,8 @@ def _set_up_brain(language: str) -> str:
   this says what is missing."""
   status = voice_model_status()
   recipe = next(iter(_voice_recipes(status)), None)
-  if recipe and recipe not in status.get("models", {}) and load_brain_preference().route == "local":
+  model = (status.get("models") or {}).get(recipe)
+  if recipe and (not model or model.get("unit") == "installing") and load_brain_preference().route == "local":
     replace_setup_notification(
       voice_phrase(language, "voice.settingUp"), voice_phrase(language, "voice.brainDownloading", recipe), options=("--transient",),
     )

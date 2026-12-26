@@ -3143,11 +3143,12 @@ from unittest.mock import patch
 from omarchy_voice import engine
 
 failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
-for agent, said in (("", "No space left on device"), ("claude", "")):
-  with patch.object(engine, "voice_model_status", return_value={"models": {}, "voice_brains": ["big-brain"]}), \
+interrupted = {"big-brain": {"unit": "installing", "install": {"phase": "failed"}}}
+for models, agent, said in (({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device")):
+  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain"]}), \
        patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
        patch.object(engine, "_resolve_default_agent_id", return_value=agent):
-    assert engine._set_up_brain("en") == said, agent
+    assert engine._set_up_brain("en") == said, (models, agent)
 PY
 rm "$HOME/.local/state/omarchy/agent-local/status.json"
 pass "the first Voice start asks, a yes installs the recommended voice once, or says why the machine can't run one"
