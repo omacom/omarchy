@@ -135,18 +135,45 @@ func resolvePiKey(raw any) string {
 
 func fireworksCredentials(authPath string) (apiKey, accountID string) {
 	var fileKey, fileAcc string
-	if sections := ParseINI(authPath); sections != nil {
-		for _, vals := range sections {
-			if fileKey == "" {
-				fileKey = strings.TrimSpace(vals["api_key"])
-				if fileKey == "" {
-					fileKey = strings.TrimSpace(vals["api-key"])
+	if sections := ParseINIOrdered(authPath); len(sections) > 0 {
+		keyOf := func(vals map[string]string) string {
+			if k := strings.TrimSpace(vals["api_key"]); k != "" {
+				return k
+			}
+			return strings.TrimSpace(vals["api-key"])
+		}
+		accOf := func(vals map[string]string) string {
+			if a := strings.TrimSpace(vals["account_id"]); a != "" {
+				return a
+			}
+			return strings.TrimSpace(vals["account-id"])
+		}
+		// [DEFAULT] first, then sections in file order, pairing key and account ID
+		// deterministically (sections inherit [DEFAULT]'s account_id like configparser).
+		defaultAcc := accOf(sections[0].Values)
+		if k := keyOf(sections[0].Values); k != "" {
+			fileKey = k
+			fileAcc = defaultAcc
+		} else {
+			for _, sec := range sections[1:] {
+				if k := keyOf(sec.Values); k != "" {
+					fileKey = k
+					fileAcc = accOf(sec.Values)
+					if fileAcc == "" {
+						fileAcc = defaultAcc
+					}
+					break
 				}
 			}
+		}
+		if fileKey == "" {
+			fileAcc = defaultAcc
 			if fileAcc == "" {
-				fileAcc = strings.TrimSpace(vals["account_id"])
-				if fileAcc == "" {
-					fileAcc = strings.TrimSpace(vals["account-id"])
+				for _, sec := range sections[1:] {
+					if a := accOf(sec.Values); a != "" {
+						fileAcc = a
+						break
+					}
 				}
 			}
 		}

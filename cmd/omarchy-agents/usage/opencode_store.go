@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 // OpenCodeDB returns the path to opencode's SQLite database.
@@ -45,7 +44,7 @@ func OpenCodeCredentialKey(integration string) string {
 		return ""
 	}
 	q := fmt.Sprintf("SELECT value FROM credential WHERE integration_id = %s AND active = 1 ORDER BY time_updated DESC LIMIT 1;", sqlQuote(integration))
-	rows, err := sqliteQueryJSON(db, q, 3*time.Second)
+	rows, err := sqliteQueryJSON(db, q, sqliteDefaultTimeout)
 	if err != nil || len(rows) == 0 {
 		return ""
 	}
@@ -184,7 +183,7 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 		}
 		sessionCols = cols
 		if hasAllColumns(cols, "id", "parent_id") {
-			err := sqliteQueryEach(dbPath, "SELECT id FROM session WHERE parent_id IS NOT NULL;", 5*time.Second, func(r map[string]any) error {
+			err := sqliteQueryEach(dbPath, "SELECT id FROM session WHERE parent_id IS NOT NULL;", sqliteDefaultTimeout, func(r map[string]any) error {
 				snap.children[Str(r["id"])] = true
 				return nil
 			})
@@ -221,7 +220,7 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 						" %s AS typed_at FROM session_message u WHERE u.type = 'user' ORDER BY u.%s, u.id;",
 					order, order, order, order, order, uTimeCol, order,
 				)
-				rows, err := sqliteQueryJSON(dbPath, q, 10*time.Second)
+				rows, err := sqliteQueryJSON(dbPath, q, sqliteDefaultTimeout)
 				if err != nil {
 					snap.complete = false
 					return snap
@@ -262,7 +261,7 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 				}
 			}
 			q := fmt.Sprintf("SELECT m.id, m.session_id, m.type, %s AS time_created, m.data FROM %s WHERE m.type IN ('assistant', 'compaction')%s;", createdCol, source, forkFilter)
-			err := sqliteQueryEach(dbPath, q, 15*time.Second, func(r map[string]any) error {
+			err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
 				raw := Str(r["data"])
 				var entry map[string]any
 				if json.Unmarshal([]byte(raw), &entry) != nil || entry == nil {
@@ -324,7 +323,7 @@ func loadOpenCodeDB(dbPath string) *opencodeDBSnapshot {
 			}
 			var allStepCands []stepCand
 
-			err := sqliteQueryEach(dbPath, q, 20*time.Second, func(r map[string]any) error {
+			err := sqliteQueryEach(dbPath, q, sqliteDefaultTimeout, func(r map[string]any) error {
 				raw := Str(r["data"])
 				var entry map[string]any
 				if json.Unmarshal([]byte(raw), &entry) != nil || entry == nil {

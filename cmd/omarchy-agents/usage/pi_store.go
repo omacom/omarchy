@@ -171,6 +171,31 @@ var piLineMarkers = [][]byte{
 	[]byte(`"usage"`),
 }
 
+// piTrimEntry keeps only the lightweight identity/timestamp fields needed for
+// deduplication and prompt booking so bulky message.content / summary payloads
+// are not retained in the SharedSnapshot across a multi-agent refresh.
+func piTrimEntry(entry map[string]any) map[string]any {
+	out := make(map[string]any, 3)
+	if id, ok := entry["id"]; ok {
+		out["id"] = id
+	}
+	if ts, ok := entry["timestamp"]; ok {
+		out["timestamp"] = ts
+	}
+	if msg, ok := entry["message"].(map[string]any); ok && msg != nil {
+		m := make(map[string]any, 4)
+		for _, k := range []string{"role", "provider", "responseId", "timestamp"} {
+			if v, exists := msg[k]; exists {
+				m[k] = v
+			}
+		}
+		if len(m) > 0 {
+			out["message"] = m
+		}
+	}
+	return out
+}
+
 func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 	kind := Str(entry["type"])
 	switch kind {
@@ -193,7 +218,7 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 				model:     model,
 				reference: ref,
 				usage:     Obj(msg["usage"]),
-				entry:     entry,
+				entry:     piTrimEntry(entry),
 			}
 		}
 		if role == "toolResult" {
@@ -202,7 +227,7 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 					lineNum: lineNum,
 					kind:    "summary",
 					usage:   u,
-					entry:   entry,
+					entry:   piTrimEntry(entry),
 				}
 			}
 		}
@@ -210,7 +235,7 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 			return &piParsedLine{
 				lineNum: lineNum,
 				kind:    "prompt",
-				entry:   entry,
+				entry:   piTrimEntry(entry),
 			}
 		}
 		return nil
@@ -235,17 +260,22 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 			provider:  provider,
 			model:     model,
 			reference: map[string]any{"provider": provider, "model": model},
-			entry:     entry,
 		}
 	case "usage":
+		ref := make(map[string]any, len(entry))
+		for k, v := range entry {
+			if k != "content" && k != "message" {
+				ref[k] = v
+			}
+		}
 		return &piParsedLine{
 			lineNum:   lineNum,
 			kind:      "spent",
 			provider:  Str(entry["provider"]),
 			model:     Str(entry["model"]),
-			reference: entry,
+			reference: ref,
 			usage:     Obj(entry["usage"]),
-			entry:     entry,
+			entry:     piTrimEntry(entry),
 		}
 	case "compaction", "branch_summary":
 		if u, ok := entry["usage"].(map[string]any); ok {
@@ -253,7 +283,7 @@ func parsePiLine(lineNum int, entry map[string]any) *piParsedLine {
 				lineNum: lineNum,
 				kind:    "summary",
 				usage:   u,
-				entry:   entry,
+				entry:   piTrimEntry(entry),
 			}
 		}
 	}

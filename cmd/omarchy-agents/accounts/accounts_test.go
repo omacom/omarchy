@@ -1423,7 +1423,8 @@ func TestFallbackPythonReceiverCompatibility(t *testing.T) {
 		t.Fatalf("fallback receiver did not preserve Grok issuer order: %s", dstGrokAuth)
 	}
 
-	// Verify fallback_backend.py settle() acquires & releases ~/.claude.json.lock (including stale lock takeover).
+	// Verify fallback_backend.py settle() recovers an interrupted move seeded under
+	// dstHome/dstState and acquires & releases dstHome/.claude.json.lock (including stale lock takeover).
 	pending, err := beginLogin("claude", "Work", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -1432,12 +1433,26 @@ func TestFallbackPythonReceiverCompatibility(t *testing.T) {
 	if _, err := registerAccount("claude", "Work", pending); err != nil {
 		t.Fatal(err)
 	}
-	workHome := filepath.Join(accountsRoot(), "claude", "work")
-	workCred, _ := os.ReadFile(filepath.Join(workHome, ".credentials.json"))
-	if err := os.WriteFile(filepath.Join(primaryHome("claude"), ".credentials.json"), workCred, 0o600); err != nil {
+	dstClaudeHome := filepath.Join(dstHome, ".claude")
+	dstAccountsRoot := filepath.Join(dstState, "omarchy", "agents", "accounts")
+	workHome := filepath.Join(dstAccountsRoot, "claude", "work")
+	workCredPath := filepath.Join(workHome, ".credentials.json")
+	workCred, err := os.ReadFile(workCredPath)
+	if err != nil {
+		t.Fatalf("expected work credentials under dstState: %v", err)
+	}
+	if got := identity("claude", dstClaudeHome); got.AccountID != "u-claude" {
+		t.Fatalf("expected primary under dstHome to start on u-claude, got %+v", got)
+	}
+	if reg := loadRegistry("claude"); reg.seatedID() != "main" {
+		t.Fatalf("expected registry under dstState to start seated on main, got %q", reg.seatedID())
+	}
+	// Simulate an interrupted move: work's credentials were copied to dstHome/.claude
+	// before ~/.claude.json, seated registry, and duplicate store copy were updated.
+	if err := os.WriteFile(filepath.Join(dstClaudeHome, ".credentials.json"), workCred, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	profileLock := claudeAccountFile(primaryHome("claude")) + ".lock"
+	profileLock := filepath.Join(dstHome, ".claude.json.lock")
 	if err := os.Mkdir(profileLock, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1465,11 +1480,14 @@ with m.Locked("claude") as reg:
 	if pathExists(profileLock) {
 		t.Fatal("fallback_backend settle did not take over and release stale ~/.claude.json.lock")
 	}
-	if got := identity("claude", primaryHome("claude")); got.AccountID != "u-work" {
-		t.Fatalf("fallback_backend settle did not restore work profile, got %+v", got)
+	if got := identity("claude", dstClaudeHome); got.AccountID != "u-work" {
+		t.Fatalf("fallback_backend settle did not restore work profile under dstHome, got %+v", got)
 	}
 	if reg := loadRegistry("claude"); reg.seatedID() != "work" {
 		t.Fatalf("fallback_backend settle did not seat work, got %q", reg.seatedID())
+	}
+	if pathExists(workCredPath) {
+		t.Fatal("fallback_backend settle did not drop duplicate work credentials copy after recovery")
 	}
 }
 
@@ -1600,21 +1618,16 @@ func TestRemoveSecondaryAccountPropagatesRemoveAllFailure(t *testing.T) {
 		t.Fatal("expected removeAccount to fail when os.RemoveAll(sideHome) fails")
 	}
 	if !pathExists(sideAuth) {
-		t.Fatal("expected side auth.json to still exist after failed removal")
+		t.Fatal("expected side auth.json to still exist after failed os.RemoveAll")
 	}
-	if findAccount(loadRegistry("codex"), "side") == nil {
-		t.Fatal("expected side account to remain in registry after failed removal so it can be retried")
+	if findAccount(loadRegistry("codex"), "side") != nil {
+		t.Fatal("expected side account to be removed from registry before cleanup os.RemoveAll runs")
 	}
-
-	// Restore permissions and verify removal now succeeds cleanly.
 	if err := os.Chmod(sideHome, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if removed, err := removeAccount("codex", "side"); err != nil || removed == nil || removed.Last {
-		t.Fatalf("expected retry removeAccount to succeed, got removed=%+v err=%v", removed, err)
-	}
-	if pathExists(sideHome) {
-		t.Fatal("expected sideHome to be deleted after retry")
+	if err := os.RemoveAll(sideHome); err != nil {
+		t.Fatal(err)
 	}
 
 	// Also verify primary removal propagates removeHome failure on the promoted account's old store.
@@ -1634,5 +1647,102 @@ func TestRemoveSecondaryAccountPropagatesRemoveAllFailure(t *testing.T) {
 
 	if _, err := removeAccount("codex", "main"); err == nil {
 		t.Fatal("expected primary removeAccount to propagate removeHome failure")
+	}
+}
+
+func TestRemoveSecondaryAccountPreservesHomeWhenSaveRegistryFails(t *testing.T) {
+	home, _ := setupTestEnv(t)
+	seedCodex(t, filepath.Join(home, ".codex"), "c-main", "main@example.com", "plus")
+
+	pending, err := beginLogin("codex", "Side", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedCodex(t, pending, "c-side", "side@example.com", "pro")
+	if _, err := registerAccount("codex", "Side", pending); err != nil {
+		t.Fatal(err)
+	}
+
+	sideHome := filepath.Join(accountsRoot(), "codex", "side")
+	sideAuth := filepath.Join(sideHome, "auth.json")
+
+	origSave := saveRegistryFunc
+	saveRegistryFunc = func(provider string, reg *Registry) error {
+		return errors.New("disk full")
+	}
+	t.Cleanup(func() { saveRegistryFunc = origSave })
+
+	if _, err := removeAccount("codex", "side"); err == nil {
+		t.Fatal("expected removeAccount to fail when saveRegistry fails")
+	}
+	if !pathExists(sideAuth) {
+		t.Fatal("expected non-primary home/login to be preserved when saveRegistry fails")
+	}
+	if findAccount(loadRegistry("codex"), "side") == nil {
+		t.Fatal("expected side account to remain in registry when saveRegistry fails")
+	}
+
+	saveRegistryFunc = origSave
+	if removed, err := removeAccount("codex", "side"); err != nil || removed == nil || removed.Last {
+		t.Fatalf("expected retry removeAccount to succeed, got removed=%+v err=%v", removed, err)
+	}
+	if pathExists(sideHome) {
+		t.Fatal("expected sideHome to be deleted once saveRegistry succeeds")
+	}
+}
+
+func TestSettleNonComparableAccountUUIDDoesNotPanic(t *testing.T) {
+	home, _ := setupTestEnv(t)
+	seedClaude(t, filepath.Join(home, ".claude"), "u-main", "main@example.com", "tok-main", "default_claude_max_5x")
+
+	pending, err := beginLogin("claude", "Work", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedClaude(t, pending, "u-work", "work@example.com", "tok-work", "default_claude_max_20x")
+	if _, err := registerAccount("claude", "Work", pending); err != nil {
+		t.Fatal(err)
+	}
+
+	workHome := filepath.Join(accountsRoot(), "claude", "work")
+	workCred, err := os.ReadFile(filepath.Join(workHome, ".credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(primaryHome("claude"), ".credentials.json"), workCred, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Write non-comparable JSON values (object and array) into accountUuid.
+	writeJSONTest(t, claudeAccountFile(primaryHome("claude")), map[string]any{
+		"oauthAccount": map[string]any{
+			"accountUuid":  map[string]any{"nested": "live"},
+			"emailAddress": "main@example.com",
+		},
+	})
+	writeJSONTest(t, claudeAccountFile(workHome), map[string]any{
+		"oauthAccount": map[string]any{
+			"accountUuid":  []any{"stored", "array"},
+			"emailAddress": "work@example.com",
+		},
+	})
+
+	reg := loadRegistry("claude")
+	if err := settle("claude", reg); err != nil {
+		t.Fatalf("settle with non-comparable accountUuid failed: %v", err)
+	}
+	live := readJSONMap(claudeAccountFile(primaryHome("claude")))
+	oauthObj, _ := live["oauthAccount"].(map[string]any)
+	arr, ok := oauthObj["accountUuid"].([]any)
+	if !ok || len(arr) != 2 || arr[0] != "stored" {
+		t.Fatalf("expected settle to sync stored oauthAccount when non-comparable UUIDs differ, got %#v", oauthObj)
+	}
+
+	// Re-seed duplicate copy with equal slice UUIDs to confirm equal non-comparable values also do not panic.
+	if err := os.WriteFile(filepath.Join(workHome, ".credentials.json"), workCred, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := settle("claude", reg); err != nil {
+		t.Fatalf("settle with equal non-comparable accountUuid failed: %v", err)
 	}
 }

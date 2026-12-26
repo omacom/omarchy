@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -427,6 +429,18 @@ func agyRunUsage(agyBin, signIn string, isolated bool) ([]map[string]any, string
 	defer cancel()
 	cmd := exec.CommandContext(ctx, agyBin, args...)
 	cmd.Env = env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+	cmd.WaitDelay = 500 * time.Millisecond
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -636,7 +650,7 @@ func collectAgy(opts CollectOptions) (map[string]any, error) {
 				if cols["parent_conversation_id"] {
 					parentCol = "parent_conversation_id"
 				}
-				rows, err := sqliteQueryJSON(sumDB, "SELECT conversation_id, last_modified_time, "+parentCol+" AS parent_conversation_id FROM conversation_summaries;", 5*time.Second)
+				rows, err := sqliteQueryJSON(sumDB, "SELECT conversation_id, last_modified_time, "+parentCol+" AS parent_conversation_id FROM conversation_summaries;", sqliteDefaultTimeout)
 				if err != nil {
 					complete = false
 				} else {

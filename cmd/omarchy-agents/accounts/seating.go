@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -767,7 +768,7 @@ func settle(provider string, reg *Registry) error {
 			if curRaw := cfg["oauthAccount"]; len(curRaw) > 0 {
 				_ = json.Unmarshal(curRaw, &curObj)
 			}
-			if curObj["accountUuid"] != profileObj["accountUuid"] {
+			if !reflect.DeepEqual(curObj["accountUuid"], profileObj["accountUuid"]) {
 				err := withSeatLocks("claude", nil, func() error {
 					cfg, err := accountConfig(path)
 					if err != nil {

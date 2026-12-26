@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 const hermesNousHost = "nousresearch.com"
@@ -143,7 +142,7 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 				hermesTrustedSum("smu.cache_read_tokens"),
 				hermesTrustedSum("smu.cache_write_tokens"),
 			)
-			rows, err := sqliteQueryJSON(path, q, 10*time.Second)
+			rows, err := sqliteQueryJSON(path, q, sqliteDefaultTimeout)
 			if err != nil {
 				snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
 				continue
@@ -184,7 +183,7 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 		if tables["session_model_usage"] && hasSessRoutes {
 			unrouted = ""
 		}
-		sessRows, err := sqliteQueryJSON(path, fmt.Sprintf("SELECT s.id, s.started_at, %s, %s FROM sessions s;", modelCol, sessRC), 10*time.Second)
+		sessRows, err := sqliteQueryJSON(path, fmt.Sprintf("SELECT s.id, s.started_at, %s, %s FROM sessions s;", modelCol, sessRC), sqliteDefaultTimeout)
 		if err != nil {
 			snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
 			continue
@@ -240,7 +239,7 @@ func loadHermesHarnessSnapshot() *hermesHarnessSnapshot {
 			}
 		}
 
-		msgRows, err := sqliteQueryJSON(path, "SELECT session_id, CASE WHEN typeof(timestamp) IN ('integer', 'real') THEN timestamp END AS ts, COUNT(*) AS cnt FROM messages WHERE role = 'user' GROUP BY 1, 2;", 10*time.Second)
+		msgRows, err := sqliteQueryJSON(path, "SELECT session_id, CASE WHEN typeof(timestamp) IN ('integer', 'real') THEN timestamp END AS ts, COUNT(*) AS cnt FROM messages WHERE role = 'user' GROUP BY 1, 2;", sqliteDefaultTimeout)
 		if err != nil {
 			snap.unreadable = append(snap.unreadable, fmt.Sprintf("%s: %v", path, err))
 			continue

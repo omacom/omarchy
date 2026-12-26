@@ -480,7 +480,11 @@ func collectGrok(opts CollectOptions) map[string]any {
 		statsHome = filepath.Join(homeDir(), ".grok")
 	}
 	stats, _ := CachedScan("grok", []string{statsHome}, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
-		return grokLocalStats(statsHome), true
+		var out map[string]any
+		opts.Snapshot.withScanSlot(func() {
+			out = grokLocalStats(statsHome)
+		})
+		return out, true
 	}, nil)
 
 	inUse := len(accounts) > 0 || len(grokLogin(statsHome)) > 0 || Number(stats["totalSessions"]) > 0

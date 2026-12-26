@@ -833,14 +833,23 @@ func ParseDotenv(path string) map[string]string {
 	return values
 }
 
-// ParseINI reads an INI file into section -> key -> value (lowercased keys).
-func ParseINI(path string) map[string]map[string]string {
-	sections := map[string]map[string]string{"DEFAULT": {}}
+// INISection is a single parsed INI section in file order.
+type INISection struct {
+	Name   string
+	Values map[string]string
+}
+
+// ParseINIOrdered reads an INI file returning [DEFAULT] first followed by each
+// section in file order (lowercased keys). Repeated headers merge into the
+// first occurrence, matching Python's configparser.
+func ParseINIOrdered(path string) []INISection {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil
 	}
-	cur := sections["DEFAULT"]
+	sections := []INISection{{Name: "DEFAULT", Values: map[string]string{}}}
+	idxByName := map[string]int{"DEFAULT": 0}
+	cur := sections[0].Values
 	for _, line := range strings.Split(string(data), "\n") {
 		s := strings.TrimSpace(line)
 		if s == "" || strings.HasPrefix(s, "#") || strings.HasPrefix(s, ";") {
@@ -848,10 +857,13 @@ func ParseINI(path string) map[string]map[string]string {
 		}
 		if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
 			name := strings.TrimSpace(s[1 : len(s)-1])
-			if _, ok := sections[name]; !ok {
-				sections[name] = map[string]string{}
+			idx, ok := idxByName[name]
+			if !ok {
+				idx = len(sections)
+				idxByName[name] = idx
+				sections = append(sections, INISection{Name: name, Values: map[string]string{}})
 			}
-			cur = sections[name]
+			cur = sections[idx].Values
 			continue
 		}
 		idx := strings.IndexAny(s, "=:")
@@ -861,6 +873,19 @@ func ParseINI(path string) map[string]map[string]string {
 		k := strings.ToLower(strings.TrimSpace(s[:idx]))
 		v := strings.TrimSpace(s[idx+1:])
 		cur[k] = v
+	}
+	return sections
+}
+
+// ParseINI reads an INI file into section -> key -> value (lowercased keys).
+func ParseINI(path string) map[string]map[string]string {
+	ordered := ParseINIOrdered(path)
+	if ordered == nil {
+		return nil
+	}
+	sections := make(map[string]map[string]string, len(ordered))
+	for _, sec := range ordered {
+		sections[sec.Name] = sec.Values
 	}
 	return sections
 }

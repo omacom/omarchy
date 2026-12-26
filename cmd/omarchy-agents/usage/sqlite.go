@@ -25,6 +25,8 @@ func sqlQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
+const sqliteDefaultTimeout = 120 * time.Second
+
 // sqliteQueryEach runs a read-only SQL query against dbPath via
 // `sqlite3 -noinit -readonly -json` and streams each decoded row to fn.
 func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[string]any) error) error {
@@ -33,7 +35,7 @@ func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[st
 		return fmt.Errorf("sqlite3 not found")
 	}
 	if timeout <= 0 {
-		timeout = 5 * time.Second
+		timeout = sqliteDefaultTimeout
 	}
 	resolved, err := filepath.EvalSymlinks(dbPath)
 	if err != nil {
@@ -44,7 +46,7 @@ func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[st
 
 	// -noinit prevents user ~/.sqliterc settings from altering output format.
 	// -readonly opens read-only (works with live WAL databases).
-	cmd := exec.CommandContext(ctx, bin, "-noinit", "-readonly", "-json", "-cmd", ".timeout 2000", "-cmd", "PRAGMA query_only = ON;", resolved, query)
+	cmd := exec.CommandContext(ctx, bin, "-noinit", "-readonly", "-json", "-cmd", ".timeout 5000", "-cmd", "PRAGMA query_only = ON;", resolved, query)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("sqlite3 pipe: %w", err)
@@ -110,7 +112,7 @@ func sqliteQueryJSON(dbPath, query string, timeout time.Duration) ([]map[string]
 }
 
 func sqliteTables(dbPath string) (map[string]bool, error) {
-	rows, err := sqliteQueryJSON(dbPath, "SELECT name FROM sqlite_master WHERE type = 'table';", 5*time.Second)
+	rows, err := sqliteQueryJSON(dbPath, "SELECT name FROM sqlite_master WHERE type = 'table';", sqliteDefaultTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +126,7 @@ func sqliteTables(dbPath string) (map[string]bool, error) {
 }
 
 func sqliteTableColumns(dbPath, table string) (map[string]bool, error) {
-	rows, err := sqliteQueryJSON(dbPath, fmt.Sprintf("PRAGMA table_info(%s);", table), 5*time.Second)
+	rows, err := sqliteQueryJSON(dbPath, fmt.Sprintf("PRAGMA table_info(%s);", table), sqliteDefaultTimeout)
 	if err != nil {
 		return nil, err
 	}

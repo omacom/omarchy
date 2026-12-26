@@ -1177,9 +1177,7 @@ func removeAccount(provider, target string) (*removedAccount, error) {
 			if err := refuseInUse(provider, home, a); err != nil {
 				return err
 			}
-			if err := removeHome(provider, home); err != nil {
-				return err
-			}
+			gone = []string{home}
 		}
 		reg.Accounts = others
 		if reg.Active == a.ID {

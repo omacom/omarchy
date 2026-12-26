@@ -67,7 +67,7 @@ func opencodeReadStoreCredentials(dbPath string) ([]string, *opencodeCredential)
 		return nil, nil
 	}
 	q := "SELECT integration_id, value FROM credential WHERE active = 1 AND integration_id IN ('opencode-go', 'opencode') ORDER BY integration_id = 'opencode-go' DESC, time_updated DESC;"
-	rows, err := sqliteQueryJSON(dbPath, q, 3*time.Second)
+	rows, err := sqliteQueryJSON(dbPath, q, sqliteDefaultTimeout)
 	if err != nil {
 		return nil, nil
 	}

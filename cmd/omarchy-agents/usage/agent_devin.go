@@ -111,7 +111,7 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 		}
 		if hasAllColumns(cols, "session_id", "created_at", "chat_message") {
 			known = true
-			rows, err := sqliteQueryJSON(dbPath, `SELECT session_id, created_at, chat_message FROM message_nodes WHERE chat_message LIKE '%"metrics"%';`, 15*time.Second)
+			rows, err := sqliteQueryJSON(dbPath, `SELECT session_id, created_at, chat_message FROM message_nodes WHERE chat_message LIKE '%"metrics"%';`, sqliteDefaultTimeout)
 			if err != nil {
 				Warn(dbPath + ": " + err.Error())
 				return false
@@ -145,7 +145,7 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 		}
 		if hasAllColumns(cols, "session_id", "timestamp") {
 			known = true
-			rows, err := sqliteQueryJSON(dbPath, "SELECT session_id, timestamp FROM prompt_history;", 10*time.Second)
+			rows, err := sqliteQueryJSON(dbPath, "SELECT session_id, timestamp FROM prompt_history;", sqliteDefaultTimeout)
 			if err != nil {
 				Warn(dbPath + ": " + err.Error())
 				return false
@@ -164,7 +164,7 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 		}
 		if hasAllColumns(cols, "id", "model", "created_at", "last_activity_at", "total_tokens") {
 			known = true
-			rows, err := sqliteQueryJSON(dbPath, "SELECT id, model, created_at, last_activity_at, total_tokens FROM sessions;", 10*time.Second)
+			rows, err := sqliteQueryJSON(dbPath, "SELECT id, model, created_at, last_activity_at, total_tokens FROM sessions;", sqliteDefaultTimeout)
 			if err != nil {
 				Warn(dbPath + ": " + err.Error())
 				return false
@@ -184,7 +184,7 @@ func devinScanDatabase(dbPath string, st *Stats) bool {
 			}
 			if tables["messages"] {
 				if mcols, err := sqliteTableColumns(dbPath, "messages"); err == nil && hasAllColumns(mcols, "role", "timestamp", "session_id") {
-					mrows, err := sqliteQueryJSON(dbPath, "SELECT session_id, role, timestamp FROM messages WHERE role = 'assistant';", 10*time.Second)
+					mrows, err := sqliteQueryJSON(dbPath, "SELECT session_id, role, timestamp FROM messages WHERE role = 'assistant';", sqliteDefaultTimeout)
 					if err != nil {
 						Warn(dbPath + ": " + err.Error())
 						return false
@@ -389,12 +389,14 @@ func collectDevin(opts CollectOptions) map[string]any {
 		st := NewStats()
 		accept := func(provider, model string, entry map[string]any) bool { return provider == "devin" }
 		piRows, complete := ScanPiSessions(opts.Snapshot, accept, nil)
-		for _, dbPath := range devinSessionDatabases() {
-			if !devinScanDatabase(dbPath, st) {
-				complete = false
-				unreadable = append(unreadable, dbPath)
+		opts.Snapshot.withScanSlot(func() {
+			for _, dbPath := range devinSessionDatabases() {
+				if !devinScanDatabase(dbPath, st) {
+					complete = false
+					unreadable = append(unreadable, dbPath)
+				}
 			}
-		}
+		})
 		dbRows, dbOK := ScanOpenCode(opts.Snapshot, accept)
 		for _, list := range [][]UsageRow{piRows, dbRows} {
 			for _, r := range list {

@@ -102,16 +102,27 @@ func (s *SharedSnapshot) withScanSlot(fn func()) {
 		return
 	}
 	done := make(chan struct{})
+	var panicVal any
+	var panicked bool
 	go func() {
 		// Lock to a dedicated OS thread, lower its CPU/IO priority to idle
 		// (matching chrt --idle / ionice -c 3), and exit without unlocking so
 		// Go terminates the idle-priority thread cleanly after the scan.
 		runtime.LockOSThread()
 		setIdleThreadPriority()
-		defer close(done)
+		defer func() {
+			if r := recover(); r != nil {
+				panicVal = r
+				panicked = true
+			}
+			close(done)
+		}()
 		fn()
 	}()
 	<-done
+	if panicked {
+		panic(panicVal)
+	}
 }
 
 func setIdleThreadPriority() {

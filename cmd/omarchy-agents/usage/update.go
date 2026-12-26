@@ -455,6 +455,12 @@ func RunUpdate(args []string, runAccountState func([]string) int) int {
 				defer wg.Done()
 				builtinSem <- struct{}{}
 				defer func() { <-builtinSem }()
+				defer func() {
+					if r := recover(); r != nil {
+						fmt.Fprintf(os.Stderr, "omarchy-agent-usage-update: %s collector panicked: %v\n", agent, r)
+						failed.Store(true)
+					}
+				}()
 				opts := CollectOptions{
 					Force:      force,
 					LimitsOnly: limitsOnly,

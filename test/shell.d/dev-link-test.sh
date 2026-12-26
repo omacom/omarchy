@@ -183,10 +183,73 @@ GO
   pass "dev link builds cmd/*/go.mod cores into bin/<name>-core"
 
   printf 'package main\nfunc main() { broken( }\n' >"$go_checkout/cmd/omarchy-sample/main.go"
-  run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail.err"
+  empty_sysbin="$test_tmp/empty-sysbin"
+  mkdir -p "$empty_sysbin"
+  : >"$log_file"
+  if OMARCHY_SYSTEM_BIN_DIR="$empty_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-no-pkg.err"; then
+    fail "dev link fails when building a Go core fails and no packaged binary exists"
+  fi
   [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
     fail "dev link removes a stale bin/<name>-core when rebuilding fails"
-  grep -F "couldn't build omarchy-sample-core" "$test_tmp/go-fail.err" >/dev/null ||
-    fail "dev link warns when a Go core fails to build" "$(cat "$test_tmp/go-fail.err")"
-  pass "dev link removes stale Go cores on build failure"
+  grep -F "couldn't build omarchy-sample-core" "$test_tmp/go-fail-no-pkg.err" >/dev/null ||
+    fail "dev link explains missing packaged Go core on build failure" "$(cat "$test_tmp/go-fail-no-pkg.err")"
+  if grep -q 'sudo' "$log_file"; then
+    fail "dev link does not write /etc/omarchy.conf when a Go core fails without a packaged fallback" "$(cat "$log_file")"
+  fi
+  pass "dev link fails before writing config when Go core build fails without packaged fallback"
+
+  pkg_sysbin="$test_tmp/pkg-sysbin"
+  mkdir -p "$pkg_sysbin"
+  printf '#!/bin/sh\necho packaged\n' >"$pkg_sysbin/omarchy-sample-core"
+  chmod +x "$pkg_sysbin/omarchy-sample-core"
+  printf '#!/bin/sh\necho stale\n' >"$go_checkout/bin/omarchy-sample-core"
+  chmod +x "$go_checkout/bin/omarchy-sample-core"
+  : >"$log_file"
+  OMARCHY_SYSTEM_BIN_DIR="$pkg_sysbin" run_dev link "$go_checkout" --no-reboot >/dev/null 2>"$test_tmp/go-fail-pkg.err"
+  [[ ! -e $go_checkout/bin/omarchy-sample-core ]] ||
+    fail "dev link removes a stale bin/<name>-core when falling back to packaged binary"
+  grep -F "Falling back to the packaged binary" "$test_tmp/go-fail-pkg.err" >/dev/null ||
+    fail "dev link warns when falling back to a packaged Go core" "$(cat "$test_tmp/go-fail-pkg.err")"
+  grep -Fx $'sudo\ttee\t/etc/omarchy.conf' "$log_file" >/dev/null ||
+    fail "dev link proceeds to write /etc/omarchy.conf when a packaged Go core fallback exists" "$(cat "$log_file")"
+  pass "dev link warns and removes stale Go core when packaged fallback exists"
+
+  # Verify omarchy-update-dev rebuilds cmd/*/go.mod cores after fast-forwarding.
+  git_remote="$test_tmp/update-remote.git"
+  git_clone="$test_tmp/update-checkout"
+  git init --bare -q "$git_remote"
+  git clone -q "$git_remote" "$git_clone"
+  mkdir -p "$git_clone/bin" "$git_clone/cmd/omarchy-sample"
+  cat >"$git_clone/cmd/omarchy-sample/go.mod" <<'GOMOD'
+module omarchy-sample
+
+go 1.27
+GOMOD
+  cat >"$git_clone/cmd/omarchy-sample/main.go" <<'GO'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("v1") }
+GO
+  git -C "$git_clone" -c user.name=Test -c user.email=test@example.com add .
+  git -C "$git_clone" -c user.name=Test -c user.email=test@example.com commit -q -m "v1"
+  git -C "$git_clone" push -q -u origin HEAD
+
+  git_peer="$test_tmp/update-peer"
+  git clone -q "$git_remote" "$git_peer"
+  cat >"$git_peer/cmd/omarchy-sample/main.go" <<'GO'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("v2") }
+GO
+  git -C "$git_peer" -c user.name=Test -c user.email=test@example.com commit -q -am "v2"
+  git -C "$git_peer" push -q origin HEAD
+
+  OMARCHY_PATH="$git_clone" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null
+  [[ -x $git_clone/bin/omarchy-sample-core && $("$git_clone/bin/omarchy-sample-core") == "v2" ]] ||
+    fail "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
+  pass "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
 fi

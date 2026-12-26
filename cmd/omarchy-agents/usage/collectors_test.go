@@ -462,11 +462,17 @@ printf '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":
 		t.Fatalf("initial agy collect failed: %v %#v", err, okRec)
 	}
 
-	// Sign-in prompt + deadline: must not open browser, must report Sign-in expired & no retry.
+	// Sign-in prompt + deadline: must not open browser, must report Sign-in expired & no retry,
+	// and must terminate the process group cleanly well under the child's 5s sleep.
 	writeExec("agy", "#!/bin/bash\nxdg-open https://example.test/\necho 'Authentication required. Please visit the URL to log in:' >&2\nsleep 5\n")
+	start := time.Now()
 	authRec, err := collectAgy(CollectOptions{Force: true})
+	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("auth timeout agy collect err: %v", err)
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("auth timeout probe hung past deadline: elapsed=%v", elapsed)
 	}
 	if _, err := os.Stat(filepath.Join(home, "browser-opened")); err == nil {
 		t.Fatal("background agy probe opened browser via xdg-open")
@@ -475,11 +481,16 @@ printf '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":
 		t.Fatalf("auth prompt timeout record = %#v", authRec)
 	}
 
-	// Silent timeout: must keep stale limits and set retryAdvised=true.
+	// Silent timeout: must keep stale limits, set retryAdvised=true, and stay bounded.
 	writeExec("agy", "#!/bin/bash\nsleep 5\n")
+	start = time.Now()
 	silentRec, err := collectAgy(CollectOptions{Force: true})
+	elapsed = time.Since(start)
 	if err != nil {
 		t.Fatalf("silent timeout agy collect err: %v", err)
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("silent timeout probe hung past deadline: elapsed=%v", elapsed)
 	}
 	if silentRec["retryAdvised"] != true || silentRec["limitsStale"] != true {
 		t.Fatalf("silent timeout record = %#v", silentRec)
@@ -608,5 +619,254 @@ func TestRunUpdateThinWrappersAndAccountStateStubs(t *testing.T) {
 	}
 	if got := strings.TrimSpace(string(rawLog)); got != "refresh\nalert claude" {
 		t.Fatalf("PATH stub log = %q, want %q", got, "refresh\nalert claude")
+	}
+}
+
+func TestFireworksMultiAccountINIOrder(t *testing.T) {
+	setupIsolatedHome(t)
+	t.Setenv("FIREWORKS_API_KEY", "")
+	t.Setenv("FIREWORKS_ACCOUNT_ID", "")
+
+	// 1. Multiple named sections: first section in file order wins deterministically.
+	multiPath := filepath.Join(t.TempDir(), "multi.ini")
+	if err := os.WriteFile(multiPath, []byte(
+		"[z-first]\napi_key = fw-first\naccount_id = acc-first\n\n"+
+			"[a-second]\napi_key = fw-second\naccount_id = acc-second\n\n"+
+			"[m-third]\napi_key = fw-third\naccount_id = acc-third\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 20; i++ {
+		key, acc := fireworksCredentials(multiPath)
+		if key != "fw-first" || acc != "acc-first" {
+			t.Fatalf("iter %d: got (%q, %q), want (fw-first, acc-first)", i, key, acc)
+		}
+	}
+
+	// 2. [DEFAULT] takes precedence over named sections.
+	defPath := filepath.Join(t.TempDir(), "default.ini")
+	if err := os.WriteFile(defPath, []byte(
+		"[first]\napi_key = fw-first\naccount_id = acc-first\n\n"+
+			"[DEFAULT]\napi_key = fw-default\naccount_id = acc-default\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if key, acc := fireworksCredentials(defPath); key != "fw-default" || acc != "acc-default" {
+		t.Fatalf("[DEFAULT] precedence: got (%q, %q), want (fw-default, acc-default)", key, acc)
+	}
+
+	// 3. Key-only first section must not borrow account_id from a different later section.
+	unpairedPath := filepath.Join(t.TempDir(), "unpaired.ini")
+	if err := os.WriteFile(unpairedPath, []byte(
+		"[first]\napi_key = fw-first\n\n"+
+			"[second]\napi_key = fw-second\naccount_id = acc-second\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if key, acc := fireworksCredentials(unpairedPath); key != "fw-first" || acc != "" {
+		t.Fatalf("key-only first section: got (%q, %q), want (fw-first, \"\")", key, acc)
+	}
+
+	// 4. First section with only account_id must not mis-pair with second section's api_key.
+	acctFirstPath := filepath.Join(t.TempDir(), "acct-first.ini")
+	if err := os.WriteFile(acctFirstPath, []byte(
+		"[first]\naccount_id = acc-first\n\n"+
+			"[second]\napi_key = fw-second\naccount_id = acc-second\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if key, acc := fireworksCredentials(acctFirstPath); key != "fw-second" || acc != "acc-second" {
+		t.Fatalf("second section paired key+account: got (%q, %q), want (fw-second, acc-second)", key, acc)
+	}
+
+	// 5. Named section inherits [DEFAULT] account_id when unset locally.
+	inheritPath := filepath.Join(t.TempDir(), "inherit.ini")
+	if err := os.WriteFile(inheritPath, []byte(
+		"[DEFAULT]\naccount_id = acc-default\n\n"+
+			"[work]\napi_key = fw-work\n",
+	), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if key, acc := fireworksCredentials(inheritPath); key != "fw-work" || acc != "acc-default" {
+		t.Fatalf("[DEFAULT] account inheritance: got (%q, %q), want (fw-work, acc-default)", key, acc)
+	}
+}
+
+func TestPiSnapshotDropsBulkyContent(t *testing.T) {
+	home := setupIsolatedHome(t)
+	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	bigText := strings.Repeat("X", 64*1024)
+	sessPath := filepath.Join(home, ".pi", "agent", "sessions", "bulky.jsonl")
+	writeJSONL(t, sessPath, []any{
+		map[string]any{"type": "session", "id": "s-bulk", "timestamp": now},
+		map[string]any{"type": "message", "id": "u1", "timestamp": now, "message": map[string]any{
+			"role": "user", "content": []any{map[string]any{"type": "text", "text": bigText}},
+		}},
+		map[string]any{"type": "message", "id": "a1", "timestamp": now, "message": map[string]any{
+			"role": "assistant", "provider": "anthropic", "model": "claude-sonnet-4-6",
+			"responseId": "resp-1", "timestamp": now,
+			"content": bigText,
+			"usage":   map[string]any{"input": 120, "output": 80},
+		}},
+		map[string]any{"type": "message", "id": "t1", "timestamp": now, "message": map[string]any{
+			"role": "toolResult", "content": bigText,
+			"usage": map[string]any{"input": 30, "output": 10},
+		}},
+		map[string]any{"type": "compaction", "id": "c1", "timestamp": now, "summary": bigText, "usage": map[string]any{"input": 20, "output": 5}},
+	})
+
+	snap := NewSharedSnapshot(true)
+	rows, ok := ScanPiSessions(snap, func(p, _ string, _ map[string]any) bool { return p == "anthropic" }, nil)
+	if !ok || len(rows) == 0 {
+		t.Fatalf("ScanPiSessions failed: ok=%v rows=%#v", ok, rows)
+	}
+	var totalIn, totalPrompts int64
+	for _, r := range rows {
+		totalIn += r.InputTokens
+		totalPrompts += r.Prompts
+	}
+	if totalIn != 170 || totalPrompts != 1 {
+		t.Fatalf("got in=%d prompts=%d, want in=170 prompts=1", totalIn, totalPrompts)
+	}
+
+	root := filepath.Join(home, ".pi", "agent", "sessions")
+	rs := snap.getPiRoot(resolvePath(root))
+	if rs == nil || len(rs.files) != 1 {
+		t.Fatalf("expected 1 cached pi file, got %#v", rs)
+	}
+	for _, pl := range rs.files[0].lines {
+		if pl.entry != nil {
+			if _, has := pl.entry["summary"]; has {
+				t.Fatalf("retained pi entry still holds summary: %#v", pl.entry)
+			}
+			if msg, ok := pl.entry["message"].(map[string]any); ok {
+				if _, has := msg["content"]; has {
+					t.Fatalf("retained pi entry.message still holds content: %#v", pl.entry)
+				}
+			}
+		}
+		if pl.reference != nil {
+			if _, has := pl.reference["content"]; has {
+				t.Fatalf("retained pi reference still holds content: %#v", pl.reference)
+			}
+		}
+	}
+}
+
+func TestRunUpdateRecoversPanickingCollector(t *testing.T) {
+	home := setupIsolatedHome(t)
+	t.Setenv("OMARCHY_PATH", "")
+
+	origOpenRouter := Agents["openrouter"]
+	origLocal := Agents["local"]
+	origClaude := Agents["claude"]
+	t.Cleanup(func() {
+		Agents["openrouter"] = origOpenRouter
+		Agents["local"] = origLocal
+		Agents["claude"] = origClaude
+	})
+
+	Agents["openrouter"] = func(opts CollectOptions) (map[string]any, error) {
+		panic("boom in collector")
+	}
+	Agents["local"] = func(opts CollectOptions) (map[string]any, error) {
+		opts.Snapshot.withScanSlot(func() {
+			panic("boom inside idle scan slot")
+		})
+		return nil, nil
+	}
+	Agents["claude"] = func(opts CollectOptions) (map[string]any, error) {
+		return BaseRecord("claude", "Claude", map[string]any{"ready": true}), nil
+	}
+
+	rc := RunUpdate([]string{"--force", "openrouter", "local", "claude"}, nil)
+	if rc == 0 {
+		t.Fatalf("expected non-zero exit when a collector panics, got %d", rc)
+	}
+	usageDir := filepath.Join(home, ".local", "state", "omarchy", "agents", "usage")
+	if cl := ReadJSON(filepath.Join(usageDir, "claude.json")); Str(cl["id"]) != "claude" || cl["ready"] != true {
+		t.Fatalf("healthy collector claude.json was not written after sibling panic: %#v", cl)
+	}
+	if _, err := os.Stat(filepath.Join(usageDir, "openrouter.json")); err == nil {
+		t.Fatal("panicking collector openrouter.json should not have been written")
+	}
+	if _, err := os.Stat(filepath.Join(usageDir, "local.json")); err == nil {
+		t.Fatal("panicking collector local.json should not have been written")
+	}
+}
+
+func TestClaudeIndexNanosecondMtimeSkipsReread(t *testing.T) {
+	home := setupIsolatedHome(t)
+	projects := filepath.Join(home, ".claude", "projects")
+	projDir := filepath.Join(projects, "demo")
+	transcript := filepath.Join(projDir, "sess-1.jsonl")
+	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	writeJSONL(t, transcript, []any{
+		map[string]any{
+			"type": "user", "uuid": "u1", "sessionId": "s1", "timestamp": now,
+			"message": map[string]any{"role": "user", "content": "hello"},
+		},
+		map[string]any{
+			"type": "assistant", "uuid": "a1", "sessionId": "s1", "timestamp": now,
+			"message": map[string]any{
+				"id": "msg-1", "role": "assistant", "model": "claude-sonnet-4-6",
+				"usage": map[string]any{"input_tokens": 250, "output_tokens": 75},
+			},
+		},
+	})
+
+	// Set a timestamp with sub-microsecond nanosecond digits that float64 (~53 bits)
+	// cannot represent accurately and that Number() (>= 1e15) previously clamped to 0.
+	targetTime := time.Unix(1776000000, 123456789)
+	if err := os.Chtimes(transcript, targetTime, targetTime); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(transcript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantNs := info.ModTime().UnixNano()
+
+	rows1, ok1 := ClaudeCodeUsage(nil, "claude", projects, "", true, false)
+	if !ok1 || len(rows1) == 0 {
+		t.Fatalf("initial ClaudeCodeUsage failed: ok=%v rows=%#v", ok1, rows1)
+	}
+
+	indexPath, err := ClaudeCodeIndexPath(projects)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := loadClaudeIndex(indexPath)
+	fe := idx[transcript]
+	if fe == nil {
+		t.Fatalf("expected index entry for %s, got %#v", transcript, idx)
+	}
+	if fe.MtimeNs != wantNs {
+		t.Fatalf("reloaded index MtimeNs = %d, want exact %d", fe.MtimeNs, wantNs)
+	}
+
+	idxStatBefore, err := os.Stat(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Make transcript unreadable (without altering mtime) when non-root so any
+	// accidental re-read would fail and set complete=false.
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(transcript, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(transcript, 0o600) })
+	}
+
+	rows2, ok2 := ClaudeCodeUsage(nil, "claude", projects, "", true, false)
+	if !ok2 || len(rows2) != len(rows1) {
+		t.Fatalf("cached reload re-read or failed: ok=%v rows=%#v (want %#v)", ok2, rows2, rows1)
+	}
+	idxStatAfter, err := os.Stat(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(idxStatBefore, idxStatAfter) || idxStatAfter.ModTime() != idxStatBefore.ModTime() {
+		t.Fatal("claude index file was rewritten even though transcript was unchanged")
 	}
 }

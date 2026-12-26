@@ -718,9 +718,69 @@ func readClaudeTranscript(path string, prev *claudeFileEntry) (*claudeFileEntry,
 	}, nil
 }
 
+func readJSONUseNumber(path string) map[string]any {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]any{}
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var out map[string]any
+	if err := dec.Decode(&out); err != nil || out == nil {
+		return map[string]any{}
+	}
+	return out
+}
+
+func parseExactInt64(v any) int64 {
+	switch x := v.(type) {
+	case json.Number:
+		if n, err := x.Int64(); err == nil && n >= 0 {
+			return n
+		}
+	case int64:
+		if x >= 0 {
+			return x
+		}
+	case int:
+		if x >= 0 {
+			return int64(x)
+		}
+	case float64:
+		if !math.IsNaN(x) && !math.IsInf(x, 0) && x >= 0 && x <= math.MaxInt64 {
+			return int64(x)
+		}
+	}
+	return 0
+}
+
+func parseExactUint64(v any) uint64 {
+	switch x := v.(type) {
+	case json.Number:
+		if n, err := strconv.ParseUint(x.String(), 10, 64); err == nil {
+			return n
+		}
+	case uint64:
+		return x
+	case int64:
+		if x >= 0 {
+			return uint64(x)
+		}
+	case int:
+		if x >= 0 {
+			return uint64(x)
+		}
+	case float64:
+		if !math.IsNaN(x) && !math.IsInf(x, 0) && x >= 0 && x <= math.MaxUint64 {
+			return uint64(x)
+		}
+	}
+	return 0
+}
+
 // Serialization for claude-index-<hash>.json (version 12 compatible)
 func loadClaudeIndex(indexFile string) map[string]*claudeFileEntry {
-	data := ReadJSON(indexFile)
+	data := readJSONUseNumber(indexFile)
 	if Number(data["version"]) != ClaudeCodeIndexVersion || !matchEqual(data["zone"], currentZoneKey()) {
 		return map[string]*claudeFileEntry{}
 	}
@@ -735,16 +795,16 @@ func loadClaudeIndex(indexFile string) map[string]*claudeFileEntry {
 			continue
 		}
 		fe := &claudeFileEntry{
-			Size:    Number(m["size"]),
-			MtimeNs: Number(m["mtime"]),
+			Size:    parseExactInt64(m["size"]),
+			MtimeNs: parseExactInt64(m["mtime"]),
 			Head:    Str(m["head"]),
-			Offset:  Number(m["offset"]),
+			Offset:  parseExactInt64(m["offset"]),
 			Lines:   Number(m["lines"]),
 			Stamp:   Str(m["stamp"]),
 		}
 		if fArr, ok := m["file"].([]any); ok && len(fArr) == 2 {
-			fe.Dev = uint64(Number(fArr[0]))
-			fe.Ino = uint64(Number(fArr[1]))
+			fe.Dev = parseExactUint64(fArr[0])
+			fe.Ino = parseExactUint64(fArr[1])
 		}
 		if recs, ok := m["records"].([]any); ok {
 			for _, rr := range recs {

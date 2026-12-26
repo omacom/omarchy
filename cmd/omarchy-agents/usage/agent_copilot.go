@@ -147,7 +147,7 @@ func copilotScanStore(dbPath string) (map[string]any, int, bool) {
 		}
 	}
 	q := "SELECT session_id, model, created_at, total_nano_aiu, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens" + extra.String() + " FROM assistant_usage_events;"
-	rows, err := sqliteQueryJSON(dbPath, q, 15*time.Second)
+	rows, err := sqliteQueryJSON(dbPath, q, sqliteDefaultTimeout)
 	if err != nil {
 		return copilotBlankStats(), 0, true
 	}
@@ -620,21 +620,28 @@ func collectCopilot(opts CollectOptions) map[string]any {
 	homeDir := ExpandAbs(copilotHome)
 
 	stats, _ := CachedScan("copilot", []string{homeDir}, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
-		store := filepath.Join(homeDir, "session-store.db")
-		opened := true
-		if fileExists(store) {
-			var st map[string]any
-			var rowsSeen int
-			st, rowsSeen, opened = copilotScanStore(store)
-			if opened && rowsSeen > 0 {
-				return st, true
+		var out map[string]any
+		var ok bool
+		opts.Snapshot.withScanSlot(func() {
+			store := filepath.Join(homeDir, "session-store.db")
+			opened := true
+			if fileExists(store) {
+				var st map[string]any
+				var rowsSeen int
+				st, rowsSeen, opened = copilotScanStore(store)
+				if opened && rowsSeen > 0 {
+					out, ok = st, true
+					return
+				}
 			}
-		}
-		ts, ok := copilotScanTranscripts(filepath.Join(homeDir, "session-state"))
-		if !opened {
-			return ts, false
-		}
-		return ts, ok
+			ts, tsOK := copilotScanTranscripts(filepath.Join(homeDir, "session-state"))
+			if !opened {
+				out, ok = ts, false
+				return
+			}
+			out, ok = ts, tsOK
+		})
+		return out, ok
 	}, nil)
 
 	config := ReadJSON(filepath.Join(ConfigHome(), "omarchy", "agents", "copilot.json"))

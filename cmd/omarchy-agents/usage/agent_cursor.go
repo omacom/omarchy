@@ -38,7 +38,7 @@ func cursorIDEValue(stateDB, key string) string {
 		return ""
 	}
 	q := fmt.Sprintf("SELECT value FROM ItemTable WHERE key = %s LIMIT 1;", sqlQuote(key))
-	rows, err := sqliteQueryJSON(stateDB, q, 3*time.Second)
+	rows, err := sqliteQueryJSON(stateDB, q, sqliteDefaultTimeout)
 	if err != nil || len(rows) == 0 {
 		return ""
 	}

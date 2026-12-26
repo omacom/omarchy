@@ -145,7 +145,7 @@ func museScanSessionIndex(st *Stats) (map[string]bool, bool) {
 	if !fileExists(dbPath) {
 		return map[string]bool{}, true
 	}
-	rows, err := sqliteQueryJSON(dbPath, "SELECT session_id, created_at_us, prompt_count FROM sessions;", 5*time.Second)
+	rows, err := sqliteQueryJSON(dbPath, "SELECT session_id, created_at_us, prompt_count FROM sessions;", sqliteDefaultTimeout)
 	if err != nil {
 		return map[string]bool{}, false
 	}
@@ -506,8 +506,12 @@ func collectMuse(opts CollectOptions) map[string]any {
 	sources := append([]string{homeDir(), filepath.Join(museDataDir(), "sessions"), OpenCodeDB()}, PiSessionRoots()...)
 	stats, _ := CachedScan("muse", sources, ScanMaxAge(opts.Force, opts.LimitsOnly), func() (map[string]any, bool) {
 		st := NewStats()
-		indexed, idxOK := museScanSessionIndex(st)
-		nativeOK := museScanNativeSessions(st, indexed)
+		var idxOK, nativeOK bool
+		opts.Snapshot.withScanSlot(func() {
+			var indexed map[string]bool
+			indexed, idxOK = museScanSessionIndex(st)
+			nativeOK = museScanNativeSessions(st, indexed)
+		})
 		accept := func(provider, model string, entry map[string]any) bool {
 			return provider == "meta" || provider == "muse-code"
 		}
