@@ -314,7 +314,7 @@ class WebPilot(Pilot):
   def _person(self) -> str:
     """Who all this is for, so that none is made up where a page asks."""
     who = mail.account()
-    return f'\nthe person: {" ".join(filter(None, [who["name"], who["address"]]))}' if who and "@" not in self.goal else ""
+    return f'\nthe person: {" ".join(filter(None, [who["name"], who["address"]]))}' if who and ("@" not in self.goal or who["address"].casefold() in self.goal.casefold()) else ""
 
   def _answered(self, dialog: dict) -> str:
     """A browser dialog in the model's words. One that only tells something is put away, as there is one answer to it."""
@@ -564,7 +564,7 @@ class WebPilot(Pilot):
     if verb in ("fill", "choose") or verb == "enter" and entry["role"] == "combo box" and "editable" not in states:
       self._keeps(entry, step["text"], False)
       if verb == "fill" and OWN_NAME.search(entry["name"]) and mail.account():
-        known = f"{self.goal} {self._person()} {self._text()}".casefold()
+        known = f"{self.goal} {mail.account()['name']} {mail.account()['address']} {self._text()}".casefold()
         if made := [word for word in re.findall(r"\w+", step["text"].casefold()) if word not in known]:
           raise ComputerError(f'{_q(step["text"])} is made up: nothing here says {_q(" ".join(made))}. Fill in the name the goal gives, or write ask:')
       try:
