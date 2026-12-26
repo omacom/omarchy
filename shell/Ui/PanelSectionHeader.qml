@@ -19,7 +19,9 @@ Text {
   color: Qt.darker(foreground, 1.4)
   font.family: fontFamily
   font.pixelSize: fontSize
-  font.bold: true
+  font.weight: Style.labelWeight
+  font.capitalization: Style.labelCapitalization
+  font.letterSpacing: fontSize * Style.labelTracking
 
   // Glyphs can paint above the box Text reserves for them: JetBrainsMono Nerd
   // Font's outlines run 10% of the em past its own ascent, and a patched or
