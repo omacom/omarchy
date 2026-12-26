@@ -1381,12 +1381,47 @@ ShellRoot {
       if (!hidden) console.warn("hide: no live bar widget for:", id)
       return hidden === true
     }
+    delete pendingPayloads[id]
     invokeIfLoaded(id, "close", null)
     if (!openPanelIds[id]) return true
     var next = ({})
     for (var k in openPanelIds) if (k !== id) next[k] = openPanelIds[k]
     openPanelIds = next
     return true
+  }
+
+  function hideAll() {
+    var ids = Object.keys(openPanelIds)
+    for (var i = 0; i < ids.length; i++) shell.hide(ids[i])
+
+    if (shell.bar && typeof shell.bar.closePopouts === "function") {
+      shell.bar.closePopouts()
+    } else if (shell.bar) {
+      var plugins = shell.pluginRegistry.installedPlugins
+      for (var id in plugins) {
+        if (!shell.isBarWidgetPanelPlugin(id)) continue
+        var widgets = typeof shell.bar.moduleWidgets === "function" ? shell.bar.moduleWidgets(id) : []
+        if (!widgets.length) {
+          try {
+            if (shell.isPluginOpen(id)) shell.hide(id)
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+          continue
+        }
+        for (var j = 0; j < widgets.length; j++) {
+          var widget = widgets[j]
+          try {
+            if (widget && widget.opened !== false && typeof widget.close === "function") widget.close()
+          } catch (error) {
+            console.warn("bar widget " + id + " close() threw:", error)
+          }
+        }
+      }
+    }
+    // The apps grid is owned by the dock service, not a summoned panel.
+    var dock = shell.firstPartyServiceFor("omarchy.dock")
+    if (dock && typeof dock.closeApps === "function") dock.closeApps()
   }
 
   function isPluginOpen(pluginId) {
@@ -1400,6 +1435,22 @@ ShellRoot {
     if (loader && loader.item && loader.item.opened !== undefined)
       return loader.item.opened === true
     return openPanelIds[id] === true
+  }
+
+  // The bar panels summon would open right now, clones under the built-in id
+  // their callers keep using.
+  function openablePanels() {
+    var ids = []
+    if (!shell.bar || typeof shell.bar.summonBarWidget !== "function") return ids
+    for (var id in shell.pluginRegistry.installedPlugins) {
+      var target = shell.pluginRegistry.resolveEnabledId(id)
+      if (!shell.isBarWidgetPanelPlugin(target) || !shell.pluginRegistry.isEnabled(target)) continue
+      // A replacement bar may not answer, which leaves the widget's place on it.
+      if (typeof shell.bar.canSummonBarWidget === "function"
+          ? shell.bar.canSummonBarWidget(target)
+          : shell.pluginRegistry.inBar(target)) ids.push(id)
+    }
+    return ids
   }
 
   function toggle(pluginId, payloadJson) {
@@ -1857,17 +1908,6 @@ ShellRoot {
   // an IPC client or script. The list is shared with default/hypr/helpers.lua, which binds a
   // route or panel missing from it through the command instead.
 
-  function parseShortcuts(raw) {
-    var entries = []
-    var lines = String(raw || "").split("\n")
-    for (var i = 0; i < lines.length; i++) {
-      var match = /^([A-Za-z]+)\s+(\S+)\s*$/.exec(lines[i])
-      if (match && ["menu", "panel", "panelAt", "audio", "brightness", "ipc"].indexOf(match[1]) !== -1)
-        entries.push({ kind: match[1], target: match[2], name: match[1] + "." + match[2] })
-    }
-    return entries
-  }
-
   // The IPC targets an ipc shortcut may name, and the service that owns each.
   readonly property var ipcShortcutServices: ({ media: "omarchy.media", notifications: "omarchy.notifications" })
 
@@ -1909,16 +1949,14 @@ ShellRoot {
     }
   }
 
-  FileView {
-    id: shortcutsFile
-    path: shell.omarchyPath + "/default/omarchy/shortcuts"
-    watchChanges: true
-    onFileChanged: reload()
+  ShortcutList {
+    id: shortcutList
+    path: shell.omarchyPath ? (shell.omarchyPath + "/default/omarchy/shortcuts") : ""
   }
 
   // qmllint disable unresolved-type required
   Variants {
-    model: shell.parseShortcuts(shortcutsFile.text())
+    model: shortcutList.shortcuts
 
     GlobalShortcut {
       required property var modelData
@@ -2232,6 +2270,11 @@ ShellRoot {
       return JSON.stringify(out)
     }
 
+    // Space separated, for a menu row to ask whether its panel would open.
+    function listOpenablePanels(): string {
+      return shell.openablePanels().join(" ")
+    }
+
     // Returns the effective shell.json content as JSON. Useful for debugging
     // and for CLI tools that want to inspect the merged state without
     // re-implementing the load logic.
@@ -2255,6 +2298,10 @@ ShellRoot {
 
     function hide(id: string): void {
       shell.hide(id)
+    }
+
+    function hideAll(): void {
+      shell.hideAll()
     }
 
     function toggle(id: string, payloadJson: string): void {

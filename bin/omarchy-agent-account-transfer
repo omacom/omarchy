@@ -244,6 +244,10 @@ def match_source_names(provider: str, registry: dict[str, Any], copied: list[tup
   copied_objects = {id(account) for _, account in copied}
   source_ids = {entry["id"] for entry, _ in copied}
   source_labels = {entry["label"] for entry, _ in copied}
+  if desktop_dir := getattr(accounts, "desktop_dir", None):
+    for account in registry["accounts"]:
+      if profile := desktop_dir(provider, account):
+        account["desktop"] = str(profile)
   # Free the imported ids together, so swaps cannot force numeric suffixes.
   for entry, account in copied:
     account["id"] = "copy-name-" + uuid.uuid4().hex
@@ -282,6 +286,10 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
   with accounts.Locked(provider, save_on_exit=False) as registry:
     try:
       settle(provider, registry)
+      # What each account's launch mode is remembered under now, to follow it
+      # through the ids changing below.
+      launch_mode_key = getattr(accounts, "launch_mode_key", None)
+      mode_keys = [(a, launch_mode_key(provider, registry, a)) for a in registry["accounts"]] if launch_mode_key else []
       for a in registry["accounts"]:
         for name in FILES[provider]:
           cleanup_transfers(file_path(provider, login_home(provider, registry, a), name).parent)
@@ -313,6 +321,8 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
           accounts.link_shared(provider, home)
           accounts.carry_settings(provider, home)
           account = {"id": account_id, "label": label, "home": str(home), "primary": False}
+          if provider in getattr(accounts, "DESKTOP_PROFILES", {}):
+            account["desktop"] = accounts.new_desktop_dir(provider, account_id, registry)
           registry["accounts"].append(account)
           receipt_entry = dict(account, accountId=entry["accountId"])
           accounts.write_receipt(home, {"label": label, "owner": os.getpid(), "started": accounts.process_start(os.getpid()), "entry": receipt_entry})
@@ -364,6 +374,8 @@ def import_provider(provider: str, incoming: dict[str, Any], replace: bool) -> l
       for folder in backup_dirs:
         shutil.rmtree(folder)
       raise
+    if mode_keys:
+      accounts.move_launch_modes({key: launch_mode_key(provider, registry, a) for a, key in mode_keys})
   for home in created:
     (home / accounts.LOGIN_RECEIPT).unlink(missing_ok=True)
   for folder in backup_dirs:
