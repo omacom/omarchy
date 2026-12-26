@@ -472,35 +472,38 @@ measure_load_phase() {
   fi
 }
 
-wait_for_battery_power() {
-  if ! is_on_external_power; then
-    return 0
-  fi
+# Keep a stable conversion voltage across sleep even if voltage rises on wake.
+declare -A reference_uv
+read_initial_energy() {
+  local supply voltage
+  reference_uv=()
+  for supply in "$power_supply_path"/*; do
+    [[ -r $supply/charge_full ]] || continue
+    if ! voltage=$(read_int "$supply/voltage_min_design") || (( voltage <= 0 )); then
+      voltage=$(read_int "$supply/voltage_now" || echo 0)
+    fi
+    reference_uv[$supply]=$voltage
+  done
 
+  initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
+    echo "No system battery found under $power_supply_path." >&2
+    exit 1
+  }
+}
+
+# Reject machines without a battery before asking anyone to unplug.
+read_initial_energy
+if is_on_external_power; then
   print_step "Unplug external power"
   echo "  This soak test must run on battery power. Unplug the charger to continue."
   while is_on_external_power; do
     sleep 1
   done
   echo "  Running on battery."
-}
+  # Charging voltage can be much higher than the discharge voltage.
+  read_initial_energy
+fi
 
-# Capture the fallback once per battery. Voltage can rise during sleep even
-# as charge falls. Instantaneous power measurements still use live voltage.
-declare -A reference_uv=()
-for supply in "$power_supply_path"/*; do
-  [[ -r $supply/charge_full ]] || continue
-  if ! voltage=$(read_int "$supply/voltage_min_design") || (( voltage <= 0 )); then
-    voltage=$(read_int "$supply/voltage_now" || echo 0)
-  fi
-  reference_uv[$supply]=$voltage
-done
-
-# Verify a system battery is present before starting.
-initial_energy=$(read_battery_energy_uwh 2>/dev/null) || {
-  echo "No system battery found under $power_supply_path." >&2
-  exit 1
-}
 IFS=$'\t' read -r init_now_uwh init_full_uwh <<<"$initial_energy"
 full_wh=$(awk -v u="$init_full_uwh" 'BEGIN { printf "%.1f", u / 1000000 }')
 init_pct=$(awk -v n="$init_now_uwh" -v f="$init_full_uwh" 'BEGIN { printf "%.0f", (n / f) * 100 }')
@@ -513,8 +516,6 @@ printf '  Machine:    %s\n' "$machine_name"
 printf '  Kernel:     %s\n' "$kernel_ver"
 printf '  Battery:    %s Wh (%s%% charged)\n' "$full_wh" "$init_pct"
 printf '  Sleep mode: %s\n' "$sleep_mode"
-
-wait_for_battery_power
 
 echo
 echo "Steps:"

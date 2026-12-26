@@ -691,3 +691,16 @@ STUB
 out=$(env "${usage_env[@]}" "$ROOT/bin/omarchy-battery-usage" --skip-heavy --skip-light --yes)
 [[ $out == *'0.25 W'* && $out == *'8d 8h'* ]] || fail "voltage recovery hid standby drain" "$out"
 pass "charge-based standby uses one conversion voltage across sleep"
+
+# Charging voltage must not inflate capacity or runtime after unplugging.
+echo 1 >"$usage_dir/power/AC/online"
+echo 12600000 >"$bat/voltage_now"
+echo 12000000 >"$bat/power_now"
+cat >"$usage_dir/bin/sleep" <<STUB
+#!/bin/bash
+echo 0 >"$usage_dir/power/AC/online"
+echo 11100000 >"$bat/voltage_now"
+STUB
+out=$(light_usage 1)
+[[ $out == *'55.5 Wh'* && $out == *'12.0 W (4h 38m from full)'* ]] || fail "capacity and runtime use battery voltage after unplugging" "$out"
+pass "charge-based capacity uses the unplugged voltage"
