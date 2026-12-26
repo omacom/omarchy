@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Launch the default coding agent
-# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
+# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>] [--diagnosis <program>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
 pick=false
 force_cli=false
 check_only=false
+diagnosis=""
 use_local=false
 local_model=""
 agent_override=""
@@ -80,6 +81,10 @@ while (($#)); do
       ;;
     --prompt)
       prompt=${2:?--prompt needs a value}
+      shift 2
+      ;;
+    --diagnosis)
+      diagnosis=${2:?--diagnosis needs a program name}
       shift 2
       ;;
     --dir)
@@ -542,6 +547,12 @@ case "$agent" in
 agy) title="◆ Antigravity" ;;
 *) title="" ;;
 esac
+
+# A crash diagnosis holds its program's guard for as long as the agent runs.
+if [[ -n $diagnosis ]]; then
+  title=${title:-$agent}
+  command=(omarchy-agent-crash-session "$diagnosis" "${command[@]}")
+fi
 
 if [[ $inline == "true" ]]; then
   [[ -n $title ]] && printf '\e]2;%s\a' "$title"
