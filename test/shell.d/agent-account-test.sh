@@ -214,9 +214,12 @@ echo '{"theme":"custom:omarchy"}' >"$HOME/.claude/settings.json"
 [[ ! -e $accounts/claude.json ]] || fail "reading the active home never creates a registry"
 pass "a machine with one account launches exactly as before"
 
+mkdir -p "$XDG_STATE_HOME/omarchy/agents/usage"
+echo '{' >"$XDG_STATE_HOME/omarchy/agents/usage/grok.json"
 list=$(omarchy-agent-account-list claude --json)
 [[ $(jq -c '.[0].accounts | map({id, label, plan, email, active, primary})' <<<"$list") == '[{"id":"main","label":"Main","plan":"Max 20x","email":"me@example.com","active":true,"primary":true}]' ]] ||
   fail "the existing login is listed as the primary account" "$list"
+rm "$XDG_STATE_HOME/omarchy/agents/usage/grok.json"
 pass "the existing login is listed as the primary account"
 
 # ------------------------------------------------------------------------- add
