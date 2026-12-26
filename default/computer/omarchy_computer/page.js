@@ -1089,12 +1089,12 @@
       return Promise.race([Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 1000))]).then(() => moving.length)
     },
 
-    // Where a link goes, on this site and in this tab.
+    // Where a link goes, on this site, and how it opens one apart, as the browser would for a press.
     leads: n => {
       const el = element(n)?.closest("a[href]")
       const site = host => host.split(".").slice(-2).join(".")
       return el && /^https?:$/.test(el.protocol) && site(el.hostname) === site(location.hostname) && !el.hasAttribute("download")
-        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" } : null
+        && !el.hasAttribute("onclick") && el.href.split("#")[0] !== location.href.split("#")[0] ? { to: el.href, apart: el.target === "_blank" && (el.relList.contains("noreferrer") ? "noreferrer" : el.relList.contains("opener") ? "popup=0" : "noopener") } : null
     },
 
     // Pressed by name: what the agent meant, so a change before the press is caught as for a listed one.

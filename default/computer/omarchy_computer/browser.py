@@ -829,7 +829,7 @@ def _click_ready(tab: Tab, aim: dict, what: dict, label: str) -> dict:
     # A link of a closed menu goes where it says all the same, in a tab of its own if it says that.
     with contextlib.suppress(Interrupted):
       if address["apart"]:
-        tab.js(f"void window.open({json.dumps(address['to'])})", acts=True, gesture=True)
+        tab.js(f"void window.open({json.dumps(address['to'])}, '_blank', {json.dumps(address['apart'])})", acts=True, gesture=True)
       else:
         tab.input("Page.navigate", {"url": address["to"]}, timeout=30)
     return what

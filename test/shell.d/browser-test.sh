@@ -1804,7 +1804,11 @@ tab = browser.Tab(browser.Connection(start=False))
 tab.js(f"document.body.insertAdjacentHTML('beforeend', '<a target=_blank style=\"position:fixed;left:-900px\" href=\"http://{at}/shop?apart\">Closed apart</a>')")
 apart = run("press", "Closed apart")
 assert apart["opened"][0]["url"].endswith("?apart") and apart["opened"][0].get("from_page") and not run("read")["url"].endswith("?apart"), apart
-run("close", str(apart["opened"][0]["n"]))
+run("tab", str(apart["opened"][0]["n"]))
+new_tab = browser.Tab(browser.Connection(start=False))
+assert new_tab.js("window.opener") is None, "a link was opened with a hold on the page it came from"
+new_tab.conn.sock.close()
+run("close")
 # A site that says it does not allow agents is left to the person, whatever the model would press.
 html("<p>Continued access by an unauthorized AI agent violates our Conditions of Use.</p><p>" + "Read on. " * 300 + "</p><button onclick=\"document.title='On'\">Continue</button>")
 pilot = webpilot.WebPilot(None, "Buy batteries")
