@@ -179,6 +179,15 @@ run_keyboard down
 monitor "$lid_closes" "$lid_opens"
 expect_level 0 "a light turned off by key binding stays off after a lid close"
 
+for step in "down 0" "up 1" "cycle 1"; do
+  echo 2 >"$LED_LEVEL"
+  monitor "$(light 2)"
+  echo 0 >"$LED_LEVEL"
+  monitor "$lid_closes" "$(light 0)"
+  run_keyboard "${step% *}"
+  expect_level "${step#* }" "${step% *} while docked steps from the dark keyboard, not the remembered level"
+done
+
 echo 2 >"$LED_LEVEL"
 monitor "$(light 2)"
 run_keyboard off

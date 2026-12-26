@@ -97,8 +97,6 @@ if (( current_brightness == 0 )) && [[ -s $saved ]]; then
   if [[ $level =~ ^[0-9]+$ ]]; then
     current_brightness=$level
   fi
-elif (( current_brightness == 0 )) && [[ -s $chosen ]]; then
-  current_brightness="$(<"$chosen")"
 fi
 
 # Calculate step as 10% of max brightness. Keyboards with many levels (e.g. 512)
