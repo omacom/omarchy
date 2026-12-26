@@ -603,8 +603,12 @@ mkdir -p "$apple_bin" "$apple_config"
 printf '#!/bin/bash\n[[ ${MOCK_APPLE:-1} == 1 ]]\n' >"$apple_bin/omarchy-hw-aarch64-apple"
 chmod +x "$apple_bin/omarchy-hw-aarch64-apple"
 
+system_conf="$test_tmp/etc/chromium-flags.conf"
+mkdir -p "$test_tmp/etc"
+sed "s|/etc/chromium-flags.conf|$system_conf|g" "$ROOT/bin/omarchy-install-apple-chromium-gpu" >"$apple_bin/setup-gpu"
+
 setup_apple_gpu() {
-  XDG_CONFIG_HOME="$apple_config" PATH="$apple_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-install-apple-chromium-gpu"
+  XDG_CONFIG_HOME="$apple_config" PATH="$apple_bin:$ROOT/bin:$PATH" bash "$apple_bin/setup-gpu"
 }
 
 chromium_conf="$apple_config/chromium-flags.conf"
@@ -652,9 +656,24 @@ check_apple_flags '"--use-angle=gles-egl" "--skia-graphite-dawn-backend=opengles
 check_apple_flags '--user-agent="test --enable-skia-graphite --use-angle=gl value"' "$angle" "$graphite" "$backend"
 check_apple_flags '--user-agent="draft'
 check_apple_flags '--user-agent=abc\'
+check_apple_flags $'--user-agent=abc\\\n# comment\n'
+check_apple_flags $'--user-agent=abc\\\n  \n'
+check_apple_flags $'--user-agent=abc\\\r\n'
 check_apple_flags '--'
 cmp -s "$ROOT/config/chrome-flags.conf" "$chrome_conf" || fail "only Chromium should get Apple GPU flags"
 pass "Apple GPU defaults preserve quoted arguments, overrides and opt-outs"
+
+printf '%s\n' '"--use-angle=gles-egl"' >"$system_conf"
+check_apple_flags '' "$graphite" "$backend"
+printf '%s\n' '-disable-features="Foo, SkiaGraphite"' >"$system_conf"
+cp "$system_conf" "$test_tmp/system-before"
+check_apple_flags '' "$angle"
+cmp -s "$test_tmp/system-before" "$system_conf" || fail "GPU setup must leave system flags untouched"
+rm "$system_conf"
+ln "$chromium_conf" "$system_conf"
+check_apple_flags ''
+rm "$system_conf"
+pass "Apple GPU setup respects system overrides without writing to them"
 
 ln -sfn "$chrome_conf" "$chromium_conf"
 setup_apple_gpu

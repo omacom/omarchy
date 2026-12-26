@@ -29,10 +29,25 @@ if [[ -e $chrome_conf && $conf -ef $chrome_conf ]]; then
   exit 0
 fi
 
-# Use the launcher's quoting rules. Check xargs itself because mapfile
-# also succeeds when an unmatched quote cuts the argument list short.
-mapfile -d '' flags < <(sed -E '/^[[:space:]]*(#|$)/d' "$conf" | tr -d '\r' | xargs -r printf '%s\0' 2>/dev/null)
-wait "$!" || exit 0
+# Respect system choices as well, even with launchers that only load user flags.
+system_conf=/etc/chromium-flags.conf
+files=("$conf")
+if [[ -e $system_conf ]]; then
+  [[ -f $system_conf && -r $system_conf && ! $conf -ef $system_conf ]] || exit 0
+  files+=("$system_conf")
+fi
+
+# Parse each file separately. A trailing escape can join the first new switch
+# to the last argument even when comments or blank lines follow it.
+flags=()
+for file in "${files[@]}"; do
+  input=$(sed -E '/^[[:space:]]*(#|$)/d' "$file" | tr -d '\r') || exit 0
+  [[ $input == *\\ ]] && exit 0
+
+  # Check xargs itself because mapfile succeeds even on an unmatched quote.
+  mapfile -d '' -O "${#flags[@]}" flags < <(xargs -r printf '%s\0' <<<"$input" 2>/dev/null)
+  wait "$!" || exit 0
+done
 
 angle=--use-angle=vulkan
 graphite=--enable-skia-graphite
@@ -57,8 +72,6 @@ for flag in "${flags[@]}"; do
 done
 
 [[ -n $angle$graphite$backend ]] || exit 0
-# A trailing escape can join the first new switch to the user's last argument.
-[[ $(tail -n1 "$conf") == *\\ ]] && exit 0
 {
   if [[ -n $(tail -c1 "$conf") ]]; then
     echo
