@@ -525,6 +525,7 @@ const state = {
   usbTarget: '', usbApplied: '', usbInFlight: '', usbFailureReported: false,
   usbGeneration: 0, usbInFlightGeneration: 0,
   usbInactive: false, usbHeld: false, usbLogoutPending: false, usbSeatMonitor: {running: false},
+  usbSeatFailures: 0, usbSeatRestart: {running: false, restart() {this.running = true}, stop() {this.running = false}},
   strandedLockRetryTimer: {rearm() {state.rearmed = true}}, strandedLockCheckProc: {running: false},
   omarchyPath: '/test', usbPolicyProc: {running: false}, usbPolicyOutput: {text: ''},
   usbPolicyRetry: {restart() {state.retry = true}, stop() {state.retry = false}}, usbFailureNotice: {running: false},
@@ -649,6 +650,23 @@ state.requestUsbPolicy('unlock')
 state.usbSeatChanged('logout')
 finish('held')
 assert(state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'an owner logout racing the held reply is not lost')
+
+const seatExit = text.split('id: usbSeatMonitor')[1].match(/onExited: function\(exitCode\) \{([^]*?)\n    }/)[1]
+vm.runInContext('function monitorExited(exitCode) {' + seatExit + '\n}', state)
+state.usbSeatMonitor.running = false
+state.monitorExited(1)
+assert(state.usbSeatRestart.running && !state.usbApplied, 'a lost monitor invalidates readiness and schedules one reconnect')
+state.usbSeatRestart.stop()
+state.usbSeatMonitor.running = true
+state.usbSeatChanged('ready')
+state.usbSeatMonitor.running = false
+state.monitorExited(1)
+state.requestUsbPolicy('unlock')
+assert(!state.usbSeatRestart.running && !state.usbSeatMonitor.running && !state.usbPolicyProc.running,
+       'a flapping bus cannot cause an endless monitor restart loop or release policy')
+state.currentlyLocked = () => true
+state.refresh()
+assert(state.usbSeatMonitor.running, 'an explicit policy refresh rearms monitoring after an outage')
 JS
 
 # Drive the native subscription from a private Wayland socket. No window,

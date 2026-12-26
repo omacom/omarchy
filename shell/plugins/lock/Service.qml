@@ -94,14 +94,20 @@ Item {
   property bool usbInactive: false
   property bool usbHeld: false
   property bool usbLogoutPending: false
+  property int usbSeatFailures: 0
   readonly property bool usbPolicyReady: !sessionLocked || usbApplied === "lock"
 
-  function requestUsbPolicy(action) {
+  function requestUsbPolicy(action, fresh = false) {
+    if (fresh) {
+      usbSeatFailures = 0
+      usbSeatRestart.stop()
+    }
     usbGeneration++
     usbRetried = false
     usbTarget = action
     usbApplied = ""
-    if (action && !usbSeatMonitor.running) usbSeatMonitor.running = true
+    if (action && !usbSeatMonitor.running && !usbSeatRestart.running && usbSeatFailures < 2)
+      usbSeatMonitor.running = true
     startUsbPolicy()
   }
 
@@ -316,7 +322,7 @@ Item {
     resetAuthenticationState()
     lockRequested = true
     strandedLockResolved = true
-    requestUsbPolicy("lock")
+    requestUsbPolicy("lock", true)
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -339,7 +345,7 @@ Item {
     idleBlankTimer.stop()
     sessionLock.locked = false
     syncSessionLocked()
-    requestUsbPolicy("unlock")
+    requestUsbPolicy("unlock", true)
     logEvent("unlocked")
     runWake()
   }
@@ -1274,9 +1280,18 @@ Item {
       onRead: function(line) { root.usbSeatChanged(line) }
     }
     onExited: function(exitCode) {
-      if (exitCode === 0) return
+      if (exitCode === 0) {
+        // Protection was disabled while a previous monitor was offline.
+        if (root.usbInactive) {
+          root.usbInactive = false
+          root.startUsbPolicy()
+        }
+        return
+      }
       root.usbSeatChanged("inactive")
-      usbSeatRestart.restart()
+      // A reconnect can immediately lose the bus again. Only a new lock,
+      // unlock or explicit refresh may replenish the single retry.
+      if (++root.usbSeatFailures === 1) usbSeatRestart.restart()
     }
     Component.onDestruction: running = false
   }
@@ -1369,7 +1384,7 @@ Item {
       var locked = root.currentlyLocked() || root.strandedLock
       // Invalidate any old acknowledgement, but leave an inherited policy
       // alone until discovery can request the right transition.
-      root.requestUsbPolicy(locked ? "lock" : root.strandedLockResolved ? "unlock" : "")
+      root.requestUsbPolicy(locked ? "lock" : root.strandedLockResolved ? "unlock" : "", true)
       if (!locked && !root.strandedLockResolved) {
         strandedLockRetryTimer.rearm()
         root.checkStrandedLock()
