@@ -17,12 +17,25 @@ cat >"$stub_bin/sudo" <<'STUB'
 exec "$@"
 STUB
 
+# omarchy-update-pacman wraps the transaction in a real PID 1 scope; the tests
+# must stay inside the fixture, so drop the wrapper's options and run the command.
+cat >"$stub_bin/systemd-run" <<'STUB'
+#!/bin/bash
+while [[ $1 == -* ]]; do shift; done
+exec "$@"
+STUB
+
 # Fails the first -Syu with the report under test, then succeeds. Every call
 # records its arguments and which of its streams reached a terminal: pacman puts
 # its questions on stderr once it is not running --noconfirm, so a retry meant
 # for a person has to keep that stream.
 cat >"$stub_bin/pacman" <<'STUB'
 #!/bin/bash
+# Pinta is installed only when the case says so.
+if [[ $1 == -Q ]]; then
+  [[ -n ${PINTA:-} ]]
+  exit $?
+fi
 attempt=$(($(cat "$PACMAN_ATTEMPTS") + 1))
 echo "$attempt" >"$PACMAN_ATTEMPTS"
 {
@@ -39,7 +52,7 @@ fi
 echo "upgrade complete"
 STUB
 
-chmod +x "$stub_bin/sudo" "$stub_bin/pacman"
+chmod +x "$stub_bin/sudo" "$stub_bin/systemd-run" "$stub_bin/pacman"
 
 # Everything a blocked qemu-common upgrade leaves on stderr, and no more. The
 # ":: ... Remove qemu-block-gluster? [y/N]" pacman asked is deliberately absent:
@@ -61,6 +74,7 @@ update_env() {
     "PACMAN_CALLS=$test_tmp/calls" \
     "CONFLICT_REPORT=$test_tmp/report" \
     "OWNED_PATHS=" \
+    "PINTA=${PINTA:-}" \
     "OMARCHY_UPDATE_UNATTENDED=${OMARCHY_UPDATE_UNATTENDED:-}" \
     "OMARCHY_UPDATE_INTERACTIVE=${OMARCHY_UPDATE_INTERACTIVE:-}" \
     "PATH=$stub_bin:$ROOT/bin:$PATH"
@@ -121,6 +135,13 @@ fi
 (($(cat "$test_tmp/attempts") == 1)) ||
   fail "pacman is left prompting where the question cannot be seen"
 pass "a session that cannot show the question is not asked one"
+
+# Arch's dotnet-runtime 11 dropped the .NET 10 Pinta needs into its own package, which every upgrade has to name.
+write_conflict_report
+PINTA=1 run_on_terminal || fail "a package conflict on a machine with Pinta is not resolved"
+[[ $(call_line 1 args) == *"--needed dotnet-runtime-10.0"* && $(call_line 2 args) == *"--needed dotnet-runtime-10.0"* ]] ||
+  fail "an upgrade with Pinta installed leaves out the .NET 10 runtime it depends on"
+pass "an upgrade with Pinta installed brings its .NET 10 runtime along"
 
 [[ $(call_line 1 tty2) == "no" ]] ||
   fail "the first upgrade no longer captures the error report"
