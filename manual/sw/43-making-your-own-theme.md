@@ -1,41 +1,69 @@
-# Kuunda mandhari yako mwenyewe
+# Kutengeneza Mandhari Yako Mwenyewe
 
-Unaweza kuongeza mandhari yako mwenyewe kwenye `~/.config/omarchy/themes`. Nakili tu mojawapo ya zilizopo kama msingi (angalia katika `/usr/share/omarchy/themes`), kisha irekebishe upendavyo. Kadiri mandhari yako ipo ndani ya folda hiyo, itajumuishwa katika menyu ya kuchagua mandhari.
+Mandhari ni folda iliyo katika `~/.config/omarchy/themes`. Moyo wake ni faili moja ya rangi, `colors.toml`, ambayo Omarchy huibadilisha kuwa usanidi unaolingana kwa kila programu inayoweka mandhari. Ilimradi mandhari yako iko ndani ya folda hiyo, imejumuishwa katika menyu ya kuchagua mandhari.
 
-Faili kuu unayopaswa kurekebisha ni `colors.toml`. Hiyo hufafanua seti ya rangi ambayo kisha hutumika kutengeneza usanidi kwa ajili ya terminal (Foot/Alacritty/Ghostty/Kitty), btop, Chromium, Hyprland, Neovim, Helix, VSCode, Obsidian, programu za Qt, mwangaza wa nyuma wa kibodi, mbinu ya kuingiza data, kichaguzi cha kushiriki skrini, aikoni za programu, zana kadhaa za AI (Claude, Pi, Hermes, T3 Code, Herdr), na shell nzima ya Omarchy (upau wa juu, menyu, arifa, OSD, na skrini ya kufunga).
+Kuna njia tatu za kutengeneza moja:
 
-Unaweza pia kutumia programu iliyojumuishwa ya Aether kuunda mandhari mpya kwa kutumia kiolesura kizuri cha GUI kucheza na rangi na kutafuta mandharinyuma. Ianzishe tu kutoka kwenye gridi ya programu kwa `Super + Alt + Space`.
+- **Ukiwa na wakala.** Chagua _Vibe Studios > Theme_ katika paneli ya mawakala, fungua Theme Studio kutoka kwenye kizindua programu, au endesha `omarchy studio theme`, na ueleze mwonekano, hali, au mahali. Theme Studio huchora mandhari kama eneo-kazi wakati wakala wako anaifanyia kazi. Bofya eneo-kazi ili kuona mandhari ya ukutani bila madirisha, badilisha rangi au mandhari yoyote ya ukutani mwenyewe, na ubonyeze _Apply theme_ unapoipenda.
+- **Kwa mikono.** Nakili moja ya mandhari zilizopo kama msingi (angalia katika `/usr/share/omarchy/themes`), kisha irekebishe upendavyo.
+- **Ukiwa na Aether.** Programu ya Aether iliyojumuishwa inakuwezesha kuunda mandhari mapya ukitumia GUI nzuri ya kucheza na rangi na kutafuta mandhari za nyuma. Ianzishe kutoka kwenye gridi ya programu kwa `Super + Alt + Space`.
 
-### Mandhari iliyosakinishwa inaweza kuwa na nini
+### `colors.toml` huweka mandhari kwa nini
 
-Mandhari unayoiandika mwenyewe katika `~/.config/omarchy/themes` inaweza kuwa na chochote unachotaka — ni mashine yako na faili yako, na Omarchy hutumia yote.
+Faili kuu unayopaswa kurekebisha ni `colors.toml`. Inafafanua seti ya rangi inayotumika kutengeneza usanidi kwa ajili ya:
 
-Mandhari unayoisakinisha kutoka kwenye repo ya mtu mwingine kwa `omarchy theme install` huhifadhi kila kitu ambacho ni rangi, na hupoteza faili chache ambazo zingeendesha msimbo kwenye mashine yako: faili yoyote ya `.lua`, usanidi wa terminal (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`), na `vscode.json`. Faili ya `hyprland.lua` ya mandhari ni Lua ambayo compositor yako huendesha unapoingia, usanidi wa terminal hutaja programu ambayo terminal yako huanzisha, na `vscode.json` hutaja kiendelezi cha VSCode cha kusakinisha. Kusakinisha mandhari ya mtu kunapaswa kubadilisha jinsi desktop yako inavyoonekana, kamwe si kile inachoendesha.
+- Ganda zima la Omarchy (baa ya juu, menyu, arifa, OSD, na skrini ya kufunga) na Hyprland
+- Terminali (Foot/Alacritty/Ghostty/Kitty) na btop
+- Chrome na vivinjari vingine vya Chromium
+- Neovim, Helix, VSCode, na Obsidian
+- Programu za Qt, aikoni za programu, mbinu ya uingizaji, na kichaguzi cha kushiriki skrini
+- Mwangaza wa nyuma wa kibodi
+- Zana kadhaa za AI (Claude, Pi, Hermes, T3 Code, Herdr)
 
-Kila kitu kingine bado hufanya kazi haswa kama mtunzi wa mandhari alivyoiandika — `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, mandharinyuma na hakiki zote huhifadhiwa. Ni kile tu kilichoondolewa ndicho hutengenezwa upya kutoka kwenye `colors.toml` kwenye mashine yako.
+### Hali ya mwanga
 
-Omarchy hutofautisha hayo mawili kwa kuangalia kama mandhari ina repo yake yenyewe ya git ndani yake, ambayo ndiyo `omarchy theme install` huacha nyuma inapoclone. Kwa hiyo mandhari uliyoiandika hubaki yako, na ile uliyoitoa kwenye intaneti hubaki rangi tu.
+Ukitengeneza mandhari ya hali ya mwanga, weka `mode = "light"` juu ya `colors.toml` yako. Kisha itaoanishwa kiotomatiki na hali ya mwanga kwa programu zote. (Kuweka faili tupu linaloitwa `light.mode` kwenye mzizi wa mandhari yako pia inafanya kazi.)
 
-### Hali ya mwangaza
+### Skrini za kuwasha na kuingia
 
-Ikiwa unaunda mandhari ya hali ya mwangaza, weka `mode = "light"` juu ya `colors.toml` yako. Kisha itaoanishwa kiotomatiki na hali ya mwangaza kwa programu zote. (Njia ya zamani ya kuweka faili tupu inayoitwa `light.mode` katika mzizi wa mandhari yako bado hufanya kazi pia.)
-
-### Picha ya kufungua
-
-Mandhari zinazotolewa na picha za `unlock.png` na `preview-unlock.png` zitaorodheshwa chini ya _Appearance > Unlock_. `unlock.png` yako inapaswa ikiwezekana kuwa png yenye uwazi. Na unaweza kuunda picha ya hakiki kwa kutumia `omarchy plymouth preview`.
+Skrini inayouliza nenosiri la diski wakati wa kuwasha, na skrini ya kuingia, huchora nembo ya Omarchy katika rangi ya `accent` ya mandhari yako juu ya `background` yake, huku uga wa nenosiri ukiwa katika `foreground` yake na `red` kwa nenosiri lisilo sahihi. Hakuna cha ziada cha kutuma kwa ajili yao, na `unlock.png` au `preview-unlock.png` ya mandhari haitumiki. Kwenye Mac za Apple Silicon, skrini ya nenosiri la diski hubaki na mwonekano chaguo-msingi wa Omarchy vyovyote mandhari ilivyo.
 
 ### Kuweka mandhari kwa programu ambazo Omarchy haizishughulikii
 
-Ikiwa unatumia programu ambayo haipo katika orodha hiyo, unaweza kuifundisha Omarchy kuiwekea mandhari mwenyewe kwa kiolezo. Weka faili katika `~/.config/omarchy/themed/` iliyopewa jina la usanidi inayozalisha pamoja na kiendelezi cha `.tpl`, na uandike usanidi kwa `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` hadi `{{ color15 }}`, na paleti iliyobaki kama vishikilia nafasi. Kila unapobadilisha mandhari, faili hutengenezwa upya kwa rangi za mandhari hiyo.
+Ukitumia programu ambayo haipo kwenye orodha iliyo hapo juu, unaweza kuifundisha Omarchy kuiwekea mandhari mwenyewe kwa kutumia kiolezo. Weka faili katika `~/.config/omarchy/themed/` iliyopewa jina la usanidi inaoutengeneza pamoja na kiendelezi cha `.tpl`, na uandike usanidi ukitumia `{{ background }}`, `{{ foreground }}`, `{{ accent }}`, `{{ red }}`, `{{ color0 }}` kupitia `{{ color15 }}`, na paleti iliyobaki kama vishikilia nafasi. Kila unapobadilisha mandhari, faili hutengenezwa upya kwa rangi za mandhari hayo.
 
-Kuna `alacritty.toml.tpl.sample` iliyoelezewa kikamilifu katika folda hiyo ya kunakili kutoka kwayo — inaorodhesha kila kigezo unachoweza kutumia, pamoja na virekebishaji vya `_strip` na `_rgb` kwa programu zinazotaka rangi zao bila `#` au kama RGB ya desimali. Violezo vyako huchukua kipaumbele kuliko vya Omarchy yenyewe, kwa hiyo unaweza pia kutumia hii kubatilisha jinsi programu iliyojengwa ndani inavyowekewa mandhari.
+Kuna `alacritty.toml.tpl.sample` iliyoelezwa kikamilifu katika folda hiyo ya kunakili kutoka kwayo. Inaorodhesha kila kigezo unachoweza kutumia, pamoja na virekebishaji vya `_strip` na `_rgb` kwa programu zinazotaka rangi zao bila `#` au kama RGB ya desimali. Violezo vyako huchukua kipaumbele kuliko vya Omarchy yenyewe, kwa hivyo unaweza pia kutumia hii kubatilisha jinsi programu iliyojengewa ndani inavyowekewa mandhari.
 
 ### Kusambaza mandhari yako
 
-Ikiwa unataka kusambaza mandhari yako ili wengine waweze kuitumia, unahitaji kuiweka kwenye seva ya umma ya git, kama GitHub. Kisha watu wanaweza kuisakinisha kwa kutumia _Install > Style > Theme_ katika menyu ya Omarchy kwa kutumia URL hiyo. Inapendekezwa ufuate kanuni ya kutaja ya `omarchy-[themename]-theme`, kwa kuwa mandhari itaonyeshwa kwa usahihi kama `[themename]` tu katika menyu ya kuchagua mandhari baada ya kusakinishwa.
+Ili kushiriki mandhari yako, yaweke kwenye seva ya git ya umma, kama GitHub. Kisha watu wanaweza kuyasakinisha kwa kutumia _Appearance > Theme > Install_ katika menyu ya Omarchy (`Super + Space`) kwa URL hiyo.
 
-Hilo `[themename]` lililobaki huwa jina la saraka ya mandhari, kwa hiyo lazima liwe jina ambalo Omarchy inaweza kulishughulikia kwa usalama: lazima lianze na herufi, tarakimu, au mstari wa chini, na sehemu iliyobaki inaweza kuwa na herufi, tarakimu, `.`, `_`, `+`, na `-`. Herufi kubwa hubadilishwa kuwa ndogo kwa ajili yako, lakini kitu kingine chochote — nafasi, nukuu, herufi isiyo ya Kiingereza — hukataliwa wakati wa kusakinisha badala ya kubadilishwa kuwa jina la saraka. Kwa hiyo `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, na `omarchy-c++-theme` zote husakinishwa vizuri.
+Ipe hazina jina `omarchy-[themename]-theme`, na mandhari huonekana kwa usahihi kama `[themename]` tu katika menyu ya kuchagua mandhari baada ya kusakinishwa. Hiyo `[themename]` inakuwa jina la saraka ya mandhari, kwa hivyo kuna sheria kwa ajili yake:
 
-Kumbuka kwamba mara tu inapokuwa imesakinishwa kutoka kwenye repo, faili yoyote ya `.lua`, usanidi wa terminal au `vscode.json` inayokuja nayo huondolewa, kwa hiyo usiijenge mandhari kuzunguka hizo.
+- Lazima ianze na herufi, tarakimu, au alama ya mstari wa chini.
+- Sehemu iliyobaki inaweza kuwa na herufi, tarakimu, `.`, `_`, `+`, na `-`.
+- Herufi kubwa hubadilishwa kuwa herufi ndogo kwa ajili yako.
+- Kitu kingine chochote, kama nafasi, alama ya nukuu, au kibambo kisicho cha Kiingereza, hukataliwa wakati wa kusakinisha.
 
-Unaweza kuifanya mandhari yako iongezwe kwenye [ukurasa wa mandhari za ziada](https://omarchy.org/themes/) kwa kutuma pull request kwenye [repo ya omarchy-site](https://github.com/omacom-io/omarchy-site).
+Kwa hivyo `omarchy-tokyo-night-theme`, `omarchy-flexoki_light-theme`, na `omarchy-c++-theme` zote husakinishwa vizuri.
+
+Unaweza kufanya mandhari yako iongezwe kwenye [ukurasa wa mandhari za ziada](https://omarchy.org/themes/) kwa kutuma pull request kwenye [hazina ya omarchy-site](https://github.com/omacom-io/omarchy-site).
+
+### Mandhari iliyosakinishwa inaweza kuwa na nini
+
+Kusakinisha mandhari ya mtu mwingine kunapaswa kubadilisha jinsi eneo-kazi lako linavyoonekana, kamwe si kile linaloendesha. Kwa hivyo Omarchy hushughulikia aina hizo mbili za mandhari kwa njia tofauti:
+
+- **Mandhari unayoyaandika mwenyewe** katika `~/.config/omarchy/themes` yanaweza kuwa na chochote unachopenda. Ni mashine yako na faili yako, na Omarchy hutumia yote.
+- **Mandhari yaliyosakinishwa kutoka kwenye hazina ya mtu mwingine** kwa `omarchy theme install` hubaki na kila kitu ambacho ni rangi, na hupoteza faili chache ambazo zingeendesha msimbo kwenye mashine yako.
+
+Kinachoondolewa kutoka kwenye mandhari yaliyosakinishwa, na kwa nini:
+
+| Faili | Kwa nini inaondolewa |
+| --- | --- |
+| Faili yoyote ya `.lua` | `hyprland.lua` ya mandhari ni Lua ambayo kitungaji chako huendesha wakati wa kuingia |
+| Usanidi wa terminali (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Usanidi wa terminali hutaja programu ambayo terminali yako huanzisha |
+| `vscode.json` | Hutaja kiendelezi cha VSCode cha kusakinisha |
+
+Kila kitu kingine bado hufanya kazi hasa kama mwandishi wa mandhari alivyokiandika: `btop.theme`, `chromium.theme`, `helix.toml`, `shell.toml`, mandhari za nyuma na hakiki zote huhifadhiwa. Ni kile tu kilichoondolewa ndicho hutengenezwa upya kutoka kwenye `colors.toml` kwenye mashine yako. Kwa hivyo ukisambaza mandhari, usiyajenge kuzunguka faili hizo.
+
+Omarchy hutofautisha aina hizo mbili kwa kuangalia kama mandhari yana hazina yake ya git ndani yake, ambayo ndiyo `omarchy theme install` huacha nyuma inapokloni.

@@ -39,6 +39,9 @@ local written = nil
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
 
+-- Connector -> callback for the latest deferred removal.
+local pending_removals = {}
+
 local function load_blocks()
   local file = io.open(STATE_FILE, "r")
   if not file then
@@ -306,8 +309,17 @@ function M.workspace_id(monitor, slot)
   return (by_connector[monitor.name] or 0) * SLOTS + slot
 end
 
--- The workspace a monitor falls back to when what it shows isn't its own: the
--- lowest of its own already on it, or its first.
+local function first_free(block)
+  for id = block * SLOTS + 1, block * SLOTS + SLOTS do
+    if not hl.get_workspace(id) then
+      return id
+    end
+  end
+
+  return nil
+end
+
+-- The lowest workspace of its own already on this monitor.
 local function home(monitor, block)
   local best = nil
 
@@ -318,7 +330,7 @@ local function home(monitor, block)
     end
   end
 
-  return best or block * SLOTS + 1
+  return best
 end
 
 -- Show a workspace on a monitor, bringing it over from another or creating it
@@ -333,7 +345,7 @@ local function show(monitor, id)
   end
 
   if workspace then
-    monitor:set_workspace({ workspace = workspace.name })
+    monitor:set_workspace(workspace)
   else
     hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
     hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
@@ -342,13 +354,20 @@ end
 
 -- Moving a monitor's visible workspace away leaves Hyprland to fill the gap
 -- with any workspace it finds, or a fresh one with the lowest free number, so
--- put the monitor back on one of its own.
+-- put the monitor back on one of its own. That fresh number can be in the block
+-- of an unplugged monitor, such as the panel of a closed laptop. Only one with
+-- windows is a workspace that monitor left here.
 local function settle(monitor, monitors, by_connector)
   local block = by_connector[monitor.name]
   local active = monitor.active_workspace
 
-  if block and regular(active) and block_of_id(active.id) ~= block and owner(active.id, monitors, by_connector) then
-    show(monitor, home(monitor, block))
+  if block and regular(active) and block_of_id(active.id) ~= block
+    and (owner(active.id, monitors, by_connector) or (active.windows or 0) == 0) then
+    -- Its first slot may still be a guest on the full monitor it just moved to.
+    local id = home(monitor, block) or first_free(block)
+    if id then
+      show(monitor, id)
+    end
   end
 end
 
@@ -358,15 +377,17 @@ end
 -- over there.
 local function reclaim(monitor, id)
   local workspace = hl.get_workspace(id)
-  if not workspace or not workspace.monitor or workspace.monitor.name == monitor.name then
+  if not workspace or (workspace.monitor and workspace.monitor.name == monitor.name) then
     return
   end
 
   local away = workspace.monitor
   hl.dispatch(hl.dsp.workspace.move({ workspace = tostring(id), monitor = monitor.name }))
 
-  local monitors = connected()
-  settle(away, monitors, assign(monitors))
+  if away then
+    local monitors = connected()
+    settle(away, monitors, assign(monitors))
+  end
 end
 
 -- Renumber a workspace into a block, keeping its slot when that one is free and
@@ -403,13 +424,7 @@ local function append_slot(block)
     return highest + 1
   end
 
-  for id = block * SLOTS + 1, block * SLOTS + SLOTS do
-    if not hl.get_workspace(id) then
-      return id
-    end
-  end
-
-  return nil
+  return first_free(block)
 end
 
 local function target_monitor(name)
@@ -555,7 +570,7 @@ function M.reconcile(added, gone)
         and (active.windows or 0) > 0
 
       if not own and not guest then
-        show(monitor, home(monitor, block))
+        show(monitor, home(monitor, block) or block * SLOTS + 1)
         changed = true
       end
     end
@@ -666,8 +681,15 @@ function M.reconcile(added, gone)
   own_views()
 
   if changed then
-    if focused_window and hl.get_window("address:" .. focused_window.address) then
-      hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
+    local window = focused_window and hl.get_window("address:" .. focused_window.address)
+    local workspace = window and window.workspace
+
+    -- Closing the lid can leave no active monitor. Refocusing the window then
+    -- crashes Hyprland, so show its workspace directly on the surviving monitor.
+    if focused_monitor and window then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    elseif regular(workspace) and workspace.monitor then
+      workspace.monitor:set_workspace(workspace)
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
       hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
     end
@@ -695,7 +717,11 @@ hl.on("config.reloaded", function()
 end)
 
 hl.on("monitor.added", function(monitor)
-  M.reconcile(monitor and monitor.name)
+  local name = monitor and monitor.name
+  if name then
+    pending_removals[name] = nil
+  end
+  M.reconcile(name)
 end)
 
 -- Hyprland reports the removal from inside the monitor's teardown, where moving
@@ -703,9 +729,20 @@ end)
 -- reconcile once the teardown has returned.
 hl.on("monitor.removed", function(monitor)
   local name = monitor and monitor.name
-  hl.timer(function()
+  if not name then
+    return
+  end
+
+  local function reconcile_removal()
+    if pending_removals[name] ~= reconcile_removal then
+      return
+    end
+    pending_removals[name] = nil
     M.reconcile(nil, name)
-  end, { type = "oneshot", timeout = 1 })
+  end
+
+  pending_removals[name] = reconcile_removal
+  hl.timer(reconcile_removal, { type = "oneshot", timeout = 1 })
 end)
 
 o.workspaces = M

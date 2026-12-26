@@ -2,7 +2,6 @@
 
 # omarchy:summary=Install T3 Code and point it at the Omarchy palette
 # omarchy:args=[stable|nightly] [--no-launch]
-# omarchy:requires-sudo=true
 
 set -e
 
@@ -89,7 +88,7 @@ omarchy-pkg-drop t3code-bin t3code-nightly-bin
 # running, so it leaves opening the new one to the user.
 if ((launch)); then
   echo "Opening T3 Code..."
-  setsid uwsm-app -- gtk-launch t3code >/dev/null 2>&1 &
+  setsid omarchy-launch-app -- gtk-launch t3code >/dev/null 2>&1 &
 fi
 
 echo ""
