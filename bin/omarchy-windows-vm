@@ -246,7 +246,7 @@ boundary_owner() {
   if ((EUID == 0)) || [[ $RUNTIME_DIR == /var/lib/omarchy/windows ]]; then
     printf '0'
   else
-    printf '%s' "$CALLER_UID"
+    printf '%s' "$EUID"
   fi
 }
 
@@ -1035,13 +1035,19 @@ migration_mount_uid() {
 # definition may predate protected anchors or have no container at present.
 __priv_preflight() {
   local identity="$1" owner="" live_owner pair storage shared
-  resolve_caller || return 1
   if [[ -e $RUNTIME_DIR || -L $RUNTIME_DIR ]]; then
     assert_boundary_dir "$RUNTIME_DIR" "$(boundary_owner)" || return 1
   fi
   if [[ -e $SECURITY_MIGRATION_STATE || -L $SECURITY_MIGRATION_STATE ]]; then
     read_security_migration_state >/dev/null || return 1
   fi
+  # Only VM mounts need a trusted home. The user-side legacy hint can
+  # request the stricter check, never exempt an existing VM from it.
+  if [[ $identity == "-" && ${2:-} != "legacy" && ! -e $COMPOSE_FILE && ! -L $COMPOSE_FILE ]]; then
+    echo unconfigured
+    return 0
+  fi
+  resolve_caller || return 1
   if [[ -e $COMPOSE_FILE || -L $COMPOSE_FILE ]]; then
     assert_compose_trusted || return 1
     [[ $(mount_source_count /storage) == 1 && $(mount_source_count /shared) == 1 ]] || return 1
@@ -1507,9 +1513,10 @@ sync_legacy_compose_parent() {
 }
 
 preflight_windows_migration() {
-  local result
+  local result legacy=""
   sync_legacy_compose_parent || return 1
-  result=$(priv preflight "$1") || {
+  if [[ -f $LEGACY_COMPOSE_FILE ]]; then legacy=legacy; fi
+  result=$(priv preflight "$1" "$legacy") || {
     echo "omarchy-windows-vm: could not authenticate or verify the existing VM's ownership" >&2
     return 1
   }
