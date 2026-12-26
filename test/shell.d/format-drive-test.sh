@@ -48,7 +48,7 @@ if [[ $* != *MOUNTPOINTS* ]]; then
   printf '/dev/sda\n'
   exit 0
 fi
-[[ -z ${LSBLK_FAIL:-} ]] || exit 32
+[[ ${LSBLK_FAIL:-} != $2 ]] || exit 32
 [[ -e $MOUNT_STATE ]] || exit 0
 if [[ $* == *NAME* ]]; then
   printf '/dev/sdz \n/dev/sdz1 /run/media/me/My\\x20Stick\n'
@@ -193,10 +193,14 @@ SH
         fail "$command writes nothing when the drive remains in use ($result)" "$(cat "$SUDO_LOG")"
     done
 
-    : >"$SUDO_LOG"
-    LSBLK_FAIL=1 "$command" "${args[@]}"
-    (( rc != 0 )) && [[ ! -s $SUDO_LOG ]] ||
-      fail "$command writes nothing when lsblk fails" "$(cat "$SUDO_LOG")"
+    # With no mounts left, the other query cannot hide a missed error.
+    rm "$MOUNT_STATE"
+    for columns in NAME,MOUNTPOINTS MOUNTPOINTS; do
+      : >"$SUDO_LOG"
+      LSBLK_FAIL=$columns "$command" "${args[@]}"
+      (( rc != 0 )) && [[ ! -s $SUDO_LOG ]] ||
+        fail "$command writes nothing when lsblk fails for $columns" "$(cat "$SUDO_LOG")"
+    done
   done
   pass "format-drive and iso2sd unmount a drive before writing to it, or leave it alone"
 
