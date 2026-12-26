@@ -39,6 +39,8 @@ mkdir -p "$data_home/applications"
 cp "$ROOT/default/applications/Google Services.desktop" "$offer"
 touch "$data_home/applications/Google Services.desktop"
 XDG_DATA_HOME="$data_home" install_google || fail "the bundle installs in a custom data directory"
+grep -qx 'Keywords=Google;' "$data_home/applications/Gmail.desktop" || fail "searching for Google finds Gmail in a custom data directory"
+pass "searching for Google finds Gmail in a custom data directory"
 [[ ! -e $offer && -f "$data_home/applications/Google Services.desktop" ]] ||
   fail "installing Google replaces only the launcher that provisioning added"
 pass "installing Google replaces only the launcher that provisioning added"
