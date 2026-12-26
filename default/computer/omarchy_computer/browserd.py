@@ -58,8 +58,9 @@ def adopt(program: str) -> None:
   first = next((name for name in ("chromium", "google-chrome-stable", "brave") if shutil.which(name)), None)
   if program == first and profile().is_dir() and not profile(program).exists():
     part = profile(program).with_name(f"{profile(program).name}.part")
-    if not subprocess.run(["cp", "-aT", "--reflink=auto", profile(), part]).returncode:
-      part.rename(profile(program))
+    if subprocess.run(["cp", "-aT", "--reflink=auto", profile(), part]).returncode:
+      raise ComputerError(f"The sign-ins of the agent's browser could not be copied to {part}: is the disk full?")
+    part.rename(profile(program))
 
 
 def binary() -> str:

@@ -1277,8 +1277,7 @@ for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
     asked = approve.call_args.kwargs["purchase"]
     assert asked["card"] == "4242" and asked["hosts"] == hosts and "424242" not in json.dumps(asked), asked
     if yes:
-      deadline = time.monotonic() + 3
-      while not paid and time.monotonic() < deadline: time.sleep(0.05)
+      assert until(lambda: paid)
       assert [v.replace(" ", "").replace("/", "") for v in paid[0]] == ["4242424242424242", "0439", "737"], paid
       told += json.dumps([run("read"), run("controls", "--all")])
       assert "4242 4242" not in told and "42424242" not in told and "737" not in told, told
@@ -1297,9 +1296,8 @@ for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than
 run("open", f"http://{at}/own")
 assert until(lambda: typed() == 3), typed()
 beside = browser.Tab(browser.Connection(start=False))
-beside.js("""document.body.insertAdjacentHTML('afterbegin', '<form><input aria-label="Gift card number"><input aria-label="Security code"></form><input aria-label="Birth month">')""")
+beside.js("""document.body.insertAdjacentHTML('afterbegin', '<form><input aria-label="Gift card number"><input aria-label="Security code"></form><input aria-label="Birth month"><input aria-label="Delivery month">')""")
 assert typed() == 3, typed()
-beside.conn.sock.close()
 # What the card fills in beside its number is no change to the order.
 paid.clear()
 run("open", f"http://{at}/whole")
@@ -1307,6 +1305,8 @@ assert until(lambda: typed() == 5), typed()
 with patch.object(card, "saved", return_value=CARD), answer():
   run(*pay)
 assert until(lambda: paid) and paid[0][1:] == ["Ida Holm", "737"], paid
+assert beside.js("[...document.querySelectorAll('select')].map(s => s.value)") == ["04", "2039"]
+beside.conn.sock.close()
 # A card the page does not take is not left in it, and one that is shown again in a plain field is drawn as dots.
 run("open", f"http://{at}/picky")
 assert until(lambda: typed() == 3), typed()
@@ -1367,8 +1367,7 @@ for kind, amount_ in (("link", "--amount 4838 --currency usd"), ("shop", '"appro
       except ComputerError as error:
         assert not yes and "did not confirm" in str(error), (kind, error)
     asked = (tools / "asked").read_text()
-    deadline = time.monotonic() + 3
-    while yes and not paid and time.monotonic() < deadline: time.sleep(0.05)
+    assert not yes or until(lambda: paid)
     assert amount_ in asked and asked.count(" create") == 1 and bool(paid) == yes and ("cancel" in asked) == (not yes), (kind, yes, asked, paid)
     assert "42424242" not in told and "737" not in told, told
 assert card._valid("4242424242424242") and not card._valid("4242424242424241")
@@ -1824,6 +1823,9 @@ try:
   raise AssertionError("a form that was not sent is no step done")
 except ComputerError as error:
   assert 'not sent: "Plate" says' in str(error) and "No spaces" in str(error), error
+# A button that only opens one, with the pointer put in a field that must be filled in, has sent nothing.
+pilot, _ = told("""<form><button type=button onclick="f.hidden = false; n.focus()">Edit</button><div id=f hidden><input id=n aria-label=Street required></div></form>""")
+assert "not sent" not in pilot._do(pilot._parse('press "Edit"'))[0]
 # What a page asks for by a box of the browser's is written there.
 pilot, _ = told("<button onclick=\"document.title = prompt('Name?')\">New</button>")
 pilot._do(pilot._parse('press "New"'))

@@ -788,8 +788,7 @@ class WebPilot(Pilot):
     if left:
       lines.append("gone: " + ", ".join(_q(e["name"]) for e in left[:12]))
     lines += [f"now says: {_q(text)}" for text in self._news()[:15]]
-    refused = (acted.get("role") in ("button", "push button") or key[2:3] == ("enter",)) and changes.get("refused")
-    if refused:
+    if refused := changes.get("refused"):
       lines.insert(0, f'not sent: {_q(refused["name"])} says {_q(refused["why"])}')
     self.tried[key] = not lines
     self.unread = self.unread or bool(lines)

@@ -4,6 +4,7 @@
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
   if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
+  const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
     "a[href]", "button", "input:not([type=hidden])", "select", "textarea", "summary", "[contenteditable='']",
@@ -1189,16 +1190,16 @@
       if (fills.includes("new-password")) return true
       if (fills.some(f => /^(one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || /\bforg[eo]t/i.test(about.innerText)) return false
       const says = b => b.innerText || b.value || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
-      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], joining = buttons.some(b => joins(says(b)))
-      // A way over to signing in, beside the button that sends the form, makes it no sign-in.
-      const sends = buttons.filter(b => b.type === "submit"), enters = (sends.length ? sends : buttons).some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
-      const heads = [document.title, ...[...document.querySelectorAll("h1, h2, h3, legend")].filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
+      // What the form's own button says, and not a way over from signing up to signing in, or back, beside it.
+      const all = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], sending = all.filter(b => b.type === "submit"), buttons = sending.length ? sending : all
+      const joining = buttons.some(b => joins(says(b))), enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
+      const docs = [document, el.ownerDocument], heads = [...docs.map(d => d.title), ...docs.flatMap(d => [...d.querySelectorAll("h1, h2, h3, legend")]).filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
       if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joining && !enters
       // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
       return (!enters || joining) && (several ||
         /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
-          .test([...heads, location.pathname, ...buttons.map(says), name(el), el.placeholder, el.parentElement.innerText].join("\n")))
+          .test([...heads, ...docs.map(d => d.location.pathname), ...buttons.map(says), name(el), el.placeholder, el.parentElement.innerText].join("\n")))
     },
     longest: n => element(n)?.maxLength ?? -1,
     // Where a code sent to the person goes: one field, or one for each of its letters.
@@ -1253,9 +1254,13 @@
     },
 
     // The field that kept a form from being sent, and why, which the browser tells only in a bubble of its own.
+    forms: () => {
+      state.invalid = null
+      for (const doc of [document, ...[...document.querySelectorAll("iframe, frame")].map(inside)]) doc?.addEventListener("invalid", invalid, true)
+    },
     refused: () => {
       const el = active()
-      if (!el?.form || el.form.noValidate || el.validity?.valid !== false || secret(el)) return null
+      if (!el?.form || el.form !== state.invalid || el.validity?.valid !== false || secret(el)) return null
       return { name: name(el), why: clean([el.validationMessage, el.validity.patternMismatch && el.title].filter(Boolean).join(" ")) }
     },
 
