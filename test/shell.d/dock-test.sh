@@ -156,6 +156,12 @@ assertEqual(dock.iconPixels('small'), 28, 'small dock icon preset maps to 28px')
 assertEqual(dock.iconPixels('unknown'), 36, 'unknown dock icon preset maps to 36px')
 assert(dock.rectsOverlap({ x: 100, y: 900, w: 400, h: 60 }, { x: 200, y: 500, w: 300, h: 450 }), 'dock detects overlapping window rects')
 assert(!dock.rectsOverlap({ x: 100, y: 900, w: 400, h: 60 }, { x: 200, y: 100, w: 300, h: 800 }), 'dock ignores touching non-overlapping window rects')
+assertEqual(JSON.stringify(dock.externalReserved([0, 26, 0, 51], 'bottom', 51)), '[0,26,0,0]', 'dock subtracts own bottom exclusiveZone while keeping bar reserved space')
+assertEqual(JSON.stringify(dock.externalReserved([51, 26, 0, 0], 'left', 51)), '[0,26,0,0]', 'dock subtracts own left exclusiveZone')
+assertEqual(JSON.stringify(dock.externalReserved([0, 77, 0, 0], 'top', 51)), '[0,26,0,0]', 'dock subtracts own top exclusiveZone')
+assertEqual(JSON.stringify(dock.externalReserved([0, 26, 51, 0], 'right', 51)), '[0,26,0,0]', 'dock subtracts own right exclusiveZone')
+assertEqual(JSON.stringify(dock.externalReserved([0, 26, 0, 51], 'bottom', 0)), '[0,26,0,51]', 'dock keeps reserved edges unchanged with zero exclusiveZone')
+assertEqual(JSON.stringify(dock.externalReserved([0, 26, 0, 20], 'bottom', 51)), '[0,26,0,0]', 'dock clamps subtracted reserved edge at zero')
 const foot = [
   { workspaceId: 2, minimized: false, activated: false },
   { workspaceId: -99, minimized: true, activated: false },

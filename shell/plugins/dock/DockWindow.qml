@@ -244,6 +244,7 @@ PanelWindow {
     if (!window.dock) return
     window.dock.moveScreen = window.screen
     window.dock.moveSlotSize = window.fullSlotSize
+    window.dock.moveExclusiveZone = window.exclusiveZone
     window.dock.moveEdge = DockModel.nearestEdge(point.x, point.y, window.screen.width, window.screen.height, window.barEdge)
   }
 
@@ -252,6 +253,7 @@ PanelWindow {
     if (!window.dock) return
     window.dock.moveEdge = ""
     window.dock.moveScreen = null
+    window.dock.moveExclusiveZone = 0
   }
   // The bar's edge, which the dock keeps off. A hidden bar holds none.
   readonly property bool inBar: !!dock && dock.inBar && barEdge !== ""
@@ -262,7 +264,8 @@ PanelWindow {
   // other surfaces such as the bar reserve. Hyprland lists that space as
   // left, top, right, bottom.
   function origin() {
-    var reserved = !inBar && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    var raw = !inBar && monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
+    var reserved = DockModel.externalReserved(raw, window.position, window.exclusiveZone)
     var left = reserved[0] || 0, top = reserved[1] || 0, right = reserved[2] || 0, bottom = reserved[3] || 0
     var x = window.position === "right" ? screen.width - right - window.width : left
     var y = window.position === "bottom" ? screen.height - bottom - window.height : top

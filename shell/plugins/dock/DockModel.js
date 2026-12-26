@@ -60,6 +60,21 @@ function isVertical(position) {
   return normalized === "left" || normalized === "right"
 }
 
+// Subtracts the dock's own exclusiveZone from the monitor's reserved edges
+// ([left, top, right, bottom]) so origin() and drag preview math see only
+// space reserved by other layer-shell surfaces such as the bar.
+function externalReserved(reserved, position, exclusiveZone) {
+  var r = Array.isArray(reserved) ? reserved : [0, 0, 0, 0]
+  var out = [r[0] || 0, r[1] || 0, r[2] || 0, r[3] || 0]
+  var own = Number(exclusiveZone) > 0 ? Number(exclusiveZone) : 0
+  if (own > 0) {
+    var edge = normalizePosition(position)
+    var idx = edge === "left" ? 0 : edge === "top" ? 1 : edge === "right" ? 2 : 3
+    out[idx] = Math.max(0, out[idx] - own)
+  }
+  return out
+}
+
 // An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
 // the suffix only comes off when that names an installed app. The pin of an app
 // that is not installed stays as it was saved.
@@ -321,6 +336,7 @@ if (typeof module !== "undefined") {
     iconPixels: iconPixels,
     rectsOverlap: rectsOverlap,
     isVertical: isVertical,
+    externalReserved: externalReserved,
     nearestEdge: nearestEdge,
     normalizeId: normalizeId,
     pinnedIds: pinnedIds,

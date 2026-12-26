@@ -39,6 +39,7 @@ Item {
   property var moveScreen: null
   property string moveEdge: ""
   property int moveSlotSize: 0
+  property real moveExclusiveZone: 0
 
   // The dock's order for the session, as desktop ids, set when the user moves
   // an app: a drag moves it, and keeping it in the dock puts it at the end. An
