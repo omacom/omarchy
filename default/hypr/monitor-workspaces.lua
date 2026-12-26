@@ -681,8 +681,15 @@ function M.reconcile(added, gone)
   own_views()
 
   if changed then
-    if focused_window and hl.get_window("address:" .. focused_window.address) then
-      hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
+    local window = focused_window and hl.get_window("address:" .. focused_window.address)
+    local workspace = window and window.workspace
+
+    -- Closing the lid can leave no active monitor. Refocusing the window then
+    -- crashes Hyprland, so show its workspace directly on the surviving monitor.
+    if focused_monitor and window then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    elseif regular(workspace) and workspace.monitor then
+      workspace.monitor:set_workspace(workspace)
     elseif focused_name and focused_name ~= gone and hl.get_monitor(focused_name) then
       hl.dispatch(hl.dsp.focus({ monitor = focused_name }))
     end
