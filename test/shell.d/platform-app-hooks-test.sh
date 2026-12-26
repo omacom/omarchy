@@ -42,7 +42,7 @@ cp "$ROOT/config/chromium-flags.conf" "$omarchy_path/config/"
 for command in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-add-curated omarchy-apply-app-setup omarchy-pkg-drop omarchy-install-gaming-gpu-lib32; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\n' "$command" "$tmp/calls" >"$stub_bin/$command"
 done
-for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
+for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser omarchy-refresh-limine omarchy-nvim-refresh setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
@@ -59,7 +59,7 @@ run() {
   local platform=$1
   shift
   rm -f "$tmp/calls" "$tmp/flags-at-hook"
-  rm -rf "$tmp/home"
+  rm -rf "${tmp:?}/home"
   mkdir -p "$tmp/home"
   HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" \
     OMARCHY_PROC_ROOT="$tmp/$platform/proc" OMARCHY_SYS_ROOT="$tmp/$platform/sys" OMARCHY_LIFECYCLE_ROOT="$lifecycle" \
@@ -86,6 +86,27 @@ for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
     fail "apple: the $browser hook runs after its package step" "$(cat "$tmp/calls")"
 done
 pass "apple: every browser install runs post-install <browser> after its package and flags"
+
+# Exercise the real reset against a private skeleton and home.
+mkdir -p "$tmp/skel/.config"
+cp "$ROOT/config/chromium-flags.conf" "$tmp/skel/.config/"
+sed "s|/etc/skel|$tmp/skel|g" "$ROOT/bin/omarchy-reinstall-configs" >"$tmp/reinstall"
+ln -s "$ROOT/install" "$omarchy_path/install"
+check_chromium_reset() {
+  local command=${1##*/}
+  run apple "$@" || fail "apple: $command succeeds" "$(cat "$tmp/output")"
+  [[ $(<"$tmp/flags-at-hook") == "chromium-flags.conf" && $(<"$tmp/calls") == "post-install chromium" ]] ||
+    fail "apple: $command runs the Chromium hook once after replacing flags"
+  touch "$tmp/fail"
+  if run apple "$@"; then
+    fail "apple: $command reports a failed hook"
+  fi
+  rm "$tmp/fail"
+}
+check_chromium_reset "$ROOT/bin/omarchy-refresh-chromium"
+check_chromium_reset "$tmp/reinstall"
+check_chromium_reset "$ROOT/bin/omarchy-install-browser-extensions" chromium
+pass "replacing Chromium flags reapplies platform settings and reports failures"
 
 # Both write a fresh flags file, which starts without the Snapdragon settings.
 for browser in chromium chrome; do
