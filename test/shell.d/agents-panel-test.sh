@@ -77,9 +77,12 @@ const named = usageCalendar.aggregateSnapshots([{deviceId: 'test', providers: {
 }}]).providers
 assertEqual(named.constructor.modelUsage.toString.inputTokens, 3, 'provider and model ids are data, not object properties')
 
-for (const id of ['opencode-other', 'pi-other', 'local']) {
+// Local transcripts belong to one device. Use a distinct provider for
+// account usage replicated by two devices, including its exported scope.
+for (const id of ['opencode-other', 'pi-other', 'local', 'shared']) {
   const recorded = {
     id, ready: true, todayTotalTokens: 114, todayPrompts: 2, todaySessions: 1,
+    scope: id === 'shared' ? 'account' : 'device',
     updatedAt: new Date(2026, 0, 8, 0, 1).toISOString(),
     todayTokensByModel: { fixture: 114 }, totalPrompts: 2, totalSessions: 1, activeDays: 1,
     recentDays: Array.from({ length: 7 }, (_, i) => ({date: '2026-01-0' + (i + 1), messageCount: i === 6 ? 114 : 0})),
@@ -121,11 +124,11 @@ for (const id of ['opencode-other', 'pi-other', 'local']) {
   wallTime = new Date(2026, 0, 7, 23, 59)
   assertDeepEqual(readCounters([sentAfterMidnight]), [114, 2, 1, { fixture: 114 }, 114, 114],
     id + ' keeps current counters in an earlier time zone')
-  assertDeepEqual(readCounters([sentAfterMidnight, snapshot]), [228, 4, 2, { fixture: 228 }, 228, 228],
-    id + ' mixed device snapshots contribute exactly once')
-  const account = data => ({deviceId: data.deviceId, providers: { [id]: { ...data.providers[id], scope: 'account' } }})
-  assertDeepEqual(readCounters([account(sentAfterMidnight), account(snapshot)]), [114, 2, 1, { fixture: 114 }, 114, 114],
-    id + ' replicated account snapshots never add a second copy')
+  const combined = readCounters([sentAfterMidnight, snapshot])
+  if (recorded.scope === 'account')
+    assertDeepEqual(combined, [114, 2, 1, { fixture: 114 }, 114, 114], 'replicated account snapshots never add a second copy')
+  else
+    assertDeepEqual(combined, [228, 4, 2, { fixture: 228 }, 228, 228], id + ' mixed device snapshots contribute exactly once')
   // After the next successful collection, the older day only has tokens.
   // Don't borrow the newer day's prompt, session or model breakdown.
   wallTime = new Date(2026, 0, 8, 0, 1)
