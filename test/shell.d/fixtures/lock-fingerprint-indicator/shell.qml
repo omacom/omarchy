@@ -41,10 +41,14 @@ ShellRoot {
   }
 
   Timer {
+    // The initial compositor query can otherwise overwrite the motion mode
+    // halfway through the pulse and rejection checks on software renderers.
+    property bool started: false
     interval: 1
-    running: true
+    running: !started && !Style.hyprctlProc.running
     repeat: false
     onTriggered: {
+      started = true
       try {
         var component = Qt.createComponent("file://" + root.rootPath + "/shell/plugins/lock/LockView.qml", Component.PreferSynchronous)
         if (component.status !== Component.Ready) {
@@ -81,7 +85,11 @@ ShellRoot {
           root.assertTrue(!indicator.visible, "fingerprint indicator is hidden when no sensor is configured")
 
           view.fingerprintConfigured = true
-          root.assertTrue(indicator.visible, "fingerprint indicator is shown when a sensor is configured")
+          root.assertTrue(!indicator.visible, "enrollment alone does not invite a touch before the lock owns the reader")
+          var reservedBeforeClaim = view.fingerprintReserve
+          view.fingerprintReady = true
+          root.assertTrue(indicator.visible, "fingerprint indicator is shown once lock PAM reaches the reader")
+          root.assertTrue(view.fingerprintReserve === reservedBeforeClaim, "claim readiness does not shift the password field")
 
           // The field reserves space for the icon so a long password can never
           // slide underneath it. The reserve must exceed the icon's own width
@@ -209,10 +217,14 @@ ShellRoot {
       view.fingerprintScanning = false
       view.fingerprintRejected = true
       view.fingerprintRejectCount += 1
+      view.fingerprintReady = false
+      root.assertTrue(indicator.visible, "a rejection remains visible after the reader releases its claim")
       if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, Commons.Color.lock.textError), "the icon turns red for a rejected finger")
       root.assertTrue(!dip.running, "the dip stays off with animations off")
       root.assertTrue(placeholder.text === prompt, "a rejection leaves the field's prompt alone")
       view.fingerprintRejected = false
+      root.assertTrue(!indicator.visible, "the lock waits for the next claim before inviting another touch")
+      view.fingerprintReady = true
       if (coloredPalette) root.assertTrue(Qt.colorEqual(indicator.color, restingColor), "the icon rests again once the rejection passes")
       view.fingerprintScanning = true
     }

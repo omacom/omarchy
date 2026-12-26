@@ -28,6 +28,8 @@ omarchy plugin disable omarchy.weather
 
 The bar itself is a plugin with no off state. There's always exactly one bar, so you replace it by enabling another one. Where widgets sit on the bar is covered in [the top bar](09-the-top-bar.md).
 
+Omarchy's desktop authorization prompts (Polkit) need the lock screen to confirm that you're unlocked. If you disable `omarchy.lock` without a working replacement, the desktop rejects requests without showing a prompt, even while you're using the desktop. Run `omarchy plugin enable omarchy.lock` and retry the action. This doesn't change how `sudo` works in a terminal.
+
 ## Adding a plugin someone else made
 
 Start at [plugins.omarchy.org](https://plugins.omarchy.org), the marketplace for Omarchy shell plugins. A third-party plugin is just a git repo with a `manifest.json` at its root, so you add one with its URL, from _Setup > Plugins > Add_ or the terminal:
