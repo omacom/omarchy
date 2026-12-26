@@ -215,6 +215,15 @@ try {
   await until(async () => (await state()).some(t => t.name === 'made'));
   assert.equal((await request('POST', '/api/theme/color', { theme: 'made', key: 'accent', value: '#abcdef' })).status, 400);
   assert.equal((await request('POST', '/api/vibe/stop', { theme: 'made' })).json().stopped, true);
+
+  // Reinstall under the same name without giving the watcher a missing theme to see.
+  assert.equal((await change('color', { key: 'accent', value: '#123456' })).status, 200);
+  fs.renameSync(theme, path.join(process.env.HOME, 'previous'));
+  fs.mkdirSync(theme);
+  fs.writeFileSync(path.join(theme, 'colors.toml'), 'accent = "#654321"');
+  assert.equal((await undone()).status, 404);
+  assert.equal(colors(), 'accent = "#654321"');
+  assert.equal((await state()).find(t => t.name === 'tea-house').undoDepth, 0);
 } finally {
   server.kill('SIGTERM');
 }

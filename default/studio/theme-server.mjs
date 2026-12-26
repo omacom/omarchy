@@ -29,7 +29,7 @@ const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
-const undoStacks = new Map();     // slug -> [snapshot dir]
+const undoStacks = new Map();     // slug -> directory identity and snapshots
 
 const colorsFile = slug => path.join(THEMES_DIR, slug, 'colors.toml');
 
@@ -109,7 +109,7 @@ function listThemes() {
         wallpapers,
         candidates: listImages(wallpaperDir(slug, false)).filter(i => !picked.has(baseName(i.name))),
         applied: isApplied(slug, wallpapers),
-        undoDepth: undoStacks.get(slug)?.length || 0,
+        undoDepth: undoStack(slug).length,
       };
     });
 }
@@ -125,19 +125,30 @@ function copyInto(from, to) {
   }
 }
 
+// A reinstall can replace the directory between two scans without the name
+// ever disappearing. Check again on undo, even before the next list event.
+function undoStack(slug) {
+  const stat = fs.lstatSync(path.join(THEMES_DIR, slug), { bigint: true, throwIfNoEntry: false });
+  if (!stat?.isDirectory()) return [];
+  const { dev, ino, birthtimeNs } = stat;
+  const id = `${dev}:${ino}:${birthtimeNs}`;
+  if (undoStacks.get(slug)?.id !== id) undoStacks.set(slug, { id, stack: [] });
+  return undoStacks.get(slug).stack;
+}
+
 function snapshot(slug) {
-  const stack = undoStacks.get(slug) || [];
+  const stack = undoStack(slug);
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
   fs.mkdirSync(dir, { recursive: true });
   copyInto(path.join(THEMES_DIR, slug), dir);
   stack.push(dir);
   if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
-  undoStacks.set(slug, stack);
 }
 
 function undo(slug) {
   const theme = isContainedDir(THEMES_DIR, slug);
-  const dir = theme && undoStacks.get(slug)?.at(-1);
+  const stack = theme && undoStack(slug);
+  const dir = stack?.at(-1);
   if (!dir) return false;
   // Copied beside the theme's files first, so a copy that fails costs nothing.
   const restored = fs.mkdtempSync(path.join(theme, '.undo-'));
@@ -148,7 +159,7 @@ function undo(slug) {
   } finally {
     fs.rmSync(restored, { recursive: true, force: true });
   }
-  undoStacks.get(slug).pop();
+  stack.pop();
   fs.rmSync(dir, { recursive: true, force: true });
   return true;
 }
