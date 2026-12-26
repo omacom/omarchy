@@ -250,7 +250,8 @@ stop_sync() {
 # This runs in a subshell, so the lock is gone before a file manager could inherit it.
 cmd_reconcile() (
   local unit_src="$OMARCHY_PATH/default/systemd/user/$SYNC_SERVICE"
-  local unit_dst="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$SYNC_SERVICE"
+  # SSH, the desktop and the user manager can each have a different XDG_CONFIG_HOME.
+  local unit_dst="$HOME/.config/systemd/user/$SYNC_SERVICE"
   local applied="$SYNC_HOME/applied.sha256" config checksum tmp
 
   circle_ensure_config
@@ -301,7 +302,7 @@ cmd_reconcile() (
   mv "$tmp" "$SYNC_HOME/config.xml"
   install -Dm644 "$unit_src" "$unit_dst"
   systemctl --user daemon-reload >/dev/null 2>&1 || true
-  systemctl --user enable --quiet "$SYNC_SERVICE" 2>/dev/null
+  systemctl --user enable --quiet "$unit_dst" 2>/dev/null
   systemctl --user restart "$SYNC_SERVICE" >/dev/null 2>&1
   printf '%s\n' "$checksum" >"$applied"
   circle_notify_shell

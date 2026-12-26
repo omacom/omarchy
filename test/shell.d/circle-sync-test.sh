@@ -206,7 +206,9 @@ for attempt in {1..50}; do
 done
 grep -Fxq "xdg-open $HOME/Circle" "$test_dir/asked.log" || fail "~/Circle opens after setup, even if that failed"
 : >"$test_dir/sudo.log"
-run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
+XDG_CONFIG_HOME="$test_dir/other" run_circle sync setup >/dev/null || fail "setup accepts an existing Syncthing provider"
+unit="$HOME/.config/systemd/user/omarchy-circle-sync.service"
+cmp -s "$ROOT/default/systemd/user/omarchy-circle-sync.service" "$unit" || fail "setup installs the same user unit from SSH and the desktop"
 [[ $(grep -c "^ufw allow .*port 22737.*'omarchy-circle-sync'" "$test_dir/ufw-rules") == "5" ]] && grep -qxF "$not_ours" "$test_dir/ufw-rules" ||
   fail "setup opens the port for the tailnet and private networks, and leaves other rules alone" "$(<"$test_dir/ufw-rules")"
 echo "$not_ours" >"$test_dir/ufw-rules"
@@ -221,7 +223,7 @@ run_circle sync setup >/dev/null
 pass "the first machine sets Sync up"
 
 [[ -e $test_dir/running ]] || fail "adding a machine starts Sync by itself"
-grep -q "enable --quiet omarchy-circle-sync.service" "$test_dir/systemctl.log" || fail "Sync starts again after a reboot"
+grep -Fxq -- "--user enable --quiet $unit" "$test_dir/systemctl.log" || fail "Sync starts again after a reboot"
 [[ -d $HOME/Circle/.stfolder ]] || fail "~/Circle is made"
 roster=$(jq -nc '{version: 2, members: [], removed: {}}' | run_circle refresh --merge)
 jq -e --arg id "$self_st_id" 'any(.members[]; .shared.sync == $id)' <<<"$roster" >/dev/null ||
