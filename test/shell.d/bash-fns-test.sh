@@ -62,7 +62,10 @@ pass "ga and gd create and cleanly remove worktrees for branches containing /"
   cd "$work/repo"
   git branch "feat-sub"
   ga "feat/sub" >/dev/null 2>&1
-  git switch --detach -q
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git switch --detach -q || exit 1
   gd >/dev/null 2>&1
   [[ $PWD == "$work/repo" ]] || exit 1
   [[ ! -d "$work/repo--feat-sub" ]] || exit 1
@@ -70,6 +73,89 @@ pass "ga and gd create and cleanly remove worktrees for branches containing /"
   git show-ref --verify --quiet refs/heads/feat/sub
 ) || fail "gd on detached HEAD removes worktree without deleting an unrelated branch"
 pass "gd on detached HEAD removes worktree without deleting an unrelated branch"
+
+for branch in unrelated release-toto; do
+  (
+    cd "$work/repo"
+    topic=topic
+    [[ $branch == "release-toto" ]] && topic=release/toto
+    ga "$topic" >/dev/null 2>&1 || exit 1
+    before=$PWD
+    git switch -q -c "$branch" || exit 1
+    git commit -q --allow-empty -m "only here" || exit 1
+    touch draft
+    if gd >/dev/null 2>&1; then
+      exit 1
+    fi
+    [[ $PWD == "$before" && -f draft ]] || exit 1
+    git show-ref --verify --quiet "refs/heads/$branch" || exit 1
+    git show-ref --verify --quiet "refs/heads/$topic"
+  ) || fail "gd leaves the worktree and both branches intact after switching to $branch"
+  pass "gd leaves the worktree and both branches intact after switching to $branch"
+done
+
+(
+  cd "$work/repo"
+  ga plain >/dev/null 2>&1 || exit 1
+  ga nested >/dev/null 2>&1 || exit 1
+  git switch -q -c plain--nested || exit 1
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git switch -q nested || exit 1
+  git branch -d plain--nested >/dev/null || exit 1
+  gd >/dev/null 2>&1 || exit 1
+  [[ $PWD == "$work/repo" && ! -e $work/repo--plain--nested ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/nested || exit 1
+  cd "$work/repo--plain" || exit 1
+  gd >/dev/null 2>&1 || exit 1
+  [[ $PWD == "$work/repo" && ! -e $work/repo--plain ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/plain
+) || fail "gd removes nested worktrees only when the branch is unambiguous"
+pass "gd removes nested worktrees only when the branch is unambiguous"
+
+(
+  cd "$work/repo"
+  git branch fix || exit 1
+  ga feature--fix >/dev/null 2>&1 || exit 1
+  git switch -q fix || exit 1
+  git branch -m feature--fix renamed || exit 1
+  if gd >/dev/null 2>&1; then
+    exit 1
+  fi
+  git switch -q renamed || exit 1
+  git branch -m feature--fix || exit 1
+  gd >/dev/null 2>&1 || exit 1
+  git show-ref --verify --quiet refs/heads/fix
+) || fail "gd distinguishes a double dash in a branch name from nested worktrees"
+pass "gd distinguishes a double dash in a branch name from nested worktrees"
+
+(
+  cd "$work/repo"
+  path="$work/repo--race-one"
+  mkdir "$path" || exit 1
+  : >"$mise_log"
+  if ga race/one >/dev/null 2>&1; then
+    exit 1
+  fi
+  [[ $PWD == "$work/repo" && ! -s $mise_log ]] || exit 1
+  ! git show-ref --verify --quiet refs/heads/race/one || exit 1
+
+  # Another process can also take the directory after ga checks it.
+  rmdir "$path" || exit 1
+  git() {
+    if [[ $1 == "worktree" && $2 == "add" ]]; then
+      mkdir "$path"
+      touch "$path/occupied"
+    fi
+    command git "$@"
+  }
+  if ga race/one >/dev/null 2>&1; then
+    exit 1
+  fi
+  [[ $PWD == "$work/repo" && ! -s $mise_log && -f $path/occupied ]]
+) || fail "ga refuses both an existing empty directory and a path taken during creation"
+pass "ga refuses both an existing empty directory and a path taken during creation"
 
 # 4. gd aborts when ../$root does not exist without invoking git worktree remove
 mkdir -p "$work/orphan--branch"
