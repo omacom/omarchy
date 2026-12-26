@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Viegla klausīšanās",
   "audio.level.murmur": "Murmināšana",
   "audio.level.muted": "Apklusināts",
+  "audio.level.outputMuted": "Izvade apklusināta",
   "audio.level.partyMode": "Ballītes režīms",
   "audio.level.silenced": "Pilnīgi kluss",
   "audio.level.steadyGroove": "Stabils ritms",

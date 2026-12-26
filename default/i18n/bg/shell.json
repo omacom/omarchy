@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Леко слушане",
   "audio.level.murmur": "Шепот",
   "audio.level.muted": "Заглушено",
+  "audio.level.outputMuted": "Изходът е заглушен",
   "audio.level.partyMode": "Парти режим",
   "audio.level.silenced": "Без звук",
   "audio.level.steadyGroove": "Стабилен ритъм",

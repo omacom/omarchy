@@ -147,6 +147,7 @@
   "audio.level.easyListening": "편안하게 듣기",
   "audio.level.murmur": "웅웅거림",
   "audio.level.muted": "음소거",
+  "audio.level.outputMuted": "출력 음소거",
   "audio.level.partyMode": "파티 모드",
   "audio.level.silenced": "무음",
   "audio.level.steadyGroove": "잔잔한 그루브",

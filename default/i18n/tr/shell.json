@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Hafif müzik",
   "audio.level.murmur": "Mırıltı",
   "audio.level.muted": "Sessiz",
+  "audio.level.outputMuted": "Çıkış sessizde",
   "audio.level.partyMode": "Parti modu",
   "audio.level.silenced": "Susturuldu",
   "audio.level.steadyGroove": "Sabit ritim",

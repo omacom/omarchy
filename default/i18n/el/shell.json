@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Χαλαρή ακρόαση",
   "audio.level.murmur": "Μουρμουρητό",
   "audio.level.muted": "Σε σίγαση",
+  "audio.level.outputMuted": "Έξοδος σε σίγαση",
   "audio.level.partyMode": "Λειτουργία πάρτι",
   "audio.level.silenced": "Σιωπηλό",
   "audio.level.steadyGroove": "Σταθερός ρυθμός",

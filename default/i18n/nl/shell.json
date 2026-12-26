@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Rustig luisteren",
   "audio.level.murmur": "Gemompel",
   "audio.level.muted": "Gedempt",
+  "audio.level.outputMuted": "Uitvoer gedempt",
   "audio.level.partyMode": "Feestmodus",
   "audio.level.silenced": "Stil",
   "audio.level.steadyGroove": "Rustige groove",

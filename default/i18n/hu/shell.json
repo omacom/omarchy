@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Könnyed hallgatás",
   "audio.level.murmur": "Motyogás",
   "audio.level.muted": "Némítva",
+  "audio.level.outputMuted": "Kimenet némítva",
   "audio.level.partyMode": "Bulimód",
   "audio.level.silenced": "Elnémítva",
   "audio.level.steadyGroove": "Állandó ritmus",

@@ -171,6 +171,7 @@
   "audio.level.easyListening": "Легке прослуховування",
   "audio.level.murmur": "Тихий гомін",
   "audio.level.muted": "Без звуку",
+  "audio.level.outputMuted": "Вихід без звуку",
   "audio.level.partyMode": "Режим вечірки",
   "audio.level.silenced": "Повна тиша",
   "audio.level.steadyGroove": "Стабільний ритм",

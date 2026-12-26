@@ -155,6 +155,7 @@
   "audio.level.easyListening": "ہلکی سماعت",
   "audio.level.murmur": "سرگوشی سی",
   "audio.level.muted": "خاموش",
+  "audio.level.outputMuted": "آؤٹ پٹ خاموش",
   "audio.level.partyMode": "پارٹی موڈ",
   "audio.level.silenced": "بالکل خاموش",
   "audio.level.steadyGroove": "مستقل دھن",

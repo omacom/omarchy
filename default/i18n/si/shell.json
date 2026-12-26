@@ -155,6 +155,7 @@
   "audio.level.easyListening": "සැහැල්ලු සවන්දීම",
   "audio.level.murmur": "මුරමුරය",
   "audio.level.muted": "නිහඬ කළා",
+  "audio.level.outputMuted": "ප්‍රතිදානය නිහඬ කළා",
   "audio.level.partyMode": "සාද මාදිලිය",
   "audio.level.silenced": "සම්පූර්ණයෙන් නිහඬයි",
   "audio.level.steadyGroove": "ස්ථාවර රිද්මය",

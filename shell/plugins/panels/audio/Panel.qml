@@ -126,21 +126,14 @@ Panel {
   // and the output switcher use. Resolving the default (rather than "whatever a
   // tuning fronts") is what keeps this correct when headphones or HDMI are
   // selected while a tuning still exists.
+  property string selectedSinkName: ""
   property string volumeSinkName: ""
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
 
-  readonly property var volumeSink: {
-    if (volumeSinkName === "" || !sink) return sink
-    if (volumeSinkName === String(sink.name)) return sink
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i]
-      if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName && n.audio)
-        return n
-    }
-    return sink
-  }
+  // Reading sink can fire onSinkChanged. A direct output must not depend on the name that handler writes.
+  readonly property var volumeSink: Model.hardwareSink(sink) || Model.resolveVolumeSink(sink, nodes, volumeSinkName)
 
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
@@ -161,12 +154,10 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
-    // omarchy-audio-output-sink reports without looking further, so only a DSP
-    // sink needs the script.
-    var name = sink ? String(sink.name) : ""
-    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
-      volumeSinkName = name
+    if (Model.hardwareSink(sink)) {
+      // Keep the name for a same-name replacement while the default is missing.
+      selectedSinkName = sink.name
+      volumeSinkName = sink.name
       return
     }
     if (volumeSinkProc.running) {
@@ -492,7 +483,7 @@ Panel {
   // Playful mood-name for a given output volume; bands are wide enough
   // that small tweaks don't rename the room you're in.
   function outputVolumeName(volume, muted) {
-    return Model.outputVolumeName(volume, muted, Commons.I18n.t)
+    return Model.outputVolumeName(volume, muted, Commons.I18n.t, hasInput && !inputMuted)
   }
 
   function setOutputVolume(v) {
@@ -732,11 +723,15 @@ Panel {
 
   Process {
     id: volumeSinkProc
-    command: ["omarchy-audio-output-sink"]
+    // Keep the selected route separate from the sink whose volume it uses.
+    command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (root.volumeSinkRequest === root.volumeSinkGeneration) root.volumeSinkName = String(text).trim()
+        if (root.volumeSinkRequest !== root.volumeSinkGeneration) return
+        const names = String(text).trim().split("\n")
+        root.selectedSinkName = names[0]
+        root.volumeSinkName = names[1] || ""
       }
     }
     onExited: {
@@ -987,7 +982,7 @@ Panel {
                 step: 0.05
                 value: root.outputVolume
                 opacity: root.outputMuted ? 0.5 : 1.0
-                enabled: !!root.sink
+                enabled: root.hasOutput
 
                 onMoved: function(v) { root.setOutputVolume(v) }
                 onRightClicked: root.toggleOutputMute()
@@ -1165,7 +1160,7 @@ Panel {
     required property var node
     required property int rowIndex
 
-    readonly property bool isActive: root.sink && node && root.sink.id === node.id
+    readonly property bool isActive: Model.isActiveSink(root.sink, node, root.selectedSinkName)
     hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sinkRow)
     current: isActive
