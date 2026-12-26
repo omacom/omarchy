@@ -110,7 +110,7 @@ fi
 # Any key carrying escapes, an empty string, a plural object, or numeric args
 # falls through to the jq path below.
 fast_lookup() {
-  local catalog="$1" needle="\"$key\":" line
+  local catalog="$1" needle="\"$key\"" line
   [[ -f $catalog ]] || return 1
   while IFS= read -r line; do
     [[ $line == *$needle* ]] || continue
@@ -123,8 +123,10 @@ fast_lookup() {
   return 1
 }
 
+# Catalog keys are dotted. A bare word like "other" may instead be
+# nested in a plural entry, so let jq check its top-level membership.
 fast_hit=0
-if [[ $count == "null" && $key =~ ^[A-Za-z0-9._-]+$ ]] && (( number_only == 0 )); then
+if [[ $count == "null" && $key == *.* && $key =~ ^[A-Za-z0-9._-]+$ ]] && (( number_only == 0 )); then
   has_number=0
   for arg in "$@"; do
     if [[ $arg =~ ^-?[0-9]+([.][0-9]+)?$ ]]; then
