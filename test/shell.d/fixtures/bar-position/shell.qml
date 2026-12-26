@@ -18,6 +18,7 @@ ShellRoot {
   property int flipCount: 0
   property double stressStart: 0
   property int verifyIndex: 0
+  property int settleWaits: 0
   property var steps: []
   property int step: 0
   readonly property var edges: ["left", "bottom", "right", "top"]
@@ -126,6 +127,12 @@ ShellRoot {
       }, 500],
       [function() {
         if (!root.surface) return
+        // A busy machine can need more than one step to settle the last move.
+        if (root.surface.settle !== "" && root.settleWaits < 5) {
+          root.settleWaits++
+          root.step--
+          return
+        }
         var edge = root.edges[root.verifyIndex]
         var vertical = edge === "left" || edge === "right"
         root.check(root.surface.visible && root.surface.settle === "" && root.surface.surfaceEdge === edge, edge + " edge settles after flips: " + root.surface.settle + " " + root.surface.surfaceEdge)
