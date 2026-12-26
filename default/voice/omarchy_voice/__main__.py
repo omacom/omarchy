@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
       vm = report["voice_model"]
       a = report["audio"]
       b = report["brain"]
-      print(f"Omavoice Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
+      print(f"Omi Doctor ({'READY' if report['ready'] else 'NOT SET UP'})")
       if vm:
         where = f"remote:{vm['host']}" if vm["remote"] else "local"
         print(f"  Voice model: {vm['recipe']} ({vm['unit']}, {where}, {vm['endpoint']})")

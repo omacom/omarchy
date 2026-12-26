@@ -68,7 +68,7 @@ SPOKEN_REPLY_STYLE = "Reply in 1 to 3 concise spoken sentences with no markdown,
 TEXT_REPLY_STYLE = "Reply concisely for a text panel. Include complete links, paths and code blocks when useful."
 
 VOICE_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop with tools: open_app, dictate_text, see_screen, web_lookup. "
   "You CANNOT open apps, type into windows, or see the screen by text alone — you MUST emit a tool call first. "
   "Always use open_app for programs, and if it returns not_installed say so briefly. "
   "Use dictate_text ONLY when the user explicitly asks to type, dictate, or write text into the focused window. "
@@ -1518,11 +1518,11 @@ class LocalModelBrain:
 
 
 AGENT_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
+  "You are Omi, a fast voice assistant on the user's Omarchy Linux desktop, with full access to the machine. "
   "Do what the user asks, as you would in their terminal. "
 )
 AGENT_READONLY_SYSTEM_PROMPT = (
-  "You are Omarchy, a fast voice assistant answering questions in strict read-only mode. "
+  "You are Omi, a fast voice assistant answering questions in strict read-only mode. "
   "Do not modify files or run state-changing commands. "
 )
 VOICE_AGENTS = tuple(AGENTS)

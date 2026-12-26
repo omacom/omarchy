@@ -1185,7 +1185,7 @@ assert "Background analysis finished." in bg_cli.synthesized
 # Local reply happened BEFORE the background task even finished!
 assert bg_cli.synthesized.index("Switched to workspace 3.") < bg_cli.synthesized.index("Background analysis finished.")
 
-# --- AudioDucker: ducks music streams, skips DSP filter & Omavoice, restores exact volume ---
+# --- AudioDucker: ducks music streams, skips DSP filter & Omi, but not Chromium, restores exact volume ---
 sample_si = """Sink Input #43
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB,   front-right: 65536 / 100% / 0.00 dB
@@ -1198,10 +1198,11 @@ Sink Input #999
 Sink Input #1001
 \tMute: no
 \tVolume: front-left: 65536 / 100% / 0.00 dB
-\t\tapplication.name = "Omavoice"
+\t\tapplication.name = "Omi"
 """
+sample_si += sample_si[sample_si.index("Sink Input #999"):sample_si.index("Sink Input #1001")].replace("999", "1002").replace("PipeWire ALSA [cliamp]", "Chromium")
 parsed_si = parse_sink_inputs(sample_si)
-assert len(parsed_si) == 3 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
+assert len(parsed_si) == 4 and parsed_si[1]["volume_pct"] == 100 and parsed_si[1]["volumes"] == [100, 80]
 duck_cmds = []
 def fake_pactl(cmd):
   duck_cmds.append(cmd)
@@ -1209,8 +1210,8 @@ def fake_pactl(cmd):
     return subprocess.CompletedProcess(cmd, 0, stdout=sample_si, stderr="")
   return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 ducker = AudioDucker(state_dir=tmp / "duck", duck_pct=12, runner=fake_pactl, watch_new=False)
-assert ducker.start() == 1
-assert ["pactl", "set-sink-input-volume", "999", "12%"] in duck_cmds
+assert ducker.start() == 2
+assert all(["pactl", "set-sink-input-volume", one, "12%"] in duck_cmds for one in ("999", "1002"))
 assert not any(len(c) > 2 and c[2] in ("43", "1001") for c in duck_cmds)
 ducker.stop()
 assert ["pactl", "set-sink-input-volume", "999", "100%", "80%"] in duck_cmds
@@ -2681,7 +2682,7 @@ with patch.object(preferred, "_status", return_value=voice_status), \
     del voice_status["models"]["voice-pick"]
     preferred._attempts.clear()
     preferred._warm_models()
-    told.assert_called_once_with("Getting Omavoice ready…", "Downloading voice-pick to answer you on this machine.")
+    told.assert_called_once_with("Getting Omi ready…", "Downloading voice-pick to answer you on this machine.")
   warm_run.reset_mock()
   preferred.close()
   preferred._attempts.clear()
@@ -3158,7 +3159,7 @@ if "$ROOT/bin/omarchy-voice" language xx; then
   fail "Voice accepted an unknown language"
 fi
 "$ROOT/bin/omarchy-voice" language auto
-pass "Omavoice follows the desktop language with an English fallback and saves an explicit override"
+pass "Omi follows the desktop language with an English fallback and saves an explicit override"
 
 [[ $("$ROOT/bin/omarchy-voice" brain) == local ]] || fail "Voice does not default to best local"
 "$ROOT/bin/omarchy-voice" brain agent claude haiku
