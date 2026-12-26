@@ -192,8 +192,12 @@ with_lock() {
 
 # /etc/kernel/cmdline (the root and encryption parameters the installer
 # wrote), Omarchy's defaults, then every /etc/cmdline.d/*.conf in name order,
-# comments dropped, as one line. An /etc/cmdline.d/omarchy-defaults.conf
-# replaces the packaged defaults.
+# comments dropped, as one line. Exact duplicate tokens before -- collapse to
+# their last occurrence so later drop-ins keep precedence, except order-sensitive
+# console parameters (console=*, earlycon, earlyprintk), which only collapse
+# consecutive identical entries so both first-of-type selection and the final
+# /dev/console target are preserved; init arguments after -- are kept verbatim.
+# An /etc/cmdline.d/omarchy-defaults.conf replaces the packaged defaults.
 # OMARCHY_PATH has a default: this runs as root from units and pacman hooks,
 # outside the session that sets it.
 assemble_cmdline() {
@@ -202,12 +206,70 @@ assemble_cmdline() {
   {
     # No drop-ins, or one of only comments, is no failure under errexit and
     # pipefail: each step succeeds whether or not it prints anything.
-    if [[ -f $root/etc/kernel/cmdline ]]; then cat "$root/etc/kernel/cmdline"; fi
+    if [[ -f $root/etc/kernel/cmdline ]]; then cat "$root/etc/kernel/cmdline"; printf '\n'; fi
     if [[ -n $defaults && -f $defaults ]]; then grep -v '^[[:space:]]*#' "$defaults" || true; fi
     for file in "$root"/etc/cmdline.d/*.conf; do
       if [[ -f $file ]]; then grep -v '^[[:space:]]*#' "$file" || true; fi
     done
-  } | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
+  } | awk '
+    function order_key(tok) {
+      if (tok ~ /^console=/) return "console"
+      if (tok ~ /^earlycon(=|$)/) return "earlycon"
+      if (tok ~ /^earlyprintk(=|$)/) return "earlyprintk"
+      return ""
+    }
+    function emit(tok,    okey) {
+      if (tok == "") return
+      if (in_init || tok == "--") {
+        in_init = 1
+        init[++n_init] = tok
+      } else {
+        okey = order_key(tok)
+        if (okey != "") {
+          if (tok != prev_order[okey]) {
+            kernel[++n_kernel] = tok
+            keep[n_kernel] = 1
+            prev_order[okey] = tok
+          }
+        } else {
+          kernel[++n_kernel] = tok
+          last["" tok] = n_kernel
+        }
+      }
+    }
+    {
+      tok = ""
+      quote = ""
+      len = length($0)
+      for (i = 1; i <= len; i++) {
+        ch = substr($0, i, 1)
+        if (quote != "") {
+          tok = tok ch
+          if (ch == quote) quote = ""
+        } else if (ch ~ /[[:space:]]/) {
+          emit(tok)
+          tok = ""
+        } else {
+          if (ch == "\"" || ch == "\047") quote = ch
+          tok = tok ch
+        }
+      }
+      emit(tok)
+    }
+    END {
+      first = 1
+      for (i = 1; i <= n_kernel; i++) {
+        if (keep[i] || last["" kernel[i]] == i) {
+          printf "%s%s", (first ? "" : " "), kernel[i]
+          first = 0
+        }
+      }
+      for (i = 1; i <= n_init; i++) {
+        printf "%s%s", (first ? "" : " "), init[i]
+        first = 0
+      }
+    }
+  '
 }
 
 # Points rootflags=...subvol= at another subvolume, keeping the other options.

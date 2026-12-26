@@ -169,6 +169,74 @@ pass "the ESP space check counts the installed kernels"
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
 
+# cmdline_equivalent accepts exact duplicates on Limine that omarchy-boot-sync
+# deduplicates to their last occurrence (such as systemd.tty.term.console=dumb
+# repeated across /etc/default/limine and omarchy-defaults), while still
+# rejecting missing/extra options, conflicting values, reordered same-key
+# overrides, and differing init arguments after --.
+run '
+  cmdline_equivalent \
+    "root=/dev/mapper/root rw quiet splash systemd.tty.term.console=dumb" \
+    "root=/dev/mapper/root rw systemd.tty.term.console=dumb quiet splash systemd.tty.term.console=dumb"
+  cmdline_equivalent \
+    "root=/dev/mapper/root loglevel=0 loglevel=3" \
+    "root=/dev/mapper/root loglevel=3 loglevel=0 loglevel=3"
+  cmdline_equivalent \
+    "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\"" \
+    "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=tty0 quiet" \
+    "root=/dev/mapper/root console=tty0 quiet console=tty0"
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=tty0 console=ttyS0" \
+    "root=/dev/mapper/root console=tty0 console=ttyS0 console=ttyS0"
+  cmdline_equivalent \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0"
+  reject() {
+    if cmdline_equivalent "$1" "$2"; then
+      exit 1
+    fi
+  }
+  reject \
+    "root=/dev/mapper/root rw quiet" \
+    "root=/dev/mapper/root rw"
+  reject \
+    "root=/dev/mapper/root loglevel=0" \
+    "root=/dev/mapper/root loglevel=3"
+  reject \
+    "root=/dev/mapper/root loglevel=0 loglevel=3" \
+    "root=/dev/mapper/root loglevel=3 loglevel=0"
+  reject \
+    "root=/dev/mapper/root loglevel=3 loglevel=0 loglevel=3" \
+    "root=/dev/mapper/root loglevel=3 loglevel=0"
+  reject \
+    "root=/dev/mapper/root ro rw" \
+    "root=/dev/mapper/root rw ro"
+  reject \
+    "root=/dev/mapper/root acpi_osi=\"Windows 2020\" acpi_osi=\"Windows 2022\"" \
+    "root=/dev/mapper/root acpi_osi=\"Windows 2022\" acpi_osi=\"Windows 2020\""
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1" \
+    "root=/dev/mapper/root console=ttyS1 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS1 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1 console=ttyS0" \
+    "root=/dev/mapper/root console=ttyS0 console=ttyS1"
+  reject \
+    "root=/dev/mapper/root console=tty0 console=ttyS0 console=tty0" \
+    "root=/dev/mapper/root console=tty0 console=ttyS0"
+  reject \
+    "root=/dev/mapper/root earlycon=uart,io,0x3f8 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8" \
+    "root=/dev/mapper/root earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8"
+  reject \
+    "root=/dev/mapper/root rw -- init-arg" \
+    "root=/dev/mapper/root rw -- init-arg init-arg"
+' || fail "cmdline_equivalent handles deduplicated tokens while rejecting real differences"
+pass "cmdline_equivalent matches deduplicated tokens and rejects missing, conflicting, or reordered options"
+
 # Preflight requires a GPT partition table on the ESP disk: MBR (dos), other
 # non-GPT schemes, and unreadable partition table types are refused before
 # staging writes to the boot store, ESP, or NVRAM.

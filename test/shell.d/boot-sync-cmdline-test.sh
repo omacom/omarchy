@@ -16,7 +16,7 @@ assemble() {
     set -euo pipefail
     source <(sed -n "/^assemble_cmdline() {/,/^}/p" "$1")
     assemble_cmdline "$2"
-  ' _ "$ROOT/bin/omarchy-boot-sync" "$tmp/root"
+  ' _ "$ROOT/bin/omarchy-boot-sync" "${1:-$tmp/root}"
 }
 
 mkdir -p "$tmp/root/etc/kernel"
@@ -35,6 +35,68 @@ printf 'resume=/dev/mapper/root\n' >"$tmp/root/etc/cmdline.d/resume.conf"
 out=$(assemble) && [[ $out == "root=/dev/mapper/root rw quiet splash resume=/dev/mapper/root" ]] ||
   fail "drop-ins follow in name order, comments dropped" "$(assemble 2>&1; echo "exit $?")"
 pass "drop-ins follow in name order, and one of only comments is no failure"
+
+# Exact duplicate kernel parameters across /etc/kernel/cmdline, defaults, and
+# drop-ins collapse to their last occurrence so later drop-ins keep precedence,
+# while init arguments after -- and special/glob characters stay verbatim.
+mkdir -p "$tmp/dedup-root/etc/kernel" "$tmp/dedup-root/etc/cmdline.d" "$tmp/dedup-glob"
+touch "$tmp/dedup-glob/foo=expanded" "$tmp/dedup-glob/bar=1"
+printf 'root=/dev/mapper/root rw loglevel=3 systemd.tty.term.console=dumb acpi_osi=!Linux&x|y\\z foo=* fmt=%%s\n' >"$tmp/dedup-root/etc/kernel/cmdline"
+printf 'quiet splash loglevel=0 systemd.tty.term.console=dumb\n' >"$tmp/dedup-defaults"
+printf 'loglevel=3 quiet\n' >"$tmp/dedup-root/etc/cmdline.d/01-override.conf"
+printf -- '-- init-arg quiet init-arg bar=?\n' >"$tmp/dedup-root/etc/cmdline.d/02-init.conf"
+expected_dedup='root=/dev/mapper/root rw acpi_osi=!Linux&x|y\z foo=* fmt=%s splash loglevel=0 systemd.tty.term.console=dumb loglevel=3 quiet -- init-arg quiet init-arg bar=?'
+out=$(cd "$tmp/dedup-glob" && OMARCHY_BOOT_CMDLINE_DEFAULTS=$tmp/dedup-defaults assemble "$tmp/dedup-root") &&
+  [[ $out == "$expected_dedup" ]] ||
+  fail "duplicate tokens before -- collapse to last occurrence without touching init args or globs" "$out"
+pass "duplicate tokens before -- collapse to last occurrence without touching init args or globs"
+
+# /etc/kernel/cmdline without a trailing newline must stay separated from the
+# defaults and drop-ins that follow it.
+mkdir -p "$tmp/nonl-root/etc/kernel"
+printf 'root=/dev/mapper/root rw' >"$tmp/nonl-root/etc/kernel/cmdline"
+out=$(assemble "$tmp/nonl-root") && [[ $out == "root=/dev/mapper/root rw quiet splash" ]] ||
+  fail "/etc/kernel/cmdline without a trailing newline stays separated from defaults" "$out"
+pass "/etc/kernel/cmdline without a trailing newline stays separated from defaults"
+
+# Quoted parameters with internal spaces stay intact as single tokens even when
+# sharing a prefix, and exact duplicate quoted tokens collapse to their last
+# occurrence (while quoted init arguments after -- stay verbatim).
+mkdir -p "$tmp/quoted-root/etc/kernel" "$tmp/quoted-root/etc/cmdline.d"
+printf 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022"\n' >"$tmp/quoted-root/etc/kernel/cmdline"
+out=$(assemble "$tmp/quoted-root") &&
+  [[ $out == 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022" quiet splash' ]] ||
+  fail "quoted parameters with spaces sharing a prefix stay intact" "$out"
+printf 'root=/dev/mapper/root acpi_osi="Windows 2020" acpi_osi="Windows 2022" note=\x27first val\x27\n' >"$tmp/quoted-root/etc/kernel/cmdline"
+printf 'quiet acpi_osi="Windows 2020" note=\x27second val\x27 note=\x27first val\x27 -- arg="a b" arg="a b"\n' >"$tmp/quoted-root/etc/cmdline.d/01-quoted.conf"
+expected_quoted=$'root=/dev/mapper/root acpi_osi="Windows 2022" splash quiet acpi_osi="Windows 2020" note=\'second val\' note=\'first val\' -- arg="a b" arg="a b"'
+out=$(assemble "$tmp/quoted-root") && [[ $out == "$expected_quoted" ]] ||
+  fail "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence" "$out"
+pass "quoted parameters with spaces are tokenized intact and exact duplicates collapse to last occurrence"
+
+# Order-sensitive console parameters (console=*, earlycon, earlyprintk) keep
+# non-consecutive repeats in order so both the first console of a given device
+# type and the final /dev/console target are preserved, while consecutive
+# identical console entries still collapse.
+mkdir -p "$tmp/console-root/etc/kernel" "$tmp/console-root/etc/cmdline.d"
+printf 'root=/dev/mapper/root console=ttyS0 console=ttyS1 earlycon=uart,io,0x3f8\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=ttyS0 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+expected_console='root=/dev/mapper/root console=ttyS0 console=ttyS1 earlycon=uart,io,0x3f8 quiet splash console=ttyS0 earlycon=uart,io,0x2f8 earlycon=uart,io,0x3f8'
+out=$(assemble "$tmp/console-root") && [[ $out == "$expected_console" ]] ||
+  fail "non-consecutive console and earlycon repeats preserve both first and last positions" "$out"
+
+printf 'root=/dev/mapper/root console=tty0 console=ttyS0\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=tty0\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+out=$(assemble "$tmp/console-root") &&
+  [[ $out == "root=/dev/mapper/root console=tty0 console=ttyS0 quiet splash console=tty0" ]] ||
+  fail "console=tty0 console=ttyS0 console=tty0 keeps both first registration order and final /dev/console target" "$out"
+
+printf 'root=/dev/mapper/root console=tty0 acpi=nospcr\n' >"$tmp/console-root/etc/kernel/cmdline"
+printf 'console=tty0 console=ttyS0 console=ttyS0\n' >"$tmp/console-root/etc/cmdline.d/01-console.conf"
+out=$(assemble "$tmp/console-root") &&
+  [[ $out == "root=/dev/mapper/root console=tty0 acpi=nospcr quiet splash console=ttyS0" ]] ||
+  fail "consecutive identical console tokens collapse without altering console order" "$out"
+pass "order-sensitive console parameters preserve non-consecutive repeats and collapse consecutive duplicates"
 
 # A restored root's swapfile moved: its image is derived with the new
 # resume_offset. The command line goes into the manifest as it is, whatever

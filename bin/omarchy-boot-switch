@@ -238,14 +238,72 @@ cmdline_values() {
   done <"$file"
 }
 
-# Equal as a set of parameters, and every parameter given more than once in
-# the same relative order (the kernel and mkinitcpio take the last one;
-# ro/rw count as one parameter).
+# Equal as a set of kernel parameters (exact duplicate tokens before --
+# collapse to their last occurrence, except order-sensitive console parameters
+# which only collapse consecutive identical entries, matching omarchy-boot-sync's
+# assembly), with distinct values of the same key in the same relative order
+# (the kernel and mkinitcpio take the last one; ro/rw count as one parameter),
+# and init arguments after -- identical.
 cmdline_equivalent() {
   python3 -I - "$1" "$2" <<'EOF'
-import collections, sys
-a, b = sys.argv[1].split(), sys.argv[2].split()
-if collections.Counter(a) != collections.Counter(b):
+import sys
+
+def tokenize(s):
+    tokens = []
+    for line in s.splitlines():
+        tok, quote = [], ""
+        for ch in line:
+            if quote:
+                tok.append(ch)
+                if ch == quote:
+                    quote = ""
+            elif ch.isspace():
+                if tok:
+                    tokens.append("".join(tok))
+                    tok = []
+            else:
+                if ch in ('"', "'"):
+                    quote = ch
+                tok.append(ch)
+        if tok:
+            tokens.append("".join(tok))
+    return tokens
+
+def split_init(tokens):
+    if "--" in tokens:
+        i = tokens.index("--")
+        return tokens[:i], tokens[i:]
+    return tokens, []
+
+def order_key(t):
+    if t.startswith("console="):
+        return "console"
+    if t == "earlycon" or t.startswith("earlycon="):
+        return "earlycon"
+    if t == "earlyprintk" or t.startswith("earlyprintk="):
+        return "earlyprintk"
+    return ""
+
+def canonicalize(tokens):
+    last = {t: i for i, t in enumerate(tokens) if not order_key(t)}
+    out = []
+    prev_order = {}
+    for i, t in enumerate(tokens):
+        okey = order_key(t)
+        if okey:
+            if prev_order.get(okey) != t:
+                out.append(t)
+                prev_order[okey] = t
+        elif last[t] == i:
+            out.append(t)
+    return out
+
+ka, ia = split_init(tokenize(sys.argv[1]))
+kb, ib = split_init(tokenize(sys.argv[2]))
+if ia != ib:
+    sys.exit(1)
+a, b = canonicalize(ka), canonicalize(kb)
+if set(a) != set(b):
     sys.exit(1)
 key = lambda t: "ro/rw" if t in ("ro", "rw") else t.split("=", 1)[0]
 for k in {key(t) for t in a}:
