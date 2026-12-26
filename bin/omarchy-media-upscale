@@ -55,6 +55,8 @@ def resolve_target(model: str | None, host: str | None, local_only: bool) -> dic
 
   if result.returncode != 0:
     detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
+    if "Unknown command: resolve" in detail:
+      raise RuntimeError("Installed omarchy-local-ai does not support upscale yet; update omarchy-local-ai")
     raise RuntimeError(detail)
 
   try:
@@ -100,11 +102,15 @@ def plan_output(src: Path, args: argparse.Namespace, output_path: Path | None, o
   return dst_dir / name, fmt
 
 
-def atomic_write(dst: Path, data: bytes, preserve_mode_from: Path | None = None) -> None:
+def default_file_mode() -> int:
+  umask = os.umask(0)
+  os.umask(umask)
+  return 0o666 & ~umask
+
+
+def atomic_write(dst: Path, data: bytes) -> None:
   dst.parent.mkdir(parents=True, exist_ok=True)
-  mode = 0o644
-  if preserve_mode_from and preserve_mode_from.exists():
-    mode = stat.S_IMODE(preserve_mode_from.stat().st_mode)
+  mode = stat.S_IMODE(dst.stat().st_mode) if dst.exists() else default_file_mode()
   fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
   try:
     with os.fdopen(fd, "wb") as handle:
@@ -119,6 +125,29 @@ def atomic_write(dst: Path, data: bytes, preserve_mode_from: Path | None = None)
     raise
 
 
+def validate_batch_plans(plans: list[tuple[Path, Path, str]], in_place: bool) -> None:
+  src_reals = [src.resolve() for src, _, _ in plans]
+  src_set = set(src_reals)
+  seen_dsts: set[Path] = set()
+  for (src, dst, _), src_real in zip(plans, src_reals):
+    dst_real = dst.resolve()
+    if dst_real in seen_dsts:
+      raise RuntimeError(f"Multiple inputs map to the same output path: {dst}")
+    seen_dsts.add(dst_real)
+    if dst_real in src_set and not (in_place and dst_real == src_real):
+      raise RuntimeError(f"Output path {dst} collides with an input file")
+
+
+def valid_image_bytes(data: bytes, fmt: str) -> bool:
+  if fmt == "png":
+    return data.startswith(b"\x89PNG\r\n\x1a\n")
+  if fmt == "jpg":
+    return data.startswith(b"\xff\xd8\xff")
+  if fmt == "webp":
+    return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+  return False
+
+
 def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_base: dict) -> tuple[bytes, str, str, float]:
   params = {**query_base, "format": fmt}
   url = f"{endpoint.rstrip('/')}/images/upscale?{urllib.parse.urlencode(params)}"
@@ -131,6 +160,9 @@ def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_bas
   try:
     with opener.open(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
       body = resp.read()
+      ctype = resp.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+      if resp.status != 200 or not ctype.startswith("image/") or not valid_image_bytes(body, fmt):
+        raise RuntimeError(f"{src}: Upscale server returned invalid {fmt} image (HTTP {resp.status}, Content-Type {ctype or 'unknown'})")
       out_w = resp.headers.get("X-Upscale-Width", "")
       out_h = resp.headers.get("X-Upscale-Height", "")
       elapsed = time.monotonic() - started
@@ -199,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     for src in inputs:
       dst, fmt = plan_output(src, args, output_path, output_is_dir)
       plans.append((src, dst, fmt))
+    validate_batch_plans(plans, args.in_place)
     target = resolve_target(args.model, args.host, args.local)
     key = read_key(target)
   except RuntimeError as err:
@@ -225,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
   for src, dst, fmt in plans:
     try:
       data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
-      atomic_write(dst, data, preserve_mode_from=src if args.in_place else None)
+      atomic_write(dst, data)
     except RuntimeError as err:
       return die(str(err))
     dims = f"{out_w}x{out_h}, " if out_w and out_h else ""

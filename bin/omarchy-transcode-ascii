@@ -3,4 +3,4 @@
 # omarchy:summary=Transcode an image into ASCII/Unicode art (compatibility wrapper for omarchy-media-ascii)
 # omarchy:hidden=true
 
-exec omarchy-media-ascii "$@"
+exec "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-media-ascii" "$@"

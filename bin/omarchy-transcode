@@ -3,4 +3,4 @@
 # omarchy:summary=Transcode pictures and videos (compatibility wrapper for omarchy-media-transcode)
 # omarchy:hidden=true
 
-exec omarchy-media-transcode "$@"
+exec "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-media-transcode" "$@"

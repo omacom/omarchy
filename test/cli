@@ -1380,9 +1380,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
     body = self.rfile.read(length)
     params = {k: v[-1] for k, v in urllib.parse.parse_qs(parsed.query).items() if v}
     seen.append((parsed.path, params, body))
-    out = b"UPSCALED:" + body
+    fmt = params.get("format", "webp")
+    if body == b"BAD-RESPONSE":
+      out = b'{"ok":true}'
+      mime = "application/json"
+    elif fmt == "png":
+      out = b"\x89PNG\r\n\x1a\n" + body
+      mime = "image/png"
+    elif fmt == "jpg":
+      out = b"\xff\xd8\xff\xe0" + body
+      mime = "image/jpeg"
+    else:
+      out = b"RIFF\x10\x00\x00\x00WEBP" + body
+      mime = "image/webp"
     self.send_response(200)
-    self.send_header("Content-Type", "image/webp")
+    self.send_header("Content-Type", mime)
     self.send_header("Content-Length", str(len(out)))
     self.send_header("X-Upscale-Width", "5120")
     self.send_header("X-Upscale-Height", "2880")
@@ -1418,7 +1430,7 @@ print(json.dumps({{
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--5k"], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
   default_out = root / "photo-5k.png"
-  assert default_out.read_bytes() == b"UPSCALED:RAW-PNG"
+  assert default_out.read_bytes() == b"\x89PNG\r\n\x1a\nRAW-PNG"
   assert "5120x2880" in res.stdout and "gpu-box/nomos8k-sc-4x" in res.stdout
   assert seen[-1][0] == "/v1/images/upscale"
   assert seen[-1][1] == {"max_edge": "5120", "format": "png"}
@@ -1427,7 +1439,7 @@ print(json.dumps({{
   webp_out = root / "custom.webp"
   res = subprocess.run([os.environ["CLI"], "upscale", str(src), "--5k", "-o", str(webp_out)], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
-  assert webp_out.read_bytes() == b"UPSCALED:RAW-PNG"
+  assert webp_out.read_bytes() == b"RIFF\x10\x00\x00\x00WEBPRAW-PNG"
   assert seen[-1][1] == {"max_edge": "5120", "format": "webp"}
 
   # --in-place preserves file permissions and overwrites atomically
@@ -1436,9 +1448,42 @@ print(json.dumps({{
   in_place.chmod(0o640)
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(in_place), "--5k", "--in-place"], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
-  assert in_place.read_bytes() == b"UPSCALED:RAW-JPG"
+  assert in_place.read_bytes() == b"\xff\xd8\xff\xe0RAW-JPG"
   assert stat.S_IMODE(in_place.stat().st_mode) == 0o640
   assert seen[-1][1] == {"max_edge": "5120", "format": "jpg"}
+
+  # Invalid non-image response leaves --in-place original untouched
+  guarded = root / "guarded.png"
+  guarded.write_bytes(b"BAD-RESPONSE")
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(guarded), "--5k", "--in-place"], env=env, capture_output=True, text=True)
+  assert res.returncode == 1 and "invalid png image" in res.stderr
+  assert guarded.read_bytes() == b"BAD-RESPONSE"
+
+  # Overlapping input/output batch paths and duplicate output paths are rejected before upscaling
+  overlap = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), str(default_out), "--5k"], env=env, capture_output=True, text=True)
+  assert overlap.returncode == 1 and "collides with an input file" in overlap.stderr
+  sub_a, sub_b, out_dir = root / "a", root / "b", root / "out"
+  sub_a.mkdir(); sub_b.mkdir(); out_dir.mkdir()
+  (sub_a / "dup.png").write_bytes(b"A")
+  (sub_b / "dup.png").write_bytes(b"B")
+  dup = subprocess.run([os.environ["CLI"], "media", "upscale", str(sub_a / "dup.png"), str(sub_b / "dup.png"), "--5k", "-o", str(out_dir)], env=env, capture_output=True, text=True)
+  assert dup.returncode == 1 and "same output path" in dup.stderr
+
+  # New output honors process umask; existing -o target preserves its mode
+  private_out = root / "existing-private.webp"
+  private_out.write_bytes(b"old")
+  private_out.chmod(0o600)
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--5k", "-o", str(private_out)], env=env, capture_output=True, text=True)
+  assert res.returncode == 0, res.stderr
+  assert stat.S_IMODE(private_out.stat().st_mode) == 0o600
+
+  umask_out = root / "umask-077.webp"
+  res = subprocess.run(
+    ["/bin/sh", "-c", 'umask 077 && exec "$@"', "_", os.environ["CLI"], "media", "upscale", str(src), "--5k", "-o", str(umask_out)],
+    env=env, capture_output=True, text=True,
+  )
+  assert res.returncode == 0, res.stderr
+  assert stat.S_IMODE(umask_out.stat().st_mode) == 0o600
 
   # Conflicting flags fail cleanly before touching server
   bad = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--5k", "--width", "2000"], env=env, capture_output=True, text=True)
@@ -1448,3 +1493,7 @@ finally:
   server.server_close()
 PY
 pass "omarchy media upscale resolves endpoint, authenticates from key_file, and writes outputs atomically"
+
+# Compatibility wrapper resolves sibling binary even when checkout bin/ is not on PATH
+output=$(PATH="/usr/bin:/bin" "$(dirname -- "$CLI")/omarchy-transcode-ascii" --help)
+assert_output_contains "transcode ascii compatibility wrapper works off PATH" "$output" "omarchy media ascii"
