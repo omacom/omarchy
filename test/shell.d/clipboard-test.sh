@@ -7,6 +7,13 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const clipboard = requireFromRoot('shell/plugins/clipboard/ClipboardHistory.js')
 
+assertDeepEqual(clipboard.filePaths({ type: 'text', text: 'FILE://LOCALHOST/tmp/a%20b\nfile:/tmp/c\nfile://server/tmp/d' }),
+  ['/tmp/a b', '/tmp/c'], 'clipboard accepts local file URI forms and leaves remote hosts alone')
+assertEqual(clipboard.displayRows(['file:///tmp/My%20Folder/'], '')[0].previewText, 'My Folder', 'directory copies show their decoded name')
+assertEqual(clipboard.displayRows(['file:///tmp/one\nfile:///tmp/two%20words'], 'two words').length, 1, 'search finds decoded names in a copied file list')
+const longUri = 'file:///tmp/' + ('%E2%82%AC'.repeat(50) + '/').repeat(20)
+assertEqual(clipboard.displayRows([longUri], '')[0].entryType, 'text', 'the display cap never invents a local file from an incomplete URI')
+
 assertDeepEqual(
   clipboard.normalizeEntry('hello'),
   { type: 'text', text: 'hello' },

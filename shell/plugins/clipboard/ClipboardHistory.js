@@ -126,22 +126,26 @@ function removedImageEntries(previousHistory, nextHistory, imageDir) {
 function searchableText(entry) {
   if (!entry) return ""
   if (entry.type === "image") return "image screenshot " + String(entry.mime || "") + " " + String(entry.capturedAt || "")
-  return String(entry.text || "") + " " + fileEntryText(entry)
+  var paths = filePaths(entry)
+  return String(entry.text || "") + " " + fileListText(paths) + " " + paths.join("\n")
 }
 
 function decodeFileUri(uri) {
   var value = String(uri || "").trim()
-  if (value.indexOf("file://") !== 0) return ""
-
-  var path = value.substring(7)
-  if (path.indexOf("localhost/") === 0) path = path.substring(9)
-  if (path.charAt(0) !== "/") return ""
+  // file:/path and file:///path are both local. An explicit authority
+  // must be localhost, never a remote host interpreted as part of the path.
+  if (!/^file:\//i.test(value)) return ""
+  var path = value.substring(5)
+  if (path.indexOf("//") === 0) {
+    path = path.substring(2).replace(/^localhost\//i, "/")
+    if (path.charAt(0) !== "/") return ""
+  }
 
   try { return decodeURIComponent(path) } catch (e) { return path }
 }
 
 function filePaths(entry) {
-  if (!entry || entry.type !== "text") return []
+  if (!entry || entry.type !== "text" || entry.incompleteLine) return []
 
   var lines = String(entry.text || "").split(/\r?\n/)
   var paths = []
@@ -153,8 +157,8 @@ function filePaths(entry) {
 }
 
 function fileName(path) {
-  var parts = String(path || "").split("/")
-  return parts.length > 0 ? parts[parts.length - 1] : String(path || "")
+  var parts = String(path || "").replace(/\/+$/, "").split("/")
+  return parts[parts.length - 1] || "/"
 }
 
 function isImagePath(path) {
@@ -170,9 +174,12 @@ function translator(tr) {
 }
 
 function fileEntryText(entry, tr, trn, fmt) {
+  return fileListText(filePaths(entry), trn, fmt)
+}
+
+function fileListText(paths, trn, fmt) {
   var tn = typeof trn === "function" ? trn : function(key, count, english) { return count === 1 ? english.one : english.other }
   var number = typeof fmt === "function" ? fmt : function(v) { return String(v) }
-  var paths = filePaths(entry)
   if (paths.length === 0) return ""
   if (paths.length === 1) return fileName(paths[0])
   return tn("clipboard.files", paths.length, { one: "%1 file", other: "%1 files" }).replace("%1", number(paths.length))
@@ -216,7 +223,7 @@ function cappedEntry(entry) {
 
   // Cut on a line break so a file:// URI never truncates into a bogus path.
   var cut = entry.text.lastIndexOf("\n", displayTextLimit)
-  return { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit) }
+  return { type: "text", text: entry.text.slice(0, cut > 0 ? cut : displayTextLimit), incompleteLine: cut <= 0 }
 }
 
 function displayRows(history, query, limit, tr, trn, fmt) {
