@@ -360,6 +360,10 @@ local function block_of_id(id)
   return (id - 1) // SLOTS
 end
 
+local function slot_of_id(id)
+  return (id - 1) % SLOTS + 1
+end
+
 local function identity_of_block(block)
   for identity, owned in pairs(blocks) do
     if owned == block then
@@ -617,6 +621,53 @@ local function append_slot(block)
   return first_free(block)
 end
 
+local function occupied_slot_bounds(block)
+  local min_slot, max_slot = nil, nil
+  for _, workspace in ipairs(hl.get_workspaces()) do
+    if regular(workspace) and block_of_id(workspace.id) == block and (workspace.windows or 0) > 0 then
+      local slot = slot_of_id(workspace.id)
+      if not min_slot or slot < min_slot then
+        min_slot = slot
+      end
+      if not max_slot or slot > max_slot then
+        max_slot = slot
+      end
+    end
+  end
+
+  return min_slot, max_slot
+end
+
+-- Step one slot within the monitor's 1-10 block, allowing at most one empty
+-- workspace past the occupied range so repeated swipes don't stack hidden ones.
+local function step_slot(monitor, delta)
+  local by_connector = assign(connected())
+  local block = by_connector[monitor.name] or 0
+  local active = monitor.active_workspace
+
+  local current_slot = (regular(active) and block_of_id(active.id) == block)
+    and slot_of_id(active.id)
+    or slot_of_id(home(monitor, block))
+
+  local target = current_slot + delta
+  if target < 1 then
+    target = 1
+  elseif target > SLOTS then
+    target = SLOTS
+  end
+
+  local min_slot, max_slot = occupied_slot_bounds(block)
+  if min_slot and max_slot then
+    if delta > 0 and target > max_slot + 1 then
+      target = math.max(current_slot, max_slot + 1)
+    elseif delta < 0 and target < min_slot - 1 then
+      target = math.min(current_slot, min_slot - 1)
+    end
+  end
+
+  return target
+end
+
 local function target_monitor(name)
   if name then
     return hl.get_monitor(name)
@@ -672,6 +723,41 @@ function M.move_window(slot, follow)
     reclaim(monitor, id)
     hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
+end
+
+-- Step focus to an adjacent slot within the focused monitor's block.
+function M.focus_step(delta, monitor_name)
+  return action(function()
+    local monitor = target_monitor(monitor_name)
+    if not monitor then
+      return
+    end
+
+    if not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+
+    local slot = step_slot(monitor, delta)
+    local id = M.workspace_id(monitor, slot)
+    reclaim(monitor, id)
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+  end, "o.workspaces.focus_step(" .. delta .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
+end
+
+-- Move the active window to an adjacent slot within the focused monitor's block.
+function M.move_window_step(delta, follow)
+  return action(function()
+    local window = hl.get_active_window()
+    local monitor = hl.get_active_monitor()
+    if not window or not monitor then
+      return
+    end
+
+    local slot = step_slot(monitor, delta)
+    local id = M.workspace_id(monitor, slot)
+    reclaim(monitor, id)
+    hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
+  end, "o.workspaces.move_window_step(" .. delta .. (follow == false and ", false" or "") .. ")")
 end
 
 -- Move the active workspace to the monitor in a direction, where it joins that
