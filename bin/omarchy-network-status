@@ -19,17 +19,61 @@ case "${1:-}" in
     ;;
 esac
 
+net_sysfs=${OMARCHY_NET_SYSFS:-/sys/class/net}
+
+# TUN/TAP (ARPHRD_NONE=65534) and PPP (512) win `ip route get` under split
+# tables, but they are not the connection the bar should show. Ethernet with
+# incidental Wi-Fi still associated must keep the route device.
+is_tunnel_iface() {
+  local device=$1
+  local type_file=$net_sysfs/$device/type
+  local iface_type
+
+  [[ -n $device ]] || return 1
+  # TAP reports type 1 like Ethernet; only tun_flags gives it away.
+  [[ -e $net_sysfs/$device/tun_flags ]] && return 0
+  [[ -r $type_file ]] || return 1
+  iface_type=$(< "$type_file")
+  [[ $iface_type == 65534 || $iface_type == 512 ]]
+}
+
+connected_device_of_type() {
+  local want=$1
+  LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null |
+    awk -F: -v want="$want" '$2 == want && $3 == "connected" { print $1; exit }'
+}
+
+prefer_wifi_over_tunnel() {
+  local device=$1
+  local physical
+
+  if is_tunnel_iface "$device"; then
+    # A docked laptop can keep Wi-Fi associated while Ethernet carries the
+    # VPN. Prefer the connected Ethernet uplink over the first Wi-Fi device.
+    physical=$(connected_device_of_type ethernet)
+    if [[ -z $physical ]]; then
+      physical=$(connected_device_of_type wifi)
+    fi
+    if [[ -n $physical ]]; then
+      printf '%s' "$physical"
+      return
+    fi
+  fi
+  printf '%s' "$device"
+}
+
 print_status() {
   local device nm state ssid signal freq
 
   device=$(ip route get "$internet_probe" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  device=$(prefer_wifi_over_tunnel "$device")
 
   if [[ -z $device ]]; then
     printf 'disconnected\t\t\t\n'
     return
   fi
 
-  if [[ ! -d /sys/class/net/$device/wireless ]]; then
+  if [[ ! -d $net_sysfs/$device/wireless ]]; then
     printf 'ethernet\t%s\t\t\n' "$device"
     return
   fi
@@ -103,7 +147,7 @@ print_portal_iface() {
 }
 
 print_verbose() {
-  local route_json iface gw src prefix link v6_iface
+  local route_json iface route_iface gw src prefix link v6_iface addr_json
 
   route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
   iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
@@ -114,21 +158,31 @@ print_verbose() {
   gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
   src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
 
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+  route_iface=$iface
+  iface=$(prefer_wifi_over_tunnel "$iface")
+  addr_json=$(ip -j addr show "$iface" 2>/dev/null)
+
+  # The address and gateway must belong to the device being shown, not the tunnel.
+  if [[ $iface != "$route_iface" ]]; then
+    src=$(jq -r '[.[0].addr_info[]? | select(.family == "inet") | .local][0] // ""' <<<"$addr_json" 2>/dev/null)
+    gw=$(ip -j route show default dev "$iface" 2>/dev/null | jq -r '.[0].gateway // ""' 2>/dev/null)
+  fi
+
+  prefix=$(jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' <<<"$addr_json" 2>/dev/null | head -n 1)
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
   printf 'prefix\t%s\n' "$prefix"
   printf 'gateway\t%s\n' "$gw"
 
-  if [[ -r /sys/class/net/$iface/statistics/rx_bytes ]]; then
-    printf 'rx_bytes\t%s\n' "$(cat /sys/class/net/$iface/statistics/rx_bytes)"
+  if [[ -r $net_sysfs/$iface/statistics/rx_bytes ]]; then
+    printf 'rx_bytes\t%s\n' "$(cat "$net_sysfs/$iface/statistics/rx_bytes")"
   fi
-  if [[ -r /sys/class/net/$iface/statistics/tx_bytes ]]; then
-    printf 'tx_bytes\t%s\n' "$(cat /sys/class/net/$iface/statistics/tx_bytes)"
+  if [[ -r $net_sysfs/$iface/statistics/tx_bytes ]]; then
+    printf 'tx_bytes\t%s\n' "$(cat "$net_sysfs/$iface/statistics/tx_bytes")"
   fi
 
-  if [[ -d /sys/class/net/$iface/wireless ]]; then
+  if [[ -d $net_sysfs/$iface/wireless ]]; then
     printf 'type\twifi\n'
 
     if omarchy-cmd-present iw; then
@@ -143,8 +197,8 @@ print_verbose() {
     fi
   else
     printf 'type\tethernet\n'
-    [[ -r /sys/class/net/$iface/speed ]] && printf 'speed\t%s\n' "$(cat /sys/class/net/$iface/speed)"
-    [[ -r /sys/class/net/$iface/duplex ]] && printf 'duplex\t%s\n' "$(cat /sys/class/net/$iface/duplex)"
+    [[ -r $net_sysfs/$iface/speed ]] && printf 'speed\t%s\n' "$(cat "$net_sysfs/$iface/speed")"
+    [[ -r $net_sysfs/$iface/duplex ]] && printf 'duplex\t%s\n' "$(cat "$net_sysfs/$iface/duplex")"
   fi
 
   print_ping_samples "$gw"

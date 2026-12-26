@@ -510,6 +510,13 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
     elif fields == "FREQ,SSID":
         if ifname == "wlan1":
             print("2437 MHz:LabNet")
+        elif "TEST_SCAN_SSID" in os.environ:
+            ssid = os.environ["TEST_SCAN_SSID"]
+            if not escape_off:
+                ssid = ssid.replace("\\", "\\\\").replace(":", r"\:")
+            print("5200 MHz:" + ssid)
+            print("6135 MHz:" + ssid)
+            print("2412 MHz:Neighbor")
         elif os.environ.get("TEST_IWD_SCAN") == "1":
             print("6135 MHz:Quattro")
             print("2417 MHz:Neighbor")
@@ -930,8 +937,41 @@ PY
 
 # Band pinning under wpa_supplicant vs iwd backend
 printf 'Quattro\n' >"$NET_STATE_DIR/wifi_conn"
+
+check_band_ssid() {
+  local raw=$1 escaped=$2 out
+  : >"$NET_STATE_DIR/nmcli.log"
+  : >"$NET_STATE_DIR/band_pin"
+  out=$(TEST_SCAN_SSID="$raw" TEST_IW_SSID="$escaped" band_cli)
+  [[ $out == $'band\t6\navailable\t5 6\nselected\tauto' ]] || fail "band status matches $raw" "$out"
+  grep -Eq '^connection (modify|up) ' "$NET_STATE_DIR/nmcli.log" && fail "reading band status changed the connection"
+  TEST_SCAN_SSID="$raw" TEST_IW_SSID="$escaped" band_cli 5
+  grep -Fxq 'connection modify Quattro 802-11-wireless.band a' "$NET_STATE_DIR/nmcli.log" || fail "pin 5 GHz for $raw"
+  grep -Fxq 'connection up Quattro' "$NET_STATE_DIR/nmcli.log" || fail "reconnect after pinning $raw"
+  pass "band status and pinning match $raw"
+}
+
+check_band_ssid 'Home:Wi-Fi' 'Home:Wi-Fi'
+check_band_ssid 'Café' 'Caf\xc3\xa9'
+check_band_ssid 'Guest SSID: Café' 'Guest SSID: Caf\xc3\xa9'
+check_band_ssid '網路' '\xe7\xb6\xb2\xe8\xb7\xaf'
+check_band_ssid 'Home😀' 'Home\xf0\x9f\x98\x80'
+check_band_ssid 'Home\cWi-Fi' 'Home\x5ccWi-Fi'
+check_band_ssid 'Home\x41' 'Home\x5cx41'
+check_band_ssid ' Home ' '\x20Home\x20'
+
 : >"$NET_STATE_DIR/nmcli.log"
 : >"$NET_STATE_DIR/band_pin"
+out=$(TEST_SCAN_SSID=Cafe band_cli)
+[[ $out == $'band\t6\navailable\t6\nselected\tauto' ]] || fail "Café must not borrow bands from Cafe" "$out"
+if err=$(TEST_SCAN_SSID=Cafe band_cli 5 2>&1); then
+  fail "pinning to another network's band succeeded"
+fi
+[[ $err == *"5GHz is not available on this network"* ]] || fail "unexpected pin failure" "$err"
+grep -Eq '^connection (modify|up) ' "$NET_STATE_DIR/nmcli.log" && fail "rejected band changed the connection"
+pass "band pinning ignores another network's frequencies"
+
+: >"$NET_STATE_DIR/nmcli.log"
 TEST_IW_SSID=Quattro band_cli 5
 grep -q "connection modify Quattro 802-11-wireless.band a" "$NET_STATE_DIR/nmcli.log" ||
   fail "wpa_supplicant backend pins available 5GHz band" "$(cat "$NET_STATE_DIR/nmcli.log")"

@@ -7,6 +7,17 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 run_node_test <<'JS'
 const bluetooth = requireFromRoot('shell/plugins/panels/bluetooth/Model.js')
 
+// Pairable is BlueZ's inbound-pairing gate. The adapter defaults to
+// Pairable: true with PairableTimeout=0, so it stays pairable forever
+// unless the panel writes it false when closed. bt-agent's NoInputNoOutput
+// is only safe inside that window.
+assertEqual(bluetooth.wantedPairable(true, true, false), true, 'bluetooth wants pairable while the panel is open and the adapter is on')
+assertEqual(bluetooth.wantedPairable(true, true, true), true, 'bluetooth wants pairable on an open panel even when a sibling is also open')
+assertEqual(bluetooth.wantedPairable(false, true, false), false, 'bluetooth wants pairable off after close when no sibling is open')
+assertEqual(bluetooth.wantedPairable(false, true, true), null, 'bluetooth leaves pairable alone when a sibling panel is still open')
+assertEqual(bluetooth.wantedPairable(true, false, false), false, 'bluetooth wants pairable off when the adapter is powered down')
+assertEqual(bluetooth.wantedPairable(false, false, true), false, 'bluetooth wants pairable off when the adapter is powered down even with a sibling')
+
 assert(bluetooth.isUuidLike('0000110b-0000-1000-8000-00805f9b34fb'), 'bluetooth detects UUID-like names')
 assert(bluetooth.isAddressLike('AA:BB:CC:DD:EE:FF'), 'bluetooth detects address-like names')
 assertEqual(bluetooth.normalizedAddress('AA:BB_CC-dd-ee-ff'), 'aabbccddeeff', 'bluetooth normalizes BlueZ and PipeWire address formats')
@@ -78,8 +89,16 @@ assertDeepEqual(
   { address: '1', name: 'Deadbeef', deviceName: '', connected: false, state: -1, batteryAvailable: false, battery: 0, pairing: false },
   'bluetooth projects device rows with primitives only'
 )
+// BlueZ Alias is the user-facing rename and arrives as Quickshell's writable
+// `name`; the read-only `deviceName` is the hardware-advertised Name, which is
+// only what to show when nothing renamed the device.
 assertEqual(
-  bluetooth.deviceLabel(bluetooth.deviceRow({ name: 'Generic', deviceName: 'MX Master 3S', address: '2', connected: true })),
+  bluetooth.deviceLabel(bluetooth.deviceRow({ name: 'My Custom Name', deviceName: 'MX Master 3S', address: '2', connected: true })),
+  'My Custom Name',
+  'bluetooth shows the alias ahead of the hardware name'
+)
+assertEqual(
+  bluetooth.deviceLabel(bluetooth.deviceRow({ deviceName: 'MX Master 3S', address: '2', connected: true })),
   'MX Master 3S',
   'bluetooth keeps deviceName in row projections so labels survive QObject-free rows'
 )
