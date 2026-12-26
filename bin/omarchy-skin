@@ -368,6 +368,7 @@ cmd_install() {
     fail "'$name' is already installed; run omarchy skin update, or remove it first"
   fi
 
+  [[ $yes == "true" ]] || omarchy-agent-review --offer "$fresh/skin" || exit 1
   mv "$fresh/skin" "$INSTALLED/$name"
   "$0" set "$name"
 }
@@ -375,18 +376,26 @@ cmd_install() {
 # As omarchy-screensaver-update: only clones with somewhere to pull from, and
 # only a pull that fast forwards. The one in use is set again to show what is new.
 cmd_update() {
-  local dir name before agreed=false status=0
+  local dir name new agreed=false status=0
   for dir in "$INSTALLED"/*; do
     [[ ! -L $dir && -d $dir/.git ]] || continue
     git -C "$dir" rev-parse --verify --quiet '@{upstream}' >/dev/null || continue
     name=${dir##*/}
     echo "Updating: $name"
+    git -C "$dir" fetch --quiet || { status=1; continue; }
+    new=$(git -C "$dir" rev-parse '@{upstream}')
+    ! git -C "$dir" merge-base --is-ancestor "$new" HEAD || continue
+    if ! git -C "$dir" merge-base --is-ancestor HEAD "$new"; then
+      echo "'$name' has changes of its own, so it cannot be updated" >&2
+      status=1
+      continue
+    fi
+    omarchy-agent-review --offer "$dir" "$new" || continue
     # New code, so it takes the password as installing does, once for them all.
     [[ $agreed == "true" ]] || sudo -k true || fail "updating a skin takes your password"
     agreed=true
-    before=$(git -C "$dir" rev-parse HEAD)
-    git -C "$dir" pull --ff-only || { status=1; continue; }
-    if [[ $(git -C "$dir" rev-parse HEAD) != "$before" && $(current) == "$dir" ]]; then
+    git -C "$dir" merge --ff-only "$new" || { status=1; continue; }
+    if [[ $(current) == "$dir" ]]; then
       "$0" set "$name" || status=1
     fi
   done
