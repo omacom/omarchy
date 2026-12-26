@@ -1900,7 +1900,7 @@ def claude_code_owner(model: Any, base_url: str = "") -> str | None:
   is Anthropic's, through a proxy that may forward to it too. Behind a
   self-hosted base URL anything else ran on the user's own hardware. With no
   override the model's name says whose it was (glm-* is Z.ai's, MiniMax-*
-  MiniMax's, deepseek-* DeepSeek's, kimi-* and moonshot* Kimi's, hf:* and
+  MiniMax's, deepseek-* DeepSeek's, kimi-* Kimi's and moonshot* Moonshot's, hf:* and
   syn:* Synthetic's); behind a
   gateway nothing here can place, it could be anyone's, and counts nowhere.
   """
