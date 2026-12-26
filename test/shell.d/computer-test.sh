@@ -744,6 +744,7 @@ with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_c
   assert runner.run("launch", ["app", "--foreground"])["ok"]
   assert ran.call_args.args == ("launch", ["--foreground", "app", "--foreground"]), ran.call_args
   assert serve.Runner().run("launch", ["app", "--foreground"])["ok"] and not serve.Runner().run("launch", ["--foreground", "app"])["ok"]
+  assert not serve.Runner().run("launch", ["--app-id", "app", "--foreground"])["ok"]
   shown_now.return_value = [{"address": "0xd", "class": "app", "title": "Late", "pid": 1}]
   ran.side_effect = Usage("no")
   assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
