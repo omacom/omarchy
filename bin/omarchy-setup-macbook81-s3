@@ -7,18 +7,34 @@
 
 set -euo pipefail
 
-HOOK=/usr/lib/systemd/system-sleep/omarchy-macbook81-s3
-LIB=/usr/local/lib/omarchy/macbook81-s3/lpss.py
+# Tests may point the system paths at a scratch root, but never as real root.
+TEST_ROOT=""
+if (( EUID != 0 )) && [[ -n ${OMARCHY_MACBOOK81_S3_TEST_ROOT:-} ]]; then
+  TEST_ROOT=${OMARCHY_MACBOOK81_S3_TEST_ROOT%/}
+fi
+
+HOOK=$TEST_ROOT/usr/lib/systemd/system-sleep/omarchy-macbook81-s3
+LIB=$TEST_ROOT/usr/local/lib/omarchy/macbook81-s3/lpss.py
+DMI_PRODUCT=$TEST_ROOT/sys/class/dmi/id/product_name
+MEM_SLEEP=$TEST_ROOT/sys/power/mem_sleep
+RUNNING_CMDLINE=$TEST_ROOT/proc/cmdline
+CMDLINE_SOURCES=(
+  "$TEST_ROOT/etc/default/limine"
+  "$TEST_ROOT/usr/share/limine-entry-tool.d"
+  "$TEST_ROOT/etc/limine-entry-tool.conf"
+  "$TEST_ROOT/etc/limine-entry-tool.d"
+  "$TEST_ROOT/etc/kernel/cmdline"
+  "$TEST_ROOT/etc/cmdline.d"
+)
 SOURCE_HOOK="$OMARCHY_PATH/default/systemd/system-sleep/omarchy-macbook81-s3"
 SOURCE_LIB="$OMARCHY_PATH/default/apple/macbook81-lpss.py"
 
 fail() { echo "MacBook8,1 S3: $*" >&2; exit 1; }
 require_model() {
-  [[ $(cat /sys/class/dmi/id/product_name 2>/dev/null) == "MacBook8,1" ]] || fail 'Only MacBook8,1 is supported'
+  [[ $(cat "$DMI_PRODUCT" 2>/dev/null) == "MacBook8,1" ]] || fail 'Only MacBook8,1 is supported'
 }
-require_root() { (( EUID == 0 )) || fail 'Run via omarchy setup macbook81-s3 (sudo required)'; }
 require_pio() {
-  grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' /proc/cmdline ||
+  grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' "$RUNNING_CMDLINE" ||
     fail 'SPI PIO kernel workaround missing; see omacom/omarchy#9735'
 }
 require_no_collisions() {
@@ -29,10 +45,54 @@ require_no_collisions() {
     fail "$LIB already exists and differs; not replacing it"
   fi
 }
+# Prints every line that puts mem_sleep_default=deep on the kernel command line
+# in the given files and directories of *.conf. Fails when one can't be read,
+# so an unknown setting never passes for a harmless one. The kernel takes - and
+# _ in a parameter's name alike. Runs under sudo, apart from this script.
+find_deep_cmdline() {
+  local path file files status
+  for path in "$@"; do
+    files=("$path")
+    if [[ -d $path ]]; then
+      [[ -r $path && -x $path ]] || { echo "Cannot read $path" >&2; return 2; }
+      files=("$path"/*.conf)
+    fi
+    for file in "${files[@]}"; do
+      [[ -e $file || -L $file ]] || continue
+      status=0
+      grep -aHnE '^[[:space:]]*([^#[:space:][:alnum:]_-]|[^#[:space:]].*[^[:alnum:]_-])?mem[-_]sleep[-_]default="?deep([^[:alnum:]_-]|$)' -- "$file" || status=$?
+      (( status < 2 )) || return 2
+    done
+  done
+}
+# Do not leave deep sleep selected for later sleeps without a restore hook.
+# Both boot loaders' files count, whichever one starts this machine now.
+require_no_persistent_deep() {
+  local found mode
+
+  found=$(sudo bash -c "$(declare -f find_deep_cmdline); find_deep_cmdline \"\$@\"" bash "${CMDLINE_SOURCES[@]}") ||
+    fail 'Cannot check the kernel parameters for deep sleep; not removing the hook'
+  [[ -z $found ]] ||
+    fail "Deep sleep is set for every boot; remove it, run sudo omarchy-boot-rebuild and reboot BEFORE removing the hook:"$'\n'"$found"
+
+  # The boot images may be older than the files above, or be started with
+  # parameters typed into the boot menu.
+  found=$(find_deep_cmdline "$RUNNING_CMDLINE") ||
+    fail 'Cannot check the running kernel for deep sleep; not removing the hook'
+  [[ -z $found ]] ||
+    fail 'This boot started with mem_sleep_default=deep; run sudo omarchy-boot-rebuild if you just removed it, and reboot BEFORE removing the hook'
+
+  # systemd selects MemorySleepMode again before every sleep. The last one wins.
+  mode=$(sudo systemd-analyze ${TEST_ROOT:+"--root=$TEST_ROOT"} cat-config systemd/sleep.conf) ||
+    fail "Cannot check systemd's sleep settings for deep sleep; not removing the hook"
+  mode=$(awk '/^[[:space:]]*MemorySleepMode[[:space:]]*=/ { sub(/^[^=]*=/, ""); mode = $0 } END { print mode }' <<<"$mode")
+  [[ ! $mode =~ (^|[[:space:]])deep([[:space:]]|$) ]] ||
+    fail 'systemd is set to MemorySleepMode=deep; remove it BEFORE removing the hook (find it with: systemd-analyze cat-config systemd/sleep.conf)'
+}
 show_status() {
-  echo "Model: $(cat /sys/class/dmi/id/product_name 2>/dev/null || echo unknown)"
-  echo "Sleep: $(cat /sys/power/mem_sleep 2>/dev/null || echo unavailable)"
-  if grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' /proc/cmdline; then
+  echo "Model: $(cat "$DMI_PRODUCT" 2>/dev/null || echo unknown)"
+  echo "Sleep: $(cat "$MEM_SLEEP" 2>/dev/null || echo unavailable)"
+  if grep -Eq '(^|[[:space:]])initcall_blacklist=dw_pci_driver_init([[:space:]]|$)' "$RUNNING_CMDLINE"; then
     echo 'SPI PIO: present'
   else
     echo 'SPI PIO: absent'
@@ -48,34 +108,29 @@ case "${1:-status}" in
   status) show_status ;;
   enable)
     require_model
-    require_root
     require_pio
-    [[ -r /sys/power/mem_sleep ]] && grep -qw 'deep' /sys/power/mem_sleep ||
+    [[ -r $MEM_SLEEP ]] && grep -qw 'deep' "$MEM_SLEEP" ||
       fail 'This kernel does not report deep sleep support'
     [[ -f $SOURCE_HOOK && -f $SOURCE_LIB ]] || fail 'Packaged S3 support files missing'
     require_no_collisions
-    install -Dm644 "$SOURCE_LIB" "$LIB"
-    install -Dm755 "$SOURCE_HOOK" "$HOOK"
+    sudo install -Dm644 "$SOURCE_LIB" "$LIB"
+    sudo install -Dm755 "$SOURCE_HOOK" "$HOOK"
     echo 'S3 recovery hook installed; sleep mode NOT changed.'
     echo 'For one manual S3 test: echo deep | sudo tee /sys/power/mem_sleep; sudo systemctl suspend'
     ;;
   disable)
     require_model
-    require_root
-    # Do not leave boot-time deep mode enabled without a restore hook.
-    if grep -RsEq 'mem_sleep_default=deep' /etc/limine-entry-tool.d /etc/kernel 2>/dev/null; then
-      fail 'Persistent mem_sleep_default=deep found; remove/disable it and rebuild the boot image BEFORE removing the S3 hook'
-    fi
+    require_no_persistent_deep
     if [[ -e $HOOK ]] && ! cmp -s "$HOOK" "$SOURCE_HOOK"; then
       fail 'Installed hook differs from this package; not removing a manually managed hook'
     fi
     if [[ -e $LIB ]] && ! cmp -s "$LIB" "$SOURCE_LIB"; then
       fail 'Installed LPSS utility differs from this package; not removing a manually managed utility'
     fi
-    if [[ -w /sys/power/mem_sleep ]]; then
-      echo s2idle > /sys/power/mem_sleep
+    if [[ -e $MEM_SLEEP ]]; then
+      echo s2idle | sudo tee "$MEM_SLEEP" >/dev/null || fail 'Cannot switch to s2idle; not removing the hook'
     fi
-    rm -f "$HOOK" "$LIB"
+    sudo rm -f "$HOOK" "$LIB"
     echo 'S3 hook removed; use s2idle. Persistent boot parameters were not modified.'
     ;;
   *) echo 'Usage: omarchy setup macbook81-s3 [status|enable|disable]' >&2; exit 2 ;;
