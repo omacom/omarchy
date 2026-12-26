@@ -134,14 +134,21 @@ touch "$tmp/rows/"$'first\nsecond.png' "$tmp/rows/first\nsecond.png"
 printf '#!/bin/bash\nsed -n "${ROW}p"\n' >"$tmp/bin/omarchy-menu-select"
 chmod +x "$tmp/bin/omarchy-menu-select"
 for row in 1 2; do
-  pick=$(ROW=$row PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png)
+  pick=$(ROW=$row PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --change-key --multiple)
   [[ -f $pick && $pick != "${previous:-}" ]] || fail "file picker lost a filename with a line break"
   previous=$pick
 done
-printf '#!/bin/bash\njq -R . | jq -sc .\n' >"$tmp/bin/omarchy-menu-select"
-picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple)
+cat >"$tmp/bin/omarchy-menu-select" <<'SH'
+#!/bin/bash
+jq -Rnc --arg last "${@: -1}" '[inputs | select($last == "--multiple" or . == $last)]'
+SH
+picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --multiple)
 jq -e --arg dir "$tmp/rows" 'sort == ([$dir + "/first\nsecond.png", $dir + "/first\\nsecond.png"] | sort)' <<<"$picks" >/dev/null ||
   fail "multiple picks must preserve both filenames"
+literal="$tmp/rows/first\nsecond.png"
+picks=$(PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-menu-file" Pick "$tmp/rows" png --multiple --selected "$literal")
+jq -e --arg path "$literal" '. == [$path]' <<<"$picks" >/dev/null ||
+  fail "preselecting a literal backslash-n must not select the line break"
 pass "file picker round-trips line breaks and literal escapes"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
