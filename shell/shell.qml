@@ -1338,7 +1338,7 @@ ShellRoot {
     recentOverlayTargetAt = Date.now()
   }
 
-  function summon(pluginId, payloadJson, explicitTargetAddress) {
+  function summon(pluginId, payloadJson) {
     if (shell.startupDeferring || deferredStartupTimer.running) {
       if (!shell.pluginReloading) shell.syncPanelEntries()
     }
@@ -1363,26 +1363,20 @@ ShellRoot {
       if (!summoned) console.warn("summon: no live bar widget for:", id)
       return summoned === true
     }
-    var targetAddr = String(explicitTargetAddress || "")
-    if (targetAddr) {
-      shell.recentOverlayTargetPlugin = ""
-      shell.recentOverlayTargetWindow = ""
-      shell.recentOverlayTargetAt = 0
-    } else if (shell.recentOverlayTargetPlugin === id && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
+    var targetAddr = ""
+    if (shell.recentOverlayTargetPlugin === id && shell.recentOverlayTargetWindow && (Date.now() - shell.recentOverlayTargetAt) < 1000) {
       targetAddr = shell.recentOverlayTargetWindow
-      shell.recentOverlayTargetPlugin = ""
-      shell.recentOverlayTargetWindow = ""
-      shell.recentOverlayTargetAt = 0
-    } else {
-      shell.recentOverlayTargetPlugin = ""
-      shell.recentOverlayTargetWindow = ""
-      shell.recentOverlayTargetAt = 0
-      targetAddr = Hyprland.activeToplevel ? String(Hyprland.activeToplevel.address || "") : ""
+    } else if (typeof Hyprland !== "undefined" && Hyprland.activeToplevel) {
+      targetAddr = String(Hyprland.activeToplevel.address || "")
     }
+    shell.recentOverlayTargetPlugin = ""
+    shell.recentOverlayTargetWindow = ""
+    shell.recentOverlayTargetAt = 0
     var nextTargets = ({})
-    for (var t in pendingTargetWindows) nextTargets[t] = pendingTargetWindows[t]
+    var currentTargets = shell.pendingTargetWindows || ({})
+    for (var t in currentTargets) nextTargets[t] = currentTargets[t]
     nextTargets[id] = targetAddr
-    pendingTargetWindows = nextTargets
+    shell.pendingTargetWindows = nextTargets
 
     var next = ({})
     for (var k in openPanelIds) next[k] = openPanelIds[k]

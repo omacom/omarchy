@@ -188,7 +188,11 @@ Item {
         root.open(summon.payload)
         return
       }
-      if (root.shell && root.shell.summon(summon.id, summon.payload, targetWindowAddress || "")) return
+      if (root.shell) {
+        if (typeof root.shell.recordOverlayTargetWindow === "function")
+          root.shell.recordOverlayTargetWindow(summon.id, targetWindowAddress || "")
+        if (root.shell.summon(summon.id, summon.payload)) return
+      }
     }
 
     var targetOverlay = MenuModel.overlayTargetForAction(itemId, command)
