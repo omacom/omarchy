@@ -40,6 +40,11 @@ if [[ $1 == omarchy-boot-rebuild ]]; then
   printf 'rebuild\n' >>"$REBUILD_LOG"
   exit "${REBUILD_EXIT:-0}"
 fi
+if [[ $1 == install ]]; then
+  shift
+  install "$@"
+  exit
+fi
 exec "$@"
 SH
 cat >"$stub_bin/omarchy-boot-rebuild" <<'SH'
@@ -52,6 +57,7 @@ chmod +x "$stub_bin"/*
 export HYBRID_GPU HAS_INTEL HAS_AMD
 export OMARCHY_PCI_DEVICES_PATH="$pci_root"
 export REBUILD_LOG="$test_tmp/rebuild.log"
+export OMARCHY_NVIDIA_HYBRID_REBUILD_MARKER="$test_tmp/rebuild.marker"
 : >"$REBUILD_LOG"
 
 add_intel() {
@@ -107,9 +113,16 @@ grep -qx 'FILES+=(/crypto_keyfile.bin)' "$conf" ||
 pass "the hybrid repair keeps extra boot settings"
 
 : >"$REBUILD_LOG"
+rm -f "$OMARCHY_NVIDIA_HYBRID_REBUILD_MARKER"
 printf 'MODULES+=(i915 nvidia nvidia_modeset nvidia_uvm nvidia_drm)\n' >"$conf"
 REBUILD_EXIT=1 run_migration && fail "a failed rebuild leaves the migration retryable"
 REBUILD_EXIT=0 run_migration
 [[ $(cat "$REBUILD_LOG") == $'rebuild\nrebuild' ]] ||
   fail "an interrupted repair rebuilds on retry" "$(cat "$REBUILD_LOG")"
 pass "an interrupted repair rebuilds on retry"
+
+: >"$REBUILD_LOG"
+run_migration
+[[ ! -s $REBUILD_LOG ]] ||
+  fail "a later user does not rebuild after the hybrid repair is marked done" "$(cat "$REBUILD_LOG")"
+pass "a later user does not rebuild after the hybrid repair is marked done"
