@@ -102,6 +102,31 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# Inline comments touching [font] are valid TOML table headers, while trailing
+# tokens like [font]invalid are not.
+printf '[font]# large\nbase-size = 14\n' >"$tmp/dots/shell.toml"
+text_size_out="$(HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size")"
+grep -Fxq 'text size: 14 px' <<<"$text_size_out" ||
+  fail "omarchy-display-text-size reads base-size under [font]# comment header" "$text_size_out"
+HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
+[[ $(<"$tmp/dots/shell.toml") == $'[font]# large\nbase-size = 16' ]] ||
+  fail "omarchy-display-text-size updates base-size in place under [font]# comment header" "$(<"$tmp/dots/shell.toml")"
+HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
+[[ $(<"$tmp/dots/shell.toml") == "[font]# large" ]] ||
+  fail "omarchy-display-text-size reset removes base-size and preserves [font]# comment header" "$(<"$tmp/dots/shell.toml")"
+
+printf '[font]invalid\nbase-size = 14\n' >"$tmp/dots/shell.toml"
+text_size_out="$(HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size")"
+grep -Fxq 'text size: 12 (default) px' <<<"$text_size_out" ||
+  fail "omarchy-display-text-size ignores base-size under [font]invalid" "$text_size_out"
+HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
+[[ $(<"$tmp/dots/shell.toml") == $'[font]invalid\nbase-size = 14' ]] ||
+  fail "omarchy-display-text-size reset leaves base-size under [font]invalid untouched" "$(<"$tmp/dots/shell.toml")"
+HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
+[[ $(<"$tmp/dots/shell.toml") == $'[font]invalid\nbase-size = 14\n\n[font]\nbase-size = 16' ]] ||
+  fail "omarchy-display-text-size does not match [font]invalid as [font]" "$(<"$tmp/dots/shell.toml")"
+pass "omarchy-display-text-size handles inline comments on [font] headers"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then

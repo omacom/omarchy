@@ -38,7 +38,7 @@ usage() {
 current_base_size() {
   [[ -f $shell_config ]] || return 0
   awk '
-    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/); next }
+    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\][[:space:]]*(#.*)?$/); next }
     in_font && /^[[:space:]]*base-size[[:space:]]*=/ {
       v = $0
       sub(/^[^=]*=[[:space:]]*/, "", v)
@@ -67,7 +67,7 @@ set_base_size() {
     function emit_base() { print "base-size = " val; done = 1 }
     /^[[:space:]]*\[/ {
       if (in_font && !done) emit_base()
-      in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/)
+      in_font = ($0 ~ /^[[:space:]]*\[font\][[:space:]]*(#.*)?$/)
       print
       next
     }
@@ -96,7 +96,7 @@ reset_base_size() {
   local tmp
   tmp="$(mktemp)"
   if awk '
-    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\]([[:space:]]|$)/) }
+    /^[[:space:]]*\[/ { in_font = ($0 ~ /^[[:space:]]*\[font\][[:space:]]*(#.*)?$/) }
     in_font && /^[[:space:]]*base-size[[:space:]]*=/ { next }
     { print }
   ' "$shell_config" >"$tmp"; then
