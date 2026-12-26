@@ -100,7 +100,9 @@ case "${1:-}" in
     exit 0
     ;;
   -S)
-    install_efi_signed
+    if [[ " $* " == *" linux-omarchy-efi-signed "* ]]; then
+      install_efi_signed
+    fi
     exit 0
     ;;
 esac
@@ -127,7 +129,11 @@ STUB
 
 cat >"$stub_bin/omarchy-boot-rebuild" <<'STUB'
 #!/bin/bash
-printf 'omarchy-boot-rebuild %s\n' "$*" >>"${CALL_LOG:?}"
+if (( $# )); then
+  printf 'omarchy-boot-rebuild %s\n' "$*" >>"${CALL_LOG:?}"
+else
+  printf 'omarchy-boot-rebuild\n' >>"${CALL_LOG:?}"
+fi
 root="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}"
 kver="${FAKE_KERNEL_VER-7.3.6-32}-omarchy"
 if [[ -s "$root/usr/lib/modules/$kver/vmlinuz.efi.signed" ]]; then
@@ -202,6 +208,19 @@ else
 fi
 STUB
 
+cat >"$stub_bin/omarchy-boot-sync" <<'STUB'
+#!/bin/bash
+printf 'omarchy-boot-sync %s\n' "$*" >>"${CALL_LOG:?}"
+if [[ ${1:-} == "preferred" ]]; then
+  printf '%s\n' "${FAKE_PREFERRED_KERNEL:-linux-omarchy}"
+fi
+STUB
+
+cat >"$stub_bin/sbctl" <<'STUB'
+#!/bin/bash
+printf 'sbctl %s\n' "$*" >>"${CALL_LOG:?}"
+STUB
+
 cat >"$stub_bin/omarchy-boot-secure" <<'STUB'
 #!/bin/bash
 printf 'omarchy-boot-secure %s\n' "$*" >>"${CALL_LOG:?}"
@@ -211,6 +230,35 @@ case "${1:-}" in
       echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
       echo "  - No TPM 2.0 device found (/dev/tpmrm0)." >&2
       exit 1
+    fi
+    if [[ -n ${FAKE_CHECK_SBCTL_MODE:-} ]]; then
+      check_count_file="${OMARCHY_SECURE_BOOT_TEST_ROOT:?}/.fake-check-calls"
+      check_calls=0
+      [[ -f $check_count_file ]] && check_calls=$(<"$check_count_file")
+      echo $(( check_calls + 1 )) >"$check_count_file"
+      if (( check_calls == 0 )); then
+        echo "Omarchy Secure Boot cannot be enabled on this machine:" >&2
+        case "$FAKE_CHECK_SBCTL_MODE" in
+          kernel)
+            echo "  - Stored kernel image has an extra signature (likely re-signed by sbctl): /var/lib/omarchy/boot/images/abc/vmlinuz. Run 'sudo omarchy-boot-secure guard-sbctl', untrack it from sbctl if tracked, reinstall linux-omarchy, and run omarchy-boot-rebuild." >&2
+            ;;
+          loader)
+            echo "  - Signed systemd-boot loader has an extra signature (likely re-signed by sbctl): /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed. Untrack it from sbctl and reinstall systemd-boot-omarchy-signed." >&2
+            ;;
+          both)
+            echo "  - Stored kernel image has an extra signature (likely re-signed by sbctl): /var/lib/omarchy/boot/images/abc/vmlinuz. Run 'sudo omarchy-boot-secure guard-sbctl', untrack it from sbctl if tracked, reinstall linux-omarchy, and run omarchy-boot-rebuild." >&2
+            echo "  - Signed systemd-boot loader has an extra signature (likely re-signed by sbctl): /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed. Untrack it from sbctl and reinstall systemd-boot-omarchy-signed." >&2
+            ;;
+          aarch64)
+            echo "  - Stored kernel image has an extra signature (likely re-signed by sbctl): /var/lib/omarchy/boot/images/abc/vmlinuz.efi.signed. Untrack it from sbctl, reinstall linux-omarchy-efi-signed, and run omarchy-boot-rebuild." >&2
+            ;;
+          mixed)
+            echo "  - No TPM 2.0 device found (/dev/tpmrm0)." >&2
+            echo "  - Stored kernel image has an extra signature (likely re-signed by sbctl): /var/lib/omarchy/boot/images/abc/vmlinuz. Run 'sudo omarchy-boot-secure guard-sbctl', untrack it from sbctl if tracked, reinstall linux-omarchy, and run omarchy-boot-rebuild." >&2
+            ;;
+        esac
+        exit 1
+      fi
     fi
     ;;
   --check-hardware)
@@ -230,6 +278,13 @@ case "${1:-}" in
         echo "FAIL  omarchy config         secure_boot=off"
         echo "FAIL  firmware secure boot   SecureBoot=0 SetupMode=0"
         echo "FAIL  omarchy CA in db       not enrolled"
+        if [[ ${FAKE_SBCTL_TRACK_ERR:-0} == "1" ]]; then
+          echo "FAIL  sbctl tracking         parse /var/lib/sbctl/files.json: invalid JSON"
+        elif [[ -n ${FAKE_SBCTL_TRACKED:-} ]]; then
+          echo "FAIL  sbctl tracking         tracked by sbctl (untrack with sbctl remove-file or re-run omarchy-boot-secure enable --yes): $FAKE_SBCTL_TRACKED"
+        else
+          echo "PASS  sbctl tracking         none of Omarchy's Secure Boot binaries are tracked by sbctl"
+        fi
         exit 1
         ;;
       ca-enrolled)
@@ -289,6 +344,13 @@ case "${1:-}" in
     ;;
   disable)
     echo "Omarchy Secure Boot entries removed."
+    ;;
+  guard-sbctl)
+    if [[ ${FAKE_GUARD_SBCTL_FAIL:-0} == "1" ]]; then
+      echo "omarchy-boot-secure: refusing to overwrite custom /etc/initcpio/post/sbctl (missing \"# omarchy-boot-secure managed sbctl post hook\" marker)" >&2
+      exit 1
+    fi
+    echo "Installed /etc/initcpio/post/sbctl to keep sbctl from re-signing Omarchy kernels."
     ;;
 esac
 STUB
@@ -1299,3 +1361,136 @@ chmod 644 "$root/sys/firmware/acpi/tables/IORT"
 ! grep -qE "omarchy-boot-secure|omarchy-boot-switch" "$test_dir/arm-iort-auth-cancel.calls" ||
   fail "aarch64 IORT auth cancel must stop before running omarchy-boot-secure"
 pass "aarch64 IORT preflight preserves Ctrl-C exit 130 on sudo cancellation"
+
+# 22. Interactive remediation when --check fails only due to sbctl extra signatures
+root="$test_dir/sbctl-remediate-both/root"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-both \
+  FAKE_CHECK_SBCTL_MODE=both \
+  FAKE_SBCTL_TRACKED="/usr/lib/modules/7.3.10-5-omarchy/vmlinuz,/usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed" \
+  FAKE_CONFIRM_ANSWERS=yes,yes,no 2>&1)
+grep -q "Clean up existing sbctl signatures" <<<"$out" ||
+  fail "sbctl extra signature offers interactive cleanup" "$out"
+grep -q "Ready to enable Secure Boot" <<<"$out" ||
+  fail "successful sbctl remediation continues to Secure Boot enrollment" "$out"
+diff <(grep -E '^(omarchy-boot-secure|sbctl|pacman|omarchy-boot-rebuild)( |$)' "$test_dir/sbctl-remediate-both.calls") - <<'EOF' ||
+omarchy-boot-secure --check
+omarchy-boot-secure guard-sbctl
+omarchy-boot-secure status
+sbctl remove-file /usr/lib/modules/7.3.10-5-omarchy/vmlinuz
+sbctl remove-file /usr/lib/systemd/boot/efi/systemd-bootx64.efi.signed
+pacman -S --noconfirm -- linux-omarchy systemd-boot-omarchy-signed
+omarchy-boot-rebuild
+omarchy-boot-secure --check
+omarchy-boot-secure enable --yes
+EOF
+  fail "sbctl remediation runs guard, untrack, reinstall, rebuild, recheck, and enable in order" "$(cat "$test_dir/sbctl-remediate-both.calls")"
+pass "sbctl extra signature remediation guards, untracks, reinstalls, rebuilds, and proceeds"
+
+# 23. Loader-only sbctl extra signature with no tracked files skips sbctl remove-file and omarchy-boot-rebuild
+root="$test_dir/sbctl-remediate-loader/root"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-loader FAKE_CHECK_SBCTL_MODE=loader FAKE_CONFIRM_ANSWERS=yes,no 2>&1)
+grep -q "Ready to enable Secure Boot" <<<"$out" ||
+  fail "loader-only sbctl remediation continues to enrollment" "$out"
+diff <(grep -E '^(omarchy-boot-secure|sbctl|pacman|omarchy-boot-rebuild)( |$)' "$test_dir/sbctl-remediate-loader.calls") - <<'EOF' ||
+omarchy-boot-secure --check
+omarchy-boot-secure guard-sbctl
+omarchy-boot-secure status
+pacman -S --noconfirm -- systemd-boot-omarchy-signed
+omarchy-boot-secure --check
+EOF
+  fail "loader-only remediation skips sbctl remove-file and omarchy-boot-rebuild" "$(cat "$test_dir/sbctl-remediate-loader.calls")"
+pass "Loader-only sbctl remediation skips untrack when clean and skips kernel rebuild"
+
+# 24. ARM64 sbctl extra signature reinstalls linux-omarchy-efi-signed
+root="$test_dir/sbctl-remediate-aarch64/root"
+mkdir -p "$root/usr/lib/modules/7.3.6-32-omarchy" "$root/var/lib/omarchy/boot/current/linux-omarchy"
+printf 'signed-7.3.6-32\n' >"$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed"
+cp "$root/usr/lib/modules/7.3.6-32-omarchy/vmlinuz.efi.signed" "$root/var/lib/omarchy/boot/current/linux-omarchy/vmlinuz.efi.signed"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-aarch64 FAKE_AARCH64=1 FAKE_EFI_SIGNED_INSTALLED=1 FAKE_CHECK_SBCTL_MODE=aarch64 FAKE_CONFIRM_ANSWERS=yes,no 2>&1)
+grep -qx "pacman -S --noconfirm -- linux-omarchy-efi-signed" "$test_dir/sbctl-remediate-aarch64.calls" ||
+  fail "ARM64 remediation reinstalls linux-omarchy-efi-signed" "$(cat "$test_dir/sbctl-remediate-aarch64.calls")"
+grep -qx "omarchy-boot-rebuild" "$test_dir/sbctl-remediate-aarch64.calls" ||
+  fail "ARM64 remediation runs omarchy-boot-rebuild" "$(cat "$test_dir/sbctl-remediate-aarch64.calls")"
+pass "ARM64 sbctl remediation reinstalls linux-omarchy-efi-signed and rebuilds"
+
+# 25. Declining sbctl remediation exits cleanly without mutating anything
+root="$test_dir/sbctl-remediate-decline/root"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-decline FAKE_CHECK_SBCTL_MODE=kernel FAKE_CONFIRM_ANSWERS=no 2>&1)
+grep -q "Clean up existing sbctl signatures" <<<"$out" ||
+  fail "declined run still prompted for sbctl cleanup" "$out"
+! grep -qE "guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-remediate-decline.calls" ||
+  fail "declining sbctl remediation must not mutate anything" "$(cat "$test_dir/sbctl-remediate-decline.calls")"
+pass "Declining sbctl remediation exits cleanly without mutating anything"
+
+# 26. Unrelated --check failure (alone or mixed with sbctl extra signature) never triggers remediation
+if out=$(run_case sbctl-remediate-mixed FAKE_CHECK_SBCTL_MODE=mixed 2>&1); then
+  fail "mixed --check failure must exit non-zero"
+fi
+grep -q "No TPM 2.0 device found" <<<"$out" ||
+  fail "mixed --check failure preserves preflight output" "$out"
+! grep -q "Clean up existing sbctl signatures" <<<"$out" ||
+  fail "mixed --check failure must not offer sbctl remediation" "$out"
+! grep -qE "gum confirm|guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild" "$test_dir/sbctl-remediate-mixed.calls" ||
+  fail "mixed --check failure must not invoke remediation commands" "$(cat "$test_dir/sbctl-remediate-mixed.calls")"
+pass "Unrelated preflight failure alongside sbctl extra signature skips remediation"
+
+# 27. Custom non-managed sbctl hook or unreadable sbctl database stops cleanly before reinstalling
+root="$test_dir/sbctl-guard-fail/root"
+write_efivar "$root" SecureBoot 0
+if out=$(run_case sbctl-guard-fail FAKE_CHECK_SBCTL_MODE=kernel FAKE_GUARD_SBCTL_FAIL=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "failing guard-sbctl must exit non-zero"
+fi
+grep -q "refusing to overwrite custom /etc/initcpio/post/sbctl" <<<"$out" ||
+  fail "guard-sbctl error is surfaced" "$out"
+! grep -qE "sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-guard-fail.calls" ||
+  fail "failing guard-sbctl must stop before untracking or reinstalling" "$(cat "$test_dir/sbctl-guard-fail.calls")"
+
+root="$test_dir/sbctl-track-err/root"
+write_efivar "$root" SecureBoot 0
+if out=$(run_case sbctl-track-err FAKE_CHECK_SBCTL_MODE=kernel FAKE_SBCTL_TRACK_ERR=1 FAKE_CONFIRM_ANSWERS=yes 2>&1); then
+  fail "unreadable sbctl tracking status must exit non-zero"
+fi
+grep -q "parse /var/lib/sbctl/files.json" <<<"$out" ||
+  fail "sbctl tracking parse error is surfaced" "$out"
+! grep -qE "sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-track-err.calls" ||
+  fail "unreadable sbctl tracking status must stop before reinstalling" "$(cat "$test_dir/sbctl-track-err.calls")"
+pass "Custom sbctl hook and unreadable sbctl DB stop cleanly before reinstalling"
+
+# 28. Enforcing SecureBoot=1 or unreadable SecureBoot efivar never rebuilds unsigned UKIs during sbctl cleanup
+root="$test_dir/sbctl-enforcing-sb/root"
+write_efivar "$root" SecureBoot 1
+out=$(run_case sbctl-enforcing-sb FAKE_CHECK_SBCTL_MODE=kernel FAKE_CONFIRM_ANSWERS=yes 2>&1)
+grep -q "Turn off Secure Boot in UEFI first" <<<"$out" ||
+  fail "SecureBoot=1 asks the user to disable Secure Boot in UEFI before cleanup" "$out"
+grep -qx "omarchy-provision-next-boot add omarchy-setup-security-secure-boot-resume" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 queues setup resume before UEFI reboot" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+grep -qx "omarchy-system firmware" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 reboots into UEFI settings on confirm" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+! grep -qE "guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild|enable" "$test_dir/sbctl-enforcing-sb.calls" ||
+  fail "SecureBoot=1 must not run cleanup mutations" "$(cat "$test_dir/sbctl-enforcing-sb.calls")"
+
+if out=$(run_case sbctl-unknown-sb FAKE_CHECK_SBCTL_MODE=kernel 2>&1); then
+  fail "unreadable SecureBoot efivar must exit non-zero without cleanup"
+fi
+! grep -qE "gum confirm|guard-sbctl|sbctl remove-file|pacman -S|omarchy-boot-rebuild" "$test_dir/sbctl-unknown-sb.calls" ||
+  fail "unreadable SecureBoot efivar must not run cleanup mutations" "$(cat "$test_dir/sbctl-unknown-sb.calls")"
+pass "Enforcing or unreadable SecureBoot blocks destructive sbctl cleanup"
+
+# 29. Preferred non-default Omarchy kernel (e.g. linux-omarchy-eevdf) is reinstalled instead of linux-omarchy
+root="$test_dir/sbctl-remediate-eevdf/root"
+write_efivar "$root" SetupMode 1
+write_efivar "$root" SecureBoot 0
+out=$(run_case sbctl-remediate-eevdf   FAKE_CHECK_SBCTL_MODE=kernel   FAKE_PREFERRED_KERNEL=linux-omarchy-eevdf   FAKE_CONFIRM_ANSWERS=yes,no 2>&1)
+grep -qx "pacman -S --noconfirm -- linux-omarchy-eevdf" "$test_dir/sbctl-remediate-eevdf.calls" ||
+  fail "remediation reinstalls preferred linux-omarchy-eevdf package" "$(cat "$test_dir/sbctl-remediate-eevdf.calls")"
+! grep -q "pacman -S --noconfirm -- linux-omarchy$" "$test_dir/sbctl-remediate-eevdf.calls" ||
+  fail "remediation must not reinstall linux-omarchy when linux-omarchy-eevdf is preferred" "$(cat "$test_dir/sbctl-remediate-eevdf.calls")"
+pass "sbctl remediation reinstalls the preferred Omarchy kernel variant"
