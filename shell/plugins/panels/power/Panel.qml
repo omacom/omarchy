@@ -245,9 +245,7 @@ Panel {
     // around AC plug/unplug events. Avoids the section collapsing mid-transition.
     if (Object.keys(next).length === 0) return
     batteryInfo = next
-    if (!limitProc.running && next.limit_state) {
-      activeChargeLimit = next.limit_state
-    }
+    if (!limitProc.running) activeChargeLimit = next.limit_state || ""
     if (next.limit_supported !== "1" && focusRow !== "profile") {
       focusRow = "profile"
     } else if (focusRow === "topup" && !chargeLimitEnabled) {
@@ -335,7 +333,15 @@ Panel {
     }
   }
 
-  onBatteryPresentChanged: if (!batteryPresent) close()
+  onBatteryPresentChanged: {
+    if (batteryPresent) {
+      Qt.callLater(root.refreshBatteryInfo)
+    } else {
+      activeChargeLimit = ""
+      batteryInfo = ({})
+      close()
+    }
+  }
 
   readonly property bool panelAvailable: batteryPresent
   visible: panelAvailable

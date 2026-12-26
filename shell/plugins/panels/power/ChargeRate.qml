@@ -25,7 +25,10 @@ QtObject {
   readonly property bool rateFresh: !settle.running
   readonly property bool inLimitRange: limitState === "on" && limitEnd > 0
     && fraction >= (limitStart > 0 ? limitStart : limitEnd) && fraction <= limitEnd
-  readonly property string effectiveLimit: limitState === "on" && limitEnd > 0 && !inLimitRange ? "off" : limitState
+  // A newly lowered cap can pause a battery above it. Show that explicit
+  // pause without remembering this higher level as a future hold.
+  readonly property bool pausedAboveLimit: batteryPresent && fraction > limitEnd && device.state === states.PendingCharge
+  readonly property string effectiveLimit: limitState === "on" && limitEnd > 0 && !inLimitRange && !pausedAboveLimit ? "off" : limitState
   readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, effectiveLimit, atHeldCharge)
 
   function rememberHold() {

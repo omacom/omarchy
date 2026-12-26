@@ -70,6 +70,7 @@ TestCase {
     chargeRate.limitState = ""
     battery.state = states.PendingCharge
     wait(20)
+    verify(!chargeRate.holding)
     battery.state = states.Charging
     verify(!chargeRate.rateFresh, "Charging at 0 W must still get a settling window")
     verify(!chargeRate.holding)
@@ -79,13 +80,14 @@ TestCase {
   }
 
   function test_pendingOutsideConfiguredRange_data() {
-    return [{tag: "below start", level: 0.28}, {tag: "above stop", level: 0.84}]
+    return [{tag: "below start", level: 0.28, paused: false}, {tag: "above stop", level: 0.90, paused: true}]
   }
 
   function test_pendingOutsideConfiguredRange(data) {
     battery.percentage = data.level
     battery.state = states.PendingCharge
     wait(20)
+    compare(chargeRate.holding, data.paused)
     verify(!chargeRate.atHeldCharge)
     battery.state = states.Charging
     verify(!chargeRate.rateFresh)

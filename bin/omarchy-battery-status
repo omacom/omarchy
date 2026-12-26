@@ -188,7 +188,8 @@ fi
 
 charge_holding=false
 if [[ $ac_online == "true" && -n $threshold_end ]] &&
-  (( percentage >= ${threshold_start:-threshold_end} && percentage <= threshold_end )); then
+  (( percentage >= ${threshold_start:-threshold_end} )) &&
+  { [[ $state == "pending-charge" ]] || (( percentage <= threshold_end )); }; then
   if [[ $state == "pending-charge" ]]; then
     charge_holding=true
   elif [[ $state == "fully-charged" ]] && (( percentage < 99 )); then

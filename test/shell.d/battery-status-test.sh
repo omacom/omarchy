@@ -302,6 +302,11 @@ grep -Fx $'state\tpending-charge' <<<"$pending" >/dev/null || fail "pending far 
 grep -Fx $'limit_start\t65' <<<"$pending" >/dev/null && grep -Fx $'limit_end\t70' <<<"$pending" >/dev/null ||
   fail "active thresholds must not mix with UPower defaults" "$pending"
 pass "a pending charge below the actual range is not a hold"
+printf '80\n' >"$pending_dir/power/BAT1/charge_control_end_threshold"
+sed -i 's/28%/90%/' "$pending_dir/bin/upower"
+paused=$(OMARCHY_POWER_SUPPLY_PATH="$pending_dir/power" OMARCHY_BATTERY_STATE_DIR="$pending_dir/bat-state" PATH="$pending_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tholding' <<<"$paused" >/dev/null || fail "pending above a newly enabled cap is a hold" "$paused"
+pass "a controller can pause above the newly enabled charge limit"
 
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
