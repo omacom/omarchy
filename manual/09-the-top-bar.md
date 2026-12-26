@@ -110,7 +110,7 @@ If sound keeps coming out of the laptop after headphones connect, pick them as t
 
 The Audio panel has three parts:
 
-- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing.
+- _OUTPUT_ has the volume, and every place sound can go: laptop speakers, headphones, a monitor over HDMI, a Bluetooth speaker. Click one to send everything there, including what's already playing. AirPods with noise cancelling also show their battery and three listening modes here: _Noiseless_ blocks out the world, _Adaptive_ adjusts to it, and _Transparent_ lets it in.
 - _INPUT_ does the same for microphones.
 - _SOURCES_ lists each app that's making sound right now with a volume of its own, so you can turn down one browser tab or a game without touching the rest. It only shows up while something is playing.
 
