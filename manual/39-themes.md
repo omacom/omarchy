@@ -24,7 +24,7 @@ Windows float while a skin is on, and have a titlebar you can drag. Your hotkeys
 
 A skin has its own themes, icons, cursors and screensavers, and while it's on those are the only ones you can pick from. Pick _Omarchy_, the first of the pictures, to bring back everything as you had it. Changes you make to the bar or dock while a skin is on aren't kept.
 
-_Appearance > Skin > Install_ adds a skin from a git repository (`omarchy skin install <url>`), and _Update_ and _Remove_ look after the ones you've installed. A skin runs code and draws your lock screen, so only install one from someone you trust. With an installed one the login screen is Omarchy's own.
+_Appearance > Skin > Install_ adds a skin from a git repository (`omarchy skin install <url>`), and _Update_ and _Remove_ look after the ones you've installed. A skin runs code and draws your lock screen, where it can see the password you type, so only install one from someone you trust. Installing one asks for your password. With an installed one the login screen is Omarchy's own.
 
 You can also run `omarchy skin list`, `omarchy skin set "Omarchy 95"` and `omarchy skin set Omarchy`.
 

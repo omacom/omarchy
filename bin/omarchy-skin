@@ -323,12 +323,15 @@ cmd_install() {
   omarchy-git-url-check "$url" || exit 1
 
   # It draws the lock screen and brings Lua and a screensaver, so it is as much
-  # code as a plugin is.
+  # code as a plugin is, and code that sees the password typed.
+  echo "$(omarchy-i18n skin.installWarning)"
   if [[ $yes == "false" ]]; then
     [[ -t 0 && -t 1 ]] || fail "a skin runs code from its repository; pass --yes to install it"
-    echo "$(omarchy-i18n skin.installWarning)"
     gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n skin.confirmInstall)" || exit 1
   fi
+  # Nothing here needs root. The password is a person agreeing to the above, so
+  # -k keeps a recent sudo from answering for them.
+  sudo -k true || fail "installing a skin takes your password"
 
   mkdir -p "$INSTALLED"
   fresh=$(mktemp -d "$INSTALLED/.install.XXXXXX") || exit 1

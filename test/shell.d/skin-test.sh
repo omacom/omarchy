@@ -120,6 +120,9 @@ everything=$(offered)
   fail "without a skin, Omarchy's own pieces are offered and no skin's" "$everything"
 
 ! omarchy-skin install "$repo" </dev/null >/dev/null 2>&1 || fail "a skin's code is not installed unasked"
+printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/sudo"
+! omarchy-skin install "$repo" --yes >/dev/null 2>&1 && [[ ! -e $HOME/.config/omarchy/skins/tiny-computer-2-0 ]] || fail "a skin is not installed without the password"
+printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/sudo"
 omarchy-skin install "$repo" --yes >/dev/null 2>&1 || fail "a skin installs from a git repository"
 [[ $(omarchy-skin current) == "Tiny Computer 2.0" && $(omarchy-skin list) == *"Tiny Computer 2.0"* ]] || fail "an installed skin is listed and in use"
 [[ "$(<"$state/theme.name") $(<"$HOME/icons") $(<"$HOME/cursors") $(omarchy-screensaver-current)" == "charcoal bits hand drift" ]] ||
