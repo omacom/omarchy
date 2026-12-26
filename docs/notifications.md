@@ -235,20 +235,8 @@ Everything goes through the same sender contract, so the pieces are small:
 
 ## Reminders
 
-Reminders ride on notifications rather than being their own daemon.
-`bin/omarchy-reminder <minutes> [message]` creates a transient systemd user
-timer via `systemd-run --user --collect --on-active=<minutes>m` under the
-unit name `omarchy-reminder-<minutes>m-<epoch>`; the timer's payload sends the
-reminder toast, deletes its message file, and refreshes the bar indicator.
-Custom messages are stashed in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`
-since a unit name cannot carry arbitrary text. `--collect` means fired timers
-leave nothing behind.
+`bin/omarchy-reminder <minutes> [message]` creates a transient systemd user timer named `omarchy-reminder-<minutes>m-<epoch>` with `systemd-run --user --collect --on-active=<minutes>m`. The timer sends the reminder notification, deletes its message file and refreshes the bar indicator.
 
-The state therefore lives entirely in systemd: `show` and `clear` enumerate
-`systemctl --user list-timers "omarchy-reminder-*.timer"` — `show` as a
-summary toast, `show --json` as the JSON the bar's Reminder indicator polls
-(refreshed by the same `omarchy-shell -q omarchy.indicators refresh` call the
-timers and mutations make). `omarchy-reminder -i` summons the
-`omarchy.reminders` overlay (`shell/plugins/reminders/ReminderFlow.qml`), a
-two-step minutes/message prompt that shells back out to `omarchy-reminder` to
-do the setting.
+For listings, the command saves custom text in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`. Without `XDG_RUNTIME_DIR` it uses `${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/omarchy-reminders/`. The directory is private (0700) and message files are mode 0600. A failed registration removes only the file it created. Fallback files can survive a reboot. The next access to that directory removes messages whose timers systemd confirms are missing.
+
+`show` and `clear` enumerate `systemctl --user list-timers "omarchy-reminder-*.timer"`. `show` sends a summary notification, `show --json` feeds the bar indicator on refresh and `clear` stops the timers and removes the messages in the selected directory. `omarchy-reminder -i` summons the `omarchy.reminders` overlay (`shell/plugins/reminders/ReminderFlow.qml`), which asks for minutes and a message and calls `omarchy-reminder` to set the timer.
