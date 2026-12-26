@@ -121,9 +121,13 @@ function isHeadphones(node, port) {
     || blob.indexOf("airpod") !== -1
 }
 
+function headphonesGlyph(port) {
+  return port?.airpods?.earbuds ? "󱡏" : "󰋋"
+}
+
 function sinkGlyph(node, port) {
   if (!node) return "󰓃"
-  if (isHeadphones(node, port)) return "󰋋"
+  if (isHeadphones(node, port)) return headphonesGlyph(port)
   var p = nodeProps(node)
   var blob = String([
     node.name, node.description, node.nickname,
@@ -135,14 +139,15 @@ function sinkGlyph(node, port) {
   return "󰓃"
 }
 
-function sourceGlyph(node) {
+// port is the output port of the same device, which knows AirPods.
+function sourceGlyph(node, port) {
   if (!node) return "󰍬"
   var p = nodeProps(node)
   var blob = String([
     node.name, node.description, node.nickname,
     p["device.icon-name"] || ""
   ].join(" ")).toLowerCase()
-  if (blob.indexOf("headset") !== -1) return "󰋋"
+  if (port?.airpods || blob.indexOf("headset") !== -1) return headphonesGlyph(port)
   if (blob.indexOf("bluetooth") !== -1) return "󰂯"
   if (blob.indexOf("webcam") !== -1 || blob.indexOf("camera") !== -1) return "󰄀"
   return "󰍬"
@@ -305,6 +310,7 @@ if (typeof module !== "undefined") {
     nodeLabel: nodeLabel,
     sinkLabel: sinkLabel,
     isHeadphones: isHeadphones,
+    headphonesGlyph: headphonesGlyph,
     sinkGlyph: sinkGlyph,
     sourceGlyph: sourceGlyph,
     friendlyStreamLabel: friendlyStreamLabel,

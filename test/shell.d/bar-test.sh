@@ -154,6 +154,39 @@ assertEqual(
 assertEqual(bar.pickPanelSlot([], 'DP-1'), null, 'bar reports no panel slot when there are none')
 assertEqual(bar.pickPanelSlot(null, 'DP-1'), null, 'bar tolerates a missing panel slot list')
 
+// The menu's hardware rows ask the shell which panels would open.
+const vm = require('vm')
+const qmlFunction = (file, name) => fs.readFileSync(`${root}/${file}`, 'utf8').match(new RegExp(`  function ${name}\\([\\s\\S]*?\\n  \\}`))[0]
+const panelWidgets = {
+  'omarchy.audio': {},
+  'omarchy.bluetooth': { panelAvailable: false },
+  'omarchy.power': { panelAvailable: true },
+  'me.network': {}
+}
+const barCtx = { findPanelWidget: id => panelWidgets[id] || null }
+vm.runInNewContext(qmlFunction('shell/plugins/bar/Bar.qml', 'canSummonBarWidget'), barCtx)
+const panelCtx = {
+  bar: { summonBarWidget() {}, canSummonBarWidget: barCtx.canSummonBarWidget },
+  isBarWidgetPanelPlugin: id => id !== 'omarchy.osd',
+  pluginRegistry: {
+    installedPlugins: { 'omarchy.audio': 1, 'omarchy.bluetooth': 1, 'omarchy.monitor': 1, 'omarchy.network': 1, 'omarchy.osd': 1, 'omarchy.power': 1 },
+    resolveEnabledId: id => id === 'omarchy.network' ? 'me.network' : id,
+    isEnabled: () => true,
+    inBar: id => id === 'omarchy.monitor'
+  }
+}
+panelCtx.shell = panelCtx
+vm.runInNewContext(qmlFunction('shell/shell.qml', 'openablePanels'), panelCtx)
+assertDeepEqual(
+  Array.from(panelCtx.openablePanels()),
+  ['omarchy.audio', 'omarchy.network', 'omarchy.power'],
+  'shell lists panels on the bar with their hardware present, and a clone under the built-in id'
+)
+delete panelCtx.bar.canSummonBarWidget
+assertDeepEqual(Array.from(panelCtx.openablePanels()), ['omarchy.monitor'], 'shell goes by the widgets on a replacement bar that cannot say what opens')
+panelCtx.bar = null
+assertDeepEqual(Array.from(panelCtx.openablePanels()), [], 'shell lists no panels without a bar')
+
 const clockSlot = { id: 'clock' }
 const traySlot = { id: 'tray' }
 const horizontalTargets = [
