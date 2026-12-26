@@ -83,9 +83,15 @@ function inner(html: string, tag: string): string | undefined {
 }
 
 export function titleOf(html: string): string | undefined {
-  const match = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const title = match ? decodeEntities(match[1]).replace(/\s+/g, " ").trim() : "";
-  return title || undefined;
+  // Skip whole comments and raw-text elements before looking for a document
+  // title. A script can contain a template with its own <title>.
+  const elements = /<!--[\s\S]*?-->|<(script|style|textarea|noscript|template|title)(?=[\s>])(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/\1\s*>|<[a-zA-Z](?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  for (const match of html.matchAll(elements)) {
+    if (match[1]?.toLowerCase() === "title") {
+      return decodeEntities(match[2]).replace(/\s+/g, " ").trim() || undefined;
+    }
+  }
+  return undefined;
 }
 
 // The page's main content: its first <main> or <article>, unless that holds
