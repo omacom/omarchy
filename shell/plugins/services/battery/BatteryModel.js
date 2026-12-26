@@ -36,13 +36,15 @@ function profileAfterRead(current, replyText, signalsAtStart, signalsNow) {
   return signalsAtStart === signalsNow ? parseActiveProfile(replyText) : current
 }
 
-// Re-arm the hardware charge limit after a one-time top-up to 100% once the
-// battery finishes charging or external power is unplugged.
-function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, fullyChargedState) {
-  if (!topUpOnce) return false
-  if (wasOnBattery === false && onBattery === true) return true
-  if (onBattery || !device || !device.isPresent) return false
-  return device.state === fullyChargedState || batteryPercentage(device) >= 100
+// Re-arm at 100% while plugged in. The service separately debounces unplug.
+function shouldRearmChargeLimit(topUpOnce, device, onBattery, chargingState, dischargingState) {
+  if (!topUpOnce || onBattery || !device || !device.isPresent) return false
+  var raw = Number(device.percentage)
+  if (!Number.isFinite(raw)) return false
+  // Line power can return before UPower switches from discharging to charging.
+  // In either state, rounding up would end the top-up early.
+  if (device.state === chargingState || device.state === dischargingState) return raw >= 1
+  return batteryPercentage(device) >= 100
 }
 
 // Usage history for the power panel: one tally per hour the shell saw, keyed
