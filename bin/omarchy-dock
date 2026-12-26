@@ -125,6 +125,11 @@ cmd_unpin() {
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
+# A disabled dock can still have a clone in its place.
+dock_loaded() {
+  jq -e '((.disabledPlugins // []) | index("omarchy.dock") | not) or any(.plugins[]? | (.id? // .) | strings; endswith(".dock"))' "$(source_file)" &>/dev/null
+}
+
 # Both only show on a horizontal bar, and the tray may not be there to hold them.
 bar_lists_windows() {
   ! omarchy-toggle-enabled bar-off || return 1
@@ -151,8 +156,8 @@ sync_hyprland() {
   [[ -n $background && -n $visibility ]] || return 1
 
   # A window list or menu bar brings minimized windows back as the dock does.
-  if [[ $visibility == "off" ]] && ! bar_lists_windows; then
-    nowhere=true
+  if [[ $visibility == "off" ]] || ! dock_loaded; then
+    bar_lists_windows || nowhere=true
   fi
 
   if [[ $nowhere == "true" && ! -f $dock_off ]]; then

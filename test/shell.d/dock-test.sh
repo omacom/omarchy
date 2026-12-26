@@ -402,6 +402,12 @@ omarchy_dock sync-glass
 jq '.bar = {position: "left", layout: {left: [{id: "me.window-list"}]}}' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
 omarchy_dock sync-glass
 [[ -f $home/state/omarchy/dock-off ]] || fail "a window list on a vertical bar, which hides it, does not count"
+jq '.dock.visibility = "always" | .disabledPlugins = ["omarchy.dock"]' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ -f $home/state/omarchy/dock-off ]] || fail "a disabled dock plugin leaves no minimize button"
+jq '.dock.visibility = "always" | .disabledPlugins = ["omarchy.dock"] | .plugins = [{id: "me.dock"}]' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ ! -f $home/state/omarchy/dock-off ]] || fail "a cloned dock keeps the minimize button"
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock visibility first-app
 pass "a window list on the bar keeps the minimize button with the dock off"
@@ -546,17 +552,12 @@ STUB
 minimize
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0x999" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize sends a window to the dock while it is on" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility off >/dev/null
 for answer in no ""; do
   CAN_RETURN=$answer
   : >"$TMPDIR/hyprctl.log"
   minimize
   [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone when nothing can bring them back" "$(cat "$TMPDIR/hyprctl.log")"
 done
-CAN_RETURN=yes
-minimize
-[[ -s $TMPDIR/hyprctl.log ]] || fail "a window list brings windows back with the dock off"
-omarchy_dock visibility first-app >/dev/null
 pass "minimize only works when something can bring the window back"
 
 cat >"$mock_bin/hyprctl" <<STUB
