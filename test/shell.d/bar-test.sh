@@ -13,6 +13,65 @@ run_node_test <<'JS'
 const fs = require('fs')
 const bar = requireFromRoot('shell/plugins/bar/BarModel.js')
 
+// Tooltips name the keys that open a panel, read from the binds themselves.
+const shortcuts = bar.panelShortcuts([
+  'SUPER CTRL + A                      → Audio\tlua\thl.dsp.global("omarchy:panel.omarchy.audio")',
+  "SUPER + K                           → Keys\texec\tomarchy-shell shell toggle 'me.keys'",
+  'SUPER CTRL + 2                      → Bar panel 2\tlua\thl.dsp.global("omarchy:panelAt.right:2")',
+  "SUPER CTRL + 3                      → Bar panel 3\texec\tomarchy-shell -q shell togglePanelAt 'left' '3'",
+  'SUPER + SPACE                       → Omarchy menu\tlua\thl.dsp.global("omarchy:menu.root")',
+  'SUPER + C                           → Universal copy\t\t',
+  ''
+].join('\n'))
+assertEqual(shortcuts.length, 4, 'only binds that open a panel are kept')
+assertEqual(shortcuts[0].panel + ' ' + shortcuts[0].label + ' ' + shortcuts[0].keys, 'omarchy.audio Audio Super + Ctrl + A', 'a global shortcut names its panel')
+assertEqual(shortcuts[1].panel, 'me.keys', 'a panel toggled through the command is recognised')
+assertEqual(shortcuts[2].region + shortcuts[2].index, 'right2', 'a positional shortcut keeps its place')
+assertEqual(shortcuts[3].region + shortcuts[3].index, 'left3', 'a positional shortcut through the command keeps its place')
+assertEqual(bar.panelShortcuts('').length, 0, 'no records give no shortcuts')
+assertEqual(bar.formatChord('SUPER SHIFT CTRL + COMMA'), 'Super + Shift + Ctrl + ,', 'punctuation reads as printed')
+assertEqual(bar.formatChord('SUPER + F12 / XF86AudioPlay'), 'Super + F12 · XF86AudioPlay', 'every key of a bind is listed')
+assertEqual(bar.formatChord('SUPER + LEFT MOUSE BUTTON'), 'Super + Left Mouse Button', 'a key of several words stays one key')
+assertEqual(bar.formatChord('SUPER + +'), 'Super + +', 'a plus key is kept')
+assertEqual(bar.panelShortcuts('SUPER + A → Audio\texec\tomarchy-shell shell toggle "omarchy.audio" \'{}\'')[0].panel, 'omarchy.audio', 'quotes and a payload do not hide a panel')
+
+const barOrder = { right2: 'omarchy.tailscale', left3: 'me.audio' }
+const tooltip = (text, id, name) => bar.tooltipWithShortcuts(text, id, name, shortcuts,
+  panel => panel === 'omarchy.audio' ? 'me.audio' : panel, (region, index) => barOrder[region + index] || '')
+assertEqual(tooltip('', 'me.audio', 'My Audio'), 'Audio\nSuper + Ctrl + A · Super + Ctrl + 3', 'a clone shows the keys of the panel it stands in for, and of its place')
+assertEqual(tooltip('Right-click to mute', 'me.audio', 'My Audio'), 'Right-click to mute\nAudio: Super + Ctrl + A · Super + Ctrl + 3', 'the keys are not taken for what the text describes')
+assertEqual(tooltip('', 'omarchy.tailscale', 'Tailscale'), 'Tailscale\nSuper + Ctrl + 2', 'a panel bound only by place is named by its widget')
+assertEqual(tooltip('Rain', 'omarchy.weather', 'Weather'), 'Rain', 'a widget no bind opens keeps its tooltip')
+assertEqual(tooltip('', 'omarchy.weather', 'Weather'), '', 'a widget no bind opens gains no tooltip')
+
+const nonPanelRecords = [
+  'SUPER + SPACE                       → Omarchy menu\tlua\thl.dsp.global("omarchy:menu.root")',
+  'SUPER + I                           → Switch input language\texec\tomarchy-input-method cycle',
+  'SUPER + SHIFT + I                   → Switch input language back\texec\tomarchy-input-method cycle back',
+  'SUPER + L                           → Cycle workspace layout\texec\tomarchy-hyprland-workspace-layout-toggle',
+  'SUPER + 1                           → Switch to workspace 1\tlua\t<function>',
+  'SUPER + F12                         → Custom action\texec\tmy-tool'
+].join('\n')
+const menuBind = bar.recordShortcut(nonPanelRecords, 'omarchy:menu.root', '')
+assertEqual(menuBind.label + ' / ' + menuBind.keys, 'Omarchy menu / Super + Space', 'non-panel lookup matches global actions')
+const inputBind = bar.recordShortcut(nonPanelRecords, 'omarchy-input-method cycle', '')
+assertEqual(inputBind.keys, 'Super + I', 'non-panel lookup matches exact action without colliding with cycle back')
+const layoutBind = bar.recordShortcut(nonPanelRecords, 'omarchy-hyprland-workspace-layout-toggle', '')
+assertEqual(layoutBind.label + ' / ' + layoutBind.keys, 'Cycle workspace layout / Super + L', 'non-panel lookup matches workspace layout toggle')
+const wsBind = bar.recordShortcut(nonPanelRecords, '', 'Switch to workspace 1')
+assertEqual(wsBind.keys, 'Super + 1', 'non-panel lookup supports exact label matching for workspace slots')
+const daCatalog = { 'Switch to workspace %1': 'Skift til arbejdsområde %1' }
+const daWsLabel = bar.translateBindingLabel('Switch to workspace 3', daCatalog)
+assertEqual(daWsLabel, 'Skift til arbejdsområde 3', 'binding labels translate numbered workspace patterns')
+assertEqual(bar.translateBindingLabel('Switch to workspace 3', {}), 'Switch to workspace 3', 'binding labels fall back to English when untranslated')
+const daWsBind = bar.recordShortcut('SUPER + 3 → Skift til arbejdsområde 3\tlua\t<function>', '', daWsLabel)
+assertEqual(daWsBind.label + ' / ' + daWsBind.keys, 'Skift til arbejdsområde 3 / Super + 3', 'translated workspace labels match translated keybinding records')
+assertEqual(bar.recordShortcut(nonPanelRecords, 'my-tool', '').keys, 'Super + F12', 'non-panel lookup preserves function keys')
+assertEqual(bar.recordShortcut(nonPanelRecords, 'missing-action', ''), null, 'non-panel lookup returns null when no bind matches')
+assertEqual(bar.appendShortcut('', 'Omarchy menu', 'Super + Space'), 'Omarchy menu\nSuper + Space', 'appendShortcut adds label above keys when tooltip text is empty')
+assertEqual(bar.appendShortcut('English (US)', 'Switch input language', 'Super + I'), 'English (US)\nSwitch input language: Super + I', 'appendShortcut keeps existing tooltip text separate from the shortcut')
+assertEqual(bar.appendShortcut('English (US)', '', ''), 'English (US)', 'appendShortcut leaves text unchanged when shortcut is empty')
+
 // A widget's slot can be on the bar without being drawn (hidden by the
 // widget, or folded away by a drag), so panel routing has to pick the one
 // that is actually on screen, whichever registered first.

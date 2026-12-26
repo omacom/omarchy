@@ -454,7 +454,8 @@ Then `~/.config/omarchy/bar/modules/gpu.qml` (or set `source` to point
 elsewhere). The module is an `Item` and receives `bar`, `moduleName`,
 `settings` properties. `bar` exposes `foreground` / `background` /
 `urgent` / `fontFamily` / `position` / `vertical` / `barSize`, plus
-`run(cmd)`, `showTooltip(t, s)` / `hideTooltip(t)`,
+`run(cmd)`, `showTooltip(t, s)` / `hideTooltip(t)` (the bar adds the
+keys bound to the widget's panel),
 `requestPopout(o)` / `releasePopout(o)`. To shell-quote arguments for
 `run`, use `Util.shellQuote(v)` from `qs.Commons`.
 

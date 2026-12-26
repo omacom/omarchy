@@ -176,7 +176,10 @@ Widgets receive `bar` (the shell root), `moduleName` (string), and `settings` (o
 - `bar.vertical` — boolean shortcut
 - `bar.barSize` — 26 horizontal / 28 vertical
 - `bar.run(command)` — fire-and-forget bash exec (quote arguments with `Util.shellQuote` from `qs.Commons`)
-- `bar.showTooltip(target, text)` / `bar.hideTooltip(target)` — shared tooltip popup
+- `bar.showTooltip(target, text)` / `bar.hideTooltip(target)` — shared tooltip popup; adds the keys bound to the widget's panel
+- `WidgetButton.tooltipAction` — optional action (or `omarchy:*` global name) resolved from active keybindings for non-panel widgets
+- `WidgetButton.tooltipBindingLabel` — optional exact keybinding label fallback when no action string uniquely identifies the bind (e.g. workspace slots)
+- `WidgetButton.tooltipShortcut` — optional explicit shortcut string appended to the tooltip when no active binding matches
 - `bar.requestPopout(owner)` / `bar.releasePopout(owner)` — one-popup-at-a-time coordinator
 
 First-party bar widgets are manifest-backed just like third-party widgets.

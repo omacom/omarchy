@@ -50,7 +50,7 @@ Not everything in that table is on your top bar out of the box. The media widget
 
 ## The panels
 
-Clicking an icon on the top bar opens a panel, which is a proper popup with sliders, lists, and keyboard navigation rather than a tooltip. Each one also has a hotkey, so you never have to aim at a 16-pixel glyph:
+Clicking an icon on the top bar opens a panel, which is a proper popup with sliders, lists, and keyboard navigation rather than a tooltip. Each one also has a hotkey, so you never have to aim at a 16-pixel glyph. Hover over an icon to see the keys bound to its panel:
 
 | Hotkey | Panel |
 | --- | --- |

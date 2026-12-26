@@ -70,7 +70,7 @@ BarWidget {
     bar: root.bar
     text: panelLoader.item ? panelLoader.item.label : ""
     slotSize: Style.bar.statusSlot
-    // Tooltip suppressed because the panel is the detail view.
+    // No text of its own because the panel is the detail view.
     tooltipText: ""
 
     onPressed: function(b) {
