@@ -93,7 +93,10 @@ Panel {
   property var cachedAudioSources: []
 
   readonly property var rawAudioSinks: Model.availableDevices(candidateSinks, sinkAvailability, sink)
-  readonly property var rawAudioSources: Model.availableDevices(candidateSources, sourceAvailability, source)
+  // Pipewire.defaultAudioSource can be a sink node (for example a null sink
+  // whose monitor is the default input). Never list a sink as an input: a click
+  // would hand its id to omarchy-audio-input-set-default.
+  readonly property var rawAudioSources: Model.availableDevices(candidateSources, sourceAvailability, source && !source.isSink ? source : null)
 
   readonly property var audioSinks: rawAudioSinks.length > 0 ? rawAudioSinks : cachedAudioSinks
   readonly property var audioSources: rawAudioSources.length > 0 ? rawAudioSources : cachedAudioSources

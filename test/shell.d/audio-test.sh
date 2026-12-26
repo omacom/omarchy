@@ -183,6 +183,21 @@ for (const file of sources)
 
 const panel = read('shell/plugins/panels/audio/Panel.qml')
 {
+  const expression = panel.match(/readonly property var rawAudioSources: (.*)/)[1]
+  const binding = new Function('Model', 'candidateSources', 'sourceAvailability', 'source', 'return ' + expression)
+  const nullSink = { id: 99, name: 'virtual_mic_sink', isSink: true, isStream: false }
+  assertDeepEqual(
+    binding(audio, [mic, headset], jacks, nullSink),
+    [mic],
+    'audio omits a sink-backed default source from the input list'
+  )
+  assertDeepEqual(
+    binding(audio, [mic, headset], jacks, headset),
+    [headset, mic],
+    'audio still keeps a real default source in the input list'
+  )
+}
+{
   const body = panel.match(/function outputIcon\(volume\) \{([\s\S]*?)\n  \}/)[1]
   const outputIcon = new Function('volume', 'outputVolume', 'outputMuted', 'volumeSink', 'Model', 'PulseAudio', body)
   const sink = { ...analog, audio: {} }
