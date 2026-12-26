@@ -12,12 +12,24 @@ local function cursor_choice(name)
   return value
 end
 
-local cursor_size = cursor_choice("size")
-if not cursor_size:match("^[1-9]%d%d?$") or tonumber(cursor_size) < 12 or tonumber(cursor_size) > 128 then
-  cursor_size = "24"
+local picked_size = cursor_choice("size")
+if not picked_size:match("^[1-9]%d%d?$") or tonumber(picked_size) < 12 or tonumber(picked_size) > 128 then
+  picked_size = nil
 end
-hl.env("XCURSOR_SIZE", cursor_size)
-hl.env("HYPRCURSOR_SIZE", cursor_size)
+
+local function set_cursor_size(size)
+  hl.env("XCURSOR_SIZE", size)
+  hl.env("HYPRCURSOR_SIZE", size)
+end
+set_cursor_size(picked_size or "24")
+
+hl.on("config.reloaded", function()
+  if picked_size then
+    set_cursor_size(picked_size)
+  else
+    hl.exec_cmd("dbus-update-activation-environment --systemd XCURSOR_SIZE HYPRCURSOR_SIZE")
+  end
+end)
 
 local cursor_theme = cursor_choice("theme")
 if #cursor_theme <= 100 and cursor_theme:match("^%w[%w%._%+%-]*$") then

@@ -149,6 +149,9 @@
     "label": "Size",
     "title": "Cursor Size"
   },
+  "appearance.cursors.size.default": {
+    "label": "Default"
+  },
   "appearance.cursors.size.12": {
     "label": "12 px"
   },

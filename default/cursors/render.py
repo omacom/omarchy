@@ -166,7 +166,7 @@ def raster(handle, size):
   handle.render_document(ctx, viewport)
   surface.flush()
   pixels = bytes(surface.get_data())
-  require(pixels[3::4].count(255) >= 8, "Empty cursor frame")
+  require(size not in SIZES or pixels[3::4].count(255) >= 8, "Empty cursor frame")
   return pixels
 
 # libXcursor's little-endian TOC followed by premultiplied ARGB32 chunks.
@@ -329,7 +329,7 @@ def scale(name, cursors, size):
         (dest/n).write_bytes(data)
       for alias, link in aliases.items():
         (dest/alias).symlink_to(link)
-      (stage/"index.theme").write_text(f"[Icon Theme]\nName={target.name}\nInherits=Adwaita\n")
+      (stage/"index.theme").write_text(f"[Icon Theme]\nName={target.name}\nInherits={name},Adwaita\n")
       (stage/SCALED).touch()
       stage.rename(target)
   target.touch()

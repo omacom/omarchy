@@ -14,7 +14,7 @@ Open _Appearance > Cursors > Choose_ to preview the sets in your current colors.
 
 Cursor themes you install yourself, from a package or into `~/.local/share/icons`, show up in the same picker with their own preview. They keep their own colors.
 
-Change how big the cursor is under _Appearance > Cursors > Size_, or run `omarchy cursors size 40` with any size from 12 to 128. Omarchy's own sets are redrawn at that size. A theme you installed gets a scaled copy if it doesn't come in that size, and the original stays as it was.
+Change how big the cursor is under _Appearance > Cursors > Size_, or run `omarchy cursors size 40` with any size from 12 to 128. Omarchy's own sets are redrawn at that size. A theme you installed gets a scaled copy if it doesn't come in that size, and the original stays as it was. _Default_ goes back to the `XCURSOR_SIZE` in your own Hyprland config, or 24.
 
 You can also run `omarchy cursors list`, `omarchy cursors current` and `omarchy cursors set Kite`. Install a set from a Git repository under _Appearance > Cursors > Install_ or with `omarchy cursors install <git-url>`. To remove one, use _Appearance > Cursors > Remove_ or `omarchy cursors remove <name>`. Removing the active set brings back Kite.
 

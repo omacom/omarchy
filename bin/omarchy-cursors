@@ -4,7 +4,7 @@
 # omarchy:subcommand=list [--user] — List available cursor sets, or only your own
 # omarchy:subcommand=current [--id] — Show the current cursor set
 # omarchy:subcommand=set <name> — Apply a cursor set
-# omarchy:subcommand=size [12-128] — Show or set the cursor size
+# omarchy:subcommand=size [12-128|default] — Show or set the cursor size, or go back to your own
 # omarchy:subcommand=install [git-repo-url] — Install a cursor set from a git repository
 # omarchy:subcommand=remove [name] — Remove a cursor set of your own
 # omarchy:examples=omarchy cursors set Kite | omarchy cursors size 32 | omarchy cursors install https://github.com/example/omarchy-example-cursors.git
@@ -87,9 +87,14 @@ def saved_size():
     if valid_size(text):
       return int(text)
 
+def session_size():
+  session = subprocess.run(["systemctl", "--user", "show-environment"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+  own = re.search("^XCURSOR_SIZE=(.*)$", session, re.MULTILINE)
+  size = own[1] if own else os.getenv("XCURSOR_SIZE", "")
+  return size if re.fullmatch("[1-9][0-9]{0,2}", size) else 24
+
 def cursor_size():
-  inherited = os.getenv("XCURSOR_SIZE", "")
-  return str(saved_size() or (inherited if re.fullmatch("[1-9][0-9]{0,2}", inherited) else 24))
+  return str(saved_size() or session_size())
 
 def find(arg, names):
   names = {key(name): name for name in names}
@@ -160,7 +165,7 @@ def publish(theme):
   apply(theme)
 
 def resolve(name, size=None):
-  wanted = size or saved_size()
+  wanted = saved_size() if size is None else size
   if name != "adwaita" and name in own():
     return render(folder(name), palette(CURRENT/"theme"), wanted or 24)
   themes = {"Adwaita": ADWAITA} if name == "adwaita" else installed()
@@ -179,10 +184,24 @@ def pick(name, theme=None):
   write(CHOICE, name)
   publish(theme)
 
+def usable(name):
+  return name if name in own() or name in installed() else "adwaita"
+
+def use_own_size():
+  theme = resolve(usable(current()), 0) if CHOICE.is_file() else None
+  SIZE.unlink(missing_ok=True)
+  if theme:
+    write(ACTIVE, theme)
+  if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and not headless():
+    subprocess.run(["omarchy-restart-hyprctl"])
+    subprocess.run(["hyprctl", "eval", "hl.exec_cmd('dbus-update-activation-environment --systemd XCURSOR_SIZE HYPRCURSOR_SIZE; omarchy-cursors refresh')"],
+                   stdout=subprocess.DEVNULL, check=True)
+
 def resize(text):
-  require(valid_size(text), "The size must be a whole number from 12 to 128")
-  picked = current() if CHOICE.is_file() else None
-  theme = resolve(picked, int(text)) if picked else None
+  if text == "default":
+    return use_own_size()
+  require(valid_size(text), "The size must be a whole number from 12 to 128, or default")
+  theme = resolve(usable(current()), int(text)) if CHOICE.is_file() else None
   write(SIZE, text)
   if theme:
     publish(theme)
@@ -259,6 +278,8 @@ def lock():
   return handle
 
 def refresh():
+  if not CHOICE.is_file():
+    return apply()
   try:
     theme = resolve(current())
   except INVALID:
@@ -277,6 +298,7 @@ def ask_size():
   text = ask("omarchy-menu-input", ask(*"omarchy-i18n cursors.sizePrompt".split())).strip()
   if text and not valid_size(text):
     notify("omarchy-i18n cursors.sizeUnchanged", "omarchy-i18n cursors.sizeRange")
+    return ""
   return text
 
 def ask_remove():
