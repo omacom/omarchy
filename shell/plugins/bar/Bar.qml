@@ -2261,6 +2261,7 @@ Item {
         workspace.id, workspace.hasFullscreen, special ? special.name : null,
         { x: ipc.x, y: ipc.y, width: screen.width, height: screen.height })
     }
+    readonly property bool hideUnderFullscreen: underFullscreen && !dragActive
 
     Connections {
       target: barWindow.screen
@@ -2270,13 +2271,13 @@ Item {
       }
     }
 
-    // Under a fullscreen window the strip takes no input: Hyprland 0.56
+    // Under a fullscreen window the strip hides and takes no input: Hyprland
     // passes the pointer through a faded top layer only while it holds the
     // layer below fullscreen, and it lifts every layer on the monitor back
     // above whenever a window on any other workspace leaves fullscreen, or
-    // the layer remaps. The invisible strip would then take the clicks meant
-    // for the top of the fullscreen window.
-    mask: underFullscreen && !dragActive ? noInputRegion : null
+    // the layer remaps. Keeping opacity at 0 prevents the strip from drawing
+    // over the fullscreen window if the layer is lifted back above it.
+    mask: hideUnderFullscreen ? noInputRegion : null
 
     Region {
       id: noInputRegion
@@ -2285,7 +2286,7 @@ Item {
     // The bar itself, along its screen edge.
     Item {
       id: barStrip
-      opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
+      opacity: barWindow.settle === "" && !barWindow.resizeDue && !barWindow.hideUnderFullscreen ? 1 : 0
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
