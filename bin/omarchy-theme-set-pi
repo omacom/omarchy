@@ -49,14 +49,12 @@ if (( PI_ACTIVATE == 0 )) && [[ ! -d $PI_AGENT_DIR ]]; then
 fi
 
 write_setting_theme() {
-  local tmp
-
   mkdir -p "$PI_AGENT_DIR"
 
   if [[ -f $PI_SETTINGS_PATH ]]; then
     tmp=$(mktemp "$PI_SETTINGS_PATH.XXXXXX")
-    jq '.theme = "omarchy-system"' "$PI_SETTINGS_PATH" >"$tmp"
-    mv "$tmp" "$PI_SETTINGS_PATH"
+    jq -se 'select(length == 1) | .[0] | objects | .theme = "omarchy-system"' "$PI_SETTINGS_PATH" >"$tmp"
+    mv -T "$tmp" "$PI_SETTINGS_PATH"
   else
     cat >"$PI_SETTINGS_PATH" <<EOF
 {
@@ -68,8 +66,11 @@ EOF
 
 mkdir -p "$PI_THEME_DIR"
 tmp=$(mktemp "$PI_THEME_PATH.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
 cp "$PI_SOURCE_PATH" "$tmp"
-mv "$tmp" "$PI_THEME_PATH"
+# Validate the staged override before replacing the last working theme.
+jq -se 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null
+mv -T "$tmp" "$PI_THEME_PATH"
 
 if (( PI_ACTIVATE == 1 )); then
   write_setting_theme

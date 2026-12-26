@@ -713,6 +713,32 @@ echo '{"model":"keep-me"}' >"$CLAUDE_TEST_CONFIG/settings.json"
 HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-claude" --activate
 jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/settings.json" >/dev/null
 pass "claude theme activation preserves configured settings"
+# A broken override must not replace the theme the agent is watching.
+for agent in pi claude; do
+  if [[ $agent == pi ]]; then
+    dir="$PI_TMPDIR/.pi/agent"
+    target="$dir/themes/omarchy-system.json"
+  else
+    dir="$CLAUDE_TEST_CONFIG"
+    target="$dir/themes/omarchy.json"
+  fi
+  helper="$ROOT/bin/omarchy-theme-set-$agent"
+  cp "$target" "$PI_TMPDIR/saved"
+  echo '{' >"$CURRENT_THEME/$agent.json"
+  if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper"; then fail "$agent accepted a broken theme"; fi
+  cmp "$target" "$PI_TMPDIR/saved"
+  cp "$target" "$CURRENT_THEME/$agent.json"
+  for invalid in '' '{}{}'; do
+    printf '%s' "$invalid" >"$dir/settings.json"
+    if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper" --activate; then fail "$agent activated invalid settings"; fi
+    [[ $(<"$dir/settings.json") == "$invalid" ]] || fail "$agent changed invalid settings"
+  done
+  rm "$target"
+  mkdir "$target"
+  if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$helper"; then fail "$agent published into a directory"; fi
+  rmdir "$target"
+  pass "$agent rejects invalid theme and settings documents and directory targets"
+done
 
 make_tmpdir THEME_TMPDIR
 # A dev-linked checkout has no stills: omarchy-themes-backgrounds installs them.

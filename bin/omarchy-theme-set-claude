@@ -47,12 +47,10 @@ if (( CLAUDE_ACTIVATE == 0 )) && [[ ! -d $CLAUDE_CONFIG_DIR ]]; then
 fi
 
 write_setting_theme() {
-  local tmp
-
   if [[ -f $CLAUDE_SETTINGS_PATH ]]; then
     tmp=$(mktemp "$CLAUDE_SETTINGS_PATH.XXXXXX")
-    jq '.theme = "custom:omarchy"' "$CLAUDE_SETTINGS_PATH" >"$tmp"
-    mv "$tmp" "$CLAUDE_SETTINGS_PATH"
+    jq -se 'select(length == 1) | .[0] | objects | .theme = "custom:omarchy"' "$CLAUDE_SETTINGS_PATH" >"$tmp"
+    mv -T "$tmp" "$CLAUDE_SETTINGS_PATH"
   else
     cat >"$CLAUDE_SETTINGS_PATH" <<EOF
 {
@@ -66,8 +64,11 @@ EOF
 # so running sessions retint without a restart.
 mkdir -p "$(dirname "$CLAUDE_THEME_PATH")"
 tmp=$(mktemp "$CLAUDE_THEME_PATH.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
 cp "$CLAUDE_SOURCE_PATH" "$tmp"
-mv "$tmp" "$CLAUDE_THEME_PATH"
+# Validate the staged override before replacing the last working theme.
+jq -se 'length == 1 and (.[0] | type == "object")' "$tmp" >/dev/null
+mv -T "$tmp" "$CLAUDE_THEME_PATH"
 
 if (( CLAUDE_ACTIVATE == 1 )); then
   write_setting_theme
