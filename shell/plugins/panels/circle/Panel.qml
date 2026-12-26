@@ -16,7 +16,7 @@ Panel {
   readonly property Item hostField: panel.loadedContent ? panel.loadedContent.hostField : null
 
   // Keyboard navigation state
-  // focusSection: "leave" | "services" | "peers" | "reach" | "desk" | "addTrigger" | "candidates" | "hostInput"
+  // focusSection: "leave" | "peers" | "services" | "reach" | "desk" | "addTrigger" | "candidates" | "hostInput"
   property string focusSection: "peers"
   property int serviceIndex: 0
   property int peerIndex: 0
@@ -196,8 +196,8 @@ Panel {
     var list = []
     if (circle.peers.length > 0) {
       list.push("leave")
-      if (circle.servicePluginList.length > 0) list.push("services")
       list.push("peers")
+      if (circle.servicePluginList.length > 0) list.push("services")
     }
     if (reach && reach.visible) {
       list.push("reach")
@@ -521,25 +521,6 @@ Panel {
             }
           }
 
-          // 2. Plugin service rows (e.g. ~/Circle sync, future Build / Models)
-          Column {
-            visible: circle.servicePluginList.length > 0 && circle.peers.length > 0
-            width: parent.width
-            spacing: Style.space(4)
-
-            Repeater {
-              model: circle.servicePluginList
-
-              PluginServiceRow {
-                required property var modelData
-                required property int index
-                width: parent.width
-                plugin: modelData
-                rowIndex: index
-              }
-            }
-          }
-
           // Transient status or error banner
           Text {
             textFormat: Text.PlainText
@@ -556,7 +537,7 @@ Panel {
             foreground: root.foreground
           }
 
-          // 3. Machines section
+          // 2. Machines section
           Column {
             visible: circle.peers.length > 0 || !root.isAddOpen
             width: parent.width
@@ -643,9 +624,29 @@ Panel {
               }
             }
 
+            // What the machines share: ~/Circle, then the keyboard and mouse.
             PanelSeparator {
-              visible: reach.visible
+              visible: services.visible || reach.visible
               foreground: root.foreground
+            }
+
+            Column {
+              id: services
+              visible: circle.servicePluginList.length > 0 && circle.peers.length > 0
+              width: parent.width
+              spacing: Style.space(4)
+
+              Repeater {
+                model: circle.servicePluginList
+
+                PluginServiceRow {
+                  required property var modelData
+                  required property int index
+                  width: parent.width
+                  plugin: modelData
+                  rowIndex: index
+                }
+              }
             }
 
             Reach {
@@ -667,7 +668,7 @@ Panel {
             }
 
             PanelSeparator {
-              visible: reach.visible
+              visible: addTriggerRow.visible && (services.visible || reach.visible)
               foreground: root.foreground
             }
 
@@ -685,7 +686,7 @@ Panel {
                 anchors.fill: parent
                 anchors.leftMargin: Style.space(10)
                 anchors.rightMargin: Style.space(10)
-                spacing: Style.space(10)
+                spacing: Style.space(8)
 
                 Text {
                   textFormat: Text.PlainText
@@ -695,7 +696,7 @@ Panel {
                   font.pixelSize: Style.font.body
                   font.bold: true
                   horizontalAlignment: Text.AlignHCenter
-                  Layout.preferredWidth: Style.space(10)
+                  Layout.preferredWidth: Style.space(16)
                 }
 
                 Text {
@@ -721,7 +722,7 @@ Panel {
             }
           }
 
-          // 4. Inline Add Machine picker (one-click Tailscale + Avahi .local + SSH host input)
+          // 3. Inline Add Machine picker (one-click Tailscale + Avahi .local + SSH host input)
           PanelSeparator {
             visible: root.isAddOpen && circle.peers.length > 0
             foreground: root.foreground
@@ -982,6 +983,8 @@ Panel {
         color: svcRow.st.error ? root.urgent : (svcRow.st.enabled ? Commons.Color.accent : root.dim)
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
+        horizontalAlignment: Text.AlignHCenter
+        Layout.preferredWidth: Style.space(16)
         Layout.alignment: Qt.AlignVCenter
       }
 
@@ -1057,6 +1060,8 @@ Panel {
         color: peerRow.canOpen ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
+        horizontalAlignment: Text.AlignHCenter
+        Layout.preferredWidth: Style.space(16)
         Layout.alignment: Qt.AlignVCenter
       }
 
