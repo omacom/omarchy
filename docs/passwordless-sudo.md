@@ -8,7 +8,7 @@ The menu bar's `PasswordlessSudo` indicator runs `--active` when the shell start
 
 The sudoers file is the only grant record. New grants use `/etc/sudoers.d/zz-omarchy-permanent-nopasswd-<uid>`. This sorts after `allow-users-in-wheel`, but a later matching rule such as `zzz-local` still takes precedence.
 
-The command recognizes existing `99-omarchy-permanent-nopasswd-<uid>` grants in place. Revoking an active grant removes both names. If a later rule already requires a password, `--disable` can report inactive without removing the old file. An administrator must review that file before changing the overriding policy.
+The command recognizes existing `99-omarchy-permanent-nopasswd-<uid>` grants. If a wheel rule masks one, confirming enable publishes the new grant before removing the old one. Explicit `--disable` asks the helper to remove both names even when policy masks the grant. It never prompts. If sudo requires a password, run `sudo -v` in the same terminal and retry `--disable`.
 
 Publication validates a dot-prefixed temporary file with `visudo`, then atomically renames it into place. The rule survives reboots, package upgrades and removal. Disable it before uninstalling the command, or remove the file as an administrator afterward.
 
