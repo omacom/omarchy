@@ -13,6 +13,11 @@ if omarchy-cmd-present alacritty; then
   launchers+=("$OMARCHY_PATH/default/alacritty/Alacritty.desktop")
 fi
 
+ghostty_desktop=com.mitchellh.ghostty.desktop
+if omarchy-cmd-present ghostty && [[ ! -e ~/.local/share/applications/$ghostty_desktop && ! -L ~/.local/share/applications/$ghostty_desktop ]]; then
+  launchers+=("$OMARCHY_PATH/default/ghostty/$ghostty_desktop")
+fi
+
 if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi

@@ -47,9 +47,20 @@ while (($# > 0)); do
   esac
 done
 
+# Ghostty's windows share one process, so the focused window's shell can't be
+# told apart by pid. Ghostty itself knows, and opens a plain window there.
+focused_ghostty_shares_process() {
+  [[ $(readlink "/proc/$pid/exe" 2>/dev/null) == */ghostty && $(omarchy-default-terminal) == "ghostty" ]] &&
+    [[ $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s com.mitchellh.ghostty 2>/dev/null) == "u $pid" ]]
+}
+
 if [[ -n $dir_override ]]; then
   cwd=$dir_override
 else
+  [[ -n $pid ]] || pid=$(hyprctl activewindow | awk '/pid:/ {print $2}')
+  if (( ${#fallback_args[@]} == 0 )) && focused_ghostty_shares_process; then
+    exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec
+  fi
   cwd=$(omarchy-cmd-terminal-cwd "$pid")
 fi
 

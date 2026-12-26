@@ -33,6 +33,9 @@ if omarchy-pkg-add-curated "$package"; then
   elif [[ $package == "foot" ]]; then
     mkdir -p ~/.local/share/applications
     cp "$OMARCHY_PATH/applications/$desktop_id" ~/.local/share/applications/
+  elif [[ $package == "ghostty" && ! -e ~/.local/share/applications/$desktop_id && ! -L ~/.local/share/applications/$desktop_id ]]; then
+    mkdir -p ~/.local/share/applications
+    cp "$OMARCHY_PATH/default/ghostty/$desktop_id" ~/.local/share/applications/
   fi
 
   # Copy default config for optional terminals when missing

@@ -1,0 +1,17 @@
+#!/bin/bash
+
+# omarchy:summary=Launch Ghostty in its shared process, keeping the requested directory
+# omarchy:args=[ghostty args...]
+# omarchy:hidden=true
+
+ghostty_running() {
+  [[ $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s com.mitchellh.ghostty 2>/dev/null) == "b true" ]]
+}
+
+# A running Ghostty drops --working-directory from a plain single-instance
+# launch, but +new-window hands it over. Every other launch already works.
+if (( $# == 1 )) && [[ $1 == --working-directory=* ]] && ghostty_running && ghostty +new-window "$1"; then
+  exit 0
+fi
+
+exec ghostty --gtk-single-instance=true "$@"
