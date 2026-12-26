@@ -232,14 +232,47 @@ function cornerPoints(boundary, side) {
   return points
 }
 
+// The corners along a border's inner edge, or null when the border leaves no
+// room for them and covers the whole surface.
+function innerRadii(w, h, outer, widths, power) {
+  var iw = w - widths.left - widths.right
+  var ih = h - widths.top - widths.bottom
+  if (iw <= 0 || ih <= 0) return null
+
+  var correction = chamferCorrection(power)
+  function radiiFor(factor) {
+    return {
+      tlrx: Math.max(0, outer.tl.rx - widths.left * factor),
+      tlry: Math.max(0, outer.tl.ry - widths.top * factor),
+      trrx: Math.max(0, outer.tr.rx - widths.right * factor),
+      trry: Math.max(0, outer.tr.ry - widths.top * factor),
+      brrx: Math.max(0, outer.br.rx - widths.right * factor),
+      brry: Math.max(0, outer.br.ry - widths.bottom * factor),
+      blrx: Math.max(0, outer.bl.rx - widths.left * factor),
+      blry: Math.max(0, outer.bl.ry - widths.bottom * factor),
+    }
+  }
+  var radii = radiiFor(1 - correction)
+  // Near the size limit there may be no room for the chamfer correction;
+  // keep the original inset instead of filling the entire surface.
+  if (correction > 0 && !radiiFit(iw, ih, radii)) radii = radiiFor(1)
+
+  // Normalizing an inner radius that cannot fit can move its tangent beyond
+  // the outer rounded boundary. Winding fill may then paint outside the outer
+  // contour. Conservatively treat that rounded interior as consumed instead.
+  return radiiFit(iw, ih, radii) ? radii : null
+}
+
 // The fill of a surface, optionally inset to the inner edge of its border.
 function surfacePath(w, h, radius, power, inset) {
-  inset = Math.min(Math.max(0, Number(inset) || 0), w / 2, h / 2)
-  var r = Math.min(Math.max(0, Number(radius) || 0), w / 2, h / 2)
-  r = Math.max(0, r - inset * (1 - chamferCorrection(power)))
-  return roundedRectPath(inset, inset, w - inset * 2, h - inset * 2, {
-    tlrx: r, tlry: r, trrx: r, trry: r, brrx: r, brry: r, blrx: r, blry: r,
-  }, power)
+  var r = Math.max(0, Number(radius) || 0)
+  var radii = { tlrx: r, tlry: r, trrx: r, trry: r, brrx: r, brry: r, blrx: r, blry: r }
+  inset = Math.max(0, Number(inset) || 0)
+  if (inset > 0) {
+    radii = innerRadii(w, h, normalizeRadii(w, h, radii), { top: inset, right: inset, bottom: inset, left: inset }, power)
+    if (!radii) return ""
+  }
+  return roundedRectPath(inset, inset, w - inset * 2, h - inset * 2, radii, power)
 }
 
 function roundedRectPath(x, y, w, h, radii, power) {
@@ -390,37 +423,12 @@ function borderPaths(w, h, radius, widths, power) {
     blrx: outerRadii.bl.rx, blry: outerRadii.bl.ry,
   }, power)
 
+  var radii = innerRadii(w, h, outerRadii, { top: top, right: right, bottom: bottom, left: left }, power)
+  if (!radii) return [outerPath]
   var iw = w - left - right
   var ih = h - top - bottom
-  if (iw <= 0 || ih <= 0) return [outerPath]
-
-  var correction = chamferCorrection(power)
-  function innerRadiiFor(factor) {
-    return {
-      tlrx: Math.max(0, outerRadii.tl.rx - left * factor),
-      tlry: Math.max(0, outerRadii.tl.ry - top * factor),
-      trrx: Math.max(0, outerRadii.tr.rx - right * factor),
-      trry: Math.max(0, outerRadii.tr.ry - top * factor),
-      brrx: Math.max(0, outerRadii.br.rx - right * factor),
-      brry: Math.max(0, outerRadii.br.ry - bottom * factor),
-      blrx: Math.max(0, outerRadii.bl.rx - left * factor),
-      blry: Math.max(0, outerRadii.bl.ry - bottom * factor),
-    }
-  }
-  var desiredInnerRadii = innerRadiiFor(1 - correction)
-  // Near the size limit there may be no room for the chamfer correction;
-  // keep the original inset instead of filling the entire surface.
-  if (correction > 0 && !radiiFit(iw, ih, desiredInnerRadii))
-    desiredInnerRadii = innerRadiiFor(1)
-
-  // Normalizing an inner radius that cannot fit can move its tangent beyond
-  // the outer rounded boundary. Winding fill may then paint outside the outer
-  // contour. Conservatively treat that rounded interior as consumed instead.
-  if (!radiiFit(iw, ih, desiredInnerRadii)) return [outerPath]
-
-  var innerRadii = normalizeRadii(iw, ih, desiredInnerRadii)
   var outer = borderBoundary(0, 0, w, h, outerRadii, power)
-  var inner = borderBoundary(left, top, iw, ih, innerRadii, power)
+  var inner = borderBoundary(left, top, iw, ih, radii, power)
 
   if (enabled[0] && enabled[1] && enabled[2] && enabled[3])
     return [outerPath + " " + reverseBoundaryPath(inner)]

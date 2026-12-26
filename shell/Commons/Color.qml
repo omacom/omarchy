@@ -106,9 +106,11 @@ QtObject {
     return colors.length > 1 ? { colors: colors.slice(0, 10), angle: angle } : null
   }
 
-  // A surface fill where only a solid color fits: the gradient's first stop.
+  // A surface fill where only a solid color fits: the gradient's first stop, as
+  // opaque as its most opaque one, so text stays readable on it.
   function fillColor(gradient, colorKey, alphaKey, colorFallback, alphaFallback) {
-    return gradient ? gradient.colors[0] : composed(colorKey, alphaKey, colorFallback, alphaFallback)
+    if (!gradient) return composed(colorKey, alphaKey, colorFallback, alphaFallback)
+    return Util.alpha(gradient.colors[0], Math.max(...gradient.colors.map(color => Qt.color(color).a)))
   }
 
   readonly property QtObject bar: QtObject {
