@@ -74,7 +74,8 @@ if [[ ${1:-} == "monitors" && ${2:-} == "all" && ${3:-} == "-j" ]]; then
     : >"$OMARCHY_TEST_SLOW_QUERY_MARKER"
     # WRITE* means the event worker is blocked. Only then can we count past
     # the old one-second timeout. await_reloads bounds the wait for contention.
-    until lslocks -un -o PATH -Q 'MODE == "WRITE*"' | grep -Fxq "$XDG_RUNTIME_DIR/omarchy-monitor-modeless.lock"; do
+    lock=$(realpath "$XDG_RUNTIME_DIR/omarchy-monitor-modeless.lock")
+    until lslocks -Ju -o MODE,PATH | jq -e --arg lock "$lock" 'any(.locks[]; .mode == "WRITE*" and .path == $lock)' >/dev/null; do
       /usr/bin/sleep 0.02
     done
     /usr/bin/sleep 1.1
