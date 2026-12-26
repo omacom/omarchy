@@ -332,6 +332,8 @@
     return 0;
   }
   const shape = (video) => video.videoWidth / video.videoHeight || 0; // 0: not known yet
+  const siteOf = (video) => video.closest(".html5-video-player") || video.parentElement;
+  const boxOf = (video) => (shape(video) ? picture(video) : sized(siteOf(video))); // not loaded yet: YouTube keeps it outside the player
   // Can it be lifted? Not one that is a popover already, nor inside a web component, where the stylesheet does not reach.
   // And on Twitch not while the channel is off: a banner is shown over an empty video.
   const fits = (player, video) =>
@@ -488,12 +490,12 @@
   const plainly = (player, how) => ((asked = want) ? request.call(player, how) : exit.call(document));
   async function work(player, how) {
     const video = want ? videoIn(player) : home?.video;
-    if (off || calm() || !(want ? fits(player, video) && inSight(picture(video)) : video?.isConnected)) {
+    if (off || calm() || !(want ? fits(player, video) && inSight(boxOf(video)) : video?.isConnected)) {
       home = null;
       return plainly(player, how);
     }
     if (want) {
-      const site = video.closest(".html5-video-player") || video.parentElement;
+      const site = siteOf(video);
       home = {
         player,
         video,
@@ -502,7 +504,7 @@
         style: [video.style.width, video.style.height],
         part: partOf(player, video),
         rect: sized(shape(video) ? video : site),
-        box: shape(video) ? picture(video) : sized(site), // not loaded yet: YouTube keeps it outside the player
+        box: boxOf(video),
         inner: [innerWidth, innerHeight],
         dpr: devicePixelRatio,
         shape: shape(video),

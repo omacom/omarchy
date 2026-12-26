@@ -4,7 +4,6 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Widgets
 import qs.Commons as Commons
 
 // A browser's video grows to fullscreen and back in one even movement, and plays on.
@@ -30,6 +29,7 @@ Item {
     property bool landing: false
     property bool isFull: false
     property bool fromFull: false
+    property bool turned: false
     property var ask: null
     property var win: null
     property rect home: Qt.rect(0, 0, 0, 0)
@@ -46,6 +46,7 @@ Item {
     property real corners: 1
     property real gone: 0
     property real lift: 0
+    readonly property bool covering: t === 1 && full.width >= panel.width - 0.5 && full.height >= panel.height - 0.5 // the video is all there is to see
     property real sc: 1                  // of the screen it is on
     property string owner: ""            // the window the video went in from
     property string spotIn: ""           // and the screen and desktop it was on
@@ -84,6 +85,7 @@ Item {
                     out.stop();
                     rise.stop();
                     gone = lift = 0;
+                    turned = true;
                     big = grow;
                     go();
                 } else if (!m.turn)
@@ -106,7 +108,7 @@ Item {
             ask = m;
             big = grow;
             fromFull = isFull = !grow;
-            ready = landing = shown = over = false;
+            ready = landing = shown = over = turned = false;
             gone = lift = 0;
             corners = 1;
             win = null;
@@ -124,7 +126,7 @@ Item {
             view2.start();
             view3.start();
             guard.restart();
-            where.running = true;
+            where.put();
             return;
         }
         if (!busy)
@@ -135,7 +137,7 @@ Item {
         if (m.op === "cancel")
             giveWay("cancel");
         else if (m.op === "away")
-            away.running = true;
+            away.put();
         else if (m.op === "track")
             fallback = -1;
         else if (m.op === "ready") {
@@ -147,18 +149,47 @@ Item {
             close();
         } // at once: a fade would show two moments of the video in one
     }
-    Process {
-        id: where
-        command: ["hyprctl", "activewindow", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    root.win = JSON.parse(text);
-                } catch (e) {
-                    root.win = null;
-                }
-                root.begin();
+    // Asks Hyprland itself: starting hyprctl for it costs far more than the answer.
+    component Question: Socket {
+        id: question
+        property string what
+        property string got
+        property bool asking: false
+        signal answer(var is)
+        function put() {
+            if (!asking) {
+                asking = true;
+                got = "";
+                connected = true;
             }
+        }
+        path: Hyprland.requestSocketPath
+        parser: SplitParser {
+            splitMarker: ""
+            onRead: data => {
+                question.got += data;
+                let is;
+                try {
+                    is = JSON.parse(question.got);
+                } catch (e) {
+                    return;
+                } // the rest is still to come
+                question.asking = question.connected = false;
+                question.answer(is);
+            }
+        }
+        onConnectedChanged: if (connected) {
+            write("j/" + what);
+            flush();
+        } else
+            asking = false
+    }
+    Question {
+        id: where
+        what: "activewindow"
+        onAnswer: is => {
+            root.win = is;
+            root.begin();
         }
     }
     function begin() {
@@ -212,56 +243,40 @@ Item {
                 root.isFull = data === "1";
                 root.log("window " + (root.isFull ? "full" : "home"));
                 root.reveal();
-                check.running = true;
+                check.put();
             } else if ((what === "workspace" && here) || (what === "activespecial" && data.endsWith("," + panel.screen.name)) || (what === "custom" && data === "expose.window-overview:shown:1"))
                 root.giveWay(what);
             else if (["openwindow", "closewindow", "movewindow", "changefloatingmode"].includes(what))
-                check.running = true;
+                check.put();
         }
     }
     // The keyboard left the page. Not to a window: then to a menu or the like, which is under the cover.
-    Process {
+    Question {
         id: away
-        command: where.command
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let w;
-                try {
-                    w = JSON.parse(text);
-                } catch (e) {
-                    return;
-                }
-                if (w.address === root.owner)
-                    root.giveWay("menu");
-            }
+        what: "activewindow"
+        onAnswer: is => {
+            if (is && is.address === root.owner)
+                root.giveWay("menu");
         }
     }
     // The windows beside it may have changed meanwhile: then it does not land where it was, or not at all.
-    Process {
+    Question {
         id: check
-        command: ["hyprctl", "clients", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                let all;
-                try {
-                    all = JSON.parse(text);
-                } catch (e) {
-                    return;
-                }
-                if (!root.busy || !root.shown)
-                    return;
-                const w = all.find(c => c.address === root.owner), on = root.homeWin;
-                if (!w)
-                    return root.giveWay("closed");
-                if (w.monitor + " " + w.workspace?.id !== root.spotIn)
-                    return root.giveWay("elsewhere");
-                if (all.some(c => c !== w && c.fullscreen && c.workspace?.id === w.workspace.id))
-                    return root.giveWay("another in front");
-                if (root.big || w.fullscreen)
-                    return;
-                if (![w.at[0] - panel.screen.x - on.x, w.at[1] - panel.screen.y - on.y, w.size[0] - on.width, w.size[1] - on.height].every(d => Math.abs(d) < 2))
-                    root.giveWay("new place");
-            }
+        what: "clients"
+        onAnswer: all => {
+            if (!all || !root.busy || !root.shown)
+                return;
+            const w = all.find(c => c.address === root.owner), on = root.homeWin;
+            if (!w)
+                return root.giveWay("closed");
+            if (w.monitor + " " + w.workspace?.id !== root.spotIn)
+                return root.giveWay("elsewhere");
+            if (all.some(c => c !== w && c.fullscreen && c.workspace?.id === w.workspace.id))
+                return root.giveWay("another in front");
+            if (root.big || w.fullscreen)
+                return;
+            if (![w.at[0] - panel.screen.x - on.x, w.at[1] - panel.screen.y - on.y, w.size[0] - on.width, w.size[1] - on.height].every(d => Math.abs(d) < 2))
+                root.giveWay("new place");
         }
     }
     FrameAnimation {
@@ -319,7 +334,9 @@ Item {
         to: root.big ? 1 : 0
         duration: Commons.Style.duration(root.big ? 165 : 230)
         easing.type: Easing.InOutQuad
-        onFinished: root.settle()
+        onFinished: {
+            root.settle();
+        }
     }
     NumberAnimation {
         id: square
@@ -381,8 +398,25 @@ Item {
         if (busy && gone < 1)
             say("no");
         busy = shown = landing = warm = false;
-        view.captureSource = view2.captureSource = view3.captureSource = null;
+        view.captureSource = null;
+        if (!big && gone === 1)
+            page.captureSource = null;
         unmap.restart();
+        sweep.restart();
+    }
+    // The graphics driver keeps what was given back for the next time, until something is given back a while later: this is that.
+    Timer {
+        id: sweep
+        interval: 2200
+        onTriggered: {
+            if (root.busy)
+                return;
+            if (view2.captureSource) {
+                view2.captureSource = null;
+                restart();
+            } else
+                view3.captureSource = null;
+        }
     }
     Timer {
         id: unmap
@@ -410,81 +444,95 @@ Item {
         WlrLayershell.namespace: "omarchy-smooth-fullscreen"
         color: "transparent"
         mask: Region {}
-        Film {
-            id: view
+        Item {
+            visible: root.busy
+            width: panel.width
+            height: panel.height
+            Film {
+                id: view
+            }
         }
-        Film {
-            id: view2
+        Item {
+            visible: root.busy
+            width: panel.width
+            height: panel.height
+            Film {
+                id: view2
+            }
         }
-        Film {
-            id: view3
+        Item {
+            visible: root.busy
+            width: panel.width
+            height: panel.height
+            Film {
+                id: view3
+            }
         }
         FrameAnimation {
             id: rota
             property int n: 0
+            property int steady: 0 // for how many pictures all films have had the size the window ends with: none gets lost any more
+            readonly property size end: Qt.size((root.big ? panel.width : root.homeWin.width) * root.sc, (root.big ? panel.height : root.homeWin.height) * root.sc)
             readonly property var films: [view, view2, view3]
             running: root.busy && !root.over
             onTriggered: {
                 n = (n + 1) % 3;
+                steady = root.isFull === root.big && films.every(film => film.hasContent && Math.abs(film.sourceSize.width - end.width) < 1.5 && Math.abs(film.sourceSize.height - end.height) < 1.5) ? steady + 1 : 0;
                 for (const film of films)
                     film.look();
                 if (films[n].hasContent)
                     films[n].captureFrame();
             }
         }
-        ShaderEffectSource {
+        Filmed {
             id: filmed
-            sourceItem: root.busy ? view : null
-            hideSource: true
-            textureSize: view.sourceSize
-            visible: false
+            film: view
         }
-        ShaderEffectSource {
+        Filmed {
             id: filmed2
-            sourceItem: root.busy ? view2 : null
-            hideSource: true
-            textureSize: view2.sourceSize
-            visible: false
+            film: view2
         }
-        ShaderEffectSource {
+        Filmed {
             id: filmed3
-            sourceItem: root.busy ? view3 : null
-            hideSource: true
-            textureSize: view3.sourceSize
-            visible: false
+            film: view3
         }
         Pick {
             id: memory
+            visible: root.busy
             width: panel.width
             height: panel.height
         } // the last good picture, for when a film has none
+        ShaderEffectSource {
+            id: kept
+            visible: false
+            sourceItem: root.busy ? memory : null
+            hideSource: true
+            recursive: true
+            live: !root.over && (!root.shown || rota.steady < 8)
+            smooth: true
+            textureSize: root.turned || !root.big ? Qt.size(panel.width * root.sc, panel.height * root.sc) : Qt.size(Math.ceil(root.r0.z), Math.ceil(root.r0.w))
+        } // it is needed while the window changes, and then shows the video as it was before
 
         Item {
             anchors.fill: parent
             opacity: root.shown ? 1 - root.gone : root.warm ? 0.004 : 0
             layer.enabled: root.gone > 0
-            Item {
+            // The picture of the screen, on black that it sinks into. Neither is drawn once it cannot be seen.
+            Rectangle {
                 anchors.fill: parent
-                opacity: 1 - root.lift
-                layer.enabled: root.lift > 0 // as one, or it gets darker halfway
-                Rectangle {
-                    anchors.fill: parent
-                    color: "black"
-                }
-                ScreencopyView {
-                    id: page
-                    anchors.fill: parent
-                    paintCursor: false
-                    scale: 1 - root.depth * root.t
-                    onHasContentChanged: if (hasContent) {
-                        root.log("page picture");
-                        root.begin();
-                    }
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    color: "black"
-                    opacity: root.dark
+                color: "black"
+                visible: root.lift === 0 && !root.covering
+            }
+            ScreencopyView {
+                id: page
+                anchors.fill: parent
+                paintCursor: false
+                visible: root.dark < 1 && root.lift < 1
+                opacity: (1 - root.dark) * (1 - root.lift)
+                scale: 1 - root.depth * root.t
+                onHasContentChanged: if (hasContent) {
+                    root.log("page picture");
+                    root.begin();
                 }
             }
             ShaderEffectSource {
@@ -498,35 +546,22 @@ Item {
             }
             RectangularShadow {
                 anchors.fill: vid
-                visible: root.shown
+                visible: root.shown && root.t > 0 && root.dark < 1
                 radius: vid.radius
                 blur: 60
                 offset.y: 14
                 color: "black"
                 opacity: 0.6 * Math.min(1, 6 * root.t) * (1 - root.dark)
             }
-            ClippingRectangle {
+            Pick {
                 id: vid
                 visible: root.shown || root.warm
-                color: "black"
+                still: root.over
                 radius: root.fromFull ? root.radius * (1 - root.t) : root.radius * root.corners * width / Math.max(1, root.home.width)
                 x: root.home.x + (root.full.x - root.home.x) * root.t
                 y: root.home.y + (root.full.y - root.home.y) * root.t
                 width: root.home.width + (root.full.width - root.home.width) * root.t
                 height: root.home.height + (root.full.height - root.home.height) * root.t
-                ShaderEffectSource {
-                    id: kept
-                    anchors.fill: parent
-                    sourceItem: root.busy ? memory : null
-                    hideSource: true
-                    recursive: true
-                    live: !root.over
-                    smooth: true
-                }
-                Pick {
-                    anchors.fill: parent
-                    visible: !root.over
-                }
             }
         }
     }
@@ -557,23 +592,35 @@ Item {
             }
         }
     }
+    // As large as the screen all the time: a new one for each size the window has on its way costs memory.
+    component Filmed: ShaderEffectSource {
+        property Item film
+        sourceItem: root.busy ? film.parent : null
+        hideSource: true
+        visible: false
+        textureSize: Qt.size(panel.width * root.sc, panel.height * root.sc)
+    }
     component Pick: ShaderEffect {
-        blending: false
+        blending: radius > 0 || !root.shown
+        property real radius: 0
+        property size size: Qt.size(width, height)
         property var filmA: root.busy ? filmed : null
         property var filmB: root.busy ? filmed2 : null
         property var filmC: root.busy ? filmed3 : null
         property real turn: (rota.n + 1) % 3 // asked two turns ago
         property var before: root.busy ? kept : null
+        property bool still: false // only the picture before
         property real cell: 4 * (root.homeView ? root.homeView.dpr : 1)
         property real fallback: root.fallback
-        property size sizeA: root.busy && view.hasContent ? Qt.size(view.sourceSize.width, view.sourceSize.height) : Qt.size(0, 0)
-        property size sizeB: root.busy && view2.hasContent ? Qt.size(view2.sourceSize.width, view2.sourceSize.height) : Qt.size(0, 0)
-        property size sizeC: root.busy && view3.hasContent ? Qt.size(view3.sourceSize.width, view3.sourceSize.height) : Qt.size(0, 0)
+        property size sizeA: root.busy && !still && view.hasContent ? Qt.size(view.sourceSize.width, view.sourceSize.height) : Qt.size(0, 0)
+        property size sizeB: root.busy && !still && view2.hasContent ? Qt.size(view2.sourceSize.width, view2.sourceSize.height) : Qt.size(0, 0)
+        property size sizeC: root.busy && !still && view3.hasContent ? Qt.size(view3.sourceSize.width, view3.sourceSize.height) : Qt.size(0, 0)
         property size homeSize: Qt.size(root.homeWin.width * root.sc, root.homeWin.height * root.sc)
         property size fullSize: Qt.size(panel.width * root.sc, panel.height * root.sc)
         property vector4d r0: root.r0
         property vector4d r1: root.r1
         property vector4d r2: root.r2
+        vertexShader: Qt.resolvedUrl("pick.vert.qsb")
         fragmentShader: Qt.resolvedUrl("pick.frag.qsb")
     }
 }
