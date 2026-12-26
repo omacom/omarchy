@@ -80,7 +80,7 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) checks hardware 
   - The result is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order.
   - systemd-boot is copied to `EFI/systemd/` next to Limine, and the images are built.
 - **`trial`.** An NVRAM entry, "Omarchy Boot", is created and set as `BootNext`. Limine stays first in `BootOrder`, so a trial that fails falls back to Limine. `95-omarchy-boot-trial.hook` keeps the systemd-boot images current next to Limine's own hook.
-- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`.
+- **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`. It also puts systemd-boot at Limine's fallback loader path (`EFI/BOOT/BOOTX64.EFI`) when the file there is Limine's, keeping Limine's copy in the store for revert: firmware that keeps its own boot order and starts that path on the next boot then starts systemd-boot, and `omarchy-boot-confirm` finishes the switch from there.
 - **`active`.** The next boot came through `BootOrder` itself. Then:
   - `omarchy-boot-systemd` replaces `omarchy-boot` and the Limine packages;
   - a recovery snapshot is taken and its entry verified;

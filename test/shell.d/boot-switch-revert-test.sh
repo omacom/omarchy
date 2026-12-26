@@ -152,6 +152,70 @@ run 'state_set phase trial; state_set loader_entry 0001
 [[ $(<"$test_tmp/store/order") == 0001 ]] || fail "the boot order has no empty entry" "$(cat "$test_tmp/store/order")"
 pass "promoting the trial sets a boot order without a trailing comma"
 
+# Firmware that keeps its own boot order goes on starting the fallback loader
+# on the ESP. Promoting takes over Limine's fallback copy so the next boot
+# starts systemd-boot on that path; revert puts Limine's copy back. Another
+# system's fallback loader is left alone.
+printf 'systemd-boot\n' >"$test_tmp/systemd-bootx64.efi"
+new_esp
+mkdir -p "$test_tmp/esp/EFI/BOOT"
+printf 'Limine 12.12.0\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+run 'state_set phase trial; state_set loader_entry 0001; state_set esp_backed_up 1
+  started_by_systemd_boot() { :; }
+  boot_current() { echo 0001; }
+  live_root() { :; }
+  omarchy-boot-sync() { :; }
+  efibootmgr() { if [[ ${2:-} == --bootorder ]]; then echo "$3" >"$STORE/order"; else printf "BootOrder: 0001\nBoot0001* Omarchy Boot\n"; fi; }
+  confirm' || fail "promoting the trial takes over Limine's fallback loader"
+[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == systemd-boot &&
+  $(<"$test_tmp/store/backup/limine-fallback") == "Limine 12.12.0" &&
+  $(sed -n "s/^fallback_taken=//p" "$test_tmp/store/state" | tail -1) == 1 ]] ||
+  fail "promotion puts systemd-boot at the fallback path and keeps Limine's copy" "$(cat "$test_tmp/store/state")"
+run 'restore_esp' || fail "the revert restores the ESP"
+[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Limine 12.12.0" ]] || fail "revert puts Limine's fallback loader back"
+pass "promoting takes over Limine's fallback loader and revert puts it back"
+
+new_esp
+mkdir -p "$test_tmp/esp/EFI/BOOT"
+printf 'Windows Boot Manager\n' >"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI"
+run 'take_over_fallback' || fail "take_over_fallback runs on another system's fallback loader"
+[[ $(<"$test_tmp/esp/EFI/BOOT/BOOTX64.EFI") == "Windows Boot Manager" &&
+  ! -e $test_tmp/store/backup/limine-fallback &&
+  -z $(run 'state_get fallback_taken') ]] ||
+  fail "another system's fallback loader stays, with nothing recorded"
+pass "promoting leaves a fallback loader that isn't Limine's alone"
+
+# A second boot from our ESP's fallback loader confirms the switch once the
+# switch took that path over, even when BootCurrent still names the fallback
+# entry rather than the Omarchy Boot entry. Without the takeover it does not.
+echo 22222222-2222-2222-2222-222222222222 >"$test_tmp/boot-id-fallback"
+for fallback_taken in 1 ""; do
+  new_esp
+  BOOT_ID_FILE="$test_tmp/boot-id-fallback" TAKE_OVER="$fallback_taken" \
+    run 'state_set phase promoted; state_set loader_entry 0003
+      state_set trial_boot_id 11111111-1111-1111-1111-111111111111
+      [[ -z $TAKE_OVER ]] || state_set fallback_taken 1
+      started_by_systemd_boot() { :; }
+      boot_current() { echo 0009; }
+      efivar_string() {
+        case $1 in
+        LoaderDevicePartUUID) printf "%s" "afb14d5f-1582-4ec5-8a76-a32bc3d163d5" ;;
+        LoaderImageIdentifier) printf "%s" "\EFI\BOOT\BOOTX64.EFI" ;;
+        esac
+      }
+      findmnt() { echo /dev/nvme0n1p2; }
+      lsblk() { echo afb14d5f-1582-4ec5-8a76-a32bc3d163d5; }
+      live_root() { :; }
+      finalize() { touch "$STORE/finalized"; }
+      confirm' || fail "confirm runs on a promoted boot from the fallback loader"
+  if [[ -n $fallback_taken ]]; then
+    [[ -e $test_tmp/store/finalized ]] || fail "a promoted fallback-loader boot finalizes once the switch took it over" "$(cat "$test_tmp/store/state")"
+  else
+    [[ ! -e $test_tmp/store/finalized ]] || fail "a promoted fallback-loader boot without the takeover must not finalize"
+  fi
+done
+pass "only a fallback loader the switch took over confirms a promoted boot"
+
 # Some firmwares keep numbers in BootOrder that have no Boot#### entry, and
 # efibootmgr refuses an order naming one: setting the order drops them.
 run 'efibootmgr() {

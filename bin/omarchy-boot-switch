@@ -194,11 +194,13 @@ started_by_systemd_boot() {
   [[ $(efivar_string LoaderInfo) == systemd-boot* ]]
 }
 
-# True when systemd-boot reported running from this ESP at LOADER_PATH. Used in
-# trial and post-reboot promoted confirmation when firmware leaves BootCurrent
-# stale (observed as 0000 on Dell XPS 16 BIOS 1.12.0).
+# True when systemd-boot reported running from this ESP at LOADER_PATH, or at
+# the fallback path once the switch took that over. Used in trial and
+# post-reboot promoted confirmation when firmware leaves BootCurrent stale
+# (observed as 0000 on Dell XPS 16 BIOS 1.12.0), and when firmware keeps its
+# own boot order and starts the EFI fallback loader instead.
 started_our_loader() {
-  local partuuid loader_partuuid image expected
+  local partuuid loader_partuuid image expected fallback
   partuuid=$(esp_partuuid) || return 1
   [[ $partuuid =~ ^[0-9a-fA-F-]+$ ]] || return 1
   loader_partuuid=$(efivar_string LoaderDevicePartUUID)
@@ -208,8 +210,17 @@ started_our_loader() {
   expected=${LOADER_PATH#\\}
   image=${image//\\//}
   expected=${expected//\\//}
+  fallback=${FALLBACK,,}
   # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
-  [[ ${loader_partuuid,,} == ${partuuid,,} && ${image,,} == ${expected,,} ]]
+  if [[ ${loader_partuuid,,} != ${partuuid,,} ]]; then
+    return 1
+  fi
+  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
+  if [[ ${image,,} == ${expected,,} ]]; then
+    return 0
+  fi
+  # shellcheck disable=SC2053 # AGENTS.md keeps variables unquoted in [[ ]]; RHS values are glob-free
+  [[ -n $fallback && -n $(state_get fallback_taken) && ${image,,} == $fallback ]]
 }
 
 # --- preflight -----------------------------------------------------------------
@@ -547,11 +558,34 @@ backup_esp() {
 # there, and what is there is another installation's.
 restore_esp() {
   [[ -n $(state_get esp_backed_up) ]] || return 0
+  if [[ -n $FALLBACK && -f $STORE/backup/limine-fallback ]]; then
+    install -Dm644 "$STORE/backup/limine-fallback" "$ESP/$FALLBACK"
+  fi
   rm -rf "$ESP/EFI/systemd"
   rm -f "$ESP/loader/loader.conf" "$ESP"/EFI/Linux/omarchy-"$(head -c 8 "$MACHINE_ID_FILE")"-*.efi
   if [[ -d $STORE/backup/esp/systemd ]]; then cp -a "$STORE/backup/esp/systemd" "$ESP/EFI/systemd"; fi
   if [[ -f $STORE/backup/esp/loader.conf ]]; then cp -a "$STORE/backup/esp/loader.conf" "$ESP/loader/loader.conf"; fi
   return 0
+}
+
+# Some firmwares keep their own boot order instead of the one efibootmgr
+# writes, and go on starting the fallback loader that was on the ESP before
+# the switch. Put systemd-boot there when promoting a trial, keeping Limine's
+# copy in the store for revert, so the next boot starts systemd-boot on the
+# firmware's own path and proves the switch.
+take_over_fallback() {
+  [[ -n $FALLBACK && -f $ESP/$FALLBACK ]] || return 0
+  grep -qa '[Ll]imine' "$ESP/$FALLBACK" || return 0
+  local backup=$STORE/backup/limine-fallback
+  mkdir -p "$STORE/backup"
+  if [[ ! -f $backup ]]; then
+    cp -a "$ESP/$FALLBACK" "$backup"
+    sync "$backup" 2>/dev/null || true
+    sync "$STORE/backup" 2>/dev/null || true
+  fi
+  state_set fallback_taken 1
+  install -m644 "$LOADER_SOURCE" "$ESP/$FALLBACK"
+  sync "$ESP/$FALLBACK" 2>/dev/null || true
 }
 
 # systemd-boot's NVRAM entry, created if the firmware has none yet. efibootmgr
@@ -666,6 +700,7 @@ confirm() {
       { [[ $current == "$loader_entry" ]] || started_our_loader; } &&
       live_root && omarchy-boot-sync verify >/dev/null; then
       loader_first "$loader_entry"
+      take_over_fallback
       current_boot_id=$(boot_id)
       [[ -z $current_boot_id ]] || state_set trial_boot_id "$current_boot_id"
       state_set phase promoted
