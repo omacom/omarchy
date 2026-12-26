@@ -748,6 +748,9 @@ with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_c
   ran.side_effect = Usage("no")
   assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
 cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET = kept
+from omarchy_computer import note
+with patch.object(note, "follow"):
+  assert not cli.main(["point", "--follow", "0x1"]), "a note followed to its end has nothing to tell"
 
 # A pilot is told nothing of another app the person turned to meanwhile.
 own_window = {"address": "0xf", "class": "app", "title": "Fake", "pid": 1, "workspace": 1, "focused": False}
