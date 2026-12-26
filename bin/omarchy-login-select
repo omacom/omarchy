@@ -23,9 +23,10 @@ if [[ -f $unlock ]]; then
 fi
 
 # The configuration may still name whoever started the last boot. When it can't
-# be rewritten, having none is better than opening their desktop.
+# be rewritten, as with / read-only, having none is better than opening their
+# desktop.
 if [[ -n $person ]]; then
   omarchy-system-login "$person" --autologin
 else
   omarchy-system-login --no-autologin
-fi || { rm -f /etc/greetd/config.toml; exit 1; }
+fi || { mount --bind /dev/null /etc/greetd/config.toml; exit 1; }
