@@ -36,18 +36,34 @@ declare -A COLORS
 while IFS=$'\t' read -r key value; do
   COLORS[$key]=$value
 done < <(awk '
+  # Only simple identifiers can name palette fields. A dot inside a
+  # quoted key is literal, so never turn "normal.red" into a dotted path.
+  function key_path(text,    parts, n, i, result) {
+    n = split(text, parts, /[ \t]*\.[ \t]*/)
+    for (i = 1; i <= n; i++) {
+      if (parts[i] ~ /^"[a-z]+"$/ || parts[i] ~ /^\047[a-z]+\047$/)
+        parts[i] = substr(parts[i], 2, length(parts[i]) - 2)
+      if (parts[i] !~ /^[a-z]+$/) return ""
+      result = result (i > 1 ? "." : "") parts[i]
+    }
+    return result
+  }
+
   /^[ \t]*\[/ {
+    in_table = 1
     line = $0
     sub(/^[ \t]+/, "", line)
     if (line ~ /^\[[^]]*\][ \t]*$/) {
       section = substr(line, 2, index(line, "]") - 2)
+      gsub(/^[ \t]+|[ \t]+$/, "", section)
+      section = key_path(section)
     } else {
       section = ""
     }
     next
   }
 
-  section != "" {
+  !in_table || section != "" {
     split_pos = index($0, "=")
     if (split_pos == 0) {
       next
@@ -72,8 +88,9 @@ done < <(awk '
     match(value, /[0-9a-fA-F]{6}/)
     hex = tolower(substr(value, RSTART, RLENGTH))
 
-    path = section "." key
-    if (section == "colors" && index(key, ".") > 0) {
+    key = key_path(key)
+    path = in_table ? section "." key : key
+    if (index(key, ".") > 0) {
       if (!(path in dotted)) dotted[path] = hex
     } else {
       if (!(path in direct)) direct[path] = hex
