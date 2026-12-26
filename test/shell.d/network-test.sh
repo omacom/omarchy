@@ -1052,3 +1052,60 @@ assert len(d["forgotten"]) == 1 and d["forgotten"][0]["uuid"] == "44444444-4444-
 PY
 grep -q "11111111-1111-1111-1111-111111111111" "$NET_STATE_DIR/nmcli.log" && fail "ethernet forget touched a Wi-Fi profile"
 pass "ethernet CLI static, validation, dhcp, and forget work cleanly"
+
+# 10. omarchy-network-status keeps colons and iw field names inside the SSID
+status_tmp="$cli_tmp/network-status"
+mkdir -p "$status_tmp/bin" "$status_tmp/net/wlan0/wireless"
+cat >"$status_tmp/bin/ip" <<'SH'
+#!/bin/bash
+if [[ $1 == "-j" && $2 == "route" ]]; then
+  printf '[{"dst":"1.1.1.1","gateway":"10.0.0.1","dev":"wlan0","prefsrc":"10.0.0.2"}]\n'
+elif [[ $1 == "-6" ]]; then
+  printf '[]\n'
+elif [[ $1 == "-j" && $2 == "addr" ]]; then
+  printf '[{"addr_info":[{"family":"inet","prefixlen":24}]}]\n'
+else
+  printf '1.1.1.1 via 10.0.0.1 dev wlan0 src 10.0.0.2\n'
+fi
+SH
+cat >"$status_tmp/bin/nmcli" <<'SH'
+#!/bin/bash
+if [[ $* == *"GENERAL.STATE,GENERAL.CONNECTION"* ]]; then
+  if [[ $* == *"-e no"* ]]; then
+    printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s\n'
+  else
+    printf 'GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:Guest SSID\\: freq\\: 2412 signal\\: -10 tx bitrate\\: 1.0 MBit/s\n'
+  fi
+elif [[ $* == *"IN-USE,SIGNAL"* ]]; then
+  printf '*:82\n'
+fi
+SH
+cat >"$status_tmp/bin/iw" <<'SH'
+#!/bin/bash
+cat <<'EOF'
+Connected to aa:bb:cc:dd:ee:ff (on wlan0)
+	SSID: Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s
+	freq: 5180.0
+	signal: -55 dBm
+	tx bitrate: 866.7 MBit/s VHT-MCS 9
+EOF
+SH
+cat >"$status_tmp/bin/ping" <<'SH'
+#!/bin/bash
+exit 1
+SH
+chmod +x "$status_tmp/bin"/*
+
+tricky_ssid='Guest SSID: freq: 2412 signal: -10 tx bitrate: 1.0 MBit/s'
+out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status")
+[[ $out == $'wifi\t'"$tricky_ssid"$'\t82\t5180.0' ]] ||
+  fail "omarchy-network-status keeps colons and iw labels inside the SSID" "$out"
+pass "omarchy-network-status keeps colons and iw labels inside the SSID"
+
+out=$(OMARCHY_NET_CLASS_PATH="$status_tmp/net" PATH="$status_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'ssid\t'"$tricky_ssid" <<<"$out" &&
+  grep -qx $'signal_dbm\t-55' <<<"$out" &&
+  grep -qx $'freq\t5180.0' <<<"$out" &&
+  grep -qx $'bitrate\t866.7 MBit/s' <<<"$out" ||
+  fail "omarchy-network-status --verbose keeps iw field labels inside the SSID" "$out"
+pass "omarchy-network-status --verbose keeps iw field labels inside the SSID"
