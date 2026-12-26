@@ -174,6 +174,7 @@ const bgCtx = {
   currentBackground: '/wall/a.webp',
   suspended: false,
   reloadVersion: 1,
+  displayedVersion: 1,
   nativeSizes: { '/wall/a.webp': { width: 5120, height: 2880, signature: 'sig-a-1' } },
   readlinkProc: { running: false },
   sizeProbe: { running: false },
@@ -330,5 +331,78 @@ lockCtx.backgroundPath = '/wall/b.webp'
 lockCtx.readlinkProc.running = true
 assertEqual(lockCtx.desktopStillPending(dp1), true, 'readlinkProc refresh after desktop switch defers outgoing still preload')
 lockCtx.readlinkProc.running = false
+
+// Probing an incoming theme's finalPath with a new inode/mtime must not bump the
+// version bound to base while base still displays the outgoing (now-deleted) theme's
+// wallpaper, or Qt reloads the deleted path and logs Cannot open.
+const baseBlock = backgroundQml.match(/BackgroundMedia \{[\s\S]*?id: base[\s\S]*?\n      \}/)
+assert(baseBlock, 'Background.qml defines base BackgroundMedia')
+const baseVerMatch = baseBlock[0].match(/version:\s*([^\n]+)/)
+assert(baseVerMatch, 'base BackgroundMedia defines a version binding')
+const evalBaseVersion = ctx => require('vm').runInNewContext(baseVerMatch[1], ctx)
+
+const raceProbeCtx = {
+  path: '/state/current/theme/backgrounds/new-theme.webp',
+  displayedBackground: '/state/current/theme/backgrounds/old-theme.webp',
+  nativeSizes: {},
+  seenPathSignatures: { '/state/current/theme/backgrounds/new-theme.webp': 'sig-old' },
+  reloadVersion: 0,
+  displayedVersion: 0,
+  sizeQueue: ['/state/current/theme/backgrounds/new-theme.webp'],
+  sizeProbeOut: { text: '3840 2160\nsig-new\n' },
+  probeNextSize() {}
+}
+raceProbeCtx.root = raceProbeCtx
+raceProbeCtx.sizeProbe = raceProbeCtx
+require('vm').runInNewContext(`function runExited(exitCode) {${sizeProbeExited}}`, raceProbeCtx)
+assertEqual(evalBaseVersion(raceProbeCtx), 0, 'base version starts at 0 before incoming probe')
+raceProbeCtx.runExited(0)
+assertEqual(raceProbeCtx.reloadVersion, 1, 'probing a returning theme path advances reloadVersion for the incoming reveal')
+assertEqual(evalBaseVersion(raceProbeCtx), 0, 'probing an incoming path does not change base version while outgoing wallpaper is displayed')
+
+// Re-probing the currently displayed path with a changed signature still advances base version.
+raceProbeCtx.path = '/state/current/theme/backgrounds/old-theme.webp'
+raceProbeCtx.seenPathSignatures['/state/current/theme/backgrounds/old-theme.webp'] = 'sig-disp-1'
+raceProbeCtx.sizeQueue = ['/state/current/theme/backgrounds/old-theme.webp']
+raceProbeCtx.sizeProbeOut.text = '3840 2160\nsig-disp-2\n'
+raceProbeCtx.runExited(0)
+assertEqual(raceProbeCtx.displayedVersion, 2, 're-probing an in-place overwrite of displayedBackground updates displayedVersion')
+
+// A dangling current/background read (empty stat signature mid-swap) must not
+// overwrite a valid lock backgroundPath or emit a Cannot open preload.
+const danglingSeq = runReadlink([
+  '/wall/valid.webp\n2026-11-28 10:00:00.100000000 +0000:256:1001\n',
+  '/wall/vanished.webp\n\n'
+])
+assertEqual(danglingSeq[1].path, '/wall/valid.webp', 'dangling readlink with empty signature preserves previous valid backgroundPath')
+assertEqual(danglingSeq[1].version, 1, 'dangling readlink with empty signature does not bump lock backgroundVersion')
+
+// While unlocked and the desktop background is mid-transition to a newer still,
+// readlinkProc must not trigger a doomed ?lockv= preload for the incoming theme
+// path before displayedBackground catches up; locking or settling accepts it.
+function runReadlinkWith(outputs, extra) {
+  const ctx = Object.assign({
+    backgroundPath: '/wall/old.webp',
+    videoPosterPath: '',
+    backgroundSignature: 'sig-old',
+    backgroundVersion: 1,
+    lockRequested: false,
+    backgroundService: { incomingBackground: '/cache/next-1.webp', displayedBackground: '/wall/old.webp' },
+    refreshPoster() {}
+  }, extra || {})
+  ctx.root = ctx
+  require('vm').runInNewContext(`function onFinished(text) {${streamFinishedBody}}`, ctx)
+  for (const out of outputs) ctx.onFinished(out)
+  return { path: ctx.backgroundPath, version: ctx.backgroundVersion }
+}
+const deferred = runReadlinkWith(['/wall/new.webp\n2026-11-28 10:00:01.000000000 +0000:256:2002\n'])
+assertEqual(deferred.path, '/wall/old.webp', 'unlocked readlink defers incoming still while desktop reveal is in flight')
+assertEqual(deferred.version, 1, 'deferred mid-transition readlink does not bump lock backgroundVersion')
+const locked = runReadlinkWith(['/wall/new.webp\n2026-11-28 10:00:01.000000000 +0000:256:2002\n'], { lockRequested: true })
+assertEqual(locked.path, '/wall/new.webp', 'active lock accepts incoming still immediately even mid-transition')
+const settled = runReadlinkWith(['/wall/new.webp\n2026-11-28 10:00:01.000000000 +0000:256:2002\n'], {
+  backgroundService: { incomingBackground: '/cache/next-1.webp', displayedBackground: '/wall/new.webp' }
+})
+assertEqual(settled.path, '/wall/new.webp', 'readlink accepts incoming still once displayedBackground matches')
 
 JS

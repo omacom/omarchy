@@ -136,3 +136,49 @@ ln -nsf "$CURRENT_THEME_PATH/backgrounds/first.png" "$CURRENT_BACKGROUND_LINK"
 choose_staged_theme_background
 [[ $CHOSEN_THEME_BACKGROUND == "$CURRENT_THEME_PATH/backgrounds/selected.mp4" ]] || fail "staged same-theme selection still cycles backgrounds"
 pass "staged same-theme selection still cycles backgrounds"
+
+# During an interactive theme switch, current/background must already resolve to
+# an existing file (never dangling at the deleted previous theme's path) by the
+# time omarchy-shell receives background themeTransition.
+race_bin="$test_tmp/race-bin"
+race_log="$test_tmp/race-check.log"
+mkdir -p "$race_bin"
+cat >"$race_bin/noop" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "$race_bin/noop"
+for cmd in "$ROOT"/bin/omarchy-restart-* "$ROOT"/bin/omarchy-theme-set-* omarchy-hook omarchy-theme-bg-cache; do
+  cmd=${cmd##*/}
+  ln -sf noop "$race_bin/$cmd"
+done
+cat >"$race_bin/hyprctl" <<'STUB'
+#!/bin/bash
+printf '{"bool":false}\n'
+STUB
+cat >"$race_bin/owe" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+cat >"$race_bin/omarchy-shell" <<'STUB'
+#!/bin/bash
+if [[ $1 == "background" && $2 == "themeTransition" ]]; then
+  target=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
+  if [[ -f $target && $target == "$5" ]]; then
+    printf 'ok:%s\n' "$target" >"$RACE_LOG"
+  else
+    printf 'dangling:%s:expected:%s:exists:%s\n' "$target" "$5" "$([[ -f $target ]] && echo yes || echo no)" >"$RACE_LOG"
+  fi
+fi
+exit 0
+STUB
+chmod +x "$race_bin/hyprctl" "$race_bin/owe" "$race_bin/omarchy-shell"
+
+set_theme "$theme_a"
+: >"$race_log"
+HOME="$test_home" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_PATH="$ROOT" PATH="$race_bin:$ROOT/bin:$PATH"   OMARCHY_PACKAGED_THEMES_PATH="$packaged" OMARCHY_THEME_WAIT=1 RACE_LOG="$race_log"   "$ROOT/bin/omarchy-theme-set" "$theme_b" </dev/null >/dev/null
+[[ $(<"$race_log") == ok:* ]] || fail "current/background points to the new existing file before themeTransition IPC" "$(<"$race_log")"
+pass "current/background points to the new existing file before themeTransition IPC"
+[[ ! -e $current_state/theme/next-theme && ! -e $current_state/next-theme ]] || fail "atomic directory exchange leaves no next-theme residue"
+compgen -G "$current_state/background.tmp.*" >/dev/null && fail "atomic background symlink swap leaves no temporary symlink"
+pass "atomic theme directory and background symlink swaps leave no residue"
