@@ -1,68 +1,69 @@
 # Saját téma készítése
 
-A téma egy mappa a `~/.config/omarchy/themes` helyen. A szíve egyetlen színeket tartalmazó fájl, a `colors.toml`, amelyből az Omarchy illeszkedő konfigurációkat készít minden alkalmazáshoz, amelyet témáz. Amíg a témád abban a mappában van, megjelenik a témaválasztó menüben.
+A téma egy mappa a `~/.config/omarchy/themes` könyvtárban. Szíve egyetlen színfájl, a `colors.toml`, amelyből az Omarchy hozzáillő konfigurációkat készít minden általa témázott alkalmazáshoz. Amíg a témád abban a mappában van, szerepel a témaválasztó menüben.
 
-Kétféleképpen készíthetsz egyet:
+Háromféleképpen készíthetsz egyet:
 
-- **Kézzel.** Másolj le egy meglévő témát alapként (nézz körül az `/usr/share/omarchy/themes` helyen), aztán finomhangold kedved szerint.
-- **Az Aetherrel.** A mellékelt Aether alkalmazással egy kedves GUI felületén játszhatsz a színekkel és kereshetsz háttereket új téma készítéséhez. Az alkalmazásrácsról indíthatod a `Super + Alt + Space` lenyomásával.
+- **Ügynökkel.** Válaszd a _Vibe Studios > Theme_ lehetőséget az ügynökpanelen, nyisd meg a Theme Studio alkalmazást az alkalmazásindítóból, vagy futtasd az `omarchy studio theme` parancsot, és írj le egy megjelenést, egy hangulatot vagy egy helyet. A Theme Studio asztalként rajzolja ki a témát, miközben az ügynököd dolgozik rajta. Kattints az asztalra, hogy ablakok nélkül lásd a háttérképet, változtass meg bármilyen színt vagy háttérképet magad, és nyomd meg az _Apply theme_ gombot, amikor tetszik.
+- **Kézzel.** Másold le az egyik meglévő témát alapként (nézz körül a `/usr/share/omarchy/themes` mappában), majd finomítsd kedved szerint.
+- **Az Aetherrel.** A mellékelt Aether alkalmazással új témát hozhatsz létre egy kellemes GUI segítségével, ahol játszhatsz a színekkel és háttereket kereshetsz. Az alkalmazásrácsból indíthatod a `Super + Alt + Space` billentyűkombinációval.
 
 ### Mit témáz a colors.toml
 
-A fő fájl, amelyet finomhangolnod kell, a `colors.toml`. Ez határozza meg azt a színkészletet, amelyből konfigurációk készülnek a következőkhöz:
+A fő fájl, amelyet finomítanod kell, a `colors.toml`. Ez határozza meg azt a színkészletet, amelyből konfigurációk készülnek a következőkhöz:
 
-- A teljes Omarchy felület (felső sáv, menü, értesítések, OSD és zárolási képernyő) és a Hyprland
+- A teljes Omarchy shell (felső sáv, menü, értesítések, OSD és zárolási képernyő) és a Hyprland
 - A terminál (Foot/Alacritty/Ghostty/Kitty) és a btop
 - A Chrome és más Chromium böngészők
 - A Neovim, a Helix, a VSCode és az Obsidian
-- A Qt alkalmazások, az alkalmazásikonok, a beviteli módszer és a képernyőmegosztás-választó
-- A billentyűzet háttérvilágítása
-- Több AI eszköz (Claude, Pi, Hermes, T3 Code, Herdr)
+- A Qt-alkalmazások, az alkalmazásikonok, a beviteli mód és a képernyőmegosztás-választó
+- A billentyűzet-háttérvilágítás
+- Több AI-eszköz (Claude, Pi, Hermes, T3 Code, Herdr)
 
 ### Világos mód
 
-Ha világos módú témát készítesz, állítsd be a `mode = "light"` értéket a `colors.toml` fájlod tetején. Akkor automatikusan világos móddal lesz párosítva minden alkalmazásnál. (Az is működik, ha egy `light.mode` nevű üres fájlt teszel a témád gyökerébe.)
+Ha világos módú témát készítesz, állítsd be a `mode = "light"` értéket a `colors.toml` fájlod tetején. Ezután automatikusan világos móddal párosul minden alkalmazásnál. (Az is működik, ha egy üres, `light.mode` nevű fájlt dobsz a témád gyökerébe.)
 
 ### Indítási és bejelentkezési képernyők
 
-Az indításkor a meghajtó jelszavát kérő képernyő és a bejelentkezési képernyő a témád `accent` színével, a `background` színére rajzolja ki az Omarchy logót, a jelszómező pedig a `foreground` színében, hibás jelszó esetén pedig a `red` színében jelenik meg. Ehhez semmi extrát nem kell mellékelni, és a téma `unlock.png` vagy `preview-unlock.png` fájlját nem használja. Apple Silicon Mac gépeken a meghajtó jelszavát kérő képernyő bármilyen témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.
+Az indításkor a meghajtó jelszavát kérő képernyő és a bejelentkezési képernyő a témád `accent` színével rajzolja ki az Omarchy logót annak `background` hátterén, a jelszómezővel `foreground` színben, és `red` színnel rossz jelszó esetén. Ezekhez semmi extrát nem kell mellékelned, és egy téma `unlock.png` vagy `preview-unlock.png` fájlja nincs használatban. Apple Silicon Mac gépeken a meghajtó jelszavát kérő képernyő témától függetlenül megtartja az Omarchy alapértelmezett megjelenését.
 
 ### Olyan alkalmazások témázása, amelyeket az Omarchy nem fed le
 
-Ha olyan alkalmazást használsz, amely nem szerepel a fenti listában, sablonnal magad is megtaníthatod az Omarchynak a témázására. Tegyél egy fájlt a `~/.config/omarchy/themed/` mappába, amelyet az általa előállított konfigurációról nevezz el, plusz egy `.tpl` kiterjesztést adj hozzá, és írd meg a konfigurációt a `{{ background }}`, a `{{ foreground }}`, az `{{ accent }}`, a `{{ red }}`, a `{{ color0 }}` és a `{{ color15 }}` közötti helyőrzők, valamint a paletta többi eleme segítségével. Minden témaváltáskor a fájl újra elkészül az adott téma színeivel.
+Ha olyan alkalmazást használsz, amely nincs a fenti listában, saját sablonnal megtaníthatod az Omarchyt a témázására. Dobj egy fájlt a `~/.config/omarchy/themed/` mappába, amelyet az általa generált konfigurációról neveztél el, plusz egy `.tpl` kiterjesztéssel, és írd meg a konfigurációt a `{{ background }}`, a `{{ foreground }}`, a `{{ accent }}`, a `{{ red }}`, a `{{ color0 }}` és a `{{ color15 }}` közötti értékek, valamint a paletta többi része helyőrzőivel. Minden témaváltáskor a fájl újragenerálódik az adott téma színeivel.
 
-Van abban a mappában egy teljesen kommentekkel ellátott `alacritty.toml.tpl.sample`, amelyről másolhatsz. Felsorolja minden használható változót, valamint az `_strip` és `_rgb` módosítókat azokhoz az alkalmazásokhoz, amelyek `#` nélkül vagy decimális RGB formátumban kérik a színeiket. A sablonjaid elsőbbséget élveznek az Omarchy sajátjaival szemben, így ezzel azt is felülírhatod, hogyan kap témát egy beépített alkalmazás.
+Abban a mappában van egy teljesen kommentelt `alacritty.toml.tpl.sample`, arról másolhatsz. Felsorolja az összes használható változót, plusz a `_strip` és a `_rgb` módosítókat azoknak az alkalmazásoknak, amelyek a színeiket `#` nélkül vagy decimális RGB formában kérik. A sablonjaid elsőbbséget élveznek az Omarchy sajátjaival szemben, így ezzel azt is felülírhatod, hogyan kap témát egy beépített alkalmazás.
 
-### A témád terjesztése
+### Témád terjesztése
 
-A témád megosztásához tedd fel egy nyilvános git szerverre, például a GitHubra. Akkor az emberek telepíthetik az Omarchy menüben (`Super + Space`) az _Install > Style > Theme_ menüponton keresztül azzal az URL-lel.
+Témád megosztásához tedd fel egy nyilvános git-szerverre, például a GitHubra. Ezután az emberek telepíthetik az Omarchy menüben (`Super + Space`) az _Appearance > Theme > Install_ menüponttal, azzal az URL-lel.
 
-Nevezd el a repót `omarchy-[themename]-theme` néven, és a téma telepítés után helyesen, csak `[themename]` formában jelenik meg a témaválasztó menüben. Az a `[themename]` lesz a téma könyvtárneve, ezért szabályok vonatkoznak rá:
+Nevezd a repót `omarchy-[themename]-theme` névre, és a téma telepítés után helyesen, pusztán `[themename]` formában jelenik meg a témaválasztó menüben. Ez a `[themename]` lesz a téma könyvtárneve, ezért szabályok vonatkoznak rá:
 
 - Betűvel, számjeggyel vagy aláhúzással kell kezdődnie.
-- A többi rész betűket, számjegyeket, `.`, `_`, `+` és `-` karaktereket tartalmazhat.
-- A nagybetűket kisbetűssé alakítjuk helyetted.
-- Minden más, például szóköz, idézőjel vagy nem angol karakter, elutasításra kerül a telepítéskor.
+- A többi része betűket, számjegyeket, `.`, `_`, `+` és `-` karaktereket tartalmazhat.
+- A nagybetűket kisbetűssé alakítja helyetted.
+- Minden más, például egy szóköz, egy idézőjel vagy egy nem angol karakter, telepítéskor visszautasításra kerül.
 
-Tehát az `omarchy-tokyo-night-theme`, az `omarchy-flexoki_light-theme` és az `omarchy-c++-theme` mind gond nélkül települ.
+Így az `omarchy-tokyo-night-theme`, az `omarchy-flexoki_light-theme` és az `omarchy-c++-theme` mind gond nélkül települ.
 
-Felvetetheted a témádat [a további témák oldalára](https://omarchy.org/themes/), ha pull requestet küldesz [az omarchy-site repóhoz](https://github.com/omacom-io/omarchy-site).
+Felvetetheted a témádat [az extra témák oldalára](https://omarchy.org/themes/), ha pull requestet küldesz [az omarchy-site repóba](https://github.com/omacom-io/omarchy-site).
 
 ### Mit tartalmazhat egy telepített téma
 
-Valaki más témájának telepítése azt változtathatja meg, hogyan néz ki az asztalod, azt soha, hogy mi fut rajta. Ezért az Omarchy másként kezeli a kétféle témát:
+Más témájának telepítése azt változtassa meg, hogyan néz ki az asztalod, soha ne azt, hogy mit futtat. Ezért az Omarchy másképp kezeli a kétféle témát:
 
-- **A magad által írt téma** a `~/.config/omarchy/themes` mappában bármit tartalmazhat, amit csak szeretnél. Ez a te géped és a te fájlod, és az Omarchy mindezt alkalmazza.
-- **A más repójából telepített téma** az `omarchy theme install` paranccsal minden színt megtart, és elveszíti azt a néhány fájlt, amely kódot futtatna a gépeden.
+- **A saját magad által írt téma** a `~/.config/omarchy/themes` mappában azt tartalmazhat, amit csak akarsz. A te géped és a te fájlod, az Omarchy pedig mindent alkalmaz belőle.
+- **A más repójából telepített téma** az `omarchy theme install` paranccsal mindent megtart, ami szín, és elveszíti azt a néhány fájlt, amely kódot futtatna a gépeden.
 
-Mi kerül eldobásra egy telepített témából, és miért:
+Mi esik ki egy telepített témából, és miért:
 
-| File | Why it's dropped |
+| Fájl | Miért esik ki |
 | --- | --- |
-| Bármely `.lua` fájl | Egy téma `hyprland.lua` fájlja olyan Lua, amelyet a kompozitorod bejelentkezéskor futtat |
-| A terminálkonfigurációk (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Egy terminálkonfiguráció megnevezi azt a programot, amelyet a terminálod indít |
-| `vscode.json` | Megnevez egy telepítendő VSCode kiterjesztést |
+| Bármely `.lua` fájl | Egy téma `hyprland.lua` fájlja olyan Lua, amelyet a kompozitorod futtat bejelentkezéskor |
+| A terminálkonfigurációk (`alacritty.toml`, `foot.ini`, `ghostty.conf`, `kitty.conf`) | Egy terminálkonfiguráció nevezi meg azt a programot, amelyet a terminálod indít |
+| `vscode.json` | Egy telepítendő VSCode-bővítményt nevez meg |
 
-Minden más pontosan úgy működik továbbra is, ahogyan a téma szerzője megírta: a `btop.theme`, a `chromium.theme`, a `helix.toml`, a `shell.toml`, a hátterek és az előnézetek mind megmaradnak. Csak az, ami el lett dobva, készül újra a `colors.toml` alapján a te gépeden. Tehát ha témát terjesztesz, ne építsd azokra a fájlokra.
+Minden más pontosan úgy működik továbbra is, ahogyan a téma szerzője megírta: a `btop.theme`, a `chromium.theme`, a `helix.toml`, a `shell.toml`, a hátterek és az előnézetek mind megmaradnak. Csak az kerül újragenerálásra a `colors.toml` alapján a gépeden, amit eldobott. Ha tehát témát terjesztesz, ne építs azokra a fájlokra.
 
-Az Omarchy aszerint különbözteti meg a két fajtát, hogy van-e a témának saját git repója önmagán belül, amit az `omarchy theme install` hagy maga után, amikor klónoz.
+Az Omarchy aszerint különbözteti meg a két fajtát, hogy van-e a témának saját git-repója magában, amit az `omarchy theme install` hagy hátra klónozáskor.

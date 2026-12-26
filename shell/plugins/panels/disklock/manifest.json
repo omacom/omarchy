@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.disklock",
+  "name": "Disk Lock",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Full-screen setup for locking the disk to this computer. Open with: omarchy-shell omarchy.disklock open",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ]
+  },
+  "keepLoaded": true,
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "Panel.qml"
+  }
+}
