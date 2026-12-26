@@ -1,0 +1,38 @@
+#!/bin/bash
+
+# omarchy:summary=Put the Omarchy package repository ahead of Arch repositories
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Package upgrades follow repository order. Migration 1791403252 applies this
+# same repair, but only after the upgrade and only when every earlier migration
+# has succeeded, so the update runs it first.
+set -euo pipefail
+
+pacman_conf=${OMARCHY_PACMAN_CONF:-/etc/pacman.conf}
+
+[[ -f $pacman_conf ]] || exit 0
+grep -Eq '^[[:space:]]*\[omarchy\]' "$pacman_conf" || exit 0
+
+pacman_config=$(mktemp)
+trap 'rm -f "$pacman_config"' EXIT
+
+# Move the existing section rather than replacing pacman.conf so channel URLs,
+# custom repositories, and administrator options survive.
+awk '
+  /^[[:space:]]*\[[^]]+\]/ {
+    section = $0
+    sub(/^[[:space:]]*\[/, "", section)
+    sub(/\].*$/, "", section)
+    if (section != "options") repositories = 1
+  }
+  !repositories { prefix = prefix $0 "\n"; next }
+  section == "omarchy" { omarchy = omarchy $0 "\n"; next }
+  { others = others $0 "\n" }
+  END { printf "%s%s%s", prefix, omarchy, others }
+' "$pacman_conf" >"$pacman_config"
+
+if ! cmp -s "$pacman_conf" "$pacman_config"; then
+  sudo cp -a "$pacman_conf" "$pacman_conf.bak"
+  sudo install -m 644 "$pacman_config" "$pacman_conf"
+fi

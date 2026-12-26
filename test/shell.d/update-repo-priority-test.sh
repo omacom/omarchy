@@ -1,0 +1,168 @@
+#!/bin/bash
+
+set -euo pipefail
+
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+
+# The upgrade has to see [omarchy] first. Leaving that repair to a later
+# migration lets Arch win the transaction, and a failed earlier migration
+# keeps the repair from ever running.
+script="$ROOT/bin/omarchy-update-repo-priority"
+[[ -x $script ]] || fail "omarchy-update-repo-priority is missing"
+
+test_tmp=$(mktemp -d)
+trap 'rm -rf "$test_tmp"' EXIT
+pacman_conf="$test_tmp/pacman.conf"
+stub_bin="$test_tmp/bin"
+mkdir -p "$stub_bin"
+export OMARCHY_PACMAN_CONF="$pacman_conf"
+
+# The command writes through sudo. Run those copies for real against the
+# scratch pacman.conf; the sudo-boundary fixture stubs cp and would hide them.
+cat >"$stub_bin/sudo" <<'STUB'
+#!/bin/bash
+exec "$@"
+STUB
+chmod +x "$stub_bin/sudo"
+
+write_conf() {
+  cat >"$pacman_conf"
+}
+
+repo_list() {
+  awk '
+    /^[[:space:]]*\[[^]]+\]/ {
+      section = $0
+      sub(/^[[:space:]]*\[/, "", section)
+      sub(/\].*$/, "", section)
+      if (section != "options") print section
+    }
+  ' "$pacman_conf" | tr '\n' ' '
+}
+
+run_priority() {
+  PATH="$stub_bin:$PATH" "$script" >"$test_tmp/out" 2>"$test_tmp/err"
+}
+
+write_conf <<'EOF'
+# See the pacman.conf(5) manpage for option and repository directives
+
+[options]
+HoldPkg = pacman glibc
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[extra]
+Include = /etc/pacman.d/mirrorlist
+
+[custom]
+Server = https://example.invalid/$repo
+
+[omarchy]
+Server = https://pkgs.omarchy.org/stable/$arch
+
+[multilib]
+Include = /etc/pacman.d/mirrorlist
+EOF
+cp "$pacman_conf" "$test_tmp/before.conf"
+run_priority || fail "reordering a last-listed [omarchy] section failed" "$(cat "$test_tmp/err")"
+[[ $(repo_list) == "omarchy core extra custom multilib " ]] ||
+  fail "a last-listed [omarchy] section is not moved ahead of Arch repositories" "$(repo_list)"
+grep -qxF 'Server = https://pkgs.omarchy.org/stable/$arch' "$pacman_conf" ||
+  fail "reordering dropped the Omarchy channel URL"
+grep -qxF '[custom]' "$pacman_conf" || fail "reordering dropped a custom repository"
+grep -qxF 'HoldPkg = pacman glibc' "$pacman_conf" || fail "reordering dropped administrator options"
+cmp -s "$test_tmp/before.conf" "$pacman_conf.bak" || fail "reordering did not keep a backup of the previous pacman.conf"
+pass "a last-listed [omarchy] section is moved ahead of Arch repositories without dropping other config"
+
+cp "$pacman_conf" "$test_tmp/ordered.conf"
+rm -f "$pacman_conf.bak"
+run_priority || fail "reordering an already-prioritized pacman.conf failed" "$(cat "$test_tmp/err")"
+cmp -s "$test_tmp/ordered.conf" "$pacman_conf" || fail "an already-prioritized pacman.conf was rewritten"
+[[ ! -e $pacman_conf.bak ]] || fail "an already-prioritized pacman.conf wrote a backup"
+pass "an already-prioritized pacman.conf is left unchanged"
+
+write_conf <<'EOF'
+[options]
+HoldPkg = pacman glibc
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[extra]
+Include = /etc/pacman.d/mirrorlist
+EOF
+cp "$pacman_conf" "$test_tmp/no-omarchy.conf"
+run_priority || fail "a pacman.conf without [omarchy] failed" "$(cat "$test_tmp/err")"
+cmp -s "$test_tmp/no-omarchy.conf" "$pacman_conf" || fail "a pacman.conf without [omarchy] was rewritten"
+pass "a pacman.conf without [omarchy] is left unchanged"
+
+# Drive the real update far enough to record repository order at the package
+# upgrade, with migrations failing afterwards.
+source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
+trap 'rm -rf "$test_tmp" "$boundary_tmp"' EXIT
+pacman_conf="$boundary_tmp/pacman.conf"
+export OMARCHY_PACMAN_CONF="$pacman_conf"
+copy_boundary_file bin/omarchy-update
+sed -i \
+  -e "s#/tmp/omarchy-update\.log#$boundary_tmp/update.log#" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-repo-priority"
+copy_boundary_file bin/omarchy-update-repo-priority
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs" <<'STUB'
+#!/bin/bash
+awk '
+  /^[[:space:]]*\[[^]]+\]/ {
+    section = $0
+    sub(/^[[:space:]]*\[/, "", section)
+    sub(/\].*$/, "", section)
+    if (section != "options") print section
+  }
+' "$OMARCHY_PACMAN_CONF" | tr '\n' ' ' >"$STEP_LOG.repos"
+printf 'omarchy-update-system-pkgs\n' >>"$STEP_LOG"
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
+rm -f "$SUDO_TEST_ROOT/bin/omarchy-migrate"
+cat >"$SUDO_TEST_ROOT/bin/omarchy-migrate" <<'STUB'
+#!/bin/bash
+if [[ ${1:-} == "--pending" ]]; then
+  exit 0
+fi
+printf 'omarchy-migrate\n' >>"$STEP_LOG"
+exit 1
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/omarchy-migrate"
+
+# The boundary fixture stubs cp, so the copied command cannot keep a backup
+# there. Let the real cp run under the fixture's sudo stand-in.
+rm -f "$SUDO_TEST_ROOT/bin/cp"
+ln -s /usr/bin/cp "$SUDO_TEST_ROOT/bin/cp"
+
+write_conf <<'EOF'
+[options]
+HoldPkg = pacman glibc
+
+[core]
+Include = /etc/pacman.d/mirrorlist
+
+[extra]
+Include = /etc/pacman.d/mirrorlist
+
+[omarchy]
+Server = https://pkgs.omarchy.org/stable/$arch
+EOF
+: >"$boundary_tmp/steps"
+STEP_LOG="$boundary_tmp/steps" \
+  OMARCHY_UPDATE_LOGGED=1 \
+  PATH="$SUDO_TEST_ROOT/bin:$PATH" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$boundary_tmp/update.out" 2>"$boundary_tmp/update.err" &&
+  fail "an update whose migrations failed reported success"
+[[ -f $boundary_tmp/steps.repos ]] ||
+  fail "the package upgrade never ran" "$(cat "$boundary_tmp/update.err")"
+[[ $(cat "$boundary_tmp/steps.repos") == "omarchy core extra " ]] ||
+  fail "the package upgrade ran while [omarchy] was still listed last" "$(cat "$boundary_tmp/steps.repos")"
+[[ $(repo_list) == "omarchy core extra " ]] ||
+  fail "a failed migration left [omarchy] listed last" "$(repo_list)"
+pass "omarchy update prioritizes [omarchy] before upgrading packages even when a migration fails"

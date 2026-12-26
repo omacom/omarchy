@@ -28,6 +28,7 @@ steps=(
   omarchy-update-dev
   omarchy-update-legacy-mac-check
   omarchy-update-boot
+  omarchy-update-repo-priority
   omarchy-update-keyring
   omarchy-update-system-pkgs
   omarchy-update-apple-graphics
@@ -98,6 +99,7 @@ expected_steps() {
     omarchy-update-stay-awake \
     omarchy-update-dev \
     omarchy-update-legacy-mac-check \
+    omarchy-update-repo-priority \
     omarchy-update-keyring \
     omarchy-update-system-pkgs \
     omarchy-update-apple-graphics \
@@ -187,6 +189,29 @@ for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-au
   fi
 done
 pass "a blocked package upgrade stops the update before it migrates"
+
+# Repository priority has to be in place before pacman runs. A later migration
+# cannot repair it in time, and a failed earlier migration must not skip it.
+if FAILING_STEP=omarchy-update-repo-priority run_update -y; then
+  fail "an update whose repository priority was not applied passes for a whole one"
+fi
+for step in omarchy-update-keyring omarchy-update-system-pkgs omarchy-migrate; do
+  if grep -q "^$step " "$test_tmp/steps"; then
+    fail "a blocked repository-priority repair still runs $step"
+  fi
+done
+pass "a blocked repository-priority repair stops the update before pacman runs"
+
+if FAILING_STEP=omarchy-migrate run_update -y; then
+  fail "an update whose migrations failed passes for a whole one"
+fi
+priority_line=$(grep -n '^omarchy-update-repo-priority ' "$test_tmp/steps" | cut -d: -f1 || true)
+pkgs_line=$(grep -n '^omarchy-update-system-pkgs ' "$test_tmp/steps" | cut -d: -f1 || true)
+migrate_line=$(grep -n '^omarchy-migrate ' "$test_tmp/steps" | cut -d: -f1 || true)
+[[ -n $priority_line && -n $pkgs_line && -n $migrate_line ]] &&
+  (( priority_line < pkgs_line && pkgs_line < migrate_line )) ||
+  fail "a failed migration still left repository priority until after the package upgrade" "$(cat "$test_tmp/steps")"
+pass "repository priority is applied before the package upgrade even when a migration fails"
 
 # Optional tools may fail after system packages have already changed. Finish
 # AUR work, verify boot files and release Stay Awake before offering a reboot.
