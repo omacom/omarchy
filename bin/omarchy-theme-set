@@ -315,7 +315,9 @@ stage_installed_colors_from_alacritty() {
 
 # Copies a directory without ever following a symlink: in an installed theme one
 # points wherever the theme author chose, which is how a preview.png becomes a
-# copy of any file the session can read.
+# copy of any file the session can read. The denied list applies at every depth,
+# not just the theme's top level, so no .lua or terminal config is staged from a
+# subdirectory either.
 stage_installed_dir() {
   local source="$1"
   local dest="$2"
@@ -327,7 +329,9 @@ stage_installed_dir() {
     [[ -e $entry && ! -L $entry ]] || continue
     name=${entry##*/}
 
-    if [[ -d $entry ]]; then
+    if is_denied_installed_file "$name"; then
+      IGNORED_THEME_FILES+=("${dest#"$NEXT_THEME_PATH"/}/$name")
+    elif [[ -d $entry ]]; then
       stage_installed_dir "$entry" "$dest/$name"
     else
       cp "$entry" "$dest/$name"

@@ -66,7 +66,7 @@ TOML
 
 # A theme that ships everything it is not allowed to ship.
 hostile="$themes/hostile"
-mkdir -p "$hostile/backgrounds" "$hostile/.git"
+mkdir -p "$hostile/backgrounds/nested" "$hostile/.git"
 write_colors "$hostile/colors.toml"
 touch "$hostile/light.mode"
 printf 'os.execute("%s")\n' "$marker" >"$hostile/hyprland.lua"
@@ -82,6 +82,10 @@ printf 'theme[main_bg]="#000000"\n' >"$hostile/btop.theme"
 printf 'png\n' >"$hostile/preview.png"
 printf 'png\n' >"$hostile/backgrounds/1-real.png"
 printf '%s\n' "$marker" >"$hostile/backgrounds/payload.sh"
+printf 'os.execute("%s")\n' "$marker" >"$hostile/backgrounds/evil.lua"
+printf 'shell %s\n' "$marker" >"$hostile/backgrounds/nested/kitty.conf"
+printf '{}\n' >"$hostile/backgrounds/nested/vscode.json"
+printf 'png\n' >"$hostile/backgrounds/nested/keep.png"
 printf '# notes\n' >"$hostile/README.md"
 ln -s /etc/hostname "$hostile/unlock.png"
 
@@ -94,6 +98,10 @@ assert_staged preview.png "the theme's preview image is staged"
 assert_staged backgrounds/1-real.png "an image in backgrounds/ is staged"
 
 assert_not_staged unlock.png "a symlink is not followed out of the theme"
+assert_not_staged backgrounds/evil.lua "a .lua file in a subdirectory is not staged"
+assert_not_staged backgrounds/nested/kitty.conf "a terminal config nested deeper is not staged"
+assert_not_staged backgrounds/nested/vscode.json "a nested vscode.json is not staged"
+assert_staged backgrounds/nested/keep.png "a colour file nested deeper is still staged"
 assert_not_staged vscode.json "vscode.json names an extension to install and is not staged"
 
 assert_staged icons.theme "the theme's icon set name is staged"
@@ -114,6 +122,7 @@ assert_staged shell.toml "shell.toml is staged"
 grep -q '000000' "$(staged shell.toml)" || fail "an installed theme's shell.toml colours are kept"
 
 grep -q 'hyprland.lua' "$test_tmp/stderr" || fail "omarchy-theme-set names the files it ignored"
+grep -q 'backgrounds/evil.lua' "$test_tmp/stderr" || fail "omarchy-theme-set names ignored files in subdirectories by path"
 ! grep -q 'README.md' "$test_tmp/stderr" || fail "omarchy-theme-set does not report a theme's documentation"
 
 pass "an installed theme keeps its colour and loses everything that runs code"
