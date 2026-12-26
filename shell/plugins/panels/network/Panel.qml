@@ -1197,8 +1197,11 @@ Panel {
   Process {
     id: bandProc
     stdout: StdioCollector {
+      id: bandOutput
       waitForEnd: true
-      onStreamFinished: root.updateBand(text)
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 0) root.updateBand(bandOutput.text)
     }
   }
 

@@ -312,6 +312,18 @@ assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, true, reas
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiAuthTimeout, false, reasons), false, 'network does not reprompt an open network on auth timeout')
 assertEqual(network.shouldRepromptPassphrase(reasons.WifiClientFailed, true, reasons), false, 'network does not reprompt on generic connection failures')
 
+// A failed poll keeps the last good controls. A successful empty poll means disconnect.
+{
+  const handler = panelSource.split('id: bandProc')[1].match(/onExited: (function\(exitCode\) \{[^}]+\})/)
+  const updates = []
+  const finish = new Function('root', 'bandOutput', 'return ' + handler[1])(
+    { updateBand: text => updates.push(text) }, { text: '' })
+  finish(1)
+  assertDeepEqual(updates, [], 'failed band poll preserves the last reading')
+  finish(0)
+  assertDeepEqual(updates, [''], 'successful disconnect clears the band reading')
+}
+
 assertEqual(network.bandLabel('2.4'), '2.4ghz', 'network labels the 2.4GHz band')
 assertEqual(network.bandLabel('6'), '6ghz', 'network labels the 6GHz band')
 assertEqual(network.bandLabel('auto'), 'Auto', 'network labels the automatic band choice')
