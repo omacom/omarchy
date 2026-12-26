@@ -107,10 +107,11 @@ local function cascade_offset()
 end
 
 -- The part of a monitor windows have to themselves, in the layout's own
--- coordinates.
+-- coordinates. Round like Hyprland so tiles at a fractionally scaled edge
+-- still fit inside it.
 local function usable_area(monitor)
-  local width = math.floor(monitor.width / monitor.scale)
-  local height = math.floor(monitor.height / monitor.scale)
+  local width = math.floor(monitor.width / monitor.scale + 0.5)
+  local height = math.floor(monitor.height / monitor.scale + 0.5)
 
   if (monitor.transform or 0) % 2 == 1 then
     width, height = height, width
@@ -528,7 +529,6 @@ local function titlebars()
         bar_button_padding = 8,
         button_rounding = 0,
         icon_on_hover = false,
-        inactive_button_color = colors.titlebar,
         on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
       },
     },
@@ -545,20 +545,28 @@ local function titlebars()
   hl.window_rule({ match = { class = o.chromium_browsers }, ["hyprbars:no_bar"] = "csd" })
   hl.window_rule({ match = { tag = "pip" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
-  hl.window_rule({ match = { class = "^Hermes$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
+  hl.window_rule({ match = { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
-  -- icon is the text a plugin from before the shapes shows in its place.
-  for _, button in ipairs({
+  -- icon is the text a plugin from before the shapes shows in its place. A
+  -- button has no face of its own: one in the bar's color is a second layer of
+  -- it, which shows as a box wherever the window isn't fully opaque.
+  local buttons = {
     { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
     { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
-    -- Minimized windows wait in the dock, which brings them back.
-    { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
-  }) do
+  }
+  -- Minimized windows wait in the dock, which brings them back.
+  local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
+  if dock_off then
+    dock_off:close()
+  else
+    table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
+  end
+  for _, button in ipairs(buttons) do
     hl.plugin.hyprbars.add_button({
-      bg_color = colors.titlebar,
+      bg_color = "rgba(00000000)",
       fg_color = colors.foreground,
       size = 20,
       icon = button.icon,

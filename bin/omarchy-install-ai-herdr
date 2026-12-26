@@ -18,6 +18,10 @@ trap 'rm -f "$installer"' EXIT
 curl -fsSL --retry 3 https://releases.herdr.dev/app/install.sh -o "$installer"
 sh "$installer"
 
+# Herdr's installer copies its own SVG onto scalable/apps/herdr-app.svg, which
+# follows an active icon-set symlink and overwrites current/icons/herdr-app.svg.
+omarchy-theme-set-icons || true
+
 # An updated user's current theme may have been staged before this template existed.
 if [[ ! -f $HOME/.local/state/omarchy/current/theme/herdr-app.json ]]; then
   omarchy-theme-refresh
@@ -27,7 +31,7 @@ fi
 omarchy-refresh-herdr-app
 
 echo "Opening Herdr..."
-setsid uwsm-app -- "$HOME/.local/bin/herdr-app" >/dev/null 2>&1 &
+setsid omarchy-launch-app -- "$HOME/.local/bin/herdr-app" >/dev/null 2>&1 &
 
 # Herdr picks a theme only through its running window, which creates Herdr's
 # home on first launch. Wait for it to answer, then select Omarchy's palette.

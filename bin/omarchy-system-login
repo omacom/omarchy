@@ -39,13 +39,51 @@ usage() {
   exit 1
 }
 
-# The value of key= in an SDDM ini file's lines, the last one winning as SDDM
-# reads them.
-ini_value() {
-  local key=$1 file=$2
-  [[ -f $file ]] || return 0
-  sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*\\([^[:space:]]*\\).*/\\1/p" "$file" | tail -n 1
+# The value of key= under [section] across one or more SDDM ini files, with
+# later files and later lines winning as SDDM's ConfigReader reads them
+# (including an empty key= clearing an earlier value).
+sddm_ini_value() {
+  local section=$1 key=$2 file files=()
+  shift 2
+  for file in "$@"; do
+    [[ -f $file ]] && files+=("$file")
+  done
+  (( ${#files[@]} > 0 )) || return 0
+
+  LC_ALL=C awk -v target_section="$section" -v target_key="$key" -- '
+    FNR == 1 { current = "General"; sub(/^\xef\xbb\xbf/, "") }
+    {
+      sub(/#.*/, "")
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+      if ($0 == "") next
+      if (substr($0, 1, 1) == "[" && substr($0, length($0), 1) == "]") {
+        current = substr($0, 2, length($0) - 2)
+        next
+      }
+      sep = index($0, "=")
+      if (sep > 0) {
+        name = substr($0, 1, sep - 1)
+        val = substr($0, sep + 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", val)
+        if (current == target_section && name == target_key) {
+          result = val
+        }
+      }
+    }
+    END { if (result != "") print result }
+  ' "${files[@]}"
 }
+
+# The user SDDM would autologin, reading its drop-in directories and main
+# config in SDDM's own precedence order (lowest to highest).
+sddm_autologin_user() (
+  shopt -s nullglob
+  sddm_ini_value Autologin User \
+    "$root/usr/lib/sddm/sddm.conf.d"/* \
+    "$root/etc/sddm.conf.d"/* \
+    "$root/etc/sddm.conf"
+)
 
 # The user the current configuration's login screen names, if any.
 configured_user() {
@@ -70,9 +108,9 @@ case ${1:-} in
     ;;
   --from-sddm)
     (( $# == 1 )) || usage
-    # SDDM autologged in whoever autologin.conf named, and otherwise remembered
-    # who logged in last.
-    user=$(ini_value User "$root/etc/sddm.conf.d/autologin.conf")
+    # SDDM autologged in whoever [Autologin] User= named across its config
+    # files, and otherwise remembered who logged in last.
+    user=$(sddm_autologin_user)
     if [[ -n $user ]]; then
       # A deferred install's first boot can still have temporary SDDM
       # autologin. Its pending cleanup only removes SDDM's file; importing
@@ -84,7 +122,7 @@ case ${1:-} in
         autologin=true
       fi
     else
-      user=$(ini_value User "$root/var/lib/sddm/state.conf")
+      user=$(sddm_ini_value Last User "$root/var/lib/sddm/state.conf")
     fi
     carried=true
     ;;

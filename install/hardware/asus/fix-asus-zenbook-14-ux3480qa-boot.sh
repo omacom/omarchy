@@ -1,8 +1,9 @@
-# Disk unlock and sleep on the ASUS Zenbook 14 UX3480QA (Snapdragon X
-# X1-26-100).
+# Disk unlock and sleep on the ASUS Zenbook 14 UX3480QA/UX3480QAB (Snapdragon
+# X X1-26-100).
 
 mkinitcpio_dir=${OMARCHY_ZENBOOK_UX3480QA_MKINITCPIO_DIR:-/etc/mkinitcpio.conf.d}
 sleep_config_dir=${OMARCHY_ZENBOOK_UX3480QA_SLEEP_CONFIG_DIR:-/etc/systemd/sleep.conf.d}
+limine_config_dir=${OMARCHY_ZENBOOK_UX3480QA_LIMINE_CONFIG_DIR:-/etc/limine-entry-tool.d}
 dt_root=${OMARCHY_ZENBOOK_UX3480QA_DT_ROOT:-/sys/firmware/devicetree/base}
 
 if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3480QA"; then
@@ -15,14 +16,13 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match "UX3480QA"; then
 MODULES+=(qrtr? pmic_glink_altmode? gpio_sbu_mux?)
 CONF
 
-  # Use PSCI deep suspend (MemorySleepMode=deep) once linux-omarchy-dtbs >=
-  # 7.3-77 is installed AND booted (drops wakeup-event-action from switch-lid
-  # so open-lid deep suspend does not wake on CX collapse exit). On the
-  # X1-26-100 Purwa firmware here, s2idle leaves apss/cxsd/aosd/ddr at 0
-  # (~0.94 W drain), whereas deep suspend reaches ~99.99% APSS/CXSD/AOSD/DDR
-  # residency with working Wi-Fi, Bluetooth, audio, webcam and display on
-  # resume. Until the updated device tree is installed and running, keep
-  # s2idle so open-lid suspend stays reliable.
+  # Overnight closed-lid tests on UX3480QA (BIOS .304) and UX3480QAB (BIOS .303)
+  # reported no resets with AOSS awake and CX allowed to collapse (omacom/omarchy#23794).
+  OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set zenbook-14-ux3480qa \
+    qcom_aoss.prevent_aoss_sleep=1
+
+  # Use PSCI deep suspend once the updated lid-wake DTB is installed and booted.
+  # Until then keep s2idle so open-lid suspend stays reliable.
   dtbs_ver=$(pacman -Q linux-omarchy-dtbs 2>/dev/null | awk '{print $2}') || dtbs_ver=""
   mkdir -p "$sleep_config_dir"
   if [[ -n $dtbs_ver ]] && (( $(vercmp "$dtbs_ver" 7.3-77) >= 0 )) &&
