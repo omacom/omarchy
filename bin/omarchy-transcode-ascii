@@ -101,6 +101,11 @@ if [[ ! -f $image_path ]]; then
   exit 1
 fi
 
+if [[ $image_path -ef $output_path ]]; then
+  echo "The output must be a different file from the input image." >&2
+  exit 1
+fi
+
 if [[ $mode == "braille" ]]; then
   pixel_width=$((width * 2))
   pixel_height=$((height * 4))
@@ -114,6 +119,11 @@ alpha_range=$(magick -background none "$image_path" -alpha extract -format '%[fx
   exit 1
 }
 read -r alpha_min alpha_max <<<"$alpha_range"
+
+if [[ $alpha_max == "0" ]]; then
+  echo "No logo pixels found in: $image_path" >&2
+  exit 1
+fi
 
 use_alpha=false
 if awk -v min="$alpha_min" -v max="$alpha_max" 'BEGIN { exit !(min < 0.999 && max > min) }'; then
@@ -143,7 +153,7 @@ magick_args+=(-resize "${pixel_width}x${pixel_height}" -threshold "${threshold}%
 tmp_output=$(mktemp)
 trap 'rm -f "$tmp_output"' EXIT
 
-if ! magick "${magick_args[@]}" | awk -v mode="$mode" '
+if ! magick "${magick_args[@]}" | LC_ALL=C.UTF-8 awk -v mode="$mode" '
   BEGIN {
     braille_base = 10240
     dot[0,0] = 1
