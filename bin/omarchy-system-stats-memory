@@ -18,8 +18,24 @@ proc_root=${OMARCHY_PROC_ROOT:-/proc}
 page_kib=$(( $(getconf PAGESIZE) / 1024 ))
 watermark_scale=$(cat /proc/sys/vm/watermark_scale_factor 2>/dev/null || true)
 
+zram_orig_kib=0 zram_ram_kib=0 zram_is_swap=0
+zram_mm_stat=${OMARCHY_ZRAM_MM_STAT:-}
+if [[ -z $zram_mm_stat && -z ${OMARCHY_MEMINFO:-} ]]; then
+  zram_mm_stat=/sys/block/zram0/mm_stat
+  grep -q '^/dev/zram0[[:space:]]' /proc/swaps 2>/dev/null && zram_is_swap=1
+elif [[ -n $zram_mm_stat ]]; then
+  zram_is_swap=1
+fi
+if [[ -n $zram_mm_stat && -r $zram_mm_stat ]]; then
+  read -r zram_orig_bytes _ zram_total_bytes _ <"$zram_mm_stat" 2>/dev/null || true
+  if [[ ${zram_orig_bytes:-} =~ ^[0-9]+$ && ${zram_total_bytes:-} =~ ^[0-9]+$ ]]; then
+    zram_orig_kib=$(( zram_orig_bytes / 1024 ))
+    zram_ram_kib=$(( zram_total_bytes / 1024 ))
+  fi
+fi
+
 # Query omarchy-models first so /proc/*/status, /proc/zoneinfo, and /proc/meminfo are sampled back-to-back.
-gpu_vendor="" gpu_unified="" gpu_cap_kib=0 gpu_used_kib=0 gpu_free_kib="" models_kib=0 models_note=""
+gpu_vendor="" gpu_unified="" gpu_cap_kib=0 gpu_used_kib=0 gpu_free_kib="" uma_total_kib=0 uma_free_kib=0 models_kib=0 models_note=""
 IFS='|' read -r gpu_vendor gpu_unified gpu_cap_kib gpu_sysfs gpu_nv_id < <(
   omarchy-models profile 2>/dev/null | jq -r '
     [.gpus // [] | .[] | select((.nodes // 1) == 1)]
@@ -28,12 +44,32 @@ IFS='|' read -r gpu_vendor gpu_unified gpu_cap_kib gpu_sysfs gpu_nv_id < <(
   ' 2>/dev/null || true
 ) || true
 
-if [[ -n $gpu_sysfs && -r $gpu_sysfs/mem_info_vram_used ]]; then
-  vram_used=$(<"$gpu_sysfs/mem_info_vram_used")
-  gtt_used=0
-  if [[ $gpu_unified == "true" && -r $gpu_sysfs/mem_info_gtt_used ]]; then
-    gtt_used=$(<"$gpu_sysfs/mem_info_gtt_used")
+if [[ -n $gpu_sysfs && ( -r $gpu_sysfs/mem_info_vram_used || ( $gpu_unified == "true" && -r $gpu_sysfs/mem_info_gtt_used ) ) ]]; then
+  vram_used="" gtt_used=0
+  if [[ -r $gpu_sysfs/mem_info_vram_used ]]; then
+    vram_used=$(<"$gpu_sysfs/mem_info_vram_used")
   fi
+  if [[ $gpu_unified == "true" ]]; then
+    if [[ -r $gpu_sysfs/mem_info_gtt_used ]]; then
+      gtt_used=$(<"$gpu_sysfs/mem_info_gtt_used")
+      [[ $gtt_used =~ ^[0-9]+$ ]] || gtt_used=0
+    fi
+    if [[ $gpu_vendor == "amd" && -r $gpu_sysfs/mem_info_vram_total ]]; then
+      vram_total=$(<"$gpu_sysfs/mem_info_vram_total")
+      if [[ $vram_total =~ ^[0-9]+$ ]]; then
+        uma_total_kib=$(( vram_total / 1024 ))
+        if [[ $vram_used =~ ^[0-9]+$ ]]; then
+          if (( vram_total > vram_used )); then
+            uma_free_kib=$(( (vram_total - vram_used) / 1024 ))
+          fi
+        else
+          # Treat unreadable or empty VRAM usage as a full carveout so unknown VRAM is not credited in gpu_free.
+          vram_used=$vram_total
+        fi
+      fi
+    fi
+  fi
+  [[ $vram_used =~ ^[0-9]+$ ]] || vram_used=0
   gpu_used_kib=$(( (vram_used + gtt_used) / 1024 ))
 elif [[ $gpu_vendor == "nvidia" && $gpu_unified == "false" ]] && omarchy-cmd-present nvidia-smi; then
   nv_args=(--query-gpu=memory.used,memory.free --format=csv,noheader,nounits)
@@ -95,7 +131,7 @@ IFS='|' read -r apps_kib apps_top shell_kib shell_top sys_kib sys_top < <(
         cg_path = proc_root "/" pid "/cgroup"
         if ((getline cg < cg_path) > 0) {
           close(cg_path)
-          if ((cg ~ /\/app-[^\/]*\.scope$/ && cg !~ /omarchy\\x2d/) || cg ~ /\/app-models\.slice\//) bucket = "app"
+          if (((cg ~ /\/app-graphical\.slice\// || cg ~ /\/app-[^\/]*\.scope$/) && cg !~ /omarchy\\x2d/) || cg ~ /\/app-models\.slice\//) bucket = "app"
           else if (cg ~ /\/user\.slice\//) bucket = "shell"
           else bucket = "sys"
         }
@@ -125,8 +161,13 @@ LC_ALL=C awk \
   -v gpu_cap="$gpu_cap_kib" \
   -v gpu_used="$gpu_used_kib" \
   -v gpu_free_override="$gpu_free_kib" \
+  -v uma_total="$uma_total_kib" \
+  -v uma_free="$uma_free_kib" \
   -v models_kib="$models_kib" \
-  -v models_note="$models_note" '
+  -v models_note="$models_note" \
+  -v zram_orig="$zram_orig_kib" \
+  -v zram_ram="$zram_ram_kib" \
+  -v zram_is_swap="$zram_is_swap" '
   function gib(k) { return sprintf("%.1f GiB", k / 1048576) }
   function compact(k) { return (k >= 1048576) ? gib(k) : sprintf("%.0f MiB", k / 1024) }
   function top3(arr,    out, i, best_n, best_v, n) {
@@ -173,6 +214,8 @@ LC_ALL=C awk \
 
     reserve      = mem_free + page_cache + recl_slab - mem_avail; if (reserve < 0) reserve = 0
     free_cache   = mem_avail + pcp_kib
+    max_reclaim  = total - free_cache - reserve; if (max_reclaim < 0) max_reclaim = 0
+    if (gpu_reclaim > max_reclaim) gpu_reclaim = max_reclaim
     ram_avail    = free_cache + gpu_reclaim
     recl_free    = ram_avail + reserve
     used         = total - recl_free; if (used < 0) used = 0
@@ -184,29 +227,47 @@ LC_ALL=C awk \
     slab         = m["SUnreclaim:"] + 0
     shmem        = m["Shmem:"] + 0
     vmalloc      = m["VmallocUsed:"] + 0
-    kern_other   = kernel - slab - shmem - vmalloc; if (kern_other < 0) kern_other = 0
+    zram_mem     = zram_ram + 0
+    zram_in_kern = (zram_mem > kernel) ? kernel : zram_mem
+    kern_other   = kernel - slab - shmem - vmalloc - zram_in_kern; if (kern_other < 0) kern_other = 0
     kern_note    = ""
-    if (slab > 0 || shmem > 0 || vmalloc > 0) {
-      if (slab > 0)       kparts["slab"] = slab
-      if (shmem > 0)      kparts["shmem"] = shmem
-      if (vmalloc > 0)    kparts["vmalloc"] = vmalloc
-      if (kern_other > 0) kparts["other"] = kern_other
+    if (slab > 0 || shmem > 0 || vmalloc > 0 || zram_in_kern > 0) {
+      if (slab > 0)         kparts["slab"] = slab
+      if (shmem > 0)        kparts["shmem"] = shmem
+      if (vmalloc > 0)      kparts["vmalloc"] = vmalloc
+      if (zram_in_kern > 0) kparts["zram"] = zram_in_kern
+      if (kern_other > 0)   kparts["other"] = kern_other
       kern_note = "(" top3(kparts) ")"
     }
 
     avail_models = ram_avail
     note = (gpu_reclaim > 0) ? sprintf("(%s free & cache + %s GPU reclaimable)", gib(free_cache), gib(gpu_reclaim)) : ""
+    pool_total = total + uma_total
+    pool_avail = ram_avail + uma_free
+    # omarchy-models profile rounds memory_gib to 0.01 GiB; absorb up to 0.005 GiB + 1 KiB floor drift.
+    gpu_capped = (gpu_cap + 5244 < pool_total)
+    show_uma = (uma_free > 0 && gib(uma_free) != "0.0 GiB")
 
     if (gpu_vendor != "" && gpu_unified == "false") {
       gpu_free = (gpu_free_override != "") ? gpu_free_override + 0 : (gpu_cap > gpu_used ? gpu_cap - gpu_used : 0)
       avail_models = gpu_free
       note = sprintf("VRAM (%s - %s used; %s RAM available)", gib(gpu_cap), gib(gpu_used), gib(ram_avail))
-    } else if (gpu_vendor != "" && gpu_cap > 0 && gpu_cap < total) {
+    } else if (gpu_vendor != "" && gpu_cap > 0 && (gpu_capped || uma_total > 0)) {
       if (gpu_vendor == "intel") gpu_used = gpu_active
+      if (!gpu_capped && gpu_cap < pool_total) gpu_cap = pool_total
       gpu_free = (gpu_cap > gpu_used) ? gpu_cap - gpu_used : 0
-      avail_models = (gpu_free < ram_avail) ? gpu_free : ram_avail
-      cap_str = sprintf("GPU cap %s - %s active", gib(gpu_cap), gib(gpu_used))
-      note = (gpu_free < ram_avail) ? sprintf("(%s; %s RAM available)", cap_str, gib(ram_avail)) : sprintf("(RAM limited; %s)", cap_str)
+      avail_models = (gpu_free < pool_avail) ? gpu_free : pool_avail
+      if (gpu_capped || gpu_free < pool_avail) {
+        cap_str = sprintf("GPU cap %s - %s active", gib(gpu_cap), gib(gpu_used))
+        if (show_uma) {
+          avail_str = sprintf("%s RAM + %s VRAM", gib(ram_avail), gib(uma_free))
+          note = (gpu_free < pool_avail) ? sprintf("(%s; %s available)", cap_str, avail_str) : sprintf("(RAM limited; %s; %s)", avail_str, cap_str)
+        } else {
+          note = (gpu_free < pool_avail) ? sprintf("(%s; %s RAM available)", cap_str, gib(ram_avail)) : sprintf("(RAM limited; %s)", cap_str)
+        }
+      } else if (show_uma) {
+        note = sprintf("(%s RAM + %s VRAM available)", gib(ram_avail), gib(uma_free))
+      }
     }
 
     row("Available for models", gib(avail_models), note)
@@ -239,6 +300,13 @@ LC_ALL=C awk \
     row("  Free & cache", gib(free_cache), "")
     if (gpu_reclaim > 0) row("  GPU reclaimable", gib(gpu_reclaim), "")
     row("  Kernel reserve", gib(reserve), (scale != "" ? "(kswapd watermark, scale " scale ")" : "(kswapd watermark)"))
-    if (swap_used > 0) { print ""; row("Swap used", gib(swap_used), "/ " gib(swap_total)) }
+    if (swap_used > 0) {
+      swap_note = "/ " gib(swap_total)
+      if (zram_is_swap && zram_mem > 0 && zram_orig > 0) {
+        swap_note = swap_note sprintf(" (zram %s in RAM, %.1fx)", compact(zram_mem), zram_orig / zram_mem)
+      }
+      print ""
+      row("Swap used", gib(swap_used), swap_note)
+    }
   }
 ' "$meminfo"
