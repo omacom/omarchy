@@ -72,7 +72,12 @@ if [[ ${1:-} == "monitors" && ${2:-} == "all" && ${3:-} == "-j" ]]; then
   cat "$OMARCHY_TEST_MONITORS_FILE"
   if [[ -n ${OMARCHY_TEST_SLOW_QUERY_MARKER:-} && ! -e $OMARCHY_TEST_SLOW_QUERY_MARKER ]]; then
     : >"$OMARCHY_TEST_SLOW_QUERY_MARKER"
-    /usr/bin/sleep 1.5
+    # WRITE* means the event worker is blocked. Only then can we count past
+    # the old one-second timeout. await_reloads bounds the wait for contention.
+    until lslocks -un -o PATH -Q 'MODE == "WRITE*"' | grep -Fxq "$XDG_RUNTIME_DIR/omarchy-monitor-modeless.lock"; do
+      /usr/bin/sleep 0.02
+    done
+    /usr/bin/sleep 1.1
   fi
 elif [[ ${1:-} == "reload" ]]; then
   printf 'reload\n' >>"$OMARCHY_TEST_RELOAD_LOG"
@@ -264,7 +269,7 @@ stop_watcher
 # Hold the first healthy query after it has captured its snapshot. The reload
 # leaves the monitor at 0x0 while this worker still owns the recovery lock.
 printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$monitors_file"
-printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$recovered"
+cp "$monitors_file" "$recovered"
 slow_query_marker="$test_tmp/query-captured"
 start_watcher
 
@@ -278,6 +283,7 @@ printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitor
 printf 'configreloaded>>\n' >&"$events_fd"
 
 await_reloads 1 || fail "the final trigger survives a healthy query longer than the lock timeout"
+flock -w 5 "$test_tmp/omarchy-monitor-modeless.lock" -c true || fail "the delayed recovery finished"
 (( $(reloads) == 1 )) ||
   fail "the delayed final trigger causes exactly one recovery reload" "$(<"$reload_log")"
 pass "the delayed final trigger causes exactly one recovery reload"
