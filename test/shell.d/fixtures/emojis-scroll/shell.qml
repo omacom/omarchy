@@ -50,32 +50,32 @@ ShellRoot {
     repeat: true
     onTriggered: {
       var grid = root.findItem(root.picker, "emojiGrid")
-      var cell2 = grid && root.picker.filteredEmojis.length > 50 ? grid.itemAtIndex(2) : null
-      if (!cell2) {
+      var row = grid && root.picker.rows.length > 50 ? grid.itemAtIndex(0) : null
+      if (!row) {
         if (++root.tries >= 30) { root.check(false, "Emojis grid and cells ready"); root.finish() }
         return
       }
       try {
-        var px = Math.round(cell2.width / 2)
-        var py = Math.round(cell2.height / 2)
+        var px = Math.round(root.picker.cellSize * 2.5)
+        var py = Math.round(row.height / 2)
 
-        tc.mouseMove(cell2, px, py)
-        tc.mouseMove(cell2, px + 6, py)
-        root.check(root.picker.selectedIndex === 2, "deliberate pointer motion selects cell 2: " + root.picker.selectedIndex)
+        tc.mouseMove(row, px, py)
+        tc.mouseMove(row, px + 6, py)
+        root.check(root.picker.curRow === 0 && root.picker.curCol === 2, "deliberate pointer motion selects cell 2: " + root.picker.curCol)
 
-        root.picker.select(1)
-        tc.mouseMove(cell2, px + 7, py)
-        root.check(root.picker.selectedIndex === 3, "first hover after keyboard move keeps index 3: " + root.picker.selectedIndex)
-        tc.mouseMove(cell2, px + 14, py)
-        root.check(root.picker.selectedIndex === 2, "deliberate motion after keyboard move selects cell 2: " + root.picker.selectedIndex)
+        root.picker.moveCol(1)
+        tc.mouseMove(row, px + 7, py)
+        root.check(root.picker.curRow === 0 && root.picker.curCol === 3, "first hover after keyboard move keeps index 3: " + root.picker.curCol)
+        tc.mouseMove(row, px + 14, py)
+        root.check(root.picker.curRow === 0 && root.picker.curCol === 2, "deliberate motion after keyboard move selects cell 2: " + root.picker.curCol)
 
         var startY = grid.contentY
-        var step = root.picker.cellHeight * 3
+        var step = root.picker.cellSize * 3
         tc.mouseWheel(grid, Math.round(grid.width / 2), Math.round(grid.height / 2), 0, -120)
         root.check(Math.abs((grid.contentY - startY) - step) <= 1, "wheel notch scrolls 3 rows: got " + (grid.contentY - startY) + " expected " + step)
         var scrolled = grid.itemAt(grid.width / 2, grid.contentY + grid.height / 2)
         if (scrolled) tc.mouseMove(scrolled, Math.round(scrolled.width / 2), Math.round(scrolled.height / 2))
-        root.check(!!scrolled && root.picker.selectedIndex === 2, "wheel scroll blocks stationary hover steal: " + root.picker.selectedIndex)
+        root.check(!!scrolled && root.picker.curRow === 0 && root.picker.curCol === 2, "wheel scroll blocks stationary hover steal: " + root.picker.curCol)
       } catch (e) {
         root.check(false, "threw: " + e)
       }
