@@ -298,9 +298,9 @@ Item {
 
   function showLaunchFeedback() {
     if (root.toplevelCount() > root.launchToplevelCount || ToplevelManager.activeToplevel !== root.launchActiveToplevel) return
-    if (!root.shellHost) return
+    if (!root.shell) return
     // Direct calls cannot arrive after a later close or queue during startup.
-    var result = root.shellHost.callIfLoaded("omarchy.osd", "open", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: 13000 }))
+    var result = root.shell.callIfLoaded("omarchy.osd", "open", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: 13000 }))
     root.launchOsdOpen = result === "ok"
   }
 
@@ -438,12 +438,7 @@ Item {
   Timer {
     id: launchDelay
     interval: 2000
-    onTriggered: {
-      if (root.toplevelCount() > root.launchToplevelCount || ToplevelManager.activeToplevel !== root.launchActiveToplevel) return
-      if (!root.shell) return
-      root.launchOsdOpen = true
-      root.shell.summon("omarchy.osd", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: launchTimeout.interval - launchDelay.interval }))
-    }
+    onTriggered: root.showLaunchFeedback()
   }
 
   Timer {

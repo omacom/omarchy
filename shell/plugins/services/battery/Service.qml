@@ -26,6 +26,28 @@ Item {
   property int powerProfileReadSignals: 0
   property int chargeLimitSignals: 0
   property bool lastOnBattery: UPower.onBattery
+  property var batteryStatus: ({})
+  property bool batteryStatusPending: false
+
+  function refreshBatteryStatus() {
+    if (batteryStatusProc.running) {
+      batteryStatusPending = true
+      return
+    }
+    batteryStatusPending = false
+    batteryStatusProc.running = true
+  }
+
+  function parseBatteryStatus(raw) {
+    var next = {}
+    var lines = String(raw || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var idx = lines[i].indexOf("\t")
+      if (idx <= 0) continue
+      next[lines[i].substring(0, idx)] = lines[i].substring(idx + 1).trim()
+    }
+    return next
+  }
 
   readonly property string stateDir: {
     var stateHome = Quickshell.env("XDG_STATE_HOME")
@@ -300,9 +322,25 @@ Item {
     }
   }
 
+  Process {
+    id: batteryStatusProc
+    command: ["omarchy-battery-status", "--shell"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var next = root.parseBatteryStatus(text)
+        if (Object.keys(next).length > 0) root.batteryStatus = next
+      }
+    }
+    onExited: {
+      if (root.batteryStatusPending) Qt.callLater(root.refreshBatteryStatus)
+    }
+  }
+
   Component.onCompleted: {
     root.refreshPowerProfile()
     root.checkTopUpOnceRearm()
+    root.refreshBatteryStatus()
   }
 
   Component.onDestruction: root.recordUsage(true)

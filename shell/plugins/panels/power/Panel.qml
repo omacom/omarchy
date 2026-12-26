@@ -234,6 +234,10 @@ Panel {
 
   function refreshBatteryInfo() {
     if (!batteryPresent) return
+    if (root.batteryService) {
+      root.batteryService.refreshBatteryStatus()
+      return
+    }
     if (batteryProc.running) {
       batteryRefreshPending = true
       return
@@ -248,6 +252,19 @@ Panel {
     refreshBatteryInfo()
     usage = Model.usageChart(batteryService ? batteryService.usage : null, Math.floor(Date.now() / 1000))
     if (profiles.length === 0 && !profilesProc.running) profilesProc.running = true
+  }
+
+  function updateBatteryInfoFromStatus(next) {
+    if (!next || Object.keys(next).length === 0) return
+    batteryInfo = next
+    if (!limitProc.running && next.limit_state) {
+      activeChargeLimit = next.limit_state
+    }
+    if (next.limit_supported !== "1" && focusRow !== "profile") {
+      focusRow = "profile"
+    } else if (focusRow === "topup" && !chargeLimitEnabled) {
+      focusRow = "limit"
+    }
   }
 
   function updateBatteryInfo(raw) {
@@ -374,6 +391,9 @@ Panel {
       if (root.opened) root.refresh()
       else root.refreshBatteryInfo()
     }
+    function onBatteryStatusChanged() {
+      if (root.batteryService) root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
+    }
   }
 
   Process {
@@ -422,7 +442,14 @@ Panel {
 
   Timer { interval: 5000; running: root.opened; repeat: true; onTriggered: root.refresh() }
 
-  Component.onCompleted: root.refreshBatteryInfo()
+  Component.onCompleted: {
+    if (root.batteryService) {
+      root.updateBatteryInfoFromStatus(root.batteryService.batteryStatus)
+      root.batteryService.refreshBatteryStatus()
+    } else {
+      root.refreshBatteryInfo()
+    }
+  }
 
   // Rotate the status phrase while the panel is open and we're in a
   // rotating state (charging or on battery). The text swap is wrapped in a
