@@ -1,13 +1,13 @@
 # Kabuk Eklentileri
 
-Omarchy masaüstünde gördüğünüz neredeyse her şey bir eklentidir: üst çubuk ve üzerindeki her widget, ondan aşağı açılan paneller, emoji seçici ve pano yöneticisi gibi tam ekran katmanlar, Omarchy menüsünün kendisi, kilit ekranı ve geceleri pilinizi izleyip ekranınızı ısıtan arka plan hizmetleri. Hepsi, Quickshell üzerine inşa edilmiş, `omarchy-shell` adlı uzun ömürlü tek bir programın içinde çalışır.
+Omarchy masaüstünde gördüğünüz neredeyse her şey bir eklentidir: üst çubuk ve üzerindeki her bir widget, ondan aşağı açılan paneller, emoji seçici ve pano yöneticisi gibi tam ekran katmanlar, Omarchy menüsünün kendisi, kilit ekranı ve pilinizi izleyen ve geceleri ekranınızı ısıtan arka plan servisleri. Hepsi Quickshell üzerine inşa edilmiş, uzun ömürlü tek bir program olan `omarchy-shell` içinde çalışır.
 
-Bu sizin için önemlidir, çünkü masaüstünün parçalarını kapatabilir, değiştirebilir, başkalarının yaptığı parçaları ekleyebilir veya kendi parçalarınızı yazabilirsiniz; hem de Omarchy'nin kaynak kodunun tek bir satırına bile dokunmadan.
+Bu sizin için önemlidir çünkü masaüstünün parçalarını kapatabilir, değiştirebilir, başkalarının yaptıklarını ekleyebilir veya kendinizinkileri yazabilirsiniz ve bunu Omarchy'nin kaynak kodunun tek bir satırına bile dokunmadan yapabilirsiniz.
 
-İki tür vardır:
+İki çeşit vardır:
 
-- **Yerleşik eklentiler** Omarchy ile birlikte gelir ve `$OMARCHY_PATH/shell/plugins/` içinde yaşar. Kimliklerinin hepsi `omarchy.` ile başlar; örneğin `omarchy.clock`, `omarchy.network` ve `omarchy.notifications`. Bu önek ayrılmıştır, bu yüzden başka hiç kimsenin eklentisi onu sahiplenemez.
-- **Üçüncü taraf eklentiler**, kendiniz eklediğiniz her şeydir; kendi denemeleriniz veya internette bulduğunuz bir şey. Bunlar `~/.config/omarchy/plugins/` içinde yaşar ve kabuğa yerleşiklere göre daha sınırlı bir açıdan bakar.
+- **Yerleşik eklentiler** Omarchy ile birlikte gelir ve `$OMARCHY_PATH/shell/plugins/` içinde yaşar. Kimliklerinin hepsi `omarchy.` ile başlar, örneğin `omarchy.clock`, `omarchy.network` ve `omarchy.notifications`. Bu önek rezerve edilmiştir, yani başka hiç kimsenin eklentisi onu sahiplenemez.
+- **Üçüncü taraf eklentiler**, kendiniz eklediğiniz her şeydir; kendi deneyleriniz veya çevrimiçi bulduğunuz bir şey. Bunlar `~/.config/omarchy/plugins/` içinde yaşar ve yerleşik olanlara göre kabuğa daha sınırlı bir bakış elde eder.
 
 ## Elinizde ne olduğunu görme
 
@@ -15,32 +15,32 @@ Bu sizin için önemlidir, çünkü masaüstünün parçalarını kapatabilir, d
 omarchy plugin list
 ```
 
-Bu, her eklentiyi kimliği, etkin olup olmadığı, yerleşik mi yoksa üçüncü taraf mı olduğu, türleri ve görünen adıyla birlikte yazdırır. Başka bir şeye besliyorsanız `--json` ekleyin.
+Bu, her eklentiyi kimliğiyle, etkin olup olmadığıyla, yerleşik mi yoksa üçüncü taraf mı olduğuyla, türleriyle ve görünen adıyla birlikte yazdırır. Başka bir şeye besliyorsanız `--json` ekleyin.
 
-## Onları açıp kapatma
+## Onları açma ve kapatma
 
-Omarchy menüsünde (`Super + Space`) _Setup > Plugins_ yolunu kullanın; burada Etkinleştir, Devre Dışı Bırak, Ekle, Klonla ve Kaldır seçenekleri vardır ve her birinde yalnızca o işlem için mantıklı olan eklentileri sunan bir seçici bulunur. Veya terminalden:
+Omarchy menüsünde (`Super + Space`) _Setup > Plugins_ yolunu kullanın; burada Enable, Disable, Add, Clone ve Remove vardır ve her birinde yalnızca o eylem için anlamlı olan eklentileri sunan bir seçici bulunur. Veya terminalden:
 
 ```
 omarchy plugin enable omarchy.tailscale
 omarchy plugin disable omarchy.weather
 ```
 
-Çubuğun kendisi, kapalı durumu olmayan bir eklentidir. Her zaman tam olarak bir çubuk olur, bu yüzden onu başka birini etkinleştirerek değiştirirsiniz. Widget'ların çubukta nereye oturduğu [üst çubuk](09-the-top-bar.md) bölümünde anlatılmıştır.
+Çubuğun kendisi, kapalı durumu olmayan bir eklentidir. Her zaman tam olarak bir çubuk vardır, bu yüzden onu başka birini etkinleştirerek değiştirirsiniz. Widget'ların çubukta nerede durduğu [üst çubuk](09-the-top-bar.md) bölümünde ele alınmıştır.
 
-## Başkasının yaptığı bir eklentiyi ekleme
+## Başka birinin yaptığı bir eklentiyi ekleme
 
-Omarchy kabuk eklentilerinin pazar yeri olan [plugins.omarchy.org](https://plugins.omarchy.org) adresinden başlayın. Üçüncü taraf bir eklenti, kökünde bir `manifest.json` bulunan bir git deposundan ibarettir, bu yüzden birini URL'si ile, _Setup > Plugins > Add Plugin_ üzerinden veya terminalden eklersiniz:
+Omarchy kabuk eklentileri için pazar yeri olan [plugins.omarchy.org](https://plugins.omarchy.org) adresinden başlayın. Üçüncü taraf bir eklenti, kökünde bir `manifest.json` bulunan bir git deposundan ibarettir, bu yüzden birini URL'si ile, _Setup > Plugins > Add_ yolundan veya terminalden eklersiniz:
 
 ```
 omarchy plugin add https://github.com/acme/omarchy-weather.git --enable
 ```
 
-Herhangi bir şey yapmadan önce size URL'yi gösterir ve onaylamanızı ister. Bunu ciddiye alın: bir eklenti, masaüstünüzün içinde çalışan, kullanıcı hesabınızın ulaşabildiği her şeye sahip, korumalı alana alınmamış bir koddur. Omarchy, kimlik doğrulama hizmetlerini üçüncü taraf bir eklentinin erişiminin dışında tutar, ancak tek duvar budur. Yalnızca çalıştırmaya istekli olduğunuz depoları ekleyin ve etkinleştirmeden önce onları okuyun.
+Herhangi bir şey yapmadan önce size URL'yi gösterir ve onaylamanızı ister. Bunu ciddiye alın: bir eklenti, masaüstünüzün içinde çalışan, kullanıcı hesabınızın ulaşabildiği her şeye erişebilen, kum havuzuna alınmamış koddur. Omarchy, kimlik doğrulama servislerini üçüncü taraf bir eklentinin erişiminin dışında tutar, ancak tek duvar budur. Yalnızca çalıştırmaya razı olduğunuz depoları ekleyin ve etkinleştirmeden önce onları okuyun.
 
-Bir eklenti eklemek yalnızca dosyaları kopyalar. Depoyu indirir, geçerli bir eklenti olduğunu kontrol eder, başka bir eklenti zaten aynı kimliği sahipleniyorsa reddeder ve onu `~/.config/omarchy/plugins/<id>/` içine taşır. Eklentiden hiçbir şeyi asla çalıştırmaz, asla bir kurulum kancasını yürütmez ve asla sudo istemez. `--enable` olmadan, şimdi açık olmasını isteyip istemediğinizi sorar; hayır deyip önce kodu okumaya gidebilirsiniz.
+Bir eklenti eklemek yalnızca dosyaları kopyalar. Depoyu indirir, geçerli bir eklenti olup olmadığını kontrol eder, başka bir eklenti zaten aynı kimliği sahiplenmişse reddeder ve onu `~/.config/omarchy/plugins/<id>/` içine taşır. Eklentiden asla hiçbir şey çalıştırmaz, asla bir kurulum kancası yürütmez ve asla sudo istemez. `--enable` olmadan, onu şimdi açmak isteyip istemediğinizi sorar ve hayır deyip önce kodu okumaya gidebilirsiniz.
 
-Bir çubuk widget'ının nereye gideceğini söylemek için ona bir yerleşim verin: `--section tray`, `--index 2` veya başka bir widget'a göre `--before`/`--after`. Bu, onu sormadan tam oracıkta açar.
+Bir çubuk widget'ının nereye gideceğini söylemek için ona bir yerleşim verin: `--section tray`, `--index 2` veya başka bir widget'a göre `--before`/`--after`. Bu, onu sormadan tam orada açar.
 
 ### Güncelleme
 
@@ -49,7 +49,7 @@ omarchy plugin update acme.weather
 omarchy plugin update
 ```
 
-Kimlik verilmezse, git'ten eklediğiniz her eklentiyi günceller. Uygulamadan önce size farkı gösterir, ileriye hızlı sarma ile geçemeyeceği yerel değişiklikleriniz varsa güncellemeyi reddeder ve yeni sürüm doğrulamadan geçemezse geri alır.
+Kimlik verilmezse, git'ten eklediğiniz her eklentiyi günceller. Uygulamadan önce size farkı gösterir, üzerinden hızlı ileri sarma yapamadığı yerel değişiklikleriniz varsa güncellemeyi reddeder ve yeni sürüm doğrulamadan geçemezse geri alır.
 
 ### Kaldırma
 
@@ -57,59 +57,59 @@ Kimlik verilmezse, git'ten eklediğiniz her eklentiyi günceller. Uygulamadan ö
 omarchy plugin remove acme.weather
 ```
 
-Kaldırma, önce eklentiyi devre dışı bırakır, ardından git'ten geldiyse siler (depo hâlâ çevrimiçidir) veya bir sembolik bağlantıysa bağlantısını kaldırır. Git deposu olmayan, el yapımı bir eklenti klasörü, doğrudan silinmek yerine eklentiler dizininin içinde zaman damgalı bir yedeğe taşınır.
+Kaldırma işlemi önce eklentiyi devre dışı bırakır, ardından git'ten geldiyse siler (depo hâlâ çevrimiçidir) veya bir sembolik bağlantıysa bağlantısını kaldırır. Git deposu olmayan, el yapımı bir eklenti klasörü, doğrudan silinmek yerine eklentiler dizini içinde zaman damgalı bir yedeğe taşınır.
 
 ## Değiştirmek için yerleşik bir eklentiyi klonlama
 
-Bu benim en sevdiğim kısım. Yerleşik bir widget'ın nasıl davrandığını değiştirmek istiyorsanız, `$OMARCHY_PATH` altındaki dosyaları düzenlemeyin. Bunlar pakete aittir ve bir sonraki güncelleme bunların üzerine yazacaktır. Onun yerine klonlayın:
+Bu, benim en sevdiğim kısım. Yerleşik bir widget'ın nasıl davrandığını değiştirmek istiyorsanız, `$OMARCHY_PATH` altındaki dosyaları düzenlemeyin. Bunlar pakete aittir ve bir sonraki güncelleme üzerlerine yazacaktır. Onun yerine klonlayın:
 
 ```
 omarchy plugin clone omarchy.clock
 ```
 
-Bu, eklentinin tamamını `~/.config/omarchy/plugins/dhh.clock` içine kopyalar (sizin kullanıcı adınız, benimki değil), adını "My Clock" olarak değiştirir, etkinleştirir ve kabuğu yerleşik olandan sizin kopyanıza geçirirken var olan bir çubuk widget'ının konumunu ve ayarlarını korur. Yeni dizini hemen `$EDITOR` içinde açmak için `--edit` ekleyin; menüdeki _Setup > Plugins > Clone Plugin_ de sizin için bunu yapar.
+Bu, tüm eklentiyi `~/.config/omarchy/plugins/dhh.clock` içine kopyalar (benim kullanıcı adım değil, sizinki), adını "My Clock" olarak değiştirir, etkinleştirir ve kabuğu yerleşik olandan sizin kopyanıza geçirir, mevcut bir çubuk widget'ının konumunu ve ayarlarını korur. Yeni dizini hemen `$EDITOR` içinde açmak için `--edit` ekleyin; menüdeki _Setup > Plugins > Clone_ sizin için bunu yapar.
 
-Kullanıcı adı öneki, klonunuzun kimliğini sizinki olarak tutar, böylece paylaşmak başka hiç kimseninkiyle çakışmaz. `omarchy.clock` öğesine atıfta bulunan her şey klonunuza yönlendirilir, bu yüzden başka hiçbir şeyin güncellenmesi gerekmez. Ve ortalığı batırırsanız, `omarchy plugin remove dhh.clock` yerleşik olanı geri getirir.
+Kullanıcı adı öneki, klonunuzun kimliğini size ait tutar, bu yüzden onu paylaşmak başka hiç kimseninkiyle çakışmaz. `omarchy.clock` öğesine atıfta bulunan her şey klonunuza yönlendirilir, bu yüzden başka hiçbir şeyin güncellenmesi gerekmez. Ve ortalığı batırırsanız, `omarchy plugin remove dhh.clock` yerleşik olanı geri getirir.
 
-`~/.config/omarchy/plugins/` altındaki herhangi bir yere bir dosya kaydetmek eklentiyi otomatik olarak yeniden yükler, böylece düzenleyiciyi açık bırakıp değişikliklerinizin gerçekleştiğini izleyebilirsiniz.
+`~/.config/omarchy/plugins/` altında herhangi bir yere bir dosya kaydetmek eklentiyi otomatik olarak yeniden yükler, bu yüzden düzenleyiciyi açık bırakıp değişikliklerinizin gerçekleştiğini izleyebilirsiniz.
 
 ## Kendi eklentinizi yazma
 
-Bir eklenti, bir `manifest.json` ve Quickshell arayüzlerinin yazıldığı dil olan biraz QML içeren bir dizindir. Bildirim dosyası `schemaVersion: 1`, bir `id`, `name`, `version`, bir veya daha fazla `kinds` ve her tür için QML dosyasını işaret eden bir `entryPoints` nesnesi bildirir:
+Bir eklenti, bir `manifest.json` ve Quickshell arayüzlerinin yazıldığı dil olan biraz QML içeren bir dizindir. Manifest, `schemaVersion: 1`, bir `id`, `name`, `version`, bir veya daha fazla `kinds` ve her tür için QML dosyasına işaret eden bir `entryPoints` nesnesi bildirir:
 
 | Tür | Nedir |
 |------|------------|
-| `bar-widget` | Aktif çubuğun bir bölüme yerleştirebileceği bir bileşen |
-| `panel` | Kalıcı veya çağrılan yüzen bir pencere |
+| `bar-widget` | Etkin çubuğun bir bölüme bırakabileceği bir bileşen |
+| `panel` | Kalıcı veya çağrılan bir yüzen pencere |
 | `overlay` | Tam ekran bir katman |
 | `menu` | Çağrılan bir menü yüzeyi |
-| `service` | Kullanıcı arayüzü olmayan başsız bir tekil örnek |
-| `bar` | Yerleşik olanın yerini alan tam bir çubuk |
+| `service` | UI'sı olmayan başsız bir singleton |
+| `bar` | Yerleşik olanın yerini alan eksiksiz bir çubuk |
 
-Bir eklenti aynı anda birkaç tür bildirebilir: medya eklentisi hem bir `service` hem de bir `bar-widget` öğesidir. Çubuk widget'ları, bir görünen ad, bir kategori, isteğe bağlı bir `defaultSection` ve çubukta birden fazla olmasının mantıklı olup olmadığını söyleyen `allowMultiple` içeren fazladan bir `barWidget` bloğu alır. Çoğu widget bunu `false` olarak ayarlar; aralayıcılar ve göstergeler `true` olarak ayarlar.
+Bir eklenti aynı anda birkaç tür bildirebilir: medya eklentisi hem bir `service` hem de bir `bar-widget` türündedir. Çubuk widget'ları, bir görünen ad, bir kategori, isteğe bağlı bir `defaultSection` ve çubukta birden fazla olmasının anlamlı olup olmadığını söyleyen `allowMultiple` içeren ekstra bir `barWidget` bloğu alır. Çoğu widget bunu `false` olarak ayarlar; aralayıcılar ve göstergeler `true` olarak ayarlar.
 
-Herhangi bir şey yayımlamadan önce kontrol edin:
+Herhangi bir şey yayınlamadan önce kontrol edin:
 
 ```
 omarchy plugin validate ./my-plugin
 ```
 
-Bu, kabuğun yükleme zamanında yaptığı kontrollerin aynısını çalıştırır: şema sürümü, gerekli alanlar, ayrılmış olmayan bir kimlik, güvenli göreli yollar olan ve gerçekten var olan giriş noktaları, sahiplendiğiniz her tür için bir giriş noktası ve klasörün içinde hiçbir yerde sembolik bağlantı olmaması.
+Bu, kabuğun yükleme zamanında yaptığı kontrollerin aynısını çalıştırır: şema sürümü, gerekli alanlar, rezerve edilmemiş bir kimlik, güvenli göreli yollar olan ve gerçekten var olan giriş noktaları, sahiplendiğiniz her tür için bir giriş noktası ve klasörün içinde hiçbir yerde sembolik bağlantı olmaması.
 
-Eklenti geliştirme için [kabuk referansına](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ve [birinci taraf eklenti kataloğuna](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md) bakın.
+Eklenti geliştirme için, [kabuk referansı](https://github.com/omacom/omarchy/blob/quattro/docs/omarchy-shell.md) ve [birinci taraf eklenti kataloğu](https://github.com/omacom/omarchy/blob/quattro/shell/plugins/README.md) bölümlerine bakın.
 
 ### Üçüncü taraf eklentiler ne yapabilir ve ne yapamaz
 
-- Üçüncü taraf bir eklenti, kimlik doğrulama hizmetlerine doğrudan erişimi olmadan, kendi hizmeti ve yaşam döngüsüyle sınırlı bir arayüz alır. Görsel eklentiler yine de kabuğun QML sahnesini paylaşır ve tüm eklenti kodları, kullanıcı hesabınızın ulaşabildiği her şeyle çalışır.
-- Yerleşik bir eklentinin klonu, yalnızca orijinalinin ihtiyaç duyduğu yapılandırma ve kullanıcı arayüzü çağrılarını korur.
-- Yedek bir çubuk, kurulu widget'ları gösterebilir, ancak kendi arka plan hizmetine bağımlı olan bir üçüncü taraf widget orada azalmış işlevselliğe sahip olabilir, çünkü çubuğun başka bir eklentinin canlı hizmetini istemesine izin verilmez. Böyle bir widget'ın eşlik eden hizmetine ihtiyacı varsa yerleşik `omarchy.bar` öğesine geri dönün.
+- Üçüncü taraf bir eklenti, kimlik doğrulama servislerine doğrudan erişim olmaksızın, kendi servisi ve yaşam döngüsüyle sınırlı bir arayüz elde eder. Görsel eklentiler hâlâ kabuğun QML sahnesini paylaşır ve tüm eklenti kodu, kullanıcı hesabınızın ulaşabildiği her şeyle çalışır.
+- Yerleşik bir eklentinin klonu, yalnızca orijinalinin ihtiyaç duyduğu yapılandırma ve UI çağrılarını korur.
+- Yedek bir çubuk kurulu widget'ları gösterebilir, ancak kendi arka plan servisine bağımlı olan üçüncü taraf bir widget orada azaltılmış işlevselliğe sahip olabilir, çünkü çubuğun başka bir eklentinin canlı servisini istemesine izin verilmez. Böyle bir widget'ın eşlik eden servisine ihtiyacı varsa, yerleşik `omarchy.bar` öğesine geri dönün.
 
 ### Etkin durumu nasıl saklanır
 
-Etkin durumu `~/.config/omarchy/shell.json` içinde yaşar. Bir üçüncü taraf eklenti, tam olarak kimliği o dosyanın bir yerinde göründüğünde etkindir: bir çubuk düzeni girişi olarak, `plugins[]` içinde bir giriş olarak veya `bar.id` olarak. Çubuk widget'ı olmayan yerleşik eklentilerde durum tam tersidir: varsayılan olarak açıktırlar ve yalnızca `disabledPlugins[]` içinde listelenerek kapanırlar.
+Etkin durumu `~/.config/omarchy/shell.json` içinde yaşar. Üçüncü taraf bir eklenti, tam olarak kimliği o dosyanın bir yerinde göründüğünde etkindir: bir çubuk düzeni girişi olarak, `plugins[]` içinde bir giriş olarak veya `bar.id` olarak. Çubuk widget'ı olmayan yerleşik eklentilerde durum tam tersidir: varsayılan olarak açıktırlar ve yalnızca `disabledPlugins[]` içinde listelenerek kapanırlar.
 
-## Sizinkini dünyayla paylaşma
+## Eklentinizi dünyayla paylaşma
 
-Beğendiğiniz bir şey yaptıktan sonra, onu herkese açık bir git deposuna koyun. Tüm dağıtım mekanizması budur: ondan sonra herkes URL'nize karşı `omarchy plugin add` çalıştırabilir ve saniyeler içinde çalışır hâle getirebilir.
+Hoşunuza giden bir şey yaptıktan sonra, onu herkese açık bir git deposuna koyun. Tüm dağıtım mekanizması budur: ondan sonra herkes URL'nize karşı `omarchy plugin add` çalıştırabilir ve saniyeler içinde çalışır hale getirebilir.
 
-İnsanların onu gerçekten bulmasına yardımcı olmak için [plugins.omarchy.org](https://plugins.omarchy.org) adresinde listeleyin. Yazmak üzere olduğunuz widget'ı birinin zaten yapıp yapmadığını merak ettiğinizde bakılacak ilk yer de burasıdır. Başlamadan önce göz atın!
+İnsanların onu gerçekten bulmasına yardımcı olmak için, onu [plugins.omarchy.org](https://plugins.omarchy.org) adresinde listeleyin. Yazmak üzere olduğunuz widget'ı birinin zaten yapıp yapmadığını merak ettiğinizde bakılacak ilk yer de burasıdır. Başlamadan önce göz atın!

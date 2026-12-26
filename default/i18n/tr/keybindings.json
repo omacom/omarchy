@@ -1,7 +1,6 @@
 {
   "Activity": "Etkinlik",
   "Agent": "Ajan",
-  "Agent dialogue": "Ajan diyaloğu",
   "Agents": "Ajanlar",
   "Amap": "Amap",
   "Apps": "Uygulamalar",
@@ -112,6 +111,7 @@
   "Next workspace": "Sonraki çalışma alanı",
   "Obsidian": "Obsidian",
   "Omarchy menu": "Omarchy menüsü",
+  "Omavoice": "Omavoice",
   "Omawrite": "Omawrite",
   "Open notification history": "Bildirim geçmişini aç",
   "Passwords": "Parolalar",

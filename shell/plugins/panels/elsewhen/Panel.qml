@@ -215,7 +215,7 @@ Panel {
     refreshFacts()
   }
 
-  function notify(title) { Util.notify(title) }
+  function notify(title, urgency) { Util.notify(title, "", urgency) }
 
   function startChoosingHere() { if (hereSearch && localZone !== "" && !globeMode) hereSearch.start() }
 
@@ -846,7 +846,7 @@ Panel {
       root.applyHere(next)
       root.tick()
       root.refresh()
-      root.notify(Commons.I18n.t("elsewhen.timezoneChanged").arg(root.homeCity).arg(next.zoneChange))
+      root.notify(Commons.I18n.t("elsewhen.timezoneChanged").arg(root.homeCity).arg(next.zoneChange), "low")
     }
   }
 
