@@ -20,7 +20,7 @@ While one is on, its pieces are the only ones there are: the theme, icon, cursor
 
 ## `skin.json`
 
-Only `name` is required, and its slug names the folder. The `preview.png` beside it is required too, as it is what the picker shows. `theme`, `icons`, `cursors` and `screensaver` say which piece to start with, or it is the first of its kind. `description` is a line about it, and `greeting` (`title` and `body`) is the notification it opens with. `workspaces` is the default workspace layout, `floating` unless it says otherwise, since a titlebar only shows on a floating window. `bar`, `dock` and `desktop` replace those parts of the user's `shell.json` whole, and one left out stays the user's. Pinned dock apps are the exception and stay the user's own.
+Only `name` is required, and its slug names the folder. The `preview.png` beside it is required too, as it is what the picker shows. `theme`, `icons`, `cursors` and `screensaver` say which piece to start with, or it is the first of its kind. `description` is a line about it, and `greeting` (`title` and `body`) is the notification it opens with. `workspaces` is the default workspace layout, `floating` unless it says otherwise, since a titlebar only shows on a floating window. Windows already open take it too, and go back when the skin is left. `bar`, `dock` and `desktop` replace those parts of the user's `shell.json` whole, and one left out stays the user's. Pinned dock apps are the exception and stay the user's own.
 
 ## Setting one, and leaving it
 
@@ -49,7 +49,7 @@ The login screen runs before anyone has signed in, so an installed skin leaves i
 ## Adding one
 
 1. Make a repository laid out as the folder above, each piece as it would be made alone. A font is linked into `~/.local/share/fonts/omarchy-skin/` while the skin is in use, and one that letters the shell is named by `file` under `[font]` in `shell.toml`.
-2. Run `./test/skin <folder>` from a checkout of Omarchy, which checks that every piece it names is there.
+2. Run `./test/skin <folder>` from a checkout of Omarchy. It checks a skin the way Omarchy ships them, which is more than installing one asks for: every piece named and there, a `Login.qml` and a greeting.
 3. Push it, and anyone can install it.
 
 Draw the artwork from scratch: the originals belong to their makers.

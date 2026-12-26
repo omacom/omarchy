@@ -132,6 +132,8 @@ scale-with-font = true
 # family letters the shell: the bar, panels, menus and dialogs. Terminals keep
 # the font Omarchy is set to, which is also the shell's when this is unset.
 # family = "Liberation Sans"
+# file names a font in the skin's fonts/ that family is in.
+# file = "font.ttf"
 # base-size is the rem root for the type scale. Every Style.font.<token>
 # derives from it (e.g. body = base, subtitle ≈ base * 1.083,
 # heading ≈ base * 1.333). The shell only floors this at 1px; increase it
