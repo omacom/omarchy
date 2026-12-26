@@ -148,7 +148,8 @@ pass "rsw accepts root directory paths without stripping / to empty"
   source "$ROOT/default/bash/fns/ssh-port-forwarding"
   owner=$BASHPID
   pgrep() { command pgrep -P "$owner" "$@"; }
-  pkill() { command pkill -P "$owner" "$@"; }
+  # A child can still pass kill -0 after pkill has signalled it.
+  pkill() { command pkill -c -P "$owner" "$@" >>"$work/matches"; }
   (exec -a 'notssh -L 5941:localhost:5941' sleep 10) &
   decoy=$!
   (exec -a 'ssh -N -L 5941:localhost:59410 host' sleep 10) &
@@ -163,10 +164,12 @@ pass "rsw accepts root directory paths without stripping / to empty"
   done
   (( ready == 3 )) || exit 1
   listed=$(lip)
+  dip '.*' >/dev/null
   dip 5941 >/dev/null
   status=0
   wait "$forward" 2>/dev/null || status=$?
   [[ $listed == *"$forward /usr/bin/ssh "* && $listed != *"notssh "* ]] &&
-    (( status == 143 )) && kill -0 "$decoy" && kill -0 "$other"
+    [[ $(<"$work/matches") == "1" ]] && (( status == 143 )) &&
+    kill -0 "$decoy" && kill -0 "$other"
 ) || fail "lip and dip only match the SSH forward"
 pass "lip and dip only match the SSH forward"
