@@ -10,10 +10,19 @@ external_tmp=$(mktemp -d)
 trap 'rm -rf "$external_tmp"' EXIT
 cat >"$external_tmp/hyprctl" <<'SH'
 #!/bin/bash
-if [[ -n ${OMARCHY_TEST_HYPRCTL_FAIL:-} ]]; then
-  exit 1
-fi
-printf '%s\n' "$OMARCHY_TEST_MONITORS"
+case $1 in
+  monitors)
+    if [[ -n ${OMARCHY_TEST_HYPRCTL_FAIL:-} ]]; then
+      exit 1
+    fi
+    if [[ -f ${OMARCHY_TEST_WAITED:-} ]]; then
+      printf '%s\n' "$OMARCHY_TEST_MONITORS_AFTER_WAIT"
+    else
+      printf '%s\n' "$OMARCHY_TEST_MONITORS"
+    fi
+    ;;
+  dispatch) touch "$OMARCHY_TEST_WOKE" ;;
+esac
 SH
 chmod +x "$external_tmp/hyprctl"
 
@@ -44,6 +53,49 @@ OMARCHY_TEST_HYPRCTL_FAIL=1 external_active '' || rc=$?
 (( rc == 2 )) || fail "unreachable hyprctl exits 2" "got=$rc"
 pass "active external monitor helper exits 2 on unanswered or malformed queries"
 
+test_home="$external_tmp/home"
+flag="$test_home/.local/state/omarchy/toggles/hypr/internal-monitor-disable.lua"
+mkdir -p "$(dirname "$flag")"
+cat >"$external_tmp/sleep" <<'SH'
+#!/bin/bash
+touch "$OMARCHY_TEST_WAITED"
+if [[ ${OMARCHY_TEST_DISPLAY_TURNED_ON:-} == "1" ]]; then
+  rm -f "$OMARCHY_TEST_DISPLAY_FLAG"
+fi
+SH
+printf '#!/bin/bash\n:\n' >"$external_tmp/omarchy-restart-hyprctl"
+chmod +x "$external_tmp/sleep" "$external_tmp/omarchy-restart-hyprctl"
+
+undocked='[{"name":"eDP-1","disabled":true},{"name":"FALLBACK","disabled":false}]'
+docked='[{"name":"eDP-1","disabled":true},{"name":"HDMI-A-1","disabled":false}]'
+waited="$external_tmp/waited"
+woke="$external_tmp/woke"
+
+recover() {
+  printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$flag"
+  rm -f "$waited" "$woke"
+  HOME="$test_home" PATH="$external_tmp:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+    OMARCHY_TEST_MONITORS="$undocked" OMARCHY_TEST_MONITORS_AFTER_WAIT="$1" \
+    OMARCHY_TEST_WAITED="$waited" OMARCHY_TEST_WOKE="$woke" OMARCHY_TEST_DISPLAY_FLAG="$flag" \
+    "$ROOT/bin/omarchy-hyprland-monitor-internal" recover
+}
+
+recover "$docked"
+[[ -f $flag && ! -e $woke ]] || fail "transient HDMI dropout cleared Laptop Display Off or woke displays"
+pass "transient HDMI dropout keeps Laptop Display Off"
+
+recover "$undocked"
+[[ -f $waited && ! -e $flag && -f $woke ]] || fail "real unplug did not restore the display after the wait"
+pass "real unplug restores the laptop display after the wait"
+
+recover 'not-json'
+[[ -f $flag && ! -e $woke ]] || fail "unanswered monitor recheck cleared Laptop Display Off or woke displays"
+pass "unanswered monitor recheck keeps Laptop Display Off"
+
+OMARCHY_TEST_DISPLAY_TURNED_ON=1 recover "$undocked"
+[[ ! -e $flag && ! -e $woke ]] || fail "recovery woke displays after the user already turned the panel on"
+pass "recovery leaves an already restored laptop display alone"
+
 mirror="$external_tmp/.local/state/omarchy/toggles/hypr/internal-monitor-mirror.lua"
 mkdir -p "$(dirname "$mirror")"
 echo "saved" >"$mirror"
@@ -62,3 +114,4 @@ recover_mirror '[{"name":"HDMI-A-1","disabled":false}]'
 recover_mirror '[{"name":"FALLBACK","disabled":false}]'
 [[ ! -e $mirror && -s $external_tmp/reloads ]] || fail "mirror recovery clears the rule after a confirmed unplug"
 pass "mirror recovery waits for a confirmed unplug"
+
