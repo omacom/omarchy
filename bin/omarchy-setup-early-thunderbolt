@@ -1,0 +1,59 @@
+#!/bin/bash
+
+# omarchy:summary=Enable or disable early Thunderbolt module loading in the initramfs
+# omarchy:args=<enable|disable>
+# omarchy:examples=omarchy-setup-early-thunderbolt disable
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+action=${1:-}
+# The packaged drop-in comes back with every omarchy-settings upgrade, so the
+# opt-out is a later drop-in of its own that takes the module out again.
+opt_out="${OMARCHY_THUNDERBOLT_OPT_OUT_CONF:-/etc/mkinitcpio.conf.d/zz-no-early-thunderbolt.conf}"
+
+usage() {
+  echo "Usage: omarchy-setup-early-thunderbolt <enable|disable>" >&2
+  echo >&2
+  echo "enable  — load thunderbolt in the initramfs (default Omarchy behavior)." >&2
+  echo "disable — omit it so firmware-provided dock USB can survive until LUKS." >&2
+}
+
+as_root() {
+  if (( EUID == 0 )); then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+case "$action" in
+enable)
+  as_root rm -f -- "$opt_out"
+  as_root omarchy-boot-rebuild
+  echo "Early thunderbolt module enabled"
+  ;;
+disable)
+  as_root tee "$opt_out" >/dev/null <<'CONF'
+# Written by omarchy-setup-early-thunderbolt disable.
+_omarchy_modules=()
+for _omarchy_module in "${MODULES[@]}"; do
+  [[ $_omarchy_module == "thunderbolt" ]] || _omarchy_modules+=("$_omarchy_module")
+done
+MODULES=("${_omarchy_modules[@]}")
+unset _omarchy_modules _omarchy_module
+CONF
+  as_root omarchy-boot-rebuild
+  echo "Early thunderbolt module disabled ($opt_out)"
+  ;;
+-h | --help | "")
+  usage
+  [[ -n $action ]] || exit 2
+  exit 0
+  ;;
+*)
+  usage
+  echo "omarchy-setup-early-thunderbolt: unknown action '$action'" >&2
+  exit 2
+  ;;
+esac
