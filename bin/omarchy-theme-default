@@ -11,6 +11,7 @@ shopt -s nullglob
 default_theme=""
 for hardware in "$OMARCHY_PATH"/themes/*/hardware; do
   theme=${hardware%/hardware}
+  [[ -f $theme/colors.toml ]] || continue
   theme=${theme##*/}
   if [[ -z $default_theme ]] && omarchy-theme-available "$theme"; then
     default_theme=$theme

@@ -94,3 +94,10 @@ printf '%s\0' anduril,bluechip qcom,glymur >"$bluechip/proc/device-tree/compatib
 [[ $(theme_command "$surface" list) == *"Tokyo Night"* ]] || fail "omarchy-theme-list still offers the themes for every machine"
 [[ $(theme_command "$surface" default) != anduril-bluechip ]] || fail "omarchy-theme-default falls back to the region's theme on other hardware"
 pass "a theme made for one machine is offered and seeded only there"
+
+mkdir -p "$test_tmp/themes/partial"
+cp "$ROOT/themes/anduril-bluechip/hardware" "$test_tmp/themes/partial/"
+ln -s "$ROOT/default" "$test_tmp/default"
+theme=$(OMARCHY_REGION_FILE="$test_tmp/region" OMARCHY_PATH="$test_tmp" PATH="$ROOT/bin:$PATH" OMARCHY_PROC_ROOT="$bluechip/proc" "$ROOT/bin/omarchy-theme-default")
+[[ $theme == "$(<"$ROOT/default/regions/global/theme")" ]] || fail "a hardware theme without colors falls back to the region"
+pass "a hardware theme without colors falls back to the region"
