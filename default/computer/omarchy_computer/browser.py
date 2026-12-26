@@ -850,9 +850,15 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
   what they make of where it is let go, so where it came to lie is looked at, and it is put right."""
   # A number in quotes is words, such as the day of a month.
   numbered = lambda said: int(said) if said.isascii() and said.isdigit() else said[1:-1] if re.fullmatch(r'"\d+"', said) else said
-  for said in (control, place):
-    if isinstance(numbered(said), int):
-      _target(tab, said, None)
+  if isinstance(numbered(control), int):
+    _target(tab, control, None)
+  if isinstance(numbered(place), int):
+    try:
+      _target(tab, place, None)
+    except NotFound:
+      if how != "to":
+        raise
+      place = f'"{place}"'  # no control's, so its place in the list
   with contextlib.suppress(ComputerError):
     tab.js("window.__omarchy.written(true)", timeout=5)
   until = time.monotonic() + 2
@@ -879,6 +885,8 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
   elif how == "to":
     discards = DISCARDS.search(took["place"])
     confirmation.check("Delete" if discards else took["place"], action=f'Drag {took["item"]} to {took["place"]}')
+  elif confirmation.requested:
+    confirmation.check("", action=f'Drag {took["item"]} {HOWS[how]} {took["place"]}')
   # Of the page only the part that holds both: elsewhere an advertisement may come at any time.
   look = "window.__omarchy.landed()"
   before, asks = tab.js(look), tab.js("window.__omarchy.asks()")

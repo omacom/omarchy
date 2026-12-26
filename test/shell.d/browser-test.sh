@@ -1638,6 +1638,15 @@ except ComputerError as error:
   assert "confirmation" in str(error), error
 pilot, seen = told("""<div id=b></div><input id=q value=0 aria-label=Count><script>const draw = () => { b.innerHTML = '<button>Size 9</button>'; b.firstChild.onclick = draw }; draw(); q.insertAdjacentHTML('afterend', '<button onclick="q.value++">More</button>')</script>""")
 for _ in range(6):
+run("drag", "Four", "--to", "1")  # nor is it taken for a control's number where the page has none
+assert run("read")["text"].split()[:2] == ["Four", "One"], run("read")["text"]
+# Whichever way it is dragged, --confirm asks the person first.
+with answer(yes=False) as approve:
+  try:
+    run("drag", "Four", "--after", "One", "--confirm")
+    raise AssertionError("a drag that was not confirmed must not happen")
+  except ComputerError as error:
+    assert approve.called and run("read")["text"].split()[0] == "Four", error
   pilot._do(pilot._parse('press "More"'))
 try:
   for _ in range(6):
