@@ -1,8 +1,9 @@
 # 32:9 theme backgrounds
 
-The 98 stills in the gallery have same-stem `@32x9.svg` variants for a 5120×1440 display. The aspect-ratio resolver selects them automatically on a 32:9 screen; the background picker and current-background link continue to identify the canonical image. A new still without a variant keeps its usual framing.
+The gallery shows 98 compositions made for a 5120×1440 display. On a 32:9 screen the resolver looks for a variant beside the installed still, such as `1-cosmic@32x9.svg` beside `1-cosmic.webp`. The picker and current-background link keep the original selection. A still without a matching variant keeps its usual framing.
 
-The stills and variants ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). The provenance manifest records the source names and hashes at composition time, before some stills were optimized for the package and Nord's City View and Black Moon changed order. The installed variants use the current filenames.
+The installed [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds) package determines which variants are available. The provenance manifest records source names and hashes at composition time. When a still is renamed, update both the variant filename and any reference to the still inside the SVG.
+
 ## Original artwork
 
 The SVG references the packaged raster directly, centers its complete composition, and scales it proportionally to the canvas height. No canonical image is modified. Normal display resampling applies.
