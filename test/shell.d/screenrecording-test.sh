@@ -567,7 +567,8 @@ record_with_camera() {
   rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
   XDG_RUNTIME_DIR="$run" OMARCHY_SCREENRECORD_DIR="$run/recordings" OMARCHY_SCREENRECORD_USE_PORTAL=false \
     OMARCHY_TEST_GSR_ARGS="$run/recorder" OMARCHY_TEST_CAMERA_ARGS="$run/camera" OMARCHY_TEST_CAMERA="$camera" \
-    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --resolution=0x0 "$@" >/dev/null 2>&1 || true
+    "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen --resolution=0x0 "$@" >/dev/null 2>&1 ||
+    fail "the recording command exits cleanly with camera: $camera" "exit status $?"
   for pid_file in "$run/omarchy-screenrecord-pid" "$run/camera.pid"; do
     [[ ! -s $pid_file ]] || kill "$(<"$pid_file")" 2>/dev/null || true
   done
