@@ -140,7 +140,8 @@ ShellRoot {
     property bool stale: true
     onTriggered: {
       var field = test.passwordField(panel.testNetworkList.itemAtIndex(panel.selectedIndex))
-      if (!field || !field.visible || !field.activeFocus) return
+      // Other compositor tests can own focus. The delegate only needs to be editable.
+      if (!field || !field.visible || !field.enabled) return
       stop()
       field.insert(0, "hunter")
       if (stale) {
