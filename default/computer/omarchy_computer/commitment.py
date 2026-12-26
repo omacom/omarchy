@@ -92,7 +92,7 @@ UNSPACED = {
   SENDS: "\u9001\u4fe1|\u6295\u7a3f|\u516c\u958b\u3059\u308b|\u53d1\u9001|\u50b3\u9001|\u767c\u9001|\u53d1\u5e03|\u767c\u4f48|\u767c\u5e03|\ubcf4\ub0b4\uae30|\uc804\uc1a1|\uac8c\uc2dc|\u0e2a\u0e48\u0e07|\u0e42\u0e1e\u0e2a\u0e15\u0e4c",
   SPENDS: "\u8cfc\u5165|\u6ce8\u6587\u3092\u78ba\u5b9a|\u6ce8\u6587\u3059\u308b|\u652f\u6255\u3046|\u8d2d\u4e70|\u8cfc\u8cb7|\u652f\u4ed8|\u4ed8\u6b3e|\u63d0\u4ea4\u8ba2\u5355|\u4e0b\u5355|\u4e0b\u55ae|\uad6c\ub9e4|\uacb0\uc81c|\uc8fc\ubb38\ud558\uae30|\u0e0b\u0e37\u0e49\u0e2d|\u0e0a\u0e33\u0e23\u0e30\u0e40\u0e07\u0e34\u0e19",
 }
-DONE = re.compile("|".join(map(_words, ("\u6e08\u307f", "\u5df2"))))  # already deleted, not delete
+DONE = re.compile(r"(?:\u5df2|\u5df2\u7ecf|\u5df2\u7d93)$"), re.compile(r"^\s?\u6e08")  # already deleted, not delete: said before it in Chinese, after it in Japanese
 UNSPACED_INFORMATION = re.compile("|".join(map(_words, "\u5c65\u6b74|\u5386\u53f2|\u6b77\u53f2|\u8bb0\u5f55|\u8a18\u9304|\u8a2d\u5b9a|\u8bbe\u7f6e|\uae30\ub85d|\ub0b4\uc5ed|\uc124\uc815".split("|"))))
 
 
@@ -195,7 +195,7 @@ def _loss(words: str) -> str | None:
     if pattern.match(words) and not (loss != ERASES and INFORMATION.search(what)):
       return loss
   for pattern, loss in JOINED:
-    if pattern.search(words) and not DONE.search(words) and not (loss != ERASES and UNSPACED_INFORMATION.search(words)):
+    if any(not DONE[0].search(words[:m.start()]) and not DONE[1].search(words[m.end():]) for m in pattern.finditer(words)) and not (loss != ERASES and UNSPACED_INFORMATION.search(words)):
       return loss
   if NEGATED.search(words):
     return ERASES if UNSAVED.search(words) else None

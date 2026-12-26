@@ -67,10 +67,10 @@ for label in ("Purchase history", "Send a receipt", "Search", "Learn how to perm
 # The same labels in other languages, behind mnemonic marks or invisible characters, and after a yes.
 for label in ("_Delete", "D\u200belete", "Yes, delete", "Discard changes", "Don\u2019t save", "Konto l\u00f6schen", "Supprimer le compte",
               "\u0423\u0434\u0430\u043b\u0438\u0442\u044c", "\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664", "Jetzt kaufen", "Slet fil", "Nachricht senden",
-              "Nu verwijderen", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
+              "Nu verwijderen", "\u5220\u9664\u5df2\u9009", "\u6e05\u7a7a\u5df2\u5220\u9664\u90ae\u4ef6", "\u9001\u4fe1\u6e08\u307f\u3092\u524a\u9664", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
   assert consequence(label), label
 for label in ("Save", "Cancel", "Delete key", "Post office", "Abbrechen", "\u8cfc\u5165\u5c65\u6b74", "Payment settings", "Silver",
-              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u5df2\u5220\u9664"):
+              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u524a\u9664\u6e08\u307f", "\u5df2\u5220\u9664"):
   assert consequence(label) is None, label
 from omarchy_computer.commitment import SPENDS
 for label in ("Nu kopen", "Nu bestellen", "K\u00f8b nu", "Bestelling plaatsen"):
@@ -1055,7 +1055,7 @@ class Llama(http.server.BaseHTTPRequestHandler):
     elif self.path == "/completion":
       said = b'data: {"content":"done: ","stop":false}\n\ndata: {"content":"quick","stop":true,"stop_type":"eos"}\n\n'
     else:
-      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\ndata: [DONE]\n\n'
+      said = b'data: {"choices":[{"delta":{"content":"done: thought"}}]}\n\n' + (b"" if self.breaks else b"data: [DONE]\n\n")
     self.send_response(200 if said != b"no such thing" else 404)
     self.send_header("Content-Length", str(len(said)))
     self.end_headers()
