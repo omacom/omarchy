@@ -1,16 +1,23 @@
 #!/bin/bash
 
 # omarchy:summary=Record dictation using Voxtype
-# omarchy:args=<start|stop|toggle>
+# omarchy:args=<start|stop|toggle> [options]
+# omarchy:examples=omarchy dictation voxtype start --model large-v3-turbo | omarchy dictation voxtype start --clipboard
 
 case "${1:-}" in
-  start|toggle) voxtype record "$1" ;;
+  start|toggle)
+    action=$1
+    shift
+    voxtype record "$action" "$@"
+    ;;
   stop)
-    if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
+    shift
+    # With options, voxtype answers for itself: a --wait caller expects its reply.
+    if omarchy-cmd-missing voxtype || { (($# == 0)) && [[ $(voxtype status) == "stopped" ]]; }; then
       exit 0
     else
-      voxtype record stop
+      voxtype record stop "$@"
     fi
     ;;
-  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle>" >&2; exit 1 ;;
+  *) echo "Usage: omarchy dictation voxtype <start|stop|toggle> [options]" >&2; exit 1 ;;
 esac
