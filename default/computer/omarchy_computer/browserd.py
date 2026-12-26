@@ -30,7 +30,7 @@ from . import hypr, workspace
 from .errors import ComputerError
 
 # The browsers that can be driven, by the desktop entry that makes each the person's default.
-BROWSERS = {"google-chrome.desktop": "google-chrome-stable", "chromium.desktop": "chromium", "brave-browser.desktop": "brave",
+BROWSERS = {"chromium.desktop": "chromium", "google-chrome.desktop": "google-chrome-stable", "brave-browser.desktop": "brave",
             "brave-origin.desktop": "brave-origin", "microsoft-edge.desktop": "microsoft-edge-stable"}
 CLASS = "omarchy-browser"
 
