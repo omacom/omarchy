@@ -157,9 +157,11 @@ omarchy_tpm2_probe() {
 # Whether people have keys of their own on the device, which omarchy-user-helper
 # labels with their account. Then the password that unlocked it says who is at
 # the computer, and omarchy-login-select reads it once the system is up, and
-# deletes it. With one person it never leaves this script.
+# deletes it. With one person it never leaves this script. A factory reset
+# removes the keys and leaves their labels, with no key slot.
 several_people() {
-  cryptsetup luksDump --dump-json-metadata "$1" 2>/dev/null | grep -q '"type":[ ]*"omarchy-user"'
+  cryptsetup luksDump --dump-json-metadata "$1" 2>/dev/null | awk '{ gsub(/[ \t]/, ""); printf "%s", $0 }' |
+    grep -q '"type":"omarchy-user","keyslots":\["'
 }
 
 # Whether the file $1 holds a recovery key — either Omarchy's 24-character

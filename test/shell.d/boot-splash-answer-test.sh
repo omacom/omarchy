@@ -82,6 +82,8 @@ unlock_with() {
 people='{"tokens":{"0":{"type":"omarchy-user","keyslots":["0"],"uid":"1000"}}}'
 unlock_with right '{"tokens":{}}'
 [[ ! -e $test_tmp/unlock ]] || fail "one person's password is not kept"
+unlock_with right "${people/'"0"],'/'],'}"
+[[ ! -e $test_tmp/unlock ]] || fail "labels a factory reset left without keys are not people"
 unlock_with wrong "$people"
 [[ ! -e $test_tmp/unlock ]] || fail "a wrong password is not kept"
 unlock_with right "$people"
