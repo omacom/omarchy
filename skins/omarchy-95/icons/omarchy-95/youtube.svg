@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>YouTube</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 7h20v1h-20zM5 8h1v1h-1zM26 8h1v1h-1zM4 9h1v2h-1zM27 9h1v2h-1zM3 11h1v10h-1zM28 11h1v10h-1zM4 21h1v2h-1zM27 21h1v2h-1zM5 23h1v1h-1zM26 23h1v1h-1zM6 24h20v1h-20z"/>
+  <path fill="#ff0000" stroke="#ff0000" stroke-width=".06" d="M6 8h19v5h-19zM5 9h1v13h-1zM25 9h1v14h-1zM4 11h1v9h-1zM26 11h1v10h-1zM6 13h8v10h-8zM15 13h10v1h-10zM17 14h8v1h-8zM19 15h6v8h-6zM17 17h2v6h-2zM15 18h2v5h-2zM14 19h1v4h-1z"/>
+  <path fill="#800000" stroke="#800000" stroke-width=".06" d="M25 8h1v1h-1zM26 9h1v2h-1zM27 11h1v10h-1zM4 20h1v1h-1zM26 21h1v2h-1zM5 22h1v1h-1zM6 23h20v1h-20z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M28 10h1v1h-1zM29 12h1v10h-1zM28 21h1v3h-1zM27 23h1v2h-1zM26 24h1v2h-1zM7 25h19v1h-19z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M14 13h1v6h-1zM15 14h2v4h-2zM17 15h2v2h-2z"/>
+</svg>

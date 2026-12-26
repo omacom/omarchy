@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>LocalSend</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 5h11v2h-11zM18 5h11v1h-11zM2 6h1v20h-1zM14 6h1v7h-1zM17 6h1v7h-1zM29 6h1v1h-1zM1 7h1v18h-1zM3 7h1v20h-1zM12 7h2v1h-2zM30 7h1v18h-1zM13 8h1v5h-1zM15 12h2v1h-2zM13 20h1v7h-1zM15 20h2v1h-2zM14 21h1v5h-1zM17 21h1v5h-1zM4 23h9v1h-9zM4 24h3v3h-3zM10 24h3v3h-3zM7 25h3v2h-3zM29 25h1v1h-1zM18 26h11v1h-11z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M18 6h11v3h-11zM29 7h1v18h-1zM18 9h4v4h-4zM27 9h2v17h-2zM22 10h5v1h-5zM26 11h1v15h-1zM22 12h4v12h-4zM17 20h5v1h-5zM18 21h4v5h-4zM25 24h1v2h-1zM22 25h3v1h-3z"/>
+  <path fill="#0000ff" stroke="#0000ff" stroke-width=".06" d="M4 7h8v6h-8zM12 8h1v5h-1zM4 13h6v10h-6zM10 20h3v3h-3z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M15 7h1v5h-1zM31 8h1v18h-1zM22 11h4v1h-4zM15 21h2v1h-2zM15 22h1v5h-1zM22 24h3v1h-3zM30 25h1v2h-1zM14 26h1v2h-1zM29 26h1v2h-1zM4 27h10v1h-10zM19 27h10v1h-10z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M22 9h5v1h-5z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M10 13h12v7h-12zM14 20h1v1h-1z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M7 24h3v1h-3z"/>
+</svg>

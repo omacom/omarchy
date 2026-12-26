@@ -1,0 +1,148 @@
+# Four colors: blue, white, black and orange. Windows are blue with white frames.
+
+[bar]
+icon-file        = "omiga-workbench-icons.ttf"
+icon-size        = 14
+icon-font        = 16
+background       = "#ffffff"
+background-alpha = 1.0
+text             = "#0055aa"
+active           = "#ff8800"
+scale-with-font  = false
+size-horizontal  = 26
+size-vertical    = 30
+
+[hyprland]
+active-border            = "#ffffff"
+active-border-foreground = "#ffffff"
+
+[controls]
+normal-color        = "#ffffff"
+normal-fill-alpha   = 0
+normal-border       = "#ffffff"
+normal-border-width = 2
+normal-border-alpha = 1.0
+
+hover-cursor-color        = "#ffffff"
+hover-cursor-fill-alpha   = 0.12
+hover-cursor-border       = "#ffffff"
+hover-cursor-border-width = 2
+hover-cursor-border-alpha = 1.0
+
+focus-color        = "#ffffff"
+focus-fill-alpha   = 0.12
+focus-border       = "#ffffff"
+focus-border-width = 2
+focus-border-alpha = 1.0
+
+selected-color        = "#ff8800"
+selected-fill-alpha   = 0.0
+selected-border       = "#ff8800"
+selected-border-width = 2
+selected-border-alpha = 1.0
+pressed-border       = "#ff8800"
+pressed-fill-alpha   = 0.2
+field-border         = "#ffffff"
+field-background     = "#000022"
+selection-color      = "#ff8800"
+selection-fill-alpha = 0.35
+
+[spacing]
+scale           = 1.0
+scale-with-font = false
+
+[font]
+family    = "MicroKnight"
+file      = "MicroKnight.ttf"
+base-size = 16
+
+[popups]
+background       = "#0055aa"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+
+[tooltip]
+background       = "#ffffff"
+background-alpha = 1.0
+text             = "#0055aa"
+border           = "#0055aa"
+border-width     = 1
+border-alpha     = 1.0
+
+[notifications]
+background       = "#0055aa"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+countdown        = "#ff8800"
+
+[launcher]
+background       = "#0055aa"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#ff8800"
+selected-background-alpha = 1.0
+selected-text             = "#000022"
+selected-border           = "#ff8800"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[menu]
+background       = "#0055aa"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#ff8800"
+selected-background-alpha = 1.0
+selected-text             = "#000022"
+selected-border           = "#ff8800"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[polkit]
+background       = "#0055aa"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#ffffff"
+border-error     = "#ff8800"
+border-width     = 2
+border-alpha     = 1.0
+text-error       = "#ff8800"
+scrim            = "#000000"
+scrim-alpha      = 0.2
+accent           = "#ff8800"
+
+[lock]
+background       = "#000022"
+background-alpha = 1.0
+text             = "#ffffff"
+placeholder      = "#c4d8ee"
+text-error       = "#ff8800"
+border           = "#ffffff"
+border-active    = "#ffffff"
+border-error     = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+selection        = "#ff8800"
+selection-alpha  = 0.45
+
+[image-picker]
+text                    = "#ffffff"
+selected-border         = "#ff8800"
+selected-border-alpha   = 1.0
+unselected-border       = "#ffffff"
+unselected-border-alpha = 0.28

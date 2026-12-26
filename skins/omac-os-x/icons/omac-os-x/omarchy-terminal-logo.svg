@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Terminal</title>
+  <defs></defs>
+  <g transform="translate(8 6) scale(0.3902) translate(-85.52 -108.52)"><defs><linearGradient id="main" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#88cf7c"/><stop offset="1" stop-color="#55bb44"/></linearGradient></defs><path d="M140 176L234 252L140 328" fill="none" stroke="url(#main)" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/><rect x="300" y="186" width="40" height="132" rx="20" fill="#eebb22"/></g>
+</svg>

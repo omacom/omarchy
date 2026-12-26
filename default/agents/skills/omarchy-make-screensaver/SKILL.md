@@ -94,6 +94,7 @@ void main() {
 - `blending: false` on a shader that fills the screen saves mixing it with what is under it.
 - A mesh is `mesh: GridMesh { resolution: Qt.size(64, 48) }` with a `vertexShader: "name.vert.qsb"`, whose uniform block is the same as the fragment shader's.
 - A picture comes in as `property variant source: Image { source: "stars.png"; visible: false }` and `layout(binding = 1) uniform sampler2D source;`.
+- No bitwise integer math (`^`, `|`, `&`, `<<`, `>>`): NVIDIA refuses it in the older GLSL Qt picks there, and the shader draws nothing. `mod` and `fract` do the same work.
 - A shader that doesn't compile stops the screensaver from running, and `omarchy agent look screensaver` prints the compiler's error with its line.
 
 The GPU's work counts too, and it is what a battery feels, but the check can't see it. Keep a full-screen shader to a few dozen operations a pixel: sums of sines, a noise lookup or two, not a hundred-step raymarch. Then:

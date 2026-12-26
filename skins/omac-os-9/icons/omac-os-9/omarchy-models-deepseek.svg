@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>DeepSeek</title>
+  <path fill="#142851" stroke="#142851" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v7h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 11h6v1h-6zM16 11h3v1h-3zM20 11h3v1h-3zM24 11h4v17h-4zM4 12h5v2h-5zM17 12h2v1h-2zM18 13h1v1h-1zM23 13h1v15h-1zM4 14h4v14h-4zM9 14h2v3h-2zM21 14h2v14h-2zM11 15h2v4h-2zM17 15h1v2h-1zM13 16h1v3h-1zM10 17h1v1h-1zM14 17h1v2h-1zM20 17h1v11h-1zM8 18h1v10h-1zM15 18h1v2h-1zM9 19h1v9h-1zM12 19h1v1h-1zM16 19h1v1h-1zM19 19h1v1h-1zM10 20h1v8h-1zM11 21h1v7h-1zM16 21h4v7h-4zM12 22h4v6h-4z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#3366cc" stroke="#3366cc" stroke-width=".06" d="M10 11h6v3h-6zM19 11h1v8h-1zM23 11h1v2h-1zM9 12h1v2h-1zM16 12h1v7h-1zM20 12h3v2h-3zM17 13h1v2h-1zM8 14h1v4h-1zM11 14h5v1h-5zM18 14h1v7h-1zM20 14h1v3h-1zM13 15h3v1h-3zM14 16h2v1h-2zM9 17h1v2h-1zM15 17h1v1h-1zM17 17h1v4h-1zM10 18h1v2h-1zM11 19h1v2h-1zM13 19h2v3h-2zM12 20h1v2h-1zM15 20h2v1h-2zM19 20h1v1h-1zM15 21h1v1h-1z"/>
+</svg>

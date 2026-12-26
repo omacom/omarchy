@@ -110,6 +110,15 @@
       ]
     },
     {
+      "path": "docs/skins.md",
+      "description": "Skin folders, what they may hold, installing and updating them, and the login skin",
+      "scope": [
+        "skins/**",
+        "bin/omarchy-skin*",
+        "etc/sudoers.d/omarchy-skin-login"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [

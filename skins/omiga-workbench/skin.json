@@ -1,0 +1,97 @@
+{
+  "name": "Omiga Workbench",
+  "description": "Four colors, and you'll like them",
+  "greeting": {
+    "title": "Please insert disk 2 of 11",
+    "body": "Just kidding. It all fits in memory these days."
+  },
+  "theme": "omiga-workbench",
+  "icons": "omiga-workbench",
+  "cursors": "omiga-workbench",
+  "screensaver": "bouncing-ball",
+  "workspaces": "floating",
+  "bar": {
+    "position": "top",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "omarchy.screen-title"
+        }
+      ],
+      "centerBegin": [],
+      "center": [],
+      "centerEnd": [],
+      "right": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.menu"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "HH:mm",
+          "formatAlt": "d MMMM yyyy",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ]
+    }
+  },
+  "dock": {
+    "visibility": "off"
+  },
+  "desktop": {
+    "side": "right",
+    "icons": [
+      {
+        "id": "disk",
+        "label": "Disk 1 of 11"
+      },
+      "home",
+      {
+        "id": "documents",
+        "label": "Demos"
+      },
+      {
+        "id": "terminal",
+        "label": "CLI"
+      },
+      {
+        "id": "browser",
+        "label": "BBS"
+      },
+      {
+        "id": "trash",
+        "label": "Trashcan"
+      }
+    ]
+  }
+}

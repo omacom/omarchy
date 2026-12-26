@@ -1,7 +1,37 @@
 #!/bin/bash
 
 # omarchy:summary=Minimize a window to the dock
-# omarchy:args=[window-address]
+# omarchy:args=[window-address|--return-stranded]
+
+# Without a dock, or a list of windows on the bar, there is nowhere to bring a
+# window back from. A clone of one stands in for it. A bar down the side shows no
+# list, and neither does a hidden one, a bar of someone else's or the tray's drawer.
+can_return() {
+  local dock=true bar=true clones
+  [[ $(omarchy-dock visibility) != "off" ]] || dock=false
+  ! omarchy-toggle-enabled bar-off || bar=false
+  clones=$(find -L "$HOME/.config/omarchy/plugins" -mindepth 2 -maxdepth 2 -name manifest.json -exec jq -c '{(.id): .omarchy.clonedFrom}' {} \; 2>/dev/null)
+
+  jq -e --argjson dock "$dock" --argjson bar "$bar" --slurpfile clones <(echo "$clones") '
+    ($clones | add // {}) as $source | (.disabledPlugins // []) as $disabled
+    | ($dock and (($disabled | index("omarchy.dock") | not) or any(.plugins[]?; $source[.id? // ""] == "omarchy.dock")))
+      or ($bar and (.bar.id // "omarchy.bar" | $source[.] // . == "omarchy.bar")
+        and (.bar.position // "top" | . == "top" or . == "bottom")
+        and any(([.bar.layout // {} | del(.tray) | .. | strings] - $disabled)[] | $source[.] // .; . == "omarchy.window-list" or . == "omarchy.menu-bar"))' \
+    <(cat "$HOME/.config/omarchy/shell.json" 2>/dev/null || echo '{}') >/dev/null 2>&1
+}
+
+# For what takes the dock or the list away: windows with no way back go to the
+# workspaces they left.
+if [[ ${1:-} == "--return-stranded" ]]; then
+  can_return && exit
+  while read -r address workspace; do
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
+  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
+    | select(.workspace.name == "special:minimized")
+    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
+  exit 0
+fi
 
 # The active window when given no address. Minimized windows wait on a special
 # workspace, and the dock brings them back.
@@ -14,8 +44,7 @@ fi
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
-# Without a dock there is nowhere to bring a window back from.
-[[ $(omarchy-dock visibility) != "off" ]] || exit 0
+can_return || exit 0
 
 remember_minimized_from() {
   local address=$1 workspace=$2 clients tag

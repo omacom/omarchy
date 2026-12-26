@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Qwen</title>
+  <path fill="#361b3d" stroke="#361b3d" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h10v4h-10zM16 8h12v1h-12zM17 9h11v1h-11zM14 10h1v1h-1zM22 10h6v1h-6zM23 11h5v7h-5zM4 12h5v1h-5zM10 12h13v2h-13zM4 13h4v15h-4zM11 14h2v2h-2zM19 14h4v2h-4zM8 15h1v13h-1zM13 15h1v13h-1zM18 15h1v4h-1zM12 16h1v2h-1zM19 16h1v2h-1zM21 16h2v2h-2zM9 17h1v2h-1zM14 17h1v11h-1zM17 17h1v4h-1zM24 18h4v10h-4zM15 19h2v4h-2zM23 19h1v9h-1zM11 20h2v8h-2zM20 20h3v8h-3zM9 21h1v7h-1zM10 22h1v6h-1zM19 22h1v6h-1zM15 23h1v5h-1zM16 24h3v4h-3z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#884499" stroke="#884499" stroke-width=".06" d="M14 8h2v2h-2zM16 9h1v3h-1zM15 10h1v2h-1zM17 10h5v2h-5zM14 11h1v1h-1zM22 11h1v1h-1zM9 12h1v5h-1zM8 13h1v2h-1zM10 14h1v8h-1zM13 14h6v1h-6zM14 15h4v2h-4zM11 16h1v4h-1zM20 16h1v4h-1zM15 17h2v2h-2zM12 18h1v2h-1zM19 18h1v4h-1zM21 18h3v1h-3zM9 19h1v2h-1zM18 19h1v5h-1zM21 19h2v1h-2zM17 21h1v3h-1zM16 23h1v1h-1z"/>
+</svg>

@@ -9,12 +9,31 @@ background-alpha = 1.0
 text             = "{{ foreground }}"
 # Modules calling attention to themselves (recording, voxtype, alerts, updates)
 active           = "{{ red }}"
+# An edge around a solid bar, and a fill over its background. Both are off
+# unless set, and take what the notes under [controls] and [popups] describe.
+# border             = "bevel(#ffffff #808080)"
+# border-width       = "1 0 0"
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 # Cross-axis size at font base-size 12. size-horizontal is the height of
 # top/bottom bars; size-vertical is the width of left/right bars. With
 # scale-with-font enabled, these grow/shrink with [font] base-size.
 scale-with-font  = true
 size-horizontal  = 26
 size-vertical    = 28
+# Off unless set: a font drawing the bar's icons, from a skin's fonts/, and the
+# bar's color carried on around the desktop, that many pixels wide.
+# icon-file        = "icons.ttf"
+# frame            = 8
+
+# The glassy dock's shelf, all off unless set. apps-icon names an icon for the
+# apps button.
+# [dock]
+# icon-size          = 56
+# apps-icon          = "skin-apps"
+# background-alpha   = 0.75
+# background-texture = "stripes(#f7f7f7 #e6e6e6 2)"
+# border             = "#8a8a8a"
+# border-width       = 1
 
 [hyprland]
 # Shared Hyprland-derived border tokens. Surface sections reference these so
@@ -31,6 +50,8 @@ active-border-foreground = "{{ shell_gradient hyprland_active_border foreground 
 # N, "Y X", "T X B", or "T R B L". Per-side keys like
 # normal-border-width-left override the list. Each *-border accepts either a
 # solid color or a Hyprland-style gradient, e.g. "rgba(...) rgba(...) 45deg".
+# A border can also be a raised edge, "bevel(outer-light inner-light inner-dark
+# outer-dark)", or two colors for a single ring; reversed, it is sunken.
 normal-color        = "{{ foreground }}"
 normal-fill-alpha   = 0.04
 normal-border       = "{{ foreground }}"
@@ -63,6 +84,15 @@ selected-border-alpha = 1.0
 # Momentary fills.
 pressed-fill-alpha   = 0.22
 selection-fill-alpha = 0.35
+
+# Off unless set: a held button's own border, and a text field's border and
+# background when they differ from the other controls'. normal-texture,
+# hover-cursor-texture, focus-texture, selected-texture and pressed-texture
+# fill a button over its color, as background-texture does a card.
+# pressed-border   = "bevel(#808080 #ffffff)"
+# field-border     = "bevel(#808080 #ffffff)"
+# field-background = "#ffffff"
+# normal-texture   = "gradient(#ffffff #dddddd)"
 
 [spacing]
 # `scale` multiplies shared margins, gaps, padding, controls, and panel
@@ -99,6 +129,9 @@ scale-with-font = true
 # searchable-popup-min-height = 220
 
 [font]
+# family letters the shell: the bar, panels, menus and dialogs. Terminals keep
+# the font Omarchy is set to, which is also the shell's when this is unset.
+# family = "Liberation Sans"
 # base-size is the rem root for the type scale. Every Style.font.<token>
 # derives from it (e.g. body = base, subtitle ≈ base * 1.083,
 # heading ≈ base * 1.333). The shell only floors this at 1px; increase it
@@ -130,6 +163,9 @@ text             = "{{ foreground }}"
 border           = "hyprland.active-border"
 border-alpha     = 1.0
 # border-width     = 2
+# A fill over the background: "stripes(color color [px])" or "gradient(color
+# color ...)", in hex. [menu] and [notifications] take one too.
+# background-texture = "stripes(#ffffff #eeeeee 2)"
 
 [tooltip]
 # Hover tooltips across the bar, panels, and buttons. background-alpha of

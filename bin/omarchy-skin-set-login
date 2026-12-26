@@ -1,0 +1,32 @@
+#!/bin/bash -p
+
+# omarchy:summary=Pick the skin the login screen is drawn as, or none
+# omarchy:args=<skin|none>
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Root's half of `omarchy skin`. It writes one name, and only of a skin the
+# package ships: the login screen runs before anyone has signed in, so it never
+# loads QML a user could have written.
+# PATH is pinned, as a dev link puts the checkout's own bin/ ahead on sudo's, and
+# -p keeps a root caller's exported functions out.
+if [[ $- != *p* ]]; then
+  echo "Refusing an unsafe Bash startup." >&2
+  exit 126
+fi
+export PATH=/usr/bin
+SKIN=/var/lib/omarchy/login/skin
+
+if (( EUID != 0 )); then
+  echo "omarchy-skin-set-login has to run as root" >&2
+  exit 1
+elif [[ ${1:-} == "none" ]]; then
+  rm -f "$SKIN"
+elif [[ ${1:-} =~ ^[a-z0-9][a-z0-9-]*$ && -f /usr/share/omarchy/skins/$1/Login.qml ]]; then
+  install -d -m 0755 -o root -g root "${SKIN%/*}" && next=$(mktemp "$SKIN.XXXXXX") || exit 1
+  trap 'rm -f "$next"' EXIT
+  printf '%s\n' "$1" >"$next" && chmod 0644 "$next" && mv -fT "$next" "$SKIN" || exit 1
+else
+  echo "Usage: omarchy-skin-set-login <skin|none>" >&2
+  exit 1
+fi

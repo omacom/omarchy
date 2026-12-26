@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
+import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -28,6 +30,30 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+
+  // The skin in use, by its folder, draws the lock as it does the login screen.
+  // The field here stays, unseen, and takes the keys. One that won't load leaves
+  // the lock as it always was.
+  // Read once here and then set by the handlers below, as text() still holds
+  // what a file that went away said.
+  property string skinFolder: skinNamed(skinFile.text())
+  readonly property bool skinned: skin.status === Loader.Ready
+
+  function skinNamed(text) {
+    var folder = String(text || "").trim()
+    return folder.charAt(0) === "/" ? folder : ""
+  }
+
+  FileView {
+    id: skinFile
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/skin"
+    blockLoading: true
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.skinFolder = root.skinNamed(text())
+    onLoadFailed: root.skinFolder = ""
+    onFileChanged: reload()
+  }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: 381
@@ -170,6 +196,9 @@ Item {
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.centerIn: parent
+      opacity: root.skinned ? 0 : 1
+      // Behind the wallpaper too, or a click on the skin lands in it.
+      z: root.skinned ? -1 : 0
       color: Commons.Color.lock.background
       borderSpec: root.inputBorderSpec
       radius: Style.cornerRadius
@@ -271,6 +300,8 @@ Item {
       Text {
         id: fingerprintIcon
         objectName: "fingerprintIndicator"
+        // A skin hides the field, and the icon still has to be seen.
+        parent: root.skinned ? skinnedFingerprint : inputField
         textFormat: Text.PlainText
         anchors.right: parent.right
         anchors.rightMargin: inputField.borderRight + 18
@@ -336,8 +367,8 @@ Item {
     Text {
       objectName: "fingerprintUnavailableNotice"
       textFormat: Text.PlainText
-      anchors.top: inputField.bottom
-      anchors.topMargin: 18
+      z: 1
+      y: root.skinned ? skinnedFingerprint.y - height - 18 : inputField.y + inputField.height + 18
       anchors.horizontalCenter: inputField.horizontalCenter
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
@@ -346,6 +377,30 @@ Item {
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter
+    }
+
+    Loader {
+      id: skin
+      anchors.fill: parent
+      active: root.skinFolder !== "" && root.loadBackground
+      source: active ? Util.fileUrl(root.skinFolder + "/Login.qml") : ""
+
+      Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }
+      Binding { target: skin.item; when: root.skinned; property: "failed"; value: root.errorState }
+      Binding { target: skin.item; when: root.skinned; property: "checking"; value: root.checking }
+      Connections {
+        target: skin.item
+        function onSubmit() { passwordInput.accepted() }
+      }
+    }
+
+    Item {
+      id: skinnedFingerprint
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: 48
+      anchors.horizontalCenter: parent.horizontalCenter
+      width: fingerprintIcon.implicitWidth + fingerprintIcon.anchors.rightMargin * 2
+      height: fingerprintIcon.implicitHeight
     }
   }
 }

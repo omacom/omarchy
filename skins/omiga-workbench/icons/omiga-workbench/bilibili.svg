@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Bilibili</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M4 1h2v1h-2zM12 1h2v1h-2zM3 2h1v2h-1zM6 2h1v1h-1zM11 2h1v1h-1zM14 2h1v2h-1zM7 3h4v1h-4zM13 3h1v1h-1zM2 4h1v1h-1zM15 4h1v1h-1zM1 5h1v1h-1zM16 5h1v1h-1zM0 6h1v9h-1zM17 6h1v9h-1zM1 14h1v2h-1zM16 14h1v2h-1zM2 15h1v2h-1zM15 15h1v2h-1zM3 16h12v2h-12z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M4 2h2v4h-2zM12 2h2v1h-2zM6 3h1v3h-1zM11 3h2v3h-2zM3 4h1v2h-1zM7 4h4v2h-4zM13 4h2v2h-2zM2 5h1v10h-1zM15 5h1v10h-1zM1 6h1v8h-1zM16 6h1v8h-1zM5 9h2v1h-2zM11 9h2v1h-2zM6 10h1v1h-1zM11 10h1v1h-1zM3 14h12v2h-12z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M3 6h12v3h-12zM3 9h2v5h-2zM7 9h4v5h-4zM13 9h2v5h-2zM5 10h1v4h-1zM12 10h1v4h-1zM6 11h1v3h-1zM11 11h1v3h-1z"/>
+</svg>

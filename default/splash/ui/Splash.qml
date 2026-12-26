@@ -19,6 +19,9 @@ PanelWindow {
   readonly property var colors: shell.colors
   readonly property Password password: shell.password
   readonly property Layouts layouts: shell.layouts
+  // The skin the login screen is drawn as (greeter.qml), once its drawing
+  // has loaded. One that won't load leaves the screen as it always was.
+  readonly property bool skinned: skin.status === Loader.Ready
 
   anchors {
     top: true
@@ -68,6 +71,7 @@ PanelWindow {
 
   Logo {
     id: logo
+    visible: !window.skinned
     anchors.centerIn: parent
     // Narrower than the logo on a portrait screen at scale 2.
     width: Math.min(810, parent.width - 80)
@@ -82,6 +86,9 @@ PanelWindow {
       pointer.moved = false
       window.reveal(false)
     }
+    // Still there for the keys and the reveal, which ask whether it is.
+    opacity: window.skinned ? 0 : 1
+    enabled: !window.skinned
     width: 286
     height: 48
     x: (parent.width - width) / 2
@@ -163,6 +170,22 @@ PanelWindow {
     }
   }
 
+  Loader {
+    id: skin
+    anchors.fill: parent
+    active: (window.shell.skin ?? "") !== ""
+    source: active ? "file:///usr/share/omarchy/skins/" + window.shell.skin + "/Login.qml" : ""
+
+    Binding { target: skin.item; when: window.skinned; property: "length"; value: [...window.password.text].length }
+    Binding { target: skin.item; when: window.skinned; property: "shown"; value: window.password.revealed ? window.password.text : "" }
+    Binding { target: skin.item; when: window.skinned; property: "failed"; value: window.password.failed }
+    Binding { target: skin.item; when: window.skinned; property: "checking"; value: window.shell.phase === "progress" }
+    Connections {
+      target: skin.item
+      function onSubmit() { window.shell.submit() }
+    }
+  }
+
   // The layout the password is typed in, while there is another to switch to,
   // which a click, tap or Shift+Tab does.
   Item {
@@ -224,7 +247,7 @@ PanelWindow {
   }
 
   Rectangle {
-    visible: window.shell.phase === "progress"
+    visible: window.shell.phase === "progress" && !window.skinned
     width: 300
     height: 10
     x: (parent.width - width) / 2
@@ -286,7 +309,9 @@ PanelWindow {
         field.visible, window.layouts.count
       )
       if (action === "toggleReveal") {
-        window.reveal(!window.password.revealed)
+        // A skin has no eye to say the password is showing, so there it only
+        // shows for as long as Alt+F8 is held.
+        if (!window.skinned) window.reveal(!window.password.revealed)
       } else if (action === "nextLayout") {
         window.layouts.next()
         window.password.touchReveal()

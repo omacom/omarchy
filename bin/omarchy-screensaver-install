@@ -8,6 +8,9 @@
 # the root, as the omarchy-make-screensaver skill makes them. It's cloned into
 # ~/.config/omarchy/screensavers, named after the repository, picked and shown.
 
+source omarchy-skin-pieces
+refuse_in_skin
+
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n screensaver.repoPlaceholder)" --header="")
 else

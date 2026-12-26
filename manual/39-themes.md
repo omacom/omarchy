@@ -8,6 +8,26 @@ Themes have a set of background images that you can pick between using `Super + 
 
 You can find even more themes on [the extra themes page](https://omarchy.org/themes/) or even [make your own theme](43-making-your-own-theme.md).
 
+### Skins
+
+A skin goes further than a theme and turns your whole desktop into another computer: the windows, bar, icons, cursors, desktop, screensaver, lock screen and login screen. Pick one from the pictures under _Appearance > Skin > Choose_:
+
+- _Omarchy 95_ has a taskbar, a Start button and gray slabs on teal. No reboot required.
+- _Omiga Workbench_ has four colors, and you'll like them.
+- _Omac OS 9_ has platinum windows under a menu bar, and is only mildly explosive.
+- _Omac OS X_ has pinstripes, a dock, and buttons you may want to lick.
+- _Omadore 64_ has 38911 bytes free, and a border to match.
+
+They're homages rather than copies, so everything is drawn from scratch and a few things aren't quite as you remember them. Try typing your password wrong.
+
+Windows float while a skin is on, and have a titlebar you can drag. Your hotkeys keep working.
+
+A skin has its own themes, icons, cursors and screensavers, and while it's on those are the only ones you can pick from. Pick _Omarchy_, the first of the pictures, to bring back everything as you had it. Changes you make to the bar or dock while a skin is on aren't kept.
+
+_Appearance > Skin > Install_ adds a skin from a git repository (`omarchy skin install <url>`), and _Update_ and _Remove_ look after the ones you've installed. A skin runs code and draws your lock screen, where it can see the password you type, so only install one from someone you trust. Installing or updating one asks for your password. With an installed one the login screen is Omarchy's own.
+
+You can also run `omarchy skin list`, `omarchy skin set "Omarchy 95"` and `omarchy skin set Omarchy`.
+
 ### Mouse cursors
 
 Open _Appearance > Cursors > Choose_ to preview the sets in your current colors. **Kite**, the default, has a folded pointer and a spinning ring. **Arcade** pairs stepped edges and a pixel hourglass with the Arcade icons. Both follow your colors when you change themes. Pick **Adwaita** to return to the standard cursor.

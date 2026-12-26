@@ -1,0 +1,154 @@
+# Sixteen colors, and most of them blue. The bar is part of the border around the screen.
+
+[bar]
+icon-file        = "omadore-64-icons.ttf"
+icon-size        = 14
+icon-font        = 16
+background       = "#9a90ec"
+background-alpha = 1.0
+text             = "#2d2173"
+active           = "#ffffff"
+scale-with-font  = false
+size-horizontal  = 48
+size-vertical    = 48
+frame            = 48
+
+[hyprland]
+active-border            = "#9a90ec"
+active-border-foreground = "#ffffff"
+
+[controls]
+normal-color        = "#ffffff"
+normal-fill-alpha   = 0
+normal-border       = "#9a90ec"
+normal-border-width = 2
+normal-border-alpha = 1.0
+
+hover-cursor-color        = "#ffffff"
+hover-cursor-fill-alpha   = 0.12
+hover-cursor-border       = "#ffffff"
+hover-cursor-border-width = 2
+hover-cursor-border-alpha = 1.0
+
+focus-color        = "#ffffff"
+focus-fill-alpha   = 0.12
+focus-border       = "#ffffff"
+focus-border-width = 2
+focus-border-alpha = 1.0
+
+selected-color        = "#d5df7c"
+selected-fill-alpha   = 0.0
+selected-border       = "#d5df7c"
+selected-border-width = 2
+selected-border-alpha = 1.0
+pressed-border       = "#d5df7c"
+pressed-fill-alpha   = 0.2
+field-border         = "#ffffff"
+field-background     = "#000000"
+selection-color      = "#d5df7c"
+selection-fill-alpha = 0.35
+
+[spacing]
+scale           = 1.0
+scale-with-font = false
+
+[font]
+family     = "Omadore 80"
+file       = "omadore.ttc"
+base-size  = 16
+caption    = 16
+body-small = 16
+subtitle   = 16
+title      = 16
+heading    = 16
+
+[popups]
+background       = "#2d2173"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#9a90ec"
+border-width     = 2
+border-alpha     = 1.0
+
+[tooltip]
+background       = "#9a90ec"
+background-alpha = 1.0
+text             = "#2d2173"
+border           = "#2d2173"
+border-width     = 1
+border-alpha     = 1.0
+
+[notifications]
+background       = "#000000"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#d5df7c"
+border-width     = 2
+border-alpha     = 1.0
+countdown        = "#d5df7c"
+
+[launcher]
+background       = "#2d2173"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#9a90ec"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#d5df7c"
+selected-background-alpha = 1.0
+selected-text             = "#000000"
+selected-border           = "#d5df7c"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[menu]
+background       = "#2d2173"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#9a90ec"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#d5df7c"
+selected-background-alpha = 1.0
+selected-text             = "#000000"
+selected-border           = "#d5df7c"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[polkit]
+background       = "#2d2173"
+background-alpha = 1.0
+text             = "#ffffff"
+border           = "#9a90ec"
+border-error     = "#d5df7c"
+border-width     = 2
+border-alpha     = 1.0
+text-error       = "#d5df7c"
+scrim            = "#000000"
+scrim-alpha      = 0.2
+accent           = "#d5df7c"
+
+[lock]
+background       = "#000000"
+background-alpha = 1.0
+text             = "#ffffff"
+placeholder      = "#c9c3f5"
+text-error       = "#d5df7c"
+border           = "#9a90ec"
+border-active    = "#9a90ec"
+border-error     = "#ffffff"
+border-width     = 2
+border-alpha     = 1.0
+selection        = "#d5df7c"
+selection-alpha  = 0.45
+
+[image-picker]
+text                    = "#ffffff"
+selected-border         = "#d5df7c"
+selected-border-alpha   = 1.0
+unselected-border       = "#9a90ec"
+unselected-border-alpha = 0.28

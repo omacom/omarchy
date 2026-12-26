@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.menu-bar",
+  "name": "Menu bar",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Menus for the focused app, its windows and the system",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MenuBar.qml"
+  },
+  "barWidget": {
+    "displayName": "Menu bar",
+    "description": "Menus for the focused app, its windows and the system",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

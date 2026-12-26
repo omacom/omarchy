@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Microsoft Excel</title>
+  <path fill="#143d1b" stroke="#143d1b" stroke-width=".06" d="M10 5h18v1h-18zM9 6h1v4h-1zM28 6h1v20h-1zM5 9h4v1h-4zM4 10h1v1h-1zM3 11h1v10h-1zM4 21h1v1h-1zM5 22h5v1h-5zM9 23h1v3h-1zM10 26h18v1h-18z"/>
+  <path fill="#8ec698" stroke="#8ec698" stroke-width=".06" d="M10 6h17v1h-17zM10 7h1v3h-1zM5 10h5v1h-5zM4 11h1v9h-1zM10 22h1v3h-1z"/>
+  <path fill="#267233" stroke="#267233" stroke-width=".06" d="M27 6h1v20h-1zM4 20h1v1h-1zM5 21h5v1h-5zM10 25h17v1h-17z"/>
+  <path fill="#339944" stroke="#339944" stroke-width=".06" d="M11 7h1v6h-1zM18 7h2v18h-2zM26 7h1v18h-1zM10 10h1v4h-1zM12 10h6v2h-6zM20 10h6v2h-6zM5 11h5v1h-5zM5 12h2v9h-2zM9 12h1v2h-1zM13 12h3v10h-3zM7 13h1v6h-1zM12 14h1v4h-1zM8 15h1v2h-1zM16 15h2v2h-2zM20 15h6v2h-6zM11 16h1v1h-1zM9 18h2v3h-2zM7 20h2v1h-2zM11 20h2v2h-2zM16 20h2v2h-2zM20 20h6v2h-6zM10 21h1v1h-1zM11 22h1v3h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M12 7h6v3h-6zM20 7h6v3h-6zM7 12h2v1h-2zM12 12h1v2h-1zM16 12h2v3h-2zM20 12h6v3h-6zM8 13h1v2h-1zM11 13h1v3h-1zM9 14h2v4h-2zM8 17h1v3h-1zM11 17h1v3h-1zM16 17h2v3h-2zM20 17h6v3h-6zM12 18h1v2h-1zM7 19h1v1h-1zM12 22h6v3h-6zM20 22h6v3h-6z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M29 7h1v20h-1zM6 23h3v1h-3zM28 26h1v2h-1zM11 27h17v1h-17z"/>
+</svg>

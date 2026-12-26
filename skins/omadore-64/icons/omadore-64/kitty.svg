@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Kitty</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M1 1h16v1h-16zM0 2h1v14h-1zM17 2h1v14h-1zM2 3h14v1h-14zM2 4h3v3h-3zM7 4h4v1h-4zM13 4h3v3h-3zM8 5h2v1h-2zM2 7h2v8h-2zM7 7h1v1h-1zM10 7h1v1h-1zM14 7h2v8h-2zM4 8h1v7h-1zM13 8h1v7h-1zM5 9h1v6h-1zM12 9h1v6h-1zM8 10h2v1h-2zM6 13h6v2h-6zM1 16h16v1h-16z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M1 2h16v1h-16zM1 3h1v13h-1zM16 3h1v13h-1zM2 15h14v1h-14z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M5 4h2v5h-2zM11 4h2v5h-2zM7 5h1v2h-1zM10 5h1v2h-1zM8 6h2v4h-2zM4 7h1v1h-1zM13 7h1v1h-1zM7 8h1v5h-1zM10 8h1v5h-1zM6 9h1v4h-1zM11 9h1v4h-1zM8 11h2v2h-2z"/>
+</svg>

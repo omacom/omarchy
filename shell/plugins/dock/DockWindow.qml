@@ -78,7 +78,7 @@ PanelWindow {
   readonly property bool contentShown: shown && !tucked
 
   readonly property int gap: Style.spacing.xs
-  readonly property int iconSize: Math.round(36 * Style.fontScale)
+  readonly property int iconSize: Math.round((Number(Border.value("dock", "icon-size")) || 36) * Style.fontScale)
   // Each slot includes the gap at the screen edge. These offsets keep the
   // icons and shelf inset when the extra space comes before them.
   readonly property int iconInset: Style.spacing.md
@@ -409,8 +409,9 @@ PanelWindow {
   // of the screen edge, with more room past the ends than across: equal
   // room looks tighter at the ends, where the icons' own shapes fall away.
   // Along a side it is as wide as the slots: icons are as wide as they get
-  // more often than as tall, and a slim shelf pinches them.
-  Rectangle {
+  // more often than as tall, and a slim shelf pinches them. A theme's [dock]
+  // can draw it as a plate of its own.
+  BorderSurface {
     readonly property int inset: window.iconInset - Style.spacing.sm
     readonly property int past: Style.spacing.xxs
 
@@ -437,9 +438,11 @@ PanelWindow {
     }
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
-    opacity: body.opacity
-    color: Util.alpha(Commons.Color.background, 0.35)
-    radius: Math.round(window.slotSize * 0.2)
+    opacity: body.opacity * Border.alpha("dock", "background-alpha", 0.35)
+    color: Commons.Color.background
+    texture: Border.texture("dock")
+    borderSpec: Border.surfaceSpec("dock", "border", "transparent", 0)
+    radius: texture !== "" ? 0 : Math.round(window.slotSize * 0.2)
     x: window.vertical ? body.x + window.leftInset : body.x - past
     y: window.vertical ? body.y - past : body.y + window.topInset + inset
     width: window.vertical ? window.slotSize : body.width + past * 2
@@ -654,7 +657,8 @@ PanelWindow {
 
     // A grid of app squares reads as "all apps" in any icon theme. Drawn
     // rather than taken from a font, so its edges stay crisp on the
-    // transparent dock and it fills its slot like the app icons beside it.
+    // transparent dock and it fills its slot like the app icons beside it. A
+    // theme's [dock] apps-icon names an icon to stand there instead.
     Item {
       x: window.leftInset + window.iconInset
       y: window.topInset + window.iconInset
@@ -665,7 +669,15 @@ PanelWindow {
 
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
 
+      AppIcon {
+        id: appsIcon
+        readonly property string name: String(Border.value("dock", "apps-icon"))
+        anchors.fill: parent
+        source: name && window.dock && window.dock.appLibrary ? window.dock.appLibrary.iconSource(name) : ""
+      }
+
       Grid {
+        visible: appsIcon.name === ""
         // Snapped to device pixels, so a scaled display can use its half steps.
         readonly property real square: Math.round(window.iconSize * 0.185 * Screen.devicePixelRatio) / Screen.devicePixelRatio
         // A theme change fades it with the bar's palette.

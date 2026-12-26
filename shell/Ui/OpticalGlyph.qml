@@ -56,8 +56,9 @@ Item {
     scale: root.paintedScale
     // Scaled icons use distance fields: at bar sizes the curve renderer's
     // antialiasing overshoots where a corner meets a straight edge, so the
-    // flat top of a rounded square steps up at its ends.
-    renderType: root.paintedSize > 0 ? Text.QtRendering : Text.NativeRendering
+    // flat top of a rounded square steps up at its ends. One already the right
+    // size, as a skin draws them pixel for pixel, is left as it is.
+    renderType: root.paintedSize > 0 && Math.abs(root.paintedScale - 1) > 0.01 ? Text.QtRendering : Text.NativeRendering
   }
 
   Rectangle {

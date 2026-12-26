@@ -108,3 +108,17 @@ omarchy screensaver install <git-repo-url>
 omarchy screensaver remove <name>
 omarchy screensaver update
 ```
+
+## Skins
+
+A skin sets the theme, icons, cursors, screensaver, bar, dock, desktop icons, lock screen and login screen together, as a send-up of an old computer. It has themes, icons, cursors and screensavers of its own, and while it is on those are the only ones that can be listed or set: to use any other, leave it first. Leaving brings back what was there before, so changes made to the bar or dock during one are lost. An installed one runs code from its repository, so check with the user before passing `--yes`.
+
+```bash
+omarchy skin list
+omarchy skin current
+omarchy skin set "Omarchy 95"
+omarchy skin set Omarchy
+omarchy skin install <git-repo-url>
+omarchy skin update
+omarchy skin remove <name>
+```

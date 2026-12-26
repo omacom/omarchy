@@ -42,9 +42,20 @@ local function universal_clipboard_shortcut(default_mods, default_key, terminal_
   end
 end
 
+-- The menu bar's undo, cut and select all. A terminal has none of them, and
+-- would suspend the program in it for Ctrl+Z.
+o.send_app_shortcut = function(mods, key)
+  return function()
+    if not active_window_is_terminal() then
+      send_shortcut_once(mods, key)()
+    end
+  end
+end
 o.bind("SUPER + A", "Select all", send_shortcut_once("CTRL", "A"))
-o.bind("SUPER + C", "Universal copy", universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C"))
--- Scripts paste the same way with `hyprctl dispatch 'o.universal_paste'`.
+-- Scripts and the menu bar copy and paste the same way, with
+-- `hyprctl dispatch 'o.universal_copy'` and 'o.universal_paste'.
+o.universal_copy = universal_clipboard_shortcut("CTRL", "C", "CTRL SHIFT", "C")
+o.bind("SUPER + C", "Universal copy", o.universal_copy)
 o.universal_paste = universal_clipboard_shortcut("CTRL", "V", "CTRL SHIFT", "V")
 o.bind("SUPER + V", "Universal paste", o.universal_paste)
 o.bind("SUPER + X", "Universal cut", send_shortcut_once("CTRL", "X"))

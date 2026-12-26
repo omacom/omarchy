@@ -82,6 +82,21 @@
   "learn.community": {
     "label": "Community"
   },
+  "appearance.skin": {
+    "label": "Skin"
+  },
+  "appearance.skin.choose": {
+    "label": "Choose"
+  },
+  "appearance.skin.install": {
+    "label": "Install"
+  },
+  "appearance.skin.update": {
+    "label": "Update"
+  },
+  "appearance.skin.remove": {
+    "label": "Remove"
+  },
   "appearance.theme": {
     "label": "Theme"
   },

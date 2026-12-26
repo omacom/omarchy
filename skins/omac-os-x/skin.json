@@ -1,0 +1,81 @@
+{
+  "name": "Omac OS X",
+  "description": "Pinstripes, and buttons you may want to lick",
+  "greeting": {
+    "title": "Please don't lick the buttons",
+    "body": "We know. Everyone wants to."
+  },
+  "theme": "omac-os-x",
+  "icons": "omac-os-x",
+  "cursors": "omac-os-x",
+  "screensaver": "aqua-ribbons",
+  "workspaces": "floating",
+  "bar": {
+    "position": "top",
+    "background": "opaque",
+    "layout": {
+      "left": [
+        {
+          "id": "omarchy.menu-bar"
+        }
+      ],
+      "centerBegin": [],
+      "center": [],
+      "centerEnd": [],
+      "right": [
+        {
+          "id": "omarchy.indicators"
+        },
+        {
+          "id": "omarchy.tray"
+        },
+        {
+          "id": "omarchy.camera"
+        },
+        {
+          "id": "omarchy.keyboard-layout"
+        },
+        {
+          "id": "omarchy.system-update"
+        },
+        {
+          "id": "omarchy.agents"
+        },
+        {
+          "id": "omarchy.bluetooth"
+        },
+        {
+          "id": "omarchy.audio"
+        },
+        {
+          "id": "omarchy.network"
+        },
+        {
+          "id": "omarchy.power"
+        },
+        {
+          "id": "omarchy.clock",
+          "format": "ddd h:mm AP",
+          "formatAlt": "d MMMM yyyy",
+          "verticalFormat": "HH\n—\nmm"
+        }
+      ]
+    }
+  },
+  "dock": {
+    "position": "bottom",
+    "visibility": "always",
+    "background": "glassy"
+  },
+  "desktop": {
+    "side": "right",
+    "icons": [
+      {
+        "id": "disk",
+        "label": "Omacintosh HD"
+      },
+      "home",
+      "trash"
+    ]
+  }
+}

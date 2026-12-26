@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Grok Bot</title>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M12 4h8v1h-8zM10 5h2v1h-2zM20 5h2v1h-2zM8 6h2v1h-2zM22 6h2v1h-2zM7 7h1v1h-1zM24 7h1v1h-1zM6 8h1v2h-1zM25 8h1v2h-1zM17 9h1v3h-1zM22 9h1v1h-1zM5 10h1v2h-1zM18 10h1v3h-1zM23 10h1v2h-1zM26 10h1v2h-1zM4 12h1v8h-1zM19 12h1v1h-1zM27 12h1v8h-1zM5 20h1v2h-1zM26 20h1v2h-1zM6 22h1v2h-1zM25 22h1v2h-1zM7 24h1v1h-1zM24 24h1v1h-1zM8 25h2v1h-2zM22 25h2v1h-2zM10 26h2v1h-2zM20 26h2v1h-2zM12 27h8v1h-8z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M12 5h8v4h-8zM10 6h2v20h-2zM20 6h2v20h-2zM8 7h2v18h-2zM22 7h2v2h-2zM7 8h1v16h-1zM24 8h1v16h-1zM12 9h5v18h-5zM18 9h2v1h-2zM23 9h1v1h-1zM6 10h1v12h-1zM19 10h1v2h-1zM22 10h1v15h-1zM25 10h1v12h-1zM5 12h1v8h-1zM17 12h1v15h-1zM23 12h1v13h-1zM26 12h1v8h-1zM18 13h2v14h-2z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M26 9h1v1h-1zM27 11h1v1h-1zM28 13h1v8h-1zM27 20h1v3h-1zM26 22h1v3h-1zM25 24h1v2h-1zM24 25h1v2h-1zM9 26h1v1h-1zM22 26h2v1h-2zM11 27h1v1h-1zM20 27h3v1h-3zM13 28h8v1h-8z"/>
+</svg>

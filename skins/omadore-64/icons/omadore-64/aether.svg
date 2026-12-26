@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Aether</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M3 3h12v1h-12zM2 4h1v6h-1zM15 4h1v6h-1zM5 7h2v4h-2zM3 8h2v3h-2zM7 8h2v3h-2zM12 8h3v3h-3zM9 9h3v2h-3zM2 11h1v2h-1zM5 11h1v2h-1zM8 11h1v2h-1zM11 11h1v2h-1zM14 11h1v2h-1zM3 13h2v1h-2zM6 13h2v1h-2zM9 13h2v1h-2zM12 13h2v1h-2z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M3 4h12v1h-12zM3 5h8v2h-8zM13 5h2v3h-2zM3 7h2v1h-2zM7 7h6v1h-6zM9 8h3v1h-3zM6 11h2v2h-2zM9 11h2v2h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M11 5h2v2h-2zM3 11h2v2h-2z"/>
+  <path fill="#dd9083" stroke="#dd9083" stroke-width=".06" d="M12 11h2v2h-2z"/>
+</svg>

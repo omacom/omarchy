@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>NVIDIA</title>
+  <path fill="#224a1b" stroke="#224a1b" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v6h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 10h10v2h-10zM25 10h3v18h-3zM4 12h7v1h-7zM14 12h3v1h-3zM4 13h5v1h-5zM11 13h3v1h-3zM17 13h2v1h-2zM4 14h4v1h-4zM10 14h1v1h-1zM14 14h3v1h-3zM18 14h2v2h-2zM4 15h3v13h-3zM9 15h1v1h-1zM12 15h2v2h-2zM15 15h2v1h-2zM7 16h1v12h-1zM10 16h1v2h-1zM18 16h1v1h-1zM8 17h1v11h-1zM11 17h1v2h-1zM16 17h2v1h-2zM20 17h3v1h-3zM9 18h1v10h-1zM12 18h4v1h-4zM19 18h3v1h-3zM10 19h1v9h-1zM16 19h4v1h-4zM11 20h3v8h-3zM14 22h11v6h-11z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#55bb44" stroke="#55bb44" stroke-width=".06" d="M14 10h11v2h-11zM11 12h3v1h-3zM17 12h8v1h-8zM9 13h2v1h-2zM14 13h3v1h-3zM19 13h6v1h-6zM8 14h2v1h-2zM11 14h3v1h-3zM17 14h1v3h-1zM20 14h5v3h-5zM7 15h2v1h-2zM10 15h2v1h-2zM14 15h1v3h-1zM8 16h2v1h-2zM11 16h1v1h-1zM15 16h2v1h-2zM19 16h1v2h-1zM9 17h1v1h-1zM12 17h2v1h-2zM15 17h1v1h-1zM18 17h1v2h-1zM23 17h2v5h-2zM10 18h1v1h-1zM16 18h2v1h-2zM22 18h1v4h-1zM11 19h5v1h-5zM20 19h2v3h-2zM14 20h6v2h-6z"/>
+</svg>

@@ -3,11 +3,13 @@ import qs.Commons
 
 // Rectangle-compatible surface with Omarchy border specs. Uses native
 // Rectangle.border for cheap flat/uniform borders and BorderOverlay for
-// gradients or per-side widths.
+// gradients, bevels or per-side widths.
 Rectangle {
   id: root
 
   property var borderSpec: Border.none()
+  // A fill over `color`: Border.texture(section) or Border.controlTexture(state).
+  property string texture: ""
   property real padding: 0
   property real topPadding: padding
   property real rightPadding: padding
@@ -26,6 +28,20 @@ Rectangle {
 
   border.color: Border.canUseNative(borderSpec) ? Border.color(borderSpec) : "transparent"
   border.width: Border.canUseNative(borderSpec) ? Border.uniformWidth(borderSpec) : 0
+
+  // First, so everything the surface holds is drawn over it, and inside the
+  // border, which a Rectangle draws beneath its children.
+  Loader {
+    anchors.fill: parent
+    anchors.margins: root.border.width
+    active: root.texture !== ""
+
+    sourceComponent: SurfaceTexture {
+      anchors.fill: parent
+      radius: Math.max(0, root.radius - root.border.width)
+      texture: root.texture
+    }
+  }
 
   Loader {
     anchors.fill: parent

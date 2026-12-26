@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Command Code</title>
+  <path fill="#1b4458" stroke="#1b4458" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h6v1h-6zM22 8h6v1h-6zM4 9h5v1h-5zM23 9h5v1h-5zM4 10h4v18h-4zM24 10h4v18h-4zM12 11h2v1h-2zM18 11h2v1h-2zM11 12h1v2h-1zM14 12h1v8h-1zM17 12h1v8h-1zM20 12h1v2h-1zM19 13h1v2h-1zM12 14h2v1h-2zM15 14h2v1h-2zM18 14h1v1h-1zM12 17h2v1h-2zM15 17h2v1h-2zM18 17h2v1h-2zM11 18h1v2h-1zM20 18h1v2h-1zM13 19h1v2h-1zM19 19h1v2h-1zM12 20h1v1h-1zM18 20h1v1h-1zM8 22h1v6h-1zM23 22h1v6h-1zM9 23h1v5h-1zM22 23h1v5h-1zM10 24h12v4h-12z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#44aadd" stroke="#44aadd" stroke-width=".06" d="M10 8h12v3h-12zM9 9h1v14h-1zM22 9h1v14h-1zM8 10h1v12h-1zM23 10h1v12h-1zM10 11h2v1h-2zM14 11h4v1h-4zM20 11h2v1h-2zM10 12h1v12h-1zM12 12h2v2h-2zM15 12h2v2h-2zM18 12h2v1h-2zM21 12h1v12h-1zM18 13h1v1h-1zM11 14h1v4h-1zM20 14h1v4h-1zM12 15h2v2h-2zM15 15h2v2h-2zM18 15h2v2h-2zM12 18h2v1h-2zM15 18h2v6h-2zM18 18h2v1h-2zM12 19h1v1h-1zM18 19h1v1h-1zM11 20h1v4h-1zM14 20h1v4h-1zM17 20h1v4h-1zM20 20h1v4h-1zM12 21h2v3h-2zM18 21h2v3h-2z"/>
+</svg>

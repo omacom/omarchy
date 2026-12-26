@@ -115,8 +115,9 @@ def drawing(raw, colors):
               all(re.fullmatch(r"-?\d{1,2}(?:\.\d{1,2})?", v) for v in values), "Invalid coordinates")
     for key in ("stroke", "fill"):
       if key in attrs and attrs[key] != "none":
-        require(attrs[key] in paints, "Invalid paint")
-        attrs[key] = paints[attrs[key]]
+        # The theme's colors, or a color of the set's own.
+        require(attrs[key] in paints or re.fullmatch("#[0-9a-f]{6}", attrs[key]), "Invalid paint")
+        attrs[key] = paints.get(attrs[key], attrs[key])
     require("fill" in attrs and re.fullmatch(r"[1-6](\.5)?", attrs.get("stroke-width", "1")), "Invalid paint")
     require(re.fullmatch(r"rotate\([0-9]{1,3} 12 12\)", attrs.get("transform", "rotate(0 12 12)")), "Invalid rotation")
     require(attrs.get("shape-rendering", "crispEdges") == "crispEdges", "Invalid shape rendering")

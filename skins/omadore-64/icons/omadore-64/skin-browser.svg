@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Browser</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M6 0h6v1h-6zM4 1h2v1h-2zM12 1h2v1h-2zM3 2h1v1h-1zM14 2h2v1h-2zM2 3h1v2h-1zM16 3h1v2h-1zM1 5h1v2h-1zM17 5h1v6h-1zM0 7h1v4h-1zM1 11h1v2h-1zM16 11h1v2h-1zM2 13h1v2h-1zM15 13h1v2h-1zM3 15h2v1h-2zM13 15h2v1h-2zM5 16h8v1h-8z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 1h6v1h-6zM4 2h4v1h-4zM9 2h5v1h-5zM3 3h2v1h-2zM7 3h4v1h-4zM13 3h3v1h-3zM3 4h1v11h-1zM9 4h1v1h-1zM15 4h1v1h-1zM2 5h1v8h-1zM10 5h1v11h-1zM16 5h1v6h-1zM9 6h1v4h-1zM11 6h1v10h-1zM15 6h1v7h-1zM1 7h1v4h-1zM4 7h1v8h-1zM8 7h1v2h-1zM12 7h1v4h-1zM5 8h1v8h-1zM7 8h1v1h-1zM13 8h2v2h-2zM6 9h1v1h-1zM14 10h1v5h-1zM6 12h1v4h-1zM13 12h1v3h-1zM9 13h1v3h-1zM12 13h1v3h-1zM8 14h1v2h-1zM7 15h1v1h-1z"/>
+  <path fill="#d5df7c" stroke="#d5df7c" stroke-width=".06" d="M8 2h1v1h-1zM5 3h2v5h-2zM11 3h2v3h-2zM4 4h1v3h-1zM7 4h2v3h-2zM10 4h1v1h-1zM13 4h2v4h-2zM9 5h1v1h-1zM15 5h1v1h-1zM12 6h1v1h-1zM7 7h1v1h-1zM6 8h1v1h-1zM7 9h2v5h-2zM6 10h1v2h-1zM9 10h1v3h-1zM13 10h1v2h-1zM12 11h1v2h-1zM7 14h1v1h-1z"/>
+</svg>

@@ -29,6 +29,7 @@ local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
 local TITLEBAR_HEIGHT = 30
+local titlebar_height = TITLEBAR_HEIGHT
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
@@ -147,7 +148,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    local titlebar = hl.plugin and hl.plugin.hyprbars and titlebar_height or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -492,6 +493,28 @@ local function titlebars_installed()
   return true
 end
 
+-- A theme can draw the titlebars its own way with a titlebars.lua: the bar's
+-- height, images from its titlebar folder, any of the plugin's options, and
+-- which buttons there are. omarchy-theme-set drops Lua from a theme cloned from
+-- a repository, so this runs one Omarchy or the user wrote, or one from a skin,
+-- which is installed as code: with a warning and the password.
+local function theme_titlebars()
+  local theme = paths.home .. "/.local/state/omarchy/current/theme"
+  local file = io.open(theme .. "/titlebars.lua", "r")
+  if not file then
+    return {}
+  end
+  file:close()
+
+  local loaded, skin = pcall(dofile, theme .. "/titlebars.lua")
+  if not loaded or type(skin) ~= "table" then
+    return {}
+  end
+
+  skin.folder = theme .. "/titlebar/"
+  return skin
+end
+
 local function titlebars()
   if not titlebars_installed() then
     return
@@ -506,13 +529,18 @@ local function titlebars()
   local colors = theme_colors()
   local window = [[window = "address:%WINDOW%"]]
   local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
+  -- During an upgrade the loaded plugin can predate images, and then the
+  -- titlebars stay Omarchy's own.
+  local has_images = hl.get_config("plugin.hyprbars.bar_image") ~= nil
+  local skin = has_images and theme_titlebars() or {}
+  titlebar_height = skin.height or TITLEBAR_HEIGHT
 
   hl.config({
     plugin = {
       hyprbars = {
         enabled = true,
         workspace_tag = TITLEBAR_TAG,
-        bar_height = TITLEBAR_HEIGHT,
+        bar_height = titlebar_height,
         bar_color = colors.titlebar,
         col = { text = colors.foreground },
         bar_text_font = "monospace",
@@ -534,6 +562,43 @@ local function titlebars()
     },
   })
 
+  local function image(name)
+    return name and skin.folder .. name .. ".svg" or nil
+  end
+
+  local function hover_image(name)
+    local file = io.open(image(name .. "-hover"), "r")
+    if file then
+      file:close()
+      return image(name .. "-hover")
+    end
+  end
+
+  -- What only some themes set goes back first, or it stays from the last one.
+  if has_images then
+    hl.config({
+      plugin = {
+        hyprbars = {
+          bar_image = "",
+          bar_image_inactive = "",
+          bar_text_plate = "rgba(00000000)",
+          bar_text_plate_padding = 0,
+          col = { text_inactive = "rgba(00000000)" },
+        },
+      },
+    })
+  end
+
+  if next(skin) then
+    local options = skin.config or {}
+    options.bar_image = image(skin.bar_image) or ""
+    options.bar_image_inactive = image(skin.bar_image_inactive) or ""
+    -- A period titlebar has a title, and not the app's icon.
+    options.bar_app_icon = false
+    options.bar_title_enabled = true
+    hl.config({ plugin = { hyprbars = options } })
+  end
+
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
 
   -- A titlebar over an app's own frame would be a second header, and overlays
@@ -552,27 +617,44 @@ local function titlebars()
   -- button has no face of its own: one in the bar's color is a second layer of
   -- it, which shows as a box wherever the window isn't fully opaque.
   local buttons = {
-    { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    close = { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
-    { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
-    { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    tile = { icon = "◫", action = "omarchy-hyprland-window-tile %WINDOW%" },
+    maximize = { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    minimize = { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" },
+    front = { icon = "▲", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"top\", " .. window .. " })'" },
+    back = { icon = "▼", action = "hyprctl dispatch 'hl.dsp.window.alter_zorder({ mode = \"bottom\", " .. window .. " })'" },
   }
-  -- Minimized windows wait in the dock, which brings them back.
+
+  local shown = { { shape = "close" }, { shape = "tile" }, { shape = "maximize" } }
+  -- Minimized windows wait in the dock, which brings them back. A theme that
+  -- lists its own buttons has said whether it wants this one.
   local dock_off = io.open(paths.state_home .. "/omarchy/dock-off", "r")
   if dock_off then
     dock_off:close()
   else
-    table.insert(buttons, { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" })
+    table.insert(shown, { shape = "minimize" })
   end
-  for _, button in ipairs(buttons) do
-    hl.plugin.hyprbars.add_button({
-      bg_color = "rgba(00000000)",
-      fg_color = colors.foreground,
-      size = 20,
-      icon = button.icon,
-      shape = button.shape,
-      action = button.action,
-    })
+
+  for _, wanted in ipairs(skin.buttons or shown) do
+    local button = buttons[wanted.shape]
+    if button then
+      local options = {
+        bg_color = "rgba(00000000)",
+        fg_color = skin.button_color or colors.foreground,
+        size = wanted.size or 20,
+        icon = button.icon,
+        shape = wanted.shape,
+        action = button.action,
+        align = wanted.align,
+      }
+      if wanted.image then
+        options.image = image(wanted.image)
+        options.image_hover = image(wanted.image_hover) or hover_image(wanted.image)
+        options.image_inactive = image(wanted.image_inactive)
+      end
+      hl.plugin.hyprbars.add_button(options)
+    end
   end
 end
 
@@ -589,6 +671,9 @@ function M.apply()
     watch()
   end
 
+  -- First, as windows are arranged around the height the theme gives them.
+  titlebars()
+
   if watching then
     arrange(hl.get_windows())
   end
@@ -596,8 +681,6 @@ function M.apply()
   if anything_floats() then
     set_up_floating()
   end
-
-  titlebars()
 end
 
 -- What floating workspaces need on top of the rest of the config: shadows and

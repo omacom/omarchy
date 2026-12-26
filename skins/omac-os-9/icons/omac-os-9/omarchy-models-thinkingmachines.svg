@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Thinking Machines</title>
+  <path fill="#5f4a0d" stroke="#5f4a0d" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h10v1h-10zM18 8h10v1h-10zM4 9h9v4h-9zM19 9h9v3h-9zM20 12h8v1h-8zM4 13h5v1h-5zM13 13h1v1h-1zM23 13h5v1h-5zM4 14h4v14h-4zM14 14h4v4h-4zM24 14h4v14h-4zM8 18h1v10h-1zM23 18h1v10h-1zM9 19h3v9h-3zM20 19h3v9h-3zM12 20h1v8h-1zM19 20h1v8h-1zM13 23h1v5h-1zM18 23h1v5h-1zM14 24h4v4h-4z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M14 8h4v6h-4zM13 9h1v4h-1zM18 9h1v14h-1zM19 12h1v8h-1zM9 13h4v6h-4zM20 13h3v6h-3zM8 14h1v4h-1zM13 14h1v9h-1zM23 14h1v4h-1zM14 18h4v6h-4zM12 19h1v1h-1z"/>
+</svg>

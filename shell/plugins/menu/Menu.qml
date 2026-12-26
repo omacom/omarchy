@@ -25,6 +25,7 @@ Item {
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
     if (payload.fontFamily) root.fontFamily = payload.fontFamily
+    root.corner = Util.isPlainObject(payload.corner) ? payload.corner : null
     // A shell that started mid-update may never have read the shipped menu
     // whole; reading it again here keeps the menu from opening empty.
     if (root.defaultMenuItems.length === 0) defaultMenuFile.reload()
@@ -37,6 +38,10 @@ Item {
       root.openRoute(payload.initialMenu || payload.menu || "root")
     }
   }
+
+  // { bottom, inset }: out of the left corner of the screen, clear of the bar
+  // whose button opened it, instead of the middle.
+  property var corner: null
 
   function close() {
     root.cancel()
@@ -1499,7 +1504,10 @@ Item {
     property int cardTop: -1
     property int maxRowsHeight: -1
     readonly property int centeredTop: Math.max(Style.gapsOut, Math.round((height - root.cardHeight) / 2))
-    readonly property int effectiveCardTop: cardTop >= 0 ? cardTop : centeredTop
+    readonly property int cornerInset: root.corner ? Math.max(0, Number(root.corner.inset) || 0) : 0
+    readonly property int effectiveCardTop: root.corner
+      ? (root.corner.bottom ? Math.max(Style.gapsOut, height - root.cardHeight - cornerInset) : cornerInset)
+      : cardTop >= 0 ? cardTop : centeredTop
     function freezeCardTop() {
       if (root.mode === "keybindings" && !root.keybindingsLoaded) return
       if (shown && cardTop < 0) {
@@ -1523,12 +1531,13 @@ Item {
     BorderSurface {
       id: card
       width: root.cardWidth
-      height: Math.min(root.cardHeight, panel.height - Style.gapsOut - panel.effectiveCardTop)
+      height: Math.min(root.cardHeight, panel.height - (root.corner && root.corner.bottom ? panel.cornerInset : Style.gapsOut) - panel.effectiveCardTop)
       radius: root.cornerRadius
-      anchors.horizontalCenter: parent.horizontalCenter
+      x: root.corner ? 0 : Math.round((parent.width - width) / 2)
       y: panel.effectiveCardTop
       color: root.background
       borderSpec: root.borderSpec
+      texture: Border.texture("menu")
       padding: root.contentMargin
 
       MouseArea {

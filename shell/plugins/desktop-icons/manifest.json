@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy.desktop-icons",
+  "name": "Desktop icons",
+  "version": "1.0.0",
+  "author": "Omarchy",
+  "description": "Icons on the desktop, opened with a double-click",
+  "kinds": [
+    "service"
+  ],
+  "entryPoints": {
+    "service": "DesktopIcons.qml"
+  }
+}

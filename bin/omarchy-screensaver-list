@@ -5,9 +5,12 @@
 # Terminal Effects is the screensaver Omarchy starts with, and comes first. The
 # rest are folders holding a Screensaver.qml: the ones Omarchy ships and the
 # ones made or installed in ~/.config/omarchy/screensavers.
-echo terminal-effects
+# A skin's own are the only ones while it is on.
+source omarchy-skin-pieces
+pieces_from screensavers
+[[ $OMARCHY_PIECES != "$OMARCHY_PATH/default/screensavers" ]] || echo terminal-effects
 
-for scene in "$OMARCHY_PATH/default/screensavers"/*/Screensaver.qml ~/.config/omarchy/screensavers/*/Screensaver.qml; do
+for scene in "$OMARCHY_PIECES"/*/Screensaver.qml "$USER_PIECES"/*/Screensaver.qml; do
   [[ -f $scene ]] || continue
   name=${scene%/Screensaver.qml}
   name=${name##*/}

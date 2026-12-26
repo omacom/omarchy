@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>LibreOffice Impress</title>
+  <path fill="#581414" stroke="#581414" stroke-width=".06" d="M3 3h26v1h-26zM2 4h1v1h-1zM29 4h1v1h-1zM1 5h1v17h-1zM30 5h1v17h-1zM2 22h1v1h-1zM29 22h1v1h-1zM3 23h12v1h-12zM17 23h12v1h-12zM14 24h1v2h-1zM17 24h1v2h-1zM12 26h2v1h-2zM18 26h2v1h-2zM11 27h1v1h-1zM15 27h2v1h-2zM20 27h1v1h-1zM10 28h1v2h-1zM14 28h1v1h-1zM17 28h1v1h-1zM21 28h1v2h-1zM12 29h2v1h-2zM18 29h2v1h-2zM11 30h1v1h-1zM20 30h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M3 4h26v2h-26zM2 5h1v17h-1zM29 5h1v17h-1zM3 6h2v17h-2zM15 6h14v1h-14zM15 7h9v5h-9zM27 7h2v16h-2zM5 8h10v3h-10zM14 11h1v12h-1zM5 12h9v1h-9zM15 12h6v3h-6zM23 12h1v11h-1zM12 13h2v3h-2zM5 14h7v2h-7zM15 15h2v8h-2zM19 15h2v1h-2zM20 16h1v7h-1zM5 17h9v2h-9zM10 19h4v4h-4zM5 20h5v3h-5zM19 20h1v3h-1zM17 21h2v2h-2zM21 21h2v2h-2zM24 21h3v2h-3z"/>
+  <path fill="#dd3333" stroke="#dd3333" stroke-width=".06" d="M5 6h10v2h-10zM21 12h2v9h-2z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M31 6h1v17h-1zM30 22h1v2h-1zM29 23h1v2h-1zM4 24h10v1h-10zM18 24h11v1h-11zM18 25h1v1h-1zM15 28h2v1h-2zM14 29h2v1h-2zM22 29h1v2h-1zM12 30h3v1h-3zM19 30h1v1h-1zM21 30h1v2h-1zM12 31h1v1h-1z"/>
+  <path fill="#eebb22" stroke="#eebb22" stroke-width=".06" d="M24 7h3v14h-3z"/>
+  <path fill="#010101" stroke="#010101" stroke-width=".06" d="M5 11h9v1h-9zM17 15h2v6h-2zM19 16h1v4h-1zM15 23h2v4h-2zM14 26h1v2h-1zM17 26h1v2h-1zM12 27h2v2h-2zM18 27h2v2h-2zM11 28h1v2h-1zM20 28h1v2h-1z"/>
+  <path fill="#747474" stroke="#747474" stroke-width=".06" d="M5 13h7v1h-7zM5 16h9v1h-9zM5 19h5v1h-5z"/>
+</svg>

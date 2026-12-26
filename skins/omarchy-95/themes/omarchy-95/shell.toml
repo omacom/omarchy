@@ -1,0 +1,149 @@
+# Everything is a gray slab with a lit top left edge, and pushes in when held.
+
+[bar]
+icon-file        = "omarchy-95-icons.ttf"
+icon-size        = 14
+icon-font        = 16
+background       = "#c0c0c0"
+background-alpha = 1.0
+border           = "bevel(#ffffff #c0c0c0)"
+border-width     = "1 0 0 0"
+text             = "#000000"
+active           = "#c00000"
+scale-with-font  = true
+size-horizontal  = 30
+size-vertical    = 34
+
+[hyprland]
+active-border            = "bevel(#dfdfdf #ffffff #808080 #000000)"
+active-border-foreground = "bevel(#dfdfdf #ffffff #808080 #000000)"
+
+[controls]
+normal-color        = "#000000"
+normal-fill-alpha   = 0
+normal-border       = "bevel(#ffffff #dfdfdf #808080 #000000)"
+normal-border-width = 2
+normal-border-alpha = 1.0
+
+hover-cursor-color        = "#000000"
+hover-cursor-fill-alpha   = 0.12
+hover-cursor-border       = "bevel(#ffffff #dfdfdf #808080 #000000)"
+hover-cursor-border-width = 2
+hover-cursor-border-alpha = 1.0
+
+focus-color        = "#000000"
+focus-fill-alpha   = 0.12
+focus-border       = "bevel(#ffffff #dfdfdf #808080 #000000)"
+focus-border-width = 2
+focus-border-alpha = 1.0
+
+selected-color        = "#000080"
+selected-fill-alpha   = 0
+selected-border       = "bevel(#000000 #808080 #dfdfdf #ffffff)"
+selected-border-width = 2
+selected-border-alpha = 1.0
+pressed-border       = "bevel(#000000 #808080 #dfdfdf #ffffff)"
+pressed-fill-alpha   = 0
+field-border         = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+field-background     = "#ffffff"
+selection-color      = "#000080"
+selection-fill-alpha = 0.35
+
+[spacing]
+scale           = 1.0
+scale-with-font = true
+
+[font]
+family    = "Liberation Sans"
+base-size = 12
+
+[popups]
+background       = "#c0c0c0"
+background-alpha = 1.0
+text             = "#000000"
+border           = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border-width     = 2
+border-alpha     = 1.0
+
+[tooltip]
+background       = "#ffffe1"
+background-alpha = 1.0
+text             = "#000000"
+border           = "#000000"
+border-width     = 1
+border-alpha     = 1.0
+
+[notifications]
+background       = "#c0c0c0"
+background-alpha = 1.0
+text             = "#000000"
+border           = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border-width     = 2
+border-alpha     = 1.0
+countdown        = "#000080"
+
+[launcher]
+background       = "#c0c0c0"
+background-alpha = 1.0
+text             = "#000000"
+border           = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#000080"
+selected-background-alpha = 1.0
+selected-text             = "#ffffff"
+selected-border           = "#000080"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[menu]
+background       = "#c0c0c0"
+background-alpha = 1.0
+text             = "#000000"
+border           = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border-width     = 2
+border-alpha     = 1.0
+scrim                     = "#000000"
+scrim-alpha               = 0
+selected-background       = "#000080"
+selected-background-alpha = 1.0
+selected-text             = "#ffffff"
+selected-border           = "#000080"
+selected-border-width     = 0
+selected-border-alpha     = 1.0
+
+[polkit]
+background       = "#c0c0c0"
+background-alpha = 1.0
+text             = "#000000"
+border           = "bevel(#dfdfdf #ffffff #808080 #000000)"
+border-error     = "#c00000"
+border-width     = 2
+border-alpha     = 1.0
+text-error       = "#c00000"
+scrim            = "#000000"
+scrim-alpha      = 0.2
+accent           = "#000080"
+
+[lock]
+background       = "#ffffff"
+background-alpha = 1.0
+text             = "#000000"
+placeholder      = "#606060"
+text-error       = "#c00000"
+border           = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border-active    = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border-error     = "bevel(#808080 #000000 #dfdfdf #ffffff)"
+border-width     = 2
+border-alpha     = 1.0
+selection        = "#000080"
+selection-alpha  = 0.45
+
+[image-picker]
+text                    = "#000000"
+selected-border         = "#000080"
+selected-border-alpha   = 1.0
+unselected-border       = "#000000"
+unselected-border-alpha = 0.28

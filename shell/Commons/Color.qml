@@ -55,6 +55,8 @@ QtObject {
   }
 
   function firstColorToken(value) {
+    var bevel = Geometry.bevelColors(value)
+    if (bevel.length > 0) return bevel[bevel.length - 1]
     var parts = String(value || "").replace(/^\s+|\s+$/g, "").split(/\s+/)
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i].match(/^-?\d+(?:\.\d+)?deg$/)) return parts[i]

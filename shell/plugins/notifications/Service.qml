@@ -64,13 +64,18 @@ Item {
   // ------------------------------------------------------------- the bar
   //
   // The deck hangs from the top-right corner, so it clears the bar only when
-  // the bar is on the top or right edge and visible.
+  // the bar is on the top or right edge and visible. It stands beside desktop
+  // icons on the right, so they can still be clicked.
   readonly property var barRef: shell && shell.bar ? shell.bar : null
   readonly property string barPosition: barRef ? String(barRef.position || "top") : "top"
   readonly property bool barVertical: barPosition === "left" || barPosition === "right"
   readonly property int defaultBarSize: barVertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal
   function marginsFor(screenName) {
-    return Delivery.deckMargins(barPosition, Delivery.barThickness(barRef, screenName, defaultBarSize), Style.gapsOut)
+    return Delivery.deckMargins(barPosition, Delivery.barThickness(barRef, screenName, defaultBarSize), Style.gapsOut + Style.bar.frame, iconsOnRight ? Style.desktopIconWidth : 0)
+  }
+  readonly property bool iconsOnRight: {
+    var desktop = shell && shell.shellConfig ? shell.shellConfig.desktop : null
+    return !!desktop && desktop.side === "right" && !desktop.list && Array.isArray(desktop.icons) && desktop.icons.length > 0
   }
   readonly property int notificationWidth: Style.space(380)
   readonly property int maxNotificationWidth: Style.space(560)

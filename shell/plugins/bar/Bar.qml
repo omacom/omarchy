@@ -1481,6 +1481,9 @@ Item {
     writeLayout(expected, function(config) {
       BarModel.removeEntry(config, { region: removal.region, index: index, id: removal.id }, function(entry) { return Util.normalizeLayoutEntry(entry) })
     })
+    // Once that is saved, minimized windows it was the only way back to return.
+    if (removal.id === "omarchy.window-list" || removal.id === "omarchy.menu-bar")
+      Util.execDetached("sleep 0.5; omarchy-hyprland-window-minimize --return-stranded")
   }
 
   // Bursts out of the ghost where it was let go, so it runs before
@@ -2237,9 +2240,15 @@ Item {
       width: root.vertical ? barWindow.thickness : parent.width
       height: root.vertical ? parent.height : barWindow.thickness
 
-      Rectangle {
+      // A theme's edge and texture belong to a solid bar: over a clear one they
+      // would be lines across the wallpaper.
+      BorderSurface {
+        readonly property bool solid: !root.transparent && !root.glassy
+
         anchors.fill: parent
         color: root.transparent ? "transparent" : (root.glassy ? root.glassBackground : root.background)
+        borderSpec: solid ? Border.surfaceSpec("bar", "border", root.background, 0) : Border.none()
+        texture: solid ? Border.texture("bar") : ""
       }
 
       // Fills a clear or glassy bar with the theme background while the Quake
@@ -3492,7 +3501,8 @@ Item {
         readonly property int inset: Style.space(2)
 
         visible: opacity > 0
-        opacity: slot.panelOpen && !slot.dragSource ? 0.9 : 0
+        // A module that lights up what its panel hangs from needs no mark.
+        opacity: slot.panelOpen && !slot.dragSource && !(slot.activeItem && slot.activeItem.marksOwnPanel === true) ? 0.9 : 0
         color: Commons.Color.accent
         radius: Math.min(width, height) / 2
         width: root.vertical ? Style.space(2) : slot.panelIndicatorExtent

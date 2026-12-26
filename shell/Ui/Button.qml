@@ -114,7 +114,9 @@ BorderSurface {
   // grid of equal pills): it first spends half the padding, then shrinks to
   // fit, and elides only when even the smallest size does not.
   readonly property real _labelRoom: width - horizontalPadding - _reservedBorderLeft - _reservedBorderRight - _iconRoom
-  readonly property var _borderSpec: _showFocusRing ? _focusBorderSpec
+  readonly property string _state: mouseArea.pressed ? "pressed" : _showFocusRing ? "focus" : hot ? "hover-cursor" : selected || active ? "selected" : "normal"
+  readonly property var _borderSpec: mouseArea.pressed ? Border.controlSpecOr("pressed", _showFocusRing ? "focus" : "hover-cursor", root.foreground, root.accent)
+    : _showFocusRing ? _focusBorderSpec
     : hot                      ? _hoverBorderSpec
     : selected                 ? (Border.controlHasWidth("selected") ? _selectedBorderSpec : (bordered ? _normalBorderSpec : Border.none()))
     : bordered                 ? _normalBorderSpec
@@ -135,6 +137,7 @@ BorderSurface {
   // normal border when selected unless selected-border-width opts in to a
   // dedicated selected border.
   borderSpec: _borderSpec
+  texture: bordered || _state !== "normal" ? Border.controlTexture(_state) : ""
 
   Behavior on color { ColorAnimation { duration: Style.duration(120) } }
 

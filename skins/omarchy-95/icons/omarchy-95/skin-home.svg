@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Home</title>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M15 2h2v1h-2zM14 3h1v1h-1zM13 4h1v1h-1zM21 4h4v1h-4zM12 5h1v1h-1zM20 5h1v1h-1zM11 6h1v1h-1zM26 6h1v5h-1zM10 7h1v1h-1zM9 8h1v1h-1zM8 9h1v1h-1zM7 10h1v1h-1zM6 11h1v1h-1zM5 12h1v1h-1zM4 13h1v1h-1zM3 14h1v1h-1zM2 15h1v1h-1zM30 16h2v1h-2zM4 17h2v1h-2zM27 17h4v1h-4zM5 18h1v10h-1zM27 18h1v10h-1zM4 27h1v1h-1zM3 28h1v1h-1zM28 29h2v1h-2zM5 30h24v1h-24z"/>
+  <path fill="#ff0000" stroke="#ff0000" stroke-width=".06" d="M15 3h1v12h-1zM14 4h1v11h-1zM16 4h1v11h-1zM13 5h1v10h-1zM17 5h1v10h-1zM21 5h4v3h-4zM12 6h1v9h-1zM18 6h1v9h-1zM11 7h1v8h-1zM19 7h1v8h-1zM10 8h1v7h-1zM20 8h1v7h-1zM22 8h3v1h-3zM9 9h1v6h-1zM21 9h1v6h-1zM24 9h1v1h-1zM8 10h1v5h-1zM22 10h2v5h-2zM7 11h1v4h-1zM24 11h1v4h-1zM6 12h1v3h-1zM25 12h1v3h-1zM5 13h1v2h-1zM26 13h1v2h-1zM4 14h1v1h-1zM27 14h1v1h-1z"/>
+  <path fill="#800000" stroke="#800000" stroke-width=".06" d="M16 3h1v1h-1zM17 4h1v1h-1zM18 5h1v1h-1zM19 6h1v1h-1zM20 7h1v1h-1zM21 8h1v1h-1zM22 9h2v1h-2zM24 10h1v1h-1zM25 11h1v1h-1zM26 12h1v1h-1zM27 13h1v1h-1zM28 14h1v1h-1zM29 15h1v1h-1z"/>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M17 3h1v1h-1zM18 4h1v1h-1zM19 5h1v1h-1zM25 5h1v6h-1zM20 6h1v1h-1zM26 11h1v1h-1zM27 12h1v1h-1zM28 13h1v1h-1zM29 14h1v1h-1zM3 15h26v1h-26zM30 15h1v1h-1zM3 16h3v1h-3zM26 16h4v1h-4zM26 17h1v11h-1zM17 18h6v1h-6zM8 19h6v1h-6zM17 19h1v9h-1zM22 19h1v9h-1zM8 20h1v4h-1zM13 20h1v4h-1zM9 23h4v1h-4zM28 28h1v1h-1zM4 29h24v1h-24z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M6 16h16v2h-16zM6 18h11v1h-11zM6 19h2v9h-2zM14 19h3v9h-3zM8 24h6v4h-6z"/>
+  <path fill="#c0c0c0" stroke="#c0c0c0" stroke-width=".06" d="M22 16h4v2h-4zM23 18h3v10h-3z"/>
+  <path fill="#808000" stroke="#808000" stroke-width=".06" d="M18 19h4v5h-4zM18 24h3v4h-3zM21 25h1v3h-1z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M9 20h4v3h-4z"/>
+  <path fill="#ffff00" stroke="#ffff00" stroke-width=".06" d="M21 24h1v1h-1z"/>
+  <path fill="#008000" stroke="#008000" stroke-width=".06" d="M4 28h24v1h-24z"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Google Messages</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M4 1h10v2h-10zM3 2h1v2h-1zM14 2h1v2h-1zM2 3h1v2h-1zM15 3h1v2h-1zM1 4h1v7h-1zM16 4h1v7h-1zM0 5h1v5h-1zM17 5h1v5h-1zM2 10h1v5h-1zM15 10h1v2h-1zM3 11h1v5h-1zM14 11h1v2h-1zM8 12h6v2h-6zM7 13h1v2h-1zM6 14h1v2h-1zM4 15h2v2h-2z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M4 3h10v3h-10zM3 4h1v7h-1zM14 4h1v7h-1zM2 5h1v5h-1zM15 5h1v5h-1zM4 9h10v3h-10zM4 12h4v1h-4zM4 13h3v1h-3zM4 14h2v1h-2z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M4 6h10v3h-10z"/>
+</svg>

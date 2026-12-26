@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>Minecraft</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M7 1h4v1h-4zM5 2h2v1h-2zM11 2h2v1h-2zM3 3h2v1h-2zM13 3h2v1h-2zM2 4h1v1h-1zM15 4h1v1h-1zM1 5h1v7h-1zM16 5h1v7h-1zM6 6h1v1h-1zM12 6h1v1h-1zM13 7h2v7h-2zM12 8h1v7h-1zM15 8h1v5h-1zM10 9h2v6h-2zM9 10h1v6h-1zM2 12h1v1h-1zM3 13h2v1h-2zM5 14h2v1h-2zM7 15h2v1h-2zM10 15h1v1h-1z"/>
+  <path fill="#ffffff" stroke="#ffffff" stroke-width=".06" d="M7 2h4v5h-4zM5 3h2v3h-2zM11 3h2v3h-2zM3 4h2v3h-2zM13 4h2v3h-2zM2 5h1v3h-1zM15 5h1v3h-1zM5 6h1v2h-1zM11 6h1v3h-1zM6 7h2v2h-2zM10 7h1v2h-1zM12 7h1v1h-1zM8 9h2v1h-2z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M3 7h2v6h-2zM8 7h2v2h-2zM2 8h1v4h-1zM5 8h1v6h-1zM6 9h2v5h-2zM8 10h1v5h-1zM7 14h1v1h-1z"/>
+</svg>

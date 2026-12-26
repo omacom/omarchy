@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 18 18" shape-rendering="crispEdges">
+  <title>GitHub Copilot</title>
+  <path fill="#000022" stroke="#000022" stroke-width=".06" d="M5 2h8v1h-8zM4 3h1v1h-1zM13 3h1v1h-1zM3 4h1v5h-1zM14 4h1v5h-1zM6 5h1v1h-1zM11 5h1v1h-1zM5 6h1v1h-1zM7 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM6 7h1v1h-1zM11 7h1v1h-1zM2 9h1v5h-1zM15 9h1v5h-1zM7 11h1v1h-1zM10 11h1v1h-1zM3 14h1v1h-1zM14 14h1v1h-1zM4 15h10v1h-10z"/>
+  <path fill="#ff8800" stroke="#ff8800" stroke-width=".06" d="M5 3h8v2h-8zM4 4h1v11h-1zM13 4h1v11h-1zM5 5h1v1h-1zM7 5h4v1h-4zM12 5h1v1h-1zM8 6h2v9h-2zM5 7h1v8h-1zM7 7h1v4h-1zM10 7h1v4h-1zM12 7h1v8h-1zM6 8h1v7h-1zM11 8h1v7h-1zM3 9h1v5h-1zM14 9h1v5h-1zM7 12h1v3h-1zM10 12h1v3h-1z"/>
+</svg>

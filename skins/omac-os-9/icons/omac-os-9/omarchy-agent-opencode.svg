@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>OpenCode</title>
+  <path fill="#4a4a51" stroke="#4a4a51" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h6v20h-6zM22 8h6v20h-6zM13 11h6v10h-6zM10 24h12v4h-12z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#bbbbcc" stroke="#bbbbcc" stroke-width=".06" d="M10 8h12v3h-12zM10 11h3v13h-3zM19 11h3v13h-3zM13 21h6v3h-6z"/>
+</svg>

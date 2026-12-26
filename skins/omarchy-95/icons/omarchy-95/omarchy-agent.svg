@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Agent</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v5h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 8h11v4h-11zM17 8h11v4h-11zM4 12h9v1h-9zM19 12h9v1h-9zM4 13h7v1h-7zM21 13h7v1h-7zM4 14h6v1h-6zM22 14h6v1h-6zM4 15h5v3h-5zM23 15h5v3h-5zM12 17h1v2h-1zM19 17h1v2h-1zM4 18h3v11h-3zM11 18h1v2h-1zM13 18h1v2h-1zM18 18h1v2h-1zM20 18h1v2h-1zM25 18h3v11h-3zM7 21h2v8h-2zM23 21h2v8h-2zM9 23h1v6h-1zM22 23h1v6h-1zM10 24h12v5h-12z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M15 8h2v16h-2zM13 12h2v6h-2zM17 12h2v6h-2zM11 13h2v4h-2zM19 13h2v4h-2zM10 14h1v10h-1zM21 14h1v10h-1zM9 15h1v8h-1zM22 15h1v8h-1zM11 17h1v1h-1zM20 17h1v1h-1zM7 18h2v3h-2zM14 18h1v6h-1zM17 18h1v6h-1zM23 18h2v3h-2zM12 19h1v5h-1zM19 19h1v5h-1zM11 20h1v4h-1zM13 20h1v4h-1zM18 20h1v4h-1zM20 20h1v4h-1z"/>
+</svg>

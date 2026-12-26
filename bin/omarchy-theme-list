@@ -1,15 +1,27 @@
 #!/bin/bash
 
 # omarchy:summary=List available themes
-# omarchy:args=[--folders]
+# omarchy:args=[--folders|--user]
 # omarchy:examples=omarchy theme list | omarchy theme set "Tokyo Night"
 
 # --folders prints each theme's folder name (tokyo-night) instead of the name
 # shown to the user (Tokyo Night), for the pickers that go on to read the folder.
 
+source omarchy-skin-pieces
+
+# Only personal theme folders can be removed. A skin can have an unrelated
+# theme of the same name.
+if [[ ${1:-} == "--user" ]]; then
+  [[ -s $HOME/.local/state/omarchy/current/skin ]] && exit 0
+  find "$HOME/.config/omarchy/themes" -mindepth 1 -maxdepth 1 -type d ! -xtype l -printf '%f\n' 2>/dev/null
+  exit 0
+fi
+
+pieces_from themes
+
 themes=$({
-  find ~/.config/omarchy/themes/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
-  for theme in "$OMARCHY_PATH"/themes/*/; do
+  find "$USER_PIECES/" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
+  for theme in "$OMARCHY_PIECES"/*/; do
     theme=${theme%/}
     # The backgrounds packages can hold a theme this version doesn't have.
     [[ -f $theme/colors.toml ]] || continue

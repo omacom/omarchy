@@ -2,9 +2,12 @@
 
 # omarchy:summary=List available icon sets
 
+source omarchy-skin-pieces
+pieces_from icons
+
 # Original is the set with nothing in it: every app shows its own icon.
 {
-  find ~/.config/omarchy/icons/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
-  find "$OMARCHY_PATH/icons/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
-  echo original
+  find "$USER_PIECES/" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
+  find "$OMARCHY_PIECES/" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
+  [[ $OMARCHY_PIECES != "$OMARCHY_PATH/icons" ]] || echo original
 } | sort -u | sed -E 's/(^|-)([a-z])/\1\u\2/g; s/-/ /g'

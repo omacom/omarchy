@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>cliamp</title>
+  <path fill="#000000" stroke="#000000" stroke-width=".06" d="M4 3h24v6h-24zM3 4h1v24h-1zM28 4h1v24h-1zM2 5h1v22h-1zM29 5h1v22h-1zM4 9h6v4h-6zM12 9h16v2h-16zM12 11h3v4h-3zM16 11h12v1h-12zM17 12h3v4h-3zM21 12h7v3h-7zM4 13h4v5h-4zM9 13h1v16h-1zM16 13h1v2h-1zM10 14h2v1h-2zM12 15h1v14h-1zM14 15h1v14h-1zM21 15h4v4h-4zM26 15h2v14h-2zM19 16h1v13h-1zM10 17h2v1h-2zM16 17h2v2h-2zM4 18h2v1h-2zM7 18h1v11h-1zM4 19h1v10h-1zM21 19h1v10h-1zM24 19h1v10h-1zM5 20h1v2h-1zM16 20h2v2h-2zM23 20h1v2h-1zM5 23h2v6h-2zM8 23h1v6h-1zM10 23h2v6h-2zM13 23h1v6h-1zM15 23h4v6h-4zM20 23h1v6h-1zM22 23h2v6h-2zM25 23h1v6h-1z"/>
+  <path fill="#808080" stroke="#808080" stroke-width=".06" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#00ffff" stroke="#00ffff" stroke-width=".06" d="M10 9h2v4h-2zM15 11h1v2h-1zM16 12h1v1h-1zM20 12h1v1h-1z"/>
+  <path fill="#ff00ff" stroke="#ff00ff" stroke-width=".06" d="M8 13h1v10h-1zM10 13h2v1h-2zM15 13h1v10h-1zM20 13h1v10h-1zM10 15h2v2h-2zM13 15h1v8h-1zM16 15h1v2h-1zM25 15h1v8h-1zM17 16h2v1h-2zM18 17h1v6h-1zM6 18h1v5h-1zM10 18h2v5h-2zM5 19h1v1h-1zM16 19h2v1h-2zM22 19h2v1h-2zM22 20h1v3h-1zM5 22h1v1h-1zM16 22h2v1h-2zM23 22h1v1h-1z"/>
+</svg>

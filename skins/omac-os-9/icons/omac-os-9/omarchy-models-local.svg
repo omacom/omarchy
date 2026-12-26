@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <title>Local Model</title>
+  <path fill="#224a1b" stroke="#224a1b" stroke-width=".06" d="M4 3h24v1h-24zM3 4h1v1h-1zM28 4h1v1h-1zM2 5h1v22h-1zM29 5h1v22h-1zM3 27h1v1h-1zM28 27h1v1h-1zM4 28h24v1h-24z"/>
+  <path fill="#222233" stroke="#222233" stroke-width=".06" d="M4 4h24v4h-24zM3 5h1v22h-1zM28 5h1v22h-1zM4 8h10v2h-10zM15 8h2v2h-2zM18 8h10v2h-10zM4 10h7v1h-7zM21 10h7v1h-7zM4 11h6v3h-6zM22 11h6v3h-6zM13 13h6v6h-6zM4 14h4v14h-4zM24 14h4v14h-4zM8 15h2v2h-2zM22 15h2v2h-2zM8 18h2v10h-2zM22 18h2v10h-2zM10 21h1v7h-1zM21 21h1v7h-1zM11 22h3v6h-3zM15 22h2v6h-2zM18 22h3v6h-3zM14 24h1v4h-1zM17 24h1v4h-1z"/>
+  <path fill="#000000" fill-opacity="0.28" d="M30 6h1v22h-1zM29 27h1v2h-1zM28 28h1v2h-1zM5 29h23v1h-23z"/>
+  <path fill="#55bb44" stroke="#55bb44" stroke-width=".06" d="M14 8h1v5h-1zM17 8h1v5h-1zM11 10h3v3h-3zM15 10h2v3h-2zM18 10h3v3h-3zM10 11h1v10h-1zM21 11h1v10h-1zM11 13h2v9h-2zM19 13h2v9h-2zM8 14h2v1h-2zM22 14h2v1h-2zM8 17h2v1h-2zM22 17h2v1h-2zM13 19h6v3h-6zM14 22h1v2h-1zM17 22h1v2h-1z"/>
+</svg>

@@ -38,7 +38,7 @@ TextField {
 
   readonly property bool _focused: activeFocus
   readonly property bool _hot: hovered || hasCursor
-  readonly property var _borderSpec: Border.controlSpec(_focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
+  readonly property var _borderSpec: Border.controlSpecOr("field", _focused ? "focus" : (_hot ? "hover-cursor" : "normal"), root.foreground, root.accent)
 
   readonly property bool _masked: password && !revealed
 
@@ -62,7 +62,7 @@ TextField {
   bottomPadding: verticalPadding + Border.bottom(_borderSpec)
 
   background: BorderSurface {
-    color: Style.controlFill(root._focused, root._hot, root.foreground, root.accent)
+    color: Style.fieldFill(Style.controlFill(root._focused, root._hot, root.foreground, root.accent))
     borderSpec: root._borderSpec
     radius: Style.cornerRadius
   }

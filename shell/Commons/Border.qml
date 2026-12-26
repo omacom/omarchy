@@ -4,7 +4,7 @@ import qs.Commons as Commons
 import "BorderGeometry.js" as Geometry
 
 // Central border-spec factory for shell surfaces and controls. A spec carries
-// color, optional gradient, and top/right/bottom/left widths so renderers can
+// color, optional gradient or bevel, and top/right/bottom/left widths so renderers can
 // choose the cheap Rectangle path or the Shape-ring path without duplicating
 // theme parsing logic.
 QtObject {
@@ -19,6 +19,7 @@ QtObject {
       color: color || "transparent",
       widths: Geometry.parseWidthSpec(width, 0),
       gradient: { colors: [], angle: 0, enabled: false },
+      bevel: [],
     }
   }
 
@@ -123,6 +124,14 @@ QtObject {
   function borderValue(raw, fallbackColor, opacity, legacyGradientRaw) {
     var fallback = cssColor(fallbackColor, opacity)
     var primaryRaw = String(raw || "").replace(/^\s+|\s+$/g, "")
+
+    // A bevel's own colors are its light and its shade, so the alpha that
+    // softens a flat border is left out of it.
+    var bevel = Geometry.bevelColors(primaryRaw).map(function(color) { return cssColor(color, 1) })
+    if (bevel.length > 0) {
+      return { color: bevel[bevel.length - 1], gradient: { colors: [], angle: 0, enabled: false }, bevel: bevel }
+    }
+
     var primary = resolvedGradient(primaryRaw.length > 0 ? primaryRaw : fallbackColor, fallbackColor, opacity)
     var color = primary.colors.length > 0 ? primary.colors[0] : fallback
     var gradient = primary.enabled ? primary : { colors: [], angle: 0, enabled: false }
@@ -135,7 +144,7 @@ QtObject {
       if (legacy.enabled) gradient = legacy
     }
 
-    return { color: color, gradient: gradient }
+    return { color: color, gradient: gradient, bevel: [] }
   }
 
   function surfaceSpec(section, token, fallbackColor, fallbackWidth, alphaKey) {
@@ -147,6 +156,7 @@ QtObject {
       color: resolved.color,
       widths: surfaceWidths(section, token, fallbackWidth),
       gradient: resolved.gradient,
+      bevel: resolved.bevel,
     }
   }
 
@@ -167,6 +177,7 @@ QtObject {
       color: resolved.color,
       widths: Geometry.parseWidthSpec(value("hyprland", "active-border-width"), fallbackWidth),
       gradient: resolved.gradient,
+      bevel: resolved.bevel,
     }
   }
 
@@ -223,12 +234,27 @@ QtObject {
       Style.styleOverrides[prefix + "-border-gradient"]
     )
 
-    return { color: resolved.color, widths: controlWidths(prefix), gradient: resolved.gradient }
+    return { color: resolved.color, widths: controlWidths(prefix), gradient: resolved.gradient, bevel: resolved.bevel }
   }
+
+  // A text field's or a held button's own border, when the theme gives it one:
+  // [controls] field-border, pressed-border. Drawn at the width of the state it
+  // stands in for, so nothing moves.
+  function controlSpecOr(token, state, foreground, accent, urgent) {
+    var spec = controlSpec(state, foreground, accent, urgent)
+    var raw = Style.styleOverrides[token + "-border"]
+    if (raw === undefined || String(raw).length === 0) return spec
+    var resolved = borderValue(raw, spec.color, 1, "")
+    return { color: resolved.color, widths: spec.widths, gradient: resolved.gradient, bevel: resolved.bevel }
+  }
+
+  // What a surface or a control state is filled with over its color, or "".
+  function texture(section) { return String(value(section, "background-texture")) }
+  function controlTexture(state) { return String(Style.styleOverrides[controlPrefix(state) + "-texture"] || "") }
 
   function withWidth(spec, width) {
     if (!spec) return flat("transparent", 0)
-    return { color: spec.color, gradient: spec.gradient, widths: Geometry.parseWidthSpec(width, 0) }
+    return { color: spec.color, gradient: spec.gradient, bevel: spec.bevel, widths: Geometry.parseWidthSpec(width, 0) }
   }
 
   function isNone(spec) { return !spec || Geometry.maxWidth(spec.widths) <= 0 }
