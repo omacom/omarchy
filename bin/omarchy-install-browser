@@ -33,13 +33,16 @@ copy_chromium_flags() {
 # A Chromium browser starts on the system title bar, which gives it Omarchy's
 # titlebar when it floats, in place of a frame of its own with only the empty
 # end of the tab strip to drag it by. Only a profile that does not exist yet is
-# seeded: the browser owns its Preferences once it has run.
+# seeded: the browser owns its Preferences once it has run. The First Run marker
+# keeps a vendor's first-run setup from replacing the seeded Preferences.
 seed_system_title_bar() {
-  local preferences="${XDG_CONFIG_HOME:-$HOME/.config}/$1/Default/Preferences"
+  local profile_root="${XDG_CONFIG_HOME:-$HOME/.config}/$1"
+  local preferences="$profile_root/Default/Preferences"
 
   if [[ ! -e $preferences ]]; then
     mkdir -p "$(dirname "$preferences")"
     printf '{"browser":{"custom_chrome_frame":false}}\n' >"$preferences"
+    : >"$profile_root/First Run"
   fi
 }
 

@@ -289,6 +289,8 @@ OMARCHY_TEST_REAL_BROWSER_INSTALL=true omarchy-default-browser --install yandex 
   fail "Yandex browser installer avoids the Chromium flags file its vendor launcher ignores"
 jq -e '.browser.custom_chrome_frame == false' "$test_home/.config/yandex-browser/Default/Preferences" >/dev/null ||
   fail "Yandex browser installer seeds the system title bar"
+[[ -e $test_home/.config/yandex-browser/First\ Run ]] ||
+  fail "Yandex browser installer protects the seeded title bar from first-run setup"
 grep -Fxq 'sudo:install -d -m 0755 -o root -g root /etc/opt/yandex/browser/policies/managed' "$setup_log" ||
   fail "Yandex browser installer creates its managed policy directory"
 grep -Fxq 'omarchy-theme-set-browser:' "$setup_log" ||
