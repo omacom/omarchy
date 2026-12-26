@@ -118,6 +118,15 @@ def replace_setup_notification(summary, body="", *, repeat=False, finished=False
       record.flush()
 
 
+def dismiss_ready(language):
+  """The setup's last word is no news once Omi is started."""
+  record = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent", "omarchy-voice-setup-notification")
+  with suppress(OSError):
+    if record.read_text().endswith(" finished"):
+      record.unlink()
+      subprocess.run(["omarchy-notification-dismiss", voice_phrase(language, "voice.ready")], capture_output=True, timeout=3)
+
+
 def offer_first_setup(language):
   replace_setup_notification(
     voice_phrase(language, "voice.setupOffer"), voice_phrase(language, "voice.setupOfferBody"),
