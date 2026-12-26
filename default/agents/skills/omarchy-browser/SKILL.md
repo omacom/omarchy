@@ -37,7 +37,9 @@ A control keeps its number for as long as the page keeps it, and numbers carry o
 
 ## Sign-ups
 
-Fill in what the person told you and nothing made up. Where a page asks for a **new** password, `press Password --new-password` makes one, saves it in the person's keyring as "Password for <site>, made by your agent", and fills it in without showing it to you; use it again for the field that repeats it. It refuses a field for a password they already have. A code sent by email or phone, or a check that a person is there ("I am human"), is the person's: ask them.
+Fill in what the person told you and nothing made up. Where a page asks for a **new** password, `press Password --new-password` makes one, saves it in the person's keyring as "Password for <site>, made by your agent", and fills it in without showing it to you; use it again for the field that repeats it. It refuses a field for a password they already have. A code sent by phone, or a check that a person is there ("I am human"), is the person's: ask them.
+
+When a site you sign the person up for mails a code or a link to confirm the address, run `omarchy agent browser confirm-email`: it waits for that mail, then fills in the code or opens the link without showing it to you. It works once the person has chosen their mail with `omarchy agent email use hey|gmail|proton|imap`, and only for a site where you just filled in their address. Otherwise ask them for it. Never look for a code in their mail another way, and create an account only where they asked for one.
 
 ## Buying
 
@@ -49,8 +51,6 @@ Where they named no website and the `shop` command is installed, start with `oma
 2. On the last page, `read` it and check the items, the number, the address and the total against what they asked. If something differs, such as a much higher price or another product, stop and tell them.
 3. `press "Place your order" --confirm --about "2 × Duracell AA batteries, 24 pack, to Elm Street"`. They are shown that text, the total as the tool reads it from the page, and the site, and approve or cancel. It waits nine minutes for them, so give the command ten. If the page or its total changed meanwhile, nothing is pressed.
 4. `read` the page after it, and report the confirmation. If they cancelled or did not answer, nothing was bought: say so, and do not try again unasked.
-
-When a site you sign the person up for mails a code or a link to confirm the address, run `omarchy agent browser confirm-email`: it waits for that mail, then fills in the code or opens the link without showing it to you. It works once the person has chosen their mail with `omarchy agent email use hey|gmail|proton|imap`, and only for a site where you just filled in their address. Otherwise ask them for it. Never look for a code in their mail another way, and create an account only where they asked for one.
 
 Leave a checkout's card fields empty. If the person has saved a card, step 3 says so in the notification, and on their approval types it in and presses the button, all without showing it to you. With Link or Shop connected (`omarchy agent browser card --use link` or `--use shop`, which the person runs in a terminal), they approve in that wallet instead, once, and the card is good for that order's total only. At a shop on Shopify, press its Shop Pay button instead; the person signs in to Shop once in your browser. If they have neither, the tool says so: ask them to run `omarchy agent browser card` in a terminal, once, or to fill the card in themselves. Never ask for a card number in the conversation, and never read the keyring yourself.
 
