@@ -31,6 +31,8 @@ linux-omarchy-ipu7
 
 # Audio and camera plumbing (installed when hardware needs them)
 lsp-plugins-lv2
+gst-plugin-libcamera
+libcamera
 pipewire-libcamera
 linux-omarchy-v4l2loopback
 v4l2loopback-dkms

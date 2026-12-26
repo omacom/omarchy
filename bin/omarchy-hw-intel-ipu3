@@ -1,0 +1,26 @@
+#!/bin/bash
+
+# omarchy:summary=Detect an Intel IPU3 MIPI camera controller.
+# omarchy:hidden=true
+
+# Match on the driver that claimed the controller, the same way the IPU6
+# detector does. On this hardware the in-kernel ipu3-cio2 or ipu3-imgu driver
+# having bound is the precondition libcamera needs. A sensor ACPI id is not
+# used, because Surface Pro 5 and Pro 6 share the IPU3 controller but expose
+# several sensor ids.
+#
+# Read the cached sysfs driver link rather than lspci, which reads PCI config
+# space.
+pci_devices_path="${OMARCHY_PCI_DEVICES_PATH:-/sys/bus/pci/devices}"
+
+shopt -s nullglob
+
+for device in "$pci_devices_path"/*; do
+  [[ -L $device/driver ]] || continue
+  driver=$(basename "$(readlink "$device/driver")")
+  if [[ $driver == "ipu3-cio2" || $driver == "ipu3-imgu" ]]; then
+    exit 0
+  fi
+done
+
+exit 1
