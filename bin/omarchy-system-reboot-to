@@ -87,8 +87,8 @@ for path in sorted(glob.glob(os.path.join(base, f"Boot[0-9A-Fa-f][0-9A-Fa-f][0-9
         continue
     entries[num] = label
 
-ordered_nums = [n for n in order if n in entries]
-ordered_nums.extend(n for n in entries if n not in ordered_nums)
+# Stay within BootOrder when present so unlisted firmware/updater entries (e.g. Apple MultiUpdater) stay hidden.
+ordered_nums = [n for n in dict.fromkeys(order) if n in entries] if order else list(entries)
 
 if mode == "has-targets":
     sys.exit(0 if ordered_nums else 1)
@@ -117,18 +117,12 @@ has_targets() {
 }
 
 reboot_macos() {
-  omarchy-hw-aarch64-apple || {
-    echo "Error: macOS one-shot reboot is only supported on Apple Silicon." >&2
-    exit 1
-  }
   omarchy-cmd-present asahi-bless || {
     echo "Error: asahi-bless is not installed." >&2
     exit 1
   }
 
-  local asahi_bin
-  asahi_bin=$(command -v asahi-bless)
-  local cmd=("$asahi_bin" --next --set-boot-macos --yes)
+  local cmd=(asahi-bless --next --set-boot-macos --yes)
   omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into macOS once" 2>/dev/null || true
   omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
 }
@@ -173,9 +167,7 @@ reboot_uefi() {
     exit 1
   fi
 
-  local efibootmgr_bin
-  efibootmgr_bin=$(command -v efibootmgr)
-  local cmd=("$efibootmgr_bin" --quiet --bootnext "$matched_num")
+  local cmd=(efibootmgr --quiet --bootnext "$matched_num")
   omarchy-shell -q omarchy.polkit expect "${cmd[*]}" "Reboot into ${matched_label} once" 2>/dev/null || true
   omarchy-sudo-prompt "${cmd[@]}" && omarchy-system reboot
 }
@@ -201,12 +193,14 @@ case $action in
   has-targets)
     has_targets
     ;;
-  macos | macOS)
-    reboot_macos
-    ;;
   *)
-    if omarchy-hw-aarch64-apple && [[ ${action,,} == *"macos"* ]]; then
-      reboot_macos
+    if omarchy-hw-aarch64-apple; then
+      if [[ ${action,,} == *"macos"* || ${action,,} == *"mac os"* ]]; then
+        reboot_macos
+      else
+        echo "Error: Unsupported reboot target '$action' on Apple Silicon." >&2
+        exit 1
+      fi
     else
       reboot_uefi "$action"
     fi
