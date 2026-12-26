@@ -118,6 +118,11 @@ assertEqual(
   'expected pace stays hidden for non-5h/7d windows'
 )
 assertEqual(
+  expectedPercentFor(limitWindow('Session (5-hour)', 0, new Date(panelRoot.nowMs + FIVE_HOURS + 5 * 1000).toISOString())),
+  0,
+  'expected pace clamps minor server clock skew on a freshly reset window to 0'
+)
+assertEqual(
   expectedPercentFor(limitWindow('Session (5-hour)', 0.4, new Date(panelRoot.nowMs + FIVE_HOURS + 60 * 1000).toISOString())),
   -1,
   'expected pace stays hidden when remaining time exceeds window span'

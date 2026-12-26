@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -1691,7 +1692,8 @@ Panel {
     var oneWeek = 7 * 24 * 3600 * 1000
     if (spanMs !== fiveHours && spanMs !== oneWeek) return -1
     var remainingMs = resetMsFor(w)
-    if (!(remainingMs > 0) || remainingMs > spanMs) return -1
+    var skewMs = 15 * 1000
+    if (!(remainingMs > 0) || remainingMs > spanMs + skewMs) return -1
     return root.clamp((spanMs - remainingMs) / spanMs, 0, 1)
   }
 
@@ -4114,17 +4116,33 @@ Panel {
       }
     }
 
-    Rectangle {
+    Shape {
       id: paceBar
       visible: meter.pace >= 0 && meter.pace <= 1
-      width: Math.max(2, Math.round(meter.thickness * 0.4))
-      height: meter.thickness * 2.2
-      radius: width / 2
-      anchors.verticalCenter: meterTrack.verticalCenter
+      width: Math.max(Style.space(13), Math.round(meter.thickness * 3.25))
+      height: Math.max(Style.space(9), Math.round(meter.thickness * 2.35))
+      readonly property bool lowSatAccent: {
+        var c = Commons.Color.accent
+        var hi = Math.max(c.r, c.g, c.b)
+        var lo = Math.min(c.r, c.g, c.b)
+        return (hi > 0 ? (hi - lo) / hi : 0) < 0.25
+      }
       readonly property real along: root.clamp(meterTrack.width * root.clamp(meter.pace, 0, 1) - width / 2, 0, meterTrack.width - width)
       x: LayoutMirroring.enabled ? meterTrack.width - width - along : along
-      color: Commons.Color.accent
-      opacity: 0.9
+      y: meterTrack.y - height + 1
+      preferredRendererType: Shape.CurveRenderer
+
+      ShapePath {
+        fillColor: paceBar.lowSatAccent ? root.foreground : Commons.Color.accent
+        strokeColor: root.surface
+        strokeWidth: 1.2
+        joinStyle: ShapePath.MiterJoin
+        startX: paceBar.width / 2
+        startY: paceBar.height - 1
+        PathLine { x: 1; y: 1 }
+        PathLine { x: paceBar.width - 1; y: 1 }
+        PathLine { x: paceBar.width / 2; y: paceBar.height - 1 }
+      }
     }
   }
 
