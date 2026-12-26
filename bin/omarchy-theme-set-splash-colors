@@ -179,6 +179,7 @@ write_esp_credentials() {
 }
 
 failed=0
+skipped_shutdown_icon=0
 
 mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
 write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
@@ -189,15 +190,19 @@ if uses_omarchy_plymouth_theme /etc/plymouth/plymouthd.conf; then
     echo "omarchy-theme-set-splash-colors: cannot write $SYSTEM_DIR/shutdown.png" >&2
     failed=1
   fi
+else
+  skipped_shutdown_icon=1
 fi
 
 # The login screen's copy goes last. omarchy-theme-set-splash skips this command
-# while that copy holds the theme's colors and (for the omarchy Plymouth theme)
-# the shutdown icon exists, so it says when the boot splash's copy or the
-# shutdown icon did not take them, and the next theme change writes everything
-# again.
+# only when that copy matches what this writer wrote for the active Plymouth
+# theme, so append a note when a copy failed (forcing a retry) or when a custom
+# Plymouth theme skipped shutdown.png (so restoring Theme=omarchy regenerates it
+# even on the same desktop theme).
 if (( failed )); then
   colors+=$'\n'"# The boot splash or shutdown copy did not take these colors."
+elif (( skipped_shutdown_icon )); then
+  colors+=$'\n'"# Shutdown icon skipped for custom Plymouth theme."
 fi
 
 publish "$SYSTEM_DIR/colors" || failed=1
