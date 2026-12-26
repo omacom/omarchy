@@ -1218,7 +1218,7 @@ picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
 from omarchy_computer import wallet
-for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 1.5 USD", None)):
+for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 50,000 UGX", None), ("Total 1 KWD", None), ("Total 1.5 USD", None)):
   try:
     assert wallet.amount(line) == sum_, (line, wallet.amount(line))
   except ComputerError:
