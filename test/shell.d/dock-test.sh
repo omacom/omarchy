@@ -532,7 +532,13 @@ for config in '{"disabledPlugins":["omarchy.dock"],"plugins":[{"id":"me.dock"}]}
   [[ ! -s $TMPDIR/hyprctl.log ]] || fail "a clone of the dock or the window list keeps minimized windows" "$config"
 done
 rm -r "$home/.config/omarchy/plugins/me.dock" "$home/.config/omarchy/plugins/me.list"
-rm "$home/.config/omarchy/shell.json"
+mkdir "$home/.config/omarchy/plugins/me.bar"
+echo '{"id":"me.bar","omarchy":{"clonedFrom":"someone.bar"}}' >"$home/.config/omarchy/plugins/me.bar/manifest.json"
+echo '{"dock":{"visibility":"off"},"bar":{"id":"me.bar","layout":{"left":["omarchy.window-list"]}}}' >"$home/.config/omarchy/shell.json"
+minimize --return-stranded
+[[ -s $TMPDIR/hyprctl.log ]] || fail "minimized windows return under a bar of someone else's"
+: >"$TMPDIR/hyprctl.log"
+rm -r "$home/.config/omarchy/plugins/me.bar" "$home/.config/omarchy/shell.json"
 minimize --return-stranded
 [[ ! -s $TMPDIR/hyprctl.log ]] || fail "the default dock keeps minimized windows without a shell.json"
 cp "$TMPDIR/shell.json.kept" "$home/.config/omarchy/shell.json"
