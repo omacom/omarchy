@@ -31,6 +31,7 @@ fi
 # the last section signs anyone in.
 config=/etc/greetd/config.toml
 omarchy-system-login --no-autologin || {
-  sed '/^\[initial_session\]/,$d' "$config" >/run/omarchy-login.toml
-  mount --bind /run/omarchy-login.toml "$config"
+  asks=$(sed '/^[[:space:]]*\[initial_session\]/,$d' "$config")
+  printf '%s\n' "$asks" >/run/omarchy-login.toml
+  mountpoint -q "$config" || mount --bind /run/omarchy-login.toml "$config"
 }
