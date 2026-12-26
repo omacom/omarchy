@@ -203,8 +203,9 @@ class _Parts(html.parser.HTMLParser):
     self.lines, after = text.split("\n"), 0
     for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
       href = link[2] or link[0].rstrip(".,;:!?)'\"")
-      # A bare address is said what it is for by the words before it.
-      self.links.append([href, link[1] or text[after:link.start()].rstrip(" \n<(").split("\n\n")[-1] + " " + href])
+      # A bare address is said what it is for by its own line, or else by the paragraph before it.
+      before = text[after:link.start()].rstrip(" <(")
+      self.links.append([href, link[1] or (before.split("\n")[-1] or before.rstrip().split("\n\n")[-1]) + " " + href])
       after = link.end()
 
   def handle_starttag(self, tag, attrs):
@@ -240,8 +241,10 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
     return None
   parts = _Parts(text)
   lines = [" ".join(line.split()) for line in parts.lines if line.strip()]
-  for said in (said for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
-    what = OTHER.search(said) or (re.search(WORD, said) or CONFIRMS.search(said)) and MONEY.search(said)
+  asks = max((i for i, line in enumerate(lines) if CODE.match(line) or TOLD.search(line) or CONFIRMS.search(line)), default=len(lines))
+  for at, said in ((i, said) for i, line in enumerate(lines) for said in re.split(r"(?<=[.!?]) ", line)):
+    # Below what the mail asks for stand its footers, which count only where they speak of the code or the link.
+    what = (at <= asks or re.search(WORD + r"|\blink\b", said)) and OTHER.search(said) or (re.search(WORD, said) or CONFIRMS.search(said)) and MONEY.search(said)
     # Not where it is said of what else to do, as in If you did not ask, reset your password. A warning behind it changes nothing.
     if what and not re.search(r"\b(?:not|didn.t|wasn.t|never)\b", said[:what.end()], re.I):
       return None

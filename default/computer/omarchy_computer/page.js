@@ -4,7 +4,7 @@
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
   if (window.__omarchy?.of === window.__omarchyOf) return window.__omarchy.after(window.__omarchyBase || 0)
-  const joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text), signs = text => /\b(log|sign)[- ]?in\b/i.test(text)
+  const joins = text => /\b(sign[- ]?up|join(?! (?:the |a )?(?:meeting|call|room))|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text), signs = text => /\b(log|sign)[- ]?in\b/i.test(text)
   const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [

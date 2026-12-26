@@ -377,6 +377,9 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b><p>If you forgot your password, use this code to reset your password</p>", None),
     ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b> is your code<p>Manage payment settings</p>", {"code": "482913"}),
     ("boardly.com", "team@boardly.com", "Welcome", "Confirm your address by opening this:\n\n<https://boardly.com/x1?a=1&copy=2>.\n\nHelp: <help@boardly.com>", {"link": "https://boardly.com/x1?a=1&copy=2"}),
+    ("boardly.com", "team@boardly.com", "Confirm your email", "<p>Your code is</p><b>482913</b><p>Forgot your password? Reset your password in settings.</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>We got a request to reset your password.</p><b>482913</b>", None),
+    ("boardly.com", "team@boardly.com", "Welcome", "Please confirm your email.\nHelp: https://boardly.com/help\nVerify: https://boardly.com/verify?id=abc", {"link": "https://boardly.com/verify?id=abc"}),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
@@ -1402,6 +1405,7 @@ pilot.begin()
 assert pilot._parse("Mail has been sent") is None
 assert pilot._parse("mail")["verb"] == "mail"
 assert not webpilot.STOPS.search("Verify my email and stop once the address is verified")
+assert webpilot.STOPS.search("Sign up and stop after the email is sent but before it is verified")
 stopped = webpilot.WebPilot(None, "Stop before confirming the email")
 with patch.object(stopped, "_act") as act:
   try:
@@ -1495,7 +1499,8 @@ assert run("read")["title"] == "Verify"
 CODE_PAGE = ("""<title>Code</title><div id=all></div><script>for (let n = 0; n < 6; n++) { const d = document.createElement('div'); d.role = 'textbox'; d.ariaLabel = 'Digit ' + (n + 1); d.style = 'width:40px;height:40px'; d.contentEditable = n == 0
 d.oninput = () => { const next = d.nextSibling; if (next) { next.contentEditable = true; next.focus() } else document.title = all.textContent == '482913' ? 'Right' : 'Wrong' }; all.append(d) }</script>""")
 from omarchy_computer import mail
-for page, only in (("<h1>Create your account</h1><form><input aria-label=Email><button>Continue</button></form><a>Log in</a>", False), ("<h1>Welcome back</h1><form><input aria-label=Email><button>Log in</button></form><a>Sign up</a>", True)):
+for page, only in (("<h1>Create your account</h1><form><input aria-label=Email><button>Continue</button></form><a>Log in</a>", False), ("<h1>Welcome back</h1><form><input aria-label=Email><button>Log in</button></form><a>Sign up</a>", True),
+                   ("<h2>Sign in</h2><form><button>Sign in</button></form><h2>Join Acme</h2><form><input aria-label=Email><button>Join now</button></form>", False)):
   html(page)
   n = next(c["n"] for c in run("controls")["controls"] if c["name"] == "Email")
   signs = browser.Tab(browser.Connection(start=False))
