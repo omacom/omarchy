@@ -357,24 +357,27 @@ printf '2880,1920\n' >"$scale_root/sys/class/graphics/fb0/virtual_size"
 pass "write_output_conf scales HiDPI displays on simpledrm, records W H SCALE, and clears on native KMS"
 
 # If stop writes $run/stopping while session is waiting for seatd to exit
-# after simpledrm is unbound, session exits immediately instead of stalling
-# omarchy-splash-stop.service for 3 seconds.
-sed -n '/^  # seatd-launch returns before/,/^  devices=\$native/p' "$ROOT/default/splash/session" |
-  sed '$d' >"$test_tmp/seatd-wait.sh"
-grep -qF 'pidof seatd' "$test_tmp/seatd-wait.sh" || fail "extracted seatd wait loop from session"
+# after simpledrm is unbound, stop_seatd exits immediately instead of stalling
+# omarchy-splash-stop.service for 3 seconds, and removes the stale socket.
 seatd_run=$test_tmp/seatd-run
 mkdir -p "$seatd_run"
+sed -n '/^stop_seatd() {/,/^}/p' "$ROOT/default/splash/session" |
+  sed "s|/run/seatd.sock|$seatd_run/seatd.sock|g" >"$test_tmp/seatd-wait.sh"
+grep -qF 'pidof seatd' "$test_tmp/seatd-wait.sh" || fail "extracted seatd wait loop from session"
+touch "$seatd_run/seatd.sock"
 result=$(sh -c '
-  run="$1"; status=0; sleeps=0; killed=0
+  run="$1"; sleeps=0; killed=0
   pidof() { return 0; }
   killall() { killed=1; }
   sleep() { sleeps=$((sleeps + 1)); [ "$sleeps" -eq 1 ] && touch "$run/stopping"; }
   exited() { printf "%s|%s\n" "$sleeps" "$killed"; }
   trap exited EXIT
   . "$2"
+  stop_seatd
 ' sh "$seatd_run" "$test_tmp/seatd-wait.sh")
-[[ $result == "1|0" ]] || fail "seatd wait loop exits as soon as stopping is set" "got: $result"
-pass "seatd wait loop exits immediately when stop sets stopping"
+[[ $result == "1|1" && ! -e "$seatd_run/seatd.sock" ]] ||
+  fail "stop_seatd exits as soon as stopping is set and removes the socket" "got: $result, socket: $([[ -e $seatd_run/seatd.sock ]] && echo present || echo removed)"
+pass "stop_seatd exits immediately when stop sets stopping and removes the socket"
 
 # After switch_root the session's root is the emptied initramfs, where $run is
 # gone and stopping can't be seen. It ends instead of waiting for a GPU, which
