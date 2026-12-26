@@ -84,9 +84,7 @@ PanelWindow {
     if (yielding || !open) return
     focusPrimed = false
     beginFocusPrime()
-    if (focusTarget) Qt.callLater(function() {
-      if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
-    })
+    focusSoon()
   }
 
   // Item that should take keyboard focus once the panel maps. Typically a
@@ -96,6 +94,61 @@ PanelWindow {
   // the focus through Qt.callLater so it runs after the surface is fully
   // mapped and child items have completed layout.
   property Item focusTarget: null
+
+  // Whether the content's own key handling is live: the catcher loaded and
+  // holding focus, or blocked behind an editor. A trapped Escape should be
+  // replayed to the surface then, so layered closes (unwind a sub-view
+  // first) keep working; before that the panel closes here instead.
+  readonly property bool escapeSettled: !!loadedContent
+    && (loadedContent.activeFocus || loadedContent.blocked)
+
+  function linkKeyboardPanel() {
+    if (owner && "keyboardPanel" in owner) owner.keyboardPanel = root
+  }
+
+  onOwnerChanged: linkKeyboardPanel()
+  Component.onCompleted: linkKeyboardPanel()
+
+  onFocusTargetChanged: {
+    if (!open || yielding || !focusTarget) return
+    focusTarget.forceActiveFocus()
+    focusSoon()
+  }
+
+  // Focus the target once the surface is mapped. Lazy content leaves
+  // `focusTarget` null on the first open, so every attempt re-reads it when
+  // it runs; until it exists the escape fallback below holds focus
+  // instead, so an early Escape still reaches a handler that closes it.
+  function takeFocus() {
+    var target = focusTarget || (content ? escapeFallback : null)
+    if (target) target.forceActiveFocus()
+  }
+
+  function focusSoon() {
+    Qt.callLater(function() {
+      if (root.open && !root.yielding) root.takeFocus()
+    })
+  }
+
+  // Escape fallback for the opening window. Until the lazy catcher holds
+  // active focus there may be no item for Keys handlers to land on, so the
+  // window takes Escape itself and forwards it as the catcher's close
+  // request, keeping each panel's layered close logic. Once the catcher (or
+  // whatever the panel focused instead) has focus, or an editor is holding
+  // the keyboard (`blocked`), this steps aside and the usual handlers run.
+  Shortcut {
+    sequence: "Escape"
+    context: Qt.ApplicationShortcut
+    enabled: root.open && !root.yielding
+      && !(root.loadedContent && root.loadedContent.blocked)
+      && !(root.focusTarget && root.focusTarget.activeFocus)
+    onActivated: {
+      if (!root.open) return
+      var catcher = root.loadedContent
+      if (catcher && typeof catcher.closeRequested === "function") catcher.closeRequested()
+      else root.close()
+    }
+  }
 
   default property alias contentItem: contentHolder.children
 
@@ -111,14 +164,34 @@ PanelWindow {
   // declare children directly keep the old eager behaviour.
   property Component content: null
   property bool contentRequested: false
+  // Latched shortly after the panel opens. Building the heavy lazy content
+  // in the same turn that `open` flips would block the main thread while
+  // the surface is still mapping, so an Escape pressed in that window
+  // reaches a surface with no item holding Qt focus and is lost. Holding
+  // activation back briefly lets the empty card map, claim keyboard focus
+  // and hear that Escape (via the loader fallback below) first.
+  property bool contentActivated: false
   readonly property Item loadedContent: contentLoader.item
   readonly property real loadedContentHeight: contentLoader.item ? contentLoader.item.implicitHeight : 0
 
   // Build the content without opening the panel, for callers that need to
   // reach it first.
   function ensureContent() {
-    if (content) contentRequested = true
+    if (content) {
+      contentRequested = true
+      contentActivated = true
+    }
     return contentLoader.item
+  }
+
+  Timer {
+    id: contentActivationTimer
+    interval: 400
+    onTriggered: {
+      if (!root.open) return
+      if (root.backingWindowVisible) root.contentActivated = true
+      else restart()
+    }
   }
 
   readonly property var coordinatorKey: owner || root
@@ -158,7 +231,10 @@ PanelWindow {
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
-  onBackingWindowVisibleChanged: beginFocusPrime()
+  onBackingWindowVisibleChanged: {
+    beginFocusPrime()
+    focusSoon()
+  }
 
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
@@ -302,13 +378,21 @@ PanelWindow {
   onOpenChanged: {
     heightLive = false
     if (open) {
+      // An Escape the compositor trapped just before this open was
+      // processed (the summon and the Escape raced to the shell) cancels
+      // the open instead of stranding it over the window beneath.
+      if (bar && typeof bar.panelEscapeAt === "number" && bar.panelEscapeAt > 0
+          && Date.now() - bar.panelEscapeAt < 350) {
+        bar.panelEscapeAt = 0
+        close()
+        return
+      }
       heightSettle.restart()
       if (content) contentRequested = true
+      if (content && !contentLoader.item && !contentActivated) contentActivationTimer.restart()
       focusPrimed = false
       beginFocusPrime()
-      if (focusTarget) Qt.callLater(function() {
-        if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-      })
+      focusSoon()
     } else {
       focusPrimeTimer.stop()
       focusPrimed = false
@@ -336,7 +420,10 @@ PanelWindow {
     // Exclusive phase imperceptibly short. This interval is covered by the
     // immediate hide/re-summon acceptance case.
     interval: 75
-    onTriggered: if (root.open) root.focusPrimed = true
+    onTriggered: if (root.open) {
+      root.focusPrimed = true
+      root.focusSoon()
+    }
   }
 
   Timer {
@@ -584,9 +671,27 @@ PanelWindow {
       Loader {
         id: contentLoader
         anchors.fill: parent
-        focus: true
-        active: !!root.content && (root.open || root.contentRequested)
+        active: !!root.content && root.contentActivated
         sourceComponent: root.content
+        onItemChanged: if (root.open && !root.yielding) root.focusSoon()
+      }
+
+      // Always-present in the focus chain, unlike the inactive loader:
+      // it holds active focus from the moment the surface maps until the
+      // lazy catcher takes over, so an early Escape lands on a handler.
+      // Declared after the loader (which no longer takes focus itself) so
+      // it is the item the focus chain settles on when the window becomes
+      // active, ahead of the catcher's first forceActiveFocus.
+      Item {
+        id: escapeFallback
+        anchors.fill: parent
+        focus: !!root.content && !root.loadedContent
+        Keys.onPressed: function(event) {
+          if (event.key !== Qt.Key_Escape || !root.open || root.yielding) return
+          if (root.loadedContent && root.loadedContent.blocked) return
+          root.close()
+          event.accepted = true
+        }
       }
 
     }

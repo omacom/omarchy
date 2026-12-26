@@ -145,6 +145,10 @@ Item {
   property bool tooltipShown: false
   property int tooltipRequest: 0
   property var activePopout: null
+  // When the compositor last trapped an Escape that found no popout to
+  // close, so a panel whose summon was still in flight behind it can cancel
+  // its own open (KeyboardPanel reads this on open).
+  property real panelEscapeAt: 0
   // Where the open panel's card stands, and in which section of the bar, so
   // a panel taking over in the same section can start its card from there.
   property var popoutCard: null
@@ -791,6 +795,31 @@ Item {
         console.warn("bar popout close() threw:", error)
       }
     }
+  }
+
+  // Route a compositor-trapped Escape. "closed": the open popout took it.
+  // "replay": the panel's own key handling is live (its catcher holds
+  // focus, or an editor inside it does), so the caller replays the key to
+  // the focused surface and layered closes keep working. "none": no popout
+  // is open; the caller stamps panelEscapeAt so a summon still in flight
+  // behind the Escape cancels instead of opening.
+  function escapeActivePopout() {
+    var popout = activePopout
+    if (!popout) {
+      for (var i = 0; i < widgetHosts.length; i++) {
+        var widget = widgetHosts[i] && widgetHosts[i].activeItem
+        if (widget && widget.opened === true) { popout = widget; break }
+      }
+    }
+    if (!popout) return "none"
+    if ("escapeSettled" in popout && popout.escapeSettled) return "replay"
+    try {
+      if (typeof popout.close === "function") popout.close()
+      else if ("keyboardPanel" in popout && popout.keyboardPanel) popout.keyboardPanel.close()
+    } catch (error) {
+      console.warn("bar popout escape() threw:", error)
+    }
+    return "closed"
   }
 
   readonly property bool vertical: position === "left" || position === "right"

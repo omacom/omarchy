@@ -1949,6 +1949,31 @@ ShellRoot {
     }
   }
 
+  // Escape trapped by Hyprland while a KeyboardPanel layer is up (or while
+  // one is still opening): the panel may not hold Qt focus yet, so the key
+  // never reaches its catcher. Close the popout here instead. When an
+  // editor inside the panel holds the keyboard, replay a real Escape to
+  // the focused surface so the editor hears it as usual. With no popout
+  // open the Escape beat a summon that is still in flight: stamp it so
+  // the panel cancels its own open when it arrives.
+  function escapeActivePanel() {
+    var result = shell.bar && typeof shell.bar.escapeActivePopout === "function"
+      ? shell.bar.escapeActivePopout() : "none"
+    if (result === "closed") return
+    if (result === "none") {
+      if (shell.bar) shell.bar.panelEscapeAt = Date.now()
+      return
+    }
+    Hyprland.dispatch('hl.dsp.send_key_state({ mods = "", key = "code:9", state = "down" })')
+    escapeKeyUpTimer.restart()
+  }
+
+  Timer {
+    id: escapeKeyUpTimer
+    interval: 50
+    onTriggered: Hyprland.dispatch('hl.dsp.send_key_state({ mods = "", key = "code:9", state = "up" })')
+  }
+
   ShortcutList {
     id: shortcutList
     path: shell.omarchyPath ? (shell.omarchyPath + "/default/omarchy/shortcuts") : ""
@@ -1966,6 +1991,13 @@ ShellRoot {
       description: modelData.kind === "audio" || modelData.kind === "brightness" ? (modelData.kind === "audio" ? "Volume " : "Brightness ") + modelData.target : (modelData.kind === "ipc" ? "Run " + modelData.target : "Toggle the " + modelData.target + " " + modelData.kind)
       onPressed: shell.runShortcut(modelData)
     }
+  }
+
+  GlobalShortcut {
+    appid: "omarchy"
+    name: "panel.escape"
+    description: "Close the open panel"
+    onPressed: shell.escapeActivePanel()
   }
   // qmllint enable unresolved-type required
 

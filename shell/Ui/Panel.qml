@@ -19,6 +19,12 @@ Item {
   property bool popoutSwitchClosing: false
 
   readonly property bool opened: panelController.open
+
+  // The KeyboardPanel this panel hosts, linked by the panel itself while it
+  // constructs. Lets the bar ask whether the panel's own key handling is
+  // live yet without knowing the panel's content.
+  property var keyboardPanel: null
+  readonly property bool escapeSettled: keyboardPanel ? keyboardPanel.escapeSettled === true : false
   readonly property color barForeground: bar ? bar.barForeground : Commons.Color.foreground
 
   function open() { panelController.show() }

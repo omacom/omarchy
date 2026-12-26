@@ -27,6 +27,13 @@ Item {
   property bool inTraySection: false
   property bool underFullscreen: false
 
+  // The KeyboardPanel hosted by this widget's popup, linked by the panel
+  // itself while it constructs (clock/weather host theirs through a nested
+  // Panel). Lets the bar ask whether the panel's own key handling is live
+  // yet without knowing the panel's content.
+  property var keyboardPanel: null
+  readonly property bool escapeSettled: keyboardPanel ? keyboardPanel.escapeSettled === true : false
+
   // Bar geometry, lifted off the host. Widgets read these constantly to pick
   // between horizontal/vertical layouts; defining them on the base keeps the
   // `bar ? bar.x : fallback` ternary out of every widget body.
