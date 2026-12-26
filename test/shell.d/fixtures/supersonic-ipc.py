@@ -30,6 +30,7 @@ class IPC(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format, *args): pass
             def do_GET(self):
+                owner.request_started = time.monotonic()
                 parsed = urlsplit(self.path)
                 owner.calls.append((parsed.path, parse_qs(parsed.query)))
                 data = owner.status if parsed.path == '/current_track' else None
@@ -236,10 +237,12 @@ class IPC(unittest.TestCase):
     def test_timeout_and_dribble_have_total_deadline(self):
         for delay, dribble in [(3, False), (0, True)]:
             self.delay, self.dribble = delay, dribble
-            start = time.monotonic()
+            # Measure the socket deadline, not Python startup on a busy runner.
+            self.request_started = None
             rc, out = self.run_cli({'op':'status'})
             self.assertEqual((rc,out), (1, {'state':'timeout'}))
-            self.assertLess(time.monotonic()-start, 2.8)
+            self.assertIsNotNone(self.request_started)
+            self.assertLess(time.monotonic() - self.request_started, 2.8)
     def test_runtime_permissions_refused(self):
         self.root.chmod(0o777)
         self.assertEqual(self.run_cli({'op':'status'})[1]['state'], 'unsafe-socket')

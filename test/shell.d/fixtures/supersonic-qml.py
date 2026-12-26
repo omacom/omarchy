@@ -193,9 +193,10 @@ ShellRoot {
     console.log("SUPERSONIC_QML_DATA_PASS")
   }
   Timer {
-    interval: 50; repeat: true; running: root.step < 11
+    interval: 50; repeat: true; running: root.step < 6
     onTriggered: {
-      if (root.step === 0 && shared.state === "ready" && shared.year === 2001 && shared.albumTracks === 12 && shared.track.trackNumber === 3 && shared.timingLabel === "[1:01/3:37]") {
+      if (root.step === 0 && shared.state === "ready" && shared.year === 2001 && shared.albumTracks === 12
+          && shared.track.trackNumber === 3 && shared.playing === true && shared.elapsed >= 61.8 && shared.duration === 217) {
         if (!widget.music.action("playpause") || peer.music.action("next")) throw new Error("concurrent transport accepted")
         root.step = 1
       } else if (root.step === 1 && shared.actionState === "requested") {
@@ -204,11 +205,22 @@ ShellRoot {
         widget.music.action("previous"); root.step = 3
       } else if (root.step === 3 && shared.actionState === "requested") {
         console.log("SUPERSONIC_QML_FLOW_PASS")
-        root.step = 10
-      } else if (root.step === 10 && widget.visible && peer.visible && widget.music.track && widget.music.track.id === "fixture"
-          && widget.music.timingLabel === "[1:03/3:37]" && peer.music.timingLabel === widget.music.timingLabel) {
+        root.step = 4
+      } else if (root.step === 4 && widget.visible && peer.visible && shared.track && shared.track.id === "fixture"
+          && shared.elapsed >= 63 && shared.elapsed <= shared.duration) {
+        const seconds = Math.floor(shared.elapsed)
+        const label = shared.metadataLabel + " | [" + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + "/3:37]"
+        if (!root.containsPlainLabel(widget, label) || !root.containsPlainLabel(peer, label))
+          throw new Error("the two widgets did not display the same updated time")
         console.log("SUPERSONIC_QML_REAPPEAR_PASS")
-        root.step = 11
+        const song = shared.track
+        shared.acceptStatus({state:"ready", track:{id:"radio", type:1, title:"Radio"}})
+        if (shared.year !== null) throw new Error("previous year retained on radio")
+        shared.acceptStatus({state:"ready", track:song})
+        root.step = 5
+      } else if (root.step === 5 && shared.year === 2001 && shared.albumTracks === 12 && shared.elapsed !== null) {
+        console.log("SUPERSONIC_SONG_RETURN_PASS")
+        root.step = 6
         Qt.quit()
       }
     }
@@ -224,7 +236,7 @@ ShellRoot {
     env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + str(fixture/'no-session-bus')
     try:
         try:
-            run = subprocess.run(['/usr/bin/qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=12)
+            run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=12)
             output = run.stdout + run.stderr
             assert run.returncode == 0, (run.returncode, output)
         except subprocess.TimeoutExpired as exc:
@@ -236,6 +248,7 @@ ShellRoot {
         assert 'SUPERSONIC_QML_DATA_PASS' in output
         assert 'SUPERSONIC_QML_FLOW_PASS' in output
         assert 'SUPERSONIC_QML_REAPPEAR_PASS' in output, 'socket arrival did not restore both widgets and advance time'
+        assert 'SUPERSONIC_SONG_RETURN_PASS' in output, 'song metadata did not return after radio'
         assert not (fixture/'absent').exists() or len((fixture/'absent').read_text().splitlines()) <= 1, 'polling while absent'
         assert 'Failed to load' not in output and 'Error:' not in output
         assert 'Binding loop detected' not in output, 'widget geometry contains a binding loop'
@@ -244,11 +257,11 @@ ShellRoot {
         assert all(params == {'s':['Fixture song']} for path, params in calls if path == '/transport/search-track'), 'Only exact-track year metadata lookup may search'
         assert all(params == {'s':['Album']} for path, params in calls if path == '/transport/search-album'), 'Only current exact-album metadata may search'
         for lookup in ('album', 'track'):
-            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 1, calls
+            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 2, calls
         assert 'SUPERSONIC_ALBUM_POSITION_PASS' in output
         for op in ('playpause','next','previous'):
             assert calls.count(('/transport/'+op, {})) == 1, calls
-        assert 1 <= len(timing_calls.read_text().splitlines()) <= 4, 'at most one timing snapshot per status/action'
+        assert 1 <= len(timing_calls.read_text().splitlines()) <= 6, 'at most one timing snapshot per status/action'
         print('Two widgets shared one service; socket arrival, local timing, metadata and serialized transport passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join()

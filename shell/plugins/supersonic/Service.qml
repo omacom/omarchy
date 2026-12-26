@@ -124,11 +124,11 @@ Item {
   function acceptStatus(value) {
     state = value.state
     track = value.state === "ready" && value.track ? value.track : null
-    if (!track || track.id !== yearTrackId) {
+    if (!track || track.type !== 0 || track.id !== yearTrackId) {
       year = null
       yearTrackId = track ? track.id : ""
+      yearAttemptId = ""
     }
-    if (!track) yearAttemptId = ""
     var nextAlbumId = track && track.albumId ? track.albumId : ""
     if (nextAlbumId !== albumMetadataId) {
       albumMetadataId = nextAlbumId
@@ -172,7 +172,7 @@ Item {
     id: yearRequest
     helperPath: root.helperPath
     onCompleted: function(value) {
-      if (value.state === "ready" && root.track && value.id === root.track.id)
+      if (value.state === "ready" && root.track?.type === 0 && value.id === root.track.id && value.id === root.yearAttemptId)
         root.year = value.year === null || value.year === undefined ? null : value.year
       root.lookupYear()
     }

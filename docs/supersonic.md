@@ -6,7 +6,7 @@
 
 The horizontal label is `Artist | "Song" | Album [CurrentTrack/TotalAlbumTracks] | AlbumYear | [CurrentTime/TrackTime]`, for example `Artist | "Song" | Album [3/12] | 2001 | [1:01/3:37]`. Titles and all other metadata are plain text, including embedded quotes and markup-like characters. Times use `m:ss` or `h:mm:ss`; unknown or mismatched timing is `[--:--/--:--]` rather than another player's or previous track's duration.
 
-The glyph indicates the **observed current state**, not the action the next click will perform: play while playing, pause while paused, and a neutral media glyph when the state is unavailable. Left-click or Space toggles playback. Middle-click advances, and scrolling selects previous/next. There is no Supersonic right-click handler, library popup, search field, or selected-song/album playback API.
+The glyph indicates the **observed current state**, not the action the next click will perform: play while playing, pause while paused, and a neutral media glyph when the state is unavailable. Left-click toggles playback. Middle-click advances, and scrolling selects previous/next. There is no Supersonic right-click handler, library popup, search field, or selected-song/album playback API.
 
 An unavailable/closed app hides the widget and its layout space; the widget returns when the app opens its socket again. An available but idle app remains visible for playback controls. Labels use natural width up to 1000 theme units by default, additionally capped to 60% of a horizontal bar's window width; `maxLabelWidth` accepts 120–1600. Vertical bars show only the state glyph and tooltip.
 

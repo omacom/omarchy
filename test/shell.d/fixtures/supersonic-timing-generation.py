@@ -117,7 +117,7 @@ ShellRoot {
                QT_QUICK_CONTROLS_STYLE='Basic',
                DBUS_SESSION_BUS_ADDRESS='unix:path=' + str(fixture/'no-session-bus'),
                DBUS_SYSTEM_BUS_ADDRESS='unix:path=' + str(fixture/'no-system-bus'))
-    run = subprocess.run(['/usr/bin/qs', '-p', str(fixture), '--no-color'], env=env,
+    run = subprocess.run(['qs', '-p', str(fixture), '--no-color'], env=env,
                          text=True, capture_output=True, timeout=8)
     output = run.stdout + run.stderr
     print(output, end='')

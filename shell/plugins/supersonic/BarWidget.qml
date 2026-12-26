@@ -37,8 +37,6 @@ BarWidget {
   visible: service?.state === "ready" || service?.state === "idle"
   implicitWidth: visible ? (vertical ? barSize : row.implicitWidth + Style.space(14)) : 0
   implicitHeight: visible ? barSize : 0
-  activeFocusOnTab: true
-  Keys.onSpacePressed: service.action("playpause")
 
   TextMetrics { id: labelMetrics; font: musicLabel.font; text: musicLabel.text }
 
@@ -49,7 +47,7 @@ BarWidget {
     Text {
       textFormat: Text.PlainText
       // The glyph represents the observed state; clicking still toggles it.
-      text: service?.playing === true ? "󰐊" : (service?.playing === false ? "󰏤" : "󰐎")
+      text: root.service?.playing === true ? "󰐊" : (root.service?.playing === false ? "󰏤" : "󰐎")
       color: root.fg
       font.family: root.family
       font.pixelSize: Style.font.body
@@ -60,7 +58,7 @@ BarWidget {
       visible: !root.vertical
       width: visible ? Math.min(root.maxLabelWidth, Math.ceil(labelMetrics.advanceWidth)) : 0
       textFormat: Text.PlainText
-      text: service ? service.metadataLabel + (service.track ? " | " + service.timingLabel : "") : ""
+      text: root.service ? root.service.metadataLabel + (root.service.track ? " | " + root.service.timingLabel : "") : ""
       color: root.fg
       font.family: root.family
       font.pixelSize: Style.font.body
@@ -75,12 +73,12 @@ BarWidget {
     cursorShape: Qt.PointingHandCursor
     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
     onClicked: function(mouse) {
-      if (mouse.button === Qt.MiddleButton) service.action("next")
-      else service.action("playpause")
+      if (mouse.button === Qt.MiddleButton) root.service?.action("next")
+      else root.service?.action("playpause")
     }
     onWheel: function(wheel) {
-      if (wheel.angleDelta.y > 0) service.action("previous")
-      else if (wheel.angleDelta.y < 0) service.action("next")
+      if (wheel.angleDelta.y > 0) root.service?.action("previous")
+      else if (wheel.angleDelta.y < 0) root.service?.action("next")
     }
   }
 }
