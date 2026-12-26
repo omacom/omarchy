@@ -8,6 +8,8 @@ QtObject {
   required property bool onBattery
   required property var states
   required property string limitState
+  required property real limitStart
+  required property real limitEnd
   // Some batteries take more than one poll to report their first charge rate.
   property int settleInterval: 90000
 
@@ -21,15 +23,18 @@ QtObject {
   readonly property real fraction: Model.batteryFraction(device)
   readonly property bool atHeldCharge: heldCharge >= 0 && Math.abs(fraction - heldCharge) < 0.01
   readonly property bool rateFresh: !settle.running
-  readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, limitState, atHeldCharge)
+  readonly property bool inLimitRange: limitState === "on" && limitEnd > 0
+    && fraction >= (limitStart > 0 ? limitStart : limitEnd) && fraction <= limitEnd
+  readonly property string effectiveLimit: limitState === "on" && limitEnd > 0 && !inLimitRange ? "off" : limitState
+  readonly property bool holding: Model.chargeThresholdActive(device, onBattery, states, rateFresh, effectiveLimit, atHeldCharge)
 
   function rememberHold() {
     // PendingCharge can be a transient reconnect state, even at 0 W.
-    if (limitState === "on" && holding && !atHeldCharge) heldCharge = fraction
+    if (inLimitRange && holding && !atHeldCharge) heldCharge = fraction
   }
 
   function clearHoldOnCharging() {
-    if (!updatedChargingTelemetry || !charging || Model.chargeThresholdActive(device, onBattery, states, true, limitState)) return
+    if (!updatedChargingTelemetry || !charging || Model.chargeThresholdActive(device, onBattery, states, true, effectiveLimit)) return
     heldCharge = -1
     settlingCharge = -1
   }
@@ -78,10 +83,9 @@ QtObject {
     if (!onBattery && batteryPresent) startSettling(!charging)
   }
 
-  // A top-up or disabled limit releases the previous hold even before
-  // UPower reports a new rate or percentage.
-  onLimitStateChanged: {
-    if (limitState !== "on") heldCharge = -1
+  // The configured range can arrive after the first battery state.
+  onInLimitRangeChanged: {
+    if (!inLimitRange) heldCharge = -1
     else if (holding) Qt.callLater(root.rememberHold)
   }
 

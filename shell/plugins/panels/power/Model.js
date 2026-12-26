@@ -58,11 +58,10 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState,
   if (!(d && d.isPresent && !onBattery)) return false
 
   var fraction = batteryFraction(d)
-  if (d.state === s.Discharging) return false
+  if (d.state === s.Discharging || limitState === "off" || limitState === "once") return false
   if (d.state === s.PendingCharge) return true
   if (d.state === s.FullyCharged && fraction < 0.99) return true
   if (d.state !== s.Charging || fraction >= 0.99) return false
-  if (limitState === "off" || limitState === "once") return false
   if (atHeldCharge) return true
   if (rateFresh === false) return false
 

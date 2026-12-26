@@ -26,6 +26,8 @@ TestCase {
       onBattery: false
       states: test.states
       limitState: "on"
+      limitStart: 0.75
+      limitEnd: 0.8
       settleInterval: 300
     }
   }
@@ -73,6 +75,31 @@ TestCase {
     verify(!chargeRate.holding)
     battery.changeRate = 24
     tryCompare(chargeRate, "rateFresh", true)
+    verify(!chargeRate.holding)
+  }
+
+  function test_pendingOutsideConfiguredRange_data() {
+    return [{tag: "below start", level: 0.28}, {tag: "above stop", level: 0.84}]
+  }
+
+  function test_pendingOutsideConfiguredRange(data) {
+    battery.percentage = data.level
+    battery.state = states.PendingCharge
+    wait(20)
+    verify(!chargeRate.atHeldCharge)
+    battery.state = states.Charging
+    verify(!chargeRate.rateFresh)
+    verify(!chargeRate.holding)
+    tryCompare(chargeRate, "rateFresh", true)
+    verify(!chargeRate.holding, "0 W outside the limit range is not a charge hold")
+  }
+
+  function test_holdReleasedWhenLimitMoves() {
+    battery.percentage = 0.75
+    battery.state = states.PendingCharge
+    tryCompare(chargeRate, "atHeldCharge", true)
+    chargeRate.limitStart = 0.77
+    verify(!chargeRate.atHeldCharge)
     verify(!chargeRate.holding)
   }
 

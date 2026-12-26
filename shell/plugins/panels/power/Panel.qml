@@ -81,12 +81,12 @@ Panel {
 
   function batteryIcon() {
     var device = UPower.displayDevice
-    return Model.batteryIcon(device, UPower.onBattery, upowerStates(), chargeRate.rateFresh, root.activeChargeLimit, chargeRate.atHeldCharge)
+    return Model.batteryIcon(device, UPower.onBattery, upowerStates(), chargeRate.rateFresh, chargeRate.effectiveLimit, chargeRate.atHeldCharge)
   }
 
   function modeLabel() {
     var device = UPower.displayDevice
-    return Model.modeLabel(device, UPower.onBattery, upowerStates(), Commons.I18n.t, chargeRate.rateFresh, root.activeChargeLimit, chargeRate.atHeldCharge)
+    return Model.modeLabel(device, UPower.onBattery, upowerStates(), Commons.I18n.t, chargeRate.rateFresh, chargeRate.effectiveLimit, chargeRate.atHeldCharge)
   }
 
   function profileIcon(name) {
@@ -107,6 +107,8 @@ Panel {
     onBattery: UPower.onBattery
     states: root.upowerStates()
     limitState: root.activeChargeLimit
+    limitStart: Number(root.batteryInfo.limit_start || 0) / 100
+    limitEnd: root.chargeLimitFraction
   }
 
   readonly property bool chargeThresholdActive: chargeRate.holding
