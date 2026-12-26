@@ -1203,6 +1203,7 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   join_tab = browser.Tab(browser.Connection(start=False))
   for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
+                             ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button><button type=button>Log in instead</button></form>", "Password", True),
                              ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
                              ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
     join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")

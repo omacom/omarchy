@@ -886,13 +886,17 @@
     putSecret: (n, text) => {
       const el = element(n)
       if (!el) return false
-      el.__omarchySecret = true
-      el.style.setProperty("-webkit-text-security", "disc", "important")
+      window.__omarchy.keepSecret(n)
       el.focus()
       el.select()
       return active() === el && el.ownerDocument.execCommand("insertText", false, text)
     },
-    keepSecret: n => { const el = element(n); if (el) el.__omarchySecret = true },
+    keepSecret: n => {
+      const el = element(n)
+      if (!el) return
+      el.__omarchySecret = true
+      el.style.setProperty("-webkit-text-security", "disc", "important")
+    },
     // Whether keys write where the focus is.
     typing: () => { const el = active(); return !!el && typed(el) },
     holds: (n, text) => element(n)?.value === text,
@@ -1185,7 +1189,9 @@
       if (fills.includes("new-password")) return true
       if (fills.some(f => /^(one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || /\bforg[eo]t/i.test(about.innerText)) return false
       const says = b => b.innerText || b.value || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
-      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], joining = buttons.some(b => joins(says(b))), enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
+      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], joining = buttons.some(b => joins(says(b)))
+      // A way over to signing in, beside the button that sends the form, makes it no sign-in.
+      const sends = buttons.filter(b => b.type === "submit"), enters = (sends.length ? sends : buttons).some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
       const heads = [document.title, ...[...document.querySelectorAll("h1, h2, h3, legend")].filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
       if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joining && !enters
