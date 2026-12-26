@@ -110,6 +110,20 @@
       ]
     },
     {
+      "path": "docs/usb-while-locked.md",
+      "description": "USB and Thunderbolt authorization policy during locking, sleep and recovery",
+      "scope": [
+        "shell/plugins/lock/**",
+        "bin/omarchy-*usb*",
+        "bin/omarchy-*thunderbolt*",
+        "bin/omarchy-system-sleep-lock",
+        "etc/systemd/**/omarchy-usb-*",
+        "etc/systemd/**/omarchy-thunderbolt-*",
+        "test/shell.d/*usb*",
+        "test/shell.d/*bolt*"
+      ]
+    },
+    {
       "path": "docs/menu.md",
       "description": "Menu schema, guards, providers and select/input modes",
       "scope": [

@@ -1,0 +1,82 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Notify about the current Thunderbolt approval policy
+
+set -euo pipefail
+
+# A snapshot may precede the daemon becoming ready. Give a path activation
+# one more try, then wait for the next snapshot or Notifications owner.
+if [[ ${1:-} == "--retry" ]]; then
+  if "$0"; then exit 0; fi
+  sleep 2
+fi
+
+source "$OMARCHY_PATH/install/helpers/thunderbolt-lock.sh"
+protection_title=$(omarchy-i18n thunderbolt.protection)
+blocked_title=$(omarchy-i18n thunderbolt.accessoryBlocked)
+notices="$XDG_RUNTIME_DIR/omarchy-thunderbolt-lock-notices"
+mkdir -p "$notices"
+chmod 700 "$notices"
+exec 9>"$notices/.lock"
+flock 9
+if [[ ! -e $TB_MARKER ]]; then
+  omarchy-notification-dismiss "$blocked_title" || true
+  omarchy-notification-dismiss "$protection_title" || true
+  rm -f "$notices/current" "$notices/warning"
+  exit 0
+fi
+status=$(omarchy-shell lock status)
+if jq -e '.locked==true' <<<"$status" >/dev/null; then
+  omarchy-notification-dismiss "$blocked_title" || true
+  rm -f "$notices/current"
+  exit 0
+fi
+jq -e '.locked == false and .lockResolved != false' <<<"$status" >/dev/null
+ready_to_notify() {
+  omarchy-notification-wait 1 &&
+    omarchy-shell lock status | jq -e '.locked == false and .lockResolved != false' >/dev/null
+}
+available=true
+if ! snapshot=$(tb_public_snapshot); then
+  available=false
+  snapshot='{"mode":"unavailable","devices":[],"warnings":[],"error":"unavailable"}'
+fi
+# The system daemon publishes codes; each desktop renders its own language.
+codes=$(jq -r '(.warnings[], .error) | select(length > 0)' <<<"$snapshot")
+warning=""
+while IFS= read -r code; do
+  case $code in
+    "") continue ;;
+    firmware-open) message=$(omarchy-i18n thunderbolt.firmwareOpen) ;;
+    firmware-boot) message=$(omarchy-i18n thunderbolt.firmwareBoot) ;;
+    controller-unknown) message=$(omarchy-i18n thunderbolt.controllerUnknown) ;;
+    authorization-failed) message=$(omarchy-i18n thunderbolt.authorizationFailed) ;;
+    *) message=$(omarchy-i18n thunderbolt.unavailable) ;;
+  esac
+  warning+="${warning:+ }$message"
+done <<<"$codes"
+if [[ -z $warning ]]; then
+  omarchy-notification-dismiss "$protection_title" || true
+  rm -f "$notices/warning"
+elif [[ ! -f $notices/warning || $(<"$notices/warning") != "$warning" ]]; then
+  ready_to_notify || exit 0
+  omarchy-notification-send --urgency critical --glyph 󱐋 "$protection_title" "$warning"
+  printf '%s\n' "$warning" >"$notices/warning"
+fi
+pending=$(jq -c 'if .mode=="approval" then [.devices[] | select((.status=="connected" or .status=="auth-error") and (.flags | contains("nopcie") | not)) | .identity] else [] end' <<<"$snapshot")
+if [[ $pending == "[]" ]]; then
+  omarchy-notification-dismiss "$blocked_title" || true
+  rm -f "$notices/current"
+  if [[ $available == "true" ]]; then exit 0; fi
+  omarchy-notification-wait 1 || exit 0
+  exit 1
+fi
+token=$(printf '%s' "$pending" | sha256sum)
+[[ ! -f $notices/current || $(<"$notices/current") != "$token" ]] || exit 0
+omarchy-notification-dismiss "$blocked_title" || true
+ready_to_notify || exit 0
+omarchy-notification-send --urgency critical --glyph 󱐋 "$blocked_title" \
+  "$(omarchy-i18n thunderbolt.reviewPending)" \
+  --exec omarchy-launch-floating-terminal-with-presentation omarchy-thunderbolt-lock-review
+printf '%s\n' "$token" >"$notices/current"

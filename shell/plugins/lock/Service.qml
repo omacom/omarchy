@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
@@ -83,6 +84,68 @@ Item {
   readonly property bool videoBackground: Util.isVideoPath(backgroundPath)
   property bool strandedLock: false
   property bool strandedLockResolved: false
+  property string usbTarget: ""
+  property string usbApplied: ""
+  property string usbInFlight: ""
+  property int usbGeneration: 0
+  property int usbInFlightGeneration: 0
+  property bool usbFailureReported: false
+  property bool usbRetried: false
+  property bool usbInactive: false
+  property bool usbHeld: false
+  property bool usbLogoutPending: false
+  property int usbSeatFailures: 0
+  readonly property bool usbPolicyReady: !sessionLocked || usbApplied === "lock"
+
+  function requestUsbPolicy(action, fresh = false) {
+    if (fresh) {
+      usbSeatFailures = 0
+      usbSeatRestart.stop()
+    }
+    usbGeneration++
+    usbRetried = false
+    usbTarget = action
+    usbApplied = ""
+    if (action && !usbSeatMonitor.running && !usbSeatRestart.running && usbSeatFailures < 2)
+      usbSeatMonitor.running = true
+    startUsbPolicy()
+  }
+
+  function startUsbPolicy() {
+    if (usbInactive || usbPolicyProc.running || usbTarget === "" || usbApplied === usbTarget) return
+    usbPolicyRetry.stop()
+    usbInFlight = usbTarget
+    usbLogoutPending = false
+    usbInFlightGeneration = usbGeneration
+    usbPolicyProc.command = [omarchyPath + "/bin/omarchy-usb-lock-session", usbInFlight]
+    usbPolicyProc.running = true
+  }
+
+  function usbSeatChanged(event) {
+    if (event === "ready" && !usbInactive && !usbHeld) return
+    if (event === "logout" && !usbHeld && !usbFailureReported) {
+      // The owner can disappear between logind's inventory and a held reply.
+      if (usbPolicyProc.running && usbInFlight === "unlock") usbLogoutPending = true
+      return
+    }
+    usbInactive = event === "inactive"
+    if (usbInactive) {
+      // Even an in-flight reply belongs to the old activation.
+      usbGeneration++
+      usbPolicyRetry.stop()
+      usbApplied = ""
+    } else if (currentlyLocked() || strandedLock) {
+      requestUsbPolicy("lock")
+    } else {
+      // A VT switch or another owner's logout is not an unlock signal.
+      // Re-probe this compositor and discard any answer from before the edge.
+      requestUsbPolicy("")
+      strandedLockResolved = false
+      if (strandedLockCheckProc.running) strandedLockCheckProc.discard = true
+      strandedLockRetryTimer.rearm()
+      checkStrandedLock()
+    }
+  }
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
   readonly property bool sessionLocked: locked || strandedLock
@@ -152,6 +215,14 @@ Item {
     }
 
     strandedLockCheckProc.running = true
+  }
+
+  // A late compositor event can overlap the last timed probe. Remember one
+  // edge, not another polling budget. Only the probe can resolve the lock.
+  function retryStrandedLock() {
+    if (strandedLockResolved || strandedLockRetryTimer.remaining > 0) return
+    if (strandedLockCheckProc.running) strandedLockCheckProc.checkAgain = true
+    else checkStrandedLock()
   }
 
   function recoverStrandedLock() {
@@ -250,6 +321,8 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    strandedLockResolved = true
+    requestUsbPolicy("lock", true)
     armBlankTimer()
     logEvent("lock-requested")
     queueSessionLock()
@@ -272,6 +345,7 @@ Item {
     idleBlankTimer.stop()
     sessionLock.locked = false
     syncSessionLocked()
+    requestUsbPolicy("unlock", true)
     logEvent("unlocked")
     runWake()
   }
@@ -935,18 +1009,56 @@ Item {
 
   Process {
     id: strandedLockCheckProc
+    property bool checkAgain: false
+    property bool discard: false
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
-    onExited: function(exitCode) {
-      // No output to read the lock off yet.
-      if (exitCode === 2) return
+    onExited: function(exitCode, exitStatus) {
+      var retry = strandedLockCheckProc.checkAgain
+      strandedLockCheckProc.checkAgain = false
+      if (strandedLockCheckProc.discard) {
+        strandedLockCheckProc.discard = false
+        Qt.callLater(root.checkStrandedLock)
+        return
+      }
+      if (root.strandedLockResolved) return
+      // Only an explicit unlocked reply may release an inherited policy.
+      if (exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)) {
+        if (retry) Qt.callLater(root.checkStrandedLock)
+        return
+      }
 
       root.strandedLockResolved = true
 
       // A lock taken while this was in flight is this shell's own.
       root.strandedLock = exitCode === 0 && !root.currentlyLocked()
+      // Release inherited USB policy only after the compositor confirms no lock.
+      if (exitCode === 1 && !root.currentlyLocked()) root.requestUsbPolicy("unlock")
       root.recoverStrandedLock()
     }
+  }
+
+  // Hyprland can regain a readable workspace without adding a screen.
+  // Its socket2 does not report an external session lock being released.
+  Connections {
+    target: Hyprland
+    enabled: !root.strandedLockResolved && strandedLockRetryTimer.remaining === 0
+    function onRawEvent(event) {
+      switch (event.name) {
+      case "configreloaded": case "createworkspacev2": case "workspacev2":
+      case "focusedmonv2": case "activewindowv2":
+        root.retryStrandedLock()
+      }
+    }
+  }
+
+  Process {
+    command: ["setpriv", "--pdeathsig", "TERM", "python3", root.omarchyPath + "/shell/plugins/lock/watch-lock.py"]
+    running: !root.strandedLockResolved && strandedLockRetryTimer.remaining === 0
+    stdout: SplitParser {
+      onRead: function(line) { root.retryStrandedLock() }
+    }
+    Component.onDestruction: running = false
   }
 
   Process {
@@ -1161,6 +1273,98 @@ Item {
     checkStrandedLock()
   }
 
+  Process {
+    id: usbSeatMonitor
+    command: [root.omarchyPath + "/bin/omarchy-usb-lock-session", "watch"]
+    stdout: SplitParser {
+      onRead: function(line) { root.usbSeatChanged(line) }
+    }
+    onExited: function(exitCode) {
+      if (exitCode === 0) {
+        // Protection was disabled while a previous monitor was offline.
+        if (root.usbInactive) {
+          root.usbInactive = false
+          root.startUsbPolicy()
+        }
+        return
+      }
+      root.usbSeatChanged("inactive")
+      // A reconnect can immediately lose the bus again. Only a new lock,
+      // unlock or explicit refresh may replenish the single retry.
+      if (++root.usbSeatFailures === 1) usbSeatRestart.restart()
+    }
+    Component.onDestruction: running = false
+  }
+
+  Timer {
+    id: usbSeatRestart
+    interval: 2000
+    onTriggered: usbSeatMonitor.running = true
+  }
+
+  Process {
+    id: usbPolicyProc
+    stdout: StdioCollector { id: usbPolicyOutput; waitForEnd: true }
+    onExited: function(exitCode) {
+      // Setup can enable protection while an older disabled request is still
+      // returning "off". Its acknowledgement cannot satisfy the new request.
+      if (root.usbInFlightGeneration !== root.usbGeneration) {
+        Qt.callLater(root.startUsbPolicy)
+        return
+      }
+      var reply = usbPolicyOutput.text.trim()
+      var expected = root.usbInFlight === "lock" ? "locked" : "unlocked"
+      if (exitCode === 0 && reply === "held" && root.usbInFlight === "unlock") {
+        // Another login still owns a lock. Wait for a seat event, not a timer.
+        root.usbHeld = true
+        root.usbFailureReported = false
+        if (root.usbLogoutPending) root.usbSeatChanged("logout")
+        return
+      }
+      if (exitCode === 0 && (reply === expected || reply === "off")) {
+        root.usbApplied = root.usbInFlight
+        root.usbHeld = false
+        root.usbFailureReported = false
+      } else {
+        root.logEvent("usb-policy-failed:" + root.usbInFlight)
+        if (!root.usbFailureReported) {
+          root.usbFailureReported = true
+          usbFailureNotice.running = true
+        }
+      }
+      // Serialize rapid lock/unlock requests. A late completion cannot cancel
+      // a newer lock or authorize devices on a recovered, still-locked screen.
+      // Do not retry pkexec authorization and execution failures.
+      if (root.usbTarget !== root.usbInFlight) Qt.callLater(root.startUsbPolicy)
+      else if (root.usbApplied !== root.usbTarget && !root.usbRetried && exitCode !== 126 && exitCode !== 127) {
+        root.usbRetried = true
+        usbPolicyRetry.restart()
+      }
+    }
+  }
+
+  Timer {
+    id: usbPolicyRetry
+    interval: 2000
+    onTriggered: root.startUsbPolicy()
+  }
+
+  // Wait for discovery and the unlock transition before scanning. Restart
+  // the owner subscription when Notifications is enabled or reloaded.
+  Process {
+    command: [root.omarchyPath + "/bin/omarchy-usb-lock-watch", "--notifications"]
+    running: root.strandedLockResolved && !root.sessionLocked
+      && (root.usbApplied === "unlock" || root.usbFailureReported)
+      && !!root.shell?.firstPartyServiceFor("omarchy.notifications")
+    Component.onDestruction: running = false
+  }
+
+  Process {
+    id: usbFailureNotice
+    command: [omarchyPath + "/bin/omarchy-notification-send", "-u", "critical",
+      I18n.t("lock.usbPolicyFailedTitle"), I18n.t("lock.usbPolicyFailedBody")]
+  }
+
   ShellIpc {
     target: "lock"
 
@@ -1176,6 +1380,18 @@ Item {
       return root.currentlyLocked() ? "true" : "false"
     }
 
+    function refreshUsbPolicy(): string {
+      var locked = root.currentlyLocked() || root.strandedLock
+      // Invalidate any old acknowledgement, but leave an inherited policy
+      // alone until discovery can request the right transition.
+      root.requestUsbPolicy(locked ? "lock" : root.strandedLockResolved ? "unlock" : "", true)
+      if (!locked && !root.strandedLockResolved) {
+        strandedLockRetryTimer.rearm()
+        root.checkStrandedLock()
+      }
+      return "ok"
+    }
+
     function wake(): string {
       if (!root.currentlyLocked()) return "unlocked"
       root.runWake()
@@ -1184,11 +1400,14 @@ Item {
 
     function status(): string {
       return JSON.stringify({
-        locked: root.currentlyLocked(),
+        locked: root.currentlyLocked() || root.strandedLock,
+        lockResolved: root.strandedLockResolved,
         requested: root.lockRequested,
         pending: root.pendingSessionLock,
         sessionLocked: sessionLock.locked,
         secure: sessionLock.secure,
+        usbPolicyReady: root.usbPolicyReady,
+        usbPolicyApplied: root.usbTarget !== "" && root.usbApplied === root.usbTarget,
         realScreens: root.realScreenCount(),
         passwordPam: root.passwordPamConfigured,
         fingerprint: root.fingerprintConfigured,

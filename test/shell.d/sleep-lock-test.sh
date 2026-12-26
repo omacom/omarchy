@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+export PATH="$ROOT/bin:$PATH"
 sleep_lock="$ROOT/bin/omarchy-system-sleep-lock"
 tmpdir=$(mktemp -d)
 clock_dir=""
@@ -325,7 +326,7 @@ pass "sleep lock stops polling a shell that refused to lock"
 # logind suspends regardless of this exit status, so an unlocked suspend is
 # otherwise invisible. The warning is the only trace the user ever sees, and the
 # journal line is what makes it diagnosable after the fact.
-grep -qF "did not lock before suspend" "$notify_log" ||
+grep -qF "$(omarchy-i18n lock.didNotLock)" "$notify_log" ||
   fail "sleep lock warns that the session was left unlocked" \
     "notifications: $(< "$notify_log")"
 pass "sleep lock warns that the session was left unlocked"
@@ -423,6 +424,90 @@ budget_cap_ms=$(sed -n 's/^budget_cap_ms=//p' "$sleep_lock")
   fail "sleep lock cap leaves logind room to act" \
     "cap: ${budget_cap_ms}ms window: ${inhibit_delay}s"
 pass "sleep lock cap stays inside the shipped logind inhibitor window"
+
+# A secure screen must not release the suspend inhibitor while the USB policy
+# is still being applied. Older shells without this optional field still work.
+setup_scenario usb_pending
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+if [[ $* == "lock lock" ]]; then
+  echo ok
+elif [[ $* == "lock status" ]]; then
+  if [[ -e $STATE_DIR/usb-unknown-seen ]]; then
+    echo '{"secure":true,"requested":true,"usbPolicyReady":true}'
+  elif [[ -e $STATE_DIR/usb-pending-seen ]]; then
+    touch "$STATE_DIR/usb-unknown-seen"
+    echo '{"secure":true,"requested":true,"usbPolicyReady":null}'
+  else
+    touch "$STATE_DIR/usb-pending-seen"
+    echo '{"secure":true,"requested":true,"usbPolicyReady":false}'
+  fi
+fi
+SH
+chmod +x "$mock_bin/omarchy-shell"
+mock_clamshell 0
+run_sleep_lock 2000
+(( exit_status == 0 )) || fail "sleep lock waits for USB protection"
+[[ $(grep -c 'shell lock status' "$call_log") == 3 ]] || fail "pending or unknown USB policy must delay suspend"
+pass "sleep lock waits for USB policy as well as the screen"
+
+# End the budget on the exact reply under test. A short wall-time budget can
+# instead expire during another IPC call, which rightly produces a different
+# warning. The deadline and its real clock are exercised above.
+sleep_lock="$tmpdir/sleep-lock-usb"
+sed 's|</proc/uptime|<"$STATE_DIR/uptime"|' "$sleep_lock_shipped" >"$sleep_lock"
+chmod +x "$sleep_lock"
+
+setup_scenario usb_timeout
+echo 0.00 >"$state_dir/uptime"
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf 'shell %s\n' "$*" >>"$CALL_LOG"
+if [[ $* == "lock lock" ]]; then
+  echo ok
+else
+  echo '{"secure":true,"requested":true,"usbPolicyReady":false}'
+  echo 4.00 >"$STATE_DIR/uptime"
+fi
+SH
+chmod +x "$mock_bin/omarchy-shell"
+mock_clamshell 0
+run_sleep_lock 4000
+(( exit_status != 0 )) || fail "unconfirmed USB protection must report suspend failure"
+grep -qF "$(omarchy-i18n lock.usbProtectionNotReady)" "$notify_log" || fail "USB failure needs its own warning"
+! grep -qF "$(omarchy-i18n lock.didNotLock)" "$notify_log" || fail "a USB failure must not claim the secure screen was unlocked"
+pass "USB timeout reports the unconfirmed protection without misreporting the screen lock"
+
+for lost_state in unlocked pending unreadable; do
+  setup_scenario "usb_then_$lost_state"
+  echo 0.00 >"$state_dir/uptime"
+  cat >"$mock_bin/omarchy-shell" <<SH
+#!/bin/bash
+printf 'shell %s\\n' "\$*" >>"\$CALL_LOG"
+if [[ \$* == "lock lock" ]]; then
+  echo ok
+elif [[ ! -e \$STATE_DIR/seen ]]; then
+  touch "\$STATE_DIR/seen"
+  echo '{"secure":true,"usbPolicyReady":false}'
+else
+  case $lost_state in
+    unlocked) echo '{"secure":false,"requested":false}' ;;
+    pending) echo '{"secure":false,"requested":true}' ;;
+    unreadable) echo 'invalid reply' ;;
+  esac
+  echo 4.00 >"\$STATE_DIR/uptime"
+fi
+SH
+  chmod +x "$mock_bin/omarchy-shell"
+  mock_clamshell 0
+  run_sleep_lock 4000
+  (( exit_status != 0 )) || fail "lost screen lock must fail suspend preparation"
+  grep -qF "$(omarchy-i18n lock.didNotLock)" "$notify_log" || fail "earlier USB wait must not hide $lost_state screen state"
+  ! grep -qF "$(omarchy-i18n lock.usbProtectionUnconfirmed)" "$notify_log" || fail "stale lock state must not be reported as secure"
+  pass "USB pending followed by $lost_state reports an unconfirmed screen lock"
+done
+sleep_lock="$sleep_lock_shipped"
 
 # With passwordless login active, waking from sleep must also be passwordless:
 # skip locking, still reconcile clamshell displays, and exit cleanly.

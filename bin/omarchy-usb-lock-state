@@ -1,0 +1,94 @@
+#!/bin/bash -p
+
+# omarchy:hidden=true
+# omarchy:summary=Apply a lock or unlock transition to USB and Thunderbolt policy
+
+# Polkit exposes only these two fixed operations, with no caller-supplied paths.
+# Privileged Bash prevents startup files and exported functions running as root.
+if [[ $- != *p* ]]; then exit 126; fi
+source /usr/bin/omarchy-security-functions || exit 126
+omarchy_security_require_privileged_bash_startup || exit 126
+omarchy_security_sanitize_bash_environment "$0" "$@"
+set -euo pipefail
+(( EUID == 0 && $# == 1 )) || exit 126
+[[ $1 == "lock" || $1 == "unlock" ]] || exit 64
+# pkexec sets this itself. Neither the desktop environment nor command-line
+# arguments identify a session to this helper.
+[[ ${PKEXEC_UID:-} =~ ^[0-9]+$ ]] || exit 126
+export PATH=/usr/bin:/bin LC_ALL=C
+unset DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS
+source /usr/share/omarchy/install/helpers/usb-lock.sh
+source /usr/share/omarchy/install/helpers/thunderbolt-lock.sh
+
+login1() {
+  busctl --system --timeout=1 --json=short call org.freedesktop.login1 "$@"
+}
+
+# Hyprland and the shell run under the per-user systemd manager, not in a
+# session scope. Keep a hold per login UID and refuse to choose between
+# multiple seated sessions of the same UID. A remote login or the lingering
+# user manager is neither permission to release nor a surviving seat.
+release_hold() {
+  local sessions uid path caller="" owner
+  local -A seated=()
+  sessions=$(login1 /org/freedesktop/login1 org.freedesktop.login1.Manager ListSessions |
+    jq -er 'select(.type == "a(susso)") | .data[0][] | select(.[3] != "") | [.[1], .[4]] | @tsv') || return 1
+  while read -r uid path; do
+    [[ $uid =~ ^[0-9]+$ && -n $path ]] || return 1
+    seated[$uid]=1
+    if [[ $uid == "$PKEXEC_UID" ]]; then
+      [[ -z $caller ]] || return 1
+      caller=$path
+    fi
+  done <<<"$sessions"
+  [[ -n $caller ]] || return 1
+  login1 "$caller" org.freedesktop.DBus.Properties GetAll s org.freedesktop.login1.Session |
+    jq -e --argjson uid "$PKEXEC_UID" '.data[0] | .User.data[0] == $uid and
+      .Active.data == true and .Remote.data == false and .Class.data == "user"' >/dev/null || return 1
+
+  # Only a complete logind inventory can retire a logged-out owner's hold.
+  # Drop our own even if another owner still needs the machine locked.
+  for owner in "$holds"/*; do
+    [[ -f $owner ]] || continue
+    uid=${owner##*/}
+    if [[ $uid != "$PKEXEC_UID" && -v seated[$uid] ]]; then
+      held=1
+    else
+      rm -f -- "$owner" || return 1
+    fi
+  done
+}
+
+exec 9>/run/lock/omarchy-usb-lock.lock
+flock -w 4 -x 9
+if [[ ! -e $USB_LOCK_ENABLED ]]; then echo off; exit 0; fi
+holds=$USB_LOCK_DIR/locked-by
+held=0
+if [[ $1 == "lock" ]]; then
+  # Record intent before either service can fail. The hold survives a shell
+  # or service restart but, like the frozen device policy, not a reboot.
+  install -d -m 700 "$USB_LOCK_DIR" "$holds"
+  : >"$holds/$PKEXEC_UID"
+else
+  release_hold
+  if (( held )); then echo held; exit 0; fi
+fi
+
+# Freeze the watcher's local policy before either service can stall. Keep USB
+# enforcement ahead of all Bolt calls, even if one of the controllers fails.
+result=0
+if [[ $1 == "lock" ]]; then
+  tb_lock_change lock || result=1
+fi
+reply=$(usb_lock_change "$1") || result=1
+if [[ $1 == "lock" ]]; then
+  tb_lock_confirm || result=1
+elif (( result == 0 )) || [[ ! -e $USB_LOCK_APPROVAL ]]; then
+  # In approval mode a USB retry may still need its first unlock inventory.
+  # Don't open a dock tunnel and put its late USB children in that inventory.
+  tb_lock_change unlock || result=1
+fi
+if (( result == 0 )); then
+  printf '%s\n' "$reply"
+fi
+exit "$result"
