@@ -321,12 +321,16 @@ icons icons-set "Solar Pack"
 if icons icons-remove "$(icons icons-current)" >/dev/null 2>&1; then
   fail "an ambiguous display name removed an icon set"
 fi
+! icons icons-remove SOLAR-PACK >/dev/null 2>&1 || fail "a non-exact folder name chose between two sets"
 [[ -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "solar-pack" ]] ||
   fail "ambiguous removal must leave both folders and the selection alone"
 icons icons-set Solar-Pack
 icons icons-remove Solar-Pack >/dev/null
 [[ ! -d $sets/Solar-Pack && -d $sets/solar-pack && $(icons icons-current --id) == "papercraft" ]] ||
   fail "removing a mixed-case set removed its lowercase neighbor or left the selection behind"
+ln -s nowhere "$sets/Solar-Pack"
+! icons icons-remove "Solar Pack" >/dev/null 2>&1 || fail "a dangling link redirected removal to its lowercase neighbor"
+unlink "$sets/Solar-Pack"
 icons icons-remove "Solar Pack" >/dev/null
 [[ ! -d $sets/solar-pack ]] || fail "an unambiguous display name still removes its set"
 pass "removing an icon set respects the exact folder picked"

@@ -31,16 +31,14 @@ fi
 resolve_name() {
   local LC_ALL=C
   local wanted=${SET_NAME,,} path folder match=""
-  if [[ $1 != *" "* ]]; then
-    if [[ ! -e $SETS_DIR/$SET_NAME && ! -L $SETS_DIR/$SET_NAME ]]; then
-      SET_NAME=$wanted
-    fi
+  if [[ $1 != *" "* && ( -e $SETS_DIR/$SET_NAME || -L $SETS_DIR/$SET_NAME ) ]]; then
     return 0
   fi
 
+  # A dangling link can make the name ambiguous too. Check the directory after lookup.
   for path in "$SETS_DIR"/*; do
     folder=${path##*/}
-    [[ -d $path && ${folder,,} == "$wanted" ]] || continue
+    [[ ${folder,,} == "$wanted" ]] || continue
     if [[ -n $match ]]; then
       echo "Ambiguous icon set '$1'. Use the exact folder name." >&2
       return 1
