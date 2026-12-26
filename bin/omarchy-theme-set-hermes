@@ -173,7 +173,8 @@ publish_skin_everywhere() {
 
   publish_skin "$HERMES_HOME/skins" || {
     echo "Could not publish the Hermes skin to $HERMES_HOME/skins." >&2
-    status=1
+    # A profile-only install must still finish activation during migration.
+    [[ ! -f $HERMES_CONFIG_PATH ]] || status=1
   }
 
   for profile in "$HERMES_HOME"/profiles/*/; do

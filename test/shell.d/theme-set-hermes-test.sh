@@ -36,7 +36,12 @@ pass "an unwritable inactive profile does not block activation"
 
 rm "$skin" "$HERMES_HOME/skins/omarchy.yaml"
 rmdir "$HERMES_HOME/skins"
-touch "$HERMES_HOME/skins" "$HERMES_HOME/config.yaml"
+touch "$HERMES_HOME/skins"
+"$ROOT/bin/omarchy-theme-set-hermes" --activate || fail "an unconfigured root blocked profile activation"
+cmp "$theme/hermes.yaml" "$skin" || fail "Hermes skipped the only configured profile"
+
+rm "$skin"
+touch "$HERMES_HOME/config.yaml"
 if "$ROOT/bin/omarchy-theme-set-hermes" --activate; then
   fail "Hermes reports a blocked root skin directory"
 fi
