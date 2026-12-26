@@ -37,18 +37,21 @@ function isVertical(position) {
   return normalized === "left" || normalized === "right"
 }
 
-function normalizeId(value) {
+// An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
+// the suffix only comes off when that names an installed app. The pin of an app
+// that is not installed stays as it was saved.
+function normalizeId(value, isInstalled) {
   var id = String(value || "").trim()
-  if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
-  return id
+  var bare = id.replace(/\.desktop$/, "")
+  return bare !== id && isInstalled(bare) ? bare : id
 }
 
-function pinnedIds(dockConfig, defaultsConfig) {
+function pinnedIds(dockConfig, defaultsConfig, isInstalled) {
   var source = dockConfig && Array.isArray(dockConfig.pinned) ? dockConfig.pinned
     : (defaultsConfig && Array.isArray(defaultsConfig.pinned) ? defaultsConfig.pinned : [])
   var ids = []
   for (var i = 0; i < source.length; i++) {
-    var id = normalizeId(source[i])
+    var id = normalizeId(source[i], isInstalled)
     if (id && ids.indexOf(id) === -1) ids.push(id)
   }
   return ids

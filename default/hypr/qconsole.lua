@@ -25,7 +25,7 @@ local CONSOLE = "special:qconsole"
 -- empty, and is left alone.
 hl.on("workspace.created", function(ws)
   if ws and ws.name == CONSOLE and ws.is_empty then
-    hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+    hl.exec_cmd("omarchy-agent --cli --pick", { workspace = CONSOLE .. " silent" })
   end
 end)
 

@@ -1,0 +1,79 @@
+#!/bin/bash
+
+# omarchy:summary=Run one screensaver, on every display or in a window to look at
+# omarchy:args=<screensaver> [--look <dir> [seconds]]
+# omarchy:hidden=true
+
+# A screensaver is a folder with a Screensaver.qml, in ~/.config/omarchy/screensavers
+# or among the ones Omarchy ships. Exits 1 for one that could not be shown.
+# --look runs it in a window for a few seconds and leaves early.png, late.png
+# and cpu in the directory given.
+
+name=${1:-}
+seconds=${4:-8}
+
+# One made here goes ahead of the shipped screensaver of its name.
+for folder in "$HOME/.config/omarchy/screensavers" "$OMARCHY_PATH/default/screensavers"; do
+  if [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -f $folder/$name/Screensaver.qml ]]; then
+    source="$folder/$name"
+    break
+  fi
+done
+
+if [[ -z ${source:-} ]]; then
+  echo "No screensaver called '$name'" >&2
+  exit 1
+fi
+
+# Whatever stops a screensaver looks for this command's name, which the folder
+# gives the host too.
+run=$(mktemp -d "$XDG_RUNTIME_DIR/omarchy-screensaver-run.XXXXXX") || exit 1
+trap 'rm -rf "$run"' EXIT
+host=""
+trap '[[ -n $host ]] && kill $host; exit 143' TERM INT HUP
+
+# It runs from a copy, so its shaders can be compiled beside it wherever it is.
+mkdir "$run/scene" && cp -r --no-preserve=mode "$source/." "$run/scene" && cp "$OMARCHY_PATH/default/screensavers.qml" "$run/shell.qml" || exit 1
+
+while IFS= read -r -d '' shader; do
+  if ! /usr/lib/qt6/bin/qsb --qt6 -o "$shader.qsb" "$shader"; then
+    echo "Error: ${shader#"$run/scene/"} does not compile." >&2
+    exit 1
+  fi
+done < <(find "$run/scene" -type f \( -name '*.frag' -o -name '*.vert' \) -print0)
+
+# A color the theme leaves out is left out here too, so a screensaver's own
+# stand-in for it is used.
+export OMARCHY_SCREENSAVER_PALETTE=$(omarchy-theme-color --all | jq -Rn '[inputs | split("\t") | select(.[1] != "") | {(.[0]): .[1]}] | add // {}')
+export OMARCHY_SCREENSAVER_BRANDING=$(cat ~/.config/omarchy/branding/screensaver.txt 2>/dev/null || cat "$OMARCHY_PATH/logo.txt")
+
+if [[ ${2:-} == "--look" ]]; then
+  export OMARCHY_SCREENSAVER_LOOK=$(realpath "$3") OMARCHY_SCREENSAVER_SECONDS=$seconds
+fi
+
+quickshell -p "$run/shell.qml" --no-color &>"$run/log" &
+host=$!
+
+# The share of one core it used between the two pictures, in the hundredths of
+# a second the kernel counts in.
+if [[ -n ${OMARCHY_SCREENSAVER_LOOK:-} ]]; then
+  ticks() { awk '{ print $14 + $15 }' "/proc/$host/stat" 2>/dev/null; }
+
+  sleep 3 & wait $!
+  before=$(ticks)
+  sleep $((seconds - 4)) & wait $!
+  after=$(ticks)
+  [[ -n $before && -n $after ]] && echo $(((after - before) / (seconds - 4))) >"$OMARCHY_SCREENSAVER_LOOK/cpu"
+fi
+
+wait $host
+status=$?
+
+# What the screensaver logged, for whoever is writing it.
+grep -E "WARN|ERROR| qml: " "$run/log" | grep -vE "qt.qpa.services|SCREENSAVER_FAILED" >&2
+
+# Quickshell has no exit status to give for a screensaver that did not load, so
+# the host logs it. One that was stopped has not failed.
+if grep -q "SCREENSAVER_FAILED" "$run/log" || (( status != 0 && status != 143 && status != 137 )); then
+  exit 1
+fi
