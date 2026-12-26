@@ -17,6 +17,11 @@ const next = model.hereAfterPick([city], city, pick, id)
 assertDeepEqual(next.here, { name: pick.label, zone: id, ...point }, 'repeating here keeps the chosen place')
 assertDeepEqual(model.serializeCities(next.zones), [{ ...next.here, people: ['Ana'] }], 'repeating here preserves the saved city and people')
 
+const pin = { ...city, label: 'New York' }
+const reset = model.hereAfterPick([pin], pin, { label: pin.label, id }, id)
+assertEqual(reset.here, null, 'the bare zone city clears an explicit pin')
+assertDeepEqual(reset.zones, [{ label: pin.label, id, people: ['Ana'] }], 'reset keeps people but drops coordinates')
+
 const key = model.factsKey(city)
 const moved = { lat: 38.79, lon: -77.19 }
 const prior = model.parseForecast('{"current":{"temperature_2m":-8,"weather_code":71}}', [key], 0, [city])

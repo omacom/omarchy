@@ -405,11 +405,11 @@ function hereAfterPick(zones, current, pick, localZone) {
   if (name === "") return null
   var place = withPlace({}, pick)
   var at = current ? indexOfZone(zones, current.label, zone) : -1
-  if (current && current.id === zone && current.label === name && place.lat === undefined) {
+  var bare = name === labelForZoneId(zone) && place.lat === undefined
+  if (!bare && current && current.id === zone && current.label === name && place.lat === undefined) {
     place = withPlace(withPlace({}, zones[at]), current)
     withPlace(place, pick)
   }
-  var bare = name === labelForZoneId(zone) && place.lat === undefined
   var here = bare ? null : withPlace({ name: name, zone: zone }, place)
   if (zone !== local) return { here: here, zones: zones, zoneChange: zone }
 
