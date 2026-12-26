@@ -152,13 +152,18 @@ omarchy_keymap_xkb_settings() {
 }
 
 OMARCHY_USERNAME_PATTERN='^[a-z_][a-z0-9_-]*[$]?$'
-OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|greeter)$'
+OMARCHY_RESERVED_USERNAMES='^(root|bin|daemon|mail|ftp|http|nobody|dbus|systemd-coredump|systemd-network|systemd-oom|systemd-journal-remote|systemd-resolve|systemd-timesync|tss|uuidd|alpm|git|avahi|cups|cups-browsed|lp|_talkd|polkitd|rtkit|qemu|brltty|gluster|rpc|libvirt-qemu|pcscd|nvidia-persistenced|sddm|greeter|docker|locate|i2c|seat)$'
 OMARCHY_HOSTNAME_PATTERN='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
 OMARCHY_HOSTNAME_DEFAULT='omarchy'
 
-# Installer targets are empty, so any account is fair game; first-boot setup
-# overrides this because its machine already has users.
+# Installer targets are empty, so a live ISO's passwd database must not block
+# the name the installed system will use. First-boot setup overrides this with
+# a real getent passwd check because that machine already has users.
 omarchy_username_taken() { return 1; }
+
+# The ISO prompt sees the live group database. Reserve docker, locate, i2c and seat
+# because those groups can exist in the target image alone.
+omarchy_username_conflicts_group() { getent group "$1" >/dev/null 2>&1; }
 
 # `x=$(gum ...) && status=0 || status=$?` rather than a bare assignment followed
 # by `status=$?`: one caller runs under `set -e`, where a cancelled prompt is a
@@ -295,6 +300,8 @@ omarchy_prompt_username() {
         notice "$(omarchy_form_text setupForm.usernameReserved)" 1
       elif omarchy_username_taken "$username"; then
         notice "$(omarchy_form_text setupForm.usernameTaken)" 1
+      elif omarchy_username_conflicts_group "$username"; then
+        notice "$(omarchy_form_text setupForm.usernameGroupConflict)" 1
       else
         return 0
       fi
