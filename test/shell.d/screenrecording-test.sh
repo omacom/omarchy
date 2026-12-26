@@ -618,7 +618,7 @@ for ((i = 0; i < 3000; i++)); do
   echo "gsr error: gsr_encoder_receive_packets: failed to write frame index 0 to muxer, reason: No space left on device (-28)" >&2
 done
 : >"$OMARCHY_TEST_DISK_FULL.logged"
-sleep 5
+exec sleep 5
 SH
 chmod +x "$stub_bin/gpu-screen-recorder"
 
@@ -626,9 +626,14 @@ full_run="$tmp_dir/full-disk"
 full_notifications="$full_run/notifications"
 mkdir -p "$full_run/recordings"
 : >"$full_notifications"
+# The recorder, the reader of its log and every alert hold this pipe open, so it
+# ends when the last of them has, and no alert can come after the count.
+mkfifo "$full_run/open"
+timeout 20 cat "$full_run/open" &
+full_run_ended=$!
 XDG_RUNTIME_DIR="$full_run" OMARCHY_SCREENRECORD_DIR="$full_run/recordings" OMARCHY_TEST_DISK_FULL="$full_run/full" \
   OMARCHY_TEST_NOTIFICATION_ARGS="$full_notifications" \
-  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 8>"$full_run/open"
 sleep 0.3
 [[ $(<"$full_run/omarchy-screenrecord-pid") == "$(<"$full_run/full.pid")" ]] || fail "the saved pid is the recorder's"
 [[ ! -s $full_notifications ]] || fail "a recording with space left is not reported" "$(<"$full_notifications")"
@@ -638,8 +643,9 @@ for ((i = 0; i < 40; i++)); do
   [[ -s $full_notifications && -e $full_run/full.logged ]] && break
   sleep 0.1
 done
-sleep 0.3
-pkill -f "$stub_bin/gpu-screen-recorder" 2>/dev/null || true
+[[ -s $full_notifications ]] || fail "a full disk is reported while the recorder runs"
+kill "$(<"$full_run/full.pid")" 2>/dev/null || true
+wait "$full_run_ended" || fail "the log reader and its alerts end with the recorder"
 [[ $(grep -Fxc "$(OMARCHY_PATH="$ROOT" omarchy-i18n capture.recordingDiskFull)" "$full_notifications") == "1" ]] ||
   fail "a recording the disk has no room for is reported once" "$(<"$full_notifications")"
 [[ -e $full_run/full.logged ]] || fail "the recorder can go on logging after the report"
