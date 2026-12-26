@@ -109,16 +109,16 @@ The panel also browses your machines, and that's where Taildrop, Tailscale's fil
 | `n` | Copy its name |
 | `d` | Copy its full DNS name |
 
-The terminal equivalent is `omarchy tailscale send <machine> [file...]`. With the Taildrop receiver enabled and running in your Omarchy session, files sent to you land in `~/Downloads` automatically, and the notification announcing an arrival waits until you click it open or dismiss it, so a file that turns up while you're away is still there when you get back.
+The terminal equivalent is `omarchy tailscale send <machine> [file...]`. When the Taildrop receiver is running, it saves incoming files to `~/Downloads` by default. The notification announcing an arrival waits until you click it open or dismiss it, so a file that turns up while you're away is still there when you get back.
 
-Check the receiver's state in your user session with:
+On your Omarchy desktop, check that the receiver is `enabled` to start with your graphical session and `active` now.
 
 ```
 systemctl --user is-enabled omarchy-tailscale-receive.service
 systemctl --user is-active omarchy-tailscale-receive.service
 ```
 
-On a headless Linux device, or when the receiver isn't running, collect incoming files from its Taildrop inbox by running `sudo tailscale file get --conflict=rename <directory>` on that device. Taildrop requires both devices to be signed in as the same Tailscale user and excludes tagged devices.
+A headless Linux machine has no graphical session to start the receiver. Whenever the receiver isn't running, use `sudo tailscale file get --conflict=rename <directory>` on the receiving machine to save files from the Taildrop inbox to an existing directory. Taildrop requires both devices to be signed in as the same Tailscale user and excludes tagged devices.
 
 Installing it also adds a web app for the Tailscale admin console.
 
