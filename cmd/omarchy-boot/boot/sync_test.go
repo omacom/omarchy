@@ -1918,19 +1918,17 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		store := filepath.Join(tmp, "store")
 		top := filepath.Join(tmp, "top")
 		esp := filepath.Join(tmp, "esp")
-		commitRoot := filepath.Join(tmp, "commit-root")
+		commitRoot := filepath.Join(top, "@")
 
 		os.MkdirAll(filepath.Join(store, "restore"), 0o755)
 		os.MkdirAll(filepath.Join(store, "current"), 0o755)
 		os.MkdirAll(filepath.Join(store, "images/restored"), 0o755)
 		os.MkdirAll(filepath.Join(store, "images/old"), 0o755)
-		os.MkdirAll(filepath.Join(top, "@/usr/lib/modules/7.1"), 0o755)
 		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/7.1"), 0o755)
 		os.MkdirAll(filepath.Join(commitRoot, "usr/lib/modules/6.12.20"), 0o755)
 		os.MkdirAll(esp, 0o755)
 
 		os.WriteFile(filepath.Join(tmp, "machine-id"), []byte("0123456789abcdef\n"), 0o644)
-		os.WriteFile(filepath.Join(top, "@/usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/7.1/pkgbase"), []byte("linux-omarchy\n"), 0o644)
 		os.WriteFile(filepath.Join(commitRoot, "usr/lib/modules/6.12.20/pkgbase"), []byte("linux-lts\n"), 0o644)
 
@@ -1997,6 +1995,41 @@ func TestRestoreCommitUnownedRestoredKernelAndStaleOtherPrune(t *testing.T) {
 		}
 		if s.currentImage("linux-omarchy") != "restored" {
 			t.Fatalf("expected current/linux-omarchy -> restored, got %q", s.currentImage("linux-omarchy"))
+		}
+		if !FileNonEmpty(filepath.Join(esp, "EFI/Linux/omarchy-01234567-restored.efi")) {
+			t.Fatal("expected restored linux-omarchy UKI to remain published after CmdSync")
+		}
+	})
+
+	t.Run("owned empty pkgbase falls back to older unowned module tree with incomplete=true", func(t *testing.T) {
+		tmp := t.TempDir()
+		root := filepath.Join(tmp, "root")
+		os.MkdirAll(filepath.Join(root, "usr/lib/modules/6.19.1"), 0o755)
+		os.MkdirAll(filepath.Join(root, "usr/lib/modules/6.18.9"), 0o755)
+		os.WriteFile(filepath.Join(root, "usr/lib/modules/6.19.1/pkgbase"), []byte("\n"), 0o644)
+		os.WriteFile(filepath.Join(root, "usr/lib/modules/6.18.9/pkgbase"), []byte("linux-omarchy\n"), 0o644)
+
+		s := &Syncer{
+			Stdout: io.Discard,
+			Stderr: io.Discard,
+			Runner: &fakeRunner{
+				handler: func(_ []string, name string, args ...string) CmdResult {
+					if name == "pacman" && strings.Contains(args[len(args)-1], "6.19.1") {
+						return CmdResult{ExitCode: 0}
+					}
+					return CmdResult{ExitCode: 1}
+				},
+			},
+		}
+		kernels, incomplete, err := s.RootKernels(root)
+		if err != nil {
+			t.Fatalf("RootKernels should fall back to older unowned tree instead of erroring: %v", err)
+		}
+		if !incomplete {
+			t.Fatal("expected incomplete=true when only owned tree has empty pkgbase")
+		}
+		if len(kernels) != 1 || kernels[0].Pkgbase != "linux-omarchy" || kernels[0].Kver != "6.18.9" {
+			t.Fatalf("unexpected kernels: %+v", kernels)
 		}
 	})
 

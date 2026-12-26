@@ -262,6 +262,9 @@ func isValidFallbackEntry(info bootEntryInfo) bool {
 			return false
 		}
 	}
+	if strings.Contains(lower, "linux boot manager") && !strings.Contains(lower, `\efi\limine\`) && !strings.Contains(lower, "/efi/limine/") {
+		return false
+	}
 	return true
 }
 
@@ -409,7 +412,7 @@ func (w *Switcher) setBootOrder(want, required string, requireFallback bool) err
 	if want == "" && required == "" {
 		return nil
 	}
-	res := w.Runner.Run("efibootmgr")
+	res := w.Runner.Run("efibootmgr", "-v")
 	if res.Err != nil {
 		return res.Err
 	}

@@ -24,9 +24,7 @@ remote=$(git -C "$OMARCHY_PATH" for-each-ref --format='%(upstream:remotename)' "
 if git -C "$OMARCHY_PATH" config "remote.$remote.url" >/dev/null && ! git -C "$OMARCHY_PATH" config "remote.$remote.promisor" >/dev/null; then
   git -C "$OMARCHY_PATH" fetch --filter=blob:none "$remote"
 fi
-before_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 git -C "$OMARCHY_PATH" pull --ff-only
-after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
 system_secure_path="/usr/local/sbin:/usr/local/bin:/usr/bin"
 
@@ -58,21 +56,32 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
   dir=${mod%/go.mod}
   name=${dir##*/}
   core="$OMARCHY_PATH/bin/${name}-core"
+  stamp="$OMARCHY_PATH/bin/.${name}-core.rev"
   tmp_core="$OMARCHY_PATH/bin/.${name}-core.$$"
+  tree_rev=$(git -C "$OMARCHY_PATH" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
+  tree_dirty=0
+  git -C "$OMARCHY_PATH" diff --quiet -- "cmd/$name" 2>/dev/null || tree_dirty=1
+
   if command -v go >/dev/null && (cd "$dir" && CGO_ENABLED=0 go build -trimpath -o "$tmp_core" .); then
     mv -f -- "$tmp_core" "$core"
+    if [[ -n $tree_rev && $tree_dirty == 0 ]]; then
+      printf '%s\n' "$tree_rev" >"$stamp"
+    else
+      rm -f -- "$stamp"
+    fi
     continue
   fi
   rm -f -- "$tmp_core"
-  if [[ $before_head == "$after_head" && -x $core ]]; then
-    echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core since HEAD did not change." >&2
+  if [[ -x $core && -n $tree_rev && $tree_dirty == 0 && -f $stamp && $(<"$stamp") == "$tree_rev" ]]; then
+    echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core matching HEAD:cmd/$name." >&2
     continue
   fi
   fallback=$(packaged_core_path "$name")
   if [[ -n $fallback ]]; then
-    rm -f -- "$core"
+    rm -f -- "$core" "$stamp"
     echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $fallback." >&2
   else
+    rm -f -- "$stamp"
     echo "Error: couldn't build ${name}-core (requires Go) and no packaged ${name}-core is installed. Install go or run 'omarchy dev unlink' before updating." >&2
     exit 1
   fi

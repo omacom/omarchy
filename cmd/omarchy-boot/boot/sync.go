@@ -479,11 +479,13 @@ func (s *Syncer) RootKernels(root string) ([]KernelInfo, bool, error) {
 	}
 	chosen := owned
 	emptyPkgbase := emptyOwned
-	if len(chosen) == 0 && emptyOwned == 0 {
+	if len(chosen) == 0 {
 		chosen = all
-		emptyPkgbase = emptyAll
-		if emptyPkgbase > 0 {
-			s.warn("skipping %d empty pkgbase file(s) in %s", emptyPkgbase, modulesDir)
+		if emptyOwned == 0 {
+			emptyPkgbase = emptyAll
+			if emptyPkgbase > 0 {
+				s.warn("skipping %d empty pkgbase file(s) in %s", emptyPkgbase, modulesDir)
+			}
 		}
 	}
 	if len(chosen) == 0 && emptyPkgbase > 0 {
@@ -537,6 +539,24 @@ func (s *Syncer) PreferredKernel(root string) (string, error) {
 	return "", nil
 }
 
+// currentModulesKver returns the image's KVER when current/<pkgbase> is valid
+// and root/usr/lib/modules/<kver>/pkgbase exists and matches pkgbase.
+func (s *Syncer) currentModulesKver(root, pkgbase string) (string, bool) {
+	img := s.currentImage(pkgbase)
+	if img == "" {
+		return "", false
+	}
+	kver, err := s.imageGet(img, "KVER")
+	if err != nil || kver == "" {
+		return "", false
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "usr/lib/modules", kver, "pkgbase"))
+	if err != nil || strings.TrimSpace(string(raw)) != pkgbase {
+		return "", false
+	}
+	return kver, true
+}
+
 func (s *Syncer) pruneCurrent(root string) error {
 	entries, err := os.ReadDir(filepath.Join(s.Store, "current"))
 	if err != nil {
@@ -574,10 +594,14 @@ func (s *Syncer) pruneCurrent(root string) error {
 		installed[k.Pkgbase] = true
 	}
 	for _, name := range validLinks {
-		if !installed[name] {
-			_ = os.Remove(filepath.Join(s.Store, "current", name))
-			s.log("%s is no longer installed; its live entry goes", name)
+		if installed[name] {
+			continue
 		}
+		if _, ok := s.currentModulesKver(root, name); ok {
+			continue
+		}
+		_ = os.Remove(filepath.Join(s.Store, "current", name))
+		s.log("%s is no longer installed; its live entry goes", name)
 	}
 	return nil
 }
@@ -1044,27 +1068,34 @@ func (s *Syncer) CmdSync() error {
 	if err != nil {
 		return err
 	}
-	if incomplete {
-		seen := make(map[string]bool, len(liveKernels))
-		for _, k := range liveKernels {
-			seen[k.Pkgbase] = true
-		}
-		if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
-			for _, e := range entries {
-				if seen[e.Name()] || !IsSymlink(filepath.Join(s.Store, "current", e.Name())) {
-					continue
-				}
+	seen := make(map[string]bool, len(liveKernels))
+	for _, k := range liveKernels {
+		seen[k.Pkgbase] = true
+	}
+	if entries, err := os.ReadDir(filepath.Join(s.Store, "current")); err == nil {
+		for _, e := range entries {
+			if seen[e.Name()] || !IsSymlink(filepath.Join(s.Store, "current", e.Name())) {
+				continue
+			}
+			var kver string
+			if incomplete {
 				img := s.currentImage(e.Name())
 				if img == "" {
 					continue
 				}
-				kver, err := s.imageGet(img, "KVER")
+				kver, err = s.imageGet(img, "KVER")
 				if err != nil {
 					continue
 				}
-				liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
-				seen[e.Name()] = true
+			} else {
+				var ok bool
+				kver, ok = s.currentModulesKver(s.LiveRoot(), e.Name())
+				if !ok {
+					continue
+				}
 			}
+			liveKernels = append(liveKernels, KernelInfo{Pkgbase: e.Name(), Kver: kver})
+			seen[e.Name()] = true
 		}
 	}
 	for _, k := range liveKernels {

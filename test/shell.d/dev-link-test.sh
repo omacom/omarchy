@@ -226,6 +226,7 @@ fi
 pass "omarchy-update-dev rejects a packaged Go core outside sudo's secure_path"
 
 # If HEAD changed and build fails without packaged fallback, preserve existing core and abort with guidance.
+# Retrying omarchy-update-dev on the same HEAD must STILL fail rather than silently proceeding with the old core.
 push_remote_commit "advance-for-nofallback"
 if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"; then
   fail "omarchy-update-dev must exit non-zero when HEAD changed, rebuild failed, and no packaged fallback exists"
@@ -235,7 +236,11 @@ grep -F "Error: couldn't build omarchy-boot-core" "$test_tmp/update-nofallback.e
   fail "omarchy-update-dev explains missing Go core fallback" "$(cat "$test_tmp/update-nofallback.err")"
 grep -F "omarchy dev unlink" "$test_tmp/update-nofallback.err" >/dev/null ||
   fail "omarchy-update-dev suggests installing go or running omarchy dev unlink" "$(cat "$test_tmp/update-nofallback.err")"
-pass "omarchy-update-dev preserves existing core and aborts when no packaged core exists"
+if OMARCHY_PATH="$git_work" OMARCHY_DEV_TEST_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-retry-stale.err"; then
+  fail "retrying omarchy-update-dev must not proceed with a stale core after a previous failed rebuild"
+fi
+[[ -x $git_work/bin/omarchy-boot-core ]] || fail "retry still preserves existing working Go core while failing"
+pass "omarchy-update-dev preserves existing core and aborts (including on retry) when stale core cannot rebuild"
 
 # Even on a no-op pull, missing checkout core + failed build + no packaged fallback must exit non-zero.
 rm -f "$git_work/bin/omarchy-boot-core"

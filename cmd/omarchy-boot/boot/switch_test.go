@@ -141,7 +141,7 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 					return CmdResult{Stdout: "BootOrder: 3E00,0002\nBoot0002* Entry\nBoot0003* Omarchy Boot\nBoot3E00* Entry\n"}
 				}
 				if len(args) == 1 && args[0] == "-v" {
-					return CmdResult{Stdout: "Boot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+					return CmdResult{Stdout: "BootOrder: 3E00,0002\nBoot0002* Entry\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\nBoot3E00* Entry\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\n"}
 				}
 				efiCalls = append(efiCalls, strings.Join(args, " "))
 			}
@@ -171,7 +171,7 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 					return CmdResult{Stdout: "BootCurrent: 0005\nBootOrder: 0005\nBoot0005* Omarchy Boot\n"}
 				}
 				if len(args) == 1 && args[0] == "-v" {
-					return CmdResult{Stdout: "Boot0005* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+					return CmdResult{Stdout: "BootCurrent: 0005\nBootOrder: 0005\nBoot0005* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
 				}
 				efiCalls = append(efiCalls, strings.Join(args, " "))
 			}
@@ -208,6 +208,16 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 			table: "BootOrder: 0001,0002,0004,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\systemd\\systemd-bootx64.efi)\nBoot0003* Omarchy Boot\n",
 			want:  "0001,0002,0004,0003",
 		},
+		{
+			name:  "plain Linux Boot Manager without path",
+			table: "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0004,0003",
+		},
+		{
+			name:  "removable systemd-boot Linux Boot Manager at BOOTX64.EFI",
+			table: "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\BOOT\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n",
+			want:  "0001,0004,0003",
+		},
 	}
 	for _, tc := range badTables {
 		if _, err := FilterBootOrder(tc.table, tc.want, "0003", true); err == nil {
@@ -221,14 +231,40 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 		t.Fatalf("expected active Limine alongside Windows to pass: got %q err=%v", got, err)
 	}
 
-	// Active Limine labeled "Linux Boot Manager" (not pointing to \EFI\systemd\) is accepted as fallback.
+	// Active Limine explicitly pointing to \EFI\limine\ is accepted even if labeled "Linux Boot Manager".
 	limineLabeledTable := "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\n"
 	if got, err := FilterBootOrder(limineLabeledTable, "0001,0004,0003", "0003", true); err != nil || got != "0001,0004,0003" {
 		t.Fatalf("expected Limine labeled Linux Boot Manager to be accepted as fallback: got %q err=%v", got, err)
 	}
-	plainLinuxBootMgrTable := "BootOrder: 0004,0003\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n"
-	if got, err := FilterBootOrder(plainLinuxBootMgrTable, "0004,0003", "0003", true); err != nil || got != "0004,0003" {
-		t.Fatalf("expected plain Linux Boot Manager fallback to be accepted: got %q err=%v", got, err)
+
+	// RegisterTrial refuses when only Windows and a removable/plain Linux Boot Manager remain.
+	efiCalls = nil
+	rOnlyLinuxBootMgr := &fakeRunner{
+		handler: func(_ []string, name string, args ...string) CmdResult {
+			switch name {
+			case "findmnt":
+				return CmdResult{Stdout: "/dev/nvme0n1p1\n"}
+			case "lsblk":
+				return CmdResult{Stdout: "afb14d5f-1582-4ec5-8a76-a32bc3d163d5\n"}
+			case "efibootmgr":
+				if len(args) == 0 {
+					return CmdResult{Stdout: "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\nBoot0004* Linux Boot Manager\nBoot0003* Omarchy Boot\n"}
+				}
+				if len(args) == 1 && args[0] == "-v" {
+					return CmdResult{Stdout: "BootOrder: 0001,0004,0003\nBoot0001* Windows Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0004* Linux Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\BOOT\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+				}
+				efiCalls = append(efiCalls, strings.Join(args, " "))
+			}
+			return CmdResult{}
+		},
+	}
+	w4, _ := newTestSwitcher(t, rOnlyLinuxBootMgr)
+	w4.stateSet("boot_order", "0001,0004")
+	if err := w4.RegisterTrial(); err == nil {
+		t.Fatal("RegisterTrial must refuse when only Windows and removable systemd-boot Linux Boot Manager remain")
+	}
+	if len(efiCalls) != 0 {
+		t.Fatalf("RegisterTrial must not touch EFI when only Linux Boot Manager remains: %v", efiCalls)
 	}
 
 	// RegisterTrial refuses to arm BootNext when only Windows Boot Manager survives.
@@ -245,7 +281,7 @@ func TestFilterBootOrderAndRegisterTrial(t *testing.T) {
 					return CmdResult{Stdout: "BootOrder: 0001,0003\nBoot0001* Windows Boot Manager\nBoot0002  Limine\nBoot0003* Omarchy Boot\n"}
 				}
 				if len(args) == 1 && args[0] == "-v" {
-					return CmdResult{Stdout: "Boot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
+					return CmdResult{Stdout: "BootOrder: 0001,0003\nBoot0001* Windows Boot Manager\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0002  Limine\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/File(\\EFI\\limine\\BOOTX64.EFI)\nBoot0003* Omarchy Boot\tHD(1,GPT,afb14d5f-1582-4ec5-8a76-a32bc3d163d5)/\\EFI\\systemd\\systemd-bootx64.efi\n"}
 				}
 				efiCalls = append(efiCalls, strings.Join(args, " "))
 			}
@@ -609,7 +645,7 @@ func TestInstallFreshAndRevert(t *testing.T) {
 	// Revert keeps switch state if EFI listing fails when loader_entry is set.
 	rFail := &fakeRunner{
 		handler: func(_ []string, name string, args ...string) CmdResult {
-			if name == "efibootmgr" && len(args) == 0 {
+			if name == "efibootmgr" && (len(args) == 0 || (len(args) == 1 && args[0] == "-v")) {
 				return CmdResult{ExitCode: 1, Err: io.EOF}
 			}
 			return CmdResult{}

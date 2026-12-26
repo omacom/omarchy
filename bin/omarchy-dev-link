@@ -156,9 +156,15 @@ done
 
 for name in "${built_cores[@]}"; do
   mv -f -- "$staged_cores/${name}-core" "$target/bin/${name}-core"
+  tree_rev=$(git -C "$target" rev-parse "HEAD:cmd/$name" 2>/dev/null || true)
+  if [[ -n $tree_rev ]] && git -C "$target" diff --quiet -- "cmd/$name" 2>/dev/null; then
+    printf '%s\n' "$tree_rev" >"$target/bin/.${name}-core.rev"
+  else
+    rm -f -- "$target/bin/.${name}-core.rev"
+  fi
 done
 for name in "${fallback_cores[@]}"; do
-  rm -f -- "$target/bin/${name}-core"
+  rm -f -- "$target/bin/${name}-core" "$target/bin/.${name}-core.rev"
 done
 
 {
