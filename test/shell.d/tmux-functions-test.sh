@@ -91,3 +91,9 @@ check_extra_arg_rejected tdl inside
 check_extra_arg_rejected tdl outside
 check_extra_arg_rejected tdlm inside
 check_extra_arg_rejected tdlm outside
+
+printf '#!/bin/bash\nprintf "%%s\\n" "$@"\n' >"$test_dir/omarchy-launch-terminal"
+chmod +x "$test_dir/omarchy-launch-terminal"
+launch=$(PATH="$test_dir:$PATH" "$ROOT/bin/omarchy-launch-terminal-tmux")
+[[ $launch == $'tmux\nnew-session\n-A\n-s\nWork' ]] || fail "launcher creates or attaches to Work even when other sessions exist"
+pass "terminal launcher targets the Work tmux session"
