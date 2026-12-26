@@ -74,6 +74,20 @@ else
 fi
 ''')
     script(launcher, (root / 'bin/omarchy-launch-podman-tui').read_text())
+    for command in ('omarchy-cmd-missing', 'omarchy-i18n'):
+        (binary / command).symlink_to(root / 'bin' / command)
+    script(binary / 'omarchy-notification-send', '#!/bin/bash\nprintf "%s\\n" "$*" >>"$TEST_LOG"\n')
+    pending = fixture / 'migrations'
+    pending.mkdir()
+    missing = dict(environment, OMARCHY_PATH=str(root), OMARCHY_MIGRATION_STATE=str(pending), PATH=str(binary))
+    for queued, instruction in ((False, 'omarchy pkg add podman podman-tui'), (True, 'omarchy migrate docker')):
+        if queued:
+            (pending / 'docker-transfer').touch()
+        log.write_text('')
+        result = subprocess.run([str(launcher)], env=missing, capture_output=True, text=True)
+        assert result.returncode != 0 and instruction in result.stderr
+        assert instruction in log.read_text() and 'systemctl' not in log.read_text()
+    (binary / 'podman-tui').symlink_to(binary / 'omarchy-launch-tui')
     log.write_text('')
     subprocess.run([str(launcher), '--log-file', 'path with spaces'], env=environment, check=True)
     calls = log.read_text()
@@ -95,5 +109,6 @@ fi
     assert result.returncode != 0 and 'podman-tui' not in log.read_text()
 print('ok - Desktop reuses the managed API, forwards other commands and preserves launcher arguments')
 print('ok - a missing socket is repaired without stopping containers; service failure prevents launch')
+print('ok - missing Podman TUI provides desktop instructions for a deferred transfer or missing packages')
 print('ok - Podman TUI uses the user socket and styled terminal, preserves arguments, and aborts on service failure')
 PY

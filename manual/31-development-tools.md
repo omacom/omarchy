@@ -77,6 +77,8 @@ Privileged containers, GPUs and other devices, host-directory or socket mounts, 
 
 If a project network is the only blocker, Omarchy sets up Podman alongside Docker without moving any containers. Docker keeps its command, socket and networking. Back up the project, stop its writers, transfer the data and recreate its network and aliases with `podman compose`. Verify the application before retiring the old containers. For legacy ONCE, export and verify your applications before restoring them. Once the blockers are resolved, run `omarchy migrate docker` to transfer the remaining workloads and switch engines.
 
+If the transfer paused before Podman TUI was installed, `Super + Shift + D` shows how to resume it. The shortcut does not switch engines or move your data.
+
 The automatic transfer stays rootless and uses only the local engines. It never silently retries with sudo, grants additional capabilities, disables confinement or weakens host permissions to make a container start. It does not transfer every cached image, unused volume, GPU worker, CI runner, or persistent BuildKit builder. A familiar database name does not make a custom configuration safe to migrate automatically.
 
 For a custom transfer, inventory all containers, images, volumes and networks first, including stopped containers and unattached volumes. Keep the original image versions and writable layers, mount options, health checks, resource limits, network aliases, and running/stopped state. Transfer volume contents only while their writers are stopped; preserve and verify metadata as well as file contents. Do not let a newer project Compose file implicitly upgrade an old database's major version.
