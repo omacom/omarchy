@@ -1,0 +1,43 @@
+#!/bin/bash
+
+source "$(dirname "${BASH_SOURCE[0]}")/base-test.sh"
+require_command tmux
+
+home=$(mktemp -d) || exit 1
+trap 'rm -rf "$home"' EXIT
+export HOME=$home
+menu="$ROOT/bin/omarchy-menu-tmux-keybindings"
+
+cat >"$home/tmux.conf" <<'CONF'
+setw -g mode-keys emacs
+bind -N Dash M-- display-message dash
+bind -N Backslash '\' display-message slash
+bind -n -N Root F8 display-message root
+bind -T copy-mode -N Emacs e display-message emacs
+bind -T copy-mode-vi -N Vi v display-message vi
+CONF
+rows=$("$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'PREFIX + ALT + -'* && $rows == *'PREFIX + \'* ]] || fail "tmux punctuation survives formatting" "$rows"
+[[ $rows == *'COPY MODE + e'* && $rows != *'COPY MODE + v'* ]] || fail "copy mode follows mode-keys" "$rows"
+
+sed -i '1d' "$home/tmux.conf"
+rows=$(env -u VISUAL EDITOR=nano "$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'COPY MODE + e'* ]] || fail "non-vi editor selects emacs" "$rows"
+rows=$(env -u VISUAL EDITOR=vi "$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'COPY MODE + v'* ]] || fail "a changed editor invalidates the cached copy table" "$rows"
+echo 'bind -T mode-keys a display-message hello' >>"$home/tmux.conf"
+rows=$(VISUAL=vi EDITOR=nano "$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'COPY MODE + v'* ]] || fail "a custom table cannot change the active copy mode" "$rows"
+
+echo 'bind -N Help h display-message help' >"$home/tmux.conf"
+rows=$("$menu" -p --config "$home/tmux.conf")
+[[ $rows == *'PREFIX + h'* ]] || fail "empty tables do not discard prefix bindings" "$rows"
+pass "tmux guide shows literal keys and the active copy table"
+
+echo 'not-a-tmux-command' >"$home/bad.conf"
+for config in missing.conf bad.conf; do
+  if "$menu" -p --config "$home/$config" >/dev/null 2>&1; then
+    fail "an explicit $config must fail instead of returning a successful listing"
+  fi
+done
+pass "tmux guide rejects missing and invalid explicit configs"
