@@ -1,0 +1,361 @@
+#!/usr/bin/python3
+
+# omarchy:summary=Speed up post-resume Wi-Fi reconnect by scanning recent AP frequencies first
+# omarchy:group=network
+# omarchy:args=<record <interface> | resume>
+# omarchy:hidden=true
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+STATE_FILE = Path(os.environ.get("OMARCHY_WIFI_FAST_RESUME_STATE", "/var/lib/omarchy/wifi-recent-freqs"))
+SYS_CLASS_NET = Path(os.environ.get("OMARCHY_SYS_CLASS_NET", "/sys/class/net"))
+MAX_FREQS = 3
+MIN_FREQ_MHZ = 2400
+MAX_FREQ_MHZ = 7200
+VALID_IFACE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+FREQ_RE = re.compile(r"^\s*freq:\s*([0-9]+(?:\.[0-9]+)?)\b", re.MULTILINE)
+
+WPAS_BUS = "fi.w1.wpa_supplicant1"
+WPAS_ROOT = "/fi/w1/wpa_supplicant1"
+WPAS_IFACE = "fi.w1.wpa_supplicant1.Interface"
+
+CONNECTED_STATES = frozenset({
+  "authenticating",
+  "associating",
+  "associated",
+  "4way_handshake",
+  "group_handshake",
+  "completed",
+})
+
+# Tuning constants (overridable in unit tests)
+IFACE_WAIT_TIMEOUT_S = 3.0
+SCAN_START_WAIT_S = 0.45
+ABORT_SETTLE_TIMEOUT_S = 0.5
+TARGETED_SCAN_TIMEOUT_S = 2.5
+POST_SCAN_GRACE_S = 0.4
+POLL_INTERVAL_S = 0.05
+
+
+def valid_iface(name: str) -> bool:
+  return bool(name and VALID_IFACE.match(name))
+
+
+def valid_freq(freq: int) -> bool:
+  return MIN_FREQ_MHZ <= freq <= MAX_FREQ_MHZ
+
+
+def parse_iw_link_freq(output: str) -> int | None:
+  match = FREQ_RE.search(output)
+  if not match:
+    return None
+  try:
+    freq = int(round(float(match.group(1))))
+  except ValueError:
+    return None
+  return freq if valid_freq(freq) else None
+
+
+def read_cached_freqs(state_file: Path | None = None) -> list[int]:
+  path = state_file if state_file is not None else STATE_FILE
+  if not path.is_file():
+    return []
+  freqs: list[int] = []
+  seen: set[int] = set()
+  for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    token = raw.strip()
+    if not token or not token.isdigit():
+      continue
+    freq = int(token)
+    if valid_freq(freq) and freq not in seen:
+      seen.add(freq)
+      freqs.append(freq)
+      if len(freqs) >= MAX_FREQS:
+        break
+  return freqs
+
+
+def update_cached_freqs(freq: int, state_file: Path | None = None) -> list[int]:
+  if not valid_freq(freq):
+    return read_cached_freqs(state_file)
+  path = state_file if state_file is not None else STATE_FILE
+  existing = read_cached_freqs(path)
+  updated = [freq] + [f for f in existing if f != freq]
+  updated = updated[:MAX_FREQS]
+  if updated == existing and path.is_file():
+    return updated
+
+  path.parent.mkdir(parents=True, exist_ok=True)
+  fd, tmp_name = tempfile.mkstemp(prefix=".wifi-recent-freqs.", dir=str(path.parent))
+  try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+      handle.write("\n".join(str(f) for f in updated) + "\n")
+    os.chmod(tmp_name, 0o644)
+    os.replace(tmp_name, path)
+  except Exception:
+    try:
+      os.unlink(tmp_name)
+    except OSError:
+      pass
+    raise
+  return updated
+
+
+def run_cmd(args: list[str], timeout: float = 2.0) -> subprocess.CompletedProcess[str]:
+  env = dict(os.environ, LC_ALL="C")
+  try:
+    return subprocess.run(
+      args,
+      capture_output=True,
+      text=True,
+      timeout=timeout,
+      check=False,
+      env=env,
+    )
+  except (OSError, subprocess.TimeoutExpired):
+    return subprocess.CompletedProcess(args, 1, "", "")
+
+
+def record_interface(iface: str, runner=run_cmd, state_file: Path | None = None, sys_class_net: Path | None = None) -> int:
+  if not valid_iface(iface):
+    return 0
+  net_root = sys_class_net if sys_class_net is not None else SYS_CLASS_NET
+  if not (net_root / iface / "wireless").is_dir():
+    return 0
+  res = runner(["iw", "dev", iface, "link"])
+  if res.returncode != 0:
+    return 0
+  freq = parse_iw_link_freq(res.stdout)
+  if freq is None:
+    return 0
+  update_cached_freqs(freq, state_file=state_file)
+  return 0
+
+
+def wpa_supplicant_active(runner=run_cmd) -> bool:
+  res = runner(["busctl", "status", WPAS_BUS])
+  return res.returncode == 0
+
+
+def nm_wifi_enabled(runner=run_cmd) -> bool:
+  res = runner(["nmcli", "-t", "-f", "WIFI", "general"])
+  if res.returncode != 0:
+    return False
+  return res.stdout.strip().lower() == "enabled"
+
+
+def list_target_wifi_interfaces(runner=run_cmd) -> list[str]:
+  res = runner(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+  if res.returncode != 0:
+    return []
+  ifaces: list[str] = []
+  for raw in res.stdout.splitlines():
+    parts = raw.strip().split(":")
+    if len(parts) < 3:
+      continue
+    dev, dev_type, state = parts[0], parts[1], parts[2].lower()
+    if dev_type != "wifi" or not valid_iface(dev):
+      continue
+    if state in ("unmanaged", "connected") or state.startswith("connecting"):
+      continue
+    ifaces.append(dev)
+  return ifaces
+
+
+def parse_busctl_object_path(output: str) -> str | None:
+  match = re.search(r'"(/[^"]+)"', output)
+  return match.group(1) if match else None
+
+
+def parse_busctl_string(output: str) -> str | None:
+  match = re.search(r'"([^"]*)"', output)
+  return match.group(1) if match else None
+
+
+def parse_busctl_bool(output: str) -> bool | None:
+  tokens = output.strip().split()
+  if len(tokens) >= 2 and tokens[0] == "b":
+    if tokens[1] == "true":
+      return True
+    if tokens[1] == "false":
+      return False
+  return None
+
+
+def wpas_get_interface(iface: str, runner=run_cmd) -> str | None:
+  res = runner(["busctl", "call", WPAS_BUS, WPAS_ROOT, WPAS_BUS, "GetInterface", "s", iface])
+  if res.returncode != 0:
+    return None
+  return parse_busctl_object_path(res.stdout)
+
+
+def wpas_get_state(ifpath: str, runner=run_cmd) -> str | None:
+  res = runner(["busctl", "get-property", WPAS_BUS, ifpath, WPAS_IFACE, "State"])
+  if res.returncode != 0:
+    return None
+  return parse_busctl_string(res.stdout)
+
+
+def wpas_get_scanning(ifpath: str, runner=run_cmd) -> bool | None:
+  res = runner(["busctl", "get-property", WPAS_BUS, ifpath, WPAS_IFACE, "Scanning"])
+  if res.returncode != 0:
+    return None
+  return parse_busctl_bool(res.stdout)
+
+
+def wpas_abort_scan(ifpath: str, runner=run_cmd) -> bool:
+  res = runner(["busctl", "call", WPAS_BUS, ifpath, WPAS_IFACE, "AbortScan"])
+  return res.returncode == 0
+
+
+def build_targeted_scan_cmd(ifpath: str, freqs: list[int]) -> list[str]:
+  cmd = [
+    "busctl", "call", WPAS_BUS, ifpath, WPAS_IFACE, "Scan",
+    "a{sv}", "2",
+    "Type", "s", "active",
+    "Channels", "a(uu)", str(len(freqs)),
+  ]
+  for freq in freqs:
+    cmd.extend([str(freq), "20"])
+  return cmd
+
+
+def wpas_targeted_scan(ifpath: str, freqs: list[int], runner=run_cmd) -> bool:
+  res = runner(build_targeted_scan_cmd(ifpath, freqs))
+  return res.returncode == 0
+
+
+def wpas_full_scan(ifpath: str, runner=run_cmd) -> bool:
+  res = runner([
+    "busctl", "call", WPAS_BUS, ifpath, WPAS_IFACE, "Scan",
+    "a{sv}", "1",
+    "Type", "s", "active",
+  ])
+  return res.returncode == 0
+
+
+def fast_resume_interface(
+  iface: str,
+  freqs: list[int],
+  runner=run_cmd,
+  monotonic=time.monotonic,
+  sleeper=time.sleep,
+) -> str:
+  # 1. Wait for wpa_supplicant to recreate the interface after resume.
+  deadline = monotonic() + IFACE_WAIT_TIMEOUT_S
+  ifpath: str | None = None
+  while monotonic() < deadline:
+    ifpath = wpas_get_interface(iface, runner=runner)
+    if ifpath:
+      break
+    sleeper(POLL_INTERVAL_S)
+
+  if not ifpath:
+    return "no-interface"
+
+  state = wpas_get_state(ifpath, runner=runner)
+  if state in CONNECTED_STATES:
+    return "already-connected"
+
+  # 2. Wait briefly for NetworkManager to start its initial full scan so we
+  #    abort it cleanly instead of racing ahead of it.
+  scan_wait_deadline = monotonic() + SCAN_START_WAIT_S
+  scanning = wpas_get_scanning(ifpath, runner=runner)
+  while not scanning and monotonic() < scan_wait_deadline:
+    state = wpas_get_state(ifpath, runner=runner)
+    if state in CONNECTED_STATES:
+      return "already-connected"
+    sleeper(POLL_INTERVAL_S)
+    scanning = wpas_get_scanning(ifpath, runner=runner)
+
+  # 3. Abort any ongoing blind full-spectrum scan and let the driver settle.
+  if scanning:
+    wpas_abort_scan(ifpath, runner=runner)
+    settle_deadline = monotonic() + ABORT_SETTLE_TIMEOUT_S
+    while monotonic() < settle_deadline:
+      if wpas_get_scanning(ifpath, runner=runner) is False:
+        break
+      sleeper(POLL_INTERVAL_S)
+
+  # 4. Trigger targeted scan on cached recent frequencies (retry briefly if
+  #    the driver is still finishing the abort).
+  scan_ok = False
+  for attempt in range(3):
+    state = wpas_get_state(ifpath, runner=runner)
+    if state in CONNECTED_STATES:
+      return "already-connected"
+    if wpas_targeted_scan(ifpath, freqs, runner=runner):
+      scan_ok = True
+      break
+    if attempt < 2:
+      sleeper(0.1)
+
+  if not scan_ok:
+    if not wpas_get_scanning(ifpath, runner=runner):
+      wpas_full_scan(ifpath, runner=runner)
+    return "scan-rejected"
+
+  # 5. Wait for NetworkManager to associate; if the targeted scan finishes
+  #    without finding a known AP, fall back to a normal full scan immediately.
+  wait_deadline = monotonic() + TARGETED_SCAN_TIMEOUT_S
+  saw_scanning = False
+  scan_finished_at: float | None = None
+  while monotonic() < wait_deadline:
+    state = wpas_get_state(ifpath, runner=runner)
+    if state in CONNECTED_STATES:
+      return "connected"
+    scanning = wpas_get_scanning(ifpath, runner=runner)
+    if scanning:
+      saw_scanning = True
+      scan_finished_at = None
+    elif saw_scanning or scan_finished_at is not None:
+      if scan_finished_at is None:
+        scan_finished_at = monotonic()
+      elif monotonic() - scan_finished_at >= POST_SCAN_GRACE_S:
+        break
+    sleeper(POLL_INTERVAL_S)
+
+  state = wpas_get_state(ifpath, runner=runner)
+  if state in CONNECTED_STATES:
+    return "connected"
+
+  if not wpas_get_scanning(ifpath, runner=runner):
+    wpas_full_scan(ifpath, runner=runner)
+    return "fallback-full-scan"
+
+  return "scanning"
+
+
+def handle_resume(runner=run_cmd, state_file: Path | None = None, monotonic=time.monotonic, sleeper=time.sleep) -> int:
+  freqs = read_cached_freqs(state_file=state_file)
+  if not freqs:
+    return 0
+  if not wpa_supplicant_active(runner=runner):
+    return 0
+  if not nm_wifi_enabled(runner=runner):
+    return 0
+
+  for iface in list_target_wifi_interfaces(runner=runner):
+    result = fast_resume_interface(iface, freqs, runner=runner, monotonic=monotonic, sleeper=sleeper)
+    print(f"omarchy-network-wifi-fast-resume: {iface} freqs={freqs} result={result}", flush=True)
+  return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+  args = sys.argv[1:] if argv is None else argv
+  if len(args) == 2 and args[0] == "record":
+    return record_interface(args[1])
+  if len(args) == 1 and args[0] == "resume":
+    return handle_resume()
+  print("Usage: omarchy-network-wifi-fast-resume <record <interface> | resume>", file=sys.stderr)
+  return 2
+
+
+if __name__ == "__main__":
+  sys.exit(main())

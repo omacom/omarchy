@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# Cache the active Wi-Fi AP's center frequency so omarchy-wifi-fast-resume can
+# scan recently used frequencies first after suspend/hibernate instead of
+# waiting on wpa_supplicant's full-spectrum sweep.
+iface=${1:-}
+action=${2:-}
+
+[[ $action == "up" && -n $iface && -d /sys/class/net/$iface/wireless ]] || exit 0
+[[ -x /usr/bin/omarchy-network-wifi-fast-resume ]] || exit 0
+
+exec /usr/bin/omarchy-network-wifi-fast-resume record "$iface"
