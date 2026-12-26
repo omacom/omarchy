@@ -21,6 +21,8 @@ Item {
   property string reason: ""
 
   readonly property string helper: "omarchy-setup-security-fingerprint-enroll"
+  readonly property string packagedHelper: "/usr/bin/" + helper
+  readonly property string policyPath: "/usr/share/polkit-1/actions/org.omarchy.setup-security-fingerprint-enroll.policy"
   // Everything the last run's commands said, for a failure that takes more
   // than a line to explain.
   readonly property string logPath: Quickshell.env("HOME") + "/.local/state/omarchy/fingerprint.log"
@@ -89,11 +91,24 @@ Item {
     }
     cancelling = false
     phase = demo ? "setup" : "auth"
-    var command = demo ? [helper, demoFails ? "demo-fail" : "demo", finger] : ["pkexec", helper, "enroll", finger]
-    // The polkit agent labels the prompt for this exact command line with the
-    // reason. The helper's stderr, and pkexec's own, is the log of this run.
-    run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; [[ -z $1 ]] || omarchy-shell -q omarchy.polkit expect "$1" "$2"; shift 2; exec "$@" 2>"$0"',
-      logPath, demo ? "" : helper + " enroll " + finger, reason].concat(command)
+    // The helper's stderr, and pkexec's own, is the log of this run.
+    if (demo) {
+      run.command = ["bash", "-c", 'mkdir -p "${0%/*}"; exec "$@" 2>"$0"',
+        logPath, helper, demoFails ? "demo-fail" : "demo", finger]
+    } else {
+      // The polkit policy for packagedHelper gives the prompt its reason
+      // without showing the command line. On a dev checkout before that policy
+      // is installed, fall back to the helper on PATH with a polkit label.
+      run.command = ["bash", "-c",
+        'mkdir -p "${0%/*}"\n' +
+        'if [[ -f $1 && -x $2 ]]; then\n' +
+        '  exec pkexec "$2" enroll "$4" 2>"$0"\n' +
+        'else\n' +
+        '  omarchy-shell -q omarchy.polkit expect "$3 enroll $4" "$5"\n' +
+        '  exec pkexec "$3" enroll "$4" 2>"$0"\n' +
+        'fi',
+        logPath, policyPath, packagedHelper, helper, finger, reason]
+    }
     run.running = true
   }
 
