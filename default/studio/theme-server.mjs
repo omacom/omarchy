@@ -78,13 +78,39 @@ function listImages(dir) {
 
 const baseName = name => name.replace(/^\d+-/, '');
 
-// Whether the desktop shows this theme as it is now, edits included.
-function isApplied(slug, wallpapers) {
-  const files = images => images.map(i => `${i.name}:${i.size}`).join('/');
+// Compare large videos without loading them into the server. Reuse the
+// result across list events until either file changes or is replaced.
+const comparisons = new Map();
+function sameMedia(source, target) {
+  const versions = [source, target].map(file => {
+    const stat = fs.lstatSync(file, { bigint: true });
+    if (!stat.isFile()) throw new Error('Expected a media file');
+    return `${stat.dev}:${stat.ino}:${stat.ctimeNs}`;
+  }).join('/');
+  const cached = comparisons.get(source);
+  if (cached?.versions === versions) return cached.equal;
+  let equal = true;
   try {
-    return fs.readFileSync(path.join(CURRENT_DIR, 'theme.name'), 'utf8').trim() === slug
-      && fs.readFileSync(path.join(CURRENT_DIR, 'theme', 'colors.toml'), 'utf8') === fs.readFileSync(colorsFile(slug), 'utf8')
-      && files(listImages(path.join(CURRENT_DIR, 'theme', 'backgrounds'))) === files(wallpapers);
+    execFileSync('cmp', ['-s', '--', source, target]);
+  } catch (err) {
+    if (err.status !== 1) throw err;
+    equal = false;
+  }
+  comparisons.set(source, { versions, equal });
+  return equal;
+}
+
+// Whether the desktop shows this theme as it is now, edits included.
+let failedBackground = null;
+function isApplied(slug, wallpapers) {
+  try {
+    if (failedBackground === slug || fs.readFileSync(path.join(CURRENT_DIR, 'theme.name'), 'utf8').trim() !== slug) return false;
+    const dir = path.join(CURRENT_DIR, 'theme', 'backgrounds');
+    const current = listImages(dir);
+    return fs.readFileSync(path.join(CURRENT_DIR, 'theme', 'colors.toml'), 'utf8') === fs.readFileSync(colorsFile(slug), 'utf8')
+      && current.length === wallpapers.length
+      && wallpapers.every(({ name, size }, i) => name === current[i].name && size === current[i].size
+        && sameMedia(path.join(wallpaperDir(slug, true), name), path.join(dir, name)));
   } catch {
     return false;
   }
@@ -162,47 +188,108 @@ function setColor(slug, key, value) {
   fs.writeFileSync(colorsFile(slug), text.replace(line, `$1"${value}"`));
 }
 
-// Backgrounds are shown in name order, so their numbers are their order. Every
-// one goes through a name of its own first, since the new names can be taken.
-function orderWallpapers(slug, names) {
-  const dir = wallpaperDir(slug, true);
-  const stem = name => path.parse(name).name;
+const stem = name => path.parse(name).name;
+const numbered = (name, index, count) => `${String(index).padStart(String(count).length, '0')}-${baseName(name)}`;
+
+function companions(dir, name) {
+  return ['intros', 'loops'].flatMap(sub => listImages(path.join(dir, sub))
+    .filter(video => stem(video.name) === stem(name))
+    .map(video => ({ sub, name: video.name })));
+}
+
+// Copy the whole selection before removing anything. A cache entry can have
+// the same name but different contents, or belong to a different loop.
+function copyWallpaper(from, to, name, next, videos) {
+  fs.mkdirSync(to, { recursive: true });
+  if (!isContainedDir(path.dirname(to), path.basename(to))) throw new Error('Invalid wallpaper folder');
+  const copied = [];
+  try {
+    for (const video of videos) {
+      const dir = path.join(to, video.sub);
+      fs.mkdirSync(dir, { recursive: true });
+      if (!isContainedDir(to, video.sub)) throw new Error('Invalid video folder');
+      const target = path.join(dir, stem(next) + path.extname(video.name));
+      fs.copyFileSync(path.join(from, video.sub, video.name), target, fs.constants.COPYFILE_EXCL);
+      copied.push(target);
+    }
+    fs.copyFileSync(path.join(from, name), path.join(to, next), fs.constants.COPYFILE_EXCL);
+  } catch (err) {
+    for (const target of copied) fs.unlinkSync(target);
+    throw err;
+  }
+}
+
+// The desktop sorts names lexically. Pad all prefixes to the same width.
+function orderWallpapers(dir, names) {
   const moves = names.flatMap((name, i) => {
-    const next = `${i + 1}-${baseName(name)}`;
-    // An intro or loop belongs to the wallpaper it shares its name with, or to the
-    // first of several.
-    const videos = ['intros', 'loops'].map(sub => path.join(dir, sub)).flatMap(sub => listImages(sub)
-      .filter(video => stem(video.name) === stem(name) && names.findIndex(other => stem(other) === stem(name)) === i)
-      .map(video => [sub, video.name, stem(next) + path.extname(video.name)]));
-    return [[dir, name, next], ...videos];
-  });
-  moves.forEach(([folder, name], i) => fs.renameSync(path.join(folder, name), path.join(folder, `.moving-${i}`)));
-  moves.forEach(([folder, , next], i) => fs.renameSync(path.join(folder, `.moving-${i}`), path.join(folder, next)));
+    const next = numbered(name, i + 1, names.length);
+    // An intro or loop shared by several images follows the first.
+    const videos = names.findIndex(other => stem(other) === stem(name)) === i ? companions(dir, name) : [];
+    return [[name, next], ...videos.map(video => [
+      path.join(video.sub, video.name), path.join(video.sub, stem(next) + path.extname(video.name)),
+    ])];
+  }).filter(([name, next]) => name !== next);
+  if (!moves.length) return;
+
+  const sources = new Set(moves.map(([name]) => name));
+  for (const [, next] of moves) {
+    if (!sources.has(next) && fs.lstatSync(path.join(dir, next), { throwIfNoEntry: false }))
+      throw new Error(`Cannot replace ${next}`);
+  }
+  const stage = fs.mkdtempSync(path.join(dir, '.moving-'));
+  const undo = [];
+  function move(from, to) {
+    fs.renameSync(from, to);
+    undo.push(() => fs.renameSync(to, from));
+  }
+  try {
+    moves.forEach(([name], i) => move(path.join(dir, name), path.join(stage, String(i))));
+    moves.forEach(([, next], i) => move(path.join(stage, String(i)), path.join(dir, next)));
+  } catch (err) {
+    for (const restore of undo.reverse()) restore();
+    throw err;
+  } finally {
+    fs.rmdirSync(stage);
+  }
 }
 
 // Pick a candidate, put a wallpaper back among them, or show one first.
 function changeWallpaper(slug, action, name) {
-  const picked = listImages(wallpaperDir(slug, true)).map(i => i.name);
-  const from = action === 'pick' ? listImages(wallpaperDir(slug, false)).map(i => i.name) : picked;
+  const dir = wallpaperDir(slug, true);
+  const cache = wallpaperDir(slug, false);
+  const picked = listImages(dir).map(i => i.name);
+  const from = action === 'pick' ? listImages(cache).map(i => i.name) : picked;
   if (!from.includes(name)) throw new Error(`No wallpaper ${name}`);
   snapshot(slug);
   if (action === 'pick') {
-    const added = `${picked.length + 1}-${baseName(name)}`;
-    fs.mkdirSync(wallpaperDir(slug, true), { recursive: true });
-    if (!isContainedDir(path.join(THEMES_DIR, slug), 'backgrounds')) throw new Error('backgrounds/ is a link to another folder');
-    fs.copyFileSync(path.join(wallpaperDir(slug, false), name), path.join(wallpaperDir(slug, true), added), fs.constants.COPYFILE_EXCL);
-    orderWallpapers(slug, [...picked, added]);
+    const added = numbered(name, picked.length + 1, picked.length + 1);
+    copyWallpaper(cache, dir, name, added, companions(cache, name));
+    orderWallpapers(dir, [...picked, added]);
+    return added;
   } else if (action === 'drop') {
-    const file = path.join(wallpaperDir(slug, true), name);
-    const kept = path.join(wallpaperDir(slug, false), baseName(name));
-    fs.mkdirSync(path.dirname(kept), { recursive: true });
-    // Usually still there from when it was picked; another image of its name stays too.
-    if (!fs.existsSync(kept)) fs.copyFileSync(file, kept);
-    else if (!fs.readFileSync(kept).equals(fs.readFileSync(file))) fs.copyFileSync(file, path.join(path.dirname(kept), name));
-    fs.unlinkSync(file);
-    orderWallpapers(slug, picked.filter(other => other !== name));
+    const remaining = picked.filter(other => other !== name);
+    const videos = remaining.some(other => stem(other) === stem(name)) ? [] : companions(dir, name);
+    const base = baseName(name);
+    const kept = path.join(cache, base);
+    const used = new Set(remaining.map(other => stem(baseName(other))));
+    const saved = companions(cache, base);
+    const reusable = !used.has(stem(base)) && saved.length === videos.length
+      && fs.lstatSync(kept, { throwIfNoEntry: false })?.isFile() && sameMedia(path.join(dir, name), kept)
+      && videos.every((video, i) => video.sub === saved[i].sub
+        && path.extname(video.name) === path.extname(saved[i].name)
+        && sameMedia(path.join(dir, video.sub, video.name), path.join(cache, saved[i].sub, saved[i].name)));
+    if (!reusable) {
+      for (const item of listImages(cache)) used.add(stem(item.name));
+      let next = base;
+      for (let n = 2; used.has(stem(next)) || companions(cache, next).length; n++)
+        next = `${stem(base)}-${n}${path.extname(base)}`;
+      copyWallpaper(dir, cache, name, next, videos);
+    }
+    for (const video of videos) fs.unlinkSync(path.join(dir, video.sub, video.name));
+    fs.unlinkSync(path.join(dir, name));
+    orderWallpapers(dir, remaining);
   } else {
-    orderWallpapers(slug, [name, ...picked.filter(other => other !== name)]);
+    orderWallpapers(dir, [name, ...picked.filter(other => other !== name)]);
   }
 }
 
@@ -243,10 +330,19 @@ async function applyTheme(slug) {
     proc.on('exit', code => (code === 0 ? resolve() : reject(new Error(`omarchy theme set failed (exit ${code})`))));
   });
   // It moves on to the next wallpaper, or back to the last one shown; the page promises the first.
-  const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', listImages(wallpaperDir(slug, true))[0]?.name || '');
-  if (fs.existsSync(first) && fs.realpathSync(path.join(CURRENT_DIR, 'background')) !== fs.realpathSync(first)) {
-    await new Promise(resolve => execFile(path.join(OMARCHY_BIN, 'omarchy-theme-bg-set'), [first], { timeout: 10000 }, resolve));
+  const image = listImages(wallpaperDir(slug, true))[0];
+  if (image) {
+    const first = path.join(CURRENT_DIR, 'theme', 'backgrounds', image.name);
+    const background = path.join(CURRENT_DIR, 'background');
+    if (!fs.existsSync(background) || fs.realpathSync(background) !== first) {
+      failedBackground = slug;
+      await new Promise((resolve, reject) => {
+        execFile(path.join(OMARCHY_BIN, 'omarchy-theme-bg-set'), [first], { timeout: 10000 },
+          err => err ? reject(new Error('Theme set, but the first wallpaper could not be shown')) : resolve());
+      });
+    }
   }
+  failedBackground = null;
 }
 
 // ---- Routes ----------------------------------------------------------------
@@ -294,6 +390,7 @@ async function themeRoute(req, res, url) {
     if (action === 'check') return sendJson(res, 200, { problems: await checkTheme(slug) });
     if (action === 'bar') return sendJson(res, 200, { text: await barText(slug, body.name, Boolean(body.picked)) });
     if (activeTurns.has(slug)) throw new Error('The agent is still working on this theme');
+    let name;
     if (action === 'apply') {
       await applyTheme(slug);
     } else if (action === 'color') {
@@ -301,10 +398,10 @@ async function themeRoute(req, res, url) {
       setColor(slug, body.key, body.value);
     } else {
       if (!['pick', 'drop', 'first'].includes(body.action)) throw new Error('Invalid action');
-      changeWallpaper(slug, body.action, body.name);
+      name = changeWallpaper(slug, body.action, body.name);
     }
     broadcastList();
-    sendJson(res, 200, { ok: true });
+    sendJson(res, 200, { ok: true, name });
   } catch (err) {
     sendJson(res, 400, { error: err.message });
   }

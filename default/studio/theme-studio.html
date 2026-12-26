@@ -233,7 +233,7 @@
   const ORDER = ['background', 'dark_background', 'darker_background', 'lighter_background', 'selection', 'muted',
     'foreground', 'dark_foreground', 'light_foreground', 'bright_foreground', 'accent',
     ...['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'magenta', 'brown'].flatMap(c => [c, `bright_${c}`])];
-  let shownWallpaper = null;    // the one previewed, by what follows its number; else the first
+  let shownWallpaper = null;    // full filename and collection, or the first wallpaper
   let problems = [];
   let checkTimer = null;
 
@@ -396,13 +396,14 @@
   }
 
   function renderWallpapers(theme) {
-    const shown = [...theme.wallpapers, ...theme.candidates].find(i => baseName(i.name) === shownWallpaper) || theme.wallpapers[0];
-    const picked = Boolean(shown) && theme.wallpapers.some(i => i.name === shown.name);
+    const images = shownWallpaper?.picked ? theme.wallpapers : theme.candidates;
+    const shown = images.find(i => i.name === shownWallpaper?.name) || theme.wallpapers[0];
+    const picked = theme.wallpapers.includes(shown);
     const url = shown ? `url("${wallpaperUrl(shown, picked)}")` : '';
     if ($('desk').style.backgroundImage !== url) $('desk').style.backgroundImage = url;
     paintBar(theme, shown, picked);
     const draw = (images, picked) => images.map((image, i) => `
-      <div class="wall${shown && baseName(image.name) === baseName(shown.name) ? ' on' : ''}" data-name="${esc(image.name)}">
+      <div class="wall${image === shown ? ' on' : ''}" data-name="${esc(image.name)}" data-picked="${picked}">
         <img src="${esc(wallpaperUrl(image, picked, true))}" alt="${esc(baseName(image.name))}" title="${esc(baseName(image.name))}">
         ${picked ? `${i ? '<button data-do="first">Make first</button>' : ''}<button data-do="drop" title="Take out of the theme">×</button>` : '<button data-do="pick">+ Add</button>'}
       </div>`).join('');
@@ -511,14 +512,23 @@
   });
   $('swatches').addEventListener('change', e => change('color', { key: e.target.dataset.color, value: e.target.value }));
   $('desk').addEventListener('click', () => $('desk').classList.toggle('empty'));
-  $('theme-stage').addEventListener('click', e => {
+  $('theme-stage').addEventListener('click', async e => {
     const wall = e.target.closest('.wall');
     if (!wall) return;
     const action = e.target.dataset.do;
-    if (!action || action === 'pick') shownWallpaper = baseName(wall.dataset.name);
-    if (action === 'first' || action === 'drop') shownWallpaper = null;
-    if (action) change('wallpaper', { action, name: wall.dataset.name });
-    else update();
+    const name = wall.dataset.name;
+    if (!action) {
+      shownWallpaper = { name, picked: wall.dataset.picked === 'true' };
+      update();
+      return;
+    }
+    const slug = activeItem;
+    shownWallpaper = null;
+    const result = await change('wallpaper', { action, name });
+    if (result?.name && slug === activeItem) {
+      shownWallpaper = { name: result.name, picked: true };
+      update();
+    }
   });
   $('btn-fix').addEventListener('click', () => sendPrompt(`Fix these problems with the theme:\n${problems.map(p => `- ${p}`).join('\n')}`));
   $('new-card').addEventListener('click', e => { if (e.target.dataset.idea) sendPrompt(e.target.dataset.idea); });
