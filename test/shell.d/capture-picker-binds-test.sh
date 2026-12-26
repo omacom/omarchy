@@ -209,7 +209,7 @@ pass "capture waits for the hidden pointer before each grab and restores it for 
 pass "a fullscreen capture leaves the pointer setting alone"
 
 for mode in windows smart; do
-  SLURP_OUT="10,40 1900x1150" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" \
+  SLURP_OUT="10,40 1900x1150" SLURP_RECTS="$stub_bin/rects" \
     "$ROOT/bin/omarchy-capture-region" "$mode" --match-monitor >/dev/null
   rects=$(<"$stub_bin/rects")
   [[ $rects == *"10,40 1900x1150"* && $rects != *"10,40 940x1030"* ]] || fail "$mode picker keeps the maximized window and excludes its covered sibling" "$rects"
