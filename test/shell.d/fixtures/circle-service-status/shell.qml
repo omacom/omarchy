@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons
 import "plugins/panels/circle" as Circle
 
 ShellRoot {
@@ -45,7 +46,9 @@ ShellRoot {
         stop()
         var freshPeer = circle.peers.find(peer => peer.name === "new-peer")
         result.setText(JSON.stringify({
-          ok: root.sawBusy && root.sawError && root.errorGone && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable" && circle.lastError.indexOf("old-peer") >= 0,
+          ok: root.sawBusy && root.sawError && root.errorGone && !root.stalePeerShown && freshPeer && freshPeer.state === "reachable"
+            && circle.lastError.includes(I18n.t("circle.stillAuthorized").arg("old-peer"))
+            && circle.lastError.includes(I18n.t("circle.notTold").arg("old-peer")),
           sawBusy: root.sawBusy,
           sawError: root.sawError,
           errorGone: root.errorGone,

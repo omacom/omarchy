@@ -550,33 +550,26 @@ Panel {
             Column {
               visible: circle.peers.length === 0 && circle.addPhase === "idle"
               width: parent.width
-              spacing: Style.space(12)
+              spacing: Style.space(14)
+
+              Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                text: Commons.I18n.t("circle.about")
+                color: root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                wrapMode: Text.WordWrap
+              }
 
               Column {
                 width: parent.width
-                topPadding: Style.space(10)
-                bottomPadding: Style.space(4)
-                spacing: Style.space(4)
+                spacing: Style.space(8)
 
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  horizontalAlignment: Text.AlignHCenter
-                  text: Commons.I18n.t("circle.emptyTitle")
-                  color: root.foreground
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.body
-                }
-
-                Text {
-                  textFormat: Text.PlainText
-                  width: parent.width
-                  horizontalAlignment: Text.AlignHCenter
-                  text: Commons.I18n.t("circle.emptySubtitle")
-                  color: root.dim
-                  font.family: root.fontFamily
-                  font.pixelSize: Style.font.caption
-                }
+                AboutRow { iconText: "󰢹"; text: Commons.I18n.t("circle.aboutScreen") }
+                AboutRow { iconText: "󰉋"; text: Commons.I18n.t("circle.aboutFiles") }
+                AboutRow { iconText: "󰞷"; text: Commons.I18n.t("circle.aboutTerminal") }
+                AboutRow { iconText: "󰖟"; text: Commons.I18n.t("circle.aboutNetwork") }
               }
 
               Button {
@@ -584,6 +577,8 @@ Panel {
                 text: Commons.I18n.t("circle.addMachine")
                 iconText: "+"
                 bordered: true
+                active: true
+                verticalPadding: Style.space(9)
                 hasCursor: root.cursorActive && root.focusSection === "addTrigger"
                 foreground: root.foreground
                 fontFamily: root.fontFamily
@@ -869,6 +864,35 @@ Panel {
           }
         }
       }
+    }
+  }
+
+  component AboutRow: RowLayout {
+    property alias iconText: aboutIcon.text
+    property alias text: aboutText.text
+    width: parent.width
+    spacing: Style.space(8)
+
+    Text {
+      id: aboutIcon
+      textFormat: Text.PlainText
+      Layout.leftMargin: Style.space(10)
+      Layout.alignment: Qt.AlignTop
+      Layout.preferredWidth: Style.space(16)
+      horizontalAlignment: Text.AlignHCenter
+      color: Commons.Color.accent
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.icon
+    }
+
+    Text {
+      id: aboutText
+      textFormat: Text.PlainText
+      Layout.fillWidth: true
+      color: root.foreground
+      font.family: root.fontFamily
+      font.pixelSize: Style.font.body
+      wrapMode: Text.WordWrap
     }
   }
 

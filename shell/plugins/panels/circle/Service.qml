@@ -436,11 +436,12 @@ Item {
       root._removingName = ""
       if (code !== 0) {
         root.lastError = Model.conciseError(root._actionErr, I18n.t("circle.actionFailed"))
-      } else if (root._actionErr.indexOf("still authorized") >= 0) {
-        root.lastError = I18n.t("circle.stillAuthorized").arg(removed)
-      } else if (removed !== "" && root._actionErr.indexOf("couldn't be told") >= 0) {
-        root.lastError = I18n.t("circle.notTold").arg(removed)
-      } else if (removed === "") {
+      } else if (removed !== "") {
+        var warnings = []
+        if (root._actionErr.includes("still authorized")) warnings.push(I18n.t("circle.stillAuthorized").arg(removed))
+        if (root._actionErr.includes("couldn't be told")) warnings.push(I18n.t("circle.notTold").arg(removed))
+        root.lastError = warnings.join("\n")
+      } else {
         // It left, but nobody could be told.
         root.lastError = Model.conciseError(root._actionErr, "")
       }
