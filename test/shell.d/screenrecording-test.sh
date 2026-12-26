@@ -427,7 +427,8 @@ SH
 cat >"$stub_bin/gpu-screen-recorder" <<'SH'
 #!/bin/bash
 for i in "$@"; do
-  [[ -n ${take_next:-} ]] && { printf 'new recording\n' >"$i"; break; }
+  # The start returns once the file exists, so it has to appear already filled.
+  [[ -n ${take_next:-} ]] && { printf 'new recording\n' >"$i.part"; mv "$i.part" "$i"; break; }
   [[ $i == "-o" ]] && take_next=1
 done
 sleep 5
