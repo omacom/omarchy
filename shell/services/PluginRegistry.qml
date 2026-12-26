@@ -128,12 +128,9 @@ QtObject {
 
   // Qt keeps compiled QML and JavaScript by URL until the shell stops, so
   // edited code needs a new URL. scan-plugins gives each local plugin a symlink
-  // to / in this folder, named after a hash of its code files, and local plugins
-  // load through it (__codeDir). The old link goes when the hash changes:
-  // Quickshell pins `import QtQuick` below the version whose Color hides ours,
-  // but skips a folder it knows by a path that still exists. A folder per shell
-  // run, so shells sharing the plugins do not delete each other's links.
-  readonly property string linkDir: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-plugins-" + Quickshell.instanceId
+  // to the plugins folder in here, named after a hash of its code files, and
+  // local plugins load through it (__codeDir).
+  readonly property string linkDir: home + "/.local/state/omarchy/plugin-links"
 
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
@@ -663,7 +660,7 @@ QtObject {
         }
         manifest.__codeDir = source
         manifest.__sourceDir = source.indexOf(linkDir + "/") === 0
-          ? source.slice(source.indexOf("/", linkDir.length + 1)) : source
+          ? pluginsDir + source.slice(source.indexOf("/", linkDir.length + 1)) : source
         manifest.__isFirstParty = (kind === "firstparty")
         var validated = validateManifest(manifest, source + "/manifest.json")
         if (validated) {

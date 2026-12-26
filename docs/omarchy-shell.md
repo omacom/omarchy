@@ -86,13 +86,13 @@ Cloning `omarchy.clock`, for example, creates and switches to
 working. The username prefix keeps a shared clone from colliding with anyone
 else's. Removing an active clone switches back to its built-in source.
 
-Saving a `.qml`, `.js`, `.mjs` or `qmldir` file, or the plugin's own `manifest.json`, in an installed plugin reloads that plugin alone; other files are read again when the plugin itself reads them. Code a plugin imports from outside its own folder, such as `../shared/S.js`, reloads only when the plugin itself is edited. The shell does not see edits inside a symlinked plugin folder; run `omarchy-shell shell rescanPlugins` after them.
+Saving a `.qml`, `.js`, `.mjs` or `qmldir` file, or the plugin's own `manifest.json`, in an installed plugin reloads that plugin alone; other files are read again when the plugin itself reads them. A hidden file or folder counts only if `manifest.json` names it as a whole path part, such as `.qml/Widget.qml`; `.venv` does not. Code a plugin imports from outside its own folder, such as `../shared/S.js`, reloads only when the plugin itself is edited. The shell does not see edits inside a symlinked plugin folder; run `omarchy-shell shell rescanPlugins` after them.
 
-Qt keeps compiled code by URL until the shell stops, which has two effects on a plugin that is edited or updated:
+Qt keeps compiled code by URL until the shell stops, which has these effects on a plugin that is edited or updated:
 
-- It loads through `$XDG_RUNTIME_DIR/omarchy-plugins-<shell instance id>/<folder>-<hash>`, a symlink to `/` that is replaced when the code changes. `Qt.resolvedUrl()` returns a path under it, which ends with the next edit or logout, so take a path you store or hand to another program from `manifest.__sourceDir`.
+- It loads through `~/.local/state/omarchy/plugin-links/<folder>-<hash>`, a symlink to the plugins folder whose name changes with the code. `Qt.resolvedUrl()` returns a path under it, which still opens after an edit but not after the next one, so take a path you store or hand to another program from `manifest.__sourceDir`.
 - A `pragma Singleton` of the old code stays alive, with its timers and processes, until the shell restarts. Keep live state in the service instead.
-- A cleanup handler (`Component.onDestruction`), or a widget that stays on the bar after a save that failed to load, runs after its link is gone, so `Qt.resolvedUrl()` no longer reaches the plugin's bundled files there. Use `manifest.__sourceDir`.
+- A file created, or replaced by renaming, beside the QML while the old code shuts down (`Component.onDestruction`) is lost at the next edit. Save such state in `~/.local/state/omarchy/` instead.
 
 A save that fails to load leaves that plugin's service or panel off until it is repaired.
 
