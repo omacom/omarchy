@@ -72,9 +72,15 @@ assertDeepEqual(
   ['1920x1080', '2560x1440', '3840x2160'],
   'monitor offers nothing below 1080p'
 )
+assertDeepEqual(
+  monitor.resolutionOptions(['4096x2160@60.00Hz', '3840x2160@60.00Hz', '1920x1080@60.00Hz'], 4096, 2160),
+  ['3840x2160', '4096x2160'],
+  'monitor keeps UHD 4K selectable while DCI 4K is active'
+)
 assertDeepEqual(monitor.resolutionOptions(undefined, 0, 0), [], 'monitor offers no resolutions without modes')
 assertEqual(monitor.resolutionLabel('6016x3384'), '6K', 'monitor names 6K')
 assertEqual(monitor.resolutionLabel('3840x2160'), '4K', 'monitor names 4K')
+assertEqual(monitor.resolutionLabel('4096x2160'), 'DCI 4K', 'monitor distinguishes cinema 4K from UHD 4K')
 assertEqual(monitor.resolutionLabel('5120x2160'), '5K2K', 'monitor names ultrawide 5K2K rather than 4K')
 assertEqual(monitor.resolutionLabel('2560x1440'), '1440p', 'monitor names smaller modes by height')
 
