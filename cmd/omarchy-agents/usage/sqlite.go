@@ -28,7 +28,7 @@ func sqlQuote(s string) string {
 const sqliteDefaultTimeout = 120 * time.Second
 
 // sqliteQueryEach runs a read-only SQL query against dbPath via
-// `sqlite3 -noinit -readonly -json` and streams each decoded row to fn.
+// `sqlite3 -init /dev/null -readonly -json` and streams each decoded row to fn.
 func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[string]any) error) error {
 	bin := sqlite3Path()
 	if bin == "" {
@@ -44,9 +44,10 @@ func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[st
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	// -noinit prevents user ~/.sqliterc settings from altering output format.
+	// -init /dev/null prevents user ~/.sqliterc settings from altering output format
+	// and works across both older Debian and current Arch sqlite3 builds.
 	// -readonly opens read-only (works with live WAL databases).
-	cmd := exec.CommandContext(ctx, bin, "-noinit", "-readonly", "-json", "-cmd", ".timeout 5000", "-cmd", "PRAGMA query_only = ON;", resolved, query)
+	cmd := exec.CommandContext(ctx, bin, "-init", "/dev/null", "-readonly", "-json", "-cmd", ".timeout 5000", "-cmd", "PRAGMA query_only = ON;", resolved, query)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("sqlite3 pipe: %w", err)
@@ -98,7 +99,7 @@ func sqliteQueryEach(dbPath, query string, timeout time.Duration, fn func(map[st
 }
 
 // sqliteQueryJSON runs a read-only SQL query against dbPath via
-// `sqlite3 -noinit -readonly -json` and returns the decoded slice of row maps.
+// `sqlite3 -init /dev/null -readonly -json` and returns the decoded slice of row maps.
 func sqliteQueryJSON(dbPath, query string, timeout time.Duration) ([]map[string]any, error) {
 	rows := []map[string]any{}
 	err := sqliteQueryEach(dbPath, query, timeout, func(row map[string]any) error {

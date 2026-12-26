@@ -675,13 +675,13 @@ func TestOpenJSONTransportVsCutShort(t *testing.T) {
 	}
 }
 
-// 15. SQLite -noinit ignores ~/.sqliterc AND OpenCode schema introspection failure -> complete=false.
+// 15. SQLite -init /dev/null ignores ~/.sqliterc AND OpenCode schema introspection failure -> complete=false.
 func TestSQLiteNoInitAndOpenCodeSchemaErrorIncomplete(t *testing.T) {
 	if findSystemTool("/usr/bin/sqlite3", "sqlite3") == "" {
 		t.Skip("sqlite3 not installed")
 	}
 	home := setupIsolatedHome(t)
-	// Write a hostile ~/.sqliterc that would break JSON output if -noinit weren't passed.
+	// Write a hostile ~/.sqliterc that would break JSON output if -init /dev/null weren't passed.
 	if err := os.WriteFile(filepath.Join(home, ".sqliterc"), []byte(".mode list\n.headers off\nSELECT 'GARBAGE';\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +696,7 @@ CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER
 INSERT INTO session VALUES ('s1', NULL);
 INSERT INTO message VALUES ('m1', 's1', ` + intToStr(nowMs) + `, '{"role":"assistant","providerID":"deepseek","modelID":"deepseek-chat","time":{"created":` + intToStr(nowMs) + `},"tokens":{"input":50,"output":25}}');
 `
-	if out, err := exec.Command("/usr/bin/sqlite3", "-noinit", dbPath, sql).CombinedOutput(); err != nil {
+	if out, err := exec.Command("/usr/bin/sqlite3", "-init", "/dev/null", dbPath, sql).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 create failed: %v: %s", err, out)
 	}
 	rows, ok := ScanOpenCode(nil, func(p, m string, _ map[string]any) bool { return p == "deepseek" })
@@ -739,7 +739,7 @@ CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, t
 INSERT INTO session VALUES ('s1', NULL);
 INSERT INTO session_message VALUES ('m1', 's1', 'assistant', ` + intToStr(nowMs) + `, '{"role":"assistant","providerID":"deepseek","modelID":"deepseek-chat","time":{"created":` + intToStr(nowMs) + `},"tokens":{"input":50,"output":25}}');
 `
-			if out, err := exec.Command("/usr/bin/sqlite3", "-noinit", v2DB, sqlV2).CombinedOutput(); err != nil {
+			if out, err := exec.Command("/usr/bin/sqlite3", "-init", "/dev/null", v2DB, sqlV2).CombinedOutput(); err != nil {
 				t.Fatalf("sqlite3 create v2 failed: %v: %s", err, out)
 			}
 			prev := testSQLiteBin
@@ -761,7 +761,7 @@ CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER
 INSERT INTO session VALUES ('s1');
 INSERT INTO message VALUES ('m1', 's1', ` + intToStr(nowMs) + `, '{"role":"assistant","providerID":"deepseek","modelID":"deepseek-chat","time":{"created":` + intToStr(nowMs) + `},"tokens":{"input":77,"output":3}}');
 `
-	if out, err := exec.Command("/usr/bin/sqlite3", "-noinit", oldDB, sqlOld).CombinedOutput(); err != nil {
+	if out, err := exec.Command("/usr/bin/sqlite3", "-init", "/dev/null", oldDB, sqlOld).CombinedOutput(); err != nil {
 		t.Fatalf("sqlite3 create old schema failed: %v: %s", err, out)
 	}
 	t.Setenv("OPENCODE_DB", oldDB)
