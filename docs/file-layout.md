@@ -110,6 +110,7 @@ applications/icons/*           ──►  omarchy-settings    /usr/share/icons/h
 etc/**                         ──►  omarchy-settings    /etc/**           (drop-ins we own outright)
   ├─ mkinitcpio.conf.d/{00-omarchy-hooks,omarchy_compression,omarchy_hooks,omarchy_mount_events,thunderbolt_module}.conf
   ├─ initcpio/{install,hooks}/omarchy-splash             (the boot splash; mkinitcpio reads /etc/initcpio)
+  ├─ initcpio/{install,hooks}/omarchy-bluetooth-early    (early-boot Bluetooth HID unlock on Bluetooth+TPM2 machines)
   ├─ limine-entry-tool.d/{omarchy-defaults,omarchy-uki}.conf
   ├─ mise/conf.d/{omarchy,omarchy-tools}.toml
   ├─ NetworkManager/, sudoers.d/, sysctl.d/, tmpfiles.d/,

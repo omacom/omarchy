@@ -1,0 +1,390 @@
+#!/bin/bash
+
+# omarchy:summary=Sync TPM-sealed Bluetooth HID bonds to /boot for early boot
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# Auto-discovers paired, trusted, unblocked Bluetooth HID devices (keyboards
+# and mice) from BlueZ's state directory and seals their bonds to TPM 2.0 at
+# /boot/omarchy/bt-hid.cred.
+#
+# Only exports bonds when UEFI Secure Boot is actively enforced (SecureBoot=1,
+# SetupMode=0) and early-boot code is cryptographically bound by TPM PCRs:
+# - Signed UKI (systemd-stub sets StubImageIdentifier): PCR 7 binds unsealing
+#   to firmware Secure Boot policy and the signing certificate that verified
+#   the unified kernel + initramfs + cmdline image (systemd-stub ignores
+#   external cmdline overrides under Secure Boot).
+# - Type 1 Secure Boot (separate signed kernel + locally built initramfs, as
+#   published by omarchy-boot-sync): uses a TPM2 signed PCR policy bound to
+#   PCR 7 + PCR 9 + PCR 12 backed by a LUKS-protected RSA keypair. Each sync
+#   signs the running PCRs and the predicted PCR 9 / PCR 12 values of every
+#   published Omarchy Type 1 entry on /boot into /boot/omarchy/bt-hid.sig.json,
+#   so kernel/initramfs updates and boot-menu rollbacks keep Bluetooth unlock
+#   working on the very next boot without weakening PCR protection.
+# If Secure Boot is disabled or required PCR measurements are unavailable, any
+# existing /boot/omarchy/bt-hid.cred and bt-hid.sig.json are removed.
+
+set -euo pipefail
+
+BT_STATE=${OMARCHY_BT_BOOT_STATE:-/var/lib/bluetooth}
+BOOT_DIR=${OMARCHY_BT_BOOT_DIR:-/boot}
+CRED_DIR=${OMARCHY_BT_BOOT_CRED_DIR:-$BOOT_DIR/omarchy}
+CRED_FILE="$CRED_DIR/bt-hid.cred"
+SIG_FILE="$CRED_DIR/bt-hid.sig.json"
+STAMP_DIR=${OMARCHY_BT_BOOT_STAMP_DIR:-/var/lib/omarchy/bluetooth-early}
+STAMP_FILE="$STAMP_DIR/last-sync.sha256"
+SIG_STAMP_FILE="$STAMP_DIR/last-sig.sha256"
+INITRD_CACHE_FILE="$STAMP_DIR/initrd-digests.json"
+PCR_PRIV_KEY="$STAMP_DIR/pcr-private.pem"
+PCR_PUB_KEY="$STAMP_DIR/pcr-public.pem"
+TPM_DEV=${OMARCHY_BT_BOOT_TPM_DEV:-/dev/tpmrm0}
+PCR_DIR=${OMARCHY_BT_BOOT_PCR_DIR:-/sys/class/tpm/tpm0/pcr-sha256}
+EFIVARS_DIR=${OMARCHY_BT_BOOT_EFIVARS_DIR:-/sys/firmware/efi/efivars}
+CREDS_CMD=${OMARCHY_BT_BOOT_CREDS_CMD:-systemd-creds}
+SKIP_MOUNT_CHECK=${OMARCHY_BT_BOOT_SKIP_MOUNT_CHECK:-0}
+SKIP_ROOT_CHECK=${OMARCHY_BT_BOOT_SKIP_ROOT_CHECK:-0}
+
+# HID UUIDs: BLE HID-over-GATT (0x1812) and Classic BR/EDR HID (0x1124).
+readonly HID_UUID_RE='(00001812|00001124)-0000-1000-8000-00805f9b34fb'
+readonly MAC_RE='^[0-9A-F]{2}(:[0-9A-F]{2}){5}$'
+readonly EFI_GLOBAL_GUID='8be4df61-93ca-11d2-aa0d-00e098032b8c'
+readonly SYSTEMD_STUB_GUID='4a67b082-0a4c-41cf-b6c7-440b29bb8c4f'
+readonly ZERO_PCR='0000000000000000000000000000000000000000000000000000000000000000'
+
+cleanup_cred() {
+  rm -f "$CRED_FILE" "$SIG_FILE" "$STAMP_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE"
+  rmdir --ignore-fail-on-non-empty "$CRED_DIR" 2>/dev/null || true
+}
+
+efivar_bool() {
+  local path="$EFIVARS_DIR/$1-$EFI_GLOBAL_GUID" val
+  [[ -r $path ]] || return 1
+  val=$(od -An -t u1 -j 4 -N 1 "$path" 2>/dev/null | tr -d '[:space:]') || return 1
+  [[ $val == "0" || $val == "1" ]] || return 1
+  printf '%s\n' "$val"
+}
+
+read_measured_pcr() {
+  local pcr=$1 val
+  [[ -r "$PCR_DIR/$pcr" ]] || return 1
+  val=$(tr -d '[:space:]' <"$PCR_DIR/$pcr")
+  [[ ${#val} == 64 && $val =~ ^[0-9A-Fa-f]{64}$ && ${val,,} != "$ZERO_PCR" ]] || return 1
+  printf '%s\n' "${val,,}"
+}
+
+ensure_pcr_signing_key() {
+  mkdir -p "$STAMP_DIR"
+  chmod 0700 "$STAMP_DIR"
+  if [[ -s $PCR_PRIV_KEY && -s $PCR_PUB_KEY ]]; then
+    return 0
+  fi
+  local tmp_priv tmp_pub
+  tmp_priv=$(mktemp "$STAMP_DIR/.pcr-private.pem.XXXXXX")
+  tmp_pub=$(mktemp "$STAMP_DIR/.pcr-public.pem.XXXXXX")
+  (
+    umask 077
+    openssl genrsa -out "$tmp_priv" 2048 2>/dev/null
+    openssl rsa -in "$tmp_priv" -pubout -out "$tmp_pub" 2>/dev/null
+  ) || {
+    rm -f "$tmp_priv" "$tmp_pub"
+    return 1
+  }
+  chmod 0600 "$tmp_priv"
+  chmod 0644 "$tmp_pub"
+  mv -f "$tmp_priv" "$PCR_PRIV_KEY"
+  mv -f "$tmp_pub" "$PCR_PUB_KEY"
+}
+
+sync_type1_pcr_signatures() {
+  local pub_sha=$1 pcr7=$2 pcr9=$3 pcr12=$4 tmp_sig
+  tmp_sig=$(mktemp "$CRED_DIR/.bt-hid.sig.XXXXXX")
+  if ! python3 - "$PCR_PRIV_KEY" "$PCR_PUB_KEY" "$BOOT_DIR" "$pub_sha" "$pcr7" "$pcr9" "$pcr12" \
+    "$SIG_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE" "$tmp_sig" <<'PY'
+import base64, glob, hashlib, json, os, struct, subprocess, sys
+
+(
+    priv_path, pub_path, boot_dir, pub_sha, pcr7_hex, pcr9_hex, pcr12_hex,
+    sig_file, sig_stamp_file, cache_file, tmp_sig,
+) = sys.argv[1:12]
+boot_real = os.path.realpath(boot_dir)
+
+def extend_from_zero_digest(digest: bytes) -> str:
+    return hashlib.sha256(b"\x00" * 32 + digest).hexdigest()
+
+def extend_from_zero(data: bytes) -> str:
+    return extend_from_zero_digest(hashlib.sha256(data).digest())
+
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
+    return h.hexdigest()
+
+try:
+    with open(cache_file, "r", encoding="utf-8") as f:
+        prev_cache = json.load(f)
+    if not isinstance(prev_cache, dict):
+        prev_cache = {}
+except (OSError, ValueError):
+    prev_cache = {}
+
+# Hash each unique initramfs image at most once (reusing cached digests when
+# size and mtime_ns are unchanged) across both the stamp check and signing.
+initrd_digests = {}
+next_cache = {}
+stamp = hashlib.sha256()
+stamp.update(f"pub={pub_sha} pcr7={pcr7_hex} pcr9={pcr9_hex} pcr12={pcr12_hex}\n".encode())
+
+tuples = {(pcr7_hex, pcr9_hex, pcr12_hex)}
+entries_dir = os.path.join(boot_real, "loader", "entries")
+for conf in sorted(glob.glob(os.path.join(entries_dir, "omarchy-*.conf"))):
+    try:
+        with open(conf, "r", encoding="utf-8", errors="ignore") as f:
+            raw = f.read()
+    except OSError:
+        continue
+    initrd_rel = None
+    options = None
+    for line in raw.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        if parts[0] == "initrd" and initrd_rel is None:
+            initrd_rel = parts[1].lstrip("/")
+        elif parts[0] == "options" and options is None:
+            options = parts[1].strip()
+
+    stamp.update(f"=== {conf} ===\n{raw}\n".encode())
+    if not initrd_rel:
+        continue
+    initrd_path = os.path.realpath(os.path.join(boot_real, initrd_rel))
+    if not (initrd_path.startswith(boot_real + os.sep) and os.path.isfile(initrd_path)):
+        continue
+
+    if initrd_path not in initrd_digests:
+        st = os.stat(initrd_path)
+        cached = prev_cache.get(initrd_path)
+        if (
+            isinstance(cached, dict)
+            and cached.get("size") == st.st_size
+            and cached.get("mtime_ns") == st.st_mtime_ns
+            and isinstance(cached.get("sha256"), str)
+            and len(cached["sha256"]) == 64
+        ):
+            digest_hex = cached["sha256"]
+        else:
+            digest_hex = sha256_file(initrd_path)
+        initrd_digests[initrd_path] = digest_hex
+        next_cache[initrd_path] = {
+            "size": st.st_size,
+            "mtime_ns": st.st_mtime_ns,
+            "sha256": digest_hex,
+        }
+
+    digest_hex = initrd_digests[initrd_path]
+    stamp.update(f"{initrd_path}={digest_hex}\n".encode())
+
+    entry_pcr9 = extend_from_zero_digest(bytes.fromhex(digest_hex))
+    tuples.add((pcr7_hex, entry_pcr9, pcr12_hex))
+    if options:
+        entry_pcr12 = extend_from_zero((options + "\x00").encode("utf-16le"))
+        tuples.add((pcr7_hex, entry_pcr9, entry_pcr12))
+
+if next_cache != prev_cache:
+    tmp_cache = cache_file + ".tmp"
+    with open(tmp_cache, "w", encoding="utf-8") as f:
+        json.dump(next_cache, f, separators=(",", ":"))
+    os.replace(tmp_cache, cache_file)
+
+new_sig_sha = stamp.hexdigest()
+try:
+    old_sig_sha = open(sig_stamp_file, "r", encoding="utf-8").read().strip()
+except OSError:
+    old_sig_sha = ""
+
+if os.path.isfile(sig_file) and os.path.getsize(sig_file) > 0 and old_sig_sha == new_sig_sha:
+    os.unlink(tmp_sig)
+    sys.exit(0)
+
+pcrs = [7, 9, 12]
+bitmap = bytearray(3)
+for p in pcrs:
+    bitmap[p // 8] |= 1 << (p % 8)
+tpml_pcr_sel = struct.pack(">IHB", 1, 0x000B, 3) + bytes(bitmap)
+
+rsa_der = subprocess.check_output(
+    ["openssl", "rsa", "-pubin", "-in", pub_path, "-RSAPublicKey_out", "-outform", "DER"],
+    stderr=subprocess.DEVNULL,
+)
+pkfp = hashlib.sha256(rsa_der).hexdigest()
+
+signed = []
+for t7, t9, t12 in sorted(tuples):
+    pcr_digest = hashlib.sha256(bytes.fromhex(t7) + bytes.fromhex(t9) + bytes.fromhex(t12)).digest()
+    pol = hashlib.sha256(b"\x00" * 32 + struct.pack(">I", 0x0000017F) + tpml_pcr_sel + pcr_digest).digest()
+    sig_raw = subprocess.check_output(
+        ["openssl", "dgst", "-sha256", "-sign", priv_path],
+        input=pol,
+        stderr=subprocess.DEVNULL,
+    )
+    signed.append({
+        "pcrs": pcrs,
+        "pkfp": pkfp,
+        "pol": pol.hex(),
+        "sig": base64.b64encode(sig_raw).decode("ascii"),
+    })
+
+with open(tmp_sig, "w", encoding="utf-8") as f:
+    json.dump({"sha256": signed}, f, separators=(",", ":"))
+    f.write("\n")
+os.replace(tmp_sig, sig_file)
+with open(sig_stamp_file, "w", encoding="utf-8") as f:
+    f.write(new_sig_sha + "\n")
+PY
+  then
+    rm -f "$tmp_sig"
+    return 1
+  fi
+  sync "$SIG_FILE" 2>/dev/null || true
+}
+
+if (( SKIP_ROOT_CHECK == 0 && EUID != 0 )); then
+  echo "omarchy-bluetooth-boot-sync must run as root" >&2
+  exit 1
+fi
+
+if (( SKIP_MOUNT_CHECK == 0 )); then
+  mountpoint -q "$BOOT_DIR" || exit 0
+fi
+
+if [[ ! -e $TPM_DEV ]] || ! command -v "$CREDS_CMD" >/dev/null 2>&1; then
+  cleanup_cred
+  exit 0
+fi
+
+if [[ $(efivar_bool SecureBoot 2>/dev/null || true) != "1" ]] ||
+  [[ $(efivar_bool SetupMode 2>/dev/null || true) != "0" ]]; then
+  cleanup_cred
+  exit 0
+fi
+
+if ! pcr7=$(read_measured_pcr 7); then
+  cleanup_cred
+  exit 0
+fi
+
+boot_mode=""
+pcr9=""
+pcr12=""
+if [[ -r "$EFIVARS_DIR/StubImageIdentifier-$SYSTEMD_STUB_GUID" ]]; then
+  boot_mode="uki"
+else
+  if ! pcr9=$(read_measured_pcr 9) || ! pcr12=$(read_measured_pcr 12) ||
+    ! command -v openssl >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then
+    cleanup_cred
+    exit 0
+  fi
+  boot_mode="type1"
+fi
+
+shopt -s nullglob
+declare -a files=()
+declare -a fingerprint_inputs=()
+declare -A seen_adapter=()
+
+for info in "$BT_STATE"/*/*/info; do
+  dev_dir=${info%/info}
+  mac=${dev_dir##*/}
+  adapter_dir=${dev_dir%/*}
+  adapter=${adapter_dir##*/}
+
+  [[ $mac =~ $MAC_RE && $adapter =~ $MAC_RE ]] || continue
+
+  # Include only paired, trusted, unblocked HID devices that carry a link key.
+  grep -qiE '^Trusted=true$' "$info" || continue
+  grep -qiE '^Blocked=true$' "$info" && continue
+  grep -qiE "$HID_UUID_RE" "$info" || continue
+  grep -qE '^\[(LinkKey|LongTermKey|PeripheralLongTermKey)\]' "$info" || continue
+
+  if [[ ! -v seen_adapter[$adapter] ]]; then
+    seen_adapter[$adapter]=1
+    if [[ -f $adapter_dir/settings ]]; then
+      files+=("$adapter/settings")
+      fingerprint_inputs+=("$adapter_dir/settings")
+    fi
+    if [[ -f $adapter_dir/identity ]]; then
+      files+=("$adapter/identity")
+      fingerprint_inputs+=("$adapter_dir/identity")
+    fi
+  fi
+
+  files+=("$adapter/$mac/info")
+  fingerprint_inputs+=("$info")
+  if [[ -f $adapter_dir/cache/$mac ]]; then
+    files+=("$adapter/cache/$mac")
+  fi
+done
+shopt -u nullglob
+
+if (( ${#files[@]} == 0 )); then
+  cleanup_cred
+  exit 0
+fi
+
+mkdir -p "$CRED_DIR" "$STAMP_DIR"
+chmod 0700 "$STAMP_DIR"
+
+declare -a seal_args=()
+cred_policy_state=""
+if [[ $boot_mode == "uki" ]]; then
+  seal_args=(--with-key=tpm2 --tpm2-pcrs=7)
+  cred_policy_state="mode=uki pcr7=$pcr7"
+  rm -f "$SIG_FILE" "$SIG_STAMP_FILE" "$INITRD_CACHE_FILE"
+else
+  ensure_pcr_signing_key || {
+    echo "omarchy-bluetooth-boot-sync: failed to initialize PCR signing key" >&2
+    exit 1
+  }
+  pub_sha=$(sha256sum "$PCR_PUB_KEY" | awk '{print $1}')
+  seal_args=(--with-key=tpm2 "--tpm2-public-key=$PCR_PUB_KEY" --tpm2-public-key-pcrs=7+9+12)
+  cred_policy_state="mode=type1 pub=$pub_sha"
+fi
+
+mapfile -t sorted_inputs < <(printf '%s\n' "${fingerprint_inputs[@]}" | LC_ALL=C sort)
+new_cred_sha=$({
+  printf '%s\n' "$cred_policy_state"
+  for f in "${sorted_inputs[@]}"; do
+    printf '=== %s ===\n' "$f"
+    cat "$f"
+  done
+} | sha256sum | awk '{print $1}')
+
+if [[ ! -s $CRED_FILE || ! -f $STAMP_FILE || $(<"$STAMP_FILE") != "$new_cred_sha" ]]; then
+  tmp_cred=$(mktemp "$CRED_DIR/.bt-hid.cred.XXXXXX")
+  trap 'rm -f "$tmp_cred"' EXIT
+
+  if ! tar -C "$BT_STATE" -cf - -- "${files[@]}" |
+    "$CREDS_CMD" encrypt "${seal_args[@]}" --name=omarchy-bluetooth-early - "$tmp_cred"; then
+    echo "omarchy-bluetooth-boot-sync: TPM2 seal failed ($boot_mode)" >&2
+    exit 1
+  fi
+
+  if [[ ! -s $tmp_cred ]]; then
+    echo "omarchy-bluetooth-boot-sync: empty credential" >&2
+    exit 1
+  fi
+
+  mv -f "$tmp_cred" "$CRED_FILE"
+  trap - EXIT
+
+  printf '%s\n' "$new_cred_sha" >"$STAMP_FILE"
+  sync "$CRED_FILE" 2>/dev/null || true
+fi
+
+if [[ $boot_mode == "type1" ]]; then
+  if ! sync_type1_pcr_signatures "$pub_sha" "$pcr7" "$pcr9" "$pcr12"; then
+    echo "omarchy-bluetooth-boot-sync: failed to sign Type 1 PCR policy" >&2
+    exit 1
+  fi
+fi

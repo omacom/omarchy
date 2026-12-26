@@ -1,0 +1,150 @@
+#!/usr/bin/ash
+# Runtime hook: omarchy-bluetooth-early
+# Runs asynchronously before encrypt; never blocks LUKS.
+
+run_hook() {
+  [ -r /usr/lib/omarchy-bluetooth-early/esp-partuuid ] || return 0
+  mkdir -p /run/omarchy-bluetooth-early /var/lib/omarchy-bluetooth-early
+  chmod 0700 /run/omarchy-bluetooth-early /var/lib/omarchy-bluetooth-early
+  omarchy_bluetooth_early_start </dev/null >/run/omarchy-bluetooth-early/log 2>&1 &
+  echo $! >/var/lib/omarchy-bluetooth-early/starter.pid
+}
+
+omarchy_bluetooth_early_log() {
+  echo "$(cut -d' ' -f1 /proc/uptime) $*"
+}
+
+omarchy_bluetooth_early_start() {
+  local lib=/usr/lib/omarchy-bluetooth-early state=/var/lib/omarchy-bluetooth-early i partuuid esp_dev esp_mnt
+  esp_mnt="$state/esp"
+
+  read -r partuuid <"$lib/esp-partuuid" 2>/dev/null || return 0
+  [ -n "$partuuid" ] || return 0
+
+  # Wait briefly for ESP block node if udev is still settling.
+  esp_dev="/dev/disk/by-partuuid/$partuuid"
+  i=0
+  while [ ! -b "$esp_dev" ] && [ "$i" -lt 30 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if [ ! -b "$esp_dev" ]; then
+    omarchy_bluetooth_early_log "ESP device $esp_dev not found"
+    return 0
+  fi
+
+  modprobe -q vfat 2>/dev/null || true
+  mkdir -p "$esp_mnt"
+  if ! mount -t vfat -o ro "$esp_dev" "$esp_mnt" 2>/dev/null; then
+    rmdir "$esp_mnt" 2>/dev/null || true
+    omarchy_bluetooth_early_log "could not mount ESP read-only"
+    return 0
+  fi
+
+  if [ ! -r "$esp_mnt/omarchy/bt-hid.cred" ]; then
+    umount "$esp_mnt" 2>/dev/null || true
+    rmdir "$esp_mnt" 2>/dev/null || true
+    omarchy_bluetooth_early_log "no bt-hid.cred on ESP; skipping"
+    return 0
+  fi
+
+  if ! cp "$esp_mnt/omarchy/bt-hid.cred" "$state/bond.cred"; then
+    umount "$esp_mnt" 2>/dev/null || true
+    rmdir "$esp_mnt" 2>/dev/null || true
+    omarchy_bluetooth_early_log "failed to copy bt-hid.cred"
+    return 1
+  fi
+  chmod 0600 "$state/bond.cred"
+  if [ -r "$esp_mnt/omarchy/bt-hid.sig.json" ]; then
+    cp "$esp_mnt/omarchy/bt-hid.sig.json" "$state/bond.sig.json" 2>/dev/null || true
+    chmod 0600 "$state/bond.sig.json" 2>/dev/null || true
+  fi
+  umount "$esp_mnt" 2>/dev/null || true
+  rmdir "$esp_mnt" 2>/dev/null || true
+  omarchy_bluetooth_early_log "loaded bt-hid.cred from ESP"
+
+  # Wait briefly for TPM device node.
+  i=0
+  while [ ! -c /dev/tpmrm0 ] && [ "$i" -lt 30 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+
+  if ! (
+    umask 077
+    mkdir -p /var/lib/bluetooth &&
+      if [ -r "$state/bond.sig.json" ]; then
+        systemd-creds decrypt --tpm2-signature="$state/bond.sig.json" --name=omarchy-bluetooth-early "$state/bond.cred" "$state/bond.tar"
+      else
+        systemd-creds decrypt --name=omarchy-bluetooth-early "$state/bond.cred" "$state/bond.tar"
+      fi &&
+      tar -xf "$state/bond.tar" -C /var/lib/bluetooth
+    rc=$?
+    rm -f "$state/bond.tar" "$state/bond.cred" "$state/bond.sig.json"
+    exit "$rc"
+  ); then
+    omarchy_bluetooth_early_log "TPM did not unseal bt-hid.cred"
+    return 1
+  fi
+  omarchy_bluetooth_early_log "unsealed HID bonds"
+
+  modprobe -qa bluetooth uhid hidp cmac algif_hash algif_skcipher ecb 2>/dev/null || true
+
+  [ -s /etc/machine-id ] || sed 's/-//g' /proc/sys/kernel/random/uuid >/etc/machine-id
+  dbus-daemon --config-file="$lib/dbus.conf" --nofork --nopidfile &
+  echo $! >"$state/dbus.pid"
+  i=0
+  while [ ! -S "$state/bus" ] && [ "$i" -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if [ ! -S "$state/bus" ]; then
+    omarchy_bluetooth_early_log "private dbus socket did not appear"
+    return 1
+  fi
+
+  DBUS_SYSTEM_BUS_ADDRESS="unix:path=$state/bus" \
+    /usr/lib/bluetooth/bluetoothd --nodetach --configfile="$lib/main.conf" --plugin=input,hog,policy &
+  echo $! >"$state/bluetoothd.pid"
+  omarchy_bluetooth_early_log "started bluetoothd"
+}
+
+omarchy_bluetooth_early_stop() {
+  local state=/var/lib/omarchy-bluetooth-early name pid i
+
+  [ -d "$state" ] || return 0
+  pid=$(cat "$state/starter.pid" 2>/dev/null) || pid=""
+  if [ -n "$pid" ]; then
+    kill "$pid" 2>/dev/null || true
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 10 ]; do
+      sleep 0.05
+      i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+  umount "$state/esp" 2>/dev/null || umount -l "$state/esp" 2>/dev/null || true
+  for name in bluetoothd dbus; do
+    pid=$(cat "$state/$name.pid" 2>/dev/null) || continue
+    kill "$pid" 2>/dev/null || continue
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do
+      sleep 0.1
+      i=$((i + 1))
+    done
+    kill -9 "$pid" 2>/dev/null || true
+  done
+  if [ -f "$state/bluetoothd.pid" ] || [ -f "$state/dbus.pid" ]; then
+    killall -q bluetoothd dbus-daemon 2>/dev/null || true
+  fi
+  rm -rf /var/lib/bluetooth "$state"
+  omarchy_bluetooth_early_log "stopped" >>/run/omarchy-bluetooth-early/log
+}
+
+run_cleanuphook() {
+  omarchy_bluetooth_early_stop
+}
+
+run_emergencyhook() {
+  omarchy_bluetooth_early_stop
+}
