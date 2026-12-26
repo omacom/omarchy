@@ -204,7 +204,8 @@ BarWidget {
     return TrayModel.ownedByOmarchy(item, layout)
   }
 
-  property var registeredTrayItems: []
+  property var registeredTrayItems: null
+  property bool registeredTrayRefreshPending: false
 
   Process {
     id: registeredTrayProbe
@@ -215,10 +216,18 @@ BarWidget {
     }
     onExited: function(exitCode) {
       if (exitCode === 0) root.registeredTrayItems = TrayModel.parseRegisteredItems(registeredTrayOutput.text)
+      if (root.registeredTrayRefreshPending) {
+        root.registeredTrayRefreshPending = false
+        registeredTrayProbe.running = true
+      }
     }
   }
 
   function refreshRegisteredTrayItems() {
+    if (registeredTrayProbe.running) {
+      root.registeredTrayRefreshPending = true
+      return
+    }
     registeredTrayProbe.running = true
   }
 
@@ -232,7 +241,7 @@ BarWidget {
     var registered = root.registeredTrayItems
     // If none of the live items match the watcher list, the ids are a
     // different shape and hiding them would empty the tray.
-    if (registered.length > 0) {
+    if (registered && registered.length > 0) {
       var matched = false
       for (var j = 0; j < values.length; j++) {
         if (TrayModel.itemStillRegistered(values[j], registered)) {
@@ -240,7 +249,7 @@ BarWidget {
           break
         }
       }
-      if (!matched) registered = []
+      if (!matched) registered = null
     }
     var result = []
     for (var i = 0; i < values.length; i++) {

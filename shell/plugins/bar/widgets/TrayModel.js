@@ -62,20 +62,39 @@ function activatesOnDoubleClick(item) {
 // dropped it, which happens when an app with two tray items on one connection
 // exits and only the last unregister is signalled. An item whose id or title
 // is absent from the watcher's current list is stale.
-function itemStillRegistered(item, registered) {
-  if (!registered || registered.length === 0) return true
-  var id = String(item && item.id || "")
-  var title = String(item && (item.title || item.tooltipTitle) || "")
+function registeredEntryMatches(entry, value) {
+  if (!value) return false
+  if (entry === value) return true
+  return entry.length > value.length && entry.slice(-(value.length + 1)) === "/" + value
+}
+
+function hasGenericRegistration(registered) {
   for (var i = 0; i < registered.length; i++) {
     var entry = String(registered[i] || "")
-    if (id && entry.indexOf(id) !== -1) return true
-    if (title && entry.toLowerCase().indexOf(title.toLowerCase()) !== -1) return true
+    if (entry.slice(-19) === "/StatusNotifierItem") return true
   }
   return false
 }
 
+function itemStillRegistered(item, registered) {
+  if (registered == null) return true
+  if (registered.length === 0) return false
+  var id = String(item && item.id || "")
+  var title = String(item && (item.title || item.tooltipTitle) || "")
+  for (var i = 0; i < registered.length; i++) {
+    var entry = String(registered[i] || "")
+    if (registeredEntryMatches(entry, id)) return true
+    if (title && registeredEntryMatches(entry.toLowerCase(), title.toLowerCase())) return true
+  }
+  // A generic /StatusNotifierItem path does not carry the published Id, so an
+  // unmatched item cannot be proven stale while such a path is still listed.
+  return hasGenericRegistration(registered)
+}
+
 function parseRegisteredItems(text) {
-  var matches = String(text || "").match(/"[^"]+"/g) || []
+  var raw = String(text || "")
+  if (/^as 0\b/.test(raw.trim())) return []
+  var matches = raw.match(/"[^"]+"/g) || []
   var items = []
   for (var i = 0; i < matches.length; i++) {
     items.push(matches[i].slice(1, -1))

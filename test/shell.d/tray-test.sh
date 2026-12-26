@@ -33,10 +33,14 @@ assert(tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0' }), 'a double-click ac
 assert(!tray.activatesOnDoubleClick({ id: 'qbittorrent' }), 'a double-click activates a native item once')
 assert(!tray.activatesOnDoubleClick({ id: 'wine-0x200d4-0', onlyMenu: true }), 'a double-click on a menu-only Wine item activates nothing more')
 
-assert(tray.itemStillRegistered({ id: 'epistles' }, []), 'an unread watcher list keeps every tray item')
+assert(tray.itemStillRegistered({ id: 'epistles' }, null), 'an unread watcher list keeps every tray item')
+assert(!tray.itemStillRegistered({ id: 'epistles' }, []), 'a successful empty watcher list hides leftover tray items')
 assert(tray.itemStillRegistered({ id: 'epistles' }, [':1.42/org/ayatana/NotificationItem/epistles']), 'a registered tray item stays visible')
 assert(!tray.itemStillRegistered({ id: 'epistles' }, [':1.7/org/ayatana/NotificationItem/dropbox']), 'a tray item the watcher already dropped is hidden')
+assert(tray.itemStillRegistered({ id: 'wine-omarchy-test-0' }, [':1.43/StatusNotifierItem', ':1.7/org/ayatana/NotificationItem/dropbox']), 'a generic tray path stays visible beside another registered item')
+assert(!tray.itemStillRegistered({ id: 'epistles' }, [':1.7/org/ayatana/NotificationItem/dropbox']), 'an identified tray item still hides when its watcher entry is gone')
 assertDeepEqual(tray.parseRegisteredItems('as 2 ":1.42/org/ayatana/NotificationItem/main" ":1.42/org/ayatana/NotificationItem/calendar"'), [':1.42/org/ayatana/NotificationItem/main', ':1.42/org/ayatana/NotificationItem/calendar'], 'the watcher list parser reads every registered item')
+assertDeepEqual(tray.parseRegisteredItems('as 0'), [], 'the watcher list parser reads a successful empty list')
 
 // The bar outlines as much of the tray section as the sliding drawer shows,
 // never past the drawer.
