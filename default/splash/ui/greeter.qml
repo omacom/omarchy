@@ -5,12 +5,14 @@ import Quickshell.Services.Greetd
 
 // The login screen. greetd runs it as the greeter user under Hyprland
 // (default/splash/greeter) on the boot splash's own window: the logo and the
-// password field, for the one user greetd's configuration names
-// (omarchy-system-login writes it). greetd checks the password through PAM and
-// starts that user's session.
+// password field. omarchy-login-match tells whose password it is, then greetd
+// checks it through PAM and starts their session.
 ShellRoot {
   id: root
 
+  // Who the password is tried for when it is nobody's, so PAM counts and delays
+  // a wrong guess, or when it is several people's: whoever greetd's
+  // configuration names (omarchy-system-login writes it).
   readonly property string user: Quickshell.env("OMARCHY_GREETER_USER") ?? ""
   // default/splash/login-session, which autologin starts too.
   readonly property var session: ["/usr/share/omarchy/default/splash/login-session"]
@@ -53,7 +55,20 @@ ShellRoot {
     pending = password.take()
     phase = "progress"
     fakeProgress.restart()
-    Greetd.createSession(user)
+    match.running = true
+  }
+
+  Process {
+    id: match
+    command: ["sudo", "-n", "/usr/bin/omarchy-login-match"]
+    stdinEnabled: true
+    onStarted: write(root.pending + "\n")
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const people = text.trim().split("\n")
+        Greetd.createSession(people.includes(root.user) ? root.user : people[0] || root.user)
+      }
+    }
   }
 
   // Hyprland hides its pointer (greeter.lua) until it has moved with the field

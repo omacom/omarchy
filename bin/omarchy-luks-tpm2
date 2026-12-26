@@ -208,6 +208,12 @@ luks_passphrase_slots() {
   ' <<<"$1" 2>/dev/null || true
 }
 
+# Whether people have password slots of their own (omarchy-user-helper). The
+# lock keeps one password and would shut the others out.
+luks_several_people() {
+  jq -e '[(.tokens // {})[] | select(.type == "omarchy-user") | .keyslots[]] | length > 0' <<<"$1" >/dev/null
+}
+
 luks_mark_token_slot() {
   local dev=$1 token_type=$2 slot=$3
   printf '{"type":"%s","keyslots":["%s"]}\n' "$token_type" "$slot" |
@@ -430,6 +436,7 @@ enroll_core_locked() (
   uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
   [[ -n $uuid ]] || return 1
   meta_before=$(luks_json_metadata "$dev") || return 1
+  ! luks_several_people "$meta_before" || return 1
 
   if [[ $unlock_mode == "passphrase" ]]; then
     local vrc=0
@@ -901,6 +908,10 @@ preflight_locked() (
   fi
   uuid=$(lsblk -dno UUID "$dev" 2>/dev/null || true)
   meta=$(luks_json_metadata "$dev") || return 1
+  if luks_several_people "$meta"; then
+    echo "Disk Lock works for one person, and more than one uses this computer." >&2
+    return 1
+  fi
   bare_slots=$(luks_passphrase_slots "$meta" | paste -sd, -)
   printf 'MODE=enable\nUUID=%s\nBARE_SLOTS=%s\n' "$uuid" "$bare_slots"
 )

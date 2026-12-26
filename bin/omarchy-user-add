@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Add a person to this computer, who signs in with a password of their own
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+# omarchy-drive-password's journal of a change that stopped part way. Which of
+# the disk's keys is the owner's has to be settled first.
+if [[ -s ${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/drive-password.state ]]; then
+  user_problem "$(omarchy-i18n users.passwordUnfinished)"
+  exit 1
+fi
+
+if omarchy-luks-tpm2 --active; then
+  turn_off=$(omarchy-i18n users.turnOffDiskLock)
+  [[ $(user_choose "$(omarchy-i18n users.diskLock)" "$(omarchy-i18n users.cancel)" "$turn_off") == "$turn_off" ]] || exit 1
+fi
+
+name=$(user_input "$(omarchy-i18n users.name)")
+administrator=$(omarchy-i18n users.administrator)
+role=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.standard)" "$administrator")
+flags=()
+[[ $role != "$administrator" ]] || flags=(--admin)
+password=$(user_new_password "$(omarchy-i18n users.passwordFor "$name")")
+user_helper "$(omarchy-i18n users.added "$name")" "$password" add "$name" "${flags[@]}"

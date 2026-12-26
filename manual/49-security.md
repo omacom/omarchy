@@ -17,6 +17,16 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 - If a change is interrupted, run _Update > Password_ again. It asks for the password that unlocks the drive now, finishes the change, and sets your login password to it.
 - To change the password of another encrypted drive, run `omarchy drive password` in a terminal.
 
+## Sharing a computer
+
+_Setup > Users > Add_ gives someone else an account on your computer. Everyone picks a password of their own, and that password is all it takes to say who you are: type yours when the computer starts and it opens your desktop, type theirs and it opens theirs. The login screen works the same way. To change person, log out.
+
+- **Administrators** can change the system and add or delete people. **Standard** users can't.
+- Each password must be different from everyone else's. An administrator can set a new one for anybody under _Setup > Users_.
+- On an encrypted computer every person's password opens the disk, so the disk is only as safe as the weakest of them. Accounts keep people out of each other's files in everyday use, but someone who can open the disk and knows how can read everything on it, so share a computer with people you trust.
+- Disk Lock (below) works for one person. Adding a second turns it off, along with its recovery key.
+- When you delete someone, their password stops opening the disk. You can keep their files, which then become yours.
+
 ## Passwordless sudo
 
 Sometimes you want `sudo` to stop asking, most often when an AI agent is doing a long stretch of system work for you. _Setup > Security > Passwordless Sudo_ turns that on, and it stays on, across reboots too, until you turn it off. A red warning icon sits beside the other indicators in the top bar the whole time. Click it, or run the command again, to turn passwordless sudo off. From a terminal, it's `omarchy security passwordless sudo`.

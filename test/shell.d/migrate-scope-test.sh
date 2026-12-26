@@ -201,3 +201,24 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+# sudo refuses an account outside wheel, which would leave the migration pending
+# at every login, so its machine-wide steps are left to an administrator.
+limited_root="$test_tmp/limited"
+limited_home="$test_tmp/limited-home"
+mkdir -p "$limited_root/migrations" "$limited_home" "$test_tmp/limited-bin"
+cat >"$limited_root/migrations/100-both.sh" <<'SH'
+printf 'x\n' | sudo tee "$TEST_CALLS.machine" >/dev/null
+echo own >>"$TEST_CALLS"
+SH
+echo 'sudo limine-entry-tool --tree | grep -q kernel' >"$limited_root/migrations/200-needs-output.sh"
+printf '#!/bin/bash\necho people\n' >"$test_tmp/limited-bin/id"
+printf '#!/bin/bash\necho wheel:x:998:owner\n' >"$test_tmp/limited-bin/getent"
+chmod +x "$test_tmp/limited-bin/"*
+PATH="$test_tmp/limited-bin:$sudo_bin:$stub_bin:$ROOT/bin:$PATH" TEST_SUDO_FAIL=1 TEST_SUDO_LOG="$sudo_log" \
+  HOME="$limited_home" OMARCHY_PATH="$limited_root" TEST_CALLS="$test_tmp/limited-calls" TEST_DISMISSALS="$dismissals" \
+  "$ROOT/bin/omarchy-migrate" >"$test_tmp/limited.out" 2>&1 || fail "a standard user's migrations finish" "$(cat "$test_tmp/limited.out")"
+[[ $(<"$test_tmp/limited-calls") == "own" && ! -e $test_tmp/limited-calls.machine ]] ||
+  fail "a standard user's migration runs its own part and leaves the machine's"
+[[ -f $limited_home/.local/state/omarchy/migrations/200-needs-output.sh ]] || fail "a standard user's migration that needs what sudo prints doesn't hold up the rest"
+pass "a standard user's migrations leave the machine-wide steps to an administrator"

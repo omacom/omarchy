@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=Delete a person from this computer
+# omarchy:args=NAME
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+source "$OMARCHY_PATH/install/helpers/user-prompts.sh"
+
+name=${1:?Usage: omarchy-user-delete NAME}
+keep=$(omarchy-i18n users.keepFiles)
+delete=$(omarchy-i18n users.deleteFiles)
+flags=()
+case $(user_choose "$(omarchy-i18n users.confirmDelete "$name")" "$(omarchy-i18n users.cancel)" "$keep" "$delete") in
+  "$keep") ;;
+  "$delete") flags=(--delete-home) ;;
+  *) exit 1 ;;
+esac
+user_helper "$(omarchy-i18n users.deleted "$name")" "" delete "$name" "${flags[@]}"

@@ -89,6 +89,25 @@ if [[ ${OMARCHY_UPDATE_LOGGED:-} == "1" ]] && [[ -n $(pending_migrations) ]] && 
   sudo true || exit 1
 fi
 
+# The machine-wide steps of a migration are an administrator's, done by their own
+# run of it. For anyone else sudo would refuse them, and the migration would ask
+# again at every login, so leave them out and run the account's own part. A
+# migration that then fails, for want of what sudo would have printed or
+# changed, counts as run: this account can't take it any further.
+left_out=""
+if [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
+  left_out=$(mktemp)
+  trap 'rm -f "$left_out"' EXIT
+  export OMARCHY_SUDO_LEFT_OUT=$left_out
+  sudo() {
+    echo "$*" >>"$OMARCHY_SUDO_LEFT_OUT"
+    # Take what a pipe hands tee, so the writer doesn't fail.
+    [[ " $* " != *" tee "* ]] || cat >/dev/null
+    echo "Left to an administrator: sudo $*" >&2
+  }
+  export -f sudo
+fi
+
 mkdir -p "$STATE_DIR"
 [[ -d $MIGRATIONS_DIR ]] || exit 0
 
@@ -99,6 +118,7 @@ while IFS=$'\t' read -r name file marker <&3; do
   if [[ ! -f $marker ]]; then
     echo -e "\e[32m\n$(omarchy-i18n update.migration "${name%.sh}")\e[0m"
     status=0
+    [[ -z $left_out ]] || : >"$left_out"
     OMARCHY_PATH="$OMARCHY_PATH" bash -euo pipefail "$file" 3<&- || status=$?
 
     # 75 (EX_TEMPFAIL) means the migration is waiting on a package that has not
@@ -108,7 +128,7 @@ while IFS=$'\t' read -r name file marker <&3; do
       echo "$(omarchy-i18n update.migrationDeferred "${name%.sh}")"
       deferred=1
       break
-    elif (( status != 0 )); then
+    elif (( status != 0 )) && [[ ! -s $left_out ]]; then
       exit $status
     fi
 

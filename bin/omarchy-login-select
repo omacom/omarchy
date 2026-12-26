@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Sign in whoever's password unlocked the disk at this boot
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# omarchy-login-select.service runs this once a boot, before the splash and
+# greetd read greetd's configuration, on an encrypted computer that more than
+# one person uses (/etc/omarchy/people, kept by omarchy-user-helper). The splash
+# leaves the password that unlocked the disk in /run (default/splash/answer).
+# With none there, or one that is nobody's login password, the login screen asks.
+
+set +x
+set -uo pipefail
+export PATH=/usr/bin
+
+unlock=/run/omarchy-unlock
+person=""
+if [[ -f $unlock ]]; then
+  mapfile -t people < <(omarchy-login-match <"$unlock")
+  rm -f "$unlock"
+  (( ${#people[@]} == 1 )) && person=${people[0]}
+fi
+
+# The configuration may still name whoever started the last boot. When it can't
+# be rewritten, having none is better than opening their desktop.
+if [[ -n $person ]]; then
+  omarchy-system-login "$person" --autologin
+else
+  omarchy-system-login --no-autologin
+fi || { rm -f /etc/greetd/config.toml; exit 1; }

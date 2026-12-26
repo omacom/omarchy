@@ -1,0 +1,3 @@
+# The login screen asks for a password alone, and only root can tell whose it
+# is. This names them to the greeter; greetd still checks the password with PAM.
+greeter ALL=(root) NOPASSWD: /usr/bin/omarchy-login-match ""

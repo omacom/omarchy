@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# omarchy:summary=Name the people whose login password is the one on stdin
+# omarchy:hidden=true
+# omarchy:requires-sudo=true
+
+# The login screen and the disk prompt take a password alone, and this tells
+# whose it is. It only names them: signing in still goes through PAM. The login
+# screen's greeter user runs it through etc/sudoers.d/omarchy-login, so it takes
+# no arguments and reads nothing else from its caller.
+
+# Passwords live in variables; never trace them.
+set +x
+set -euo pipefail
+export PATH=/usr/bin
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-login-match <password" >&2
+  exit 2
+fi
+
+password=""
+IFS= read -r password || [[ -n $password ]] || exit 1
+
+# The hash comes from shadow into the environment, which only root can read of
+# a root process, and the password over stdin, so neither shows in ps.
+while read -r name; do
+  hash=$(getent shadow "$name" | cut -d: -f2) || continue
+  [[ $hash == \$* ]] || continue
+  if printf '%s' "$password" | HASH=$hash perl -e 'local $/; exit(crypt(<STDIN>, $ENV{HASH}) ne $ENV{HASH})'; then
+    echo "$name"
+  fi
+done < <(omarchy-user-list)
