@@ -85,8 +85,13 @@ printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/pgrep"
 chmod +x "$tmp/bin/gsettings" "$tmp/bin/pgrep"
 sed -i '1i #font=Example:size=18' "$tmp/dots/foot.ini"
 
-size=$(HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size")
+# Ghostty and Alacritty take precedence over Foot when reporting the size.
+mkdir -p "$tmp/read-home/.config"
+ln -s "$tmp/home/.config/"{omarchy,foot} "$tmp/read-home/.config/"
+size=$(HOME="$tmp/read-home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size")
 [[ $size == "text size: 14 px"* ]] || fail "text size reads a font header with an adjacent comment" "$size"
+[[ $size == *"terminal font: 11 pt" ]] || fail "text size ignores commented Foot examples" "$size"
+
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" && -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-display-text-size preserves symlinked configs"
@@ -102,7 +107,7 @@ grep -Fxq 'font=B&H <Mono> "Pro" / 1'\''s:size=12' "$tmp/dots/foot.ini" ||
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" reset >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" ]] ||
   fail "omarchy-display-text-size reset preserves symlinked shell.toml"
-! grep -q 'base-size' "$tmp/dots/shell.toml" ||
+[[ $(<"$tmp/dots/shell.toml") == '[font]# large' ]] ||
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
