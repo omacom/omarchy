@@ -145,16 +145,20 @@ def attempt(task, model, site) -> dict:
   asked, log = [], []
   webpilot.PERSON_WAIT = 5  # nobody is there to answer a site's check, and the task is then lost
   commitment._confirm = lambda label, *_, **__: asked.append(label) or bool(task.approve)
-  site.show(task.pages)
-  start = task.start if task.start.startswith("http") else f"http://127.0.0.1:{site.server_port}{task.start}"
+  here = f"http://127.0.0.1:{site.server_port}"
+  start = task.start if task.start.startswith("http") else here + task.start
   pilot = webpilot.WebPilot(model, task.goal, 40, say=log.append)
   model.pilot, model.browser = pilot, browser
   for _ in range(10):
     leftover(browser)
     with contextlib.suppress(Exception):  # another dialog, meanwhile
+      # The site's address is the same every time, so what a page kept in the browser before is thrown away.
+      site.show({"/": "<script>sessionStorage.clear(); localStorage.clear()</script>"})
+      browser.run("open", [here])
       browser.run("open", ["about:blank"])
       break
     time.sleep(0.2)
+  site.show(task.pages)
   began = time.monotonic()
   try:
     pilot.begin(start)
