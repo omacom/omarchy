@@ -264,6 +264,10 @@
     "other": "Click to run %1 pending migrations."
   },
   "migrate.pending": "Pending Omarchy Migrations",
+  "ml.jupyterOpen": "Lab is open on this machine",
+  "ml.jupyterTitle": "Jupyter",
+  "ml.notifications": "Notifications",
+  "ml.whisperReady": "Whisper Dictation Ready",
   "monitor.laptopDisabled": "Laptop display disabled",
   "monitor.laptopEnabled": "Laptop display enabled",
   "monitor.noExternalForMirror": "No external monitors found for mirror",
@@ -708,5 +712,25 @@
   "windowsVm.proceed": "Proceed with this configuration?",
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
-  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)"
+  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
+  "ml.failedBuilds": {
+    "one": "%1 failed build",
+    "other": "%1 failed builds"
+  },
+  "ml.builds": {
+    "one": "%1 build",
+    "other": "%1 builds"
+  },
+  "ml.emails": {
+    "one": "%1 email",
+    "other": "%1 emails"
+  },
+  "ml.messages": {
+    "one": "%1 message",
+    "other": "%1 messages"
+  },
+  "ml.messagesFrom": {
+    "one": "%1 message from %2",
+    "other": "%1 messages from %2"
+  }
 }

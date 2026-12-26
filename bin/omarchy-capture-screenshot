@@ -24,4 +24,4 @@ for arg in "$@"; do
   esac
 done
 
-exec omasnap "${omasnap_args[@]}"
+omasnap "${omasnap_args[@]}"

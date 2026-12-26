@@ -1,0 +1,13 @@
+#!/bin/bash
+
+# omarchy:summary=Install Jupyter Lab into the PyTorch environment
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+venv="${OMARCHY_ML_PYTORCH:-$HOME/.local/share/omarchy/ml/pytorch}"
+if [[ ! -f $venv/WHEEL_INDEX ]]; then
+  omarchy-install-ml-pytorch
+fi
+uv pip install --python "$venv/bin/python" jupyterlab
+echo "Open it with: omarchy launch jupyter"

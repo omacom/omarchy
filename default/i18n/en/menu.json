@@ -490,6 +490,45 @@
   "trigger.transcode": {
     "label": "Transcode"
   },
+  "trigger.ml": {
+    "label": "Machine Learning"
+  },
+  "trigger.ml.intent": {
+    "label": "Run by asking"
+  },
+  "trigger.ml.fold": {
+    "label": "Fold notifications"
+  },
+  "trigger.ml.search": {
+    "label": "Search screenshots"
+  },
+  "trigger.ml.restore": {
+    "label": "Restore workspace"
+  },
+  "trigger.ml.layout-save": {
+    "label": "Save workspace layout"
+  },
+  "trigger.ml.layout": {
+    "label": "Open a saved layout"
+  },
+  "trigger.ml.layout-apps": {
+    "label": "Edit a saved layout"
+  },
+  "trigger.ml.train": {
+    "label": "Training workspace"
+  },
+  "trigger.ml.park": {
+    "label": "Park training workspace"
+  },
+  "trigger.ml.chat": {
+    "label": "Local chat"
+  },
+  "trigger.ml.jupyter": {
+    "label": "Jupyter"
+  },
+  "trigger.ml.gpu-bar": {
+    "label": "GPU in the bar"
+  },
   "trigger.share": {
     "label": "Share"
   },
@@ -696,6 +735,9 @@
   },
   "setup.default.dictation.voxtype": {
     "label": "Voxtype"
+  },
+  "setup.default.dictation.whisper-cli": {
+    "label": "Whisper.cpp"
   },
   "setup.default.voice": {
     "label": "Omavoice",
@@ -1038,6 +1080,30 @@
   },
   "install.terminal.kitty": {
     "label": "Kitty"
+  },
+  "install.ml": {
+    "label": "Machine Learning"
+  },
+  "install.ml.gpu": {
+    "label": "NVIDIA or ROCm"
+  },
+  "install.ml.pytorch": {
+    "label": "PyTorch"
+  },
+  "install.ml.jupyter": {
+    "label": "Jupyter"
+  },
+  "install.ml.llamacpp": {
+    "label": "llama.cpp"
+  },
+  "install.ml.models": {
+    "label": "Models folder"
+  },
+  "install.ml.data-disk": {
+    "label": "Dataset disk"
+  },
+  "install.ml.long-job": {
+    "label": "Keep GPU jobs awake"
   },
   "install.ai.desktop.amp": {
     "label": "Amp"
@@ -1388,6 +1454,12 @@
   "remove.dictation.voxtype": {
     "label": "Voxtype"
   },
+  "remove.dictation.whisper-cli": {
+    "label": "Whisper.cpp"
+  },
+  "remove.ai.llamacpp": {
+    "label": "llama.cpp"
+  },
   "remove.ai.desktop.grok-bot": {
     "label": "Grok Bot"
   },
@@ -1683,6 +1755,9 @@
   },
   "update.hardware.trackpad": {
     "label": "Trackpad"
+  },
+  "trigger.ml.record": {
+    "label": "Remember workspace for restore"
   },
   "update.hardware.ram-tuning": {
     "label": "RAM Tuning",

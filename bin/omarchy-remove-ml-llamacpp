@@ -1,0 +1,16 @@
+#!/bin/bash
+
+# omarchy:summary=Remove llama.cpp and its chat service
+# omarchy:requires-sudo=true
+
+set -euo pipefail
+
+systemctl --user disable --now omarchy-ml-chat.service 2>/dev/null || true
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/omarchy-ml-chat.service"
+systemctl --user daemon-reload || true
+omarchy-pkg-drop llama-cpp
+# The installer added one GPU backend; keep any that another package still needs.
+for backend in ggml-cuda ggml-hip ggml-vulkan; do
+  omarchy-pkg-drop "$backend" 2>/dev/null || echo "Kept $backend because something else uses it."
+done
+echo "Models in $HOME/models were left in place."
