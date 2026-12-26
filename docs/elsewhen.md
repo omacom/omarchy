@@ -108,17 +108,11 @@ The lit band is the city's real day, from the coordinates the weather lookup alr
 
 The marker turns gold while it is inside the lit band and stays white outside it. That is decided geometrically, from the same span the band draws, not from the phase name - so the sun can never be painted sitting in the dark half of its own bar. The gold is a literal color rather than a theme role, because several themes map the palette name `yellow` to something that isn't yellow.
 
-`Sun.js` computes the day, built on the globe's own `subsolarPoint` rather than a second copy of the astronomy. Declination comes straight off that function and the equation of time is recovered from it - `subsolarPoint` builds its meridian as `lon = -15 * (utcHours - 12) - eot`, so running that relation backwards hands the correction back with nothing new to keep in step. Local solar noon is found by iterating: the subsolar meridian sweeps west at a steady 15 degrees an hour, so the gap between where the sun is and where you want it converts straight into a time correction, and three passes put the residual under a second.
+`Sun.js` uses the globe’s `subsolarPoint` and `isDaylight` to find when the sun crosses the horizon. It splits the local day at solar noon and the neighbouring solar midnights. Where the light changes between two endpoints, a binary search finds the first whole second on the other side of the crossing.
 
-`test/shell.d/elsewhen-sun-test.sh` checks it against Open-Meteo's published sunrise and sunset for thirteen cities - both hemispheres, both solstices, the equator, and Kashgar, which runs on Beijing time and sees the sun rise at 08:23 by the clock. The reference rows are held in the test verbatim so it stays offline.
+The band can be lit at both ends. Near the end of the midnight sun, the sunset just after midnight can differ by many minutes from the one near the end of the day. Each crossing gets its own arrow and time, even when two sunsets fall on the same date. A crossing at midnight belongs to the day that starts there.
 
-It is inside a minute at mid-latitudes, and about four minutes at Nuuk and Anadyr, both a little past 64 degrees north. That is the shared low-precision solar position doing what it says: it is good to a fraction of a degree, and near the poles the sun crosses the horizon at such a shallow angle that a fraction of a degree is minutes of time. The two high-latitude cities are in the test with the tolerance they actually need rather than left out.
-
-A bar can be lit at both ends, and that is not a drawing fault. Reykjavik on the June solstice sets four minutes after midnight, so the first four minutes of the same day are lit too - by the sun that rose the morning before. The day is drawn where it falls and again a day either side, and only the parts that land on the bar survive.
-
-The arrows do not wrap with it. A sunset at 00:04 belongs to the next bar along, and a mark pinned to this one's edge would claim the sun set at midnight.
-
-Above the Arctic circle there is no sunrise to plot, and that is a real answer rather than an error: `kind` comes back as `midnightSun` or `polarNight`, the band is the whole bar or none of it, and no arrows are drawn. Longyearbyen in June and in December are both in the test.
+During the midnight sun or polar night there are no crossings, so the strip shows a full or empty band without arrows. `test/shell.d/elsewhen-daylight-test.sh` covers both, the return of darkness in Hammerfest, two sunsets in Longyearbyen and a sunset exactly on the minute in Reykjavik.
 
 ### The arrows
 

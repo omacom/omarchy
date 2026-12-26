@@ -24,6 +24,8 @@ for (const minute of [30, 45, 70, 720, 1439]) {
 }
 assertEqual(sun.sunTimes(70.66, 23.68, Date.UTC(2026, 5, 21), 120).kind, 'midnightSun', 'polar day stays lit')
 assertEqual(sun.sunTimes(70.66, 23.68, Date.UTC(2026, 11, 21), 60).kind, 'polarNight', 'polar night stays dark')
+const reykjavik = sun.sunTimes(64.1466, -21.9426, Date.UTC(2026, 1, 28), 0)
+assertEqual(sun.litAt(reykjavik, 18 * 60 + 43), false, 'the marker goes dark at a sunset exactly on the minute')
 const longyearbyen = sun.sunTimes(78.22, 15.65, Date.UTC(2026, 7, 25, 12), 120)
 const sunsets = longyearbyen.events.filter(event => !event.rising)
 assertEqual(sunsets.length, 2, 'both Longyearbyen sunsets have a time label')

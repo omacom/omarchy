@@ -26,69 +26,55 @@ function localMidnightMs(ms, offsetMinutes) {
   return Math.floor(local / 86400000) * 86400000 - offsetMinutes * 60000
 }
 
-// Split the civil day at solar noon and the neighbouring solar midnights.
-// Each half-cycle has at most one crossing. In particular, a sunset after
-// midnight belongs to the previous solar day, whose length can differ sharply
-// from today's near the end of midnight sun.
+// Search each side of solar noon and midnight separately. A sunset just
+// after midnight can belong to a longer solar day than the one ahead.
 function sunTimes(lat, lon, ms, offsetMinutes) {
   var midnight = localMidnightMs(ms, offsetMinutes)
-  var end = midnight + 86400000
   var noon = solarNoonMs(lon, midnight + 43200000)
-  var times = { kind: "normal", noonMs: noon, events: [], dayMinutes: 0, spans: [] }
+  var noonSecond = Math.round((noon - midnight) / 1000)
+  var events = []
+  var spans = []
 
-  function lit(t) { return Solar.isDaylight(lat, lon, Solar.subsolarPoint(t)) }
-
-  function addSpan(start, stop) {
-    times.spans.push({ x0: (start - midnight) / 86400000, x1: (stop - midnight) / 86400000 })
-    times.dayMinutes += (stop - start) / 60000
+  // Search whole seconds so a crossing at 18:43:00 counts at 18:43.
+  function lit(second) {
+    return Solar.isDaylight(lat, lon, Solar.subsolarPoint(midnight + second * 1000))
   }
 
-  var left = midnight
+  function addSpan(start, stop) {
+    if (stop > start) spans.push({ x0: start / 86400, x1: stop / 86400 })
+  }
+
+  // Include a crossing at this midnight and leave the next one to tomorrow.
+  var left = -1
   var light = lit(left)
-  var start = midnight
-  var bounds = [noon - 43200000, noon, noon + 43200000, end]
+  var start = 0
+  var bounds = [0, noonSecond - 43200, noonSecond, noonSecond + 43200, 86399]
   for (var i = 0; i < bounds.length; i++) {
     var right = bounds[i]
-    if (right <= midnight || right > end) continue
+    if (right <= left || right >= 86400) continue
     if (lit(right) !== light) {
-      // The globe's subsolar point resolves UTC time to whole seconds.
       var high = right
-      while (high - left > 1000) {
-        var mid = (left + high) / 2
+      while (high - left > 1) {
+        var mid = Math.floor((left + high) / 2)
         if (lit(mid) === light) left = mid
         else high = mid
       }
-      // A local day can contain two sunsets or two sunrises near the poles.
-      times.events.push({ minutes: (high - midnight) / 60000, rising: !light })
+      events.push({ minutes: high / 60, rising: !light })
       if (light) addSpan(start, high)
       else start = high
       light = !light
     }
     left = right
   }
-  if (light) addSpan(start, end)
-  if (times.dayMinutes === 1440) times.kind = "midnightSun"
-  if (times.dayMinutes === 0) times.kind = "polarNight"
-  return times
-}
-
-function litSpans(times) {
-  return times ? times.spans : []
-}
-
-// Where an event's tick goes, or null when it falls off this bar.
-function eventMark(minutes) {
-  if (minutes === null || minutes === undefined) return null
-  if (minutes < 0 || minutes > 1440) return null
-  return minutes / 1440
+  if (light) addSpan(start, 86400)
+  var kind = events.length ? "normal" : (light ? "midnightSun" : "polarNight")
+  return { kind: kind, noonMs: noon, events: events, spans: spans }
 }
 
 // The marker reads the same spans as the strip.
 function litAt(times, minutes) {
-  var spans = litSpans(times)
-  for (var i = 0; i < spans.length; i++)
-    if (minutes / 1440 >= spans[i].x0 && minutes / 1440 < spans[i].x1) return true
-  return false
+  var x = minutes / 1440
+  return times.spans.some(function(span) { return x >= span.x0 && x < span.x1 })
 }
 
 if (typeof module !== "undefined") {
@@ -96,8 +82,6 @@ if (typeof module !== "undefined") {
     solarNoonMs: solarNoonMs,
     localMidnightMs: localMidnightMs,
     sunTimes: sunTimes,
-    litSpans: litSpans,
-    eventMark: eventMark,
     litAt: litAt
   }
 }

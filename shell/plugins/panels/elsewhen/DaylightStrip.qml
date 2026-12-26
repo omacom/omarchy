@@ -67,15 +67,6 @@ Item {
     return Sun.sunTimes(place.lat, place.lon, dayMs + 43200000, offsetMinutes)
   }
 
-  // Empty in polar day and night, when the sun does not cross the horizon.
-  readonly property var sunMarks: {
-    if (!sun || sun.kind !== "normal") return []
-    return sun.events.map(function(event) {
-      return { x: Sun.eventMark(event.minutes), minutes: event.minutes, rising: event.rising,
-               label: event.rising ? Commons.I18n.t("elsewhen.sunriseAt") : Commons.I18n.t("elsewhen.sunsetAt") }
-    })
-  }
-
   // Read from the band that is drawn, so the sun never sits in the dark.
   readonly property bool litNow: sun ? Sun.litAt(sun, ready ? progress * 1440 : 0)
                                      : (ready && fallbackLit)
@@ -92,7 +83,7 @@ Item {
 
     // Polar night has no band at all, rather than a zero-width one.
     Repeater {
-      model: strip.sun ? Sun.litSpans(strip.sun)
+      model: strip.sun ? strip.sun.spans
                        : [{ x0: Model.daylightStart(), x1: Model.daylightEnd() }]
 
       Rectangle {
@@ -162,7 +153,7 @@ Item {
 
   // Sunrise and sunset, just outside the lit band they point at.
   Repeater {
-    model: strip.sunMarks
+    model: strip.sun ? strip.sun.events : []
 
     Item {
       id: arrow
@@ -176,7 +167,7 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       // Each arrow sits on the dark side of its mark, which swaps sides
       // when the day runs right to left.
-      x: Model.arrowBox(strip.stripFraction(arrow.modelData.x), strip.width, arrow.width, Style.space(3),
+      x: Model.arrowBox(strip.stripFraction(arrow.modelData.minutes / 1440), strip.width, arrow.width, Style.space(3),
                         strip.mirrored ? !arrow.rising : arrow.rising)
 
       // Hidden while the now marker stands on it. nowMarker.x, not progress,
@@ -224,7 +215,7 @@ Item {
         visible: strip.shownChip === arrow.index
         delay: 0
         closePolicy: Popup.NoAutoClose
-        text: arrow.modelData.label
+        text: (arrow.rising ? Commons.I18n.t("elsewhen.sunriseAt") : Commons.I18n.t("elsewhen.sunsetAt"))
           .arg(Model.formatMinuteOfDay(arrow.modelData.minutes, strip.hour24, strip.words))
         fontFamily: strip.fontFamily
       }
