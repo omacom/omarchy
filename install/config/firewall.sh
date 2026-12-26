@@ -56,6 +56,33 @@ if [[ ! -f $FIREWALL_STAMP || $(<"$FIREWALL_STAMP") != "$FIREWALL_RULES_VERSION"
   printf '%s\n' "$FIREWALL_RULES_VERSION" >"$FIREWALL_STAMP"
 fi
 
+# Leave a way back in when arming UFW for the first time on an install
+# administered over SSH: if UFW is not already enabled, no inbound TCP port 22
+# rule is configured yet, and sshd is enabled or active, rate-limit-allow
+# 22/tcp before ENABLED=yes takes effect. Leaving already-enabled firewalls
+# alone preserves subnet-restricted and VPN-only SSH policies on live upgrades
+# (omarchy-upgrade-to-quattro). Check is-active stdout explicitly because
+# systemd exits 0 with empty stdout for online-only verbs inside a chroot.
+# Kept outside the stamp guard so pre-baked images that later enable sshd still
+# allow SSH, and before ENABLED=yes so chroot installs stay offline.
+has_inbound_ssh_rule() {
+  grep -qE '^### tuple ### [^[:space:]]+ (tcp|any) ([^[:space:]]*,)?22(/tcp)?(,[^[:space:]]*)? [^[:space:]]+ [^[:space:]]+ [^[:space:]]+ ([^[:space:]]+ )?in(_[^[:space:]]+)?([[:space:]]|$)' \
+    /etc/ufw/user.rules /etc/ufw/user6.rules 2>/dev/null
+}
+
+sshd_will_run() {
+  systemctl is-enabled --quiet sshd.service 2>/dev/null ||
+    systemctl is-enabled --quiet sshd.socket 2>/dev/null ||
+    [[ $(systemctl is-active sshd.service 2>/dev/null || true) == "active" ]] ||
+    [[ $(systemctl is-active sshd.socket 2>/dev/null || true) == "active" ]]
+}
+
+if ! grep -qE '^ENABLED=yes([[:space:]]|$)' /etc/ufw/ufw.conf 2>/dev/null &&
+  ! has_inbound_ssh_rule &&
+  sshd_will_run; then
+  ufw limit 22/tcp comment 'allow-sshd'
+fi
+
 # Image builds pre-bake the rules above with OMARCHY_FIREWALL_RULES_ONLY=1 while
 # leaving ENABLED=no in ufw.conf, so any later chroot ufw call during install
 # cannot reload the live ISO's kernel firewall.
