@@ -673,8 +673,8 @@ class UsageRow(NamedTuple):
   dollars the store wrote beside the reply, 0.0 where it wrote none.
   """
 
-  day: str
-  session: str
+  day: str | None
+  session: str | None
   provider: str
   model: str
   input_tokens: int
