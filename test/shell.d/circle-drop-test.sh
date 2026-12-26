@@ -218,6 +218,7 @@ pass "Drop reports the SSH failure"
 
 cat >"$test_dir/bin/omarchy-file-select" <<'STUB'
 #!/bin/bash
+printf '%s' "${LC_ALL:-}" >"$HOME/picker-locale"
 [[ -z ${PICK_STATUS:-} ]] || exit "$PICK_STATUS"
 if [[ $* == *"--null"* ]]; then
   printf '%s\0' "${PICK_FILE:-$HOME/gone}"
@@ -231,7 +232,8 @@ echo "$@" >"$HOME/notice"
 STUB
 chmod +x "$test_dir/bin/omarchy-"{file-select,notification-send}
 unset OMARCHY_CIRCLE_NO_NOTIFY
-PICK_STATUS=1 run_circle drop nyc-a2
+LC_ALL=C.UTF-8 PICK_STATUS=1 run_circle drop nyc-a2
+[[ $(<"$HOME/picker-locale") == "C.UTF-8" ]] || fail "Drop restores the user's locale for the file chooser"
 [[ ! -e $HOME/notice ]] || fail "Cancelling the file chooser stays quiet"
 ! XDG_CACHE_HOME="$test_dir/large" PICK_FILE="$test_dir/large" run_circle drop nyc-a2 >/dev/null 2>&1 &&
   grep -Fq "$(omarchy-i18n circle.dropStageFailed "$test_dir/large/omarchy/circle-drop")" "$HOME/notice" ||
