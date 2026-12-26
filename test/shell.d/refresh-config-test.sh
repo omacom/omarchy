@@ -42,11 +42,18 @@ done
 
 cat >"$tmpdir/bin/herdr" <<'SH'
 #!/bin/bash
-[[ $1 == "status" ]] || exit 1
-echo '{"running":true}'
+if [[ $1 == "status" ]]; then
+  echo '{"running":true}'
+else
+  printf '%s' "$RELOAD_REPLY"
+  exit "$RELOAD_EXIT"
+fi
 SH
 chmod +x "$tmpdir/bin/herdr"
-PATH="$tmpdir/bin:$PATH" "$ROOT/bin/omarchy-restart-herdr" && fail "an empty failed reload propagates"
+RELOAD_EXIT=1 RELOAD_REPLY='{"result":{"status":"applied"}}' PATH="$tmpdir/bin:$PATH" \
+  "$ROOT/bin/omarchy-restart-herdr" && fail "a successful reply cannot mask a failed reload command"
+RELOAD_EXIT=0 RELOAD_REPLY='' PATH="$tmpdir/bin:$PATH" \
+  "$ROOT/bin/omarchy-restart-herdr" && fail "a successful command cannot mask an empty reload reply"
 
 pass "refresh and reload failures propagate"
 
