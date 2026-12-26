@@ -19,14 +19,18 @@ ShellRoot {
     if (!condition) fail(message)
   }
 
-  function after(ms, callback) {
-    var timer = Qt.createQmlObject("import QtQuick; Timer {}", root)
-    timer.interval = ms
-    timer.triggered.connect(function() {
-      timer.destroy()
-      callback()
-    })
-    timer.start()
+  // Let queued insertions and measurements run first. A resize can start
+  // another move while the previous one is settling.
+  function afterLayout(callback) {
+    function resume() {
+      svc.settled.disconnect(resume)
+      Qt.callLater(check)
+    }
+    function check() {
+      if (svc.t < 1) svc.settled.connect(resume)
+      else callback()
+    }
+    Qt.callLater(check)
   }
 
   FileView { id: result; path: Quickshell.env("OMARCHY_QML_TEST_RESULT"); atomicWrites: true }
@@ -103,7 +107,7 @@ ShellRoot {
       svc.handleNotification(n)
     }
 
-    after(350, function() {
+    afterLayout(function() {
       var k4 = svc.keyForOriginal(104), k3 = svc.keyForOriginal(103), k2 = svc.keyForOriginal(102)
       var h4 = svc.heights[k4] || 0, h3 = svc.heights[k3] || 0
       assertTrue(h4 > 70, "front action card has button bar height (got " + h4 + ")")
@@ -113,7 +117,7 @@ ShellRoot {
 
       // 2. Animated close promotes k3 to front and grows it smoothly.
       svc.closeToast(k4, "dismissed", false)
-      after(350, function() {
+      afterLayout(function() {
         var h3Now = svc.heights[k3] || 0
         assertTrue(Math.abs(h3Now - h4) < 0.5, "animated-promoted card grows to button bar height (" + h3Now + " vs " + h4 + ")")
         var p3 = svc.placements[k3]
@@ -122,43 +126,43 @@ ShellRoot {
         // 3. Instant keyboard dismissal jumps k2 with its button bar.
         sawAnimatedMove = false
         svc.closeToast(k3, "dismissed", true)
-        after(80, function() {
+        afterLayout(function() {
           assertTrue(!sawAnimatedMove && svc.t === 1, "instant dismissal jumps without animating (t=" + svc.t + ")")
           var h2Now = svc.heights[k2] || 0
           assertTrue(Math.abs(h2Now - h4) < 0.5, "instant-promoted card gets button bar height (" + h2Now + " vs " + h4 + ")")
 
           // 4. Expanded, hover, and sole changes across a body card and dynamic-width card.
           svc.clearAll("dismissed", true)
-          after(60, function() {
+          afterLayout(function() {
             var solo = makeNote(201, "SoloApp", "Solo", "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6")
             solo.actions = [makeAction("Reply")]
             svc.handleNotification(solo)
-            after(300, function() {
+            afterLayout(function() {
               var ks = svc.keyForOriginal(201)
               svc.hoverKey = ks
               svc.pointerEntered("app:soloapp")
-              after(100, function() {
+              afterLayout(function() {
                 var dyn = makeNote(202, "ShortApp", "Build completed now", "")
                 svc.handleNotification(dyn)
-                after(300, function() {
+                afterLayout(function() {
                   var kd = svc.keyForOriginal(202)
                   var wdRest = svc.widths[kd] || 0
                   assertTrue(wdRest > 0 && wdRest < svc.notificationWidth,
                     "single-line dynamic toast shrinks below baseWidth (" + wdRest + ")")
                   sawAnimatedMove = false
                   svc.hoverKey = kd
-                  after(300, function() {
+                  afterLayout(function() {
                     assertTrue(sawAnimatedMove, "hovering after earlier jumps animates instead of jumping")
                     var wdHover = svc.widths[kd] || 0
                     assertTrue(wdHover > wdRest,
                       "hovering dynamic toast widens for close button (" + wdHover + " > " + wdRest + ")")
                     svc.hoverKey = ""
                     svc.commit(function() { svc.expanded = false; svc.openDeck = "" })
-                    after(100, function() {
+                    afterLayout(function() {
                       svc.closeToast(kd, "dismissed", true)
-                      after(80, function() {
+                      afterLayout(function() {
                         svc.clearAll("dismissed", true)
-                        after(60, finish)
+                        afterLayout(finish)
                       })
                     })
                   })
