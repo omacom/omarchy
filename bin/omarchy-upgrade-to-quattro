@@ -1293,14 +1293,18 @@ ensure_sleep_lock_service() {
 }
 
 run_post_upgrade_migrations() {
-  local pending_status
+  local pending pending_status
 
   log "Running Omarchy migrations"
   if ! run_as_user_omarchy OMARCHY_UPGRADE_TO_QUATTRO_LIVE=1 omarchy-migrate; then
     fail "Omarchy migrations did not complete. Fix the error above and rerun the upgrade before rebooting."
   fi
-  if run_as_user_omarchy omarchy-migrate --pending >/dev/null; then
-    fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
+  if pending=$(run_as_user_omarchy omarchy-migrate --pending); then
+    if [[ $pending == "docker-transfer" ]]; then
+      warn "Docker was retained. Resolve the reported workload blockers and run omarchy migrate docker."
+    else
+      fail "Omarchy migrations are still pending. Rerun the upgrade before rebooting."
+    fi
   else
     pending_status=$?
     if (( pending_status != 1 )); then

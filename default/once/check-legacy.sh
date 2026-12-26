@@ -7,7 +7,7 @@ set -euo pipefail
 legacy_once() {
   echo "Legacy ONCE is installed or enabled. Export and verify its applications before migrating engines." >&2
   echo "An existing ONCE deployment needs an explicit backup/restore migration. Its service and Docker data were left unchanged." >&2
-  exit 1
+  exit 69
 }
 
 query_failed() {

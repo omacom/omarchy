@@ -691,7 +691,8 @@ first['Name'], second['Name'] = '/blocked-one', '/blocked-two'
 first['HostConfig']['Privileged'] = True
 second['HostConfig']['Runtime'] = 'nvidia'
 records = {'blocked-one': first, 'blocked-two': second}
-m.inspect = lambda engine, kind, name: records[name]
+m.inspect = lambda engine, kind, name: records[name] if kind == 'container' else {'Options': None}
+m.exists = lambda *args: False
 m.run = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('preflight changed a workload'))
 sys.argv = ['migrate-databases.py', '--check', 'blocked-one', 'blocked-two']
 try:

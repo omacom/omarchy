@@ -53,6 +53,9 @@ pending_migrations() {
       printf '%s\n' "$name"
     fi
   done < <(migration_entries)
+  if [[ -f $STATE_DIR/docker-transfer ]]; then
+    echo "docker-transfer"
+  fi
 }
 
 if [[ $mode == "pending" ]]; then
@@ -116,6 +119,15 @@ while IFS=$'\t' read -r name file marker <&3; do
     touch "$marker"
   fi
 done 3< <(migration_entries)
+
+# Workload owners may need to recreate a project or restore a backup. Retry
+# only after ordered repairs; only a completed cutover clears the request.
+if (( ! deferred )) && [[ -f $STATE_DIR/docker-transfer ]]; then
+  OMARCHY_PATH="$OMARCHY_PATH" "$OMARCHY_PATH/bin/omarchy-migrate-docker" --update
+  if [[ -f $STATE_DIR/docker-transfer ]]; then
+    deferred=1
+  fi
+fi
 
 # Clear a login-time notification the user left sitting there and then resolved
 # by running migrations some other way. The substring matches both the current

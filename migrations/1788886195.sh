@@ -1,5 +1,4 @@
-echo "Set up rootless Podman and transfer compatible Docker installations"
+echo "Queue the Docker to Podman transfer after system migrations"
 
-# A custom network needs the original project definition. Install Podman
-# alongside Docker in that case; the owner can finish with omarchy migrate docker.
-"$OMARCHY_PATH/bin/omarchy-migrate-docker" --keep-networks
+# Fresh installs skip shipped migrations and have no legacy engine to transfer.
+touch "${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/docker-transfer"

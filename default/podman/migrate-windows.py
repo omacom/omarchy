@@ -51,33 +51,41 @@ def trusted_compose(path):
         return json.loads(result.stdout)
 
 
+class ComposeReview(ValueError):
+    """A readable, trusted Compose project needs an explicit handover."""
+
+
 def compose_settings(document, account):
-    if not isinstance(document, dict) or set(document) != {'services'} or set(document['services']) != {'windows'}:
-        raise ValueError('only the managed Windows service can use automatic handover')
+    if not isinstance(document, dict) or not isinstance(document.get('services'), dict) or not document['services']:
+        raise ValueError('invalid Windows Compose document')
+    if set(document) != {'services'} or set(document['services']) != {'windows'}:
+        raise ComposeReview('only the managed Windows service can use automatic handover')
     service = document['services']['windows']
     expected = {'image', 'container_name', 'environment', 'devices', 'cap_add', 'ports', 'volumes', 'restart', 'stop_grace_period'}
-    if not isinstance(service, dict) or set(service) != expected:
-        raise ValueError('custom Windows compose settings need an explicit transfer')
+    if not isinstance(service, dict):
+        raise ValueError('invalid Windows service')
+    if set(service) != expected:
+        raise ComposeReview('custom Windows compose settings need an explicit transfer')
     if service['image'] not in IMAGES or service['container_name'] != NAME:
-        raise ValueError('compose does not describe the managed Windows image')
+        raise ComposeReview('compose does not describe the managed Windows image')
     if (service['devices'] != ['/dev/kvm', '/dev/net/tun'] or service['cap_add'] != ['NET_ADMIN'] or
             set(service['ports']) != {'127.0.0.1:8006:8006', '127.0.0.1:3389:3389/tcp', '127.0.0.1:3389:3389/udp'} or
             service['restart'] != 'no' or service['stop_grace_period'] != '2m'):
-        raise ValueError('custom Windows devices, privileges, ports or restart policy need review')
+        raise ComposeReview('custom Windows devices, privileges, ports or restart policy need review')
     environment = service['environment']
     keys = {'VERSION', 'RAM_SIZE', 'CPU_CORES', 'DISK_SIZE', 'USERNAME', 'PASSWORD', 'TZ', 'ARGUMENTS'}
     if not isinstance(environment, dict) or set(environment) not in (keys, keys | {'PROTECT'}):
-        raise ValueError('custom Windows environment needs an explicit transfer')
+        raise ComposeReview('custom Windows environment needs an explicit transfer')
     if (any(not isinstance(value, str) for value in environment.values()) or environment['VERSION'] != '11' or
             environment['ARGUMENTS'] not in ('-rtc base=localtime,clock=host', '-rtc base=localtime,clock=host,driftfix=slew') or
             environment.get('PROTECT', 'Y') != 'Y'):
-        raise ValueError('custom Windows environment needs an explicit transfer')
+        raise ComposeReview('custom Windows environment needs an explicit transfer')
     # The managed writer escapes every dollar as $$. Reject unresolved Compose
     # substitutions: evaluating those as root would not recreate the old values.
     decoded = {}
     for key, value in environment.items():
         if '$' in value.replace('$$', ''):
-            raise ValueError('Windows environment substitutions need explicit review')
+            raise ComposeReview('Windows environment substitutions need explicit review')
         decoded[key] = value.replace('$$', '$')
     home = Path(account.pw_dir)
     pairs = [(home / '.windows', home / 'Windows'),
@@ -88,7 +96,7 @@ def compose_settings(document, account):
     for storage, shared in pairs:
         if service['volumes'] == [f'{storage}:/storage', f'{shared}:/shared']:
             return service, decoded, (storage, shared)
-    raise ValueError('Windows compose uses custom disk or shared-folder paths')
+    raise ComposeReview('Windows compose uses custom disk or shared-folder paths')
 
 
 def anchor_mounted(path):
@@ -225,7 +233,7 @@ def handover(account, stop=False):
             raise
 
 
-if __name__ == '__main__':
+def main():
     try:
         if os.geteuid() != 0 or len(sys.argv) != 3 or sys.argv[1] not in ('--check', '--stop'):
             raise ValueError('invoke the Windows preflight through the migration')
@@ -233,8 +241,15 @@ if __name__ == '__main__':
         if account.pw_uid == 0:
             raise ValueError('Windows handover requires the desktop user')
         handover(account, stop=sys.argv[1] == '--stop')
+    except ComposeReview as error:
+        print(f'omarchy-windows: {error}', file=sys.stderr)
+        sys.exit(os.EX_UNAVAILABLE if sys.argv[1] == '--check' else 1)
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError):
         # Configuration, engine errors and environment values may contain the
         # Windows password. Never print their contents or command arguments.
         print('omarchy-windows: managed Windows handover could not be verified or stopped cleanly; Docker was retained for explicit review', file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

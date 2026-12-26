@@ -126,14 +126,18 @@ case "$*" in
   "python3 $OMARCHY_PATH/default/podman/allocate-subids.py "* | 'systemctl start docker.socket' | 'systemctl --global enable podman.socket podman-restart.service') ;;
   'docker --host unix:///var/run/docker.sock ps '*)
     [[ ${EMPTY_ENGINE:-0} == 0 ]] || exit 0
+    if [[ -n ${WINDOWS_CHECK:-} ]]; then printf '%064d omarchy-windows\n' 2; fi
     printf '%064d project-db\n' 1 ;;
+  "python3 $OMARCHY_PATH/default/podman/migrate-windows.py --check "*)
+    echo "omarchy-windows: custom compose" >&2
+    exit "$WINDOWS_CHECK" ;;
   '/usr/bin/docker --host unix:///var/run/docker.sock info '*)
     echo '["name=seccomp,profile=builtin"]' ;;
   '/usr/bin/docker --host unix:///var/run/docker.sock container inspect project-db')
     [[ ${FAIL_INSPECT:-0} == 0 ]] || exit 1
     mount='{"Type":"volume","Name":"project-data","Driver":"local","Destination":"/data","RW":true}'
     [[ ${BLOCKER:-} != bind ]] || mount='{"Type":"bind","Source":"/srv/data","Destination":"/data"}'
-    printf '[{"Id":"%064d","Name":"/project-db","Config":{},"HostConfig":{"NetworkMode":"project_default","ShmSize":67108864},"Mounts":[%s]}]\n' 1 "$mount" ;;
+    printf '[{"Id":"%064d","Name":"/project-db","State":{"Running":false,"StartedAt":"start","FinishedAt":"stop"},"Config":{},"HostConfig":{"NetworkMode":"project_default","ShmSize":67108864},"Mounts":[%s]}]\n' 1 "$mount" ;;
   '/usr/bin/docker --host unix:///var/run/docker.sock volume inspect project-data')
     case ${BLOCKER:-} in
       custom) echo '[{"Options":{"type":"nfs"}}]' ;;
@@ -142,8 +146,9 @@ case "$*" in
     esac ;;
   'test -f '*) exit 1 ;;
   'python3 -') cat >/dev/null ;;
+  'pacman -S --needed --noconfirm --ask 4 podman-docker') echo "sudo $*" >>"$TEST_LOG"; exit "${SWAP_STATUS:-0}" ;;
   'systemctl disable --now docker.socket docker.service' | 'systemctl daemon-reload' | 'systemctl restart systemd-resolved' | \
-  'pacman -S --needed --noconfirm --ask 4 podman-docker' | 'ufw '*) echo "sudo $*" >>"$TEST_LOG" ;;
+  'ufw '*) echo "sudo $*" >>"$TEST_LOG" ;;
   *) echo "unexpected $*" >>"$TEST_LOG"; exit 1 ;;
 esac
 SH
@@ -151,13 +156,14 @@ SH
 #!/bin/bash
 case "$*" in
   '--remote=false info') exit 0 ;;
-  '--remote=false container exists project-db') exit 1 ;;
+  '--remote=false container exists project-db') [[ ${DESTINATION:-0} == 1 ]] ;;
+  '--remote=false container inspect project-db') printf '[{"Id":"target","Config":{"Labels":{"io.omarchy.docker-id":"%064d"}}}]\n' 1 ;;
   '--remote=false volume exists omarchy-migrated-project-data') [[ ${BLOCKER:-} == collision ]] ;;
   *) exit 125 ;;
 esac
 SH
   printf '#!/bin/bash\n[[ $* != "is-active "* && $* != "is-enabled "* ]] || exit 1\necho "systemctl $*" >>"$TEST_LOG"\nif [[ $* == "--user show-environment" ]]; then echo "${MANAGER_ENV:-}"; fi\n' >"$test_dir/bin/systemctl"
-  printf '#!/bin/bash\ncase "$*" in "-T "*) exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
+  printf '#!/bin/bash\ncase "$*" in "-T once-bin") exit "${ONCE_CHECK:-127}" ;; "-T once") exit 127 ;; "-Qq"*) echo docker ;; *) exit 1 ;; esac\n' >"$test_dir/bin/pacman"
   printf '#!/bin/bash\n[[ $1 == "-nG" ]] && echo users || exec /usr/bin/id "$@"\n' >"$test_dir/bin/id"
   printf '#!/bin/bash\necho "state $*" >>"$TEST_LOG"\n' >"$test_dir/bin/omarchy-state"
   printf '#!/bin/bash\n[[ $1 == ufw ]]\n' >"$test_dir/bin/omarchy-cmd-present"
@@ -196,6 +202,56 @@ DESKTOP
   ! grep -Eq '^unexpected |podman-docker|dbus-update|^sudo |podman-tui|podman-desktop' "$TEST_LOG" ||
     fail "blocked migration changed Docker, its API or the preinstall opt-out" "$(<"$TEST_LOG")"
   pass "only network-only objections allow side-by-side setup, respecting the preinstall opt-out"
+
+  # Exercise the real runner against a pending workload and a later system
+  # repair. Only a verified cutover may clear the separate transfer request.
+  (
+    export OMARCHY_PATH="$test_dir" OMARCHY_MIGRATION_STATE="$test_dir/state"
+    mkdir -p "$test_dir/migrations" "$OMARCHY_MIGRATION_STATE"
+    ln -s "$ROOT/default" "$ROOT/install" "$test_dir/"
+    install -m755 "$test_dir/migrate" "$test_dir/bin/omarchy-migrate-docker"
+    printf '#!/bin/bash\necho dismissed >>"$TEST_LOG"\n' >"$test_dir/bin/omarchy-notification-dismiss"
+    chmod +x "$test_dir/bin/omarchy-notification-dismiss"
+    echo 'echo repaired >>"$TEST_LOG"' >"$test_dir/migrations/200-later.sh"
+    runner="$ROOT/bin/omarchy-migrate"
+    transfer="$OMARCHY_MIGRATION_STATE/docker-transfer"
+    touch "$transfer"
+    for scenario in 'BLOCKER=bind' 'BLOCKER=custom' 'WINDOWS_CHECK=69' 'ONCE_CHECK=0'; do
+      : >"$TEST_LOG"
+      env "$scenario" "$runner" >"$test_dir/output" 2>&1 || fail "$scenario: blocked update" "$(<"$test_dir/output")"
+      [[ $("$runner" --pending) == "docker-transfer" ]] || fail "$scenario: lost transfer or held back a system migration"
+      grep -q 'omarchy migrate docker' "$test_dir/output" &&
+        grep -Eq 'host mounts|custom or shared volumes|omarchy-windows|Legacy ONCE' "$test_dir/output" ||
+        fail "$scenario: no blocker and retry instructions" "$(<"$test_dir/output")"
+      ! grep -Eq 'dismissed|^sudo |unexpected|dbus-update|systemctl --user enable' "$TEST_LOG" ||
+        fail "$scenario: deferred transfer changed engines or cleared the reminder" "$(<"$TEST_LOG")"
+      if [[ $scenario == "BLOCKER=bind" ]]; then
+        [[ $(head -1 "$TEST_LOG") == "repaired" ]] || fail "the transfer ran before later system repairs"
+      fi
+    done
+    "$runner" >"$test_dir/output" 2>&1
+    [[ -f $transfer ]] && grep -q 'systemctl --user enable --now podman.socket' "$TEST_LOG" ||
+      fail "network-only setup must leave the actual transfer pending"
+    pass "host binds, custom storage, Windows Compose and legacy ONCE defer only the workload transfer"
+
+    for scenario in 'FAIL_INSPECT=1' 'BLOCKER=unreadable' 'BLOCKER=collision' 'WINDOWS_CHECK=1' 'ONCE_CHECK=1'; do
+      ! env "$scenario" "$runner" >"$test_dir/output" 2>&1 || fail "$scenario: update hid an error"
+      [[ -f $transfer ]] || fail "$scenario: failed transfer no longer pending"
+    done
+    receipt="$HOME/.local/state/omarchy/podman-migration/$(printf '%064d' 1)"
+    mkdir -p "$(dirname "$receipt")"
+    echo corrupt >"$receipt"
+    ! BLOCKER=bind "$runner" >"$test_dir/output" 2>&1 || fail "host bind hid a missing recovery destination"
+    ! DESTINATION=1 BLOCKER=custom "$runner" >"$test_dir/output" 2>&1 || fail "custom volume hid a corrupt receipt"
+    echo '{"target":"target","source":{"StartedAt":"start","FinishedAt":"stop"}}' >"$receipt"
+    ! DESTINATION=1 "$runner" >"$test_dir/output" 2>&1 || fail "network blocker hid an already started transfer"
+    ! WINDOWS_CHECK=69 BLOCKER=unreadable "$runner" >"$test_dir/output" 2>&1 || fail "Windows blocker hid a failed volume inspection"
+    ! EMPTY_ENGINE=1 SWAP_STATUS=75 "$runner" >"$test_dir/output" 2>&1 || fail "failed engine replacement was deferred"
+    [[ -f $transfer ]] || fail "failed engine replacement cleared the transfer"
+    EMPTY_ENGINE=1 "$test_dir/bin/omarchy-migrate-docker" >"$test_dir/output" 2>&1
+    ! "$runner" --pending || fail "manual completion did not clear the transfer"
+    pass "inspection, recovery and cutover errors stay fatal; successful manual retry clears the request"
+  )
 
   export EMPTY_ENGINE=1
   for platform in aarch64 x86; do

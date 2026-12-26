@@ -1,15 +1,27 @@
 #!/bin/bash
 
 # omarchy:summary=Transfer compatible local Docker workloads to rootless Podman and replace Docker Engine
-# omarchy:args=[--keep-networks]
+# omarchy:args=[--keep-networks|--update]
 # omarchy:requires-sudo=true
 
 set -euo pipefail
 
-if (( $# > 1 )) || { (( $# == 1 )) && [[ $1 != "--keep-networks" ]]; }; then
-  echo "Usage: omarchy migrate docker [--keep-networks]" >&2
+mode=${1:-}
+if (( $# > 1 )) || { (( $# == 1 )) && [[ $mode != "--keep-networks" && $mode != "--update" ]]; }; then
+  echo "Usage: omarchy migrate docker [--keep-networks|--update]" >&2
   exit 2
 fi
+
+# Only the update runner can leave a known manual transfer queued. Never
+# classify a command's exit status as a deferral after preflight.
+manual_transfer() {
+  echo "Docker and its data have been retained. Resolve the reported blockers, then run: omarchy migrate docker" >&2
+  if [[ $mode == "--update" ]]; then
+    exit 0
+  else
+    exit 1
+  fi
+}
 
 # sudo-run upgrades drop the session environment when returning to this user.
 # Pin the local user runtime before Podman opens its database or Docker changes.
@@ -44,7 +56,12 @@ if ! docker_provider=$(pacman -Qq docker 2>/dev/null); then
   docker_provider=""
 fi
 
-"$OMARCHY_PATH/default/once/check-legacy.sh"
+# The preflight helpers reserve EX_UNAVAILABLE for an identified workload
+# that needs its owner's intervention, not a failed inspection.
+"$OMARCHY_PATH/default/once/check-legacy.sh" || {
+  (( $? == 69 )) && manual_transfer
+  exit 1
+}
 
 # Validate existing grants and allocate safe ranges before any engine work.
 sudo python3 "$OMARCHY_PATH/default/podman/allocate-subids.py" "$USER"
@@ -73,21 +90,26 @@ if [[ -n $docker_provider && $docker_provider != "podman-docker" ]]; then
   sudo systemctl start docker.socket
   docker_inventory=$(sudo docker --host unix:///var/run/docker.sock ps -a --no-trunc --format '{{.ID}} {{.Names}}' | sort)
   docker_names=$(printf '%s\n' "$docker_inventory" | awk '{print $2}')
+  windows_check=0
   if printf '%s\n' "$docker_names" | grep -qx omarchy-windows; then
     # Older installations may not yet have the base Ruby/Psych YAML reader.
     omarchy-pkg-add ruby
-    sudo python3 "$OMARCHY_PATH/default/podman/migrate-windows.py" --check "$USER"
+    sudo python3 "$OMARCHY_PATH/default/podman/migrate-windows.py" --check "$USER" || windows_check=$?
+    (( windows_check == 0 || windows_check == 69 )) || exit 1
   fi
   mapfile -t container_names < <(printf '%s\n' "$docker_names" | sed '/^omarchy-windows$/d; /^$/d')
   preflight=0
   python3 "$OMARCHY_PATH/default/podman/migrate-databases.py" --check "${container_names[@]}" || preflight=$?
   # EX_CONFIG is reserved for an otherwise eligible batch requiring its
   # original network definitions. Inspection failures must still stop setup.
-  if (( preflight == 78 )) && [[ ${1:-} == "--keep-networks" ]]; then
-    keep_docker=1
-  elif (( preflight != 0 )); then
-    echo "Docker and its data have been retained. Resolve the reported blockers before retrying." >&2
+  if (( preflight != 0 && preflight != 69 && preflight != 78 )); then
+    echo "Docker and its data have been retained. Resolve the reported errors before retrying." >&2
     exit 1
+  elif (( windows_check == 69 || preflight == 69 )); then
+    manual_transfer
+  elif (( preflight == 78 )); then
+    [[ -n $mode ]] || manual_transfer
+    keep_docker=1
   fi
 fi
 
@@ -227,4 +249,5 @@ if [[ -f $HOME/.local/share/applications/windows-vm.desktop ]]; then
     "$HOME/.local/share/applications/windows-vm.desktop"
 fi
 
+rm -f -- "${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}/docker-transfer"
 echo "Podman is ready. Existing Docker storage remains on disk for recovery."

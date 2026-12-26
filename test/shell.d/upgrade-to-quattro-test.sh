@@ -56,13 +56,15 @@ pass "Omarchy 4 upgrade locks the Chromium policy directory to root"
 migrations_body=$(function_body run_post_upgrade_migrations)
 
 exercise_post_upgrade_migrations() {
-  local stub_migration_status="$1" stub_pending_status="$2"
+  local stub_migration_status="$1" stub_pending_status="$2" stub_pending="${3:-}"
 
   (
     log() { :; }
+    warn() { echo "$*"; }
     fail() { exit 1; }
     run_as_user_omarchy() {
       if [[ " $* " == *" --pending "* ]]; then
+        echo "$stub_pending"
         return "$stub_pending_status"
       else
         return "$stub_migration_status"
@@ -85,7 +87,12 @@ fi
 if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
   fail "Omarchy 4 upgrade accepts a failed pending-state check"
 fi
-pass "Omarchy 4 upgrade cannot finish with pending migrations"
+exercise_post_upgrade_migrations 0 0 docker-transfer | grep -q 'omarchy migrate docker' ||
+  fail "Omarchy 4 upgrade must leave manual Docker transfers pending with retry instructions"
+if exercise_post_upgrade_migrations 0 0 $'200-later.sh\ndocker-transfer' >/dev/null 2>&1; then
+  fail "manual Docker transfer hid an incomplete system migration"
+fi
+pass "Omarchy 4 upgrade permits only a deferred Docker transfer, never pending system repairs"
 
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.

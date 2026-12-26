@@ -28,6 +28,14 @@ RESOURCE_FLAGS = {
 }
 
 
+class ManualReview(ValueError):
+    """An inspected workload needs an explicit transfer by its owner."""
+
+
+class NetworkReview(ManualReview):
+    """The network must be recreated from its original definition."""
+
+
 def daemon_security():
     return json.loads(run("sudo", "docker", "info", "--format", "{{json .SecurityOptions}}", capture=True))
 
@@ -37,16 +45,18 @@ def validate_daemon(options):
     # not appear in individual HostConfig records. Userns remapping also changes
     # the meaning of numeric volume ownership. Do not guess these policies.
     defaults = {"name=seccomp,profile=builtin", "name=seccomp,profile=default", "name=cgroupns"}
-    if not isinstance(options, list) or not options or set(options) - defaults:
-        raise ValueError("Docker daemon confinement or user mapping needs an explicit migration")
+    if not isinstance(options, list) or not options:
+        raise ValueError("Cannot verify Docker daemon confinement")
+    if set(options) - defaults:
+        raise ManualReview("Docker daemon confinement or user mapping needs an explicit migration")
 
 
 def validate_volumes(container):
     name = container["Name"].lstrip("/")
     mounts = container.get("Mounts", [])
     for mount in mounts:
-        if mount.get("Type") != "volume" or mount.get("Driver") != "local":
-            raise ValueError(f"{name}: host mounts or custom storage need an explicit transfer")
+        if mount["Type"] != "volume" or mount["Driver"] != "local":
+            raise ManualReview(f"{name}: host mounts or custom storage need an explicit transfer")
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", mount["Name"]):
             raise ValueError(f"{name}: unsupported volume name")
         if not mount["Destination"].startswith("/") or ":" in mount["Destination"]:
@@ -59,24 +69,24 @@ def validate_volumes(container):
                 not any(fields[:2] == [mount["Name"], mount["Destination"]] and
                         (len(fields) == 2 or (fields[2] == "rw") == mount.get("RW"))
                         for mount in mounts)):
-            raise ValueError(f"{name}: custom Binds need an explicit volume transfer")
+            raise ManualReview(f"{name}: custom Binds need an explicit volume transfer")
 
 
 def validate_security(container):
     name = container["Name"].lstrip("/")
     host = container["HostConfig"]
     if container.get("AppArmorProfile") or container.get("ProcessLabel"):
-        raise ValueError(f"{name}: mandatory access-control profiles need an explicit migration")
+        raise ManualReview(f"{name}: mandatory access-control profiles need an explicit migration")
     if host.get("Runtime") not in (None, "", "runc"):
-        raise ValueError(f"{name}: custom Runtime needs an explicit migration")
+        raise ManualReview(f"{name}: custom Runtime needs an explicit migration")
     if host.get("CgroupnsMode") not in (None, "", "private"):
-        raise ValueError(f"{name}: host cgroup access needs an explicit migration")
+        raise ManualReview(f"{name}: host cgroup access needs an explicit migration")
     for key, expected in (("MaskedPaths", MASKED_PATHS), ("ReadonlyPaths", READONLY_PATHS)):
         if key in host and set(host[key] or []) != expected:
-            raise ValueError(f"{name}: custom {key} must not be silently changed")
+            raise ManualReview(f"{name}: custom {key} must not be silently changed")
     if any(option not in ("no-new-privileges", "no-new-privileges=true", "no-new-privileges:true")
            for option in host.get("SecurityOpt") or []):
-        raise ValueError(f"{name}: custom SecurityOpt needs an explicit migration")
+        raise ManualReview(f"{name}: custom SecurityOpt needs an explicit migration")
     handled = {
         "NetworkMode", "IpcMode", "ShmSize", "PortBindings", "RestartPolicy", "Binds",
         "PidsLimit", "Runtime", "CgroupnsMode", "MaskedPaths", "ReadonlyPaths",
@@ -89,11 +99,11 @@ def validate_security(container):
             continue
         # Unknown nondefault settings fail closed, including future Docker
         # device, namespace, runtime, mount and resource options.
-        raise ValueError(f"{name}: custom {key} needs an explicit Podman configuration")
+        raise ManualReview(f"{name}: custom {key} needs an explicit Podman configuration")
     log = host.get("LogConfig") or {}
     if (log.get("Type") not in (None, "", "json-file") or
             (log.get("Config") or {}) not in ({}, {"max-size": "10m", "max-file": "5"})):
-        raise ValueError(f"{name}: custom logging needs an explicit migration")
+        raise ManualReview(f"{name}: custom logging needs an explicit migration")
 
 
 def runtime_arguments(container):
@@ -278,10 +288,6 @@ def record_completion(container, source_state):
         temporary.unlink(missing_ok=True)
 
 
-class NetworkReview(ValueError):
-    """The network must be recreated from its original definition."""
-
-
 def validate(container):
     name = container["Name"].lstrip("/")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", name):
@@ -290,26 +296,26 @@ def validate(container):
         raise ValueError("Unsupported Docker container identity")
     validate_security(container)
     if container["Config"].get("Domainname"):
-        raise ValueError(f"{name}: custom domain names require an explicit Podman configuration")
+        raise ManualReview(f"{name}: custom domain names require an explicit Podman configuration")
     health = container["Config"].get("Healthcheck") or {}
     if health.get("StartInterval"):
-        raise ValueError(f"{name}: custom health start intervals require an explicit configuration")
+        raise ManualReview(f"{name}: custom health start intervals require an explicit configuration")
     host = container["HostConfig"]
     if not isinstance(host.get("ShmSize"), int) or host["ShmSize"] <= 0:
         raise ValueError(f"{name}: unsupported ShmSize")
     if host.get("PidMode") or host.get("UTSMode") or host.get("UsernsMode"):
-        raise ValueError(f"{name}: custom namespaces need an explicit Podman configuration")
+        raise ManualReview(f"{name}: custom namespaces need an explicit Podman configuration")
     if host.get("IpcMode") not in (None, "", "private"):
-        raise ValueError(f"{name}: custom IPC requires its original Compose definition")
+        raise ManualReview(f"{name}: custom IPC requires its original Compose definition")
     for port, bindings in (host.get("PortBindings") or {}).items():
         if not re.fullmatch(r"\d+/(tcp|udp)", port):
             raise ValueError(f"{name}: unsupported port {port}")
         for binding in bindings or []:
             if binding.get("HostIp") != "127.0.0.1" or not binding.get("HostPort", "").isdigit():
-                raise ValueError(f"{name}: only the stock localhost port bindings can migrate automatically")
+                raise ManualReview(f"{name}: only the stock localhost port bindings can migrate automatically")
             minimum = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
             if not max(1, minimum) <= int(binding["HostPort"]) <= 65535:
-                raise ValueError(f"{name}: published port needs explicit handling; host policy will not be weakened")
+                raise ManualReview(f"{name}: published port needs explicit handling; host policy will not be weakened")
     validate_volumes(container)
 
     # NetworkReview is deferrable only after every other container check.
@@ -536,18 +542,21 @@ def main():
     for container in containers:
         try:
             validate(container)
-        except NetworkReview as error:
-            # Mounts are valid, but their Docker volumes may be custom or shared.
+        except ManualReview as error:
+            # Still inspect volumes and recovery state. A known blocker must
+            # not hide a failed inspection or a previous incomplete transfer.
             blockers.append(error)
         except ValueError as error:
             blockers.append(error)
             continue
         for mount in container.get("Mounts", []):
+            if mount["Type"] != "volume":
+                continue
             volume = inspect("docker", "volume", mount["Name"])
             if volume.get("Options") or mount["Name"] in volumes:
-                blockers.append(ValueError(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer'))
+                blockers.append(ManualReview(f'{container["Name"].lstrip("/")}: custom or shared volumes require an explicit transfer'))
             volumes.add(mount["Name"])
-    if blockers and not (check_only and not check_completed and all(isinstance(error, NetworkReview) for error in blockers)):
+    if blockers and not (check_only and not check_completed and all(isinstance(error, ManualReview) for error in blockers)):
         raise ValueError("\n".join(map(str, blockers)))
     if check_completed:
         for container in containers:
@@ -564,14 +573,18 @@ def main():
             target = inspect("podman", "container", name)
             if not completed(container, target):
                 raise ValueError(f"{name}: an existing Podman container needs review; no completed transfer matches it")
+            if blockers:
+                raise ValueError(f"{name}: transfer already started; inspect both engines before retrying\n" +
+                                 "\n".join(map(str, blockers)))
             continue
         if completion_path(container["Id"]).exists():
             raise ValueError(f"{name}: a previously migrated destination is missing; inspect retained data before retrying")
         for mount in container.get("Mounts", []):
-            if exists("volume", destination_volume(container, mount)):
+            if mount["Type"] == "volume" and exists("volume", destination_volume(container, mount)):
                 raise ValueError(f"{name}: destination volume already exists; retained it for inspection")
     if blockers:
-        raise NetworkReview("\n".join(map(str, blockers)))
+        review = NetworkReview if all(isinstance(error, NetworkReview) for error in blockers) else ManualReview
+        raise review("\n".join(map(str, blockers)))
     for container in containers:
         if check_only:
             print(f'{container["Name"].lstrip("/")}: ready for local rootless migration')
@@ -582,9 +595,11 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except NetworkReview as error:
+    except ManualReview as error:
         print(error, file=sys.stderr)
-        sys.exit(os.EX_CONFIG)
+        if sys.argv[1:2] != ["--check"]:
+            sys.exit(1)
+        sys.exit(os.EX_CONFIG if isinstance(error, NetworkReview) else os.EX_UNAVAILABLE)
     except subprocess.CalledProcessError as error:
         # Do not print argv: health commands and volume labels can hold secrets.
         print(f"Podman container migration command failed (exit {error.returncode}); Docker data was retained", file=sys.stderr)

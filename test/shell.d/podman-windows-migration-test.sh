@@ -6,6 +6,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/base-test.sh"
 python3 - <<'PY'
 import copy
 import importlib.util
+import io
 import os
 from pathlib import Path
 import stat
@@ -104,10 +105,15 @@ with tempfile.TemporaryDirectory() as temporary:
                          ('extra_hosts', ['host:1.2.3.4']), ('restart', 'always')]:
         changed = copy.deepcopy(document)
         changed['services']['windows'][field] = value
-        rejected(config=changed)
-    changed = copy.deepcopy(document)
-    changed['services']['windows']['environment']['PASSWORD'] = '${PASSWORD}'
-    rejected(config=changed)
+        try:
+            w.validate(container, image, changed, account)
+        except w.ComposeReview as error:
+            assert 'secret' not in str(error)
+        else:
+            raise AssertionError('custom Compose was not identified for manual transfer')
+    custom_compose = copy.deepcopy(document)
+    custom_compose['services']['windows']['environment']['PASSWORD'] = '${PASSWORD}'
+    rejected(config=custom_compose)
     print('ok - only the managed compose schema is accepted, without interpolation')
 
     # Exercise root-file trust with simulated metadata; no privileged writes.
@@ -234,6 +240,19 @@ with tempfile.TemporaryDirectory() as temporary:
             else:
                 raise AssertionError('unclean Windows stop was accepted')
             assert ('start', container['Id']) in calls
+        # Only a trusted, parsed custom project can defer, and only during
+        # initial inspection. The same finding during cutover is fatal.
+        for mode, config, status in [('--check', custom_compose, os.EX_UNAVAILABLE), ('--stop', custom_compose, 1), ('--check', None, 1)]:
+            with patch.object(w, 'trusted_compose', return_value=config), patch.object(w.os, 'geteuid', return_value=0), \
+                 patch.object(w.pwd, 'getpwnam', return_value=account), patch.object(sys, 'argv', ['windows', mode, 'desktop']), \
+                 patch.object(sys, 'stderr', new_callable=io.StringIO) as errors:
+                try:
+                    w.main()
+                except SystemExit as error:
+                    assert error.code == status and 'PASSWORD' not in errors.getvalue(), errors.getvalue()
+                else:
+                    raise AssertionError('unsafe Windows handover accepted')
+        print('ok - only a readable custom Windows project defers, and only during initial inspection')
         calls.clear()
         container['Config']['Image'] = 'redis:7'
         try:
