@@ -34,25 +34,32 @@ def hear():
 print(hear())
 if shell:
     desk = server.accept()[0]
-    message = json.dumps({"op": "enter"}).encode()
+    lines = desk.makefile("rb")
+    if json.loads(lines.readline()) != {"browser": os.getpid()}:
+        print("someone else's")
+    message = json.dumps({"op": "enter", "pad": "x" * int(sys.argv[2])}).encode()
     process.stdin.write(struct.pack("=I", len(message)) + message)
     process.stdin.flush()
-    print(json.loads(desk.makefile("rb").readline())["op"])
-    desk.sendall(b'{"op": "covered"}\n')
-    print(hear())
+    line = lines.readline()
+    print(json.loads(line)["op"] if line else "ended")
+    if line:
+        desk.sendall(b'{"op": "covered"}\n')
+        print(hear())
 process.stdin.close()
 process.wait(5)
 PY
 
 browser() {
   HOME="$test_tmp/home" XDG_RUNTIME_DIR="$test_tmp/runtime" \
-    python3 "$test_tmp/browser.py" "$ROOT/bin/omarchy-chromium-smooth-fullscreen-host" "$@" | paste -sd,
+    python3 "$test_tmp/browser.py" "$ROOT/bin/omarchy-chromium-smooth-fullscreen-host" "$@" 2>/dev/null | paste -sd,
+  rm -f "$test_tmp/runtime/omarchy-smooth-fullscreen.sock"
 }
 
 [[ $(browser) == "off" ]] || fail "the smooth fullscreen host says off until it is toggled on"
 touch "$flag"
 [[ $(browser) == "on" ]] || fail "the smooth fullscreen host says on, and ends, without a shell to talk to"
-[[ $(browser shell) == "on,enter,covered" ]] || fail "the smooth fullscreen host passes messages both ways"
+[[ $(browser 0) == "on,enter,covered" ]] || fail "the smooth fullscreen host names its browser and passes messages both ways"
+[[ $(browser 4000) == "on,ended" ]] || fail "the smooth fullscreen host ends at a message that is too long"
 pass "the smooth fullscreen host is off by default and passes messages between browser and shell"
 
 worker="$ROOT/default/chromium/extensions/smooth-fullscreen"

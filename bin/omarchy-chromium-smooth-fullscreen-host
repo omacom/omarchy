@@ -10,6 +10,8 @@ import struct
 import sys
 import threading
 
+# Everything said here is small: whatever is larger, or not a JSON object, ends the host.
+MOST = 2048
 FLAG = os.path.expanduser("~/.local/state/omarchy/toggles/hypr/smooth-fullscreen.lua")
 
 
@@ -18,10 +20,24 @@ def send(line):
   sys.stdout.buffer.flush()
 
 
+# One object on one line, in plain ASCII.
+def as_line(data):
+  message = json.loads(data)
+  if not isinstance(message, dict) or "browser" in message:
+    raise ValueError("not a message")
+  line = json.dumps(message, allow_nan=False).encode()
+  if len(line) >= MOST:
+    raise ValueError("too long")
+  return line
+
+
 def from_shell(shell):
-  for line in shell.makefile("rb"):
-    send(line.strip())
-  os._exit(0)
+  try:
+    lines = shell.makefile("rb")
+    while (data := lines.readline(MOST + 1)) and len(data) <= MOST:
+      send(as_line(data))
+  finally:
+    os._exit(0)
 
 
 def main():
@@ -35,11 +51,18 @@ def main():
     shell.connect(os.environ["XDG_RUNTIME_DIR"] + "/omarchy-smooth-fullscreen.sock")
   except OSError:
     return
+  # The browser that started this, so the shell can see that a window is that browser's.
+  shell.sendall(b'{"browser": %d}\n' % os.getppid())
   threading.Thread(target=from_shell, args=(shell,), daemon=True).start()
 
-  while header := sys.stdin.buffer.read(4):
-    message = sys.stdin.buffer.read(struct.unpack("=I", header)[0])
-    shell.sendall(message.replace(b"\n", b" ") + b"\n")
+  while len(header := sys.stdin.buffer.read(4)) == 4:
+    size = struct.unpack("=I", header)[0]
+    if size > MOST:
+      raise ValueError("too long")
+    shell.sendall(as_line(sys.stdin.buffer.read(size)) + b"\n")
 
 
-main()
+try:
+  main()
+except (OSError, ValueError) as error:
+  sys.exit(f"omarchy-chromium-smooth-fullscreen-host: {error}")

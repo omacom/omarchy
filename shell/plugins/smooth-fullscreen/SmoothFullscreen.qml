@@ -35,18 +35,24 @@ Item {
     path: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-smooth-fullscreen.sock"
     handler: Socket {
       id: browser
+      property int pid: 0 // of the browser at the other end
+      property string rest: ""
+      // Everything is small and plain ASCII (see the host). Pieces as they come: a parser that
+      // waits for the end of a line would keep all of one that has none.
       parser: SplitParser {
-        onRead: line => {
-          let message;
-          try {
-            message = JSON.parse(line);
-          } catch (e) {
+        splitMarker: ""
+        onRead: data => {
+          if (!browser.connected)
+            return;
+          const lines = (browser.rest + data).split("\n");
+          browser.rest = lines.pop();
+          if (browser.rest.length > root.longest || lines.some(line => line.length > root.longest)) {
+            browser.rest = "";
+            browser.connected = false;
             return;
           }
-          if (!movement.item)
-            return;
-          movement.item.client = browser;
-          movement.item.hear(message);
+          for (const line of lines)
+            root.hear(browser, line);
         }
       }
       onConnectedChanged: root.count(browser, connected)
@@ -55,8 +61,30 @@ Item {
     }
   }
 
+  readonly property int longest: 2048
+  readonly property int most: 8 // browsers at a time
+
+  function hear(browser, line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch (e) {
+      return;
+    }
+    if (typeof message !== "object" || message === null)
+      return;
+    if (!browser.pid)
+      browser.pid = Number.isInteger(message.browser) ? message.browser : -1;
+    else
+      movement.item?.hear(message, browser);
+  }
+
   function count(browser, connected) {
     const others = browsers.filter(one => one !== browser);
+    if (connected && others.length >= most) {
+      browser.connected = false;
+      return;
+    }
     browsers = connected ? [...others, browser] : others;
     if (!connected && movement.item?.client === browser)
       movement.item.client = null;

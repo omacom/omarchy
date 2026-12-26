@@ -54,23 +54,36 @@ Item {
   property bool over: false            // something came between: the cover goes at once
   function say(op) {
     log("> " + op);
-    if (client) {
-      client.write(JSON.stringify({
+    answer(client, op);
+  }
+  function answer(to, op) {
+    if (to) {
+      to.write(JSON.stringify({
         op: op,
         px: [Math.round(panel.width * root.sc), Math.round(panel.height * root.sc)]
       }) + "\n");
-      client.flush();
+      to.flush();
     }
+  }
+  function sound(m) {
+    const numbers = [m.box?.x, m.box?.y, m.box?.width, m.box?.height, m.inner?.[0], m.inner?.[1], m.dpr];
+    return numbers.every(n => Number.isFinite(n) && Math.abs(n) < 1e5) && m.dpr > 0;
   }
   function log(what) {
     if (debug)
       console.info("DESK", Date.now(), what);
   }
-  function hear(m) {
+  // from: the browser that says it. Only the one whose video it is, is heard until the next goes in.
+  function hear(m, from) {
     if (m.op !== "hello")
       log("< " + m.op);
     if (m.op === "enter" || m.op === "leave") {
       const grow = m.op === "enter";
+      if (from !== client && (m.turn || !grow || (busy && !out.running))) {
+        if (!m.turn)
+          answer(from, "no");
+        return;
+      }
       if (busy && !m.turn && out.running && !over) {
         gone = 1;
         close();
@@ -95,16 +108,17 @@ Item {
       if (m.turn)
         return;
       if (Commons.Style.reduceMotion)
-        return say("no");
-      // A page may ask at any time: only ever film a browser, and only one in front.
-      if (!browserClass.test(ToplevelManager.activeToplevel?.appId ?? ""))
-        return say("no");
-      if (!m.box || !(m.box.width > 20 && m.box.height > 20) || (!grow && !homeView))
-        return say("no");
+        return answer(from, "no");
+      // A page may ask at any time: only ever film a browser, only one in front, and only the one that asks (see film).
+      if (!browserClass.test(ToplevelManager.activeToplevel?.appId ?? "") || !sound(m))
+        return answer(from, "no");
+      if (!(m.box.width > 20 && m.box.height > 20) || (!grow && !homeView))
+        return answer(from, "no");
       // A player in a frame of the page may be scrolled out of the window: nothing to film there.
-      const [wide, high] = m.inner ?? [0, 0];
+      const [wide, high] = m.inner;
       if (grow && !(m.box.x > -2 && m.box.y > -2 && m.box.x + m.box.width < wide + 2 && m.box.y + m.box.height < high + 2))
-        return say("no");
+        return answer(from, "no");
+      client = from;
       ask = m;
       big = grow;
       fromFull = isFull = !grow;
@@ -112,24 +126,17 @@ Item {
       gone = lift = 0;
       corners = 1;
       win = null;
-      filming = ToplevelManager.activeToplevel;
+      filming = null;
       fallback = grow ? 0 : 2;
       panel.screen = Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0];
       sc = Hyprland.focusedMonitor?.scale ?? 1;
       mapped = true;
       busy = true;
-      if (grow) {
-        page.captureSource = null;
-        page.captureSource = panel.screen;
-      }
-      view.start();
-      view2.start();
-      view3.start();
       guard.restart();
       where.put();
       return;
     }
-    if (!busy)
+    if (!busy || from !== client)
       return;
     guard.restart();
     if (over)
@@ -187,10 +194,26 @@ Item {
   Question {
     id: where
     what: "activewindow"
-    onAnswer: is => {
-      root.win = is;
-      root.begin();
+    onAnswer: is => root.film(is)
+  }
+  // The window in front must be that of the browser that asked: only then is anything filmed.
+  function film(is) {
+    if (!busy || shown || warm || filming)
+      return;
+    if (!is || !client || is.pid !== client.pid) {
+      log("not its window");
+      return close();
     }
+    win = is;
+    filming = ToplevelManager.activeToplevel;
+    if (big) {
+      page.captureSource = null;
+      page.captureSource = panel.screen;
+    }
+    view.start();
+    view2.start();
+    view3.start();
+    begin();
   }
   function begin() {
     if (!busy || shown || warm || !ask || !win || !view.hasContent || (big && !page.hasContent))
@@ -584,7 +607,7 @@ Item {
     // A window that changes its size ends the film: ask again until there is one.
     property int blank: 0
     function look() {
-      if (hasContent)
+      if (hasContent || !root.filming)
         blank = 0;
       else if (++blank >= 3) {
         blank = 0;
