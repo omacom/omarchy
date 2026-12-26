@@ -42,8 +42,12 @@ $context
 Last 32 KiB of the captured log (earlier output may be omitted):
 $log"
 # A new window is started through systemd-run, which expands ${VAR} in its
-# arguments and reads $$ as a literal dollar.
+# arguments and reads $$ as a literal dollar. Agents that cannot take a prompt
+# copy it to the clipboard unchanged, so leave those dollars alone.
 if ((${#inline[@]} == 0)); then
-  prompt=${prompt//\$/\$\$}
+  case "$(omarchy-default-agent 2>/dev/null || true)" in
+    dsh|freebuff) ;;
+    *) prompt=${prompt//\$/\$\$} ;;
+  esac
 fi
 exec omarchy-agent "${inline[@]}" --prompt "$prompt"

@@ -47,3 +47,8 @@ grep -qaF 'failed in $${HOME}' "$CAPTURE" || fail 'a log named - is read, with d
 run --inline "$tmp/-"
 grep -qaF 'failed in ${HOME}' "$CAPTURE" || fail 'an inline launch gets the log unchanged'
 pass 'a log named - and dollar references reach the agent as written'
+mkdir -p "$tmp/home/.config/omarchy/defaults"
+printf 'dsh\n' >"$tmp/home/.config/omarchy/defaults/agent"
+HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" run "$tmp/-"
+grep -qaF 'failed in ${HOME}' "$CAPTURE" || fail 'a clipboard agent gets the log dollars unchanged'
+pass 'clipboard agents keep dollar references as written'
