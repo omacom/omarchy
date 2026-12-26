@@ -905,6 +905,7 @@ PanelWindow {
     y: window.popupY(window.menuSlot, menu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 
@@ -1014,6 +1015,7 @@ PanelWindow {
     y: window.submenuY(row, submenu)
     radius: Style.cornerRadius
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
     padding: Style.spacing.sm
 

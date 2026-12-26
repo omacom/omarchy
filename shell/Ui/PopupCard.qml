@@ -165,6 +165,7 @@ PopupWindow {
     id: card
     anchors.fill: parent
     color: Commons.Color.popups.background
+    fillGradient: Commons.Color.popups.backgroundGradient
     borderSpec: root.borderSpec
     padding: root.padding
     radius: Style.cornerRadius

@@ -214,7 +214,7 @@ The running shell reads `shell.toml` into two QML singletons:
 
 ### Surface fills
 
-The `[menu]` `background` and `selected-background` tokens accept either a solid color or a 2–10 stop gradient in the same space-separated syntax as shell borders:
+`background` in `[menu]` and `[popups]`, and `selected-background` in `[menu]`, accept either a solid color or a 2–10 stop gradient in the same space-separated syntax as shell borders:
 
 ```toml
 [menu]
@@ -224,7 +224,7 @@ selected-background = "#7c3aed #2563eb 0deg"
 selected-background-alpha = 0.35
 ```
 
-Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. Anything that can only take a solid color uses the first stop.
+Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
 
 ### Borders
 

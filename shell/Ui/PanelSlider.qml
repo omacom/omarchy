@@ -80,7 +80,7 @@ Item {
     Rectangle {
       required property int index
       width: Math.max(1, Style.space(2))
-      height: root.trackHeight + Style.space(4)
+      height: root.trackHeight
       radius: 1
       color: root.tickColor
       anchors.verticalCenter: track.verticalCenter

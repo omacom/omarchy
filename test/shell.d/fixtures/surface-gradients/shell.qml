@@ -28,7 +28,11 @@ ShellRoot {
     { toml: '[menu]\nbackground = "' + Array(12).fill("#112233").join(" ") + '"', check: function() { return menu.backgroundGradient.colors.length === 10 } },
     { toml: '[menu]\nbackground = "#broken #445566"', check: function() { return Qt.colorEqual(menu.backgroundGradient.colors[0], Commons.Color.background) } },
     { toml: '[menu]\nbackground = "fill.loop"\n[fill]\nloop = "menu.background"', check: function() { return !menu.backgroundGradient && Qt.colorEqual(menu.background, Commons.Color.background) } },
-    { toml: '', check: function() { return !menu.backgroundGradient } }
+    {
+      toml: '[popups]\nbackground = "#112233 #445566 90deg"',
+      check: function() { return Commons.Color.popups.backgroundGradient.angle === 90 && !menu.backgroundGradient }
+    },
+    { toml: '', check: function() { return !menu.backgroundGradient && !Commons.Color.popups.backgroundGradient } }
   ]
 
   function near(a, b) { return Math.abs(a - b) < 0.01 }
