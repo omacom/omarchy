@@ -71,7 +71,7 @@ cmd_visibility() {
     jq -r '
       .dock as $dock
       | ($dock.visibility | if type == "string" then gsub("^\\s+|\\s+$"; "") | ascii_downcase else "" end) as $visibility
-      | if ($visibility | IN("always", "first-app", "hidden", "off")) then $visibility
+      | if ($visibility | IN("always", "first-app", "dodge", "hidden", "off")) then $visibility
         elif $dock.autohide == true then "hidden"
         else "first-app" end
     ' <(shown_config)
