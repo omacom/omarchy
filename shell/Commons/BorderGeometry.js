@@ -191,6 +191,12 @@ function effectiveRadius(radius, power) {
   return Math.max(0, Number(radius) || 0) * roundingPower(power) / 2
 }
 
+// Concentric chamfers lose border width along the diagonal. Match Hyprland's
+// correction below power 2, per axis for asymmetric borders.
+function chamferCorrection(power) {
+  return (Math.sqrt(2) - 1) * Math.max(2 - roundingPower(power), 0)
+}
+
 function cornerPoints(boundary, side) {
   var r = boundary.corner[side]
   var start = boundary.end[side]
@@ -226,10 +232,13 @@ function cornerPoints(boundary, side) {
   return points
 }
 
-function surfacePath(w, h, radius, power) {
-  return roundedRectPath(0, 0, w, h, {
-    tlrx: radius, tlry: radius, trrx: radius, trry: radius,
-    brrx: radius, brry: radius, blrx: radius, blry: radius,
+// The fill of a surface, optionally inset to the inner edge of its border.
+function surfacePath(w, h, radius, power, inset) {
+  inset = Math.min(Math.max(0, Number(inset) || 0), w / 2, h / 2)
+  var r = Math.min(Math.max(0, Number(radius) || 0), w / 2, h / 2)
+  r = Math.max(0, r - inset * (1 - chamferCorrection(power)))
+  return roundedRectPath(inset, inset, w - inset * 2, h - inset * 2, {
+    tlrx: r, tlry: r, trrx: r, trry: r, brrx: r, brry: r, blrx: r, blry: r,
   }, power)
 }
 
@@ -385,9 +394,7 @@ function borderPaths(w, h, radius, widths, power) {
   var ih = h - top - bottom
   if (iw <= 0 || ih <= 0) return [outerPath]
 
-  // Concentric chamfers lose border width along the diagonal. Match
-  // Hyprland's correction below power 2, per axis for asymmetric borders.
-  var correction = (Math.sqrt(2) - 1) * Math.max(2 - roundingPower(power), 0)
+  var correction = chamferCorrection(power)
   function innerRadiiFor(factor) {
     return {
       tlrx: Math.max(0, outerRadii.tl.rx - left * factor),
