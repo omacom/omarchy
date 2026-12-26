@@ -856,6 +856,15 @@ for (const [providerId, name] of [['claude', 'Claude'], ['codex', 'ChatGPT'], ['
 }
 assertEqual(freshGui.desktopFor({ providerId: 'cursor' }), null, 'non-default desktop apps only appear once installed')
 
+const lineName = new Function(fn('lineName') + '\nreturn lineName')()
+const gemini = { providerId: 'agy', providerName: 'Gemini' }
+const work = { id: 'work', label: 'Work' }
+assertEqual(lineName(gemini, true), 'Antigravity CLI', 'the Gemini terminal button names the CLI it starts')
+assertEqual(lineName({ ...gemini, account: work }, true), 'Antigravity CLI Work', 'the terminal tooltip keeps the Gemini account it will open')
+assertEqual(lineName({ ...gemini, account: work }), 'Gemini Work', 'other actions keep the subscription name')
+assertEqual(lineName({ providerId: 'claude', providerName: 'Claude', account: work }, true), 'Claude Work', 'Claude keeps its account label')
+assertEqual(lineName({ providerId: 'opencode', providerName: 'OpenCode' }, true), 'OpenCode', 'OpenCode keeps its own name')
+
 const cnGui = evalLaunch({ isChinaRegion: true })
 assertEqual(cnGui.desktopFor({ providerId: 'claude' }), null, 'cn installs do not offer uninstalled global desktop apps')
 assertEqual(cnGui.prefersGui({ providerId: 'claude' }), false, 'cn installs stay on CLI when no desktop app is installed')
