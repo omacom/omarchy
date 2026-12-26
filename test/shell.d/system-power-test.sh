@@ -333,14 +333,6 @@ case $1 in
   *) command -v "$1" >/dev/null 2>&1 ;;
 esac
 SH
-cat >"$rt_bin/efibootmgr" <<'SH'
-#!/bin/bash
-exit 0
-SH
-cat >"$rt_bin/asahi-bless" <<'SH'
-#!/bin/bash
-exit 0
-SH
 cat >"$rt_bin/omarchy-shell" <<'SH'
 #!/bin/bash
 printf 'omarchy-shell %s\n' "$*" >>"$RT_LOG"
@@ -377,18 +369,24 @@ if run_reboot_to has-targets; then
 fi
 [[ -z $(run_reboot_to list) ]] || fail "single-OS UEFI lists no alternate targets"
 
-# Dual-boot UEFI: preserves BootOrder, drops BootCurrent, inactive, and generic entries.
+# Dual-boot UEFI: preserves BootOrder, drops BootCurrent, inactive, generic, and unlisted BootXXXX entries (e.g. Apple MultiUpdater).
 write_efivars \
   "cur:0005" \
-  "order:0005,0002,0001" \
+  "order:0005,0002,0001,0080" \
   "entry:0005:1:Omarchy Boot" \
   "entry:0001:1:Windows Boot Manager" \
   "entry:0002:1:Fedora" \
   "entry:0003:0:Inactive Entry" \
-  "entry:0004:1:EFI PXE 0 for IPv4"
+  "entry:0004:1:EFI PXE 0 for IPv4" \
+  "entry:0080:1:macOS" \
+  "entry:0081:1:Mac OS X"
 run_reboot_to has-targets || fail "dual-boot UEFI detects alternate targets"
-expected_uefi=$(printf 'Fedora\t0002\t\tBoot0002\nWindows Boot Manager\t0001\t\tBoot0001')
-[[ $(run_reboot_to list) == "$expected_uefi" ]] || fail "UEFI targets follow BootOrder and filter current/inactive/generic entries" "$(run_reboot_to list)"
+expected_uefi=$(printf 'Fedora\t0002\t\tBoot0002\nWindows Boot Manager\t0001\t\tBoot0001\nmacOS\t0080\t\tBoot0080')
+[[ $(run_reboot_to list) == "$expected_uefi" ]] || fail "UEFI targets follow BootOrder and exclude unlisted/current/inactive/generic entries" "$(run_reboot_to list)"
+
+: >"$rt_log"
+run_reboot_to macos || fail "macos target falls through to UEFI matching on non-Apple-Silicon"
+grep -q 'omarchy-sudo-prompt efibootmgr --quiet --bootnext 0080$' "$rt_log" || fail "macos on UEFI selects matching UEFI BootNum" "$(<"$rt_log")"
 
 : >"$rt_log"
 run_reboot_to windows || fail "UEFI target matches label case-insensitively"
