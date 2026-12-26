@@ -58,7 +58,7 @@ OFFER = re.compile(r'(?:offer\s*)?(\d+)(?:\s*[x\u00d7=]\s*"?(\d+)"?)?$', re.I)
 # A goal that ends before the address is confirmed.
 STOPS = re.compile(r"\bstop\b|\b(?:don.?t|do not|without)\b.{0,30}\b(?:confirm|verif|open|mail)", re.I)
 MAILED = re.compile(r"\b(?:check|open|go to) your (?:e-?mail|inbox)|\b(?:sent|e-?mailed)\b[^.]{0,80}\b(?:code|link|e-?mail|to \S+@)|(?:confirm|verify)\b[^.]{0,30}\be-?mail|\bcode\b[^.]{0,40}\be-?mail", re.I)
-OWN_NAME = re.compile(r"^(?:your |the )?(?:first|last|full|given|family|sur)?[ -]?name\b(?! of)", re.I)
+OWN_NAME = re.compile(r"^(?:your |the )?(?:first|last|full|given|family|sur)?[ -]?name\b(?! of)|^what(?: should we call you|(?:.s| is) your name)", re.I)
 GONE = re.compile(r"not (?:shown )?on the page|no longer on the page")
 MENTION = re.compile(r"(?:^|\s)@\w")
 MOST_ON = 40  # how often to go on in a page that has more at its end
@@ -143,7 +143,7 @@ class WebPilot(Pilot):
     self.entries, self.said, self.url = {}, [], ""
     self.unwelcome = None  # the site that said so
     self.fetched = False  # whether the site's mail was looked for
-    self.mailed = False  # whether a mail's link was opened, whose token then stands in the address
+    self.mailed = ""  # the address a mail's link led to, which may hold its token
     self.unsure = False  # whether an order may have been placed that nobody confirmed
     self.dialog = None  # one of the browser's own that waits for an answer
     self.answer = None  # what to write in it
@@ -257,7 +257,7 @@ class WebPilot(Pilot):
     menu = menu if len(menu) >= MENU else set()
     folded = _folded(page["controls"], self.url)
     told = [n for n in self.entries if n not in menu and folded.get(n, "") is not None]
-    lines = [f'{title or "page"} {_q(page["title"])} {(mail.hushed(page["url"]) if self.mailed else page["url"])[:120]}',
+    lines = [f'{title or "page"} {_q(page["title"])} {(mail.hushed(page["url"]) if page["url"] == self.mailed else page["url"])[:120]}',
              *(folded.get(n) or line for n, line in zip(told, self._lines(set(told))))]
     if menu:
       lines.append(f'and {len(menu)} links of the page before, which are still here: write find "text" for one')
@@ -274,7 +274,7 @@ class WebPilot(Pilot):
     self.unwelcome = (urlsplit(self.url).hostname or "This page") if UNWELCOME.search(text if len(text) < 1500 else text[:600]) else None
     if words := self._news(text):
       lines += ["it says:", *words]
-    if mail.account() and MAILED.search(text):
+    if mail.account() and MAILED.search(text) and not STOPS.search(self.goal):
       lines.append("The code or link it sent by email is found and used with the step mail")
     return "\n".join(lines)
 
@@ -491,8 +491,10 @@ class WebPilot(Pilot):
         return self._look("back in the first tab, on page", self._act("tab", [self.behind.pop()])["result"]), False
     if verb == "mail":
       self.say("  waiting for the site's mail")
-      self.mailed = self.fetched = True
+      self.fetched = True
       came = self._act("confirm-email", [])["result"]
+      if came["confirmed"] == "link":
+        self.mailed = self._act("controls", [])["result"]["url"]
       return self._look("the code from the mail is filled in, now on page" if came["confirmed"] == "code" else "the link in the mail opened, now on page",
                         None if came["confirmed"] == "code" else came), False
     if verb == "open" and step["text"].strip().casefold().startswith("file:") and step["text"].strip() not in self.goal:

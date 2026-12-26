@@ -754,7 +754,7 @@ class Pilot:
           remarked = True  # some say what they are about to do first
           continue
         thought = round(1000 * (time.monotonic() - asked))
-        if step["verb"] in ("done", "ask") and not ran and (instead := self._instead(step)) is not step:
+        if step["verb"] in ("done", "ask") and (instead := self._instead(step)) is not step:
           step, line = instead, instead["verb"]
         if step["verb"] == "done":
           if ran and (doubt or self.unread):

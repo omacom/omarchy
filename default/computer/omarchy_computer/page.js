@@ -887,16 +887,11 @@
     putSecret: (n, text) => {
       const el = element(n)
       if (!el) return false
-      window.__omarchy.keepSecret(n)
-      el.focus()
-      el.select()
-      return active() === el && el.ownerDocument.execCommand("insertText", false, text)
-    },
-    keepSecret: n => {
-      const el = element(n)
-      if (!el) return
       el.__omarchySecret = true
       el.style.setProperty("-webkit-text-security", "disc", "important")
+      el.focus()
+      el.select?.()
+      return active() === el && el.ownerDocument.execCommand("insertText", false, text)
     },
     // Whether keys write where the focus is.
     typing: () => { const el = active(); return !!el && typed(el) },
@@ -1189,28 +1184,30 @@
       const fills = (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/), about = el.form || el.closest(DIALOG) || document.body
       if (fills.includes("new-password")) return true
       if (fills.some(f => /^(one-time-code|cc-.*)$/.test(f)) || /\b(current|old|existing)\b/i.test(name(el)) || /\bforg[eo]t/i.test(about.innerText)) return false
-      const says = b => b.innerText || b.value || "", joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
+      const joins = text => /\b(sign[- ]?up|register|create (an? |my |your )?(\w+ )?account)\b/i.test(text)
       // What the form's own button says, and not a way over from signing up to signing in, or back, beside it.
-      const all = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], sending = all.filter(b => b.type === "submit"), buttons = sending.length ? sending : all
-      const joining = buttons.some(b => joins(says(b))), enters = buttons.some(b => /\b(log|sign)[- ]?in\b/i.test(says(b)))
+      const buttons = [...(el.form?.querySelectorAll("button, input[type=submit]") || [])], submit = buttons.find(b => b.type === "submit") || buttons[0]
+      const says = submit ? name(submit) : "", enters = /\b(log|sign)[- ]?in\b/i.test(says)
       const docs = [document, el.ownerDocument], heads = [...docs.map(d => d.title), ...docs.flatMap(d => [...d.querySelectorAll("h1, h2, h3, legend")]).filter(box).map(e => e.innerText)], several = about.querySelectorAll("input[type=password]").length > 1
       // Some mark the only field of their sign-up so by mistake: where both the page and the form's own button say what it is.
-      if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joining && !enters
+      if (fills.includes("current-password")) return !!el.form && !several && joins(heads.join(". ")) && joins(says) && !enters
       // A sign-in may ask for no more than a password too, so the page has to say that it makes an account or a password.
-      return (!enters || joining) && (several ||
+      return !enters && (several ||
         /sign[- ]?up|regist|creat|join|get started|new password|(choose|pick|set)\b.{0,12}\bpassword|at least \d|\d\+? characters|opret|erstell|inscri|cr[e\u00e9]e[rz]|crear|criar/i
-          .test([...heads, ...docs.map(d => d.location.pathname), ...buttons.map(says), name(el), el.placeholder, el.parentElement.innerText].join("\n")))
+          .test([...heads, ...docs.map(d => d.location.pathname), says, name(el), el.placeholder, el.parentElement.innerText].join("\n")))
     },
     longest: n => element(n)?.maxLength ?? -1,
     // Where a code sent to the person goes: one field, or one for each of its letters.
     codeFields: () => {
       const shown = [...every(document)].filter(el => el.matches("input:not([type=hidden], [type=checkbox], [type=radio], [type=submit], [type=button], [type=password]), [role=textbox]") && box(el)), open = shown.filter(el => !el.matches(":disabled, [readonly]"))
+      const marked = open.filter(el => /one-time-code/.test(el.getAttribute("autocomplete") || ""))
+      if (marked.length === 1 && marked[0].maxLength !== 1 && marked[0].offsetWidth >= 90) return marked.map(number)
       // Some keep each box shut until the one before it is filled.
       const single = shown.filter(el => el.maxLength === 1), narrow = shown.filter(el => el.offsetWidth < 90 && !(el.value ?? el.textContent).trim())  // not all say that they take but one
       const each = single.length > 3 ? single : narrow
       if (each.length > 3 && each.length < 9 && open.includes(each[0])) return each.map(number)
       const says = el => [name(el), el.name, el.id, el.placeholder].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ")
-      const marked = open.filter(el => /one-time-code/.test(el.getAttribute("autocomplete") || "")), named = open.filter(el => /\b(code|otp|pin)\b/i.test(says(el)) && !/zip|post|promo|coupon|discount|country|voucher|gift|referral|invit/i.test(says(el)))
+      const named = open.filter(el => /\b(code|otp|pin)\b/i.test(says(el)) && !/zip|post|promo|coupon|discount|country|voucher|gift|referral|invit/i.test(says(el)))
       return (marked.length ? marked : named).slice(0, 1).map(number)
     },
 

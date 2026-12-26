@@ -1173,13 +1173,13 @@ def _confirm_email(tab: Tab, timeout: float) -> dict:
     mark = len(tab.conn.events)
     for n, part in zip(fields, code if len(fields) > 1 else [code]):
       # Some open a box only once the one before it is filled, and go on to it by themselves.
-      until = time.monotonic() + 1
-      while not (there := tab.js(f"window.__omarchy.opens({n})") and (tab.js(f"window.__omarchy.focused({n})") or tab.js(f"window.__omarchy.focus({n})", acts=True))) and time.monotonic() < until:
-        tab.conn.pump(0.05)
-      if mail.site(urlsplit(tab.page()["url"]).hostname) != mail.site(host) or not there:
-        raise ComputerError("The page changed while the code was filled in")
-      tab.js(f"window.__omarchy.keepSecret({n})", acts=True)
-      tab.input("Input.insertText", {"text": part})
+      until, filled = time.monotonic() + 1, False
+      while not filled:
+        if mail.site(urlsplit(tab.page()["url"]).hostname) != mail.site(host) or time.monotonic() > until:
+          raise ComputerError("The page changed while the code was filled in")
+        filled = tab.js(f"window.__omarchy.opens({n}) && window.__omarchy.putSecret({n}, {json.dumps(part)})", acts=True)
+        if not filled:
+          tab.conn.pump(0.05)
     # Many go on by themselves once it is whole.
     until = time.monotonic() + 1.2
     while time.monotonic() < until and not tab.moved(mark, "Page.frameRequestedNavigation", "Page.frameStartedLoading"):
@@ -1613,9 +1613,10 @@ def _run(verb: str, a):
         came = _run("open", a)[0]
       except ComputerError as error:
         raise ComputerError(str(error).replace(found["link"], "the link in the mail")) from None
-      mail.used(found["host"])  # only now, so that one that did not open can be tried again
+      _no_dialog(came.get("dialog"))  # it was not left yet
       if (there := urllib.parse.urlsplit(came.get("url", "")).hostname) and mail.site(there) != mail.site(found["host"]):
         raise ComputerError(f"The link in the mail led on to {there}, so the address may not be confirmed: look at the page")
+      mail.used(found["host"])  # only now, so that one that did not open can be tried again
       return {**came, **({"url": mail.hushed(came["url"])} if "url" in came else {}), "confirmed": "link"}, a.json
     return {"confirmed": "code", "from": found["from"]}, a.json
   if verb in ("press", "type", "key", "drag"):

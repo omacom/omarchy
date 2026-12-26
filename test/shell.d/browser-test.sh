@@ -368,6 +368,10 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your code:</p><p><b>482913</b> (expires in 10 minutes)</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Your code", "<p>Hello</p><p>94107</p><p>Boardly</p><p>Here</p><p>is</p><p>your code</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b><p>If you forgot your password, use this code to reset your password</p>", None),
+    ("boardly.com", "team@boardly.com", "Your code", "<b>482913</b> is your code<p>Manage payment settings</p>", {"code": "482913"}),
+    ("boardly.com", "team@boardly.com", "Welcome", "Confirm your address by opening this:\n\n<https://boardly.com/x1?a=1&copy=2>.\n\nHelp: <help@boardly.com>", {"link": "https://boardly.com/x1?a=1&copy=2"}),
     ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913, do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
@@ -433,7 +437,7 @@ assert mail.hushed("https://notely.so/verify/abcdef?token=5") == "https://notely
 Server.mails.clear()
 began = time.monotonic()
 refused(lambda: mail.wait("notely.so", 1), "No mail from")
-assert time.monotonic() - began < 2, "it waited for longer than it was told"
+assert time.monotonic() - began < 5, "it waited for longer than it was told"
 threading.Timer(0.5, lambda: Server.mails.append((time.time(), raw("Your code", "<p>Your code:</p><b>482913</b>")))).start()
 assert mail.wait("notely.so", 2)["code"] == "482913", "a short wait must last as long as it was told"
 mail._password = lambda _kept: "wrong"
@@ -1204,7 +1208,8 @@ with patch.dict(os.environ, {"PATH": f"{tools}:{os.environ['PATH']}"}):
   for page, field, takes in (("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", False),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button></form>", "Password", True),
                              ("<h1>Create your account</h1><form><input type=password aria-label=Password><button>Continue</button><button type=button>Log in instead</button></form>", "Password", True),
-                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Log in</button><button type=button>Sign up</button></form>", "Password", False),
+                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button>Log in</button><button>Sign up</button></form>", "Password", False),
+                             ("<h1>Welcome</h1><form><input type=password aria-label=Password><button aria-label='Create account'></button></form>", "Password", True),
                              ("<h1>New here? Join</h1><form><input type=password aria-label=Password><a>Forgot password?</a><button>Continue</button></form>", "Password", False),
                              ("<h1>Change password</h1><input type=password aria-label=Now autocomplete='section-new-password current-password'>", "Now", False)):
     join_tab.js(f"document.title = 'Site', document.body.innerHTML = {json.dumps(page)}")

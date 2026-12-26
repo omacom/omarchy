@@ -40,7 +40,8 @@ TOLD = re.compile(WORD + r"(?:\s+(?:is|to\s+\w+(?:\s+\w+){0,5}))? *[:\-]?(?: *|\
 CONFIRMS = re.compile(r"\b(?:confirm|verif(?:y|ication)|activat|validat|complete (?:your )?(?:sign|registration)|finish (?:signing|setting)|bekr\u00e6ft|best\u00e4tig|confirme|bevestig)", re.I)
 BEGINS = re.compile(r"\b(?:get started|sign[- ]?up|continue)\b", re.I)  # said of a link to the site itself, where the mail is about confirming
 # What must not be answered in the person's name, whoever asked for it.
-OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious|payment|transfer|purchase", re.I)
+OTHER = re.compile(r"\b(?:reset|forgot|change)\w*\b.{0,30}\bpassword|password reset|new (?:sign|log)[- ]?in|(?:sign|log)[- ]?in (?:code|link)|(?:code|link) (?:to|for) (?:sign|log)(?:ging|ing)?[- ]?in|two[- ]?factor|\b2fa\b|suspicious", re.I)
+MONEY = re.compile(r"\b(?:payment|transfer|purchase)", re.I)
 
 
 def _state(name: str) -> Path:
@@ -109,8 +110,8 @@ class Hey:
     # Its --from takes only a whole address, which is not known beforehand: who sent what it finds is looked at after.
     found = {t["topic_id"]: t["subject"] for t in json.loads(self._run("search", name, "--date", "last_7_days", "--json"))["data"] or []
              if _when(t["updated_at"]) >= since}
-    found |= {t["topic_id"]: t["subject"] for t in json.loads(self._run("screener", "list", "--json"))["data"] or []
-              if name in f'{t["name"]} {t["email_address"]}'.casefold()}
+    found |= {t["topic_id"]: t.get("subject", "") for t in json.loads(self._run("screener", "list", "--json"))["data"] or []
+              if "topic_id" in t and name in f'{t.get("name")} {t.get("email_address")}'.casefold()}
     for topic, subject in sorted(found.items(), reverse=True)[:10]:
       last = [m for m in json.loads(self._run("thread", "read", str(topic), "--json"))["data"] or [] if m["kind"] == "message"][-1:]
       if last and (at := _when(last[0]["created_at"])) >= since:
@@ -163,7 +164,10 @@ class Imap:
         if re.search(r"\bdmarc=fail", str(message["Authentication-Results"] or ""), re.I):  # the first is the person's own server's
           continue
         body = message.get_body(("html", "plain"))
-        text = body.get_content() if body else ""
+        try:
+          text = body.get_content() if body else ""
+        except LookupError:  # written in letters nobody here knows
+          continue
         yield time.mktime(came), email.utils.parseaddr(str(message["From"]))[1], str(message["Subject"] or ""), lambda text=text: text
 
 
@@ -191,10 +195,16 @@ class _Parts(html.parser.HTMLParser):
   def __init__(self, text: str):
     super().__init__()
     self.lines, self.links, self.hidden, self.linked = [""], [], 0, False
-    if not re.search(r"<\w", text):
-      text = re.sub(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|(https?://[^\s<>]+)", lambda m: f'<a href="{m[2] or m[3]}">{m[1] or m[3]}</a>', text)
-      text = "<br>".join(re.sub(r"\*\*|^#+ ", "", text, flags=re.M).split("\n"))
-    self.feed(text)
+    if re.search(r"</?(?:html|body|div|p|br|a|b|strong|table|td|span|h\d)\b[^>]*>", text, re.I):
+      self.feed(text)
+      return
+    text = re.sub(r"\*\*|^#+ ", "", text, flags=re.M)
+    self.lines, after = text.split("\n"), 0
+    for link in re.finditer(r"\[([^\]]+)\]\((https?://[^\s<>)]+)\)|https?://[^\s<>]+", text):
+      href = link[2] or link[0].rstrip(".,;:!?)'\"")
+      # A bare address is said what it is for by the words before it.
+      self.links.append([href, link[1] or text[after:link.start()].rstrip(" \n<(").split("\n\n")[-1] + " " + href])
+      after = link.end()
 
   def handle_starttag(self, tag, attrs):
     if tag in ("style", "script", "title"):
@@ -225,17 +235,21 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
   own, theirs = site(host), site(sender.rpartition("@")[2])
   name = own.split(".")[0]
   # Some write from their name under another ending, whose links are followed only to the site itself.
-  if theirs != own and theirs.split(".")[0] != name or OTHER.search(subject):
+  if theirs != own and theirs.split(".")[0] != name or OTHER.search(subject) or MONEY.search(subject):
     return None
   parts = _Parts(text)
   lines = [" ".join(line.split()) for line in parts.lines if line.strip()]
-  # Said of what else it may be, as in If you did not ask, reset your password. A warning behind it changes nothing.
-  if any((what := OTHER.search(said)) and not re.search(r"\b(?:if|not|didn.t|never)\b", said[:what.end()], re.I) for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
-    return None
+  for said in (said for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
+    what = OTHER.search(said) or (re.search(WORD, said) or CONFIRMS.search(said)) and MONEY.search(said)
+    # Not where it is said of what else to do, as in If you did not ask, reset your password. A warning behind it changes nothing.
+    if what and not re.search(r"\b(?:not|didn.t|wasn.t|never)\b", said[:what.end()], re.I):
+      return None
   whole = f"{subject}\n" + "\n".join(lines)
   if theirs == own and re.search(WORD, whole):
     said = TOLD.search(whole)
-    code = said[1] if said else next((line for line in lines if CODE.match(line)), None)
+    # Alone on a line, near where a code is spoken of, or else no postal code or year.
+    alone = [(re.search(WORD, "\n".join(lines[max(0, i - 3):i + 2])) is None, re.fullmatch(r"\d{5}|(?:19|20)\d\d", line) is not None, line) for i, line in enumerate(lines) if CODE.match(line)]
+    code = said[1] if said else next((line for far, place, line in sorted(alone, key=lambda a: a[0]) if not (far and place)), None)
     if not code and (titled := re.search(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)):
       code = titled[0]
     if code:
@@ -260,10 +274,10 @@ def _leads(link: str, own: str) -> str | None:
   """Where a link leads on the site itself, by way of a service that counts it. The site's own address is not opened."""
   for _ in range(6):
     to = urlsplit(link)
+    if to.scheme != "https" and own not in LOCAL:
+      return None
     if site(to.hostname) == own:
       return link
-    if to.scheme != "https":
-      return None
     try:
       urllib.request.build_opener(_Stay).open(link, timeout=10).close()
       return None
@@ -283,14 +297,18 @@ def wait(host: str, timeout: float = 120) -> dict:
     raise ComputerError(f"Nothing is expected from {site(host)}: the agent's browser has not filled in {account().get('address', 'the address')} there just now")
   box, until, other = _box(), time.monotonic() + timeout, False
   while True:
+    lost = None
     for _, sender, subject, text in sorted(box.recent(site(host).split(".")[0], asked - 2), key=lambda m: m[0], reverse=True):
       found = confirmation(host, sender, subject, text())
       if found and "link" in found and not (found := {"link": _leads(found["link"], site(host))})["link"]:
-        raise ComputerError(f"The link in the mail from {sender} does not lead to {site(host)}, so it was not opened: ask the person to look")
+        lost = sender
+        continue
       if found:
         return {**found, "from": sender, "subject": subject}
       if site(sender.rpartition("@")[2]) == site(host):
         other = True
+    if lost:
+      raise ComputerError(f"The link in the mail from {lost} does not lead to {site(host)}, so it was not opened: ask the person to look")
     if (left := until - time.monotonic()) <= 0:
       raise ComputerError(f"No mail from {site(host)} with a code or a link to confirm came within {round(timeout)} s"
                           + (". It did send something else, which the person can look at" if other else ". It may be in the spam folder"))
@@ -302,15 +320,22 @@ def used(host: str) -> None:
   _keep("agent-email-waits", {h: at for h, at in _kept("agent-email-waits").items() if h != site(host)})
 
 
+def _forget() -> None:
+  """Leave no password of a mail that is not looked in any more."""
+  subprocess.run(["secret-tool", "clear", "application", "omarchy-agent-email"], capture_output=True)
+
+
 def use(kind: str, address: str, name: str, host: str, port: int) -> None:
   """Let the agent look in the person's mail, once it was seen to work."""
   if kind == "hey":
     if not shutil.which("hey"):
       raise ComputerError("HEY needs its command: install it with omarchy pkg add hey-cli")
-    if subprocess.run(["hey", "auth", "status", "--quiet"], capture_output=True).returncode and subprocess.run(["hey", "auth", "login"]).returncode:
+    status = subprocess.run(["hey", "auth", "status", "--json"], capture_output=True, text=True)
+    if (status.returncode or not json.loads(status.stdout)["data"]["authenticated"]) and subprocess.run(["hey", "auth", "login"]).returncode:
       raise ComputerError("HEY was not connected")
     kept = {"kind": kind, "address": address, "name": name}
     next(iter(Hey().recent("omarchy", time.time())), None)
+    _forget()
   else:
     known = SERVERS.get(kind)
     host, port = (known[0], port or known[1]) if known else (host, port or 993)
@@ -324,6 +349,7 @@ def use(kind: str, address: str, name: str, host: str, port: int) -> None:
       password = password.replace(" ", "")
     with Imap(kept, password)._open():
       pass
+    _forget()
     if subprocess.run(["secret-tool", "store", f"--label=Mail of {address}, for your agent", "application", "omarchy-agent-email", "user", address, "host", host], input=password, text=True).returncode:
       raise ComputerError("The password could not be saved in the keyring")
   _keep("agent-email", kept)
@@ -351,6 +377,7 @@ def main() -> int:
       said = f'{"code" if "code" in r else "link"}: {r.get("code") or r["link"]}'
     else:
       if a.verb == "use" and a.kind == "none":
+        _forget()
         _state("agent-email").unlink(missing_ok=True)
         _state("agent-email-waits").unlink(missing_ok=True)
       elif a.verb == "use":
