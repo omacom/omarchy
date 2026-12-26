@@ -26,7 +26,7 @@ fi
 
 declare -A THEME_COLORS
 
-MIX_TOKEN_PATTERN='\{\{[[:space:]]*mix(_strip|_rgb)?[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[A-Za-z0-9_]+[[:space:]]+[0-9]+([.][0-9]+)?%?[[:space:]]*\}\}'
+MIX_TOKEN_PATTERN='\{\{[[:space:]]*mix(_strip|_rgb)?[[:space:]]+[A-Za-z0-9_-]+[[:space:]]+[A-Za-z0-9_-]+[[:space:]]+[0-9]+([.][0-9]+)?%?[[:space:]]*\}\}'
 GRADIENT_TOKEN_PATTERN='\{\{[[:space:]]*(hypr_gradient|gradient_start|shell_gradient)[[:space:]]+[^}]+[[:space:]]*\}\}'
 
 # Convert hex color to decimal RGB (e.g., "#1e1e2e" -> "30,30,46")
@@ -73,6 +73,11 @@ parse_gradient() {
   GRADIENT_COLORS=()
   GRADIENT_ANGLE=""
 
+  # Spaces between RGB channels belong to one stop, not the stop list.
+  while [[ $spec =~ \([^()]*[[:space:]][^()]*\) ]]; do
+    part=${BASH_REMATCH[0]}
+    spec=${spec//"$part"/${part//[[:space:]]/}}
+  done
   read -ra parts <<<"$spec"
   for part in "${parts[@]}"; do
     [[ -n $part ]] || continue
@@ -97,9 +102,9 @@ color_to_shell_hex() {
   elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\)$ ]]; then
     REPLY="#${BASH_REMATCH[1]}"
   elif [[ $color =~ ^[Rr][Gg][Bb][Aa]?\(([0-9]+),([0-9]+),([0-9]+)(,[0-9.]+)?\)$ ]]; then
-    r=${BASH_REMATCH[1]}
-    g=${BASH_REMATCH[2]}
-    b=${BASH_REMATCH[3]}
+    r=$(( 10#${BASH_REMATCH[1]} ))
+    g=$(( 10#${BASH_REMATCH[2]} ))
+    b=$(( 10#${BASH_REMATCH[3]} ))
     (( r > 255 )) && r=255
     (( g > 255 )) && g=255
     (( b > 255 )) && b=255

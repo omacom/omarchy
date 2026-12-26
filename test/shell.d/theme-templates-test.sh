@@ -18,10 +18,16 @@ foreground = "#e0e0e0"
 background = "#000000"
 red = "#ff0000"
 blue = "#0000ff"
+brand-red = "#ff0000"
+spaced = "rgba(10, 20, 30, 0.5) blue 45deg"
+padded = "rgb(010,008,009)"
 hyprland_active_border = "0xffa8b0c0 rgb(10,20,300,0.5) accent -12.5deg"
 EOF
 
 cat >"$themed/probe.txt.tpl" <<'EOF'
+mix-key={{ mix brand-red blue 50% }}
+stops={{ hypr_gradient spaced }} {{ gradient_start spaced }}
+decimal={{ gradient_start padded }}
 plain={{ accent }} {{ accent_strip }} {{ accent_rgb }}
 round={{ mix background accent 30% }} {{ mix background accent 0.3 }} {{ mix background accent 12.5% }} {{ mix background accent 150 }}
 variants={{ mix_strip background accent 30% }} {{ mix_rgb red blue 50% }}
@@ -46,6 +52,9 @@ HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROO
 # Expected values were produced by the sed-based renderer this replaced, so
 # every theme keeps rendering byte for byte the same.
 expected=$(cat <<'EOF'
+mix-key=#800080
+stops={ colors = { "rgba(10,20,30,0.5)", "#0000ff" }, angle = 45 } #0a141e
+decimal=#0a0809
 plain=#ff0000 ff0000 255,0,0
 round=#4d0000 #4d0000 #200000 #ff0000
 variants=4d0000 128,0,128
