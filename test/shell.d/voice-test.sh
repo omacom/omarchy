@@ -3142,7 +3142,7 @@ grep -Fq "Needs 2 GiB more memory" "$FIRST_LOG" || fail "a model waiting for mem
 XDG_RUNTIME_DIR="$TMP_ROOT/first-xdg" FIRST_DOCTOR=broken PATH="$first_bin:$PATH" "$first_bin/omarchy-voice" language --install en ||
   fail "setup failed when readiness could not be checked"
 ! grep -Fq -- "$first_ready" "$FIRST_LOG" || fail "Voice was called ready when it could not start" "$(cat "$FIRST_LOG")"
-# A model that could not be downloaded is told of, unless an agent is there to answer
+# Tell of a failed download unless another model or agent can answer
 PYTHONPATH="$ROOT/default/voice" python3 - <<'PY' || fail "a failed download of the model that answers was not told"
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -3150,8 +3150,13 @@ from omarchy_voice import engine
 
 failed = SimpleNamespace(returncode=1, stderr="Downloading\nNo space left on device\n")
 interrupted = {"big-brain": {"unit": "installing", "install": {"phase": "failed"}}}
-for models, agent, said in (({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device")):
-  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain"]}), \
+active = {"other": {"unit": "active", "endpoint": "http://127.0.0.1:11437/v1"}}
+for models, agent, said in (
+  ({}, "", "No space left on device"), ({}, "claude", ""), (interrupted, "", "No space left on device"),
+  (active, "", ""), ({"small": {"unit": "inactive"}}, "", ""), ({"small": {"unit": "activating"}}, "", ""),
+  ({"small": {"unit": "removing"}}, "", "No space left on device"),
+):
+  with patch.object(engine, "voice_model_status", return_value={"models": models, "voice_brains": ["big-brain", "small"]}), \
        patch.object(engine, "replace_setup_notification"), patch.object(engine.subprocess, "run", return_value=failed), \
        patch.object(engine, "_resolve_default_agent_id", return_value=agent):
     assert engine._set_up_brain("en") == said, (models, agent)
