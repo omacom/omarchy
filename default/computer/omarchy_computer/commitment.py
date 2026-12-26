@@ -212,13 +212,7 @@ def _asked(question: str) -> str | None:
       if loss := _loss(YES_FIRST.sub("", ASKED.sub("", words))):
         return loss
   whole = _words(question)
-  for pattern, loss in QUESTIONS:
-    if pattern.search(whole):
-      return loss
-  for pattern, loss in JOINED:
-    if pattern.search(whole):
-      return loss
-  for pattern, loss in ANYWHERE:
+  for pattern, loss in (*QUESTIONS, *JOINED, *ANYWHERE):
     if pattern.search(whole):
       return loss
   return None
@@ -255,14 +249,13 @@ class Confirmation:
     try:
       if wallet:
         wallet.ask(purchase["purchase"])
-        confirmed = False
-        try:
-          confirmed = _confirm(label, loss, self.host_bus, **purchase, wallet=wallet)
-        finally:
-          if not confirmed:
-            wallet.cancel()
-      else:
+        purchase["wallet"] = wallet
+      confirmed = False
+      try:
         confirmed = _confirm(label, loss, self.host_bus, **purchase)
+      finally:
+        if wallet and not confirmed:
+          wallet.cancel()
     except (ImportError, OSError, RuntimeError) as error:
       raise ComputerError(f"Could not show the confirmation on the person's desktop: {error}") from error
     if not confirmed:

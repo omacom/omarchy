@@ -35,7 +35,7 @@ Scope {
       } catch (e) {
         return "invalid"
       }
-      if (typeof next?.note !== "string" || next.note === "" || next.note.length > 200 || typeof next.follow !== "object")
+      if (typeof next?.note !== "string" || next.note === "" || typeof next.follow !== "object")
         return "invalid"
       root.clear()
       root.note = next.note

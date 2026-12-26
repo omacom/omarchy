@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
+from concurrent.futures import Future
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,35 +47,21 @@ def _shop(*args, given: dict | None = None, timeout: int = 40) -> dict:
   return told["data"]
 
 
-class _Early:
-  """The person's account, asked for while the search is still on, since buying needs it next."""
-
-  def __init__(self):
-    self.told = self.failed = None
-    self.thread = threading.Thread(target=self._ask, daemon=True)
-    self.thread.start()
-
-  def _ask(self) -> None:
-    try:
-      self.told = _shop("account")
-    except ComputerError as error:
-      self.failed = error
-
-  def answer(self) -> dict:
-    self.thread.join()
-    if self.failed:
-      raise self.failed
-    return self.told
+_early: Future | None = None  # the person's account, asked for while the search is still on, since buying needs it next
 
 
-_early: _Early | None = None
+def _ask(early: Future) -> None:
+  try:
+    early.set_result(_shop("account"))
+  except ComputerError as error:
+    early.set_exception(error)
 
 
 def _account() -> dict:
   """Once for each order, so that one changed since is seen."""
   global _early
   early, _early = _early, None
-  return early.answer() if early else _shop("account")
+  return early.result() if early else _shop("account")
 
 
 def _line(text, most: int = 120) -> str:
@@ -110,7 +97,9 @@ def _address(url) -> str | None:
 
 def search(query: str, buying: bool = False) -> dict:
   global _early
-  _early = _Early() if buying else None
+  _early = Future() if buying else None
+  if buying:
+    threading.Thread(target=_ask, args=(_early,), daemon=True).start()
   country = _country()
   found = _shop("search", "--arguments", "-", given={"catalog": {
     "query": query, "context": {"address_country": country}, "filters": {"ships_to": {"country": country}}, "pagination": {"limit": MOST}}})

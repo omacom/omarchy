@@ -1,5 +1,6 @@
 """Wait for what an action does: a condition on one accessible, or a whole app going quiet."""
 
+import contextlib
 import time
 
 # What shows an action did something, beyond the control it pressed looking pressed or taking focus.
@@ -77,13 +78,9 @@ class Settling:
     self.focus = False
     self.silent = set()
     self.listener = atspi.EventListener.new(self._event)
-    self.registered = [event for event in (*EFFECTS, FOCUS) if self._register(event)]
-
-  def _register(self, event) -> bool:
-    try:
-      return self.listener.register(event)
-    except self.glib.Error:
-      return False
+    for event in (*EFFECTS, FOCUS):
+      with contextlib.suppress(GLib.Error):
+        self.listener.register(event)
 
   def _event(self, event, *_):
     if event.type.startswith(FOCUS) and not self.focus:
@@ -134,8 +131,3 @@ class Settling:
       self.context.iteration(True)
       if self.context.find_source_by_id(timer) is not None:
         self.glib.source_remove(timer)
-
-  def close(self) -> None:
-    for event in self.registered:
-      self.listener.deregister(event)
-    self.registered = []

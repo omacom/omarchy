@@ -1820,6 +1820,12 @@ for height in (30, 170):  # all in view, and with a way to scroll
   assert "1. Four, 2. Two, 3. One, 4. Three" in pilot._do(pilot._parse('drag "One" after "Two"'))[0]
   assert "already" in pilot._do(pilot._parse('drag "One" before "Three"'))[0]
   assert "1. One, 2. Four" in pilot._do(pilot._parse('drag "One" to "top"'))[0]
+# A place that is not there, whose name only begins as the top of a list does.
+try:
+  pilot._do(pilot._parse('drag "One" to "First draft"'))
+  raise AssertionError("it was put somewhere else")
+except ComputerError:
+  assert "One\n" in run("read")["text"].split("Four")[0]
 # A line of a table is dragged as one, wherever its cells are pressed, and its order is the one that is seen; what hangs in a
 # cell goes to another cell; and a tile that lies wherever it was put goes beside another.
 pilot, seen = told("""<table id=t>""" + "".join(f"<tr><td class=grip>=</td><td>{c}</td><td>{n}</td></tr>" for n, c in enumerate(("Teas", "Tins", "Oils"))) + """</table><script>let d; t.onmousedown = e => { if (e.target.matches('.grip')) d = e.target.parentElement; e.preventDefault() }

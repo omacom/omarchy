@@ -707,7 +707,7 @@ class Pilot:
       done = len(self.steps)
       self.model.think = failures > 0 or broke or self._unsure(done - took)
       try:
-        reply, results, ended, failed, sure = self._turn()
+        reply, results, ended, failed = self._turn()
       except ComputerError:
         # A server now and then trips over its own model's words. Once more, unless a step of that reply was taken.
         if broke or len(self.steps) != done:
@@ -737,8 +737,8 @@ class Pilot:
 
   def _turn(self) -> tuple:
     """One reply, each line run as it arrives: (what it said up to where it was stopped, results, the end if it was
-    reached, whether its last step failed, whether every step went as expected)."""
-    reply, pending, results, sure, ran = "", "", [], True, 0
+    reached, whether its last step failed)."""
+    reply, results, sure, ran = "", [], True, 0
     asked = time.monotonic()
     self.unread = doubt = remarked = False
     stream = self.model.stream(self.messages)
@@ -766,32 +766,32 @@ class Pilot:
             self.doubted = True
             results.append("You have done nothing yet. If the goal asks for something to be done or opened, do it now. If it is so already, "
                            "write done: again")
-            return reply, results, None, False, False
+            return reply, results, None, False
           missing = [text for text in self.undone if text not in self.reminded]
           if missing:
             self.reminded.update(missing)
             results.append(f"Not done yet: {'; '.join(missing[:4])} did not go through. Do it now in a way that works. If something you "
                            "did since took its place, write done: again. If it cannot be done, write ask: with what is missing")
-            return reply, results, None, False, False
+            return reply, results, None, False
           still = [text for text, (_, acted) in self.undone.items() if acted == self.acted]
           if still:  # told so, it did nothing more: that is a claim, not a result
-            return reply, results, (False, f"Not finished: {'; '.join(still[:4])} did not go through. The model said: {step['text']}"), False, False
+            return reply, results, (False, f"Not finished: {'; '.join(still[:4])} did not go through. The model said: {step['text']}"), False
           missed = f" (did not go through: {'; '.join(list(self.undone)[:4])})" if self.undone else ""
-          return reply, results, (True, (step["text"] or "Done") + missed), False, sure
+          return reply, results, (True, (step["text"] or "Done") + missed), False
         if step["verb"] == "ask" and not self.urged and all(s["step"].startswith("read") for s in self.steps):
           self.urged = True
           results.append("If a tab, menu or button here may lead to it, press that now. If only the person can say, ask again")
-          return reply, results, None, False, sure
+          return reply, results, None, False
         if step["verb"] == "ask" and not self.pressed_on and OWN_CALL.search(step["text"]) and not RISKY.search(step["text"]):
           self.pressed_on = True
           results.append("That is yours to decide: if the goal calls for it, do it, and put right what you did wrong. If only the person "
                          "can say, ask again")
-          return reply, results, None, False, sure
+          return reply, results, None, False
         if step["verb"] == "ask" and (way := self._another_way()):
           results.append(way)
-          return reply, results, None, False, sure
+          return reply, results, None, False
         if step["verb"] == "ask":
-          return reply, results, (False, step["text"] or "The model needs you"), False, sure
+          return reply, results, (False, step["text"] or "The model needs you"), False
         self.say(line.strip())
         began, failed = time.monotonic(), False
         try:
@@ -801,7 +801,7 @@ class Pilot:
             self.acted += 1
             self.undone = {text: old for text, old in self.undone.items() if not _makes_good(step, old[0])}
         except Declined as declined:
-          return reply, results, (False, str(declined)), False, False
+          return reply, results, (False, str(declined)), False
         except ComputerError as error:
           said, sure, failed = f"not done: {error}", False, True
           self.say(f"  {said}")
@@ -817,16 +817,16 @@ class Pilot:
         named = said.startswith(f'{step.get("n")} ')
         results.append(f"{line.strip()}\n{said}" if sure is None or ran > 1 and not named else said)
         if self.refused.get(line.strip(), 0) >= MOST_REFUSED and step["verb"] != "read":
-          return reply, results, (False, f"Stopped: {line.strip()} was tried {MOST_REFUSED} times. {said}"), True, False
+          return reply, results, (False, f"Stopped: {line.strip()} was tried {MOST_REFUSED} times. {said}"), True
         if failed or sure is False or len(self.steps) >= self.max_steps:
-          return reply, results, None, failed, sure
+          return reply, results, None, failed
         asked = time.monotonic()
     finally:
       stream.close()
     if not results:
       return reply or " ", ['Nothing was done, since that was no step. Reply only with steps, one per line, such as press 3 "Save"' if remarked
-                            else "Reply with the next step, or done: if the goal is met"], None, True, False
-    return reply, results, None, False, sure
+                            else "Reply with the next step, or done: if the goal is met"], None, True
+    return reply, results, None, False
 
   def _result(self, done: bool, answer: str) -> dict:
     return {"done": done, "answer": answer, "steps": self.steps}

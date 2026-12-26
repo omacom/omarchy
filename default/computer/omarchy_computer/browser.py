@@ -474,26 +474,24 @@ class Watch:
     # A page on its way out never hears back.
     away = ("Page.frameRequestedNavigation", "Page.frameStartedLoading", "Page.frameNavigated")
     leaving = lambda: tab.moved(self.mark, *away)
+
+    def left():
+      # A dialog first: while it is open the page answers nothing, whatever else the action started.
+      if dialog := tab.dialog():
+        return {"dialog": dialog}
+      return _after_load(tab, wait_loaded(tab, self.mark), navigated=True) if leaving() else None
+
     if not leaving():
       conn.pump(0.1, until=lambda event: tab.its(event, *away) or tab._dialog(event))
-    # A dialog first: while it is open the page answers nothing, whatever else the action started.
-    dialog = tab.dialog()
-    if dialog:
-      return {"dialog": dialog}
     self._wait_asking(leaving)
-    if leaving():
-      note = wait_loaded(tab, self.mark)
-      return _after_load(tab, note, navigated=True)
+    if there := left():
+      return there
     try:
       tab.js("window.__omarchy.settle(150, 1200)", timeout=5, acts=True)
     except (ComputerError, Interrupted):
       pass
-    dialog = tab.dialog()
-    if dialog:
-      return {"dialog": dialog}
-    if leaving():
-      note = wait_loaded(tab, self.mark)
-      return _after_load(tab, note, navigated=True)
+    if there := left():
+      return there
     # Compare against both pre-action controls and the last labels actually shown, and only mark controls
     # printed to the agent (at most 40) so a silently renamed button never gets approved behind its back.
     after = tab.js("window.__omarchy.list({shown: false, check: true})")
@@ -506,7 +504,7 @@ class Watch:
         changed.append(e)
     gone = [e for n, e in was.items() if n not in now_ids]
     if changed:
-      tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in changed[:40]])})")
+      _said(tab, changed[:40])
     result = {"page": {"title": after["title"], "url": after["url"]}, "new": changed, "gone": gone,
               "same": len(now_ids) - len(changed)}
     if after["url"] != self.before["url"]:
@@ -530,7 +528,7 @@ def _noted(tab: Tab, result: dict, before: set, reported: bool, filled: bool = F
     result["asked"] = "The page asked for a file to upload, which is the person's to choose: ask them"
   if not reported and _gone(tab):
     result["closed"] = True
-  elif not reported and (dialog := tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]):
+  elif not reported and (dialog := tab.dialog()):
     result["dialog"] = dialog
   return result
 
@@ -640,6 +638,11 @@ def fresh(tab: Tab, **opts) -> dict:
   return page
 
 
+def _said(tab: Tab, controls: list) -> None:
+  """These are what the agent was told or meant, so one that changes before it is pressed is caught."""
+  tab.js(f"window.__omarchy.said({json.dumps([[e['n'], e['role'], e['name']] for e in controls])})")
+
+
 def _target(tab: Tab, control: str, role: str | None) -> int:
   """The number of the control meant by a number or a name."""
   if control.isascii() and control.isdigit() and role is None:
@@ -658,11 +661,11 @@ def _target(tab: Tab, control: str, role: str | None) -> int:
                      (False, lambda e: wanted in e["name"].casefold())):
     matches = [e for e in found if kind(e)]
     if len(matches) == 1 and acts:
-      tab.js(f"window.__omarchy.mark({matches[0]['n']}, {json.dumps(matches[0]['role'])}, {json.dumps(matches[0]['name'])})")
+      _said(tab, matches)
       return matches[0]["n"]
     if matches:
       # The candidates are printed with their numbers, so they count as shown.
-      tab.js(f"window.__omarchy.markAll({json.dumps([[e['n'], e['role'], e['name']] for e in matches[:20]])})")
+      _said(tab, matches[:20])
       raise NotFound(f'"{control}" matches {len(matches)} controls: press one by its number' if acts else
                      f'No control is named "{control}", but {len(matches)} contain it: press one by its number',
                      candidates=matches[:20])
@@ -1293,7 +1296,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
       _send_keys(tab, ["Delete"])
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
-  if tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]:
+  if tab.dialog():
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
   reads = tab.js(f"window.__omarchy.value({n})")
   lines = lambda said: [bare_ for line in said.split("\n") if (bare_ := _bare(line))]
@@ -1454,7 +1457,7 @@ def run(verb: str, argv: list, tab: str | None = None):
     for combo in a.combos:
       _key(combo)  # a bad combo is a usage error before the browser is started
   if verb == "open":
-    url = _url(a.url)
+    a.url = _url(a.url)
   if verb == "do":  # each of its steps takes its own turn
     from . import webpilot
     a.start = a.start and _url(a.start)
@@ -1466,19 +1469,19 @@ def run(verb: str, argv: list, tab: str | None = None):
     return card.forget() if a.forget else card.ask(), a.json
   if verb == "shop":
     from . import offers
-    if (a.query is None) == (a.order is None):
+    if bool(a.query) == (a.order is not None):
       raise Usage("Say what to look for, or give --order the number of an offer")
     result = offers.search(a.query, buying=bool(whole)) if a.query else offers.order(a.order, a.quantity, a.confirm)
     if "open" not in result:
       return result, a.json
-    verb, url, a.new_tab = "open", _url(result["open"]), False
+    verb, a.url, a.new_tab = "open", _url(result["open"]), False
   if verb in ("press", "type") and a.text is not None:
     a.text = _stdin_or(a.text)  # before taking turns, so a slow pipe holds up no other command
   with _one_command():
     if tab and current() != tab:
       raise ComputerError("Another command changed the browser's current tab, so nothing was done")
     try:
-      return _run(verb, a, url if verb == "open" else None)
+      return _run(verb, a)
     finally:
       worked_in = current()
 
@@ -1492,7 +1495,13 @@ def _one_command():
     yield
 
 
-def _run(verb: str, a, url: str | None):
+def _no_dialog(dialog: dict | None) -> None:
+  if dialog:
+    raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
+                        "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
+
+
+def _run(verb: str, a):
   if verb == "quit":
     try:
       conn = Connection(start=False)
@@ -1515,20 +1524,17 @@ def _run(verb: str, a, url: str | None):
       tab = Tab(conn, navigating=True)
       if tab.target["url"] in ("", "about:blank"):
         tab.frame()  # sent on before it has answered once, the page Chrome starts with now and then never answers again
-      dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
-      if dialog:
-        raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                            "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
-    if a.new_tab:
+      _no_dialog(tab.dialog())
+    else:
       tab = Tab(conn, _new_tab(conn))
       tab.choose()
     mark = len(conn.events)
     try:
-      went = tab.input("Page.navigate", {"url": url}, timeout=30)
+      went = tab.input("Page.navigate", {"url": a.url}, timeout=30)
     except Interrupted:
-      return {"dialog": conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]}, a.json
+      return {"dialog": tab.dialog()}, a.json
     if went.get("errorText"):
-      raise ComputerError(f"{url} did not open: {went['errorText']}")
+      raise ComputerError(f"{a.url} did not open: {went['errorText']}")
     note = wait_loaded(tab, mark, started=bool(went.get("loaderId")))
     return _after_load(tab, note), a.json
   if verb == "tabs":
@@ -1556,7 +1562,7 @@ def _run(verb: str, a, url: str | None):
     return {"closed": {"title": target["title"], "url": target["url"]}}, a.json
   tab = Tab(conn)
   before = {t["targetId"] for t in pages(conn)} if verb in ("press", "type", "key", "drag") else set()
-  dialog = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
+  dialog = tab.dialog()
   if verb == "dialog":
     if not dialog:
       raise NotFound("No dialog is open on the page")
@@ -1565,7 +1571,7 @@ def _run(verb: str, a, url: str | None):
       message = dialog.get("message") or "Accept browser dialog"
       # The dialog's own button is a bare OK: the message is the question it answers.
       if Confirmation(a.confirm).check("OK", action=message, question=message):
-        current = conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]
+        current = tab.dialog()
         if current != dialog:
           raise ComputerError("The browser dialog changed during confirmation")
     if a.text is not None:
@@ -1585,9 +1591,7 @@ def _run(verb: str, a, url: str | None):
     elif tab.dialog():
       result["page"] = {"dialog": tab.dialog()}
     return result, a.json
-  if dialog:
-    raise ComputerError(f"The page has a {dialog.get('type', '')} dialog open: {_q(dialog.get('message', ''))}. "
-                        "Answer it with omarchy agent browser dialog accept or dismiss", dialog=dialog)
+  _no_dialog(dialog)
   if verb == "controls":
     return fresh(tab, all=a.all, find=a.find, role=a.role, limit=a.limit), a.json
   if verb == "download":
@@ -1687,7 +1691,7 @@ def _run(verb: str, a, url: str | None):
           raise ComputerError(f"There is no page to go {verb} to")
         tab.input("Page.navigateToHistoryEntry", {"entryId": history["entries"][index]["id"]})
     except Interrupted:
-      return {"dialog": conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]}, a.json
+      return {"dialog": tab.dialog()}, a.json
     note = wait_loaded(tab, mark)
     return _after_load(tab, note), a.json
   if verb == "screenshot":
