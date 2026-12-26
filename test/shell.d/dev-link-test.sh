@@ -252,4 +252,6 @@ GO
   [[ -x $git_clone/bin/omarchy-sample-core && $("$git_clone/bin/omarchy-sample-core") == "v2" ]] ||
     fail "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
   pass "update-dev rebuilds cmd/*/go.mod cores after fast-forwarding"
+else
+  skip "go not installed; skipping Go core dev-link tests"
 fi
