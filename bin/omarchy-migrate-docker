@@ -185,8 +185,14 @@ fi
 ufw_available=0
 if omarchy-cmd-present ufw; then
   ufw_available=1
-  sudo ufw --force delete allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53
-  sudo ufw --force delete allow in proto udp from 192.168.0.0/16 to 172.17.0.1 port 53
+  # A previous attempt may have removed one or both rules before cutover
+  # failed. Match UFW's canonical stored rules, including the stock comment.
+  rules=$(sudo ufw show added)
+  for network in 172.16.0.0/12 192.168.0.0/16; do
+    if grep -Fxq "ufw allow from $network to 172.17.0.1 port 53 proto udp comment 'allow-docker-dns'" <<<"$rules"; then
+      sudo ufw --force delete allow in proto udp from "$network" to 172.17.0.1 port 53 comment allow-docker-dns
+    fi
+  done
   sudo ufw allow in on podman+ to any port 53 proto udp comment omarchy-podman-dns
   sudo ufw allow in on podman+ to any port 53 proto tcp comment omarchy-podman-dns
   sudo ufw route allow in on podman+ comment omarchy-podman-egress

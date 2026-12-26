@@ -147,6 +147,16 @@ case "$*" in
   'test -f '*) exit 1 ;;
   'python3 -') cat >/dev/null ;;
   'pacman -S --needed --noconfirm --ask 4 podman-docker') echo "sudo $*" >>"$TEST_LOG"; exit "${SWAP_STATUS:-0}" ;;
+  'ufw show added')
+    [[ ${UFW_FAIL:-} != inventory ]] || exit 1
+    if [[ -n ${UFW_RULES:-} ]]; then
+      for rule in "$UFW_RULES"/*; do
+        [[ ! -f $rule ]] || cat "$rule"
+      done
+    fi ;;
+  'ufw --force delete allow '*)
+    [[ ${UFW_FAIL:-} != "$9" ]] || exit 1
+    rm -- "${UFW_RULES:?}/${9%/*}" ;;
   'systemctl disable --now docker.socket docker.service' | 'systemctl daemon-reload' | 'systemctl restart systemd-resolved' | \
   'ufw '*) echo "sudo $*" >>"$TEST_LOG" ;;
   *) echo "unexpected $*" >>"$TEST_LOG"; exit 1 ;;
@@ -268,9 +278,20 @@ DESKTOP
     echo '{"target":"target","source":{"StartedAt":"start","FinishedAt":"stop"}}' >"$receipt"
     ! DESTINATION=1 "$runner" >"$test_dir/output" 2>&1 || fail "network blocker hid an already started transfer"
     ! WINDOWS_CHECK=69 BLOCKER=unreadable "$runner" >"$test_dir/output" 2>&1 || fail "Windows blocker hid a failed volume inspection"
+    export UFW_RULES="$test_dir/firewall-rules"
+    mkdir "$UFW_RULES"
+    for network in 172.16.0.0/12 192.168.0.0/16; do
+      echo "ufw allow from $network to 172.17.0.1 port 53 proto udp comment 'allow-docker-dns'" >"$UFW_RULES/${network%/*}"
+    done
+    ! EMPTY_ENGINE=1 UFW_FAIL=inventory "$runner" >"$test_dir/output" 2>&1 || fail "failed firewall inventory was ignored"
+    ! EMPTY_ENGINE=1 UFW_FAIL=192.168.0.0/16 "$runner" >"$test_dir/output" 2>&1 || fail "failed rule deletion was ignored"
+    [[ ! -e $UFW_RULES/172.16.0.0 && -f $UFW_RULES/192.168.0.0 ]] || fail "partial rule cleanup did not stop at the failed deletion"
     ! EMPTY_ENGINE=1 SWAP_STATUS=75 "$runner" >"$test_dir/output" 2>&1 || fail "failed engine replacement was deferred"
-    [[ -f $transfer ]] || fail "failed engine replacement cleared the transfer"
+    [[ -f $transfer && ! -e $UFW_RULES/192.168.0.0 ]] || fail "failed engine swap did not retain the transfer after firewall cleanup"
+    echo "ufw allow from 172.16.0.0/12 to 172.17.0.1 port 53 proto udp comment 'custom'" >"$UFW_RULES/172.16.0.0"
     EMPTY_ENGINE=1 "$test_dir/bin/omarchy-migrate-docker" >"$test_dir/output" 2>&1
+    [[ -f $UFW_RULES/172.16.0.0 ]] || fail "retry removed a custom DNS rule"
+    pass "firewall cleanup survives a partial deletion and a failed engine swap without hiding UFW failures"
     ! "$runner" --pending || fail "manual completion did not clear the transfer"
     pass "inspection, recovery and cutover errors stay fatal; successful manual retry clears the request"
   )
