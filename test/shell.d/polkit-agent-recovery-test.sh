@@ -18,14 +18,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-require_compositor "polkit agent recovery test"
-
-if ! command -v quickshell >/dev/null 2>&1; then
-  pass "quickshell not installed; skipping polkit agent recovery test"
-  exit 0
-fi
-
-require_command jq
+require_quickshell "polkit agent recovery test"
 
 TMPDIR=$(mktemp -d)
 result="$TMPDIR/result.json"
