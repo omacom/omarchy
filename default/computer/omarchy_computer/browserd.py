@@ -55,11 +55,24 @@ def binary() -> str:
   raise ComputerError("No Chromium, Chrome or Brave is installed for the agent's browser")
 
 
+def disabled_features(program: str) -> str:
+  """The File System Access pickers, joined to the features the browser's flags file disables: Chromium keeps
+  only the last --disable-features, and ours comes after the file's."""
+  name = "chrome" if program.startswith("google-chrome") else program
+  config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+  try:
+    flags = (config / f"{name}-flags.conf").read_text()
+  except OSError:
+    flags = ""
+  configured = re.findall(r"^--disable-features=(\S+)", flags, re.MULTILINE)
+  return ",".join([*configured[-1:], "FileSystemAccessLocal"])
+
+
 def command(program: str, d: Path) -> list:
   """The browser's command line, with its DevTools pipe on fds 3 and 4 opened from the FIFOs in d."""
   # Without the File System Access pickers, a page asks for a file through a file field, whose chooser is held.
   args = [program, "--remote-debugging-pipe", f"--user-data-dir={profile()}", f"--class={CLASS}",
-          "--disable-blink-features=FileSystemAccessLocal", *workspace.CHROMIUM_FLAGS, "about:blank"]
+          f"--disable-features={disabled_features(program)}", *workspace.CHROMIUM_FLAGS, "about:blank"]
   return ["sh", "-c", 'd=$0; exec "$@" 3<"$d/in" 4>"$d/out"', str(d), *args]
 
 

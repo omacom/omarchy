@@ -1,31 +1,30 @@
 # Paglalaro
 
-Hindi lang para sa _pRoDUcTiVItY_ ang Omarchy, para rin ito sa pag-enjoy, at ano pa bang mas masaya kaysa sa paglalaro? Salamat sa napakahusay na trabaho ng Valve sa [Proton compatibility layer](https://en.wikipedia.org/wiki/Proton_(software)), na nagpapahintulot sa mga larong Windows na tumakbo sa Linux, mayroon na ngayong sampu-sampung libong modernong laro na puwedeng laruin dito. Oh, at alam mo ba na ang [Steam Deck](https://store.steampowered.com/steamdeck/) ay talagang tumatakbo sa Arch!
+Hindi lang para sa _pRoDUcTiVItY_ ang Omarchy, para rin ito sa paglibang, at ano pa bang mas nakalilibang kaysa sa paglalaro? Salamat sa kamangha-manghang trabaho ng Valve sa [Proton compatibility layer](https://en.wikipedia.org/wiki/Proton_(software)), na nagpapahintulot na tumakbo ang mga larong Windows sa Linux, mayroon na ngayong libu-libong modernong larong puwedeng laruin dito. Oh, at alam mo ba na Arch talaga ang tumatakbo sa [Steam Deck](https://store.steampowered.com/steamdeck/)!
 
-Nasa ilalim ng _Install > Gaming_ sa Omarchy menu (`Super + Space`) ang bawat gaming installer, at tinatanggal ng _Remove > Gaming_ ang alinman sa mga ito. Kapag na-install na, sisimulan mo ang bawat isa sa pamamagitan ng pag-type ng pangalan nito doon, tulad ng anumang ibang app.
+Nasa ilalim ng _Install > Gaming_ sa menu ng Omarchy (`Super + Space`) ang bawat installer para sa paglalaro, at binabawi ng _Remove > Gaming_ ang alinman sa mga ito. Kapag na-install na, sisimulan mo ang bawat isa sa pamamagitan ng pag-type ng pangalan nito roon, tulad ng anumang ibang app.
 
 | Installer | Para saan ito | Mga makina |
 | --- | --- | --- |
-| [Steam](#steam) | Ang Steam library mo, na may mga larong Windows na tumatakbo sa pamamagitan ng Proton | Lahat |
-| [Epic Games](#epic-games) | Ang Epic Games Launcher, kasama ang Fortnite | x86 lamang |
-| [Battle.net](#battlenet) | Diablo, Starcraft, World of Warcraft | x86 lamang |
-| [Lutris](#lutris-windows-games) | Mga larong Windows mula sa mga store tulad ng EA at Ubisoft Connect | x86 lamang |
-| [Heroic Launcher](#heroic-launcher) | GOG, Amazon Prime Gaming, at ang Epic library mo | x86 lamang |
-| [RetroArch](#retroarch) | Emulation ng mga klasikong system | Lahat |
-| [Minecraft](#minecraft) | Minecraft | x86 lamang |
+| [Steam](#steam) | Ang library mo sa Steam, na may mga larong Windows na tumatakbo sa pamamagitan ng Proton | Lahat |
+| [Epic Games](#epic-games) | Ang Epic Games Launcher, kabilang ang Fortnite | x86 lang |
+| [Battle.net](#battlenet) | Diablo, Starcraft, World of Warcraft | x86 lang |
+| [Lutris](#lutris-windows-games) | Mga larong Windows mula sa mga store tulad ng EA at Ubisoft Connect | x86 lang |
+| [Heroic Launcher](#heroic-launcher) | GOG, Amazon Prime Gaming, at ang library mo sa Epic | x86 lang |
+| [RetroArch](#retroarch) | Pag-emulate ng mga klasikong system | Lahat |
+| [Minecraft](#minecraft) | Minecraft | x86 lang |
 | [Xbox Cloud Gaming](#xbox-cloud-gaming) | Cloud streaming mula sa Microsoft | Lahat |
-| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Cloud streaming mula sa NVIDIA | x86 lamang |
-| [Moonlight](#moonlight-game-streaming-from-a-pc) | Streaming mula sa sarili mong gaming PC | Lahat |
-| [Gaming Tools](#gaming-tools) | MangoHud, Gamescope, at GameMode | Lahat |
-| [Xbox Controllers](#xbox-controllers) | Isang pag-aayos para sa mga wireless controller na ayaw mag-pair | Lahat |
+| [NVIDIA GeForce NOW](#nvidia-geforce-now) | Cloud streaming mula sa NVIDIA | x86 lang |
+| [Moonlight](#moonlight-game-streaming-from-a-pc) | Pag-stream mula sa sarili mong gaming PC | Lahat |
+| [Xbox Controllers](#xbox-controllers) | Pag-aayos para sa mga wireless controller na ayaw mag-pair | Lahat |
 
-Habang naka-focus ang isang laro, lumalayo ang mouse cursor: nagtatago ito pagkatapos ng ilang segundong hindi gumagalaw, at bumabalik kapag ginalaw mo ang mouse. Maginhawa ito kapag naglalaro ka gamit ang controller.
+Habang nakatuon sa isang laro, lumalayo ang mouse cursor: nagtatago ito pagkalipas ng ilang segundong hindi gumagalaw, at bumabalik kapag ginalaw mo ang mouse. Praktikal ito kapag naglalaro ka gamit ang controller.
 
 ## Steam
 
 I-install ang [Steam](https://store.steampowered.com/) gamit ang _Install > Gaming > Steam_.
 
-Tandaan na maaaring tumagal ng 10-20 segundo bago magsimula ang Steam, at hindi ito magbibigay ng anumang visual feedback na naglo-load ito.
+Tandaan na maaaring tumagal ng 10-20 segundo bago magsimula ang Steam, at wala itong ipapakitang anumang visual feedback na naglo-load ito.
 
 ![Ang Steam store na tumatakbo sa Omarchy](images/gaming-steam.webp)
 
@@ -35,7 +34,7 @@ I-install ang [Epic Games Launcher](https://launcher.epicgames.com/) gamit ang _
 
 ### Fortnite
 
-Tumatakbo ang Fortnite sa Omarchy sa Linux beta ng Epic, sa mga Intel at AMD PC na naka-set up ang Secure Boot:
+Tumatakbo ang Fortnite sa Omarchy sa Linux beta ng Epic, sa mga PC na Intel at AMD na naka-set up ang Secure Boot:
 
 1. I-set up ang [Secure Boot](49-security.md#secure-boot).
 2. I-install ang Epic Games Launcher, mag-sign in, at i-install ang Fortnite.
@@ -45,35 +44,35 @@ Hindi pa available ang mga tournament sa Linux beta. Tingnan ang [FAQ ng Epic tu
 
 ## Battle.net
 
-I-install ang [Battle.net](https://eu.shop.battle.net/en-us) gamit ang _Install > Gaming > Battle.net_. Ibinibigay nito sa iyo ang mga pamagat tulad ng Diablo, Starcraft, at World of Warcraft bilang isang standalone na install na tumatakbo sa ilalim ng GE-Proton (isang community build ng Proton), kaya hindi kailangan ang Steam, Lutris, o Heroic.
+I-install ang [Battle.net](https://eu.shop.battle.net/en-us) gamit ang _Install > Gaming > Battle.net_. Bibigyan ka nito ng mga larong tulad ng Diablo, Starcraft, at World of Warcraft bilang standalone na install na tumatakbo sa ilalim ng GE-Proton (isang community build ng Proton), kaya hindi kailangan ang Steam, Lutris, o Heroic.
 
 ![Ang StarCraft na tumatakbo sa pamamagitan ng Battle.net](images/gaming-starcraft.webp)
 
-## Lutris (Windows games)
+## Lutris (Mga larong Windows)
 
 I-install ang [Lutris](https://lutris.net/) gamit ang _Install > Gaming > Lutris_. Ang Lutris ang paraan para maglaro ng mga larong Windows mula sa mga store tulad ng EA at Ubisoft Connect na walang sariling installer dito.
 
-Medyo magulo ang pag-install at mukhang walang nangyayari minsan. Magtiyaga ka lang, gumagana ito sa background.
+Medyo magulo ang pag-install at mukhang walang nangyayari sa ilang pagkakataon. Maging matiyaga lang, gumagana ito sa background.
 
 ## Heroic Launcher
 
-I-install ang [Heroic Launcher](https://heroicgameslauncher.com/) gamit ang _Install > Gaming > Heroic Launcher_. Ang Heroic ay isang open-source launcher para sa mga laro mula sa GOG at Amazon Prime Gaming, at maaari rin nitong patakbuhin ang Epic Games library mo.
+I-install ang [Heroic Launcher](https://heroicgameslauncher.com/) gamit ang _Install > Gaming > Heroic Launcher_. Ang Heroic ay isang open-source launcher para sa mga laro mula sa GOG at Amazon Prime Gaming, at kaya rin nitong patakbuhin ang library mo sa Epic Games.
 
-Tulad ng Lutris, maaari itong maging mabagal at magulo habang nag-i-install ng mga laro. Bigyan mo ito ng oras.
+Tulad ng Lutris, maaari itong mukhang mabagal at magulo habang nag-i-install ng mga laro. Bigyan mo ito ng oras.
 
 ## RetroArch
 
-I-install ang [RetroArch](https://www.retroarch.com/) gamit ang _Install > Gaming > RetroArch_. Kasama nito ang buong set ng libretro cores (ang mga emulator mismo), kaya sakop ang lahat ng klasikong system.
+I-install ang [RetroArch](https://www.retroarch.com/) gamit ang _Install > Gaming > RetroArch_. Kasama nito ang buong set ng libretro cores (ang mismong mga emulator), kaya saklaw ang lahat ng klasikong system.
 
-Ganap nang naka-preconfigure ang RetroArch gamit ang magandang CRT Royale shader para sa perpektong retro na hitsura. Ang menu nito ay isang pixel-art na paglubog ng araw sa ibabaw ng isang neon grid, na iginuhit sa mga kulay ng kasalukuyan mong theme, na may box art sa tabi ng bawat laro kapag na-scan mo na ang iyong mga ROM. Magpalit ka ng theme at susunod ang menu sa susunod na simulan mo ang RetroArch.
+Ganap nang naka-preconfigure ang RetroArch gamit ang magandang CRT Royale shader para sa perpektong retro na hitsura. Ang menu nito ay isang pixel-art na paglubog ng araw sa ibabaw ng neon grid, na iginuhit sa mga kulay ng kasalukuyan mong tema, na may box art sa tabi ng bawat laro kapag na-scan mo na ang iyong mga ROM. Magpalit ka ng tema at susunod ang menu sa susunod na simulan mo ang RetroArch.
 
 Para makapagsimula:
 
 1. Ilagay ang iyong mga BIOS file sa `~/Games/bios` at ang iyong mga ROM sa `~/Games/roms`.
 2. Ilunsad ang RetroArch sa pamamagitan ng pagpindot sa `Super + Space` at pag-type ng `retro`.
-3. I-scan ang `~/Games/roms` directory at handa ka nang maglaro.
+3. I-scan ang direktoryong `~/Games/roms` at handa ka nang maglaro.
 
-Maaari mo ring bigyan ang isang paboritong laro ng sarili nitong entry sa Omarchy menu gamit ang _Install > Gaming > RetroArch Game Launcher_, na nagpapahintulot sa iyong pumili ng isang core at isang ROM, at dumiretso sa laro mula sa `Super + Space`.
+Maaari mo ring bigyan ang isang paboritong laro ng sarili nitong entry sa menu ng Omarchy gamit ang _Install > Gaming > RetroArch Game Launcher_, na hinahayaan kang pumili ng core at ROM, at dumiretso sa laro mula sa `Super + Space`.
 
 ![Isang arcade game na tumatakbo sa RetroArch na may CRT filter](images/gaming-retroarch.webp)
 
@@ -81,59 +80,47 @@ Maaari mo ring bigyan ang isang paboritong laro ng sarili nitong entry sa Omarch
 
 I-install ang Minecraft gamit ang _Install > Gaming > Minecraft_.
 
-Tulad ng Steam, maaaring tumagal nang kaunti pagkatapos mag-log in o magsimula bago lumitaw ang susunod na screen, at hindi ka makakakuha ng anumang feedback habang naghihintay ka.
+Tulad ng Steam, maaari itong tumagal nang ilang sandali pagkatapos mag-log in o magsimula bago lumabas ang susunod na screen, at wala kang makukuhang anumang feedback habang naghihintay ka.
 
 ![Ang Minecraft launcher](images/gaming-minecraft.webp)
 
 ## Xbox Cloud Gaming
 
-I-install ang Xbox Cloud Gaming web app gamit ang _Install > Gaming > Xbox Cloud Gaming_. Isa lang itong "web app" para sa serbisyo, pero mabilis itong magsimula at mahusay tumakbo sa 1080p.
+I-install ang web app ng Xbox Cloud Gaming gamit ang _Install > Gaming > Xbox Cloud Gaming_. Isa lang itong "web app" para sa serbisyo, pero mabilis itong magsimula at mahusay tumakbo sa 1080p.
 
-Kung saan available ang serbisyo, libre ang streaming ng Fortnite gamit ang isang Microsoft account, at binubuksan ng mga Game Pass plan na may cloud play ang natitirang bahagi ng catalog.
+Kung saan available ang serbisyo, libre ang streaming ng Fortnite gamit ang isang Microsoft account, at binubuksan ng mga plan ng Game Pass na may cloud play ang natitirang bahagi ng catalog.
 
-![Ang Xbox Cloud Gaming library](images/gaming-xbox-cloud.webp)
+![Ang library ng Xbox Cloud Gaming](images/gaming-xbox-cloud.webp)
 
 ## NVIDIA GeForce NOW
 
-I-install ang cloud-gaming service na [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) gamit ang _Install > Gaming > NVIDIA GeForce NOW_. Isa pang mahusay na paraan para maglaro ng mga pamagat na hindi available nang native sa Linux.
+I-install ang cloud-gaming service na [NVIDIA GeForce NOW](https://www.nvidia.com/en-us/geforce-now/) gamit ang _Install > Gaming > NVIDIA GeForce NOW_. Isa pang mahusay na paraan para maglaro ng mga larong hindi available nang native sa Linux.
 
-![Ang NVIDIA GeForce NOW game library](images/gaming-geforce-now.webp)
+![Ang library ng mga laro ng NVIDIA GeForce NOW](images/gaming-geforce-now.webp)
 
-## Moonlight (Game streaming from a PC)
+## Moonlight (Pag-stream ng laro mula sa isang PC)
 
 I-install ang [Moonlight client](https://github.com/moonlight-stream/moonlight-qt) gamit ang _Install > Gaming > Moonlight_, at maaari kang mag-stream ng mga laro mula sa isang Windows PC na nagpapatakbo ng [Sunshine](https://app.lizardbyte.dev/Sunshine/).
 
-Kung parehong naka-wired ang dalawang makina, parang lokal ang pakiramdam ng stream. Itakda ang native resolution, 120Hz, at maximum bitrate, at maaari kang maglaro ng mga larong Windows-only tulad ng Valorant o Call of Duty mula sa iyong Omarchy desktop.
+Kung naka-wire ang dalawang makina, parang lokal ang pakiramdam ng stream. Itakda ang native resolution, 120Hz, at maximum bitrate, at maaari kang maglaro ng mga larong Windows-only tulad ng Valorant o Call of Duty mula sa iyong Omarchy desktop.
 
-Maaari mo ring gawing host ang isang Omarchy machine sa pamamagitan ng pagpapatakbo ng `omarchy install service sunshine`, na nag-i-install ng Sunshine at nagbubukas ng mga Moonlight streaming port para sa iyong LAN at Tailscale.
+Maaari mo ring gawing host ang isang makinang Omarchy sa pamamagitan ng pagpapatakbo ng `omarchy install service sunshine`, na nag-i-install ng Sunshine at nagbubukas ng mga Moonlight streaming port para sa iyong LAN at Tailscale.
 
-## Gaming Tools
+## Mga laptop na may dalawang GPU
 
-I-install ang MangoHud, Gamescope, at GameMode nang sabay-sabay gamit ang _Install > Gaming > Gaming Tools_. Ginagamit mo ang mga ito mula sa launch options ng isang laro sa Steam o sa ibang launcher:
+May ilang gaming laptop, tulad ng ASUS ROG Zephyrus G14, na may parehong integrated GPU na matipid sa kuryente at dedicated na GPU para sa mga laro. Sa mga iyon, may switch ang menu ng Omarchy sa ilalim ng _Trigger > Hardware_ (`Super + Ctrl + H`):
 
-| Launch option | Ano ang ginagawa nito |
-| --- | --- |
-| `MANGOHUD=1 %command%` | Nagpapakita ng overlay na may FPS at frame times |
-| `gamemoderun %command%` | Nagbibigay ng CPU priority sa laro |
-| `gamescope -f -- %command%` | Pinatatakbo ang laro nang full screen sa sarili nitong maliit na compositor, hiwalay sa desktop |
-
-Mag-log out at mag-log in muli pagkatapos mag-install para mailapat ng GameMode ang mga priority boost nito.
-
-## Laptops with two GPUs
-
-Ang ilang gaming laptop, tulad ng ASUS ROG Zephyrus G14, ay may parehong integrated GPU na matipid sa kuryente at isang dedicated na GPU para sa mga laro. Sa mga iyon, may switch ang Omarchy menu sa ilalim ng _Trigger > Hardware_ (`Super + Ctrl + H`):
-
-- Ginagamit ng _Switch to iGPU_ ang integrated GPU lamang, at pinapanatiling naka-off ang dedicated. Iyon ang para sa battery life.
+- Ginagamit lang ng _Switch to iGPU_ ang integrated GPU, at pinapanatiling naka-off ang dedicated. Iyon ang para sa tagal ng baterya.
 - Bumabalik ang _Switch to dGPU_ sa hybrid mode, kung saan available ang dedicated GPU para sa mga laro.
 
-Tanging ang hindi mo kasalukuyang ginagamit ang ipinapakita. Kapag pinili mo ito, hihingin nitong kumpirmahin mo, pagkatapos ay magre-reboot ito, dahil magkakabisa lang ang pagbabago sa isang bagong pagsisimula. Sa unang pagkakataon, ini-install din nito ang `supergfxctl` tool na gumagawa ng paglipat.
+Tanging ang hindi mo kasalukuyang ginagamit ang ipinapakita. Kapag pinili mo ito, hihilingin sa iyo na kumpirmahin, pagkatapos ay magre-reboot, dahil magkakabisa lang ang pagbabago sa isang bagong pagsisimula. Sa unang pagkakataon, ini-install din nito ang `supergfxctl` tool na gumagawa ng paglipat.
 
-Mula sa isang terminal, ginagawa rin ito ng `omarchy device gpu hybrid`. Sa isang makinang may isang GPU, wala talaga ang entry sa menu.
+Mula sa terminal, ganoon din ang ginagawa ng `omarchy device gpu hybrid`. Sa makinang may isang GPU, wala talaga ang entry sa menu.
 
 ## Xbox Controllers
 
-Gumagana agad ang mga Xbox controller. Ikabit ang isa gamit ang isang USB cable, o i-pair ito sa pamamagitan ng Bluetooth (`Super + Ctrl + B`).
+Gumagana lang ang mga Xbox controller. Isaksak ang isa gamit ang USB cable, o i-pair ito sa pamamagitan ng Bluetooth (`Super + Ctrl + B`).
 
 Kung patuloy na kumikislap ang isang wireless controller pagkatapos mag-pair, patakbuhin ang _Install > Gaming > Xbox Controllers_ kung naroon ito, pagkatapos ay kalimutan ang controller at i-pair itong muli. Maaaring kailanganin ding i-pair muli ang ibang mga Bluetooth device.
 
-Kung nag-install ka ng ibang kernel o pinigilan mo ang kernel ng Omarchy na mag-update, nagdaragdag ang _Install > Gaming > Xbox Controllers_ ng Bluetooth support na gumagana lang kapag naka-off ang [Secure Boot](49-security.md#secure-boot). Para lumipat sa signed driver, bumalik ka sa kernel lang ng Omarchy, hayaan itong mag-update, pagkatapos ay patakbuhin ang `omarchy install gaming xbox-controllers`.
+Kung nag-install ka ng ibang kernel o pinigilan mong mag-update ang kernel ng Omarchy, nagdaragdag ang _Install > Gaming > Xbox Controllers_ ng suporta sa Bluetooth na gumagana lang kapag naka-off ang [Secure Boot](49-security.md#secure-boot). Para lumipat sa signed driver, bumalik lang sa kernel ng Omarchy, hayaan itong mag-update, pagkatapos ay patakbuhin ang `omarchy install gaming xbox-controllers`.
