@@ -24,6 +24,30 @@ assert(
   'lock, isLocked and status decide from the current lock state'
 )
 
+// With every output gone, waiting for one let the machine suspend unlocked.
+const requestSessionLockFn = serviceQml.match(/function requestSessionLock\(\) \{[\s\S]*?\n  \}/)[0]
+const withoutScreens = {
+  lockRequested: true,
+  pendingSessionLock: true,
+  lastEvent: '',
+  sessionLock: { locked: false, secure: false },
+  hasRealScreen: () => false,
+  realScreenCount: () => 0,
+  logEvent() {},
+  sessionLockStabilizeTimer: { running: false, start() { this.running = true } },
+  pendingSessionLockTimer: { running: true, start() {}, stop() {} }
+}
+require('vm').runInNewContext(requestSessionLockFn, withoutScreens)
+withoutScreens.sessionLock.secure = true
+withoutScreens.requestSessionLock()
+assert(!withoutScreens.sessionLock.locked && withoutScreens.sessionLockStabilizeTimer.running,
+  'a pending lock retries while another plugin holds the session lock')
+
+withoutScreens.sessionLock.secure = false
+withoutScreens.sessionLockStabilizeTimer.running = false
+withoutScreens.requestSessionLock()
+assert(withoutScreens.sessionLock.locked, 'the session locks with no screen connected')
+
 // Exercise the real password failure settlement handlers: PAM can emit both
 // onError and onCompleted for a single attempt, which must count once and
 // always scrub pendingPassword.

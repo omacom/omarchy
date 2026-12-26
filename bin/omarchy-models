@@ -40,14 +40,16 @@ if [[ ${1:-} == "use" ]] && ! asking_for_help "${@:2}"; then
     packages+=(nvidia-container-toolkit)
   fi
 
-  if [[ " $* " == *" --detach "* ]]; then
-    # The agents panel starts a setup in the background, with no terminal to
-    # ask for a password in, so polkit asks for it instead. The panel shows
+  if [[ " $* " == *" --detach "* || ${OMARCHY_GRAPHICAL_AUTH:-} == "1" ]]; then
+    # The agents panel and Voice start a setup in the background, with no
+    # terminal to ask for a password in, so polkit asks instead. The panel shows
     # the setup's row while this runs and reads the reason from the Error
     # line; pkexec's 126 is the password dialog dismissed, passed on as is.
     if omarchy-pkg-missing "${packages[@]}"; then
       echo "Installing ${packages[*]}"
-      pkexec /usr/bin/pacman -S --noconfirm --needed -- "${packages[@]}"
+      install=(/usr/bin/pacman -S --noconfirm --needed -- "${packages[@]}")
+      omarchy-shell -q omarchy.polkit expect "${install[*]}" "$(omarchy-i18n models.packagesReason)" >/dev/null 2>&1 || true
+      pkexec "${install[@]}"
       status=$?
       if (( status == 126 )); then
         echo "Error: Authentication was cancelled"
