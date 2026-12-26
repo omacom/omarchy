@@ -112,6 +112,7 @@ menu_args=(
   --show-labels
   --filterable
   --lazy-thumbnails
+  --theme-delete
   --selected "$selected_preview"
 )
 

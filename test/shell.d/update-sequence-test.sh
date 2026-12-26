@@ -9,8 +9,10 @@ test_tmp="$boundary_tmp"
 mkdir -p "$test_tmp/run/systemd/system"
 sed -i \
   -e "s#/tmp/omarchy-update\.log#$test_tmp/update.log#" \
-  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
   "$SUDO_TEST_ROOT/bin/omarchy-update"
+sed -i \
+  -e "s#/run/systemd/system#$test_tmp/run/systemd/system#g" \
+  "$SUDO_TEST_ROOT/bin/omarchy-update-keyring-wkd-sync"
 stub_bin="$SUDO_TEST_ROOT/bin"
 
 # Every step omarchy-update runs, recorded in order with the unattended flag it
