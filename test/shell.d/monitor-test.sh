@@ -109,6 +109,10 @@ assertDeepEqual(
   'monitor lays out a rotated display by its scaled, turned size'
 )
 
+const strip = ['A', 'B', 'C'].map((name, i) => ({ name, x: i * 1920, y: 0, w: 1920, h: 1080 }))
+assertEqual(monitor.dropDisplay(strip, 'B', 0, 1080, 100), null, 'moving the middle screen cannot strand C')
+assert(monitor.dropDisplay(strip, 'C', 0, 1080, 100), 'moving an end screen keeps a connected layout')
+
 // A laptop at 1280x800 with a 6K at 3008x1692 to its right, tops aligned.
 const desk = [{ name: 'eDP-1', x: 0, y: 0, w: 1280, h: 800 }, { name: 'DP-1', x: 1280, y: 0, w: 3008, h: 1692 }]
 assertDeepEqual(
