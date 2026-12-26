@@ -29,7 +29,7 @@ const VIDEO_RE = /\.(mp4|m4v|mov|webm|mkv|avi)$/i;
 const COLOR_RE = /^#[0-9a-f]{6}$/i;
 
 for (const dir of [CANDIDATES_DIR, THUMBS_DIR]) fs.mkdirSync(dir, { recursive: true });
-const undoStacks = new Map();     // slug -> [snapshot dir]
+const undoStacks = new Map();     // slug -> directory identity and snapshots
 
 const colorsFile = slug => path.join(THEMES_DIR, slug, 'colors.toml');
 
@@ -94,7 +94,7 @@ function listThemes() {
   let names = [];
   try { names = fs.readdirSync(THEMES_DIR).sort(); } catch {}
   // Another theme installed under a removed one's name must not undo to it.
-  for (const slug of undoStacks.keys()) if (!names.includes(slug)) undoStacks.delete(slug);
+  for (const slug of undoStacks.keys()) if (!names.includes(slug)) discardHistory(slug);
   return names
     // Only once known: until then a new theme is not yet its agent's.
     .filter(slug => isKnownItem(slug) && isContainedDir(THEMES_DIR, slug) && readFilePrefix(colorsFile(slug), 1) !== null)
@@ -109,7 +109,7 @@ function listThemes() {
         wallpapers,
         candidates: listImages(wallpaperDir(slug, false)).filter(i => !picked.has(baseName(i.name))),
         applied: isApplied(slug, wallpapers),
-        undoDepth: undoStacks.get(slug)?.length || 0,
+        undoDepth: undoStack(slug).length,
       };
     });
 }
@@ -125,19 +125,49 @@ function copyInto(from, to) {
   }
 }
 
+function discardHistory(slug) {
+  const history = undoStacks.get(slug);
+  if (!history) return;
+  undoStacks.delete(slug);
+  fs.closeSync(history.fd);
+  fs.rmSync(path.join(UNDO_DIR, slug), { recursive: true, force: true });
+}
+
+// Pin the directory while it has snapshots. A reinstall between scans cannot
+// reuse its inode, even on filesystems without a birth time.
+function undoStack(slug) {
+  const history = undoStacks.get(slug);
+  if (!history) return [];
+  const original = fs.fstatSync(history.fd, { bigint: true });
+  const current = fs.lstatSync(path.join(THEMES_DIR, slug), { bigint: true, throwIfNoEntry: false });
+  if (current?.dev === original.dev && current.ino === original.ino) return history.stack;
+  discardHistory(slug);
+  return [];
+}
+
 function snapshot(slug) {
-  const stack = undoStacks.get(slug) || [];
+  const stack = undoStack(slug);
+  const theme = path.join(THEMES_DIR, slug);
   const dir = path.join(UNDO_DIR, slug, crypto.randomBytes(6).toString('hex'));
-  fs.mkdirSync(dir, { recursive: true });
-  copyInto(path.join(THEMES_DIR, slug), dir);
+  if (!stack.length) {
+    const fd = fs.openSync(theme, fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW);
+    undoStacks.set(slug, { fd, stack });
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    copyInto(theme, dir);
+  } catch (error) {
+    if (!stack.length) discardHistory(slug);
+    throw error;
+  }
   stack.push(dir);
   if (stack.length > MAX_UNDO_STEPS) fs.rmSync(stack.shift(), { recursive: true, force: true });
-  undoStacks.set(slug, stack);
 }
 
 function undo(slug) {
   const theme = isContainedDir(THEMES_DIR, slug);
-  const dir = theme && undoStacks.get(slug)?.at(-1);
+  const stack = theme && undoStack(slug);
+  const dir = stack?.at(-1);
   if (!dir) return false;
   // Copied beside the theme's files first, so a copy that fails costs nothing.
   const restored = fs.mkdtempSync(path.join(theme, '.undo-'));
@@ -148,8 +178,9 @@ function undo(slug) {
   } finally {
     fs.rmSync(restored, { recursive: true, force: true });
   }
-  undoStacks.get(slug).pop();
-  fs.rmSync(dir, { recursive: true, force: true });
+  stack.pop();
+  if (stack.length) fs.rmSync(dir, { recursive: true, force: true });
+  else discardHistory(slug);
   return true;
 }
 
