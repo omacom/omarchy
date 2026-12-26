@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+from stat import S_ISREG
 import subprocess
 import sys
 import heapq
@@ -65,11 +66,11 @@ def scan_dropbox(path, limit):
         if root == path and name in internal_names:
           continue
         file_path = os.path.join(root, name)
-        if os.path.islink(file_path):
-          continue
         try:
-          stat = os.stat(file_path)
+          stat = os.stat(file_path, follow_symlinks=False)
         except OSError:
+          continue
+        if not S_ISREG(stat.st_mode):
           continue
         total += stat.st_size
         rel = os.path.relpath(file_path, path)
@@ -82,7 +83,7 @@ def scan_dropbox(path, limit):
           "sizeBytes": stat.st_size,
         }
         counter += 1
-        entry = (row["modifiedTs"], counter, row)
+        entry = (stat.st_mtime_ns, counter, row)
         if len(recent) < limit:
           heapq.heappush(recent, entry)
         else:
