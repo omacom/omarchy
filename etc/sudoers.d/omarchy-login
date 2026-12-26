@@ -1,5 +1,6 @@
 # The login screen asks for a password alone, and only root can tell whose it
 # is, or go back to a desktop they have running. greetd still checks the
-# password with PAM. A locked desktop shows the login screen.
+# password with PAM. A locked desktop shows the login screen, and the Switch user
+# panel how much space each person takes.
 greeter ALL=(root) NOPASSWD: /usr/bin/omarchy-login-match "", /usr/bin/omarchy-login-resume ""
-ALL ALL=(root) NOPASSWD: /usr/bin/omarchy-login-screen ""
+ALL ALL=(root) NOPASSWD: /usr/bin/omarchy-login-screen "", /usr/bin/omarchy-user-usage ""

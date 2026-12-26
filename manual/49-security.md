@@ -19,7 +19,9 @@ An encrypted install has two passwords: one unlocks the drive at boot, the other
 
 ## Sharing a computer
 
-_Setup > Users > Add_ gives someone else an account on your computer. Everyone picks a password of their own, and that password is all it takes to say who you are: type yours when the computer starts and it opens your desktop, type theirs and it opens theirs. The login screen works the same way. To change person, log out.
+_Setup > Users > Add_ gives someone else an account on your computer. Everyone picks a password of their own, and that password is all it takes to say who you are: type yours when the computer starts and it opens your desktop, type theirs and it opens theirs. The login screen works the same way.
+
+To change person, lock the screen and have them type their password. Your desktop stays open behind theirs, and comes back as you left it when you lock theirs and type yours. The people icon at the right end of the top bar shows who is signed in and how much space everyone's files take; picking someone there locks the screen for you. Shutting down or restarting warns you when somebody else is still signed in.
 
 - **Administrators** can change the system and add or delete people. **Standard** users can't.
 - Each password must be different from everyone else's. An administrator can set a new one for anybody under _Setup > Users_.

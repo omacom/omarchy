@@ -1,0 +1,19 @@
+#!/bin/bash
+
+# omarchy:summary=List the people on this computer and since when their desktop is open
+# omarchy:hidden=true
+
+set -euo pipefail
+
+declare -A since
+while read -r session name; do
+  since[$name]=$(date -d "$(loginctl show-session "$session" -p Timestamp --value)" +%s)
+done < <(loginctl list-sessions --json=short | jq -r '.[] | select(.seat == "seat0" and .class == "user") | "\(.session) \(.user)"')
+
+admin=false
+[[ " $(id -nG) " != *" wheel "* ]] || admin=true
+
+for name in $(omarchy-user-list); do
+  echo "$name ${since[$name]:-0}"
+done | jq -Rnc --argjson admin "$admin" \
+  '{admin: $admin, people: [inputs / " " | {name: .[0], since: (.[1] | tonumber)}]}'
