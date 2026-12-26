@@ -1,0 +1,90 @@
+#!/bin/bash
+
+# omarchy:summary=Make a theme or a game with an agent, watching it take shape beside the chat
+# omarchy:args=[--new] [--agent <id> | --provider <id> | --local-model <model>] [--account <id>] [--model <id>] <theme|game> [name]
+# omarchy:examples=omarchy studio theme | omarchy studio game snake | omarchy studio theme --new --agent claude
+
+set -euo pipefail
+
+kind="" name="" new=false agent="" provider="" account="" model=""
+while (( $# > 0 )); do
+  case "$1" in
+  --new) new=true ;;
+  --agent | --provider | --local-model | --account | --model)
+    value=${2:?$1 needs a value}
+    case "$1" in
+    --agent) agent=$value ;;
+    --provider) provider=$value ;;
+    --local-model) agent=local model=$value ;;
+    --account) account=$value ;;
+    --model) model=$value ;;
+    esac
+    shift
+    ;;
+  -*)
+    echo "Unknown option: $1" >&2
+    exit 1
+    ;;
+  *) if [[ -z $kind ]]; then kind=$1; else name=$1; fi ;;
+  esac
+  shift
+done
+
+case "$kind" in
+theme)
+  prompt="Make me a new Omarchy theme. Ask me what look or inspiration I have in mind, then build it following the omarchy-make-theme skill and switch to it."
+  launch_dir="$HOME/.config/omarchy/themes"
+  ;;
+game)
+  prompt="Make me a new game for my Omarchy desktop. Ask me what kind of game I'd like, or which game in Game Vibes to keep working on, then build it following the omarchy-make-game skill and open it in Game Vibes."
+  launch_dir="$HOME/Games/vibes"
+  ;;
+*)
+  echo "Usage: omarchy studio [--new] [--agent <id> | --provider <id> | --local-model <model>] [--account <id>] [--model <id>] <theme|game> [name]" >&2
+  exit 1
+  ;;
+esac
+
+# An account named on its own is one of the default agent's.
+[[ -z $account || -n $agent$provider ]] || agent=$(omarchy-default-agent)
+
+# The studios stream these agents directly. Any other gets making something new
+# as a prompt. Game Vibes opens whatever the default agent is.
+runner=$agent
+[[ -n $runner || $new == "false" || $kind == "game" ]] || runner=$(omarchy-default-agent)
+if [[ -n $provider || ! $runner =~ ^(agy|claude|codex|opencode|pi|local|)$ ]]; then
+  if [[ $new == "false" ]]; then
+    echo "The $kind studio can't run ${provider:-$runner}" >&2
+    exit 1
+  fi
+  [[ -d $launch_dir ]] || launch_dir=$HOME
+  exec omarchy-agent ${provider:+--provider "$provider"} ${agent:+--agent "$agent"} ${account:+--account "$account"} \
+    --pick --dir "$launch_dir" --prompt "$prompt"
+fi
+
+if [[ $kind == "theme" && -n $name ]]; then
+  # Only the user's own themes can be changed; stock ones are replaced by updates.
+  if ! (LC_ALL=C; [[ $name =~ ^[a-z0-9_][a-z0-9._+-]*$ ]]) || [[ ! -f $launch_dir/$name/colors.toml ]]; then
+    echo "No theme called $name in ~/.config/omarchy/themes" >&2
+    exit 1
+  fi
+  # Changes to files behind a link can't be watched.
+  if [[ -L $launch_dir/$name ]]; then
+    echo "$name is a link to another folder; Theme Studio needs the theme itself in ~/.config/omarchy/themes" >&2
+    exit 1
+  fi
+elif [[ -n $name && ! -f $launch_dir/$name/index.html && ! -f $OMARCHY_PATH/default/games/vibes/$name/index.html ]]; then
+  echo "No game called $name in Game Vibes" >&2
+  exit 1
+fi
+
+if [[ -n $account ]]; then
+  omarchy-agent-account-use "$agent" "$account" >/dev/null
+fi
+
+if [[ $kind == "game" ]]; then
+  [[ $new == "false" ]] || set -- --new
+  exec omarchy-games-vibes-launch "$@" ${agent:+--agent "$agent"} ${model:+--model "$model"} ${name:+"$name"}
+fi
+
+exec omarchy-studio-launch theme-studio studio/theme-server.mjs "$name" "$new" "$agent" "$model" false

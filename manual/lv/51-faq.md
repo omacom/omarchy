@@ -1,6 +1,6 @@
-# FAQ
+# Biežāk uzdotie jautājumi
 
-Īsas atbildes uz jautājumiem, ko cilvēki uzdod pirmajās nedēļās, ar saiti uz nodaļu, kurā ir viss stāsts. Ja kaut kas ir salūzis, nevis vienkārši neskaidrs, skatiet [Problēmu novēršana](50-troubleshooting.md).
+Īsas atbildes uz jautājumiem, ko cilvēki uzdod pirmajās nedēļās, ar saiti uz nodaļu, kurā ir pilns stāsts. Ja kaut kas ir salūzis, nevis nezināms, skatiet [problēmu novēršana](50-troubleshooting.md).
 
 ## Pirmā diena
 
@@ -10,11 +10,11 @@ Nospiediet `Super + Space`. Tas atver Omarchy izvēlni, kas ir arī lietotņu pa
 
 ### Kā aizvērt logu?
 
-`Super + W`. Par pārvietošanu, izmēru maiņu un pārējo skatiet [logi un darbvietas](08-navigation.md).
+`Super + W`. Skatiet [logi un darbvietas](08-navigation.md), lai uzzinātu par pārvietošanu, izmēru mainīšanu un pārējo.
 
-### Kā redzēt visus karstos taustiņus?
+### Kā apskatīt visus īsinājumtaustiņus?
 
-`Super + K` ekrānā parāda visus galvenos. Pilnu uzziņu skatiet [karstie taustiņi](10-hotkeys.md).
+`Super + K` ekrānā parāda visus galvenos. Pilnu sarakstu skatiet [īsinājumtaustiņi](10-hotkeys.md).
 
 ### Kā instalēt lietotni?
 
@@ -22,80 +22,80 @@ Omarchy izvēlnē izvēlieties _Install > Package_ un ierakstiet tās nosaukumu.
 
 ### Kā atbrīvoties no visas liekās programmatūras?
 
-Ja nevēlaties tādas programmas kā Obsidian vai LibreOffice vai jebko citu no iepriekš instalētā, varat to ļoti viegli noņemt:
+Ja nevēlaties tādas programmas kā Obsidian vai LibreOffice vai jebkuru citu iepriekš instalēto lieko programmatūru, varat to ļoti viegli noņemt:
 
-- **Pa vienai pakotnei:** palaidiet _Remove > Package_, lai redzētu visas instalētās pakotnes. Ar `Tab` atlasiet jebkuru, ko vēlaties noņemt, pēc tam ar `Return` noņemiet visu atlasīto.
+- **Pa vienai pakotnei:** palaidiet _Remove > Package_, lai redzētu visas instalētās pakotnes. Ar `Tab` atlasiet ikvienu, ko vēlaties noņemt, un pēc tam ar `Return` noņemiet visu atlasīto.
 - **Tīmekļa lietotnes:** izmantojiet _Remove > Web App_, lai noņemtu jebkuru no iepriekš instalētajām tīmekļa lietotnēm, ko nevēlaties.
-- **Visu uzreiz:** palaidiet _Remove > Preinstalls_, lai vienā piegājienā izsviestu visus iepriekš instalētos papildinājumus (tīmekļa lietotnes, TUI un izvēles lietojumprogrammas). Karstie taustiņi, kas tās palaida, pazudīs kopā ar tām, tāpēc jums paliks tīrs saistījumu lauks, ko aizpildīt ar savējiem sadaļā _Setup > Keyboard > Keybindings_.
+- **Visu uzreiz:** palaidiet _Remove > Preinstalls_, lai vienā piegājienā iztīrītu visas iepriekš instalētās piedevas (tīmekļa lietotnes, TUIs un izvēles lietojumprogrammas). Īsinājumtaustiņi, kas tās palaida, pazudīs kopā ar tām, tāpēc jums paliks tīrs sākums ar saistījumiem, ko aizpildīt ar saviem sadaļā _Setup > Keyboard > Keybindings_.
 
 ### Kā atsaukt atjauninājumu, kas nogāja greizi?
 
-Ielādējieties atpakaļ momentuzņēmumā, ko Omarchy izveidoja pirms atjauninājuma. Skatiet [sistēmas momentuzņēmumi](48-system-snapshots.md).
+Sāknējiet atpakaļ momentuzņēmumā, ko Omarchy izveidoja pirms atjauninājuma. Skatiet [sistēmas momentuzņēmumi](48-system-snapshots.md).
 
-### Kā nomainīt paroli?
+### Kā mainīt paroli?
 
-_Update > Password_ Omarchy izvēlnē vienlaikus nomaina jūsu pieteikšanās paroli un diska paroli. Skatiet [drošība](49-security.md#changing-your-passwords).
+Omarchy izvēlnē _Update > Password_ maina jūsu pieteikšanās paroli un diska paroli kopā. Skatiet [drošība](49-security.md#changing-your-passwords).
 
-### Kā darbināt Omarchy blakus Windows?
+### Kā palaist Omarchy līdzās Windows?
 
-Skatiet [duālā sāknēšana ar Windows](04-dual-boot-install.md). Lai tā vietā darbinātu Windows iekš Omarchy, skatiet [Windows VM](24-windows-vm.md).
+Skatiet [dubultā sāknēšana ar Windows](04-dual-boot-install.md). Lai tā vietā palaistu Windows iekš Omarchy, skatiet [Windows VM](24-windows-vm.md).
 
 ## Tastatūra, pulkstenis un reģions
 
 ### Kā pārslēgties starp tastatūras izkārtojumiem?
 
-Omarchy izvēlnē sadaļā _Setup > Keyboard > Keyboard Inputs_ izvēlieties vajadzīgos izkārtojumus, pēc tam nospiediet `Super + I`, lai cikliski pārslēgtos starp tiem, un `Super + Shift + I`, lai dotos atpakaļ. Augšējā josla rāda pašreizējo izkārtojumu, tiklīdz jums ir vairāk nekā viens, un varat arī noklikšķināt uz tā, lai pārslēgtos. Skatiet [Tastatūra, pele, skārienpaliktnis](35-keyboard-mouse-trackpad.md).
+Omarchy izvēlnē sadaļā _Setup > Keyboard > Layouts_ izvēlieties vajadzīgos izkārtojumus, pēc tam nospiediet `Super + I`, lai cikliski pārslēgtos starp tiem, un `Super + Shift + I`, lai dotos atpakaļ. Augšējā josla parāda jūsu pašreizējo izkārtojumu, tiklīdz jums ir vairāk nekā viens, un varat arī noklikšķināt uz tā, lai pārslēgtos. Skatiet [Tastatūra, pele, skārienpaliktnis](35-keyboard-mouse-trackpad.md).
 
-### Kā nomainīt pulksteņa formātu uz 12 stundu?
+### Kā mainīt pulksteņa formātu uz 12 stundu?
 
-Ar labo pogu noklikšķiniet uz pulksteņa augšējā joslā, lai cikliski pārslēgtos starp izplatītākajiem formātiem, tostarp 12 stundu formātiem. Formātu varat iestatīt arī tieši:
+Ar peles labo pogu noklikšķiniet uz pulksteņa augšējā joslā, lai cikliski pārslēgtos starp izplatītākajiem formātiem, tostarp 12 stundu formātiem. Formātu varat iestatīt arī tieši:
 
 ```
 omarchy bar set omarchy.clock format "dddd h:mm AP"
 ```
 
-Tas parādīs Svētdiena 10:55 AM.
+Šādi tiks attēlots Svētdiena 10:55 AM.
 
-### Kā nomainīt laika joslu?
+### Kā mainīt laika joslu?
 
-Omarchy izvēlnē palaidiet _Setup > Region > Timezone_ un izvēlieties no saraksta. Ja laika josla ir pareiza, bet pats pulkstenis ir nobīdījies, _Update > Time_ jūsu vietā restartē laika sinhronizāciju.
+Omarchy izvēlnē palaidiet _Setup > Region > Timezone_ un izvēlieties no saraksta. Ja laika josla ir pareiza, bet pats pulkstenis ir novirzījies, _Update > Time_ jūsu vietā restartē laika sinhronizāciju.
 
 ## Tīkls un diski
 
-### Kā nomainīt DNS, kopīgot Wi-Fi vai pārbaudīt savienojuma ātrumu?
+### Kā mainīt DNS, kopīgot Wi-Fi vai pārbaudīt savienojuma ātrumu?
 
-DNS ir sadaļā _Setup > Network > DNS_, _Setup > Network > QR Code_ parāda kodu, ko tālrunis var noskenēt, lai pievienotos jūsu Wi-Fi, un _Trigger > Speed Test > Network Speed Test_ mēra jūsu savienojumu. Skatiet [tīklošana](36-networking.md).
+DNS atrodas sadaļā _Setup > Network > DNS_, _Setup > Network > QR Code_ parāda kodu, ko tālrunis var noskenēt, lai pievienotos jūsu Wi-Fi, un _Trigger > Speed Test > Network_ mēra jūsu savienojumu. Skatiet [tīklošana](36-networking.md).
 
 ### Kā pārbaudīt, cik ātrs ir mans disks?
 
-_Trigger > Speed Test > Disk Speed Test_ mēra jūsu diska lasīšanas un rakstīšanas ātrumu reāllaikā, vai arī terminālī izmantojiet `omarchy disk speedtest`.
+_Trigger > Speed Test > Disk_ mēra jūsu diska lasīšanas un rakstīšanas ātrumu reāllaikā vai `omarchy disk speedtest` no termināļa.
 
 ## Printeri un displeji
 
 ### Kā pievienot printeri?
 
-Drukāšana ir iestatīta un darbojas uzreiz pēc instalēšanas, taču tīklā esošie printeri paši no sevis neparādās, tāpēc katru pievienojat pats:
+Drukāšana ir iestatīta un darbojas uzreiz pēc instalēšanas, bet tīklā esošie printeri paši par sevi neparādās, tāpēc katru pievienojat paši:
 
-1. Atveriet _Print Settings_ lietotņu režģī (`Super + Alt + Space`).
+1. Atveriet _Print Settings_ no lietotņu režģa (`Super + Alt + Space`).
 2. Izvēlieties _Add_ un uzgaidiet brīdi, kamēr tiek meklēts. Printeris, kas pievienots ar USB, un lielākā daļa tīkla printeru tiks atrasti jūsu vietā.
-3. Ja jūsu printera sarakstā nav, izvēlieties _Network Printer > Internet Printing Protocol (ipp)_ un ievadiet tā adresi. Printera paša displejs vai tā tīmekļa lapa pateiks, kas tā ir, parasti kaut kas līdzīgs `192.168.1.50` ar rindu `ipp/print`.
-4. Izvēlieties _Forward_ un izvēlieties draiveri. Moderns printeris vislabāk darbojas ar bezdraivera _IPP Everywhere_ profilu, bet vecākam vajadzīgs modeļa paša draiveris.
+3. Ja jūsu printera nav sarakstā, izvēlieties _Network Printer > Internet Printing Protocol (ipp)_ un ievadiet tā adresi. Printera paša displejs vai tā tīmekļa lapa jums pateiks, kāda tā ir, parasti kaut kas tāds kā `192.168.1.50` ar `ipp/print` rindu.
+4. Izvēlieties _Forward_ un izvēlieties draiveri. Mūsdienīgam printerim vislabāk der bezdraivera profils _IPP Everywhere_, bet vecākam vajadzīgs modeļa paša draiveris.
 
-Ar labo pogu noklikšķiniet uz printera un izvēlieties _Set as Default_, lai izvēlētos, kuru jūsu lietotnes izmantos pirmo, un _Properties_, lai iestatītu papīra izmēru, abpusēju drukāšanu un kvalitāti.
+Ar peles labo pogu noklikšķiniet uz printera un izvēlieties _Set as Default_, lai izvēlētos, pie kura jūsu lietotnes vēršas vispirms, un _Properties_, lai iestatītu papīra izmēru, abpusējo drukāšanu un kvalitāti.
 
 Drukāšana PDF failā darbojas arī bez jebkāda printera.
 
-### Kā panākt, lai Apple Studio Display darbotos skaļruņi un tīmekļa kamera?
+### Kā panākt, lai manā Apple Studio Display darbotos skaļruņi + tīmekļa kamera?
 
-Varētu domāt, ka visam vajadzētu darboties, vienkārši pievienojot USB-C, bet diemžēl tā nav. Risinājums, ko esmu atradis, lai tas darbotos uzticami, ir izmantot [WJESOG DisplayPort + USB-A => USB-C kabeli](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tad skaļruņi un tīmekļa kamera darbojas kā pa sviestu.
+Varētu domāt, ka visam vajadzētu darboties, vienkārši pievienojot USB-C, bet diemžēl tā nav. Risinājums, ko esmu atradis, lai tas darbotos uzticami, ir izmantot [WJESOG DisplayPort + USB-A => USB-C kabeli](https://www.amazon.com/WJESOG-DisplayPort-Adapter-Converter-Thunderbolt/dp/B0BNX7MS6N/). Tad skaļruņi un tīmekļa kamera darbojas nevainojami.
 
-Spilgtuma regulēšana Apple displejiem (gan Studio, gan XDR) ir iebūvēta, ar parastajiem tastatūras spilgtuma taustiņiem. Skatiet [monitori](34-monitors.md#apple-displays).
+Spilgtuma regulēšana Apple displejiem (gan Studio, gan XDR) ir iebūvēta uz parastajiem tastatūras spilgtuma taustiņiem. Skatiet [monitori](34-monitors.md#apple-displays).
 
 ## Faili
 
-### Kā nomainīt, kur tiek saglabāti ekrānuzņēmumi vai ekrāna ieraksti?
+### Kā mainīt, kur tiek saglabāti ekrānuzņēmumi vai ekrāna ieraksti?
 
-Saglabātie ekrānuzņēmumi pēc noklusējuma nonāk `~/Pictures/Screenshots`. Lai izmantotu citu direktoriju, pievienojiet šo failā zem `~/.config/uwsm/env.d/` (piemēram, `~/.config/uwsm/env.d/capture`):
+Ekrānuzņēmumi pēc noklusējuma tiek saglabāti mapē `~/Pictures/Screenshots`. Lai izmantotu citu direktoriju, pievienojiet šo failam mapē `~/.config/uwsm/env.d/` (piemēram, `~/.config/uwsm/env.d/capture`):
 
 ```
 export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
@@ -103,4 +103,4 @@ export OMASNAP_SCREENSHOT_DIR="$HOME/Pictures/Captures"
 
 To pašu varat izdarīt ekrāna ierakstiem, izmantojot `OMARCHY_SCREENRECORD_DIR`.
 
-Omasnap, ekrānuzņēmumu rīks, savu ekrānuzņēmumu direktoriju izveido automātiski. Ekrāna ierakstu direktoriju izveidojiet pats, pēc tam restartējiet Omarchy, lai jebkuras no šīm izmaiņām stātos spēkā.
+Omasnap, ekrānuzņēmumu rīks, automātiski izveido savu ekrānuzņēmumu direktoriju. Ekrāna ierakstu direktoriju izveidojiet paši, pēc tam restartējiet Omarchy, lai jebkuras no šīm izmaiņām stātos spēkā.
