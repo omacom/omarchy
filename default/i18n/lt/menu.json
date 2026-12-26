@@ -8,11 +8,11 @@
   "learn": {
     "label": "Mokytis"
   },
+  "appearance": {
+    "label": "Išvaizda"
+  },
   "trigger": {
     "label": "Veiksmai"
-  },
-  "style": {
-    "label": "Stilius"
   },
   "setup": {
     "label": "Nuostatos"
@@ -26,11 +26,11 @@
   "update": {
     "label": "Atnaujinti"
   },
-  "about": {
-    "label": "Apie"
-  },
   "system": {
     "label": "Sistema"
+  },
+  "system.about": {
+    "label": "Apie"
   },
   "system.screensaver": {
     "label": "Ekrano užsklanda"
@@ -62,204 +62,154 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
   "learn.community": {
     "label": "Bendruomenė"
   },
-  "trigger.appearance": {
-    "label": "Išvaizda"
+  "appearance.theme": {
+    "label": "Tema"
   },
-  "trigger.appearance.animations": {
-    "label": "Animacijos"
+  "appearance.theme.choose": {
+    "label": "Pasirinkti"
   },
-  "trigger.appearance.top-bar": {
+  "appearance.theme.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.theme.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.theme.remove": {
+    "label": "Pašalinti"
+  },
+  "appearance.background": {
+    "label": "Fonas"
+  },
+  "appearance.font": {
+    "label": "Šriftas"
+  },
+  "appearance.font.install": {
+    "label": "Įdiegti",
+    "title": "Įdiegti šriftą"
+  },
+  "appearance.top-bar": {
     "label": "Meniu juosta"
   },
-  "trigger.appearance.top-bar.hide": {
-    "label": "Slėpti juostą"
+  "appearance.top-bar.position": {
+    "title": "Juostos padėtis",
+    "label": "Padėtis"
   },
-  "trigger.appearance.top-bar.show": {
-    "label": "Rodyti juostą"
+  "appearance.top-bar.background": {
+    "title": "Juostos fonas",
+    "label": "Fonas"
   },
-  "trigger.appearance.top-bar.position": {
-    "label": "Juostos padėtis"
+  "appearance.top-bar.indicators": {
+    "title": "Juostos indikatoriai",
+    "label": "Indikatoriai"
   },
-  "trigger.appearance.top-bar.background": {
-    "label": "Juostos fonas"
-  },
-  "trigger.appearance.top-bar.background.opaque": {
-    "label": "Nepermatoma juosta"
-  },
-  "trigger.appearance.top-bar.background.glassy": {
-    "label": "Stiklinė juosta"
-  },
-  "trigger.appearance.top-bar.background.clear": {
-    "label": "Skaidri juosta"
-  },
-  "trigger.appearance.top-bar.indicators": {
-    "label": "Juostos indikatoriai"
-  },
-  "trigger.appearance.top-bar.indicators.battery-percentage": {
-    "label": "Akumuliatoriaus procentai"
-  },
-  "trigger.appearance.top-bar.indicators.clock": {
+  "appearance.top-bar.indicators.clock": {
     "label": "Laikrodis"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-24h": {
+  "appearance.top-bar.indicators.clock.sunday-24h": {
     "label": "Sekmadienis 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-12h": {
+  "appearance.top-bar.indicators.clock.sunday-12h": {
     "label": "Sekmadienis 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-24h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-24h": {
     "label": "Sekmadienis 14:30:05"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-12h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-12h": {
     "label": "Sekmadienis 2:30:05 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-24h": {
+  "appearance.top-bar.indicators.clock.time-24h": {
     "label": "14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-12h": {
+  "appearance.top-bar.indicators.clock.time-12h": {
     "label": "2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-24h": {
+  "appearance.top-bar.indicators.clock.date-24h": {
     "label": "Sek 3 geg. 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-12h": {
+  "appearance.top-bar.indicators.clock.date-12h": {
     "label": "Sek 3 geg. 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.week": {
+  "appearance.top-bar.indicators.clock.week": {
     "label": "3 geg. W18 2026"
   },
-  "trigger.appearance.top-bar.indicators.clock.iso": {
+  "appearance.top-bar.indicators.clock.iso": {
     "label": "2026-05-03 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-24h": {
+  "appearance.top-bar.indicators.clock.stacked-24h": {
     "label": "14 — 30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-12h": {
+  "appearance.top-bar.indicators.clock.stacked-12h": {
     "label": "2 — 30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-date": {
+  "appearance.top-bar.indicators.clock.stacked-date": {
     "label": "03 geg. W18 '26"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-time": {
+  "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "trigger.appearance.top-bar.position.top": {
-    "label": "Juosta viršuje"
+  "appearance.windows.corners": {
+    "title": "Langų kampai",
+    "label": "Kampai"
   },
-  "trigger.appearance.top-bar.position.bottom": {
-    "label": "Juosta apačioje"
+  "appearance.windows.corners.theme": {
+    "label": "Tema"
   },
-  "trigger.appearance.top-bar.position.left": {
-    "label": "Juosta kairėje"
+  "appearance.windows.transparency": {
+    "title": "Langų nepermatomumas",
+    "label": "Nepermatomumas"
   },
-  "trigger.appearance.top-bar.position.right": {
-    "label": "Juosta dešinėje"
+  "appearance.branding.screensaver": {
+    "label": "Ekrano užsklanda"
   },
-  "trigger.appearance.dock": {
+  "appearance.branding.about": {
+    "label": "Apie"
+  },
+  "appearance.branding.about.text": {
+    "label": "Redaguoti tekstą"
+  },
+  "appearance.branding.about.image": {
+    "label": "Nustatyti iš paveikslėlio"
+  },
+  "appearance.branding.about.default": {
+    "label": "Atkurti numatytąjį"
+  },
+  "appearance.branding.screensaver.text": {
+    "label": "Redaguoti tekstą"
+  },
+  "appearance.branding.screensaver.image": {
+    "label": "Nustatyti iš paveikslėlio"
+  },
+  "appearance.branding.screensaver.default": {
+    "label": "Atkurti numatytąjį"
+  },
+  "appearance.dock": {
     "label": "Dokas"
   },
-  "trigger.appearance.dock.autohide": {
-    "label": "Slėpti Dock automatiškai"
+  "appearance.dock.position": {
+    "title": "Dock padėtis",
+    "label": "Padėtis"
   },
-  "trigger.appearance.dock.always-on": {
-    "label": "Visada rodyti Dock"
-  },
-  "trigger.appearance.dock.position": {
-    "label": "Dock padėtis"
-  },
-  "trigger.appearance.dock.position.top": {
-    "label": "Dock viršuje"
-  },
-  "trigger.appearance.dock.position.bottom": {
-    "label": "Dock apačioje"
-  },
-  "trigger.appearance.dock.position.left": {
-    "label": "Dock kairėje"
-  },
-  "trigger.appearance.dock.position.right": {
-    "label": "Dock dešinėje"
-  },
-  "trigger.appearance.window-gaps": {
-    "label": "Langų tarpai"
-  },
-  "trigger.appearance.window-corners": {
-    "label": "Langų kampai"
-  },
-  "trigger.appearance.window-corners.theme": {
-    "label": "Temos kampai"
-  },
-  "trigger.appearance.window-corners.sharp": {
-    "label": "Aštrūs kampai"
-  },
-  "trigger.appearance.window-corners.rounded": {
-    "label": "Apvalūs kampai"
-  },
-  "trigger.appearance.window-transparency": {
-    "label": "Langų nepermatomumas"
-  },
-  "trigger.appearance.window-transparency.opaque": {
-    "label": "Nepermatomi langai"
-  },
-  "trigger.appearance.window-transparency.transparent": {
-    "label": "Permatomi langai"
-  },
-  "trigger.appearance.window-transparency.glassy": {
-    "label": "Stikliniai langai"
-  },
-  "trigger.appearance.one-window-ratio": {
-    "label": "1 lango santykis"
-  },
-  "trigger.appearance.workspace-layout": {
+  "appearance.workspace-layout": {
     "label": "Darbo srities išdėstymas",
     "title": "Numatytasis darbo srities išdėstymas"
   },
-  "trigger.appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.dwindle": {
     "label": "Plytelės"
   },
-  "trigger.appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.scrolling": {
     "label": "Slinkimas"
   },
-  "trigger.appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.floating": {
     "label": "Plūduriuojantys"
-  },
-  "trigger.appearance.theme-sync": {
-    "label": "Herdr temos sinchronizacija"
   },
   "trigger.toggle": {
     "label": "Perjungti"
-  },
-  "trigger.toggle.idle-lock": {
-    "label": "Nemiegoti"
-  },
-  "trigger.toggle.notifications": {
-    "label": "Pranešimai"
-  },
-  "trigger.toggle.nightlight": {
-    "label": "Naktinė šviesa"
-  },
-  "trigger.toggle.screensaver": {
-    "label": "Ekrano užsklanda"
-  },
-  "trigger.toggle.crash-capture": {
-    "label": "Strigčių fiksavimas"
   },
   "trigger.emoji": {
     "label": "Jaustukai"
@@ -315,18 +265,6 @@
   "trigger.tests": {
     "label": "Greitis"
   },
-  "trigger.hardware.laptop-display": {
-    "label": "Nešiojamojo ekranas"
-  },
-  "trigger.hardware.mirror-display": {
-    "label": "Dubliuoti ekraną"
-  },
-  "trigger.hardware.hybrid-gpu": {
-    "label": "Hibridinis GPU"
-  },
-  "trigger.hardware.touchpad": {
-    "label": "Jutiklinis kilimėlis"
-  },
   "trigger.hardware.touchpad-haptics": {
     "label": "Kilimėlio vibracija"
   },
@@ -338,9 +276,6 @@
   },
   "trigger.hardware.touchpad-haptics.high": {
     "label": "aukštas"
-  },
-  "trigger.hardware.touchscreen": {
-    "label": "Lietimui jautrus ekranas"
   },
   "trigger.reminder.set": {
     "label": "Nustatyti"
@@ -364,70 +299,16 @@
     "label": "Gauti"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Tinklo greičio testas"
+    "label": "Tinklas"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Disko greičio testas"
-  },
-  "style.theme": {
-    "label": "Tema"
-  },
-  "style.background": {
-    "label": "Fonas"
-  },
-  "style.unlock": {
-    "label": "Atrakinti"
-  },
-  "style.font": {
-    "label": "Šriftas"
-  },
-  "style.hyprland": {
-    "label": "Hyprland"
-  },
-  "style.screensaver": {
-    "label": "Ekrano užsklanda"
-  },
-  "style.about": {
-    "label": "Apie"
-  },
-  "style.about.text": {
-    "label": "Redaguoti tekstą"
-  },
-  "style.about.image": {
-    "label": "Nustatyti iš paveikslėlio"
-  },
-  "style.about.default": {
-    "label": "Atkurti numatytąjį"
-  },
-  "style.screensaver.text": {
-    "label": "Redaguoti tekstą"
-  },
-  "style.screensaver.image": {
-    "label": "Nustatyti iš paveikslėlio"
-  },
-  "style.screensaver.default": {
-    "label": "Atkurti numatytąjį"
-  },
-  "setup.monitors": {
-    "label": "Monitoriai"
-  },
-  "setup.keybindings": {
-    "label": "Spartieji klavišai"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Įvestis"
   },
-  "setup.typing": {
-    "label": "Rašymas"
-  },
-  "setup.typing.keyboard": {
-    "label": "Klaviatūros išdėstymai"
-  },
-  "setup.typing.input": {
-    "label": "Įvesties metodai"
-  },
-  "setup.language": {
+  "setup.region.language": {
     "label": "Kalba"
+  },
+  "setup.region.timezone": {
+    "label": "Laiko juosta"
   },
   "setup.network": {
     "label": "Tinklas"
@@ -452,52 +333,6 @@
   },
   "setup.default": {
     "label": "Numatytosios"
-  },
-  "setup.default.agent": {
-    "label": "Agentas",
-    "title": "Numatytasis agentas"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "Naršyklė",
@@ -561,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -581,20 +416,8 @@
   "setup.plugin": {
     "label": "Įskiepiai"
   },
-  "setup.plugin.enable": {
-    "label": "Įjungti įskiepį"
-  },
-  "setup.plugin.disable": {
-    "label": "Išjungti įskiepį"
-  },
-  "setup.plugin.add": {
-    "label": "Pridėti įskiepį"
-  },
-  "setup.plugin.clone": {
-    "label": "Klonuoti įskiepį"
-  },
   "setup.plugin.remove": {
-    "label": "Pašalinti įskiepį"
+    "label": "Pašalinti"
   },
   "setup.security": {
     "label": "Sauga"
@@ -606,13 +429,8 @@
     "label": "Piršto atspaudas"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH agentas"
+    "label": "Saugos raktas",
+    "description": "Naudokite YubiKey arba kitą FIDO2 raktą sudo ir administratoriaus užklausoms"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker be sudo"
@@ -629,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "Tiesioginė įkrova"
-  },
-  "setup.reset": {
-    "label": "Atstatyti kompiuterį"
+  "remove.factory-reset": {
+    "label": "Gamyklinis atstatymas"
   },
   "install.package": {
     "label": "Paketas"
@@ -650,34 +465,22 @@
   "install.editor": {
     "label": "Redaktorius"
   },
-  "install.style": {
-    "label": "Stilius"
-  },
-  "install.style.theme": {
-    "label": "Tema"
-  },
-  "install.style.background": {
-    "label": "Fonas"
-  },
-  "install.style.font": {
-    "label": "Šriftas"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -728,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -752,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Chromium paskyra"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -788,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -840,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "RetroArch žaidimų paleidyklė"
@@ -922,15 +692,12 @@
     "label": "Diktavimas"
   },
   "remove.service": {
-    "label": "Paslaugos",
+    "label": "Paslauga",
     "title": "Pašalinti"
   },
   "remove.development": {
     "label": "Kūrimas",
     "title": "Pašalinti"
-  },
-  "remove.theme": {
-    "label": "Tema"
   },
   "remove.gaming": {
     "label": "Žaidimai",
@@ -960,16 +727,10 @@
     "label": "Piršto atspaudas"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Saugos raktas"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker be sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -998,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -1047,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Xbox valdikliai (󰂯)"
+    "label": "Xbox valdikliai"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1056,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1134,25 +868,18 @@
     "label": "Konfigūracija",
     "title": "Atstatyti numatytąjį"
   },
-  "update.themes": {
-    "label": "Papildomos temos"
-  },
   "update.process": {
     "label": "Procesas",
     "title": "Paleisti iš naujo"
   },
   "update.hardware": {
-    "label": "Aparatinė įranga",
-    "title": "Paleisti iš naujo"
+    "label": "Aparatinė įranga"
   },
   "update.firmware": {
     "label": "Programinė įranga"
   },
   "update.password": {
     "label": "Slaptažodis"
-  },
-  "update.timezone": {
-    "label": "Laiko juosta"
   },
   "update.time": {
     "label": "Laikas"
@@ -1181,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1202,16 +926,766 @@
   "update.hardware.trackpad": {
     "label": "Jutiklinis kilimėlis"
   },
-  "update.password.drive": {
-    "label": "Disko šifravimas"
+  "appearance.top-bar.indicators.battery-percentage-on": {
+    "label": "Rodyti baterijos %"
   },
-  "update.password.user": {
-    "label": "Vartotojas"
+  "appearance.top-bar.indicators.battery-percentage-off": {
+    "label": "Slėpti baterijos %"
   },
-  "system.reboot-boot-menu": {
-    "label": "Perkrauti į įkrovos meniu"
+  "appearance.windows": {
+    "label": "Langai"
   },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
+  "appearance.windows.one-window-ratio-on": {
+    "label": "1 lango santykis įjungtas"
+  },
+  "appearance.windows.one-window-ratio-off": {
+    "label": "1 lango santykis išjungtas"
+  },
+  "appearance.branding": {
+    "label": "Prekės ženklas"
+  },
+  "appearance.animations-on": {
+    "label": "Animacijos įjungtos"
+  },
+  "appearance.animations-off": {
+    "label": "Animacijos išjungtos"
+  },
+  "trigger.toggle.idle-lock-on": {
+    "label": "Nemiegoti"
+  },
+  "trigger.toggle.idle-lock-off": {
+    "label": "Leisti miegoti"
+  },
+  "trigger.toggle.notifications-on": {
+    "label": "Pranešimai įjungti"
+  },
+  "trigger.toggle.notifications-off": {
+    "label": "Nutildyti pranešimus"
+  },
+  "trigger.toggle.nightlight-on": {
+    "label": "Nakties šviesa įjungta"
+  },
+  "trigger.toggle.nightlight-off": {
+    "label": "Nakties šviesa išjungta"
+  },
+  "trigger.toggle.screensaver-on": {
+    "label": "Ekrano užsklanda įjungta"
+  },
+  "trigger.toggle.screensaver-off": {
+    "label": "Ekrano užsklanda išjungta"
+  },
+  "trigger.toggle.crash-capture-on": {
+    "label": "Strigčių fiksavimas įjungtas"
+  },
+  "setup.git": {
+    "label": "Git"
+  },
+  "remove.service.1password": {
+    "label": "1Password"
+  },
+  "update.kernel": {
+    "label": "Branduolys"
+  },
+  "trigger.toggle.crash-capture-off": {
+    "label": "Išjungti strigčių fiksavimą"
+  },
+  "trigger.hardware.laptop-display-on": {
+    "label": "Įjungti nešiojamojo ekraną"
+  },
+  "trigger.hardware.laptop-display-off": {
+    "label": "Išjungti nešiojamojo ekraną"
+  },
+  "trigger.hardware.mirror-display-on": {
+    "label": "Ekrano atspindėjimas įjungtas"
+  },
+  "trigger.hardware.mirror-display-off": {
+    "label": "Ekrano atspindėjimas išjungtas"
+  },
+  "trigger.hardware.hybrid-gpu-on": {
+    "label": "Perjungti į dGPU",
+    "description": "Įjungti hibridinį dedikuotą GPU"
+  },
+  "trigger.hardware.hybrid-gpu-off": {
+    "label": "Perjungti į iGPU",
+    "description": "Naudoti tik integruotą GPU"
+  },
+  "trigger.hardware.touchpad-on": {
+    "label": "Įjungti jutiklinį kilimėlį"
+  },
+  "trigger.hardware.touchpad-off": {
+    "label": "Išjungti jutiklinį kilimėlį"
+  },
+  "trigger.hardware.touchscreen-on": {
+    "label": "Įjungti jutiklinį ekraną"
+  },
+  "trigger.hardware.touchscreen-off": {
+    "label": "Išjungti jutiklinį ekraną"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "Klaviatūra"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "Klavišų deriniai"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "Įvesties metodai"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "Paprastas"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "Piktogramos"
+  },
+  "appearance.cursors.choose": {
+    "label": "Pasirinkti"
+  },
+  "appearance.cursors.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.cursors.remove": {
+    "label": "Pašalinti"
+  },
+  "appearance.icons.choose": {
+    "label": "Pasirinkti"
+  },
+  "appearance.icons.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.icons.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.icons.remove": {
+    "label": "Pašalinti"
+  },
+  "system.firmware": {
+    "label": "Perkrauti į BIOS",
+    "description": "Paleisti iš naujo į UEFI programinės įrangos nustatymus"
+  },
+  "setup.region": {
+    "label": "Regionas"
+  },
+  "setup.region.formats": {
+    "label": "Formatai",
+    "description": "Kaip rašomos datos, laikas, skaičiai ir vienetai"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Game Vibes Games"
+  },
+  "setup.network.hostname": {
+    "label": "Kompiuterio vardas"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Darbalaukis"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Pašalinti"
+  },
+  "remove.ai.desktop": {
+    "label": "Darbalaukis",
+    "title": "Pašalinti"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Pašalinti"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Momentinės kopijos"
+  },
+  "system.snapshots.restore": {
+    "label": "Atkurti šią kopiją"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Prisijungimas be slaptažodžio"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Dock matomumas",
+    "label": "Matomumas"
+  },
+  "update.config.dock": {
+    "label": "Dokas"
+  },
+  "update.process.browser": {
+    "label": "Naršyklė"
+  },
+  "setup.region.edition": {
+    "label": "Versija",
+    "description": "Kinijos arba pasaulinės programos, spartieji klavišai ir veidrodžiai"
+  },
+  "setup.region.edition.global": {
+    "label": "Pasaulinė"
+  },
+  "setup.region.edition.cn": {
+    "label": "Kinija"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Dock fonas",
+    "label": "Fonas"
+  },
+  "system.tiny": {
+    "label": "Perkrauti į Tiny",
+    "description": "Vien Hyprland, kai mažai atminties arba kaip kelias atgal. Užmigdžius niekas neužsirakina. Iki omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Sukurkite šio kompiuterio SSH raktą ir pridėkite jį į GitHub",
+    "label": "Paskelbti raktą į GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Ištrinkite šio arba prarasto kompiuterio SSH raktą iš GitHub",
+    "label": "Atšaukti raktą GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Leiskite GitHub esantiems SSH raktams prisijungti čia ir pašalinkite ten pašalintus",
+    "label": "Sinchronizuoti raktus iš GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Leiskite kitiems kompiuteriams prisijungti prie šio per SSH su įgaliotu raktu",
+    "label": "Leisti prisijungimus"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Išjunkite SSH serverį ir uždarykite jo prievadą",
+    "label": "Sustabdyti prisijungimus"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Pakeiskite gcr SSH agentą TPM agentu, kuriame yra šio kompiuterio raktas",
+    "label": "Perjungti į TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Sustabdykite gcr SSH agentą, kad SSH naudotų jūsų pačių nustatytą agentą",
+    "label": "Išjungti gcr agentą"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice efektas"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Harmoninės juostos"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Užtemimo aureolė"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Numatytasis balsas"
+  },
+  "setup.default.voice.woman": {
+    "label": "Moteris"
+  },
+  "setup.default.voice.man": {
+    "label": "Vyras"
+  },
+  "setup.security.tpm": {
+    "label": "Disko užraktas",
+    "description": "Atrakinti diską tik šiame kompiuteryje naudojant TPM saugos lustą"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice smegenys"
+  },
+  "setup.default.voice.install": {
+    "label": "Įdiegti"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAM derinimas",
+    "description": "Pertvarkyti zram, atminties atlaisvinimą ir GPU atmintį pagal įdiegtą RAM"
+  },
+  "appearance.background.choose": {
+    "label": "Pasirinkti"
+  },
+  "appearance.background.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.background.loops": {
+    "label": "Ciklai",
+    "title": "Fono ciklai"
+  },
+  "appearance.background.loops.on": {
+    "label": "Įjungta"
+  },
+  "appearance.background.loops.off": {
+    "label": "Išjungta"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automatiškai"
+  },
+  "appearance.background.intros": {
+    "label": "Įžangos",
+    "title": "Fono įžangos"
+  },
+  "appearance.background.intros.on": {
+    "label": "Įjungta"
+  },
+  "appearance.background.intros.off": {
+    "label": "Išjungta"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Multimedija"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Multimedija",
+    "title": "Pašalinti"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Žymekliai"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Permatomas"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automatinis"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Skaidrus"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.dock.position.top": {
+    "label": "Viršus"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Apačia"
+  },
+  "appearance.dock.position.left": {
+    "label": "Kairė"
+  },
+  "appearance.dock.position.right": {
+    "label": "Dešinė"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Rodyti"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Slėpti programoje"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Slėpti"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Išjungti"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Diskas"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Išdėstymai"
+  },
+  "setup.plugin.enable": {
+    "label": "Įjungti"
+  },
+  "setup.plugin.disable": {
+    "label": "Išjungti"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Slėpti"
+  },
+  "appearance.top-bar.show": {
+    "label": "Rodyti"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Nepermatomas"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Stiklinis"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Permatomas"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Viršuje"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Apačioje"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Kairėje"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Dešinėje"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Tarpai įjungti"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Tarpai išjungti"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Aštrūs"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Užapvalinti"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Nepermatomas"
+  },
+  "setup.plugin.add": {
+    "label": "Pridėti"
+  },
+  "setup.plugin.clone": {
+    "label": "Klonuoti"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Aparatūra"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Garsas"
+  },
+  "setup.hardware.display": {
+    "label": "Ekranas"
+  },
+  "setup.hardware.power": {
+    "label": "Maitinimas"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Ekrano užsklanda"
+  },
+  "appearance.screensaver.install": {
+    "label": "Įdiegti"
+  },
+  "appearance.screensaver.update": {
+    "label": "Atnaujinti"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Pašalinti"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }

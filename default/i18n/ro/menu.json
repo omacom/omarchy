@@ -8,11 +8,11 @@
   "learn": {
     "label": "Învață"
   },
+  "appearance": {
+    "label": "Aspect"
+  },
   "trigger": {
     "label": "Declanșator"
-  },
-  "style": {
-    "label": "Stil"
   },
   "setup": {
     "label": "Configurare"
@@ -26,11 +26,11 @@
   "update": {
     "label": "Actualizează"
   },
-  "about": {
-    "label": "Despre"
-  },
   "system": {
     "label": "Sistem"
+  },
+  "system.about": {
+    "label": "Despre"
   },
   "system.screensaver": {
     "label": "Economizor ecran"
@@ -62,204 +62,154 @@
   "learn.hyprland": {
     "label": "Hyprland"
   },
-  "learn.arch": {
-    "label": "Arch"
-  },
-  "learn.neovim": {
-    "label": "Neovim"
-  },
-  "learn.bash": {
-    "label": "Bash"
-  },
-  "learn.tmux-keybindings": {
-    "label": "Tmux"
-  },
   "learn.herdr-keybindings": {
     "label": "Herdr"
   },
   "learn.community": {
     "label": "Comunitate"
   },
-  "trigger.appearance": {
-    "label": "Aspect"
+  "appearance.theme": {
+    "label": "Temă"
   },
-  "trigger.appearance.animations": {
-    "label": "Animații"
+  "appearance.theme.choose": {
+    "label": "Alege"
   },
-  "trigger.appearance.top-bar": {
+  "appearance.theme.install": {
+    "label": "Instalează"
+  },
+  "appearance.theme.update": {
+    "label": "Actualizează"
+  },
+  "appearance.theme.remove": {
+    "label": "Elimină"
+  },
+  "appearance.background": {
+    "label": "Fundal"
+  },
+  "appearance.font": {
+    "label": "Font"
+  },
+  "appearance.font.install": {
+    "label": "Instalează",
+    "title": "Instalează font"
+  },
+  "appearance.top-bar": {
     "label": "Bară de meniu"
   },
-  "trigger.appearance.top-bar.hide": {
-    "label": "Ascunde bara"
+  "appearance.top-bar.position": {
+    "title": "Poziție bară",
+    "label": "Poziție"
   },
-  "trigger.appearance.top-bar.show": {
-    "label": "Afișează bara"
+  "appearance.top-bar.background": {
+    "title": "Fundal bară",
+    "label": "Fundal"
   },
-  "trigger.appearance.top-bar.position": {
-    "label": "Poziție bară"
+  "appearance.top-bar.indicators": {
+    "title": "Indicatori bară",
+    "label": "Indicatori"
   },
-  "trigger.appearance.top-bar.background": {
-    "label": "Fundal bară"
-  },
-  "trigger.appearance.top-bar.background.opaque": {
-    "label": "Bară opacă"
-  },
-  "trigger.appearance.top-bar.background.glassy": {
-    "label": "Bară sticloasă"
-  },
-  "trigger.appearance.top-bar.background.clear": {
-    "label": "Bară transparentă"
-  },
-  "trigger.appearance.top-bar.indicators": {
-    "label": "Indicatori bară"
-  },
-  "trigger.appearance.top-bar.indicators.battery-percentage": {
-    "label": "Procent baterie"
-  },
-  "trigger.appearance.top-bar.indicators.clock": {
+  "appearance.top-bar.indicators.clock": {
     "label": "Ceas"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-24h": {
+  "appearance.top-bar.indicators.clock.sunday-24h": {
     "label": "Duminică 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-12h": {
+  "appearance.top-bar.indicators.clock.sunday-12h": {
     "label": "Duminică 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-24h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-24h": {
     "label": "Duminică 14:30:05"
   },
-  "trigger.appearance.top-bar.indicators.clock.sunday-seconds-12h": {
+  "appearance.top-bar.indicators.clock.sunday-seconds-12h": {
     "label": "Duminică 2:30:05 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-24h": {
+  "appearance.top-bar.indicators.clock.time-24h": {
     "label": "14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.time-12h": {
+  "appearance.top-bar.indicators.clock.time-12h": {
     "label": "2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-24h": {
+  "appearance.top-bar.indicators.clock.date-24h": {
     "label": "Dum 3 mai 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.date-12h": {
+  "appearance.top-bar.indicators.clock.date-12h": {
     "label": "Dum 3 mai 2:30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.week": {
+  "appearance.top-bar.indicators.clock.week": {
     "label": "3 mai S18 2026"
   },
-  "trigger.appearance.top-bar.indicators.clock.iso": {
+  "appearance.top-bar.indicators.clock.iso": {
     "label": "2026-05-03 14:30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-24h": {
+  "appearance.top-bar.indicators.clock.stacked-24h": {
     "label": "14 — 30"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-12h": {
+  "appearance.top-bar.indicators.clock.stacked-12h": {
     "label": "2 — 30 PM"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-date": {
+  "appearance.top-bar.indicators.clock.stacked-date": {
     "label": "03 mai S18 '26"
   },
-  "trigger.appearance.top-bar.indicators.clock.stacked-time": {
+  "appearance.top-bar.indicators.clock.stacked-time": {
     "label": "14 30"
   },
-  "trigger.appearance.top-bar.position.top": {
-    "label": "Bară sus"
+  "appearance.windows.corners": {
+    "title": "Colțuri fereastră",
+    "label": "Colțuri"
   },
-  "trigger.appearance.top-bar.position.bottom": {
-    "label": "Bară jos"
+  "appearance.windows.corners.theme": {
+    "label": "Temă"
   },
-  "trigger.appearance.top-bar.position.left": {
-    "label": "Bară stânga"
+  "appearance.windows.transparency": {
+    "title": "Opacitate fereastră",
+    "label": "Opacitate"
   },
-  "trigger.appearance.top-bar.position.right": {
-    "label": "Bară dreapta"
+  "appearance.branding.screensaver": {
+    "label": "Economizor ecran"
   },
-  "trigger.appearance.dock": {
+  "appearance.branding.about": {
+    "label": "Despre"
+  },
+  "appearance.branding.about.text": {
+    "label": "Editează textul"
+  },
+  "appearance.branding.about.image": {
+    "label": "Setează din imagine"
+  },
+  "appearance.branding.about.default": {
+    "label": "Restabilește implicit"
+  },
+  "appearance.branding.screensaver.text": {
+    "label": "Editează textul"
+  },
+  "appearance.branding.screensaver.image": {
+    "label": "Setează din imagine"
+  },
+  "appearance.branding.screensaver.default": {
+    "label": "Restabilește implicit"
+  },
+  "appearance.dock": {
     "label": "Dock"
   },
-  "trigger.appearance.dock.autohide": {
-    "label": "Ascunde dock automat"
+  "appearance.dock.position": {
+    "title": "Poziție dock",
+    "label": "Poziție"
   },
-  "trigger.appearance.dock.always-on": {
-    "label": "Dock permanent"
-  },
-  "trigger.appearance.dock.position": {
-    "label": "Poziție dock"
-  },
-  "trigger.appearance.dock.position.top": {
-    "label": "Dock sus"
-  },
-  "trigger.appearance.dock.position.bottom": {
-    "label": "Dock jos"
-  },
-  "trigger.appearance.dock.position.left": {
-    "label": "Dock stânga"
-  },
-  "trigger.appearance.dock.position.right": {
-    "label": "Dock dreapta"
-  },
-  "trigger.appearance.window-gaps": {
-    "label": "Spații fereastră"
-  },
-  "trigger.appearance.window-corners": {
-    "label": "Colțuri fereastră"
-  },
-  "trigger.appearance.window-corners.theme": {
-    "label": "Colțuri temă"
-  },
-  "trigger.appearance.window-corners.sharp": {
-    "label": "Colțuri ascuțite"
-  },
-  "trigger.appearance.window-corners.rounded": {
-    "label": "Colțuri rotunjite"
-  },
-  "trigger.appearance.window-transparency": {
-    "label": "Opacitate fereastră"
-  },
-  "trigger.appearance.window-transparency.opaque": {
-    "label": "Ferestre opace"
-  },
-  "trigger.appearance.window-transparency.transparent": {
-    "label": "Ferestre transparente"
-  },
-  "trigger.appearance.window-transparency.glassy": {
-    "label": "Ferestre sticloase"
-  },
-  "trigger.appearance.one-window-ratio": {
-    "label": "Raport 1 fereastră"
-  },
-  "trigger.appearance.workspace-layout": {
+  "appearance.workspace-layout": {
     "label": "Aranjare spații",
     "title": "Aranjare implicită spații"
   },
-  "trigger.appearance.workspace-layout.dwindle": {
+  "appearance.workspace-layout.dwindle": {
     "label": "Mozaic"
   },
-  "trigger.appearance.workspace-layout.scrolling": {
+  "appearance.workspace-layout.scrolling": {
     "label": "Defilant"
   },
-  "trigger.appearance.workspace-layout.floating": {
+  "appearance.workspace-layout.floating": {
     "label": "Plutitor"
-  },
-  "trigger.appearance.theme-sync": {
-    "label": "Sincronizare temă Herdr"
   },
   "trigger.toggle": {
     "label": "Comută"
-  },
-  "trigger.toggle.idle-lock": {
-    "label": "Rămâi treaz"
-  },
-  "trigger.toggle.notifications": {
-    "label": "Notificări"
-  },
-  "trigger.toggle.nightlight": {
-    "label": "Lumină de noapte"
-  },
-  "trigger.toggle.screensaver": {
-    "label": "Economizor ecran"
-  },
-  "trigger.toggle.crash-capture": {
-    "label": "Captură erori"
   },
   "trigger.emoji": {
     "label": "Emoji"
@@ -315,18 +265,6 @@
   "trigger.tests": {
     "label": "Test viteză"
   },
-  "trigger.hardware.laptop-display": {
-    "label": "Ecran laptop"
-  },
-  "trigger.hardware.mirror-display": {
-    "label": "Oglindește ecranul"
-  },
-  "trigger.hardware.hybrid-gpu": {
-    "label": "GPU hibrid"
-  },
-  "trigger.hardware.touchpad": {
-    "label": "Touchpad"
-  },
   "trigger.hardware.touchpad-haptics": {
     "label": "Haptică touchpad"
   },
@@ -338,9 +276,6 @@
   },
   "trigger.hardware.touchpad-haptics.high": {
     "label": "mare"
-  },
-  "trigger.hardware.touchscreen": {
-    "label": "Ecran tactil"
   },
   "trigger.reminder.set": {
     "label": "Creează unul"
@@ -364,70 +299,16 @@
     "label": "Primește"
   },
   "trigger.tests.network-speedtest": {
-    "label": "Test viteză rețea"
+    "label": "Rețea"
   },
-  "trigger.tests.disk-speedtest": {
-    "label": "Test viteză disc"
-  },
-  "style.theme": {
-    "label": "Temă"
-  },
-  "style.background": {
-    "label": "Fundal"
-  },
-  "style.unlock": {
-    "label": "Deblochează"
-  },
-  "style.font": {
-    "label": "Font"
-  },
-  "style.hyprland": {
-    "label": "Hyprland"
-  },
-  "style.screensaver": {
-    "label": "Economizor ecran"
-  },
-  "style.about": {
-    "label": "Despre"
-  },
-  "style.about.text": {
-    "label": "Editează textul"
-  },
-  "style.about.image": {
-    "label": "Setează din imagine"
-  },
-  "style.about.default": {
-    "label": "Restabilește implicit"
-  },
-  "style.screensaver.text": {
-    "label": "Editează textul"
-  },
-  "style.screensaver.image": {
-    "label": "Setează din imagine"
-  },
-  "style.screensaver.default": {
-    "label": "Restabilește implicit"
-  },
-  "setup.monitors": {
-    "label": "Monitoare"
-  },
-  "setup.keybindings": {
-    "label": "Scurtături"
-  },
-  "setup.input": {
+  "setup.hardware.input": {
     "label": "Intrare"
   },
-  "setup.typing": {
-    "label": "Tastare"
-  },
-  "setup.typing.keyboard": {
-    "label": "Aranjări tastatură"
-  },
-  "setup.typing.input": {
-    "label": "Metode de introducere"
-  },
-  "setup.language": {
+  "setup.region.language": {
     "label": "Limbă"
+  },
+  "setup.region.timezone": {
+    "label": "Fus orar"
   },
   "setup.network": {
     "label": "Rețea"
@@ -452,52 +333,6 @@
   },
   "setup.default": {
     "label": "Implicite"
-  },
-  "setup.default.agent": {
-    "label": "Agent",
-    "title": "Agent implicit"
-  },
-  "setup.default.agent.agy": {
-    "label": "Antigravity"
-  },
-  "setup.default.agent.claude": {
-    "label": "Claude"
-  },
-  "setup.default.agent.codex": {
-    "label": "Codex"
-  },
-  "setup.default.agent.copilot": {
-    "label": "Copilot"
-  },
-  "setup.default.agent.crush": {
-    "label": "Crush"
-  },
-  "setup.default.agent.cursor-agent": {
-    "label": "Cursor CLI"
-  },
-  "setup.default.agent.grok": {
-    "label": "Grok"
-  },
-  "setup.default.agent.hermes": {
-    "label": "Hermes"
-  },
-  "setup.default.agent.muse": {
-    "label": "Muse Code"
-  },
-  "setup.default.agent.omp": {
-    "label": "omp"
-  },
-  "setup.default.agent.openclaw": {
-    "label": "OpenClaw"
-  },
-  "setup.default.agent.opencode": {
-    "label": "OpenCode"
-  },
-  "setup.default.agent.ori": {
-    "label": "Ori"
-  },
-  "setup.default.agent.pi": {
-    "label": "Pi"
   },
   "setup.default.browser": {
     "label": "Browser",
@@ -561,7 +396,7 @@
     "label": "VSCode"
   },
   "setup.default.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "setup.default.editor.zed": {
     "label": "Zed"
@@ -581,20 +416,8 @@
   "setup.plugin": {
     "label": "Pluginuri"
   },
-  "setup.plugin.enable": {
-    "label": "Activează plugin"
-  },
-  "setup.plugin.disable": {
-    "label": "Dezactivează plugin"
-  },
-  "setup.plugin.add": {
-    "label": "Adaugă plugin"
-  },
-  "setup.plugin.clone": {
-    "label": "Clonează plugin"
-  },
   "setup.plugin.remove": {
-    "label": "Elimină plugin"
+    "label": "Elimină"
   },
   "setup.security": {
     "label": "Securitate"
@@ -606,13 +429,8 @@
     "label": "Amprentă"
   },
   "setup.security.fido2": {
-    "label": "Fido2"
-  },
-  "setup.security.sshd": {
-    "label": "SSHD"
-  },
-  "setup.security.ssh-agent": {
-    "label": "SSH Agent"
+    "label": "Cheie de securitate",
+    "description": "Folosește o YubiKey sau altă cheie FIDO2 pentru sudo și solicitări de administrator"
   },
   "setup.security.sudoless-docker": {
     "label": "Docker fără sudo"
@@ -629,11 +447,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "setup.direct-boot": {
-    "label": "Pornire directă"
-  },
-  "setup.reset": {
-    "label": "Resetează computerul"
+  "remove.factory-reset": {
+    "label": "Resetare din fabrică"
   },
   "install.package": {
     "label": "Pachet"
@@ -650,34 +465,22 @@
   "install.editor": {
     "label": "Editor"
   },
-  "install.style": {
-    "label": "Stil"
-  },
-  "install.style.theme": {
-    "label": "Temă"
-  },
-  "install.style.background": {
-    "label": "Fundal"
-  },
-  "install.style.font": {
-    "label": "Font"
-  },
-  "install.style.font.cascadia": {
+  "appearance.font.install.cascadia": {
     "label": "Cascadia Mono"
   },
-  "install.style.font.meslo": {
+  "appearance.font.install.meslo": {
     "label": "Meslo LG Mono"
   },
-  "install.style.font.fira": {
+  "appearance.font.install.fira": {
     "label": "Fira Code"
   },
-  "install.style.font.victor": {
+  "appearance.font.install.victor": {
     "label": "Victor Code"
   },
-  "install.style.font.bitstream": {
+  "appearance.font.install.bitstream": {
     "label": "Bitstream Vera Mono"
   },
-  "install.style.font.iosevka": {
+  "appearance.font.install.iosevka": {
     "label": "Iosevka"
   },
   "install.gaming": {
@@ -728,9 +531,6 @@
   "install.service.dropbox": {
     "label": "Dropbox"
   },
-  "install.service.spotify": {
-    "label": "Spotify"
-  },
   "install.service.signal": {
     "label": "Signal"
   },
@@ -752,14 +552,11 @@
   "install.service.microsoft": {
     "label": "Microsoft"
   },
-  "install.service.chromium-account": {
-    "label": "Cont Chromium"
-  },
   "install.editor.vscode": {
     "label": "VSCode"
   },
   "install.editor.cursor": {
-    "label": "Cursor"
+    "label": "Grok Build"
   },
   "install.editor.zed": {
     "label": "Zed"
@@ -788,33 +585,6 @@
   "install.terminal.kitty": {
     "label": "Kitty"
   },
-  "install.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "install.ai.claude": {
-    "label": "Claude Desktop"
-  },
-  "install.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "install.ai.hermes": {
-    "label": "Hermes Desktop"
-  },
-  "install.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "install.ai.ollama": {
-    "label": "Ollama"
-  },
-  "install.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "install.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "install.ai.t3-code": {
-    "label": "T3 Code"
-  },
   "install.gaming.steam": {
     "label": "Steam"
   },
@@ -840,7 +610,7 @@
     "label": "Lutris"
   },
   "install.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "install.gaming.retro-launcher": {
     "label": "Lansator jocuri RetroArch"
@@ -922,15 +692,12 @@
     "label": "Dictare"
   },
   "remove.service": {
-    "label": "Servicii",
+    "label": "Serviciu",
     "title": "Elimină"
   },
   "remove.development": {
     "label": "Dezvoltare",
     "title": "Elimină"
-  },
-  "remove.theme": {
-    "label": "Temă"
   },
   "remove.gaming": {
     "label": "Jocuri",
@@ -960,16 +727,10 @@
     "label": "Amprentă"
   },
   "remove.security.fido2": {
-    "label": "Fido2"
-  },
-  "remove.security.sshd": {
-    "label": "SSHD"
+    "label": "Cheie de securitate"
   },
   "remove.security.sudoless-docker": {
     "label": "Docker fără sudo"
-  },
-  "remove.ai.hermes": {
-    "label": "Hermes Desktop"
   },
   "remove.browser.chrome": {
     "label": "Chrome"
@@ -998,38 +759,11 @@
   "remove.service.microsoft": {
     "label": "Microsoft"
   },
-  "remove.service.ssh-agent": {
-    "label": "SSH Agent"
-  },
-  "remove.ai.chatgpt": {
-    "label": "ChatGPT Desktop"
-  },
-  "remove.ai.claude": {
-    "label": "Claude Desktop"
-  },
   "remove.dictation.superwhisper": {
     "label": "Superwhisper"
   },
   "remove.dictation.voxtype": {
     "label": "Voxtype"
-  },
-  "remove.ai.grok-bot": {
-    "label": "Grok Bot"
-  },
-  "remove.ai.lm-studio": {
-    "label": "LM Studio"
-  },
-  "remove.ai.ollama": {
-    "label": "Ollama"
-  },
-  "remove.ai.openclaw": {
-    "label": "OpenClaw"
-  },
-  "remove.ai.perplexity": {
-    "label": "Perplexity"
-  },
-  "remove.ai.t3-code": {
-    "label": "T3 Code"
   },
   "remove.gaming.steam": {
     "label": "Steam"
@@ -1047,7 +781,7 @@
     "label": "Xbox Cloud Gaming"
   },
   "remove.gaming.xbox-controllers": {
-    "label": "Controlere Xbox (󰂯)"
+    "label": "Controlere Xbox"
   },
   "remove.gaming.battlenet": {
     "label": "Battle.net"
@@ -1056,7 +790,7 @@
     "label": "Lutris"
   },
   "remove.gaming.heroic": {
-    "label": "Heroic (Epic Games)"
+    "label": "Heroic Launcher"
   },
   "remove.development.rails": {
     "label": "Ruby on Rails"
@@ -1134,25 +868,18 @@
     "label": "Configurare",
     "title": "Resetează la implicit"
   },
-  "update.themes": {
-    "label": "Teme suplimentare"
-  },
   "update.process": {
     "label": "Proces",
     "title": "Repornește"
   },
   "update.hardware": {
-    "label": "Hardware",
-    "title": "Repornește"
+    "label": "Hardware"
   },
   "update.firmware": {
     "label": "Firmware"
   },
   "update.password": {
     "label": "Parolă"
-  },
-  "update.timezone": {
-    "label": "Fus orar"
   },
   "update.time": {
     "label": "Ora"
@@ -1181,9 +908,6 @@
   "update.config.hyprsunset": {
     "label": "Hyprsunset"
   },
-  "update.config.plymouth": {
-    "label": "Plymouth"
-  },
   "update.config.tmux": {
     "label": "Tmux"
   },
@@ -1202,16 +926,766 @@
   "update.hardware.trackpad": {
     "label": "Trackpad"
   },
-  "update.password.drive": {
-    "label": "Criptare disc"
+  "trigger.toggle.crash-capture-off": {
+    "label": "Dezactivează captura de blocări"
   },
-  "update.password.user": {
-    "label": "Utilizator"
+  "trigger.hardware.laptop-display-on": {
+    "label": "Pornește ecranul laptopului"
   },
-  "system.reboot-boot-menu": {
-    "label": "Repornește în meniul de boot"
+  "trigger.hardware.laptop-display-off": {
+    "label": "Oprește ecranul laptopului"
   },
-  "setup.default.agent.kimi": {
-    "label": "Kimi"
+  "trigger.hardware.mirror-display-on": {
+    "label": "Activează oglindirea"
+  },
+  "trigger.hardware.mirror-display-off": {
+    "label": "Dezactivează oglindirea"
+  },
+  "trigger.hardware.hybrid-gpu-on": {
+    "label": "Comută la dGPU",
+    "description": "Activează GPU-ul dedicat hibrid"
+  },
+  "trigger.hardware.hybrid-gpu-off": {
+    "label": "Comută la iGPU",
+    "description": "Folosește doar GPU-ul integrat"
+  },
+  "trigger.hardware.touchpad-on": {
+    "label": "Activează touchpadul"
+  },
+  "trigger.hardware.touchpad-off": {
+    "label": "Dezactivează touchpadul"
+  },
+  "trigger.hardware.touchscreen-on": {
+    "label": "Activează ecranul tactil"
+  },
+  "trigger.hardware.touchscreen-off": {
+    "label": "Dezactivează ecranul tactil"
+  },
+  "appearance.top-bar.indicators.battery-percentage-on": {
+    "label": "Arată % baterie"
+  },
+  "appearance.top-bar.indicators.battery-percentage-off": {
+    "label": "Ascunde % baterie"
+  },
+  "appearance.windows": {
+    "label": "Ferestre"
+  },
+  "appearance.windows.one-window-ratio-on": {
+    "label": "Raport 1 fereastră pornit"
+  },
+  "appearance.windows.one-window-ratio-off": {
+    "label": "Raport 1 fereastră oprit"
+  },
+  "appearance.branding": {
+    "label": "Branding"
+  },
+  "appearance.animations-on": {
+    "label": "Animații pornite"
+  },
+  "appearance.animations-off": {
+    "label": "Animații oprite"
+  },
+  "trigger.toggle.idle-lock-on": {
+    "label": "Menține treaz"
+  },
+  "trigger.toggle.idle-lock-off": {
+    "label": "Permite repausul"
+  },
+  "trigger.toggle.notifications-on": {
+    "label": "Notificări pornite"
+  },
+  "trigger.toggle.notifications-off": {
+    "label": "Silențiază notificările"
+  },
+  "trigger.toggle.nightlight-on": {
+    "label": "Lumină de noapte pornită"
+  },
+  "trigger.toggle.nightlight-off": {
+    "label": "Lumină de noapte oprită"
+  },
+  "trigger.toggle.screensaver-on": {
+    "label": "Economizor ecran pornit"
+  },
+  "trigger.toggle.screensaver-off": {
+    "label": "Economizor ecran oprit"
+  },
+  "trigger.toggle.crash-capture-on": {
+    "label": "Captură blocări pornită"
+  },
+  "setup.git": {
+    "label": "Git"
+  },
+  "remove.service.1password": {
+    "label": "1Password"
+  },
+  "update.kernel": {
+    "label": "Kernel"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "Tastatură"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "Scurtături"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "Metode de introducere"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "Simplu"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "Pictograme"
+  },
+  "appearance.cursors.choose": {
+    "label": "Alege"
+  },
+  "appearance.cursors.install": {
+    "label": "Instalează"
+  },
+  "appearance.cursors.remove": {
+    "label": "Elimină"
+  },
+  "appearance.icons.choose": {
+    "label": "Alege"
+  },
+  "appearance.icons.install": {
+    "label": "Instalează"
+  },
+  "appearance.icons.update": {
+    "label": "Actualizează"
+  },
+  "appearance.icons.remove": {
+    "label": "Elimină"
+  },
+  "system.firmware": {
+    "label": "Repornire în BIOS",
+    "description": "Repornește în configurarea firmware UEFI"
+  },
+  "setup.region": {
+    "label": "Regiune"
+  },
+  "setup.region.formats": {
+    "label": "Formate",
+    "description": "Cum sunt scrise datele, orele, numerele și unitățile"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Jocuri Game Vibes"
+  },
+  "setup.network.hostname": {
+    "label": "Nume gazdă"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "Desktop"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "Elimină"
+  },
+  "remove.ai.desktop": {
+    "label": "Desktop",
+    "title": "Elimină"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "Elimină"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "Instantanee"
+  },
+  "system.snapshots.restore": {
+    "label": "Restaurează acest instantaneu"
+  },
+  "setup.security.passwordless-login": {
+    "label": "Autentificare fără parolă"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Vizibilitate Dock",
+    "label": "Vizibilitate"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "update.process.browser": {
+    "label": "Browser"
+  },
+  "setup.region.edition": {
+    "label": "Ediție",
+    "description": "Aplicații, scurtături și oglinzi pentru China sau globale"
+  },
+  "setup.region.edition.global": {
+    "label": "Global"
+  },
+  "setup.region.edition.cn": {
+    "label": "China"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Fundal Dock",
+    "label": "Fundal"
+  },
+  "system.tiny": {
+    "label": "Repornește în Tiny",
+    "description": "Doar Hyprland, pentru memorie redusă sau ca modalitate de revenire. Fără blocare la repaus. Până la omarchy system tiny off"
+  },
+  "setup.security.secure-boot": {
+    "label": "Secure Boot"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "Creează cheia SSH a acestui computer și adaug-o pe GitHub",
+    "label": "Publică cheia pe GitHub"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "Șterge de pe GitHub cheia SSH a acestui computer sau a unuia pierdut",
+    "label": "Revocă cheia pe GitHub"
+  },
+  "setup.security.ssh.sync": {
+    "description": "Permite cheilor SSH de pe GitHub să se autentifice aici și elimină-le pe cele șterse acolo",
+    "label": "Sincronizează cheile de pe GitHub"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "Permite altor computere să se autentifice pe acesta prin SSH cu o cheie autorizată",
+    "label": "Permite autentificările"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "Oprește serverul SSH și închide portul acestuia",
+    "label": "Oprește autentificările"
+  },
+  "setup.security.ssh.switch": {
+    "description": "Înlocuiește agentul SSH gcr cu agentul TPM care deține cheia acestui computer",
+    "label": "Comută la TPM"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "Oprește agentul SSH gcr, ca SSH să folosească unul configurat de tine",
+    "label": "Oprește agentul gcr"
+  },
+  "appearance.voice-effect": {
+    "label": "Efect Omavoice"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "Panglici armonice"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "Halo de eclipsă"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "Voce implicită"
+  },
+  "setup.default.voice.woman": {
+    "label": "Femeie"
+  },
+  "setup.default.voice.man": {
+    "label": "Bărbat"
+  },
+  "setup.security.tpm": {
+    "label": "Blocare disc",
+    "description": "Asigură deschiderea discului doar pe acest computer, folosind cipul său de securitate TPM"
+  },
+  "setup.default.voice-brain": {
+    "label": "Creier Omavoice"
+  },
+  "setup.default.voice.install": {
+    "label": "Instalează"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "Reglare RAM",
+    "description": "Reglează din nou zram, recuperarea și memoria GPU în funcție de RAM-ul instalat"
+  },
+  "appearance.background.choose": {
+    "label": "Alege"
+  },
+  "appearance.background.install": {
+    "label": "Instalează"
+  },
+  "appearance.background.loops": {
+    "label": "Bucle",
+    "title": "Bucle de fundal"
+  },
+  "appearance.background.loops.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.loops.off": {
+    "label": "Oprit"
+  },
+  "appearance.background.loops.auto": {
+    "label": "Automat"
+  },
+  "appearance.background.intros": {
+    "label": "Intro-uri",
+    "title": "Intro-uri de fundal"
+  },
+  "appearance.background.intros.on": {
+    "label": "Pornit"
+  },
+  "appearance.background.intros.off": {
+    "label": "Oprit"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "Media"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "Media",
+    "title": "Elimină"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "Cursoare"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "Transparent"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.dock.background.auto": {
+    "label": "Automat"
+  },
+  "appearance.dock.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.dock.position.top": {
+    "label": "Sus"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "Jos"
+  },
+  "appearance.dock.position.left": {
+    "label": "Stânga"
+  },
+  "appearance.dock.position.right": {
+    "label": "Dreapta"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "Afișează"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "Ascunde la aplicație"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "Ascunde"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "Dezactivează"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "Disc"
+  },
+  "setup.keyboard.inputs": {
+    "label": "Dispuneri"
+  },
+  "setup.plugin.enable": {
+    "label": "Activează"
+  },
+  "setup.plugin.disable": {
+    "label": "Dezactivează"
+  },
+  "appearance.top-bar.hide": {
+    "label": "Ascunde"
+  },
+  "appearance.top-bar.show": {
+    "label": "Arată"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "Opac"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "Sticlos"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "Transparent"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "Sus"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "Jos"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "Stânga"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "Dreapta"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "Cu spații"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "Fără spații"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "Ascuțite"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "Rotunjite"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "Opac"
+  },
+  "setup.plugin.add": {
+    "label": "Adaugă"
+  },
+  "setup.plugin.clone": {
+    "label": "Clonează"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "Hardware"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "Audio"
+  },
+  "setup.hardware.display": {
+    "label": "Ecran"
+  },
+  "setup.hardware.power": {
+    "label": "Alimentare"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "Economizor ecran"
+  },
+  "appearance.screensaver.install": {
+    "label": "Instalează"
+  },
+  "appearance.screensaver.update": {
+    "label": "Actualizează"
+  },
+  "appearance.screensaver.remove": {
+    "label": "Elimină"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
   }
 }
