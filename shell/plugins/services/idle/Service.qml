@@ -314,6 +314,7 @@ Item {
 
   Process {
     id: screensaverProcess
+    environment: Util.childAppEnvironment
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver exitCode=" + exitCode + " status=" + exitStatus)
       root.handleScreensaverExited()
@@ -325,6 +326,7 @@ Item {
   }
   Process {
     id: lockProcess
+    environment: Util.childAppEnvironment
     onExited: function(exitCode, exitStatus) { root.logEvent("process-exit", "lock exitCode=" + exitCode + " status=" + exitStatus) }
   }
   Process {

@@ -25,7 +25,7 @@ elif ! held_off "$1"; then
   exec 9>>"$XDG_RUNTIME_DIR/omarchy-screensaver.lock"
 
   if flock -n 9; then
-    omarchy-screensaver-run "$screensaver" 9>&-
+    QT_WAYLAND_DISABLE_WINDOWDECORATION=1 omarchy-screensaver-run "$screensaver" 9>&-
 
     # One that cannot be shown, because it is broken, gives way to Terminal
     # Effects. One that was dismissed or stopped does not.

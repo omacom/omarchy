@@ -79,6 +79,13 @@ install_screensaver "https://example.com/Omarchy-Night_Drive-screensaver.git" ||
   fail "an installed screensaver becomes the one shown" "$(run omarchy-screensaver-current)"
 pass "a screensaver installs under its repository's name and is picked"
 
+printf '%s\n' '#!/bin/bash' 'exit 1' >"$mock_bin/omarchy-hw-software-rendering"
+printf '%s\n' '#!/bin/bash' 'echo "$QT_WAYLAND_DISABLE_WINDOWDECORATION"' >"$mock_bin/omarchy-screensaver-run"
+chmod +x "$mock_bin/omarchy-hw-software-rendering" "$mock_bin/omarchy-screensaver-run"
+[[ $(XDG_RUNTIME_DIR="$test_tmp" QT_WAYLAND_DISABLE_WINDOWDECORATION=0 run "$ROOT/bin/omarchy-launch-screensaver" force) == "1" ]] ||
+  fail "the full-screen screensaver skips Wayland decoration contexts"
+pass "the full-screen screensaver skips Wayland decoration contexts"
+
 if install_screensaver "https://elsewhere.example/omarchy-night-drive-screensaver.git"; then
   fail "omarchy-screensaver-install refuses to replace a screensaver from another repository"
 fi
