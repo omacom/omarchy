@@ -1,9 +1,12 @@
 # 32:9 theme backgrounds
 
-The 98 stills in the gallery have same-stem `@32x9.svg` variants for a 5120×1440 display. The aspect-ratio resolver selects them automatically on a 32:9 screen; the background picker and current-background link continue to identify the canonical image. A new still without a variant keeps its usual framing.
+The aspect-ratio resolver selects a same-stem `@32x9.svg` variant automatically on a 32:9 screen. The background picker and current-background link continue to identify the canonical image. A still without a variant keeps its usual framing.
 
-The stills and variants ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). The provenance manifest records the source names and hashes at composition time, before some stills were optimized for the package and Nord's City View and Black Moon changed order. The installed variants use the current filenames.
+The stills and variants ship together in [omacom/omarchy-themes-backgrounds](https://github.com/omacom/omarchy-themes-backgrounds). The current proposal covers 47 stills in 19 themes. Variants follow renamed originals, including Ethereal's Roadster and Jade Horse's three stills. A retired original takes its variant with it.
+
 ## Original artwork
+
+The gallery and provenance manifest describe the original 98 compositions, including artwork since retired from the package. Their filenames and hashes refer to the sources at composition time.
 
 The SVG references the packaged raster directly, centers its complete composition, and scales it proportionally to the canvas height. No canonical image is modified. Normal display resampling applies.
 
