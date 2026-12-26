@@ -368,8 +368,11 @@ grep -qx verify "$CALL_LOG" && ! grep -Eq '^(pam |apply-lock$|Unexpected privile
 pass "a failed verify fails setup, leaving PAM and the lock screen alone"
 
 grep -q -- '--terminal' "$scratch/output" || fail "verification failure explains how to resume from a terminal"
-run_setup
+run_setup <<<"n"
 ! grep -Eq '^(enroll|verify)$' "$CALL_LOG" || fail "a missing pending print must not cause a second enrollment"
+ENROLL_STATUS=0 VERIFY_STATUS=1 run_setup <<<"y"
+grep -qx enroll "$CALL_LOG" && grep -qx verify "$CALL_LOG" ||
+  fail "an explicitly empty reader can start over after the owner confirms deletion"
 export SAVED="$one
 $saved"
 SAVED="$second

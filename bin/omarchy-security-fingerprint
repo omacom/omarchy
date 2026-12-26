@@ -235,13 +235,21 @@ setup_fingerprint() {
   fi
 
   scan_type=$(busctl --system get-property net.reactivated.Fprint "$device" net.reactivated.Fprint.Device scan-type 2>/dev/null || true)
-  if [[ -f $pending ]]; then
-    if [[ $resume != true || $(<"$pending") != "$reader" ]]; then
-      echo "Reconnect the reader used for setup and try again." >&2
-      exit 1
-    fi
+  if [[ -f $pending && $(<"$pending") != "$reader" ]]; then
+    echo "Reconnect the reader used for setup and try again." >&2
+    exit 1
+  fi
+  if [[ $resume == true ]]; then
     echo -e "\e[32m\nLet's finish setting up your saved right index finger.\e[0m"
   else
+    # External deletion can leave a pending setup even after every reader
+    # explicitly reported empty. Never enroll a second time without asking.
+    if [[ -f $pending ]]; then
+      local answer
+      echo "The fingerprint awaiting verification is no longer on this reader." >&2
+      read -r -p "Start a new enrollment? [y/N] " answer && [[ $answer == [yY] ]] || exit 1
+      rm -- "$pending"
+    fi
     echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
   fi
   # A press sensor needs a touch for each sample; a swipe sensor a moving finger.

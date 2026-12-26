@@ -289,6 +289,7 @@ fi
 pass "an empty fingerprint policy leaves the account opted out"
 
 echo 'auth required custom_reader.so' > "$fingerprint_pam"
+chmod 0644 "$fingerprint_pam"
 check_unlock carol True
 run_as_root "$patched_helper" "a concurrent custom fingerprint service is not replaced" --keep-password
 [[ $(<"$fingerprint_pam") == "auth required custom_reader.so" ]] || fail "lost custom fingerprint policy"
