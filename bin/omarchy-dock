@@ -57,17 +57,6 @@ cmd_position() {
   commit "$NORMALIZE | .dock.position = \$position" --arg position "$position"
 }
 
-# Minimized windows wait for the dock to bring them back, so with it turned off
-# they return to the workspaces they left.
-restore_minimized() {
-  local address workspace
-  while read -r address workspace; do
-    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$address\" })" >/dev/null
-  done < <(hyprctl clients -j 2>/dev/null | jq -r '.[]
-    | select(.workspace.name == "special:minimized")
-    | "\(.address) \(first((.tags // [])[] | select(test("^omarchy-minimized-from-[0-9]+$")) | sub("^omarchy-minimized-from-"; "")))"')
-}
-
 # A shell.json from before this setting said autohide, which hid the dock
 # always; without either, the dock hides once its workspace has a window.
 cmd_visibility() {
@@ -86,7 +75,6 @@ cmd_visibility() {
   (( $# == 1 )) || fail "visibility takes a single value"
   [[ $visibility =~ ^(always|first-app|hidden|off)$ ]] || fail "visibility must be always, first-app, hidden, or off"
   commit "$NORMALIZE | .dock.visibility = \$visibility | del(.dock.autohide)" --arg visibility "$visibility"
-  [[ $visibility != "off" ]] || restore_minimized
   sync_hyprland
 }
 
@@ -137,12 +125,18 @@ cmd_unpin() {
     --arg id "$id" --slurpfile defaults "$DEFAULTS_FILE"
 }
 
+# Both only show on a horizontal bar, and the tray may not be there to hold them.
+bar_lists_windows() {
+  ! omarchy-toggle-enabled bar-off || return 1
+  jq -e '((.bar.position // "top") | . == "top" or . == "bottom") and ([.bar.layout | del(.tray?) | .[]?[]? | (.id? // .) | strings | select(test("\\.(window-list|menu-bar)$"))] | length > 0)' "$(source_file)" &>/dev/null
+}
+
 # Keep the blur toggle and titlebar marker current before reloading Hyprland.
 sync_hyprland() {
   local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
   local dir="$state/toggles/hypr"
   local flag="$dir/dock-glassy.lua" dock_off="$state/dock-off"
-  local background visibility lock_fd reload=false
+  local background visibility lock_fd reload=false nowhere=false
   local -a lock_options=()
 
   if [[ ${1:-} == "--startup" ]]; then
@@ -156,10 +150,15 @@ sync_hyprland() {
   background=$(cmd_background) && visibility=$(cmd_visibility) || return 1
   [[ -n $background && -n $visibility ]] || return 1
 
-  if [[ $visibility == "off" && ! -f $dock_off ]]; then
+  # A window list or menu bar brings minimized windows back as the dock does.
+  if [[ $visibility == "off" ]] && ! bar_lists_windows; then
+    nowhere=true
+  fi
+
+  if [[ $nowhere == "true" && ! -f $dock_off ]]; then
     touch "$dock_off" || return 1
     reload=true
-  elif [[ $visibility != "off" && -f $dock_off ]]; then
+  elif [[ $nowhere == "false" && -f $dock_off ]]; then
     rm -f "$dock_off" || return 1
     reload=true
   fi

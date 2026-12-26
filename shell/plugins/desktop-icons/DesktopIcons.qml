@@ -1,0 +1,146 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs.Commons
+import qs.Commons as Commons
+
+// Icons standing on the desktop, under every window: down the side shell.json's
+// desktop.side says, and those desktop.icons names, or all of them. With no
+// side, as Omarchy comes, there is nothing here at all.
+Item {
+  id: root
+
+  property var shell: null
+  property var manifest: null
+
+  readonly property var config: shell && shell.shellConfig && Util.isPlainObject(shell.shellConfig.desktop) ? shell.shellConfig.desktop : ({})
+  readonly property var appLibrary: shell ? shell.appLibrary : null
+  readonly property string side: String(config.side || "off")
+  readonly property bool onRight: side === "right"
+
+  // Each is drawn by the icon set, or by the system's own icons where it has none.
+  readonly property var known: ({
+    computer: { label: Commons.I18n.t("desktopIcons.computer"), icon: "computer", run: "omarchy-launch-about" },
+    disk: { label: Commons.I18n.t("desktopIcons.disk"), icon: "drive-harddisk", run: "xdg-open /" },
+    home: { label: Commons.I18n.t("desktopIcons.home"), icon: "user-home", run: "xdg-open \"$HOME\"" },
+    documents: { label: Commons.I18n.t("desktopIcons.documents"), icon: "folder-documents", run: "xdg-open \"$(xdg-user-dir DOCUMENTS)\"" },
+    network: { label: Commons.I18n.t("desktopIcons.network"), icon: "network-workgroup", panel: "omarchy.network" },
+    terminal: { label: Commons.I18n.t("desktopIcons.terminal"), icon: "omarchy-terminal", run: "omarchy-launch-terminal" },
+    browser: { label: Commons.I18n.t("desktopIcons.browser"), icon: "omarchy-browser", run: "omarchy-launch-browser" },
+    settings: { label: Commons.I18n.t("desktopIcons.settings"), icon: "preferences-system", panel: "omarchy.menu", payload: { menu: "setup" } },
+    trash: { label: Commons.I18n.t("desktopIcons.trash"), icon: "user-trash", run: "trash=\"${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files\"; mkdir -p \"$trash\" && xdg-open \"$trash\"" }
+  })
+  // Each is a name from the list above, or { id, label } to call it something else.
+  readonly property var icons: side !== "left" && side !== "right" ? [] : (Array.isArray(config.icons) ? config.icons : Object.keys(known))
+    .map(function(icon) { return Util.isPlainObject(icon) ? icon : { id: icon } })
+    .filter(function(icon) { return root.known[icon.id] !== undefined })
+    .map(function(icon) { return { id: icon.id, label: String(icon.label || root.known[icon.id].label) } })
+
+  function open(id) {
+    var target = known[id]
+    if (target.panel) shell.toggle(target.panel, JSON.stringify(target.payload || {}))
+    else Util.execDetached(target.run)
+  }
+
+  Variants {
+    model: root.icons.length > 0 ? Quickshell.screens : []
+
+    PanelWindow {
+      id: panel
+
+      required property var modelData
+      property string selected: ""
+
+      screen: modelData
+      color: "transparent"
+      // Beside the bar and the dock, and claiming no room of its own.
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
+      // Only as wide as the column, and no input beside the icons, so the rest
+      // of the desktop keeps its own double-clicks.
+      anchors { top: true; bottom: true; left: !root.onRight; right: root.onRight }
+      implicitWidth: grid.width + Style.space(24)
+      WlrLayershell.namespace: "omarchy-desktop-icons"
+      WlrLayershell.layer: WlrLayer.Bottom
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+      mask: Region { item: grid }
+
+      function open(id) {
+        selected = ""
+        root.open(id)
+      }
+
+      Grid {
+        id: grid
+
+        x: Style.space(12)
+        y: Style.space(16)
+        flow: Grid.TopToBottom
+        rowSpacing: Style.space(10)
+        rows: Math.max(1, Math.floor((panel.height - 2 * y + rowSpacing) / (Style.space(92) + rowSpacing)))
+        layoutDirection: root.onRight ? Qt.RightToLeft : Qt.LeftToRight
+
+        Repeater {
+          model: root.icons
+
+          Item {
+            id: icon
+
+            required property var modelData
+            readonly property bool lit: panel.selected === modelData.id
+
+            width: Style.space(100)
+            height: Style.space(92)
+
+            Image {
+              anchors.horizontalCenter: parent.horizontalCenter
+              y: Style.space(4)
+              width: Style.space(56)
+              height: width
+              sourceSize: Qt.size(width * 2, height * 2)
+              source: root.appLibrary ? root.appLibrary.iconSource(root.known[icon.modelData.id].icon) : ""
+              opacity: mouse.pressed ? 0.7 : 1
+              scale: mouse.containsMouse ? 1.06 : 1
+
+              Behavior on scale { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
+            }
+
+            // On a plate of the theme's own background, so it reads on any wallpaper.
+            Rectangle {
+              anchors.centerIn: label
+              width: label.contentWidth + Style.space(12)
+              height: label.contentHeight + Style.space(4)
+              radius: Math.max(Style.cornerRadius, Style.space(4))
+              color: icon.lit ? Commons.Color.accent : Util.alpha(Commons.Color.background, mouse.containsMouse ? 0.9 : 0.75)
+
+              Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+            }
+
+            Text {
+              id: label
+              anchors.bottom: parent.bottom
+              anchors.bottomMargin: Style.space(3)
+              x: Style.space(6)
+              width: parent.width - 2 * x
+              horizontalAlignment: Text.AlignHCenter
+              textFormat: Text.PlainText
+              text: icon.modelData.label
+              color: icon.lit ? Commons.Color.background : Commons.Color.foreground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+              elide: Text.ElideRight
+            }
+
+            MouseArea {
+              id: mouse
+              anchors.fill: parent
+              hoverEnabled: true
+              onPressed: panel.selected = icon.modelData.id
+              onDoubleClicked: panel.open(icon.modelData.id)
+            }
+          }
+        }
+      }
+    }
+  }
+}

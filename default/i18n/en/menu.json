@@ -345,6 +345,18 @@
   "appearance.branding.screensaver.default": {
     "label": "Restore Default"
   },
+  "appearance.desktop-icons": {
+    "label": "Desktop Icons"
+  },
+  "appearance.desktop-icons.left": {
+    "label": "Left"
+  },
+  "appearance.desktop-icons.right": {
+    "label": "Right"
+  },
+  "appearance.desktop-icons.off": {
+    "label": "Hide"
+  },
   "appearance.dock": {
     "label": "Dock"
   },

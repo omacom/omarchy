@@ -393,6 +393,30 @@ omarchy_dock visibility first-app
 [[ $(cat "$home/reloads") == $'reload\nreload' ]] || fail "turning a clear dock back on reloads Hyprland once"
 pass "crossing dock off reloads titlebars even without dock blur"
 
+omarchy_dock visibility off
+[[ -f $home/state/omarchy/dock-off ]] || fail "with the dock off and no window list there is no minimize button"
+cp "$home/.config/omarchy/shell.json" "$TMPDIR/good.json"
+jq '.bar = {position: "bottom", layout: {left: [{id: "me.window-list"}]}}' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ ! -f $home/state/omarchy/dock-off ]] || fail "a window list keeps the minimize button with the dock off"
+jq '.bar = {position: "left", layout: {left: [{id: "me.window-list"}]}}' "$TMPDIR/good.json" >"$home/.config/omarchy/shell.json"
+omarchy_dock sync-glass
+[[ -f $home/state/omarchy/dock-off ]] || fail "a window list on a vertical bar, which hides it, does not count"
+mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
+omarchy_dock visibility first-app
+pass "a window list on the bar keeps the minimize button with the dock off"
+
+desktop_icons() { HOME="$home" XDG_STATE_HOME="$home/state" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-desktop-icons "$@"; }
+[[ $(desktop_icons) == "off" ]] || fail "there are no desktop icons as Omarchy comes"
+desktop_icons right home trash
+desktop_icons left
+[[ $(desktop_icons) == "left" && $(jq -c .desktop.icons "$home/.config/omarchy/shell.json") == '["home","trash"]' ]] ||
+  fail "moving the desktop icons keeps the picked ones"
+if desktop_icons left sofa 2>/dev/null; then
+  fail "desktop icons rejects one that does not exist"
+fi
+pass "desktop icons are picked and moved through omarchy-desktop-icons"
+
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"
 omarchy_dock unpin spotify >/dev/null
@@ -470,7 +494,9 @@ case "\$1" in
 esac
 STUB
 chmod +x "$mock_bin/hyprctl"
-minimize() { HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
+printf '#!/bin/bash\n[[ "$*" != "omarchy.minimized canReturn" ]] || echo "$CAN_RETURN"\n' >"$mock_bin/omarchy-shell"
+CAN_RETURN=yes
+minimize() { CAN_RETURN=$CAN_RETURN HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-minimize "$@"; }
 
 focuses_workspace_last() {
   local workspace=$1
@@ -507,8 +533,8 @@ grep -qxF 'hl.dsp.window.tag({ tag = "+omarchy-minimized-from-7", window = "addr
   fail "minimize remembers the workspace it leaves this time" "$(cat "$TMPDIR/hyprctl.log")"
 pass "minimize remembers only the workspace the window is leaving"
 
-# With the dock off there is nowhere to bring a window back from, so nothing is
-# minimized.
+# The shell knows whether anything can bring a window back, and nothing is
+# minimized without it.
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
 case "\$1" in
@@ -520,12 +546,13 @@ STUB
 minimize
 grep -qxF 'hl.dsp.window.move({ workspace = "special:minimized", follow = false, window = "address:0x999" })' "$TMPDIR/hyprctl.log" ||
   fail "minimize sends a window to the dock while it is on" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility off >/dev/null
-: >"$TMPDIR/hyprctl.log"
-minimize
-[[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone while the dock is off" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility first-app >/dev/null
-pass "minimize works only while the dock is on"
+for answer in no ""; do
+  CAN_RETURN=$answer
+  : >"$TMPDIR/hyprctl.log"
+  minimize
+  [[ ! -s $TMPDIR/hyprctl.log ]] || fail "minimize leaves windows alone when nothing can bring them back" "$(cat "$TMPDIR/hyprctl.log")"
+done
+pass "minimize only works when something can bring the window back"
 
 cat >"$mock_bin/hyprctl" <<STUB
 #!/bin/bash
@@ -535,11 +562,10 @@ case "\$1" in
 esac
 STUB
 : >"$TMPDIR/hyprctl.log"
-omarchy_dock visibility off >/dev/null
+HOME="$home" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-hyprland-window-unminimize
 [[ $(cat "$TMPDIR/hyprctl.log") == 'hl.dsp.window.move({ workspace = "3", follow = false, window = "address:0xabc" })' ]] ||
-  fail "turning the dock off returns minimized windows to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
-omarchy_dock visibility first-app >/dev/null
-pass "turning the dock off brings minimized windows back"
+  fail "minimized windows return to their workspaces" "$(cat "$TMPDIR/hyprctl.log")"
+pass "minimized windows return to the workspaces they left"
 
 require_quickshell "app grid context menu test"
 qml_fixture_scratch
