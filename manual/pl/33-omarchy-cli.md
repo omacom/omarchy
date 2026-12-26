@@ -1,6 +1,6 @@
 # Polecenie omarchy
 
-Omarchy zazwyczaj steruje się za pomocą skrótów klawiszowych i menu Omarchy (`Super + Space`). Ale wszystko, co one robią, jest też poleceniem, które możesz wpisać w terminalu: `omarchy`, CLI (command-line interface) Omarchy. Jest to szczególnie przydatne w przypadku skryptów, własnych skrótów klawiszowych oraz gdy agent AI pracuje z tobą nad dostosowywaniem lub konfiguracją.
+Omarchy zazwyczaj steruje się za pomocą skrótów klawiszowych i menu Omarchy (`Super + Space`). Ale wszystko, co one robią, jest też poleceniem, które możesz wpisać w terminalu: `omarchy`, CLI Omarchy (interfejs wiersza poleceń). Jest to szczególnie pomocne w skryptach, przy własnych skrótach klawiszowych oraz gdy agent AI pomaga Ci w dostosowywaniu lub konfiguracji.
 
 Wszystko, co jest dostępne, możesz zobaczyć, uruchamiając `omarchy` w terminalu.
 
@@ -42,7 +42,7 @@ Groups:
   ...
 ```
 
-A w każdą grupę możesz zagłębić się jeszcze bardziej:
+I możesz zagłębić się w każdą grupę:
 
 ```
 ~ ❯ omarchy capture
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Prawdziwe dane wyjściowe zawierają też listę opcji, które przyjmuje każde polecenie.
+Prawdziwe dane wyjściowe zawierają też opcje, które przyjmuje każde polecenie.
 
-Każde polecenie przyjmuje też `--help`, niezależnie od tego, czy zapytasz o całą grupę (`omarchy capture --help`), czy o pojedyncze polecenie (`omarchy capture screenshot --help`).
+Każde polecenie przyjmuje też `--help`, niezależnie od tego, czy pytasz o całą grupę (`omarchy capture --help`), czy o pojedyncze polecenie (`omarchy capture screenshot --help`).
 
 ### Otwieranie menu z terminala
 
-Menu Omarchy również da się obsługiwać skryptowo, co przydaje się przy własnych skrótach klawiszowych. `omarchy menu` otwiera je na poziomie głównym, a ty możesz przejść od razu do dowolnego miejsca w drzewie, nazywając je: `omarchy menu summon appearance.theme` przechodzi prosto do wyboru motywu, `omarchy menu toggle system` otwiera menu systemowe i zamyka je ponownie, jeśli jest już otwarte, a `omarchy menu close` je chowa.
+Menu Omarchy również da się skryptować, co przydaje się przy własnych skrótach klawiszowych. `omarchy menu` otwiera je na poziomie głównym, a Ty możesz przejść od razu do dowolnego miejsca w drzewie, nazywając je: `omarchy menu summon theme` przechodzi prosto do wyboru motywu, `omarchy menu toggle system` otwiera menu systemowe i zamyka je ponownie, jeśli jest już otwarte, a `omarchy menu close` je chowa.
 
 ### Diagnostyka
 
-Uruchom `omarchy debug --no-sudo --print`, aby wypisać dane diagnostyczne i zapisać `/tmp/omarchy-debug.log` bez monitu o sudo. Więcej informacji znajdziesz w sekcji [rozwiązywanie problemów](50-troubleshooting.md).
+Uruchom `omarchy debug --no-sudo --print`, aby wypisać diagnostykę i zapisać `/tmp/omarchy-debug.log` bez monitu sudo. Zobacz [rozwiązywanie problemów](50-troubleshooting.md), aby dowiedzieć się więcej.

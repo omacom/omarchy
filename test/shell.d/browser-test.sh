@@ -89,6 +89,15 @@ for total, heading, first in (("Order total: $8.00", "Approve $8.00 at shop.exam
     head, body, _ = commitment._described("Buy", "", {**buying, "total": total})
   assert head == heading and body.startswith(first), (head, body)
 
+# Chromium keeps only the last --disable-features, so ours carries the ones in the browser's flags file.
+config = os.path.join(os.environ["XDG_RUNTIME_DIR"], "config")
+os.mkdir(config)
+os.environ["XDG_CONFIG_HOME"] = config
+open(os.path.join(config, "chrome-flags.conf"), "w").write("# --disable-features=No\n--disable-features=One,Two\n--no-first-run\n")
+assert "--disable-features=One,Two,FileSystemAccessLocal" in browserd.command("google-chrome-stable", browserd.home())
+assert "--disable-features=FileSystemAccessLocal" in browserd.command("chromium", browserd.home())
+del os.environ["XDG_CONFIG_HOME"]
+
 # A fake browser speaks the pipe, so the helper's relay and lifetime are checked without one.
 fake = os.path.join(os.environ["XDG_RUNTIME_DIR"], "fake-browser.py")
 open(fake, "w").write(r'''
