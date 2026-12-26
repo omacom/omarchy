@@ -7,6 +7,20 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
+
+(
+  export HOME="$test_tmp/install-home" PATH="$test_tmp/install-bin:$PATH"
+  mkdir -p "$HOME/.config" "$test_tmp/install-bin"
+  for helper in omarchy-pkg-add-curated omarchy-theme-refresh; do
+    ln -s /usr/bin/true "$test_tmp/install-bin/$helper"
+  done
+  printf 'export A=1' >"$HOME/.bashrc"
+  "$ROOT/bin/omarchy-install-editor-helix"
+  grep -qx 'export A=1' "$HOME/.bashrc" && grep -qx 'alias hx="helix"' "$HOME/.bashrc" ||
+    fail "Helix starts its alias on a new line"
+)
+pass "Helix preserves the last Bash command"
+
 mock_bin="$test_tmp/bin"
 test_home="$test_tmp/home"
 installed_dir="$test_tmp/installed"
