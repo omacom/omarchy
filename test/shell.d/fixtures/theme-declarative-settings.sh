@@ -238,7 +238,7 @@ border_size = 3
 
 [decoration]
 rounding = 14
-rounding_power = 2.5
+rounding_power = 1
 active_opacity = 1.0
 inactive_opacity = 0.91
 fullscreen_opacity = 1.0
@@ -359,7 +359,7 @@ render
 pass "absent hyprland.toml retains the base Hyprland output"
 
 marker="$test_tmp/pwned"
-for invalid_case in unknown malicious malformed schema-type color-form bounds window-style workspace-style angle-style unstyled-leaf animation-name-type missing-speed missing-curve zero-speed; do
+for invalid_case in unknown malicious malformed encoding schema-type color-form bounds invisible window-style workspace-style angle-style unstyled-leaf animation-name-type missing-speed missing-curve zero-speed; do
   reset_theme
   case "$invalid_case" in
     unknown)
@@ -376,6 +376,12 @@ TOML
       ;;
     malformed)
       printf 'schema = 1\n[decoration\nrounding = 4\n' >"$next_theme/hyprland.toml"
+      ;;
+    encoding)
+      printf 'schema = 1 # \xff\n' >"$next_theme/hyprland.toml"
+      ;;
+    invisible)
+      printf 'schema = 1\n[decoration]\ninactive_opacity = 0\n' >"$next_theme/hyprland.toml"
       ;;
     schema-type)
       printf 'schema = 1.0\n' >"$next_theme/hyprland.toml"

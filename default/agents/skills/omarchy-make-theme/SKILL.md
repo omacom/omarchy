@@ -45,5 +45,9 @@ through `$OMARCHY_PATH/default/themed/*.tpl`, and named on stderr.
 
 Everything else a cloned theme ships is kept, including `btop.theme`,
 `chromium.theme`, `helix.toml`, `keyboard.rgb` and `shell.toml`.
+A theme meant for sharing sets window looks (gaps, corners, opacity, blur,
+shadows, animations) in `hyprland.toml`, terminal translucency with
+`terminal_opacity` and `terminal_blur` in `colors.toml`, and the shell in
+`shell.toml`. `$OMARCHY_PATH/docs/theming.md` lists every key.
 Omarchy tells a cloned theme from the user's own by the `.git` directory a clone
 leaves behind.

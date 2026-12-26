@@ -158,6 +158,7 @@ parse_colors_file() {
     key="${key//[\"\' ]/}"                # strip quotes and spaces from key
     [[ $key && $key != \#* ]] || continue # skip empty lines and comments
 
+    # A # starts a comment here; elsewhere it starts a color.
     if [[ $key == "terminal_opacity" || $key == "terminal_blur" || $key == "terminal_blur_radius" ]]; then
       value="${value%%#*}"
     fi
@@ -199,14 +200,6 @@ resolve_terminal_settings() {
   local opacity="${THEME_COLORS[terminal_opacity]-1.0}"
   local radius="${THEME_COLORS[terminal_blur_radius]-20}"
   local foot_blur ghostty_blur terminal
-
-  # These settings are scalar, so anything after the value is a TOML comment.
-  opacity="${opacity%%#*}"
-  opacity="${opacity%% *}"
-  blur="${blur%%#*}"
-  blur="${blur%% *}"
-  radius="${radius%%#*}"
-  radius="${radius%% *}"
 
   if [[ ! $opacity =~ ^(0([.][0-9]+)?|1([.]0+)?)$ ]]; then
     printf 'omarchy-theme-color: invalid terminal_opacity %q; ignoring override\n' "$opacity" >&2

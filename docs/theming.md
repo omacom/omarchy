@@ -58,6 +58,14 @@ A theme switch only replaces that file: it never contacts Herdr, touches its `se
 
 The helper holds the theme-switch staging lock while it reads and publishes, so a queued run can't publish an older palette. A palette with unresolved or invalid colors keeps the last good theme and skips without failing the switch.
 
+## Where a setting goes
+
+- `colors.toml` holds the palette and the few values several generated files share, such as `terminal_opacity`, which reaches all four terminals.
+- `hyprland.toml` holds the look of windows, which only Hyprland reads.
+- `shell.toml` holds everything the Omarchy shell draws.
+
+All three are data, so a theme installed from a git repo may ship them.
+
 ## What an installed theme may not ship
 
 `themes/<name>/` in this repo is Omarchy's own code and is trusted. So is a theme the user wrote by hand in `~/.config/omarchy/themes/<name>/`: it is their machine and their file, and both stage in full.
@@ -250,7 +258,7 @@ Color fields accept a Hyprland `rgb(...)`/`rgba(...)` value, `#RRGGBB`/`#RRGGBBA
 | Table | Keys |
 | --- | --- |
 | `general` | `gaps_in`, `gaps_out`, `border_size` |
-| `decoration` | `rounding`, `rounding_power`, active/inactive/fullscreen opacity, `dim_inactive`, `dim_strength` |
+| `decoration` | `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), active/inactive/fullscreen opacity (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `decoration.blur` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
 | `decoration.shadow` | `enabled`, `range`, `render_power`, `color`, `color_inactive`, `offset`, `scale` |
 | `group.groupbar` | enabled, titles, scrolling, sizing, spacing, text and active/inactive colors, gradients and gradient rounding |
