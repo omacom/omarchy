@@ -73,11 +73,6 @@ PanelWindow {
   property bool popoutSwitching: false
   property bool popoutSwitchClosing: false
   property bool focusPrimed: false
-  // openingKeys has taken Qt focus: keep the compositor-wide Exclusive prime
-  // until then so an Escape sent right after the summon hotkey is caught by
-  // the panel instead of leaking to the window beneath (foot). QML cannot
-  // recover a key already routed elsewhere.
-  property bool focusConfirmed: false
 
   // A panel waiting on something that may open a window of its own, such as
   // a password manager asking to approve a key: the panel stays on show but
@@ -88,7 +83,6 @@ PanelWindow {
   onYieldingChanged: {
     if (yielding || !open) return
     focusPrimed = false
-    focusConfirmed = false
     beginFocusPrime()
     if (focusTarget) Qt.callLater(function() {
       if (root.open && !root.yielding && root.focusTarget) root.focusTarget.forceActiveFocus()
@@ -106,9 +100,7 @@ PanelWindow {
   // target does not exist at onOpenChanged time. Hand it focus the moment it
   // appears, the same way the open handler does for later opens.
   onFocusTargetChanged: {
-    if (root.open && root.focusTarget) Qt.callLater(function() {
-      if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-    })
+    if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
   }
 
   default property alias contentItem: contentHolder.children
@@ -169,7 +161,7 @@ PanelWindow {
   // The brief prime covers both cases; OnDemand then releases compositor-wide
   // pointer hit-testing so clicks can reach the dismissal windows below.
   WlrLayershell.keyboardFocus: open && !yielding
-    ? (focusConfirmed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
   onBackingWindowVisibleChanged: {
@@ -184,9 +176,9 @@ PanelWindow {
     if (root.open && root.content && !contentLoader.active) contentRequested = true
     // Force openingKeys to take Qt focus immediately while the surface is
     // mapped and Exclusive is primed, so an Escape right after the summon
-    // hotkey is caught by the panel instead of leaking to foot. Qt.callLater
-    // defers past the 75ms focusPrimeTimer, which released Exclusive too
-    // early and let Escape reach foot at 80 ms.
+    // hotkey is caught by the panel instead of leaking to foot. Deferring via
+    // Qt.callLater runs past the 75ms focusPrimeTimer, which released
+    // Exclusive too early and let Escape reach foot at 80 ms.
     if (root.open && !root.focusTarget) openingKeys.forceActiveFocus()
   }
 
@@ -334,11 +326,8 @@ PanelWindow {
     if (open) {
       heightSettle.restart()
       focusPrimed = false
-      focusConfirmed = false
       beginFocusPrime()
-      if (focusTarget) Qt.callLater(function() {
-        if (root.open && root.focusTarget) root.focusTarget.forceActiveFocus()
-      })
+      if (focusTarget) focusTarget.forceActiveFocus()
       // First open builds the lazy content after the surface maps, so
       // focusTarget does not exist yet. openingKeys holds Qt focus until it
       // appears and closes on Escape; it is forced synchronously in
@@ -346,7 +335,6 @@ PanelWindow {
     } else {
       focusPrimeTimer.stop()
       focusPrimed = false
-      focusConfirmed = false
     }
     if (!bar) return
     if (open) {
@@ -570,7 +558,6 @@ PanelWindow {
     anchors.fill: parent
     visible: root.open
     focus: root.open && !root.focusTarget
-    onFocusChanged: if (focus) root.focusConfirmed = true
     Keys.onPressed: function(event) {
       if (event.key === Qt.Key_Escape) {
         root.close()
