@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -B
 """Manage the signed-in user's prints on a specific fprintd reader."""
 import json
+from pathlib import Path
 import sqlite3
 import subprocess
 import sys
@@ -216,6 +217,9 @@ class Readers:
         # fprintd has already deleted the print. Local label housekeeping can
         # be retried when the next snapshot reconciles the enrolled slots.
         try:
+          pending = Path.home() / ".local/state/omarchy/fingerprint-setup-pending"
+          if finger == "right-index-finger" and pending.is_file() and pending.read_bytes() == (props["name"] + "\n").encode():
+            pending.unlink()
           self.names(path).sync(self.fingers(path))
         except (OSError, sqlite3.Error, GLib.Error) as error:
           print(error, file=sys.stderr)
