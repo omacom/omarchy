@@ -22,15 +22,17 @@ def read_info():
     return {}
   try:
     with info_path.open("r", encoding="utf-8") as handle:
-      return json.load(handle)
-  except (OSError, json.JSONDecodeError):
+      info = json.load(handle)
+      return info if isinstance(info, dict) else {}
+  except (OSError, UnicodeDecodeError, json.JSONDecodeError):
     return {}
 
 
 def dropbox_account(info):
   for key in ("personal", "business"):
     account = info.get(key)
-    if isinstance(account, dict):
+    path = account.get("path") if isinstance(account, dict) else None
+    if isinstance(path, str) and os.path.isabs(path) and os.path.isdir(path):
       return account
   return {}
 
@@ -104,10 +106,10 @@ def main():
   dropbox_cli = shutil.which("dropbox-cli")
   info = read_info()
   account = dropbox_account(info)
-  account_path = account.get("path") if isinstance(account.get("path"), str) else ""
+  account_path = account.get("path", "")
   plan = account.get("subscription_type") if isinstance(account.get("subscription_type"), str) else ""
   quota = PLAN_QUOTAS.get(plan.lower(), 0)
-  authenticated = account_path != "" and Path(account_path).exists()
+  authenticated = bool(account_path)
 
   running = False
   status_text = "Not installed"
