@@ -300,7 +300,13 @@ class WebPilot(Pilot):
   def begin(self, url: str | None = None) -> None:
     page = self._act("open", [url])["result"] if url else None
     try:
-      listing = self._look(page=page)
+      # A page that opens a dialog answers nothing until that is out of the way.
+      told = self._answered(page["dialog"]) if page and "dialog" in page else ""
+      if self.dialog:
+        self.url = url.split("#")[0]
+        listing = told
+      else:
+        listing = "\n\n".join(filter(None, [told, self._look(page=None if told else page)]))
       if not self.url:
         raise ComputerError(listing)
     except ComputerError:

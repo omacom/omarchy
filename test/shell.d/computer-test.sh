@@ -67,11 +67,14 @@ for label in ("Purchase history", "Send a receipt", "Search", "Learn how to perm
 # The same labels in other languages, behind mnemonic marks or invisible characters, and after a yes.
 for label in ("_Delete", "D\u200belete", "Yes, delete", "Discard changes", "Don\u2019t save", "Konto l\u00f6schen", "Supprimer le compte",
               "\u0423\u0434\u0430\u043b\u0438\u0442\u044c", "\u30a2\u30ab\u30a6\u30f3\u30c8\u3092\u524a\u9664", "Jetzt kaufen", "Slet fil", "Nachricht senden",
-              "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
+              "Nu verwijderen", "Send (Ctrl+Enter)", "\u5c65\u6b74\u3092\u524a\u9664", "Nicht speichern"):
   assert consequence(label), label
 for label in ("Save", "Cancel", "Delete key", "Post office", "Abbrechen", "\u8cfc\u5165\u5c65\u6b74", "Payment settings", "Silver",
-              "Nicht senden", "Ne pas envoyer", "\u5df2\u5220\u9664"):
+              "Nicht senden", "Ne pas envoyer", "Nu trimite", "\u5df2\u5220\u9664"):
   assert consequence(label) is None, label
+from omarchy_computer.commitment import SPENDS
+for label in ("Nu kopen", "Nu bestellen", "K\u00f8b nu", "Bestelling plaatsen"):
+  assert consequence(label) == SPENDS, label
 # A label that only says yes is judged by what its dialog asks, and a no never is.
 for label, question, risky in (("OK", "Delete this file? This cannot be undone.", True), ("OK", "Settings saved", False),
                                ("Continue", "Your card will be charged $5", True), ("OK", "Payment received", False),
@@ -745,6 +748,9 @@ with patch.object(cli, "run", return_value=({}, False)) as ran, patch("omarchy_c
   ran.side_effect = Usage("no")
   assert [w["address"] for w in runner.run("click", ["x"])["opened"]] == ["0xd"]
 cli.STDIN, serve.desktop.KEEP, serve.Settling.QUIET = kept
+from omarchy_computer import note
+with patch.object(note, "follow"):
+  assert not cli.main(["point", "--follow", "0x1"]), "a note followed to its end has nothing to tell"
 
 # A pilot is told nothing of another app the person turned to meanwhile.
 own_window = {"address": "0xf", "class": "app", "title": "Fake", "pid": 1, "workspace": 1, "focused": False}

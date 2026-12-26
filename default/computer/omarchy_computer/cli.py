@@ -539,7 +539,7 @@ def main(argv: list) -> int:
       result.pop("boxes", None)
       indent = 2 if sys.stdout.isatty() else None
       print(json.dumps(result, ensure_ascii=False, indent=indent, separators=None if indent else (",", ":")))
-    else:
+    elif result:  # nothing to tell of a note followed to its end
       from .text import render
       print(render(verb, result))
   except ComputerError as e:

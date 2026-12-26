@@ -426,7 +426,7 @@ if [[ -z $chromium ]]; then
   exit 0
 fi
 
-PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" python3 - <<'PY'
+PYTHONPATH="$ROOT/default/computer" CHROMIUM="$chromium" SPEED_PERCENT=$(process_speed_percent) python3 - <<'PY'
 import base64, json, os, pathlib, subprocess, sys, time
 from omarchy_computer import browser, browserd
 from omarchy_computer.errors import ComputerError, NotFound
@@ -466,6 +466,13 @@ url = "data:text/html;base64," + base64.b64encode(html.encode()).decode()
 
 def run(verb, *args):
   return browser.run(verb, list(args))[0]
+
+SLOWER = int(os.environ["SPEED_PERCENT"]) / 100
+def until(ready):
+  """Wait for what a page does a moment after it opened, however slow the machine."""
+  deadline = time.monotonic() + 5 * SLOWER
+  while not (is_ := ready()) and time.monotonic() < deadline: time.sleep(0.05)
+  return is_
 
 page = run("open", url)
 # Text still coming down a pipe holds up no other command.
@@ -1167,14 +1174,13 @@ threading.Thread(target=shop.serve_forever, daemon=True).start()
 from omarchy_computer import card
 pay = ("press", "Pay now", "--confirm", "--about", "2 packs of batteries")
 at = f"127.0.0.1:{shop.server_port}"
+def typed():
+  return sum(len(place.fields) for place in card.places(browser.Tab(browser.Connection(start=False))))
 for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
   for yes in (False, True):
     paid.clear()
     run("open", f"http://{at}/{page}")
-    time.sleep(0.3)
-    def typed():
-      return sum(len(place.fields) for place in card.places(browser.Tab(browser.Connection(start=False))))
-    assert typed() == 3, (page, typed())
+    assert until(lambda: typed() == 3), (page, typed())
     told = ""
     with patch.object(card, "saved", return_value=CARD), patch.object(commitment, "_confirm", return_value=yes) as approve:
       try:
@@ -1193,7 +1199,7 @@ for page, hosts in (("own", [at]), ("shop", [f"localhost:{shop.server_port}"])):
       assert not paid and typed() == 3, "a card was filled in without approval"
 for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than one place"), ("srcdoc", CARD, "does not say whose")):
   run("open", f"http://{at}/{page}")
-  time.sleep(0.3)
+  assert until(lambda: typed() == {"shop": 3, "two": 6, "srcdoc": 1}[page]), (page, typed())
   with patch.object(card, "saved", return_value=kept), answer() as approve:
     try:
       run(*pay)
@@ -1202,7 +1208,7 @@ for page, kept, words in (("shop", None, "saved none"), ("two", CARD, "more than
       assert words in str(error) and not approve.called, error
 # A card the page does not take is not left in it, and one that is shown again in a plain field is drawn as dots.
 run("open", f"http://{at}/picky")
-time.sleep(0.3)
+assert until(lambda: typed() == 3), typed()
 with patch.object(card, "saved", return_value=CARD), answer():
   try:
     run(*pay)
@@ -1218,7 +1224,7 @@ picky.conn.sock.close()
 
 # With Link or Shop, the card is one of theirs for the exact total, asked for once and only when they approved it there.
 from omarchy_computer import wallet
-for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total $10 20% off", (1000, "USD")), ("Total 1.5 USD", None)):
+for line, sum_ in (("Total 1.299,00 EUR", (129900, "EUR")), ("Total: $48.38 CAD", (4838, "CAD")), ("Total $5 \u00b7 Total $9", None), ("Total HK$50.00", None), ("Total: CAD $48.38", (4838, "CAD")), ("AUD$12.00", (1200, "AUD")), ("TOTAL $48.38", (4838, "USD")), ("Total $10 20% off", (1000, "USD")), ("Total 1.5 USD", None)):
   try:
     assert wallet.amount(line) == sum_, (line, wallet.amount(line))
   except ComputerError:
@@ -1247,7 +1253,7 @@ for kind, amount_ in (("link", "--amount 4838 --currency usd"), ("shop", '"appro
     paid.clear()
     (tools / "asked").write_text("")
     run("open", f"http://{at}/shop")
-    time.sleep(0.3)
+    assert until(lambda: typed() == 3), typed()
     def in_wallet(*_, **said):
       assert "--include" not in (tools / "asked").read_text(), "the card was asked for before it was approved"
       assert said["wallet"].url == ("https://app.link.com/approve/1" if kind == "link" else None), "a link that is not the wallet's must not be offered"
@@ -1415,7 +1421,7 @@ pilot = webpilot.WebPilot(None, "Go on")
 began = time.monotonic()
 pilot.begin(base + "/one")
 first, (then, _) = pilot.messages[1]["content"], step('press "Next /one"')
-assert time.monotonic() - began < 6, f"a slow picture held two pages up for {time.monotonic() - began:.1f}s"
+assert time.monotonic() - began < 6 * SLOWER, f"a slow picture held two pages up for {time.monotonic() - began:.1f}s"
 assert '"Menu 3"' in first and '"Menu 3"' not in then and '"Next /two"' in then and "14 links" in then, then
 assert '"Menu 3"' in step('find "Menu 3"')[0]
 html("<title>Long</title><header><input aria-label=Search>" + "".join(f"<a href=#{i}>Menu {i}</a> " for i in range(200)) + "</header><main><button>Add to cart</button></main>")
@@ -1438,7 +1444,7 @@ assert len(run("open", base + "/slowly")["controls"]) == 15
 # Nor is a frame a press adds, as a shop's trackers do, the page moving on.
 html(f"""<title>Shop</title><button onclick="document.body.append(Object.assign(document.createElement('iframe'), {{src: '{base}/one'}})); document.title = 'Added'">Add</button>""")
 began = time.monotonic()
-assert not run("press", "Add")["changes"].get("navigated") and time.monotonic() - began < 5
+assert not run("press", "Add")["changes"].get("navigated") and time.monotonic() - began < 5 * SLOWER
 slow.shutdown()
 
 # A product is found in every shop at once. Signed in to Shop, it is bought there on the person's approval of the very
@@ -1557,6 +1563,12 @@ assert pilot._find(pilot._parse('press "Late"'))["name"] == "Late"
 # An alert is told and put away; a question is the model's to answer.
 pilot, _ = told("<button onclick=\"alert('Added')\">Add</button>")
 assert pilot._do(pilot._parse('press "Add"'))[0] == 'the page said: "Added"'
+for asks, tells in (("alert('Hello')", 'the page said: "Hello"'), ("confirm('Stay?')", 'the browser asks: "Stay?"')):
+  pilot = webpilot.WebPilot(None, "x")
+  pilot.begin("data:text/html;base64," + base64.b64encode(f"<title>Hi</title><button>Go on</button><script>onload = () => {asks}</script>".encode()).decode())
+  assert tells in pilot.messages[1]["content"] and (pilot.dialog or "Go on" in pilot.messages[1]["content"]), pilot.messages[1]["content"]
+  if pilot.dialog:
+    assert "Go on" in pilot._do(pilot._parse('press "OK"'))[0]
 pilot, _ = told("<button onclick=\"setTimeout(() => alert('Saved'), 900)\">Save</button><button onclick=\"document.title = 'on'\">Go on</button>")
 pilot._do(pilot._parse('press "Save"'))
 time.sleep(1)
@@ -1576,6 +1588,15 @@ try:
 except ComputerError as error:
   assert "password" in str(error), error
 
+# Enter does not go to what the page moved on to by itself, and lines run together are not what was typed.
+html("""<title>Still here</title><label>Day <input type=date onchange="gone.focus()"></label><button id=gone onclick="document.title = 'Pressed'">Remove me</button>""")
+assert "Enter was not sent" in run("press", "Day", "--text", "2027-03-14", "--enter")["note"] and run("read")["title"] == "Still here"
+html("""<textarea aria-label=Note oninput="this.value = this.value.replace(/\\n/g, ' ')"></textarea>""")
+try:
+  run("press", "Note", "--text", "Milk\nBread")
+  raise AssertionError("lines that were run together must be told of")
+except ComputerError as error:
+  assert "not the text given" in str(error), error
 # A field with a picker of the browser's own is written in its own form, and says which when it is not.
 html("""<label>Day <input type=date id=d onchange="document.title = this.value"></label>""")
 run("press", "Day", "--text", "2027-03-14")
@@ -1739,6 +1760,15 @@ assert "1. Four, 2. One" in pilot._do(pilot._parse('drag "Four" to "before" "One
 pilot, seen = told(SORTS.replace("%d", "30").replace("<i class=handle>::</i> ", "").replace(".closest('.handle')?.parentElement", ".closest('li')").replace("onmousedown = e =>", "document.querySelector('ul').onmousedown = e =>"))
 assert 'such as "One"' in seen, seen
 assert "1. One, 2. Four, 3. Two" in pilot._do(pilot._parse('drag "Four" to "2"'))[0]
+run("drag", "Four", "--to", "1")  # nor is it taken for a control's number where the page has none
+assert run("read")["text"].split()[:2] == ["Four", "One"], run("read")["text"]
+# Whichever way it is dragged, --confirm asks the person first.
+with answer(yes=False) as approve:
+  try:
+    run("drag", "Four", "--after", "One", "--confirm")
+    raise AssertionError("a drag that was not confirmed must not happen")
+  except ComputerError as error:
+    assert approve.called and run("read")["text"].split()[0] == "Four", error
 # How to pay is chosen freely, and OK says yes to what is asked beside it, not to a newsletter at the foot of the page. A
 # button that comes back with a new number each time and does nothing is not pressed for ever, and one that counts is.
 html("<label><input type=checkbox role=switch>Pay yearly</label>")
@@ -1859,7 +1889,7 @@ probe = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "probe.html"
 probe.write_text("<title>probe</title><script>navigator.permissions.query({name: 'clipboard-write'}).then(p => "
                  "document.title = [typeof showOpenFilePicker, typeof showSaveFilePicker, p.state].join(' '))</script>")
 run("open", probe.as_uri())
-time.sleep(0.3)
+until(lambda: run("read")["title"] != "probe")
 assert run("read")["title"] == "undefined undefined denied", run("read")["title"]
 run("quit")
 PY

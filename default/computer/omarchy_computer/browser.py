@@ -850,9 +850,15 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
   what they make of where it is let go, so where it came to lie is looked at, and it is put right."""
   # A number in quotes is words, such as the day of a month.
   numbered = lambda said: int(said) if said.isascii() and said.isdigit() else said[1:-1] if re.fullmatch(r'"\d+"', said) else said
-  for said in (control, place):
-    if isinstance(numbered(said), int):
-      _target(tab, said, None)
+  if isinstance(numbered(control), int):
+    _target(tab, control, None)
+  if isinstance(numbered(place), int):
+    try:
+      _target(tab, place, None)
+    except NotFound:
+      if how != "to":
+        raise
+      place = f'"{place}"'  # no control's, so its place in the list
   with contextlib.suppress(ComputerError):
     tab.js("window.__omarchy.written(true)", timeout=5)
   until = time.monotonic() + 2
@@ -879,6 +885,8 @@ def _drag(tab: Tab, control: str, place: str, how: str, confirmation) -> dict:
   elif how == "to":
     discards = DISCARDS.search(took["place"])
     confirmation.check("Delete" if discards else took["place"], action=f'Drag {took["item"]} to {took["place"]}')
+  elif confirmation.requested:
+    confirmation.check("", action=f'Drag {took["item"]} {HOWS[how]} {took["place"]}')
   # Of the page only the part that holds both: elsewhere an advertisement may come at any time.
   look = "window.__omarchy.landed()"
   before, asks = tab.js(look), tab.js("window.__omarchy.asks()")
@@ -1219,11 +1227,7 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if isinstance(put, dict):
     raise ComputerError(f'{label} is written as {put["takes"]}, which {_q(text)} is not')
   if put:
-    result = {"filled": _shown(tab, n)}
-    if enter:
-      _send_keys(tab, ["Return"], confirmation=confirmation)
-      result["entered"] = True
-    return result
+    return _entered(tab, n, enter, confirmation)
   if _slide(tab, n, text, label):
     return {"filled": _shown(tab, n)}
   if "editable" not in what.get("states", []):
@@ -1254,9 +1258,15 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
   if tab.conn.call("omarchy.dialog", {"sessionId": tab.session})["dialog"]:
     return {"filled": what, "note": "The page opened a dialog while the field was filled"}
   reads = tab.js(f"window.__omarchy.value({n})")
-  if reads is not None and _bare(reads) != _bare(text):
+  lines = lambda said: [bare_ for line in said.split("\n") if (bare_ := _bare(line))]
+  if reads is not None and lines(reads) != lines(text):
     shown = reads if len(reads) <= 200 else reads[:200] + "…"
     raise ComputerError(f'{label} reads "{shown}" after filling it, not the text given')
+  return _entered(tab, n, enter, confirmation)
+
+
+def _entered(tab: Tab, n: int, enter: bool, confirmation) -> dict:
+  """A field that was filled in, and Enter pressed there if asked, unless the page moved on to another by itself."""
   result = {"filled": _shown(tab, n)}
   if enter:
     if not tab.js(f"window.__omarchy.focused({n})"):
