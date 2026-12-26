@@ -3,7 +3,7 @@
 # omarchy:summary=Print the layout of a workspace: dwindle, floating, or scrolling
 # omarchy:args=[workspace-id]
 
-if (( $# > 1 )) || { (( $# == 1 )) && [[ ! $1 =~ ^0*[1-9][0-9]*$ ]]; }; then
+if (( $# > 1 )) || { (( $# == 1 )) && [[ ! $1 =~ ^[1-9][0-9]*$ ]]; }; then
   echo "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" >&2
   exit 1
 fi
