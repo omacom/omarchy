@@ -1513,6 +1513,12 @@ try:
   raise AssertionError("a date the field does not take must not pass")
 except ComputerError as error:
   assert "yyyy-mm-dd" in str(error) and run("controls")["controls"][0]["value"] == "2027-03-14", error
+html("""<label>Ends <input type=date value=2027-01-01 oninput="this.value = '2027-01-01'"></label>""")
+try:
+  run("press", "Ends", "--text", "2026-03-14", "--enter")
+  raise AssertionError("a date the page put back was taken as set")
+except ComputerError as error:
+  assert "did not keep" in str(error), error
 
 # What only looks like a button is one. What holds buttons, or is a word in one, is not.
 html("""<div style="cursor:pointer"><button>Real <span onclick="1">word</span></button></div><span style="cursor:pointer" onclick="document.title='Shut'">x</span><p>Plain</p>""")
@@ -1539,6 +1545,14 @@ pilot, _ = told("""<div role=combobox tabindex=0 aria-label=Currency aria-expand
 pilot._do(pilot._parse('choose "Currency" = "EUR"'))
 assert run("read")["title"] == "EUR"
 
+# One that hands its focus on gets no more keys.
+html("""<div role=slider tabindex=0 aria-label=One aria-valuenow=1 aria-valuemax=9 onkeydown="this.setAttribute('aria-valuenow', 2); two.focus()">o</div>
+<div role=slider tabindex=0 id=two aria-label=Two aria-valuenow=1 aria-valuemax=9 onkeydown="document.title = 'Changed'">o</div>""")
+try:
+  run("press", "One", "--text", "5")
+  raise AssertionError("another slider was moved")
+except ComputerError as error:
+  assert "moved focus" in str(error) and run("read")["title"] != "Changed", error
 # A slider drawn by the page is brought to a number, a cell is written in, and a field that empties itself is told of.
 pilot, _ = told("""<div role=slider tabindex=0 aria-label=Months aria-valuenow=24 aria-valuemin=6 aria-valuemax=60 onkeydown="this.setAttribute('aria-valuenow', +this.getAttribute('aria-valuenow') + (event.key == 'ArrowRight' ? 6 : -6))">o</div>
 <div role=grid><div role=row><div role=gridcell tabindex=-1 onclick="this.focus()" onkeydown="if (event.key == 'Enter' && !this.querySelector('input')) { this.innerHTML = '<input onkeydown=&quot;if (event.key == \\'Enter\\') { event.stopPropagation(); document.title = this.value }&quot;>'; this.firstChild.focus() }">11</div></div></div>

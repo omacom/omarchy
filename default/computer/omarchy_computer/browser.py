@@ -1136,6 +1136,8 @@ def _slide(tab: Tab, n: int, text: str, label: str) -> bool:
     now = tab.js(f"window.__omarchy.slider({n})")["now"]
     if now == goal:
       return True
+    if not tab.js(f"window.__omarchy.focused({n})"):
+      raise ComputerError(f"The page moved focus away from {label}, which stands at {now:g}")
     _send_keys(tab, ["Right" if now < goal else "Left"])
     after = tab.js(f"window.__omarchy.slider({n})")["now"]
     if after == now or (after - goal) * (now - goal) < 0:
@@ -1190,9 +1192,12 @@ def fill(tab: Tab, n: int, text: str, enter: bool, confirmation=None) -> dict:
     put = tab.js(f"window.__omarchy.set({n}, {json.dumps(text)})", acts=True)
   except Interrupted:
     return {"filled": what, "note": "The page opened a dialog when the field was set"}
-  if isinstance(put, dict):
+  if put and "takes" in put:
     raise ComputerError(f'{label} is written as {put["takes"]}, which {_q(text)} is not')
   if put:
+    reads = tab.js(f"window.__omarchy.value({n})")
+    if reads is not None and reads != put["is"]:
+      raise ComputerError(f'{label} reads {_q(reads)} after setting it: the page did not keep {_q(text)}')
     return _entered(tab, n, enter, confirmation)
   if _slide(tab, n, text, label):
     return {"filled": _shown(tab, n)}

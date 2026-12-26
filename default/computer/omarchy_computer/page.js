@@ -1153,10 +1153,11 @@
         put(was)
         return { takes }
       }
+      const is = el.value  // what the page may yet put back
       el.focus({ preventScroll: true })
       el.dispatchEvent(new Event("input", { bubbles: true }))
       el.dispatchEvent(new Event("change", { bubbles: true }))
-      return true
+      return { is }
     },
 
     value: n => {
