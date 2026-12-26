@@ -23,7 +23,7 @@ chmod +x "$tmp/bin/"*
 printf 'family = "Old"\nsize = 9\n' >"$tmp/dots/alacritty.toml"
 printf 'font-family = "Old"\nfont-size = 9\n' >"$tmp/dots/ghostty.conf"
 printf 'font=Old:size=11\n' >"$tmp/dots/foot.ini"
-printf '[font]\nbase-size = 12\n' >"$tmp/dots/shell.toml"
+printf '[font]# large\nbase-size = 14\n' >"$tmp/dots/shell.toml"
 ln -s "$tmp/dots/alacritty.toml" "$tmp/home/.config/alacritty/alacritty.toml"
 ln -s "$tmp/dots/ghostty.conf" "$tmp/home/.config/ghostty/config"
 ln -s "$tmp/dots/foot.ini" "$tmp/home/.config/foot/foot.ini"
@@ -84,10 +84,12 @@ printf '#!/bin/bash\nexit 0\n' >"$tmp/bin/gsettings"
 printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/pgrep"
 chmod +x "$tmp/bin/gsettings" "$tmp/bin/pgrep"
 
+size=$(HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size")
+[[ $size == "text size: 14 px"* ]] || fail "text size reads a font header with an adjacent comment" "$size"
 HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-display-text-size" 16 >/dev/null
 [[ -L "$tmp/home/.config/omarchy/shell.toml" && -L "$tmp/home/.config/alacritty/alacritty.toml" && -L "$tmp/home/.config/ghostty/config" && -L "$tmp/home/.config/foot/foot.ini" ]] ||
   fail "omarchy-display-text-size preserves symlinked configs"
-grep -Fxq 'base-size = 16' "$tmp/dots/shell.toml" ||
+[[ $(<"$tmp/dots/shell.toml") == $'[font]# large\nbase-size = 16' ]] ||
   fail "omarchy-display-text-size writes through symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 grep -Fxq 'size = 12' "$tmp/dots/alacritty.toml" ||
   fail "omarchy-display-text-size writes through symlinked alacritty.toml" "$(<"$tmp/dots/alacritty.toml")"
