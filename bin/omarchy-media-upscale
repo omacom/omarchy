@@ -8,6 +8,7 @@
 # omarchy:examples=omarchy media upscale photo.png --5k | omarchy upscale photo.png -o photo-5k.webp --5k | omarchy media upscale *.jpg --5k --in-place
 
 import argparse
+import contextlib
 import http.client
 import json
 import os
@@ -16,6 +17,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -41,8 +43,35 @@ def die(message: str, code: int = 1) -> int:
   return code
 
 
+@contextlib.contextmanager
+def progress(name: str, count: str):
+  """Keep the count, elapsed seconds and name on one terminal line until done, then clear it."""
+  if not sys.stderr.isatty():
+    yield
+    return
+
+  done = threading.Event()
+
+  def draw():
+    started = time.monotonic()
+    while True:
+      # The name goes last and doesn't wrap, so a long one only loses its own end
+      print(f"\r\033[K\033[?7lUpscaling {count}{time.monotonic() - started:.0f}s: {name}\033[?7h", end="", file=sys.stderr, flush=True)
+      if done.wait(1):
+        break
+    print("\r\033[K", end="", file=sys.stderr, flush=True)
+
+  thread = threading.Thread(target=draw)
+  thread.start()
+  try:
+    yield
+  finally:
+    done.set()
+    thread.join()
+
+
 def resolve_target(model: str | None, host: str | None, local_only: bool) -> dict:
-  cmd = [os.environ.get("OMARCHY_LOCAL_AI", "omarchy-local-ai"), "resolve", "upscale"]
+  cmd = [os.environ.get("OMARCHY_LOCAL_AI", "omarchy-local-ai"), "resolve", "upscale", "--start"]
   if model:
     cmd += ["--model", model]
   if host:
@@ -51,18 +80,27 @@ def resolve_target(model: str | None, host: str | None, local_only: bool) -> dic
     cmd.append("--local")
 
   try:
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
   except FileNotFoundError:
     raise RuntimeError("omarchy-local-ai is not installed")
 
-  if result.returncode != 0:
-    detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
-    if "Unknown command: resolve" in detail:
+  errors = ""
+  with proc:
+    for line in proc.stderr:
+      if line.startswith("Starting ") and sys.stderr.isatty():
+        print(line, end="", file=sys.stderr, flush=True)
+      errors += line
+    output = proc.stdout.read()
+
+  if proc.returncode != 0:
+    # Only the error, not what starting the upscaler said before it
+    detail = (errors or output or f"exit {proc.returncode}").split("Error: ", 1)[-1].strip()
+    if "Unknown command: resolve" in detail or "unrecognized arguments: --start" in detail:
       raise RuntimeError("Installed omarchy-local-ai does not support upscale yet; update omarchy-local-ai")
     raise RuntimeError(detail)
 
   try:
-    return json.loads(result.stdout)
+    return json.loads(output)
   except json.JSONDecodeError as err:
     raise RuntimeError(f"Invalid response from omarchy-local-ai resolve: {err}")
 
@@ -146,7 +184,7 @@ def atomic_write(dst: Path, data: bytes, fmt: str, expected_stat: tuple[int, int
       if current != expected_stat:
         raise RuntimeError(f"{dst} changed while upscaling; refusing to overwrite")
     os.replace(tmp_name, dst)
-  except Exception:
+  except BaseException:
     try:
       os.unlink(tmp_name)
     except OSError:
@@ -298,10 +336,12 @@ def main(argv: list[str] | None = None) -> int:
   label = target.get("label", "upscale")
   endpoint = target["endpoint"]
 
-  for src, dst, fmt in plans:
+  for index, (src, dst, fmt) in enumerate(plans, 1):
+    count = f"{index} of {len(plans)}, " if len(plans) > 1 else ""
     try:
       expected_stat = _file_identity(src) if args.in_place else None
-      data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
+      with progress(src.name, count):
+        data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
       atomic_write(dst, data, fmt, expected_stat=expected_stat)
     except (RuntimeError, OSError, TimeoutError, http.client.HTTPException) as err:
       msg = str(err)
@@ -316,4 +356,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-  sys.exit(main())
+  try:
+    sys.exit(main())
+  except KeyboardInterrupt:
+    sys.exit(130)
