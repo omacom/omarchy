@@ -496,7 +496,8 @@ end
 -- A theme can draw the titlebars its own way with a titlebars.lua: the bar's
 -- height, images from its titlebar folder, any of the plugin's options, and
 -- which buttons there are. omarchy-theme-set drops Lua from a theme cloned from
--- a repository, so this only ever runs one Omarchy or the user wrote.
+-- a repository, so this runs one Omarchy or the user wrote, or one from a skin,
+-- which is installed as code: with a warning and the password.
 local function theme_titlebars()
   local theme = paths.home .. "/.local/state/omarchy/current/theme"
   local file = io.open(theme .. "/titlebars.lua", "r")
