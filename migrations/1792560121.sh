@@ -25,7 +25,6 @@ replacement_svg() {
   matte-black/omarchy.webp) original_digest=b867ba75dc29b073f43e22170a48a8f80365939b16481a54541184ab13d98cec ;;
   miasma/omarchy.webp) original_digest=5081d894e997352ec6d0e3085a6bedf41e45b2a0f13d43df58ffb634dac69d5a ;;
   nord/omarchy.webp) original_digest=877160694eb975f33d7fc25e542e248c48994540f46eba928a48c22c2e0ffe60 ;;
-  retro-82/omarchy.webp) original_digest=08fbd2db38c5fac9ea15de7f449db0bf0e70cf5c77fe02ed016834d545c4e872 ;;
   ristretto/omarchy.webp) original_digest=d2db907ffc0655c73bbfb29e7d17796341d8d3bdfad72d7a3c3b408b1e996582 ;;
   rose-pine/omarchy.webp) original_digest=16822b99638ea53c1e115a3b1ccde7e9a1d1125f9f00621afba31d8f947cff5a ;;
   tokyo-night/omarchy.webp) original_digest=ef9c6d4c7763a1d56e97e4e5300ffd45d10995e35273e8b16d3a1e4b36a45566 ;;
@@ -33,6 +32,8 @@ replacement_svg() {
   white/omarchy.webp) original_digest=4f59ff985e0bf7d1518a3e0de6d2757cb6a2cbd5fb0fd2c4918853cee5f8fad7 ;;
   *) return 1 ;;
   esac
+  # An inactive theme can leave a remembered path long after its retirement.
+  [[ -f $OMARCHY_PATH/themes/$theme/colors.toml ]] || return 1
   source_dir="$packaged_themes/$theme/backgrounds"
   user_dir="$HOME/.config/omarchy/themes/$theme/backgrounds"
   [[ ${background%/*} == "$staged_backgrounds" || ${background%/*} == "$source_dir" || ${background%/*} == "$OMARCHY_PATH/themes/$theme/backgrounds" ]] || return 1
@@ -43,6 +44,9 @@ replacement_svg() {
     fi
   fi
   SVG_SOURCE="$source_dir/${name%.webp}.svg"
+  # A newer gallery can retire a still instead of replacing it. Only wait
+  # for a pending package when the old still or part of its replacement exists.
+  [[ -e $source_dir/$name || -f $SVG_SOURCE ]] || return 1
   if [[ ! -f $SVG_SOURCE || -e $source_dir/$name || ! -f $source_dir/backgrounds.toml ]]; then
     echo "Waiting for omarchy-themes-backgrounds to replace $theme/$name"
     exit 75
