@@ -83,6 +83,11 @@ import qs.Commons as Commons
 TestCase {
   name: "ColorPalette"
 
+  function test_spaced_font_header_with_comment() {
+    const values = Commons.Color.parseShell("[ font ]# local\nbase-size = 18\n")
+    compare(values["font.base-size"], "18")
+  }
+
   function test_partial_reload_resets_omitted_keys_to_defaults() {
     Commons.Color.loadColors(
       'foreground = "#112233"\n' +
