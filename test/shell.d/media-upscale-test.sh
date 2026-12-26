@@ -8,7 +8,8 @@ CLI="$ROOT/bin/omarchy"
 UPSCALE_TEST=$(mktemp -d)
 trap 'rm -rf "$UPSCALE_TEST"' EXIT
 
-CLI="$CLI" UPSCALE_TEST="$UPSCALE_TEST" python3 <<'PY'
+# A proxy that answers nothing: the requests must not go near it.
+http_proxy=http://127.0.0.1:9 no_proxy= CLI="$CLI" UPSCALE_TEST="$UPSCALE_TEST" python3 <<'PY'
 import http.server
 import json
 import os
