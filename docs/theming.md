@@ -570,7 +570,7 @@ This example takes `default.svg.tpl` and `wait-0.svg.tpl` through `wait-7.svg.tp
 ```
 
 - Use ASCII and up to 32 direct paths per SVG. Spell out each absolute command (`M L H V Q C Z`) with space-separated numbers of at most two integer and two fractional digits. Each path gets up to 4096 characters of data.
-- Give every path a fill. Paint is `none`, `{{ body }}`, `{{ edge }}` or `{{ accent }}`. Strokes have round joins and caps, with width 1 through 6.5 in half steps. Optional attributes are `transform="rotate(90 12 12)"` with an integer angle and `shape-rendering="crispEdges"` for pixel art.
+- Give every path a fill. Paint is `none`, `{{ body }}`, `{{ edge }}`, `{{ accent }}` or a color of its own as lowercase `#rrggbb`. Strokes have round joins and caps, with width 1 through 6.5 in half steps. Optional attributes are `transform="rotate(90 12 12)"` with an integer angle and `shape-rendering="crispEdges"` for pixel art.
 - The renderer rebuilds the SVG using only those elements and values before handing it to librsvg and Cairo. It rejects declarations, entities, references, scripts, empty frames, links, subdirectories and extra files. Optional documentation files are `README.md`, `LICENSE` and `LICENSE.md`. The limits are 68 files, 16 KiB each, 64 total frames, 16 per shape and 40–1000 ms per frame.
 - The body and outline use foreground and background with a minimum contrast ratio of 7 to 1. A lower-contrast palette gets a near-black and white pair with the same polarity. The accent moves toward the body color until small marks against the outline have at least 4.5 to 1 contrast.
 
