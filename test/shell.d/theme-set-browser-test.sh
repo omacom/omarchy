@@ -7,23 +7,32 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 TMPDIR=$(mktemp -d)
 TMP_BIN="$TMPDIR/bin"
 CALL_LOG="$TMPDIR/calls.txt"
-trap 'rm -rf "$TMPDIR"' EXIT
+# The hanging browser stub below ignores TERM, so if an assertion fails
+# before its refresh is bounded it would outlive this file.
+cleanup() {
+  local pid
+  if [[ -f $TMPDIR/hang-markers/chromium.pids ]]; then
+    while read -r pid; do kill -9 "$pid" 2>/dev/null || true; done <"$TMPDIR/hang-markers/chromium.pids"
+  fi
+  rm -rf "$TMPDIR"
+}
+trap cleanup EXIT
 
 mkdir -p "$TMP_BIN"
 
 # No browser is running unless a case says so, so the policy cases never
 # refresh a real browser on the host.
-cat > "$TMP_BIN/ps" <<'FAKE'
+cat >"$TMP_BIN/ps" <<'FAKE'
 #!/bin/bash
 exit 0
 FAKE
 chmod +x "$TMP_BIN/ps"
 
 # Stub the privileged writer so we can observe whether the setter calls it.
-cat > "$TMP_BIN/omarchy-theme-set-browser-policy" <<'FAKE'
+cat >"$TMP_BIN/omarchy-theme-set-browser-policy" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$*" >> "${CALL_LOG:?}"
-exit 0
+exit "${POLICY_STATUS:-0}"
 FAKE
 chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 
@@ -31,7 +40,7 @@ chmod +x "$TMP_BIN/omarchy-theme-set-browser-policy"
 # skip everything.
 policy_tmp="$TMPDIR/policies"
 mkdir -p "$policy_tmp"
-printf '{"BrowserThemeColor": "#1c2027", "BrowserColorScheme": "device"}\n' > "$policy_tmp/color.json"
+printf '{"BrowserThemeColor": "#1c2027", "BrowserColorScheme": "device"}\n' >"$policy_tmp/color.json"
 
 # A test cannot make a root-owned file, so stat reports the owner the writer
 # leaves behind, or a user-owned one.
@@ -65,7 +74,7 @@ pass "setter rewrites a matching color.json that is not root-owned 0644"
 
 # Now point it at a policy dir whose color.json does not match.
 rm -f "$CALL_LOG"
-printf '{"BrowserThemeColor": "#ff0000"}\n' > "$policy_tmp/color.json"
+printf '{"BrowserThemeColor": "#ff0000"}\n' >"$policy_tmp/color.json"
 
 HOME="$TMPDIR" PATH="$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
   OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" \
@@ -130,3 +139,91 @@ refreshed=$(sort "$refresh_log" | tr '\n' ' ')
 [[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
   fail "setter refreshes exactly the running browsers (got: $refreshed)"
 pass "setter refreshes exactly the running browsers"
+
+# A refresh launch that does not hand off becomes the long-lived browser
+# itself and never returns (#23512). The policy is already written by then,
+# so the setter must finish anyway: chromium below ignores TERM and waits
+# forever, with only the kill fallback to stop it. The setter runs under its
+# own bound so a missing bound fails here within 30s instead of hanging.
+hang_bin="$TMPDIR/hang-bin"
+markers="$TMPDIR/hang-markers"
+mkdir -p "$hang_bin" "$markers"
+cat >"$hang_bin/ps" <<'FAKE'
+#!/bin/bash
+while read -r name; do
+  printf '%s /usr/lib/%s/%s\n' "$name" "$name" "$name"
+done <"${RUNNING_BROWSERS:?}"
+FAKE
+cat >"$hang_bin/brave" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$*" >"$REFRESH_MARKER_DIR/brave"
+FAKE
+cat >"$hang_bin/chromium" <<'FAKE'
+#!/bin/bash
+trap '' TERM
+sleep 120 &
+printf '%s\n%s\n' "$$" "$!" >"$REFRESH_MARKER_DIR/chromium.pids"
+wait
+FAKE
+cp "$browser_bin/omarchy-cmd-present" "$hang_bin/"
+chmod +x "$hang_bin"/*
+
+running="$TMPDIR/running-browsers"
+
+run_setter() {
+  local rc=0
+  HOME="$TMPDIR" PATH="$hang_bin:$TMP_BIN:$ROOT/bin:/usr/bin:/bin" OMARCHY_PATH="$ROOT" \
+    OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" \
+    CALL_LOG="$CALL_LOG" POLICY_STATUS="${POLICY_STATUS:-0}" \
+    RUNNING_BROWSERS="$running" BROWSER_BIN="$hang_bin" REFRESH_MARKER_DIR="$markers" \
+    timeout -k 5s 30s bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null 2>&1 || rc=$?
+  return "$rc"
+}
+
+printf 'brave\n' >"$running"
+rc=0
+run_setter || rc=$?
+(( rc == 0 )) || fail "setter succeeds when a running browser refreshes cleanly" "exit $rc"
+grep -q -- '--refresh-platform-policy' "$markers/brave" ||
+  fail "setter passes --refresh-platform-policy to a running browser"
+pass "setter refreshes a running browser that returns promptly"
+
+printf 'chromium\nbrave\n' >"$running"
+rm -f "$markers/brave"
+rc=0
+run_setter || rc=$?
+(( rc != 124 && rc != 137 )) ||
+  fail "setter converges when a browser refresh never returns" "exit $rc"
+pass "setter converges when a browser refresh never returns"
+
+[[ -f $markers/brave ]] ||
+  fail "setter still refreshes later browsers after one hangs"
+pass "setter still refreshes later browsers after one hangs"
+
+(( rc == 0 )) ||
+  fail "a timed-out browser refresh does not fail the setter" "exit $rc"
+pass "a timed-out browser refresh does not fail the setter"
+
+# The timed-out refresh leaves neither the browser nor its child behind.
+alive=false
+for _ in {1..10}; do
+  alive=false
+  while read -r hung_pid; do
+    [[ -n $hung_pid && -r /proc/$hung_pid/stat ]] || continue
+    [[ $(awk '{print $3}' "/proc/$hung_pid/stat") != "Z" ]] && alive=true
+  done <"$markers/chromium.pids"
+  $alive || break
+  sleep 0.2
+done
+$alive && fail "a timed-out browser refresh leaves no process behind"
+pass "a timed-out browser refresh leaves no process behind"
+
+# The policy write owns the exit status; a refresh never did.
+printf 'brave\n' >"$running"
+rm -f "$markers/brave"
+rc=0
+POLICY_STATUS=1 run_setter || rc=$?
+unset POLICY_STATUS
+(( rc == 1 )) || fail "a failed policy write still fails the setter" "exit $rc"
+[[ -f $markers/brave ]] || fail "a failed policy write still refreshes running browsers"
+pass "a failed policy write still fails the setter"
