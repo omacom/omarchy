@@ -155,6 +155,7 @@
   "audio.level.easyListening": "گوش‌دادن ملایم",
   "audio.level.murmur": "زمزمه",
   "audio.level.muted": "بی‌صدا",
+  "audio.level.outputMuted": "خروجی بی‌صدا",
   "audio.level.partyMode": "حالت مهمانی",
   "audio.level.silenced": "ساکت",
   "audio.level.steadyGroove": "ریتم ثابت",

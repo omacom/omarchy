@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Létt hlustun",
   "audio.level.murmur": "Muml",
   "audio.level.muted": "Þaggað",
+  "audio.level.outputMuted": "Úttak þaggað",
   "audio.level.partyMode": "Partýhamur",
   "audio.level.silenced": "Alveg þagnað",
   "audio.level.steadyGroove": "Stöðugur taktur",

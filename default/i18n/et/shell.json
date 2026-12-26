@@ -155,6 +155,7 @@
   "audio.level.easyListening": "Kerge kuulamine",
   "audio.level.murmur": "Pomin",
   "audio.level.muted": "Vaigistatud",
+  "audio.level.outputMuted": "Väljund vaigistatud",
   "audio.level.partyMode": "Peorežiim",
   "audio.level.silenced": "Hääletu",
   "audio.level.steadyGroove": "Ühtlane rütm",

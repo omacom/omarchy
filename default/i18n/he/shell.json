@@ -163,6 +163,7 @@
   "audio.level.easyListening": "האזנה נינוחה",
   "audio.level.murmur": "מלמול",
   "audio.level.muted": "מושתק",
+  "audio.level.outputMuted": "הפלט מושתק",
   "audio.level.partyMode": "מצב מסיבה",
   "audio.level.silenced": "שקט מוחלט",
   "audio.level.steadyGroove": "קצב יציב",

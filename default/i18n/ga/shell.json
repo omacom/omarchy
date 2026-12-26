@@ -179,6 +179,7 @@
   "audio.level.easyListening": "Éisteacht éasca",
   "audio.level.murmur": "Cronán",
   "audio.level.muted": "Balbhaithe",
+  "audio.level.outputMuted": "Aschur balbhaithe",
   "audio.level.partyMode": "Mód cóisire",
   "audio.level.silenced": "Tostaithe",
   "audio.level.steadyGroove": "Rithim sheasta",

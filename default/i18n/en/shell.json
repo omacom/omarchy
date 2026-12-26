@@ -229,6 +229,7 @@
   "audio.level.easyListening": "Easy listening",
   "audio.level.murmur": "Murmur",
   "audio.level.muted": "Muted",
+  "audio.level.outputMuted": "Output muted",
   "audio.level.partyMode": "Party mode",
   "audio.level.silenced": "Silenced",
   "audio.level.steadyGroove": "Steady groove",
