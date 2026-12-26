@@ -30,14 +30,7 @@ write_conf() {
 }
 
 repo_list() {
-  awk '
-    /^[[:space:]]*\[[^]]+\]/ {
-      section = $0
-      sub(/^[[:space:]]*\[/, "", section)
-      sub(/\].*$/, "", section)
-      if (section != "options") print section
-    }
-  ' "$pacman_conf" | tr '\n' ' '
+  pacman-conf --config "$pacman_conf" --repo-list | tr '\n' ' '
 }
 
 run_priority() {
@@ -48,6 +41,7 @@ write_conf <<'EOF'
 # See the pacman.conf(5) manpage for option and repository directives
 
 [options]
+Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
@@ -76,6 +70,8 @@ grep -qxF 'HoldPkg = pacman glibc' "$pacman_conf" || fail "reordering dropped ad
 cmp -s "$test_tmp/before.conf" "$pacman_conf.bak" || fail "reordering did not keep a backup of the previous pacman.conf"
 pass "a last-listed [omarchy] section is moved ahead of Arch repositories without dropping other config"
 
+# A valid last line need not end in a newline.
+truncate -s -1 "$pacman_conf"
 cp "$pacman_conf" "$test_tmp/ordered.conf"
 rm -f "$pacman_conf.bak"
 run_priority || fail "reordering an already-prioritized pacman.conf failed" "$(cat "$test_tmp/err")"
@@ -85,6 +81,7 @@ pass "an already-prioritized pacman.conf is left unchanged"
 
 write_conf <<'EOF'
 [options]
+Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
@@ -100,6 +97,7 @@ pass "a pacman.conf without [omarchy] is left unchanged"
 
 write_conf <<'EOF'
 [options]
+Architecture = auto
 HoldPkg = pacman glibc
 
 [site]
@@ -120,6 +118,7 @@ pass "a custom repository ahead of [omarchy] stays ahead when [omarchy] already 
 
 write_conf <<'EOF'
 [options]
+Architecture = auto
 HoldPkg = pacman glibc
 
 [site]
@@ -131,9 +130,13 @@ Include = /etc/pacman.d/mirrorlist
 [omarchy]
 Server = https://pkgs.omarchy.org/stable/$arch
 EOF
+mv "$pacman_conf" "$test_tmp/managed.conf"
+ln -s managed.conf "$pacman_conf"
+chmod 640 "$test_tmp/managed.conf"
 run_priority || fail "moving [omarchy] ahead of Arch while keeping a custom repository failed" "$(cat "$test_tmp/err")"
 [[ $(repo_list) == "site omarchy core " ]] ||
   fail "[omarchy] was not moved to just before the first Arch repository" "$(repo_list)"
+[[ -L $pacman_conf && $(stat -Lc %a "$pacman_conf") == "640" ]] || fail "reordering replaced a symlink or changed permissions"
 grep -qxF '[site]' "$pacman_conf" || fail "moving [omarchy] dropped the custom repository"
 pass "when [omarchy] follows an Arch repository it moves to just before that repository and keeps custom repositories ahead of Arch"
 
@@ -152,14 +155,7 @@ copy_boundary_file bin/omarchy-update-repo-priority
 rm -f "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
 cat >"$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs" <<'STUB'
 #!/bin/bash
-awk '
-  /^[[:space:]]*\[[^]]+\]/ {
-    section = $0
-    sub(/^[[:space:]]*\[/, "", section)
-    sub(/\].*$/, "", section)
-    if (section != "options") print section
-  }
-' "$OMARCHY_PACMAN_CONF" | tr '\n' ' ' >"$STEP_LOG.repos"
+pacman-conf --config "$OMARCHY_PACMAN_CONF" --repo-list | tr '\n' ' ' >"$STEP_LOG.repos"
 printf 'omarchy-update-system-pkgs\n' >>"$STEP_LOG"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-update-system-pkgs"
@@ -181,6 +177,7 @@ ln -s /usr/bin/cp "$SUDO_TEST_ROOT/bin/cp"
 
 write_conf <<'EOF'
 [options]
+Architecture = auto
 HoldPkg = pacman glibc
 
 [core]
@@ -198,6 +195,8 @@ STEP_LOG="$boundary_tmp/steps" \
   PATH="$SUDO_TEST_ROOT/bin:$PATH" \
   "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$boundary_tmp/update.out" 2>"$boundary_tmp/update.err" &&
   fail "an update whose migrations failed reported success"
+[[ $(cat "$boundary_tmp/steps") == $'omarchy-update-system-pkgs\nomarchy-migrate' ]] ||
+  fail "the update did not reach the failing migration after the package upgrade" "$(cat "$boundary_tmp/steps")"
 [[ -f $boundary_tmp/steps.repos ]] ||
   fail "the package upgrade never ran" "$(cat "$boundary_tmp/update.err")"
 [[ $(cat "$boundary_tmp/steps.repos") == "omarchy core extra " ]] ||

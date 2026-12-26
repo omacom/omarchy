@@ -205,12 +205,8 @@ pass "a blocked repository-priority repair stops the update before pacman runs"
 if FAILING_STEP=omarchy-migrate run_update -y; then
   fail "an update whose migrations failed passes for a whole one"
 fi
-priority_line=$(grep -n '^omarchy-update-repo-priority ' "$test_tmp/steps" | cut -d: -f1 || true)
-pkgs_line=$(grep -n '^omarchy-update-system-pkgs ' "$test_tmp/steps" | cut -d: -f1 || true)
-migrate_line=$(grep -n '^omarchy-migrate ' "$test_tmp/steps" | cut -d: -f1 || true)
-[[ -n $priority_line && -n $pkgs_line && -n $migrate_line ]] &&
-  (( priority_line < pkgs_line && pkgs_line < migrate_line )) ||
-  fail "a failed migration still left repository priority until after the package upgrade" "$(cat "$test_tmp/steps")"
+diff <(expected_steps | sed '/^omarchy-migrate$/q') <(steps_run | sed '/^omarchy-migrate$/q') >"$test_tmp/order" ||
+  fail "a failed migration changed the steps before it" "$(cat "$test_tmp/order")"
 pass "repository priority is applied before the package upgrade even when a migration fails"
 
 # Optional tools may fail after system packages have already changed. Finish
