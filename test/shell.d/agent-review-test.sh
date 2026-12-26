@@ -172,8 +172,9 @@ done
 pass "a review is offered only when an agent can do it, and can only stop an install"
 
 echo claude >"$HOME/.config/omarchy/defaults/agent"
-printf '#!/bin/bash\nsleep 30\n' >"$tmp/bin/claude"
-python3 - "$ROOT/bin/omarchy-agent-review" <<'PY' || fail "Ctrl+C ends a review at once"
+printf '#!/bin/bash\nsleep 31.4159 & wait\n' >"$tmp/bin/claude"
+mkdir "$tmp/work"
+TMPDIR="$tmp/work" python3 - "$ROOT/bin/omarchy-agent-review" <<'PY' || fail "Ctrl+C ends a review at once"
 import signal, subprocess, sys, time
 start = time.monotonic()
 process = subprocess.Popen([sys.argv[1], "."], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -181,6 +182,7 @@ time.sleep(1)
 process.send_signal(signal.SIGINT)
 sys.exit(not (process.wait(10) == 130 and time.monotonic() - start < 5))
 PY
+[[ -z $(ls -A "$tmp/work") ]] && ! pgrep -f "sleep 31.4159" >/dev/null || fail "Ctrl+C leaves nothing behind"
 pass "Ctrl+C ends a review at once"
 
 for name in one two; do

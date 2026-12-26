@@ -23,10 +23,12 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -190,11 +192,23 @@ def gather(entries):
     return [part for part in parts[:PARTS] if part], not_shown, unread, about
 
 
-def answer(agent, question, work, seconds, running):
+running = []
+stopped = threading.Event()
+
+
+def stop(process):
+    """Ends an agent and whatever it started."""
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def answer(agent, question, work, seconds):
     """The findings, or None without a usable answer."""
     command = CLAUDE if agent == "claude" else CODEX + ["-o", "answer", "-"]
     process = subprocess.Popen(["omarchy-agent-account-exec", *command], cwd=work,
-                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
     running.append(process)
     try:
         output, _ = process.communicate(question.encode(errors="replace"), timeout=seconds)
@@ -206,7 +220,7 @@ def answer(agent, question, work, seconds, running):
             with open(os.path.join(work, "answer")) as file:
                 findings = json.load(file)["findings"]
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
-        process.kill()
+        stop(process)
         return None
     usable = isinstance(findings, list) and all(
         isinstance(finding, dict) and all(isinstance(finding.get(key), str) for key in ("file", "code", "harm")) for finding in findings)
@@ -223,18 +237,18 @@ def place(finding, part):
     return None
 
 
-def ask(agent, question, part, until, running):
+def ask(agent, question, part, until, folder):
     """What was found in one part, by place, and whether it was all of it. Asks once more if not."""
     found, misquoted = {}, False
     for _ in range(2):
         seconds = until - time.monotonic()
-        if seconds < 1:
+        if seconds < 1 or stopped.is_set():
             break
-        with tempfile.TemporaryDirectory() as work:
-            # Away from the add-on, so none of its instructions to agents are picked up.
-            with open(os.path.join(work, "schema"), "w") as file:
-                json.dump(SCHEMA, file)
-            findings = answer(agent, question, work, seconds, running)
+        # Away from the add-on, so none of its instructions to agents are picked up.
+        work = tempfile.mkdtemp(dir=folder)
+        with open(os.path.join(work, "schema"), "w") as file:
+            json.dump(SCHEMA, file)
+        findings = answer(agent, question, work, seconds)
         if findings is None:
             continue
         placed = [place(finding, part) for finding in findings]
@@ -261,14 +275,15 @@ def review(agent, folder, commit):
         start += f"\n[{mark}] Files that are there but not shown\n" + "\n".join(not_shown)[:20_000] + "\n"
     questions = [start + "".join(f"\n[{mark}] {name}\n{text}\n" for name, text in part.items()) for part in parts]
 
-    until, running = time.monotonic() + SECONDS, []
-    pool = ThreadPoolExecutor(PARTS)
-    try:
-        answers = list(pool.map(lambda question, part: ask(agent, question, part, until, running), questions, parts))
-    except KeyboardInterrupt:
-        for process in running:
-            process.kill()
-        os._exit(130)
+    until = time.monotonic() + SECONDS
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work, ThreadPoolExecutor(PARTS) as pool:
+        try:
+            answers = list(pool.map(lambda question, part: ask(agent, question, part, until, work), questions, parts))
+        except KeyboardInterrupt:
+            stopped.set()
+            for process in running:
+                stop(process)
+            raise
 
     found = {where: harm for places, _ in answers for where, harm in places.items()}
     for where, harm in found.items():
