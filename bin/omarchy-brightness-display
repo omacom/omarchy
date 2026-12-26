@@ -46,18 +46,12 @@ monitor_is_internal() {
   [[ $monitor =~ ^(eDP|LVDS|DSI)- ]]
 }
 
-# Hyprland monitor names are DRM connector names, so a backlight on the monitor's connected external
-# connector is its own. Another card can expose a connector with the same name; when more than one is
-# connected the name can't tell them apart, so neither backlight is used. Internal panels stay on
-# omarchy-hw-display: GPU drivers can register an eDP backlight that doesn't drive the panel.
-connector_backlight() {
-  local status connector="" subsystem
+# Two GPUs can have a connected output with the same name. In that case
+# Hyprland's name alone cannot tell us which card drives it.
+connected_connector() {
+  local name="$1" status connector=""
 
-  if [[ -z $monitor ]] || monitor_is_internal; then
-    return 1
-  fi
-
-  for status in /sys/class/drm/card*-"$monitor"/status; do
+  for status in /sys/class/drm/card*-"$name"/status; do
     [[ -e $status ]] || continue
     [[ -r $status ]] || return 1
 
@@ -68,6 +62,18 @@ connector_backlight() {
   done
 
   [[ -n $connector ]] || return 1
+  echo "$connector"
+}
+
+# Internal panels stay on omarchy-hw-display: GPU drivers can register an
+# eDP backlight that doesn't drive the panel.
+connector_backlight() {
+  local connector subsystem
+
+  if [[ -z $monitor ]] || monitor_is_internal; then
+    return 1
+  fi
+  connector=$(connected_connector "$monitor") || return 1
 
   for subsystem in "$connector"/*/subsystem; do
     [[ -L $subsystem ]] || continue
@@ -174,37 +180,43 @@ if (( $# == 0 )); then
   exit
 fi
 
-step="$1"
+# On some hybrid laptops HDMI stays black even when Hyprland reports it
+# lit. Only cycle HDMI links on the NVIDIA card, leaving other docks alone.
+blank_nvidia_hdmi() {
+  local monitor connector vendor monitors blanked=0
 
-runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
-blanked_state="$runtime_dir/omarchy-brightness-display.blanked"
+  monitors=$(hyprctl monitors all -j 2>/dev/null) || monitors=$(hyprctl monitors -j 2>/dev/null) || return 1
+  while read -r monitor; do
+    [[ $monitor =~ ^HDMI-A-[0-9]+$ ]] || continue
+    connector=$(connected_connector "$monitor") || continue
+    vendor="${connector%-HDMI-A-*}/device/vendor"
+    [[ -r $vendor && $(<"$vendor") == "0x10de" ]] || continue
+
+    hyprctl dispatch "hl.dsp.dpms({ action = \"disable\", monitor = \"$monitor\" })" >/dev/null 2>&1 && blanked=1
+  done < <(jq -r '.[] | select(.disabled == false).name' <<<"$monitors")
+
+  (( blanked ))
+}
+
+step="$1"
+blanked_state="${XDG_RUNTIME_DIR:-/run/user/$UID}/omarchy-brightness-display.blanked"
 
 # The battery service counts screen-on time for the power panel's usage history.
 if [[ $step == "off" ]]; then
   omarchy-shell -q battery screen off >/dev/null 2>&1 &
-  : >"$blanked_state"
-  hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+  hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1 && : >"$blanked_state"
   exit 0
 elif [[ $step == "on" ]]; then
   omarchy-shell -q battery screen on >/dev/null 2>&1 &
-  was_blanked=0
-  if [[ -e $blanked_state ]]; then
-    was_blanked=1
-    rm -f "$blanked_state"
-  fi
-  # On a hybrid NVIDIA laptop HDMI is wired to the discrete GPU, and its link
-  # can come back un-retrained after a clamshell blank while Hyprland still
-  # reports dpmsStatus true. With no internal panel to fall back on the session
-  # stays black, so cycle DPMS off and on to force the link to retrain.
-  if (( was_blanked )) && omarchy-hw-clamshell && omarchy-hw-hybrid-gpu && omarchy-hw-nvidia &&
-    omarchy-hyprland-monitor-external-active; then
-    hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+  # Only one wake may consume a blank. Cancelling the screensaver also calls on.
+  if [[ -f $blanked_state ]] && rm "$blanked_state" 2>/dev/null &&
+    omarchy-hw-clamshell && omarchy-hw-hybrid-gpu && omarchy-hw-nvidia && blank_nvidia_hdmi; then
     sleep 2
     hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
     sleep 1
     # An output that comes back enabled with no mode is still black; reload the
     # monitor configuration once to restore it.
-    if omarchy-hyprland-monitor-modeless; then
+    if omarchy-hyprland-monitor-modeless && ! omarchy-hyprland-reload-guard paused; then
       omarchy-restart-hyprctl
     fi
     exit 0
@@ -219,7 +231,7 @@ fi
 
 # Drop overlapping brightness key events so concurrent invocations do not race.
 # Hardware key repeat present on some devices can otherwise glitch OSD rendering.
-exec {lock_fd}>"$runtime_dir/omarchy-brightness-display.lock"
+exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
 # A connector backlight that can't be read or written falls back to the display's other backends.
