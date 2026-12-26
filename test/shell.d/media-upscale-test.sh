@@ -37,6 +37,7 @@ for fmt_key, ext in (("png", "png"), ("jpg", "jpg"), ("webp", "webp")):
 bad_resp_input = valid_imgs["png"] + b"BAD-RESPONSE"
 corrupt_png_input = valid_imgs["png"] + b"CORRUPT-PNG"
 slow_input = valid_imgs["png"] + b"SLOW"
+slow_done = threading.Event()
 
 class Handler(http.server.BaseHTTPRequestHandler):
   def log_message(self, *args):
@@ -54,7 +55,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     seen.append((parsed.path, params, body))
     fmt = params.get("format", "webp")
     if body.endswith(b"SLOW"):
-      time.sleep(3)
+      slow_done.wait(30)
     if body.endswith(b"BAD-RESPONSE"):
       out = b'{"ok":true}'
       mime = "application/json"
@@ -136,9 +137,11 @@ print(json.dumps({{
   before = sorted(root.iterdir())
   proc = subprocess.Popen([os.environ["CLI"], "media", "upscale", str(slow)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
   while seen[-1][2] != slow_input:
+    assert proc.poll() is None, proc.communicate()
     time.sleep(0.02)
   proc.send_signal(signal.SIGINT)
-  out, err = proc.communicate(timeout=2)
+  out, err = proc.communicate(timeout=20)
+  slow_done.set()
   assert (proc.returncode, out, err) == (130, "", ""), (proc.returncode, out, err)
   assert sorted(root.iterdir()) == before
 
