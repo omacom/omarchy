@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Remove a peer from your Circle and revoke its access
+# omarchy:args=<name>|--host-key <key>
+# omarchy:complete=omarchy-circle-peers
+# omarchy:examples=omarchy circle remove nyc-a2
+
+exec omarchy-circle-core remove "$@"

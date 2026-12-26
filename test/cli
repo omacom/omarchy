@@ -881,6 +881,9 @@ removed_re = re.compile(r'^# omarchy:(legacy|usage|visibility|mutates|interactiv
 for name in sorted(os.listdir(bin_dir)):
   if not name.startswith('omarchy-'):
     continue
+  # Not a script: omarchy dev link builds it there.
+  if name == 'omarchy-circle-core':
+    continue
   path = os.path.join(bin_dir, name)
   if not (os.path.isfile(path) and os.access(path, os.X_OK)):
     continue

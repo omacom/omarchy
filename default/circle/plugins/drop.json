@@ -1,0 +1,9 @@
+{
+  "circle": 1,
+  "id": "drop",
+  "name": "Send files",
+  "icon": "󰒊",
+  "order": 10,
+  "shortcut": "s",
+  "command": ["omarchy-circle-drop", "%peer%"]
+}

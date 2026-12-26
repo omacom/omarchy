@@ -1,0 +1,45 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Provide internal helpers for Circle commands
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-circle-functions is an internal function library." >&2
+  exit 64
+fi
+
+# For apps started from here, which speak the user's own language.
+CIRCLE_USER_LC_ALL="${LC_ALL:-}"
+export LC_ALL=C
+circle_restore_locale() {
+  if [[ -n $CIRCLE_USER_LC_ALL ]]; then
+    export LC_ALL="$CIRCLE_USER_LC_ALL"
+  else
+    unset LC_ALL
+  fi
+}
+
+# Where omarchy-circle-core keeps things.
+CIRCLE_CONFIG_ROOT="${OMARCHY_CIRCLE_CONFIG_HOME:-$HOME/.config}/omarchy"
+CIRCLE_CONFIG="$CIRCLE_CONFIG_ROOT/circle.json"
+CIRCLE_DIR="$CIRCLE_CONFIG_ROOT/circle"
+CIRCLE_SSH_CONFIG="$CIRCLE_DIR/ssh_config"
+CIRCLE_SSH_NAMES="$CIRCLE_CONFIG_ROOT/ssh/circle.conf"
+CIRCLE_LOCK_FILE="$CIRCLE_DIR/.circle.lock"
+CIRCLE_DRIVES="${XDG_RUNTIME_DIR:-/run/user/$UID}/gvfs" # where gio mount puts them
+CIRCLE_RUNTIME_DIR="${XDG_RUNTIME_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/circle-runtime}/omarchy-circle"
+
+circle_peer_exists() {
+  jq -e --arg name "$1" '.peers[$name] != null' "$CIRCLE_CONFIG" >/dev/null 2>&1
+}
+
+# The name this machine has for the peer with this host key.
+circle_peer_by_host_key() {
+  jq -r --arg hk "$1" 'first(.peers | to_entries[] | select(.value.host_key == $hk) | .key) // empty' "$CIRCLE_CONFIG"
+}
+
+circle_notify_shell() {
+  if [[ -z ${OMARCHY_CIRCLE_NO_SHELL_NOTIFY:-} ]]; then
+    omarchy-shell -q omarchy.circle refresh >/dev/null 2>&1 || true
+  fi
+}

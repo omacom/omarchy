@@ -127,6 +127,13 @@ jobs:
           fi
           echo "IMAGE_DIR=$image_dir" >>"$GITHUB_ENV"
 
+      # The VM has the last release, which can be from before Circle's core changed.
+      - name: Test and build Circle's core
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CGO_ENABLED=0 \
+            -v "$PWD/src/omarchy/circle:/circle" -w /circle docker.io/library/golang:1.27 \
+            sh -euc 'test -z "$(gofmt -l .)"; go vet .; go test .; go build -trimpath -o build/omarchy-circle-core .'
+
       # QEMU runs in an Arch container on the runner's KVM: Arch's current QEMU
       # (11) instead of Ubuntu's older one, sized to the runner's CPUs and RAM,
       # with its throwaway overlay in a RAM tmpfs and cache=unsafe.

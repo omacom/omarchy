@@ -1,0 +1,154 @@
+#!/bin/bash
+
+# omarchy:summary=Send files to a Circle machine's ~/Downloads. To send folders, pass their paths on the command line.
+# omarchy:args=<peer> [file...]
+# omarchy:complete=omarchy-circle-peers
+# omarchy:examples=omarchy circle drop nyc-a2 report.pdf | omarchy circle drop nyc-a2
+
+set -euo pipefail
+
+source "$OMARCHY_PATH/bin/omarchy-circle-functions"
+
+usage() {
+  cat <<'EOF'
+Usage: omarchy circle drop <peer> [file...]
+
+Streams files (or folders, packed as .tar.gz) over Circle SSH straight into the
+peer's ~/Downloads without overwriting existing files. When called without file
+arguments, opens the system file chooser, which picks files only.
+EOF
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if (( $# < 1 )); then
+  usage >&2
+  exit 2
+fi
+
+PEER="$1"
+shift
+
+FILES=("$@")
+GUI_PICKED=0
+(( ${#FILES[@]} )) || GUI_PICKED=1
+
+# Started from the panel there's no terminal, so say it in a notification too.
+notify() {
+  (( GUI_PICKED )) && [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]] || return 0
+  omarchy-notification-send -g "󰒊" "$@" >/dev/null 2>&1 || true
+}
+
+fail() {
+  echo "omarchy-circle-drop: $1" >&2
+  notify -u critical "$(omarchy-i18n circle.dropFailed "$PEER")" --body-text "$2"
+  exit 1
+}
+
+omarchy-circle-core ensure
+PEER_KEY=$(jq -r --arg s "$PEER" '.peers[$s].host_key // ""' "$CIRCLE_CONFIG")
+[[ -n $PEER_KEY ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
+
+if (( GUI_PICKED )); then
+  status=0
+  mapfile -d '' -t FILES < <(circle_restore_locale; omarchy-file-select --title "$(omarchy-i18n circle.dropTitle "$PEER")" --multiple --null)
+  wait "$!" || status=$?
+  (( status <= 1 )) || fail "the file chooser closed unexpectedly." "$(omarchy-i18n share.chooserClosed)"
+  (( ${#FILES[@]} )) || exit 0
+fi
+
+# Packed folders can be big, so keep them on disk rather than in memory.
+STAGE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy/circle-drop"
+if ! install -d -m 700 "$STAGE_ROOT" || ! STAGE_DIR=$(umask 077 && mktemp -d "$STAGE_ROOT/XXXXXX"); then
+  fail "couldn't create a temporary directory under $STAGE_ROOT" "$(omarchy-i18n circle.dropStageFailed "$STAGE_ROOT")"
+fi
+trap 'rm -rf -- "$STAGE_DIR"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+SEND_PATHS=()
+SEND_NAMES=()
+for item in "${FILES[@]}"; do
+  [[ -e $item ]] || fail "file not found: $item" "$(omarchy-i18n share.pathMissing "$item")"
+  if [[ -d $item ]]; then
+    IFS= read -r -d '' absolute_path < <(realpath -ze -- "$item") ||
+      fail "couldn't pack $item" "$(omarchy-i18n circle.dropPackFailed "$item")"
+    base=${absolute_path##*/}
+    archive=$(mktemp "$STAGE_DIR/archive.XXXXXX")
+    tar -C "${absolute_path%/*}/" -czf "$archive" -- "$base" ||
+      fail "couldn't pack $item" "$(omarchy-i18n circle.dropPackFailed "$item")"
+    SEND_PATHS+=("$archive")
+    SEND_NAMES+=("$base.tar.gz")
+  elif [[ -f $item ]]; then
+    SEND_PATHS+=("$item")
+    SEND_NAMES+=("${item##*/}")
+  else
+    fail "unsupported file type: $item" "$(omarchy-i18n circle.dropUnsupported "$item")"
+  fi
+done
+
+# Choosing and packing takes time, and another machine can have the name by now.
+CURRENT_NAME=$(circle_peer_by_host_key "$PEER_KEY")
+[[ -n $CURRENT_NAME ]] || fail "peer '$PEER' is not in Circle." "$(omarchy-i18n circle.dropPeerMissing "$PEER")"
+# SSH's side of a new name can still be on its way.
+[[ $CURRENT_NAME == "$PEER" ]] || omarchy-circle-core ssh-config
+PEER="$CURRENT_NAME"
+
+SELF_NAME=$(jq -r '.self.name // ""' "$CIRCLE_CONFIG")
+printf -v safe_self '%q' "$SELF_NAME"
+REMOTE_CMD="omarchy-circle-receive $safe_self"
+
+stream_files() {
+  python3 - "${#SEND_PATHS[@]}" "${SEND_PATHS[@]}" "${SEND_NAMES[@]}" <<'PY'
+import os
+import signal
+import sys
+
+# When the other side stops, its own message says why.
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+
+count = int(sys.argv[1])
+paths = sys.argv[2:2 + count]
+names = sys.argv[2 + count:]
+
+out = sys.stdout.buffer
+out.write(b"CIRCLE-DROP 1\n")
+for path, name in zip(paths, names):
+    safe_name = name.replace("\n", "_").replace("\r", "_")
+    with open(path, "rb") as fh:
+        remaining = os.fstat(fh.fileno()).st_size
+        out.write(f"FILE {remaining} {safe_name}\n".encode("utf-8", errors="replace"))
+        # The size is promised now, so a file that's still growing is cut off there.
+        while remaining > 0:
+            chunk = fh.read(min(65536, remaining))
+            if not chunk:
+                sys.exit(f"{name} got shorter while it was being sent")
+            out.write(chunk)
+            remaining -= len(chunk)
+out.write(b"END\n")
+out.flush()
+PY
+}
+
+if (( ${#SEND_NAMES[@]} == 1 )); then
+  WHAT="${SEND_NAMES[0]}"
+else
+  WHAT=$(omarchy-i18n --count "${#SEND_NAMES[@]}" circle.dropFileCount "${#SEND_NAMES[@]}")
+fi
+
+# A refresh can still reassign the name before SSH connects. Require the selected key on a fresh connection.
+printf 'circle-%s %s\n' "$PEER" "$PEER_KEY" >"$STAGE_DIR/known_hosts"
+if SAVED=$(stream_files 2>"$STAGE_DIR/stream.err" | ssh -F "$CIRCLE_SSH_CONFIG" -S none -o "UserKnownHostsFile=\"$STAGE_DIR/known_hosts\"" -T "$PEER" "$REMOTE_CMD" 2>"$STAGE_DIR/ssh.err"); then
+  echo "Sent $WHAT to $PEER."
+  sed 's/^/  /' <<<"$SAVED"
+  notify "$(omarchy-i18n circle.dropSent "$PEER")" --body-text "$WHAT"
+else
+  # Python's last line has the reason, like a file that can't be read.
+  err_msg=$(tail -n1 "$STAGE_DIR/stream.err")
+  [[ -n $err_msg ]] || err_msg=$(<"$STAGE_DIR/ssh.err")
+  fail "failed to send to $PEER: ${err_msg:-transfer failed}" "$(omarchy-i18n circle.dropTransferFailed)${err_msg:+$'\n'$err_msg}"
+fi

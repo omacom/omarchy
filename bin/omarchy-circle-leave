@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Take this machine out of its Circle
+# omarchy:examples=omarchy circle leave
+
+exec omarchy-circle-core leave "$@"

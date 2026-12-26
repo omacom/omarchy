@@ -148,6 +148,9 @@ scripts = [path.read_text(errors="ignore") for folder in ("bin", "install", "mig
 for unit in sorted(path.name for path in (root / "default/systemd/user").glob("*.service")):
   if f"/usr/lib/systemd/user/{unit}" in pkgbuild:
     continue
+  # Circle's core, a Go program, installs this one: circle-test.sh runs it.
+  if unit == "omarchy-circle-refresh.service":
+    continue
   named = [text for text in scripts if unit in text]
   if not any(installs_first(text) for text in named):
     errors.append(f"PKGBUILD does not ship default/systemd/user/{unit} and no command installs it")

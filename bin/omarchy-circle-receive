@@ -1,0 +1,199 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Safely receive incoming Circle Drop files into ~/Downloads
+
+set -euo pipefail
+
+# Runs over SSH, outside a login shell.
+if [[ -z ${OMARCHY_PATH:-} && -r /etc/profile.d/omarchy.sh ]]; then
+  source /etc/profile.d/omarchy.sh
+fi
+
+export LC_ALL=C
+
+if (( $# != 1 )) || [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-circle-receive <sender>"
+  [[ ${1:-} == "-h" || ${1:-} == "--help" ]] && exit 0
+  exit 2
+fi
+
+# Sanitize sender display name strictly before showing in notifications.
+FROM_PEER=$(printf '%s' "$1" | tr -cd 'A-Za-z0-9._-' | cut -c1-63)
+
+DEST_DIR="${OMARCHY_CIRCLE_DROP_DIR:-}"
+if [[ -z $DEST_DIR ]]; then
+  DEST_DIR=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
+  # Without a Downloads folder it's the home folder, with a slash.
+  if [[ -z $DEST_DIR || ${DEST_DIR%/} == "${HOME%/}" ]]; then
+    DEST_DIR="$HOME/Downloads"
+  fi
+fi
+
+mkdir -p "$DEST_DIR"
+
+RECEIVER_PY=$(cat <<'PY'
+import atexit
+import os
+import re
+import shutil
+import signal
+import sys
+import tempfile
+
+dest_dir = os.path.realpath(sys.argv[1])
+
+stdin = sys.stdin.buffer
+
+def fail(msg):
+    sys.stderr.write(f"omarchy-circle-receive: {msg}\n")
+    sys.exit(1)
+
+# The sender shows this, so say what's wrong, like a full disk, rather than where.
+def report(kind, error, trace):
+    sys.stderr.write(f"omarchy-circle-receive: {getattr(error, 'strerror', None) or error}\n")
+
+sys.excepthook = report
+
+def sanitize_name(raw_name):
+    # Strip any directory components.
+    name = raw_name.split("/")[-1]
+    # Remove NUL and ASCII control characters.
+    name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()
+    if name in ("", ".", ".."):
+        fail(f"invalid filename {raw_name!r}")
+    # Never write hidden dotfiles (e.g. .bashrc, .profile).
+    if name.startswith("."):
+        name = "_" + name.lstrip(".")
+        if name == "_":
+            fail(f"invalid filename {raw_name!r}")
+    # File systems count bytes, and a number may still be added for a duplicate.
+    stem, ext = split_name(name)
+    stem = stem.encode("utf-8")[: 240 - len(ext.encode("utf-8"))].decode("utf-8", errors="ignore")
+    return stem + ext
+
+def split_name(name):
+    stem, ext = os.path.splitext(name)
+    if stem.endswith(".tar"):
+        stem, ext = stem[:-4], ".tar" + ext
+    return (stem, ext) if len(ext.encode("utf-8")) <= 32 else (name, "")
+
+def version(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+def place_unique(tmp_path, target_dir, name):
+    stem, ext = split_name(name)
+    for n in range(1, 10000):
+        candidate = name if n == 1 else f"{stem} ({n}){ext}"
+        final_path = os.path.join(target_dir, candidate)
+        try:
+            # Claim the name first, which works on file systems without hard links too.
+            fd = os.open(final_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "wb"):
+            saved[final_path] = version(os.fstat(fd))
+        incoming = version(os.stat(tmp_path))
+        os.replace(tmp_path, final_path)
+        saved[final_path] = incoming
+        return
+    fail(f"could not pick unique filename for {name!r}")
+
+header = stdin.readline(64)
+if header != b"CIRCLE-DROP 1\n":
+    fail("invalid or missing CIRCLE-DROP 1 header")
+
+def on_stop(action):
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, action)
+
+# A second signal must not break off the cleanup.
+def stop(*_):
+    on_stop(signal.SIG_IGN)
+    sys.exit(1)
+
+# Nothing shows up in the folder until everything has arrived.
+on_stop(stop)
+stage_dir = tempfile.mkdtemp(prefix=".circle-drop-", dir=dest_dir)
+atexit.register(shutil.rmtree, stage_dir, ignore_errors=True)
+
+received = []
+
+while True:
+    line = stdin.readline(4096)
+    if not line:
+        fail("unexpected EOF before END marker")
+    if line == b"END\n":
+        break
+    if not line.startswith(b"FILE ") or not line.endswith(b"\n"):
+        fail("malformed FILE header")
+    parts = line[:-1].split(b" ", 2)
+    if len(parts) != 3:
+        fail("malformed FILE header")
+    try:
+        size = int(parts[1].decode("ascii"))
+    except ValueError:
+        fail("invalid file size")
+    if size < 0:
+        fail("invalid file size")
+
+    raw_name = parts[2].decode("utf-8", errors="replace")
+    safe_name = sanitize_name(raw_name)
+
+    tmp_path = os.path.join(stage_dir, str(len(received)))
+    remaining = size
+    with open(tmp_path, "wb") as out:
+        while remaining > 0:
+            chunk = stdin.read(min(65536, remaining))
+            if not chunk:
+                fail(f"truncated stream while receiving {safe_name}")
+            out.write(chunk)
+            remaining -= len(chunk)
+    received.append((tmp_path, safe_name))
+
+if not received:
+    fail("no files received")
+
+# All of them or none, so sending them again doesn't make duplicates.
+on_stop(signal.SIG_IGN)
+saved = {}
+try:
+    for tmp_path, name in received:
+        place_unique(tmp_path, dest_dir, name)
+except BaseException:
+    # Another app may have moved, replaced or edited an earlier arrival.
+    for path, original in saved.items():
+        try:
+            if version(os.lstat(path)) == original:
+                os.unlink(path)
+        except OSError:
+            continue
+    raise
+for path in saved:
+    print(path)
+PY
+)
+
+SAVED_OUT=$(python3 -c "$RECEIVER_PY" "$DEST_DIR")
+
+printf '%s\n' "$SAVED_OUT"
+
+mapfile -t saved_files <<<"$SAVED_OUT"
+count=${#saved_files[@]}
+
+# The files are saved by now, so nothing about announcing them may fail the drop.
+notify_received() {
+  local title body folder="$DEST_DIR"
+  [[ $folder != "$HOME"/* ]] || folder="~${folder#"$HOME"}"
+  title=$(omarchy-i18n circle.dropReceivedFromTitle "$FROM_PEER")
+  if (( count == 1 )); then
+    body=$(omarchy-i18n circle.dropSavedFile "$(basename "${saved_files[0]}")" "$folder")
+  else
+    body=$(omarchy-i18n --count "$count" circle.dropSavedFiles "$count" "$folder")
+  fi
+  omarchy-notification-send -g "󰒊" "$title" --body-text "$body" >/dev/null 2>&1 || true
+}
+
+if [[ -z ${OMARCHY_CIRCLE_NO_NOTIFY:-} ]]; then
+  notify_received || true
+fi

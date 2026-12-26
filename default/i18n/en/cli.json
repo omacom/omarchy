@@ -117,6 +117,7 @@
   "capture.screenshotSavedCopied": "Screenshot saved and copied",
   "capture.selectWebcam": "Select Webcam",
   "capture.textCopied": "Copied text from selection to clipboard",
+  "circle.filesFailed": "Couldn't open the files on %1",
   "clipboard.deviceChooserFailed": "Could not choose a device",
   "clipboard.deviceOffline": "Offline",
   "clipboard.noTaildropDevices": "No devices are available for Taildrop",
@@ -708,5 +709,38 @@
   "windowsVm.proceed": "Proceed with this configuration?",
   "windowsVm.ramHeader": "How much RAM would you like to allocate to Windows VM?",
   "windowsVm.usernameHeader": "Enter Windows username:",
-  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)"
+  "windowsVm.usernamePlaceholder": "Username (Press enter to use default: %1)",
+  "circle.dropTitle": "Send files to %1",
+  "circle.dropSent": "Sent to %1",
+  "circle.dropFailed": "Could not send to %1",
+  "circle.dropPeerMissing": "%1 is no longer in your Circle",
+  "circle.dropStageFailed": "Could not create a temporary directory under %1",
+  "circle.dropPackFailed": "Could not pack the folder %1",
+  "circle.dropUnsupported": "Unsupported file type: %1",
+  "circle.dropTransferFailed": "Transfer failed",
+  "circle.dropFileCount": {
+    "one": "%1 file",
+    "other": "%1 files"
+  },
+  "circle.dropReceivedFromTitle": "Circle Drop from %1",
+  "circle.dropSavedFile": "Saved %1 to %2",
+  "circle.dropSavedFiles": {
+    "one": "Saved %1 file to %2",
+    "other": "Saved %1 files to %2"
+  },
+  "circle.syncSetupTitle": "Set up ~/Circle",
+  "circle.syncSetupBody": "Click to install Syncthing and open its port, so this folder syncs with your other machines",
+  "circle.syncAlone": "no other machines",
+  "circle.syncNeedsSetup": "needs setup",
+  "circle.syncNotRunning": "not running",
+  "circle.syncUnreadable": "can't read ~/Circle",
+  "circle.syncStarting": "starting…",
+  "circle.syncScanning": "scanning…",
+  "circle.syncPending": {
+    "one": "%1 pending",
+    "other": "%1 pending"
+  },
+  "circle.syncNotConnected": "no machines connected",
+  "circle.syncUpToDate": "up to date",
+  "circle.syncBusy": "syncing…"
 }

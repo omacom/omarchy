@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Discover Tailscale and local-network (.local) candidate machines for Circle
+
+exec omarchy-circle-core discover "$@"

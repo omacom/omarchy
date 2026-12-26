@@ -47,6 +47,7 @@ GROUP_DESCRIPTIONS[brightness]="Display and keyboard brightness"
 GROUP_DESCRIPTIONS[camera]="Webcam relay and image tuning"
 GROUP_DESCRIPTIONS[capture]="Screenshots and screen recording"
 GROUP_DESCRIPTIONS[channel]="Omarchy release channel management"
+GROUP_DESCRIPTIONS[circle]="Your trusted ring of machines"
 GROUP_DESCRIPTIONS[cmd]="Command and shortcut helpers"
 GROUP_DESCRIPTIONS[crash]="Crash notification controls"
 GROUP_DESCRIPTIONS[cursors]="Mouse cursor set management"
@@ -571,6 +572,8 @@ command_file_usable() {
   local file="$2"
 
   [[ -f $file && -x $file ]] || return 1
+  # The program inside omarchy circle, not a command.
+  [[ ${file##*/} != "omarchy-circle-core" ]] || return 1
 
   # A dev checkout replaces the runtime commands linked from the packaged tree.
   [[ $dir == "$OMARCHY_BIN_DIR" || ! $OMARCHY_PACKAGED_BIN_DIR/${file##*/} -ef $file ]]
