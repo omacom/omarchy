@@ -115,13 +115,13 @@ opacity = 0.98
 | Section | What it sets |
 | --- | --- |
 | `[theme]` | `name`, `author` and `description`, and the `mode` to start in, `light` or `dark` |
-| `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) |
+| `[colors]` | The palette, with the keys of [`colors.toml`](#colorstoml) but `mode`, which goes in `[theme]` |
 | `[hyprland]` | `layout`, the default for workspaces (`tiling`, `scrolling` or `floating`), `gaps_in`, `gaps_out` (one number, or top, right, bottom and left), `border_size`, `rounding`, `rounding_power` (1 cuts the corners off, 2 rounds them, higher is squarer), `active_border` and `inactive_border` (colors and an angle), `active_opacity`, `inactive_opacity` and `fullscreen_opacity` (0.2 to 1), `dim_inactive`, `dim_strength` |
 | `[hyprland.blur]` | `enabled`, `size`, `passes`, `noise`, `contrast`, `brightness`, `vibrancy`, `vibrancy_darkness`, `ignore_opacity` |
 | `[hyprland.shadow]` | `enabled`, `range`, `render_power`, `scale`, `color`, `color_inactive`, `offset` (two numbers) |
 | `[hyprland.groupbar]` | `enabled`, `render_titles`, `scrolling`, `font_size`, `height`, `indicator_height`, `indicator_gap`, `gaps_in`, `gaps_out`, `gradients`, `gradient_rounding`, `gradient_round_only_edges`, `text_color`, `text_color_inactive`, `active_color`, `inactive_color` |
 | `[hyprland.animations]` | One entry per Hyprland animation: `false`, or a table with `speed`, `curve` (four numbers, or a curve Omarchy has) and optionally `style`. An angle's `loop` style isn't taken, since it draws every frame even when nothing moves |
-| `[terminal]` | `opacity` (0 to 1), `blur`, `blur_radius` (0 to 64), for all four terminals |
+| `[terminal]` | `opacity` (0 to 1) and `blur`, for all four terminals |
 | `[shell.<section>]` | What [`shell.toml`](#surface-tokens) sets, over the generated values, with `_` for `-` |
 | `[keyboard]`, `[browser]` | `color`, for the keyboard's lights and the browser's toolbar |
 | `[branding]` | `about` and `screensaver`, each a text file, PNG or SVG in the theme |
@@ -143,13 +143,11 @@ The layout, cursors and branding are things a user picks too. A theme's show whi
 
 ### Terminals
 
-`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets, including `1.0`, adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. `blur_radius` is only for terminals that blur by themselves, and defaults to 20. Ghostty's blur goes through GTK CSS, which needs GTK 4.24, and `blur = false` also turns off the blur Glassy would add there. Foot reads blur only at launch, so a change to it shows in new windows.
-
-Templates get these as `terminal_opacity`, `terminal_blur` and `terminal_blur_radius`, which resolve to `1.0`, `false` and `0` when unset.
+`[terminal]` applies to Alacritty, Foot, Ghostty and Kitty alike. What it leaves out is left to the user's own terminal config and Appearance > Window Transparency. An `opacity` it sets adds to the fade Glassy puts on the whole window. `blur = true` also turns on Hyprland's blur, unless `[hyprland.blur]` sets `enabled` itself, and the rest of `[hyprland.blur]` says how it looks. Foot reads blur only at launch, so a change to it shows in new windows.
 
 ### Checks
 
-A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML is refused and the current theme stays, and so is one without colors, unless there is a `colors.toml` beside it to take them from.
+A mistake or a setting this version doesn't know is reported and left out, and the rest still applies. A file that isn't TOML is refused and the current theme stays, and so is one without colors.
 
 All of it is data, so a theme installed from a git repo may ship it, apart from `[neovim]` and `[vscode]`: those name plugins, which run code. New Hyprland settings are added in `omarchy-theme-unpack`, with a check of their own. A key added to `shell.toml` works without a change there.
 

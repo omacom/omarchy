@@ -325,55 +325,27 @@ apply_shell_section_overrides() {
   done
 }
 
-# What theme.toml sets, over what the templates made. A setting replaces the
-# generated one, and the rest of its section stays.
+# What theme.toml sets goes last, where it wins over what the templates set. TOML
+# takes no section twice, so there it goes into the section it belongs in.
 apply_theme_toml() {
-  local hyprland="$NEXT_THEME_DIR/theme.hyprland.lua"
-  local shell="$NEXT_THEME_DIR/theme.shell.toml"
-  local tmp
+  local settings name merged
 
-  if [[ -f $hyprland ]]; then
-    cat "$hyprland" >>"$NEXT_THEME_DIR/hyprland.lua"
-    rm "$hyprland"
-  fi
-
-  [[ -f $shell ]] || return 0
-  tmp=$(mktemp)
-
-  awk '
-    function finish_section(    i) {
-      for (i = 1; i <= count[section]; i++) if (!((section, names[section, i]) in used)) print lines[section, i]
-      delete count[section]
-    }
-
-    { name = "" }
-    /^\[/ { name = $0; sub(/^\[/, "", name); sub(/\].*/, "", name) }
-
-    NR == FNR {
-      if (name != "") { section = name; order[++sections] = name; next }
-      key = $1
-      names[section, ++count[section]] = key
-      lines[section, count[section]] = $0
-      set[section, key] = $0
-      next
-    }
-
-    FNR == 1 { section = "" }
-    name != "" { finish_section(); section = name }
-    (section, $1) in set && $2 == "=" { print set[section, $1]; used[section, $1] = 1; next }
-    { print }
-
-    END {
-      finish_section()
-      for (i = 1; i <= sections; i++) {
-        section = order[i]
-        if (section in count) { print "\n[" section "]"; finish_section() }
-      }
-    }
-  ' "$shell" "$NEXT_THEME_DIR/shell.toml" >"$tmp"
-
-  mv "$tmp" "$NEXT_THEME_DIR/shell.toml"
-  rm "$shell"
+  shopt -s nullglob
+  for settings in "$NEXT_THEME_DIR"/unpacked/settings/*; do
+    name=${settings##*/}
+    if [[ $name == *.toml ]]; then
+      merged=$(awk '
+        $1 ~ /^\[/ { section = $1 }
+        NR == FNR { if ($1 != section) { set[section, $1]; lines[section] = lines[section] $0 "\n" } next }
+        !((section, $1) in set) { print }
+        $1 == section { printf "%s", lines[section]; delete lines[section] }
+        END { for (section in lines) printf "\n%s\n%s", section, lines[section] }
+      ' "$settings" "$NEXT_THEME_DIR/$name")
+      printf '%s\n' "$merged" >"$NEXT_THEME_DIR/$name"
+    else
+      printf '\n%s\n' "$(<"$settings")" >>"$NEXT_THEME_DIR/$name"
+    fi
+  done
 }
 
 # Substitute every template in one awk process. Each {{ ... }} span is looked

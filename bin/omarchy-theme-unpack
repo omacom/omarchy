@@ -6,8 +6,8 @@
 
 # theme.toml holds a whole theme, light and dark. This picks the mode, checks
 # every value and writes what the rest of Omarchy already reads: colors.toml,
-# plus theme.hyprland.lua and theme.shell.toml for omarchy-theme-set-templates
-# to add to the generated files. A value that doesn't check out is reported
+# plus unpacked/settings/ for omarchy-theme-set-templates to add to the files it
+# generates, and the user's picks it stands in for in unpacked/. A value that doesn't check out is reported
 # and left out, so a theme made for a newer Omarchy still works. Nothing from
 # the file reaches Lua without passing a check here.
 #
@@ -288,6 +288,25 @@ def shell_value(value):
     return f'"{value}"'
 
 
+def terminals(section):
+    values = checked(section, {"opacity": number(0, 1), "blur": boolean}, "terminal")
+    lines = {"alacritty.toml": ["[window]"], "foot.ini": ["[colors-dark]"], "ghostty.conf": [], "kitty.conf": []}
+    if "opacity" in values:
+        opacity = values["opacity"]
+        lines["alacritty.toml"].append(f"opacity = {opacity}")
+        lines["foot.ini"].append(f"alpha={opacity}")
+        lines["ghostty.conf"].append(f"background-opacity = {opacity}")
+        lines["kitty.conf"].append(f"background_opacity {opacity}")
+    if "blur" in values:
+        blur = values["blur"]
+        lines["alacritty.toml"].append(f"blur = {lua(blur)}")
+        lines["foot.ini"].append(f"blur={'yes' if blur else 'no'}")
+        lines["kitty.conf"].append(f"background_blur {20 if blur else 0}")
+        # GTK asks for blur in its CSS.
+        lines["ghostty.conf"] += [f"gtk-custom-css = {OMARCHY_PATH}/default/gtk/glass.css"] if blur else []
+    return lines if values else {}
+
+
 def shell(section):
     lines = []
     for name, values in section.items():
@@ -319,14 +338,6 @@ LINE = text(r"[^\x00-\x1f]*", "a line of text")
 THEME = {"name": LINE, "author": LINE, "description": LINE, "mode": MODE}
 
 
-# The palette of a theme that keeps it in colors.toml and only the rest here.
-def colors_beside(path):
-    file = os.path.join(os.path.dirname(path), "colors.toml")
-    if not os.path.isfile(file):
-        return {}
-    return read_colors(file, "--raw") | {"mode": read_colors(file, "--all").get("mode")}
-
-
 def load(path):
     try:
         with open(path, "rb") as file:
@@ -336,12 +347,7 @@ def load(path):
     theme = checked(document.pop("theme", {}), THEME, "theme")
     variants = {mode: table(document.pop(mode, {}), mode) for mode in MODES}
     modes = [mode for mode in MODES if table(variants[mode].get("colors", {}), f"{mode}.colors")]
-    if not modes and not document.get("colors"):
-        document["colors"] = colors_beside(path)
-    # colors.toml has its mode among the colors, so one pasted in works too.
-    preferred = theme.get("mode") or table(document.get("colors", {}), "colors").get("mode")
-    if preferred not in MODES:
-        preferred = None
+    preferred = theme.get("mode")
     # A shared palette is that of the mode the theme says it is in, of the one
     # mode that has none of its own, or of the one its background shows.
     if document.get("colors"):
@@ -368,35 +374,26 @@ def plain(key, value):
 
 # As omarchy-theme-color tells it.
 def mode_of(colors):
-    background = plain("", str(colors.get("background") or colors.get("bg") or ""))
-    return "light" if background.startswith("#") and sum(bytes.fromhex(background[1:])) > 382 else "dark"
+    value = re.search(r"[0-9A-Fa-f]{6}", str(colors.get("background") or colors.get("bg")))
+    return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
 
 
 def colors_toml(document, mode):
     lines = [f'mode = "{mode}"'] if mode else []
     for key, value in table(document.get("colors", {}), "colors").items():
-        if key == "mode":
-            continue
-        if not re.fullmatch(KEY, key):
+        if key == "mode" or not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
         elif isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
             lines.append(f'{key} = "{plain(key, value)}"')
         else:
             warn(f"colors.{key} must be a color")
-    # omarchy-theme-color checks these and gives each terminal its own line.
-    for key, value in table(document.get("terminal", {}), "terminal").items():
-        if key not in ("opacity", "blur", "blur_radius"):
-            warn(f"unknown setting terminal.{key}")
-        elif type(value) in (bool, int, float):
-            lines.append(f"terminal_{key} = {lua(value)}")
-        else:
-            warn(f"terminal.{key} must be {'true or false' if key == 'blur' else 'a number'}")
     return "\n".join(lines) + "\n"
 
 
 # A theme may be kept elsewhere and linked in, and a link is replaced, never
 # written through.
 def write(path, content):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.lexists(path):
         os.remove(path)
     with open(path, "w", encoding="utf-8") as file:
@@ -443,7 +440,7 @@ def branding(directory, name, limits):
         file = text(r"[\w-][\w .-]*(?:/[\w-][\w .-]*)*", "the name of a file in the theme")(value)
         source, target = f"{directory}/{file}", f"{directory}/unpacked/{name}.txt"
         check(os.path.isfile(source), "names a file the theme doesn't have")
-        os.makedirs(os.path.dirname(target), exist_ok=True)
+        write(target, "")
         if file.lower().endswith((".png", ".svg")):
             result = subprocess.run(["omarchy-media-ascii", source, target, *limits], stdout=subprocess.DEVNULL)
             check(result.returncode == 0, "names a picture that can't be drawn as text")
@@ -484,19 +481,20 @@ def unpack(directory, untrusted):
         warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
     pick_backgrounds(directory, mode)
 
+    settings = terminals(document.get("terminal", {}))
     section = dict(table(document.get("hyprland", {}), "hyprland"))
     # Terminals only ask for blur. Hyprland draws it, and has it off.
-    if table(document.get("terminal", {}), "terminal").get("blur") is True:
+    if "blur=yes" in settings.get("foot.ini", ()):
         section = merge({"blur": {"enabled": True}}, section)
     layout = checked({key: section.pop(key) for key in ("layout",) if key in section}, {"layout": LAYOUT}, "hyprland")
-    borders, lines = hyprland(section)
+    borders, settings["hyprland.lua"] = hyprland(section)
     if borders:
         with open(colors, "a", encoding="utf-8") as file:
             file.writelines(f'{key} = "{value}"\n' for key, value in borders.items())
-    if lines:
-        write(f"{directory}/theme.hyprland.lua", "\n".join(["", "-- From theme.toml", *lines, ""]))
-    if lines := shell(table(document.get("shell", {}), "shell")):
-        write(f"{directory}/theme.shell.toml", "\n".join(lines) + "\n")
+    settings["shell.toml"] = shell(table(document.get("shell", {}), "shell"))
+    for file, lines in settings.items():
+        if lines:
+            write(f"{directory}/unpacked/settings/{file}", "\n".join(lines) + "\n")
 
     plugins = [name for name in ("neovim", "vscode") if name in document]
     if untrusted and plugins:
@@ -523,7 +521,6 @@ def unpack(directory, untrusted):
     cursors = checked(document.get("cursors", {}), {"name": text(r"[\w][\w .+-]{0,99}", "a cursor set's name")}, "cursors")
     for file, value in (("cursors", cursors.get("name")), ("layout", layout.get("layout"))):
         if value:
-            os.makedirs(f"{directory}/unpacked", exist_ok=True)
             write(f"{directory}/unpacked/{file}", value + "\n")
     checked(document.get("branding", {}), {
         "about": branding(directory, "about", ("--width", "54", "--height", "26")),

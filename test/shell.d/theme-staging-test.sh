@@ -336,7 +336,8 @@ grep -qx 'background_opacity 0.9' "$(staged kitty.conf)" && grep -qx 'blur=yes' 
 [[ -f $(staged backgrounds/night.png) && -f $(staged backgrounds/shared.png) && ! -e $(staged backgrounds/day.png) && ! -e $(staged backgrounds/light) ]] || fail "only the mode's own wallpapers are used"
 ! grep -q evil "$(staged neovim.lua)" && [[ ! -e $(staged vscode.json) ]] || fail "a theme from a git repo can't pick editor plugins"
 grep -q "can't pick editor plugins" "$test_tmp/stderr" || fail "ignored editor plugins are reported"
-[[ ! -e $(staged theme.shell.toml) && ! -e $(staged theme.hyprland.lua) ]] || fail "nothing half-made is left in the theme"
+grep -qx 'background-opacity = 0.9' "$(staged ghostty.conf)" && grep -q '^gtk-custom-css = .*/glass.css' "$(staged ghostty.conf)" || fail "Alacritty and Ghostty take them too"
+python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.9, "blur": True}' "$(staged alacritty.toml)" || fail "Alacritty's config stays valid"
 lua - "$(staged hyprland.lua)" <<'LUA' || fail "theme.toml's window settings load as Lua" "$(cat "$(staged hyprland.lua)")"
 local config, animations = {}, {}
 hl = {
@@ -472,18 +473,8 @@ set_theme own || fail "a palette without a mode applies" "$(cat "$test_tmp/stder
 
 pass "wallpapers for a mode are picked without touching the originals"
 
-# The palette in colors.toml, and the rest in theme.toml.
-write_colors "$themes/own/colors.toml"
-printf '[terminal]\nopacity = 0.8\n[hyprland]\nactive_border = "accent"\n' >"$themes/own/theme.toml"
-set_theme own || fail "a theme.toml takes its palette from colors.toml" "$(cat "$test_tmp/stderr")"
-[[ ! -e $(staged hyprland.lua) ]] || ! grep -q 'blur = { enabled' "$(staged hyprland.lua)" || fail "a theme without terminal blur leaves Hyprland's alone"
-grep -qx 'background_opacity 0.8' "$(staged kitty.conf)" && grep -q '^hyprland_active_border = ' "$(staged colors.toml)" || fail "terminals and borders apply over colors.toml" "$(cat "$(staged colors.toml)")"
-[[ ! -s $test_tmp/stderr ]] || fail "a palette in colors.toml is no mistake" "$(cat "$test_tmp/stderr")"
-
-pass "theme.toml can leave the palette in colors.toml"
-
 # No wallpapers, so Omarchy draws one, which has to follow the mode.
-rm -r "$themes/own"/{backgrounds,colors.toml}
+rm -r "$themes/own/backgrounds"
 printf '[dark.colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n[light.colors]\nbackground = "#fafafa"\nforeground = "#222222"\naccent = "#2e7de9"\n[terminal]\nblur = true\n[hyprland.blur]\nenabled = false\n' >"$themes/own/theme.toml"
 set_theme own && ln -sfn "$state/theme/backgrounds/omarchy.png" "$state/background"
 grep -q 'blur = { enabled = false }' "$(staged hyprland.lua)" || fail "a theme's own Hyprland blur setting is kept"
@@ -513,6 +504,9 @@ in_shell menu background "#2e7de9 white 45deg" || fail "palette names work besid
 [[ $(<"$(staged backgrounds/day.png)") == "day" ]] || fail "a wallpaper linked from within the theme is kept"
 sed -i '/^red/d' "$themes/own/theme.toml"
 set_theme own && grep -q 'leaves out red,' "$test_tmp/stderr" || fail "a color terminals need is asked for" "$(cat "$test_tmp/stderr")"
+sed -i 's/^background = "rgb.*/background = "#e1e2e"/' "$themes/own/theme.toml"
+set_theme own || fail "a mistyped background doesn't stop the theme" "$(cat "$test_tmp/stderr")"
+sed -i 's/^background = "#e1e2e"/background = "#e1e2e7"/' "$themes/own/theme.toml"
 
 pass "a palette may be written in any of the documented ways"
 
@@ -547,5 +541,20 @@ done
 
 pass "a theme brings its branding, cursors and layout"
 
-# The terminals' settings, and Glassy over them.
-(source "$ROOT/test/shell.d/fixtures/theme-terminal-settings.sh")
+# Glassy goes over what a theme sets for terminals, and leaves it as it was.
+printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
+glassy="$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+set_theme own || fail "a theme that turns terminal blur off applies" "$(cat "$test_tmp/stderr")"
+for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cp "$(staged "$file")" "$test_tmp/$file"; done
+glass() {
+  HOME="$home" XDG_STATE_HOME="$home/.local/state" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-theme-set-glass" "$state/theme"
+}
+mkdir -p "${glassy%/*}"; touch "$glassy"; glass
+grep -q '^gtk-custom-css' "$(staged ghostty.conf)" && [[ $(grep '^blur=' "$(staged foot.ini)" | tail -n1) == "blur=no" ]] || fail "Glassy applies over a theme's terminals"
+rm "$glassy"; glass
+for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cmp -s "$(staged "$file")" "$test_tmp/$file" || fail "leaving Glassy restores $file"; done
+if command -v foot >/dev/null; then
+  HOME="$home" foot --check-config -c "$(staged foot.ini)" >"$test_tmp/foot.log" 2>&1 || fail "Foot takes the generated config" "$(cat "$test_tmp/foot.log")"
+fi
+
+pass "a theme's terminal settings work together with Glassy"
