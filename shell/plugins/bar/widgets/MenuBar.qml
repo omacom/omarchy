@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -32,6 +33,10 @@ BarWidget {
   // pointer opens the next by moving to it.
   property int openMenu: -1
   readonly property bool marksOwnPanel: true
+
+  // Setup can turn suspend off.
+  property bool canSleep: true
+  onOpenMenuChanged: if (openMenu === 0) sleepCheck.running = true
 
   // PopupCard's, when a click lands elsewhere or another popup opens.
   function close() {
@@ -97,7 +102,7 @@ BarWidget {
       { text: t("menuBar.settings"), run: function() { root.omarchyMenu("setup") } },
       null,
       { text: t("menuBar.lock"), run: function() { root.run("omarchy-system-lock") } },
-      { text: t("menuBar.sleep"), run: function() { root.run("omarchy-system suspend") } },
+      { text: t("menuBar.sleep"), enabled: root.canSleep, run: function() { root.run("omarchy-system suspend") } },
       { text: t("menuBar.restart"), run: function() { root.run("omarchy-system reboot") } },
       { text: t("menuBar.shutDown"), run: function() { root.run("omarchy-system shutdown") } },
       { text: t("menuBar.logOut"), run: function() { root.run("omarchy-system logout") } }
@@ -116,12 +121,12 @@ BarWidget {
       { text: t("menuBar.closeWindow"), enabled: has, run: function() { root.active.toplevel.close() } }
     ] })
     out.push({ title: t("menuBar.edit"), items: [
-      { text: t("menuBar.undo"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'Z')") },
+      { text: t("menuBar.undo"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'Z')") },
       null,
-      { text: t("menuBar.cut"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'X')") },
+      { text: t("menuBar.cut"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'X')") },
       { text: t("menuBar.copy"), enabled: has, run: root.send("o.universal_copy") },
       { text: t("menuBar.paste"), enabled: has, run: root.send("o.universal_paste") },
-      { text: t("menuBar.selectAll"), enabled: has, run: root.send("o.send_shortcut('CTRL', 'A')") }
+      { text: t("menuBar.selectAll"), enabled: has, run: root.send("o.send_app_shortcut('CTRL', 'A')") }
     ] })
     out.push({ title: t("menuBar.go"), items: [
       { text: t("menuBar.home"), run: function() { root.run("xdg-open \"$HOME\"") } },
@@ -145,6 +150,12 @@ BarWidget {
   OpenWindows {
     id: open
     window: root.QsWindow.window
+  }
+
+  Process {
+    id: sleepCheck
+    command: ["bash", "-c", "! omarchy-toggle-enabled suspend-off && ! omarchy-sleep-disabled"]
+    onExited: function(code) { root.canSleep = code === 0 }
   }
 
   Timer {
