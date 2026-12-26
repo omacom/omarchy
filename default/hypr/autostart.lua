@@ -21,6 +21,10 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("omarchy-provision-first-run")
   end
 
+  if home and regular_file_exists(home .. "/.local/state/omarchy/current/cursors.name") then
+    hl.exec_cmd("omarchy-theme-set-cursors")
+  end
+
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
 
