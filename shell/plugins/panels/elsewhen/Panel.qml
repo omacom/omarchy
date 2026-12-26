@@ -356,16 +356,8 @@ Panel {
 
   readonly property var homePlace: homeCity === "" || localZone === "" ? null : placeOf(homeZone)
 
-  function globeRows(list, rank) {
-    var out = []
-    for (var i = 0; i < list.length; i++) {
-      var f = placeOf(list[i])
-      if (f) out.push([list[i].label, list[i].id, f.lat, f.lon, rank])
-    }
-    return out
-  }
-  readonly property var trackedCities: globeRows(zones, 0)
-  readonly property var sessionPlaces: globeRows(sessionCities, 1)
+  readonly property var trackedCities: Model.globeRows(zones, facts, 0)
+  readonly property var sessionPlaces: Model.globeRows(sessionCities, facts, 1)
 
   // Held as the city's key, not a row index, so a reorder carries the focus
   // with the city and a removal drops it back to home.

@@ -792,6 +792,14 @@ function moveSelection(index, delta, count) {
   return ((index + delta) % count + count) % count
 }
 
+// Keep unlocated rows for matching built-in dots while the first lookup runs.
+function globeRows(rows, facts, rank) {
+  return rows.map(function(row) {
+    var place = row.lat !== undefined ? row : facts[factsKey(row)] || row
+    return [row.label, row.id, place.lat, place.lon, rank]
+  })
+}
+
 // A name and zone can still identify several places on the globe.
 function cityIndex(cities, label, zone, place) {
   var name = label.toLowerCase()
@@ -1381,6 +1389,7 @@ if (typeof module !== "undefined") {
     zoneOptions: zoneOptions,
     searchZones: searchZones,
     moveSelection: moveSelection,
+    globeRows: globeRows,
     cityIndex: cityIndex,
     mergeCities: mergeCities,
     factsKey: factsKey,

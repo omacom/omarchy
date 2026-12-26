@@ -394,7 +394,7 @@ Item {
   onSelectedChanged: {
     canvas.requestPaint()
     var c = selected >= 0 ? allCities[selected] : null
-    if (c !== null && c !== undefined) citySelected(String(c[0]), String(c[1]))
+    if (c && isTracked(selected)) citySelected(String(c[0]), String(c[1]))
   }
 
   // ---- the globe --------------------------------------------------------
