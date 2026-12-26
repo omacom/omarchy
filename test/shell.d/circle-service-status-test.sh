@@ -21,8 +21,9 @@ fi
 BASH
 cat >"$QML_FIXTURE_TMP/bin/omarchy-circle-remove" <<'BASH'
 #!/bin/bash
-# It worked, but the key is still let in by another line.
+# The machine was offline and its key is still let in by another line.
 printf '%s\n' "$*" >"$HOME/removed"
+echo "It couldn't be told" >&2
 echo "Warning: the same SSH key is still authorized" >&2
 BASH
 chmod +x "$QML_FIXTURE_TMP/bin"/*
