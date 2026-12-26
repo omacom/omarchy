@@ -30,6 +30,15 @@ for file in "$ROOT"/skins/*/skin.json; do
 done
 pass "every skin holds the pieces it names"
 
+login_skin="$ROOT/bin/omarchy-skin-set-login"
+status=0
+"$login_skin" -p >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "the login helper starts in privileged Bash and rejects an invalid skin"
+status=0
+/usr/bin/bash "$login_skin" -p >/dev/null 2>&1 || status=$?
+(( status == 126 )) || fail "the login helper refuses ordinary Bash even with -p as an argument"
+pass "the login helper requires privileged Bash at startup"
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" XDG_STATE_HOME="$tmp/home/.local/state" XDG_CONFIG_HOME="$tmp/home/.config" XDG_DATA_HOME="$tmp/home/.local/share" XDG_RUNTIME_DIR="$tmp" OMARCHY_PATH="$ROOT"
