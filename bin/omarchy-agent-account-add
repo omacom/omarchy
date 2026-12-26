@@ -159,20 +159,26 @@ finish() {
   fi
   if [[ $events == "true" ]]; then
     printf '@@omarchy done %s\n' "$1"
+    # A key's provider runs in OpenCode, which only a terminal opens on it.
+    if [[ -n $key_provider ]]; then
+      ready_launch=(omarchy-agent --provider "$provider")
+    else
+      ready_launch=(omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
+    fi
     if [[ ${2:-} == "ready" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyToCode "$ready_name")" "$(omarchy-i18n agents.readyToCodeBody)" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "more" ]]; then
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyForMore "$ready_name")" "$(omarchy-i18n agents.readyForMoreBody "$3")" \
-        --exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness"
+        --exec "${ready_launch[@]}"
     elif [[ ${2:-} == "again" ]]; then
       # A click starts the agent only when sessions use the renewed account;
       # otherwise it would start on another one.
       start=()
       if [[ $3 == "1" ]]; then
-        start=(--exec omarchy-agent --pick --agent "$harness" --app-id="org.omarchy.$harness")
+        start=(--exec "${ready_launch[@]}")
       fi
       omarchy-notification-send --sticky -g 󰚩 --image "$(omarchy-agent-logo "$provider")" \
         "$(omarchy-i18n agents.readyAgain "$ready_name")" "$(omarchy-i18n agents.readyAgainBody)" "${start[@]}"
