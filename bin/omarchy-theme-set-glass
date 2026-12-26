@@ -15,6 +15,8 @@ TOGGLES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/toggles/hypr"
 GLASSY=false
 [[ -f $TOGGLES_DIR/window-glassy.lua ]] && GLASSY=true
 status=0
+LIVE_THEME_UPDATE=false
+(( $# > 0 )) || LIVE_THEME_UPDATE=true
 
 # A literal for a sed address, whose delimiter is /.
 regex() {
@@ -43,11 +45,52 @@ remove_block() {
 }
 
 append_block() {
-  local file="$1" open="$2" close="$3" lines="$4"
-  if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
-    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+  local file="$1" open="$2" close="$3" lines="$4" target tmp
+  target=$(readlink -m -- "$file") || return 1
+  if [[ $LIVE_THEME_UPDATE == "true" && -e $target && ! -w $target ]]; then
+    echo "omarchy-theme-set-glass: cannot write $file." >&2
+    return 1
+  fi
+
+  if [[ $LIVE_THEME_UPDATE == "true" ]]; then
+    if [[ -s $file && -n $(tail -c 1 "$file") ]]; then
+      printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$file" || return 1
+    else
+      printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$file" || return 1
+    fi
+    return 0
+  fi
+
+  tmp=$(mktemp "${target}.omarchy-glass.XXXXXX") || return 1
+  if [[ -e $target ]] && ! cat -- "$target" >"$tmp"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  if [[ -s $target && -n $(tail -c 1 "$target") ]]; then
+    printf '\n%s\n%s\n%s\n' "$open omarchy-glass begin after a line without a newline$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
   else
-    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$file"
+    printf '%s\n%s\n%s\n' "$open omarchy-glass begin$close" "$lines" "$open omarchy-glass end$close" >>"$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if [[ -e $target ]]; then
+    chmod --reference="$target" "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  else
+    chmod 644 "$tmp" || {
+      rm -f -- "$tmp"
+      return 1
+    }
+  fi
+  if ! mv -- "$tmp" "$target"; then
+    rm -f -- "$tmp"
+    return 1
   fi
 }
 
@@ -78,7 +121,11 @@ glass() {
   if [[ -n $section ]] && grep -qE "$header" "$file"; then
     local block
     block=$(mktemp) || return 1
-    printf '# omarchy-glass begin\n%s\n# omarchy-glass end\n' "$lines" >"$block"
+    if ! printf '# omarchy-glass begin\n%s\n# omarchy-glass end\n' "$lines" >"$block"; then
+      rm -f -- "$block"
+      echo "omarchy-theme-set-glass: failed to write section settings for $file." >&2
+      return 1
+    fi
     sed --follow-symlinks -i -E "0,/$header/{/$header/r $block
 }" "$file"
     local result=$?

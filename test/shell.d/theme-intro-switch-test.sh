@@ -27,6 +27,9 @@ printf 'already-consumed\n' >"$home/.local/state/omarchy/background-intro.sessio
 
 cat >"$commands/noop" <<'STUB'
 #!/bin/bash
+if [[ ${0##*/} == "omarchy-theme-set-templates" && ${TEST_FAIL_THEME_TEMPLATES:-false} == true ]]; then
+  exit 1
+fi
 exit 0
 STUB
 chmod +x "$commands/noop"
@@ -170,6 +173,21 @@ cover=$(awk '/^shell: shell prepareThemeIntro / { print $4; exit }' "$log")
 [[ -f $cover && $(<"$cover") == "live video frame" ]] || fail "an interrupted video supplies the outgoing cover instead of its final still"
 pass "interrupted playback uses its current frame as the outgoing cover"
 
+set_theme alpha
+: >"$log"
+if HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+  TEST_LIVE_FRAME=true TEST_INTRO_PLAYING=true TEST_FAIL_THEME_TEMPLATES=true OMARCHY_THEME_WAIT=1 \
+  /bin/bash "$ROOT/bin/omarchy-theme-set" beta </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr"; then
+  fail "a failed theme render aborts the covered switch"
+fi
+failed_cover=$(awk '/^shell: shell prepareThemeIntro / { print $4; exit }' "$log")
+failed_token=$(awk '/^shell: shell prepareThemeIntro / { print $5; exit }' "$log")
+grep -Fxq "shell: shell cancelThemeIntro $failed_token" "$log" || fail "a failed theme render cancels its prepared cover" "$(cat "$log")"
+[[ ! -e $failed_cover ]] || fail "a failed theme render removes its outgoing snapshot"
+[[ $(<"$state/theme.name") == "alpha" ]] || fail "a failed theme render keeps the active theme"
+pass "a failed theme render cancels its cover and removes its snapshot"
+
+set_theme beta
 gates="$test_tmp/gates"
 mkdir "$gates"
 TEST_GATE_DIR="$gates" TEST_STATE="$state" TEST_OLD_THEME=beta set_theme alpha
