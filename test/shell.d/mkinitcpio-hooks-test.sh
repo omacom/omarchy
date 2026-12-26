@@ -352,8 +352,8 @@ KERNEL_MODULES="" assert_hooks "a Mac with asahi and sd-encrypt gets omarchy-ven
 # omarchy-kms drops unbound xe from autodetected images when i915 is bound,
 # unless xe.force_probe is configured for the next boot.
 run_omarchy_kms() {
-  local sys_root="$1" image_kind="$2" etc_root="$3"
-  OMARCHY_SYS_ROOT="$sys_root" OMARCHY_ETC_ROOT="$etc_root" KERNELVERSION=6.99.0-test "$BASH" -c '
+  local sys_root="$1" image_kind="$2" etc_root="$3" kms_root="${4:-}"
+  OMARCHY_SYS_ROOT="$sys_root" OMARCHY_ETC_ROOT="$etc_root" OMARCHY_KMS_ROOT="$kms_root" KERNELVERSION=6.99.0-test "$BASH" -c '
     set -euo pipefail
     declare -A _autodetect_cache=()
     if [[ $2 == "autodetect" ]]; then
@@ -367,8 +367,8 @@ run_omarchy_kms() {
 }
 
 assert_omarchy_kms_filter() {
-  local description="$1" sys_root="$2" expected="$3" image_kind="${4:-autodetect}" etc_root="${5:-$kms_etc}" actual
-  actual=$(run_omarchy_kms "$sys_root" "$image_kind" "$etc_root") || fail "$description" "omarchy-kms build failed"
+  local description="$1" sys_root="$2" expected="$3" image_kind="${4:-autodetect}" etc_root="${5-$kms_etc}" kms_root="${6:-}" actual
+  actual=$(run_omarchy_kms "$sys_root" "$image_kind" "$etc_root" "$kms_root") || fail "$description" "omarchy-kms build failed"
   [[ $actual == "-f $expected /drivers/(char/agp|gpu/drm)/" ]] ||
     fail "$description" "expected filter: $expected"$'\n'"actual args:     $actual"
   pass "$description"
@@ -421,9 +421,38 @@ assert_omarchy_kms_filter "omarchy-kms keeps xe when /etc/modprobe.d configures 
 
 rm -rf "$kms_etc"
 mkdir -p "$kms_etc/modprobe.d"
-printf '# options xe force_probe=9a60\noptions xe force_probe=!9a60\noptions i915 force_probe=9a60\n' >"$kms_etc/modprobe.d/xe.conf"
-assert_omarchy_kms_filter "omarchy-kms still excludes unbound xe when modprobe.d negates or comments force_probe" \
+printf 'options xe \\\n  force_probe=9a60\n' >"$kms_etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when modprobe.d uses backslash line continuation" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/'
+
+rm -rf "$kms_etc"
+mkdir -p "$kms_etc/modprobe.d"
+printf '# options xe \\\noptions xe force_probe=9a60\noptions xe \\\\\nforce_probe=9a60\noptions xe force_probe=!9a60\noptions i915 force_probe=9a60\n' >"$kms_etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms still excludes unbound xe when modprobe.d negates, comments, or does not continue force_probe" \
   "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/'
+
+kms_root="$test_tmp/kms-root"
+rm -rf "$kms_root"
+mkdir -p "$kms_root/usr/lib/modprobe.d"
+printf 'options xe \\\n  force_probe=9a60\n' >"$kms_root/usr/lib/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /usr/lib/modprobe.d configures xe force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' autodetect "" "$kms_root"
+
+mkdir -p "$kms_root/etc/modprobe.d"
+ln -s /dev/null "$kms_root/etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms excludes unbound xe when /etc/modprobe.d masks /usr/lib/modprobe.d with /dev/null" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/' autodetect "" "$kms_root"
+
+rm -f "$kms_root/etc/modprobe.d/xe.conf"
+printf 'options xe force_probe=!9a60\n' >"$kms_root/etc/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms excludes unbound xe when /etc/modprobe.d shadows /usr/lib/modprobe.d with same basename" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova|xe)/' autodetect "" "$kms_root"
+
+rm -rf "$kms_root"
+mkdir -p "$kms_root/run/modprobe.d"
+printf 'options xe force_probe=9a60\n' >"$kms_root/run/modprobe.d/xe.conf"
+assert_omarchy_kms_filter "omarchy-kms keeps xe when /run/modprobe.d configures xe force_probe" \
+  "$kms_sys" '/drivers/gpu/drm/(nouveau|nova)/' autodetect "" "$kms_root"
 
 rm -rf "$kms_etc"
 mkdir -p "$kms_etc"

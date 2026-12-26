@@ -54,9 +54,61 @@ _omarchy_kms_cmdline_enables_xe() {
   return 1
 }
 
-_omarchy_kms_xe_configured() {
-  local etc_root=$1 file line token i
+_omarchy_kms_modprobe_line_enables_xe() {
+  local line=$1 token i
   local -a tokens=()
+
+  [[ $line != "#"* ]] || return 1
+
+  local IFS=$' \t\n'
+  read -ra tokens <<<"$line"
+  (( ${#tokens[@]} >= 3 )) || return 1
+
+  if [[ ${tokens[0]} == "options" && ${tokens[1]} == "xe" ]]; then
+    for ((i = 2; i < ${#tokens[@]}; i++)); do
+      token=${tokens[i]}
+      token=${token#[\"\']}
+      token=${token%[\"\']}
+      if [[ $token == force[_-]probe=* ]] &&
+        _omarchy_kms_force_probe_enables_xe "${token#*=}"; then
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+_omarchy_kms_modprobe_file_enables_xe() {
+  local file=$1 part line=''
+
+  while IFS= read -r part || [[ -n $part ]]; do
+    if [[ $part =~ (\\+)$ ]] && (( ${#BASH_REMATCH[1]} % 2 == 1 )); then
+      line+=${part%\\}
+      continue
+    fi
+    line+=$part
+    if _omarchy_kms_modprobe_line_enables_xe "$line"; then
+      return 0
+    fi
+    line=''
+  done <"$file"
+
+  if [[ -n $line ]] && _omarchy_kms_modprobe_line_enables_xe "$line"; then
+    return 0
+  fi
+  return 1
+}
+
+_omarchy_kms_xe_configured() {
+  local etc_root=$1 file line dir name
+  local -A seen_modprobe_conf=()
+  local -a modprobe_dirs=()
+  shift
+  if (( $# )); then
+    modprobe_dirs=("$@")
+  else
+    modprobe_dirs=("$etc_root/modprobe.d")
+  fi
 
   for file in "$etc_root/kernel/cmdline" "$etc_root"/cmdline.d/*.conf; do
     [[ -f $file && -r $file ]] || continue
@@ -77,45 +129,56 @@ _omarchy_kms_xe_configured() {
     done <"$file"
   done
 
-  for file in "$etc_root"/modprobe.d/*.conf; do
-    [[ -f $file && -r $file ]] || continue
-    while IFS= read -r line || [[ -n $line ]]; do
-      IFS=$' \t\n' read -ra tokens <<<"$line"
-      (( ${#tokens[@]} >= 3 )) || continue
-      if [[ ${tokens[0]} == "options" && ${tokens[1]} == "xe" ]]; then
-        for ((i = 2; i < ${#tokens[@]}; i++)); do
-          token=${tokens[i]}
-          [[ $token != "#"* ]] || break
-          token=${token#[\"\']}
-          token=${token%[\"\']}
-          if [[ $token == force_probe=* ]] &&
-            _omarchy_kms_force_probe_enables_xe "${token#force_probe=}"; then
-            return 0
-          fi
-        done
+  for dir in "${modprobe_dirs[@]}"; do
+    [[ -d $dir ]] || continue
+    for file in "$dir"/*.conf; do
+      [[ -e $file && ! -d $file ]] || continue
+      name=${file##*/}
+      [[ -z ${seen_modprobe_conf[$name]:-} ]] || continue
+      seen_modprobe_conf[$name]=1
+      [[ -f $file && -r $file ]] || continue
+      if _omarchy_kms_modprobe_file_enables_xe "$file"; then
+        return 0
       fi
-    done <"$file"
+    done
   done
 
   return 1
 }
 
 build() {
-  local major minor sys_root=/sys etc_root=/etc exclude='nouveau|nova'
+  local major minor sys_root=/sys etc_root=/etc config_root='' exclude='nouveau|nova'
+  local -a modprobe_dirs=()
 
   if (( EUID != 0 )); then
     if [[ -n ${OMARCHY_SYS_ROOT:-} ]]; then
       sys_root=${OMARCHY_SYS_ROOT%/}
+    fi
+    if [[ -n ${OMARCHY_KMS_ROOT:-} ]]; then
+      config_root=${OMARCHY_KMS_ROOT%/}
+      etc_root="$config_root/etc"
     fi
     if [[ -n ${OMARCHY_ETC_ROOT:-} ]]; then
       etc_root=${OMARCHY_ETC_ROOT%/}
     fi
   fi
 
+  if (( EUID == 0 )) || [[ -n ${OMARCHY_KMS_ROOT:-} || -z ${OMARCHY_ETC_ROOT:-} ]]; then
+    modprobe_dirs=(
+      "$etc_root/modprobe.d"
+      "$config_root/run/modprobe.d"
+      "$config_root/usr/local/lib/modprobe.d"
+      "$config_root/usr/lib/modprobe.d"
+      "$config_root/lib/modprobe.d"
+    )
+  else
+    modprobe_dirs=("$etc_root/modprobe.d")
+  fi
+
   if [[ -n ${_autodetect_cache[*]+x} ]] &&
     _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/i915" &&
     ! _omarchy_kms_has_bound_pci_device "$sys_root/bus/pci/drivers/xe" &&
-    ! _omarchy_kms_xe_configured "$etc_root"; then
+    ! _omarchy_kms_xe_configured "$etc_root" "${modprobe_dirs[@]}"; then
     exclude='nouveau|nova|xe'
   fi
 
