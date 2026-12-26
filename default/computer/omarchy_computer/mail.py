@@ -78,7 +78,7 @@ def site(host: str) -> str:
 
 def hushed(url: str) -> str:
   """An address without what in it may be a secret, such as the token of a link from a mail."""
-  return re.sub(r"(?=[\w.~%-]*\d)[\w.~%-]{16,}", lambda m: m[0] if m.start() < url.find("/", 8) else "\u2026", re.split("[?#]", url)[0])
+  return re.sub(r"(?=[\w.~%-]*\d)[\w.~%-]{6,}|[\w.~%-]{16,}", lambda m: m[0] if m.start() < url.find("/", 8) else "\u2026", re.split("[?#]", url)[0])
 
 
 def filled(host: str, text: str, at: float) -> None:
@@ -228,11 +228,15 @@ def confirmation(host: str, sender: str, subject: str, text: str) -> dict | None
     return None
   parts = _Parts(text)
   lines = [" ".join(line.split()) for line in parts.lines if line.strip()]
-  if any(OTHER.search(line) and not re.search(r"\b(?:if|not|didn.t|never)\b", line, re.I) for line in lines):
+  if any(OTHER.search(said) and not re.search(r"\b(?:if|not|didn.t|never)\b", said, re.I) for line in lines for said in re.split(r"(?<=[.!?]) ", line)):
     return None
   whole = f"{subject}\n" + "\n".join(lines)
-  if re.search(WORD, whole):
-    if code := next((m[1] for m in [TOLD.search(whole)] if m), None) or next((line for line in lines if CODE.match(line)), None) or next(iter(re.findall(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)), None):
+  if theirs == own and re.search(WORD, whole):
+    said = TOLD.search(whole)
+    code = said[1] if said else next((line for line in lines if CODE.match(line)), None)
+    if not code and (titled := re.search(r"\b\d{6}\b|\b[A-Z0-9]{3}-[A-Z0-9]{3}\b", subject)):
+      code = titled[0]
+    if code:
       return {"code": code}
   for href, said in parts.links:
     to = urlsplit(href)

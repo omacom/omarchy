@@ -367,6 +367,8 @@ for host, sender, subject, body, want in (
     ("boardly.com", "team@boardly.com", "Reset your password", link("https://boardly.com/r", "Confirm it is you"), None),
     ("boardly.com", "team@boardly.com", "Confirm your email", link("https://boardly.com/verify/1", "Confirm your email") + "<p>ZIP code 94105</p>", {"link": "https://boardly.com/verify/1"}),
     ("boardly.com", "team@boardly.com", "Your code", "<p>Your verification code is</p><p>2027 Boardly Inc</p>", None),
+    ("boardly.net", "team@boardly.com", "Your code", "<b>482913</b> is your code", None),
+    ("boardly.com", "team@boardly.com", "Your code", "Your login code is 482913. Do not share it.", None),
     ("boardly.com", "team@other.com", "Your code", "<b>482913</b> is your code", None),
     ("boardly.com", "team@boardly-login.com", "Verify your email", link("https://boardly.com/x", "Verify"), None),
     ("evil.github.io", "x@victim.github.io", "Your code", "<b>482913</b> is your code", None),
