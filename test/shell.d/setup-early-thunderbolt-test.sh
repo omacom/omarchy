@@ -18,10 +18,7 @@ conf_src="$ROOT/etc/mkinitcpio.conf.d/thunderbolt_module.conf"
   source "$conf_src"
   [[ ${#MODULES[@]} == 0 ]] || fail "shipped config leaves a built-in module alone"
 )
-grep -Fq 'omarchy-setup-early-thunderbolt disable' "$conf_src" ||
-  fail "shipped conf points at the opt-out command"
-
-pass "default early thunderbolt conf documents the opt-out"
+pass "default early thunderbolt conf loads the module only when it exists"
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT

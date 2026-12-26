@@ -38,4 +38,4 @@ check_free / $((10 * 1024 * 1024 * 1024)) "$(omarchy-i18n update.needsFreeSpace 
 # systemd-boot machines leave this to omarchy-boot-sync, which knows the real
 # image size and reclaims superseded images first.
 [[ $(omarchy-boot-backend 2>/dev/null) != "systemd-boot" ]] || exit 0
-check_free "$esp_path" $((300 * 1024 * 1024)) "You need at least 300 MiB free on $esp_path to safely update Omarchy."
+check_free "$esp_path" $((300 * 1024 * 1024)) "$(omarchy-i18n update.needsBootFreeSpace 300 "$esp_path")"
