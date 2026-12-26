@@ -1575,6 +1575,13 @@ Item {
           if (navigation.handleModeKey(event)) return
           const nav = navigation.navigating(event)
           const direction = Util.readingKey(event, nav)
+          // Holding the Vim forward key must not run the submenu's first action.
+          // Keep arrow repeat, including Left in right-to-left menus.
+          if (nav && event.isAutoRepeat && direction === Qt.Key_Right
+              && event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) {
+            event.accepted = true
+            return
+          }
           if (event.key === Qt.Key_Delete) {
             root.requestDeleteSelected()
             event.accepted = true

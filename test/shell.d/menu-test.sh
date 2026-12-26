@@ -9,6 +9,28 @@ const fs = require('fs')
 const menu = requireFromRoot('shell/plugins/menu/MenuModel.js')
 const defaultMenuJsonc = fs.readFileSync(path.join(root, 'default/omarchy/omarchy-menu.jsonc'), 'utf8')
 
+// Holding the Vim key that enters a submenu must not also run its first action.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
+const readingKey = utilQml.match(/function readingKey\([\s\S]*?\n  \}/)[0]
+const keyHandler = menuQml.match(/Keys\.onPressed: function\(event\) \{([\s\S]*?)\n        \}/)[1]
+const press = new Function('root', 'Qt', 'I18n', 'navigation', 'event', `${readingKey}\nconst Util = {readingKey}\n${keyHandler}`)
+const Qt = { Key_H: 'H', Key_L: 'L', Key_Left: 'Left', Key_Right: 'Right' }
+const navigation = { handleModeKey: () => false, navigating: () => true }
+for (const rightToLeft of [false, true]) {
+  let activations = 0
+  const panel = { cursorActive: true, activateIndex: () => activations++ }
+  const forward = rightToLeft ? Qt.Key_H : Qt.Key_L
+  const send = (key, isAutoRepeat) => press(panel, Qt, { rightToLeft }, navigation, { key, isAutoRepeat })
+  send(forward, false)
+  send(forward, true)
+  assertEqual(activations, 1, `held Vim forward activates once (RTL: ${rightToLeft})`)
+  send(forward, false)
+  assertEqual(activations, 2, `a separate Vim press activates the selection (RTL: ${rightToLeft})`)
+  send(rightToLeft ? Qt.Key_Left : Qt.Key_Right, true)
+  assertEqual(activations, 3, `arrow activation still repeats (RTL: ${rightToLeft})`)
+}
+
 const snapshotTitle = 'Snapshot 12 (4.0.5-1 (255bb001a) · Dec 2 00:07)'
 const [snapshotLabel, snapshotDetail] = menu.snapshotTitleParts(snapshotTitle)
 assertDeepEqual(
