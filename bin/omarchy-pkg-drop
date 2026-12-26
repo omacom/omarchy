@@ -27,5 +27,10 @@ for pkg in "$@"; do
 done
 
 if (( ${#installed[@]} > 0 )); then
-  sudo pacman -Rns --noconfirm "${installed[@]}"
+  if (( EUID == 0 )); then
+    pacman -Rns --noconfirm "${installed[@]}"
+  else
+    # omarchy-remove-app has no terminal, so it sets the graphical prompt instead
+    "${OMARCHY_SUDO:-sudo}" pacman -Rns --noconfirm "${installed[@]}"
+  fi
 fi
