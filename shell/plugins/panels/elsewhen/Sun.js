@@ -34,8 +34,7 @@ function sunTimes(lat, lon, ms, offsetMinutes) {
   var midnight = localMidnightMs(ms, offsetMinutes)
   var end = midnight + 86400000
   var noon = solarNoonMs(lon, midnight + 43200000)
-  var times = { kind: "normal", noonMs: noon, riseMs: null, setMs: null,
-                riseMinutes: null, setMinutes: null, dayMinutes: 0, spans: [] }
+  var times = { kind: "normal", noonMs: noon, events: [], dayMinutes: 0, spans: [] }
 
   function lit(t) { return Solar.isDaylight(lat, lon, Solar.subsolarPoint(t)) }
 
@@ -59,15 +58,10 @@ function sunTimes(lat, lon, ms, offsetMinutes) {
         if (lit(mid) === light) left = mid
         else high = mid
       }
-      if (light) {
-        addSpan(start, high)
-        times.setMs = high
-        times.setMinutes = (high - midnight) / 60000
-      } else {
-        start = high
-        times.riseMs = high
-        times.riseMinutes = (high - midnight) / 60000
-      }
+      // A local day can contain two sunsets or two sunrises near the poles.
+      times.events.push({ minutes: (high - midnight) / 60000, rising: !light })
+      if (light) addSpan(start, high)
+      else start = high
       light = !light
     }
     left = right

@@ -70,12 +70,10 @@ Item {
   // Empty in polar day and night, when the sun does not cross the horizon.
   readonly property var sunMarks: {
     if (!sun || sun.kind !== "normal") return []
-    var out = []
-    var up = Sun.eventMark(sun.riseMinutes)
-    var down = Sun.eventMark(sun.setMinutes)
-    if (up !== null) out.push({ x: up, minutes: sun.riseMinutes, rising: true, label: Commons.I18n.t("elsewhen.sunriseAt") })
-    if (down !== null) out.push({ x: down, minutes: sun.setMinutes, rising: false, label: Commons.I18n.t("elsewhen.sunsetAt") })
-    return out
+    return sun.events.map(function(event) {
+      return { x: Sun.eventMark(event.minutes), minutes: event.minutes, rising: event.rising,
+               label: event.rising ? Commons.I18n.t("elsewhen.sunriseAt") : Commons.I18n.t("elsewhen.sunsetAt") }
+    })
   }
 
   // Read from the band that is drawn, so the sun never sits in the dark.
