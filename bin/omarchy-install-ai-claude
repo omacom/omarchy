@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install the Claude desktop app
-# omarchy:requires-sudo=true
 
 set -euo pipefail
 

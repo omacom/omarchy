@@ -36,7 +36,7 @@ rows=$(jq -r --arg icon "$PLUGIN_ICON" \
   ". as \$plugins
    | .[] | select($filter)
    | \$icon + \"\\t\" + .name + \"\\t\" + .id" <<<"$plugins")
-[[ -n $rows ]] || { omarchy-notification-send "$none"; exit 0; }
+[[ -n $rows ]] || { omarchy-notification-send -u low "$none"; exit 0; }
 
 selection=$(omarchy-menu-select "$title" <<<"$rows") || exit 0
 [[ -n $selection ]] || exit 0

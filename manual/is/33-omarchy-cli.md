@@ -1,6 +1,6 @@
-# `omarchy`-skipunin
+# omarchy skipunin
 
-Omarchy er venjulega stjórnað með flýtilyklunum og Omarchy-valmyndinni (`Super + Space`). En allt sem þau gera er líka skipun sem þú getur slegið inn í terminal: `omarchy`, CLI (command-line interface) Omarchy. Þetta er sérstaklega gagnlegt fyrir skriptur, fyrir þína eigin flýtilykla og þegar þú lætur gervigreindaragent vinna með þér að sérstillingum eða uppsetningu.
+Venjulega er Omarchy stjórnað með flýtilyklunum og Omarchy valmyndinni (`Super + Space`). En allt sem þau gera er líka skipun sem þú getur slegið inn í terminal: `omarchy`, CLI Omarchy (command-line interface). Þetta er sérstaklega gagnlegt fyrir forskriftir, fyrir þína eigin flýtilykla og þegar þú ert með AI agent að vinna með þér að sérstillingum eða uppsetningu.
 
 Þú getur séð allt sem er í boði með því að keyra `omarchy` í terminal.
 
@@ -56,14 +56,14 @@ Capture commands — Screenshots and screen recording:
   ...
 ```
 
-Raunverulega úttakið telur líka upp þá valkosti sem hver skipun tekur.
+Raunverulega úttakið telur líka upp valkostina sem hver skipun tekur.
 
 Sérhver skipun tekur líka `--help`, hvort sem þú spyrð um heilan hóp (`omarchy capture --help`) eða eina skipun (`omarchy capture screenshot --help`).
 
 ### Að opna valmyndina úr terminal
 
-Omarchy-valmyndin er líka skriptanleg, sem kemur sér vel fyrir þína eigin flýtilykla. `omarchy menu` opnar hana við rótina og þú getur hoppað beint á hvaða punkt sem er í trénu með því að nefna hann: `omarchy menu summon appearance.theme` fer beint í þemavalið, `omarchy menu toggle system` opnar kerfisvalmyndina og lokar henni aftur ef hún er þegar opin og `omarchy menu close` felur hana.
+Omarchy valmyndin er líka forskriftanleg, sem kemur sér vel fyrir þína eigin flýtilykla. `omarchy menu` opnar hana við rótina og þú getur hoppað beint á hvaða punkt sem er í trénu með því að nefna hann: `omarchy menu summon theme` fer beint í þemavalið, `omarchy menu toggle system` opnar kerfisvalmyndina og lokar henni aftur ef hún er þegar opin og `omarchy menu close` setur hana burt.
 
 ### Greining
 
-Keyrðu `omarchy debug --no-sudo --print` til að prenta greiningarupplýsingar og skrifa `/tmp/omarchy-debug.log` án sudo-beiðni. Sjá [bilanaleit](50-troubleshooting.md) fyrir meira.
+Keyrðu `omarchy debug --no-sudo --print` til að prenta greiningarupplýsingar og skrifa `/tmp/omarchy-debug.log` án sudo kvaðningar. Sjá [úrræðaleit](50-troubleshooting.md) fyrir meira.
