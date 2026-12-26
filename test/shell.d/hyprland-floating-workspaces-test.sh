@@ -411,6 +411,21 @@ assert(#s.rules == 0, "window rules were added with nothing floating")
 fi
 pass "nothing changes for a session where no workspace floats"
 
+# A floating window that moves to a shorter monitor is fitted so its titlebar
+# stays below the top bar.
+if ! run_lua '
+local shorter = { width = 2752, height = 1152, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 }, x = 0, y = 0 }
+local tall = window("0x1", 1, { floating = true, at = { x = 0, y = 0 }, size = { x = 2560, y = 1440 } })
+tall.monitor = shorter
+require("default.hypr.workspace-layouts")
+state().subscriptions["workspace.move_to_monitor"][1]({ id = 1 }, shorter)
+assert(tall.size.y <= 1152 - 26 - 30, "a tall floating window kept a size that does not fit the shorter monitor: " .. tostring(tall.size.y))
+assert(tall.at.y >= 26 + 30, "a floating window titlebar stayed above the shorter monitor: " .. tostring(tall.at.y))
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "a floating window is fitted to a shorter monitor"
+fi
+pass "a floating window is fitted to a shorter monitor"
+
 # A floating default floats every regular workspace without a mode of its own,
 # and leaves special workspaces and those with their own layout alone.
 mkdir -p "$modes_dir"
