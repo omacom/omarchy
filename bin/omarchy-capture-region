@@ -277,8 +277,9 @@ if [[ ${1:-} == "--select-window" ]]; then
   exit 0
 fi
 
+source "$OMARCHY_PATH/default/bash/capture-freeze"
+
 MODE=smart
-KEEP_FREEZE=false
 MATCH_MONITOR=false
 
 for arg in "$@"; do
@@ -307,19 +308,6 @@ pick() {
 
   printf '%s' "$selection"
 }
-
-FREEZE_PID=""
-freeze_screen() {
-  hyprpicker -r -z >/dev/null 2>&1 &
-  FREEZE_PID=$!
-  sleep .1
-}
-
-cleanup_freeze() {
-  [[ $KEEP_FREEZE == true ]] && return
-  [[ -n $FREEZE_PID ]] && kill $FREEZE_PID 2>/dev/null
-}
-trap cleanup_freeze EXIT
 
 case "$MODE" in
 region)
