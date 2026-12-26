@@ -28,3 +28,16 @@ desktop=$(find "$test_tmp/home/.local/share/applications" -name '*falkon*.deskto
 grep -qx 'Exec=omarchy-launch-falkon %U' "$desktop" ||
   fail "the Falkon launcher uses the Fusion wrapper" "$(cat "$desktop")"
 pass "the Falkon launcher uses the Fusion wrapper"
+
+cat >"$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" <<'EOF'
+[Desktop Entry]
+Name=Falkon
+Exec=falkon --private-window %U
+Hidden=true
+EOF
+HOME="$test_tmp/home" PATH="$stub_bin:$ROOT/bin:$PATH" omarchy-falkon-desktop
+grep -qx 'Exec=omarchy-launch-falkon %U' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
+  fail "the Falkon launcher rewrite keeps a custom entry" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
+grep -qx 'Hidden=true' "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop" ||
+  fail "the Falkon launcher rewrite keeps custom visibility" "$(cat "$test_tmp/home/.local/share/applications/org.kde.falkon.desktop")"
+pass "the Falkon launcher rewrite keeps custom settings"

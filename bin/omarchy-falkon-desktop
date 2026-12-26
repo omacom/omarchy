@@ -10,17 +10,22 @@ dest="$data_home/applications/org.kde.falkon.desktop"
 mkdir -p "$data_home/applications"
 
 src=""
-for dir in /usr/local/share/applications /usr/share/applications; do
-  for name in org.kde.falkon.desktop falkon.desktop; do
-    if [[ -f $dir/$name ]]; then
-      src="$dir/$name"
-      break 2
-    fi
+if [[ -f $dest ]]; then
+  src="$dest"
+else
+  for dir in /usr/local/share/applications /usr/share/applications; do
+    for name in org.kde.falkon.desktop falkon.desktop; do
+      if [[ -f $dir/$name ]]; then
+        src="$dir/$name"
+        break 2
+      fi
+    done
   done
-done
+fi
 
 if [[ -n $src ]]; then
   dest="$data_home/applications/${src##*/}"
+  tmp=$(mktemp "$data_home/applications/.falkon.XXXXXX")
   awk '
     BEGIN { replaced = 0 }
     /^Exec=/ && !replaced {
@@ -29,7 +34,8 @@ if [[ -n $src ]]; then
       next
     }
     { print }
-  ' "$src" >"$dest"
+  ' "$src" >"$tmp"
+  mv "$tmp" "$dest"
 else
   cat >"$dest" <<'EOF'
 [Desktop Entry]
