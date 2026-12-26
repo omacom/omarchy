@@ -540,11 +540,13 @@ run_circle remove quick >/dev/null 2>&1
 pass "a stuck machine doesn't block the rest"
 
 # Refreshing on a timer is only for a Circle with other machines in it.
-mkdir -p "$test_dir/timer-bin" "$test_dir/timer-enabled"
+mkdir -p "$test_dir/timer-bin"
 cat >"$test_dir/timer-bin/systemctl" <<SH
 #!/bin/bash
 echo "\$*" >>"$test_dir/systemctl.log"
-[[ \$* != *enable* ]] || cp "$test_dir/timer/systemd/user/"omarchy-circle-refresh.* "$test_dir/timer-enabled/"
+[[ \$* != *enable* ]] || for unit in omarchy-circle-refresh.{service,timer}; do
+  cmp -s "$ROOT/default/systemd/user/\$unit" "$test_dir/timer/systemd/user/\$unit" || echo "not installed: \$unit" >>"$test_dir/systemctl.log"
+done
 SH
 chmod +x "$test_dir/timer-bin/systemctl"
 timer_circle() { OMARCHY_CIRCLE_NO_TIMER="" OMARCHY_CIRCLE_CONFIG_HOME="$test_dir/timer" XDG_CONFIG_HOME="$test_dir/timer" PATH="$test_dir/timer-bin:$PATH" run_circle "$@"; }
@@ -553,9 +555,7 @@ timer_circle refresh
 [[ ! -e $test_dir/systemctl.log ]] || fail "an empty Circle needs no timer" "$(<"$test_dir/systemctl.log")"
 roster "$(member timed "$quick_key" 5)" | timer_circle refresh --merge >/dev/null
 grep -q -- "enable --now omarchy-circle-refresh.timer" "$test_dir/systemctl.log" || fail "a Circle with machines is refreshed on a timer"
-for unit in omarchy-circle-refresh.{service,timer}; do
-  cmp -s "$ROOT/default/systemd/user/$unit" "$test_dir/timer-enabled/$unit" || fail "$unit is installed before the timer is turned on"
-done
+! grep "not installed" "$test_dir/systemctl.log" || fail "the timer's files are in place before it's turned on"
 # Its key has to go first, or nothing would ever take it out.
 : >"$test_dir/systemctl.log"
 rm "$HOME/.ssh/authorized_keys"
