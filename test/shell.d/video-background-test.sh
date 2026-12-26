@@ -156,8 +156,5 @@ pass "a rejected video is remembered so it costs nothing on the next open"
 pass "a timed out video is left to retry"
 
 # Staged video background selection, snapshot eligibility, and missing-background
-# recovery now live in cmd/omarchy-theme/set.go and are unit-tested in
-# cmd/omarchy-theme/theme_test.go.
-
-pass "theme transitions skip snapshots whenever either side is a video"
-pass "theme changes recover from a missing preselected background"
+# recovery live in cmd/omarchy-theme/set.go and are covered by
+# TestStagedBackgroundSelectionAndVideoSnapshots in cmd/omarchy-theme/theme_test.go.
