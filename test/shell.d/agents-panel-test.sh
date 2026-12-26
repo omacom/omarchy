@@ -484,6 +484,13 @@ for (const [provider, opened, reopens] of [['claude', true, false], ['codex', tr
   assertDeepEqual([pasteState.root.opened, pasteState.addStage, pasteState.addSigningIn], [reopens, 'running', true], provider + (reopens ? ' brings the panel back' : ' leaves the panel closed') + ' to sign in')
 }
 
+// OpenCode ends a successful device sign-in with two newlines; Quickshell's
+// SplitParser can retain the second at the start of the next record, so the
+// panel must accept leading newlines before the completion marker.
+pasteState.addProvider = 'opencode'
+handleAddLine('\n@@omarchy done Signed in to OpenCode.')
+assertEqual(pasteState.addStage, '', 'the panel completes sign-in when the parser retains a blank line before the marker')
+
 // Backing out right after a pick, before anything shows, still cancels it.
 for (const [stage, running, after] of [['more', true, ''], ['', true, ''], ['more', false, 'pick']]) {
   const signals = []
