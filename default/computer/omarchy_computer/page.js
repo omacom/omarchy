@@ -3,7 +3,7 @@
 // control keeps its number for as long as the page keeps it, and a new one gets the next.
 (() => {
   // A page Back restores from the cache keeps its script, and carries on from the tab's latest number too.
-  if (window.__omarchy) return window.__omarchy.after(window.__omarchyBase || 0)
+  if (window.__omarchy?.of === window.__omarchyOf) return window.__omarchy.after(window.__omarchyBase || 0)
   const invalid = event => { state.invalid = event.target.form }  // the browser sends no form with such a field in it
   const state = { top: window.__omarchyBase || 0, elements: new Map() }
   const CONTROLS = [
@@ -1231,6 +1231,7 @@
     },
 
     // The field that kept a form from being sent, and why, which the browser tells only in a bubble of its own.
+    of: window.__omarchyOf,
     forms: () => {
       state.invalid = null
       for (const doc of [document, ...[...document.querySelectorAll("iframe, frame")].map(inside)]) doc?.addEventListener("invalid", invalid, true)
