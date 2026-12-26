@@ -195,10 +195,14 @@ for kind in webapp tui; do
   [[ $kind == tui ]] && exec_line='Exec=xdg-terminal-exec --app-id=TUI.tile -e top'
   printf '[Desktop Entry]\n#%s\nExec=foot\n' "$exec_line" >"$bulk/comment.desktop"
   printf '[Desktop Entry]\nExec=foot\n[Desktop Action Extra]\n%s\n' "$exec_line" >"$bulk/action.desktop"
+  printf '[Desktop Entry]\nExec=foot\n  [Desktop Action Extra]\n%s\n' "$exec_line" >"$bulk/indented.desktop"
   printf '[Desktop Entry]\n%s\n' "$exec_line" >"$bulk/owned.desktop"
+  printf '  [Desktop Entry]\n%s\n' "$exec_line" >"$bulk/padded.desktop"
   HOME="$home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-$kind-remove-all" "$bulk"
-  [[ -f $bulk/comment.desktop && -f $bulk/action.desktop && ! -e $bulk/owned.desktop ]] ||
-    fail "$kind bulk removal must check the main launcher command"
+  [[ -f $bulk/comment.desktop && -f $bulk/action.desktop && -f $bulk/indented.desktop ]] ||
+    fail "$kind bulk removal must keep native launchers"
+  [[ ! -e $bulk/owned.desktop && ! -e $bulk/padded.desktop ]] ||
+    fail "$kind bulk removal must remove matching main entries"
 done
 cp "$ROOT/applications/HEY.desktop" "$ROOT/applications/Zoom.desktop" "$bulk/"
 HOME="$home" PATH="$ROOT/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" "$bulk"
