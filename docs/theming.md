@@ -22,7 +22,9 @@ A built-in theme can limit where it appears with a `hardware` file listing top-l
 
 The built-in theme list and picker require `colors.toml` and hide themes made for other hardware. The hardware restriction only controls discovery and setup. You can still run `omarchy theme set <name>` on any machine, and a copy in `~/.config/omarchy/themes/` is always listed.
 
-For a new user, `install/user/theme.sh` asks `omarchy-theme-default` for the first built-in theme with both a matching `hardware` file and a `colors.toml` file. If none qualifies, setup uses the region's theme. The default selector does not convert legacy palettes. You can still preview a theme that has only `alacritty.toml` with `omarchy dev theme-preview <theme-dir> --no-osc`. The preview generates a temporary `colors.toml` and leaves the theme directory and active theme unchanged.
+For a new user, `install/user/theme.sh` asks `omarchy-theme-default` for the first built-in theme with both a matching `hardware` file and a `colors.toml` file. If none qualifies, setup uses the region's theme. The default selector does not convert legacy palettes.
+
+To preview a legacy theme without `colors.toml`, run `omarchy dev theme-preview <theme-dir> --no-osc`. The converter must be able to read all eight normal colors from `alacritty.toml` (black, red, green, yellow, blue, magenta, cyan and white). A `[colors.primary]` section alone is insufficient. The preview uses a temporary `colors.toml` and leaves the theme directory and active theme unchanged.
 
 A theme installed from a git repo is held to a much shorter list; see [What an installed theme may not ship](#what-an-installed-theme-may-not-ship).
 
