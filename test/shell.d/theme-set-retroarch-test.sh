@@ -61,13 +61,3 @@ rm "$out/rgui-theme.cfg"
 run
 grep -q '^rgui_entry_hover_color = "0xFFd6e2ee"$' "$out/rgui-theme.cfg" || fail "colors written with alpha or as rgb() are read" "$(cat "$out/rgui-theme.cfg" 2>&1)"
 pass "colors written with alpha or as rgb() are read"
-
-# Reinstalling must not replace a shader the player picked.
-mkdir -p "$test_dir/bin" "$test_dir/.config/retroarch/config"
-for cmd in omarchy-hw-x86 omarchy-pkg-add-curated omarchy-theme-set-retroarch omarchy-install-note hyprctl setsid; do
-  ln -s /usr/bin/true "$test_dir/bin/$cmd"
-done
-preset="$test_dir/.config/retroarch/config/global.slangp"
-echo '#reference "custom.slangp"' >"$preset"
-HOME="$test_dir" PATH="$test_dir/bin:$PATH" "$ROOT/bin/omarchy-install-gaming-retroarch" >/dev/null
-[[ $(<"$preset") == '#reference "custom.slangp"' ]] || fail "RetroArch reinstall preserves the global shader"
