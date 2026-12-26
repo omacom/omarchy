@@ -12,7 +12,7 @@ fi
 
 "$OMARCHY_PATH/default/once/check-legacy.sh"
 systemctl --user show-environment >/dev/null
-omarchy-pkg-add once-rootless
+omarchy-pkg-add-curated once-rootless
 systemctl --user daemon-reload
 omarchy-launch-once list
 systemctl --user enable podman-restart.service
@@ -21,4 +21,4 @@ systemctl --user enable --now omarchy-once.service
 
 echo "ONCE runs as your user. Local apps use http://<app>.localhost:8080."
 echo "Existing ONCE namespaces and rootful application data are not moved by this installer."
-omarchy-launch-once
+exec omarchy-launch-once

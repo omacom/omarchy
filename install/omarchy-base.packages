@@ -134,11 +134,13 @@ podman-compose
 podman-desktop
 podman-tui
 postgresql-libs
+python-cairo
 python-gobject
 python-poetry-core
 qt6-base
 qt6-declarative
 qt6-multimedia
+qt6-shadertools
 qt6-svg
 qt6-wayland
 qtengine
