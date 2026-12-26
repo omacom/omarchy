@@ -317,7 +317,8 @@ sed -i 's/"needTotalItems":2/"needTotalItems":0/' "$test_dir/bin/curl"
 run_circle sync status --json | jq -e --arg busy "$(text syncBusy)" '.summary == $busy and .busy' >/dev/null ||
   fail "it isn't up to date while another machine is still getting files from here"
 sed -i 's/"needItems":1/"needItems":1,"remoteState":"paused"/' "$test_dir/bin/curl"
-run_circle sync status --json | jq -e '.busy | not' >/dev/null || fail "a machine that has the folder paused doesn't keep this one busy"
+run_circle sync status --json | jq -e --arg alone "$(text syncNotConnected)" '(.busy | not) and .summary == $alone and (.peers[0].connected | not)' >/dev/null ||
+  fail "a machine that has the folder paused isn't syncing or up to date"
 sed -i 's/"needItems":1,"remoteState":"paused"/"needItems":0/' "$test_dir/bin/curl"
 [[ $(run_circle sync status --json | jq -r .summary) == "$(text syncUpToDate)" ]] || fail "it's up to date once everyone has everything"
 mv "$HOME/Circle" "$test_dir/moved"

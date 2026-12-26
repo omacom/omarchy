@@ -420,6 +420,7 @@ func add(args []string) error {
 		}
 	}
 
+	itsRemoval, ourRemoval := c.Removed[hostKey], c.Removed[c.Self.HostKey]
 	// Before it's added and let in, and without the lock, since it can ask for a password.
 	if err := startSSHServer(name); err != nil {
 		return err
@@ -430,9 +431,11 @@ func add(args []string) error {
 	var selfName string
 	_, err = store.change(func(c *Circle) error {
 		selfName = c.Self.Name
-		// Another add can have finished in the meantime.
+		// Another command can have finished in the meantime.
 		if err := taken(c); err != nil {
 			return err
+		} else if c.Removed[hostKey] > itsRemoval || c.Removed[c.Self.HostKey] > ourRemoval {
+			return fmt.Errorf("'%s' or this machine was removed in the meantime. Add it again if you still want it.", name)
 		}
 		known := c.Peers[hostKey]
 		if known != nil && known.SSHPubkey != "" && known.SSHPubkey != peer.SSHPubkey {

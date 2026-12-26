@@ -330,7 +330,7 @@ api_get() {
 }
 
 cmd_status() {
-  local running=false set_up=false db="{}" connections="{}" sending=0 id status config='{"peers":{}}'
+  local running=false set_up=false db="{}" connections="{}" sending=0 id completion status config='{"peers":{}}'
   [[ ! -s $CIRCLE_CONFIG ]] || config=$(<"$CIRCLE_CONFIG")
   if systemctl --user is-active --quiet "$SYNC_SERVICE" 2>/dev/null; then
     running=true
@@ -339,9 +339,14 @@ cmd_status() {
     [[ -e $SYNC_FOLDER/.stfolder ]] || db='{"state":"error"}'
     connections=$(api_get "/rest/system/connections")
     # What the others still have to get from here, before this one can be switched off. One
-    # that has the folder paused isn't getting anything.
+    # that has the folder paused isn't getting anything, so it's as good as not connected.
     for id in $(jq -r '.connections // {} | to_entries[] | select(.value.connected == true) | .key' <<<"$connections"); do
-      sending=$((sending + $(api_get "/rest/db/completion?folder=circle&device=$id" | jq 'if .remoteState | IN("paused", "notSharing") then 0 else (.needItems // 0) + (.needDeletes // 0) end')))
+      completion=$(api_get "/rest/db/completion?folder=circle&device=$id")
+      if jq -e '.remoteState | IN("paused", "notSharing")' <<<"$completion" >/dev/null; then
+        connections=$(jq --arg id "$id" '.connections[$id].connected = false' <<<"$connections")
+      else
+        sending=$((sending + $(jq '(.needItems // 0) + (.needDeletes // 0)' <<<"$completion")))
+      fi
     done
   fi
 

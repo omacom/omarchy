@@ -1053,6 +1053,7 @@ cp "$cfg" "$sshd_roster" || exit 98
 ! grep -q "circle:setup-peer" "\$HOME/.ssh/authorized_keys" || exit 99
 # Others can bring news while this waits for a password.
 timeout 5 omarchy-circle-core share waiting yes || exit 97
+[[ -z \${STUB_REMOVE:-} ]] || omarchy-circle-core remove "\$STUB_REMOVE"
 exit "\${STUB_SSHD_RC:-0}"
 STUB
 chmod +x "$sshd_omarchy/bin/omarchy-security-sshd"
@@ -1082,6 +1083,13 @@ OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=0 
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
   "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null
 [[ ! -s $sshd_calls ]] || fail "circle add skips enabling sshd when sshd.service is already active"
+
+! OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_REMOVE=nyc-a2 \
+  PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
+  "$sshd_omarchy/bin/omarchy-circle-add" nyc-a2 >/dev/null 2>"$test_dir/taken.err" || fail "circle add stops for a removal that came in the meantime"
+grep -q "in the meantime" "$test_dir/taken.err" || fail "circle add says the machine was removed" "$(<"$test_dir/taken.err")"
+[[ $(jq '.peers["nyc-a2"]' "$cfg") == null ]] && ! grep -q "circle:nyc-a2" "$real_ak" || fail "circle add doesn't undo a removal"
+run_circle add nyc-a2 >/dev/null
 
 if OMARCHY_PATH="$sshd_omarchy" OMARCHY_CIRCLE_NO_SSHD_CHECK="" STUB_SSHD_ACTIVE=1 STUB_SSHD_RC=1 \
   PATH="$sshd_stub_bin:$test_dir/bin:$sshd_omarchy/bin:$PATH" \
