@@ -95,7 +95,7 @@ fi
 # migration that then fails, for want of what sudo would have printed or
 # changed, counts as run: this account can't take it any further.
 left_out=""
-if [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
+if (( EUID != 0 )) && [[ " $(id -nG) " != *" wheel "* && -n $(getent group wheel | cut -d: -f4) ]]; then
   left_out=$(mktemp)
   trap 'rm -f "$left_out"' EXIT
   export OMARCHY_SUDO_LEFT_OUT=$left_out
