@@ -126,21 +126,14 @@ Panel {
   // and the output switcher use. Resolving the default (rather than "whatever a
   // tuning fronts") is what keeps this correct when headphones or HDMI are
   // selected while a tuning still exists.
+  property string selectedSinkName: ""
   property string volumeSinkName: ""
 
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
 
-  readonly property var volumeSink: {
-    if (volumeSinkName === "" || !sink) return sink
-    if (volumeSinkName === String(sink.name)) return sink
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i]
-      if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName && n.audio)
-        return n
-    }
-    return sink
-  }
+  // Reading sink can fire onSinkChanged. A direct output must not depend on the name that handler writes.
+  readonly property var volumeSink: Model.hardwareSink(sink) || Model.resolveVolumeSink(sink, nodes, volumeSinkName)
 
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
@@ -161,12 +154,10 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
-    // omarchy-audio-output-sink reports without looking further, so only a DSP
-    // sink needs the script.
-    var name = sink ? String(sink.name) : ""
-    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
-      volumeSinkName = name
+    if (Model.hardwareSink(sink)) {
+      // Keep the name for a same-name replacement while the default is missing.
+      selectedSinkName = sink.name
+      volumeSinkName = sink.name
       return
     }
     if (volumeSinkProc.running) {
@@ -225,6 +216,10 @@ Panel {
   readonly property bool hasInput: !!(source && source.audio) || (inputViaWpctl && UntypedInput.known)
   readonly property bool anyAudible: (hasOutput && !outputMuted) || (hasInput && !inputMuted)
   readonly property string toggleHint: anyAudible ? Commons.I18n.t("audio.mute") : Commons.I18n.t("audio.unmute")
+
+  // The one inset inside a row: icons, slider tracks, and the listening modes
+  // all start here, and trailing text ends as far from the other edge.
+  readonly property real rowInset: Style.spacing.rowPaddingX
 
   readonly property color hoverFill: bar
     ? Style.hoverFillFor(bar.foreground, Commons.Color.accent)
@@ -318,12 +313,17 @@ Panel {
   // Adjust the slider associated with the focused section. Output and
   // input sliders are real volume controls; on stream rows h/l adjusts
   // that stream's volume (so keyboard parity with the inline slider).
-  // For device rows (selectedIndex >= 0 in output/input) h/l is a no-op
+  // On the selected AirPods' row h/l steps through the listening modes.
+  // For other device rows (selectedIndex >= 0 in output/input) h/l is a no-op
   // — the cursor is on a discrete row, not on the slider, and silently
   // moving the global slider would surprise the user.
   function adjustVolume(delta) {
     if (focusSection === "output" && selectedIndex === -1) {
       setOutputVolume(outputVolume + delta)
+      return
+    }
+    if (focusSection === "output" && sink && nodeFor(displayAudioSinks[selectedIndex]) === sink) {
+      stepListeningMode(delta > 0 ? 1 : -1)
       return
     }
     if (focusSection === "input" && selectedIndex === -1) {
@@ -467,7 +467,8 @@ Panel {
     // icons render visually smaller in JetBrainsMono Nerd Font.
     if (!volumeSink || !volumeSink.audio || outputMuted) return ""
     var v = volume === undefined ? outputVolume : volume
-    if (v > 0 && Model.isHeadphones(volumeSink, PulseAudio.portFor(volumeSink))) return "󰋋"
+    var port = PulseAudio.portFor(volumeSink)
+    if (v > 0 && Model.isHeadphones(volumeSink, port)) return Model.headphonesGlyph(port)
     if (v >= 0.67) return ""
     if (v >= 0.34) return ""
     if (v > 0) return ""
@@ -482,7 +483,7 @@ Panel {
   // Playful mood-name for a given output volume; bands are wide enough
   // that small tweaks don't rename the room you're in.
   function outputVolumeName(volume, muted) {
-    return Model.outputVolumeName(volume, muted, Commons.I18n.t)
+    return Model.outputVolumeName(volume, muted, Commons.I18n.t, hasInput && !inputMuted)
   }
 
   function setOutputVolume(v) {
@@ -577,7 +578,9 @@ Panel {
   }
 
   function sourceGlyph(node) {
-    return Model.sourceGlyph(node)
+    var device = nodeProps(node)["device.id"]
+    var output = device ? candidateSinks.find(s => nodeProps(s)["device.id"] === device) : null
+    return Model.sourceGlyph(node, PulseAudio.portFor(output))
   }
 
   function friendlyStreamLabel(label) {
@@ -634,6 +637,59 @@ Panel {
     return Model.streamRepresentsPlayer(node, player, mprisPlayers, audioStreams)
   }
 
+  // ---- AirPods: listening modes and battery on the selected output's row ----
+
+  readonly property var airpods: PulseAudio.defaultPort?.airpods ?? null
+  readonly property string airpodsAddress: airpods ? String(nodeProps(sink)["api.bluez5.address"] || "") : ""
+  // What the AirPods last reported; empty while the panel is closed.
+  property var airpodsState: ({})
+  // Only models with listening modes report one. These two are plain booleans so
+  // a battery update does not rebuild the buttons under the pointer.
+  readonly property bool hasListeningModes: airpodsState.mode !== undefined
+  readonly property bool hasAdaptive: !!airpods?.adaptive
+  readonly property var listeningModes: !hasListeningModes ? [] : [
+    { id: "anc", label: Commons.I18n.t("audio.airpods.anc"), hint: Commons.I18n.t("audio.airpods.ancHint") },
+    { id: "adaptive", label: Commons.I18n.t("audio.airpods.adaptive"), hint: Commons.I18n.t("audio.airpods.adaptiveHint") },
+    { id: "transparency", label: Commons.I18n.t("audio.airpods.transparency"), hint: Commons.I18n.t("audio.airpods.transparencyHint") }
+  ].filter(mode => mode.id !== "adaptive" || hasAdaptive)
+
+  readonly property string airpodsBattery: {
+    var battery = airpodsState.battery || {}
+    function level(value) { return Commons.I18n.formatNumber(value) + "%" }
+    var parts = []
+    if (battery.left !== undefined) parts.push(Commons.I18n.t("audio.airpods.left").arg(level(battery.left)))
+    if (battery.right !== undefined) parts.push(Commons.I18n.t("audio.airpods.right").arg(level(battery.right)))
+    if (battery.single !== undefined) parts.push(level(battery.single))
+    return parts.join("  ")
+  }
+
+  function setListeningMode(mode) {
+    if (airpodsLink.object) airpodsLink.object.write(mode + "\n")
+  }
+
+  function stepListeningMode(delta) {
+    var next = listeningModes.findIndex(mode => mode.id === airpodsState.mode) + delta
+    if (next >= 0 && next < listeningModes.length) setListeningMode(listeningModes[next].id)
+  }
+
+  // One connection to the selected AirPods, only while the panel is open.
+  Instantiator {
+    id: airpodsLink
+    model: root.opened && root.airpodsAddress !== "" ? [root.airpodsAddress] : []
+    onObjectRemoved: root.airpodsState = {}
+
+    delegate: Process {
+      required property string modelData
+      command: ["omarchy-audio-airpods", modelData]
+      running: true
+      stdinEnabled: true
+      stdout: SplitParser {
+        onRead: function(line) { root.airpodsState = JSON.parse(line) }
+      }
+      onExited: root.airpodsState = {}
+    }
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -667,11 +723,15 @@ Panel {
 
   Process {
     id: volumeSinkProc
-    command: ["omarchy-audio-output-sink"]
+    // Keep the selected route separate from the sink whose volume it uses.
+    command: ["bash", "-c", 'sink=$(pactl get-default-sink 2>/dev/null) && [[ -n $sink ]] && printf "%s\\n" "$sink" && exec omarchy-audio-output-sink "$sink"']
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        if (root.volumeSinkRequest === root.volumeSinkGeneration) root.volumeSinkName = String(text).trim()
+        if (root.volumeSinkRequest !== root.volumeSinkGeneration) return
+        const names = String(text).trim().split("\n")
+        root.selectedSinkName = names[0]
+        root.volumeSinkName = names[1] || ""
       }
     }
     onExited: {
@@ -897,7 +957,6 @@ Panel {
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: root.outputMuted ? 0.5 : 1.0
               }
@@ -916,14 +975,14 @@ Panel {
                 id: outputSlider
                 bar: root.bar
                 anchors.fill: parent
-                anchors.leftMargin: Style.space(6)
-                anchors.rightMargin: Style.space(6)
+                anchors.leftMargin: root.rowInset - knobSize / 2
+                anchors.rightMargin: root.rowInset - knobSize / 2
                 minimum: 0
                 maximum: 1
                 step: 0.05
                 value: root.outputVolume
                 opacity: root.outputMuted ? 0.5 : 1.0
-                enabled: !!root.sink
+                enabled: root.hasOutput
 
                 onMoved: function(v) { root.setOutputVolume(v) }
                 onRightClicked: root.toggleOutputMute()
@@ -984,7 +1043,6 @@ Panel {
                 font.pixelSize: Style.font.caption
                 font.bold: true
                 anchors.right: parent.right
-                anchors.rightMargin: Style.space(6)
                 anchors.verticalCenter: parent.verticalCenter
                 opacity: root.inputMuted ? 0.5 : 1.0
               }
@@ -994,47 +1052,38 @@ Panel {
               id: inputSliderRow
               visible: !!root.source
               width: parent.width
-              height: inputControls.implicitHeight + Style.spacing.controlGap
+              height: inputSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "input" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(inputSliderRow)
               foreground: root.bar.foreground
               outline: true
 
-              Column {
-                id: inputControls
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: Style.space(6)
-                anchors.rightMargin: Style.space(6)
-                // Alone, the slider centres in the row the way the output slider does.
-                anchors.topMargin: root.inputLevelShown ? 0 : Style.spacing.controlGap / 2
-                spacing: Style.space(5)
+              PanelSlider {
+                id: inputSlider
+                bar: root.bar
+                anchors.fill: parent
+                anchors.leftMargin: root.rowInset - knobSize / 2
+                anchors.rightMargin: root.rowInset - knobSize / 2
+                minimum: 0
+                maximum: 1
+                step: 0.05
+                value: root.inputVolume
+                opacity: root.inputMuted ? 0.5 : 1.0
+                enabled: !!root.source
 
-                PanelSlider {
-                  id: inputSlider
-                  bar: root.bar
-                  width: parent.width
-                  minimum: 0
-                  maximum: 1
-                  step: 0.05
-                  value: root.inputVolume
-                  opacity: root.inputMuted ? 0.5 : 1.0
-                  enabled: !!root.source
+                onMoved: function(v) { root.setInputVolume(v) }
+                onRightClicked: root.toggleInputMute()
 
-                  onMoved: function(v) { root.setInputVolume(v) }
-                  onRightClicked: root.toggleInputMute()
-                }
-
-                // Inset like the slider's track, so the meter starts and
-                // ends where the track does rather than under the knob's overhang.
+                // Level meter: a hairline under the track, behind the knob, so
+                // it reads as part of the slider rather than a second one.
                 Rectangle {
                   visible: root.inputLevelShown
+                  z: -1
                   x: inputSlider.knobSize / 2
+                  y: (parent.height + inputSlider.trackHeight) / 2 + Style.space(3)
                   width: parent.width - inputSlider.knobSize
-                  height: Math.max(Style.space(5), Style.spacing.xs)
+                  height: Style.space(2)
                   color: Util.alpha(root.bar.foreground, 0.18)
-                  opacity: root.inputMuted ? 0.35 : 1.0
 
                   Rectangle {
                     height: parent.height
@@ -1111,22 +1160,24 @@ Panel {
     required property var node
     required property int rowIndex
 
-    readonly property bool isActive: root.sink && node && root.sink.id === node.id
+    readonly property bool isActive: Model.isActiveSink(root.sink, node, root.selectedSinkName)
     hasCursor: root.cursorActive && root.focusSection === "output" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(sinkRow)
     current: isActive
     foreground: root.bar.foreground
     fill: root.hoverFill
     currentFill: root.selectedFill
-    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl
+    implicitHeight: sinkInner.implicitHeight + Style.spacing.xl / 2
+      + (modes.visible ? Style.spacing.lg + modes.height + root.rowInset : Style.spacing.xl / 2)
 
     Row {
       id: sinkInner
       anchors.left: parent.left
       anchors.right: parent.right
-      anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.top: parent.top
+      anchors.topMargin: Style.spacing.xl / 2
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(8)
 
       Text {
@@ -1136,7 +1187,6 @@ Panel {
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
-        horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -1149,6 +1199,19 @@ Panel {
         font.bold: sinkRow.isActive
         elide: Text.ElideRight
         width: parent.width - Style.space(22) - Style.space(8)
+          - (battery.visible ? battery.implicitWidth + Style.space(8) : 0)
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        id: battery
+        visible: sinkRow.isActive && text !== ""
+        textFormat: Text.PlainText
+        text: root.airpodsBattery
+        color: Qt.darker(root.bar.foreground, 1.4)
+        font.family: root.bar.fontFamily
+        font.pixelSize: Style.font.caption
+        font.bold: true
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -1163,6 +1226,68 @@ Panel {
         root.selectedIndex = sinkRow.rowIndex
       }
       onClicked: root.setDefaultSink(sinkRow.node)
+    }
+
+    // One segmented control: a tinted track with the chosen mode filled solid.
+    Rectangle {
+      id: modes
+      visible: sinkRow.isActive && root.listeningModes.length > 0
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.bottom: parent.bottom
+      anchors.margins: root.rowInset
+      height: Style.spacing.controlHeight
+      radius: Style.cornerRadius
+      color: Util.alpha(root.bar.foreground, 0.1)
+
+      Row {
+        Repeater {
+          model: sinkRow.isActive ? root.listeningModes : []
+
+          Rectangle {
+            id: segment
+            required property var modelData
+            readonly property bool chosen: modelData.id === root.airpodsState.mode
+            width: modes.width / root.listeningModes.length
+            height: modes.height
+            radius: modes.radius
+            color: chosen ? root.bar.foreground : (modeMouse.containsMouse ? root.hoverFill : "transparent")
+
+            Text {
+              textFormat: Text.PlainText
+              text: segment.modelData.label
+              // Opaque: a see-through bar background would take the label with it.
+              color: segment.chosen ? Util.alpha(root.bar.background, 1) : root.bar.foreground
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+              font.bold: segment.chosen
+              elide: Text.ElideRight
+              horizontalAlignment: Text.AlignHCenter
+              width: parent.width - Style.spacing.lg
+              anchors.centerIn: parent
+            }
+
+            MouseArea {
+              id: modeMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: root.setListeningMode(segment.modelData.id)
+              onContainsMouseChanged: if (containsMouse) {
+                root.cursorActive = true
+                root.focusSection = "output"
+                root.selectedIndex = sinkRow.rowIndex
+              }
+            }
+
+            PanelToolTip {
+              visible: modeMouse.containsMouse
+              text: segment.modelData.hint
+              fontFamily: root.bar.fontFamily
+            }
+          }
+        }
+      }
     }
   }
 
@@ -1186,8 +1311,8 @@ Panel {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(8)
 
       Text {
@@ -1197,7 +1322,6 @@ Panel {
         font.family: root.bar.fontFamily
         font.pixelSize: Style.font.title
         width: Style.space(22)
-        horizontalAlignment: Text.AlignHCenter
         anchors.verticalCenter: parent.verticalCenter
       }
 
@@ -1242,10 +1366,8 @@ Panel {
 
     hasCursor: root.cursorActive && root.focusSection === "streams" && root.selectedIndex === rowIndex
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(streamRow)
-    current: isActive
     foreground: root.bar.foreground
     fill: root.hoverFill
-    currentFill: root.selectedFill
     implicitHeight: streamColumn.implicitHeight + Style.spacing.xl
 
     Column {
@@ -1253,8 +1375,8 @@ Panel {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
-      anchors.leftMargin: Style.space(6)
-      anchors.rightMargin: Style.space(6)
+      anchors.leftMargin: root.rowInset
+      anchors.rightMargin: root.rowInset
       spacing: Style.space(2)
 
       Row {
@@ -1269,7 +1391,6 @@ Panel {
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.title
           width: Style.space(22)
-          horizontalAlignment: Text.AlignHCenter
           anchors.verticalCenter: parent.verticalCenter
           opacity: streamRow.streamMuted ? 0.5 : 1.0
 
@@ -1312,10 +1433,13 @@ Panel {
 
       PanelSlider {
         bar: root.bar
-        width: parent.width
+        x: -knobSize / 2
+        width: parent.width + knobSize
         minimum: 0
         maximum: 1.5
         step: 0.05
+        // Notches at 50%, 100% and 150%, so full volume has a place on the track.
+        tickCount: 4
         value: streamRow.streamVolume
         opacity: streamRow.streamMuted ? 0.5 : 1.0
 

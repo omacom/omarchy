@@ -30,9 +30,14 @@ assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragge
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
 
 assertDeepEqual(
-  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
+  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }, id => id === 'org.gnome.Nautilus'),
   ['chromium', 'org.gnome.Nautilus'],
   'dock pins each desktop id once, without its .desktop suffix'
+)
+assertDeepEqual(
+  dock.pinnedIds({ pinned: ['ai.opencode.desktop', 'foot.desktop'] }, {}, id => id === 'foot'),
+  ['ai.opencode.desktop', 'foot'],
+  'dock keeps a pin whose id itself ends in .desktop, installed or not'
 )
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')
 assertDeepEqual(dock.pinnedIds({ pinned: [] }, { pinned: ['spotify'] }), [], 'dock keeps an emptied pin list empty')
@@ -255,9 +260,14 @@ assertEqual(
   'image://icon/application-x-executable',
   'dock falls back to Quickshell.iconPath when application-x-executable is not indexed yet'
 )
+libState.iconIndex = null
+let themedLookups = 0
+libCtx.Quickshell.iconPath = () => { themedLookups++; return '' }
+iconDockCtx.iconFor({ key: 'xeyes' })
+assertEqual(themedLookups, 0, 'dock leaves the themed lookup alone until the icons are indexed')
 
 // The root menu and the app grid never stack: opening one closes the other.
-const appGrid = { opened: false, open() { this.opened = true }, close() { this.opened = false } }
+const appGrid = { opened: false, open(search) { this.opened = true; this.search = search }, close() { this.opened = false } }
 const appGridLoader = { item: null }
 const hidden = []
 const appsCtx = {
@@ -265,29 +275,46 @@ const appsCtx = {
   root: {
     appGridRequested: false,
     pendingAppGridOpen: false,
+    pendingAppGridSearch: '',
     shell: { hide(id) { hidden.push(id) } }
   }
 }
 vm.runInNewContext(['openApps', 'closeApps'].map(name =>
-  dockQml.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
+  dockQml.match(new RegExp(`function ${name}\\(\\w*\\) \\{[\\s\\S]*?\\n  \\}`))[0]).join('\n'), appsCtx)
+const loaderOnLoadedMatch = dockQml.match(/id: appGridLoader[\s\S]*?onLoaded: \{([\s\S]*?)\n    \}/)
+assert(!!loaderOnLoadedMatch, 'appGridLoader defines an onLoaded handler')
+const runAppGridLoaded = vm.runInNewContext(`(function(item) {${loaderOnLoadedMatch[1]}})`, appsCtx)
+
 appsCtx.closeApps()
 assert(
   !appsCtx.root.appGridRequested && !appsCtx.root.pendingAppGridOpen,
   'closing the app grid before first open keeps it unloaded'
 )
-appsCtx.openApps()
+appsCtx.openApps('google')
 assert(
-  appsCtx.root.appGridRequested && appsCtx.root.pendingAppGridOpen && hidden[0] === 'omarchy.menu',
-  'first open requests the lazy app grid and hides the root menu'
+  appsCtx.root.appGridRequested && appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === 'google' && hidden[0] === 'omarchy.menu',
+  'first open requests the lazy app grid with its search and hides the root menu'
 )
 appsCtx.closeApps()
 assert(
-  !appsCtx.root.pendingAppGridOpen,
-  'closing the app grid while it is still loading cancels its queued open'
+  !appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === '',
+  'closing the app grid while it is still loading cancels its queued open and search'
 )
+runAppGridLoaded(appGrid)
+assert(!appGrid.opened, 'finishing load after closeApps does not reopen the app grid')
+
+appsCtx.openApps('google')
 appGridLoader.item = appGrid
+runAppGridLoaded(appGrid)
+assert(
+  appGrid.opened && appGrid.search === 'google' && !appsCtx.root.pendingAppGridOpen && appsCtx.root.pendingAppGridSearch === '',
+  'finishing load opens the app grid with the queued search'
+)
+hidden.length = 0
 appsCtx.openApps()
-assert(appGrid.opened && hidden[1] === 'omarchy.menu', 'opening the loaded app grid hides the root menu')
+assert(appGrid.opened && hidden.length === 1 && hidden[0] === 'omarchy.menu', 'opening the loaded app grid hides the root menu')
+appsCtx.openApps('firefox')
+assert(appGrid.search === 'firefox', 'the loaded app grid opens with a search typed in')
 
 const shellQml = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
 const scopedHide = shellQml.match(/_hide: (function\(requestedId\) \{[\s\S]*?\n      \}),/)[1]
@@ -333,8 +360,9 @@ mkdir -p "$home/.config/omarchy"
 mock_bin="$TMPDIR/bin"
 mkdir -p "$mock_bin"
 printf '#!/bin/bash\nexit 0\n' >"$mock_bin/omarchy-shell"
-cp "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
-chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl"
+printf '#!/bin/bash\nprintf "reload\\n" >>"$HOME/reloads"\n' >"$mock_bin/omarchy-restart-hyprctl"
+printf '#!/bin/bash\nprintf "[]\\n"\n' >"$mock_bin/hyprctl"
+chmod +x "$mock_bin/omarchy-shell" "$mock_bin/omarchy-restart-hyprctl" "$mock_bin/hyprctl"
 omarchy_dock() { HOME="$home" XDG_STATE_HOME="$home/state" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$ROOT/bin:$PATH" omarchy-dock "$@"; }
 
 [[ $(omarchy_dock position) == "bottom" ]] || fail "dock position defaults to bottom"
@@ -379,7 +407,8 @@ jq '.dock.background = "none"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shel
 omarchy_dock sync-glass
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "syncing a hand-edited clear dock turns its blur off"
 omarchy_dock background glassy >/dev/null
-jq '.dock.visibility = "off"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+jq '.dock.visibility = " Off "' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
+[[ $(omarchy_dock visibility) == "off" ]] || fail "saved dock visibility is normalized the same way as the shell"
 omarchy_dock sync-glass
 [[ ! -f $home/state/omarchy/toggles/hypr/dock-glassy.lua ]] || fail "a dock turned off leaves Hyprland's blur off"
 jq '.dock.visibility = "first-app"' "$home/.config/omarchy/shell.json" >"$TMPDIR/shell.json" && mv "$TMPDIR/shell.json" "$home/.config/omarchy/shell.json"
@@ -391,6 +420,16 @@ omarchy_dock sync-glass 2>/dev/null && fail "syncing an unreadable shell.json re
 mv "$TMPDIR/good.json" "$home/.config/omarchy/shell.json"
 omarchy_dock background none >/dev/null
 pass "dock visibility is set and read through omarchy-dock"
+
+: >"$home/reloads"
+omarchy_dock visibility hidden
+omarchy_dock visibility off
+[[ $(cat "$home/reloads") == "reload" ]] || fail "turning a clear dock off reloads Hyprland once"
+omarchy_dock sync-glass
+[[ $(cat "$home/reloads") == "reload" ]] || fail "syncing an unchanged dock does not reload again"
+omarchy_dock visibility first-app
+[[ $(cat "$home/reloads") == $'reload\nreload' ]] || fail "turning a clear dock back on reloads Hyprland once"
+pass "crossing dock off reloads titlebars even without dock blur"
 
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"
@@ -405,6 +444,15 @@ jq -e '
 ' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock pins and unpins apps once each" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pins and unpins apps through omarchy-dock"
+
+mkdir -p "$TMPDIR/data/applications"
+touch "$TMPDIR/data/applications/ai.opencode.desktop.desktop"
+XDG_DATA_HOME="$TMPDIR/data" omarchy_dock pin ai.opencode.desktop >/dev/null
+[[ $(omarchy_dock pinned | tail -1) == "ai.opencode.desktop" ]] || fail "an app id ending in .desktop is pinned whole" "$(omarchy_dock pinned)"
+rm "$TMPDIR/data/applications/ai.opencode.desktop.desktop"
+omarchy_dock unpin ai.opencode.desktop >/dev/null
+! omarchy_dock pinned | grep -q "ai.opencode" || fail "an app id ending in .desktop is unpinned once its app is gone" "$(omarchy_dock pinned)"
+pass "an app id ending in .desktop is pinned and unpinned whole"
 
 omarchy_dock pinned signal chromium.desktop signal >/dev/null
 [[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
@@ -535,4 +583,5 @@ require_quickshell "app grid context menu test"
 qml_fixture_scratch
 trap 'qml_fixture_cleanup; rm -rf "$TMPDIR"' EXIT
 run_qml_fixture dock-menu "clicking another app dismisses the open context menu without launching" Ui Commons
+run_qml_fixture dock-position "moving the dock across edges reanchors without Wayland errors" Ui Commons
 run_qml_fixture launch-panel "a bar panel opening ends the launch OSD and the dock pulse" Ui Commons
