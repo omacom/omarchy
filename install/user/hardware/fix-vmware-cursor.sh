@@ -4,11 +4,11 @@
 # plane, leaving the mouse pointer invisible under Hyprland.
 
 if omarchy-cmd-present lspci &&
-  LC_ALL=C lspci -k | grep -qi 'Kernel driver in use: vmwgfx'; then
+  LC_ALL=C lspci -k | grep -i 'Kernel driver in use: vmwgfx' >/dev/null; then
   looknfeel="$HOME/.config/hypr/looknfeel.lua"
 
   # Lua block comments can span lines and use matching brackets like --[=[ ... ]=].
-  if [[ -f $looknfeel ]] && perl -0777 -ne '
+  if [[ -f $looknfeel && -w $looknfeel ]] && perl -0777 -ne '
     s{--\[(=*)\[.*?\]\1\]|--[^\n]*}{ }gs;
     exit 1 if /\bno_hardware_cursors\s*=(?!=)/;
   ' <"$looknfeel"; then
