@@ -93,22 +93,20 @@ prune_labels() {
 
 # Gives a person a key slot with the new password, and prints it.
 add_slot() {
-  local uid=$1 slot unlock
+  local uid=$1 slot
   # A key nobody is labelled with would go on opening the disk after they left.
   slot=$(bare_slots "$new")
   [[ -z $slot ]] || fail "That password already opens the disk. Choose another."
   slot=$(header | jq -er '.keyslots as $used | first(range(32) | tostring | select(in($used) | not))') || fail "The disk has no room for another password."
-  # passwd, or a restored snapshot, changes the login password alone.
-  unlock=$(opened_by "$mine" $(slots_for "$caller_uid"))
-  [[ -n $unlock ]] || fail "Your login password doesn't open the disk. Make them the same first."
   cryptsetup luksAddKey --pbkdf argon2id --key-slot "${unlock%%$'\n'*}" --new-key-slot "$slot" --key-file <(printf '%s' "$mine") "$disk" <(printf '%s' "$new") >&2
   label_slot "$slot" "$uid" || { kill_slots "$slot"; fail "The disk has no room for another password."; }
   echo "$slot"
 }
 
-# Whoever makes the change must have a labelled slot of their own first.
+# Whoever makes the change must have a labelled slot of their own first, which
+# their password opens: it may be the only one left. Sets unlock to it.
 prepare_disk() {
-  local slot slots locked=false
+  local slot locked=false
   # A restored snapshot can be wrong about Disk Lock, and turning it off is
   # something omarchy-user-add asks about first.
   ! omarchy-luks-tpm2 --active || locked=true
@@ -118,13 +116,15 @@ prepare_disk() {
     # Disk Lock keeps one password, and counts everyone else's as a wrong guess.
     printf '%s\0' "$mine" | omarchy-luks-tpm2 disable --clear-staged-for "$caller" || fail "Could not turn off Disk Lock."
   fi
-  [[ -z $(slots_for "$caller_uid") ]] || return 0
-  # Their password may be on the disk twice.
-  slots=$(bare_slots "$mine")
-  [[ -n $slots ]] || fail "Your login password doesn't open the disk. Make them the same first."
-  for slot in $slots; do
-    label_slot "$slot" "$caller_uid"
-  done
+  if [[ -z $(slots_for "$caller_uid") ]]; then
+    # Their password may be on the disk twice.
+    for slot in $(bare_slots "$mine"); do
+      label_slot "$slot" "$caller_uid"
+    done
+  fi
+  # passwd, or a restored snapshot, changes the login password alone.
+  unlock=$(opened_by "$mine" $(slots_for "$caller_uid"))
+  [[ -n $unlock ]] || fail "Your login password doesn't open the disk. Make them the same first."
 }
 
 check_new_password() {
@@ -251,18 +251,20 @@ delete() {
     sed -i "/^${name//./\\.}:/d" /etc/fido2/fido2
     [[ -s /etc/fido2/fido2 ]] || rm /etc/fido2/fido2
   fi
-  userdel "${flags[@]}" "$name"
 
-  if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | wc -l) == 1 ]]; then
-    rm -f "$PEOPLE"
+  # Before the account goes, so stopping part way leaves it to delete again.
+  if [[ ( -e $PEOPLE || -n $disk ) && $(omarchy-user-list | grep -vcx -- "$name") == 1 ]]; then
     # Alone again, the caller's key goes back to being the only one, also when a
     # restored snapshot forgot someone: it would open the caller's desktop.
     if [[ -n $disk ]]; then
-      kill_slots $(header | jq -r --arg type "$TOKEN" --arg uid "$caller_uid" '.tokens[] | select(.type == $type and .uid != $uid) | .keyslots[]')
+      slots=$(header | jq -r --arg type "$TOKEN" --arg uid "$caller_uid" '.tokens[] | select(.type == $type and .uid != $uid) | .keyslots[]')
+      kill_slots $slots
       prune_labels .
     fi
+    rm -f "$PEOPLE"
     omarchy-system-login "$caller" ${disk:+--autologin}
   fi
+  userdel "${flags[@]}" "$name"
 }
 
 case "${1:-} $#" in
