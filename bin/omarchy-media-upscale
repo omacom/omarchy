@@ -1,0 +1,239 @@
+#!/usr/bin/python3
+
+# omarchy:group=media
+# omarchy:name=upscale
+# omarchy:summary=Upscale images using a local or paired tailnet upscale model
+# omarchy:args=[--5k] [--scale 2|3|4] [--width N] [--height N] [--max-edge N] [--format webp|png|jpg] [--quality N] [--in-place] [-o output] [--model recipe|host/recipe] [--host host] [--local] <file...>
+# omarchy:aliases=omarchy upscale
+# omarchy:examples=omarchy media upscale photo.png --5k | omarchy upscale photo.png -o photo-5k.webp --5k | omarchy media upscale *.jpg --5k --in-place
+
+import argparse
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+EXT_TO_FORMAT = {
+  ".webp": "webp",
+  ".png": "png",
+  ".jpg": "jpg",
+  ".jpeg": "jpg",
+}
+REQUEST_TIMEOUT_SECONDS = 600
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+  def redirect_request(self, req, fp, code, msg, headers, newurl):
+    return None
+
+
+def die(message: str, code: int = 1) -> int:
+  print(f"Error: {message}", file=sys.stderr)
+  return code
+
+
+def resolve_target(model: str | None, host: str | None, local_only: bool) -> dict:
+  cmd = [os.environ.get("OMARCHY_LOCAL_AI", "omarchy-local-ai"), "resolve", "upscale"]
+  if model:
+    cmd += ["--model", model]
+  if host:
+    cmd += ["--host", host]
+  if local_only:
+    cmd.append("--local")
+
+  try:
+    result = subprocess.run(cmd, capture_output=True, text=True)
+  except FileNotFoundError:
+    raise RuntimeError("omarchy-local-ai is not installed")
+
+  if result.returncode != 0:
+    detail = (result.stderr or result.stdout or f"exit {result.returncode}").strip()
+    raise RuntimeError(detail)
+
+  try:
+    return json.loads(result.stdout)
+  except json.JSONDecodeError as err:
+    raise RuntimeError(f"Invalid response from omarchy-local-ai resolve: {err}")
+
+
+def read_key(target: dict) -> str:
+  if target.get("keyless"):
+    return ""
+  key_file = target.get("key_file", "")
+  if not key_file:
+    raise RuntimeError(f"No API key file configured for {target.get('label', 'upscaler')}")
+  try:
+    key = Path(key_file).read_text(encoding="utf-8").strip()
+  except OSError as err:
+    raise RuntimeError(f"Could not read API key file {key_file}: {err}")
+  if not key:
+    raise RuntimeError(f"API key file {key_file} is empty")
+  return key
+
+
+def plan_output(src: Path, args: argparse.Namespace, output_path: Path | None, output_is_dir: bool) -> tuple[Path, str]:
+  src_fmt = EXT_TO_FORMAT.get(src.suffix.lower())
+  explicit_fmt = "jpg" if args.format == "jpeg" else args.format
+
+  if args.in_place:
+    if not src_fmt:
+      raise RuntimeError(f"--in-place requires a .webp, .png, or .jpg/.jpeg file (got {src.name})")
+    if explicit_fmt and explicit_fmt != src_fmt:
+      raise RuntimeError(f"--in-place cannot change format of {src.name} to {explicit_fmt}; omit --in-place or use -o")
+    return src, src_fmt
+
+  if output_path and not output_is_dir:
+    dst_fmt = explicit_fmt or EXT_TO_FORMAT.get(output_path.suffix.lower()) or src_fmt or "webp"
+    return output_path, dst_fmt
+
+  fmt = explicit_fmt or src_fmt or "webp"
+  suffix = "-5k" if args.five_k else "-upscaled"
+  name = f"{src.stem}{suffix}.{fmt}"
+  dst_dir = output_path if output_is_dir and output_path else src.parent
+  return dst_dir / name, fmt
+
+
+def atomic_write(dst: Path, data: bytes, preserve_mode_from: Path | None = None) -> None:
+  dst.parent.mkdir(parents=True, exist_ok=True)
+  mode = 0o644
+  if preserve_mode_from and preserve_mode_from.exists():
+    mode = stat.S_IMODE(preserve_mode_from.stat().st_mode)
+  fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
+  try:
+    with os.fdopen(fd, "wb") as handle:
+      handle.write(data)
+    os.chmod(tmp_name, mode)
+    os.replace(tmp_name, dst)
+  except Exception:
+    try:
+      os.unlink(tmp_name)
+    except OSError:
+      pass
+    raise
+
+
+def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_base: dict) -> tuple[bytes, str, str, float]:
+  params = {**query_base, "format": fmt}
+  url = f"{endpoint.rstrip('/')}/images/upscale?{urllib.parse.urlencode(params)}"
+  headers = {"Content-Type": "application/octet-stream"}
+  if key:
+    headers["Authorization"] = f"Bearer {key}"
+  req = urllib.request.Request(url, data=src.read_bytes(), headers=headers, method="POST")
+
+  started = time.monotonic()
+  try:
+    with opener.open(req, timeout=REQUEST_TIMEOUT_SECONDS) as resp:
+      body = resp.read()
+      out_w = resp.headers.get("X-Upscale-Width", "")
+      out_h = resp.headers.get("X-Upscale-Height", "")
+      elapsed = time.monotonic() - started
+      return body, out_w, out_h, elapsed
+  except urllib.error.HTTPError as err:
+    detail = f"HTTP {err.code}"
+    try:
+      payload = json.loads(err.read().decode("utf-8", errors="replace"))
+      if isinstance(payload, dict) and payload.get("error"):
+        detail = f"HTTP {err.code}: {payload['error']}"
+    except Exception:
+      pass
+    raise RuntimeError(f"{src}: {detail}")
+  except urllib.error.URLError as err:
+    raise RuntimeError(f"{src}: {err.reason}")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+  parser = argparse.ArgumentParser(
+    prog="omarchy media upscale",
+    description="Upscale images using a local or paired tailnet upscale model.",
+  )
+  parser.add_argument("files", nargs="+", metavar="file", help="Image file(s) to upscale")
+  parser.add_argument("--5k", dest="five_k", action="store_true", help="Cap the longest edge at 5120px (5K)")
+  parser.add_argument("--scale", type=int, choices=(2, 3, 4), help="Model upscale factor (default: model native)")
+  parser.add_argument("--width", type=int, help="Target output width in pixels")
+  parser.add_argument("--height", type=int, help="Target output height in pixels")
+  parser.add_argument("--max-edge", type=int, help="Cap the longest output edge in pixels")
+  parser.add_argument("--format", choices=("webp", "png", "jpg", "jpeg"), help="Output format (default: match input or webp)")
+  parser.add_argument("--quality", type=int, help="Encoder quality for webp/jpg (1-100, default: 95)")
+  parser.add_argument("-o", "--output", help="Output file path (single input) or output directory")
+  parser.add_argument("--in-place", action="store_true", help="Overwrite each input file in place")
+  parser.add_argument("--model", help="Target local <recipe> or paired <host>/<recipe>")
+  parser.add_argument("--host", help="Target an active paired upscaler on <host>")
+  parser.add_argument("--local", action="store_true", help="Use a local upscaler only")
+  return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+  args = parse_args(sys.argv[1:] if argv is None else argv)
+
+  if args.five_k and (args.max_edge is not None or args.width is not None or args.height is not None):
+    return die("--5k cannot be combined with --max-edge, --width, or --height")
+  if args.max_edge is not None and (args.width is not None or args.height is not None):
+    return die("--max-edge cannot be combined with --width or --height")
+  for flag, val in (("--width", args.width), ("--height", args.height), ("--max-edge", args.max_edge)):
+    if val is not None and val < 1:
+      return die(f"{flag} must be a positive integer")
+  if args.quality is not None and not (1 <= args.quality <= 100):
+    return die("--quality must be between 1 and 100")
+  if args.in_place and args.output:
+    return die("Use either --in-place or -o/--output, not both")
+
+  inputs = [Path(f) for f in args.files]
+  for src in inputs:
+    if not src.is_file():
+      return die(f"File not found: {src}")
+
+  output_path = Path(args.output) if args.output else None
+  output_is_dir = bool(output_path and (output_path.is_dir() or str(args.output).endswith(os.sep)))
+  if output_path and len(inputs) > 1 and not output_is_dir:
+    return die("-o/--output must be a directory when upscaling multiple files")
+
+  plans = []
+  try:
+    for src in inputs:
+      dst, fmt = plan_output(src, args, output_path, output_is_dir)
+      plans.append((src, dst, fmt))
+    target = resolve_target(args.model, args.host, args.local)
+    key = read_key(target)
+  except RuntimeError as err:
+    return die(str(err))
+
+  query_base: dict[str, str] = {}
+  if args.scale is not None:
+    query_base["scale"] = str(args.scale)
+  if args.five_k:
+    query_base["max_edge"] = "5120"
+  elif args.max_edge is not None:
+    query_base["max_edge"] = str(args.max_edge)
+  if args.width is not None:
+    query_base["width"] = str(args.width)
+  if args.height is not None:
+    query_base["height"] = str(args.height)
+  if args.quality is not None:
+    query_base["quality"] = str(args.quality)
+
+  opener = urllib.request.build_opener(_NoRedirect)
+  label = target.get("label", "upscale")
+  endpoint = target["endpoint"]
+
+  for src, dst, fmt in plans:
+    try:
+      data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
+      atomic_write(dst, data, preserve_mode_from=src if args.in_place else None)
+    except RuntimeError as err:
+      return die(str(err))
+    dims = f"{out_w}x{out_h}, " if out_w and out_h else ""
+    size = f"{len(data) / (1024 * 1024):.2f} MiB" if len(data) >= 1024 * 1024 else f"{len(data) / 1024:.0f} KiB"
+    print(f"{src} -> {dst} ({dims}{size} via {label} in {elapsed:.1f}s)")
+
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main())
