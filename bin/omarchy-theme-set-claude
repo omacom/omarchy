@@ -46,29 +46,35 @@ if (( CLAUDE_ACTIVATE == 0 )) && [[ ! -d $CLAUDE_CONFIG_DIR ]]; then
   exit 0
 fi
 
-write_setting_theme() {
-  local tmp
+publish_theme_json() (
+  local target tmp source=${2:-}
 
-  if [[ -f $CLAUDE_SETTINGS_PATH ]]; then
-    tmp=$(mktemp "$CLAUDE_SETTINGS_PATH.XXXXXX")
-    jq '.theme = "custom:omarchy"' "$CLAUDE_SETTINGS_PATH" >"$tmp"
-    mv "$tmp" "$CLAUDE_SETTINGS_PATH"
+  # Stage beside the referent so a failed write leaves the live file intact.
+  target=$(realpath -E -- "$1")
+  tmp=$(mktemp "${target%/*}/.omarchy-theme.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+
+  if [[ -n $source ]]; then
+    cp -- "$source" "$tmp"
   else
-    cat >"$CLAUDE_SETTINGS_PATH" <<EOF
-{
-  "theme": "custom:omarchy"
-}
-EOF
+    jq -e '.theme = "custom:omarchy"' "$target" >"$tmp"
   fi
-}
+  if [[ -f $target ]]; then
+    chown --reference="$target" -- "$tmp"
+    cp --attributes-only --preserve=mode,xattr -- "$target" "$tmp"
+  fi
+  mv -fT -- "$tmp" "$target"
+)
 
 # Claude Code watches ~/.claude/themes and hot-reloads the file on change,
 # so running sessions retint without a restart.
-mkdir -p "$(dirname "$CLAUDE_THEME_PATH")"
-tmp=$(mktemp "$CLAUDE_THEME_PATH.XXXXXX")
-cp "$CLAUDE_SOURCE_PATH" "$tmp"
-mv "$tmp" "$CLAUDE_THEME_PATH"
+mkdir -p "${CLAUDE_THEME_PATH%/*}"
+publish_theme_json "$CLAUDE_THEME_PATH" "$CLAUDE_SOURCE_PATH"
 
 if (( CLAUDE_ACTIVATE == 1 )); then
-  write_setting_theme
+  if [[ -f $CLAUDE_SETTINGS_PATH ]]; then
+    publish_theme_json "$CLAUDE_SETTINGS_PATH"
+  else
+    printf '{"theme":"custom:omarchy"}\n' >"$CLAUDE_SETTINGS_PATH"
+  fi
 fi

@@ -714,6 +714,82 @@ HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-the
 jq -e '.theme == "custom:omarchy" and .model == "keep-me"' "$CLAUDE_TEST_CONFIG/settings.json" >/dev/null
 pass "claude theme activation preserves configured settings"
 
+DOTFILES="$PI_TMPDIR/dotfiles with spaces"
+mkdir -p "$DOTFILES"
+primary_group=$(id -g)
+supplemental_group=$(id -G | tr ' ' '\n' | awk -v primary="$primary_group" '$0 != primary && !found++')
+if [[ -z $supplemental_group ]]; then
+  echo "# SKIP supplemental group preservation needs a second group"
+fi
+for agent in pi claude; do
+  if [[ $agent == "pi" ]]; then
+    settings="$PI_TMPDIR/.pi/agent/settings.json"
+    theme="$PI_TMPDIR/.pi/agent/themes/omarchy-system.json"
+    theme_name=omarchy-system
+  else
+    settings="$CLAUDE_TEST_CONFIG/settings.json"
+    theme="$CLAUDE_TEST_CONFIG/themes/omarchy.json"
+    theme_name=custom:omarchy
+  fi
+
+  settings_target="$DOTFILES/$agent-settings.json"
+  theme_target="$DOTFILES/$agent-theme.json"
+  printf '{"model":"keep-me","theme":"old"}\n' >"$settings_target"
+  printf '{}\n' >"$theme_target"
+  chmod 0640 "$settings_target" "$theme_target"
+  if [[ -n $supplemental_group ]]; then
+    chgrp "$supplemental_group" "$settings_target" "$theme_target"
+  fi
+  metadata=$(stat -c '%u:%g:%a' "$settings_target" "$theme_target")
+  settings_link=$(realpath --relative-to="${settings%/*}" "$settings_target")
+  theme_link=$(realpath --relative-to="${theme%/*}" "$theme_target")
+  ln -sf "$settings_link" "$settings"
+  ln -sf "$theme_link" "$theme"
+
+  check_access_metadata=0
+  if command -v getfacl setfacl getfattr setfattr >/dev/null &&
+    setfacl -m u:65534:r "$settings_target" "$theme_target" 2>/dev/null &&
+    setfattr -n user.omarchy-test -v keep "$settings_target" "$theme_target" 2>/dev/null; then
+    check_access_metadata=1
+  else
+    echo "# SKIP $agent ACL and xattr preservation needs filesystem and tool support"
+  fi
+
+  HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-$agent" --activate
+  [[ $(readlink "$settings") == "$settings_link" && $(readlink "$theme") == "$theme_link" ]] || fail "$agent keeps both dotfiles links"
+  jq -e --arg name "$theme_name" '.theme == $name and .model == "keep-me"' "$settings_target" >/dev/null
+  cmp -s "$CURRENT_THEME/$agent.json" "$theme_target" || fail "$agent updates the linked theme file"
+  [[ $(stat -c '%u:%g:%a' "$settings_target" "$theme_target") == "$metadata" ]] || fail "$agent keeps both file owners, groups and modes"
+  if (( check_access_metadata == 1 )); then
+    for target in "$settings_target" "$theme_target"; do
+      getfacl -cpn "$target" | grep -qx 'user:65534:r--' || fail "$agent preserves access ACLs"
+      [[ $(getfattr --only-values -n user.omarchy-test "$target" 2>/dev/null) == "keep" ]] || fail "$agent preserves extended attributes"
+    done
+  fi
+  pass "$agent theme and settings updates preserve symlinks and metadata"
+
+  printf '{invalid\n' >"$settings_target"
+  if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-$agent" --activate 2>/dev/null; then
+    fail "$agent activation rejects malformed settings"
+  fi
+  [[ -L $settings && $(<"$settings_target") == "{invalid" ]] || fail "$agent failed activation preserves the original settings"
+  if compgen -G "$DOTFILES/.omarchy-theme.*" >/dev/null; then
+    fail "$agent failed activation removes its temporary file"
+  fi
+  pass "$agent failed activation leaves the original settings intact"
+
+  mkdir "$DOTFILES/$agent-directory"
+  ln -sfn "$DOTFILES/$agent-directory" "$theme"
+  if HOME="$PI_TMPDIR" CLAUDE_CONFIG_DIR="$CLAUDE_TEST_CONFIG" "$ROOT/bin/omarchy-theme-set-$agent" 2>/dev/null; then
+    fail "$agent returns a failed theme rename"
+  fi
+  [[ -L $theme && -z $(find "$DOTFILES/$agent-directory" -mindepth 1 -print -quit) ]] || fail "$agent leaves the linked directory intact"
+  if compgen -G "$DOTFILES/.omarchy-theme.*" >/dev/null; then
+    fail "$agent failed rename removes its temporary file"
+  fi
+  pass "$agent failed theme rename leaves no staged file"
+done
+
 make_tmpdir THEME_TMPDIR
 # A dev-linked checkout has no stills: omarchy-themes-backgrounds installs them.
 PACKAGED_THEMES="$THEME_TMPDIR/packaged"
