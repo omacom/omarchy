@@ -646,7 +646,7 @@
       if (from.length !== 1) return { error: from.length ? "several" : "none", what: said, count: from.length, which: which(from) }
       let to = called(place, from[0])
       // The top or the end of the list it is in.
-      if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)\b/i.test(place)) {
+      if (!to.length && how === "to" && /^(the )?(very )?(top|start|beginning|first|bottom|end|last)( of (the |its )?list)?$/i.test(place.trim())) {
         const it = item(from[0]), line = parted(holder(it)).filter(e => e === it || kin(e, it)), top = /top|start|begin|first/i.test(place)
         const end = line.at(top ? 0 : -1)
         if (line.length > 1) [to, how, place] = [[end === it ? line.at(top ? 1 : -2) : end], top ? "before" : "after", null]
