@@ -26,7 +26,7 @@ const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/lock/Service.q
 // --- 1. Real unlock paths set lock state to false ---------------------------
 
 // finishUnlock() clears lockRequested and sessionLock.locked
-const finishUnlockMatch = serviceQml.match(/function finishUnlock\(\) \{[\s\S]*?\n\}/)
+const finishUnlockMatch = serviceQml.match(/function finishUnlock\(\) \{[\s\S]*?\n  \}/)
 assert(!!finishUnlockMatch, 'Service.qml defines finishUnlock()')
 const finishUnlockBody = finishUnlockMatch[0]
 assert(/lockRequested\s*=\s*false/.test(finishUnlockBody),
