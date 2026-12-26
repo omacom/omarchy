@@ -367,10 +367,10 @@ Item {
     Text {
       objectName: "fingerprintUnavailableNotice"
       textFormat: Text.PlainText
-      anchors.top: inputField.bottom
-      anchors.topMargin: 18
+      z: 1
+      y: root.skinned ? skinnedFingerprint.y - height - 18 : inputField.y + inputField.height + 18
       anchors.horizontalCenter: inputField.horizontalCenter
-      visible: root.fingerprintConfigured && root.fingerprintUnavailable && !root.skinned
+      visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
       font.family: Style.font.family
@@ -385,28 +385,9 @@ Item {
       active: root.skinFolder !== "" && root.loadBackground
       source: active ? Util.fileUrl(root.skinFolder + "/Login.qml") : ""
 
-      Binding { target: skin.item; when: root.skinned; property: "user"; value: Quickshell.env("USER") || "" }
       Binding { target: skin.item; when: root.skinned; property: "length"; value: root.passwordText.length }
       Binding { target: skin.item; when: root.skinned; property: "failed"; value: root.errorState }
       Binding { target: skin.item; when: root.skinned; property: "checking"; value: root.checking }
-      Binding {
-        target: skin.item
-        when: root.skinned
-        property: "message"
-        value: root.errorState ? root.failureMessage
-          : root.fingerprintConfigured && root.fingerprintUnavailable ? Commons.I18n.t("lock.fingerprintUnavailable") : ""
-      }
-      Binding {
-        target: skin.item
-        when: root.skinned
-        property: "labels"
-        value: ({
-          title: Commons.I18n.t("skinLogin.title"), prompt: Commons.I18n.t("lock.enterPassword"),
-          user: Commons.I18n.t("skinLogin.user"), password: Commons.I18n.t("skinLogin.password"),
-          ok: Commons.I18n.t("skinLogin.ok"), request: Commons.I18n.t("skinLogin.request"),
-          checking: Commons.I18n.t("lock.checking")
-        })
-      }
       Connections {
         target: skin.item
         function onSubmit() { passwordInput.accepted() }

@@ -1,34 +1,24 @@
 import QtQuick
 
-// A pinstriped sheet over deep blue, with a wet button.
+// A pinstriped sheet over deep blue, with a wet button. It shakes its head at a
+// wrong password.
 //
 // Drawn by the login screen (default/splash/ui/Splash.qml) and the lock screen
 // (shell/plugins/lock/LockView.qml), which take the keys and check the password
-// themselves. This is told only what to show. docs/skins.md has the contract.
+// themselves. This is told only what to show, and says it without words.
+// docs/skins.md has the contract.
 Item {
   id: root
 
-  property string user: ""
   // How many characters are typed, and the password itself only while shown.
   property int length: 0
   property string shown: ""
   property bool failed: false
   property bool checking: false
-  property string message: ""
-  property var labels: ({})
   signal submit()
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "•".repeat(length)
-  readonly property string note: checking ? (labels.checking || "Checking…") : message !== "" ? message
-    : failed ? "That password is not right. Please try again." : ""
-
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: "#222222"
-    font.family: "Adwaita Sans"
-    font.pixelSize: Math.round(14 * root.u)
-  }
 
   Rectangle {
     anchors.fill: parent
@@ -59,7 +49,7 @@ Item {
     x: (parent.width - width) / 2
     y: (parent.height - height) / 2
     width: Math.round(400 * root.u)
-    height: Math.round(330 * root.u)
+    height: Math.round(232 * root.u)
     radius: 9 * root.u
     color: "#f7f7f7"
     border { width: 1; color: "#9a9a9a" }
@@ -79,7 +69,7 @@ Item {
       Repeater { model: Math.floor((sheet.height - 2 * sheet.radius) / 4); Item { width: sheet.width - 2; height: 4; Rectangle { width: parent.width; height: 2; color: "#ececec" } } }
     }
 
-    Label {
+    Text {
       anchors.horizontalCenter: parent.horizontalCenter
       y: 30 * root.u
       text: "\ue900"
@@ -87,14 +77,12 @@ Item {
       font.pixelSize: Math.round(64 * root.u)
       color: "#3b78d8"
     }
-    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 112 * root.u; text: root.failed ? "Think again." : root.labels.title || "Welcome to Omarchy"; font.pixelSize: Math.round(19 * root.u) }
-    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 156 * root.u; text: root.user; font.bold: true }
 
     Rectangle {
       anchors.horizontalCenter: parent.horizontalCenter
-      y: 188 * root.u; width: 250 * root.u; height: 28 * root.u
+      y: 124 * root.u; width: 250 * root.u; height: 30 * root.u
       radius: 3
-      color: "#7db0f2"
+      color: root.failed ? "#e88a80" : "#7db0f2"
       Rectangle {
         anchors { fill: parent; margins: 3 }
         color: "white"
@@ -102,19 +90,24 @@ Item {
         Item {
           anchors { fill: parent; margins: 4 * root.u }
           clip: true
-          Label { visible: root.length === 0 && !root.checking; anchors.verticalCenter: parent.verticalCenter; x: 6 * root.u; text: root.labels.password || "Password"; color: "#8a8a8a" }
-          Label { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 3); text: root.typed }
+          Text { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 3); textFormat: Text.PlainText; text: root.typed; font.family: "Adwaita Sans"; font.pixelSize: Math.round(14 * root.u); color: "#222222" }
           Rectangle { x: dots.x + dots.width + 1; width: 1; height: parent.height; color: "black"; visible: !root.checking }
         }
       }
     }
 
-    Label { anchors.horizontalCenter: parent.horizontalCenter; y: 226 * root.u; width: parent.width - 40 * root.u; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; text: root.note; font.pixelSize: Math.round(12 * root.u); color: root.failed ? "#b01c12" : "#555555" }
-
     Rectangle {
       anchors.horizontalCenter: parent.horizontalCenter
-      y: 262 * root.u; width: 104 * root.u; height: 28 * root.u
+      y: 178 * root.u; width: 76 * root.u; height: 28 * root.u
       radius: height / 2
+      // It throbs while the password is checked.
+      SequentialAnimation on opacity {
+        running: root.checking
+        loops: Animation.Infinite
+        alwaysRunToEnd: true
+        NumberAnimation { to: 0.45; duration: 450; easing.type: Easing.InOutSine }
+        NumberAnimation { to: 1; duration: 450; easing.type: Easing.InOutSine }
+      }
       border { width: 1; color: "#1c4f9c" }
       gradient: Gradient {
         GradientStop { position: 0; color: press.pressed ? "#5a8fd8" : "#8fc0f8" }
@@ -126,7 +119,7 @@ Item {
         radius: height / 2
         gradient: Gradient { GradientStop { position: 0; color: "#e6ffffff" } GradientStop { position: 1; color: "#30ffffff" } }
       }
-      Label { anchors.centerIn: parent; text: root.labels.ok || "Log In"; color: "black" }
+      Text { anchors.centerIn: parent; anchors.verticalCenterOffset: -root.u; text: "→"; font.family: "Adwaita Sans"; font.pixelSize: Math.round(20 * root.u); color: "#10305c" }
       MouseArea { id: press; anchors.fill: parent; onClicked: root.submit() }
     }
   }

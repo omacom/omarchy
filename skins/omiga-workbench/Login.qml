@@ -1,59 +1,61 @@
 import QtQuick
 
-// A white-framed requester on blue, and a blinking alert for a wrong password.
+// It asks for the password as it once asked for a disk, and a blinking alert
+// takes the top of the screen for a wrong one.
 //
 // Drawn by the login screen (default/splash/ui/Splash.qml) and the lock screen
 // (shell/plugins/lock/LockView.qml), which take the keys and check the password
-// themselves. This is told only what to show. docs/skins.md has the contract.
+// themselves. This is told only what to show, and says it without words.
+// docs/skins.md has the contract.
 Item {
   id: root
 
-  property string user: ""
   // How many characters are typed, and the password itself only while shown.
   property int length: 0
   property string shown: ""
   property bool failed: false
   property bool checking: false
-  property string message: ""
-  property var labels: ({})
   signal submit()
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "*".repeat(length)
-  readonly property string note: checking ? (labels.checking || "Checking…") : message !== "" ? message
-    : failed ? "That password is not right. Please try again." : ""
 
-  FontLoader { id: face; source: "fonts/MicroKnight.ttf" }
+  FontLoader { source: "fonts/MicroKnight.ttf" }
 
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: "white"
-    font.family: "MicroKnight"
-    font.pixelSize: Math.round(16 * root.u)
+  // A picture of square pixels, one character each; a space is left clear.
+  component Pixels: Column {
+    id: picture
+    property var rows: []
+    property var colors: ({})
+    property real size: Math.max(1, Math.round(2 * root.u))
+    Repeater {
+      model: picture.rows
+      Row {
+        id: line
+        required property string modelData
+        Repeater {
+          model: line.modelData.length
+          Rectangle { required property int index; width: picture.size; height: width; color: picture.colors[line.modelData[index]] || "transparent" }
+        }
+      }
+    }
   }
 
   Rectangle { anchors.fill: parent; color: "#0055aa" }
 
-  // The bar along the top of the screen.
-  Rectangle {
-    width: parent.width
-    height: Math.round(22 * root.u)
-    color: "white"
-    Label { anchors.verticalCenter: parent.verticalCenter; x: 10 * root.u; text: "Omiga Workbench.  Please insert password in drive df0:"; color: "#0055aa" }
-  }
-
   // Shown for a wrong password, in the place and the colors of a bad crash.
   Rectangle {
     visible: root.failed
-    y: Math.round(22 * root.u)
     width: parent.width
-    height: Math.round(92 * root.u)
+    height: Math.round(120 * root.u)
     color: "black"
     Rectangle {
+      id: alarm
+      property color light: "#ff2200"
       anchors { fill: parent; margins: Math.round(8 * root.u) }
       color: "transparent"
-      border { width: Math.round(6 * root.u); color: "#ff2200" }
-      SequentialAnimation on border.color {
+      border { width: Math.round(6 * root.u); color: light }
+      SequentialAnimation on light {
         running: root.failed
         loops: Animation.Infinite
         PropertyAction { value: "#ff2200" }
@@ -62,58 +64,58 @@ Item {
         PauseAnimation { duration: 700 }
       }
     }
-    Label {
+    Pixels {
       anchors.centerIn: parent
-      horizontalAlignment: Text.AlignHCenter
-      lineHeight: 1.3
-      color: "#ff2200"
-      text: "Password Failure.    Press the right keys to continue.\nGuru Meditation #0BADC0DE.00000000"
+      size: Math.round(4 * root.u)
+      colors: ({ "#": "#ff2200" })
+      rows: ["  #########  ", " ########### ", "#############", "##   ###   ##", "##   ###   ##", "##   ###   ##", "###### ######", " ##### ##### ", "  #########  ", "  # # # # #  ", "  # # # # #  "]
+    }
+  }
+
+  // The disk goes in while the password is checked.
+  Item {
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: drive.top
+    width: disk.width
+    height: disk.height
+    clip: true
+    Pixels {
+      id: disk
+      size: Math.round(6 * root.u)
+      y: root.checking ? height * 0.75 : 0
+      Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+      colors: ({ "#": "#000022", "o": "white", "b": "#88bbee", "g": "#c4c4c4", "r": "#ff8800" })
+      rows: ["##################", "#bb############bb#", "#bb#oooooooooo#bb#", "#bb#orrrrrrrro#bb#", "#bb#oooooooooo#bb#", "#bb#orrrrrrrro#bb#", "#bb#oooooooooo#bb#", "#bb############bb#", "#bbbbbbbbbbbbbbbb#", "#bbbbbbbbbbbbbbbb#", "#bbb##########bbb#", "#bbb#ggggg##g#bbb#", "#bbb#ggggg##g#bbb#", "#bbb#ggggg##g#bbb#", "#bbb#ggggg##g#bbb#", " #################"]
     }
   }
 
   Rectangle {
-    anchors.centerIn: parent
-    width: Math.round(460 * root.u)
-    height: Math.round(200 * root.u)
-    color: "#0055aa"
-    border { width: Math.round(2 * root.u); color: "white" }
+    id: drive
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: Math.round(parent.height / 2 + 20 * root.u)
+    width: Math.round(360 * root.u)
+    height: Math.round(76 * root.u)
+    color: "white"
+
+    // The slot, and the light that says it is reading.
+    Rectangle { x: 60 * root.u; width: parent.width - 2 * x; height: 8 * root.u; color: "#000022" }
+    Rectangle { x: parent.width - 40 * root.u; y: 8 * root.u; width: 18 * root.u; height: 8 * root.u; color: root.checking ? "#ff8800" : "#000022" }
 
     Rectangle {
-      width: parent.width
-      height: Math.round(22 * root.u)
-      color: "white"
-      Rectangle { y: 5 * root.u; width: parent.width; height: 3 * root.u; color: "#0055aa" }
-      Rectangle { y: 14 * root.u; width: parent.width; height: 3 * root.u; color: "#0055aa" }
-      Rectangle {
-        x: 8 * root.u; height: parent.height; width: heading.width + 14 * root.u; color: "white"
-        Label { id: heading; anchors.centerIn: parent; color: "#0055aa"; text: root.labels.request || "System Request" }
-      }
-    }
-
-    Label { x: 24 * root.u; y: 46 * root.u; text: root.user }
-    Label { x: 24 * root.u; y: 72 * root.u; width: parent.width - 2 * x; elide: Text.ElideRight; text: root.note !== "" ? root.note : root.labels.prompt || "Please type your password" }
-
-    Rectangle {
-      x: 24 * root.u; y: 102 * root.u; width: parent.width - 2 * x; height: 28 * root.u
+      x: 14 * root.u; y: 26 * root.u; width: 266 * root.u; height: 34 * root.u
       color: "#000022"
-      border { width: Math.round(2 * root.u); color: "white" }
       Item {
-        anchors { fill: parent; margins: 5 * root.u }
+        anchors { fill: parent; margins: 8 * root.u }
         clip: true
-        Label { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 9 * root.u); text: root.typed }
+        Text { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 9 * root.u); textFormat: Text.PlainText; text: root.typed; color: "white"; font.family: "MicroKnight"; font.pixelSize: Math.round(16 * root.u) }
         Rectangle { x: dots.x + dots.width; width: 8 * root.u; height: parent.height; color: "#ff8800"; visible: !root.checking }
       }
     }
 
     Rectangle {
-      x: 24 * root.u; y: 150 * root.u; width: 110 * root.u; height: 30 * root.u
-      color: press.pressed ? "#ff8800" : "white"
-      Rectangle {
-        anchors { fill: parent; margins: Math.round(2 * root.u) }
-        color: press.pressed ? "#000022" : "#0055aa"
-        border { width: Math.round(2 * root.u); color: press.pressed ? "#000022" : "#0055aa" }
-        Label { anchors.centerIn: parent; text: root.labels.ok || "Continue" }
-      }
+      x: 290 * root.u; y: 26 * root.u; width: 56 * root.u; height: 34 * root.u
+      color: press.pressed ? "#ff8800" : "#0055aa"
+      Pixels { anchors.centerIn: parent; colors: ({ "#": "white" }); rows: ["      #", "      #", "  #   #", " ##   #", "#######", " ##    ", "  #    "] }
       MouseArea { id: press; anchors.fill: parent; onClicked: root.submit() }
     }
   }

@@ -176,7 +176,6 @@ PanelWindow {
     active: (window.shell.skin ?? "") !== ""
     source: active ? "file:///usr/share/omarchy/skins/" + window.shell.skin + "/Login.qml" : ""
 
-    Binding { target: skin.item; when: window.skinned; property: "user"; value: window.shell.user ?? "" }
     Binding { target: skin.item; when: window.skinned; property: "length"; value: [...window.password.text].length }
     Binding { target: skin.item; when: window.skinned; property: "shown"; value: window.password.revealed ? window.password.text : "" }
     Binding { target: skin.item; when: window.skinned; property: "failed"; value: window.password.failed }

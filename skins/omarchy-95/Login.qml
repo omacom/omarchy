@@ -1,37 +1,23 @@
 import QtQuick
 
-// A gray dialog on teal, asking for a password.
+// A gray dialog on teal, with an hourglass while the password is checked.
 //
 // Drawn by the login screen (default/splash/ui/Splash.qml) and the lock screen
 // (shell/plugins/lock/LockView.qml), which take the keys and check the password
-// themselves. This is told only what to show. docs/skins.md has the contract.
+// themselves. This is told only what to show, and says it without words.
+// docs/skins.md has the contract.
 Item {
   id: root
 
-  property string user: ""
   // How many characters are typed, and the password itself only while shown.
   property int length: 0
   property string shown: ""
   property bool failed: false
   property bool checking: false
-  property string message: ""
-  property var labels: ({})
-  property bool cancelled: false
   signal submit()
 
   readonly property real u: Math.max(1, Math.min(width / 1280, height / 900))
   readonly property string typed: shown !== "" ? shown : "*".repeat(length)
-  readonly property string note: checking ? (labels.checking || "Checking…") : message !== "" ? message
-    : failed ? "That password is not right. Please try again." : ""
-
-  onLengthChanged: cancelled = false
-
-  component Label: Text {
-    textFormat: Text.PlainText
-    color: "black"
-    font.family: "Liberation Sans"
-    font.pixelSize: Math.round(13 * root.u)
-  }
 
   // A raised or sunken slab.
   component Slab: Rectangle {
@@ -49,76 +35,88 @@ Item {
     Rectangle { x: parent.width - slab.line; width: slab.line; height: parent.height; color: slab.sunken ? "#ffffff" : "#000000" }
   }
 
+  // A picture of square pixels, one character each; a space is left clear.
+  component Pixels: Column {
+    id: picture
+    property var rows: []
+    property var colors: ({})
+    property real size: Math.max(1, Math.round(2 * root.u))
+    Repeater {
+      model: picture.rows
+      Row {
+        id: line
+        required property string modelData
+        Repeater {
+          model: line.modelData.length
+          Rectangle { required property int index; width: picture.size; height: width; color: picture.colors[line.modelData[index]] || "transparent" }
+        }
+      }
+    }
+  }
+
   Rectangle { anchors.fill: parent; color: "#008080" }
 
   Slab {
     anchors.centerIn: parent
-    width: Math.round(440 * root.u)
-    height: Math.round(196 * root.u)
+    width: Math.round(380 * root.u)
+    height: Math.round(112 * root.u)
 
     Rectangle {
-      id: title
       x: Math.round(3 * root.u); y: x
       width: parent.width - 2 * x
       height: Math.round(20 * root.u)
       color: "#000080"
-      Label { anchors.verticalCenter: parent.verticalCenter; x: 5 * root.u; text: root.labels.title || "Welcome to Omarchy"; color: "white"; font.bold: true }
     }
 
-    Label {
-      x: 24 * root.u
-      y: 46 * root.u
-      text: "\ue900"
-      font.family: "omarchy"
-      font.pixelSize: Math.round(34 * root.u)
-      color: "#000080"
+    Item {
+      x: 20 * root.u; y: 40 * root.u; width: 52 * root.u; height: 52 * root.u
+
+      Text {
+        anchors.centerIn: parent
+        visible: !root.failed && !root.checking
+        text: "\ue900"
+        font.family: "omarchy"
+        font.pixelSize: Math.round(38 * root.u)
+        color: "#000080"
+      }
+      Pixels {
+        anchors.centerIn: parent
+        visible: root.checking
+        size: Math.max(1, Math.round(2.5 * root.u))
+        colors: ({ "#": "black", "o": "white", ":": "#808080" })
+        rows: ["#############", " #ooooooooo# ", " #ooooooooo# ", " #o:o:o:o:o# ", "  #o:o:o:o#  ", "   #o:o:o#   ", "    #o:o#    ", "     #:#     ", "    #o:o#    ", "   #oo:oo#   ", "  #ooo:ooo#  ", " #ooo:o:ooo# ", " #oo:o:o:oo# ", " #o:o:o:o:o# ", "#############"]
+      }
+      Pixels {
+        anchors.centerIn: parent
+        visible: root.failed && !root.checking
+        size: Math.max(1, Math.round(2.5 * root.u))
+        colors: ({ "#": "#ff0000", "o": "white", ".": "#800000" })
+        rows: ["     #####     ", "   #########.  ", "  ###########. ", " #############.", " ###oo###oo###.", "####ooo#ooo####", "#####ooooo#####", "######ooo######", "#####ooooo#####", "####ooo#ooo####", " ###oo###oo###.", " #############.", "  ###########. ", "   #########.  ", "     #####.    "]
+      }
     }
 
-    Label { x: 78 * root.u; y: 40 * root.u; width: 240 * root.u; wrapMode: Text.WordWrap; text: root.note || root.labels.prompt || "Type your password to log on to Omarchy."; color: root.failed ? "#800000" : "black" }
-
-    Label { x: 78 * root.u; y: 88 * root.u; text: root.labels.user || "User name:" }
     Slab {
       sunken: true
-      x: 160 * root.u; y: 83 * root.u; width: 164 * root.u; height: 24 * root.u
-      color: "#c0c0c0"
-      Label { anchors.verticalCenter: parent.verticalCenter; x: 6 * root.u; width: parent.width - 2 * x; elide: Text.ElideRight; text: root.user }
-    }
-
-    Label { x: 78 * root.u; y: 120 * root.u; text: root.labels.password || "Password:" }
-    Slab {
-      sunken: true
-      x: 160 * root.u; y: 115 * root.u; width: 164 * root.u; height: 24 * root.u
+      x: 92 * root.u; y: 53 * root.u; width: 190 * root.u; height: 26 * root.u
       Item {
-        anchors { fill: parent; margins: 4 * root.u }
+        anchors { fill: parent; margins: 5 * root.u }
         clip: true
-        Label { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 3); text: root.typed }
-        Rectangle { id: caret; x: dots.x + dots.width + 1; width: Math.max(1, Math.round(root.u)); height: parent.height; color: "black"; visible: !root.checking
+        Text { id: dots; anchors.verticalCenter: parent.verticalCenter; x: Math.min(0, parent.width - width - 3); textFormat: Text.PlainText; text: root.typed; font.family: "Liberation Sans"; font.pixelSize: Math.round(14 * root.u) }
+        Rectangle {
+          x: dots.x + dots.width + 1; width: Math.max(1, Math.round(root.u)); height: parent.height; color: "black"; visible: !root.checking
           SequentialAnimation on opacity { loops: Animation.Infinite; PropertyAction { value: 1 } PauseAnimation { duration: 530 } PropertyAction { value: 0 } PauseAnimation { duration: 530 } }
         }
       }
     }
 
     Rectangle {
-      x: 344 * root.u; y: 40 * root.u; width: 76 * root.u; height: 25 * root.u
+      x: 296 * root.u; y: 53 * root.u; width: 62 * root.u; height: 26 * root.u
       color: "black"
       Slab {
         anchors { fill: parent; margins: Math.max(1, Math.round(root.u)) }
-        Label { anchors.centerIn: parent; text: root.labels.ok || "OK"; opacity: root.checking ? 0.4 : 1 }
+        Pixels { anchors.centerIn: parent; size: Math.max(1, Math.round(1.5 * root.u)); opacity: root.checking ? 0.4 : 1; colors: ({ "#": "black" }); rows: ["      #", "      #", "  #   #", " ##   #", "#######", " ##    ", "  #    "] }
         MouseArea { anchors.fill: parent; onClicked: root.submit() }
       }
-    }
-
-    // This once let anyone in.
-    Slab {
-      x: 344 * root.u; y: 72 * root.u; width: 76 * root.u; height: 25 * root.u
-      Label { anchors.centerIn: parent; text: "Cancel" }
-      MouseArea { anchors.fill: parent; onClicked: root.cancelled = true }
-    }
-
-    Label {
-      x: 78 * root.u; y: 153 * root.u; width: 340 * root.u; wrapMode: Text.WordWrap
-      text: root.cancelled ? "Nice try. That only worked in 1995."
-        : root.failed ? "This password has performed an illegal operation and will be shut down." : ""
     }
   }
 }
