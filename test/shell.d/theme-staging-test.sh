@@ -544,6 +544,10 @@ pass "a theme brings its branding, cursors and layout"
 # Glassy goes over what a theme sets for terminals, and leaves it as it was.
 printf '[colors]\nbackground = "#101010"\nforeground = "#eeeeee"\naccent = "#7aa2f7"\n'"$hues"'[terminal]\nopacity = 0.8\nblur = false\n' >"$themes/own/theme.toml"
 glassy="$home/.local/state/omarchy/toggles/hypr/window-glassy.lua"
+mkdir -p "$home/.config/omarchy/themed"
+printf '[window]\nopacity=0.95\npadding = { x = 4 }\n' >"$home/.config/omarchy/themed/alacritty.toml.tpl"
+set_theme own && python3 -c 'import sys, tomllib; assert tomllib.load(open(sys.argv[1], "rb"))["window"] == {"opacity": 0.8, "blur": False, "padding": {"x": 4}}' "$(staged alacritty.toml)" || fail "a theme's terminal settings go into the user's own template" "$(cat "$(staged alacritty.toml)")"
+rm -r "$home/.config/omarchy/themed"
 set_theme own || fail "a theme that turns terminal blur off applies" "$(cat "$test_tmp/stderr")"
 for file in foot.ini kitty.conf ghostty.conf alacritty.toml; do cp "$(staged "$file")" "$test_tmp/$file"; done
 glass() {

@@ -28,7 +28,7 @@ import unicodedata
 MODES = ("light", "dark")
 HUES = ("background", "foreground", "accent", "red", "green", "yellow", "blue", "magenta", "cyan")
 CHOSEN_MODE = os.path.expanduser("~/.local/state/omarchy/theme-mode")
-OMARCHY_PATH = os.environ.get("OMARCHY_PATH") or os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+OMARCHY_PATH = os.environ["OMARCHY_PATH"]
 
 KEY = r"[A-Za-z][A-Za-z0-9_-]{0,63}"
 HEX = r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?"

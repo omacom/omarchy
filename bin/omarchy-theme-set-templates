@@ -335,9 +335,10 @@ apply_theme_toml() {
     name=${settings##*/}
     if [[ $name == *.toml ]]; then
       merged=$(awk '
+        { key = $0; gsub(/^[[:space:]]+|[[:space:]]*=.*/, "", key) }
         $1 ~ /^\[/ { section = $1 }
-        NR == FNR { if ($1 != section) { set[section, $1]; lines[section] = lines[section] $0 "\n" } next }
-        !((section, $1) in set) { print }
+        NR == FNR { if ($1 != section) { set[section, key]; lines[section] = lines[section] $0 "\n" } next }
+        !((section, key) in set) { print }
         $1 == section { printf "%s", lines[section]; delete lines[section] }
         END { for (section in lines) printf "\n%s\n%s", section, lines[section] }
       ' "$settings" "$NEXT_THEME_DIR/$name")

@@ -3,29 +3,36 @@
 # omarchy:summary=Set the default workspace layout the current theme asks for
 # omarchy:hidden=true
 
-# The user's default comes back with the next theme that asks for none. One picked
-# while the theme's was on is theirs, and stays.
+# Setting a default drops the layouts of empty workspaces, so all the user's are
+# kept aside, and come back with the next theme that asks for none.
+LAYOUTS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 STATE="$HOME/.local/state/omarchy/theme-layout"
-DEFAULT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts/default.lua"
+
+default_in() {
+  sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$1/default.lua" 2>/dev/null
+}
 
 wanted=$(cat "$HOME/.local/state/omarchy/current/theme/unpacked/layout" 2>/dev/null)
 wanted=${wanted/tiling/dwindle}
-applied="" before=""
-[[ -f $STATE ]] && read -r applied before <"$STATE"
+applied=$(cat "$STATE/applied" 2>/dev/null)
 [[ $wanted == "$applied" ]] && exit 0
 
-saved=$(sed -n 's/.*default = "\([a-z]*\)".*/\1/p' "$DEFAULT_FILE" 2>/dev/null)
-[[ -n $applied && $saved == "$applied" ]] || before=${saved:-none}
+# A default picked while a theme's was on is the user's own too.
+if [[ -z $applied || $(default_in "$LAYOUTS") != "$applied" ]]; then
+  rm -rf "$STATE"
+  mkdir -p "$STATE" "$LAYOUTS"
+  cp -r "$LAYOUTS" "$STATE/own" || exit 1
+fi
+
+own=$(default_in "$STATE/own")
+omarchy-hyprland-workspace-layout-default "${wanted:-${own:-dwindle}}" --quiet || exit 1
 
 if [[ -n $wanted ]]; then
-  omarchy-hyprland-workspace-layout-default "$wanted" --quiet || exit 1
-  mkdir -p "${STATE%/*}"
-  echo "$wanted $before" >"$STATE"
-elif [[ $before == "none" ]]; then
-  omarchy-hyprland-workspace-layout-default dwindle --quiet || exit 1
-  rm -f "$DEFAULT_FILE" "$STATE"
-  omarchy-restart-hyprctl
+  echo "$wanted" >"$STATE/applied"
 else
-  [[ $before == "$saved" ]] || omarchy-hyprland-workspace-layout-default "$before" --quiet || exit 1
-  rm -f "$STATE"
+  # Workspaces with windows on them keep the layout they have now.
+  cp -r --update=none "$STATE/own/." "$LAYOUTS/" || exit 1
+  [[ -n $own ]] || rm -f "$LAYOUTS/default.lua"
+  rm -rf "$STATE"
+  omarchy-restart-hyprctl
 fi

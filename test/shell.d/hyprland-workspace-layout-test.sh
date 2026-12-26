@@ -527,6 +527,8 @@ mkdir -p "$theme_state/current/theme/unpacked" "$theme_state/workspace-layouts" 
 cat >"$tmpdir/theme-bin/omarchy-hyprland-workspace-layout-default" <<'EOF'
 #!/bin/bash
 echo "$*" >>"$HOME/calls"
+# As the real one does for empty workspaces, which here is all but the first.
+rm -f "$HOME/.local/state/omarchy/workspace-layouts"/[2-9].lua
 printf 'o.workspace_mode({ default = "%s" })\n' "$1" >"$HOME/.local/state/omarchy/workspace-layouts/default.lua"
 EOF
 printf '#!/bin/bash\n' >"$tmpdir/theme-bin/omarchy-restart-hyprctl"
@@ -544,6 +546,11 @@ theme_layout "" && [[ ! -e $theme_home/calls ]] || fail "a theme without a layou
 theme_layout floating && default_is floating && [[ $(<"$theme_home/calls") == "floating --quiet" ]] || fail "a theme sets its layout"
 theme_layout floating && [[ $(wc -l <"$theme_home/calls") == 1 ]] || fail "refreshing a theme leaves the layout alone"
 theme_layout "" && [[ ! -e $default_file ]] || fail "no default comes back as none"
+layouts=${default_file%/*}
+echo busy >"$layouts/1.lua"; echo empty >"$layouts/3.lua"
+theme_layout floating && [[ ! -e $layouts/3.lua ]] && echo now >"$layouts/1.lua" && theme_layout tiling && theme_layout "" || fail "themes with layouts follow each other"
+[[ $(<"$layouts/3.lua") == "empty" && $(<"$layouts/1.lua") == "now" && ! -e $theme_state/theme-layout ]] || fail "layouts saved for empty workspaces come back"
+rm "$layouts"/[13].lua
 pick scrolling && theme_layout tiling && default_is dwindle && theme_layout floating && default_is floating && theme_layout "" && default_is scrolling || fail "the user's default comes back after several themes"
 theme_layout floating && pick dwindle && theme_layout floating && default_is dwindle && theme_layout "" && default_is dwindle || fail "a default picked under a theme stays"
 

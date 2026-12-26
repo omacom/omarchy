@@ -137,7 +137,7 @@ Sections at the top hold for both modes, and `[light.*]` and `[dark.*]` go over 
 
 The layout, cursors and branding are things a user picks too. A theme's show while it is on, and theirs are back with the next theme.
 
-- **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. A default the user picks while the theme is on stays theirs.
+- **Layout:** `omarchy-theme-set-layout` sets the default, so a workspace with windows on it keeps the layout it has. Layouts saved for single workspaces are put aside and come back too. A default the user picks while the theme is on stays theirs.
 - **Cursors:** `name` is a set from `omarchy cursors list`. A theme can also bring its own in a `cursors/` folder, laid out as [a set](#drawing-a-set) is, and then needs no name. It is held to the same checks, so a theme from a git repo can ship one. A set that is missing or broken leaves the user's in use, and an account that never picked one is left alone.
 - **Branding:** `omarchy-branding-file` tells About and the screensaver what to show. Branding the user has set always comes first, and the theme's only replaces Omarchy's own. Pictures are turned into text with `omarchy media ascii`, and control characters are left out, since the text is printed in a terminal.
 
