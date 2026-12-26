@@ -18,10 +18,10 @@ fi
 PACKAGED_PATH=/usr/bin/omarchy-theme-set-splash-colors
 
 # The login screen's copy, which the greeter user reads, and the boot splash's
-# on the ESP, which systemd-stub hands the initramfs as a credential. Both
-# paths are fixed here: the caller chooses colors, never a path.
+# on the ESP, which the initramfs reads itself (etc/initcpio/hooks/omarchy-splash).
+# Both paths are fixed here: the caller chooses colors, never a path.
 SYSTEM_DIR=/var/lib/omarchy/login
-CREDENTIAL=loader/credentials/omarchy-splash.cred
+ESP_COLORS=EFI/omarchy/splash-colors
 
 usage() {
   echo "Usage: omarchy-theme-set-splash-colors <background> <foreground> <accent> <error>" >&2
@@ -97,16 +97,16 @@ publish_shutdown_icon() {
   staged=""
 }
 
-# Resolves the partition where the UKIs and so systemd-stub live. On
-# systemd-boot it is $BOOT as omarchy-boot-partitions names it for
-# omarchy-boot-switch and omarchy-boot-sync, and nothing where that can't be
-# told; on Limine it follows ESP_PATH in /etc/default/limine (defaulting to
-# /boot). A machine whose boot chain has no such ESP (a platform that boots its
-# own way) has no splash credential to write.
+# Resolves the ESP the boot loader starts from, which the initramfs finds by
+# the partition the loader names. On systemd-boot it is the ESP
+# omarchy-boot-partitions names (Windows' beside an XBOOTLDR partition), and
+# nothing where that can't be told; on Limine it follows ESP_PATH in
+# /etc/default/limine (defaulting to /boot). A machine whose boot chain has no
+# such ESP (a platform that boots its own way) has no splash colors to write.
 resolve_esp() {
   local backend=$1 limine_conf=${2:-/etc/default/limine} esp=/boot configured
   if [[ $backend == "systemd-boot" ]]; then
-    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f2) || esp=""
+    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f1) || esp=""
   elif [[ -f $limine_conf ]]; then
     configured=$(sed -n \
       -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
@@ -118,7 +118,7 @@ resolve_esp() {
   echo "$esp"
 }
 
-write_esp_credentials() {
+write_esp_colors() {
   local limine_conf=$1
   shift
   local -a backends=("$@")
@@ -128,17 +128,17 @@ write_esp_credentials() {
   for backend in "${backends[@]}"; do
     esp=$(resolve_esp "$backend" "$limine_conf")
     if [[ -z $esp ]]; then
-      echo "omarchy-theme-set-splash-colors: which partition holds the boot images can't be told (omarchy-boot-partitions)" >&2
+      echo "omarchy-theme-set-splash-colors: which ESP the boot loader starts from can't be told (omarchy-boot-partitions)" >&2
       status=1
       continue
     fi
     [[ -z ${seen_esps[$esp]:-} ]] || continue
     seen_esps[$esp]=1
     if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
-      if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
+      if mkdir -p "$esp/${ESP_COLORS%/*}" && publish "$esp/$ESP_COLORS"; then
         :
       else
-        echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2
+        echo "omarchy-theme-set-splash-colors: cannot write $esp/$ESP_COLORS" >&2
         status=1
       fi
     elif [[ $backend == "systemd-boot" || -f $limine_conf ]]; then
@@ -152,7 +152,7 @@ write_esp_credentials() {
 failed=0
 
 mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
-write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
+write_esp_colors /etc/default/limine "${backends[@]}" || failed=1
 
 install -d -m 0755 -o root -g root "$SYSTEM_DIR"
 if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then
