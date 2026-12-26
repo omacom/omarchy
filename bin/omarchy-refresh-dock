@@ -5,11 +5,10 @@
 set -euo pipefail
 
 config_file="$HOME/.config/omarchy/shell.json"
-backup_file="$config_file.bak.$(date +%s)"
-
-# A second refresh within the same second leaves the first one's backup alone.
-if [[ -f $config_file && ! -e $backup_file ]]; then
-  cp -f "$config_file" "$backup_file"
+backup_file=""
+if [[ -f $config_file ]]; then
+  backup_file=$(mktemp "$config_file.bak.XXXXXXXX")
+  cp "$config_file" "$backup_file" || { rm -f "$backup_file"; exit 1; }
 fi
 
 omarchy-dock defaults
