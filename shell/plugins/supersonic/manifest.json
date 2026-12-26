@@ -6,9 +6,11 @@
   "author": "Omarchy",
   "description": "Supersonic app-local now-playing and playback controls",
   "kinds": [
+    "service",
     "bar-widget"
   ],
   "entryPoints": {
+    "service": "Service.qml",
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {

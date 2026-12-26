@@ -24,6 +24,12 @@ with tempfile.TemporaryDirectory(prefix='s-qml-') as td:
     (fixture/'bin').mkdir()
     (fixture/'bin/hyprctl').write_text('#!/bin/sh\nprintf \'int: 0\\n\'\n')
     (fixture/'bin/hyprctl').chmod(0o755)
+    # Count even the status helpers that return before reaching the socket.
+    (fixture/'bin/python3').write_text('''#!/bin/sh
+if [ ! -S "$XDG_RUNTIME_DIR/supersonic.sock" ]; then echo probe >> "$HOME/absent"; fi
+exec /usr/bin/python3 "$@"
+''')
+    (fixture/'bin/python3').chmod(0o755)
     timing_snapshot = {'type':'a{sv}', 'data':[{
         'Metadata': {'type':'a{sv}', 'data':{
             'mpris:trackid': {'type':'o','data':'/Supersonic/Track/' + base64.b32encode(b'fixture').decode().replace('=', '0')},
@@ -53,11 +59,12 @@ with tempfile.TemporaryDirectory(prefix='s-qml-') as td:
             except BrokenPipeError: pass
     class Server(socketserver.ThreadingUnixStreamServer):
         daemon_threads = True
-    server = Server(str(runtime/'supersonic.sock'), Handler)
+    server = Server(str(runtime/'parked'), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     (fixture/'shell.qml').write_text('''import QtQuick
 import Quickshell
+import Quickshell.Io
 import "plugin" as Music
 ShellRoot {
   id: root
@@ -72,6 +79,9 @@ ShellRoot {
   }
   QtObject {
     id: fixtureBar
+    property var shell: fixtureBar
+    property var backend: service
+    function firstPartyServiceFor(id) { return id === "omarchy.supersonic" ? backend : null }
     property bool vertical: false
     property int barSize: 32
     property string position: "top"
@@ -85,10 +95,23 @@ ShellRoot {
     visible: true
     implicitWidth: 1600
     implicitHeight: 80
-    Music.BarWidget { id: widget; bar: fixtureBar; music.autoPoll: false }
+    Music.BarWidget { id: widget; bar: fixtureBar }
+    Music.BarWidget { id: peer; bar: fixtureBar }
   }
-  Music.Service { id: service; autoPoll: false }
+  Music.Service { id: service; active: false }
+  Music.Service { id: shared }
+  Process {
+    id: publish
+    property string dir: Quickshell.env("XDG_RUNTIME_DIR")
+    command: ["mv", dir + "/parked", dir + "/supersonic.sock"]
+  }
+  Timer { interval: 3400; running: true; onTriggered: publish.running = true }
   Component.onCompleted: {
+    if (widget.music !== service || peer.music !== service || service.consumers !== 2) {
+      console.error("Two bar instances did not attach to the same service")
+      Qt.callLater(function() { Qt.quit() })
+      return
+    }
     if (widget.visible || widget.implicitWidth !== 0 || widget.implicitHeight !== 0)
       throw new Error("closed/loading app still occupies the bar")
     widget.music.acceptStatus({state:"ready",track:{id:"presence",title:"Present",type:1}})
@@ -120,8 +143,6 @@ ShellRoot {
     service.acceptTiming({state:"ready",id:"timing",elapsed:61.8,duration:217,playing:false}, "timing", service.timingGeneration)
     if (service.metadataLabel !== 'Artist unknown | "Timing" | Album unknown [?/?] | Year unknown')
       throw new Error("song title not quoted")
-    widget.music.acceptStatus({state:"ready", track:{id:"timing", title:"Timing", type:1}})
-    widget.music.acceptTiming({state:"ready",id:"timing",elapsed:61.8,duration:217,playing:false}, "timing", widget.music.timingGeneration)
     if (!root.containsPlainLabel(widget, 'Artist unknown | "Timing" | Album unknown [?/?] | Year unknown | [1:01/3:37]'))
       throw new Error("actual bar label missing quoted title/bracketed timing")
     console.log("SUPERSONIC_FORMAT_PASS")
@@ -138,7 +159,6 @@ ShellRoot {
     if (service.elapsed !== null) throw new Error("stale timing accepted")
     var metadata = {state:"ready", track:{id:"one", title:"日本 <b>literal</b>", artist:"Artist", album:"Album", type:1, year:null}}
     service.acceptStatus(metadata)
-    widget.music.acceptStatus(metadata)
     if (service.track.title !== "日本 <b>literal</b>" || service.year !== null) throw new Error("metadata")
     if (service.metadataLabel !== 'Artist | "日本 <b>literal</b>" | Album [?/?] | Year unknown'
         || service.timingLabel !== "[--:--/--:--]")
@@ -146,11 +166,8 @@ ShellRoot {
     if (!root.containsPlainLabel(widget, 'Artist | "日本 <b>literal</b>" | Album [?/?] | Year unknown | [--:--/--:--]'))
       throw new Error("bar did not preserve literal Unicode title/unknown timing")
     service.acceptStatus({state:"ready", track:{id:"counted", albumId:"album-one", artist:"Artist", title:"Song", album:"Album", trackNumber:3, type:1}})
-    widget.music.acceptStatus({state:"ready", track:{id:"counted", albumId:"album-one", artist:"Artist", title:"Song", album:"Album", trackNumber:3, type:1}})
     service.acceptAlbum({state:"ready", id:"album-one", albumTracks:12})
-    widget.music.acceptAlbum({state:"ready", id:"album-one", albumTracks:12})
     service.year = 2001
-    widget.music.year = 2001
     if (service.metadataLabel !== 'Artist | "Song" | Album [3/12] | 2001') throw new Error("album count placement")
     if (!root.containsPlainLabel(widget, 'Artist | "Song" | Album [3/12] | 2001 | [--:--/--:--]')) throw new Error("visible album position")
     service.acceptStatus({state:"ready", track:{id:"next-song", albumId:"album-one", title:"Next", trackNumber:4, type:1}})
@@ -165,39 +182,31 @@ ShellRoot {
     console.log("SUPERSONIC_ALBUM_POSITION_PASS")
     service.acceptStatus({state:"absent"})
     if (service.track !== null || service.canControl) throw new Error("absent metadata retained")
-    service.autoPoll = true
-    service.refresh()
-    widget.music.acceptStatus({state:"absent"})
-    widget.music.autoPoll = true
+    fixtureBar.backend = shared
+    if (service.consumers !== 0 || shared.consumers !== 2) throw new Error("service replacement leaked consumers")
     console.log("SUPERSONIC_QML_DATA_PASS")
   }
   Timer {
-    interval: 50; repeat: true; running: root.step < 10
+    interval: 50; repeat: true; running: root.step < 11
     onTriggered: {
-      if (root.step === 0 && service.state === "ready" && service.year === 2001 && service.albumTracks === 12 && service.track.trackNumber === 3 && service.timingLabel === "[1:01/3:37]") {
-        service.action("playpause"); root.step = 1
-      } else if (root.step === 1 && service.actionState === "requested") {
-        service.action("next"); root.step = 2
-      } else if (root.step === 2 && service.actionState === "requested") {
-        service.action("previous"); root.step = 3
-      } else if (root.step === 3 && service.actionState === "requested") {
+      if (root.step === 0 && shared.state === "ready" && shared.year === 2001 && shared.albumTracks === 12 && shared.track.trackNumber === 3 && shared.timingLabel === "[1:01/3:37]") {
+        if (!widget.music.action("playpause") || peer.music.action("next")) throw new Error("concurrent transport accepted")
+        root.step = 1
+      } else if (root.step === 1 && shared.actionState === "requested") {
+        peer.music.action("next"); root.step = 2
+      } else if (root.step === 2 && shared.actionState === "requested") {
+        widget.music.action("previous"); root.step = 3
+      } else if (root.step === 3 && shared.actionState === "requested") {
         console.log("SUPERSONIC_QML_FLOW_PASS")
         root.step = 10
-      }
-    }
-  }
-  Timer {
-    interval: 50; repeat: true; running: true
-    onTriggered: {
-      if (root.step === 10 && widget.visible && widget.music.track && widget.music.track.id === "fixture"
-          && widget.music.timingLabel === "[1:01/3:37]") {
+      } else if (root.step === 10 && widget.visible && peer.visible && widget.music.track && widget.music.track.id === "fixture"
+          && widget.music.timingLabel === "[1:03/3:37]" && peer.music.timingLabel === widget.music.timingLabel) {
         console.log("SUPERSONIC_QML_REAPPEAR_PASS")
         root.step = 11
-        running = false
+        Qt.quit()
       }
     }
   }
-  Timer { interval: 1500; running: root.step === 11; onTriggered: Qt.quit() }
 }
 ''')
     env = os.environ.copy()
@@ -208,29 +217,32 @@ ShellRoot {
     env['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path=' + str(fixture/'no-session-bus')
     try:
         try:
-            run = subprocess.run(['/usr/bin/qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=8)
+            run = subprocess.run(['/usr/bin/qs', '-p', str(fixture), '--no-color'], env=env, text=True, capture_output=True, timeout=12)
             output = run.stdout + run.stderr
             assert run.returncode == 0, (run.returncode, output)
         except subprocess.TimeoutExpired as exc:
             output = (exc.stdout or b'').decode() + (exc.stderr or b'').decode()
             raise AssertionError('Supersonic QML fixture did not complete before deadline: ' + output) from exc
         print(output)
+        assert 'Two bar instances did not attach' not in output, 'bar instances did not share a service'
         assert 'SUPERSONIC_FORMAT_PASS' in output
         assert 'SUPERSONIC_QML_DATA_PASS' in output
         assert 'SUPERSONIC_QML_FLOW_PASS' in output
-        assert 'SUPERSONIC_QML_REAPPEAR_PASS' in output, 'hidden widget did not poll and reappear'
+        assert 'SUPERSONIC_QML_REAPPEAR_PASS' in output, 'socket arrival did not restore both widgets and advance time'
+        assert not (fixture/'absent').exists() or len((fixture/'absent').read_text().splitlines()) <= 1, 'polling while absent'
         assert 'Failed to load' not in output and 'Error:' not in output
         assert 'Binding loop detected' not in output, 'widget geometry contains a binding loop'
         allowed = {'/current_track', '/transport/search-track', '/transport/search-album', '/transport/playpause', '/transport/next', '/transport/previous'}
         assert all(path in allowed for path, params in calls), calls
         assert all(params == {'s':['Fixture song']} for path, params in calls if path == '/transport/search-track'), 'Only exact-track year metadata lookup may search'
         assert all(params == {'s':['Album']} for path, params in calls if path == '/transport/search-album'), 'Only current exact-album metadata may search'
-        assert sum(path == '/transport/search-album' for path, params in calls) == 2, 'one album lookup per service, not per polling tick'
+        for lookup in ('album', 'track'):
+            assert sum(path == '/transport/search-' + lookup for path, params in calls) == 1, calls
         assert 'SUPERSONIC_ALBUM_POSITION_PASS' in output
         for op in ('playpause','next','previous'):
-            assert ('/transport/'+op, {}) in calls
-        assert len(timing_calls.read_text().splitlines()) >= 3, 'one-second timing refresh did not recur'
-        print('Native primitives loaded; real QML → stdin JSON → UNIX IPC status/year/transport flows passed; library APIs absent.')
+            assert calls.count(('/transport/'+op, {})) == 1, calls
+        assert 1 <= len(timing_calls.read_text().splitlines()) <= 4, 'at most one timing snapshot per status/action'
+        print('Two widgets shared one service; socket arrival, local timing, metadata and serialized transport passed.')
     finally:
         server.shutdown(); server.server_close(); thread.join()
 print('Headless fixture only; rendered/live acceptance not observed.')

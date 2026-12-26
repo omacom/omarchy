@@ -45,15 +45,9 @@ ShellRoot {
   id: root
   property int step: 0
   property bool failed: false
-  Music.Service { id: service; autoPoll: false; helperPath: ''' + json.dumps(str(helper)) + ''' }
+  Music.Service { id: service; helperPath: ''' + json.dumps(str(helper)) + ''' }
   function status(id, title) {
     service.acceptStatus({state:"ready",track:{id:id,title:title,type:1}})
-  }
-  function requestTiming() {
-    // Enable only the explicit request, never the recurring status/timing timers.
-    service.autoPoll = true
-    service.refreshTiming()
-    service.autoPoll = false
   }
   function fail(message) {
     failed = true
@@ -73,7 +67,7 @@ ShellRoot {
       if (!emptyTiming()) { fail("stale A-B-A reply restored timing/state"); return }
       console.log("SUPERSONIC_TIMING_ABA_PASS")
       step = 1
-      requestTiming()
+      service.refreshTiming()
       status("A", "same ID, refreshed metadata")
     } else if (step === 1) {
       if (service.elapsed !== 22 || service.duration !== 100 || service.playing !== true) {
@@ -81,14 +75,14 @@ ShellRoot {
       }
       console.log("SUPERSONIC_TIMING_SAME_ID_PASS")
       step = 2
-      requestTiming()
+      service.refreshTiming()
       service.acceptStatus({state:"absent"})
       status("A", "reappeared A")
     } else if (step === 2) {
       if (!emptyTiming()) { fail("reply from before absence restored timing/state"); return }
       console.log("SUPERSONIC_TIMING_REAPPEAR_PASS")
       step = 3
-      requestTiming()
+      service.refreshTiming()
       status("A", "current A metadata")
     } else if (step === 3) {
       if (service.elapsed !== 44 || service.duration !== 100 || service.playing !== true) {
@@ -104,7 +98,7 @@ ShellRoot {
       Qt.callLater(function() { root.completed(value) })
     })
     status("A", "original A")
-    requestTiming()
+    service.refreshTiming()
     status("B", "intervening B")
     status("A", "returned A")
   }

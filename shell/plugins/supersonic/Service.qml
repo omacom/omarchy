@@ -1,9 +1,16 @@
 import QtQuick
-
+import Quickshell
+import Quickshell.Io
+import Quickshell.Services.Mpris
 
 Item {
   id: root
-  property bool autoPoll: true
+  property int consumers: 0
+  property bool active: consumers > 0
+  readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") || ""
+  readonly property var player: active ? Mpris.players.values.find(p => p.dbusName === "org.mpris.MediaPlayer2.Supersonic") ?? null : null
+  property bool refreshPending: false
+  property bool timingPending: false
   property string helperPath: Qt.resolvedUrl("ipc.py").toString().replace(/^file:\/\//, "")
   property string state: "loading"
   property var track: null
@@ -47,7 +54,7 @@ Item {
     albumTracks = value.state === "ready" && formatCount(value.albumTracks) !== "?" ? value.albumTracks : null
   }
   function lookupAlbum() {
-    if (!autoPoll || !track || track.type !== 0 || !albumMetadataId || albumRequest.busy || albumAttemptId === albumMetadataId) return
+    if (!active || !track || track.type !== 0 || !albumMetadataId || albumRequest.busy || albumAttemptId === albumMetadataId) return
     albumAttemptId = albumMetadataId
     if (!track.album || track.album.trim().length < 2 || track.album.length > 256) return
     albumRequest.start({op: "album", id: albumMetadataId, query: track.album})
@@ -56,7 +63,9 @@ Item {
     elapsed = null; duration = null; playing = null; displayedTimingId = ""
   }
   function refreshTiming() {
-    if (!autoPoll || !track || timingRequest.busy) return
+    if (!track) return
+    timingPending = timingRequest.busy
+    if (timingPending) return
     timingTrackId = track.id
     timingRequestGeneration = timingGeneration
     timingRequest.start({op: "timing", id: timingTrackId})
@@ -71,6 +80,7 @@ Item {
     if (elapsed !== null && duration !== null) elapsed = Math.min(elapsed, duration)
     playing = typeof value.playing === "boolean" ? value.playing : null
     displayedTimingId = track.id
+    clock.restartMs()
   }
   onTrackChanged: {
     var nextId = track ? track.id : ""
@@ -80,15 +90,34 @@ Item {
     }
     if (!track || track.id !== displayedTimingId) clearTiming()
   }
-  Timer { interval: 1000; repeat: true; running: root.autoPoll && root.track !== null; onTriggered: root.refreshTiming() }
+  // Advance only a verified position. A display tick does not start a helper.
+  ElapsedTimer { id: clock }
+  Timer {
+    interval: 1000
+    repeat: true
+    running: root.active && root.playing === true && root.elapsed !== null && (root.duration === null || root.elapsed < root.duration)
+    onTriggered: {
+      var next = root.elapsed + clock.restartMs() / 1000 * (root.player?.rate || 1)
+      root.elapsed = root.duration === null ? next : Math.min(next, root.duration)
+    }
+  }
 
   function stateMessage(value) {
     var messages = {loading: "Connecting to Supersonic…", absent: "Supersonic unavailable — open the app", idle: "Supersonic — nothing queued", timeout: "Supersonic IPC timed out", "unsafe-socket": "Supersonic socket refused", "too-large": "Supersonic response too large", "invalid-query": "Supersonic metadata query invalid", "invalid-response": "Supersonic response unsupported", "ipc-error": "Supersonic request failed — check the app", "helper-error": "Supersonic helper failed"}
     return messages[value] || "Supersonic request failed"
   }
 
+  // Collapse a burst of signals, but never drop a change while IPC is busy.
+  function scheduleRefresh() {
+    if (!active) return
+    refreshPending = true
+    settle.restart()
+  }
+
   function refresh() {
-    if (!statusRequest.busy && !actionRequest.busy) statusRequest.start({op: "status"})
+    if (!active || !refreshPending || settle.running || statusRequest.busy || actionRequest.busy) return
+    refreshPending = false
+    statusRequest.start({op: "status"})
   }
 
   function acceptStatus(value) {
@@ -107,11 +136,11 @@ Item {
     }
     lookupAlbum()
     lookupYear()
-    if (track && displayedTimingId !== track.id) refreshTiming()
+    if (active && track) refreshTiming()
   }
 
   function lookupYear() {
-    if (!autoPoll || !track || track.type !== 0 || yearRequest.busy || yearAttemptId === track.id) return
+    if (!active || !track || track.type !== 0 || yearRequest.busy || yearAttemptId === track.id) return
     yearAttemptId = track.id
     if (!track.title || track.title.trim().length < 2 || track.title.length > 256) return
     yearRequest.start({op: "year", id: track.id, query: track.title})
@@ -125,12 +154,18 @@ Item {
   IPCRequest {
     id: statusRequest
     helperPath: root.helperPath
-    onCompleted: function(value) { root.acceptStatus(value) }
+    onCompleted: function(value) {
+      if (root.refreshPending) root.refresh()
+      else if (root.active && !root.actionBusy) root.acceptStatus(value)
+    }
   }
   IPCRequest {
     id: timingRequest
     helperPath: root.helperPath
-    onCompleted: function(value) { root.acceptTiming(value, root.timingTrackId, root.timingRequestGeneration) }
+    onCompleted: function(value) {
+      if (root.timingPending && root.active && root.track) root.refreshTiming()
+      else root.acceptTiming(value, root.timingTrackId, root.timingRequestGeneration)
+    }
   }
   IPCRequest {
     id: yearRequest
@@ -154,9 +189,60 @@ Item {
     helperPath: root.helperPath
     onCompleted: function(value) {
       root.actionState = value.state
-      root.refresh()
+      root.scheduleRefresh()
     }
   }
-  Timer { interval: 3000; repeat: true; running: root.autoPoll; onTriggered: root.refresh() }
-  Component.onCompleted: if (autoPoll) refresh()
+
+  Timer { id: settle; interval: 100; onTriggered: root.refresh() }
+
+  function playerChangedTrack() {
+    timingGeneration++
+    clearTiming()
+    scheduleRefresh()
+  }
+  onPlayerChanged: playerChangedTrack()
+  Connections {
+    target: root.player
+    function onTrackChanged() { root.playerChangedTrack() }
+    function onMetadataChanged() { root.scheduleRefresh() }
+    function onPlaybackStateChanged() { root.scheduleRefresh() }
+    function onPositionChanged() { root.scheduleRefresh() }
+    function onRateChanged() { root.scheduleRefresh() }
+  }
+
+  // The socket also works without MPRIS. Watch just its name: unrelated
+  // changes in the runtime directory must not wake the status helper.
+  Process {
+    id: watcher
+    command: ["setpriv", "--pdeathsig", "TERM", "inotifywait", "-m", "-q", "-e", "create,delete,move",
+              "--include", "/supersonic[.]sock$", "--format", "%e", root.runtime]
+    running: root.active && root.runtime.startsWith("/") && !retryWatch.running
+    onStarted: root.scheduleRefresh()
+    stdout: SplitParser {
+      onRead: function(event) {
+        root.acceptStatus({state: "absent"})
+        root.scheduleRefresh()
+      }
+    }
+    onExited: if (root.active) retryWatch.start()
+  }
+  Timer { id: retryWatch; interval: 30000 }
+
+  // Only an open IPC-only player lacks track-change signals. Also retry
+  // transient IPC failures, never a missing socket or a refused path.
+  Timer {
+    interval: 10000
+    repeat: true
+    running: root.active && (root.state === "ready" || root.state === "idle" ? !root.player
+      : !["loading", "absent", "unsafe-socket"].includes(root.state))
+    onTriggered: root.scheduleRefresh()
+  }
+  onActiveChanged: if (!active) {
+    settle.stop()
+    retryWatch.stop()
+    refreshPending = false
+    timingPending = false
+    acceptStatus({state: "absent"})
+  }
+  Component.onDestruction: watcher.running = false
 }

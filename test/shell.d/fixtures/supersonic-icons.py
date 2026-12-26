@@ -29,6 +29,8 @@ ShellRoot {
   }
   QtObject {
     id: fixtureBar
+    property var shell: fixtureBar
+    function firstPartyServiceFor(id) { return id === "omarchy.supersonic" ? service : null }
     property bool vertical: false
     property int barSize: 32
     property string position: "top"
@@ -38,11 +40,12 @@ ShellRoot {
     function showTooltip(owner, text) {}
     function hideTooltip(owner) {}
   }
+  Music.Service { id: service; active: false }
   FloatingWindow {
     visible: true
     implicitWidth: 1600
     implicitHeight: 80
-    Music.BarWidget { id: widget; bar: fixtureBar; music.autoPoll: false }
+    Music.BarWidget { id: widget; bar: fixtureBar }
   }
   Component.onCompleted: {
     try {
