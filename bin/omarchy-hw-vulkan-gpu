@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Check whether vulkaninfo reports a GPU device.
+# omarchy:hidden=true
+
+# A probe can list a usable GPU before failing, so check the complete output.
+summary=$(vulkaninfo --summary 2>/dev/null || true)
+grep -qE 'deviceType += PHYSICAL_DEVICE_TYPE_(INTEGRATED|DISCRETE|VIRTUAL)_GPU' <<<"$summary"
