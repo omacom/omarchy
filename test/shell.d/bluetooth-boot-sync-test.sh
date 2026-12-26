@@ -329,11 +329,122 @@ else
   fail "install hook gating or BLE crypto module mismatch" "no_tpm=$count_no_tpm no_bt=$count_no_bt ready=$count_ready"
 fi
 
-# 12. Runtime hook loads BLE AF_ALG/CMAC and HID modules before starting bluetoothd.
-modprobe_line=$(grep -n 'modprobe .*bluetooth.*uhid.*hidp.*cmac.*algif_hash.*algif_skcipher' "$RUNTIME_HOOK" | head -n1 | cut -d: -f1)
-bluetoothd_line=$(grep -n '/usr/lib/bluetooth/bluetoothd' "$RUNTIME_HOOK" | head -n1 | cut -d: -f1)
-if [[ -n $modprobe_line && -n $bluetoothd_line ]] && (( modprobe_line < bluetoothd_line )); then
-  pass "runtime hook loads Bluetooth HID and AF_ALG/CMAC modules before starting bluetoothd"
+# 12. Runtime hook unseals HID bonds and loads Bluetooth HID + BLE AF_ALG/CMAC modules before starting bluetoothd.
+RT_ROOT="$test_tmp/rtroot"
+RT_BIN="$test_tmp/rtbin"
+RT_HOOK="$test_tmp/runtime-hook.sh"
+RT_EVENTS="$test_tmp/rt-events.log"
+RT_PARTUUID="448c8d8f-0aa5-49c1-b599-739df3a39c51"
+RT_STATE="$RT_ROOT/var/lib/omarchy-bluetooth-early"
+RT_ESP_DEV="$RT_ROOT/dev/disk/by-partuuid/$RT_PARTUUID"
+RT_ESP_SRC="$test_tmp/rt-esp-src"
+mkdir -p \
+  "$RT_BIN" \
+  "$RT_ROOT/usr/lib/omarchy-bluetooth-early" \
+  "$RT_ROOT/usr/lib/bluetooth" \
+  "$RT_ROOT/dev/disk/by-partuuid" \
+  "$RT_ROOT/etc" \
+  "$RT_ROOT/run/omarchy-bluetooth-early" \
+  "$RT_STATE" \
+  "$RT_ESP_SRC/omarchy" \
+  "$test_tmp/rt-bond-src/$ADAPTER/$KBD"
+
+printf '%s\n' "$RT_PARTUUID" >"$RT_ROOT/usr/lib/omarchy-bluetooth-early/esp-partuuid"
+: >"$RT_ESP_DEV"
+ln -s /dev/null "$RT_ROOT/dev/tpmrm0"
+printf '[General]\nName=Early-KBD\n' >"$test_tmp/rt-bond-src/$ADAPTER/$KBD/info"
+tar -cf "$RT_ESP_SRC/omarchy/bt-hid.cred" -C "$test_tmp/rt-bond-src" "$ADAPTER"
+printf '{"sha256":[]}\n' >"$RT_ESP_SRC/omarchy/bt-hid.sig.json"
+: >"$RT_EVENTS"
+
+cat >"$RT_BIN/modprobe" <<'STUB'
+#!/bin/bash
+printf 'modprobe %s\n' "$*" >>"$RT_EVENTS"
+STUB
+cat >"$RT_BIN/mount" <<'STUB'
+#!/bin/bash
+printf 'mount %s\n' "$*" >>"$RT_EVENTS"
+mnt="${@: -1}"
+mkdir -p "$mnt/omarchy"
+cp "$RT_ESP_SRC/omarchy/bt-hid.cred" "$mnt/omarchy/bt-hid.cred"
+cp "$RT_ESP_SRC/omarchy/bt-hid.sig.json" "$mnt/omarchy/bt-hid.sig.json"
+STUB
+cat >"$RT_BIN/umount" <<'STUB'
+#!/bin/bash
+mnt="${@: -1}"
+rm -rf "$mnt/omarchy"
+STUB
+cat >"$RT_BIN/systemd-creds" <<'STUB'
+#!/bin/bash
+printf 'systemd-creds %s\n' "$*" >>"$RT_EVENTS"
+cp "${@: -2:1}" "${@: -1}"
+STUB
+cat >"$RT_BIN/dbus-daemon" <<'STUB'
+#!/bin/bash
+printf 'dbus-daemon %s\n' "$*" >>"$RT_EVENTS"
+exec python3 - "$RT_STATE/bus" <<'PY'
+import signal, socket, sys, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.listen(1)
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+time.sleep(10)
+PY
+STUB
+cat >"$RT_ROOT/usr/lib/bluetooth/bluetoothd" <<'STUB'
+#!/bin/bash
+printf 'bluetoothd %s %s\n' "${DBUS_SYSTEM_BUS_ADDRESS:-}" "$*" >>"$RT_EVENTS"
+STUB
+chmod +x "$RT_BIN"/{modprobe,mount,umount,systemd-creds,dbus-daemon} "$RT_ROOT/usr/lib/bluetooth/bluetoothd"
+
+sed -e "s|/usr/lib/omarchy-bluetooth-early|$RT_ROOT/usr/lib/omarchy-bluetooth-early|g" \
+  -e "s|/var/lib/omarchy-bluetooth-early|$RT_STATE|g" \
+  -e "s|/run/omarchy-bluetooth-early|$RT_ROOT/run/omarchy-bluetooth-early|g" \
+  -e "s|/dev/disk/by-partuuid/|$RT_ROOT/dev/disk/by-partuuid/|g" \
+  -e "s|/dev/tpmrm0|$RT_ROOT/dev/tpmrm0|g" \
+  -e "s|/var/lib/bluetooth|$RT_ROOT/var/lib/bluetooth|g" \
+  -e "s|/etc/machine-id|$RT_ROOT/etc/machine-id|g" \
+  -e "s|/usr/lib/bluetooth/bluetoothd|$RT_ROOT/usr/lib/bluetooth/bluetoothd|g" \
+  -e 's|\[ ! -b "\$esp_dev" \]|[ ! -e "$esp_dev" ]|g' \
+  "$RUNTIME_HOOK" >"$RT_HOOK"
+
+rt_rc=0
+PATH="$RT_BIN:$PATH" RT_EVENTS="$RT_EVENTS" RT_ESP_SRC="$RT_ESP_SRC" RT_STATE="$RT_STATE" \
+  sh -c '
+    . "$1"
+    omarchy_bluetooth_early_start >/dev/null
+    rc=$?
+    if [ -r "$2/bluetoothd.pid" ]; then
+      wait "$(cat "$2/bluetoothd.pid")" 2>/dev/null || true
+    fi
+    if [ -r "$2/dbus.pid" ]; then
+      kill "$(cat "$2/dbus.pid")" 2>/dev/null || true
+      wait "$(cat "$2/dbus.pid")" 2>/dev/null || true
+    fi
+    exit "$rc"
+  ' sh "$RT_HOOK" "$RT_STATE" || rt_rc=$?
+
+bt_line=$(grep -n '^bluetoothd ' "$RT_EVENTS" | head -n1 | cut -d: -f1 || true)
+pre_bt_modprobes=""
+if [[ -n $bt_line ]] && (( bt_line > 1 )); then
+  pre_bt_modprobes=$(sed -n "1,$((bt_line - 1))p" "$RT_EVENTS" | grep '^modprobe ' || true)
+fi
+
+missing_mods=()
+for mod in bluetooth uhid hidp cmac algif_hash algif_skcipher ecb; do
+  if ! grep -Eq "(^|[[:space:]])${mod}([[:space:]]|$)" <<<"$pre_bt_modprobes"; then
+    missing_mods+=("$mod")
+  fi
+done
+
+if (( rt_rc == 0 )) && [[ -n $bt_line ]] &&
+  (( ${#missing_mods[@]} == 0 )) &&
+  grep -qF "mount -t vfat -o ro $RT_ESP_DEV $RT_STATE/esp" "$RT_EVENTS" &&
+  grep -qF "bluetoothd unix:path=$RT_STATE/bus " "$RT_EVENTS" &&
+  grep -qF -- "--tpm2-signature=$RT_STATE/bond.sig.json" "$RT_EVENTS" &&
+  [[ -s $RT_ROOT/var/lib/bluetooth/$ADAPTER/$KBD/info ]] &&
+  [[ ! -e $RT_STATE/bond.cred && ! -e $RT_STATE/bond.tar && ! -e $RT_STATE/bond.sig.json ]]; then
+  pass "runtime hook unseals HID bonds and loads Bluetooth HID + BLE AF_ALG/CMAC modules before starting bluetoothd"
 else
-  fail "runtime hook missing early modprobe for BLE AF_ALG/CMAC modules" "modprobe=$modprobe_line bluetoothd=$bluetoothd_line"
+  fail "runtime hook startup or module loading mismatch" "rc=$rt_rc missing_mods=(${missing_mods[*]:-}) events=$(tr '\n' ';' <"$RT_EVENTS")"
 fi
