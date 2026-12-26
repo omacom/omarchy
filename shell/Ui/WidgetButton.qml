@@ -130,7 +130,12 @@ Item {
       ? 0
       : (labelMetrics.descent - labelMetrics.ascent + labelMetrics.tightBoundingRect("0").height) / 2
     text: root.text
-    color: root.active && root.useActiveColor ? root.activeColor : root.foreground
+    // Only the label's own turn to and from its active color is faded here.
+    // The bar fades its foreground itself, and a second fade on top of that
+    // one chases it, leaving the clock and workspace numbers trailing behind
+    // the icons, which take the bar's color as it comes.
+    property real activeBlend: root.active && root.useActiveColor ? 1 : 0
+    color: Util.mix(root.foreground, root.activeColor, activeBlend)
     font.family: root.fontFamily
     font.pixelSize: root.fontSize
     renderType: Text.NativeRendering
@@ -139,9 +144,9 @@ Item {
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
 
-    Behavior on color {
+    Behavior on activeBlend {
       enabled: !root.bar || root.bar.foregroundAnimationEnabled
-      ColorAnimation { duration: Style.duration(160) }
+      NumberAnimation { duration: Style.duration(160) }
     }
   }
 

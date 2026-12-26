@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Pam
 import qs.Commons
+import "services/AuthServiceStore.js" as AuthServiceStore
 
 ShellRoot {
   id: root
@@ -12,6 +13,7 @@ ShellRoot {
   property int checks: 0
 
   Item { id: host }
+  QtObject { id: agent; property bool authenticationBlocked: true }
 
   function check(condition, message) {
     checks += 1
@@ -48,10 +50,27 @@ ShellRoot {
     var service = component.createObject(host, { omarchyPath: rootPath })
     if (!service) throw new Error(component.errorString())
     try {
+      AuthServiceStore.put("custom.polkit", agent)
+      AuthServiceStore.put("custom.lock", service)
+      check(agent.authenticationBlocked, "startup lock discovery blocks Polkit")
+      service.strandedLockResolved = true
+      check(!agent.authenticationBlocked, "an unlocked resolved session permits Polkit")
+      service.strandedLock = true
+      check(agent.authenticationBlocked, "a stranded secure lock blocks Polkit during recovery")
+      service.strandedLock = false
+      service.strandedLockResolved = false
+      service.lockRequested = true
+      // finishUnlock wakes the displays, as do the resume cases below.
+      var wake = wakeProcess(service)
+      wake.command = ["true"]
+      service.finishUnlock()
+      wake.running = false
+      check(service.strandedLockResolved && !agent.authenticationBlocked, "authenticated unlock recovers exhausted startup discovery")
       var retry = timer(service, 250, false)
       var reach = timer(service, 20000, false)
       var recheck = timer(service, 1000, false)
       service.lockRequested = true
+      check(agent.authenticationBlocked, "the lock request blocks Polkit before a secure surface exists")
 
       service.applyFingerprintProbe("Could not activate remote peer")
       check(!service.fingerprintConfigured, "unknown cannot invent an enrollment")
@@ -222,9 +241,6 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
-      // Likewise the wake, stood in for by a command that touches nothing.
-      var wake = wakeProcess(service)
-      wake.command = ["true"]
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()
@@ -234,6 +250,55 @@ ShellRoot {
       check(!service.fingerprintPaused, "a resume with no input still brings the reader back")
       check(retry.running && retry.interval === 250, "a wake after a sleep while blank recovers at once")
       check(service.fingerprintUnreachedStreak === 0, "a sleep while blank opens the resume grace")
+
+      // Lid open while locked and blanked with no suspend (e.g. external power):
+      // lights the panel, resumes fingerprint auth, and re-arms the blank timer.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.fingerprintRetryDueMs = Date.now() - 1000
+      service.runWake()
+      var lidBlankRunning = blankTimer.running
+      var lidBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running, "lid wake lights a panel blanked without sleeping")
+      check(!service.fingerprintPaused && retry.running && retry.interval === 250, "lid wake resumes fingerprint authentication")
+      check(lidBlankRunning && lidBlankInterval === 5000, "lid wake re-arms the lock blank timer")
+
+      // Lid open arriving right after resume before fingerprintResumeTimer ticks
+      // still applies the resume grace and longer resume blank window.
+      retry.stop()
+      wake.running = false
+      service.fingerprintUnreachedStreak = 4
+      service.fingerprintResumedAtMs = 0
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      var resumeBlankRunning = blankTimer.running
+      var resumeBlankInterval = blankTimer.interval
+      // A follow-up normal wake during the resume run-up must not shorten it to 5s.
+      service.armBlankTimer()
+      var preservedBlankInterval = blankTimer.interval
+      blankTimer.stop()
+      check(wake.running && !resumeTimer.running, "lid wake after sleep lights the panel and ends the sleep watch")
+      check(!service.fingerprintPaused && service.fingerprintUnreachedStreak === 0, "lid wake after sleep opens the resume grace")
+      check(resumeBlankRunning && resumeBlankInterval === 15000, "lid wake after sleep uses the longer resume blank window")
+      check(preservedBlankInterval === 15000, "armBlankTimer preserves a longer remaining resume window")
+
+      // If fingerprint already resumed before the resume timer's next tick, a
+      // wake spanning sleep must not leave fingerprintSleptWhilePaused stranded.
+      retry.stop()
+      wake.running = false
+      service.pauseFingerprint()
+      service.noteSleepRequested()
+      service.resumeFingerprint()
+      resumeTimer.lastTickMs = Date.now() - 60000
+      service.runWake()
+      blankTimer.stop()
+      check(!service.fingerprintSleptWhilePaused, "wake while not paused does not leave fingerprintSleptWhilePaused set")
+      resumeTimer.stop()
+
       retry.stop()
       service.pauseFingerprint()
       service.noteSleepRequested()
@@ -252,7 +317,8 @@ ShellRoot {
     } finally {
       service.lockRequested = false
       service.resetAuthenticationState()
-      service.destroy()
+      AuthServiceStore.destroy("custom.lock")
+      check(agent.authenticationBlocked, "losing the lock service blocks Polkit")
     }
   }
 

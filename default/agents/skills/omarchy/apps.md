@@ -21,7 +21,7 @@ Each `omarchy default` command prints the current choice when run without an arg
 
 `xdg-mime default` writes `~/.config/mimeapps.list`, which overrides Omarchy's defaults in `/usr/share/applications/mimeapps.list`. Leave `~/.config/hyprland-mimeapps.list` alone: it routes web links through `omarchy-browser.desktop`, which opens them in whichever browser is the default.
 
-Omarchy also ships Omacalc, Omacut (video trimming), Hype (presentations), Monologue (webcam recording), Signed (PDF signing), Obsidian, LibreOffice, Pinta, LocalSend, Fantasi (image and media models), Flowtunes (endless music from the local music model), btop (Activity), and the HEY, ChatGPT and Grok web apps. `omarchy menu keybindings --print` shows which of them have hotkeys.
+Omarchy also ships Omacalc, Omacut (video trimming), Hype (presentations), Monologue (webcam recording), Signed (PDF signing), Obsidian, LibreOffice, LocalSend, Fantasi (image and media models), Flowtunes (endless music from the local music model), btop (Activity), and the HEY, ChatGPT and Grok web apps. `omarchy menu keybindings --print` shows which of them have hotkeys.
 
 ## Web Apps and TUIs
 
@@ -52,7 +52,7 @@ omarchy install browser firefox
 omarchy install editor vscode          # Also helix, zed, emacs
 omarchy install dev-env ruby           # node, python, go, rust, elixir, ... (via mise)
 omarchy install service tailscale      # Also 1password, dropbox, signal, nordvpn, sunshine, ...
-omarchy install gaming steam           # Also lutris, heroic, retroarch, geforce-now, xbox-cloud, ...
+omarchy install gaming steam           # Also epic, lutris, heroic, retroarch, geforce-now, xbox-cloud, ...
 omarchy install docker dbs             # A database in Docker
 omarchy remove preinstalls             # Drop the preinstalled web apps, TUIs and apps, with their hotkeys
 omarchy install preinstalls            # Bring them back
