@@ -15,8 +15,7 @@ omarchy theme bg intro <enable|disable>  # Background intros
 omarchy theme install <url>     # Install from git repo
 ```
 
-Additional user backgrounds for any theme (stock or custom) go in
-`~/.config/omarchy/backgrounds/<theme-slug>/`.
+The picker and `omarchy theme bg next` read additional user backgrounds directly from `~/.config/omarchy/backgrounds/<theme-slug>/`. If you change a custom theme's own `backgrounds/` folder, run `omarchy theme set <theme-slug>` again to pick up the changes.
 
 A theme installed from a git repo keeps everything but what runs code: its
 `*.lua`, terminal configs, and `vscode.json` are regenerated from its
