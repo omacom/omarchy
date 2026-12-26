@@ -66,7 +66,7 @@ PanelWindow {
     interval: 60
     onTriggered: root.heightLive = root.open
   }
-  property var borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Math.max(1, Style.space(2)))
+  property var borderSpec: Border.flat(Qt.rgba(1, 1, 1, 0.22), 1)
   property bool centerOnBar: false
   property bool open: false
   property int gap: Style.gapsOut  // distance between bar edge and panel
@@ -528,13 +528,28 @@ PanelWindow {
     // While it morphs or grows, the content keeps its own size and the card
     // crops it.
     clip: root.morph < 1 || root.drawnHeight < root.contentHeight - 0.5
-    color: Commons.Color.popups.background
+    color: Qt.rgba(Commons.Color.menu.background.r, Commons.Color.menu.background.g, Commons.Color.menu.background.b, 0.30)
     borderSpec: root.borderSpec
     padding: root.padding
-    radius: Style.cornerRadius
+    radius: Math.max(Style.cornerRadius, 18)
 
-    // The card fades in as it grows out of the bar from just under full size,
-    // toward the icon it hangs from, and goes in two thirds of the time. On a
+    // Subtle top specular highlight matching GlassCapsule and AppGrid.
+    Rectangle {
+      z: 1
+      anchors.top: parent.top
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.leftMargin: card.radius
+      anchors.rightMargin: card.radius
+      height: 1
+      color: Qt.rgba(1, 1, 1, 0.28)
+      visible: card.width > card.radius * 2
+    }
+
+    // The card springs open from its bar icon (scale + slight slide) with a
+    // subtle liquid-glass overshoot, and snaps back cleanly on close. Opacity
+    // ramps quickly in/out so HyprGlass contour masking (threshold 0.2 against
+    // 0.30 card alpha) stays intact throughout most of the motion. On a
     // switch within a section of the bar it doesn't: the card morphs over from
     // the last one.
     property real shown: root.open || root.popoutSwitching ? 1 : 0
@@ -544,18 +559,26 @@ PanelWindow {
       // taking its place, so there's no empty frame while that one maps.
       enabled: !root.takingOver && !(root.popoutSwitching && root.morph < 1)
       NumberAnimation {
-        duration: Style.duration(showing.targetValue > 0 ? 180 : 120)
-        easing.type: Easing.Bezier
-        easing.bezierCurve: Style.easeOut
+        duration: Style.duration(showing.targetValue > 0 ? 260 : 160)
+        easing.type: showing.targetValue > 0 ? Easing.OutBack : Easing.InCubic
+        easing.overshoot: showing.targetValue > 0 ? 1.1 : 0
       }
     }
-    opacity: shown
-    transform: Scale {
-      origin.x: root.growOrigin.x
-      origin.y: root.growOrigin.y
-      xScale: 0.97 + 0.03 * card.shown
-      yScale: 0.97 + 0.03 * card.shown
-    }
+    opacity: Math.max(0, Math.min(1, card.shown * 3.0))
+    transform: [
+      Scale {
+        origin.x: root.growOrigin.x
+        origin.y: root.growOrigin.y
+        xScale: 0.85 + 0.15 * card.shown
+        yScale: 0.85 + 0.15 * card.shown
+      },
+      Translate {
+        x: root.barPos === "left" ? (1 - card.shown) * -10
+          : root.barPos === "right" ? (1 - card.shown) * 10 : 0
+        y: root.barPos === "top" ? (1 - card.shown) * -10
+          : root.barPos === "bottom" ? (1 - card.shown) * 10 : 0
+      }
+    ]
 
     // Swallow clicks on the card so they don't bubble to the dismissal
     // MouseArea behind us.

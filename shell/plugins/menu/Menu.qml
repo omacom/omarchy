@@ -1296,7 +1296,7 @@ Item {
 
     Rectangle {
       anchors.fill: parent
-      color: root.scrim
+      color: Qt.rgba(0, 0, 0, 0.12)
     }
 
     MouseArea {
@@ -1308,12 +1308,25 @@ Item {
       id: card
       width: root.cardWidth
       height: Math.min(root.cardHeight, panel.height - Style.gapsOut - panel.effectiveCardTop)
-      radius: root.cornerRadius
+      radius: Math.max(root.cornerRadius, 18)
       anchors.horizontalCenter: parent.horizontalCenter
       y: panel.effectiveCardTop
-      color: root.background
-      borderSpec: root.borderSpec
+      color: Qt.rgba(Commons.Color.menu.background.r, Commons.Color.menu.background.g, Commons.Color.menu.background.b, 0.30)
+      borderSpec: Border.flat(Qt.rgba(1, 1, 1, 0.22), 1)
       padding: root.contentMargin
+
+      // Subtle top specular highlight matching GlassCapsule and AppGrid.
+      Rectangle {
+        z: 1
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: card.radius
+        anchors.rightMargin: card.radius
+        height: 1
+        color: Qt.rgba(1, 1, 1, 0.28)
+        visible: card.width > card.radius * 2
+      }
 
       MouseArea { anchors.fill: parent; onClicked: {} }
 
@@ -1644,7 +1657,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: false
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.contentY - resultList.originY) / height))
               : 0
@@ -1659,7 +1672,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: Math.min(Style.space(28), parent.height / 2)
-            visible: opacity > 0
+            visible: false
             opacity: resultList.contentHeight > resultList.height
               ? Math.max(0, Math.min(1, (resultList.originY + resultList.contentHeight - resultList.height - resultList.contentY) / height))
               : 0

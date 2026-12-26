@@ -481,14 +481,15 @@ local function titlebars()
         bar_text_size = 12,
         bar_text_weight = "normal",
         bar_text_align = "left",
-        bar_buttons_alignment = "right",
+        bar_buttons_alignment = "left",
         bar_part_of_window = true,
         bar_precedence_over_border = true,
         bar_padding = 10,
         bar_button_padding = 8,
-        button_rounding = 0,
-        icon_on_hover = false,
-        inactive_button_color = colors.titlebar,
+        -- macOS traffic lights (2026-12-23): -1 keeps upstream circular buttons.
+        button_rounding = -1,
+        icon_on_hover = true,
+        inactive_button_color = "rgb(8c8c8c)",
         on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
       },
     },
@@ -497,16 +498,18 @@ local function titlebars()
   -- A titlebar over an app's own frame would be a second header.
   hl.window_rule({ match = { class = o.self_framed_apps }, ["hyprbars:no_bar"] = true })
 
+  -- macOS traffic-light order (left-aligned): close, minimise, zoom.
+  -- Minimized windows wait in the dock, which brings them back.
+  -- Genie pours the window into its dock icon (plain move without the plugin).
   for _, button in ipairs({
-    { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
-    { icon = "□", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
-    -- Minimized windows wait in the dock, which brings them back.
-    { icon = "−", action = "omarchy-hyprland-window-minimize %WINDOW%" },
+    { icon = "×", bg_color = "rgb(ff5f57)", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    { icon = "−", bg_color = "rgb(febc2e)", action = "$HOME/.local/bin/genie-minimize %WINDOW%" },
+    { icon = "+", bg_color = "rgb(28c840)", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
   }) do
     hl.plugin.hyprbars.add_button({
-      bg_color = colors.titlebar,
-      fg_color = colors.foreground,
-      size = 20,
+      bg_color = button.bg_color,
+      fg_color = "rgba(00000088)",
+      size = 13,
       icon = button.icon,
       action = button.action,
     })
