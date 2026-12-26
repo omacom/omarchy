@@ -87,34 +87,46 @@ run_vscode_sync
 grep -q '"workbench.colorTheme": "Hackerman"' "$TEST_HOME/.config/Code/User/settings.json" || fail "VS Code theme sync selects the theme of a registered extension"
 pass "VS Code theme sync finds a registered extension without starting the editor"
 
-# VS Code ignores workbench.colorTheme while auto-detect is on, using the
-# preferred dark/light theme keys instead.
-cat >"$TEST_HOME/.config/Code/User/settings.json" <<'EOF'
+settings="$TEST_HOME/.config/Code/User/settings.json"
+cat >"$settings" <<'EOF'
 {
     "window.autoDetectColorScheme": true,
     "workbench.colorTheme": "Default Dark Modern"
 }
 EOF
 run_vscode_sync
-[[ $(jq -r '.["workbench.preferredDarkColorTheme"] // empty' "$TEST_HOME/.config/Code/User/settings.json") == "Hackerman" ]] ||
-  fail "VS Code theme sync sets preferred dark theme when auto-detect is on"
-[[ $(jq -r '.["workbench.preferredLightColorTheme"] // empty' "$TEST_HOME/.config/Code/User/settings.json") == "Hackerman" ]] ||
-  fail "VS Code theme sync sets preferred light theme when auto-detect is on"
+jq -e '."workbench.preferredDarkColorTheme" == "Hackerman" and ."workbench.preferredLightColorTheme" == "Hackerman"' "$settings" >/dev/null ||
+  fail "VS Code theme sync sets both preferred themes when auto-detect is on"
 pass "VS Code theme sync sets preferred themes when auto-detect is on"
 
-cat >"$TEST_HOME/.config/Code/User/settings.json" <<'EOF'
+cat >"$settings" <<'EOF'
 {
+    // "window.autoDetectColorScheme": true,
     "window.autoDetectColorScheme": false,
     "workbench.preferredDarkColorTheme": "Default Dark Modern",
     "workbench.preferredLightColorTheme": "Default Light Modern"
 }
 EOF
 run_vscode_sync
-[[ $(jq -r '.["workbench.preferredDarkColorTheme"]' "$TEST_HOME/.config/Code/User/settings.json") == "Default Dark Modern" ]] ||
-  fail "VS Code theme sync leaves preferred dark theme alone when auto-detect is off"
-[[ $(jq -r '.["workbench.preferredLightColorTheme"]' "$TEST_HOME/.config/Code/User/settings.json") == "Default Light Modern" ]] ||
-  fail "VS Code theme sync leaves preferred light theme alone when auto-detect is off"
+sed '/^ *\/\//d' "$settings" | jq -e '."workbench.preferredDarkColorTheme" == "Default Dark Modern" and ."workbench.preferredLightColorTheme" == "Default Light Modern"' >/dev/null ||
+  fail "VS Code theme sync ignores commented auto-detect settings"
 pass "VS Code theme sync leaves preferred themes alone when auto-detect is off"
+
+cat >"$settings" <<'EOF'
+// Previous settings: { }
+{
+    "window.autoDetectColorScheme": /* follow system */ true /* enabled */,
+    // "workbench.preferredDarkColorTheme": "Saved",
+    "workbench.preferredLightColorTheme": "Old",
+}
+EOF
+run_vscode_sync
+grep -Fxq '// Previous settings: { }' "$settings" &&
+  grep -Fq '// "workbench.preferredDarkColorTheme": "Saved"' "$settings" &&
+  grep -Eq '^[[:space:]]*"workbench\.preferredDarkColorTheme": "Hackerman"' "$settings" &&
+  grep -Fq '"workbench.preferredLightColorTheme": "Hackerman"' "$settings" ||
+  fail "VS Code theme sync inserts and updates active preferences around JSONC comments"
+pass "VS Code theme sync preserves commented preferences"
 
 printf '{"bjarne.hackerman-omarchy-1.0.0":true}\n' >"$EXTENSIONS/.obsolete"
 run_vscode_sync
