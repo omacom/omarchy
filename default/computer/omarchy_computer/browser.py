@@ -354,18 +354,22 @@ def _send_keys(tab: Tab, combos: list, guard: bool = False, confirmation=None) -
       if guard and "text" in event and _secret_focused(tab):
         raise ComputerError(SECRET_FOCUS)
       activates = event["key"] in ("Enter", " ")
-      if confirmation is not None and (activates or confirmation.requested):
+      # What is chosen on the page goes, not letters.
+      erases = confirmation is not None and event["key"] in ("Delete", "Backspace") and not tab.js("window.__omarchy.typing()")
+      if confirmation is not None and (activates or erases or confirmation.requested):
         enter = event["key"] == "Enter"
         expression = f"window.__omarchy.keyTarget({json.dumps(enter)})"
         target = tab.js(expression)
         label = f"Press {combo}"
         action = None
+        if erases:
+          label, action = "Delete", label
         if activates and target:
           nearby = next((name for _, name in target["buttons"] if consequence(name, _asked(target, name))), None)
           if nearby:
             action = f'{label} near "{nearby}"'
           label = nearby or target["name"] or label
-        if confirmation.check(label, action=action, question=_asked(target, label)) and tab.js(expression) != target:
+        if confirmation.check(label, action=action, question=_asked(target, label), order={} if activates else None) and tab.js(expression) != target:
           raise ComputerError("The focused control changed during confirmation")
       tab.input("Input.dispatchKeyEvent", {**event, "type": "keyDown" if "text" in event else "rawKeyDown"})
       tab.input("Input.dispatchKeyEvent", {k: v for k, v in {**event, "type": "keyUp"}.items() if k not in ("text", "commands")})

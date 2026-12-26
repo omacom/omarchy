@@ -1022,6 +1022,26 @@ for script in ("document.getElementById('item').innerText = 'Batteries AAA'", "d
     except ComputerError as error:
       assert "changed" in str(error), error
 order_tab.conn.sock.close()
+# Enter where it would order is the button's press, and wants the same said of the order.
+html(ORDER.replace("<button", "<form onsubmit='return false'><input aria-label=Coupon><button").replace("</button>", "</button></form>"))
+run("press", "Coupon")
+for confirm in ([], ["--confirm"]):
+  with answer() as approve:
+    try:
+      run("key", "Enter", *confirm)
+      raise AssertionError("an order went through by Enter")
+    except ComputerError as error:
+      assert error.details.get("purchase") and not approve.called, error
+# What is chosen on the page is not deleted by a key without asking, and letters in a field are.
+html("<title>Files</title><ul onkeydown=\"document.title = 'Gone'\"><li tabindex=0 id=f role=option aria-label=Taxes>Taxes</ul><input aria-label=Name value=ab>")
+run("press", "Taxes")
+try:
+  run("key", "Delete")
+  raise AssertionError("a file was deleted without asking")
+except ComputerError as error:
+  assert error.details.get("confirmation_required") and run("read")["title"] == "Files", error
+run("press", "Name")
+run("key", "Backspace")
 assert commitment.consequence("Agree and pay") == commitment.consequence("Agree & pay") == commitment.SPENDS
 for page, total in (("<p>Amount due today: $10</p><p>Total: $1,000</p>", "Amount due today: $10 · Total: $1,000"), ("<p>Subtotal $5</p>", ""), ("<b>Total</b> <i>1.299,00 kr.</i>", "Total 1.299,00 kr."),
                     ("<p>Total savings $9</p><p>Total $20</p>", "Total $20")):
