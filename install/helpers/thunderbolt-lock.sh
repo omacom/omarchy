@@ -36,7 +36,7 @@ tb_state() {
 }
 
 tb_bus() {
-  busctl --system --auto-start=no --timeout=10 --json=short "$@"
+  busctl --system --auto-start=no --timeout="${TB_BUS_TIMEOUT:-10}" --json=short "$@"
 }
 
 tb_owner() {
@@ -94,9 +94,23 @@ tb_inventory() {
         and (.AuthFlags | contains("nokey") | not))}]}'
 }
 
+# Only the event watcher drops the transition lock for read-only Bolt scans.
+# Policy writes are atomic replacements. Pinning the old inode detects even a
+# lock/unlock pair that restored the same contents while GetAll was in flight.
+tb_scan_current() {
+  [[ -z ${tb_scan_fd:-} || ( -f $TB_MARKER && /proc/self/fd/$tb_scan_fd -ef $TB_RUNTIME/policy.json ) ]]
+}
+
 tb_read_inventory() {
-  local inventory
-  inventory=$(tb_inventory) || return 1
+  local inventory result=0
+  if [[ -n ${tb_scan_fd:-} ]]; then
+    flock -u 9 || return 1
+    inventory=$(tb_inventory) || result=1
+    flock -x 9 || return 1
+    tb_scan_current && (( result == 0 )) || return 1
+  else
+    inventory=$(tb_inventory) || return 1
+  fi
   jq -e '.manager.AuthMode == "disabled"' <<< "$inventory" >/dev/null || {
     tb_fail "Bolt automatic authorization is enabled; protection is not active"
     return 1
@@ -218,7 +232,10 @@ tb_approve() {
         fi
       fi
       current=$(tb_current "$identity") || return 1
-      tb_bus call "$owner" "$path" "$TB_DEVICE" Authorize s '' >/dev/null || return 1 ;;
+      # Only the write itself holds the watcher's lock across a Bolt call.
+      local timeout=10
+      if [[ -n ${tb_scan_fd:-} ]]; then timeout=1; fi
+      TB_BUS_TIMEOUT=$timeout tb_bus call "$owner" "$path" "$TB_DEVICE" Authorize s '' >/dev/null || return 1 ;;
     authorized|authorized-newkey|authorized-secure) ;;
     *) tb_fail "Device authorization is still in progress; try again"; return 1 ;;
   esac
@@ -246,8 +263,8 @@ tb_approve() {
       else . end |
       .trusted[$device.Uid] = ($device | {Uid,Name,Vendor,Secure})' <<< "$state" |
       tb_json_write "$TB_STATE" || return 1
+    tb_snapshot
   fi
-  tb_snapshot
 }
 
 tb_boot_apply() {
@@ -295,10 +312,10 @@ tb_runtime_prepare() {
 }
 
 tb_snapshot() {
-  local state runtime inventory generation
+  local state runtime inventory=${2:-} generation
   state=$(tb_state) || return 1
   runtime=$(tb_runtime) || return 1
-  inventory=$(tb_read_inventory) || return 1
+  if [[ -z $inventory ]]; then inventory=$(tb_read_inventory) || return 1; fi
   generation=$(<"$TB_RUNTIME/generation") || return 1
   jq -c --argjson state "$state" --argjson runtime "$runtime" --arg generation "$generation" --arg error "${1:-}" "$TB_TRUST_JQ"'
     .owner as $owner |
@@ -315,16 +332,29 @@ tb_snapshot() {
 }
 
 tb_lock_reconcile() {
-  local state runtime inventory owner generation device identity authorize initialize error=""
+  local state runtime inventory owner generation device identity authorize initialize snapshot error=""
   state=$(tb_state) || return 1
   jq -e .enabled <<<"$state" >/dev/null || return 1
   inventory=$(tb_read_inventory) || return 1
   runtime=$(tb_runtime) || return 1
   owner=$(jq -r .owner <<<"$inventory")
   generation=$(<"$TB_RUNTIME/generation") || return 1
-  runtime=$(jq -c --argjson inventory "$inventory" --arg owner "$owner" --arg generation "$generation" '
+  # Carry pending unlock admission across watcher restarts only for the same
+  # Bolt owner and exact live connection. Manual approvals still bind generation.
+  # Keep the next lock's trust and prior denials ready, never learning in lock.
+  runtime=$(jq -c --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" '
+    .admit |= map(.generation=$generation | . as $admit | select(any($inventory.devices[];
+      $admit == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))) |
     .failed = [(.failed // [])[] | . as $failed | select(any($inventory.devices[];
-      $failed == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))]' <<<"$runtime") || return 1
+      $failed == {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}))] |
+    if .mode=="locked" then . else
+      .revoked as $revoked |
+      .trusted = ((.trusted + $state.trusted + ([$inventory.devices[] |
+        select(.Status | startswith("authorized")) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)) |
+        with_entries(select($revoked[.key] != .value))) |
+      .denied = ([$inventory.devices[] | select((.Status | startswith("authorized") | not) or
+        $revoked[.Uid] == {Uid,Name,Vendor,Secure}) | {key:.Uid,value:{Uid,Name,Vendor,Secure}}] | from_entries)
+    end' <<<"$runtime") || return 1
   while IFS= read -r device; do
     identity=$(tb_identity "$owner" "$generation" <<<"$device") || return 1
     authorize=tb_approve initialize=false
@@ -337,11 +367,15 @@ tb_lock_reconcile() {
     if "$authorize" "$identity" "$initialize" >/dev/null; then
       # Remember successful automatic admissions before the device disappears.
       # Later locks retain this runtime consent even while the dock is absent.
-      runtime=$(jq -c --argjson device "$device" 'if .mode=="unlocked" then
-        .trusted[$device.Uid]=($device | {Uid,Name,Vendor,Secure}) else . end' <<<"$runtime") || return 1
+      runtime=$(jq -c --argjson device "$device" '
+        if .mode!="locked" then del(.denied[$device.Uid]) else . end |
+        if .mode=="unlocked" then .trusted[$device.Uid]=($device | {Uid,Name,Vendor,Secure}) else . end' <<<"$runtime") || return 1
     else
+      tb_scan_current || return 1
       runtime=$(jq -c --argjson identity "$identity" '.failed += [$identity] | .failed |= unique' <<<"$runtime") || return 1
     fi
+    # Authorization can change both device status and the visible topology.
+    inventory=""
   done < <(jq -c --argjson state "$state" --argjson runtime "$runtime" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
     .domains as $domains | .devices | sort_by(.SysfsPath | length)[] |
     select(domain_permits($domains)) |
@@ -362,62 +396,86 @@ tb_lock_reconcile() {
   if jq -e '.failed | length > 0' <<<"$runtime" >/dev/null; then
     error="A Thunderbolt device could not be authorized. Check omarchy-thunderbolt-lock.service."
   fi
-  tb_snapshot "$error"
+  if [[ -n ${tb_scan_fd:-} ]]; then
+    exec {tb_scan_fd}<&-
+    exec {tb_scan_fd}<"$TB_RUNTIME/policy.json" || return 1
+  fi
+  snapshot=$(tb_snapshot "$error" "$inventory") || return 1
+  tb_json_write "$TB_RUNTIME/snapshot.json" 644 <<<"$snapshot"
+}
+
+tb_lock_unavailable() {
+  local error="Thunderbolt protection could not be verified. Check omarchy-thunderbolt-lock.service."
+  jq -cn --arg error "$error" '{available:false,error:$error}' | tb_json_write "$TB_RUNTIME/snapshot.json" 644
+  return 1
 }
 
 tb_lock_publish() {
-  local snapshot error
-  if snapshot=$(tb_lock_reconcile); then
-    tb_json_write "$TB_RUNTIME/snapshot.json" 644 <<<"$snapshot"
-  else
-    error="Thunderbolt protection could not be verified. Check omarchy-thunderbolt-lock.service."
-    jq -cn --arg error "$error" '{available:false,error:$error}' | tb_json_write "$TB_RUNTIME/snapshot.json" 644
+  if ! tb_lock_reconcile; then
+    # A concurrent transition superseded the scan, not an outage.
+    tb_scan_current || return 75
+    tb_lock_unavailable
+  fi
+}
+
+tb_lock_confirm() {
+  [[ -f $TB_MARKER ]] || return 0
+  # Bolt's startup guard disables automatic authorization before enumeration.
+  # Queue recovery without waiting for startup or any per-device inventory.
+  if ! systemctl is-active --quiet bolt.service; then
+    systemctl --no-block start bolt.service || return 1
+  fi
+  if ! systemctl is-active --quiet "$TB_SERVICE"; then
+    systemctl reset-failed "$TB_SERVICE" || return 1
+    systemctl --no-block start "$TB_SERVICE" || return 1
+  fi
+  tb_state | jq -e .enabled >/dev/null || return 1
+  tb_runtime | jq -e '.mode=="locked"' >/dev/null || return 1
+  if ! TB_BUS_TIMEOUT=500ms tb_bus call "$TB_BOLT" "$TB_PATH" org.freedesktop.DBus.Properties Get ss "$TB_MANAGER" AuthMode |
+    jq -e '.data[0].data=="disabled"' >/dev/null; then
+    tb_lock_unavailable
     return 1
   fi
+  systemctl is-active --quiet "$TB_SERVICE"
 }
 
 tb_lock_change() {
   local action=$1 runtime inventory owner generation mode next state
   [[ -f $TB_MARKER ]] || return 0
+  tb_runtime_prepare || return 1
+  runtime=$(tb_runtime) || return 1
+  mode=$(jq -r .mode <<<"$runtime")
+  if [[ $action == "lock" ]]; then
+    if [[ $mode != "locked" ]]; then
+      jq '.mode="locked" | .admit=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
+      if [[ -f $TB_RUNTIME/snapshot.json ]]; then
+        jq '.mode="locked"' "$TB_RUNTIME/snapshot.json" | tb_json_write "$TB_RUNTIME/snapshot.json" 644 || return 1
+      fi
+    fi
+    return 0
+  fi
   systemctl start bolt.service || return 1
   if ! systemctl is-active --quiet "$TB_SERVICE"; then
     systemctl reset-failed "$TB_SERVICE" || return 1
     systemctl start "$TB_SERVICE" || return 1
   fi
-  tb_runtime_prepare || return 1
-  runtime=$(tb_runtime) || return 1
-  mode=$(jq -r .mode <<<"$runtime")
   inventory=$(tb_read_inventory) || return 1
-  owner=$(jq -r .owner <<<"$inventory")
-  generation=$(<"$TB_RUNTIME/generation") || return 1
-  if [[ $action == "lock" && $mode != "locked" ]]; then
-    state=$(tb_state) || return 1
-    # Temporary consent lasts until reboot, including devices currently unplugged.
-    next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" '
-      $runtime | .mode="locked" | .admit=[] |
-      .trusted = (($runtime.trusted + $state.trusted + ([ $inventory.devices[] |
-        select(.Status | startswith("authorized")) | select($runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) |
-        {key:.Uid,value:{Uid,Name,Vendor,Secure}} ] | from_entries)) |
-        with_entries(select($runtime.revoked[.key] != .value))) |
-      .denied = ([ $inventory.devices[] | select((.Status | startswith("authorized") | not) or
-        $runtime.revoked[.Uid] == {Uid,Name,Vendor,Secure}) | {key:.Uid,value:{Uid,Name,Vendor,Secure}} ] | from_entries)') || return 1
-    tb_json_write "$TB_RUNTIME/policy.json" <<<"$next" || return 1
-  elif [[ $action == "unlock" ]]; then
-    if [[ -e $TB_APPROVAL ]]; then
-      if [[ $mode != "approval" ]]; then
-        state=$(tb_state) || return 1
-        next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
-          [$inventory.devices[] | select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
-            $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
-              (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
-          $runtime | .mode="approval" | .failed=[] |
-          .trusted += ($waiting | map({key:.Uid,value:{Uid,Name,Vendor,Secure}}) | from_entries) |
-          .admit = [$waiting[] | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}]') || return 1
-        tb_json_write "$TB_RUNTIME/policy.json" <<<"$next" || return 1
-      fi
-    else
-      jq '.mode="unlocked" | .denied={} | .admit=[] | .revoked={} | .failed=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
+  if [[ -e $TB_APPROVAL ]]; then
+    if [[ $mode != "approval" ]]; then
+      owner=$(jq -r .owner <<<"$inventory")
+      generation=$(<"$TB_RUNTIME/generation") || return 1
+      state=$(tb_state) || return 1
+      next=$(jq -cn --argjson runtime "$runtime" --argjson inventory "$inventory" --argjson state "$state" --arg owner "$owner" --arg generation "$generation" "$TB_TRUST_JQ"'
+        [$inventory.devices[] | select(domain_permits($inventory.domains)) | select($runtime.denied[.Uid] != {Uid,Name,Vendor,Secure} and
+          $runtime.revoked[.Uid] != {Uid,Name,Vendor,Secure}) | select(.Policy!="manual" or
+            (.Status | startswith("authorized")) or $state.enrolled[.Uid]=={Uid,Name,Vendor,StoreTime})] as $waiting |
+        $runtime | .mode="approval" | .failed=[] |
+        .trusted += ($waiting | map({key:.Uid,value:{Uid,Name,Vendor,Secure}}) | from_entries) |
+        .admit = [$waiting[] | {owner:$owner,generation:$generation,path,inode,Uid,Name,Vendor,Parent,SysfsPath,ConnectTime,Secure}]') || return 1
+      tb_json_write "$TB_RUNTIME/policy.json" <<<"$next" || return 1
     fi
+  else
+    jq '.mode="unlocked" | .denied={} | .admit=[] | .revoked={} | .failed=[]' <<<"$runtime" | tb_json_write "$TB_RUNTIME/policy.json" || return 1
   fi
   tb_lock_publish || return 1
   systemctl is-active --quiet "$TB_SERVICE"
@@ -455,8 +513,21 @@ tb_lock_forget() {
   tb_lock_publish
 }
 
+tb_watch_publish() (
+  local tb_scan_fd result=0
+  systemctl start bolt.service || result=1
+  flock -x 9 || return 1
+  [[ -f $TB_MARKER ]] || return 1
+  if (( result != 0 )); then
+    tb_lock_unavailable
+    return 1
+  fi
+  exec {tb_scan_fd}<"$TB_RUNTIME/policy.json" || return 1
+  tb_lock_publish
+) 9>"$TB_LOCK"
+
 tb_lock_daemon() {
-  local events monitor line
+  local events monitor line result
   # Startup can race a lock transition that starts this service. Serialize the
   # initial permissive policy too, so it cannot overwrite a frozen lock policy.
   (
@@ -479,7 +550,10 @@ tb_lock_daemon() {
   # That NameLost signal is our subscription-ready barrier.
   jq -e '.type=="signal"' <<<"$line" >/dev/null || { tb_fail "$line"; return 1; }
   while [[ -f $TB_MARKER ]]; do
-    (flock -x 9; [[ -f $TB_MARKER ]] && systemctl start bolt.service && tb_lock_publish) 9>"$TB_LOCK" || true
+    result=0
+    tb_watch_publish || result=$?
+    # An atomic policy change during a scan is itself a reconciliation event.
+    if (( result == 75 )); then continue; fi
     while IFS= read -r line <&"$events"; do
       [[ $line != *'"interface":"org.freedesktop.DBus","member":"NameLost"'* ]] || continue
       break

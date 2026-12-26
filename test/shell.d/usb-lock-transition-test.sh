@@ -20,20 +20,28 @@ sed -e "s|/usr/bin/omarchy-security-functions|$ROOT/bin/omarchy-security-functio
   -e "s|/run/lock/omarchy-usb-lock.lock|$scratch/root.lock|" \
   "$ROOT/bin/omarchy-usb-lock-state" >"$scratch/state"
 chmod 755 "$scratch/state"
-for name in usb bolt; do
-  function_name=usb_lock_change
-  [[ $name != "bolt" ]] || function_name=tb_lock_change
-  cat >"$scratch/$name" <<SH
-$function_name() {
-  printf '%s\n' '$name' >>'$scratch/calls'
-  [[ ! -e '$scratch/fail-$name' ]] || return 1
-  printf '%s\n' "\$1" >'$scratch/applied-$name'
-  if [[ $name == usb ]]; then
-    if [[ \$1 == lock ]]; then echo locked; else echo unlocked; fi
-  fi
+cat >"$scratch/usb" <<SH
+usb_lock_change() {
+  printf 'usb\n' >>'$scratch/calls'
+  [[ ! -e '$scratch/fail-usb' ]] || return 1
+  printf '%s\n' "\$1" >'$scratch/applied-usb'
+  if [[ \$1 == lock ]]; then echo locked; else echo unlocked; fi
 }
 SH
-done
+cat >"$scratch/bolt" <<SH
+tb_lock_confirm() {
+  printf 'bolt\n' >>'$scratch/calls'
+  [[ ! -e '$scratch/fail-bolt' ]]
+}
+tb_lock_change() {
+  if [[ \$1 == lock ]]; then
+    printf 'freeze\n' >>'$scratch/calls'
+  else
+    tb_lock_confirm || return 1
+  fi
+  printf '%s\n' "\$1" >'$scratch/applied-bolt'
+}
+SH
 
 for action in lock unlock; do
   for outage in bolt usb both none; do
@@ -42,7 +50,12 @@ for action in lock unlock; do
     [[ $outage != "usb" && $outage != "both" ]] || touch "$scratch/fail-usb"
     result=0
     "$scratch/state" "$action" >"$scratch/reply" || result=$?
-    [[ $(<"$scratch/calls") == $'usb\nbolt' ]] || fail "$outage outage skipped a transition or delayed USB behind Bolt"
+    if [[ $action == "lock" ]]; then
+      [[ $(<"$scratch/calls") == $'freeze\nusb\nbolt' ]] || fail 'lock did not freeze before service calls or delayed USB behind Bolt'
+      [[ $(<"$scratch/applied-bolt") == "lock" ]] || fail 'a service outage left Bolt unlocked'
+    else
+      [[ $(<"$scratch/calls") == $'usb\nbolt' ]] || fail 'unlock skipped a controller or opened tunnels before USB'
+    fi
     for name in usb bolt; do
       if [[ ! -e $scratch/fail-$name ]]; then
         [[ $(<"$scratch/applied-$name") == "$action" ]] || fail "$outage outage prevented $name $action"

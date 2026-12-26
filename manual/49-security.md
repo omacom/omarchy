@@ -39,7 +39,9 @@ While it's on, the encryption no longer protects the machine against someone who
 
 ## USB and Thunderbolt protection
 
-By default, Omarchy blocks unfamiliar USB and Thunderbolt/USB4 PCIe devices when a local administrator locks the screen. Accounts outside the `wheel` group cannot activate this protection. Devices already in use keep working. Unlocking automatically allows new devices Omarchy detected while locked; a device left by an attacker can therefore reach its driver after you unlock. Keep an existing keyboard or authentication method available: a newly connected keyboard cannot unlock the screen.
+By default, Omarchy blocks unfamiliar USB and Thunderbolt/USB4 PCIe devices when an active local administrator locks the screen. Devices already in use keep working. Unlocking automatically allows new devices Omarchy detected while locked; a device left by an attacker can therefore reach its driver after you unlock. Keep an existing keyboard or authentication method available: a newly connected keyboard cannot unlock the screen.
+
+Accounts outside the `wheel` group can lock the screen but cannot turn device protection on or release it. The screen can be locked even when device protection hasn't been confirmed. If you see that warning, don't rely on new devices being blocked. Preparing for sleep can take until the lock timeout, and the computer can still go to sleep.
 
 _Setup > Security > USB & Thunderbolt_ can also require approval for devices first detected while unlocked. Choose **Always allow** to remember a device across connections and reboots, or **Keep blocked**. For any USB device, **Allow until reboot** lets you use it for this boot without saving permanent approval. Devices already awaiting approval before locking remain blocked after unlocking. Devices admitted automatically on unlock are trusted until reboot, even if disconnected and reconnected.
 

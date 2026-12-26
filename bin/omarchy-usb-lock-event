@@ -30,7 +30,7 @@ for (( attempt=0; attempt<5; attempt++ )); do
     omarchy-notification-dismiss "$blocked_title" || true
     rm -f "$requests/current"
     exit 0
-  elif ! jq -e '.locked == false' <<<"$status" >/dev/null 2>&1; then
+  elif ! jq -e '.locked == false and .lockResolved != false' <<<"$status" >/dev/null 2>&1; then
     flock -u 9
     sleep 1
     continue
@@ -56,7 +56,10 @@ for (( attempt=0; attempt<5; attempt++ )); do
   token=$(printf '%s\0%s\0%s' "$OMARCHY_USB_LOCK_WATCH_ID" "$generation" "$blocked" | sha256sum | cut -d' ' -f1)
   [[ ! -f $requests/current || $(<"$requests/current") != "$token" ]] || exit 0
   omarchy-notification-dismiss "$blocked_title" || true
-  if omarchy-notification-wait 1 && omarchy-notification-send --urgency critical --glyph 󰕓 \
+  # A lock can begin while the notification server is coming up.
+  if omarchy-notification-wait 1 &&
+    omarchy-shell lock status | jq -e '.locked == false and .lockResolved != false' >/dev/null &&
+    omarchy-notification-send --urgency critical --glyph 󰕓 \
     "$blocked_title" "$(omarchy-i18n thunderbolt.reviewPending)" \
     --exec omarchy-launch-floating-terminal-with-presentation omarchy-usb-lock-review; then
     printf '%s\n' "$token" >"$requests/current"

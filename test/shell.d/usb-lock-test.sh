@@ -25,6 +25,7 @@ usbguard() {
     usbguard-rule-parser "$3" >/dev/null || return 1
     cp "$USB_LOCK_DIR/rules.conf" "$scratch/loaded"
     case $failure in
+      kill-append) kill -KILL "$BASHPID" ;;
       lost-reply) return 1 ;;
       reconnect) sed -i 's/^4: allow /7: block /' "$device_inventory_file" ;;
     esac
@@ -43,7 +44,12 @@ usbguard() {
       fi
     done <"$device_inventory_file" >"$scratch/updated"
     mv "$scratch/updated" "$device_inventory_file"
-    if [[ $failure == "interrupted" && $1 == "allow-device" ]]; then kill -TERM "$BASHPID"; fi
+    if [[ $1 == "allow-device" ]]; then
+      case $failure in
+        interrupted) kill -TERM "$BASHPID" ;;
+        kill-allow) kill -KILL "$BASHPID" ;;
+      esac
+    fi
     return
   fi
   [[ $1 == "list-devices" ]] || return 1
@@ -79,6 +85,10 @@ systemctl() {
     (( ! limited )) || return 1
     active=1
     cp "$USB_LOCK_DIR/rules.conf" "$scratch/loaded"
+    # Model PresentDevicePolicy=apply-policy for the crash fixture's device.
+    if [[ -n ${reapply:-} && $failure != "stale-live" ]] && ! grep -Fqx -- "$reapply" "$scratch/loaded"; then
+      usbguard block-device "$reapply"
+    fi
   elif [[ $1 == "disable" ]]; then
     [[ $failure != "stop" ]] || return 1
     enabled=0
@@ -338,6 +348,74 @@ for choice in always session; do
   )
 done
 pass "failed permanent and temporary approvals retain policy and permit retry on the same connection"
+
+# Kill the approval subshell itself. Neither its signal handlers nor its EXIT
+# trap can repair a live allowance or a half-published restart policy.
+for choice in always session; do
+  for point in allow append policy consent; do
+    (
+      scratch=$scratch/crash-$choice-$point
+      USB_LOCK_DIR=$scratch/runtime
+      USB_LOCK_TRUST=$scratch/trust
+      device_inventory_file=$scratch/devices
+      mkdir -p "$USB_LOCK_DIR" "$USB_LOCK_TRUST"
+      printf 'allow id 1111:1111\n' >"$USB_LOCK_TRUST/approved.conf"
+      printf 'allow id 2222:2222\n' >"$USB_LOCK_DIR/approved.conf"
+      printf 'allow id 3333:3333\n' >"$USB_LOCK_DIR/session.conf"
+      runtime_policy=$USB_LOCK_DIR/rules.conf
+      { echo '# approval'; usb_lock_rules; } >"$runtime_policy"
+      cp "$runtime_policy" "$scratch/before"
+      prior=$(usb_lock_list_approved)
+      reapply="allow ${rule#block }"
+      printf '4: %s\n' "$rule" >"$device_inventory_file"
+      mv() {
+        command mv "$@" || return 1
+        if [[ ( $failure == "kill-policy" && ${!#} == "$runtime_policy" ) ||
+              ( $failure == "kill-consent" && ${!#} == */approved.conf ) ]]; then
+          kill -KILL "$BASHPID"
+        fi
+      }
+      failure=kill-$point
+      status=0
+      { usb_lock_approve "$choice" 4 "$rule" "$generation" || status=$?; } 2>"$scratch/kill"
+      (( status == 137 )) || fail "$choice approval exited $status instead of SIGKILL after $point" "$(<"$scratch/kill")"
+      failure=""
+      if [[ $point == "policy" ]]; then
+        usb_lock_prepare || fail "cannot prepare a restart with interrupted approval"
+        cmp -s "$scratch/before" "$USB_LOCK_DIR/rules.conf" || fail "restart loaded uncommitted $choice consent"
+      elif [[ $point == "append" ]]; then
+        failure=stale-live
+        if usb_lock_change lock >/dev/null; then fail "lock captured a surviving live $choice grant"; fi
+        failure=""
+      fi
+      (
+        USB_LOCK_DIR=$scratch/reboot
+        usb_lock_prepare
+        permanent='allow id 1111:1111'
+        if [[ $choice == "always" && $point == "consent" ]]; then permanent+=$'\n'"$reapply"; fi
+        [[ $(usb_lock_rules) == "$permanent" ]] || fail "wrong $choice trust after reboot at $point"
+      )
+      usb_lock_change lock >/dev/null || fail "cannot recover $choice approval after $point"
+      for id in 1111 2222 3333; do
+        grep -Fqx "allow id $id:$id" "$scratch/loaded" || fail "recovery lost existing $id trust"
+      done
+      if [[ $point == "consent" ]]; then
+        grep -Fqx -- "$reapply" "$scratch/loaded" || fail "recovery discarded committed $choice consent"
+      else
+        if grep -Fqx -- "$reapply" "$scratch/loaded" "$USB_LOCK_DIR/session.conf"; then
+          fail "lock promoted $choice approval killed after $point"
+        fi
+        [[ $(usb_lock_list_approved) == "$prior" ]] || fail "recovery changed earlier consent"
+        usb_lock_change unlock >/dev/null
+        grep -Fqx "4: $rule" "$device_inventory_file" || fail "unlock lost the pending device"
+        usb_lock_approve "$choice" 4 "$rule" "$generation" || fail "cannot retry $choice approval after $point"
+      fi
+      grep -Fqx -- "$reapply" <<<"$(usb_lock_explicit_rules)" || fail "missing explicit $choice consent"
+    )
+  done
+done
+pass "SIGKILL before the consent rename cannot grant either lifetime; committed trust survives recovery"
+
 if usb_lock_approve always 4 "$rule" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; then fail "a stale daemon invocation must reject approval"; fi
 if usb_lock_approve always 3 "$rule" "$generation"; then fail "a mismatched device snapshot must reject approval"; fi
 manual=1
@@ -421,14 +499,14 @@ const deferred = []
 const state = {
   usbTarget: '', usbApplied: '', usbInFlight: '', usbFailureReported: false,
   usbGeneration: 0, usbInFlightGeneration: 0,
-  strandedLockRetryTimer: {rearm() {state.rearmed = true}}, checkStrandedLock() {state.checked = true},
+  strandedLockRetryTimer: {rearm() {state.rearmed = true}}, strandedLockCheckProc: {running: false},
   omarchyPath: '/test', usbPolicyProc: {running: false}, usbPolicyOutput: {text: ''},
   usbPolicyRetry: {restart() {state.retry = true}, stop() {state.retry = false}}, usbFailureNotice: {running: false},
   Qt: {callLater(fn) {deferred.push(fn)}}, logEvent() {}
 }
 state.root = state
 vm.createContext(state)
-for (const name of ['requestUsbPolicy', 'startUsbPolicy']) {
+for (const name of ['requestUsbPolicy', 'startUsbPolicy', 'checkStrandedLock', 'retryStrandedLock']) {
   const body = text.match(new RegExp('  function ' + name + '\\([^]*?\\n  }'))[0]
   vm.runInContext(body, state)
 }
@@ -485,12 +563,77 @@ state.currentlyLocked = () => false
 state.strandedLockResolved = false
 state.refresh()
 assert(!state.usbPolicyProc.running && state.usbTarget === '', 'refresh cannot release a frozen policy during lock discovery')
-assert(state.rearmed && state.checked, 'a refresh retries an inconclusive compositor probe')
-state.strandedLockResolved = true
+assert(state.rearmed && state.strandedLockCheckProc.running, 'a refresh retries an inconclusive compositor probe')
+
+const probe = text.split('id: strandedLockCheckProc')[1].match(/onExited: function\(exitCode, exitStatus\) \{([^]*?)\n    }/)[1]
+const event = text.match(/function onRawEvent\(event\) \{([^]*?)\n    }/)[1]
+vm.runInContext('function probeDone(exitCode, exitStatus) {' + probe + '\n}\nfunction compositor(event) {' + event + '\n}', state)
+state.strandedLockRetryTimer.remaining = 0
+state.recoverStrandedLock = () => {}
+function answer(code, status = 0) {
+  state.strandedLockCheckProc.running = false
+  state.probeDone(code, status)
+  while (deferred.length) deferred.shift()()
+}
+answer(2)
+assert(!state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'an external locker outlasting the retry budget sleeps without releasing policy')
+state.compositor({name: 'createworkspacev2'})
+assert(state.strandedLockCheckProc.running, 'a recovered workspace retries detection without a screen change')
+answer(127)
+assert(!state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'a broken helper neither polls nor unlocks')
+state.retryStrandedLock()
+state.retryStrandedLock()
+answer(1, 1)
+assert(state.strandedLockCheckProc.running && !state.usbPolicyProc.running, 'an unlock event during a crashed probe schedules a fresh check, not a release')
+answer(1)
+assert(state.usbInFlight === 'unlock' && state.usbPolicyProc.running, 'only a confirmed late unlock releases inherited protection')
+finish('unlocked')
+state.retryStrandedLock()
+assert(!state.strandedLockCheckProc.running, 'late events after discovery do not restart the probe')
 state.strandedLock = true
 state.refresh()
 assert(state.usbInFlight === 'lock' && state.usbPolicyProc.running, 'refresh protects a stranded session before recovery')
 JS
+
+# Drive the native subscription from a private Wayland socket. No window,
+# display change, locker process exit or desktop session is involved.
+timeout 5 python3 - "$scratch" <<'PY'
+import os, socket, struct, subprocess, sys
+
+def event(obj, opcode, payload=b""):
+  return struct.pack("II", obj, (8 + len(payload)) << 16 | opcode) + payload
+
+def request(obj, opcode):
+  target, word = struct.unpack("II", client.recv(8, socket.MSG_WAITALL))
+  assert (target, word & 0xffff) == (obj, opcode)
+  return client.recv((word >> 16) - 8, socket.MSG_WAITALL)
+
+def new_id(data):
+  return struct.unpack("I", data[-4:])[0]
+
+with socket.socket(socket.AF_UNIX) as server:
+  server.bind(sys.argv[1] + "/wayland-test")
+  server.listen()
+  watcher = subprocess.Popen([sys.executable, os.environ["ROOT"] + "/shell/plugins/lock/watch-lock.py"],
+    env=dict(os.environ, XDG_RUNTIME_DIR=sys.argv[1], WAYLAND_DISPLAY="wayland-test"), stdout=subprocess.PIPE)
+  client, _ = server.accept()
+  with client:
+    registry = new_id(request(1, 1))
+    initial = new_id(request(1, 0))
+    name = b"hyprland_lock_notifier_v1\0"
+    interface = struct.pack("II", 37, len(name)) + name + bytes(-len(name) % 4) + struct.pack("I", 1)
+    client.sendall(event(registry, 0, interface) + event(initial, 0, bytes(4)))
+    binding = request(registry, 0)
+    assert binding[:-4] == interface
+    listener = new_id(request(new_id(binding), 1))
+    ready = new_id(request(1, 0))
+    client.sendall(event(listener, 0) + event(ready, 0, bytes(4)))
+    assert watcher.stdout.readline() == b"recheck\n"
+    client.sendall(event(listener, 1))
+    assert watcher.stdout.readline() == b"recheck\n"
+  assert watcher.wait(timeout=1) == 0 and not watcher.stdout.read()
+PY
+pass "native lock watcher covers registration races and external unlock, then exits with the compositor"
 
 # Run the actual setup command: installation overlaps a lock, then setup must
 # push a refresh and wait for its acknowledgement before declaring success.
@@ -538,30 +681,38 @@ pass "setup refreshes the current policy and reports success only after acknowle
 # Exercise real event dispatch with a tiny IPC/notification fixture. No device
 # strings are carried through the notification's executable command.
 mkdir -p "$scratch/events/bin" "$scratch/events/runtime"
-sed "s|/etc/omarchy/usb-lock|$scratch/events/mode|g" "$ROOT/bin/omarchy-usb-lock-event" >"$scratch/events/event"
+sed "s|/etc/omarchy/usb-lock|$scratch/events/mode|g" "$ROOT/bin/omarchy-usb-lock-event" >"$scratch/events/bin/omarchy-usb-lock-event"
+chmod +x "$scratch/events/bin/omarchy-usb-lock-event"
+sed -e "s|/etc/omarchy/usb-lock|$scratch/events/mode|g" -e "s|/etc/omarchy/thunderbolt-lock|$scratch/events/bolt|g" \
+  "$ROOT/bin/omarchy-usb-lock-watch" >"$scratch/events/watch"
 touch "$scratch/events/mode.approval" "$scratch/events/mode.enabled" "$scratch/events/devices" "$scratch/events/sent"
 printf '0123456789abcdef0123456789abcdef\n' >"$scratch/events/generation"
 echo '{"locked":false}' >"$scratch/events/status"
 cat >"$scratch/events/bin/mock" <<'SH'
 #!/bin/bash
 case ${0##*/} in
-  systemctl) cat "$USB_TEST_EVENTS/generation" ;;
+  systemctl)
+    if [[ $1 == "--user" ]]; then echo test; else cat "$USB_TEST_EVENTS/generation"; fi ;;
   usbguard) cat "$USB_TEST_EVENTS/devices" ;;
+  gdbus) cat "$USB_TEST_EVENTS/owners" ;;
+  sleep) ;;
   omarchy-shell) cat "$USB_TEST_EVENTS/status" ;;
-  omarchy-notification-wait) ;;
+  omarchy-notification-wait)
+    [[ ! -e $USB_TEST_EVENTS/offline ]] || exit 1
+    if [[ -e $USB_TEST_EVENTS/lock-during-wait ]]; then echo '{"locked":true}' >"$USB_TEST_EVENTS/status"; fi ;;
   omarchy-notification-send) printf '%s\n' "$*" >>"$USB_TEST_EVENTS/sent" ;;
   omarchy-notification-dismiss) echo dismissed >>"$USB_TEST_EVENTS/dismissed" ;;
 esac
 SH
 chmod +x "$scratch/events/bin/mock"
-for command in systemctl usbguard omarchy-shell omarchy-notification-wait omarchy-notification-send omarchy-notification-dismiss; do
+for command in systemctl usbguard gdbus sleep omarchy-shell omarchy-notification-wait omarchy-notification-send omarchy-notification-dismiss; do
   ln -s mock "$scratch/events/bin/$command"
 done
 run_event() {
   USB_TEST_EVENTS="$scratch/events" XDG_RUNTIME_DIR="$scratch/events/runtime" OMARCHY_USB_LOCK_WATCH_ID=test \
     USBGUARD_IPC_SIGNAL="$1" USBGUARD_DEVICE_EVENT="${2:-Insert}" USBGUARD_DEVICE_TARGET_NEW="${3:-block}" \
     USBGUARD_DEVICE_ID=9 USBGUARD_DEVICE_RULE='block id 1111:2222 name "Mouse"' \
-    PATH="$scratch/events/bin:$PATH" bash "$scratch/events/event"
+    PATH="$scratch/events/bin:$PATH" omarchy-usb-lock-event
 }
 run_event Device.PresenceChanged
 run_event Device.PolicyApplied
@@ -583,3 +734,30 @@ echo '9: block id 1111:2222' >"$scratch/events/devices"
 run_event Device.PolicyApplied
 [[ $(wc -l <"$scratch/events/sent") == 2 ]] || fail "blocked devices must not prompt over the lock screen"
 pass "final policy events, reconnect scans, deduplication and cleared/locked notifications work"
+
+run_owners() {
+  printf '%s\n' "$@" >"$scratch/events/owners"
+  USB_TEST_EVENTS="$scratch/events" XDG_RUNTIME_DIR="$scratch/events/runtime" \
+    PATH="$scratch/events/bin:$PATH" bash "$scratch/events/watch" --notifications
+}
+owner='The name org.freedesktop.Notifications is owned by :1.42'
+echo '{"locked":false}' >"$scratch/events/status"
+touch "$scratch/events/offline"
+run_event IPC.Connected
+rm "$scratch/events/offline"
+echo '10: block id 1111:3333' >"$scratch/events/devices"
+run_owners "The name org.freedesktop.Notifications does not have an owner"
+[[ $(wc -l <"$scratch/events/sent") == 2 ]] || fail "failed readiness or loss of owner must not prompt"
+echo '{"locked":false,"lockResolved":false}' >"$scratch/events/status"
+run_owners "$owner"
+echo '{"locked":false}' >"$scratch/events/status"
+touch "$scratch/events/lock-during-wait"
+run_owners "$owner"
+[[ $(wc -l <"$scratch/events/sent") == 2 ]] || fail "unknown or newly locked sessions must not receive a delayed USB prompt"
+rm "$scratch/events/lock-during-wait"
+echo '{"locked":false}' >"$scratch/events/status"
+run_owners "$owner" "$owner"
+[[ $(wc -l <"$scratch/events/sent") == 3 ]] || fail "Notifications return must rescan current USB inventory once, not replay the lost event"
+run_event IPC.Connected
+[[ $(wc -l <"$scratch/events/sent") == 3 ]] || fail "a USBGuard event after a readiness scan must use the same deduplication token"
+pass "USB review survives a delayed Notifications owner and rechecks lock state before delivery"

@@ -82,6 +82,11 @@ usb_lock_prepare() {
   # approve devices. Never grant USBGuard's broad modify privilege to wheel.
   printf 'Devices=list,listen\nPolicy=list\nExceptions=listen\n' >"$USB_LOCK_DIR/ipc/:wheel" || return 1
   chmod 600 "$USB_LOCK_DIR/ipc/:wheel" || return 1
+  if [[ -e $USB_LOCK_DIR/.approval/previous ]]; then
+    # ExecStartPre cannot take the transition lock: its caller may hold it
+    # across restart. Serialize only with publication, never restart from here.
+    usb_lock_recover_approval prepare 8<"$USB_LOCK_DIR" || return 1
+  fi
   if [[ ! -e $USB_LOCK_DIR/rules.conf ]]; then
     printf '# unlocked\nallow\n' | usb_lock_write_policy || return 1
   fi
@@ -160,6 +165,7 @@ usb_lock_change() {
   local action=$1 inventory captured policy first include_blocked=0
   [[ $action == "lock" || $action == "unlock" ]] || return 64
   if [[ ! -e $USB_LOCK_ENABLED ]]; then echo off; return 0; fi
+  usb_lock_recover_approval || return 1
   # A failed restart can leave the service inactive or rate-limited. The saved
   # locked policy is sufficient to retry; never recapture it from new arrivals.
   if systemctl is-active --quiet usbguard.service || systemctl is-active --quiet usbguard-dbus.service; then return 1; fi
@@ -240,7 +246,10 @@ usb_lock_enable() {
     echo "Finish the USB at Boot removal migration before trying USB while locked." >&2
     return 1
   fi
-  if [[ $start == "now" ]]; then usb_lock_prepare || return 1; fi
+  if [[ $start == "now" ]]; then
+    usb_lock_recover_approval || return 1
+    usb_lock_prepare || return 1
+  fi
   install -Dm644 /dev/null "$USB_LOCK_ENABLED" || return 1
   rm -f "$USB_LOCK_DISABLED" || return 1
   if [[ $start == "now" ]]; then
@@ -266,6 +275,7 @@ usb_lock_defaults() {
     echo "Existing USBGuard policy preserved; Omarchy USB defaults were not enabled."
     return 0
   fi
+  if [[ $start == "now" ]]; then usb_lock_recover_approval || return 1; fi
   # An earlier attempt may have written the marker before the unit started.
   if [[ -e $USB_LOCK_ENABLED ]] && systemctl is-enabled --quiet "$USB_LOCK_SERVICE"; then
     if [[ $start == "later" ]] || usb_lock_wait_ready; then return 0; fi
@@ -296,6 +306,7 @@ usb_lock_reset_root() {
 
 usb_lock_mode() {
   [[ -e $USB_LOCK_ENABLED ]] || usb_lock_enable || return 1
+  usb_lock_recover_approval || return 1
   if [[ $1 == "approval" ]]; then
     install -Dm644 /dev/null "$USB_LOCK_APPROVAL"
   else
@@ -322,6 +333,7 @@ usb_lock_disable() {
     echo "Another USBGuard service is active; its policy was left unchanged." >&2
     return 1
   fi
+  usb_lock_recover_approval || return 1
   # Leave a permissive policy for recovery, stop enforcement, then authorize
   # connected devices. Keep the enable marker until removal can be confirmed.
   printf '# unlocked\nallow\n' | usb_lock_write_policy || return 1
@@ -348,9 +360,50 @@ usb_lock_require_approval() {
   fi
 }
 
+# The link to the last committed policy arms recovery before allow-device.
+# The final rename consumes the staged consent on its own filesystem. Until
+# then even a daemon restart must load the previous policy. At reboot /run
+# disappears; a leftover permanent candidate is never a source of trust.
+usb_lock_recover_approval() {
+  local stage=$USB_LOCK_DIR/.approval choice portable next inventory allowed
+  if [[ ${1:-} == "prepare" ]]; then flock -w 4 -x 8 || return 1; fi
+  [[ -e $stage/previous ]] || return 0
+  { read -r choice && IFS= read -r portable; } <"$stage/intent" || return 1
+  case $choice in
+    always) next=$USB_LOCK_TRUST/.approved.next ;;
+    session) next=$stage/next ;;
+    *) return 1 ;;
+  esac
+
+  if [[ -e $next ]]; then
+    if ! cmp -s "$stage/previous" "$USB_LOCK_DIR/rules.conf"; then
+      usb_lock_write_policy <"$stage/previous" || return 1
+    fi
+    if [[ ${1:-} == "prepare" ]]; then return 0; fi
+    # Reapply the old policy, including to present devices. A lost append
+    # reply can leave a live rule and the original ID may have been reused.
+    [[ -e $USB_LOCK_ENABLED && -e $USB_LOCK_APPROVAL ]] || return 1
+    if systemctl is-active --quiet usbguard.service || systemctl is-active --quiet usbguard-dbus.service; then return 1; fi
+    systemctl reset-failed "$USB_LOCK_SERVICE" || return 1
+    systemctl restart "$USB_LOCK_SERVICE" || return 1
+    usb_lock_wait_ready || return 1
+    inventory=$(usbguard list-devices --allowed) || return 1
+    allowed=$(usb_lock_capture "$inventory" 0) || return 1
+    if grep -Fqx -- "$portable" <<<"$allowed" && ! grep -Fqx -- "$portable" "$stage/previous"; then
+      return 1
+    fi
+  fi
+  if [[ ${1:-} != "prepare" ]]; then
+    # Disarm only after enforcement. Recovery itself can be interrupted.
+    rm -f -- "$stage/previous" || return 1
+    rm -f -- "$next" || return 1
+    rm -rf -- "$stage"
+  fi
+}
+
 usb_lock_approve() (
   local choice=$1 id=$2 expected=$3 generation=$4 current portable rules destination
-  local consent policy allowed
+  local stage=$USB_LOCK_DIR/.approval next allowed
   [[ $choice == "always" || $choice == "session" ]] || return 64
   [[ $id =~ ^[0-9]+$ && $generation =~ ^[0-9a-f]{32}$ && $expected == "block "* && $expected != *$'\n'* ]] || return 64
   (( ${#expected} <= 16384 )) || return 64
@@ -359,24 +412,23 @@ usb_lock_approve() (
   grep -Fqx -- "$id: $expected" <<<"$current" || return 1
   portable=$(usb_lock_portable_rule "$expected") || return 1
   usbguard-rule-parser "$portable" >/dev/null || return 1
-  # Write and validate both candidates before granting access. Keep each on
-  # its destination filesystem, with the old inode available for rollback.
+  # Never replace an armed transaction if the last recovery failed.
+  [[ ! -e $stage/previous ]] || return 1
+  install -d -m 700 "$stage" || return 1
   if [[ $choice == "always" ]]; then
     install -d -m 700 "$USB_LOCK_TRUST" || return 1
     destination=$USB_LOCK_TRUST/approved.conf
+    next=$USB_LOCK_TRUST/.approved.next
   else
     destination=$USB_LOCK_DIR/approved.conf
+    next=$stage/next
   fi
-  consent=$(mktemp -d "${destination%/*}/.approval.XXXXXX") || return 1
-  trap 'rm -rf -- "$consent"' EXIT
-  policy=$(mktemp -d "$USB_LOCK_DIR/.policy.XXXXXX") || return 1
-  trap 'rm -rf -- "$consent" "$policy"' EXIT
-  if [[ -e $destination ]]; then ln -- "$destination" "$consent/previous" || return 1; fi
-  ln -- "$USB_LOCK_DIR/rules.conf" "$policy/previous" || return 1
+  trap 'rm -f -- "$next"; rm -rf -- "$stage"' EXIT
   { if [[ -e $destination ]]; then cat "$destination" || return 1; fi; printf '%s\n' "$portable"; } |
-    usb_lock_save_rules "$consent/next" || return 1
+    usb_lock_save_rules "$next" || return 1
   rules=$(usb_lock_rules) || return 1
-  printf '# approval\n%s\n%s\n' "$rules" "$portable" | USB_LOCK_DIR="$policy" usb_lock_write_policy || return 1
+  printf '# approval\n%s\n%s\n' "$rules" "$portable" | USB_LOCK_DIR="$stage" usb_lock_write_policy || return 1
+  printf '%s\n%s\n' "$choice" "$portable" >"$stage/intent" || return 1
 
   # Recheck the exact connection after staging. Never publish a portable
   # grant if the device disappeared or the daemon was replaced.
@@ -391,38 +443,30 @@ usb_lock_approve() (
     [[ $(systemctl show "$USB_LOCK_SERVICE" --property=InvocationID --value) == $generation ]]
   }
 
-  usb_lock_rollback_approval() {
-    local reload=0
-    if [[ ! -e $policy/rules.conf ]]; then
-      reload=1
-      mv -fT -- "$policy/previous" "$USB_LOCK_DIR/rules.conf"
-    fi
-    if [[ ! -e $consent/next ]]; then
-      if [[ -e $consent/previous ]]; then
-        mv -fT -- "$consent/previous" "$destination"
-      else
-        rm -f -- "$destination"
-      fi
-    fi
-    # Never block a new connection using a recycled numeric ID.
-    if usb_lock_require_approval && usb_lock_same_connection; then
-      usbguard block-device "$allowed" || true
-    fi
-    # A lost append reply can leave a live rule even after the files roll back.
-    if (( reload )) && usb_lock_require_approval; then
-      systemctl restart "$USB_LOCK_SERVICE" && usb_lock_wait_ready
-    fi
+  usb_lock_publish_approval() {
+    flock -w 4 -x 8 || return 1
+    usb_lock_same_connection || return 1
+    mv -fT -- "$stage/rules.conf" "$USB_LOCK_DIR/rules.conf" || return 1
+    usbguard append-rule --temporary "$portable" >/dev/null || return 1
+    # A reconnect during either publication must not commit portable trust.
+    usb_lock_same_connection || return 1
+    mv -fT -- "$next" "$destination"
   }
 
-  trap 'usb_lock_rollback_approval; rm -rf -- "$consent" "$policy"' EXIT
+  usb_lock_finish_approval() {
+    # A signal can interrupt publication while we still hold its lock.
+    exec 8<&-
+    if [[ -e $stage/previous && -e $next ]] && usb_lock_require_approval && usb_lock_same_connection; then
+      usbguard block-device "$allowed" || true
+    fi
+    usb_lock_recover_approval
+  }
+
+  trap 'usb_lock_finish_approval' EXIT
   trap 'exit 1' HUP INT TERM
+  ln -- "$USB_LOCK_DIR/rules.conf" "$stage/previous" || return 1
   usbguard allow-device "$expected" || return 1
-  usb_lock_same_connection || return 1
-  mv -fT -- "$consent/next" "$destination" || return 1
-  mv -fT -- "$policy/rules.conf" "$USB_LOCK_DIR/rules.conf" || return 1
-  usbguard append-rule --temporary "$portable" >/dev/null || return 1
-  usb_lock_same_connection || return 1
-  trap 'rm -rf -- "$consent" "$policy"' EXIT
+  usb_lock_publish_approval 8<"$USB_LOCK_DIR"
 )
 
 usb_lock_list_approved() {

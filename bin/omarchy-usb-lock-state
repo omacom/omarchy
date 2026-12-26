@@ -18,11 +18,18 @@ source /usr/share/omarchy/install/helpers/usb-lock.sh
 source /usr/share/omarchy/install/helpers/thunderbolt-lock.sh
 exec 9>/run/lock/omarchy-usb-lock.lock
 flock -w 4 -x 9
-# A failed controller must not prevent the other policy from being applied.
-# Apply USB first so a slow Bolt startup cannot consume its transition budget.
+# Freeze the watcher's local policy before either service can stall. Keep USB
+# enforcement ahead of all Bolt calls, even if one of the controllers fails.
 result=0
+if [[ $1 == "lock" ]]; then
+  tb_lock_change lock || result=1
+fi
 reply=$(usb_lock_change "$1") || result=1
-tb_lock_change "$1" || result=1
+if [[ $1 == "lock" ]]; then
+  tb_lock_confirm || result=1
+else
+  tb_lock_change unlock || result=1
+fi
 if (( result == 0 )); then
   printf '%s\n' "$reply"
 fi

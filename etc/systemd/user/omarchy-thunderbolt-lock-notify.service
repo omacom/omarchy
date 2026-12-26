@@ -10,9 +10,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/omarchy-thunderbolt-lock-notify
-Restart=on-failure
-RestartSec=2
+ExecStart=/usr/bin/omarchy-thunderbolt-lock-notify --retry
 
 [Install]
 WantedBy=graphical-session.target

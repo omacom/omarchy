@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
@@ -179,6 +180,14 @@ Item {
     strandedLockCheckProc.running = true
   }
 
+  // A late compositor event can overlap the last timed probe. Remember one
+  // edge, not another polling budget. Only the probe can resolve the lock.
+  function retryStrandedLock() {
+    if (strandedLockResolved || strandedLockRetryTimer.remaining > 0) return
+    if (strandedLockCheckProc.running) strandedLockCheckProc.checkAgain = true
+    else checkStrandedLock()
+  }
+
   function recoverStrandedLock() {
     if (!strandedLock || currentlyLocked() || !passwordPamConfigured) return
 
@@ -275,6 +284,7 @@ Item {
 
     resetAuthenticationState()
     lockRequested = true
+    strandedLockResolved = true
     requestUsbPolicy("lock")
     armBlankTimer()
     logEvent("lock-requested")
@@ -962,11 +972,18 @@ Item {
 
   Process {
     id: strandedLockCheckProc
+    property bool checkAgain: false
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
     command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
-    onExited: function(exitCode) {
+    onExited: function(exitCode, exitStatus) {
+      var retry = strandedLockCheckProc.checkAgain
+      strandedLockCheckProc.checkAgain = false
+      if (root.strandedLockResolved) return
       // Only an explicit unlocked reply may release an inherited policy.
-      if (exitCode !== 0 && exitCode !== 1) return
+      if (exitStatus !== 0 || (exitCode !== 0 && exitCode !== 1)) {
+        if (retry) Qt.callLater(root.checkStrandedLock)
+        return
+      }
 
       root.strandedLockResolved = true
 
@@ -976,6 +993,29 @@ Item {
       if (exitCode === 1 && !root.currentlyLocked()) root.requestUsbPolicy("unlock")
       root.recoverStrandedLock()
     }
+  }
+
+  // Hyprland can regain a readable workspace without adding a screen.
+  // Its socket2 does not report an external session lock being released.
+  Connections {
+    target: Hyprland
+    enabled: !root.strandedLockResolved && strandedLockRetryTimer.remaining === 0
+    function onRawEvent(event) {
+      switch (event.name) {
+      case "configreloaded": case "createworkspacev2": case "workspacev2":
+      case "focusedmonv2": case "activewindowv2":
+        root.retryStrandedLock()
+      }
+    }
+  }
+
+  Process {
+    command: ["setpriv", "--pdeathsig", "TERM", "python3", root.omarchyPath + "/shell/plugins/lock/watch-lock.py"]
+    running: !root.strandedLockResolved && strandedLockRetryTimer.remaining === 0
+    stdout: SplitParser {
+      onRead: function(line) { root.retryStrandedLock() }
+    }
+    Component.onDestruction: running = false
   }
 
   Process {
@@ -1229,6 +1269,16 @@ Item {
     onTriggered: root.startUsbPolicy()
   }
 
+  // Wait for discovery and the unlock transition before scanning. Restart
+  // the owner subscription when Notifications is enabled or reloaded.
+  Process {
+    command: [root.omarchyPath + "/bin/omarchy-usb-lock-watch", "--notifications"]
+    running: root.strandedLockResolved && !root.sessionLocked
+      && (root.usbApplied === "unlock" || root.usbFailureReported)
+      && !!root.shell?.firstPartyServiceFor("omarchy.notifications")
+    Component.onDestruction: running = false
+  }
+
   Process {
     id: usbFailureNotice
     command: [omarchyPath + "/bin/omarchy-notification-send", "-u", "critical",
@@ -1270,7 +1320,8 @@ Item {
 
     function status(): string {
       return JSON.stringify({
-        locked: root.currentlyLocked(),
+        locked: root.currentlyLocked() || root.strandedLock,
+        lockResolved: root.strandedLockResolved,
         requested: root.lockRequested,
         pending: root.pendingSessionLock,
         sessionLocked: sessionLock.locked,

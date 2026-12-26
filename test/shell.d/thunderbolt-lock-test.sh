@@ -27,6 +27,9 @@ tb_bus() {
   local path=$3 member=$5
   printf '%s\n' "$member" >>"$T/operations"
   case $member in
+    Get)
+      [[ ! -e $T/manager-failure ]] || return 1
+      jq -c '{data:[{type:"s",data:.manager.AuthMode}]}' "$T/inventory" ;;
     Authorize)
       [[ ! -e $T/auth-failure ]] || return 1
       edit --arg path "$path" '(.devices[] | select(.path==$path)).Status="authorized"' ;;
@@ -46,6 +49,76 @@ tb_lock_publish
 check 'all(.devices[]; .Status=="authorized")' "$T/inventory"
 check '.trusted=={}' "$TB_STATE"
 pass 'boot/unlocked devices are allowed without permanent consent'
+(
+  mkdir "$T/slow"
+  cp "$T/inventory" "$T/slow/inventory"
+  cp "$TB_STATE" "$T/slow/state.json"
+  T=$T/slow
+  TB_STATE=$T/state.json TB_RUNTIME=$T/runtime TB_MARKER=$T/enabled TB_LOCK=$T/root.lock
+  touch "$TB_MARKER"
+  tb_runtime_prepare
+  tb_watch_publish
+  add queued
+  # Stop the watcher in the revalidation scan for an unlocked admission.
+  # The controller must still be able to lock, without its own device scan.
+  mkfifo "$T/busy" "$T/release"
+  exec {busy}<>"$T/busy" {release}<>"$T/release"
+  (
+    tb_inventory() {
+      if [[ -f $T/scanned ]]; then
+        echo scanning >&"$busy"
+        read -rt 5 <&"$release" || return 1
+      fi
+      touch "$T/scanned"
+      jq . "$T/inventory"
+    }
+    tb_watch_publish
+  ) &
+  watcher=$!
+  read -rt 5 <&"$busy" || fail 'watcher never tried the queued admission'
+  (
+    flock -n -x 9 || fail 'a slow Bolt inventory blocked the suspend lock'
+    tb_inventory() { return 1; }
+    tb_lock_change lock
+    tb_lock_confirm
+  ) 9>"$TB_LOCK"
+  echo continue >&"$release"
+  result=0
+  wait "$watcher" || result=$?
+  (( result == 75 )) || fail 'superseded watcher scan did not request fresh reconciliation'
+  check '.mode=="locked" and .trusted.initial!=null and .trusted.queued==null' "$TB_RUNTIME/policy.json"
+  check '.mode=="locked" and .available' "$TB_RUNTIME/snapshot.json"
+  tb_watch_publish
+  check '.devices[1].Status=="connected"' "$T/inventory"
+  pass 'lock preempts a slow scan and the stale unlocked decision cannot authorize a queued dock'
+
+  touch "$TB_APPROVAL"
+  tb_lock_change unlock
+  add denied
+  tb_watch_publish
+  touch "$T/service-failure"
+  tb_lock_change lock
+  reject tb_lock_confirm
+  reject tb_watch_publish
+  check '.available==false' "$TB_RUNTIME/snapshot.json"
+  check '.mode=="locked" and .trusted.initial!=null and .denied.denied!=null and .admit==[]' "$TB_RUNTIME/policy.json"
+  rm "$T/service-failure"
+  touch "$T/manager-failure"
+  reject tb_lock_confirm
+  rm "$T/manager-failure"
+  edit '.manager.AuthMode="enabled"'
+  reject tb_lock_confirm
+  add arrival
+  edit '.manager.AuthMode="disabled" | .devices[0].Status="connected"'
+  tb_lock_change lock
+  tb_lock_confirm
+  tb_watch_publish
+  check '.available and .mode=="locked"' "$TB_RUNTIME/snapshot.json"
+  check '.devices[0].Status=="authorized" and .devices[2].Status=="connected" and .devices[3].Status=="connected"' "$T/inventory"
+  tb_lock_change unlock
+  check '.devices[2].Status=="connected" and .devices[3].Status=="authorized"' "$T/inventory"
+  pass 'Bolt outages freeze trust without confirming protection; recovery preserves prior denials'
+)
 (
   mkdir "$T/default"
   cp "$T/inventory" "$T/default/inventory"
@@ -144,6 +217,51 @@ pass 'boot/unlocked devices are allowed without permanent consent'
   tb_lock_publish
   [[ $(cat "$T/device/authorized") == "0" && ! -e $TB_RUNTIME/keys ]] || fail 'locked reconnect initialized a missing temporary key'
   pass 'temporary secure input reconnects with its boot key without permanent enrollment or key replacement'
+
+  # Simulate an inactive service at unlock: its generation changes only after
+  # the transition gives up the lock. A new connection must challenge, never
+  # initialize again, even though the earlier admission identity has expired.
+  touch "$TB_APPROVAL"
+  systemctl() {
+    case "$*" in
+      "is-active --quiet $TB_SERVICE") [[ -e $T/active ]] ;;
+      "start $TB_SERVICE") touch "$T/active" ;;
+    esac
+  }
+  tb_lock_change unlock
+  [[ $(<"$T/device/authorized") == "1" ]] || fail 'unlock did not provision the secure dock'
+  key=$(<"$T/device/key")
+  cat /proc/sys/kernel/random/uuid >"$TB_RUNTIME/generation"
+  printf '0\n' >"$T/device/authorized"
+  : >"$T/device/key"
+  edit '.devices[0].ConnectTime=3'
+  tb_watch_publish
+  [[ $(<"$T/device/authorized") == "2" && $(<"$T/device/key") == "$key" ]] || fail 'daemon restart lost the admitted boot key'
+  check '.trusted=={} and .enrolled=={}' "$TB_STATE"
+  pass 'secure unlock admission survives a watcher generation change without permanent enrollment'
+
+  # Kernel not ready on the first attempt. Only a new generation or explicit
+  # admission may retry; a changed connection cannot initialize this key.
+  for connection in same replacement; do
+    TB_RUNTIME=$T/$connection
+    tb_lock_change lock
+    : >"$T/device/key"
+    printf '1\n' >"$T/device/authorized"
+    tb_lock_change unlock
+    check '.failed[0].Uid=="input"' "$TB_RUNTIME/policy.json"
+    printf '0\n' >"$T/device/authorized"
+    tb_watch_publish
+    [[ $(<"$T/device/authorized") == "0" ]] || fail 'failed key provisioning retried on its own event'
+    cat /proc/sys/kernel/random/uuid >"$TB_RUNTIME/generation"
+    if [[ $connection == "replacement" ]]; then edit '.devices[0].ConnectTime=4'; fi
+    tb_watch_publish
+    if [[ $connection == "replacement" ]]; then
+      [[ $(<"$T/device/authorized") == "0" ]] || fail 'a replacement inherited pending key provisioning'
+    else
+      [[ $(<"$T/device/authorized") == "1" ]] || fail 'same connection could not retry after a watcher restart'
+    fi
+  done
+  pass 'generation retries are limited to the admitted connection and do not spin'
 )
 tb_lock_change lock
 add locked
@@ -286,8 +404,11 @@ pass 'daemon initialization holds the same real lock as policy transitions'
   export TB_TEST_DIR=$T XDG_RUNTIME_DIR=$T/session
   cat >"$T/notify-fixture" <<'BASH'
 TB_MARKER=$TB_TEST_DIR/enabled
-omarchy-shell() { printf '{"locked":false}\n'; }
-omarchy-notification-wait() { :; }
+omarchy-shell() { cat "$TB_TEST_DIR/status"; }
+omarchy-notification-wait() {
+  [[ ! -e $TB_TEST_DIR/offline ]] || return 1
+  if [[ -e $TB_TEST_DIR/lock-during-wait ]]; then echo '{"locked":true}' >"$TB_TEST_DIR/status"; fi
+}
 omarchy-notification-send() { printf '%s\n' "$*" >>"$TB_TEST_DIR/sent"; }
 omarchy-notification-dismiss() { :; }
 tb_public_snapshot() {
@@ -296,6 +417,7 @@ tb_public_snapshot() {
 }
 BASH
   sed "s|source .*thunderbolt-lock.sh.*|source $T/notify-fixture|" "$ROOT/bin/omarchy-thunderbolt-lock-notify" >"$T/notify"
+  echo '{"locked":false}' >"$T/status"
   reject bash "$T/notify"
   reject bash "$T/notify"
   [[ $(wc -l <"$T/sent") == 1 ]] || fail 'outage warning absent or repeated'
@@ -305,6 +427,44 @@ BASH
   rm "$T/snapshot"
   reject bash "$T/notify"
   [[ $(wc -l <"$T/sent") == 2 ]] || fail 'subsequent outage was hidden'
+
+  mkdir "$T/notify-bin"
+  export PATH="$T/notify-bin:$PATH"
+  ln -s "$T/notify" "$T/notify-bin/omarchy-thunderbolt-lock-notify"
+  cat >"$T/notify-bin/gdbus" <<'BASH'
+#!/bin/bash
+echo 'The name org.freedesktop.Notifications is owned by :1.7'
+echo 'The name org.freedesktop.Notifications is owned by :1.8'
+BASH
+  cat >"$T/notify-bin/sleep" <<'BASH'
+#!/bin/bash
+echo retry >>"$TB_TEST_DIR/retries"
+BASH
+  chmod +x "$T/notify" "$T/notify-bin/gdbus" "$T/notify-bin/sleep"
+  reject "$T/notify" --retry
+  [[ $(wc -l <"$T/retries") == 1 && $(wc -l <"$T/sent") == 2 ]] || fail 'persistent outages must stop retrying without duplicate warnings'
+  sed -e "s|/etc/omarchy/thunderbolt-lock|$T/bolt|g" -e "s|/etc/omarchy/usb-lock|$T/usb|g" \
+    "$ROOT/bin/omarchy-usb-lock-watch" >"$T/watch"
+  touch "$T/bolt.enabled" "$T/offline"
+  echo '{"mode":"approval","devices":[{"status":"connected","flags":"","identity":"dock"}],"warnings":["old warning"],"error":""}' >"$T/snapshot"
+  bash "$T/notify"
+  rm "$T/offline"
+  sed -i 's/old warning/current warning/' "$T/snapshot"
+  touch "$T/lock-during-wait"
+  bash "$T/watch" --notifications
+  [[ $(wc -l <"$T/sent") == 2 ]] || fail 'late Thunderbolt notices appeared over the lock'
+  rm "$T/lock-during-wait"
+  echo '{"locked":false}' >"$T/status"
+  bash "$T/watch" --notifications
+  [[ $(wc -l <"$T/sent") == 4 ]] && grep -q 'current warning' "$T/sent" &&
+    grep -q omarchy-thunderbolt-lock-review "$T/sent" || fail 'Notifications return must deliver the latest warning and pending dock once'
+  touch "$T/offline"
+  sed -i 's/"dock"/"other dock"/' "$T/snapshot"
+  bash "$T/notify"
+  rm "$T/offline"
+  bash "$T/watch" --notifications
+  [[ $(wc -l <"$T/sent") == 5 ]] || fail 'a pending-only snapshot missed during reload must be rescanned on owner return'
+  pass 'Thunderbolt rescans firmware warnings and approvals when Notifications returns'
 )
 pass 'notification outages warn once, retry, and clear on recovery'
 for entry in omarchy-thunderbolt-lock-admin omarchy-thunderbolt-lock-approve omarchy-thunderbolt-lock-daemon; do

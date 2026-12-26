@@ -10,6 +10,7 @@ TB_MARKER=$TB_TEST_DIR/enabled TB_APPROVAL=$TB_TEST_DIR/approval TB_LOCK=$TB_TES
 # The private fixture has no systemd unit; all device and policy operations are real.
 systemctl() { [[ $1 == "is-active" || ( $1 == "start" && $2 == "bolt.service" ) ]]; }
 [[ $1 != "daemon" ]] || { tb_lock_daemon; exit; }
+[[ $1 != "scan" ]] || { tb_watch_publish; exit; }
 exec 9>"$TB_LOCK"
 flock 9
 case $1 in
@@ -20,7 +21,8 @@ case $1 in
     tb_lock_publish
     tb_inventory | jq -e 'all(.devices[]; .Status | startswith("authorized"))' >/dev/null
     ;;
-  lock|unlock) tb_lock_change "$1" ;;
+  lock) tb_lock_change lock; tb_lock_confirm ;;
+  unlock) tb_lock_change unlock ;;
   optional) touch "$TB_APPROVAL"; tb_lock_change unlock ;;
   approve)
     identity=$(tb_snapshot | jq -ce --arg uid "$TB_TEST_UID" '.devices[] | select(.identity.Uid==$uid) | .identity')
