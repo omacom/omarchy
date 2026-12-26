@@ -294,13 +294,48 @@ Panel {
   // ---- scrubbing
   // Set absolutely from the pointer, held briefly after release, then back to now.
   property real scrubMinutes: 0
-  readonly property double effectiveMs: nowMs + scrubMinutes * 60000
+  readonly property double requestedMs: nowMs + scrubMinutes * 60000
+  readonly property double scrubMinute: scrubMinutes === 0 ? -1 : Math.floor(requestedMs / 60000)
+  property var shifted: null
+  readonly property double effectiveMs: !shifted ? nowMs
+    : shifted.minute === scrubMinute ? requestedMs : shifted.ms
+
+  // Keep the instant and its offsets together until the next sample arrives.
+  onScrubMinuteChanged: {
+    if (scrubMinutes === 0) shifted = null
+    else if (!scrubSample.running) scrubSample.start()
+  }
+  onZoneIdsChanged: if (scrubMinutes !== 0) scrubSample.restart()
+
+  Timer {
+    id: scrubSample
+    interval: 32
+    onTriggered: {
+      if (root.scrubMinutes === 0) return
+      if (scrubProc.running) { restart(); return }
+      scrubProc.ms = root.requestedMs
+      scrubProc.command = Model.scrubCommand(root.zoneIds, scrubProc.ms)
+      scrubProc.running = true
+    }
+  }
+
+  Process {
+    id: scrubProc
+    property double ms: 0
+    stdout: StdioCollector {
+      onStreamFinished: {
+        if (root.scrubMinutes !== 0)
+          root.shifted = { minute: Math.floor(scrubProc.ms / 60000), ms: scrubProc.ms, probe: Model.parseProbe(text) }
+      }
+    }
+  }
   readonly property string scrubLabel: Model.formatScrubDelta(scrubMinutes, words)
 
   // Measured against the unscrubbed present, so a drag cannot drift.
   function scrubTo(rowData, fraction) {
     if (!rowData || !rowData.ready) return
-    var parts = Model.zoneParts(nowMs, rowData.offsetMinutes)
+    if (!probe[rowData.id]) return
+    var parts = Model.zoneParts(nowMs, probe[rowData.id].offsetMinutes)
     scrubMinutes = Model.scrubDeltaMinutes(fraction, parts.hour * 60 + parts.minute)
   }
 
@@ -341,7 +376,8 @@ Panel {
   }
 
   // ---- places
-  readonly property var clockRows: Model.rows(zones, probe, effectiveMs, localOffsetMinutes, hour24, words)
+  readonly property var clockRows: Model.rows(zones, shifted ? shifted.probe : probe, effectiveMs,
+    -new Date(effectiveMs).getTimezoneOffset(), hour24, words)
 
   // The system zone names a representative city; a chosen `here` overrides it
   // while the machine stays on that zone, so a trip resets it on its own.

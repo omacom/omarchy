@@ -135,6 +135,13 @@ function probeCommand(ids, withLocal) {
   return ["bash", "-c", script, "bash"].concat(ids || [])
 }
 
+// Scrubbing can cross a DST transition. Bash's built-in time formatter
+// reads all zones at one instant without spawning a date process per row.
+function scrubCommand(ids, ms) {
+  var script = 'at=$1; shift; for z; do TZ="$z" printf "%s|%(%Z|%z)T\\n" "$z" "$at"; done'
+  return ["bash", "-c", script, "bash", String(Math.floor(ms / 1000))].concat(ids)
+}
+
 // "-0700" -> -420, or null.
 function parseOffset(text) {
   var m = /^([+-])(\d{2})(\d{2})$/.exec(String(text || "").trim())
@@ -1344,6 +1351,7 @@ if (typeof module !== "undefined") {
     nearPlace: nearPlace,
     regionalName: regionalName,
     probeCommand: probeCommand,
+    scrubCommand: scrubCommand,
     parseOffset: parseOffset,
     parseProbe: parseProbe,
     localZoneFromProbe: localZoneFromProbe,
