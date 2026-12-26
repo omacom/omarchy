@@ -13,7 +13,8 @@ from urllib.parse import urlsplit
 from .errors import ComputerError
 
 SIGNS = {"$": "USD", "US$": "USD", "CA$": "CAD", "C$": "CAD", "A$": "AUD", "AU$": "AUD", "\u20ac": "EUR", "\u00a3": "GBP", "\u20b9": "INR"}
-SUM = re.compile(r"(?:([A-Z]{0,3}[$\u20ac\u00a3\u20b9])|\b([A-Z]{3})\b)?\s?(?<![\d.,])(\d+(?:[.,\u00a0' ]\d{3})*(?:[.,]\d{2})?(?![\d.,]*\d))\s?(\u20ac|\u00a3|\b[A-Z]{3}\b)?")
+DOLLARS = "USD|CAD|AUD|NZD|SGD|HKD|MXN|TWD"
+SUM = re.compile(rf"(?:((?:\b(?:{DOLLARS})\s?)?[A-Z]{{0,3}}[$\u20ac\u00a3\u20b9])|\b([A-Z]{{3}})\b)?\s?(?<![\d.,])(\d+(?:[.,\u00a0' ]\d{{3}})*(?:[.,]\d{{2}})?(?![\d.,]*\d))\s?(\u20ac|\u00a3|\b[A-Z]{{3}}\b)?")
 KINDS = {
   "link": {"name": "Link", "program": "link-cli", "package": "link-cli-bin", "hosts": ("link.com", "stripe.com"),
            "login": ["auth", "login", "--client-name", "Omarchy agent browser", "--no-financial-insights", "--interval", "3"]},
@@ -55,7 +56,7 @@ def amount(line: str) -> tuple:
   found = [m for m in SUM.finditer(line) if m[1] or m[2] or m[4]]
   if len(found) == 1:
     sign, before, digits, after = found[0].groups()
-    code = SIGNS.get(sign) if sign else SIGNS.get(after, after) if after else before
+    code = (sign[:3] if sign[:3] in DOLLARS.split("|") else SIGNS.get(sign)) if sign else SIGNS.get(after, after) if after else before
     if sign and after and len(after) == 3:
       code = after  # $48.38 CAD
     digits = re.sub(r"[\s\u00a0']", "", digits)
