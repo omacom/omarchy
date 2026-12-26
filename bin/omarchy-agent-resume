@@ -199,7 +199,7 @@ cmd_set() {
   fi
 
   if [[ -n $prompt_file ]]; then
-    if [[ ! -f $prompt_file || ! -r $prompt_file ]] || ! prompt=$(cat <"$prompt_file"); then
+    if [[ -d $prompt_file || ! -r $prompt_file ]] || ! prompt=$(cat <"$prompt_file"); then
       echo "Prompt file is not readable: $prompt_file" >&2
       return 1
     fi

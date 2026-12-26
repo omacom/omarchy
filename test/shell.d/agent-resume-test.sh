@@ -287,6 +287,9 @@ pass "pi, opencode, kilo, and hermes launch with exact flags through omarchy-age
 ! run_resume set --prompt "a" --prompt-file "$prompt_file" 2>/dev/null || fail "rejects --prompt with --prompt-file"
 ! run_resume set --agent hermes --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
 
+run_resume set --agent pi --prompt-file <(printf '%s' 'Check boot logs') >/dev/null
+[[ $(jq -r .prompt "$state_file") == "Check boot logs" ]] || fail "resume reads a prompt stream"
+
 run_resume set --agent agy --session keep-me --dir "$work_dir" --prompt "Keep this" >/dev/null
 if run_resume set --agent pi --prompt-file "$work_dir" 2>/dev/null; then
   fail "a directory cannot supply a prompt"
