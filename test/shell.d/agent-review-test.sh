@@ -54,6 +54,10 @@ lost='[{"file":"Widget.qml","code":"not in there","harm":"Takes your keys."}]'
 answers '[]'
 review .
 (( status == 0 )) && [[ -z $output ]] && grep -q 'first words' "$tmp/asked" || fail "nothing found in what was all read is clean" "$output"
+git init -q && echo .env >.gitignore && echo "KEY=my-own-secret" >.env
+review .
+(( status == 0 )) && grep -q 'first words' "$tmp/asked" && grep -qx '\.env' "$tmp/asked" && ! grep -q 'my-own-secret' "$tmp/asked" || fail "what git ignores is named and not sent" "$output"
+rm -rf .git .gitignore .env
 answers "$found"
 review .
 (( status == 1 )) && [[ $output == "Widget.qml:3  Takes  [2J your keys." ]] || fail "a finding names its line, and is only a line" "$output"
