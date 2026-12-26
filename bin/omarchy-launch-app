@@ -96,14 +96,11 @@ if [[ -r $cursor_file ]] && read -r cursor <"$cursor_file" && [[ $cursor =~ ^[A-
   export XCURSOR_THEME="$cursor" HYPRCURSOR_THEME="$cursor"
 fi
 size_file="$HOME/.local/state/omarchy/current/cursors.size"
+restored_file="$HOME/.local/state/omarchy/current/cursors.active-size"
 if [[ -r $size_file ]] && read -r size <"$size_file" && [[ $size =~ ^[1-9][0-9]{1,2}$ ]] && (( size >= 12 && size <= 128 )); then
   export XCURSOR_SIZE="$size" HYPRCURSOR_SIZE="$size"
-else
-  while IFS="=" read -r name value; do
-    if [[ $name =~ ^(XCURSOR|HYPRCURSOR)_SIZE$ && $value =~ ^[1-9][0-9]{0,2}$ ]]; then
-      export "$name=$value"
-    fi
-  done < <(systemctl --user show-environment 2>/dev/null)
+elif [[ -r $restored_file ]] && read -r size hypr_size <"$restored_file" && [[ $size =~ ^[1-9][0-9]{0,2}$ && $hypr_size =~ ^[1-9][0-9]{0,2}$ ]]; then
+  export XCURSOR_SIZE="$size" HYPRCURSOR_SIZE="$hypr_size"
 fi
 
 exec systemd-run --user --scope \

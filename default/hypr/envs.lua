@@ -23,11 +23,17 @@ local function set_cursor_size(size)
 end
 set_cursor_size(picked_size or "24")
 
+local restored_size = paths.home .. "/.local/state/omarchy/current/cursors.active-size"
+hl.on("hyprland.start", function()
+  os.remove(restored_size)
+end)
+
 hl.on("config.reloaded", function()
   if picked_size then
     set_cursor_size(picked_size)
   else
     hl.exec_cmd("dbus-update-activation-environment --systemd XCURSOR_SIZE HYPRCURSOR_SIZE")
+    hl.exec_cmd('if [[ -f "' .. restored_size .. '" ]]; then echo "$XCURSOR_SIZE $HYPRCURSOR_SIZE" >"' .. restored_size .. '"; fi')
   end
 end)
 

@@ -11,7 +11,7 @@ stock="$ROOT/default/cursors/sets"
 user="$HOME/.config/omarchy/cursors"
 mkdir -p "$state/theme" "$tmp/bin"
 cp "$ROOT/themes/tokyo-night/colors.toml" "$state/theme"
-printf '#!/bin/bash\ncat "$HOME/session" 2>/dev/null\n' >"$tmp/bin/systemctl"
+printf '#!/bin/bash\necho "$*" >>"$HOME/systemctl-calls"\ncat "$HOME/session" 2>/dev/null\n' >"$tmp/bin/systemctl"
 chmod +x "$tmp/bin/systemctl"
 
 omarchy-theme-set-cursors
@@ -250,8 +250,21 @@ printf 'XCURSOR_SIZE=32\nHYPRCURSOR_SIZE=32\n' >"$HOME/session"
 [[ $(XCURSOR_SIZE=40 omarchy-cursors size) == 32 ]] || fail "a leftover size in an old terminal is ignored"
 live omarchy-cursors refresh
 called "hyprctl setcursor $(<"$state/cursors.theme") 32" "Default applies the person's own size"
+[[ -e $state/cursors.active-size ]] || fail "Default tells launchers that their size is old"
+echo 32 48 >"$state/cursors.active-size"
+: >"$HOME/systemctl-calls"
 XCURSOR_SIZE=40 HYPRCURSOR_SIZE=40 omarchy-launch-app -- true
-called "launched 32 32" "newly launched apps get the person's own size"
+called "launched 32 48" "newly launched apps get the person's own sizes"
+[[ ! -s $HOME/systemctl-calls ]] || fail "a launch after Default reads files only"
+omarchy-cursors size 40
+[[ ! -e $state/cursors.active-size ]] || fail "a picked size replaces the restored one"
+omarchy-cursors size default
+[[ -e $state/cursors.active-size ]] || fail "Default outside the session tells launchers that their size is old"
+rm "$state/cursors.active-size"
+: >"$HOME/systemctl-calls"
+XCURSOR_SIZE=50 HYPRCURSOR_SIZE=60 omarchy-launch-app -- true
+called "launched 50 60" "a launch keeps the caller's size when none is picked"
+[[ ! -s $HOME/systemctl-calls ]] || fail "a launch without a picked size reads files only"
 rm "$HOME/session"
 omarchy-cursors size 40
 echo bad >"$state/cursors.name"
@@ -267,12 +280,12 @@ if command -v lua >/dev/null; then
 package.path = "./?.lua;" .. package.path
 local env = {}
 local reloaded = {}
-hl = setmetatable({ env = function(name, value) env[name] = value end, on = function(event, run) if event == "config.reloaded" then table.insert(reloaded, run) end end }, { __index = function() return function() end end })
+hl = setmetatable({ env = function(name, value) env[name] = value end, on = function(event, run) if event == (os.getenv("EVENT") or "config.reloaded") then table.insert(reloaded, run) end end, exec_cmd = function(command) os.execute("export XCURSOR_SIZE=" .. env.XCURSOR_SIZE .. " HYPRCURSOR_SIZE=" .. env.HYPRCURSOR_SIZE .. "; " .. command) end }, { __index = function() return function() end end })
 package.preload["default.hypr.nvidia"] = function() end
 require("default.hypr.envs")
 if os.getenv("OWN_SIZE") then
   hl.env("XCURSOR_SIZE", os.getenv("OWN_SIZE"))
-  hl.env("HYPRCURSOR_SIZE", os.getenv("OWN_SIZE"))
+  hl.env("HYPRCURSOR_SIZE", os.getenv("OWN_HYPR_SIZE") or os.getenv("OWN_SIZE"))
 end
 for _, run in ipairs(reloaded) do run() end
 print(env.XCURSOR_SIZE, env.HYPRCURSOR_SIZE)
@@ -286,6 +299,13 @@ LUA
     [[ $(login_env) == $'24\t24' ]] || fail "login ignores a damaged size" "$(login_env)"
     [[ $(OWN_SIZE=32 login_env) == $'32\t32' ]] || fail "the person's own size counts when none is picked"
   done
+  OWN_SIZE=32 login_env >/dev/null
+  [[ ! -e $state/cursors.active-size ]] || fail "a reload alone leaves the caller's size to launchers"
+  touch "$state/cursors.active-size"
+  OWN_SIZE=32 OWN_HYPR_SIZE=48 login_env >/dev/null
+  [[ $(<"$state/cursors.active-size") == "32 48" ]] || fail "a reload after Default gives launchers the person's own sizes"
+  EVENT=hyprland.start login_env >/dev/null
+  [[ ! -e $state/cursors.active-size ]] || fail "a new login forgets the restored size"
   pass "login restores a valid size only"
 else
   skip "lua is not installed"

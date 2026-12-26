@@ -29,6 +29,7 @@ from render import ADWAITA, CURRENT, HOME, ICONS, INVALID, STOCK, USER, palette,
 CHOICE = CURRENT / "cursors.name"
 ACTIVE = CURRENT / "cursors.theme"
 SIZE = CURRENT / "cursors.size"
+RESTORED = CURRENT / "cursors.active-size"
 # Where libXcursor and Hyprland look for cursor themes, first match wins.
 ROOTS = (ICONS, HOME/".icons", Path("/usr/local/share/icons"), Path("/usr/share/icons"))
 # Installed theme names reach hyprctl, Lua and the environment: keep them plain.
@@ -190,6 +191,7 @@ def usable(name):
 def use_own_size():
   theme = resolve(usable(current()), 0) if CHOICE.is_file() else None
   SIZE.unlink(missing_ok=True)
+  RESTORED.touch()
   if theme:
     write(ACTIVE, theme)
   if os.getenv("HYPRLAND_INSTANCE_SIGNATURE") and not headless():
@@ -203,6 +205,7 @@ def resize(text):
   require(valid_size(text), "The size must be a whole number from 12 to 128, or default")
   theme = resolve(usable(current()), int(text)) if CHOICE.is_file() else None
   write(SIZE, text)
+  RESTORED.unlink(missing_ok=True)
   if theme:
     publish(theme)
   else:
