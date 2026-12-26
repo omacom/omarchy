@@ -80,7 +80,8 @@ function bluetoothSinkMatchesDevice(node, device, addressOnly) {
 }
 
 // An exact address wins even if a name-only match appears earlier.
-function bluetoothAudioSink(sinks, device) {
+function bluetoothAudioSink(nodes, device) {
+  var sinks = toArray(nodes)
   return sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device, true) })
     || sinks.find(function(node) { return bluetoothSinkMatchesDevice(node, device) }) || null
 }
