@@ -1241,10 +1241,11 @@ check_cached("one opencode message that isn't UTF-8 costs only itself", forked)
 check("an opencode message that can't be read leaves its bytes out of the cache", cached_data("msg_cx") == [("null", None)], json.dumps(cached_data("msg_cx")))
 edit_cached("DELETE FROM message WHERE id = 'msg_cx'")
 
-overflow = step("msg_cu", 123, now_ms + 3).replace('"output": 0', '"output": 1e400')
-edit_cached("INSERT INTO message VALUES ('msg_ch', 'ses_c', ?, ?, ?)", (now_ms + 3, now_ms + 3, overflow))
-check_cached("an overflowing output count keeps an opencode message's input tokens", sorted(forked + [("opencode:ses_c", 123, 0)]))
-edit_cached("DELETE FROM message WHERE id = 'msg_ch'")
+for output in ("1e400", "NaN", "Infinity", "-Infinity"):
+  reply = step("msg_cu", 123, now_ms + 3).replace('"output": 0', f'"output": {output}')
+  edit_cached("INSERT INTO message VALUES ('msg_ch', 'ses_c', ?, ?, ?)", (now_ms + 3, now_ms + 3, reply))
+  check_cached(f"an output count of {output} keeps an opencode message's input tokens", sorted(forked + [("opencode:ses_c", 123, 0)]))
+  edit_cached("DELETE FROM message WHERE id = 'msg_ch'")
 
 indexes = list((oc_cache / "omarchy" / "agent-usage").glob("opencode-index-*.sqlite3"))
 for index in indexes:
