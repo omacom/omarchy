@@ -1,0 +1,1691 @@
+{
+  "root": {
+    "label": "移動"
+  },
+  "apps": {
+    "label": "アプリ"
+  },
+  "learn": {
+    "label": "学ぶ"
+  },
+  "appearance": {
+    "label": "外観"
+  },
+  "trigger": {
+    "label": "実行"
+  },
+  "setup": {
+    "label": "設定"
+  },
+  "install": {
+    "label": "インストール"
+  },
+  "remove": {
+    "label": "削除"
+  },
+  "update": {
+    "label": "更新"
+  },
+  "system": {
+    "label": "システム"
+  },
+  "system.about": {
+    "label": "情報"
+  },
+  "system.screensaver": {
+    "label": "スクリーンセーバー"
+  },
+  "system.lock": {
+    "label": "ロック"
+  },
+  "system.suspend": {
+    "label": "サスペンド"
+  },
+  "system.hibernate": {
+    "label": "休止状態"
+  },
+  "system.logout": {
+    "label": "ログアウト"
+  },
+  "system.reboot": {
+    "label": "再起動"
+  },
+  "system.shutdown": {
+    "label": "シャットダウン"
+  },
+  "learn.keybindings": {
+    "label": "キーバインド"
+  },
+  "learn.omarchy": {
+    "label": "Omarchy"
+  },
+  "learn.hyprland": {
+    "label": "Hyprland"
+  },
+  "learn.herdr-keybindings": {
+    "label": "Herdr"
+  },
+  "learn.community": {
+    "label": "コミュニティ"
+  },
+  "appearance.theme": {
+    "label": "テーマ"
+  },
+  "appearance.theme.choose": {
+    "label": "選択"
+  },
+  "appearance.theme.install": {
+    "label": "インストール"
+  },
+  "appearance.theme.update": {
+    "label": "更新"
+  },
+  "appearance.theme.remove": {
+    "label": "削除"
+  },
+  "appearance.background": {
+    "label": "壁紙"
+  },
+  "appearance.font": {
+    "label": "フォント"
+  },
+  "appearance.font.install": {
+    "label": "インストール",
+    "title": "フォントのインストール"
+  },
+  "appearance.top-bar": {
+    "label": "メニューバー"
+  },
+  "appearance.top-bar.position": {
+    "title": "バーの位置",
+    "label": "位置"
+  },
+  "appearance.top-bar.background": {
+    "title": "バーの背景",
+    "label": "背景"
+  },
+  "appearance.top-bar.indicators": {
+    "title": "バー表示",
+    "label": "表示"
+  },
+  "appearance.top-bar.indicators.clock": {
+    "label": "時計"
+  },
+  "appearance.top-bar.indicators.clock.sunday-24h": {
+    "label": "日曜日 14:30"
+  },
+  "appearance.top-bar.indicators.clock.sunday-12h": {
+    "label": "日曜日 午後2:30"
+  },
+  "appearance.top-bar.indicators.clock.sunday-seconds-24h": {
+    "label": "日曜日 14:30:05"
+  },
+  "appearance.top-bar.indicators.clock.sunday-seconds-12h": {
+    "label": "日曜日 午後2:30:05"
+  },
+  "appearance.top-bar.indicators.clock.time-24h": {
+    "label": "14:30"
+  },
+  "appearance.top-bar.indicators.clock.time-12h": {
+    "label": "午後2:30"
+  },
+  "appearance.top-bar.indicators.clock.date-24h": {
+    "label": "5月3日（日）14:30"
+  },
+  "appearance.top-bar.indicators.clock.date-12h": {
+    "label": "5月3日（日）午後2:30"
+  },
+  "appearance.top-bar.indicators.clock.week": {
+    "label": "2026年5月3日 第18週"
+  },
+  "appearance.top-bar.indicators.clock.iso": {
+    "label": "2026-05-03 14:30"
+  },
+  "appearance.top-bar.indicators.clock.stacked-24h": {
+    "label": "14 — 30"
+  },
+  "appearance.top-bar.indicators.clock.stacked-12h": {
+    "label": "2 — 30 午後"
+  },
+  "appearance.top-bar.indicators.clock.stacked-date": {
+    "label": "5月3日 第18週 '26"
+  },
+  "appearance.top-bar.indicators.clock.stacked-time": {
+    "label": "14 30"
+  },
+  "appearance.windows.corners": {
+    "title": "ウィンドウの角",
+    "label": "角"
+  },
+  "appearance.windows.corners.theme": {
+    "label": "テーマ"
+  },
+  "appearance.windows.transparency": {
+    "title": "ウィンドウ不透明度",
+    "label": "不透明度"
+  },
+  "appearance.branding.screensaver": {
+    "label": "スクリーンセーバー"
+  },
+  "appearance.branding.about": {
+    "label": "情報"
+  },
+  "appearance.branding.about.text": {
+    "label": "テキストを編集"
+  },
+  "appearance.branding.about.image": {
+    "label": "画像から設定"
+  },
+  "appearance.branding.about.default": {
+    "label": "デフォルトに戻す"
+  },
+  "appearance.branding.screensaver.text": {
+    "label": "テキストを編集"
+  },
+  "appearance.branding.screensaver.image": {
+    "label": "画像から設定"
+  },
+  "appearance.branding.screensaver.default": {
+    "label": "デフォルトに戻す"
+  },
+  "appearance.dock": {
+    "label": "ドック"
+  },
+  "appearance.dock.position": {
+    "title": "ドックの位置",
+    "label": "位置"
+  },
+  "appearance.workspace-layout": {
+    "label": "ワークスペース配置",
+    "title": "既定のワークスペース配置"
+  },
+  "appearance.workspace-layout.dwindle": {
+    "label": "タイル型"
+  },
+  "appearance.workspace-layout.scrolling": {
+    "label": "スクロール型"
+  },
+  "appearance.workspace-layout.floating": {
+    "label": "フロート型"
+  },
+  "trigger.toggle": {
+    "label": "切り替え"
+  },
+  "trigger.emoji": {
+    "label": "絵文字"
+  },
+  "trigger.clipboard-history": {
+    "label": "クリップボード履歴"
+  },
+  "trigger.reminder": {
+    "label": "リマインダー"
+  },
+  "trigger.capture": {
+    "label": "キャプチャ"
+  },
+  "trigger.capture.screenshot": {
+    "label": "スクリーンショット"
+  },
+  "trigger.capture.screenrecord.stop": {
+    "label": "画面録画を停止"
+  },
+  "trigger.capture.screenrecord": {
+    "label": "画面録画"
+  },
+  "trigger.capture.text": {
+    "label": "テキスト"
+  },
+  "trigger.capture.qr": {
+    "label": "QRコード"
+  },
+  "trigger.capture.color": {
+    "label": "カラー"
+  },
+  "trigger.capture.screenrecord.no-audio": {
+    "label": "音声なし"
+  },
+  "trigger.capture.screenrecord.desktop-audio": {
+    "label": "デスクトップ音声付き"
+  },
+  "trigger.capture.screenrecord.microphone": {
+    "label": "デスクトップ＋マイク音声"
+  },
+  "trigger.capture.screenrecord.webcam": {
+    "label": "デスクトップ＋マイク＋カメラ"
+  },
+  "trigger.transcode": {
+    "label": "変換"
+  },
+  "trigger.share": {
+    "label": "共有"
+  },
+  "trigger.hardware": {
+    "label": "ハードウェア"
+  },
+  "trigger.tests": {
+    "label": "速度テスト"
+  },
+  "trigger.hardware.touchpad-haptics": {
+    "label": "タッチパッド振動"
+  },
+  "trigger.hardware.touchpad-haptics.low": {
+    "label": "弱"
+  },
+  "trigger.hardware.touchpad-haptics.mid": {
+    "label": "中"
+  },
+  "trigger.hardware.touchpad-haptics.high": {
+    "label": "強"
+  },
+  "trigger.reminder.set": {
+    "label": "作成する"
+  },
+  "trigger.reminder.show": {
+    "label": "すべて表示"
+  },
+  "trigger.reminder.clear": {
+    "label": "すべて削除"
+  },
+  "trigger.share.clipboard": {
+    "label": "クリップボード"
+  },
+  "trigger.share.file": {
+    "label": "ファイル"
+  },
+  "trigger.share.folder": {
+    "label": "フォルダ"
+  },
+  "trigger.share.receive": {
+    "label": "受信する"
+  },
+  "trigger.tests.network-speedtest": {
+    "label": "ネットワーク"
+  },
+  "setup.hardware.input": {
+    "label": "入力"
+  },
+  "setup.region.language": {
+    "label": "言語"
+  },
+  "setup.region.timezone": {
+    "label": "タイムゾーン"
+  },
+  "setup.network": {
+    "label": "ネットワーク"
+  },
+  "setup.network.dns": {
+    "label": "DNS"
+  },
+  "setup.network.dns.dhcp": {
+    "label": "DHCP"
+  },
+  "setup.network.dns.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "setup.network.dns.google": {
+    "label": "Google"
+  },
+  "setup.network.dns.custom": {
+    "label": "カスタム"
+  },
+  "setup.network.qr": {
+    "label": "QRコード"
+  },
+  "setup.default": {
+    "label": "既定アプリ"
+  },
+  "setup.default.browser": {
+    "label": "ブラウザ",
+    "title": "既定のブラウザ"
+  },
+  "setup.default.browser.chromium": {
+    "label": "Chromium"
+  },
+  "setup.default.browser.chrome": {
+    "label": "Chrome"
+  },
+  "setup.default.browser.brave": {
+    "label": "Brave"
+  },
+  "setup.default.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "setup.default.browser.edge": {
+    "label": "Edge"
+  },
+  "setup.default.browser.firefox": {
+    "label": "Firefox"
+  },
+  "setup.default.browser.zen": {
+    "label": "Zen"
+  },
+  "setup.default.dictation": {
+    "label": "音声入力",
+    "title": "既定の音声入力"
+  },
+  "setup.default.dictation.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "setup.default.dictation.voxtype": {
+    "label": "Voxtype"
+  },
+  "setup.default.terminal": {
+    "label": "ターミナル",
+    "title": "既定のターミナル"
+  },
+  "setup.default.terminal.alacritty": {
+    "label": "Alacritty"
+  },
+  "setup.default.terminal.foot": {
+    "label": "Foot"
+  },
+  "setup.default.terminal.ghostty": {
+    "label": "Ghostty"
+  },
+  "setup.default.terminal.kitty": {
+    "label": "Kitty"
+  },
+  "setup.default.editor": {
+    "label": "エディタ",
+    "title": "既定のエディタ"
+  },
+  "setup.default.editor.neovim": {
+    "label": "Neovim"
+  },
+  "setup.default.editor.vscode": {
+    "label": "VSCode"
+  },
+  "setup.default.editor.cursor": {
+    "label": "Grok Build"
+  },
+  "setup.default.editor.zed": {
+    "label": "Zed"
+  },
+  "setup.default.editor.sublime": {
+    "label": "Sublime Text"
+  },
+  "setup.default.editor.helix": {
+    "label": "Helix"
+  },
+  "setup.default.editor.vim": {
+    "label": "Vim"
+  },
+  "setup.default.editor.emacs": {
+    "label": "Emacs"
+  },
+  "setup.plugin": {
+    "label": "プラグイン"
+  },
+  "setup.plugin.remove": {
+    "label": "削除"
+  },
+  "setup.security": {
+    "label": "セキュリティ"
+  },
+  "setup.config": {
+    "label": "構成"
+  },
+  "setup.security.fingerprint": {
+    "label": "指紋認証"
+  },
+  "setup.security.fido2": {
+    "label": "セキュリティキー",
+    "description": "sudoと管理者プロンプトでYubiKeyなどのFIDO2キーを使用"
+  },
+  "setup.security.sudoless-docker": {
+    "label": "sudoなしDocker"
+  },
+  "setup.security.passwordless-sudo": {
+    "label": "パスワードなしsudo"
+  },
+  "setup.config.hyprland": {
+    "label": "Hyprland"
+  },
+  "setup.config.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "setup.config.xcompose": {
+    "label": "XCompose"
+  },
+  "remove.factory-reset": {
+    "label": "工場出荷時リセット"
+  },
+  "install.package": {
+    "label": "パッケージ"
+  },
+  "install.ai": {
+    "label": "AI"
+  },
+  "install.service": {
+    "label": "サービス"
+  },
+  "install.development": {
+    "label": "開発環境"
+  },
+  "install.editor": {
+    "label": "エディタ"
+  },
+  "appearance.font.install.cascadia": {
+    "label": "Cascadia Mono"
+  },
+  "appearance.font.install.meslo": {
+    "label": "Meslo LG Mono"
+  },
+  "appearance.font.install.fira": {
+    "label": "Fira Code"
+  },
+  "appearance.font.install.victor": {
+    "label": "Victor Code"
+  },
+  "appearance.font.install.bitstream": {
+    "label": "Bitstream Vera Mono"
+  },
+  "appearance.font.install.iosevka": {
+    "label": "Iosevka"
+  },
+  "install.gaming": {
+    "label": "ゲーム"
+  },
+  "install.browser": {
+    "label": "ブラウザ"
+  },
+  "install.webapp": {
+    "label": "ウェブアプリ"
+  },
+  "install.terminal": {
+    "label": "ターミナル"
+  },
+  "install.tui": {
+    "label": "TUI"
+  },
+  "install.windows": {
+    "label": "Windows"
+  },
+  "install.aur": {
+    "label": "AUR"
+  },
+  "install.preinstalls": {
+    "label": "プリインストール"
+  },
+  "install.browser.chrome": {
+    "label": "Chrome"
+  },
+  "install.browser.edge": {
+    "label": "Edge"
+  },
+  "install.browser.brave": {
+    "label": "Brave"
+  },
+  "install.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "install.browser.firefox": {
+    "label": "Firefox"
+  },
+  "install.browser.zen": {
+    "label": "Zen"
+  },
+  "install.service.1password": {
+    "label": "1Password"
+  },
+  "install.service.dropbox": {
+    "label": "Dropbox"
+  },
+  "install.service.signal": {
+    "label": "Signal"
+  },
+  "install.service.slack": {
+    "label": "Slack"
+  },
+  "install.service.tailscale": {
+    "label": "Tailscale"
+  },
+  "install.service.nordvpn": {
+    "label": "NordVPN"
+  },
+  "install.service.once": {
+    "label": "ONCE"
+  },
+  "install.service.bitwarden": {
+    "label": "Bitwarden"
+  },
+  "install.service.microsoft": {
+    "label": "Microsoft"
+  },
+  "install.editor.vscode": {
+    "label": "VSCode"
+  },
+  "install.editor.cursor": {
+    "label": "Grok Build"
+  },
+  "install.editor.zed": {
+    "label": "Zed"
+  },
+  "install.editor.sublime": {
+    "label": "Sublime Text"
+  },
+  "install.editor.helix": {
+    "label": "Helix"
+  },
+  "install.editor.vim": {
+    "label": "Vim"
+  },
+  "install.editor.emacs": {
+    "label": "Emacs"
+  },
+  "install.terminal.alacritty": {
+    "label": "Alacritty"
+  },
+  "install.terminal.foot": {
+    "label": "Foot"
+  },
+  "install.terminal.ghostty": {
+    "label": "Ghostty"
+  },
+  "install.terminal.kitty": {
+    "label": "Kitty"
+  },
+  "install.gaming.steam": {
+    "label": "Steam"
+  },
+  "install.gaming.retroarch": {
+    "label": "RetroArch"
+  },
+  "install.gaming.minecraft": {
+    "label": "Minecraft"
+  },
+  "install.gaming.geforce-now": {
+    "label": "NVIDIA GeForce NOW"
+  },
+  "install.gaming.xbox-cloud": {
+    "label": "Xbox Cloud Gaming"
+  },
+  "install.gaming.xbox-controllers": {
+    "label": "Xbox Controllers"
+  },
+  "install.gaming.battlenet": {
+    "label": "Battle.net"
+  },
+  "install.gaming.lutris": {
+    "label": "Lutris"
+  },
+  "install.gaming.heroic": {
+    "label": "Heroic Launcher"
+  },
+  "install.gaming.retro-launcher": {
+    "label": "RetroArch Game Launcher"
+  },
+  "install.development.rails": {
+    "label": "Ruby on Rails"
+  },
+  "install.development.docker-dbs": {
+    "label": "Docker DB"
+  },
+  "install.development.javascript": {
+    "label": "JavaScript"
+  },
+  "install.development.go": {
+    "label": "Go"
+  },
+  "install.development.php": {
+    "label": "PHP"
+  },
+  "install.development.python": {
+    "label": "Python"
+  },
+  "install.development.elixir": {
+    "label": "Elixir"
+  },
+  "install.development.zig": {
+    "label": "Zig"
+  },
+  "install.development.rust": {
+    "label": "Rust"
+  },
+  "install.development.java": {
+    "label": "Java"
+  },
+  "install.development.dotnet": {
+    "label": ".NET"
+  },
+  "install.development.ocaml": {
+    "label": "OCaml"
+  },
+  "install.development.clojure": {
+    "label": "Clojure"
+  },
+  "install.development.scala": {
+    "label": "Scala"
+  },
+  "install.development.javascript.node": {
+    "label": "Node.js"
+  },
+  "install.development.javascript.bun": {
+    "label": "Bun"
+  },
+  "install.development.javascript.deno": {
+    "label": "Deno"
+  },
+  "install.development.php.php": {
+    "label": "PHP"
+  },
+  "install.development.php.laravel": {
+    "label": "Laravel"
+  },
+  "install.development.php.symfony": {
+    "label": "Symfony"
+  },
+  "install.development.elixir.elixir": {
+    "label": "Elixir"
+  },
+  "install.development.elixir.phoenix": {
+    "label": "Phoenix"
+  },
+  "remove.package": {
+    "label": "パッケージ"
+  },
+  "remove.ai": {
+    "label": "AI",
+    "title": "削除"
+  },
+  "remove.dictation": {
+    "label": "音声入力"
+  },
+  "remove.service": {
+    "label": "サービス",
+    "title": "削除"
+  },
+  "remove.development": {
+    "label": "開発環境",
+    "title": "削除"
+  },
+  "remove.gaming": {
+    "label": "ゲーム",
+    "title": "削除"
+  },
+  "remove.browser": {
+    "label": "ブラウザ",
+    "title": "削除"
+  },
+  "remove.webapp": {
+    "label": "ウェブアプリ"
+  },
+  "remove.tui": {
+    "label": "TUI"
+  },
+  "remove.windows": {
+    "label": "Windows"
+  },
+  "remove.preinstalls": {
+    "label": "プリインストール"
+  },
+  "remove.security": {
+    "label": "セキュリティ",
+    "title": "削除"
+  },
+  "remove.security.fingerprint": {
+    "label": "指紋認証"
+  },
+  "remove.security.fido2": {
+    "label": "セキュリティキー"
+  },
+  "remove.security.sudoless-docker": {
+    "label": "sudoなしDocker"
+  },
+  "remove.browser.chrome": {
+    "label": "Chrome"
+  },
+  "remove.browser.edge": {
+    "label": "Edge"
+  },
+  "remove.browser.brave": {
+    "label": "Brave"
+  },
+  "remove.browser.brave-origin": {
+    "label": "Brave Origin"
+  },
+  "remove.browser.firefox": {
+    "label": "Firefox"
+  },
+  "remove.browser.zen": {
+    "label": "Zen"
+  },
+  "remove.service.dropbox": {
+    "label": "Dropbox"
+  },
+  "remove.service.tailscale": {
+    "label": "Tailscale"
+  },
+  "remove.service.microsoft": {
+    "label": "Microsoft"
+  },
+  "remove.dictation.superwhisper": {
+    "label": "Superwhisper"
+  },
+  "remove.dictation.voxtype": {
+    "label": "Voxtype"
+  },
+  "remove.gaming.steam": {
+    "label": "Steam"
+  },
+  "remove.gaming.retroarch": {
+    "label": "RetroArch"
+  },
+  "remove.gaming.minecraft": {
+    "label": "Minecraft"
+  },
+  "remove.gaming.geforce-now": {
+    "label": "NVIDIA GeForce NOW"
+  },
+  "remove.gaming.xbox-cloud": {
+    "label": "Xbox Cloud Gaming"
+  },
+  "remove.gaming.xbox-controllers": {
+    "label": "Xbox コントローラー"
+  },
+  "remove.gaming.battlenet": {
+    "label": "Battle.net"
+  },
+  "remove.gaming.lutris": {
+    "label": "Lutris"
+  },
+  "remove.gaming.heroic": {
+    "label": "Heroic Launcher"
+  },
+  "remove.development.rails": {
+    "label": "Ruby on Rails"
+  },
+  "remove.development.javascript": {
+    "label": "JavaScript",
+    "title": "削除"
+  },
+  "remove.development.go": {
+    "label": "Go"
+  },
+  "remove.development.php": {
+    "label": "PHP",
+    "title": "削除"
+  },
+  "remove.development.python": {
+    "label": "Python"
+  },
+  "remove.development.elixir": {
+    "label": "Elixir",
+    "title": "削除"
+  },
+  "remove.development.zig": {
+    "label": "Zig"
+  },
+  "remove.development.rust": {
+    "label": "Rust"
+  },
+  "remove.development.java": {
+    "label": "Java"
+  },
+  "remove.development.dotnet": {
+    "label": ".NET"
+  },
+  "remove.development.ocaml": {
+    "label": "OCaml"
+  },
+  "remove.development.clojure": {
+    "label": "Clojure"
+  },
+  "remove.development.scala": {
+    "label": "Scala"
+  },
+  "remove.development.javascript.node": {
+    "label": "Node.js"
+  },
+  "remove.development.javascript.bun": {
+    "label": "Bun"
+  },
+  "remove.development.javascript.deno": {
+    "label": "Deno"
+  },
+  "remove.development.php.php": {
+    "label": "PHP"
+  },
+  "remove.development.php.laravel": {
+    "label": "Laravel"
+  },
+  "remove.development.php.symfony": {
+    "label": "Symfony"
+  },
+  "remove.development.elixir.elixir": {
+    "label": "Elixir"
+  },
+  "remove.development.elixir.phoenix": {
+    "label": "Phoenix"
+  },
+  "update.omarchy": {
+    "label": "Omarchy"
+  },
+  "update.channel": {
+    "label": "チャネル"
+  },
+  "update.config": {
+    "label": "構成",
+    "title": "デフォルトにリセット"
+  },
+  "update.process": {
+    "label": "プロセス",
+    "title": "再起動"
+  },
+  "update.hardware": {
+    "label": "ハードウェア"
+  },
+  "update.firmware": {
+    "label": "ファームウェア"
+  },
+  "update.password": {
+    "label": "パスワード"
+  },
+  "update.time": {
+    "label": "時刻"
+  },
+  "update.channel.stable": {
+    "label": "安定版"
+  },
+  "update.channel.rc": {
+    "label": "RC"
+  },
+  "update.channel.edge": {
+    "label": "Edge"
+  },
+  "update.channel.dev": {
+    "label": "Dev"
+  },
+  "update.process.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "update.process.shell": {
+    "label": "シェル"
+  },
+  "update.config.hyprland": {
+    "label": "Hyprland"
+  },
+  "update.config.hyprsunset": {
+    "label": "Hyprsunset"
+  },
+  "update.config.tmux": {
+    "label": "Tmux"
+  },
+  "update.config.shell": {
+    "label": "シェル"
+  },
+  "update.hardware.audio": {
+    "label": "オーディオ"
+  },
+  "update.hardware.wifi": {
+    "label": "Wi-Fi"
+  },
+  "update.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "update.hardware.trackpad": {
+    "label": "トラックパッド"
+  },
+  "appearance.windows.one-window-ratio-on": {
+    "label": "1ウィンドウ比率 オン"
+  },
+  "appearance.windows.one-window-ratio-off": {
+    "label": "1ウィンドウ比率 オフ"
+  },
+  "appearance.branding": {
+    "label": "ブランディング"
+  },
+  "appearance.animations-on": {
+    "label": "アニメーション オン"
+  },
+  "appearance.animations-off": {
+    "label": "アニメーション オフ"
+  },
+  "trigger.toggle.idle-lock-on": {
+    "label": "スリープ防止"
+  },
+  "trigger.toggle.idle-lock-off": {
+    "label": "スリープ許可"
+  },
+  "trigger.toggle.notifications-on": {
+    "label": "通知 オン"
+  },
+  "trigger.toggle.notifications-off": {
+    "label": "通知をミュート"
+  },
+  "trigger.toggle.nightlight-on": {
+    "label": "ナイトライト オン"
+  },
+  "trigger.toggle.nightlight-off": {
+    "label": "ナイトライト オフ"
+  },
+  "trigger.toggle.screensaver-on": {
+    "label": "スクリーンセーバー オン"
+  },
+  "trigger.toggle.screensaver-off": {
+    "label": "スクリーンセーバー オフ"
+  },
+  "trigger.toggle.crash-capture-on": {
+    "label": "クラッシュキャプチャ オン"
+  },
+  "trigger.toggle.crash-capture-off": {
+    "label": "クラッシュキャプチャ オフ"
+  },
+  "trigger.hardware.laptop-display-on": {
+    "label": "ノートPC画面 オン"
+  },
+  "trigger.hardware.laptop-display-off": {
+    "label": "ノートPC画面 オフ"
+  },
+  "trigger.hardware.mirror-display-on": {
+    "label": "ミラーリング表示をオン"
+  },
+  "appearance.top-bar.indicators.battery-percentage-on": {
+    "label": "バッテリー % を表示"
+  },
+  "appearance.top-bar.indicators.battery-percentage-off": {
+    "label": "バッテリー % を非表示"
+  },
+  "appearance.windows": {
+    "label": "ウィンドウ"
+  },
+  "trigger.hardware.mirror-display-off": {
+    "label": "ミラーリング表示をオフ"
+  },
+  "trigger.hardware.hybrid-gpu-on": {
+    "label": "dGPUに切り替え",
+    "description": "ハイブリッド専用GPUを有効化"
+  },
+  "trigger.hardware.hybrid-gpu-off": {
+    "label": "iGPUに切り替え",
+    "description": "内蔵GPUのみ使用"
+  },
+  "trigger.hardware.touchpad-on": {
+    "label": "タッチパッドを有効化"
+  },
+  "trigger.hardware.touchpad-off": {
+    "label": "タッチパッドを無効化"
+  },
+  "trigger.hardware.touchscreen-on": {
+    "label": "タッチスクリーンを有効化"
+  },
+  "trigger.hardware.touchscreen-off": {
+    "label": "タッチスクリーンを無効化"
+  },
+  "setup.git": {
+    "label": "Git"
+  },
+  "remove.service.1password": {
+    "label": "1Password"
+  },
+  "update.kernel": {
+    "label": "カーネル"
+  },
+  "setup.default.dictation.hex": {
+    "label": "Hex"
+  },
+  "remove.dictation.hex": {
+    "label": "Hex"
+  },
+  "setup.keyboard": {
+    "label": "キーボード"
+  },
+  "setup.keyboard.keybindings": {
+    "label": "キーバインド"
+  },
+  "setup.keyboard.input-methods": {
+    "label": "入力メソッド"
+  },
+  "install.service.notion": {
+    "label": "Notion"
+  },
+  "install.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "remove.gaming.moonlight": {
+    "label": "Moonlight"
+  },
+  "setup.default.editor.plain": {
+    "label": "プレーン"
+  },
+  "install.browser.chromium": {
+    "label": "Chromium"
+  },
+  "remove.browser.chromium": {
+    "label": "Chromium"
+  },
+  "appearance.icons": {
+    "label": "アイコン"
+  },
+  "appearance.cursors.choose": {
+    "label": "選択"
+  },
+  "appearance.cursors.install": {
+    "label": "インストール"
+  },
+  "appearance.cursors.remove": {
+    "label": "削除"
+  },
+  "appearance.icons.choose": {
+    "label": "選択"
+  },
+  "appearance.icons.install": {
+    "label": "インストール"
+  },
+  "appearance.icons.update": {
+    "label": "更新"
+  },
+  "appearance.icons.remove": {
+    "label": "削除"
+  },
+  "system.firmware": {
+    "label": "BIOSへ再起動",
+    "description": "UEFIファームウェア設定で再起動"
+  },
+  "setup.region": {
+    "label": "地域"
+  },
+  "setup.region.formats": {
+    "label": "書式",
+    "description": "日付、時刻、数値、単位の表記方法"
+  },
+  "install.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "remove.gaming.vibes": {
+    "label": "Game Vibes"
+  },
+  "update.games": {
+    "label": "Game Vibes Games"
+  },
+  "setup.network.hostname": {
+    "label": "ホスト名"
+  },
+  "install.service.wechat": {
+    "label": "WeChat"
+  },
+  "setup.network.dns.alidns": {
+    "label": "AliDNS"
+  },
+  "install.service.dingtalk": {
+    "label": "DingTalk"
+  },
+  "install.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "install.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "install.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "install.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "install.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "install.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "install.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "install.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "install.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "install.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "install.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "install.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "install.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "install.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "install.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "install.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "install.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "install.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "install.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop": {
+    "label": "デスクトップ"
+  },
+  "install.ai.cli": {
+    "label": "CLI"
+  },
+  "install.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "install.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "install.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "install.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "install.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "install.ai.desktop.herdr": {
+    "label": "Herdr"
+  },
+  "install.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "install.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "install.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "install.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "install.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "install.cli.github": {
+    "label": "GitHub"
+  },
+  "install.cli.hey": {
+    "label": "HEY"
+  },
+  "install.cli.hunk": {
+    "label": "Hunk"
+  },
+  "install.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "install.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "install.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.codex": {
+    "label": "Codex"
+  },
+  "remove.ai.cli.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.ai.cli.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.cli.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.cli.copilot": {
+    "label": "GitHub Copilot"
+  },
+  "remove.ai.cli.crush": {
+    "label": "Crush"
+  },
+  "remove.ai.cli.deepseek": {
+    "label": "DeepSeek Harness"
+  },
+  "remove.ai.cli.devin": {
+    "label": "Devin"
+  },
+  "remove.ai.cli.freebuff": {
+    "label": "Freebuff"
+  },
+  "remove.ai.cli.grok": {
+    "label": "Grok Build"
+  },
+  "remove.ai.cli.kilo": {
+    "label": "Kilo"
+  },
+  "remove.ai.cli.kimi": {
+    "label": "Kimi Code"
+  },
+  "remove.ai.cli.minimax": {
+    "label": "MiniMax Code"
+  },
+  "remove.ai.cli.muse": {
+    "label": "Muse Code"
+  },
+  "remove.ai.cli.oh-my-pi": {
+    "label": "Oh My Pi"
+  },
+  "remove.ai.cli.ori": {
+    "label": "Ori"
+  },
+  "remove.ai.cli.qwen": {
+    "label": "Qwen Code"
+  },
+  "remove.ai.desktop.openclaw": {
+    "label": "OpenClaw"
+  },
+  "remove.ai.desktop.opencode": {
+    "label": "OpenCode"
+  },
+  "remove.cli": {
+    "label": "CLI",
+    "title": "削除"
+  },
+  "remove.ai.desktop": {
+    "label": "デスクトップ",
+    "title": "削除"
+  },
+  "remove.ai.cli": {
+    "label": "CLI",
+    "title": "削除"
+  },
+  "remove.ai.desktop.hermes": {
+    "label": "Hermes"
+  },
+  "remove.ai.desktop.amp": {
+    "label": "Amp"
+  },
+  "remove.ai.desktop.antigravity": {
+    "label": "Antigravity"
+  },
+  "remove.ai.desktop.chatgpt": {
+    "label": "ChatGPT"
+  },
+  "remove.ai.desktop.claude": {
+    "label": "Claude"
+  },
+  "remove.ai.desktop.grok-bot": {
+    "label": "Grok Bot"
+  },
+  "remove.ai.desktop.lm-studio": {
+    "label": "LM Studio"
+  },
+  "remove.ai.cli.ollama": {
+    "label": "Ollama"
+  },
+  "remove.cli.basecamp": {
+    "label": "Basecamp"
+  },
+  "remove.cli.cloudflare": {
+    "label": "Cloudflare"
+  },
+  "remove.cli.github": {
+    "label": "GitHub"
+  },
+  "remove.cli.hey": {
+    "label": "HEY"
+  },
+  "remove.cli.hunk": {
+    "label": "Hunk"
+  },
+  "remove.ai.cli.claude": {
+    "label": "Claude Code"
+  },
+  "remove.ai.desktop.perplexity": {
+    "label": "Perplexity"
+  },
+  "remove.ai.desktop.t3-code": {
+    "label": "T3 Code"
+  },
+  "system.snapshots": {
+    "label": "スナップショット"
+  },
+  "system.snapshots.restore": {
+    "label": "このスナップショットを復元"
+  },
+  "setup.security.passwordless-login": {
+    "label": "パスワードなしログイン"
+  },
+  "setup.default.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "install.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "remove.browser.ladybird": {
+    "label": "Ladybird"
+  },
+  "appearance.dock.visibility": {
+    "title": "Dock の表示",
+    "label": "表示"
+  },
+  "update.config.dock": {
+    "label": "Dock"
+  },
+  "update.process.browser": {
+    "label": "ブラウザ"
+  },
+  "setup.region.edition": {
+    "label": "エディション",
+    "description": "中国またはグローバル向けのアプリ、ホットキー、ミラー"
+  },
+  "setup.region.edition.global": {
+    "label": "グローバル"
+  },
+  "setup.region.edition.cn": {
+    "label": "中国"
+  },
+  "appearance.font.install.maple": {
+    "label": "Maple Mono CN"
+  },
+  "install.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "remove.gaming.epic": {
+    "label": "Epic Games"
+  },
+  "appearance.dock.background": {
+    "title": "Dock の背景",
+    "label": "背景"
+  },
+  "system.tiny": {
+    "label": "Tiny で再起動",
+    "description": "Hyprland のみ。省メモリ用、または復帰用に。スリープ時はロックしません。omarchy system tiny off を実行するまで有効"
+  },
+  "setup.security.secure-boot": {
+    "label": "セキュアブート"
+  },
+  "setup.security.ssh": {
+    "label": "SSH"
+  },
+  "setup.security.ssh.publish": {
+    "description": "このコンピューターのSSHキーを作成し、GitHubに追加",
+    "label": "GitHubにキーを公開"
+  },
+  "setup.security.ssh.revoke": {
+    "description": "このコンピューターまたは紛失したコンピューターのSSHキーをGitHubから削除",
+    "label": "GitHubのキーを失効"
+  },
+  "setup.security.ssh.sync": {
+    "description": "GitHub上のSSHキーでここにログインできるようにし、削除されたキーを取り除く",
+    "label": "GitHubからキーを同期"
+  },
+  "setup.security.ssh.sshd": {
+    "description": "認証済みキーで他のコンピューターからこのコンピューターへSSHログインできるようにする",
+    "label": "ログインを許可"
+  },
+  "setup.security.ssh.stop-logins": {
+    "description": "SSHサーバーを停止してポートを閉じる",
+    "label": "ログインを停止"
+  },
+  "setup.security.ssh.switch": {
+    "description": "gcrのSSHエージェントを、このコンピューターのキーを保持するTPMエージェントに置き換える",
+    "label": "TPMに切り替え"
+  },
+  "setup.security.ssh.gcr-off": {
+    "description": "gcrのSSHエージェントを停止し、自分で設定したSSHを使用する",
+    "label": "gcrエージェントを停止"
+  },
+  "appearance.voice-effect": {
+    "label": "Omavoice エフェクト"
+  },
+  "appearance.voice-effect.ribbons": {
+    "label": "ハーモニックリボン"
+  },
+  "appearance.voice-effect.halo": {
+    "label": "エクリプスヘイロー"
+  },
+  "setup.default.voice": {
+    "label": "Omavoice",
+    "title": "デフォルトの音声"
+  },
+  "setup.default.voice.woman": {
+    "label": "女性"
+  },
+  "setup.default.voice.man": {
+    "label": "男性"
+  },
+  "setup.default.voice.install": {
+    "label": "インストール"
+  },
+  "setup.security.tpm": {
+    "label": "ディスクロック",
+    "description": "TPMセキュリティチップを使い、このコンピューターでのみディスクを開けるようにします"
+  },
+  "setup.default.voice-brain": {
+    "label": "Omavoice ブレイン"
+  },
+  "update.hardware.ram-tuning": {
+    "label": "RAMチューニング",
+    "description": "搭載RAM向けにzram、回収、GPUメモリを再調整"
+  },
+  "appearance.background.choose": {
+    "label": "選択"
+  },
+  "appearance.background.install": {
+    "label": "インストール"
+  },
+  "appearance.background.loops": {
+    "label": "ループ",
+    "title": "背景ループ"
+  },
+  "appearance.background.loops.on": {
+    "label": "オン"
+  },
+  "appearance.background.loops.off": {
+    "label": "オフ"
+  },
+  "appearance.background.loops.auto": {
+    "label": "自動"
+  },
+  "appearance.background.intros": {
+    "label": "イントロ",
+    "title": "背景イントロ"
+  },
+  "appearance.background.intros.on": {
+    "label": "オン"
+  },
+  "appearance.background.intros.off": {
+    "label": "オフ"
+  },
+  "install.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "remove.ai.desktop.muse": {
+    "label": "Muse"
+  },
+  "install.media": {
+    "label": "メディア"
+  },
+  "install.media.audacity": {
+    "label": "Audacity"
+  },
+  "install.media.blender": {
+    "label": "Blender"
+  },
+  "install.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "install.media.obs": {
+    "label": "OBS Studio"
+  },
+  "install.media.pinta": {
+    "label": "Pinta"
+  },
+  "install.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "remove.media": {
+    "label": "メディア",
+    "title": "削除"
+  },
+  "remove.media.audacity": {
+    "label": "Audacity"
+  },
+  "remove.media.blender": {
+    "label": "Blender"
+  },
+  "remove.media.kdenlive": {
+    "label": "Kdenlive"
+  },
+  "remove.media.obs": {
+    "label": "OBS Studio"
+  },
+  "remove.media.pinta": {
+    "label": "Pinta"
+  },
+  "remove.media.rawmakase": {
+    "label": "RAWmakase"
+  },
+  "appearance.cursors": {
+    "label": "カーソル"
+  },
+  "appearance.top-bar.hide": {
+    "label": "非表示"
+  },
+  "appearance.top-bar.show": {
+    "label": "表示"
+  },
+  "appearance.top-bar.background.opaque": {
+    "label": "不透明"
+  },
+  "appearance.top-bar.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.top-bar.background.clear": {
+    "label": "透明"
+  },
+  "appearance.top-bar.position.top": {
+    "label": "上"
+  },
+  "appearance.top-bar.position.bottom": {
+    "label": "下"
+  },
+  "appearance.top-bar.position.left": {
+    "label": "左"
+  },
+  "appearance.top-bar.position.right": {
+    "label": "右"
+  },
+  "appearance.windows.gaps-on": {
+    "label": "間隔あり"
+  },
+  "appearance.windows.gaps-off": {
+    "label": "間隔なし"
+  },
+  "appearance.windows.corners.sharp": {
+    "label": "シャープ"
+  },
+  "appearance.windows.corners.rounded": {
+    "label": "角丸"
+  },
+  "appearance.windows.transparency.opaque": {
+    "label": "不透明"
+  },
+  "appearance.windows.transparency.transparent": {
+    "label": "透明"
+  },
+  "appearance.windows.transparency.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.background.auto": {
+    "label": "自動"
+  },
+  "appearance.dock.background.clear": {
+    "label": "クリア"
+  },
+  "appearance.dock.background.glassy": {
+    "label": "ガラス風"
+  },
+  "appearance.dock.position.top": {
+    "label": "上"
+  },
+  "appearance.dock.position.bottom": {
+    "label": "下"
+  },
+  "appearance.dock.position.left": {
+    "label": "左"
+  },
+  "appearance.dock.position.right": {
+    "label": "右"
+  },
+  "appearance.dock.visibility.always": {
+    "label": "表示"
+  },
+  "appearance.dock.visibility.first-app": {
+    "label": "アプリで非表示"
+  },
+  "appearance.dock.visibility.hidden": {
+    "label": "非表示"
+  },
+  "appearance.dock.visibility.off": {
+    "label": "無効化"
+  },
+  "trigger.tests.disk-speedtest": {
+    "label": "ディスク"
+  },
+  "setup.keyboard.inputs": {
+    "label": "レイアウト"
+  },
+  "setup.plugin.enable": {
+    "label": "有効化"
+  },
+  "setup.plugin.disable": {
+    "label": "無効化"
+  },
+  "setup.plugin.add": {
+    "label": "追加"
+  },
+  "setup.plugin.clone": {
+    "label": "クローン"
+  },
+  "install.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "remove.ai.cli.cursor": {
+    "label": "Cursor"
+  },
+  "setup.hardware": {
+    "label": "ハードウェア"
+  },
+  "setup.hardware.bluetooth": {
+    "label": "Bluetooth"
+  },
+  "setup.hardware.audio": {
+    "label": "オーディオ"
+  },
+  "setup.hardware.display": {
+    "label": "ディスプレイ"
+  },
+  "setup.hardware.power": {
+    "label": "電源"
+  },
+  "setup.network.wifi": {
+    "label": "Wi-Fi"
+  },
+  "appearance.screensaver": {
+    "label": "スクリーンセーバー"
+  },
+  "appearance.screensaver.install": {
+    "label": "インストール"
+  },
+  "appearance.screensaver.update": {
+    "label": "更新"
+  },
+  "appearance.screensaver.remove": {
+    "label": "削除"
+  },
+  "install.service.google": {
+    "label": "Google"
+  },
+  "remove.service.google": {
+    "label": "Google"
+  }
+}

@@ -84,7 +84,7 @@ SH
 cat >"$test_tmp/bin/pacman" <<'SH'
 #!/bin/bash
 case "$1" in
-  -Q) grep -qx "$2" <<<"${INSTALLED:-}" ;;
+  -Q) grep -qx -- "${@: -1}" <<<"${INSTALLED:-}" ;;
   -Qo) [[ ${HOOK_OWNED:-no} == yes ]] ;;
   *) printf 'pacman %s\n' "$*" >>"$CALL_LOG" ;;
 esac
