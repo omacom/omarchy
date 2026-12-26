@@ -3,16 +3,36 @@
 # omarchy:summary=Remove Tailscale and its bar plugin.
 # omarchy:requires-sudo=true
 
+set -euo pipefail
+
 echo "Removing Tailscale..."
-# Signing a bridge out needs Tailscale itself, so the bridges go first.
-omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
-  omarchy-tailscale-bridge remove "$tailnet"
-done
-"${OMARCHY_SUDO:-sudo}" bash -ec "tailscale down 2>/dev/null || true
-systemctl disable --now tailscaled.service 2>/dev/null || true
-omarchy-pkg-drop tailscale" || exit
+
+# The menu authorizes one command at a time. Sign bridges out as their owner
+# after authorization, while the Tailscale client is still installed.
+trap 'exit 130' INT
+"${OMARCHY_SUDO:-sudo}" bash -ec '
+  daemon_load=$(systemctl show --property=LoadState --value tailscaled.service)
+  runuser -u "$(id -nu "${PKEXEC_UID:-$SUDO_UID}")" -- env "$@"
+
+  tailscale down 2>/dev/null || true
+  if [[ $daemon_load == "not-found" ]]; then
+    # The unit file can be gone while its enablement link or running daemon remains.
+    systemctl disable --now tailscaled.service 2>/dev/null || true
+  else
+    systemctl disable --now tailscaled.service
+  fi
+  omarchy-pkg-drop tailscale
+' _ PATH="$PATH" OMARCHY_PATH="$OMARCHY_PATH" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$UID}" \
+  XDG_STATE_HOME="${XDG_STATE_HOME:-}" XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+  bash -eo pipefail -c '
+    omarchy-tailscale-bridge list | cut -f1 | while read -r tailnet; do
+      omarchy-tailscale-bridge remove "$tailnet"
+    done
+  '
+trap - INT
+
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
-omarchy-plugin-disable omarchy.tailscale
+omarchy-plugin-disable omarchy.tailscale || true
 omarchy-webapp-remove "Tailscale" 2>/dev/null || true
 
 echo ""

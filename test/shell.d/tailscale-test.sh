@@ -1139,3 +1139,154 @@ HOME="$direct_home" XDG_STATE_HOME="$direct_home/state" XDG_CONFIG_HOME="$direct
   "$ROOT/bin/omarchy-tailscale-bridge" remove 37signals.com >/dev/null
 [[ -z $(git_proxy https://forge.37signals.com/app.git) ]] || fail "bridge remove stops proxying git"
 pass "tailscale bridge proxies git over https only for its own tailnet"
+
+test_tmp="$send_dir/remove"
+mock_path="$test_tmp/bin"
+remove_bridge="$test_tmp/state/omarchy/tailscale-bridges/example.com"
+mkdir -p "$mock_path" "$remove_bridge" "$test_tmp/run"
+printf 'TAILNET=example.com\nPORT=1055\n' >"$remove_bridge/env"
+printf '#!/bin/bash\n' >"$mock_path/omarchy-shell"
+
+cat >"$mock_path/sudo" <<'EOF'
+#!/bin/bash
+echo sudo >>"$TEST_TMP/calls"
+if [[ ${SUDO_CANCEL:-} == 1 ]]; then
+  kill -s INT "$PPID"
+  exit 1
+fi
+[[ ${SUDO_FAIL:-} != 1 ]] || exit 1
+SUDO_UID=$UID exec "$@"
+EOF
+
+cat >"$mock_path/runuser" <<'EOF'
+#!/bin/bash
+[[ $1 == "-u" && $2 == "$(id -un)" && $3 == "--" ]] || exit 1
+exec "${@:4}"
+EOF
+
+cat >"$mock_path/omarchy-sudo-prompt" <<'EOF'
+#!/bin/bash
+[[ ! -e $TEST_TMP/prompt ]] || exit 126
+touch "$TEST_TMP/prompt"
+exec sudo "$@"
+EOF
+
+cat >"$mock_path/tailscale" <<'EOF'
+#!/bin/bash
+printf 'tailscale %s\n' "$*" >>"$TEST_TMP/calls"
+EOF
+
+cat >"$mock_path/systemctl" <<'EOF'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$TEST_TMP/calls"
+if [[ $* == "show --property=LoadState --value tailscaled.service" ]]; then
+  [[ ${UNIT_QUERY_FAIL:-} != 1 ]] || exit 2
+  if [[ ${UNIT_MISSING:-} == 1 ]]; then
+    echo not-found
+  else
+    echo loaded
+  fi
+elif [[ $* == "disable --now tailscaled.service" ]]; then
+  [[ ${DAEMON_DISABLE_FAIL:-} != 1 ]] || exit 2
+  [[ ${UNIT_MISSING:-} != 1 ]] || exit 5
+fi
+EOF
+
+cat >"$mock_path/omarchy-plugin-disable" <<'EOF'
+#!/bin/bash
+printf 'plugin-disable %s\n' "$*" >>"$TEST_TMP/calls"
+[[ ${PLUGIN_FAIL:-} != 1 ]]
+EOF
+
+cat >"$mock_path/omarchy-webapp-remove" <<'EOF'
+#!/bin/bash
+printf 'webapp-remove %s\n' "$*" >>"$TEST_TMP/calls"
+EOF
+
+cat >"$mock_path/omarchy-pkg-drop" <<'EOF'
+#!/bin/bash
+printf 'pkg-drop %s\n' "$*" >>"$TEST_TMP/calls"
+[[ ${PKG_DROP_FAIL:-} != 1 ]]
+EOF
+
+chmod +x "$mock_path"/*
+
+run_remove() {
+  rm -f "$test_tmp/calls" "$test_tmp/out"
+  HOME="$test_tmp" XDG_STATE_HOME="$test_tmp/state" XDG_RUNTIME_DIR="$test_tmp/run" \
+    OMARCHY_PATH="$ROOT" PATH="$mock_path:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+    bash "$ROOT/bin/omarchy-remove-service-tailscale" >"$test_tmp/out" 2>&1
+}
+
+status=0
+SUDO_CANCEL=1 run_remove || status=$?
+(( status == 130 )) || fail "cancelled sudo exits 130 so the presentation wrapper skips Done" "status=$status"
+[[ -f $remove_bridge/env ]] || fail "cancelled sudo removes a configured bridge"
+[[ -e $test_tmp/calls ]] || fail "cancelled sudo still authenticates"
+[[ $(<"$test_tmp/calls") == "sudo" ]] || fail "cancelled sudo does not tear Tailscale down" "$(<"$test_tmp/calls")"
+if grep -q 'Tailscale has been removed.' "$test_tmp/out"; then
+  fail "cancelled sudo does not claim Tailscale was removed" "$(<"$test_tmp/out")"
+fi
+pass "cancelled sudo aborts before teardown"
+
+status=0
+SUDO_FAIL=1 run_remove || status=$?
+(( status == 1 )) || fail "sudo policy failure keeps its error status" "status=$status"
+[[ $(<"$test_tmp/calls") == "sudo" ]] || fail "sudo policy failure must not tear down"
+pass "sudo policy failure remains an error, not cancellation"
+
+status=0
+OMARCHY_SUDO=omarchy-sudo-prompt run_remove || status=$?
+[[ -e $test_tmp/prompt ]] || fail "menu removal must use the graphical prompt"
+(( status == 0 )) || fail "authenticated sudo removes Tailscale" "status=$status"
+[[ ! -d $remove_bridge ]] || fail "authenticated removal leaves a configured bridge behind"
+for call in 'tailscale down' \
+  'systemctl --user disable --now omarchy-tailscale-receive.service' \
+  'systemctl disable --now tailscaled.service' \
+  'plugin-disable omarchy.tailscale' 'webapp-remove Tailscale' 'pkg-drop tailscale'; do
+  grep -Fxq "$call" "$test_tmp/calls" || fail "authenticated removal runs $call"
+done
+grep -qx 'Tailscale has been removed.' "$test_tmp/out" || fail "authenticated sudo reports Tailscale was removed" "$(<"$test_tmp/out")"
+pass "menu removal needs only one authorization"
+
+status=0
+PLUGIN_FAIL=1 run_remove || status=$?
+(( status == 0 )) || fail "plugin disable failure still removes Tailscale" "status=$status"
+grep -qx "plugin-disable omarchy.tailscale" "$test_tmp/calls" || fail "removal attempts to disable the plugin"
+grep -qx "webapp-remove Tailscale" "$test_tmp/calls" || fail "plugin disable failure does not stop web app cleanup"
+pass "plugin disable failure does not stop desktop cleanup"
+
+status=0
+UNIT_MISSING=1 run_remove || status=$?
+(( status == 0 )) || fail "missing daemon unit must not block removal" "status=$status"
+grep -qx 'systemctl disable --now tailscaled.service' "$test_tmp/calls" ||
+  fail "removal still clears stale enablement and stops a daemon whose unit file is missing"
+grep -qx 'pkg-drop tailscale' "$test_tmp/calls" || fail "missing daemon unit must still remove the package"
+pass "a missing daemon unit still permits full removal"
+
+if PKG_DROP_FAIL=1 run_remove; then
+  fail "a failed package drop must make Tailscale removal fail"
+fi
+grep -qx 'pkg-drop tailscale' "$test_tmp/calls" || fail "removal reaches the failing package drop"
+if grep -Eq '^(plugin-disable|webapp-remove) ' "$test_tmp/calls"; then
+  fail "a failed package drop must preserve desktop integrations" "$(<"$test_tmp/calls")"
+fi
+if grep -qx 'Tailscale has been removed.' "$test_tmp/out"; then
+  fail "a failed package drop must not print a success message"
+fi
+pass "Tailscale removal reports a failed package drop and preserves desktop integrations"
+
+status=0
+DAEMON_DISABLE_FAIL=1 run_remove || status=$?
+(( status == 2 )) || fail "daemon disable failure keeps its error status" "status=$status"
+grep -qx 'systemctl disable --now tailscaled.service' "$test_tmp/calls" || fail "daemon failure case must reach disable after authentication"
+if grep -q 'pkg-drop\|plugin-disable' "$test_tmp/calls"; then
+  fail "daemon disable failure must stop before further cleanup"
+fi
+pass "daemon disable failure is exercised after successful authentication"
+
+status=0
+UNIT_QUERY_FAIL=1 run_remove || status=$?
+(( status == 2 )) || fail "unit lookup failure keeps its error status" "status=$status"
+[[ $(<"$test_tmp/calls") == $'sudo\nsystemctl show --property=LoadState --value tailscaled.service' ]] || fail "lookup failure must stop before teardown"
+pass "unit lookup errors stop before teardown"
