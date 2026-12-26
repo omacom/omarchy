@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # omarchy:summary=Install Battle.net standalone via umu-launcher + GE-Proton (no Steam, no Lutris, no Heroic).
-# omarchy:requires-sudo=true
 
 set -e
 
@@ -13,8 +12,7 @@ echo "Installing Battle.net..."
 
 # Satisfy umu-launcher's lib32-vulkan-driver dependency before --noconfirm
 # can select an NVIDIA provider on an AMD or Intel system.
-omarchy-install-gaming-gpu-lib32
-omarchy-pkg-add umu-launcher steam-devices
+omarchy-install-gaming-gpu-lib32 umu-launcher steam-devices
 
 # Detect a half-finished prefix from a closed/crashed previous run and offer
 # to wipe it before trying again. Battle.net's installer isn't idempotent.
