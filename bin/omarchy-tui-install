@@ -7,8 +7,10 @@ set -e
 
 [[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy tui install --help
 
-ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
-DESKTOP_DIR="$HOME/.local/share/applications"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+ICON_HOME="$DATA_HOME/icons/hicolor"
+ICON_DIR="$ICON_HOME/256x256/apps"
+DESKTOP_DIR="$DATA_HOME/applications"
 
 safe_icon_name() {
   local name
@@ -78,7 +80,7 @@ install_user_icon() {
   [[ $ext == "$source" ]] && ext="png"
   mkdir -p "$ICON_DIR"
   cp -- "$source" "$ICON_DIR/$name.$ext"
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  gtk-update-icon-cache "$ICON_HOME" &>/dev/null || true
   printf '%s\n' "$name"
 }
 
@@ -124,7 +126,7 @@ if [[ $ICON_REF =~ ^https?:// ]]; then
     echo "Error: Failed to download icon."
     exit 1
   fi
-  gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" &>/dev/null || true
+  gtk-update-icon-cache "$ICON_HOME" &>/dev/null || true
 elif [[ -f $ICON_REF ]]; then
   ICON_VALUE=$(install_user_icon "$ICON_REF" "$(safe_icon_name "$APP_NAME")")
 else
