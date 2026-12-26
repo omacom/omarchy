@@ -145,6 +145,40 @@
   "appearance.cursors.choose": {
     "label": "Choose"
   },
+  "appearance.cursors.size": {
+    "label": "Size",
+    "title": "Cursor Size"
+  },
+  "appearance.cursors.size.default": {
+    "label": "Default"
+  },
+  "appearance.cursors.size.12": {
+    "label": "12 px"
+  },
+  "appearance.cursors.size.14": {
+    "label": "14 px"
+  },
+  "appearance.cursors.size.16": {
+    "label": "16 px"
+  },
+  "appearance.cursors.size.24": {
+    "label": "24 px"
+  },
+  "appearance.cursors.size.32": {
+    "label": "32 px"
+  },
+  "appearance.cursors.size.48": {
+    "label": "48 px"
+  },
+  "appearance.cursors.size.64": {
+    "label": "64 px"
+  },
+  "appearance.cursors.size.96": {
+    "label": "96 px"
+  },
+  "appearance.cursors.size.custom": {
+    "label": "Custom"
+  },
   "appearance.cursors.install": {
     "label": "Install"
   },

@@ -3,6 +3,6 @@
 # omarchy:summary=Draw the selected cursor set in the current theme's colors
 # omarchy:hidden=true
 
-[[ -f $HOME/.local/state/omarchy/current/cursors.name ]] || exit 0
+[[ -f $HOME/.local/state/omarchy/current/cursors.name || -f $HOME/.local/state/omarchy/current/cursors.size ]] || exit 0
 
 omarchy-cursors refresh

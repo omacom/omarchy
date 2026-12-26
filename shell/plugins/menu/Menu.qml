@@ -1412,7 +1412,7 @@ Item {
   // never has to wait on them.
 
   property var whenResults: ({})       // id → true|false (allow visibility)
-  property var checkedResults: ({})    // id → true|false (show ✓)
+  property var checkedResults: ({})    // id → true|false (show ✓), or the `value:` to show with it
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
 
@@ -1462,19 +1462,11 @@ Item {
       var nextDisabled = ({})
       var lines = guardProc.collected.split("\n")
       for (var i = 0; i < lines.length; i++) {
-        var line = lines[i].trim()
-        if (!line) continue
-        var colon = line.lastIndexOf(":")
-        if (colon < 0) continue
-        var value = line.substring(colon + 1) === "1"
-        var rest = line.substring(0, colon)
-        var tagAt = rest.lastIndexOf(":")
-        if (tagAt < 0) continue
-        var id = rest.substring(0, tagAt)
-        var tag = rest.substring(tagAt + 1)
-        if (tag === "w") nextWhen[id] = value
-        else if (tag === "c") nextChecked[id] = value
-        else if (tag === "d") nextDisabled[id] = value
+        var answer = MenuModel.guardAnswer(lines[i].trim())
+        if (!answer) continue
+        if (answer.tag === "w") nextWhen[answer.id] = answer.passed
+        else if (answer.tag === "c") nextChecked[answer.id] = answer.passed && (answer.value || true)
+        else nextDisabled[answer.id] = answer.passed
       }
       root.whenResults = nextWhen
       root.checkedResults = nextChecked

@@ -26,6 +26,8 @@ STOCK = Path(__file__).parent / "sets"
 USER = HOME / ".config/omarchy/cursors"
 ADWAITA = Path("/usr/share/icons/Adwaita/cursors")
 SIZES = (24, 32, 48, 64, 96)
+IMAGE = 0xfffd0002
+SCALED = ".omarchy-scaled"
 # CSS / cursor-shape-v1 names, X11 cursorfont names and toolkit aliases.
 ALIASES = {
   "default": "left_ptr arrow top_left_arrow right_ptr draft_large draft_small",
@@ -164,25 +166,42 @@ def raster(handle, size):
   handle.render_document(ctx, viewport)
   surface.flush()
   pixels = bytes(surface.get_data())
-  require(pixels[3::4].count(255) >= 8, "Empty cursor frame")
+  require(size not in SIZES or pixels[3::4].count(255) >= 8, "Empty cursor frame")
   return pixels
 
-def encode(x, y, delay, images, colors):
-  images = [drawing(raw, colors) for raw in images]
-  # libXcursor's little-endian TOC followed by premultiplied ARGB32 chunks.
-  kind = 0xfffd0002
-  count = len(SIZES) * len(images)
-  header = bytearray(struct.pack("<4sIII", b"Xcur", 16, 0x10000, count))
+# libXcursor's little-endian TOC followed by premultiplied ARGB32 chunks.
+def pack(pictures):
+  header = bytearray(struct.pack("<4sIII", b"Xcur", 16, 0x10000, len(pictures)))
   data = bytearray()
-  for size in SIZES:
-    for image in images:
-      header.extend(struct.pack("<III", kind, size, 16 + 12*count + len(data)))
-      data.extend(struct.pack("<9I", 36, kind, size, 1, size, size, round(x*size/24), round(y*size/24), delay))
-      data.extend(raster(image, size))
+  for size, w, h, x, y, delay, pixels in pictures:
+    header.extend(struct.pack("<III", IMAGE, size, 16 + 12*len(pictures) + len(data)))
+    data.extend(struct.pack("<9I", 36, IMAGE, size, 1, w, h, x, y, delay))
+    data.extend(pixels)
   return header + data
 
-def render(folder, colors):
+def encode(x, y, delay, images, colors, sizes):
+  images = [drawing(raw, colors) for raw in images]
+  return pack([(size, size, size, round(x*size/24), round(y*size/24), delay, raster(image, size))
+               for size in sizes for image in images])
+
+# Only retire our own completed copies, leaving recently used ones available
+# to processes which still have an older name.
+def retire(marker, keep, target):
+  cached = [d for d in ICONS.glob("Omarchy-*") if re.fullmatch("Omarchy-[0-9a-f]{20}", d.name)
+            and not d.is_symlink() and (d/marker).is_file()]
+  for old in sorted(cached, key=lambda d: d.stat().st_mtime_ns, reverse=True)[keep:]:
+    if old != target:
+      shutil.rmtree(old, ignore_errors=True)
+
+def both_scales(size):
+  return {size, 2*size}
+
+def render(folder, colors, size=24):
   frames, name = sources(folder, colors)
+  extra = both_scales(size) - set(SIZES)
+  if extra:
+    name = "Omarchy-" + hashlib.sha256(f"{name} {size}".encode()).hexdigest()[:20]
+  sizes = sorted(extra.union(SIZES))
   target = ICONS / name
   if not target.exists():
     ICONS.mkdir(parents=True, exist_ok=True)
@@ -193,10 +212,12 @@ def render(folder, colors):
       for shape, aliases in ALIASES.items():
         path = dest / shape
         if shape in frames:
-          path.write_bytes(encode(*frames[shape], colors))
+          path.write_bytes(encode(*frames[shape], colors, sizes))
         else:
           fallback = ADWAITA / shape
-          if fallback.is_file():
+          if fallback.is_file() and extra:
+            path.write_bytes(resize(fallback, sizes))
+          elif fallback.is_file():
             shutil.copyfile(fallback, path)
           else:
             path.symlink_to("default")
@@ -208,29 +229,112 @@ def render(folder, colors):
   require(not target.is_symlink() and (target / ".omarchy-cursor").is_file() and
           all((target / "cursors" / shape).is_file() for shape in ALIASES), "Invalid cursor cache")
   target.touch()
-  # Only retire our own completed renders, leaving recently used themes
-  # available to processes which still have an older name.
-  cached = [d for d in ICONS.glob("Omarchy-*") if re.fullmatch("Omarchy-[0-9a-f]{20}", d.name)
-            and not d.is_symlink() and (d/".omarchy-cursor").is_file()]
-  for old in sorted(cached, key=lambda d: d.stat().st_mtime_ns, reverse=True)[16:]:
-    if old != target:
-      shutil.rmtree(old, ignore_errors=True)
+  retire(".omarchy-cursor", 16, target)
   return name
 
+# Xcursor files from installed themes are someone else's data: bound every read.
+def table(f):
+  head = f.read(16)
+  require(len(head) == 16 and head[:4] == b"Xcur", "Invalid Xcursor file")
+  header, _, count = struct.unpack_from("<III", head, 4)
+  require(16 <= header and count <= 4096, "Invalid Xcursor table")
+  f.seek(header)
+  rows = f.read(12*count)
+  require(len(rows) == 12*count, "Invalid Xcursor table")
+  images = [(size, offset) for kind, size, offset in struct.iter_unpack("<III", rows) if kind == IMAGE]
+  require(images and all(size for size, _ in images), "No cursor images")
+  return images
+
+def picture(f, offset):
+  f.seek(offset)
+  head = f.read(36)
+  require(len(head) == 36, "Invalid cursor image")
+  w, h, x, y, delay = struct.unpack_from("<5I", head, 16)
+  require(0 < w <= 1024 and 0 < h <= 1024 and x <= w and y <= h, "Invalid cursor image")
+  pixels = bytearray(f.read(4*w*h))
+  require(len(pixels) == 4*w*h, "Invalid cursor image")
+  return w, h, x, y, delay, pixels
+
 def xcursor(path, size):
-  # Xcursor files from installed themes are someone else's data: bound every read.
   with path.open("rb") as f:
-    data = f.read((64 << 20) + 1)
-  require(len(data) <= 64 << 20 and data[:4] == b"Xcur" and len(data) >= 16, "Invalid Xcursor file")
-  header, _, count = struct.unpack_from("<III", data, 4)
-  require(16 <= header and count <= 4096 and header + 12*count <= len(data), "Invalid Xcursor table")
-  images = [e for e in struct.iter_unpack("<III", data[header:header+12*count]) if e[0] == 0xfffd0002]
-  require(images, "No cursor images")
-  _, _, offset = min(images, key=lambda entry: abs(entry[1]-size))
-  require(offset + 36 <= len(data), "Invalid cursor image")
-  w, h = struct.unpack_from("<II", data, offset+16)
-  require(0 < w <= 1024 and 0 < h <= 1024 and offset + 36 + 4*w*h <= len(data), "Invalid cursor image")
-  return w, h, bytearray(data[offset+36:offset+36+4*w*h])
+    _, offset = min(table(f), key=lambda image: abs(image[0]-size))
+    w, h, _, _, _, pixels = picture(f, offset)
+  return w, h, pixels
+
+def best_source(shipped, size):
+  larger = [s for s in shipped if s >= size]
+  whole_steps = [s for s in shipped if size % s == 0 and 2*s >= max(shipped)]
+  return min(larger) if larger else max(whole_steps or shipped)
+
+def stretch(w, h, x, y, delay, pixels, size, source):
+  if size == source:
+    return size, w, h, x, y, delay, pixels
+  to_w, to_h = max(1, round(w*size/source)), max(1, round(h*size/source))
+  require(max(to_w, to_h) <= 1024, "Oversized cursor image")
+  surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, to_w, to_h)
+  ctx = cairo.Context(surface)
+  ctx.scale(to_w/w, to_h/h)
+  ctx.set_source_surface(cairo.ImageSurface.create_for_data(pixels, cairo.FORMAT_ARGB32, w, h))
+  ctx.get_source().set_filter(cairo.FILTER_BEST if size % source else cairo.FILTER_NEAREST)
+  ctx.paint()
+  surface.flush()
+  return size, to_w, to_h, min(to_w-1, round(x*size/source)), min(to_h-1, round(y*size/source)), delay, bytes(surface.get_data())
+
+def resize(path, sizes):
+  pictures = []
+  budget = 128 << 20
+  with path.open("rb") as f:
+    images = table(f)
+    shipped = {size for size, _ in images}
+    for size in sizes:
+      source = best_source(shipped, size)
+      for offset in (offset for own, offset in images if own == source):
+        original = picture(f, offset)
+        pictures.append(stretch(*original, size, source))
+        budget -= len(original[-1]) + len(pictures[-1][-1])
+        require(budget >= 0, "Oversized cursor file")
+  return pack(pictures)
+
+def is_xcursor(path):
+  with path.open("rb") as f:
+    return f.read(4) == b"Xcur"
+
+def shipped_sizes(path):
+  with path.open("rb") as f:
+    return {size for size, _ in table(f)}
+
+def scale(name, cursors, size):
+  sizes = both_scales(size)
+  entries = sorted(cursors.iterdir())
+  require(len(entries) <= 1024, "Too many cursor files")
+  aliases = {e.name: os.readlink(e) for e in entries if e.is_symlink() and "/" not in os.readlink(e)}
+  files = {e.name: e.stat() for e in entries if e.name not in aliases and e.is_file()}
+  digest = hashlib.sha256(Path(__file__).read_bytes())
+  digest.update(repr((str(cursors), size, aliases, [(n, s.st_size, s.st_mtime_ns) for n, s in files.items()])).encode())
+  target = ICONS / ("Omarchy-" + digest.hexdigest()[:20])
+  if not (target/SCALED).is_file():
+    shipped = {n: shipped_sizes(cursors/n) for n in files if is_xcursor(cursors/n)}
+    if all(sizes <= own for own in shipped.values()):
+      return name
+    ICONS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ICONS) as tmp:
+      stage = Path(tmp) / target.name
+      dest = stage / "cursors"
+      dest.mkdir(parents=True)
+      budget = 256 << 20
+      for n, own in shipped.items():
+        data = resize(cursors/n, sorted(sizes | own))
+        budget -= len(data)
+        require(budget >= 0, "Oversized cursor theme")
+        (dest/n).write_bytes(data)
+      for alias, link in aliases.items():
+        (dest/alias).symlink_to(link)
+      (stage/"index.theme").write_text(f"[Icon Theme]\nName={target.name}\nInherits={name},Adwaita\n")
+      (stage/SCALED).touch()
+      stage.rename(target)
+  target.touch()
+  retire(SCALED, 2, target)
+  return target.name
 
 def shape_file(cursors, shape):
   for name in (shape, *ALIASES[shape].split()):
