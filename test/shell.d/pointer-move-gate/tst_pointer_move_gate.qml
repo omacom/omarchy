@@ -45,5 +45,13 @@ Item {
       wait(80)
       verify(gate.moved(row, { x: 10, y: 50 }))
     }
+
+    function test_real_move_during_cooldown_takes_over_afterward() {
+      gate.disarmFor(40)
+      verify(!gate.moved(row, { x: 10, y: 10 }))
+      verify(!gate.moved(row, { x: 10, y: 50 }))
+      wait(80)
+      verify(gate.moved(row, { x: 10, y: 50 }))
+    }
   }
 }

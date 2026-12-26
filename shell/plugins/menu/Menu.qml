@@ -1181,6 +1181,9 @@ Item {
   }
 
   function selectFromPointer(index, item, mouse) {
+    root.pendingPointerIndex = index
+    root.pendingPointerItem = item
+    root.pendingPointerMouse = mouse
     if (!pointerGate.moved(item, mouse)) return
     if (!root.rowSelectable(index)) return
     root.cursorActive = true
@@ -1336,6 +1339,23 @@ Item {
   PointerMoveGate {
     id: pointerGate
     referenceItem: card
+  }
+
+  property var pendingPointerItem: null
+  property var pendingPointerMouse: null
+  property int pendingPointerIndex: -1
+
+  Timer {
+    id: pointerCooldownTakeover
+    interval: 50
+    repeat: true
+    running: pointerGate.cooldownUntil > 0
+    onTriggered: {
+      if (Date.now() < pointerGate.cooldownUntil) return
+      pointerCooldownTakeover.stop()
+      if (root.pendingPointerIndex >= 0 && pointerGate.movedDuringCooldown)
+        root.selectFromPointer(root.pendingPointerIndex, root.pendingPointerItem, root.pendingPointerMouse)
+    }
   }
 
   Connections {
