@@ -149,11 +149,14 @@ func fireworksCredentials(authPath string) (apiKey, accountID string) {
 			return strings.TrimSpace(vals["account-id"])
 		}
 		// [DEFAULT] first, then sections in file order, pairing key and account ID
-		// deterministically (sections inherit [DEFAULT]'s account_id like configparser).
+		// deterministically (sections inherit [DEFAULT]'s account_id like configparser;
+		// if [DEFAULT] sets api_key without account_id, fall back to the first section's account_id).
 		defaultAcc := accOf(sections[0].Values)
+		fromDefault := false
 		if k := keyOf(sections[0].Values); k != "" {
 			fileKey = k
 			fileAcc = defaultAcc
+			fromDefault = true
 		} else {
 			for _, sec := range sections[1:] {
 				if k := keyOf(sec.Values); k != "" {
@@ -166,7 +169,7 @@ func fireworksCredentials(authPath string) (apiKey, accountID string) {
 				}
 			}
 		}
-		if fileKey == "" {
+		if (fromDefault || fileKey == "") && fileAcc == "" {
 			fileAcc = defaultAcc
 			if fileAcc == "" {
 				for _, sec := range sections[1:] {

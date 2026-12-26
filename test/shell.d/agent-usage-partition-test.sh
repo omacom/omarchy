@@ -1203,8 +1203,14 @@ for path in sorted(usage_dir.glob("agent_*.go")):
     if "DSH" in m.group(1):
       continue
     ids.update(re.findall(r'"([a-z0-9-]+)"\s*:\s*true', m.group(2)))
-  for m in re.finditer(r'ScanOpenCode\([^,]+,\s*\[\]string\{(.*?)\}', src, re.S):
-    ids.update(s.rstrip('"') for s in re.findall(r'"([a-z0-9-]+)"', m.group(1)))
+  for m in re.finditer(r'ScanOpenCode\([^,]+,\s*func\([^)]*\)\s*bool\s*\{(.*?)\}', src, re.S):
+    if cid == "ollama":
+      continue
+    ids.update(re.findall(r'provider\s*==\s*"([a-z0-9-]+)"', m.group(1)))
+  if cid != "ollama":
+    for m in re.finditer(r'provider\s*==\s*"([a-z0-9-]+)"', src):
+      if m.group(1) == cid:
+        ids.add(m.group(1))
   missing += [f"{pid} ({cid})" for pid in sorted(ids - claimed)]
 if missing:
   print("ClaimedProviders lacks " + ", ".join(missing))
