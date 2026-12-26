@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <path d="M10 1L14 1L14 10L10 10Z M10 14L14 14L14 23L10 23Z M1 10L10 10L10 14L1 14Z M14 10L23 10L23 14L14 14Z M10 10L14 10L14 14L10 14Z" fill="{{ edge }}"/>
+  <path d="M11 2L13 2L13 9L11 9Z M11 15L13 15L13 22L11 22Z M2 11L9 11L9 13L2 13Z M15 11L22 11L22 13L15 13Z" fill="{{ body }}"/>
+  <path d="M11 11L13 11L13 13L11 13Z" fill="{{ accent }}"/>
+</svg>

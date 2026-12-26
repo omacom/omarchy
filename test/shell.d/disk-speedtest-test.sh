@@ -25,6 +25,11 @@ out=$("$script" "$tmp/does-not-exist" 2>&1) || status=$?
 (( status == 2 )) && [[ $out == Usage:* ]] || fail "rejects nonexistent target directory" "status $status: $out"
 pass "rejects nonexistent target directory"
 
+status=0
+out=$("$script" "$tmp" extra_arg 2>&1) || status=$?
+(( status == 2 )) && [[ $out == "Usage: omarchy-disk-speedtest [target-dir]" ]] || fail "rejects surplus arguments" "status $status: $out"
+pass "rejects surplus arguments"
+
 block_dev=""
 for path in /sys/class/block/*/stat; do
   [[ -r $path ]] || continue
