@@ -52,7 +52,7 @@ wait).
 
 Only one full bar option is active at a time. The built-in `omarchy.bar` is
 used when `bar.id` is omitted or when a selected third-party bar cannot load.
-Panels, overlays, and menus are loaded when summoned. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons, and to keep a service mounted across plugin hot-reload (so `omarchy.lock` is not destroyed while Hyprland still holds the session lock). The kept service instance is not replaced, so changes to its code take effect on a shell restart. First-party services are loaded at startup.
+Panels, overlays, and menus are loaded when summoned. Plugins can set the top-level manifest key `keepLoaded: true` to survive between summons, and to keep a service mounted while other plugins change. Editing a plugin's own code replaces its service, except in a clone of the lock, polkit or idle, where the running instance stays until a shell restart so an edit never costs the session its lock. First-party services are loaded at startup.
 
 Entry points are QML `Item`s. Panel, overlay, and menu entry points expose `open(payloadJson)` and `close()` for summon/hide; on load the host injects `omarchyPath`, `shell`, `manifest`, and the registries (`pluginRegistry` / `barWidgetRegistry`) as properties. Built-in plugins receive the trusted host objects. Third-party plugins receive capability-scoped facades instead: ordinary plugins may look up and control only their own service and lifecycle, built-in clones retain narrow source-specific configuration and UI compatibility, menu plugins receive an application-library facade, and plugins can read detached scalar bar state. A full-bar plugin additionally receives detached bar configuration and widget-catalog snapshots, narrow proxies for the non-authentication services used by built-in bar widgets, and lifecycle control over configured non-authentication UI plugins. Authentication capabilities are stamped from trusted first-party manifests, authentication services are kept out of the host's public service map and QML object tree, and third-party registry/configuration snapshots can be changed only locally without mutating host state. The facades are API boundaries, not same-process QML sandboxes: a visual widget shares the host bar's scene and can walk its parent hierarchy to ordinary host objects. Sensitive state must not rely on the facade alone for isolation.
 
@@ -84,8 +84,17 @@ Cloning `omarchy.clock`, for example, creates and switches to
 `~/.config/omarchy/plugins/<username>.clock/` (e.g. `dhh.clock`), names it
 `My Clock`, and preserves the built-in IPC identity so existing shortcuts keep
 working. The username prefix keeps a shared clone from colliding with anyone
-else's. Saving files in any installed plugin reloads its code automatically,
-and removing an active clone switches back to its built-in source.
+else's. Removing an active clone switches back to its built-in source.
+
+Saving a `.qml`, `.js`, `.mjs` or `qmldir` file, or the plugin's own `manifest.json`, in an installed plugin reloads that plugin alone; other files are read again when the plugin itself reads them. Code a plugin imports from outside its own folder, such as `../shared/S.js`, reloads only when the plugin itself is edited. The shell does not see edits inside a symlinked plugin folder; run `omarchy-shell shell rescanPlugins` after them.
+
+Qt keeps compiled code by URL until the shell stops, which has two effects on a plugin that is edited or updated:
+
+- It loads through `$XDG_RUNTIME_DIR/omarchy-plugins-<shell instance id>/<folder>-<hash>`, a symlink to `/` that is replaced when the code changes. `Qt.resolvedUrl()` returns a path under it, which ends with the next edit or logout, so take a path you store or hand to another program from `manifest.__sourceDir`.
+- A `pragma Singleton` of the old code stays alive, with its timers and processes, until the shell restarts. Keep live state in the service instead.
+- A cleanup handler (`Component.onDestruction`), or a widget that stays on the bar after a save that failed to load, runs after its link is gone, so `Qt.resolvedUrl()` no longer reaches the plugin's bundled files there. Use `manifest.__sourceDir`.
+
+A save that fails to load leaves that plugin's service or panel off until it is repaired.
 
 For a bar widget, on and off means its place in the bar. Everything else is
 loaded by default when it is built in, so `shell.json` records only the
@@ -133,7 +142,8 @@ or `omarchy.power`. There is no `bar` target.
 | `toggle <id> <payloadJson>`           | summon if closed, hide if open  |
 | `togglePanelAt <section> <index>`     | toggle the panel at a bar position; any center section counts `centerBegin`, `center` and `centerEnd` as one |
 | `call <id> <method> <arg>`            | call an already-loaded plugin   |
-| `rescanPlugins`                       | re-walk plugin dirs and hot-reload plugin code |
+| `rescanPlugins`                       | find added, changed and removed plugins |
+| `reloadPlugins`                       | the same as `rescanPlugins` |
 | `reloadConfig`                        | reload shell.json               |
 | `applyTheme <colorsB64> <shellB64>`   | push theme colors + shell.toml  |
 | `toggleBarTransparency`               | cycle the bar background from clear to glassy to opaque |

@@ -582,22 +582,46 @@ done
   fail_with_log "a rescan that only adds a plugin keeps running services"
 pass "a rescan that only adds a plugin leaves running services alone"
 
+# An edit loads the plugin's new code, twice since the first load must not block
+# later ones, and an unqualified Color stays the shell's palette. The old copy is
+# torn down before the new one starts, or its cleanup undoes the new one's setup.
+sed -i 's/^import QtQuick$/&\nimport qs.Commons/
+  s/return marker/return "edit1:" + (Color.accent !== undefined)/
+  s/^Item {$/&\n  Component.onCompleted: console.log("plain up")\n  Component.onDestruction: console.log("plain down")/' \
+  "$plain_service_dir/Service.qml"
+for edit in 1 2; do
+  sed -i "s/edit[0-9]:/edit$edit:/" "$plain_service_dir/Service.qml"
+  for _ in {1..80}; do
+    plain_after=$(scratch_ipc acme-plain get 2>/dev/null || true)
+    [[ $plain_after == "edit$edit:true" ]] && break
+    sleep 0.1
+  done
+  [[ $plain_after == "edit$edit:true" ]] || fail_with_log "an edited plugin runs its new code (got '$plain_after')"
+done
+pass "an edited plugin runs its new code"
+plain_order=$(grep -oE 'plain (up|down)' "$SCRATCH_LOG" | tr '\n' ' ')
+[[ $plain_order == "plain up plain down plain up " ]] ||
+  fail_with_log "an edited service is torn down before it starts again (got '$plain_order')"
+pass "an edited service is torn down before it starts again"
+
+# `omarchy plugin update` ends with reloadPlugins, which must not restart the
+# services of plugins that did not change.
+scratch_ipc_quiet shell reloadPlugins >/dev/null
+sleep 1
+[[ $(scratch_ipc acme-keep get) == "survived" && $(grep -c 'plain up' "$SCRATCH_LOG") == 2 ]] ||
+  fail_with_log "edits and reloadPlugins leave unchanged plugins running"
+pass "edits and reloadPlugins leave unchanged plugins running"
+
 # Dropping the service entry point from the manifest must drop the kept
 # instance instead of leaving a zombie behind. Editing a loaded local plugin
-# schedules a debounced full reload (localPluginReloadTimer, 150ms), so wait
-# until that full reload finishes — shown by acme-plain being recreated with an
-# empty marker — before probing bar geometry and direct panel IPC; otherwise a
-# leftover rescan from acme.late-plugin can drop acme-keep first and leave the
-# full reload to unload bar widgets mid-probe.
+# schedules a debounced rescan (localPluginReloadTimer, 150ms), so wait for it.
 jq 'del(.keepLoaded) | .kinds = ["overlay"] | .entryPoints = {"overlay": "Service.qml"}' \
   "$keep_service_dir/manifest.json" >"$keep_service_dir/manifest.json.tmp"
 mv "$keep_service_dir/manifest.json.tmp" "$keep_service_dir/manifest.json"
 keep_reloaded=0
 for _ in {1..80}; do
   keep_gone=$(scratch_ipc acme-keep get 2>/dev/null || true)
-  if [[ $keep_gone != "survived" ]] &&
-     plain_after=$(scratch_ipc acme-plain get 2>/dev/null) &&
-     [[ -z $plain_after ]]; then
+  if [[ $keep_gone != "survived" ]]; then
     keep_reloaded=1
     break
   fi
@@ -997,3 +1021,150 @@ jq -e '.currentAllowed == false and .retainedAllowed == false' \
   fail_with_log "cached plugin facades revoke capabilities removed from the manifest"
 }
 pass "manifest reload revokes cached facade capabilities"
+
+# A selected bar that fails to load leaves the default bar up through later
+# scans, and the bar it was meant to be loads once its code is repaired.
+broken_bar_id="acme.broken-bar"
+broken_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$broken_bar_id"
+mkdir -p "$broken_bar_dir"
+cat >"$broken_bar_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$broken_bar_id",
+  "name": "Broken Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+printf 'import QtQuick\nimport NoSuchModule 1.0\nItem {}\n' >"$broken_bar_dir/Bar.qml"
+plugin_listed() {
+  for _ in {1..80}; do
+    [[ $(scratch_ipc shell listPlugins 2>/dev/null || true) == *"$1"* ]] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+bar_is_up() {
+  jq -e 'length > 0' <<<"$(scratch_ipc shell debugBarGeometry 2>/dev/null || true)" >/dev/null 2>&1
+}
+plugin_listed "$broken_bar_id" || fail_with_log "broken bar fixture is found by a rescan"
+[[ $(scratch_ipc shell enablePlugin "$broken_bar_id" '{}') == "ok" ]] ||
+  fail_with_log "broken bar fixture could not be enabled"
+broken_bar_up=0
+for _ in {1..80}; do
+  bar_is_up && { broken_bar_up=1; break; }
+  sleep 0.1
+done
+(( broken_bar_up )) || fail_with_log "a bar that fails to load falls back to the default bar"
+for _ in 1 2; do
+  scratch_ipc_quiet shell rescanPlugins >/dev/null
+  sleep 1
+done
+echo "// saved" >>"$victim_service_dir/Service.qml"
+sleep 2
+broken_bar_up=1
+for _ in {1..10}; do
+  bar_is_up || broken_bar_up=0
+  sleep 0.2
+done
+(( broken_bar_up )) || fail_with_log "scans leave the default bar up while the selected bar is broken"
+bar_settles_up() {
+  local up=0
+  for _ in {1..80}; do bar_is_up && { up=1; break; }; sleep 0.1; done
+  (( up )) || return 1
+  for _ in {1..10}; do bar_is_up || return 1; sleep 0.2; done
+}
+scratch_ipc shell setBarWidget omarchy.clock format '"HH:mm"' '{}' >/dev/null
+bar_settles_up || fail_with_log "a shell.json write leaves the default bar up while the selected bar is broken"
+[[ $(scratch_ipc shell enablePlugin omarchy.bar '{}') == "ok" ]] || fail_with_log "the built-in bar can be selected again"
+[[ $(scratch_ipc shell enablePlugin "$broken_bar_id" '{}') == "ok" ]] || fail_with_log "the broken bar can be selected again"
+bar_settles_up || fail_with_log "switching back to a broken bar leaves the default bar up"
+pass "scans, config writes and switching back leave the default bar up while the selected bar is broken"
+cat >"$broken_bar_dir/Bar.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  IpcHandler {
+    target: "acme-broken-bar"
+    function ping(): string { return "repaired" }
+  }
+}
+QML
+broken_bar_repaired=""
+for _ in {1..80}; do
+  broken_bar_repaired=$(scratch_ipc acme-broken-bar ping 2>/dev/null || true)
+  [[ $broken_bar_repaired == "repaired" ]] && break
+  sleep 0.1
+done
+[[ $broken_bar_repaired == "repaired" ]] || fail_with_log "a repaired bar replaces the default bar"
+pass "a repaired bar replaces the default bar"
+
+# A plugin that is a bar widget and a panel is hidden and summoned as a panel
+# while it reloads: an open panel gets its close(), and a summon in the gap
+# between the old code and the new is kept, not refused.
+widget_panel_id="acme.widget-panel"
+widget_panel_dir="$SCRATCH_HOME/.config/omarchy/plugins/$widget_panel_id"
+mkdir -p "$widget_panel_dir"
+cat >"$widget_panel_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$widget_panel_id",
+  "name": "Widget Panel",
+  "version": "1.0.0",
+  "kinds": ["bar-widget", "panel"],
+  "entryPoints": {"barWidget": "BarWidget.qml", "panel": "Panel.qml"},
+  "barWidget": {"defaultSection": "right"}
+}
+JSON
+printf 'import QtQuick\nItem {}\n' >"$widget_panel_dir/BarWidget.qml"
+cat >"$widget_panel_dir/Panel.qml" <<'QML'
+import QtQuick
+
+Item {
+  property var shell
+  property var pluginRegistry
+  function open(payloadJson) { console.log("widget-panel open", payloadJson) }
+  Component.onDestruction: {
+    const api = shell
+    const registry = pluginRegistry
+    Qt.callLater(function() {
+      if (!registry.entryPointUrl(registry.manifest, "panel"))
+        api.summon("acme.widget-panel", '{"tag":"queued"}')
+    })
+  }
+  function close() { console.log("widget-panel close") }
+}
+QML
+plugin_listed "$widget_panel_id" || fail_with_log "widget-and-panel fixture is found by a rescan"
+[[ $(scratch_ipc shell enablePlugin "$widget_panel_id" '{}') == "ok" ]] ||
+  fail_with_log "widget-and-panel fixture could not be enabled"
+[[ $(scratch_ipc shell summon "$widget_panel_id" '{}') == "ok" ]] ||
+  fail_with_log "a widget-and-panel plugin can be summoned"
+for _ in {1..80}; do
+  grep -q "widget-panel open" "$SCRATCH_LOG" && break
+  sleep 0.1
+done
+sed -i 's/widget-panel open/widget-panel edited open/' "$widget_panel_dir/Panel.qml"
+widget_panel_refused=0
+summon_widget_panel() {
+  [[ $(scratch_ipc shell summon "$widget_panel_id" '{}' 2>/dev/null || true) == "ok" ]] || widget_panel_refused=$((widget_panel_refused + 1))
+}
+# Exercise IPC until close. Only the panel itself sends the tagged summon in the gap.
+for _ in {1..200}; do
+  grep -q "widget-panel close" "$SCRATCH_LOG" && break
+  summon_widget_panel
+done
+summon_widget_panel
+grep -q "widget-panel close" "$SCRATCH_LOG" ||
+  fail_with_log "an open panel of a widget-and-panel plugin is closed when the plugin reloads"
+(( widget_panel_refused == 0 )) ||
+  fail_with_log "a summon while a widget-and-panel plugin reloads is kept ($widget_panel_refused refused)"
+for _ in {1..40}; do
+  grep -qF 'widget-panel edited open {"tag":"queued"}' "$SCRATCH_LOG" && break
+  sleep 0.1
+done
+grep -qF 'widget-panel edited open {"tag":"queued"}' "$SCRATCH_LOG" ||
+  fail_with_log "a summon while a widget-and-panel plugin reloads opens the new panel"
+pass "a widget-and-panel plugin is closed and summoned correctly while it reloads"

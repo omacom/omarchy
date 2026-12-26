@@ -49,10 +49,8 @@ ShellRoot {
     if (Object.keys(_pendingWidgetRegistrations).length > 0) flushWidgetRegistrations()
     if (pluginRegistry) pluginRegistry.startWatcher()
     if (appLibrary) appLibrary.startDeferredScans()
-    if (!pluginReloading) {
-      _syncServices()
-      syncPanelEntries()
-    }
+    _syncServices()
+    syncPanelEntries()
   }
 
   onStartupDeferringChanged: {
@@ -97,27 +95,16 @@ ShellRoot {
   property var shellConfig: builtinShellConfig
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
-  property bool pluginReloading: false
-  property bool pluginReloadPending: false
-  property bool localPluginNeedsReload: false
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
 
   Timer {
     id: localPluginReloadTimer
     interval: 150
-    onTriggered: {
-      if (shell.localPluginNeedsReload) {
-        shell.localPluginNeedsReload = false
-        shell.reloadPlugins()
-      } else {
-        shell.rescanPlugins()
-      }
-    }
+    onTriggered: shell.pluginRegistry.rescan()
   }
 
   onShellConfigChanged: {
-    if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
   }
@@ -217,6 +204,12 @@ ShellRoot {
     pluginRegistry.firstPartyDir = shell.firstPartyPluginsDir
     pluginRegistry.shellConfigProvider = function() { return shell.shellConfig }
     pluginRegistry.shellConfigMutator = function(mutate) { shell.mutateShellConfig(mutate) }
+    // An edit must not cost the session its lock, so a running clone of the
+    // lock, polkit or idle keeps its code until the shell restarts.
+    pluginRegistry.keepsCode = function(id) {
+      var metadata = pluginRegistry.installedPlugins[id].omarchy
+      return AuthServiceStore.has(id) || (!!_services[id] && !!metadata && metadata.clonedFrom === "omarchy.idle")
+    }
     if (!pluginRegistry.scanning && Object.keys(pluginRegistry.installedPlugins).length === 0) {
       pluginRegistry.rescan()
     }
@@ -240,20 +233,20 @@ ShellRoot {
     }
     return shell.defaultBarId
   }
-  property string failedBarId: ""
+  // The entry URL of the bar that last failed to load. Repaired code has a new URL.
+  property string failedBarUrl: ""
   readonly property bool selectedBarAvailable: {
     var revision = shell.pluginRegistry.registryRevision
     return shell.barOptionAvailable(shell.selectedBarId)
+      && shell.pluginRegistry.entryPointUrl(shell.barManifestFor(shell.selectedBarId), "bar") !== shell.failedBarUrl
   }
-  readonly property string activeBarId: selectedBarId !== failedBarId && selectedBarAvailable ? selectedBarId : defaultBarId
+  readonly property string activeBarId: selectedBarId !== defaultBarId && selectedBarAvailable ? selectedBarId : defaultBarId
   readonly property var activeBarManifest: {
     var revision = shell.pluginRegistry.registryRevision
     return shell.barManifestFor(shell.activeBarId)
   }
   readonly property string activeBarSourceUrl: activeBarId === defaultBarId ? "" : shell.pluginRegistry.entryPointUrl(activeBarManifest, "bar")
   property var bar: null
-
-  onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
 
   function barManifestFor(pluginId) {
     var plugins = shell.pluginRegistry ? shell.pluginRegistry.installedPlugins : null
@@ -314,7 +307,7 @@ ShellRoot {
   Loader {
     id: pluginBarLoader
 
-    active: !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
+    active: shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
@@ -322,7 +315,10 @@ ShellRoot {
     onStatusChanged: {
       if (status === Loader.Error) {
         console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
+        // A cached error arrives while activeBarId is being evaluated, which would drop a change to it.
+        Qt.callLater(function() {
+          if (pluginBarLoader.status === Loader.Error) shell.failedBarUrl = shell.activeBarSourceUrl
+        })
       }
     }
   }
@@ -1020,7 +1016,7 @@ ShellRoot {
         && currentManifest.entryPoints
         && currentManifest.entryPoints.service
         && pluginRegistry.entryPointUrl(currentManifest, "service") === url
-      if (!stillService || !pluginRegistry.isEnabled(key) || shell.pluginReloading) {
+      if (!stillService || !pluginRegistry.isEnabled(key)) {
         comp.destroy()
         return
       }
@@ -1184,35 +1180,6 @@ ShellRoot {
     }
   }
 
-  function serviceKeepLoaded(pluginId) {
-    var plugins = pluginRegistry && pluginRegistry.installedPlugins
-    var manifest = plugins ? plugins[pluginId] : null
-    return !!(manifest && manifest.keepLoaded === true)
-  }
-
-  // keepLoaded services (lock, idle, polkit) must survive plugin hot-reload.
-  // Destroying omarchy.lock drops the ext-session-lock client while Hyprland
-  // still holds the lock, which surfaces the crashed-lockscreen fallback.
-  function unloadPluginServices() {
-    _pendingServices = ({})
-    var next = ({})
-    for (var existingId in _services) {
-      if (serviceKeepLoaded(existingId)) {
-        next[existingId] = _services[existingId]
-        continue
-      }
-      var inst = _services[existingId]
-      if (inst && typeof inst.destroy === "function") inst.destroy()
-    }
-    _services = next
-    var authenticationIds = AuthServiceStore.ids()
-    for (var ai = 0; ai < authenticationIds.length; ai++) {
-      var authenticationId = authenticationIds[ai]
-      if (!serviceKeepLoaded(authenticationId))
-        AuthServiceStore.destroy(authenticationId)
-    }
-  }
-
   // One handler, so the order is ours: services before panels and bar
   // widgets. Services are built synchronously, and a synchronous load waits
   // for every asynchronous one queued before it. Behind the panels and
@@ -1222,7 +1189,6 @@ ShellRoot {
     target: shell.pluginRegistry
     function onPluginsChanged() {
       shell.syncPluginApis()
-      if (shell.pluginReloading) return
       shell._syncServices()
       if (!shell.startupDeferring) shell.syncPanelEntries()
       shell.syncPluginWidgets()
@@ -1327,7 +1293,7 @@ ShellRoot {
 
   function summon(pluginId, payloadJson) {
     if (shell.startupDeferring || deferredStartupTimer.running) {
-      if (!shell.pluginReloading) shell.syncPanelEntries()
+      shell.syncPanelEntries()
     }
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (!id) return false
@@ -1476,14 +1442,6 @@ ShellRoot {
     panelLoaders = next
   }
 
-  function unloadPanels() {
-    for (var id in panelLoaders) hide(id)
-    panelEntryModel.clear()
-    panelLoaders = ({})
-    pendingPayloads = ({})
-    openPanelIds = ({})
-  }
-
   function deliverIfLoaded(pluginId) {
     var loader = panelLoaders[pluginId]
     if (!loader || !loader.item) return
@@ -1532,8 +1490,8 @@ ShellRoot {
   // a fresh array instead rebuilt every panel on every plugin change, four
   // times over during startup: each rebuild started a new asynchronous load of
   // every keepLoaded panel while the last was in flight, so two OSDs could run
-  // at once, each registering its IPC handler. A full plugin reload clears
-  // the model in unloadPanels, so panels still rebuild from fresh code then.
+  // at once, each registering its IPC handler. An edited plugin's entry has a new
+  // sourceUrl, so its panel still rebuilds.
   ListModel { id: panelEntryModel }
 
   function syncPanelEntries() {
@@ -1560,6 +1518,7 @@ ShellRoot {
         }
         delete wanted[row.pluginId]
       } else {
+        if (row.sourceUrl && shell.openPanelIds[row.pluginId]) shell.hide(row.pluginId)
         panelEntryModel.remove(j)
       }
     }
@@ -1759,98 +1718,11 @@ ShellRoot {
     if (nextWidgets) pluginWidgetComponents = nextWidgets
   }
 
-  function unloadPluginWidgets() {
-    _pendingWidgetRegistrations = ({})
-    var registered = shell.barWidgetRegistry.widgets || ({})
-    var ids = Object.keys(pluginWidgetComponents)
-    for (var rid in registered) {
-      if (registered[rid] && registered[rid].metadata && registered[rid].metadata.source === "plugin"
-          && ids.indexOf(rid) === -1)
-        ids.push(rid)
-    }
-    for (var i = 0; i < ids.length; i++) shell.barWidgetRegistry.unregister(ids[i])
-    pluginWidgetComponents = ({})
-  }
-
-  // A rescan asked for while another scan ran; it stays a rescan.
-  property bool pluginRescanPending: false
-
-  // The watcher names a plugin by its folder, which need not be its manifest
-  // id (Superwhisper's superwhisper-panel folder holds superwhisper.panel).
-  function localPluginLoaded(dirName) {
-    var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
-    var installed = shell.pluginRegistry.installedPlugins || ({})
-    for (var id in installed) {
-      var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
-      if (source === dir) return true
-    }
-    return false
-  }
-
-  // Rescan without closing anything: the syncs after the scan add, update and
-  // drop plugins in place. Only fresh code needs the full reload, which closes
-  // every panel and unloads every service. A first login linking a new
-  // plugin's panel (Superwhisper's setup) otherwise closed the menu and
-  // blanked the wallpaper.
-  function rescanPlugins() {
-    if (shell.pluginReloading || shell.pluginRegistry.scanning) {
-      shell.pluginRescanPending = true
-      return
-    }
-    shell.pluginRegistry.rescan()
-  }
-
-  function reloadPlugins() {
-    if (shell.pluginReloading || shell.pluginRegistry.scanning) {
-      shell.pluginReloadPending = true
-      return
-    }
-    shell.pluginReloading = true
-    shell.unloadPanels()
-    shell.unloadPluginServices()
-    shell.unloadPluginWidgets()
-    Qt.callLater(shell.finishPluginReload)
-  }
-
-  function finishPluginReload() {
-    if (!shell.pluginReloading) return
-    if (shell.pluginRegistry.scanning) {
-      shell.pluginReloadPending = true
-      return
-    }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
-    shell.pluginRegistry.rescan()
-  }
-
   Connections {
     target: shell.pluginRegistry
     function onLocalPluginChanged(pluginId) {
-      // An edit to a plugin the shell already runs needs its fresh code; a
-      // plugin that just appeared only needs adding.
-      if (shell.localPluginLoaded(pluginId))
-        shell.localPluginNeedsReload = true
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()
-    }
-    function onScanFinished() {
-      if (shell.pluginReloadPending) {
-        shell.pluginReloadPending = false
-        shell.pluginReloading = false
-        shell.pluginRescanPending = false
-        Qt.callLater(shell.reloadPlugins)
-        return
-      }
-      var wasReloading = shell.pluginReloading
-      shell.pluginReloading = false
-      if (wasReloading) {
-        shell._syncServices()
-        shell.syncPanelEntries()
-        shell.syncPluginWidgets()
-      }
-      if (shell.pluginRescanPending) {
-        shell.pluginRescanPending = false
-        Qt.callLater(shell.rescanPlugins)
-      }
     }
   }
 
@@ -1878,7 +1750,7 @@ ShellRoot {
         && currentManifest.kinds.indexOf("bar-widget") !== -1
         && shell.pluginRegistry.isEnabled(registryKey)
         && shell.pluginRegistry.entryPointUrl(currentManifest, "barWidget") === url
-      if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading) {
+      if (pluginWidgetComponents[registryKey] !== token || !stillWidget) {
         if (pluginWidgetComponents[registryKey] === token) shell.setPluginWidgetComponent(registryKey, null)
         comp.destroy()
         return
@@ -2163,12 +2035,12 @@ ShellRoot {
 
     // Adds, updates and drops plugins in place, leaving running ones alone.
     function rescanPlugins(): void {
-      shell.rescanPlugins()
+      shell.pluginRegistry.rescan()
     }
 
-    // Rebuilds every plugin from fresh code, for an update that kept its manifest.
+    // The same: a scan finds edited code by itself.
     function reloadPlugins(): void {
-      shell.reloadPlugins()
+      shell.pluginRegistry.rescan()
     }
 
     function reloadConfig(): string {

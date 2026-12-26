@@ -24,6 +24,8 @@ QtObject {
   // a deep-cloned config it can mutate in place and persists the result.
   property var shellConfigProvider: null
   property var shellConfigMutator: null
+  // Whether a plugin's running code must outlast an edit, and so its link too.
+  property var keepsCode: function(id) { return false }
 
   // { pluginId: manifest } — manifests have source/trust metadata stamped in.
   property var installedPlugins: ({})
@@ -124,11 +126,20 @@ QtObject {
     }
   }
 
+  // Qt keeps compiled QML and JavaScript by URL until the shell stops, so
+  // edited code needs a new URL. scan-plugins gives each local plugin a symlink
+  // to / in this folder, named after a hash of its code files, and local plugins
+  // load through it (__codeDir). The old link goes when the hash changes:
+  // Quickshell pins `import QtQuick` below the version whose Color hides ours,
+  // but skips a folder it knows by a path that still exists. A folder per shell
+  // run, so shells sharing the plugins do not delete each other's links.
+  readonly property string linkDir: Quickshell.env("XDG_RUNTIME_DIR") + "/omarchy-plugins-" + Quickshell.instanceId
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
     if (!ep) return ""
-    var dir = manifest.__sourceDir || ""
+    var dir = manifest.__codeDir || ""
     if (!dir) return ""
     // Defense in depth: even after validateManifest, confirm the resolved
     // path stays inside the plugin's sourceDir.
@@ -650,7 +661,9 @@ QtObject {
           console.warn("PluginRegistry: manifest is not an object at " + source + "/manifest.json")
           continue
         }
-        manifest.__sourceDir = source
+        manifest.__codeDir = source
+        manifest.__sourceDir = source.indexOf(linkDir + "/") === 0
+          ? source.slice(source.indexOf("/", linkDir.length + 1)) : source
         manifest.__isFirstParty = (kind === "firstparty")
         var validated = validateManifest(manifest, source + "/manifest.json")
         if (validated) {
@@ -678,21 +691,49 @@ QtObject {
       merged[tk] = thirdParty[tk]
     }
 
-    installedPlugins = merged
+    // An edited plugin offers no service or panel for a moment, so the old ones
+    // are gone, onDestruction included, before the new ones start. A bar or bar
+    // widget swaps in place, and stays if the new code does not load.
+    scannedPlugins = merged
+    var settled = Object.assign({}, merged)
+    var edited = false
+    for (var id in merged) {
+      var old = installedPlugins[id]
+      if (!old || old.__codeDir === merged[id].__codeDir) continue
+      edited = true
+      settled[id] = Object.assign({}, old, { entryPoints: { bar: old.entryPoints.bar, barWidget: old.entryPoints.barWidget } })
+    }
+    if (!edited) return finishScan()
+    installedPlugins = settled
+    registryRevision++
+    pluginsChanged()
+    editedPluginGap.start()
+  }
+
+  property var scannedPlugins: ({})
+  // Long enough for the syncs on pluginsChanged to destroy the old service and
+  // panel before the new ones are created, short enough not to be noticed.
+  property Timer editedPluginGap: Timer {
+    interval: 50
+    onTriggered: registry.finishScan()
+  }
+
+  function finishScan() {
+    installedPlugins = scannedPlugins
     registryRevision++
     scanning = false
     pluginsChanged()
     scanFinished()
+    if (rescanQueued && !destroying) {
+      rescanQueued = false
+      rescan()
+    }
   }
 
   property Process scanProcess: Process {
     onExited: function(exitCode) {
       var output = scanStdout.text || ""
       registry.parseScanOutput(output)
-      if (registry.rescanQueued && !registry.destroying) {
-        registry.rescanQueued = false
-        registry.rescan()
-      }
     }
     stdout: StdioCollector {
       id: scanStdout
@@ -792,7 +833,10 @@ QtObject {
     }
     scanning = true
     registry.rescanQueued = false
-    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir]
+    var keep = []
+    for (var id in registry.installedPlugins)
+      if (registry.keepsCode(id)) keep.push(registry.installedPlugins[id].__codeDir)
+    scanProcess.command = [registry.omarchyPath + "/shell/services/scan-plugins", registry.firstPartyDir, registry.pluginsDir, registry.linkDir].concat(keep)
     scanProcess.running = true
   }
 
