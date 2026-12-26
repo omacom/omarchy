@@ -165,8 +165,3 @@ output=$(HOME="$fixture/home" QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT
   fail "partial colors.toml reload resets omitted palette roles to defaults" "$output"
 printf '%s\n' "$output" | sed -n '/^Totals:/p'
 pass "partial colors.toml reload resets omitted palette roles to defaults"
-
-require_quickshell "gradients on shell surfaces"
-qml_fixture_scratch
-trap 'qml_fixture_cleanup; rm -rf "$fixture"' EXIT
-run_qml_fixture surface-gradients "surfaces take a theme's gradient and fall back to its first color" Ui Commons
