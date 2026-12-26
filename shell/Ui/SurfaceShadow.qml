@@ -16,6 +16,8 @@ Item {
     y: -root.spec.top
     width: root.width + root.spec.left + root.spec.right
     height: root.height + root.spec.top + root.spec.bottom
+    // Its textures would take hundreds of megabytes for a card a theme made huge.
+    visible: width * height <= 16000000
 
     Item {
       id: shadowSource

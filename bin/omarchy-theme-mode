@@ -30,6 +30,7 @@ if [[ ! -f $CURRENT_THEME/theme.toml ]] || ! omarchy-theme-unpack --modes "$CURR
   exit 1
 fi
 
+previous=$(cat "$CHOSEN_MODE" 2>/dev/null)
 echo "$mode" >"$CHOSEN_MODE"
 
 # A theme with wallpapers for one mode may not have the current one in the other,
@@ -37,8 +38,12 @@ echo "$mode" >"$CHOSEN_MODE"
 theme=$(<"$HOME/.local/state/omarchy/current/theme.name")
 backgrounds="$(omarchy-theme-dir "$theme")/backgrounds"
 current_background=$(readlink "$HOME/.local/state/omarchy/current/background")
+apply=(omarchy-theme-refresh)
 if [[ -d $backgrounds/light || -d $backgrounds/dark || $current_background == */theme/backgrounds/omarchy.png ]]; then
-  omarchy-theme-set "$theme"
-else
-  omarchy-theme-refresh
+  apply=(omarchy-theme-set "$theme")
+fi
+
+if ! "${apply[@]}"; then
+  [[ -n $previous ]] && echo "$previous" >"$CHOSEN_MODE" || rm "$CHOSEN_MODE"
+  exit 1
 fi

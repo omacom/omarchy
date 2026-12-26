@@ -335,7 +335,7 @@ apply_theme_toml() {
     name=${settings##*/}
     if [[ $name == *.toml ]]; then
       merged=$(awk '
-        { key = $0; gsub(/^[[:space:]]+|[[:space:]]*=.*/, "", key) }
+        { key = $0; sub(/=.*/, "", key); gsub(/[[:space:]"]/, "", key) }
         $1 ~ /^\[/ { section = $1 }
         NR == FNR { if ($1 != section) { set[section, key]; lines[section] = lines[section] $0 "\n" } next }
         !((section, key) in set) { print }

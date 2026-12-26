@@ -231,7 +231,8 @@ QtObject {
         var widthKv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){1,3})\s*(#.*)?$/)
         var bareKv = line.match(/^([A-Za-z0-9_-]+)\s*=\s*([A-Za-z][A-Za-z0-9_-]*)\s*(#.*)?$/)
         var kv = stringKv || numKv || widthKv || bareKv
-        if (!kv || !section) continue
+        // Longer than any real value, one could hold up the shell while it is parsed.
+        if (!kv || !section || kv[2].length > 300) continue
         parsed[section + "." + kv[1]] = kv[2]
       }
     }

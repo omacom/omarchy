@@ -1,10 +1,11 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Turn a theme's theme.toml into the files Omarchy reads
-# omarchy:args=<theme-dir> [--untrusted] | --colors <theme.toml> | --modes <theme.toml>
+# omarchy:args=[--untrusted] | --colors <theme.toml> | --modes <theme.toml>
 # omarchy:hidden=true
 
-# theme.toml holds a whole theme, light and dark. This picks the mode, checks
+# theme.toml holds a whole theme, light and dark. In the theme omarchy-theme-set
+# has staged, and only there since it replaces files, this picks the mode, checks
 # every value and writes what the rest of Omarchy already reads: colors.toml,
 # plus unpacked/settings/ for omarchy-theme-set-templates to add to the files it
 # generates, and the user's picks it stands in for in unpacked/. A value that doesn't check out is reported
@@ -27,6 +28,7 @@ import unicodedata
 
 MODES = ("light", "dark")
 HUES = ("background", "foreground", "accent", "red", "green", "yellow", "blue", "magenta", "cyan")
+STAGED = os.path.expanduser("~/.local/state/omarchy/current/next-theme")
 CHOSEN_MODE = os.path.expanduser("~/.local/state/omarchy/theme-mode")
 OMARCHY_PATH = os.environ["OMARCHY_PATH"]
 
@@ -182,7 +184,7 @@ def lua(value):
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, dict):
-        return "{ " + ", ".join(f"{key} = {lua(item)}" for key, item in value.items()) + " }"
+        return "{ " + ", ".join(f"[{lua(key)}] = {lua(item)}" for key, item in value.items()) + " }"
     if isinstance(value, list):
         return "{ " + ", ".join(lua(item) for item in value) + " }"
     if isinstance(value, str):
@@ -347,6 +349,8 @@ def load(path):
     theme = checked(document.pop("theme", {}), THEME, "theme")
     variants = {mode: table(document.pop(mode, {}), mode) for mode in MODES}
     modes = [mode for mode in MODES if table(variants[mode].get("colors", {}), f"{mode}.colors")]
+    if "colors" in document:
+        document["colors"] = table(document["colors"], "colors")
     preferred = theme.get("mode")
     # A shared palette is that of the mode the theme says it is in, of the one
     # mode that has none of its own, or of the one its background shows.
@@ -364,17 +368,9 @@ def load(path):
     return merge(document, variants[mode]) if mode else document, mode, [m for m in modes if m != mode]
 
 
-# A palette color as templates need it, as some apps take nothing but #rrggbb.
-# Borders are Hyprland's, and may be see-through.
-def plain(key, value):
-    if key.startswith("hyprland_") or not re.fullmatch(COLOR, value):
-        return value
-    return "#" + re.search(r"[0-9A-Fa-f]{6}", value)[0]
-
-
 # As omarchy-theme-color tells it.
 def mode_of(colors):
-    value = re.search(r"[0-9A-Fa-f]{6}", str(colors.get("background") or colors.get("bg")))
+    value = re.search(r"[0-9A-Fa-f]{6}", str(next(filter(None, map(colors.get, ("background", "bg", "color0"))), "")))
     return "light" if value and sum(bytes.fromhex(value[0])) > 382 else "dark"
 
 
@@ -383,8 +379,11 @@ def colors_toml(document, mode):
     for key, value in table(document.get("colors", {}), "colors").items():
         if key == "mode" or not re.fullmatch(KEY, key):
             warn(f"unknown setting colors.{key}")
-        elif isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
-            lines.append(f'{key} = "{plain(key, value)}"')
+        elif key.startswith("hyprland_") and isinstance(value, str) and re.fullmatch(r"[\w #(),.+/%-]*", value, re.ASCII):
+            lines.append(f'{key} = "{value}"')
+        elif isinstance(value, str) and re.fullmatch(COLOR, value):
+            # Some apps take nothing but #rrggbb.
+            lines.append(f'{key} = "#{re.search("[0-9A-Fa-f]{6}", value)[0]}"')
         else:
             warn(f"colors.{key} must be a color")
     return "\n".join(lines) + "\n"
@@ -440,7 +439,7 @@ def branding(directory, name, limits):
         file = text(r"[\w-][\w .-]*(?:/[\w-][\w .-]*)*", "the name of a file in the theme")(value)
         source, target = f"{directory}/{file}", f"{directory}/unpacked/{name}.txt"
         check(os.path.isfile(source), "names a file the theme doesn't have")
-        write(target, "")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
         if file.lower().endswith((".png", ".svg")):
             result = subprocess.run(["omarchy-media-ascii", source, target, *limits], stdout=subprocess.DEVNULL)
             check(result.returncode == 0, "names a picture that can't be drawn as text")
@@ -455,13 +454,6 @@ def neovim(section):
     plugin = text(r"[A-Za-z0-9][\w.-]*/[\w.-]+", "a plugin's owner/name")(section.get("plugin"))
     scheme = text(r"[\w.-]+", "a colorscheme's name")(section.get("colorscheme"))
     options = table(section.get("options", {}), "neovim.options")
-
-    def check_keys(value):
-        if isinstance(value, dict):
-            check(all(re.fullmatch(r"[A-Za-z_]\w*", key, re.ASCII) for key in value), "has an option whose name can't be used")
-        for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else []:
-            check_keys(item)
-    check_keys(options)
     return (f"return {{\n  {{ {lua(plugin)}, priority = 1000, opts = {lua(options)} }},\n"
             f"  {{ \"LazyVim/LazyVim\", opts = {{ colorscheme = {lua(scheme)} }} }},\n}}\n")
 
@@ -469,14 +461,14 @@ def neovim(section):
 def unpack(directory, untrusted):
     global palette
     document, mode, _ = load(f"{directory}/theme.toml")
-    if not document.get("colors"):
-        sys.exit("theme.toml: has no [colors]")
     remove_older_files(directory)
 
     colors = f"{directory}/colors.toml"
     write(colors, colors_toml(document, mode))
     palette = read_colors(colors, "--all")
     missing = [name for name in HUES if not palette.get(name)]
+    if "background" in missing or "foreground" in missing:
+        sys.exit("theme.toml: has no [colors] with a background and a foreground")
     if missing:
         warn(f"[colors] leaves out {', '.join(missing)}, which terminals and other apps need")
     pick_backgrounds(directory, mode)
@@ -542,7 +534,7 @@ if __name__ == "__main__":
     elif len(args) == 2 and args[0] == "--modes":
         _, mode, others = load(args[1])
         print("\n".join(filter(None, [mode, *others])))
-    elif args and not args[0].startswith("-") and args[1:] in ([], ["--untrusted"]):
-        unpack(args[0].rstrip("/"), len(args) == 2)
+    elif args in ([], ["--untrusted"]):
+        unpack(STAGED, bool(args))
     else:
-        sys.exit("Usage: omarchy-theme-unpack <theme-dir> [--untrusted] | --colors <theme.toml> | --modes <theme.toml>")
+        sys.exit("Usage: omarchy-theme-unpack [--untrusted] | --colors <theme.toml> | --modes <theme.toml>")

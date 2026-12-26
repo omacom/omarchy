@@ -442,7 +442,7 @@ rm -rf "$NEXT_THEME_PATH/unpacked"
 if [[ -f $NEXT_THEME_PATH/theme.toml ]]; then
   unpack_options=()
   theme_came_from_a_repo "$USER_THEMES_PATH/$THEME_NAME" && unpack_options=(--untrusted)
-  if ! omarchy-theme-unpack "$NEXT_THEME_PATH" "${unpack_options[@]}"; then
+  if ! omarchy-theme-unpack "${unpack_options[@]}"; then
     rm -rf "$NEXT_THEME_PATH"
     exit 1
   fi
