@@ -172,9 +172,9 @@ const runTransition = new Function('force', 'calls', `
   const isVideo = () => false
   const requestNativeSize = (path, reprobe) => { calls.push([path, !!reprobe]) }
   ${transition}
-  transitionBackground('/old.jpg', '/wall.jpg', '/wall.jpg', false, force)
+  transitionBackground('/old.jpg', '/snap.jpg', '/wall.jpg', false, force)
 `)
 runTransition(true, calls)
-assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe), 'a forced transition asks requestNativeSize to reprobe the incoming wallpaper')
-assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe) && calls.filter(([path]) => path === '/wall.jpg').every(([, reprobe]) => reprobe), 'a forced transition reprobes both incoming wallpaper paths')
+assert(calls.some(([path, reprobe]) => path === '/snap.jpg' && reprobe), 'a forced transition reprobes the snapshot wallpaper path')
+assert(calls.some(([path, reprobe]) => path === '/wall.jpg' && reprobe), 'a forced transition reprobes the final wallpaper path')
 JS
