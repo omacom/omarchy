@@ -35,7 +35,7 @@ user_input() {
   if [[ -t 0 ]]; then
     gum input --header "$1" "${@:2}"
   else
-    omarchy-menu-input "$1" "${@:2}" --width 440
+    omarchy-menu-input "$@"
   fi
 }
 
