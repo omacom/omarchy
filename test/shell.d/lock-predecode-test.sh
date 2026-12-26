@@ -35,7 +35,7 @@ assert(/sessionLock\.locked\s*=\s*false/.test(finishUnlockBody),
   'finishUnlock sets sessionLock.locked = false')
 
 // onLockStateChanged(!locked) branch clears lockRequested
-const lockStateMatch = serviceQml.match(/onLockStateChanged\s*:\s*\{[\s\S]*?\n\}/)
+const lockStateMatch = serviceQml.match(/onLockStateChanged\s*:\s*\{[\s\S]*?\n    \}/)
 assert(!!lockStateMatch, 'Service.qml defines onLockStateChanged')
 const lockStateBody = lockStateMatch[0]
 assert(/!locked/.test(lockStateBody),
