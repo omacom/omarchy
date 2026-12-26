@@ -111,6 +111,9 @@ done
 write_stub omarchy-update-available 'exit 1'
 write_stub omarchy-done 'exit 0'
 write_stub pkexec 'exec "$@"'
+# The ESP floor is skipped when omarchy-boot-backend reports systemd-boot.
+# Pin Limine so the short-ESP cases still exercise that check.
+write_stub omarchy-boot-backend 'echo limine'
 
 set +e
 TEST_AVAILABLE_BYTES=$((9 * 1024 * 1024 * 1024)) \
@@ -211,3 +214,14 @@ set -e
 (( status == 1 )) || fail "free-space helper honors ESP_PATH from limine defaults"
 [[ $output == *"You need at least 300 MiB free on /efi"* ]] || fail "ESP_PATH is used in the warning"
 pass "ESP check follows ESP_PATH from /etc/default/limine"
+
+write_stub omarchy-boot-backend 'echo systemd-boot'
+rm -f "$snapshot_marker" "$gum_marker"
+output=$(
+  TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES=$((100 * 1024 * 1024)) \
+  run_update -y
+)
+[[ $output != *"You need at least 300 MiB free"* ]] || fail "systemd-boot update does not apply the Limine ESP floor"
+[[ -f $snapshot_marker ]] || fail "systemd-boot update continues with a short ESP"
+pass "systemd-boot leaves ESP free space to omarchy-boot-sync"
