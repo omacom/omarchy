@@ -42,6 +42,22 @@ assertEqual(subscribed({ ...historyOnly, tierLabel: 'X Premium+' }), true, 'a pl
 assertEqual(subscribed({ ...historyOnly, limits: [{ label: 'Weekly', percent: 0.04 }] }), true, 'kept limits earn a section')
 assertEqual(subscribed({ ...historyOnly, spend: { amount: 1.25, days: [] } }), true, 'spend alone earns a section')
 
+// The terminal button names the harness it starts, which for Gemini is the
+// Antigravity CLI (agy), not the subscription name the section carries.
+const launchLabel = new Function([
+  panelSource.match(/function lineName\([^]*?\n  \}/)[0],
+  panelSource.match(/function launchLabel\([^]*?\n  \}/)[0],
+  'return launchLabel'
+].join('\n'))()
+assertEqual(launchLabel({ providerId: 'agy', providerName: 'Gemini' }), 'Antigravity CLI',
+  "Gemini's terminal button says it opens the Antigravity CLI")
+assertEqual(launchLabel({ providerId: 'agy', providerName: 'Gemini', account: { id: 'work', label: 'Work' } }), 'Antigravity CLI Work',
+  "a Gemini account's terminal button names the Antigravity CLI and the account")
+assertEqual(launchLabel({ providerId: 'claude', providerName: 'Claude', account: { id: 'work', label: 'Work' } }), 'Claude Work',
+  'a subscription whose name matches its harness keeps its account label')
+assertEqual(launchLabel({ providerId: 'opencode', providerName: 'OpenCode' }), 'OpenCode',
+  "OpenCode's launch button keeps its own name")
+
 // A reworded collector line would silently fall back to English, so every
 // fixed help line the collectors cache must still be one the panel maps.
 for (const name of ['claude', 'codex', 'grok', 'fireworks']) {

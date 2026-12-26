@@ -1281,6 +1281,16 @@ Panel {
     return line.account ? line.providerName + " " + String(line.account.label || line.account.id || "") : line.providerName
   }
 
+  // The terminal button names the harness it starts, not the subscription,
+  // where the two differ: the Gemini section's terminal button opens the
+  // Antigravity CLI (agy), not a Gemini application.
+  function launchLabel(line) {
+    if (!line) return ""
+    if (line.providerId === "agy")
+      return line.account ? "Antigravity CLI " + String(line.account.label || line.account.id || "") : "Antigravity CLI"
+    return lineName(line)
+  }
+
   // The line whose sparkles were opened into its four make icons; folded
   // again when the line is left or the panel closes.
   property int makesOpenIndex: -1
@@ -3302,7 +3312,7 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: root.launches(section.provider)
           iconText: "󰞷"
-          tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
+          tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.launchLabel(section.provider))
           foreground: root.foreground
           fontFamily: root.fontFamily
           hasCursor: root.hasKey("providerLaunch", section.providerIndex)
