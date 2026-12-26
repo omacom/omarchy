@@ -171,6 +171,7 @@
   "audio.level.easyListening": "Лёгкое прослушивание",
   "audio.level.murmur": "Шёпот",
   "audio.level.muted": "Без звука",
+  "audio.level.outputMuted": "Выход без звука",
   "audio.level.partyMode": "Режим вечеринки",
   "audio.level.silenced": "Полная тишина",
   "audio.level.steadyGroove": "Ровный ритм",

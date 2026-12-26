@@ -163,6 +163,7 @@
   "audio.level.easyListening": "Lengvas klausymas",
   "audio.level.murmur": "Murmesys",
   "audio.level.muted": "Nutildyta",
+  "audio.level.outputMuted": "Išvestis nutildyta",
   "audio.level.partyMode": "Vakarėlio režimas",
   "audio.level.silenced": "Tyla",
   "audio.level.steadyGroove": "Pastovus ritmas",

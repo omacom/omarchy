@@ -171,6 +171,7 @@
   "audio.level.easyListening": "Lekkie słuchanie",
   "audio.level.murmur": "Szmerek",
   "audio.level.muted": "Wyciszony",
+  "audio.level.outputMuted": "Wyciszone wyjście",
   "audio.level.partyMode": "Tryb imprezowy",
   "audio.level.silenced": "Cisza",
   "audio.level.steadyGroove": "Spokojny groove",

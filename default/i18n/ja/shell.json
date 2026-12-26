@@ -147,6 +147,7 @@
   "audio.level.easyListening": "心地よい音量",
   "audio.level.murmur": "つぶやき",
   "audio.level.muted": "ミュート",
+  "audio.level.outputMuted": "出力ミュート",
   "audio.level.partyMode": "パーティーモード",
   "audio.level.silenced": "無音",
   "audio.level.steadyGroove": "安定したグルーヴ",
