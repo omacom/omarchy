@@ -214,19 +214,12 @@ class Readers:
         print("matched", flush=True)
       elif action == "remove":
         self.call(path, DEVICE, "DeleteEnrolledFinger", "(s)", finger)
-        # A deleted first print cannot be verified by a later terminal retry.
-        if finger == "right-index-finger":
-          pending = Path.home() / ".local/state/omarchy/fingerprint-setup-pending"
-          try:
-            if pending.read_text().rstrip("\n") == props["name"]:
-              pending.unlink()
-          except FileNotFoundError:
-            pass
-          except OSError as error:
-            print(error, file=sys.stderr)
         # fprintd has already deleted the print. Local label housekeeping can
         # be retried when the next snapshot reconciles the enrolled slots.
         try:
+          pending = Path.home() / ".local/state/omarchy/fingerprint-setup-pending"
+          if finger == "right-index-finger" and pending.is_file() and pending.read_bytes() == (props["name"] + "\n").encode():
+            pending.unlink()
           self.names(path).sync(self.fingers(path))
         except (OSError, sqlite3.Error, GLib.Error) as error:
           print(error, file=sys.stderr)

@@ -179,7 +179,7 @@ esac
       pending.write_text(first["readers"][0]["name"] + "\n")
       run("remove", reader + "stale", finger, ok=False)
       run("remove", reader, "right-thumb")
-      assert pending.is_file(), "a failed or unrelated removal discarded a pending setup"
+      assert pending.exists()
       rows = snapshot()["prints"]
       assert [r["slot"] for r in rows] == [finger, "left-thumb"] and rows[0]["name"] == "Right index"
       run("rename", reader, "right-thumb", "Gone", ok=False)
@@ -189,7 +189,7 @@ esac
       assert not degraded["canRename"] and len(degraded["prints"]) == 2
       assert "matched" in run("verify", reader, finger)
       run("remove", reader, finger)
-      assert not pending.exists(), "terminal setup would try to verify the deleted fingerprint"
+      assert not pending.exists()
       assert [row["slot"] for row in snapshot()["prints"]] == ["left-thumb"]
 
       labels.unlink()
