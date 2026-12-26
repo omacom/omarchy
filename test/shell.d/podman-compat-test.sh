@@ -297,6 +297,13 @@ DESKTOP
       grep -q '^sudo pacman .* podman-docker$' "$TEST_LOG" || fail "$platform: migration skipped core setup" "$(<"$TEST_LOG")"
     if [[ $platform == "x86" ]]; then
       grep -qw podman-desktop "$TEST_LOG" && [[ -f $apps/io.podman_desktop.PodmanDesktop.desktop ]] || fail "x86: Desktop not installed"
+      sed 's/^Name=.*/Name=Local pods/' "$apps/Podman TUI.desktop" >"$test_dir/pods"
+      ln -sf "$test_dir/pods" "$apps/Podman TUI.desktop"
+      sed -i 's/^Icon=.*/Icon=custom/' "$apps/io.podman_desktop.PodmanDesktop.desktop"
+      bash "$test_dir/migrate" --keep-networks >"$test_dir/output" 2>&1
+      [[ -L "$apps/Podman TUI.desktop" ]] && grep -qx 'Name=Local pods' "$test_dir/pods" || fail "migration replaced a linked Podman launcher"
+      grep -qx 'Icon=custom' "$apps/io.podman_desktop.PodmanDesktop.desktop" || fail "migration overwrote a custom Podman launcher"
+      pass "repeating the transfer preserves customized and linked Podman launchers"
     else
       ! grep -qw podman-desktop "$TEST_LOG" && [[ ! -e $apps/io.podman_desktop.PodmanDesktop.desktop ]] || fail "ARM: migration requests unavailable Desktop"
     fi

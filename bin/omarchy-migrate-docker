@@ -89,10 +89,10 @@ omarchy-pkg-add podman docker-compose podman-compose
 launchers=()
 if [[ ! -f $HOME/.local/state/omarchy/preinstalls-removed ]]; then
   clients=(podman-tui)
-  launchers+=("Podman TUI.desktop")
+  launchers+=("$OMARCHY_PATH/applications/Podman TUI.desktop")
   if omarchy-hw-x86; then
     clients+=(podman-desktop)
-    launchers+=(io.podman_desktop.PodmanDesktop.desktop)
+    launchers+=("$OMARCHY_PATH/applications/io.podman_desktop.PodmanDesktop.desktop")
   fi
   omarchy-pkg-add "${clients[@]}"
 fi
@@ -147,9 +147,10 @@ sudo systemctl --global enable podman.socket podman-restart.service
 systemctl --user enable --now podman.socket
 systemctl --user enable podman-restart.service
 
-for launcher in "${launchers[@]}"; do
-  install -Dm644 "$OMARCHY_PATH/applications/$launcher" "$HOME/.local/share/applications/$launcher"
-done
+if (( ${#launchers[@]} )); then
+  mkdir -p "$HOME/.local/share/applications"
+  cp --update=none -t "$HOME/.local/share/applications" -- "${launchers[@]}"
+fi
 
 # Only the initial read-only check can select a side-by-side installation.
 # Never retire Docker, change its firewall, or transfer part of a project.

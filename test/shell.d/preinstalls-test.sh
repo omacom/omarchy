@@ -195,6 +195,21 @@ for platform in aarch64 x86; do
   fi
 done
 pass "preinstalls and regional launchers include Podman TUI everywhere and Desktop on x86"
+(
+  export HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_REGION_FILE="$test_tmp/region"
+  fake_platform "$test_tmp" x86
+  rm "$mock_bin/omarchy-refresh-applications"
+  tui="$launchers/Podman TUI.desktop"
+  desktop="$launchers/io.podman_desktop.PodmanDesktop.desktop"
+  sed 's/^Name=.*/Name=My containers/' "$tui" >"$test_tmp/dotfile"
+  ln -sf "$test_tmp/dotfile" "$tui"
+  sed -i 's/^Icon=.*/Icon=custom/' "$desktop"
+  omarchy-remove-preinstalls >/dev/null
+  omarchy-install-preinstalls >/dev/null
+  [[ -L $tui ]] && grep -qx 'Name=My containers' "$test_tmp/dotfile" || fail "restoring Podman TUI changed a linked launcher"
+  grep -qx 'Icon=custom' "$desktop" || fail "restoring Podman Desktop overwrote a custom launcher"
+)
+pass "removing and restoring preinstalls preserves Podman launcher edits and symlink targets"
 [[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a region installs the launchers on its list"
 for missing in X "Google Maps" Spotify HEY; do
   [[ ! -e "$launchers/$missing.desktop" ]] || fail "a region installs no launcher its list leaves off" "$missing"
