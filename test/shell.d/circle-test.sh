@@ -741,6 +741,7 @@ while [[ \${1:-} == -* ]]; do shift 2; done
 [[ ! -e "$test_dir/ring/\$1/lan-only" ]] || grep -q "HostName \$1.local" "\$config" || exit 255
 # It only lets in who is in its authorized_keys.
 grep -qF "\$(cut -d' ' -f2 "\$HOME/.ssh/id_ed25519.pub")" "$test_dir/ring/\$1/.ssh/authorized_keys" || exit 255
+echo "\$1" >>"$test_dir/exchanges.log"
 "$test_dir/ring-bin/on" "\$1" refresh --merge
 STUB
 cat >"$test_dir/ring-bin/on" <<STUB
@@ -801,6 +802,14 @@ grep -q "unmount.*sftp://bob.circle/" "$test_dir/gio.log" || fail "files mounted
 [[ $out == *"bob: synced"* ]] || fail "a machine is reached by its local name while Tailscale is off" "$out"
 grep -q "HostName bob.local" "$test_dir/ring/ada/.config/omarchy/ssh/circle.conf" || fail "its terminal, screen and files open there too while Tailscale is off"
 rm "$test_dir/ring/bob/lan-only"
+
+# News goes around, but not back to the machine it came from, which can be far away.
+on ada refresh >/dev/null
+edit_circle "$(ring_cfg bob)" '.self.shared.news = "yes" | .self.updated_at = 99999999999'
+: >"$test_dir/exchanges.log"
+on ada refresh >/dev/null
+[[ $(sort "$test_dir/exchanges.log" | xargs) == "bob cleo cleo" && $(jq -r .peers.bob.shared.news "$(ring_cfg cleo)") == "yes" ]] ||
+  fail "only the machines that need the news are asked again" "$(xargs <"$test_dir/exchanges.log")"
 
 # Whoever is off when a machine leaves hears it from the others.
 touch "$test_dir/ring/cleo/off"

@@ -70,16 +70,16 @@ exchange_where_found() {
 }
 
 # Exchange with every peer at once, so ones that are off don't hold up the rest.
-# Sets LEARNED when one told us something new, and remembers which didn't answer.
-declare -A OFFLINE=()
+# Sets TAUGHT to the ones that told us something new, and SKIP to the ones that are off.
+declare -A SKIP=()
 exchange_with_peers() {
   local roster slug pin i
   local -a pins=()
-  LEARNED=0
+  TAUGHT=()
   roster=$(circle_export_roster)
   # The answers can rename machines, so hold on to their host keys.
   while IFS=$'\t' read -r slug pin; do
-    [[ -z ${OFFLINE[$pin]:-} ]] || continue
+    [[ -z ${SKIP[$pin]:-} ]] || continue
     {
       circle_exchange "$slug" "$roster" ||
         { circle_find_lan_peer "$slug" "$pin" && circle_exchange "$slug" "$roster"; } ||
@@ -94,11 +94,11 @@ exchange_with_peers() {
     slug=$(circle_peer_by_host_key "$pin")
     [[ -n $slug ]] || continue
     if [[ ! -e $ANSWERS/$i ]]; then
-      OFFLINE[$pin]=1
+      SKIP[$pin]=1
       (( QUIET )) || echo "  $slug: offline (skipped)"
     elif circle_merge_roster "$pin" <"$ANSWERS/$i" 2>/dev/null; then
       [[ $pin != "$EXPECT_PIN" ]] || EXPECT_PIN=""
-      (( ! CIRCLE_CHANGED )) || LEARNED=1
+      (( ! CIRCLE_CHANGED )) || TAUGHT+=("$pin")
       (( QUIET )) || echo "  $slug: synced"
     else
       (( QUIET )) || echo "  $slug: answered, but its Circle couldn't be read"
@@ -109,10 +109,12 @@ exchange_with_peers() {
 ANSWERS=$(umask 077 && mktemp -d "$CIRCLE_RUNTIME_DIR/refresh.XXXXXX")
 trap 'rm -rf -- "$ANSWERS"' EXIT
 
-# Go around once more after learning something, so the first peers hear it too.
+# Go around once more after learning something, so the first peers hear it too. If it all
+# came from one of them, that one knows it already.
 exchange_with_peers
-if (( LEARNED )); then
+if (( ${#TAUGHT[@]} )); then
   QUIET=1
+  (( ${#TAUGHT[@]} > 1 )) || SKIP[${TAUGHT[0]}]=1
   exchange_with_peers
 fi
 
