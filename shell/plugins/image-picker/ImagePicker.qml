@@ -1065,7 +1065,7 @@ Item {
         Text {
           textFormat: Text.PlainText
           visible: root.filterable && (navigation.vimMode || root.filterText.length > 0)
-          anchors.top: selectedLabel.bottom
+          anchors.top: root.showLabels ? selectedLabel.bottom : carousel.bottom
           anchors.topMargin: Style.space(8)
           anchors.horizontalCenter: carousel.horizontalCenter
           width: root.expandedWidth
