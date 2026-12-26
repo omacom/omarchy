@@ -82,6 +82,49 @@ done
   fail "Chrome's policy installs only the bundled extensions"
 pass "each bundled extension ships as a current CRX that Chrome's policy installs"
 
+# Exercise the packer without a browser or access to the signing vault.
+pack=$test_tmp/pack
+chrome=$pack/default/chromium
+mkdir -p "$pack/bin" "$chrome/"{extensions/demo,policies,crx} "$pack/old"
+printf '{"version":"1.10"}\n' >"$pack/old/manifest.json"
+bsdtar -cf "$pack/old.crx" -C "$pack/old" manifest.json
+cat >"$pack/bin/op" <<'SH'
+#!/bin/bash
+touch "$OMARCHY_PATH/asked"
+SH
+cat >"$pack/bin/google-chrome-stable" <<'SH'
+#!/bin/bash
+for arg; do
+  [[ $arg == --pack-extension=* ]] || continue
+  case $PACK_RESULT in
+    failed) exit 1 ;;
+    partial) echo partial >"${arg#*=}.crx"; exit 1 ;;
+    empty) touch "${arg#*=}.crx" ;;
+    *) echo packed >"${arg#*=}.crx" ;;
+  esac
+done
+SH
+printf '#!/bin/bash\necho fixture\n' >"$pack/bin/openssl"
+chmod +x "$pack/bin/"*
+pack_demo() {
+  cp "$pack/old.crx" "$chrome/crx/demo.crx"
+  printf '{"version":"%s"}\n' "$1" >"$chrome/extensions/demo/manifest.json"
+  OMARCHY_PATH="$pack" PATH="$pack/bin:$PATH" PACK_RESULT="$2" "$ROOT/bin/omarchy-dev-pack-chrome-extensions" >/dev/null 2>&1
+}
+for attempt in "1.9 ok" "1.10.0 ok" "1.11 failed" "1.11 partial" "1.11 empty"; do
+  read -r version result <<<"$attempt"
+  if pack_demo "$version" "$result" || ! cmp -s "$pack/old.crx" "$chrome/crx/demo.crx"; then
+    fail "a rejected update ($attempt) must leave the shipped extension intact"
+  fi
+done
+pack_demo 1.11 ok || fail "a higher version can replace the shipped extension"
+[[ $(<"$chrome/crx/demo.crx") == packed ]] || fail "the replacement was not installed"
+rm "$pack/asked" "$chrome/extensions/demo/manifest.json"
+if OMARCHY_PATH="$pack" PATH="$pack/bin:$PATH" "$ROOT/bin/omarchy-dev-pack-chrome-extensions" >/dev/null 2>&1 || [[ -f $pack/asked ]]; then
+  fail "a missing manifest must stop packaging before requesting keys"
+fi
+pass "the Chrome packer only replaces shipped extensions with successful upgrades"
+
 # --- Native messaging hosts ---
 
 # Each host admits exactly the bundled extensions whose scripts message it, and

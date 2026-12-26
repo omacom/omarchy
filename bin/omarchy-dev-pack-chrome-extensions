@@ -52,6 +52,11 @@ for source in "$extensions_dir"/*/; do
   crx=$crx_dir/$name.crx
   stage=$work/$name
 
+  # The icons are symlinks into the repository; a CRX carries the files.
+  cp -rL "$source" "$stage"
+  jq 'del(.key)' "$source/manifest.json" >"$stage/manifest.json"
+  version=$(jq -er .version "$stage/manifest.json")
+
   if ! op read --no-newline --out-file "$key" "op://$vault/$item/$name/pem" >/dev/null 2>&1; then
     if [[ -f $crx ]]; then
       echo "The $name key is missing from \"$item\" in the $vault vault: $name.crx shipped with it, and a new key would give Chrome a new id." >&2
@@ -61,29 +66,30 @@ for source in "$extensions_dir"/*/; do
     store_key "$name" "$key"
   fi
 
-  # The icons are symlinks into the repository; a CRX carries the files.
-  cp -rL "$source" "$stage"
-  jq 'del(.key)' "$source/manifest.json" >"$stage/manifest.json"
-  version=$(jq -r .version "$stage/manifest.json")
-
+  pack=1
   if [[ -f $crx ]]; then
     # bsdtar reads the zip after the CRX header from its central directory.
     mkdir -p "$work/$name.shipped"
     bsdtar -xf "$crx" -C "$work/$name.shipped"
     if diff -r "$stage" "$work/$name.shipped" >/dev/null; then
       echo "$name.crx is current"
-    elif [[ $(jq -r .version "$work/$name.shipped/manifest.json") == "$version" ]]; then
+      pack=0
+    # Chrome compares up to four numeric components, padding missing ones with zero.
+    elif ! jq -e --arg next "$version" '
+      def parts: (split(".") | map(tonumber)) + [0,0,0] | .[:4];
+      ($next | parts) > (.version | parts)
+    ' "$work/$name.shipped/manifest.json" >/dev/null; then
       echo "$name changed without a version bump; Chrome would keep the old CRX. Bump the version in $name/manifest.json." >&2
       exit 1
-    else
-      rm -f "$crx"
     fi
   fi
 
-  if [[ ! -f $crx ]]; then
-    google-chrome-stable --headless=new --no-first-run --user-data-dir="$work/profile" \
-      --pack-extension="$stage" --pack-extension-key="$key" >/dev/null 2>&1 || true
-    [[ -f $stage.crx ]] || { echo "Chrome did not pack $name" >&2; exit 1; }
+  if (( pack )); then
+    if ! google-chrome-stable --headless=new --no-first-run --user-data-dir="$work/profile" \
+      --pack-extension="$stage" --pack-extension-key="$key" >/dev/null 2>&1 || [[ ! -s $stage.crx ]]; then
+      echo "Chrome did not pack $name" >&2
+      exit 1
+    fi
     install -m 644 "$stage.crx" "$crx"
     echo "Packed $name $version"
   fi
