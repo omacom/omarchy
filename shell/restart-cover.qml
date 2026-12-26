@@ -67,10 +67,11 @@ ShellRoot {
   }
 
   // A frozen screen reads as a hang, so a restart that drags on, or a caller
-  // that died, loses the cover rather than keeping it.
+  // that died, loses the cover rather than keeping it. Changing a skin takes a
+  // slower machine longer, and omarchy-skin asks for more.
   Timer {
     running: true
-    interval: 4000
+    interval: Number(Quickshell.env("OMARCHY_COVER_MS")) || 4000
     onTriggered: reveal.start()
   }
 }
