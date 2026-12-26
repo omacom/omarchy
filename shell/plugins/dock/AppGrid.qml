@@ -220,6 +220,8 @@ Item {
       anchors.centerIn: parent
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
+      fillGradient: Commons.Color.menu.backgroundGradient
+      shadowSection: "menu"
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
       padding: root.contentMargin
       opacity: root.dragging ? 0 : 1
@@ -301,7 +303,7 @@ Item {
         anchors.bottomMargin: card.contentBottomInset
         spacing: root.headerSpacing
 
-        Rectangle {
+        CornerRectangle {
           x: root.cellGutter
           width: parent.width - root.cellGutter * 2
           height: root.headerHeight
@@ -375,12 +377,13 @@ Item {
               }
 
               // The selection marks the app's name, not the whole cell.
-              Rectangle {
+              CornerRectangle {
                 anchors.centerIn: label
                 width: Math.min(cell.width - root.cellGutter * 2, label.contentWidth + Style.spacing.md * 2)
                 height: label.contentHeight + Style.spacing.xs * 2
                 radius: Style.cornerRadius
                 color: cell.selected ? Commons.Color.menu.selectedBackground : "transparent"
+                fillGradient: cell.selected ? Commons.Color.menu.selectedBackgroundGradient : null
               }
 
               Text {
@@ -505,6 +508,8 @@ Item {
       y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
+      fillGradient: Commons.Color.popups.backgroundGradient
+      shadowSection: "popups"
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
       padding: Style.spacing.sm
 
@@ -547,7 +552,7 @@ Item {
     }
   }
 
-  component MenuRow: Rectangle {
+  component MenuRow: CornerRectangle {
     id: row
 
     property string text: ""

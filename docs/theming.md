@@ -282,6 +282,60 @@ The running shell reads `shell.toml` into two QML singletons:
 - `Color` for palette and surface roles like `Commons.Color.menu.border`.
 - `Style` for controls, spacing, font scale, corner radius, and bar sizing.
 
+### Surface fills
+
+`background` in `[menu]` and `[popups]`, and `selected-background` in `[menu]`, accept either a solid color or a 2–10 stop gradient in the same space-separated syntax as shell borders:
+
+```toml
+[menu]
+background = "#111827 #312e81 25deg"
+background-alpha = 0.95
+selected-background = "#7c3aed #2563eb 0deg"
+selected-background-alpha = 0.35
+```
+
+Stops are spread evenly. `0deg` runs left to right and `90deg` runs top to bottom. The alpha companion multiplies every stop's own alpha. The menu, app grid, clipboard, emoji picker and reminders share the card fill, and all but reminders share the selected-item fill. `[popups]` covers the bar panels, popup cards, and the tray and dock menus; dropdown lists stay solid. Anything that can only take a solid color uses the first stop.
+
+### Surface shadows
+
+Outer shell cards can opt into one shadow per surface section. Shadows are off by default, so existing themes keep their appearance. Set `shadow-alpha` above zero to enable a shadow; setting only its color or geometry does not enable it.
+
+```toml
+[popups]
+shadow-color    = "#000000"
+shadow-alpha    = 0.35
+shadow-blur     = 24
+shadow-spread   = 0
+shadow-offset-x = 0
+shadow-offset-y = 6
+```
+
+| Section | Surfaces |
+| --- | --- |
+| `[popups]` | Bar panels, popup cards, dock menus, dropdown lists, confirmation dialogs, OSD, and the Wi-Fi QR canvas |
+| `[menu]` | Menu, app grid, clipboard, emoji picker, and reminders |
+| `[notifications]` | Notification toasts only, not cards embedded in notification history |
+| `[tooltip]` | Bar tooltips and panel/button tooltips |
+| `[polkit]` | Authentication dialog card |
+| `[lock]` | Password field card, including the lock preview |
+
+The bar itself, ordinary controls and rows, fullscreen scrims, wallpaper, image picker, and cardless speed-test overlay do not receive shadows. `[bar]` shadow keys have no effect.
+
+| Key | Default | Accepted range |
+| --- | --- | --- |
+| `shadow-color` | `"#000000"` | One solid color or color-role reference; no gradients |
+| `shadow-alpha` | `0` | 0–1, multiplied by any alpha in the color |
+| `shadow-blur` | `24` | 0–128 logical pixels |
+| `shadow-spread` | `0` | −64–64 logical pixels; negative values contract the shadow |
+| `shadow-offset-x` | `0` | −128–128 logical pixels; positive moves right |
+| `shadow-offset-y` | `6` | −128–128 logical pixels; positive moves down |
+
+Sizes are logical pixels, independent of the font and spacing scale. Finite values are clamped to these bounds, malformed ones use the defaults, and an invalid color falls back to black. Colors take the border solid-color syntax, named Qt colors, roles such as `accent`, and references such as `"menu.text"`.
+
+A shadow never shows through a translucent card. It meets the card along the theme's corner shape, but its own corners are always round, which only shows with little or no blur. Popup cards and bar tooltips are windows of their own, so they reserve transparent, click-through room for the blur; near a screen edge the compositor may slide the window inward to fit it. Elsewhere a shadow is cut off at the edge of the window or screen it is drawn in. Notifications stay 8px apart, so a shadow can darken a translucent neighbor.
+
+Plugin authors can set `shadowSection: "popups"` on an outer `BorderSurface`. A card that clips its content needs a sibling `Loader` with a `SurfaceShadow` instead, as in `KeyboardPanel.qml`.
+
 ### Borders
 
 Shell border tokens accept either a solid color or a gradient in the same key:

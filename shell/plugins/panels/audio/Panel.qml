@@ -1244,7 +1244,7 @@ Panel {
         Repeater {
           model: sinkRow.isActive ? root.listeningModes : []
 
-          Rectangle {
+          CornerRectangle {
             id: segment
             required property var modelData
             readonly property bool chosen: modelData.id === root.airpodsState.mode
