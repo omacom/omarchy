@@ -121,9 +121,10 @@ run_remove() {
 }
 
 direct_user=alice sudo_user=alice expected=alice
-mkdir -p "$test_tmp/data/omarchy" "$test_tmp/home/.local/state/omarchy/toggles"
+mkdir -p "$test_tmp/home/.local/share/omarchy" "$test_tmp/home/.local/state/omarchy/toggles"
+names="$test_tmp/home/.local/share/omarchy/fingerprint-names.sqlite3"
 lock_opt_out="$test_tmp/home/.local/state/omarchy/toggles/lock-fingerprint-off"
-touch "$test_tmp/data/omarchy/fingerprint-names.sqlite3" "$lock_opt_out"
+touch "$names" "$lock_opt_out"
 unset SUDO_UID
 mkdir -p "$test_tmp/fprint/alice" "$test_tmp/fprint/bob"
 touch "$test_tmp/fprint/alice/print" "$test_tmp/fprint/bob/print"
@@ -158,7 +159,7 @@ run_remove || fail "removal without fprintd succeeds" "$(cat "$output")"
 unset fprintd
 pass "prints are deleted in the reader first, and a delete that can't run doesn't stop removal"
 
-[[ ! -e $test_tmp/data/omarchy/fingerprint-names.sqlite3 ]] || fail "a fresh enrollment can inherit an old fingerprint name"
+[[ ! -e $names ]] || fail "a fresh enrollment can inherit an old fingerprint name"
 
 # A platform that turned its reader on for setup turns it off again, after the
 # local files go and before the packages; a failure is reported, not fatal.
@@ -260,17 +261,18 @@ if unshare -Ur true >/dev/null 2>&1; then
     [[ -v SUDO_UID ]] && sudo_env=("SUDO_UID=$SUDO_UID")
     TEST_LOG="$log" TEST_FPRINT="$test_tmp/fprint" TEST_EXPECTED_USER="$expected" \
       TEST_DIRECT_USER=root TEST_SUDO_USER="$sudo_user" TEST_SUDO_UID="${SUDO_UID:-}" \
-      HOME="$test_tmp/home" XDG_DATA_HOME="$test_tmp/data" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
-      env -u SUDO_UID "${sudo_env[@]}" unshare -Ur bash "$copy" --disable >"$output" 2>&1 || status=$?
+      HOME="$test_tmp/home" USER=spoofed SUDO_USER=spoofed PATH="$test_tmp/bin:/usr/bin:/bin" \
+      env -u SUDO_UID -u XDG_DATA_HOME "${sudo_env[@]}" unshare -Ur bash "$copy" --disable >"$output" 2>&1 || status=$?
     return "$status"
   }
 
   SUDO_UID=1000 sudo_user=alice expected=alice
-  touch "$lock_opt_out"
+  touch "$lock_opt_out" "$names"
   mkdir -p "$test_tmp/fprint/alice"
   run_root || fail "root through sudo resolves numeric SUDO_UID" "$(cat "$output"; cat "$log")"
   [[ ! -e $test_tmp/fprint/alice ]] || fail "root through sudo deletes the caller's files"
   [[ ! -e $lock_opt_out ]] || fail "root through sudo clears the caller's screen unlock choice"
+  [[ ! -e $names ]] || fail "root through sudo clears the caller's fingerprint names"
   grep -Fxq 'id -nu +1000' "$log" || fail "root through sudo uses numeric UID lookup"
   pass "root through sudo ignores spoofed SUDO_USER"
 

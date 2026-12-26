@@ -160,7 +160,7 @@ esac
       rows = snapshot()["prints"]
       assert [r["slot"] for r in rows] == [finger, "left-thumb"] and rows[0]["name"] == "Right index"
       run("rename", reader, "right-thumb", "Gone", ok=False)
-      labels = Path(tmp) / "omarchy/fingerprint-names.sqlite3"
+      labels = Path(tmp) / ".local/share/omarchy/fingerprint-names.sqlite3"
       labels.write_bytes(b"damaged")
       degraded = snapshot()
       assert not degraded["canRename"] and len(degraded["prints"]) == 2

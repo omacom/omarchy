@@ -12,8 +12,8 @@ FINGERS = [side + "-" + finger for side in ("right", "left") for finger in
 class Names:
   def __init__(self, reader):
     self.reader = reader
-    data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
-    self.path = data / "omarchy/fingerprint-names.sqlite3"
+    # Full removal through sudo has the owner's home but no session XDG_DATA_HOME.
+    self.path = Path.home() / ".local/share/omarchy/fingerprint-names.sqlite3"
 
   @classmethod
   def for_device(cls, readers, path, service):
