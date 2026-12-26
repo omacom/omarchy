@@ -22,6 +22,10 @@ cat > "$test_tmp/bin/omarchy-cmd-missing" <<'SH'
 #!/bin/bash
 ! omarchy-cmd-present "$1"
 SH
+cat > "$test_tmp/bin/omarchy-battery-present" <<'SH'
+#!/bin/bash
+[[ ${HAS_BATTERY:-0} == "1" ]]
+SH
 cat > "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" > "$DICTATION_INSTALL_LOG"
@@ -81,7 +85,7 @@ elif [[ $* == "dictation stop --print" ]]; then
   echo hello
 fi
 SH
-for command in omarchy-pkg-add omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
+for command in omarchy-pkg-add omarchy-pkg-add-curated omarchy-clipboard-paste-text omarchy-notification-send hyprctl omarchy-restart-hyprctl omarchy-restart-shell; do
   cat > "$test_tmp/bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "${0##*/}" "$*" >> "$DICTATION_LOG"
@@ -214,7 +218,19 @@ pass "Superwhisper installer owns setup and saves selection only after success"
 omarchy-install-dictation-superwhisper --background
 grep -qx setup-user "$DICTATION_LOG" || fail "background setup still configures Superwhisper"
 if grep -E '^(superwhisper settings|omarchy-notification-send)' "$DICTATION_LOG"; then fail "background setup opens no window and sends no toast"; fi
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "desktop setup keeps default keepMicrophoneReady"; fi
 pass "first-run Superwhisper setup stays in the background"
+
+mkdir -p "$XDG_CONFIG_HOME/superwhisper"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space"}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG" || fail "laptop setup disables default keepMicrophoneReady"
+printf '%s\n' '{"toggleRecordingShortcut":"Alt+Space","keepMicrophoneReady":true}' > "$XDG_CONFIG_HOME/superwhisper/preferences.json"
+: > "$DICTATION_LOG"
+HAS_BATTERY=1 omarchy-install-dictation-superwhisper --background
+if grep -qx 'superwhisper audio set keepMicrophoneReady false' "$DICTATION_LOG"; then fail "laptop setup preserves explicit keepMicrophoneReady choice"; fi
+pass "Superwhisper laptop setup disables keepMicrophoneReady by default without overriding explicit choices"
 
 DICTATION_INSTALLED=superwhisper
 CONFIRM_EXIT=1 omarchy-install-dictation-voxtype
@@ -293,6 +309,7 @@ local function set_selected(value)
   end
 end
 o = {
+  tiny = function() return false end,
   cmd_missing = function(command)
     assert(command == selected)
     return not installed
@@ -335,6 +352,7 @@ push_to_talk() {
 local root = os.getenv("ROOT")
 package.path = root .. "/?.lua;" .. package.path
 o = {
+  tiny = function() return false end,
   cmd_missing = function() return false end,
   bind = function() end,
   bind_hold = function(keys, _, _, _, _, options)
@@ -367,7 +385,7 @@ package.path = root .. "/?.lua;" .. package.path
 package.loaded["default.hypr.paths"] = { config_home = "/config" }
 local selected, available, loaded = "superwhisper", true, {}
 local missing = false
-o = { cmd_missing = function() return missing end }
+o = { tiny = function() return false end, cmd_missing = function() return missing end }
 local real_open, real_dofile = io.open, dofile
 io.open = function(path)
   if path == "/config/omarchy/defaults/dictation" then

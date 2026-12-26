@@ -8,10 +8,10 @@ function normalizePosition(value) {
   return POSITIONS.indexOf(position) >= 0 ? position : "bottom"
 }
 
-// When the dock is out: always, until the workspace has a window, or only
-// while the pointer is at its edge. A config from before this setting said
+// When the dock is out: always, until the workspace has a window, only while
+// the pointer is at its edge, or never. A config from before this setting said
 // autohide instead, which hid it always.
-var VISIBILITIES = ["always", "first-app", "hidden"]
+var VISIBILITIES = ["always", "first-app", "hidden", "off"]
 
 function normalizeVisibility(value, autohide) {
   var visibility = String(value || "").trim().toLowerCase()
@@ -37,18 +37,21 @@ function isVertical(position) {
   return normalized === "left" || normalized === "right"
 }
 
-function normalizeId(value) {
+// An id can itself end in .desktop, as OpenCode's ai.opencode.desktop does, so
+// the suffix only comes off when that names an installed app. The pin of an app
+// that is not installed stays as it was saved.
+function normalizeId(value, isInstalled) {
   var id = String(value || "").trim()
-  if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
-  return id
+  var bare = id.replace(/\.desktop$/, "")
+  return bare !== id && isInstalled(bare) ? bare : id
 }
 
-function pinnedIds(dockConfig, defaultsConfig) {
+function pinnedIds(dockConfig, defaultsConfig, isInstalled) {
   var source = dockConfig && Array.isArray(dockConfig.pinned) ? dockConfig.pinned
     : (defaultsConfig && Array.isArray(defaultsConfig.pinned) ? defaultsConfig.pinned : [])
   var ids = []
   for (var i = 0; i < source.length; i++) {
-    var id = normalizeId(source[i])
+    var id = normalizeId(source[i], isInstalled)
     if (id && ids.indexOf(id) === -1) ids.push(id)
   }
   return ids
@@ -93,6 +96,43 @@ function claimingEntryId(appId, entries) {
     if (list[j].runInTerminal && program.slice(program.lastIndexOf("/") + 1) === command) return list[j].id
   }
   return ""
+}
+
+// A web app's window is named after the address it opened at, and its launcher
+// names only the window the app starts at. One opened further into the app,
+// such as HEY's compose window from an email link or a Zoom meeting, is no
+// entry's class, so the entry whose own window is on the same host claims it.
+// Entries are { id, startupClass }.
+function webAppEntryId(appId, entries) {
+  var id = String(appId || "")
+  var end = id.indexOf("__")
+  if (id.indexOf("chrome-") !== 0 || end <= "chrome-".length) return ""
+  var host = id.slice(0, end + 2)
+  var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    if (String(list[i].startupClass || "").indexOf(host) === 0) return list[i].id
+  }
+  return ""
+}
+
+// Icon names to try for a dock slot in order, matching the titlebars plugin:
+// the claiming entry's icon if it has one, else the window's app id, and for
+// unclaimed Omarchy windows (org.omarchy.<name> or Omarchy) the suffix and
+// then Omarchy's own icon.
+function iconCandidates(entryIcon, key) {
+  var icon = String(entryIcon || "").trim()
+  if (icon) return [icon]
+  var id = String(key || "").trim()
+  if (!id) return []
+  var names = [id]
+  if (id.indexOf("org.omarchy.") === 0) {
+    var suffix = id.slice("org.omarchy.".length)
+    if (suffix && suffix !== "omarchy") names.push(suffix)
+    names.push("omarchy")
+  } else if (id.toLowerCase() === "omarchy" && id !== "omarchy") {
+    names.push("omarchy")
+  }
+  return names
 }
 
 // The launcher's Terminal and Browser open the default terminal and browser,
@@ -162,6 +202,18 @@ function orderItems(items, order) {
     if (!placed[items[k].key]) result.push(items[k])
   }
   return result
+}
+
+// Whether the session order still shows the pins in the order they are saved
+// in. Pins set from outside the dock, such as a reset to the defaults, can
+// disagree with it.
+function orderKeepsPins(order, pins) {
+  var items = (pins || []).map(function(key) { return { key: key } })
+  var shown = orderItems(items, order)
+  for (var i = 0; i < shown.length; i++) {
+    if (shown[i].key !== pins[i]) return false
+  }
+  return true
 }
 
 // The order with key moved to index, counted once key has left its old slot.
@@ -243,9 +295,12 @@ if (typeof module !== "undefined") {
     isDockWindow: isDockWindow,
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
+    webAppEntryId: webAppEntryId,
+    iconCandidates: iconCandidates,
     standInKey: standInKey,
     buildItems: buildItems,
     orderItems: orderItems,
+    orderKeepsPins: orderKeepsPins,
     orderWithKeyAt: orderWithKeyAt,
     dropIndex: dropIndex,
     pinsInOrder: pinsInOrder,

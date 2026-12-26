@@ -69,13 +69,18 @@ assertEqual(
 
 assertEqual(power.chargeLimitFraction({ limit_mode: 'threshold', limit_end: '80' }), 0.8, 'power computes numeric charge limit fraction for the bar tick')
 assertEqual(power.chargeLimitFraction({ limit_mode: 'firmware', limit_end: '80' }), 0, 'power omits bar tick for firmware-only conservation mode')
-assertEqual(power.chargeLimitHeader({ limit_mode: 'threshold', limit_end: '80' }), 'CHARGE LIMIT · 80%', 'power formats charge limit section header with cap percentage')
-assertEqual(power.chargeLimitHeader({ limit_mode: 'firmware' }), 'CHARGE LIMIT', 'power omits percentage on firmware-only charge limit header')
+assertEqual(power.chargeLimitLabel({ limit_mode: 'threshold', limit_end: '80' }), 'Charge to only 80%', 'power formats charge limit label with cap percentage')
+assertEqual(power.chargeLimitLabel({ limit_mode: 'firmware' }), 'Charge limit', 'power omits percentage on firmware-only charge limit label')
 
 assertEqual(
   power.formatSleepShort({ sleep_duration: '8h 12m', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
-  '0.4%/h',
-  'power keeps grid sleep reading compact'
+  '0.3W',
+  'power shows deep sleep wattage in battery history'
+)
+assertEqual(
+  power.formatSleepShort({ sleep_duration: '3h', sleep_drain_pct_hr: '0.2%/h', sleep_mode: 'deep' }),
+  '0.2%/h',
+  'power falls back to %/h when sleep wattage is unavailable'
 )
 assertEqual(
   power.formatSleepTooltip({ sleep_duration: '8h 12m', sleep_drain_pct: '3.3%', sleep_drain_pct_hr: '0.4%/h', sleep_drain_w: '0.3W', sleep_mode: 's2idle', sleep_s0ix: '97%' }),
@@ -88,6 +93,11 @@ assertEqual(
   'power omits S0ix for non-s2idle sleeps'
 )
 assertEqual(power.formatSleepShort({}), '', 'power hides sleep reading when empty')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '148.3' }), '6d 4h', 'power formats remaining standby in days and hours')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '48.0' }), '2d', 'power drops zero hours on exact standby days')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '14.2' }), '14h', 'power formats under-a-day standby in hours')
+assertEqual(power.formatStandbyRemaining({ sleep_standby_hours: '0.4' }), '24m', 'power formats under-an-hour standby in minutes')
+assertEqual(power.formatStandbyRemaining({}), '', 'power returns empty standby when unmeasured')
 assert(power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '64%' }), 'power flags low S0ix residency under 80%')
 assert(!power.isLowS0ix({ sleep_mode: 's2idle', sleep_s0ix: '97%' }), 'power does not flag healthy S0ix residency')
 assert(!power.isLowS0ix({ sleep_mode: 'deep', sleep_s0ix: '0%' }), 'power ignores S0ix outside s2idle')
@@ -122,4 +132,19 @@ assertDeepEqual(
   { focusRow: 'profile', profileIndex: 1 },
   'power keeps profile-row vertical movement when charge limit is unsupported'
 )
+const hour = 3600
+const now = 500 * hour + 120
+const chart = power.usageChart({
+  [497 * hour]: { screen: 1800, plugged: 0, level: 60 },
+  [500 * hour]: { screen: 120, plugged: 3600, level: 90 },
+  [470 * hour]: { screen: 3600, plugged: 0, level: 10 }
+}, now)
+assertEqual(chart.columns.length, 24, 'power charts the last 24 hours')
+assertEqual(chart.columns[23].start, 500 * hour, 'power ends the chart at the current hour')
+assertEqual(chart.columns[19].level, -1, 'power leaves hours before the first reading empty')
+assertDeepEqual(chart.columns.slice(21).map(c => [c.level, c.measured]), [[70, false], [80, false], [90, true]], 'power draws unmeasured hours on the line between readings')
+assertEqual(chart.screen, 1920, 'power totals screen-on time within the window')
+assertEqual(chart.columns[23].change, 10, 'power reports the change against the hour before')
+assertEqual(power.usageChart({ [499 * hour]: { level: 60, used: 5 }, [500 * hour]: { level: 60, used: 15 }, [470 * hour]: { used: 9 } }, now).used, 20, 'power totals the battery used within the window')
+
 JS

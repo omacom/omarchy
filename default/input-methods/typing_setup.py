@@ -181,7 +181,7 @@ def keyboard_values(selected):
     raise ValueError(localized("omarchy-i18n input.keyboardLayoutRequired"))
   parts = [value.split(":", 1) for value in selected]
   # Preserve the installer's Latin-leading rule for desktop keybindings.
-  if parts[0][0] in setup.NON_LATIN:
+  if setup.is_non_latin(parts[0][0], parts[0][1] if len(parts[0]) > 1 else ""):
     parts = [["us"]] + [part for part in parts if part != ["us"]]
   layouts = ",".join(part[0] for part in parts)
   variants = ",".join(part[1] if len(part) > 1 else "" for part in parts)

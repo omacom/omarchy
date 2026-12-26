@@ -1,21 +1,25 @@
 #!/bin/bash
 
-# omarchy:summary=Launch the default coding agent in a terminal
-# omarchy:args=[--inline] [--pick] [--local-model <recipe>] [--agent <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--app-id=<app-id>]
+# omarchy:summary=Launch the default coding agent
+# omarchy:args=[--inline] [--pick] [--cli] [--local-model <recipe>] [--agent <id>] [--account <id>] [--provider <fireworks|openrouter|deepseek|minimax|synthetic|zai>] [--session <id>|--continue] [--dir <path>] [--app-id=<app-id>]
 # omarchy:examples=omarchy agent | omarchy agent --inline | omarchy agent --agent codex | omarchy agent --provider fireworks
 
 inline=false
 pick=false
+force_cli=false
 check_only=false
 use_local=false
 local_model=""
 agent_override=""
+account_override=""
 provider=""
 session=""
 continue_last=false
 account_home_override=""
 account_home_overridden=false
 app_id="org.omarchy.agent"
+launch_dir=""
+launch_dir_arg_indices=()
 launch_args=("$@")
 
 # Flags only. A bare prompt would shadow the subcommands under this group, so
@@ -30,6 +34,10 @@ while (($#)); do
       pick=true
       shift
       ;;
+    --cli)
+      force_cli=true
+      shift
+      ;;
     --check)
       check_only=true
       shift
@@ -41,6 +49,10 @@ while (($#)); do
       ;;
     --agent)
       agent_override=${2:?--agent needs an agent id}
+      shift 2
+      ;;
+    --account)
+      account_override=${2:?--account needs an account id}
       shift 2
       ;;
     --provider)
@@ -70,6 +82,11 @@ while (($#)); do
       prompt=${2:?--prompt needs a value}
       shift 2
       ;;
+    --dir)
+      launch_dir=${2:?--dir needs a value}
+      launch_dir_arg_indices+=($(( ${#launch_args[@]} - $# + 1 )))
+      shift 2
+      ;;
     *)
       echo "Unexpected argument: $1" >&2
       echo "To pass a prompt: omarchy agent prompt \"$*\"" >&2
@@ -84,8 +101,22 @@ if [[ -n $session && $continue_last == "true" ]]; then
 fi
 
 # Agents refuse to remember trust for $HOME, so launches from the keybinding or
-# menu start in the work directory instead of re-asking on every session.
-[[ $PWD == "$HOME" && -d $HOME/Work ]] && cd "$HOME/Work"
+# menu start in the work directory instead of re-asking on every session. An
+# explicit --dir resolves to an absolute path before changing directories so
+# both GUI deep links and any relaunches keep the intended folder.
+if [[ -n $launch_dir ]]; then
+  if [[ ! -d $launch_dir ]]; then
+    echo "Directory not found: $launch_dir" >&2
+    exit 1
+  fi
+  launch_dir=$(CDPATH="" cd -- "$launch_dir" >/dev/null && pwd) || exit 1
+  for idx in "${launch_dir_arg_indices[@]}"; do
+    launch_args[$idx]=$launch_dir
+  done
+  CDPATH="" cd -- "$launch_dir" || exit 1
+elif [[ $PWD == "$HOME" && -d $HOME/Work ]]; then
+  CDPATH="" cd -- "$HOME/Work"
+fi
 
 # --agent launches a given agent instead of the default: the panel's terminal
 # button on each subscription opens the harness made for it, Codex for OpenAI.
@@ -135,6 +166,59 @@ if [[ -z $agent ]]; then
   fi
   echo "Choose default agent with: omarchy default agent <name>" >&2
   exit 1
+fi
+
+# Switch active account when a specific account was requested (e.g. clicking a
+# non-active account row in the agents panel).
+if [[ -n $account_override && $check_only != "true" ]]; then
+  case "$agent" in
+    claude | codex | grok | agy)
+      current_active=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.id // empty' 2>/dev/null)
+      if [[ $current_active != "$account_override" ]]; then
+        omarchy-agent-account-use "$agent" "$account_override" >/dev/null || exit 1
+      fi
+      ;;
+  esac
+fi
+
+launch_mode_key() {
+  case "$agent" in
+    claude | codex | agy | grok)
+      local key=""
+      key=$(omarchy-agent-account-state desktop "$agent" 2>/dev/null | jq -r '.launchKey // empty' 2>/dev/null)
+      printf '%s\n' "${key:-$agent/main}"
+      ;;
+    cursor-agent) printf 'cursor\n' ;;
+    *) printf '%s\n' "$agent" ;;
+  esac
+}
+
+# Interactive desktop launches (--pick from the keybinding, dock, bar right-click,
+# ready notification, or Make tasks) follow the per-account GUI/CLI preference
+# remembered by the agents panel, defaulting to GUI on new setups and newly
+# added accounts. Prompts go to the GUI when the active GUI backend supports
+# prompt handoff for the agent, and fall back to a terminal otherwise.
+# CLI-only flags (--inline, --session, --continue, --local-model, --provider,
+# --cli, or --prompt without --pick) always open in a terminal.
+if [[ $pick == "true" && $force_cli != "true" && $inline != "true" && $check_only != "true" && $use_local != "true" && -z $provider && -z $session && $continue_last != "true" ]]; then
+  modes_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/launch-modes.json"
+  launch_mode="gui"
+  if [[ -f $modes_file ]]; then
+    mode_key=$(launch_mode_key)
+    saved_mode=$(jq -r --arg key "$mode_key" '.[$key] // empty' "$modes_file" 2>/dev/null)
+    [[ $saved_mode == "cli" ]] && launch_mode="cli"
+  fi
+  if [[ $launch_mode == "gui" ]]; then
+    omarchy-agent-desktop "$agent" ${prompt:+--prompt "$prompt"} ${launch_dir:+--dir "$launch_dir"}
+    status=$?
+    # 3 means there is no desktop app to open.
+    (( status == 3 )) || exit "$status"
+  fi
+fi
+
+agent_location=$(type -aP "$agent" | grep -vFm1 /omarchy/agent-accounts/bin/ || true)
+if [[ -z $agent_location || $agent_location == "/usr/bin/$agent" || $agent_location == "/bin/$agent" ]]; then
+  omarchy-agent-cpu-supported "$agent" || exit 1
 fi
 
 # OpenClaw's launcher sets OpenClaw up when the package became the seed before
@@ -452,10 +536,18 @@ if [[ -n $home_env ]]; then
   fi
 fi
 
+# Agents that never set a window title of their own get a proper name instead
+# of their binary's ("agy").
+case "$agent" in
+agy) title="◆ Antigravity" ;;
+*) title="" ;;
+esac
+
 if [[ $inline == "true" ]]; then
+  [[ -n $title ]] && printf '\e]2;%s\a' "$title"
   exec "${command[@]}"
 else
   # A fixed app-id rather than the default org.omarchy.<binary>, so every agent
   # window shares one class for window rules and themes to single out.
-  exec omarchy-launch-tui --app-id="$app_id" "${command[@]}"
+  exec omarchy-launch-tui --app-id="$app_id" ${title:+"--title=$title"} "${command[@]}"
 fi

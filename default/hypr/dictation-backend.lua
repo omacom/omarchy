@@ -1,5 +1,11 @@
 -- Backends may supply their own desktop integration without editing the
 -- user's Hyprland config. Recording bindings remain owned by Omarchy.
+-- Not in Tiny: the integration may start a process of its own (Superwhisper's
+-- shortcut bridge) for a daemon that Tiny keeps off.
+if o.tiny() then
+  return
+end
+
 local paths = require("default.hypr.paths")
 local file = io.open(paths.config_home .. "/omarchy/defaults/dictation", "r")
 if not file then

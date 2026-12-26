@@ -121,7 +121,7 @@ pass "each native messaging host admits exactly the bundled extension that talks
 # omarchy-install-browser and mark every migration as already applied. The user
 # install has to register the hosts itself.
 home="$test_tmp/home"
-HOME="$home" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
+HOME="$home" XDG_CONFIG_HOME="$home/.config" OMARCHY_PATH="$ROOT" PATH="$ROOT/bin:$PATH" \
   bash -euo pipefail -c 'source "$ROOT/install/user/chromium.sh"' ||
   fail "the user install registers the Chromium native messaging hosts"
 
@@ -138,6 +138,12 @@ for template in "$ROOT"/default/chromium/native-messaging-hosts/*.json; do
   done
 done
 pass "a fresh install registers every native messaging host for Chromium and Brave Origin"
+
+# Chrome has no profile on a fresh install, and would make its first on a frame
+# of its own, so the user install gives it one on the system title bar.
+jq -e '.browser.custom_chrome_frame == false' "$home/.config/google-chrome/Default/Preferences" >/dev/null ||
+  fail "a fresh install starts Chrome on the system title bar"
+pass "a fresh install starts a browser that has no profile yet on the system title bar"
 
 # Switching to a browser repairs its copies of the bundled extensions: the
 # flags file gains the extensions it lacks without losing the user's own flags
@@ -234,6 +240,15 @@ jq -e '.browser.custom_chrome_frame == false' "$chrome/Profile 2/Preferences" >/
 jq -e '.browser | has("custom_chrome_frame") | not' "$brave/Default/Preferences" >/dev/null ||
   fail "a running browser's profile is left alone" "$(cat "$brave/Default/Preferences")"
 
+ln -sfn "$HOSTNAME-$$" "$brave/SingletonLock"
+set_title_bar >/dev/null && fail "a lock held by a live process on this host counts as running"
+true & dead_pid=$!
+wait "$dead_pid"
+ln -sfn "$HOSTNAME-$dead_pid" "$brave/SingletonLock"
+set_title_bar >/dev/null || fail "a lock left by a browser that died is not running"
+jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
+  fail "a browser that died without cleaning up is switched" "$(cat "$brave/Default/Preferences")"
+printf '{"browser":{}}\n' >"$brave/Default/Preferences"
 rm "$brave/SingletonLock"
 set_title_bar >/dev/null || fail "with every browser closed nothing is left to report"
 jq -e '.browser.custom_chrome_frame == false' "$brave/Default/Preferences" >/dev/null ||
