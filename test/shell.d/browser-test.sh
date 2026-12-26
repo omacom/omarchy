@@ -1466,6 +1466,15 @@ run("press", "Day", "--text", "2027-03-14")
 assert run("read")["title"] == "2027-03-14"
 try:
   run("press", "Day", "--text", "14 March")
+# Enter does not go to what the page moved on to by itself, and lines run together are not what was typed.
+html("""<title>Still here</title><label>Day <input type=date onchange="gone.focus()"></label><button id=gone onclick="document.title = 'Pressed'">Remove me</button>""")
+assert "Enter was not sent" in run("press", "Day", "--text", "2027-03-14", "--enter")["note"] and run("read")["title"] == "Still here"
+html("""<textarea aria-label=Note oninput="this.value = this.value.replace(/\\n/g, ' ')"></textarea>""")
+try:
+  run("press", "Note", "--text", "Milk\nBread")
+  raise AssertionError("lines that were run together must be told of")
+except ComputerError as error:
+  assert "not the text given" in str(error), error
   raise AssertionError("a date the field does not take must not pass")
 except ComputerError as error:
   assert "yyyy-mm-dd" in str(error) and run("controls")["controls"][0]["value"] == "2027-03-14", error
