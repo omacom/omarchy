@@ -280,6 +280,14 @@ done
 [[ $(<"$fingerprint_pam") == '#%PAM-1.0' ]] || fail "a competing policy was overwritten"
 pass "concurrent opt-in accepts only a complete fingerprint service"
 
+: > "$fingerprint_pam"
+if choice alice on 2>"$test_tmp/empty-policy"; then
+  fail "an empty policy cannot enable fingerprint unlock"
+fi
+[[ -f $test_tmp/alice/.local/state/omarchy/toggles/lock-fingerprint-off ]] ||
+  fail "an unsuccessful opt-in must preserve the opt-out"
+pass "an empty fingerprint policy leaves the account opted out"
+
 echo 'auth required custom_reader.so' > "$fingerprint_pam"
 check_unlock carol True
 run_as_root "$patched_helper" "a concurrent custom fingerprint service is not replaced" --keep-password

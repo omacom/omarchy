@@ -130,7 +130,7 @@ cat > "$scratch/bin/omarchy-apply-lock" <<'STUB'
 [[ $* == "--keep-password" ]] || exit 2
 echo apply-lock >> "$CALL_LOG"
 if [[ ${LOCK_SETUP_UNKNOWN:-0} != "1" ]]; then
-  touch "$TEST_LOCK_PAM"
+  echo 'auth required pam_fprintd.so' > "$TEST_LOCK_PAM"
 fi
 STUB
 chmod +x "$scratch/bin/omarchy-apply-lock"

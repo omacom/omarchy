@@ -29,8 +29,8 @@ def choose(action):
     OFF.touch()
     ON.unlink(missing_ok=True)
   else:
-    if not PAM.is_file():
-      raise FileNotFoundError(PAM)
+    if not PAM.is_file() or not PAM.read_bytes():
+      sys.exit(f"Missing or empty fingerprint policy: {PAM}")
     ON.touch()
     OFF.unlink(missing_ok=True)
 
