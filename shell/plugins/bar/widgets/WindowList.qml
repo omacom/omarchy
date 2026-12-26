@@ -55,7 +55,10 @@ BarWidget {
           else open.bringForward(modelData)
         }
 
-        Component.onCompleted: if (root.bar) root.bar.registerClickTarget(button)
+        // The bar may come after the button.
+        readonly property var bar: root.bar
+        onBarChanged: if (bar) bar.registerClickTarget(button)
+        Component.onCompleted: if (bar) bar.registerClickTarget(button)
         Component.onDestruction: if (root.bar) root.bar.unregisterClickTarget(button)
 
         width: root.buttonWidth
