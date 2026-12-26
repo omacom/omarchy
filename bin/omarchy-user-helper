@@ -9,8 +9,8 @@
 # so each person's is their own and nobody else's. On an encrypted computer it
 # also opens the disk, with a key slot labelled with their uid (an omarchy-user
 # token in the LUKS header), which is how a slot is found again when they get a
-# new password or leave. /etc/omarchy/people exists while the disk opens for
-# more than one person: omarchy-login-select then picks the desktop at boot.
+# new password or leave. /etc/omarchy/people exists once someone has been added:
+# omarchy-login-select then picks the desktop at boot, or asks.
 #
 # Stdin has the caller's own password, then for add and password the new one.
 
@@ -129,12 +129,10 @@ add() {
     chmod 440 /etc/sudoers.d/00-omarchy-wheel
   fi
 
-  if [[ -n $disk ]]; then
-    prepare_disk
-    mkdir -p "${PEOPLE%/*}"
-    touch "$PEOPLE"
-    omarchy-system-login --no-autologin
-  fi
+  [[ -z $disk ]] || prepare_disk
+  mkdir -p "${PEOPLE%/*}"
+  touch "$PEOPLE"
+  omarchy-system-login --no-autologin
 
   useradd -m "${groups[@]}" -s /bin/bash "$name"
   uid=$(id -u "$name")
@@ -150,6 +148,11 @@ password() {
   local name=$1 uid slot old=""
   grep -qx -- "$name" < <(omarchy-user-list) || fail "There is nobody named $name."
   check_new_password
+  if [[ ! -e $PEOPLE ]]; then
+    # The disk still has one password, which Update > Password changes.
+    [[ $name != "$caller" ]] || fail "Change your own password under Update > Password."
+    disk=""
+  fi
   if [[ -n $disk ]]; then
     prepare_disk
     uid=$(id -u "$name")
@@ -177,18 +180,21 @@ delete() {
   [[ -z $disk ]] || kill_slots $(slots_for "$uid")
   loginctl terminate-user "$name" 2>/dev/null || true
   pkill -KILL -u "$uid" || true
-  # Setup gives root the owner's password, and this may be the owner.
-  printf 'root:%s\n' "$mine" | chpasswd
+  # Setup gives root the owner's password, which an administrator who leaves
+  # may know.
+  [[ " $(id -nG "$name") " != *" wheel "* ]] || printf 'root:%s\n' "$mine" | chpasswd
   rm -f /etc/sudoers.d/99-omarchy-nopasswd-"$uid" /etc/sudoers.d/99-omarchy-permanent-nopasswd-"$uid"
   { grep -lZ "^$name[[:space:]]" /etc/sudoers.d/* || true; } | xargs -0r sed -i "/^$name[[:space:]]/d"
   # Files that stay go to the caller, or the next person given this uid has them.
   (( ${#flags[@]} )) || chown -Rh --from="$uid" "$caller:" "$(getent passwd "$name" | cut -d: -f6)"
   userdel "${flags[@]}" "$name"
 
-  if [[ -n $disk && $(omarchy-user-list | wc -l) == 1 ]]; then
-    prune_labels .
+  if [[ $(omarchy-user-list | wc -l) == 1 ]]; then
     rm -f "$PEOPLE"
-    omarchy-system-login "$caller" --autologin
+    if [[ -n $disk ]]; then
+      prune_labels .
+      omarchy-system-login "$caller" --autologin
+    fi
   fi
 }
 
@@ -213,7 +219,11 @@ disk=$(root_luks_device) || fail "Could not tell whether the disk is encrypted."
 if [[ -n $disk ]]; then
   cryptsetup isLuks --type luks2 "$disk" || fail "This disk's encryption (LUKS1) can't tell people apart."
   # A platform that checks the disk's key slots at boot allows only the owner's.
-  [[ -z $(omarchy-lifecycle-dispatch --resolve luks-slots 2>/dev/null || true) ]] || fail "This computer's encrypted disk opens for one person only."
+  # Exit 3 is a machine without a boot package, where nothing checks them.
+  status=0
+  recorder=$(omarchy-lifecycle-dispatch --resolve luks-slots 2>/dev/null) || status=$?
+  (( status == 0 || status == 3 )) || fail "Could not tell whether this computer checks its disk passwords at boot."
+  [[ -z $recorder ]] || fail "This computer's encrypted disk opens for one person only."
 fi
 
 "$@"

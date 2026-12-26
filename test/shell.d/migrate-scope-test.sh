@@ -211,6 +211,7 @@ cat >"$limited_root/migrations/100-both.sh" <<'SH'
 printf 'x\n' | sudo tee "$TEST_CALLS.machine" >/dev/null
 echo own >>"$TEST_CALLS"
 SH
+echo 'sudo limine-entry-tool --tree | grep -q kernel' >"$limited_root/migrations/200-needs-output.sh"
 printf '#!/bin/bash\necho people\n' >"$test_tmp/limited-bin/id"
 printf '#!/bin/bash\necho wheel:x:998:owner\n' >"$test_tmp/limited-bin/getent"
 chmod +x "$test_tmp/limited-bin/"*
@@ -219,5 +220,5 @@ PATH="$test_tmp/limited-bin:$sudo_bin:$stub_bin:$ROOT/bin:$PATH" TEST_SUDO_FAIL=
   "$ROOT/bin/omarchy-migrate" >"$test_tmp/limited.out" 2>&1 || fail "a standard user's migrations finish" "$(cat "$test_tmp/limited.out")"
 [[ $(<"$test_tmp/limited-calls") == "own" && ! -e $test_tmp/limited-calls.machine ]] ||
   fail "a standard user's migration runs its own part and leaves the machine's"
-[[ -f $limited_home/.local/state/omarchy/migrations/100-both.sh ]] || fail "a standard user's migration is marked done"
+[[ -f $limited_home/.local/state/omarchy/migrations/200-needs-output.sh ]] || fail "a standard user's migration that needs what sudo prints doesn't hold up the rest"
 pass "a standard user's migrations leave the machine-wide steps to an administrator"

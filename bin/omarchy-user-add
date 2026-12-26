@@ -11,7 +11,7 @@ if omarchy-luks-tpm2 --active; then
   [[ $(user_choose "$(omarchy-i18n users.diskLock)" "$(omarchy-i18n users.cancel)" "$turn_off") == "$turn_off" ]] || exit 1
 fi
 
-name=$(omarchy-menu-input "$(omarchy-i18n users.name)" --width 440)
+name=$(user_input "$(omarchy-i18n users.name)")
 administrator=$(omarchy-i18n users.administrator)
 role=$(user_choose "$(omarchy-i18n users.role "$name")" "$(omarchy-i18n users.standard)" "$administrator")
 flags=()
