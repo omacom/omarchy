@@ -42,6 +42,24 @@ local function universal_clipboard_shortcut(default_mods, default_key, terminal_
   end
 end
 
+-- Focuses a window for a shortcut meant for it, which goes nowhere else: with
+-- the window gone, or without the focus, nothing is sent.
+o.in_window = function(address, send)
+  local function focused()
+    local window = hl.get_active_window()
+    return window ~= nil and window.address == address
+  end
+
+  return function()
+    if not focused() and hl.get_window("address:" .. address) then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. address }))
+    end
+    if focused() then
+      send()
+    end
+  end
+end
+
 -- The menu bar's undo, cut and select all. A terminal has none of them, and
 -- would suspend the program in it for Ctrl+Z.
 o.send_app_shortcut = function(mods, key)

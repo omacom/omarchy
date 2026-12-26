@@ -22,6 +22,7 @@ Item {
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
+  readonly property bool bringsBack: visibility !== "off"
   // Auto unless set to glassy or none, or turned on or off as the
   // backdrop it used to be.
   readonly property string background: dockConfig.background || (dockConfig.backdrop === false ? "none" : dockConfig.backdrop === true ? "glassy" : "auto")
@@ -259,7 +260,10 @@ Item {
 
   // If the dock is disabled or reloaded within 400ms of restoring a minimized
   // window, flush pending resets immediately so no_anim isn't left stuck on.
-  Component.onDestruction: flushNoAnimUnsets()
+  Component.onDestruction: {
+    MinimizedWindows.remove(root)
+    flushNoAnimUnsets()
+  }
 
   Timer {
     id: noAnimUnsetTimer
@@ -403,6 +407,7 @@ Item {
   }
 
   Component.onCompleted: {
+    MinimizedWindows.add(root)
     refresh()
     syncItemModel()
     Util.execDetached("omarchy-dock sync-glass")
