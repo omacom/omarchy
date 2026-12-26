@@ -633,9 +633,9 @@ def record_source(readme, codepoint, label, location):
 def save_glyph(font, data, codepoint, label, location):
     readme = font.with_name('README.md').resolve()
     font = font.resolve()
-    # A writable directory permits renaming over a read-only file.
+    # Rename only checks the directory, and root can write even with no write bits.
     for path in (font, readme):
-        if path.exists() and not os.access(path, os.W_OK):
+        if path.exists() and (not path.stat().st_mode & 0o222 or not os.access(path, os.W_OK)):
             raise PermissionError('cannot write %s' % path)
 
     # Finish both writes before publishing either file.

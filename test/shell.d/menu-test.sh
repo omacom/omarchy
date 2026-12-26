@@ -698,13 +698,15 @@ JS
     fi
     cmp saved.ttf copy.ttf
   done
+  cp README.md saved.md
   for target in copy.ttf README.md; do
     chmod a-w "$target"
-    if [[ ! -w $target ]] && "$font" add readonly mark.svg --font copy.ttf; then
+    if "$font" add readonly mark.svg --font copy.ttf; then
       fail "dev font replaced read-only $target"
     fi
     chmod u+w "$target"
     cmp saved.ttf copy.ttf
+    cmp saved.md README.md
   done
   printf '\xff' >README.md
   if "$font" add unreadable mark.svg --font copy.ttf; then
