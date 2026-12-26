@@ -1441,6 +1441,12 @@ time.sleep(1)
 assert pilot._do(pilot._parse('press "Go on"'))[0].startswith('the page said: "Saved"') and run("read")["title"] == "on"
 pilot, _ = told("<button onclick=\"document.title = confirm('Leave the list?') ? 'left' : 'stayed'\">Leave</button>")
 assert 'press "Cancel"' in pilot._do(pilot._parse('press "Leave"'))[0]
+for asks, tells in (("alert('Hello')", 'the page said: "Hello"'), ("confirm('Stay?')", 'the browser asks: "Stay?"')):
+  pilot = webpilot.WebPilot(None, "x")
+  pilot.begin("data:text/html;base64," + base64.b64encode(f"<title>Hi</title><button>Go on</button><script>onload = () => {asks}</script>".encode()).decode())
+  assert tells in pilot.messages[1]["content"] and (pilot.dialog or "Go on" in pilot.messages[1]["content"]), pilot.messages[1]["content"]
+  if pilot.dialog:
+    assert "Go on" in pilot._do(pilot._parse('press "OK"'))[0]
 pilot._do(pilot._parse('press "Cancel"'))
 assert run("read")["title"] == "stayed" and not pilot.dialog
 
