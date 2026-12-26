@@ -169,11 +169,11 @@ grep -F "Falling back to $test_tmp/sys-bin-with-core/omarchy-theme-core" "$test_
 pass "omarchy-update-dev drops stale Go core and falls back when packaged core exists"
 
 touch "$git_work/bin/omarchy-theme-core"
-if OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"; then
-  fail "omarchy-update-dev fails when rebuild fails and no packaged core exists"
-fi
-[[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core when aborting"
-pass "omarchy-update-dev exits non-zero when Go core build fails without fallback"
+OMARCHY_PATH="$git_work" OMARCHY_SYSTEM_BIN_DIR="$test_tmp/sys-bin-empty" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-update-dev" >/dev/null 2>"$test_tmp/update-nofallback.err"
+[[ ! -e $git_work/bin/omarchy-theme-core ]] || fail "omarchy-update-dev drops stale Go core when rebuild fails"
+grep -F "continuing so system package updates can supply it" "$test_tmp/update-nofallback.err" >/dev/null ||
+  fail "omarchy-update-dev warns when rebuild fails without fallback" "$(cat "$test_tmp/update-nofallback.err")"
+pass "omarchy-update-dev warns and continues without blocking system package updates when rebuild fails"
 
 # A path sudoers would have to escape, not one the shell alone handles.
 quoted_checkout=$(make_checkout 'check "out"')
