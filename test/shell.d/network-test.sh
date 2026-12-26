@@ -678,6 +678,9 @@ if stripped[:2] == ["connection", "up"]:
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "down"]:
+    if os.environ.get("TEST_SLEEP_DOWN"):
+        import time
+        time.sleep(float(os.environ["TEST_SLEEP_DOWN"]))
     raise SystemExit(0)
 
 if stripped[:2] == ["connection", "delete"]:
@@ -868,7 +871,7 @@ grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.ke
 
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
-printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_SAVED_SIXONLY_EMPTY=1 TEST_FAIL_UP=1 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
+printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_SAVED_SIXONLY_EMPTY=1 TEST_FAIL_UP=1 TEST_SLEEP_DOWN=4 wifi_cli connect SixOnly --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt sae" "$NET_STATE_DIR/nmcli.log" ||
   fail "profiles without key management should be initialized before activation" "$(cat "$NET_STATE_DIR/nmcli.log")"
@@ -897,7 +900,7 @@ grep -q "ssid OpenNet .*802-11-wireless.band bg" "$NET_STATE_DIR/nmcli.log" ||
 grep -q "connection modify uuid .* 802-11-wireless.band $" "$NET_STATE_DIR/nmcli.log" ||
   fail "2.4 GHz preference must be cleared after connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
 : >"$NET_STATE_DIR/nmcli.log"
-printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 wifi_cli connect MixedAuth --password-stdin >/dev/null
+printf 'fallback-secret\n' | TEST_FAIL_FIRST_UP=1 TEST_SLEEP_DOWN=4 wifi_cli connect MixedAuth --password-stdin >/dev/null
 python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
 import pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
@@ -908,7 +911,7 @@ assert not any("connection delete" in line for line in lines), lines
 PY
 : >"$NET_STATE_DIR/nmcli.log"
 status=0
-printf 'fallback-secret\n' | TEST_FAIL_ALL_APS=1 wifi_cli connect MixedAuth --password-stdin >/dev/null 2>&1 || status=$?
+printf 'fallback-secret\n' | TEST_FAIL_ALL_APS=1 TEST_SLEEP_DOWN=4 wifi_cli connect MixedAuth --password-stdin >/dev/null 2>&1 || status=$?
 (( status == 1 )) || fail "failed automatic retry should exit 1" "got $status"
 python3 - "$NET_STATE_DIR/nmcli.log" <<'PY'
 import pathlib, sys
@@ -917,7 +920,7 @@ assert sum("connection up uuid" in line for line in lines) == 2, lines
 assert any("connection delete uuid" in line for line in lines), lines
 assert not any("connection.autoconnect yes" in line for line in lines), lines
 PY
-pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz and retries automatically after a preferred-band failure"
+pass "wifi CLI connect prefers 6, then 5, then 2.4 GHz and retries and rolls back despite slow deactivation"
 
 # 6. Wi-Fi enterprise connect: succeeds without interactive edit save prompt, rolls back on failure
 : >"$NET_STATE_DIR/nmcli.log"

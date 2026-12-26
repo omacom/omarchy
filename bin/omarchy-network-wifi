@@ -96,16 +96,17 @@ def cleanup_cancelled_connection(
     """Cancel an in-progress activation and roll back profile changes without interruption."""
     prev_handler = signal.signal(signal.SIGTERM, signal.SIG_IGN)
     try:
-        run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
+        commands = [["nmcli", "connection", "down", "uuid", con_uuid]]
         if delete_profile:
-            run_cmd(["nmcli", "connection", "delete", "uuid", con_uuid], timeout=3)
+            commands.append(["nmcli", "connection", "delete", "uuid", con_uuid])
         elif remove_security:
-            run_cmd(
-                ["nmcli", "connection", "modify", "uuid", con_uuid, "remove", "802-11-wireless-security"],
-                timeout=3,
-            )
-    except Exception:
-        pass
+            commands.append(["nmcli", "connection", "modify", "uuid", con_uuid, "remove", "802-11-wireless-security"])
+        for command in commands:
+            try:
+                run_cmd(command, timeout=3)
+            except Exception:
+                # A slow deactivation must not prevent the remaining rollback.
+                pass
     finally:
         signal.signal(signal.SIGTERM, prev_handler)
 
@@ -688,7 +689,10 @@ def activate_with_band_preference(con_uuid: str, target_iface: str, band: str) -
         if band == "auto" or "secrets were required" in error or "authentication failed" in error:
             raise
         # A cached or weak AP may be unusable; let NetworkManager choose a fallback.
-        run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
+        try:
+            run_cmd(["nmcli", "connection", "down", "uuid", con_uuid], timeout=3)
+        except RuntimeError:
+            pass
         clear_temporary_band(con_uuid, band)
         run_cmd(up_cmd, check=True, timeout=30)
     else:
