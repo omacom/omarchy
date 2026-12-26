@@ -44,6 +44,12 @@ refuse_another_game() {
     exit 1
   fi
 
+  # Linked worktrees keep their indexes and refs inside this clone.
+  if [[ -d $GAME_PATH/.git/worktrees ]]; then
+    echo "Error: ~/Games/vibes/$GAME_NAME has linked worktrees. Remove them before reinstalling." >&2
+    exit 1
+  fi
+
   # Replacing a clone also discards ignored files, stashes and local commits.
   # The installer strips symlinks. In porcelain v2, .D with mode 120000
   # in both HEAD and the index is just an unstaged deletion of a link.

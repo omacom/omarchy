@@ -19,7 +19,20 @@ git -C "$repo" -c user.name=Test -c user.email=test@example.org commit -qm initi
 omarchy-games-vibes-install "$repo"
 omarchy-games-vibes-install "$repo" || fail "a clean game can be reinstalled"
 [[ ! -L $games/demo/alias.html ]] || fail "a reinstall kept a repository link"
+git -C "$games/demo" worktree add -q --detach "$work/other"
+if omarchy-games-vibes-install "$repo"; then fail "reinstall replaced a linked worktree's repository"; fi
+git -C "$work/other" status --short || fail "reinstall broke a linked worktree"
+git -C "$games/demo" worktree remove "$work/other"
+omarchy-games-vibes-install "$repo" || fail "reinstall after removing a linked worktree"
+pass "reinstall preserves linked worktrees"
+
 git -C "$games/demo" config pull.rebase true
+git -C "$games/demo" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"
+branch=$(git -C "$repo" branch --show-current)
+git -C "$repo" branch -m renamed
+if omarchy-games-vibes-update; then fail "retry accepted a missing upstream branch"; fi
+git -C "$repo" branch -m "$branch"
+pass "updates fail when the tracked branch disappears"
 echo save.json >>"$games/demo/.git/info/exclude"
 echo local >"$games/demo/save.json"
 echo update >"$repo/news"
@@ -67,6 +80,8 @@ for mode in merge autostash plain; do
     git -C "$game" config pull.rebase true
     if [[ $mode == "autostash" ]]; then git -C "$game" config rebase.autoStash true; fi
   fi
+  echo save.json >>"$game/.git/info/exclude"
+  echo personal >"$game/save.json"
   echo local >"$game/local"
   git -C "$game" add local
   git -C "$game" commit -qm local
@@ -77,6 +92,51 @@ for mode in merge autostash plain; do
   [[ -f $game/local && -f $game/upstream && ! -L $game/link ]] || fail "keep both changes without links with $mode"
 done
 pass "game updates honor merge and rebase settings"
+
+# The plain clone has no stripped links, so the first pull can succeed.
+before=$(git -C "$games/plain" rev-parse HEAD)
+echo shipped >"$work/plain/save.json"
+git -C "$work/plain" add save.json
+git -C "$work/plain" commit -qm save
+result=0
+omarchy-games-vibes-update || result=$?
+[[ $(<"$games/plain/save.json") == "personal" ]] || fail "the initial pull overwrote an ignored save"
+(( result != 0 )) || fail "the initial pull accepted a save collision"
+[[ $(git -C "$games/plain" rev-parse HEAD) == "$before" ]] || fail "the initial pull advanced past a collision"
+mv "$games/plain/save.json" "$work/personal"
+omarchy-games-vibes-update || fail "the initial pull should recover after moving the save"
+pass "the initial pull protects ignored saves"
+
+# Git needs the tracking reflog to skip the old upstream commit on rebase.
+echo unrelated >>"$games/plain/.git/info/exclude"
+echo personal >"$games/plain/unrelated"
+echo amended >"$work/plain/save.json"
+git -C "$work/plain" commit -qam amended --amend
+cat >"$work/bin/count-fetch" <<'SH'
+#!/bin/bash
+echo fetch >>"$HOME/fetches"
+exec git-upload-pack "$@"
+SH
+chmod +x "$work/bin/count-fetch"
+git -C "$games/plain" config remote.origin.uploadpack count-fetch
+omarchy-games-vibes-update || fail "rebase replayed a replaced upstream commit"
+[[ $(<"$games/plain/save.json") == "amended" && -f $games/plain/local ]] || fail "rebase lost changes"
+git -C "$games/plain" config --unset remote.origin.uploadpack
+[[ $(<"$HOME/fetches") == "fetch" ]] || fail "pulled an unchecked second upstream revision"
+[[ $(git -C "$games/plain" branch --list 'omarchy-vibes-*') == "" ]] || fail "update left a temporary branch"
+pass "updates follow an amended upstream without replaying the old tip"
+
+echo nested/ >>"$games/plain/.git/info/exclude"
+git init -q "$games/plain/nested"
+echo personal >"$games/plain/nested/save"
+mkdir "$work/plain/nested"
+echo shipped >"$work/plain/nested/save"
+git -C "$work/plain" add nested/save
+git -C "$work/plain" commit -qm nested
+if omarchy-games-vibes-update; then fail "update accepted a collision in an ignored repository"; fi
+[[ $(<"$games/plain/nested/save") == "personal" ]] || fail "update overwrote an ignored repository"
+mv "$games/plain/nested" "$work/nested"
+pass "updates preserve ignored nested repositories"
 
 unlink "$games/demo/index.html"
 if omarchy-games-vibes-install "$repo"; then
