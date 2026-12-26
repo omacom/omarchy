@@ -47,7 +47,7 @@ Panel {
   function signOutArgs(line) {
     if (!line || line.localModel || signOutProviders.indexOf(line.providerId) < 0) return []
     if (line.account) return [line.providerId, String(line.account.id)]
-    return ["claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
+    return ["agy", "claude", "codex", "grok"].indexOf(line.providerId) >= 0 ? [line.providerId, "primary"] : [line.providerId]
   }
 
   function forgets(line) {
@@ -118,7 +118,7 @@ Panel {
       return
     }
     if (args.length > 0) {
-      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical "$1" "$out"',
+      Util.execArgv(["bash", "-c", 'out=$(omarchy-agent-account-remove --yes --agent "${@:2}" </dev/null 2>&1) || omarchy-notification-send -u critical -g 󰚩 --image "$(omarchy-agent-logo "$2")" "$1" "$out"',
                      "remove-account", Commons.I18n.t("agents.removeFailed").arg(lineName(target))].concat(args))
       return
     }
@@ -169,13 +169,16 @@ Panel {
       for (var r = 0; r < more.length; r++) rows.push([{ kind: "choice", index: more[r].providerId }])
     } else if (addStage === "running") {
       if (pasteLinkShown) rows.push([{ kind: "pasteCode", index: 0 }])
-      if (addUrl !== "") rows.push([{ kind: "reopenSignIn", index: 0 }])
+      if (addUrl !== "" && !addCheckingCode) rows.push([{ kind: "reopenSignIn", index: 0 }])
     } else if (addStage === "") {
       for (var p = 0; p < providers.length; p++) {
         // Every line is a stop, so Ctrl+Up/Down can move it: its terminal
-        // button when it has a harness of its own, else its mark. One that
-        // doesn't hold the star offers it, and a lapsed sign-in follows.
+        // button when it has a harness of its own, else its mark. A removable
+        // line offers its delete button first (when makes aren't open), one
+        // that doesn't hold the star offers it, and a lapsed sign-in follows.
         var line = []
+        if (removable(providers[p]) && makesOpenIndex !== p)
+          line.push({ kind: "providerRemove", index: p })
         if (defaultIdFor(providers[p]) !== "" && !starred(providers[p], providers[p].account || null))
           line.push({ kind: "providerStar", index: p })
         var stop = lineStop(p)
@@ -186,7 +189,11 @@ Panel {
           for (var m = 0; m < starterPrompts.length; m++) line.push({ kind: "make:" + starterPrompts[m].kind, index: p })
         else if (launches(providers[p]))
           line.push({ kind: "makeToggle", index: p })
-        if (desktopFor(providers[p])) line.push({ kind: "providerDesktop", index: p })
+        if (stop === "providerDesktop") {
+          if (launches(providers[p])) line.push({ kind: "providerLaunch", index: p })
+        } else if (desktopFor(providers[p])) {
+          line.push({ kind: "providerDesktop", index: p })
+        }
         line.push({ kind: stop, index: p })
         rows.push(line)
         if (needsSignIn(providers[p])) rows.push([{ kind: "providerSignin", index: p }])
@@ -229,11 +236,11 @@ Panel {
     }
   }
 
-  // A line's rightmost button, where the cursor lands on it: its terminal,
-  // or the mark for a line with no button.
-  // A line's last stop, where Up and Down land: its terminal button, or for
-  // a local model that isn't running yet, its play button, else its mark.
+  // A line's last stop, where Up and Down land: its preferred launch button
+  // (desktop app or terminal), or for a local model that isn't running yet,
+  // its play button, else its mark.
   function lineStop(p) {
+    if (prefersGui(providers[p])) return "providerDesktop"
     if (launches(providers[p])) return "providerLaunch"
     return localLineActions(providers[p]).indexOf("toggle") >= 0 ? "localToggle" : "provider"
   }
@@ -244,18 +251,18 @@ Panel {
     if (keyRows.length === 0) return
     if (!cursorActive) {
       keyRow = clamp(keyRow, 0, keyRows.length - 1)
-      keyColumn = 0
+      keyColumn = clamp(keyColumn, 0, keyRows[keyRow].length - 1)
       cursorActive = true
       return
     }
     if (dy !== 0) {
       keyRow = clamp(keyRow + dy, 0, keyRows.length - 1)
-      // Arriving on an agent or account lands on its terminal button, so
+      // Arriving on an agent or account lands on its primary launch button, so
       // Down then Enter starts the next one; a line without one lands on its
       // rightmost stop.
       var row = keyRows[keyRow]
       var last = row[row.length - 1].kind
-      keyColumn = ["providerLaunch", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
+      keyColumn = ["providerLaunch", "providerDesktop", "localToggle", "provider"].indexOf(last) >= 0 ? row.length - 1 : Math.min(keyColumn, row.length - 1)
     } else if (dx !== 0) {
       // A row can go while the cursor is on it, like the starters when the
       // last agent stops.
@@ -272,7 +279,7 @@ Panel {
   // The agent a cursor stop belongs to, or -1.
   function lineOf(target) {
     if (!target) return -1
-    if (["provider", "providerSignin", "providerLaunch", "providerStar", "makeToggle", "providerDesktop",
+    if (["provider", "providerSignin", "providerLaunch", "providerStar", "providerRemove", "makeToggle", "providerDesktop",
          "localUpdate", "localShare", "localToggle", "localLogs"].indexOf(target.kind) >= 0 || target.kind.indexOf("make:") === 0) return target.index
     return -1
   }
@@ -446,11 +453,35 @@ Panel {
     { providerId: "minimax", providerName: "MiniMax", group: "moreSubscriptions" },
     { providerId: "synthetic", providerName: "Synthetic", group: "moreSubscriptions" },
     { providerId: "zai", providerName: "Z.ai", group: "moreSubscriptions" },
-    { providerId: "deepseek", providerName: "DeepSeek", group: "moreProviders" }
+    { providerId: "deepseek", providerName: "DeepSeek", group: "moreProviders" },
+    { providerId: "kimi", providerName: "Kimi", group: "", terminalLogin: true, limitsElsewhere: true }
   ]
   readonly property int addColumns: 4
   // The More list's last row, which hands any other provider to OpenCode.
   readonly property string otherInOpenCode: "opencode-other"
+
+  // China installs only offer providers reachable in mainland China in the
+  // add picker; signInProviders keeps the full set so existing sign-ins and
+  // re-authentication continue to work.
+  property string region: "global"
+  readonly property bool isChinaRegion: region === "cn"
+
+  FileView {
+    id: regionFile
+    path: Quickshell.env("OMARCHY_REGION_FILE") || "/etc/omarchy/region"
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.region = String(text() || "").trim() || "global"
+    onLoadFailed: root.region = "global"
+    onFileChanged: reload()
+  }
+
+  readonly property var cnGroupIds: ({
+    subscription: ["minimax", "zai", "kimi"],
+    provider: ["deepseek"],
+    moreSubscriptions: [],
+    moreProviders: []
+  })
 
   // The More list a More tile opened: its group's providers, and for pay as
   // you go, OpenCode's own sign-in for the rest.
@@ -459,6 +490,15 @@ Panel {
     ? [{ providerId: otherInOpenCode, providerName: Commons.I18n.t("agents.moreInOpenCode"), opencode: true }] : [])
 
   function addGroup(group) {
+    if (isChinaRegion) {
+      var ids = cnGroupIds[group] || []
+      var out = []
+      for (var i = 0; i < ids.length; i++) {
+        var match = signInProviders.find(function(p) { return p.providerId === ids[i] })
+        if (match) out.push(match)
+      }
+      return out
+    }
     return signInProviders.filter(function(p) { return p.group === group })
   }
 
@@ -500,7 +540,9 @@ Panel {
           host: host || "",
           decode_tok_s: model.decode_tok_s != null ? model.decode_tok_s : recipe.decode_tok_s,
           context: model.ctx != null ? model.ctx : recipe.context,
-          memory_gib: recipe.memory_gib
+          memory_gib: recipe.memory_gib,
+          ram_gib: recipe.ram_gib,
+          best: recipe.best === true
         }
       })
     }
@@ -534,7 +576,7 @@ Panel {
   // What the network and local blocks of the add screen offer: each coding
   // model without a line, a paired machine's first, then one shared on the
   // tailnet by a machine not paired yet, which choosing pairs with. This
-  // machine's are those set up here, then every recipe that fits and isn't,
+  // machine's are those set up here and every recipe that fits and isn't,
   // recommended first, then another DGX Spark cabled to this one. Those
   // being set up or paired with, and the one being started from here, stay,
   // showing how that goes.
@@ -543,14 +585,15 @@ Panel {
     var lines = localModelLines.filter(function(line) {
       return !usage.localModelAdded(line) || line.localModel.target === settingUpLocal || localSettingUp(localModelState(line.localModel))
     })
-    var offerLine = function(line) {
+    var offerLine = function(targetList, line) {
       var model = localModelState(line.localModel)
       if (model && model.unit === "removing") return
-      offers.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
-                    host: line.localModel.host, facts: line.localModel,
-                    shortfall: memoryShort(line.localModel.target, line.localModel.memory_gib, model) })
+      targetList.push({ target: line.localModel.target, name: line.providerName, vendor: line.iconId,
+                        host: line.localModel.host, facts: line.localModel,
+                        best: line.localModel.host === "" && line.localModel.best === true,
+                        shortfall: memoryShort(line.localModel.target, line.localModel.ram_gib != null ? line.localModel.ram_gib : line.localModel.memory_gib, model) })
     }
-    lines.filter(function(line) { return line.localModel.host !== "" }).forEach(offerLine)
+    lines.filter(function(line) { return line.localModel.host !== "" }).forEach(function(line) { offerLine(offers, line) })
     var network = localModelsService ? localModelsService.networkModels || {} : {}
     for (var nid in network) {
       var shared = network[nid]
@@ -558,20 +601,26 @@ Panel {
       offers.push({ target: nid, name: shared.name || shared.recipe, vendor: shared.vendor || "local", host: shared.host,
                     facts: { decode_tok_s: shared.decode_tok_s, context: shared.ctx }, pair: shared })
     }
-    lines.filter(function(line) { return line.localModel.host === "" }).forEach(offerLine)
+    var localOffers = []
+    lines.filter(function(line) { return line.localModel.host === "" }).forEach(function(line) { offerLine(localOffers, line) })
     var recipes = (localModelsService ? localModelsService.localRecipes || [] : []).filter(function(recipe) {
       return recipe.kind === "text" && recipe.available === true
         && !localModelLines.some(function(line) { return line.localModel.target === String(recipe.id) })
     })
-    recipes.sort(function(a, b) { return (b.best ? 1 : 0) - (a.best ? 1 : 0) })
     for (var r = 0; r < recipes.length; r++)
-      offers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
-                    host: "", facts: recipes[r], recipe: recipes[r], shortfall: memoryShort(String(recipes[r].id), recipes[r].memory_gib, null) })
+      localOffers.push({ target: String(recipes[r].id), name: recipes[r].name || String(recipes[r].id), vendor: recipes[r].vendor || "local",
+                         host: "", facts: recipes[r], recipe: recipes[r], best: recipes[r].best === true,
+                         shortfall: memoryShort(String(recipes[r].id), recipes[r].ram_gib != null ? recipes[r].ram_gib : recipes[r].memory_gib, null) })
+    offers = offers.concat(sortLocalOffers(localOffers))
     var link = localModelsService && localModelsService.localModel ? localModelsService.localModel.link : null
     if (link && link.state === "available")
       offers.push({ target: "", name: link.host ? Commons.I18n.t("localModels.linkOffer").arg(link.host) : Commons.I18n.t("localModels.linkOfferUnnamed"),
                     vendor: "nvidia", host: "", facts: {}, link: link })
     return offers
+  }
+
+  function sortLocalOffers(offers) {
+    return offers.slice().sort(function(a, b) { return (b.best ? 1 : 0) - (a.best ? 1 : 0) })
   }
 
   // A model on this machine that the memory free now can't start: one set up
@@ -596,20 +645,46 @@ Panel {
 
   // The network block's share of the offers, which come first.
   readonly property int networkOfferCount: ownModelOffers.filter(function(offer) { return offer.host !== "" }).length
+  // Local models offered for this machine, excluding a cabled-Spark link offer.
+  readonly property int localModelOfferCount: ownModelOffers.filter(function(offer) { return offer.host === "" && !offer.link }).length
+  readonly property bool localModelUnavailable: showLocalModelUnavailable(localModelOfferCount,
+    localModelsService ? localModelsService.localRecipes : null, localModels)
+
+  function showLocalModelUnavailable(offerCount, recipes, models) {
+    if (recipes === null || offerCount > 0 || Object.values(models).some(function(model) {
+      return model.kind === "text" && model.fits === true && model.unit !== "removing"
+    })) return false
+    return recipes.every(function(recipe) { return recipe.kind !== "text" || recipe.available === false })
+  }
+
+  function offerRecommended(offer, localCount) {
+    return !!offer && offer.host === "" && !offer.link && offer.best === true && localCount > 1
+  }
 
   // A model removed from this machine is no longer added, so set up again
-  // it's offered on the add screen first. One still being set up or
-  // downloaded isn't installed yet either, and stays.
-  readonly property var removedLocalModels: {
-    if (!localModelsService) return []
-    var recipes = localModelsService.localRecipes || []
-    var setups = localModelsService.setupRows()
-    return usage.addedLocalModels.filter(function(target) {
-      return target.indexOf("/") < 0 && !localModels[target] && !setups.some(function(row) { return row.recipe === target })
-        && recipes.some(function(recipe) { return String(recipe.id) === target && recipe.installed === false })
+  // it's offered on the add screen first. One still being set up, handing off
+  // to the background unit, or downloading isn't installed yet either, and stays.
+  function findRemovedLocalModels(added, models, setups, recipes, settingUp, handingOff) {
+    var pending = handingOff || []
+    return (added || []).filter(function(target) {
+      return target.indexOf("/") < 0
+        && target !== settingUp
+        && pending.indexOf(target) < 0
+        && !(models && models[target])
+        && !(setups || []).some(function(row) { return row.recipe === target })
+        && (recipes || []).some(function(recipe) { return String(recipe.id) === target && recipe.installed === false })
     })
   }
-  onRemovedLocalModelsChanged: if (removedLocalModels.length > 0) usage.removeLocalModels(removedLocalModels)
+
+  readonly property var removedLocalModels: {
+    if (!localModelsService) return []
+    return findRemovedLocalModels(usage.addedLocalModels, localModels, localModelsService.setupRows(),
+      localModelsService.localRecipes || [], settingUpLocal, localModelsService.handingOff || [])
+  }
+  onRemovedLocalModelsChanged: if (removedLocalModels.length > 0) Qt.callLater(function() {
+    var dropped = removedLocalModels
+    if (dropped.length > 0) usage.removeLocalModels(dropped)
+  })
 
   // A model set up or started from the add screen keeps its row there,
   // showing how that goes, until it runs. Then it becomes the default if
@@ -618,26 +693,26 @@ Panel {
   property string settingUpLocal: ""
   readonly property var localSetup: settingUpLocal === "" ? null : localModelState({ target: settingUpLocal, host: "" })
 
-  // A tailnet model being paired with keeps its row too, its meter saying
-  // how the pairing goes; once paired, it has its line in the panel and
+  // A tailnet model being paired with keeps its row too, its metadata line
+  // saying how the pairing goes; once paired, it has its line in the panel and
   // becomes the default if nothing else was finished first.
   property string pairingLocal: ""
   onLocalModelLinesChanged: {
     if (pairingLocal === "" || !localModelLines.some(function(line) { return line.localModel.target === pairingLocal })) return
     if (usage.defaultAgent === "") selectLocalDefault(pairingLocal)
     pairingLocal = ""
-    if (settingUpLocal === "" && addStage === "pick") cancelAdd()
+    if (settingUpLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
   }
 
-  // The pairing's meter: under way, or why it failed.
-  readonly property var pairingMeter: {
+  // How the pairing is going: under way, or why it failed.
+  readonly property var pairingStatus: {
     if (pairingLocal === "" || !localModelsService) return null
     var host = pairingLocal.split("/")[0]
     if (localModelsService.pairingId === pairingLocal)
-      return { title: Commons.I18n.t("localModels.networkPairing").arg(host), value: -1, rate: "" }
+      return { text: Commons.I18n.t("localModels.networkPairing").arg(host), failed: false }
     var failure = localModelsService.pairFailures[pairingLocal]
     if (failure)
-      return { title: failure.message || Commons.I18n.t("localModels.networkPairFailed").arg(host), value: -1, rate: "", failed: true }
+      return { text: failure.message || Commons.I18n.t("localModels.networkPairFailed").arg(host), failed: true }
     return null
   }
 
@@ -655,9 +730,12 @@ Panel {
   onLocalSetupChanged: {
     if (!localSetup || localSetup.unit !== "active" || localSetup.sub_state !== "running") return
     var target = settingUpLocal
-    settingUpLocal = ""
-    if (usage.defaultAgent === "") selectLocalDefault(target)
-    if (pairingLocal === "" && addStage === "pick") cancelAdd()
+    Qt.callLater(function() {
+      if (settingUpLocal !== target) return
+      settingUpLocal = ""
+      if (usage.defaultAgent === "") selectLocalDefault(target)
+      if (pairingLocal === "" && addStage === "pick" && !addProcess.running) cancelAdd()
+    })
   }
 
   // What a model on this machine is doing, as a meter: its title, how far
@@ -675,12 +753,12 @@ Panel {
       return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
     // Stopped, and too big for the memory free now.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
-      return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
+      return { title: String(model.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
     if (model.unit === "installing" && install.phase === "dependencies") return timed(Commons.I18n.t("localModels.installingMeter"), 30)
     if (model.unit === "installing") {
       var total = Number(install.total_bytes) || 0
-      return { title: Commons.I18n.t("localModels.downloadingMeter"), value: total > 0 ? (Number(install.done_bytes) || 0) / total : 0,
-               rate: downloadRate(Number(install.rate_bytes_s) || 0) }
+      return { title: "", value: total > 0 ? (Number(install.done_bytes) || 0) / total : 0,
+               rate: downloadRate(Number(install.rate_bytes_s) || 0), downloading: true }
     }
     if (model.unit === "activating") return timed(Commons.I18n.t("localModels.loadingMeter"), expectedLoadSeconds(model))
     if (model.unit === "deactivating") return timed(Commons.I18n.t("localModels.stoppingMeter"), expectedStopSeconds(model))
@@ -887,8 +965,8 @@ Panel {
     }
   }
 
-  // The CLI's download while a first sign-in installs it: its speed beside
-  // its bar, in the decimal units downloads are counted in.
+  // A model's download speed beside its bar, in the decimal units downloads
+  // are counted in.
   function downloadRate(rate) {
     return rate > 0 ? Commons.I18n.t("agents.downloadRate").arg(Commons.I18n.formatNumber(Math.round(rate / 1e6), 0)) : ""
   }
@@ -904,36 +982,19 @@ Panel {
   property string addPasteHint: ""
   // An API key is the whole sign-in, with no browser login to speak of.
   property bool addKeyEntry: false
+  property bool addCheckingCode: false
   property string addResult: ""
-  // The CLI's own download, when it isn't installed yet: the first sign-in
-  // installs it before the browser opens.
-  property bool addDownloading: false
-  property real addDoneBytes: 0
-  property real addTotalBytes: 0
-  property real addRateBytes: 0
-  // Where a sign-in is, as a setup flow: getting the CLI, then signing in.
-  property string addPhase: ""
-  // When the download ends its bar fills to the end before the sign-in takes
-  // its place, so one that took a second still reads as done, not skipped.
-  property bool addFetched: false
-  property string addHeldStatus: ""
-  Timer {
-    id: addFetchTimer
-    interval: Style.duration(450)
-    onTriggered: root.beginSignIn(root.addHeldStatus)
-  }
-
-  function beginSignIn(status) {
-    addFetchTimer.stop()
-    addFetched = false
-    addStatus = status
-    addDownloading = false
-    addPhase = "signin"
-  }
+  // Whether the browser has the sign-in. Before that its status shows, such as
+  // that the CLI is installing, which has a notification to follow it in.
+  property bool addSigningIn: false
+  // Whether the panel comes back after an install. Claude, Codex, and Gemini
+  // finish in the browser on their own; the others show a code to confirm or
+  // take a key.
+  property bool addReopens: false
   property bool addReauth: false
   // Signing in takes over the hero: the provider's mark and name, with what's
-  // being set up below.
-  readonly property bool setupShown: addStage === "running" && addProviderEntry !== null
+  // being set up below, from naming through sign-in or failure.
+  readonly property bool setupShown: (addStage === "name" || addStage === "running" || addStage === "error") && addProviderEntry !== null
   readonly property var addProviderEntry: {
     for (var i = 0; i < signInProviders.length; i++)
       if (signInProviders[i].providerId === addProvider) return signInProviders[i]
@@ -941,19 +1002,15 @@ Panel {
   }
   // Claude only needs a code pasted back when its page shows one, so the
   // field waits behind a link until then.
-  readonly property bool pasteLinkShown: addProvider === "claude" && !addNeedsPaste && !addDownloading
+  readonly property bool pasteLinkShown: addProvider === "claude" && addSigningIn && !addNeedsPaste && !addCheckingCode
   // Whether the sign-in in progress opened a private window, so reopening its
   // page does too.
   property bool addPrivate: false
 
-  function addProviderName(id) {
-    for (var i = 0; i < signInProviders.length; i++)
-      if (signInProviders[i].providerId === id) return signInProviders[i].providerName
-    return id
-  }
-
   function addAccount() {
-    if (addStage === "running") return
+    if (addProcess.running) return
+    addProvider = ""
+    addReauth = false
     addStage = "pick"
     addChecks = ({})
     if (!checkProcess.running) checkProcess.running = true
@@ -962,6 +1019,7 @@ Panel {
   }
 
   function chooseAddProvider(id) {
+    if (addProcess.running) return
     var tile = signInProviders.find(function(p) { return p.providerId === id })
     if (tile && tile.more) {
       addMore = tile.more
@@ -972,6 +1030,10 @@ Panel {
       openOpenCodeLogin()
       return
     }
+    if (tile && tile.terminalLogin) {
+      openTerminalLogin(tile.providerId)
+      return
+    }
     if (tile && tile.signsInAs) id = tile.signsInAs
     var state = addChecks[id] || ""
     if (state === "") return
@@ -980,9 +1042,13 @@ Panel {
     else startAdd("")
   }
 
-  function startAdd(label) {
-    addPrivate = (addChecks[addProvider] || "") === "additional"
-    addStatus = Commons.I18n.t("agents.starting")
+  // What was picked from stays up until the command says what comes first, an
+  // install or the sign-in, so nothing flashes by in between.
+  function beginAdd(providerId, isPrivate, isReauth, command) {
+    if (addProcess.running) return
+    addProvider = providerId
+    addPrivate = isPrivate
+    addStatus = ""
     addCode = ""
     addUrl = ""
     // Claude's login usually finishes on its own once the browser hands back
@@ -991,25 +1057,32 @@ Panel {
     addNeedsPaste = false
     addPasteHint = ""
     addKeyEntry = false
-    addDownloading = false
-    addPhase = ""
-    addFetched = false
-    addFetchTimer.stop()
-    addReauth = false
+    addCheckingCode = false
+    addSigningIn = false
+    addReopens = false
+    addReauth = isReauth
     addResult = ""
-    addStage = "running"
-    addProcess.command = ["omarchy-agent-account-add", "--events", addProvider].concat(label !== "" ? [label] : [])
+    addProcess.command = command
     addProcess.running = true
+    root.focusKeys()
+  }
+
+  function startAdd(label) {
+    beginAdd(addProvider, addProvider !== "agy" && (addChecks[addProvider] || "") === "additional", false,
+      ["omarchy-agent-account-add", "--events", addProvider].concat(label !== "" ? [label] : []))
   }
 
   function cancelAdd() {
-    // The More list steps back to the add screen it came from.
-    if (addStage === "more") {
+    // The More list steps back to the add screen it came from, unless
+    // something picked there is already starting.
+    if (addStage === "more" && !addProcess.running) {
       addStage = "pick"
       return
     }
     if (addProcess.running) addProcess.signal(15)
-    addFetchTimer.stop()
+    addCheckingCode = false
+    addProvider = ""
+    addReauth = false
     addStage = ""
     root.focusKeys()
   }
@@ -1018,15 +1091,23 @@ Panel {
   function openOpenCodeLogin() {
     root.close()
     Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
-                   'opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select opencode; }'])
+                   'omarchy-install-ai-cli opencode && opencode auth login && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select opencode; }'])
+  }
+
+  function openTerminalLogin(id) {
+    root.close()
+    if (id === "kimi") {
+      Util.execArgv(["omarchy-launch-floating-terminal-with-presentation",
+                     'omarchy-install-ai-cli kimi && kimi login && { omarchy-shell omarchy.agents showAgent kimi true >/dev/null 2>&1 || true; } && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }'])
+    }
   }
 
   function submitPaste(code) {
     if (!addProcess.running || code.trim() === "") return
     addProcess.write(code.trim() + "\n")
-    // A code or key that was asked for is the one answer, so its field goes.
-    if (addPasteHint !== "") addNeedsPaste = false
-    if (!addKeyEntry) addStatus = Commons.I18n.t("agents.checkingCode")
+    addNeedsPaste = false
+    if (!addKeyEntry) addCheckingCode = true
+    root.focusKeys()
   }
 
   // The add command's own lines are tagged; everything else is the CLI
@@ -1034,56 +1115,52 @@ Panel {
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
     var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
-    var tagged = text.match(/^@@omarchy (status|progress|paste|key|done|error) (.*)$/)
+    var tagged = text.match(/^@@omarchy (status|install|paste|key|done|error) (.*)$/)
     if (tagged) {
       if (tagged[1] === "paste" || tagged[1] === "key") {
         addPasteHint = tagged[2]
         addNeedsPaste = true
         addKeyEntry = tagged[1] === "key"
-      } else if (tagged[1] === "progress") {
-        var bytes = tagged[2].split(" ")
-        addDoneBytes = Number(bytes[0]) || 0
-        addTotalBytes = Number(bytes[1]) || 0
-        addRateBytes = Number(bytes[2]) || 0
-        addDownloading = true
-        addPhase = "get"
+        addCheckingCode = false
+      } else if (tagged[1] === "install") {
+        addStatus = tagged[2]
+        // Out of the way of the notification that follows it.
+        addReopens = root.opened && ["agy", "claude", "codex"].indexOf(addProvider) < 0
+        root.close()
       } else if (tagged[1] === "status") {
-        // A download's progress follows its status at once; any other
-        // status is the sign-in's, held while a finished download's bar fills.
-        if (addPhase === "get" && !addFetched) {
-          addFetched = true
-          addHeldStatus = tagged[2]
-          addFetchTimer.restart()
-        } else if (addFetched) {
-          addHeldStatus = tagged[2]
-        } else {
-          beginSignIn(tagged[2])
-        }
+        addStatus = tagged[2]
+        addSigningIn = true
+        addStage = "running"
+        if (addReopens) root.open()
+        addReopens = false
       } else {
-        addFetchTimer.stop()
-        addFetched = false
-        addDownloading = false
+        addCheckingCode = false
         addResult = tagged[2]
         // A sign-in that finishes goes straight back to the page, where the
         // account shows once its limits arrive.
         addStage = tagged[1] === "done" ? "" : tagged[1]
         if (tagged[1] === "done") {
           setProviderShown(addProvider, true)
+          addProvider = ""
+          addReauth = false
           usage.refreshLimits()
-          root.focusKeys()
           // Nothing to show yet means the sign-in is what counts as set up.
           if (usage.enabledProviders.length === 0 && !checkProcess.running) {
             addChecks = ({})
             checkProcess.running = true
           }
         }
+        root.focusKeys()
       }
       return
     }
     // On a line of its own, or after OpenCode's "Enter code:".
     var code = text.match(/(?:^|code:)\s*([A-Z0-9]{4}-[A-Z0-9]{4})\s*$/)
     if (code) addCode = code[1]
-    if (/paste code/i.test(text)) addNeedsPaste = true
+    if (/paste code/i.test(text)) {
+      addCheckingCode = false
+      addNeedsPaste = true
+    }
     var url = text.match(/(https:\/\/\S+)/)
     if (url && addUrl === "") {
       addUrl = url[1]
@@ -1093,6 +1170,7 @@ Panel {
 
   // The field takes the keys from here, so the cursor lets go of the links.
   function openPasteField() {
+    addCheckingCode = false
     addNeedsPaste = true
     cursorActive = false
   }
@@ -1102,12 +1180,9 @@ Panel {
     Util.execArgv(addPrivate ? ["omarchy-launch-browser", "--private", addUrl] : ["omarchy-launch-browser", addUrl])
   }
 
-  // A few ways into making Omarchy your own, handed to the default agent. The
-  // prompts live in omarchy-agent-make.
+  // What has a studio of its own to make it in, opened by omarchy-studio.
   readonly property var starterPrompts: [
     { glyph: "󰏘", label: Commons.I18n.t("agents.theme"), kind: "theme" },
-    { glyph: "󰐱", label: Commons.I18n.t("agents.plugin"), kind: "plugin" },
-    { glyph: "󰣆", label: Commons.I18n.t("agents.app"), kind: "app" },
     { glyph: "󰊴", label: Commons.I18n.t("agents.game"), kind: "game" }
   ]
   // Two across, so a label in a long language still fits its tile.
@@ -1128,11 +1203,11 @@ Panel {
   readonly property bool starterAgentReady: localModelRunning || localModelStopped || providers.some(function(p) {
     return harnessFor(p) !== "" && !signedOut(p)
   })
-  readonly property bool starterShown: addStage === "" && !blankSlate && starterAgentReady
+  readonly property bool starterShown: indexShown && starterAgentReady
 
   function startPrompt(kind) {
     root.close()
-    Util.execArgv(["omarchy-agent-make", kind])
+    Util.execArgv(["omarchy-studio", "--new", kind])
   }
 
   function renameAccount(p, account, label) {
@@ -1156,57 +1231,78 @@ Panel {
     Qt.callLater(function() { pointAt("make:" + starterPrompts[0].kind, index) })
   }
 
-  // The desktop app a subscription has, when it's installed: the terminal
-  // button starts the coding agent, this opens the app, which keeps its own
-  // sign-in.
+  // The desktop app a subscription has: the terminal button starts the coding
+  // agent, this opens the app. Claude, Codex, and Antigravity are offered even
+  // before their package is installed (outside China) and install passwordlessly
+  // on first launch; the rest show once installed.
   readonly property var desktopApps: ({
-    agy: "antigravity",
-    claude: "com.anthropic.Claude",
-    codex: "chatgpt",
-    cursor: "cursor",
-    grok: "grok-bot",
-    grokbot: "grok-bot",
-    hermes: "hermes-desktop",
-    opencode: "ai.opencode.desktop"
+    agy: { id: "antigravity", name: "Antigravity", installable: true },
+    claude: { id: "com.anthropic.Claude", name: "Claude", installable: true },
+    codex: { id: "chatgpt", name: "ChatGPT", installable: true },
+    cursor: { id: "cursor" },
+    grok: { id: "grok-bot" },
+    grokbot: { id: "grok-bot" },
+    hermes: { id: "hermes-desktop" },
+    opencode: { id: "ai.opencode.desktop" }
   })
 
   function desktopFor(provider) {
-    var id = provider && desktopApps[provider.providerId]
-    if (typeof id !== "string" || !DesktopEntries.applications.values.length) return null
-    return DesktopEntries.byId(id)
+    var spec = provider && desktopApps[provider.providerId]
+    if (!spec) return null
+    var entry = DesktopEntries.applications.values.length ? DesktopEntries.byId(spec.id) : null
+    if (entry) return { entry: entry, name: entry.name }
+    if (spec.installable && !isChinaRegion) return { entry: null, name: spec.name, installable: true }
+    return null
   }
 
-  // Focuses the app's window when it's open, else launches it.
+  function prefersGui(provider) {
+    return usage.launchModeFor(provider) === "gui" && !!desktopFor(provider)
+  }
+
+  // Focuses the account's desktop window when open, launches it for that
+  // account, or installs it on first use. Claude and Codex leave the active
+  // account alone; the others have one sign-in, so they switch to it.
+  // Harness-backed apps delegate to omarchy-agent-desktop so multi-account
+  // profiles, CODEX_HOME, and Antigravity keyring seating stay in one place.
   function launchDesktop(provider) {
-    var entry = desktopFor(provider)
-    if (!entry) return
+    var app = desktopFor(provider)
+    if (!app) return
+    if (launches(provider)) usage.setLaunchMode(provider, "gui")
     root.close()
+    var harness = harnessFor(provider)
+    if (harness !== "") {
+      var command = ["omarchy-agent-desktop", harness]
+      if (provider.account && provider.account.id) command.push("--account", String(provider.account.id))
+      Util.execArgv(command)
+      return
+    }
+    if (!app.entry) return
+    var entry = app.entry
     var id = entry.id.toLowerCase()
     var startupClass = entry.startupClass.toLowerCase()
     for (var win of ToplevelManager.toplevels.values) {
       var appId = win.appId.toLowerCase()
-      // ChatGPT also uses the Codex app id. The harness lives in a terminal
-      // with its own id (org.omarchy.codex), which must never claim this.
-      if (!win.parent && appId && (appId === id || appId === startupClass || (id === "chatgpt" && appId === "codex"))) {
+      if (!win.parent && appId && (appId === id || appId === startupClass)) {
         win.activate()
         return
       }
     }
-    Util.execArgv(["uwsm-app", "--", "gtk-launch", entry.id + ".desktop"])
+    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", entry.id + ".desktop"])
   }
 
-  // Starts a line's agent, or has it make `kind` when one is given, first
-  // switching to the line's account when it isn't the one in use.
+  // Starts a line's agent, or has it make `kind` when one is given, forwarding
+  // the account when one is selected so omarchy-agent switches to it first.
   function runLine(line, kind) {
     if (!launches(line)) return
-    var command = [kind ? "omarchy-agent-make" : "omarchy-agent"]
+    if (!kind && desktopFor(line)) usage.setLaunchMode(line, "cli")
+    var command = [kind ? "omarchy-studio" : "omarchy-agent"]
     if (line.localModel) command.push("--local-model", line.localModel.target)
     else if (opensInAgent(line)) command.push("--provider", line.providerId)
     else command.push("--agent", harnessFor(line))
-    if (kind) command.push(kind)
-    if (command[1] === "--agent" && line.account && !line.account.active)
-      command = ["bash", "-c", 'omarchy-agent-account-use "$1" "$2" >/dev/null && exec "${@:3}"',
-                 "run-line", line.providerId, String(line.account.id)].concat(command)
+    if (command[1] === "--agent" && line.account && !line.account.active && line.account.id)
+      command.push("--account", String(line.account.id))
+    if (kind) command.push("--new", kind)
+    else command.push("--cli")
     Util.execArgv(command)
     root.close()
   }
@@ -1227,6 +1323,7 @@ Panel {
     else if (target.kind === "reopenSignIn") reopenSignIn()
     else if (target.kind === "providerLaunch") runLine(providers[target.index])
     else if (target.kind === "providerStar") makeDefault(providers[target.index], providers[target.index].account || null)
+    else if (target.kind === "providerRemove") deleteSelected()
     else if (target.kind === "makeToggle") openMakes(target.index)
     else if (target.kind === "providerDesktop") launchDesktop(providers[target.index])
     else if (target.kind.indexOf("make:") === 0) runLine(providers[target.index], target.kind.slice(5))
@@ -1312,28 +1409,10 @@ Panel {
   // Sign an account that's already here in again, following along in the
   // add view just like adding one.
   function signInAgain(p, account) {
-    if (!supportsSignIn(p) || addStage === "running") return
-    addProvider = p.providerId
-    addPrivate = !!account && account.primary !== true
-    addStatus = Commons.I18n.t("agents.starting")
-    addCode = ""
-    addUrl = ""
-    // Claude's login usually finishes on its own once the browser hands back
-    // to it. When its page shows a code instead, its prompt for it has no
-    // newline to read it by, so the field stays a link away the whole time.
-    addNeedsPaste = false
-    addPasteHint = ""
-    addKeyEntry = false
-    addDownloading = false
-    addPhase = ""
-    addFetched = false
-    addFetchTimer.stop()
-    addReauth = true
-    addResult = ""
-    addStage = "running"
-    addProcess.command = ["omarchy-agent-account-add", "--events", "--reauth",
-      account && account.primary !== true ? String(account.id) : ":primary", p.providerId]
-    addProcess.running = true
+    if (!supportsSignIn(p) || addProcess.running) return
+    beginAdd(p.providerId, p.providerId !== "agy" && !!account && account.primary !== true, true,
+      ["omarchy-agent-account-add", "--events", "--reauth",
+        account && account.primary !== true ? String(account.id) : ":primary", p.providerId])
   }
 
   function resetCreditsText(credits) {
@@ -1533,10 +1612,11 @@ Panel {
     return out
   }
 
-  // The window that decides how much room is left — the fullest one, since
-  // that is what stops the next prompt.
+  // The window that decides how much room is left: the fullest of the rows,
+  // since that stops the next prompt. A model-scoped allowance only stops that
+  // model, so it rides its row without deciding.
   function bindingWindow(p) {
-    var windows = limitWindows(p)
+    var windows = displayWindows(p)
     var best = null
     for (var i = 0; i < windows.length; i++) {
       if (!best || windows[i].percent > best.percent) best = windows[i]
@@ -1660,6 +1740,9 @@ Panel {
     font.pixelSize: Style.font.bodySmall
     text: "00h 00m"
   }
+  // The share of a meter row its title takes: wide enough for the longest
+  // window name ("Claude/GPT Weekly") without eliding it.
+  readonly property real labelColumnRatio: 0.34
   readonly property real valueColumnWidth: Math.ceil(valueColumnMetrics.advanceWidth)
 
   // ------------------------------------------------------------------ spend
@@ -1759,7 +1842,7 @@ Panel {
   // refreshes each agent in turn. Indexing the live list would swap the line
   // on each of those, so the hero holds what it shows until the next fade.
   property string shownPhrase: ""
-  readonly property string heroPhrase: addStage !== "" || blankSlate
+  readonly property string heroPhrase: !indexShown
     ? addHeading
     : (shownPhrase !== "" ? shownPhrase : Commons.I18n.t("agents.letsMakeSomethingCool"))
 
@@ -1795,29 +1878,15 @@ Panel {
     return ""
   }
 
-  // Agents that ship a white mark carry an `assets/<id>-light.svg` twin for
-  // light surfaces; marks that work on both (Claude's brand-orange) ship one
-  // file. The luminance check decides which candidate to try first.
-  function colorChannelLuminance(value) {
-    var channel = Number(value)
-    if (!isFinite(channel)) return 0
-    return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)
-  }
-
-  function colorLuminance(color) {
-    return 0.2126 * colorChannelLuminance(color.r)
-      + 0.7152 * colorChannelLuminance(color.g)
-      + 0.0722 * colorChannelLuminance(color.b)
-  }
-
   // Marks resolve by convention, so a new agent's data file needs nothing
   // from this panel: assets/<id>.svg if it ships one, the module's bar glyph
-  // if it doesn't.
+  // if it doesn't. Agents that ship a white mark carry an `assets/<id>-light.svg`
+  // twin for light surfaces.
   function iconCandidatesForProvider(p, surfaceColor) {
     if (!p) return []
     var id = p.iconId || p.providerId
     var candidates = []
-    if (colorLuminance(surfaceColor || Commons.Color.background) >= 0.5)
+    if (Util.luminance(surfaceColor || Commons.Color.background) >= 0.5)
       candidates.push(Qt.resolvedUrl("assets/" + id + "-light.svg"))
     candidates.push(Qt.resolvedUrl("assets/" + id + ".svg"))
     return candidates
@@ -1832,8 +1901,16 @@ Panel {
   }
   // Local history counts as set up, so a machine with no subscription still
   // gets its summary rather than the picker.
-  // So does a running local model, which the starters can hand their task to.
-  readonly property bool blankSlate: usage.enabledProviders.length === 0 && !anySignedIn && !localModelRunning
+  // So does any local or paired coding model on the index (running, stopped,
+  // loading, stopping, failed, or removing), while a model still being set up
+  // or started from the picker stays on the blank-slate picker.
+  readonly property bool hasIndexLocalModel: localModelLines.some(function(line) {
+    return usage.localModelAdded(line)
+      && line.localModel.target !== settingUpLocal
+      && !localSettingUp(localModelState(line.localModel))
+  })
+  readonly property bool blankSlate: usage.enabledProviders.length === 0 && !anySignedIn && !hasIndexLocalModel
+  readonly property bool indexShown: addStage === "" && !blankSlate
   // Choosing a provider: asked for with the +, or simply what the panel is
   // while nothing is set up. It's derived rather than switched into, so
   // records that load a moment after the panel opens take its place.
@@ -1852,9 +1929,7 @@ Panel {
   // Adding takes over the hero's line, and the cursor starts over.
   readonly property string addHeading: setupShown
     ? (addReauth ? Commons.I18n.t("agents.signingInAgain") : Commons.I18n.t("agents.settingUp"))
-    : picking || addProvider === ""
-    ? (blankSlate ? Commons.I18n.t("agents.firstBecomesDefault") : Commons.I18n.t("agents.addKinds"))
-    : Commons.I18n.t("agents.addProviderAccount").arg(addProviderName(addProvider))
+    : (blankSlate ? Commons.I18n.t("agents.firstBecomesDefault") : Commons.I18n.t("agents.addKinds"))
   onAddStageChanged: {
     phraseSwap.stop()
     if (hero) hero.metaOpacity = 1.0
@@ -1876,7 +1951,11 @@ Panel {
     pointerActive = false
     keyRow = 0
     keyColumn = 0
-    Qt.callLater(function() { if (picking) pointAt("choice", "claude") })
+    Qt.callLater(function() {
+      if (!picking) return
+      var first = addGroup("subscription")[0] || addGroup("provider")[0]
+      if (first) pointAt("choice", first.providerId)
+    })
   }
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -1888,23 +1967,41 @@ Panel {
   property Item pasteFieldItem: null
   readonly property Item openFocusItem: addStage === "running" && addNeedsPaste && pasteFieldItem ? pasteFieldItem : panel.loadedContent
   onOpenedChanged: if (!opened) {
+    openRefresh.stop()
     resetProviderDrag()
     makesOpenIndex = -1
   } else {
     deleteTarget = null
-    if (addStage !== "running") addStage = ""
+    if (addProcess.running && addProvider !== "") {
+      addStage = "running"
+    } else {
+      addStage = ""
+      addProvider = ""
+      addReauth = false
+    }
     resetKeys()
     if (usage.enabledProviders.length === 0 && !checkProcess.running) checkProcess.running = true
     nowMs = Date.now()
     if (panelFlick) panelFlick.contentY = 0
-    usage.refreshLimits()
     usage.reloadDefaults()
-    if (localModelsService) localModelsService.refreshNetwork()
+    // Defer the external usage/network refresh past the open animation so
+    // spawning omarchy-agent-usage-update doesn't compete with rendering it.
+    openRefresh.restart()
     // Whether a stopped model fits is as the engine last judged it; memory
     // freed since lets it start, so it's judged again.
     if (Object.keys(localModels).some(function(id) { return localModels[id].fits === false }))
       Util.execArgv(["omarchy-models", "status", "--write"])
     Qt.callLater(function() { if (root.openFocusItem) root.openFocusItem.forceActiveFocus() })
+  }
+
+  Timer {
+    id: openRefresh
+    interval: Math.max(16, Style.duration(220))
+    onTriggered: {
+      if (!root.opened) return
+      usage.refreshLimits()
+      if (localModelsService) localModelsService.refreshNetwork()
+    }
   }
 
   // The tailnet has no change signal, so while the panel is open the paired
@@ -1955,9 +2052,11 @@ Panel {
     stdinEnabled: true
     stdout: SplitParser { onRead: function(line) { root.handleAddLine(line) } }
     onExited: {
-      if (root.addStage === "running") {
+      if (root.addProvider !== "" && root.addStage !== "error") {
+        root.addCheckingCode = false
         root.addResult = Commons.I18n.t("agents.signInUnfinished")
         root.addStage = "error"
+        root.focusKeys()
       }
     }
   }
@@ -1973,7 +2072,7 @@ Panel {
 
   Timer {
     interval: 2800
-    running: root.opened && root.summaryPhrases.length > 1 && root.addStage === "" && !root.blankSlate
+    running: root.opened && root.summaryPhrases.length > 1 && root.indexShown
     repeat: true
     onTriggered: phraseSwap.restart()
   }
@@ -2074,7 +2173,7 @@ Panel {
       }
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      reorderable: root.addStage === "" && !root.renaming
+      reorderable: root.indexShown && !root.renaming
       onReorderRequested: function(dy) { root.reorderProvider(dy) }
 
       onMoveRequested: function(dx, dy) {
@@ -2086,20 +2185,20 @@ Panel {
                                            Math.max(0, panelFlick.contentHeight - panelFlick.height))
       }
       onDeleteRequested: root.deleteSelected()
-      // A code field keeps its own keys: Qt passes Return on after accepting
-      // it, and here that would press the Cancel under the cursor too,
-      // stopping the sign-in just handed its code.
-      blocked: root.renaming || root.deleteTarget !== null || addView.pasteFocused
+      // A text field keeps its own keys: Qt passes Return on after accepting
+      // it, and here that would press the Cancel under the cursor too, or
+      // steal letters like j/k/x from an account name.
+      blocked: root.renaming || root.deleteTarget !== null || (!!addViewLoader.item && addViewLoader.item.inputFocused)
       onActivateRequested: root.activateSelection()
       onCloseRequested: {
         if (root.dragIndex >= 0) root.settleProviderDrag(true)
-        else if (root.addStage !== "") root.cancelAdd()
+        else if (root.addStage !== "" || addProcess.running) root.cancelAdd()
         else root.close()
       }
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
         if (t === "r" || t === "R") root.refreshNow()
-        else if (root.addStage === "" && t >= "1" && t <= "9" && Number(t) <= root.providers.length) { root.pointerActive = false; root.pointAtProvider(Number(t) - 1) }
+        else if (root.indexShown && t >= "1" && t <= "9" && Number(t) <= root.providers.length) { root.pointerActive = false; root.pointAtProvider(Number(t) - 1) }
       }
 
       Flickable {
@@ -2202,15 +2301,21 @@ Panel {
             }
           }
 
-          AddView {
-            id: addView
-            visible: root.addStage !== "" || root.blankSlate
+          Loader {
+            id: addViewLoader
+            active: !root.indexShown
+            visible: active
             width: column.width
+            sourceComponent: Component {
+              AddView {
+                visible: !root.indexShown
+              }
+            }
           }
 
           Repeater {
             id: providerSections
-            model: root.addStage === "" ? root.providers : []
+            model: root.indexShown ? root.providers : []
 
             ProviderSection {
               required property var modelData
@@ -2221,7 +2326,7 @@ Panel {
             }
           }
 
-          // ---------- Make something ----------
+          // ---------- Vibe Studios ----------
           PanelSeparator {
             visible: root.starterShown
             foreground: root.foreground
@@ -2283,8 +2388,8 @@ Panel {
   component AddChoice: Item {
     id: choice
     property var entry: ({})
-    readonly property string state: root.addChecks[entry.providerId] || ""
-    readonly property bool available: !!entry.more || state === "first" || state === "additional"
+    readonly property string state: root.addChecks[entry.signsInAs || entry.providerId] || ""
+    readonly property bool available: !!entry.more || !!entry.terminalLogin || state === "first" || state === "additional"
     readonly property bool hasCursor: root.hasKey("choice", entry.providerId)
     implicitHeight: choiceBody.implicitHeight + Style.space(16)
     onHasCursorChanged: if (hasCursor) root.revealItem(choice)
@@ -2346,7 +2451,7 @@ Panel {
     id: add
     spacing: Style.space(14)
     // The panel's key catcher can't see inside this component, so it asks here.
-    readonly property bool pasteFocused: pasteField.activeFocus
+    readonly property bool inputFocused: pasteField.activeFocus || addNameField.activeFocus
 
     PanelSeparator { foreground: root.foreground }
 
@@ -2361,7 +2466,7 @@ Panel {
         model: root.picking ? [
           { group: "subscription", label: Commons.I18n.t("agents.blockSubscriptions") },
           { group: "provider", label: Commons.I18n.t("agents.blockProviders") }
-        ] : []
+        ].filter(function(b) { return root.addGroup(b.group).length > 0 }) : []
 
         Column {
           id: block
@@ -2423,7 +2528,7 @@ Panel {
       }
 
       Column {
-        visible: root.ownModelOffers.length > root.networkOfferCount
+        visible: root.ownModelOffers.length > root.networkOfferCount || root.localModelUnavailable
         width: parent.width
         spacing: Style.space(10)
 
@@ -2433,6 +2538,17 @@ Panel {
           text: Commons.I18n.t("agents.blockOwnModel")
           foreground: root.foreground
           fontFamily: root.fontFamily
+        }
+
+        Text {
+          visible: root.localModelUnavailable
+          width: parent.width
+          text: Commons.I18n.t("agents.noFittingLocalModel")
+          textFormat: Text.PlainText
+          color: root.dim
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          wrapMode: Text.Wrap
         }
 
         Repeater {
@@ -2454,6 +2570,10 @@ Panel {
           readonly property bool hasCursor: root.hasKey("ownModel", offerIndex)
           // Too big for the memory free now: dimmed, saying so, and not chosen.
           readonly property var shortfall: modelData.shortfall || null
+          readonly property bool recommended: root.offerRecommended(modelData, root.localModelOfferCount)
+          readonly property var pairingState: modelData.pair && modelData.target === root.pairingLocal ? root.pairingStatus : null
+          readonly property var offerMeterState: modelData.pair ? null : root.offerMeter(modelData)
+          readonly property bool downloading: !!offerMeterState && offerMeterState.downloading === true
           width: parent.width
           implicitHeight: ownModelText.implicitHeight + Style.space(16)
           onHasCursorChanged: if (hasCursor) root.revealItem(ownModel)
@@ -2480,42 +2600,85 @@ Panel {
             anchors.left: ownModelMark.right
             anchors.leftMargin: Style.space(12)
             anchors.right: parent.right
+            anchors.rightMargin: Style.space(8)
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
+            spacing: Style.space(4)
 
-            Text {
+            Item {
+              id: ownModelHeader
               width: parent.width
-              text: ownModel.modelData.name
-              textFormat: Text.PlainText
-              color: ownModel.shortfall ? root.dim : ownModel.hasCursor ? Commons.Color.accent : root.foreground
-              font.family: root.fontFamily
-              font.pixelSize: Style.font.body
-              font.bold: true
-              elide: Text.ElideRight
+              implicitHeight: Math.max(ownModelName.implicitHeight, ownModelRecommended.visible ? ownModelRecommended.implicitHeight : 0)
+
+              Text {
+                id: ownModelName
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: ownModelRecommended.visible
+                  ? Math.max(0, Math.min(implicitWidth, parent.width - ownModelRecommended.implicitWidth - Style.space(8)))
+                  : parent.width
+                text: ownModel.modelData.name
+                textFormat: Text.PlainText
+                color: ownModel.shortfall ? root.dim : ownModel.hasCursor ? Commons.Color.accent : root.foreground
+                font.family: root.fontFamily
+                font.pixelSize: Style.font.body
+                font.bold: true
+                elide: Text.ElideRight
+              }
+
+              Rectangle {
+                id: ownModelRecommended
+                visible: ownModel.recommended
+                opacity: ownModel.shortfall ? 0.5 : 1
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: ownModelRecommendedLabel.implicitWidth + Style.space(12)
+                implicitHeight: ownModelRecommendedLabel.implicitHeight + Style.space(4)
+                radius: Style.cornerRadius
+                color: root.alpha(Commons.Color.accent, 0.14)
+                border.width: Style.spacing.hairline
+                border.color: root.alpha(Commons.Color.accent, 0.35)
+
+                Text {
+                  id: ownModelRecommendedLabel
+                  anchors.centerIn: parent
+                  text: Commons.I18n.t("localModels.recommended")
+                  textFormat: Text.PlainText
+                  color: Commons.Color.accent
+                  font.family: root.fontFamily
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+              }
             }
 
             // A paired machine's model says whose it is before its facts; a
             // cabled Spark, what setting it up does; one too big for the
-            // memory free now, in red, why it can't start.
+            // memory free now, in red, why it can't start; one being paired
+            // with, that it's pairing or why pairing failed. While downloading,
+            // the progress bar takes this line's place.
             Text {
+              visible: !ownModel.downloading
               width: parent.width
-              text: ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
+              text: ownModel.pairingState ? ownModel.pairingState.text
+                : ownModel.shortfall ? root.memoryShortText(ownModel.shortfall)
                 : ownModel.modelData.link ? Commons.I18n.t("localModels.linkSetUp")
                 : [ownModel.modelData.host, root.ownModelFacts(ownModel.modelData.facts)].filter(function(part) { return part !== "" }).join(" · ")
               textFormat: Text.PlainText
-              color: ownModel.shortfall ? root.urgent : root.dim
+              color: ownModel.pairingState ? (ownModel.pairingState.failed ? root.urgent : root.foreground)
+                : ownModel.shortfall ? root.urgent : root.dim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
+              wrapMode: ownModel.pairingState && ownModel.pairingState.failed ? Text.Wrap : Text.NoWrap
+              elide: ownModel.pairingState && ownModel.pairingState.failed ? Text.ElideNone : Text.ElideRight
             }
 
             // The setup or start begun here: installing, downloading, then
-            // loading, as its line will show it; or the pairing.
+            // loading, as its line will show it.
             LocalMeterRow {
-              meter: ownModel.modelData.pair ? (ownModel.modelData.target === root.pairingLocal ? root.pairingMeter : null) : root.offerMeter(ownModel.modelData)
+              meter: ownModel.offerMeterState
               visible: !!meter
               width: parent.width
-              topPadding: Style.space(6)
+              topPadding: ownModel.downloading ? Style.space(2) : Style.space(6)
             }
           }
 
@@ -2615,27 +2778,36 @@ Panel {
       TextField {
         id: addNameField
         width: parent.width
+        rightPadding: addNameSubmit.width + addNameSubmit.inset * 2
         placeholderText: Commons.I18n.t("agents.placeholderWork")
         foreground: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
-        onVisibleChanged: if (visible) { text = ""; forceActiveFocus() }
+        function claimFocus() { if (visible) { text = ""; forceActiveFocus() } }
+        function submit() { root.startAdd(text.trim()) }
+        onVisibleChanged: claimFocus()
+        Component.onCompleted: claimFocus()
         // Enter stops here, or the panel would press its cursor too.
-        Keys.onReturnPressed: function(event) { root.startAdd(text.trim()); event.accepted = true }
-        Keys.onEnterPressed: function(event) { root.startAdd(text.trim()); event.accepted = true }
+        Keys.onReturnPressed: function(event) { submit(); event.accepted = true }
+        Keys.onEnterPressed: function(event) { submit(); event.accepted = true }
         Keys.onEscapePressed: function(event) { root.cancelAdd(); event.accepted = true }
+
+        FieldConfirm {
+          id: addNameSubmit
+          onClicked: addNameField.submit()
+        }
       }
     }
 
-    // Setting up a subscription: the CLI installing, in the same row a model
-    // downloads in, then logging in through the browser.
+    // Setting up a subscription: the CLI installing, then logging in through
+    // the browser.
     Column {
       visible: root.addStage === "running"
       width: parent.width
       spacing: Style.space(12)
 
       Text {
-        visible: root.addStage === "running" && root.addPhase === ""
+        visible: root.addStage === "running" && !root.addSigningIn
         width: parent.width
         textFormat: Text.PlainText
         text: root.addStatus
@@ -2645,53 +2817,17 @@ Panel {
         wrapMode: Text.WordWrap
       }
 
-      Item {
-        visible: root.addStage === "running" && root.addPhase === "get"
-        width: parent.width
-        implicitHeight: Math.max(installTitle.implicitHeight, installRate.implicitHeight)
-
-        Text {
-          id: installTitle
-          width: parent.width * 0.3
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          text: Commons.I18n.t("agents.installingMeter")
-          color: root.foreground
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        Meter {
-          anchors.left: installTitle.right
-          anchors.right: installRate.left
-          anchors.rightMargin: Style.space(20)
-          anchors.verticalCenter: parent.verticalCenter
-          value: root.addFetched ? 1 : root.addTotalBytes > 0 ? root.addDoneBytes / root.addTotalBytes : 0
-        }
-
-        Text {
-          id: installRate
-          anchors.right: parent.right
-          anchors.verticalCenter: parent.verticalCenter
-          textFormat: Text.PlainText
-          horizontalAlignment: Text.AlignRight
-          text: root.downloadRate(root.addRateBytes)
-          color: root.dim
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-      }
-
       Column {
-        visible: root.addStage === "running" && root.addPhase === "signin"
+        visible: root.addStage === "running" && root.addSigningIn
         width: parent.width
         spacing: Style.space(10)
 
         Text {
           width: parent.width
           textFormat: Text.PlainText
-          text: !root.addKeyEntry ? Commons.I18n.t("agents.loginBrowser")
-            : root.addNeedsPaste ? Commons.I18n.t("agents.enterApiKey") : Commons.I18n.t("agents.checkingKey")
+          text: root.addKeyEntry
+            ? (root.addNeedsPaste ? Commons.I18n.t("agents.enterApiKey") : Commons.I18n.t("agents.checkingKey"))
+            : (root.addCheckingCode ? Commons.I18n.t("agents.checkingCode") : Commons.I18n.t("agents.loginBrowser"))
           color: root.foreground
           font.family: root.fontFamily
           font.pixelSize: Style.font.body
@@ -2700,9 +2836,9 @@ Panel {
         }
 
         // Only what the plain line doesn't say: which window to use when it's
-        // a private one, or that a pasted code is being checked.
+        // a private one.
         Text {
-          visible: root.addPrivate || root.addStatus === Commons.I18n.t("agents.checkingCode")
+          visible: root.addPrivate && !root.addCheckingCode
           width: parent.width
           textFormat: Text.PlainText
           text: root.addStatus
@@ -2754,8 +2890,9 @@ Panel {
           TextField {
             id: pasteField
             width: parent.width
-            placeholderText: root.addPasteHint === "" ? Commons.I18n.t("agents.placeholderCode") : ""
-            password: root.addKeyEntry
+            rightPadding: pasteSubmit.width + pasteSubmit.inset * 2
+            placeholderText: root.addKeyEntry ? Commons.I18n.t("agents.placeholderApiKey") : Commons.I18n.t("agents.placeholderCode")
+            password: true
             foreground: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.body
@@ -2763,12 +2900,25 @@ Panel {
             function submit() { root.submitPaste(text); text = "" }
             Keys.onReturnPressed: function(event) { submit(); event.accepted = true }
             Keys.onEnterPressed: function(event) { submit(); event.accepted = true }
-            onVisibleChanged: {
+            function syncPasteFocus() {
               root.pasteFieldItem = visible ? pasteField : null
               if (visible) forceActiveFocus()
             }
+            onVisibleChanged: syncPasteFocus()
+            Component.onCompleted: if (visible) syncPasteFocus()
+            Connections {
+              target: root
+              function onAddStageChanged() { if (root.addStage !== "running") pasteField.text = "" }
+              function onAddNeedsPasteChanged() { if (!root.addNeedsPaste) pasteField.text = "" }
+            }
             Component.onDestruction: if (root.pasteFieldItem === pasteField) root.pasteFieldItem = null
             Keys.onEscapePressed: function(event) { root.cancelAdd(); event.accepted = true }
+
+            FieldConfirm {
+              id: pasteSubmit
+              enabled: pasteField.text.trim() !== ""
+              onClicked: pasteField.submit()
+            }
           }
         }
 
@@ -2781,7 +2931,7 @@ Panel {
         }
 
         TextLink {
-          visible: root.addUrl !== ""
+          visible: root.addUrl !== "" && !root.addCheckingCode
           picked: root.hasKey("reopenSignIn")
           onHovered: root.hoverAt("reopenSignIn")
           text: Commons.I18n.t("agents.reopenSignIn")
@@ -2861,6 +3011,7 @@ Panel {
     onEditingNameChanged: root.renaming = editingName
 
     function startRename() {
+      root.focusKeys()
       editingName = true
       nameField.text = accountLabel
       nameField.forceActiveFocus()
@@ -2871,7 +3022,7 @@ Panel {
       if (!editingName) return
       var value = nameField.text.trim()
       editingName = false
-      root.focusKeys()
+      if (nameField.activeFocus) root.focusKeys()
       if (save && value !== "" && value !== accountLabel) {
         renamedTo = value
         root.renameAccount(provider, account, value)
@@ -2887,6 +3038,8 @@ Panel {
     readonly property bool dragged: root.dragIndex === providerIndex
     // The pointer or the keyboard, whichever moved last, is on this agent.
     readonly property bool engaged: root.pointerActive ? sectionHover.hovered : root.providerIndexOfKey() === providerIndex
+    readonly property var desktop: root.desktopFor(provider)
+    readonly property bool prefersGui: root.prefersGui(provider)
     readonly property bool makesOpen: root.makesOpenIndex === providerIndex
     onEngagedChanged: {
       if (!engaged && makesOpen) root.makesOpenIndex = -1
@@ -3011,6 +3164,7 @@ Panel {
         anchors.right: sectionActions.left
         anchors.rightMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
+        rightPadding: renameSave.width + renameSave.inset * 2
         foreground: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
@@ -3023,6 +3177,15 @@ Panel {
         Keys.onEscapePressed: function(event) {
           section.finishRename(false)
           event.accepted = true
+        }
+
+        FieldConfirm {
+          id: renameSave
+          inset: Style.space(2)
+          size: Math.max(1, Math.round(nameField.height - Style.space(4)))
+          fontSize: Style.font.iconSmall
+          enabled: nameField.text.trim() !== ""
+          onClicked: section.finishRename(true)
         }
       }
 
@@ -3053,16 +3216,17 @@ Panel {
       }
 
       UsageNote {
-        anchors.left: sectionPlan.visible ? sectionPlan.right : sectionName.right
+        anchors.left: sectionPlan.visible ? sectionPlan.right : (sectionAccount.visible ? sectionAccount.right : sectionName.right)
         anchors.leftMargin: Style.space(8)
         anchors.verticalCenter: sectionName.verticalCenter
         visible: !section.editingName && !section.noteInRow && message !== ""
         record: section.provider
       }
 
-      // The line's buttons, from the right: its terminal, its desktop app,
-      // its makes, and its star. Hidden ones take no room, but an unlit star
-      // keeps its place so the others don't move.
+      // The line's buttons, from the right: its preferred launch button (GUI
+      // or terminal), the other mode on hover/focus, its makes, its star, and
+      // remove. Hidden ones take no room, but an unlit star keeps its place so
+      // the others don't move.
       Row {
         id: sectionActions
         anchors.right: parent.right
@@ -3070,42 +3234,49 @@ Panel {
         layoutDirection: Qt.RightToLeft
         spacing: Style.space(6)
 
-        // Opens the coding agent made for this subscription: Codex for OpenAI,
-        // Claude Code for Anthropic. The default's line shows its star here
-        // instead until it's engaged.
-        PanelActionButton {
-          outlined: true
-          id: sectionLaunch
+        Row {
+          id: sectionLaunchButtons
           anchors.verticalCenter: parent.verticalCenter
-          visible: root.launches(section.provider) && (section.engaged || !sectionStar.on)
-          iconText: "󰞷"
-          tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerLaunch", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
-          onClicked: root.runLine(section.provider)
-        }
+          visible: root.launches(section.provider) || (!!section.desktop && (section.prefersGui || section.engaged))
+          layoutDirection: section.prefersGui ? Qt.LeftToRight : Qt.RightToLeft
+          spacing: Style.space(6)
 
-          // The subscription's desktop app, when it's installed.
-        PanelActionButton {
-          outlined: true
-          id: sectionDesktop
-          readonly property var entry: root.desktopFor(section.provider)
-          anchors.verticalCenter: parent.verticalCenter
-          visible: !!entry && section.engaged
-          iconText: "󰍹"
-          tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
-          foreground: root.foreground
-          fontFamily: root.fontFamily
-          hasCursor: root.hasKey("providerDesktop", section.providerIndex)
-          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
-          onClicked: root.launchDesktop(section.provider)
+          // Opens the coding agent made for this subscription: Codex for OpenAI,
+          // Claude Code for Anthropic.
+          PanelActionButton {
+            outlined: true
+            id: sectionLaunch
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.launches(section.provider) && (!section.prefersGui || section.engaged)
+            iconText: "󰞷"
+            tooltipText: Commons.I18n.t("agents.launchHarness").arg(root.lineName(section.provider))
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerLaunch", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerLaunch", section.providerIndex) }
+            onClicked: root.runLine(section.provider)
+          }
+
+          // The subscription's desktop app, when installed or installable on demand.
+          PanelActionButton {
+            outlined: true
+            id: sectionDesktop
+            readonly property var entry: section.desktop
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!entry && (section.prefersGui || section.engaged)
+            iconText: "󰍹"
+            tooltipText: entry ? Commons.I18n.t("agents.openDesktopApp").arg(entry.name) : ""
+            foreground: root.foreground
+            fontFamily: root.fontFamily
+            hasCursor: root.hasKey("providerDesktop", section.providerIndex)
+            onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerDesktop", section.providerIndex) }
+            onClicked: root.launchDesktop(section.provider)
+          }
         }
 
           // Making something with this line's agent, as the starter tiles do
           // with the default: one sparkles icon on the line in use, which opens
-          // into the four.
+          // into the two.
         PanelActionButton {
           outlined: true
           id: sectionSparkles
@@ -3155,7 +3326,7 @@ Panel {
           readonly property bool stops: !!section.localState && ["active", "activating"].indexOf(section.localState.unit) >= 0
           readonly property bool blocked: root.localStartBlocked(section.localState)
           iconText: stops ? "󰏤" : "󰐊"
-          tooltipText: blocked ? Commons.I18n.t("localModels.notEnoughMemory")
+          tooltipText: blocked ? String(section.localState.fit_reason || "") || Commons.I18n.t("localModels.notEnoughMemory")
             : stops ? Commons.I18n.t("localModels.stop") : Commons.I18n.t("localModels.start")
           foreground: blocked ? root.dim : root.foreground
           opacity: blocked ? 0.5 : 1
@@ -3221,9 +3392,9 @@ Panel {
           anchors.verticalCenter: parent.verticalCenter
           visible: root.defaultIdFor(section.provider) !== "" && !(on && section.engaged)
           readonly property bool on: root.starred(section.provider, section.account)
-          // The default's star shows only at rest, in place of its buttons;
-          // another shows when it's engaged, and keeps its place either way so
-          // the terminal button doesn't move.
+          // The default's star shows only at rest; another shows when it's
+          // engaged, and keeps its place either way so the terminal button
+          // doesn't move.
           readonly property bool shown: on || section.engaged
           opacity: shown ? 1 : 0
           enabled: shown
@@ -3237,13 +3408,31 @@ Panel {
           onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerStar", section.providerIndex) }
           onClicked: root.makeDefault(section.provider, section.account)
         }
+
+        // Opens the same confirmation as Delete / x.
+        PanelActionButton {
+          id: sectionRemove
+          outlined: true
+          anchors.verticalCenter: parent.verticalCenter
+          visible: section.engaged && !section.makesOpen && root.removable(section.provider)
+          iconText: "󰅚"
+          tooltipText: section.local && section.local.host !== ""
+            ? Commons.I18n.t("agents.unlink")
+            : Commons.I18n.t("common.delete")
+          foreground: root.foreground
+          fontFamily: root.fontFamily
+          hasCursor: root.hasKey("providerRemove", section.providerIndex)
+          onHovered: function(isHovered) { if (isHovered) root.hoverAt("providerRemove", section.providerIndex) }
+          onClicked: root.deleteTarget = section.provider
+        }
       }
     }
 
     // The machine a local model runs on when that isn't this one, then its
-    // memory, speed, and context.
+    // memory, speed, and context. While downloading, the progress bar takes
+    // this line's place.
     Text {
-      visible: !!section.local && text !== ""
+      visible: !!section.local && text !== "" && !(section.localMeter && section.localMeter.downloading === true)
       width: parent.width
       textFormat: Text.PlainText
       text: section.local ? [section.local.host, root.ownModelFacts(section.local)].filter(function(part) { return part !== "" }).join(" · ") : ""
@@ -3357,7 +3546,7 @@ Panel {
       Text {
         id: balanceTitle
         textFormat: Text.PlainText
-        width: parent.width * 0.3
+        width: parent.width * root.labelColumnRatio
         anchors.verticalCenter: parent.verticalCenter
         text: Commons.I18n.t("agents.balance")
         color: root.foreground
@@ -3401,7 +3590,7 @@ Panel {
       Text {
         id: spendTitle
         textFormat: Text.PlainText
-        width: parent.width * 0.3
+        width: parent.width * root.labelColumnRatio
         anchors.verticalCenter: parent.verticalCenter
         text: section.spend && section.spend.cap > 0 ? Commons.I18n.t("agents.spendThisMonth") : Commons.I18n.t("agents.spendLast30Days")
         color: root.foreground
@@ -3582,13 +3771,16 @@ Panel {
     property var meter: null
     property real topPadding: 0
     readonly property bool failed: !!meter && meter.failed === true
-    // A step with no measure of its own, like a pairing, is its title alone.
+    // A failed step has no measure of its own, only its reason.
     readonly property bool barless: !meter || failed || meter.value < 0
-    implicitHeight: Math.max(meterTitle.implicitHeight, meterRate.implicitHeight) + topPadding
+    readonly property bool titled: !!meter && String(meter.title || "") !== ""
+    readonly property bool hasRate: meterRate.text !== ""
+    implicitHeight: Math.max(titled ? meterTitle.implicitHeight : 0, meterRate.implicitHeight, meterBar.implicitHeight) + topPadding
 
     Text {
       id: meterTitle
-      width: meterRow.barless ? parent.width : parent.width * 0.3
+      visible: meterRow.titled
+      width: meterRow.barless ? parent.width : parent.width * root.labelColumnRatio
       anchors.bottom: parent.bottom
       textFormat: Text.PlainText
       text: meterRow.meter ? meterRow.meter.title : ""
@@ -3600,24 +3792,25 @@ Panel {
     }
 
     Meter {
+      id: meterBar
       visible: !meterRow.barless
-      anchors.left: meterTitle.right
-      anchors.right: meterRate.left
-      anchors.rightMargin: Style.space(20)
-      anchors.verticalCenter: meterTitle.verticalCenter
+      anchors.left: meterRow.titled ? meterTitle.right : parent.left
+      anchors.right: meterRow.hasRate ? meterRate.left : parent.right
+      anchors.rightMargin: meterRow.hasRate ? (meterRow.titled ? Style.space(20) : Style.space(10)) : 0
+      anchors.verticalCenter: meterRow.titled ? meterTitle.verticalCenter : meterRate.verticalCenter
       value: meterRow.meter ? meterRow.meter.value : 0
     }
 
     Text {
       id: meterRate
       anchors.right: parent.right
-      anchors.verticalCenter: meterTitle.verticalCenter
+      anchors.bottom: parent.bottom
       textFormat: Text.PlainText
       horizontalAlignment: Text.AlignRight
       text: meterRow.meter && !meterRow.failed ? meterRow.meter.rate : ""
       color: root.dim
       font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
+      font.pixelSize: meterRow.titled ? Style.font.bodySmall : Style.font.caption
     }
   }
 
@@ -3723,7 +3916,7 @@ Panel {
     Text {
       id: compactTitle
       textFormat: Text.PlainText
-      width: parent.width * 0.3
+      width: parent.width * root.labelColumnRatio
       anchors.verticalCenter: parent.verticalCenter
       text: compact.window ? root.windowDisplayTitle(compact.window.title) : ""
       color: root.foreground
@@ -3822,5 +4015,17 @@ Panel {
         color: meter.alarming ? root.urgent : root.foreground
       }
     }
+  }
+
+  // Confirm button seated inside the right edge of an inline TextField.
+  component FieldConfirm: PanelActionButton {
+    property real inset: Style.space(4)
+    anchors.right: parent ? parent.right : undefined
+    anchors.rightMargin: inset
+    anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+    iconText: "󰄬"
+    tooltipText: Commons.I18n.t("common.confirm")
+    foreground: root.foreground
+    fontFamily: root.fontFamily
   }
 }
