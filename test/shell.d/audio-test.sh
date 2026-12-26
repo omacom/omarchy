@@ -180,14 +180,32 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
 }
 {
   const body = panel.match(/function resolveVolumeSink\(\) \{([\s\S]*?)\n  \}/)[1]
-  const resolve = new Function('sink', 'volumeSinkProc', 'state', body.replace(/\b(selectedSinkName|volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1'))
+  const resolve = new Function('Model', 'sink', 'volumeSinkProc', 'state', body.replace(/\b(selectedSinkName|volumeSinkName|volumeSinkStale|volumeSinkGeneration|volumeSinkRequest)\b/g, 'state.$1')).bind(null, audio)
   const finished = new Function('root', 'text', panel.match(/id: volumeSinkProc[\s\S]*?onStreamFinished: \{([\s\S]*?)\n      \}/)[1])
   const proc = { running: false }
   const state = { selectedSinkName: '', volumeSinkName: '', volumeSinkStale: false, volumeSinkGeneration: 0, volumeSinkRequest: -1 }
-  resolve({ name: 'alsa_output.pci-0000_00_1f.3.analog-stereo' }, proc, state)
-  assert(!proc.running && state.volumeSinkName === 'alsa_output.pci-0000_00_1f.3.analog-stereo', 'a hardware output resolves to itself without the script')
-  resolve({ name: 'bluez_output.AA_BB_CC_DD_EE_FF.1' }, proc, state)
-  assert(!proc.running && state.volumeSinkName === 'bluez_output.AA_BB_CC_DD_EE_FF.1', 'a bluetooth output resolves to itself without the script')
+  const expression = panel.match(/readonly property var volumeSink: (.*)/)[1]
+  const binding = new Function('Model', 'state', 'return ' + expression.replace(/\b(sink|nodes|volumeSinkName)\b/g, 'state.$1'))
+  const graph = { 0: streamNode, 1: speakerSink, length: 2 }
+  // Qt can fire onSinkChanged on the first read of sink, inside the binding.
+  const firstLoad = {
+    get sink() {
+      resolve(speakerSink, proc, state)
+      return speakerSink
+    },
+    get volumeSinkName() { throw new Error('hardware binding depends on its own resolver write') },
+    nodes: graph
+  }
+  assert(binding(audio, firstLoad) === speakerSink && !proc.running, 'the first hardware binding resolves without a loop or script')
+  assertEqual(state.volumeSinkName, speakerSink.name, 'a hardware replacement can recover by name')
+  const bluetooth = { name: 'bluez_output.AA_BB_CC_DD_EE_FF.1' }
+  const route = { sink: dspSink, nodes: graph, volumeSinkName: speakerSink.name }
+  assertEqual(binding(audio, route), speakerSink, 'the DSP resolves past a same-named stream in an indexed node list')
+  assertEqual(binding(audio, { ...route, sink: bluetooth }), bluetooth, 'switching to Bluetooth ignores the stale DSP target')
+  assertEqual(binding(audio, { ...route, sink: null }), speakerSink, 'a missing default still recovers the named output')
+  assertEqual(binding(audio, { ...route, nodes: [] }), dspSink, 'a vanished downstream output falls back to the DSP')
+  resolve(bluetooth, proc, state)
+  assert(!proc.running && state.volumeSinkName === bluetooth.name, 'a bluetooth output resolves to itself without the script')
   assertEqual(state.selectedSinkName, state.volumeSinkName, 'a direct output is both the selected sink and the volume target')
   resolve({ name: 'omarchy_speaker_tuning' }, proc, state)
   assert(proc.running, 'a DSP output resolves through the script')

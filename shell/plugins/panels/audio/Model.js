@@ -292,6 +292,11 @@ function availableDevices(candidates, availability, current) {
   return list
 }
 
+function hardwareSink(sink) {
+  var name = sink ? String(sink.name) : ""
+  return name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0 ? sink : null
+}
+
 function findSinkByName(nodes, name) {
   var target = String(name || "")
   if (target === "" || !nodes || !nodes.length) return null
@@ -346,6 +351,7 @@ if (typeof module !== "undefined") {
     streamRepresentsPlayer: streamRepresentsPlayer,
     isUntypedSource: isUntypedSource,
     availableDevices: availableDevices,
+    hardwareSink: hardwareSink,
     findSinkByName: findSinkByName,
     resolveVolumeSink: resolveVolumeSink,
     isActiveSink: isActiveSink

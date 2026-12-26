@@ -132,7 +132,8 @@ Panel {
   // Carry sub-notch touchpad deltas between wheel events.
   property real wheelAccumulator: 0
 
-  readonly property var volumeSink: Model.resolveVolumeSink(sink, nodes, volumeSinkName)
+  // Reading sink can fire onSinkChanged. A direct output must not depend on the name that handler writes.
+  readonly property var volumeSink: Model.hardwareSink(sink) || Model.resolveVolumeSink(sink, nodes, volumeSinkName)
 
   // Re-resolve whenever the selected output changes, and when nodes or links
   // come and go: a tuning being applied or removed underneath us, or a DSP sink
@@ -153,13 +154,10 @@ Panel {
 
   function resolveVolumeSink() {
     volumeSinkGeneration++
-    // A hardware output (ALSA or Bluetooth) is its own volume sink, as
-    // omarchy-audio-output-sink reports without looking further, so only a DSP
-    // sink needs the script.
-    var name = sink ? String(sink.name) : ""
-    if (name.indexOf("alsa_output.") === 0 || name.indexOf("bluez_output.") === 0) {
-      selectedSinkName = name
-      volumeSinkName = name
+    if (Model.hardwareSink(sink)) {
+      // Keep the name for a same-name replacement while the default is missing.
+      selectedSinkName = sink.name
+      volumeSinkName = sink.name
       return
     }
     if (volumeSinkProc.running) {
