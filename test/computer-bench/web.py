@@ -209,7 +209,7 @@ def main() -> int:
   parser.add_argument("--url", help="an OpenAI-compatible address ending in /v1; without it each task's own solution is run")
   parser.add_argument("--local", action="store_true", help="use the text model omarchy models has running on this machine")
   parser.add_argument("--model")
-  parser.add_argument("--kind", choices=["local", "real"])
+  parser.add_argument("--kind", choices=["local", "real", "signup"])
   parser.add_argument("--rounds", type=int, default=1)
   parser.add_argument("--only", help="comma-separated task names")
   parser.add_argument("--part", default="1/1", help="such as 2/3: the second third of the tasks")
