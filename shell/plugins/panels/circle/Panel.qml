@@ -16,7 +16,7 @@ Panel {
   readonly property Item hostField: panel.loadedContent ? panel.loadedContent.hostField : null
 
   // Keyboard navigation state
-  // focusSection: "leave" | "peers" | "services" | "reach" | "desk" | "addTrigger" | "candidates" | "hostInput"
+  // focusSection: "leave" | "peers" | "addTrigger" | "services" | "reach" | "desk" | "candidates" | "hostInput"
   property string focusSection: "peers"
   property int serviceIndex: 0
   property int peerIndex: 0
@@ -194,17 +194,14 @@ Panel {
 
   function sectionsList() {
     var list = []
-    if (circle.peers.length > 0) {
-      list.push("leave")
-      list.push("peers")
-      if (circle.servicePluginList.length > 0) list.push("services")
-    }
-    if (reach && reach.visible) {
-      list.push("reach")
-      if (reach.arranging && reach.tiles.length > 1) list.push("desk")
-    }
+    if (circle.peers.length > 0) list.push("leave", "peers")
     if (circle.addPhase === "idle") {
       list.push("addTrigger")
+      if (circle.peers.length > 0 && circle.servicePluginList.length > 0) list.push("services")
+      if (reach && reach.visible) {
+        list.push("reach")
+        if (reach.arranging && reach.tiles.length > 1) list.push("desk")
+      }
     } else if (circle.addPhase === "picker") {
       if (circle.candidates.length > 0) list.push("candidates")
       list.push("hostInput")
@@ -624,58 +621,6 @@ Panel {
               }
             }
 
-            PanelSeparator {
-              visible: services.visible
-              foreground: root.foreground
-            }
-
-            Column {
-              id: services
-              visible: circle.servicePluginList.length > 0 && circle.peers.length > 0
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: circle.servicePluginList
-
-                PluginServiceRow {
-                  required property var modelData
-                  required property int index
-                  width: parent.width
-                  plugin: modelData
-                  rowIndex: index
-                }
-              }
-            }
-
-            PanelSeparator {
-              visible: reach.visible
-              foreground: root.foreground
-            }
-
-            Reach {
-              id: reach
-              visible: offered && circle.peers.length > 0 && !root.isAddOpen
-              width: parent.width
-              opened: root.opened
-              cursorSection: root.cursorActive ? root.focusSection : ""
-              foreground: root.foreground
-              dim: root.dim
-              urgent: root.urgent
-              fontFamily: root.fontFamily
-              onHovered: function(section) {
-                root.cursorActive = true
-                root.focusSection = section
-              }
-              // Gone when the last machine close by leaves, so don't leave the cursor on it.
-              onVisibleChanged: if (!visible && (root.focusSection === "reach" || root.focusSection === "desk")) root.resetCursor()
-            }
-
-            PanelSeparator {
-              visible: addTriggerRow.visible && (services.visible || reach.visible)
-              foreground: root.foreground
-            }
-
             // Compact "+ Add machine" trigger row at the bottom of the machine list
             CursorSurface {
               id: addTriggerRow
@@ -723,6 +668,53 @@ Panel {
                 }
                 onClicked: root.openAddFlow()
               }
+            }
+
+            PanelSeparator {
+              visible: services.visible
+              foreground: root.foreground
+            }
+
+            Column {
+              id: services
+              visible: circle.servicePluginList.length > 0 && circle.peers.length > 0 && !root.isAddOpen
+              width: parent.width
+              spacing: Style.space(4)
+
+              Repeater {
+                model: circle.servicePluginList
+
+                PluginServiceRow {
+                  required property var modelData
+                  required property int index
+                  width: parent.width
+                  plugin: modelData
+                  rowIndex: index
+                }
+              }
+            }
+
+            PanelSeparator {
+              visible: reach.visible
+              foreground: root.foreground
+            }
+
+            Reach {
+              id: reach
+              visible: offered && circle.peers.length > 0 && !root.isAddOpen
+              width: parent.width
+              opened: root.opened
+              cursorSection: root.cursorActive ? root.focusSection : ""
+              foreground: root.foreground
+              dim: root.dim
+              urgent: root.urgent
+              fontFamily: root.fontFamily
+              onHovered: function(section) {
+                root.cursorActive = true
+                root.focusSection = section
+              }
+              // Gone when the last machine close by leaves, so don't leave the cursor on it.
+              onVisibleChanged: if (!visible && (root.focusSection === "reach" || root.focusSection === "desk")) root.resetCursor()
             }
           }
 
