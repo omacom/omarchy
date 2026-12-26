@@ -22,6 +22,7 @@ cmp -s "$source_file" "$target" || fail "Herdr accepts a palette without an opti
 for invalid in \
   "$palette"$'\n'"$palette" \
   "$(jq '.cursor = false' <<<"$palette")" \
+  "$(jq '.ansi[5] += "\n"' <<<"$palette")" \
   "$(jq '.colors = {button:"#112233\n"}' <<<"$palette")"; do
   printf '%s\n' "$invalid" >"$source_file"
   publish
