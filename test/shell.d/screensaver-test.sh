@@ -132,3 +132,10 @@ if grep -qE -- "$pattern" <<<"nvim /home/user/omarchy/bin/omarchy-screensaver-ru
   fail "a stop leaves an editor with the runner open alone"
 fi
 pass "a stop reaches the screensaver and nothing that only names it"
+printf 'mine\nmedusa\n' >"$home/.local/state/omarchy/current/screensaver.name"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "a selection with multiple names falls back to Terminal Effects"
+
+printf 'mine\n\n' >"$home/.local/state/omarchy/current/screensaver.name"
+[[ $(run omarchy-screensaver-current) == "terminal-effects" ]] ||
+  fail "a selection with extra blank lines falls back to Terminal Effects"
