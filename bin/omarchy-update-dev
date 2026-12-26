@@ -30,23 +30,23 @@ after_head=$(git -C "$OMARCHY_PATH" rev-parse HEAD)
 
 system_secure_path="/usr/local/sbin:/usr/local/bin:/usr/bin"
 
-# Only accept a packaged fallback core that sudo's secure_path will actually
-# resolve (or an explicit test override).
+# Only accept a packaged fallback core that both PATH and sudo's secure_path
+# resolve (or an explicit test override that is also on PATH).
 packaged_core_path() {
   local name="$1" dir
   if [[ -n ${OMARCHY_DEV_TEST_SYSTEM_BIN_DIR+x} ]]; then
     dir=${OMARCHY_DEV_TEST_SYSTEM_BIN_DIR%/}
-    [[ -n $dir && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
+    [[ -n $dir && :$PATH: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
     return 0
   fi
   if [[ -n ${OMARCHY_SYSTEM_BIN_DIR+x} ]]; then
     dir=${OMARCHY_SYSTEM_BIN_DIR%/}
-    [[ -n $dir && :$system_secure_path: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
+    [[ -n $dir && :$system_secure_path: == *":$dir:"* && :$PATH: == *":$dir:"* && -x $dir/${name}-core ]] && printf '%s' "$dir/${name}-core"
     return 0
   fi
   local IFS=:
   for dir in $system_secure_path; do
-    if [[ -x $dir/${name}-core ]]; then
+    if [[ :$PATH: == *":$dir:"* && -x $dir/${name}-core ]]; then
       printf '%s' "$dir/${name}-core"
       return 0
     fi
@@ -68,9 +68,9 @@ for mod in "$OMARCHY_PATH"/cmd/*/go.mod; do
     echo "Warning: couldn't rebuild ${name}-core (requires Go); keeping existing $core since HEAD did not change." >&2
     continue
   fi
-  rm -f -- "$core"
   fallback=$(packaged_core_path "$name")
   if [[ -n $fallback ]]; then
+    rm -f -- "$core"
     echo "Warning: couldn't build ${name}-core, which takes Go. Falling back to $fallback." >&2
   else
     echo "Error: couldn't build ${name}-core (requires Go) and no packaged ${name}-core is installed. Install go or run 'omarchy dev unlink' before updating." >&2

@@ -859,7 +859,8 @@ func TestTPM2SettleReconcileAndRotate(t *testing.T) {
 
 	// __rotate succeeds cleanly when TPM2 is not active (no TPM2 token enrolled),
 	// even if a leftover RECOVERY_IN_PROGRESS=1 pending file without RECOVERY_SLOT
-	// exists after luksChangeKey moved the bare passphrase to a new slot.
+	// exists after luksChangeKey moved the bare passphrase to a new slot, and clears
+	// the stale pending file so adding another bare passphrase later doesn't block enrollment.
 	fl.slots = map[string]string{"1": "rotated-bare-pass"}
 	fl.tokens = map[string]LUKSToken{}
 	pendingPath := filepath.Join(root, "var/lib/omarchy/tpm2.pending")
@@ -870,6 +871,30 @@ func TestTPM2SettleReconcileAndRotate(t *testing.T) {
 	}
 	if fl.slots["1"] != "rotated-bare-pass" {
 		t.Fatalf("__rotate must leave rotated bare slot untouched: %+v", fl.slots)
+	}
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("__rotate should clear stale pending file when only one bare slot remains: err=%v", err)
+	}
+
+	// Same-slot password change after power loss before luksAddKey also clears
+	// the stale pending file so a subsequently added bare passphrase isn't misread
+	// as an unverified pending recovery slot during future enrollment.
+	fl.slots = map[string]string{"0": "changed-in-place"}
+	os.WriteFile(pendingPath, []byte("DEVICE_UUID="+fl.uuid+"\nPRE_PIN_SLOTS=\nPRE_BARE_SLOTS=0\nRECOVERY_IN_PROGRESS=1\n"), 0o644)
+	app.stdin = strings.NewReader("changed-in-place\x00")
+	if rc := app.run([]string{"__rotate"}); rc != 0 {
+		t.Fatalf("__rotate after same-slot change rc = %d", rc)
+	}
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("__rotate should clear stale pending file after same-slot change: err=%v", err)
+	}
+	fl.slots["2"] = "second-bare-pass"
+	metaAfter, err := app.luksMetadata("/dev/mapper/cryptroot")
+	if err != nil {
+		t.Fatalf("luksMetadata after adding bare slot: %v", err)
+	}
+	if rec, err := app.pendingUnmarkedRecoverySlots(fl.uuid, metaAfter); err != nil || len(rec) != 0 {
+		t.Fatalf("stale pending file should not block future enrollment after adding bare passphrase: rec=%v err=%v", rec, err)
 	}
 }
 

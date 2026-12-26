@@ -1490,6 +1490,14 @@ func (a *tpm2App) rotate() int {
 	stale = appendUnique(stale, pendingOut...)
 	_, stateActive := a.readState()
 	if !stateActive && len(stale) == 0 {
+		if isRegularNonSymlink(a.pendingFile) {
+			if raw, err := os.ReadFile(a.pendingFile); err == nil {
+				p := ParsePendingEnrollment(string(raw))
+				if p.DeviceUUID == uuid && (len(meta.PassphraseSlots()) <= 1 || len(newBareSlots(meta, p.PreBareSlots)) == 0) {
+					_ = os.Remove(a.pendingFile)
+				}
+			}
+		}
 		return 0
 	}
 	pendingRecovery, err := a.pendingUnmarkedRecoverySlots(uuid, meta)
