@@ -301,7 +301,8 @@ Item {
     if (!root.shell) return
     // Direct calls cannot arrive after a later close or queue during startup.
     var result = root.shell.callIfLoaded("omarchy.osd", "open", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: 13000 }))
-    root.launchOsdOpen = result === "ok"
+    // Osd.open() returns true, and callIfLoaded stringifies that to "true".
+    root.launchOsdOpen = result === "true" || result === "ok"
   }
 
   function closeLaunchFeedback(serial) {
