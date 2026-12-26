@@ -1365,6 +1365,11 @@ key_file.write_text("upscale-secret-token\n", encoding="utf-8")
 key_file.chmod(0o600)
 
 seen = []
+valid_imgs = {}
+for fmt_key, ext in (("png", "png"), ("jpg", "jpg"), ("webp", "webp")):
+  sample_path = root / f"valid.{ext}"
+  subprocess.run(["magick", "xc:red", "-resize", "2x2!", str(sample_path)], check=True, capture_output=True)
+  valid_imgs[fmt_key] = sample_path.read_bytes()
 
 class Handler(http.server.BaseHTTPRequestHandler):
   def log_message(self, *args):
@@ -1384,14 +1389,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
     if body == b"BAD-RESPONSE":
       out = b'{"ok":true}'
       mime = "application/json"
+    elif body == b"CORRUPT-PNG":
+      out = b"\x89PNG\r\n\x1a\nCORRUPT-DATA"
+      mime = "image/png"
     elif fmt == "png":
-      out = b"\x89PNG\r\n\x1a\n" + body
+      out = valid_imgs["png"]
       mime = "image/png"
     elif fmt == "jpg":
-      out = b"\xff\xd8\xff\xe0" + body
+      out = valid_imgs["jpg"]
       mime = "image/jpeg"
     else:
-      out = b"RIFF\x10\x00\x00\x00WEBP" + body
+      out = valid_imgs["webp"]
       mime = "image/webp"
     self.send_response(200)
     self.send_header("Content-Type", mime)
@@ -1424,13 +1432,13 @@ print(json.dumps({{
 
   env = {**os.environ, "OMARCHY_LOCAL_AI": str(resolver)}
   src = root / "photo.png"
-  src.write_bytes(b"RAW-PNG")
+  src.write_bytes(valid_imgs["png"])
 
   # Default output path with --5k preserves input format and appends -5k
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), "--5k"], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
   default_out = root / "photo-5k.png"
-  assert default_out.read_bytes() == b"\x89PNG\r\n\x1a\nRAW-PNG"
+  assert default_out.read_bytes() == valid_imgs["png"]
   assert "5120x2880" in res.stdout and "gpu-box/nomos8k-sc-4x" in res.stdout
   assert seen[-1][0] == "/v1/images/upscale"
   assert seen[-1][1] == {"max_edge": "5120", "format": "png"}
@@ -1439,7 +1447,7 @@ print(json.dumps({{
   webp_out = root / "custom.webp"
   res = subprocess.run([os.environ["CLI"], "upscale", str(src), "--5k", "-o", str(webp_out)], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
-  assert webp_out.read_bytes() == b"RIFF\x10\x00\x00\x00WEBPRAW-PNG"
+  assert webp_out.read_bytes() == valid_imgs["webp"]
   assert seen[-1][1] == {"max_edge": "5120", "format": "webp"}
 
   # --in-place preserves file permissions and overwrites atomically
@@ -1448,16 +1456,22 @@ print(json.dumps({{
   in_place.chmod(0o640)
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(in_place), "--5k", "--in-place"], env=env, capture_output=True, text=True)
   assert res.returncode == 0, res.stderr
-  assert in_place.read_bytes() == b"\xff\xd8\xff\xe0RAW-JPG"
+  assert in_place.read_bytes() == valid_imgs["jpg"]
   assert stat.S_IMODE(in_place.stat().st_mode) == 0o640
   assert seen[-1][1] == {"max_edge": "5120", "format": "jpg"}
 
-  # Invalid non-image response leaves --in-place original untouched
+  # Invalid non-image or corrupt image (valid magic bytes, broken payload) leaves --in-place original untouched
   guarded = root / "guarded.png"
   guarded.write_bytes(b"BAD-RESPONSE")
   res = subprocess.run([os.environ["CLI"], "media", "upscale", str(guarded), "--5k", "--in-place"], env=env, capture_output=True, text=True)
   assert res.returncode == 1 and "invalid png image" in res.stderr
   assert guarded.read_bytes() == b"BAD-RESPONSE"
+
+  corrupt = root / "corrupt.png"
+  corrupt.write_bytes(b"CORRUPT-PNG")
+  res = subprocess.run([os.environ["CLI"], "media", "upscale", str(corrupt), "--5k", "--in-place"], env=env, capture_output=True, text=True)
+  assert res.returncode == 1 and "corrupt png image" in res.stderr
+  assert corrupt.read_bytes() == b"CORRUPT-PNG"
 
   # Overlapping input/output batch paths and duplicate output paths are rejected before upscaling
   overlap = subprocess.run([os.environ["CLI"], "media", "upscale", str(src), str(default_out), "--5k"], env=env, capture_output=True, text=True)

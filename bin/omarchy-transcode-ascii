@@ -1,6 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Transcode an image into ASCII/Unicode art (compatibility wrapper for omarchy-media-ascii)
+# omarchy:args=<input-image.svg|png> <output-path> [--width <columns>] [--height <rows>] [--mode <braille|block>] [--threshold <percent>] [--invert]
+# omarchy:examples=omarchy media ascii ~/logo.svg /tmp/logo.txt | omarchy media ascii ~/logo.png ~/.config/omarchy/branding/screensaver.txt --width 80
 # omarchy:hidden=true
 
 exec "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-media-ascii" "$@"

@@ -8,8 +8,10 @@
 # omarchy:examples=omarchy media upscale photo.png --5k | omarchy upscale photo.png -o photo-5k.webp --5k | omarchy media upscale *.jpg --5k --in-place
 
 import argparse
+import http.client
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -108,14 +110,41 @@ def default_file_mode() -> int:
   return 0o666 & ~umask
 
 
-def atomic_write(dst: Path, data: bytes) -> None:
+def _file_identity(path: Path) -> tuple[int, int, int, int]:
+  st = path.stat()
+  return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+
+
+def verify_decoded_image(path: str, fmt: str) -> None:
+  magick = shutil.which("magick")
+  identify = shutil.which("identify")
+  if magick:
+    cmd = [magick, "-regard-warnings", path, "null:"]
+  elif identify:
+    cmd = [identify, "-regard-warnings", path]
+  else:
+    return
+  res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+  if res.returncode != 0:
+    raise RuntimeError(f"Upscale server returned a corrupt {fmt} image")
+
+
+def atomic_write(dst: Path, data: bytes, fmt: str, expected_stat: tuple[int, int, int, int] | None = None) -> None:
   dst.parent.mkdir(parents=True, exist_ok=True)
   mode = stat.S_IMODE(dst.stat().st_mode) if dst.exists() else default_file_mode()
   fd, tmp_name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
   try:
     with os.fdopen(fd, "wb") as handle:
       handle.write(data)
+    verify_decoded_image(tmp_name, fmt)
     os.chmod(tmp_name, mode)
+    if expected_stat is not None:
+      try:
+        current = _file_identity(dst)
+      except OSError:
+        raise RuntimeError(f"{dst} was removed while upscaling; refusing to recreate")
+      if current != expected_stat:
+        raise RuntimeError(f"{dst} changed while upscaling; refusing to overwrite")
     os.replace(tmp_name, dst)
   except Exception:
     try:
@@ -178,6 +207,8 @@ def upscale_file(opener, endpoint: str, key: str, src: Path, fmt: str, query_bas
     raise RuntimeError(f"{src}: {detail}")
   except urllib.error.URLError as err:
     raise RuntimeError(f"{src}: {err.reason}")
+  except (TimeoutError, http.client.HTTPException, OSError) as err:
+    raise RuntimeError(f"{src}: {err}")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -257,10 +288,14 @@ def main(argv: list[str] | None = None) -> int:
 
   for src, dst, fmt in plans:
     try:
+      expected_stat = _file_identity(src) if args.in_place else None
       data, out_w, out_h, elapsed = upscale_file(opener, endpoint, key, src, fmt, query_base)
-      atomic_write(dst, data)
-    except RuntimeError as err:
-      return die(str(err))
+      atomic_write(dst, data, fmt, expected_stat=expected_stat)
+    except (RuntimeError, OSError, TimeoutError, http.client.HTTPException) as err:
+      msg = str(err)
+      if not msg.startswith(f"{src}:") and not msg.startswith(f"{dst} "):
+        msg = f"{src}: {msg}"
+      return die(msg)
     dims = f"{out_w}x{out_h}, " if out_w and out_h else ""
     size = f"{len(data) / (1024 * 1024):.2f} MiB" if len(data) >= 1024 * 1024 else f"{len(data) / 1024:.0f} KiB"
     print(f"{src} -> {dst} ({dims}{size} via {label} in {elapsed:.1f}s)")

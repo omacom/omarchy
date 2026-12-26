@@ -1,6 +1,8 @@
 #!/bin/bash
 
 # omarchy:summary=Transcode pictures and videos (compatibility wrapper for omarchy-media-transcode)
+# omarchy:args=[--path path] [input] [format] [resolution]
+# omarchy:examples=omarchy media transcode | omarchy media transcode --path ~/Downloads | omarchy media transcode ~/Videos/demo.mov mp4 1080p | omarchy media transcode ~/Pictures/background.heic jpg medium
 # omarchy:hidden=true
 
 exec "$(dirname -- "${BASH_SOURCE[0]}")/omarchy-media-transcode" "$@"
