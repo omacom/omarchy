@@ -97,27 +97,62 @@ publish_shutdown_icon() {
   staged=""
 }
 
+# Resolves the partition where the UKIs and so systemd-stub live. On
+# systemd-boot it is $BOOT as omarchy-boot-partitions names it for
+# omarchy-boot-switch and omarchy-boot-sync, and nothing where that can't be
+# told; on Limine it follows ESP_PATH in /etc/default/limine (defaulting to
+# /boot). A machine whose boot chain has no such ESP (a platform that boots its
+# own way) has no splash credential to write.
+resolve_esp() {
+  local backend=$1 limine_conf=${2:-/etc/default/limine} esp=/boot configured
+  if [[ $backend == "systemd-boot" ]]; then
+    esp=$(omarchy-boot-partitions 2>/dev/null | cut -f2) || esp=""
+  elif [[ -f $limine_conf ]]; then
+    configured=$(sed -n \
+      -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+      -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+      -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+      "$limine_conf" | tail -n 1)
+    esp=${configured:-$esp}
+  fi
+  echo "$esp"
+}
+
+write_esp_credentials() {
+  local limine_conf=$1
+  shift
+  local -a backends=("$@")
+  (( ${#backends[@]} )) || backends=(none)
+  local -A seen_esps=()
+  local backend esp status=0
+  for backend in "${backends[@]}"; do
+    esp=$(resolve_esp "$backend" "$limine_conf")
+    if [[ -z $esp ]]; then
+      echo "omarchy-theme-set-splash-colors: which partition holds the boot images can't be told (omarchy-boot-partitions)" >&2
+      status=1
+      continue
+    fi
+    [[ -z ${seen_esps[$esp]:-} ]] || continue
+    seen_esps[$esp]=1
+    if [[ $(stat -f -c %T "$esp" 2>/dev/null) == "msdos" ]]; then
+      if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
+        :
+      else
+        echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2
+        status=1
+      fi
+    elif [[ $backend == "systemd-boot" || -f $limine_conf ]]; then
+      echo "omarchy-theme-set-splash-colors: the ESP at $esp is not mounted" >&2
+      status=1
+    fi
+  done
+  return "$status"
+}
+
 failed=0
 
-# The ESP Limine boots from, where the UKIs and so systemd-stub live. A machine
-# whose boot chain has no such ESP (a platform that boots its own way) has no
-# splash credential to write.
-esp=/boot
-if [[ -f /etc/default/limine ]]; then
-  configured=$(sed -n 's/^ESP_PATH=["'\'']\?\([^"'\'']*\).*/\1/p' /etc/default/limine | tail -n 1)
-  esp=${configured:-$esp}
-fi
-if mountpoint -q "$esp"; then
-  if mkdir -p "$esp/${CREDENTIAL%/*}" && publish "$esp/$CREDENTIAL"; then
-    :
-  else
-    echo "omarchy-theme-set-splash-colors: cannot write $esp/$CREDENTIAL" >&2
-    failed=1
-  fi
-elif [[ -f /etc/default/limine ]]; then
-  echo "omarchy-theme-set-splash-colors: the ESP at $esp is not mounted" >&2
-  failed=1
-fi
+mapfile -t backends < <(omarchy-boot-backend --managed 2>/dev/null || true)
+write_esp_credentials /etc/default/limine "${backends[@]}" || failed=1
 
 install -d -m 0755 -o root -g root "$SYSTEM_DIR"
 if ! publish_shutdown_icon "$3" "$SYSTEM_DIR/shutdown.png"; then

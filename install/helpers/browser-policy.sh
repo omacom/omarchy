@@ -26,7 +26,7 @@ BROWSER_POLICY_PARENT_DIRS=(
 
 BROWSER_POLICY_FIREFOX_DIRS=(
   /usr/lib/firefox/distribution
-  /opt/zen-browser/distribution
+  /opt/zen-browser-bin/distribution
 )
 
 BROWSER_POLICY_DEFAULT_COLOR="#1c2027"
@@ -120,6 +120,21 @@ browser_policy_install_defaults() {
   fi
 }
 
+# Recommended policy sits beside managed and stays editable in Settings. Opening
+# the New Tab page is an explicit startup choice, so Chrome's "Continue where you
+# left off" bar has nothing to ask.
+browser_policy_install_recommended() {
+  local managed_dir=$1
+  local policies=${2:-$OMARCHY_PATH/default/chromium/policies/omarchy-recommended.json}
+  local dir=${managed_dir%/managed}/recommended
+
+  [[ $managed_dir == */managed ]] || return 0
+
+  browser_policy_setup_parent "$dir"
+  browser_policy_purge_dir "$dir"
+  as_root install -m 644 -o root -g root -T "$policies" "$dir/omarchy.json"
+}
+
 browser_policy_setup_dir() {
   local dir=$1
 
@@ -127,6 +142,7 @@ browser_policy_setup_dir() {
   browser_policy_setup_parent "$dir"
   browser_policy_purge_dir "$dir"
   browser_policy_install_defaults "$dir"
+  browser_policy_install_recommended "$dir"
 }
 
 # Themes are user-installed. Accept only three 0-255 components.

@@ -37,6 +37,7 @@ commit() {
     check_store() { :; }
     mount_top() { :; }
     cmd_sync() { :; }
+    rm() { for a; do [[ $a == /etc/* ]] && return 0; done; command rm "$@"; }
     subvol_uuid() { if [[ $1 == / ]]; then echo "$LIVE_UUID"; else echo restored-uuid; fi; }
     root_kernels() { echo "linux-omarchy 7.1"; }
     cmd_restore_commit
@@ -55,6 +56,18 @@ out=$(commit restored-uuid) || fail "the restored root commits"
 [[ -f $test_tmp/store/restore/done-1 ]] || fail "the journal is done"
 [[ $(readlink "$test_tmp/store/current/linux-omarchy") == ../images/restored ]] || fail "the restored image is current"
 pass "the restored root's own boot commits the restore"
+
+# Committing a restore clears previous links and last_signed_* so Secure Boot
+# does not publish the replaced root's kernel against the restored @.
+new_store
+mkdir -p "$test_tmp/store/previous"
+ln -s ../images/old "$test_tmp/store/previous/linux-omarchy"
+printf 'secure_boot=enabled\nlast_signed_linux-omarchy=old\n' >>"$test_tmp/store/state"
+out=$(commit restored-uuid) || fail "the restored root commits with Secure Boot state"
+[[ ! -d $test_tmp/store/previous ]] || fail "restore-commit removes previous links"
+[[ -z $(sed -n 's/^last_signed_linux-omarchy=//p' "$test_tmp/store/state" | tail -1) ]] ||
+  fail "restore-commit clears last_signed_linux-omarchy"
+pass "restore-commit clears previous links and last_signed state"
 
 # Staged from @, cancelled from a booted snapshot: the hibernation block the
 # staging wrote into @ goes, not only the overlay's copy.

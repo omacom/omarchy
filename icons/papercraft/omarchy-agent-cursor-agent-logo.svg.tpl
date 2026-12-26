@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-1.51 -1.51 27 27">
   <title>Cursor CLI</title>
   <desc>Cursor CLI's mark on its own, for the titlebar of the terminal it runs in.</desc>
   <defs>
