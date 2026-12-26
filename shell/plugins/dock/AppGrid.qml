@@ -51,7 +51,8 @@ Item {
   readonly property int gridWidth: columns * cellWidth
   readonly property int cardHeight: Math.min(panel.height - screenMargin * 2, inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
 
-  function open() {
+  function open(search) {
+    var query = String(search || "")
     root.selectedIndex = 0
     if (root.appLibrary) {
       root.appLibrary.refreshIcons()
@@ -59,8 +60,8 @@ Item {
     }
     // The cells from last time are reused when nothing changed, so the grid
     // opens with its icons already drawn.
-    if (root.appsStale || root.filterText !== "" || root.apps.length === 0) {
-      root.filterText = ""
+    if (root.appsStale || root.filterText !== query || root.apps.length === 0) {
+      root.filterText = query
       root.rebuild()
     } else {
       grid.positionViewAtBeginning()
