@@ -270,8 +270,8 @@ Item {
     var syncedProviders = syncConfigured() && aggregateData && aggregateData.providers ? aggregateData.providers : {}
     for (var syncedId in syncedProviders) {
       if (localIds[syncedId] || !providerEnabled(syncedId)) continue
+      if (syncedId === "local" && !localTranscript(syncedProviders[syncedId])) continue
       var stats = syncedProviders[syncedId] || {}
-      if (syncedId === "local" && !localTranscript(stats)) continue
       var syncedDisplay = displayProvider({ id: syncedId, name: stats.providerName || syncedId })
       if (providerHasData(syncedDisplay)) result.push(syncedDisplay)
     }
