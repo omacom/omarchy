@@ -140,6 +140,14 @@ tui_out=$(cat "$tui_log")
   fail "run launches agy with exact conversation ID and prompt" "$tui_out"
 pass "agy resume disarms without daemon-reload, waits for network under systemd, and launches in saved dir"
 
+mkdir -p "$test_home/other/project"
+(cd "$test_home/Work" && CDPATH="$test_home/other" run_resume set --agent pi --dir project >/dev/null)
+[[ $(jq -r .dir "$state_file") == "$work_dir" ]] || fail "CDPATH redirected the saved directory"
+run_resume set --agent pi --dir "$test_home" >/dev/null
+run_resume run
+grep -qxF "PWD=$test_home" "$tui_log" || fail "explicit home directory redirected to Work"
+pass "resume ignores CDPATH and honors an explicit home directory"
+
 # Claude preserves explicit CLAUDE_CONFIG_DIR through omarchy-agent for uwsm launch
 rm -f "$tui_log"
 HOME="$test_home" XDG_CONFIG_HOME="$test_home/.config" XDG_STATE_HOME="$test_home/.local/state" \
@@ -279,7 +287,14 @@ pass "pi, opencode, kilo, and hermes launch with exact flags through omarchy-age
 ! run_resume set --prompt "a" --prompt-file "$prompt_file" 2>/dev/null || fail "rejects --prompt with --prompt-file"
 ! run_resume set --agent hermes --session s1 --prompt "bad" 2>/dev/null || fail "rejects --session for unsupported harness"
 
+run_resume set --agent pi --prompt-file <(printf '%s' 'Check boot logs') >/dev/null
+[[ $(jq -r .prompt "$state_file") == "Check boot logs" ]] || fail "resume reads a prompt stream"
+
 run_resume set --agent agy --session keep-me --dir "$work_dir" --prompt "Keep this" >/dev/null
+if run_resume set --agent pi --prompt-file "$work_dir" 2>/dev/null; then
+  fail "a directory cannot supply a prompt"
+fi
+[[ $(jq -r .prompt "$state_file") == "Keep this" ]] || fail "a failed prompt read replaced the saved prompt"
 ! OMARCHY_TEST_SYSTEMCTL_FAIL=true run_resume set --agent claude --prompt "fail" 2>/dev/null || fail "fails when systemctl enable fails"
 run_resume --active || fail "previous arming survives failed re-arm"
 [[ $(jq -r '.session' "$state_file") == "keep-me" ]] || fail "previous state is untouched on failed re-arm"

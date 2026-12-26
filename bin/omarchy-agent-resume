@@ -199,11 +199,10 @@ cmd_set() {
   fi
 
   if [[ -n $prompt_file ]]; then
-    if [[ ! -r $prompt_file ]]; then
+    if [[ -d $prompt_file || ! -r $prompt_file ]] || ! prompt=$(cat <"$prompt_file"); then
       echo "Prompt file is not readable: $prompt_file" >&2
       return 1
     fi
-    prompt=$(<"$prompt_file")
   fi
 
   if [[ -n $local_model && -n $provider ]]; then
@@ -261,7 +260,7 @@ cmd_set() {
       echo "Directory does not exist: $dir" >&2
       return 1
     fi
-    dir=$(cd -- "$dir" && pwd)
+    dir=$(CDPATH="" cd -- "$dir" >/dev/null && pwd) || return 1
   else
     dir=$PWD
     if [[ $dir == "$HOME" && -d $HOME/Work ]]; then
@@ -420,14 +419,13 @@ cmd_run() {
       omarchy-notification-send -u critical "$(omarchy-i18n agents.resumeDirMissing)" "$(omarchy-i18n agents.resumeDirMissingBody "$dir")" >/dev/null 2>&1 || true
       return 1
     fi
-    cd -- "$dir"
   elif [[ -d $HOME/Work ]]; then
-    cd -- "$HOME/Work"
+    dir="$HOME/Work"
   else
-    cd -- "$HOME"
+    dir="$HOME"
   fi
 
-  local agent_args=(--agent "$agent" --app-id="$app_id")
+  local agent_args=(--agent "$agent" --dir "$dir" --app-id="$app_id")
   if [[ -n $local_model ]]; then
     agent_args+=(--local-model "$local_model")
   elif [[ -n $provider ]]; then
