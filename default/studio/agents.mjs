@@ -649,8 +649,13 @@ export function parseAgentLine(format, line, ctx) {
     } else if (obj.type === 'message_end' && obj.message?.role === 'assistant' && Array.isArray(obj.message.content)) {
       const { sawMsgThinking, sawMsgText } = ctx;
       for (const block of obj.message.content) {
-        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) ctx.emitThinking(block.thinking);
-        else if (block.type === 'text' && block.text && !sawMsgText) { ctx.startText(); ctx.emitDelta(block.text); }
+        if (block.type === 'thinking' && block.thinking && !sawMsgThinking) {
+          ctx.startThinking();
+          ctx.emitThinking(block.thinking);
+        } else if (block.type === 'text' && block.text && !sawMsgText) {
+          ctx.startText();
+          ctx.emitDelta(block.text);
+        }
       }
       ctx.resetMessage();
     }
