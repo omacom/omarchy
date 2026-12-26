@@ -99,7 +99,7 @@ decode.sized = false
 assertEqual(decode.decodeSize('/large.png').width, 0, 'an unsized panel waits before decoding')
 
 const locked = vm.createContext({
-  incomingLockedVersion: -1, incomingAbandoned: false,
+  incomingLockedVersion: -1, incomingAbandoned: false, incomingFallbackTried: false,
   root: { backgroundVersion: 9, requestNativeSize() {} },
   incomingFallbackTimer: { stop() {} },
   starts: 0
@@ -122,6 +122,14 @@ settling.base.status = settling.Image.Loading
 assertEqual(settling.baseSettled(), false, 'a decoding final frame keeps the incoming layer visible')
 settling.base.status = settling.Image.Ready
 assertEqual(settling.baseSettled(), true, 'a decoded final frame can release its incoming layer')
+const backgroundReady = backgroundQml.match(/readonly property bool backgroundReady: ([^]*?)\n      onBackgroundReadyChanged/)[1]
+settling.root.displayedVersion = 2
+settling.lastDisplayedVersion = 1
+settling.base.ready = true
+settling.readyFrames = 2
+assert(!vm.runInContext(backgroundReady, settling), 'outgoing pixels at the same canonical path cannot release the new raster')
+settling.lastDisplayedVersion = 2
+assert(vm.runInContext(backgroundReady, settling), 'the drawn replacement at the same path can release the incoming layer')
 const renderPathExpression = wallpaperQml.match(/renderPath: (.*)/)[1]
 for (const filename of ['/prepare.svg', '/FAILED.SVG']) {
   assertEqual(vm.runInNewContext(renderPathExpression, {path: filename}), '', 'raw SVG cannot enter Qt image loading: ' + filename)
@@ -398,7 +406,9 @@ const state = vm.createContext({incomingBackground:'/snapshot.png', currentBackg
 for (const name of ['finishTransitionWithoutReveal', 'maybeFinishTransition']) load(name, state, qml, '  ')
 function panel() {
   const c = vm.createContext({root:state, maskReady:false, incomingFallbackTried:false, incomingAbandoned:false, incomingLockedVersion:-1, incomingPath:'', incomingFill:'crop', incomingBackdrop:'solid', lastDisplayedFill:'crop', snapshotResolver:{ready:false, usedFallback:false, fill:'fit', backdrop:'blur', fillColor:'#234567', focalX:.2, focalY:.8}, incomingFallbackTimer:{restart(){this.restarted=true}}, maybeStartReveal(){}, baseSettled(){return false}})
-  for (const name of ['lockIncoming', 'tryIncomingFallback', 'lockSnapshotFallback']) load(name,c)
+  c.Image = { Null:0, Loading:1, Ready:2, Error:3 }
+  c.incomingFrame = { status:c.Image.Null }
+  for (const name of ['lockIncoming', 'tryIncomingFallback', 'lockSnapshotFallback', 'incomingReady']) load(name,c)
   return c
 }
 const ready = panel(), slow = panel()
@@ -435,6 +445,30 @@ state.finishingTransition = false
 for (const p of [a,b]) { p.tryIncomingFallback(); p.tryIncomingFallback() }
 assertEqual(state.incomingBackground, '', 'all failed panels can terminate a transition without an image reveal')
 assertEqual(state.displayedBackground, '/final.png', 'all failed panels advance their base to the final canonical')
+
+state.incomingBackground = '/snapshot.SVG'
+state.currentBackground = '/theme/art.svg'
+state.revealProgress = 0
+for (const pending of ['resolution', 'decode']) {
+  const cold = panel()
+  state.panelVariants.instances = [cold]
+  cold.snapshotResolver.ready = true
+  const resolve = () => cold.lockIncoming('/cache/screen.png','center','solid','#123456',.5,.5,true)
+  if (pending === 'decode') resolve()
+  cold.tryIncomingFallback()
+  assertEqual(state.displayedBackground, '/final.png', 'the outgoing layer survives the first SVG deadline')
+  if (pending === 'resolution') resolve()
+  cold.incomingFrame.status = cold.Image.Ready
+  assert(cold.incomingReady() && cold.incomingPath === '/cache/screen.png' && cold.incomingResponsive,
+    `responsive SVG ${pending} completing between deadlines can reveal the bounded raster`)
+}
+state.incomingBackground = '/snapshot.png'
+const retry = panel()
+retry.snapshotResolver.ready = true
+retry.tryIncomingFallback()
+retry.incomingFrame.status = retry.Image.Error
+retry.lockIncoming('/variant.png','fit','solid','#123456',.5,.5)
+assertEqual(retry.incomingPath, '/variant.png', 'a late variant can replace an undecodable raster snapshot')
 JS
 
   task_tmp=$(mktemp -d)

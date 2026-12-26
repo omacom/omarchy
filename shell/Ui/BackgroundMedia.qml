@@ -20,6 +20,7 @@ Item {
   // Unversioned images cache by path. A caller whose version changes with every
   // new file, as the lock's does, may cache too: the version is in the URL.
   property bool cached: version === 0
+  property bool retainWhileLoading: false
   property bool constrainDecode: false
   property size decodeSize: Qt.size(0, 0)
   readonly property var current: imageLoader.item
@@ -57,6 +58,7 @@ Item {
       constrainDecode: root.constrainDecode
       decodeSize: root.decodeSize
       asynchronous: true
+      retainWhileLoading: root.retainWhileLoading
       cache: root.cached
     }
   }

@@ -32,6 +32,7 @@ Item {
   readonly property bool decodeReady: !constrainDecode || (decodeSize.width > 0 && decodeSize.height > 0)
 
   property alias asynchronous: image.asynchronous
+  property alias retainWhileLoading: image.retainWhileLoading
   property alias cache: image.cache
   property alias smooth: image.smooth
   property alias mipmap: image.mipmap
@@ -77,6 +78,7 @@ Item {
       sourceSize.height: root.useSourceSizeCap ? image.physHeight : 0
       fillMode: Image.PreserveAspectCrop
       asynchronous: root.asynchronous
+      retainWhileLoading: root.retainWhileLoading
       cache: root.cache
       smooth: root.smooth
       mipmap: root.mipmap
