@@ -10,7 +10,7 @@
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
-  omarchy-shell lock lock >/dev/null
+  lock_reply=$(omarchy-shell lock lock 2>/dev/null)
 fi
 
 # Set keyboard layout to default (first layout)
@@ -38,6 +38,30 @@ if pgrep -x "1password" >/dev/null && omarchy-cmd-present 1password; then
       timeout --kill-after=1s 3s 1password --lock >/dev/null 2>&1 || true
     ) &
   fi
+fi
+
+# The shell can miss the request, or accept it and never secure the session.
+wait_for_lock() {
+  local deadline=$((SECONDS + 5))
+
+  while (( SECONDS < deadline )); do
+    case $lock_reply in
+    ok)
+      # Not locked at this point means it was unlocked again already.
+      [[ $(omarchy-shell lock status 2>/dev/null | jq '.secure or .locked == false' 2>/dev/null) == "true" ]] && return
+      ;;
+    missing-pam) return 1 ;;
+    *) lock_reply=$(omarchy-shell lock lock 2>/dev/null) ;;
+    esac
+    sleep 0.1
+  done
+
+  return 1
+}
+
+if [[ ${OMARCHY_TINY:-} != "1" ]] && ! wait_for_lock; then
+  omarchy-notification-send -u critical -g 󰌾 "$(omarchy-i18n lock.failed)" "$(omarchy-i18n lock.leftUnlocked)" >/dev/null 2>&1
+  exit 1
 fi
 
 # Avoid running screensaver when locked
