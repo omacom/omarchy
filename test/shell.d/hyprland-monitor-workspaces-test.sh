@@ -493,8 +493,21 @@ world.focused = "eDP-1"
 local m = load_module()
 world.handlers["hyprland.start"]()
 check(state_file():find("1\tDP-9\tDP-9\n", 1, true), "a monitor with a backend was dropped: " .. state_file())
+local eph = io.open(os.getenv("XDG_STATE_HOME") .. "/omarchy/monitors/workspaces-ephemeral", "r")
+local eph_text = eph and eph:read("*a") or ""
+if eph then eph:close() end
+check(not eph_text:find("DP-9", 1, true), "a physical monitor with a reported backend was marked temporary: " .. eph_text)
 ' || fail "a reported backend decides, not the fields"
 pass "a reported backend decides, not the fields"
+
+run_lua made-claimed '
+plug("eDP-1", 0, "Panel", 1)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+check(state_file():find("1\t\tDP-9\n", 1, true), "a physical monitor with a reported backend lost its block on restart: " .. state_file())
+' || fail "a physical monitor with a reported backend keeps its block across sessions"
+pass "a physical monitor with a reported backend keeps its block across sessions"
 
 run_lua made-reclassified '
 plug("eDP-1", 0, "Panel", 1)

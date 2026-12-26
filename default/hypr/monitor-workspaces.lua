@@ -36,12 +36,30 @@ local M = { slots = SLOTS }
 -- Identity -> block, kept across sessions.
 local blocks = {}
 local written = nil
+local state_dir_ready = false
 
 -- Identities of blocks held for an output the session made rather than found.
 -- The compositor takes such an output with it when the session ends, so a saved
 -- block for one is worth keeping only until the next session starts.
 local ephemeral = {}
 local written_ephemeral = nil
+local ephemeral_file_present = false
+
+local function open_state_file(path)
+  local file = io.open(path, "w")
+  if file then
+    state_dir_ready = true
+    return file
+  end
+
+  if state_dir_ready then
+    return nil
+  end
+
+  state_dir_ready = true
+  os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
+  return io.open(path, "w")
+end
 
 -- Connector -> identity for the monitors plugged in now.
 local current = {}
@@ -54,6 +72,7 @@ local function load_blocks()
   if not file then
     return
   end
+  state_dir_ready = true
 
   for line in file:lines() do
     local block, connector, identity = line:match("^(%d+)\t([^\t]*)\t(.+)$")
@@ -77,6 +96,8 @@ local function load_ephemeral()
   if not file then
     return
   end
+  state_dir_ready = true
+  ephemeral_file_present = true
 
   for line in file:lines() do
     if line ~= "" then
@@ -101,20 +122,17 @@ local function save_ephemeral()
     content = content .. "\n"
   end
 
-  if content == written_ephemeral then
+  if content == written_ephemeral or (not ephemeral_file_present and #ids == 0) then
     return
   end
 
-  local file = io.open(EPHEMERAL_FILE, "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(EPHEMERAL_FILE, "w")
-  end
+  local file = open_state_file(EPHEMERAL_FILE)
 
   if file then
     file:write(content)
     file:close()
     written_ephemeral = content
+    ephemeral_file_present = true
   end
 end
 
@@ -128,6 +146,7 @@ local function load_merged()
   if not file then
     return
   end
+  state_dir_ready = true
 
   for line in file:lines() do
     local id, original, identity = line:match("^(%d+)\t(%d+)\t(.+)$")
@@ -153,11 +172,7 @@ local function save_merged()
     lines[#lines + 1] = id .. "\t" .. merged[id].id .. "\t" .. merged[id].identity .. "\n"
   end
 
-  local file = io.open(MERGED_FILE, "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(MERGED_FILE, "w")
-  end
+  local file = open_state_file(MERGED_FILE)
 
   if file then
     file:write(table.concat(lines))
@@ -168,9 +183,6 @@ end
 -- One line per monitor ever seen: its block, its connector while it is plugged
 -- in, and its identity. The bar maps its own connector to a block from this.
 local function save(monitors, identities)
-  -- Written first: the block rows can be unchanged while an output the session
-  -- made has just been recorded.
-  save_ephemeral()
 
   local connector = {}
   for _, monitor in ipairs(monitors) do
@@ -189,21 +201,16 @@ local function save(monitors, identities)
   end
   local content = table.concat(lines, "\n") .. "\n"
 
-  if content == written then
-    return
+  if content ~= written then
+    local file = open_state_file(STATE_FILE)
+    if file then
+      file:write(content)
+      file:close()
+      written = content
+    end
   end
 
-  local file = io.open(STATE_FILE, "w")
-  if not file then
-    os.execute("mkdir -p " .. o.shell_quote(STATE_DIR))
-    file = io.open(STATE_FILE, "w")
-  end
-
-  if file then
-    file:write(content)
-    file:close()
-    written = content
-  end
+  save_ephemeral()
 end
 
 local function internal(monitor)
