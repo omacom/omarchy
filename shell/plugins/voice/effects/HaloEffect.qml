@@ -273,10 +273,10 @@ Item {
     // ── Phase and background tasks ─────────────────────────────────────────
     Row {
       id: kicker
-      readonly property real pairHeight: height + Style.space(5) + captionText.contentHeight
+      readonly property real pairHeight: height + (effect.hasCaption ? Style.space(5) + captionText.contentHeight : 0)
       anchors.right: glow.left
       anchors.rightMargin: -Style.space(12)
-      y: Math.round(glow.y + (glow.height - (effect.hasCaption ? pairHeight : height)) / 2)
+      y: Math.round(Math.min(glow.y + (glow.height - pairHeight) / 2, stage.height - pairHeight))
       spacing: Style.space(8)
 
       Behavior on y {
